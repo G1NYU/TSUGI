@@ -67,20 +67,17 @@
 .tsugi-release-actions > .tsugi-update-primary:enabled:hover, .tsugi-update-dialog footer > .tsugi-update-primary:enabled:hover {
   background: color-mix(in srgb, var(--tsugi-accent) 84%, var(--tsugi-ink)); color: var(--tsugi-on-accent, var(--tsugi-canvas));
 }
-.tsugi-update-progress { display: block; block-size: 6px; margin-block: 17px 9px; border-radius: 4px; overflow: hidden; background: var(--tsugi-line); }
-.tsugi-update-progress > span { display: block; block-size: 100%; background: var(--tsugi-accent); transition: inline-size .22s ease-out; }
 .tsugi-update-transfer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 12px; color: var(--tsugi-muted); font-size: .8rem; }
 .tsugi-release-disclosure > summary:focus-visible, .tsugi-release-link:focus-visible,
 :root[data-host='desktop'] .tsugi-settings-surface .tsugi-update-dialog button:focus-visible {
   outline: 2px solid var(--tsugi-accent); outline-offset: 3px;
 }
 :root[data-host='desktop'] .tsugi-settings-surface .tsugi-update-dialog .tsugi-update-close:focus-visible { outline-offset: -3px; }
-@media (prefers-reduced-motion: reduce) { .tsugi-update-progress > span { transition: none; } }
 @media (max-width: 440px) { .tsugi-update-dialog { padding: 16px 18px; } }
 @media (forced-colors: active) {
   .tsugi-update-dialog { border-color: CanvasText; }
-  .tsugi-update-progress { border: 1px solid CanvasText; }
-  .tsugi-update-progress > span { forced-color-adjust: none; background: Highlight; }
   .tsugi-release-disclosure > summary:focus-visible, .tsugi-release-link:focus-visible,
   :root[data-host='desktop'] .tsugi-settings-surface .tsugi-update-dialog button:focus-visible { outline-color: Highlight; }
 }
+
+.tsugi-update-dialog .tsugi-staged-progress { margin-block: 17px 9px; }

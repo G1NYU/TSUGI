@@ -32,8 +32,10 @@ import { WatchFollowingShelf } from './watch-following-shelf';
 import type { WatchFollow } from '@/lib/hosts/shell/watch-following';
 
 type Item=CatalogPage['items'][number];
+export type AnimeLibraryNavigation={backToOverview():boolean};
 type View='home'|'discover'|'seasonal'|'schedule'|'following'|'continue'|'watchlist'|'favorites'|'list'|'import'|'history'|'connections';
 type Props={
+  ref?:React.Ref<AnimeLibraryNavigation>; onNestedViewChange?(nested:boolean):void;
   profileId:number; posterPattern?:string; showMalBadges?:boolean; sources:AddonSource[]; busy:boolean;historyActive:boolean;setupOnly?:boolean;detailOpen?:boolean;initialSearch?:string;searchMount?:HTMLElement|null;
   collections?:WatchCollections;
   following?:WatchFollow[]; onFollow?(item:Item):void; onUnfollow?(row:WatchFollow):void;
@@ -100,10 +102,14 @@ function HistoryShelf({profileId,rows,busy,open,run,onChanged,full=false,all=fal
   </section>;
 }
 
-export function MalAnimeLibrary({profileId,posterPattern,showMalBadges=true,sources,busy,historyActive,setupOnly=false,detailOpen=false,initialSearch,searchMount,collections,following,onFollow,onUnfollow,run,openTitle,openHistory,clearTitle,openAddons,openPlaybackSettings,cardActions}:Props){
+export function MalAnimeLibrary({ref,onNestedViewChange,profileId,posterPattern,showMalBadges=true,sources,busy,historyActive,setupOnly=false,detailOpen=false,initialSearch,searchMount,collections,following,onFollow,onUnfollow,run,openTitle,openHistory,clearTitle,openAddons,openPlaybackSettings,cardActions}:Props){
   const [collection,setCollection]=React.useState<MalAnimeCollection|null>(null);
   const [history,setHistory]=React.useState<WatchHistoryEntry[]|null>(null);
   const [view,setView]=React.useState<View>(setupOnly?'list':'home');
+  React.useLayoutEffect(()=>{
+    onNestedViewChange?.(!setupOnly&&view!=='home');
+    return ()=>onNestedViewChange?.(false);
+  },[view,setupOnly,onNestedViewChange]);
   const [discoverEntry,setDiscoverEntry]=React.useState<{genre?:string;format?:string}>({});
   const [covers,setCovers]=React.useState(()=>storage.get<boolean>('tsugi-anime-cover-lookup-v1')===true);
   const coverEnabled=covers&&historyActive&&!setupOnly;
@@ -225,6 +231,11 @@ export function MalAnimeLibrary({profileId,posterPattern,showMalBadges=true,sour
     }
     setView(next);setDiscoverEntry({});setSelected(null);reset();
   }
+  React.useImperativeHandle(ref,()=>({backToOverview(){
+    if(setupOnly||view==='home'||busy)return false;
+    navigate('home');
+    return true;
+  }}));
   function browse(filter:{genre?:string;format?:string}){navigate('discover');setDiscoverEntry(filter);}
   function choose(row:MalEntry){
     if(setupOnly)return;

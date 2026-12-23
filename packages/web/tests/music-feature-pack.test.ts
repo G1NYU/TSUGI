@@ -10,7 +10,7 @@ import { BUNDLED_AUDIO_BADGE_PACKS, ORIGINAL_AUDIO_BADGE_PACK, MAX_AUDIO_BADGE_P
 import { fetchTrendingRecordings, parseTrendingRecordings } from '../src/lib/music/discovery';
 import { loadDiscoveryShelves, exactDiscoveryTrack, matchDiscoveryTracks, metadataSnapshotItem } from '../src/lib/music/metadata-discovery';
 import type { EclipseCatalogDefinition, EclipseCatalogItem, EclipseTrack } from '../src/lib/music/eclipse';
-import { DEFAULT_PLAYER_THEME, isPlayerTheme, PLAYER_PALETTES, PLAYER_ACCENTS, isPlayerAccent, withPlayerAccent, readPlayerTheme, savePlayerTheme, readPlayerAccent, savePlayerAccent } from '../src/lib/music/player-theme';
+import { DEFAULT_PLAYER_THEME, isPlayerTheme, PLAYER_PALETTES, PLAYER_ACCENTS, isPlayerAccent, withPlayerAccent, readPlayerTheme, savePlayerTheme, readPlayerAccent, savePlayerAccent, playerAccentColor, portablePlayerAccent, accentInk } from '../src/lib/music/player-theme';
 import { NOCTURNE_STAGE } from '../src/lib/music/nocturne-stage';
 import { JUNCTION_STAGE } from '../src/lib/music/junction-stage';
 import { artworkCandidates, expandedArtwork, artworkAcceptable, artworkPixelTarget, ArtworkChoiceCache } from '../src/lib/music/artwork';
@@ -24,6 +24,22 @@ import { floatingArtwork, floatingPalette, floatingCommandAllowed, finiteRange }
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Tsugi music theme pack', () => {
+  it('accepts only opaque hexadecimal custom accents, preserves their paint and adapts ink for every palette',()=>{
+    const ratio=(a:string,b:string)=>{const l=(hex:string)=>hex.slice(1).match(/.{2}/g)!.map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0)+.05;return Math.max(l(a),l(b))/Math.min(l(a),l(b));};
+    const data=new Map<string,string>();vi.stubGlobal('localStorage',{getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>data.set(key,value)});
+    expect(portablePlayerAccent('#12abef')).toBe('#12ABEF');
+    for(const invalid of ['#ff0','#ff00ff80','url(https://evil.test)','rgba(1,2,3,1)','__proto__'])expect(portablePlayerAccent(invalid)).toBeUndefined();
+    for(const color of ['#000000','#FFFFFF','#12ABEF','#AE1627','#FFB500'] as const){
+      savePlayerAccent(color);expect(readPlayerAccent()).toBe(color);expect(playerAccentColor(readPlayerAccent())).toBe(color);
+      expect(ratio(color,accentInk(color))).toBeGreaterThanOrEqual(4.5);
+      for(const palette of Object.values(PLAYER_PALETTES)){
+        const applied=withPlayerAccent(palette,color);
+        expect(applied.canvas).toBe(palette.canvas);
+        for(const background of [palette.canvas,palette.surface,palette.panel])expect(ratio(applied.accent,background)).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(applied.accent,applied.accentText)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
   it('only accepts bundled, validated theme names', () => {
     expect(DEFAULT_PLAYER_THEME).toBe('sumi');
     expect(Object.keys(PLAYER_PALETTES).sort()).toEqual(['aio-dark', 'blue-hour', 'carbon', 'deep-tide', 'dune', 'matte', 'mocha', 'moss', 'mulberry', 'nightfall', 'redwood', 'sumi']);
@@ -80,7 +96,7 @@ describe('Tsugi music theme pack', () => {
     vi.stubGlobal('localStorage', { getItem: (at: string) => at === key ? JSON.stringify('chartreuse') : null, setItem });
     expect(readPlayerAccent()).toBe('chartreuse');
     expect(setItem).not.toHaveBeenCalled();
-    expect(PLAYER_ACCENTS[readPlayerAccent()]).toBe('#0F7657');
+    expect(playerAccentColor(readPlayerAccent())).toBe('#0F7657');
     for (const palette of Object.values(PLAYER_PALETTES)) {
       const tone = withPlayerAccent(palette, 'chartreuse').accent;
       expect(tone).not.toBe(PLAYER_ACCENTS.chartreuse);
@@ -110,26 +126,26 @@ describe('Tsugi music theme pack', () => {
       const [red, green, blue] = color.slice(1).match(/.{2}/g)!.map(x => parseInt(x, 16));
       expect(red).toBeGreaterThan(green + 100);
       if (color!==PLAYER_ACCENTS.crimson) expect(green).toBeGreaterThan(blue);
-      if (palette===PLAYER_PALETTES.dune) expect(color).toBe(PLAYER_ACCENTS.crimson);
     }
     const light = { ...PLAYER_PALETTES.moss, canvas: '#FFFFFF', surface: '#F6F6F6', panel: '#EEEEEE' };
     expect(withPlayerAccent(light, 'crimson').accent).toBe(PLAYER_ACCENTS.crimson);
   });
 
-  it('keeps all Custard cream tones legible, with a white accent swatch and a usable UI tint', () => {
-    const cream=PLAYER_PALETTES.dune;
+  it('keeps Dead black truly black, all accents legible, and white independent', () => {
+    const black=PLAYER_PALETTES.dune;
+    expect(black.canvas).toBe('#000000');
     const relative=(hex: string)=>hex.slice(1).match(/.{2}/g)!.map(x=>parseInt(x,16)/255)
       .map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
       .reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0)+.05;
     const ratio=(a: string,b: string)=>Math.max(relative(a),relative(b))/Math.min(relative(a),relative(b));
     expect(PLAYER_ACCENTS.apricot).toBe('#FFFFFF');
     expect(withPlayerAccent(PLAYER_PALETTES.matte,'apricot').accent).toBe('#FFFFFF');
-    expect(withPlayerAccent(cream,'apricot').accent).toBe(cream.accent);
+    expect(withPlayerAccent(black,'apricot').accent).toBe('#FFFFFF');
     for(const id of Object.keys(PLAYER_ACCENTS)) {
       if(!isPlayerAccent(id)) throw Error('invalid accent');
-      const colors=withPlayerAccent(cream,id);
-      for(const background of [cream.canvas,cream.surface,cream.panel]) {
-        for(const ink of [cream.foreground,cream.muted,colors.accent]) expect(ratio(ink,background),id).toBeGreaterThanOrEqual(4.5);
+      const colors=withPlayerAccent(black,id);
+      for(const background of [black.canvas,black.surface,black.panel]) {
+        for(const ink of [black.foreground,black.muted,colors.accent]) expect(ratio(ink,background),id).toBeGreaterThanOrEqual(4.5);
       }
       expect(ratio(colors.accent,colors.accentText),id).toBeGreaterThanOrEqual(4.5);
     }
@@ -222,7 +238,6 @@ describe('Independent accents and expanded album artwork', () => {
         expect(result.canvas).toBe(palette.canvas);
         expect(result.surface).toBe(palette.surface);
         expect(result.panel).toBe(palette.panel);
-        if (palette===PLAYER_PALETTES.dune) continue;
         if (id === 'graphite' || id === 'crimson' || id === 'blue' || id === 'chartreuse' || id === 'smoke') expect(result.accent).not.toBe(PLAYER_ACCENTS[id]);
         else if (id !== 'soft-red') expect(result.accent).toBe(PLAYER_ACCENTS[id]);
       }

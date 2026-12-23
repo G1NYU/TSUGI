@@ -49,9 +49,6 @@
 
 /* Use working-panel treatments for native file and meter controls too. */
 .tsugi-player-file-input{display:block;width:100%;min-width:0;color:var(--tsugi-muted);font-size:12px}
-.tsugi-player-file-input::file-selector-button{min-height:36px;margin-inline-end:9px;padding-inline:12px;
-  border:1px solid var(--tsugi-line);border-radius:7px;background:var(--tsugi-panel);color:var(--tsugi-ink);font:inherit;cursor:pointer}
-.tsugi-player-file-input:disabled::file-selector-button{cursor:default;opacity:.65}
 .tsugi-player-preferences .oto-eq-preview meter{appearance:none;border:0;background:var(--tsugi-line);border-radius:3px;overflow:hidden}
 .tsugi-player-preferences .oto-eq-preview meter::-webkit-meter-bar{border:0;background:var(--tsugi-line);box-shadow:none}
 .tsugi-player-preferences .oto-eq-preview meter::-webkit-meter-optimum-value{background:var(--tsugi-accent)}
@@ -156,12 +153,15 @@
   background:linear-gradient(160deg,color-mix(in srgb,var(--tsugi-ink) 13%,transparent),color-mix(in srgb,var(--tsugi-ink) 6%,transparent));
 }
 .tsugi-player-layout-switcher > button{
-  flex:1 1 19%;min-inline-size:0;min-block-size:36px;padding:4px;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;position:relative;z-index:1;
+  flex:1 0 auto;min-inline-size:max-content;min-block-size:36px;padding:4px;
+  white-space:nowrap;position:relative;z-index:1;
   background:transparent;border:0;border-radius:999px;color:var(--tsugi-muted);font:600 12px/1.25 var(--tsugi-font);
 }
 .tsugi-player-layout-switcher > button:hover{color:var(--tsugi-ink)}
 .tsugi-player-layout-switcher > button[aria-pressed='true']{color:var(--tsugi-canvas)}
+@media(forced-colors:none){
+  :root[data-host='desktop'] .tsugi-player-layout-switcher > button[aria-pressed='true']{color:var(--tsugi-ink)}
+}
 .tsugi-player-layout-switcher[data-selection-glide] .tsugi-selection-glide{background:var(--tsugi-ink);box-shadow:none}
 .tsugi-player-layout-switcher > button:focus-visible{outline-offset:-3px}
 .tsugi-player-choice-labeled{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:'choice';align-items:center}
@@ -180,4 +180,25 @@
 @media(forced-colors:active){
   .tsugi-player-layout-switcher[data-selection-glide] .tsugi-selection-glide{background:Highlight;forced-color-adjust:none}
   .tsugi-player-layout-switcher > button[aria-pressed='true']{color:HighlightText;forced-color-adjust:none}
+}
+
+/* Player controls in Music settings use the existing source drawer as their
+   only surface. Keep its header, tabs and search above one scroll viewport. */
+.tsugi-source-sheet[data-player-pane]{
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.tsugi-source-sheet[data-player-pane] > :is(.tsugi-source-title,.tsugi-source-tabs){flex:none}
+.tsugi-source-player-host{display:flex;flex:1;min-width:0;min-height:0}
+:root .tsugi-source-sheet .tsugi-source-player-host .tsugi-player-preferences[data-embedded]{
+  --player-sheet-gutter:0px;
+  flex:1;inline-size:100%;block-size:auto;min-width:0;min-height:0;
+  margin:0;padding:0;border:0;border-radius:0;background:transparent;
+  box-shadow:none;backdrop-filter:none;
+}
+:root .tsugi-source-sheet .tsugi-source-player-host .tsugi-player-preferences[data-embedded] > .tsugi-player-settings-head{
+  min-height:0;margin:0;padding:6px 0 8px;
+}
+:root[data-host='desktop'] .tsugi-source-player-host .tsugi-player-settings-controls > :is(section,details).tsugi-player-setting-group {
+  background:var(--tsugi-settings-panel);border-color:var(--tsugi-settings-rim);
+  border-radius:var(--tsugi-settings-radius);box-shadow:var(--tsugi-settings-lip);
 }

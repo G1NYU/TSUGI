@@ -6,6 +6,7 @@ import { t } from '@lingui/core/macro';
 import { Drawer } from '@aiostreams/ui/drawer';
 import { Button } from '@aiostreams/ui/button';
 import type { WatchEntryPane } from '@/lib/desktop-area';
+import { watchConnectionsReady, type PreparedWatchEntry } from '@/components/shell/watch-setup-gate';
 import { StremioAddonSettings, type WatchBrowseLayout } from '@/components/shell/stremio-addon-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { appEngine } from '@/lib/hosts/shell/player';
@@ -51,11 +52,11 @@ function newViewingId(){
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
 }
 type Viewing={playback:WatchPlayback;viewingId:string};
-export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialPane='hubs',initialAnimeSearch,settingsOpen=false,onProfileSelected,onHubSelected,onVideoActive}:{openWelcome:()=>void;openVideo:()=>void;initialProfileId?:number;initialPane?:WatchEntryPane;initialAnimeSearch?:string;settingsOpen?:boolean;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;onVideoActive?:(active:boolean)=>void}){
+export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialPane='hubs',initialAnimeSearch,settingsOpen=false,onProfileSelected,onHubSelected,onVideoActive,preparedEntry}:{preparedEntry?:PreparedWatchEntry;openWelcome:()=>void;openVideo:()=>void;initialProfileId?:number;initialPane?:WatchEntryPane;initialAnimeSearch?:string;settingsOpen?:boolean;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;onVideoActive?:(active:boolean)=>void}){
   const [viewing,setViewing]=React.useState<Viewing|null>(null);
   const [historyError,setHistoryError]=React.useState(false);
   const [returnedPlayback,setReturnedPlayback]=React.useState<WatchPlaybackReturn|null>(null);
-  const [browseLayout,setBrowseLayout]=React.useState<WatchBrowseLayout>('profiles');
+  const [browseLayout,setBrowseLayout]=React.useState<WatchBrowseLayout>(()=>preparedEntry&&'state' in preparedEntry&&preparedEntry.state.activeProfileId===initialProfileId&&preparedEntry.check&&watchConnectionsReady(preparedEntry.check)?initialPane==='hubs'?'hubs':'rail':'profiles');
   const outerScrollRoot=React.useContext(ScrollRoot);
   const [browseScrollRoot,setBrowseScrollRoot]=React.useState<HTMLElement|null>(null);
   const browseRef=React.useCallback((node:HTMLElement|null)=>{
@@ -74,7 +75,7 @@ export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialP
       <header className="flex flex-wrap gap-3 justify-between"><button type="button" className="tsugi-read-action" onClick={openWelcome}><Trans id="All media">All media</Trans></button></header>
       {historyError&&<p role="alert"><Trans>Watch progress could not be confirmed saved. Check your history before resuming.</Trans></p>}
       <ScrollRoot.Provider value={browseScrollRoot??outerScrollRoot}>
-      <StremioAddonSettings workspace onBrowseLayout={setBrowseLayout} initialProfileId={initialProfileId} initialPane={initialPane} initialAnimeSearch={initialAnimeSearch} onProfileSelected={onProfileSelected} onHubSelected={onHubSelected} openServer={openVideo} onPlay={playback=>setViewing({playback,viewingId:newViewingId()})} returnedPlayback={returnedPlayback} historyActive={!playing&&!settingsOpen}/>
+      <StremioAddonSettings workspace preparedEntry={preparedEntry} onBrowseLayout={setBrowseLayout} initialProfileId={initialProfileId} initialPane={initialPane} initialAnimeSearch={initialAnimeSearch} onProfileSelected={onProfileSelected} onHubSelected={onHubSelected} openServer={openVideo} onPlay={playback=>setViewing({playback,viewingId:newViewingId()})} returnedPlayback={returnedPlayback} historyActive={!playing&&!settingsOpen}/>
       </ScrollRoot.Provider>
     </div>
     {playing&&viewing&&<DirectPlayer key={playing.grantId??'review:'+playing.selection?.reviewId} playback={playing} viewingId={viewing.viewingId}
@@ -153,10 +154,11 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
     Id:playback.videoId,Type:isWatchMovie(playback.mediaType)?'Movie':'Episode',
     ...(!isWatchMovie(playback.mediaType)&&{SeriesId:'tsugi-watch:'+playback.profileId+':'+playback.itemId}),
     Name:playback.episodeTitle??playback.title,
+    Overview:playback.videos.find(v=>v.id===playback.videoId)?.description||playback.titleDescription||openingMetadata?.description,
     ...(playback.episodeTitle&&{SeriesName:playback.title}),
     ...(playback.videos.find(v=>v.id===playback.videoId)?.season!=null&&{ParentIndexNumber:playback.videos.find(v=>v.id===playback.videoId)!.season!}),
     ...(playback.videos.find(v=>v.id===playback.videoId)?.episode!=null&&{IndexNumber:playback.videos.find(v=>v.id===playback.videoId)!.episode!})
-  }),[playback]);
+  }),[playback,openingMetadata?.description]);
   usePlayingAnimeFlag(!!playback.anime||playback.mediaType==='anime',playback.videoId);
   const source=React.useMemo<SourceInfo>(()=>({Id:'addon:'+playback.profileId+':'+playback.videoId}),[playback.profileId,playback.videoId]);
   async function openNative(active:()=>boolean){
@@ -351,7 +353,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
         profileId:playback.profileId,mediaType:playback.mediaType,itemId:playback.itemId,
         videoId:video?.id??playback.videoId,title:playback.title,
         episodeTitle:video?.name??playback.episodeTitle,startMs,anime:playback.anime,
-        titleArtwork:playback.titleArtwork,titleLogo:playback.titleLogo,titlePoster:playback.titlePoster,certifications:playback.certifications,episodeArtwork:same?playback.episodeArtwork:undefined,
+        titleArtwork:playback.titleArtwork,titleLogo:playback.titleLogo,titlePoster:playback.titlePoster,titleDescription:playback.titleDescription??openingMetadata?.description,certifications:playback.certifications,episodeArtwork:same?playback.episodeArtwork:undefined,
         videos:playback.videos,routes:same?playback.routes:video?.routes,refractTitleIds:playback.refractTitleIds,streamSources:playback.streamSources,subtitleSources:playback.subtitleSources,
         selection:{reviewId:result.reviewId,optionIndex:index}
       });

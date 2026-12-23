@@ -343,6 +343,8 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
       await watch.locator('[data-profile-id="1"]').click();
       const hub=watch.locator('[data-ui="watch-hub-picker"]');
       await hub.locator('[data-watch-destination="standalone"]').click();
+      await page.locator('[data-ui="reading-music-controls"]').waitFor({state:'hidden'});
+      assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'choosing a hub does not replace playback');
       await hub.getByRole('button',{name:'Continue',exact:true}).click();
       await watch.getByRole('navigation',{name:'Watch navigation'}).getByRole('button',{name:'Your Taste',exact:true}).click();
       const companion=page.locator('[data-ui="reading-music-controls"]');
@@ -794,7 +796,7 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
     const transportPreview = transportGroup.locator('[data-transport-preview]');
     const layoutPicker = playerSettings.getByRole('group', {name:'Player layout', exact:true});
     const initialLayout = await playerChoiceValue(layoutPicker);
-    const previousAccent = await playerSettings.locator('.tsugi-accent-options button[aria-pressed="true"]').innerText();
+    const previousAccent = await playerSettings.locator('.tsugi-accent-options button[aria-pressed="true"] > span').innerText();
     assert.equal(await playerChoiceValue(transportPicker),'inkline');
     if (initialLayout !== 'default') await choosePlayerSetting(layoutPicker, 'default');
     const transportRequest = await audio.getAttribute('data-audio-request');

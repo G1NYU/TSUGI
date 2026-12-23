@@ -24,6 +24,8 @@ pub(super) struct Video {
     pub imdb_episode: Option<u32>,
     pub thumbnail: Option<String>,
     pub description: Option<String>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub released: Option<String>,
 }
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
@@ -96,6 +98,12 @@ fn safe_url(value: Option<&Value>) -> bool {
         !host.ends_with(".local") && url.username().is_empty() && url.password().is_none() &&
         url.fragment().is_none()
 }
+// Only date/timestamp text leaves the native boundary. Calendar-day validity
+// and timezone normalization are checked by the renderer before display.
+fn released(value: Option<&Value>) -> Option<String> {
+    let v=value?.as_str()?;
+    (v.len()>=10 && v.len()<=40 && v.bytes().all(|c|c.is_ascii_digit()||matches!(c,b'-'|b'+'|b'T'|b'Z'|b':'|b'.'))).then(||v.to_owned())
+}
 fn parse_meta(bytes:&[u8],kind:&str,id:&str)->Result<Metadata>{
     let payload:Value=serde_json::from_slice(bytes).map_err(|_|"invalid-item")?;
     let meta=payload.get("meta").and_then(Value::as_object).ok_or("invalid-item")?;
@@ -122,13 +130,13 @@ fn parse_meta(bytes:&[u8],kind:&str,id:&str)->Result<Metadata>{
             videos.push(Video{id:video_id.to_owned(),name:title,season,episode,
                 imdb_season:mapped.map(|(s,_)|s),imdb_episode:mapped.map(|(_,e)|e),
                 thumbnail:row.get("thumbnail").and_then(public_poster),
-                description:display(row.get("overview"),2048).or_else(||display(row.get("description"),2048))});
+                description:display(row.get("overview"),2048).or_else(||display(row.get("description"),2048)),released:released(row.get("released"))});
         }
     }
     // Movie identity is a valid video ID only when no explicit videos exist.
     // Never fabricate episode IDs for series or other media types.
     if videos.is_empty()&&matches!(kind,"movie"|"anime.movie"){
-        videos.push(Video{id:id.to_owned(),name:name.clone(),season:None,episode:None,imdb_season:None,imdb_episode:None,thumbnail:None,description:None});
+        videos.push(Video{id:id.to_owned(),name:name.clone(),season:None,episode:None,imdb_season:None,imdb_episode:None,thumbnail:None,description:None,released:None});
     }
     Ok(Metadata{id:id.to_owned(),media_type:kind.to_owned(),name,
         description:display(meta.get("description"),4096),videos,
@@ -285,6 +293,15 @@ mod tests{
         assert_eq!(movie.videos[0].id,"tt123");
         let series=parse_meta(br#"{"meta":{"id":"tt123","type":"series","name":"Show"}}"#,"series","tt123").unwrap();
         assert!(series.videos.is_empty());
+    }
+    #[test]
+    fn calendar_dates_are_optional_and_bounded(){
+        let bytes=br#"{"meta":{"id":"tt123","type":"series","name":"Example","videos":[{"id":"tt123:1:1","released":"2026-12-24T00:00:00.000Z"},{"id":"tt123:1:2","released":"2026-12-25"},{"id":"tt123:1:3","released":"https://private.example/?token=secret"},{"id":"tt123:1:4","released":false},{"id":"tt123:1:5"}]}}"#;
+        let meta=parse_meta(bytes,"series","tt123").unwrap();
+        assert_eq!(meta.videos[0].released.as_deref(),Some("2026-12-24T00:00:00.000Z"));
+        assert_eq!(meta.videos[1].released.as_deref(),Some("2026-12-25"));
+        assert!(meta.videos[2..].iter().all(|v|v.released.is_none()));
+        assert!(!serde_json::to_string(&meta).unwrap().contains("secret"));
     }
     #[test]
     fn preserves_only_complete_explicit_imdb_episode_pairs(){

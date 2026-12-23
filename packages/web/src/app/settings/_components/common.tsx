@@ -184,7 +184,7 @@ export function ShaderFilesRow({
         />
         <Button
           intent="gray-outline"
-          className="w-full rounded-full sm:w-auto"
+          className="w-full rounded-full sm:w-auto tsugi-file-action"
           disabled={names === null}
           onClick={() => picker.current?.click()}
         >

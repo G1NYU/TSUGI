@@ -12,7 +12,7 @@ import {
   LuChevronRight,
   LuCrop,
   LuEar,
-  LuFilePlus,
+  LuUpload,
   LuGalleryVerticalEnd,
   LuGauge,
   LuLayers,
@@ -691,7 +691,7 @@ export function OptionButtons({
             player.subtitleFiles && {
               name: 'add-file',
               label: t`Add a file…`,
-              icon: <LuFilePlus className="flex-none" />,
+              icon: <LuUpload className="flex-none" />,
               run: onAddFile,
             }
           }

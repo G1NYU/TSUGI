@@ -83,7 +83,7 @@ export function NovelShelfTransferActions({disabled, onImport, onNotice}: {
   return <>
     <CardActionDropdown title={label} align="end" ui="novel-shelf-backup-actions" disabled={disabled} actions={[
       {id:'export-shelf-backup',label:t`Export shelf backup`,icon:'download',run:startExport},
-      {id:'import-shelf-backup',label:t`Import shelf backup`,icon:'file',run:()=>input.current?.click()},
+      {id:'import-shelf-backup',label:t`Import shelf backup`,icon:'upload',run:()=>input.current?.click()},
     ]} trigger={<button ref={opener} className="tsugi-read-action" type="button" disabled={disabled} aria-label={label} title={label}><FiMoreHorizontal aria-hidden/></button>}/>
     <input ref={input} hidden type="file" accept=".json,application/json" aria-label={t`Open Light Novel shelf backup`}
       onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';void read(file);}}/>

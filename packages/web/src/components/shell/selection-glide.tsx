@@ -91,6 +91,11 @@ export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'b
           );
         }
       }
+      if (host.classList.contains('tsugi-rail-media')) {
+        // Follow a resizing dock immediately; only a destination change glides.
+        if (!previous || previous.selection !== selection) marker.style.transition = '';
+        else if (previous.left !== left || previous.top !== top || Math.abs(marker.offsetWidth - (button.offsetWidth - inset * 2)) > 1 || Math.abs(marker.offsetHeight - (button.offsetHeight - inset * 2)) > 1) marker.style.transition = 'none';
+      }
       marker.style.transform = `translate3d(${left}px, ${top}px, 0)`;
       marker.style.inlineSize = `${button.offsetWidth - inset * 2}px`;
       marker.style.blockSize = `${button.offsetHeight - inset * 2}px`;

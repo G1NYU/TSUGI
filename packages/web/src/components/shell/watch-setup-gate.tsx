@@ -5,7 +5,7 @@ import { Trans } from '@lingui/react/macro';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TmdbIcon } from '@/components/brand-icons';
 import { FiArrowRight, FiBookOpen, FiBookmark, FiCheck, FiGrid, FiExternalLink, FiImage, FiKey, FiPlay, FiTag, FiThumbsUp } from 'react-icons/fi';
-import { AddonError,connectTmdb,listAddonProfiles,loadWatchSetup,retryAddonImport,cancelAddonImport,listAddons,reviewAddon,mutateAddon,cancelAddonReview,type AddonReview,type AddonSource,type ImportProvider,type WatchSetupStatus,type ImportResult } from '@/lib/hosts/shell/stremio';
+import { AddonError,connectTmdb,listAddonProfiles,loadWatchSetup,retryAddonImport,cancelAddonImport,listAddons,reviewAddon,mutateAddon,cancelAddonReview,type AddonReview,type AddonSource,type ImportProvider,type WatchSetupStatus,type ImportResult,type ProfileState } from '@/lib/hosts/shell/stremio';
 import { StremioAccountImport,importFailureText,manifestFailureText,AddonLogo } from './stremio-account-import';
 import './watch-setup-gate.css';
 
@@ -31,6 +31,19 @@ export async function inspectWatchSetup(profileId:number,sources?:Promise<AddonS
 }
 export function watchConnectionsReady(check:WatchSetupCheck){
   return check.status.tmdbConnected&&(check.status.accountProvider!==null||check.directReady);
+}
+
+export type PreparedWatchEntry = {state:ProfileState; sources:AddonSource[]; check?:WatchSetupCheck}|{error:unknown};
+// Read the current native state while the departing workspace is still painted.
+// This is a one-use handoff, never a cached authorization or remembered credential.
+export async function prepareWatchEntry(rememberedId:number):Promise<PreparedWatchEntry>{
+  try{
+    const state=await listAddonProfiles();
+    const id=state.activeProfileId;
+    const sourceRequest=listAddons(id);
+    const [sources,check]=await Promise.all([sourceRequest,id===rememberedId?inspectWatchSetup(id,sourceRequest):undefined]);
+    return {state,sources,check};
+  }catch(error){return {error};}
 }
 
 /** Use the same protected native review/install flow as manual addon settings.

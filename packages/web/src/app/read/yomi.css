@@ -1492,3 +1492,14 @@
 @media (prefers-reduced-transparency:reduce),(forced-colors:active) {
   :root[data-host='desktop'] .yomi-workspace .tsugi-reading-hero-header .tsugi-novel-destinations { background:var(--tsugi-canvas); }
 }
+
+/* At compact widths the artwork utilities must not cover the download copy.
+   Preserve the hero and let the existing controls take their own measured row. */
+@media(max-width:600px) {
+  :root[data-host='desktop'] .yomi-workspace[data-read-view='downloads'] .yomi-banner:has(> .tsugi-landscape-credit[data-ui='landscape-artwork-controls']) {
+    flex-direction:column; align-items:stretch; gap:8px;
+  }
+  :root[data-host='desktop'] .yomi-workspace[data-read-view='downloads'] .yomi-banner > .tsugi-landscape-credit[data-ui='landscape-artwork-controls'] {
+    position:static; order:2; max-width:100%; align-self:flex-end;
+  }
+}

@@ -10,6 +10,37 @@
   background-size:var(--tsugi-select-indicator-size,6px 6px) !important;
   padding-inline-end:var(--tsugi-select-inline-end,30px) !important;
 }
+/* Single-choice triggers use the shared short feedback timing. Paint only:
+   the picker anchor, hit box, indicator and surface geometry never move. */
+@media (forced-colors:none) {
+  :root[data-host='desktop'] :is(select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])),.UI-Select__root,.UI-Combobox__root,[data-ui='stream-provider-trigger']):not(:disabled,[aria-disabled='true'],[data-disabled]) {
+    cursor:pointer;
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    :root[data-host='desktop'] :is(select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])),.UI-Select__root,.UI-Combobox__root,[data-ui='stream-provider-trigger']):not(:disabled,[aria-disabled='true'],[data-disabled],:focus-visible) {
+      transition:border-color var(--tsugi-feedback-duration,110ms) var(--tsugi-feedback-ease,ease-out),
+        filter var(--tsugi-feedback-duration,110ms) var(--tsugi-feedback-ease,ease-out);
+    }
+  }
+  @media (hover:hover) and (pointer:fine) {
+    :root[data-host='desktop'] :is(select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])),.UI-Select__root,.UI-Combobox__root,[data-ui='stream-provider-trigger']):hover:not(:disabled,[aria-disabled='true'],[data-disabled]) {
+      border-color:color-mix(in srgb,var(--tsugi-ink) 35%,var(--tsugi-line));
+      filter:brightness(1.12);
+    }
+  }
+  :root[data-host='desktop'] :is(select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])),.UI-Select__root,.UI-Combobox__root,[data-ui='stream-provider-trigger']):active:not(:disabled,[aria-disabled='true'],[data-disabled]),
+  :root[data-host='desktop'] :is(.UI-Select__root,.UI-Combobox__root,[data-ui='stream-provider-trigger'])[aria-expanded='true']:not(:disabled,[aria-disabled='true'],[data-disabled]) {
+    border-color:var(--tsugi-field-focus,var(--tsugi-accent));
+    filter:brightness(.94);
+  }
+  @supports selector(select:open) {
+    :root[data-host='desktop'] select:open:not([aria-hidden='true'],[multiple],[size]:not([size='1']),:disabled,[aria-disabled='true']) {
+      border-color:var(--tsugi-field-focus,var(--tsugi-accent));
+      filter:brightness(.94);
+    }
+  }
+}
+
 /* Inherit the nearest direction, also honoring explicitly LTR content inside an RTL shell. */
 :root[data-host='desktop'][dir='rtl'], :root[data-host='desktop'] [dir='rtl'] {
   --tsugi-select-dot-position:left 13px center;
@@ -178,6 +209,7 @@
   @media (pointer:fine) and (forced-colors:none) {
     :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])) {
       appearance:base-select !important;
+      align-items:center;
     }
     :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1']))::picker-icon {
       display:none;

@@ -198,6 +198,9 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
       }
       await fit(subtitles);
       if(!baseline){
+        const upload=subtitles.getByRole('button',{name:'Add a file…',exact:true});
+        await upload.waitFor();
+        assert.deepEqual(await upload.evaluate(node=>{const style=getComputedStyle(node);return [style.backgroundColor,style.borderRadius];}),['rgb(245, 245, 245)','999px']);
         const header=await subtitles.evaluate(modal=>{
           const box=element=>element.getBoundingClientRect();
           const close=modal.querySelector('.UI-Modal__close');
@@ -235,6 +238,7 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
       await fit(subtitles);
       await shot('subtitle-appearance');
       const typography=subtitles.locator('[data-ui="settings-card"][data-name="text"]');
+      if(!baseline){const font=typography.getByLabel('Upload font',{exact:true});await font.waitFor();assert.deepEqual(await font.evaluate(node=>{const style=getComputedStyle(node,'::file-selector-button');return [style.backgroundColor,style.borderRadius];}),['rgb(245, 245, 245)','999px']);}
       await typography.scrollIntoViewIfNeeded();
       await shot('subtitle-appearance-controls');
       await subtitles.getByRole('tab',{name:/Available/}).click();

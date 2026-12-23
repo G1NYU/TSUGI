@@ -149,24 +149,59 @@ export async function verifyHomeBackgroundBrowser({ browser, origin, installDesk
       await waitWallpaper('ocean');
       await page.evaluate(() => localStorage.setItem('aiokai-desktop-player-theme-v1','"dune"'));
       await page.reload();
-      await page.locator(':root[data-tsugi-tone="light"]').waitFor();
-      const verifyLightSubtitle = async locale => {
+      await page.locator(':root[data-tsugi-theme="dune"][data-tsugi-tone="dark"]').waitFor();
+      const verifyBlackSubtitle = async locale => {
         await page.locator('#splash').waitFor({state:'hidden'});
         await waitWallpaper('ocean');
         await page.evaluate(() => document.fonts.ready);
         const contrast = await subtitleContrast(page,home);
-        assert.ok(contrast>=4.5, 'light Home subtitle is legible over the ocean ('+locale+'): '+contrast.toFixed(2));
-        console.log('Light Home subtitle at '+page.viewportSize().width+'px ('+locale+'): '+contrast.toFixed(2)+':1');
+        assert.ok(contrast>=4.5, 'Dead black Home subtitle is legible over the ocean ('+locale+'): '+contrast.toFixed(2));
+        console.log('Dead black Home subtitle at '+page.viewportSize().width+'px ('+locale+'): '+contrast.toFixed(2)+':1');
       };
-      await verifyLightSubtitle('en-GB');
-      await photo('light');
+      await verifyBlackSubtitle('en-GB');
+      await photo('dead-black');
       if (width === 440) {
         await page.setViewportSize({width:390,height:620});
         await page.evaluate(() => localStorage.setItem('tsugi-app-language-v1','"fr"'));
         await page.reload();
         await page.waitForFunction(() => document.documentElement.lang === 'fr');
-        await verifyLightSubtitle('fr');
-        if (screenshotDir) await page.screenshot({path:join(screenshotDir,'home-wallpaper-light-fr-390.png')});
+        await verifyBlackSubtitle('fr');
+        if (screenshotDir) await page.screenshot({path:join(screenshotDir,'home-wallpaper-dead-black-fr-390.png')});
+        await page.evaluate(()=>localStorage.setItem('tsugi-app-language-v1','"en-GB"'));
+        await page.reload();
+        await page.waitForFunction(()=>document.documentElement.lang==='en-GB');
+        await page.locator('#splash').waitFor({state:'hidden'});
+        await openSetting();
+        await file.setInputFiles({name:'bright-wallpaper.jpg',mimeType:'image/jpeg',buffer:firstBlue});
+        await waitWallpaper('custom');
+        await status.filter({hasText:'Home background updated.'}).waitFor();
+        await settings.getByRole('button',{name:'Close',exact:true}).press('Enter');
+        await settings.waitFor({state:'hidden'});
+        // The translated Home dock label must remain fully readable inside the
+        // same moving lens, rather than clipping longer names with an ellipsis.
+        for (const [locale, text] of [['fr','Films et séries'],['es','Películas y series'],['ru','Фильмы и сериалы'],['pt','Filmes e séries'],['id','Film dan serial'],['ja','映画・テレビ'],['ko','영화 및 TV']]) {
+          await page.evaluate(locale=>localStorage.setItem('tsugi-app-language-v1',JSON.stringify(locale)),locale);
+          await page.reload();
+          await page.waitForFunction(locale=>document.documentElement.lang===locale,locale);
+          await page.locator('#splash').waitFor({state:'hidden'});
+          await waitWallpaper('custom');
+          await page.evaluate(()=>document.fonts.ready);
+          const label=home.locator('.tsugi-hub-dock-button[data-world=video] .tsugi-hub-dock-label');
+          assert.equal(await label.textContent(),text);
+          for (const button of await home.locator('.tsugi-hub-dock-button').all()) {
+            await button.focus();
+            await button.and(home.locator('[data-preview="true"]')).waitFor();
+            const geometry=await button.locator('.tsugi-hub-dock-label').evaluate(node=>{
+              const range=document.createRange();range.selectNodeContents(node);
+              const lens=node.closest('.tsugi-hub-dock').querySelector('.tsugi-hub-dock-lens').getBoundingClientRect();
+              return {text:node.textContent,fits:node.scrollWidth<=node.clientWidth&&node.scrollHeight<=node.clientHeight,
+                lines:[...range.getClientRects()].map(r=>({left:r.left-lens.left,right:lens.right-r.right,bottom:lens.bottom-r.bottom}))};
+            });
+            assert.ok(geometry.fits&&geometry.lines.length<=2&&geometry.lines.every(line=>line.left>=8&&line.right>=8&&line.bottom>=3),locale+' dock label fits the glass lens '+JSON.stringify(geometry));
+          }
+          await label.locator('..').focus();
+          if(screenshotDir)await page.screenshot({path:join(screenshotDir,'home-wallpaper-light-dock-'+locale+'-390.png')});
+        }
       }
       assert.deepEqual(errors,[]);
       console.log('Home background at '+width+'px:',placement,'Home geometry:',baseline);

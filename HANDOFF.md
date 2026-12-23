@@ -1,3 +1,7 @@
+## December 23 — v1.0.6 follow-up source candidate
+
+The published v1.0.6 remains unchanged. This batch is based on the verified public tag `8ca8a09a354574e90c5a817ed98cbbc9f31491f4`. See the [follow-up visual audit](docs/tsugi-visual-audit.md#december-23--v106-follow-up-screenshot-corrections) for the annotated scope and evidence. On December 23 the maintainer requested the combined v1.0.7 update after replacing Custard with Dead black. Publish only after the audited source, exact renderer, native compile, package, both install scopes, v1.0.6 upgrade and digest gates pass; then run the Discord announcement.
+
 ## December 22 — v1.0.5 production draft preparation
 
 See the [combined visual and release checks](docs/tsugi-visual-audit.md#december-22--v105-combined-production-candidate). Build from the reviewed combined branch, not the earlier test installer. The production workflow stages exact Windows bytes in a draft only; public v1.0.4 remains current until publication.

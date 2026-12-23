@@ -1,3 +1,4 @@
+import { openWorkspacePlayerSettings } from './music-settings-entry-browser.mjs';
 import { assertFlatHeroIcons as checkHeroGlyphs } from './flat-hero-icon-check.mjs';
 import { assertNestedSelectionRail } from './nested-selection-rail-browser.mjs';
 import { assertDropdownDesign } from './dropdown-design-browser.mjs';
@@ -66,18 +67,68 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,label+'-'+page.viewportSize().width+'.png')});
     };
     await music.getByRole('button',{name:'Radio & Sets',exact:true}).click();
-    const openSettings=music.getByRole('button',{name:'Open player settings',exact:true});
-    for(const [width,height] of [[2048,1124],[440,820]]){
+    const openSettings=music.getByRole('button',{name:'Music settings',exact:true});
+    const loadsBeforeSettings=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
+    for(const [width,height] of [[2560,1440],[2048,1124],[440,820],[390,850]]){
       await page.setViewportSize({width,height});
-      await openSettings.click();
-      const sheet=page.getByRole('dialog',{name:'Player settings',exact:true});
-      await checkFixedHeader(sheet,'radio-player-settings-scrolled');
-      await sheet.getByRole('searchbox',{name:'Search settings',exact:true}).fill('visualizer');
-      assert.equal(await settingsControls(sheet).evaluate(el=>el.scrollTop),0,'search resets the controls, not the header');
-      await sheet.getByRole('button',{name:'Close',exact:true}).click();
+      const sheet=await openWorkspacePlayerSettings(music);
+      assert.equal(await music.getByRole('dialog').count(),1,'one settings dialog, not a nested sheet');
+      const measure=()=>sheet.evaluate(el=>{
+        const rect=n=>n.getBoundingClientRect().toJSON();
+        const tabs=el.querySelector('.tsugi-source-tabs');
+        return {panel:rect(el),title:rect(el.querySelector('.tsugi-source-title')),
+          close:rect(el.querySelector('.tsugi-source-title button')),tabs:rect(tabs),
+          tabButtons:[...tabs.querySelectorAll(':scope>button')].map(rect),
+          search:rect(el.querySelector('[data-tsugi-search]')),controls:rect(el.querySelector('.tsugi-player-settings-controls')),
+          overflow:el.scrollWidth-el.clientWidth,controlsOverflow:el.querySelector('.tsugi-player-settings-controls').scrollWidth-el.querySelector('.tsugi-player-settings-controls').clientWidth};
+      });
+      const before=await measure();
+      const visual=await sheet.evaluate(el=>{
+        const state=group=>{
+          const marker=group.querySelector('.tsugi-selection-glide'), active=group.querySelector('button[aria-pressed="true"]');
+          const vals=node=>{const s=getComputedStyle(node);return {radius:s.borderRadius,bgColor:s.backgroundColor,bgImage:s.backgroundImage,
+            ink:s.color,shadow:s.boxShadow,computedRadius:s.getPropertyValue('--tsugi-glide-radius'),border:s.borderWidth,padding:s.padding}};
+          return {group:vals(group),marker:vals(marker),active:vals(active), labels:[...group.querySelectorAll(':scope>button')].map(button=>({text:button.textContent,overflow:button.scrollWidth-button.clientWidth}))};
+        };
+        return {source:state(el.querySelector('.tsugi-source-tabs')),layout:state(el.querySelector('.tsugi-player-layout-switcher'))};
+      });
+      console.log('MUSIC_SETTINGS_PAINT',width,JSON.stringify(visual));
+      await assertNestedSelectionRail(sheet.locator('.tsugi-source-tabs'));
+      await assertNestedSelectionRail(sheet.locator('.tsugi-player-layout-switcher'));
+      assert.ok(visual.layout.labels.every(label=>label.overflow<=1),'all player layout labels fit');
+      assert.ok(visual.layout.active.ink!==visual.layout.group.bgColor,'selected layout label remains readable');
+      assert.equal(before.tabButtons.length,4,'installed sources, store, playback and Player settings are reachable');
+      assert.ok(before.close.right<=before.panel.right-12&&before.overflow<=1&&before.controlsOverflow<=1&&before.controls.top>=before.search.bottom&&
+        before.controls.bottom<=before.panel.bottom&&Math.abs(before.search.left-before.tabs.left)<=1&&
+        before.tabButtons.every(btn=>btn.height>=42&&btn.left>=before.tabs.left&&btn.right<=before.tabs.right),
+      'settings header, search and tabs fit '+JSON.stringify(before));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-settings-player-'+width+'.png')});
+      const controls=settingsControls(sheet);
+      await controls.evaluate(el=>{el.scrollTop=500;});
+      assert.ok(await controls.evaluate(el=>el.scrollTop>=24),'the player section has one scrollable control viewport');
+      assert.deepEqual(await measure(),before,'title, tabs, search and Close stay fixed while scrolling');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-settings-player-scrolled-'+width+'.png')});
+      const search=sheet.getByRole('searchbox',{name:'Search settings',exact:true});
+      await search.fill('visualizer');
+      assert.equal(await controls.evaluate(el=>el.scrollTop),0,'search resets the controls, not the header');
+      await search.press('Escape');
+      assert.equal(await search.inputValue(),'','Escape clears search before dismissing the modal');
+      const headerToggle=sheet.getByRole('checkbox',{name:'Show player header',exact:true});
+      const wasChecked=await headerToggle.isChecked();
+      await headerToggle.press('Space');
+      await sheet.getByRole('button',{name:'Playback & desktop',exact:true}).click();
+      await sheet.getByRole('button',{name:'Installed sources',exact:false}).click();
+      const sources=music.getByRole('dialog',{name:'Music sources',exact:true});
+      await sources.getByRole('heading',{name:'Connect a music source',exact:true}).waitFor();
+      await sources.getByRole('button',{name:'Player settings',exact:true}).click();
+      assert.notEqual(await headerToggle.isChecked(),wasChecked,'player setting survives switching tabs');
+      await headerToggle.press('Space');
+      await page.keyboard.press('Escape');
       await sheet.waitFor({state:'hidden'});
-      assert.ok(await openSettings.evaluate(node=>node===document.activeElement),'Close returns focus to the workspace opener');
+      assert.ok(await openSettings.evaluate(node=>node===document.activeElement),'Escape returns focus to the workspace opener');
     }
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length),loadsBeforeSettings,'settings navigation does not reload the active audio');
+    if(process.env.TSUGI_MUSIC_SETTINGS_WORKSPACE_ONLY==='1')return;
     await page.setViewportSize({width:2048,height:1124});
     await music.getByRole('button',{name:'Discover',exact:true}).click();
     assert.equal(await mini.getByRole('button',{name:'Pause',exact:true}).count(),1,'settings does not interrupt playback');
@@ -302,7 +353,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       });
       assert.deepEqual(await locator.evaluate(paint),await expectedPaint(locator),'Trace paints the current app accent and its contrasting glyph');
     };
-    const previousAccent=await settings.locator('.tsugi-accent-options button[aria-pressed="true"]').innerText();
+    const previousAccent=await settings.locator('.tsugi-accent-options button[aria-pressed="true"] > span').innerText();
     await choosePlayerSetting(transport,'trace');
     for(const [color,width,height] of [['Coral',480,820],['Mint',2048,1124]]){
       await page.setViewportSize({width,height});
@@ -526,6 +577,8 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       await choosePlayerSetting(colors,oldColors);
       await find.fill('badge pack');
       const badge= settings.getByRole('combobox',{name:'Audio badge pack',exact:true});
+      const upload=settings.getByLabel('Import audio badge JSON',{exact:true});
+      assert.deepEqual(await upload.evaluate(node=>{const style=getComputedStyle(node,'::file-selector-button');return [style.backgroundColor,style.borderRadius];}),['rgb(245, 245, 245)','999px']);
       const oldBadge=await playerChoiceValue(badge);
       await choosePlayerSetting(badge,'capsule');
       const preview=settings.locator('[data-ui="audio-badge-preview"][data-audio-pack-style="capsule"]');

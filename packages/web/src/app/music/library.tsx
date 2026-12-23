@@ -450,7 +450,7 @@ export function MusicLibrary({
       {navigation}
       <div className="tsugi-collection-actions">
         <button type="button" className="tsugi-read-action" aria-haspopup="dialog" onClick={()=>setLibrarySearchOpen(true)}><FiSearch aria-hidden/><Trans>Search library</Trans></button>
-        <button type="button" className="tsugi-collection-primary" onClick={()=>localInputRef.current?.click()}><FiFolderPlus aria-hidden/><Trans>Open local audio</Trans></button>
+        <button type="button" className="tsugi-collection-primary tsugi-file-action" onClick={()=>localInputRef.current?.click()}><FiFolderPlus aria-hidden/><Trans>Open local audio</Trans></button>
         <button type="button" className="tsugi-read-action" onClick={()=>{if(importDialog.current&&!importDialog.current.open)importDialog.current.showModal();}} disabled={busy}><FiFilePlus aria-hidden/><Trans>Import playlist</Trans></button>
       </div>
       <input ref={localInputRef} type="file" multiple accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg" aria-label={t`Open local audio`} className="sr-only" onChange={event=>{const files=Array.from(event.target.files??[]);event.target.value='';onImportLocal(files);}}/>
@@ -601,7 +601,7 @@ export function MusicLibrary({
               ()=>isLocalTrack(track)?onPlayLocal(track):onPlay(track),
               listId && original !== undefined ? () => removeTrack(listId, original, track) : undefined,
               localView && folder.busy && folderTracks.some(item=>item.id===track.id), index, moveEarlier, moveLater);
-          })}</ol></div>:<div className="tsugi-library-empty"><FiDisc aria-hidden/><h3>{filter.trim()?t`No matching tracks`:localView?t`Add your music`:visibleRecent?t`No recent tracks`:t`This playlist is empty`}</h3><p>{filter.trim()?t`Try another search.`:localView?t`Open files or choose a music folder. Your files stay on your device.`:t`Save tracks from search to build your collection.`}</p>{localView&&!filter.trim()&&<button type="button" className="tsugi-collection-primary" onClick={()=>localInputRef.current?.click()}><FiFolderPlus aria-hidden/><Trans>Open files</Trans></button>}</div>}
+          })}</ol></div>:<div className="tsugi-library-empty"><FiDisc aria-hidden/><h3>{filter.trim()?t`No matching tracks`:localView?t`Add your music`:visibleRecent?t`No recent tracks`:t`This playlist is empty`}</h3><p>{filter.trim()?t`Try another search.`:localView?t`Open files or choose a music folder. Your files stay on your device.`:t`Save tracks from search to build your collection.`}</p>{localView&&!filter.trim()&&<button type="button" className="tsugi-collection-primary tsugi-file-action" onClick={()=>localInputRef.current?.click()}><FiFolderPlus aria-hidden/><Trans>Open files</Trans></button>}</div>}
         </>}
       </div>
       <aside className="tsugi-dashboard-right tsugi-hub-inspector tsugi-library-inspector">
@@ -637,7 +637,7 @@ export function MusicLibrary({
       <input ref={inputRef} type="file" className="sr-only" accept=".json,.csv,.m3u,.m3u8,application/json,text/csv,audio/x-mpegurl" aria-label={t`Import playlist`} onChange={event=>{if(event.target.files?.length)importDialog.current?.close();void importFile(event);}}/>
       <div className="tsugi-collection-actions">
         <button type="button" className="tsugi-read-action" onClick={()=>importDialog.current?.close()}><Trans>Cancel</Trans></button>
-        <button type="button" className="tsugi-collection-primary" disabled={busy} onClick={()=>inputRef.current?.click()}><FiFilePlus aria-hidden/><Trans>Choose playlist file</Trans></button>
+        <button type="button" className="tsugi-collection-primary tsugi-file-action" disabled={busy} onClick={()=>inputRef.current?.click()}><FiFilePlus aria-hidden/><Trans>Choose playlist file</Trans></button>
       </div>
     </dialog>
     <dialog ref={removalDialog} className="tsugi-global-settings" aria-label={t`Remove saved audio copy`} onCancel={event=>{event.preventDefault();if(!busy)setRemoveAudio(null);}}>

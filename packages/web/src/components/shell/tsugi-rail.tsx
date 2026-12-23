@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import { WatchIcon } from './watch-icons';
-import { useState, useEffect, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TsugiAppSettingsIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
@@ -26,6 +26,7 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   workspaceSettings?: { label: string; open: () => void };
 }) {
   const [expanded, toggle] = useTsugiRailPreference();
+  const [wideLayout, setWideLayout] = useState(expanded);
   const toggleLabel = expanded ? t`Collapse sidebar` : t`Expand sidebar`;
   const [tip,setTip]=useState<{label:string;top:number;left:number}|null>(null);
   const hideTip=()=>setTip(null);
@@ -39,6 +40,18 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   }
   const actions = useDesktopArea();
   const rail = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const node=rail.current;
+    if (!node) return;
+    // Keep the existing wide layout until the sliding rail is actually narrow.
+    // No independent icon motion; switch layout only when its width permits.
+    const observer=new ResizeObserver(([entry])=>{
+      const width=entry.borderBoxSize[0]?.inlineSize ?? node.getBoundingClientRect().width;
+      if(width>0)setWideLayout(width>=Math.min(140,innerWidth*.4));
+    });
+    observer.observe(node);
+    return ()=>observer.disconnect();
+  }, []);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       const node = rail.current;
@@ -70,7 +83,7 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   return <><aside ref={rail}
     onPointerOver={e=>showTip(e.target)} onPointerOut={hideTip}
     onFocus={e=>showTip(e.target)} onBlur={hideTip} onScrollCapture={hideTip} onClickCapture={hideTip}
-    data-expanded={expanded} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
+    data-rail-open={expanded} data-expanded={wideLayout} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
     <div className="tsugi-rail-header" data-ui="tsugi-rail-header">{brand}</div>
     <div className="tsugi-rail-body">
       <div className="tsugi-rail-workspace">{children}<RailSelectionGlide /></div>

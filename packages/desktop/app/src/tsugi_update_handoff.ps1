@@ -71,6 +71,11 @@ public sealed class TsugiStageTrack : Control {
     public Color AccentColor { get; set; }
     public double Pulse { get; set; }
     public int Stage { get; set; }
+    public string StageLabel { get; set; }
+    public bool Stopped { get; set; }
+    public Color PillInk { get; set; }
+    public Color MutedColor { get; set; }
+    static readonly string[] Labels = { "CLOSE", "VERIFY", "CHECK", "INSTALL", "REOPEN" };
     public TsugiStageTrack() {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -91,17 +96,31 @@ public sealed class TsugiStageTrack : Control {
     protected override void OnPaint(PaintEventArgs e) {
         base.OnPaint(e);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        // Five equal segments denote real completed stages, not work percentages.
-        float gap = Height * 0.75f;
+        // A stage is never a guessed work percentage. Only the active segment pulses.
+        float h = Math.Max(5, Height / 7f);
+        float gap = Math.Max(3, h * 0.45f);
+        float y = Height * 0.52f;
         float width = (Width - 4 * gap) / 5f;
         if (width <= 0) return;
         for (int i = 0; i < 5; i++) {
             float x = i * (width + gap);
-            FillPill(e.Graphics, i < Stage ? AccentColor : TrackColor, x, 0, width, Height);
-            if (i == Stage) {
-                float segment = width * .38f;
-                FillPill(e.Graphics, AccentColor, x+(width-segment)*(float)Pulse, 0, segment, Height);
+            FillPill(e.Graphics, TrackColor, x, y, width, h);
+            if (i == Stage && !Stopped) {
+                float segment = width * .26f;
+                FillPill(e.Graphics, AccentColor, x+(width-segment)*(float)Pulse, y, segment, h);
             }
+            using (var brush = new SolidBrush(i == Stage ? AccentColor : MutedColor))
+                e.Graphics.DrawString(Labels[i], Font, brush, x, y + h + 4);
+        }
+        if (Stage > 0) FillPill(e.Graphics, AccentColor, 0, y, Stage * (width + gap) - gap, h);
+        if (!String.IsNullOrEmpty(StageLabel)) {
+            var size = e.Graphics.MeasureString(StageLabel, Font);
+            float pillWidth = Math.Min(Width, size.Width + 16);
+            float anchor = Math.Max(0, Stage) * (width + gap);
+            float x = Math.Max(0, Math.Min(Width - pillWidth, anchor));
+            FillPill(e.Graphics, AccentColor, x, 0, pillWidth, y - 5);
+            using (var brush = new SolidBrush(PillInk))
+                e.Graphics.DrawString(StageLabel, Font, brush, x + (pillWidth-size.Width)/2, (y-5-size.Height)/2);
         }
     }
 }
@@ -137,7 +156,7 @@ public static class TsugiFileLocks {
 '@
     $progress = New-Object Windows.Forms.Form
     $progress.Text = 'Updating TSUGI'
-    $progress.ClientSize = [Drawing.Size]::new(440, 204)
+    $progress.ClientSize = [Drawing.Size]::new(440, 246)
     $progress.StartPosition = 'Manual'
     $progress.FormBorderStyle = 'None'
     $progress.ControlBox = $false
@@ -152,13 +171,11 @@ public static class TsugiFileLocks {
         $progress.BackColor = [Drawing.SystemColors]::Window
         $progress.ForeColor = [Drawing.SystemColors]::WindowText
         $muted = [Drawing.SystemColors]::WindowText
-        $accent = [Drawing.SystemColors]::Highlight
-        $track = [Drawing.SystemColors]::Control
+        $track = [Drawing.SystemColors]::GrayText
     } else {
         $progress.BackColor = [Drawing.ColorTranslator]::FromHtml('#181C23')
         $progress.ForeColor = [Drawing.ColorTranslator]::FromHtml('#F5E7CF')
         $muted = [Drawing.ColorTranslator]::FromHtml('#B4BCC7')
-        $accent = [Drawing.ColorTranslator]::FromHtml('#FF6B5E')
         $track = [Drawing.ColorTranslator]::FromHtml('#363D48')
     }
 
@@ -197,14 +214,18 @@ public static class TsugiFileLocks {
 
     $bar = New-Object TsugiStageTrack
     $bar.Location = [Drawing.Point]::new(24, 158)
-    $bar.Size = [Drawing.Size]::new(392, 6)
+    $bar.Size = [Drawing.Size]::new(392, 64)
+    $bar.StageLabel = 'Preparing'
+    $bar.PillInk = $progress.BackColor
+    $bar.MutedColor = $muted
     $bar.TrackColor = $track
-    $bar.AccentColor = $accent
+    $bar.AccentColor = $progress.ForeColor
+    if ($contrast) { $bar.AccentColor = [Drawing.SystemColors]::Highlight; $bar.PillInk = [Drawing.SystemColors]::HighlightText }
     $bar.Stage = -1
     $bar.Pulse = 0.5
 
     $stage = New-Object Windows.Forms.Label
-    $stage.Location = [Drawing.Point]::new(24, 176)
+    $stage.Location = [Drawing.Point]::new(24, 224)
     $stage.Size = [Drawing.Size]::new(392, 18)
     $stage.Text = 'Preparing'
     $stage.ForeColor = $muted
@@ -244,7 +265,8 @@ function Set-UpdatePhase([string]$phase) {
     $phasesInOrder = @('closing', 'verifying', 'checking-locks', 'installing', 'reopening')
     $bar.Stage = [Array]::IndexOf($phasesInOrder, $phase)
     $stage.Text = 'Step ' + ($bar.Stage + 1) + ' of ' + $phasesInOrder.Count
-    $bar.AccessibleDescription = $stage.Text
+    $bar.StageLabel = @('Closing', 'Verifying', 'Checking', 'Installing', 'Reopening')[$bar.Stage]
+    $bar.AccessibleDescription = $stage.Text + ': ' + $bar.StageLabel
     $bar.Invalidate()
     switch ($phase) {
         'closing' { $message.Text = 'Closing TSUGI'; $detail.Text = 'Finishing up safely before Setup starts.' }
@@ -286,6 +308,7 @@ try {
             $message.Font = $heading
             $detail.Font = $body
             $stage.Font = $body
+            $bar.Font = $body
         } catch { }
     }
     try {
@@ -380,6 +403,9 @@ try {
 } catch {
     $pulse.Stop()
     $stage.Text = 'Update stopped'
+    $bar.StageLabel = 'Stopped'
+    $bar.Stopped = $true
+    $bar.Invalidate()
     $message.Text = $(if ($installed) { 'Update installed' } else { 'Update interrupted' })
     $detail.Text = $(if ($installed) { 'TSUGI could not reopen automatically.' } else { 'Setup could not finish this update.' })
     [void][Windows.Forms.MessageBox]::Show($progress, $_.Exception.Message, 'TSUGI update')

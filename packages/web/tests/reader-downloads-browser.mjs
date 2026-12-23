@@ -148,7 +148,7 @@ export async function verifyMangaChapterBandsBrowser({ browser, origin, installD
 }
 
 export async function verifyReaderDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'en-GB', reducedMotion: 'reduce' });
+  const page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, locale: 'en-GB', reducedMotion: 'reduce' });
   page.setDefaultTimeout(20_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -189,6 +189,12 @@ export async function verifyReaderDownloadsBrowser({ browser, origin, installDes
     await downloads.getByText("Downloaded is the reading engine's status. It does not guarantee that every page is available offline.", { exact: true }).waitFor();
     assert.equal(await queueRow(11).getByRole('progressbar').getAttribute('value'), '0.375');
     await queueRow(13).getByText('Failed', { exact: true }).waitFor();
+    assert.equal(await queueRow(11).locator('.tsugi-progress-percent').innerText(),'38%');
+    const checkCapsules=()=>downloads.locator('.tsugi-task-progress').evaluateAll(nodes=>nodes.every(node=>{
+      const track=node.querySelector('progress').getBoundingClientRect(),pill=node.querySelector('.tsugi-progress-pill').getBoundingClientRect();
+      return track.height>=7&&pill.left>=track.left-1&&pill.right<=track.right+1;
+    }));
+    assert.equal(await checkCapsules(),true,'all task capsules fit the rounded track');
     assert.match(await queueRow(13).innerText(), /Attempts: 8/);
     const tones = await downloads.locator('[data-download-id]').evaluateAll(rows => rows.map(row => ({ background: getComputedStyle(row).backgroundColor, border: getComputedStyle(row).borderBottomWidth })));
     assert.notEqual(tones[0].background, tones[1].background); assert.ok(tones.every(row => row.border === '0px'));
@@ -199,8 +205,22 @@ export async function verifyReaderDownloadsBrowser({ browser, origin, installDes
     await page.setViewportSize({ width: 440, height: 1000 }); await frames();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'queue controls and rows fit a narrow window');
     const compactBanner=await downloadBanner.boundingBox();
-    assert.ok(compactBanner.height <= 150,'artwork leaves room for transfer rows on compact windows: '+JSON.stringify(compactBanner));
+    assert.ok(compactBanner.height <= 210,'artwork leaves room for transfer rows on compact windows: '+JSON.stringify(compactBanner));
+    const artworkDoesNotOverlap=()=>downloadBanner.evaluate(node=>{
+      const copy=node.querySelector('.yomi-banner-copy').getBoundingClientRect();
+      const controls=node.querySelector('[data-ui=landscape-artwork-controls]')?.getBoundingClientRect();
+      return !controls || controls.top>=copy.bottom-1;
+    });
+    assert.equal(await artworkDoesNotOverlap(),true,'compact artwork actions never cover copy');
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'reader-downloads-narrow.png'), animations: 'disabled' });
+    await page.setViewportSize({ width: 390, height: 844 }); await frames();
+    assert.equal(await checkCapsules(),true,'compact task capsules stay inside their track');
+    assert.equal(await artworkDoesNotOverlap(),true,'390px artwork actions never cover copy');
+    if (screenshotDir) {
+      await page.screenshot({ path: join(screenshotDir, 'reader-downloads-390.png'), animations: 'disabled' });
+      await queueRow(11).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: join(screenshotDir, 'reader-downloads-390-queue.png'), animations: 'disabled' });
+    }
     await page.setViewportSize({ width: 1440, height: 1000 });
 
     await queueRow(11).getByRole('checkbox').check(); await queueRow(13).getByRole('checkbox').check();

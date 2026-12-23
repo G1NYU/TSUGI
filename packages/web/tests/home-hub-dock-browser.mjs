@@ -17,7 +17,7 @@ const settleGeometry = (node) => new Promise(resolve => {
 });
 
 export async function verifyHomeHubDockBrowser({ browser, origin, installDesktopFixture, screenshotDir, baseline = false }) {
-  for (const width of [2560, 2048, 1440, 440, 320]) {
+  for (const width of [2560, 2048, 1440, 440, 390, 320]) {
     const page = await browser.newPage({ viewport: { width, height: width === 2560 ? 1440 : width === 2048 ? 1152 : width <= 440 ? 800 : 900 }, locale: 'en-GB' });
     page.setDefaultTimeout(12000);
     const errors = [];
@@ -41,67 +41,84 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
       const watch = page.locator('[data-ui="watch-hub-picker"]');
       const nav = home.getByRole('navigation', { name: 'Media sections' });
       const photo = async name => screenshotDir && page.screenshot({path: join(screenshotDir, name + '-' + width + '.png'), fullPage:true});
-      const testDock = async (container, name) => {
+      const testDock = async (container) => {
         const dock = container.locator('.tsugi-hub-dock');
+        const lens = dock.locator('.tsugi-hub-dock-lens');
+        const buttons = dock.getByRole('button');
         await dock.scrollIntoViewIfNeeded();
         await page.evaluate(() => document.fonts.ready);
-        const icons = dock.locator('.tsugi-hub-dock-icon');
-        const widths = () => icons.evaluateAll(list => list.map(el => el.getBoundingClientRect().width));
-        const resting = await widths();
-        const minimum = width<=380?48:52;
-        assert.ok(resting.every(value=>Math.abs(value-minimum)<.2),'larger resting targets at '+width+': '+resting);
-        const layout = () => dock.evaluate(el => {
+        await dock.evaluate(settleGeometry);
+        const geometry = () => dock.evaluate(el => {
           const box = el.getBoundingClientRect(), panel = el.closest('.dock').getBoundingClientRect();
-          return { width: box.width, height: box.height, center: (box.left + box.right) / 2, top: box.top,
-            inBounds: Array.from(el.querySelectorAll('button')).every(b => {
-              const r = b.getBoundingClientRect();
-              return r.left >= panel.left && r.right <= panel.right && r.width >= (window.innerWidth<=380?48:52) && r.height >= (window.innerWidth<=380?48:52);
-            }),
-            noHorizontalScroll: document.documentElement.scrollWidth <= window.innerWidth };
+          const rect = node => {const r=node.getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height,center:r.left+r.width/2,bottom:r.bottom,right:r.right};};
+          const active=el.querySelector('[data-preview="true"]');
+          const glass=el.querySelector('.tsugi-hub-dock-lens');
+          return { bar:rect(el), lens:rect(glass), active:rect(active), icon:rect(active.querySelector('svg')),
+            label:rect(active.querySelector('.tsugi-hub-dock-label')),
+            textWidth:(()=>{const r=document.createRange();r.selectNodeContents(active.querySelector('.tsugi-hub-dock-label'));return r.getBoundingClientRect().width})(),
+            lensRadius:parseFloat(getComputedStyle(glass).borderTopLeftRadius), railRadius:parseFloat(getComputedStyle(el,'::before').borderTopLeftRadius),
+            filter:getComputedStyle(glass).backdropFilter, frost:getComputedStyle(el,'::before').backdropFilter, color:getComputedStyle(active.querySelector('svg')).color,
+            inactive:[...el.querySelectorAll('[data-preview="false"] svg')].map(node=>getComputedStyle(node).color),
+            labels:[...el.querySelectorAll('.tsugi-hub-dock-label')].map(node=>getComputedStyle(node).opacity),
+            targets:[...el.querySelectorAll('button')].map(rect), panel:rect(el.closest('.dock')),
+            noHorizontalScroll:document.documentElement.scrollWidth<=innerWidth };
         });
-        const bounds = await layout();
-        const finish = await dock.evaluate(el => {
-          const bar = getComputedStyle(el);
-          const glyphs = Array.from(el.querySelectorAll('.tsugi-hub-dock-glyph'));
-          const tileStyles = glyphs.map(glyph => {
-            const css = getComputedStyle(glyph);
-            const svg = getComputedStyle(glyph.querySelector(':scope > svg'));
-            const rect = glyph.getBoundingClientRect();
-            return { background: css.backgroundImage, fill: css.backgroundColor, icon: svg.color,
-              centered: Math.abs((rect.top + rect.bottom) / 2 - (el.getBoundingClientRect().top + el.getBoundingClientRect().bottom) / 2) <= 1 };
-          });
-          return { glass: bar.backdropFilter, tileStyles };
+        const centered = async () => {
+          await lens.evaluate(settleGeometry);
+          const g=await geometry();
+          assert.ok(Math.abs(g.lens.center-g.active.center)<1,'lens follows actual destination center '+JSON.stringify(g));
+          assert.ok(g.lens.height>g.bar.height+15&&g.lens.width>g.active.width+10,'raised lens overlaps the frosted rail');
+          assert.ok(g.railRadius<g.bar.height/2 && Math.abs(g.railRadius+(g.lens.height-g.bar.height)/2-g.lensRadius)<.5,'rail and lens share inset rounded-rectangle corners');
+          assert.ok(g.icon.bottom+2<=g.label.top,'icon and label have optical clearance');
+          assert.ok(g.labels.filter(v=>v==='1').length===1,'only previewed item has a visible label');
+          assert.match(g.filter,/blur/);
+          assert.match(g.frost,/blur/);
+          assert.ok(g.textWidth<=g.label.width+.5 && (g.lens.width-g.textWidth)/2>=8,'label ink fits the lens with room to breathe '+JSON.stringify(g));
+          assert.equal(g.color,'rgb(255, 255, 255)');
+          assert.ok(g.inactive.every(color=>color==='rgb(189, 197, 208)'),'inactive glyphs are muted, not white');
+          assert.ok(g.noHorizontalScroll&&g.lens.left>=0&&g.lens.right<=width,'lens fits viewport');
+          assert.ok(g.targets.every((t,i)=>t.width>=52&&t.height>=52&&t.left>=g.panel.left&&t.right<=g.panel.right&&(!i||t.left>=g.targets[i-1].right-.25)),'stable, distinct launch targets');
+          assert.ok(Math.abs(g.bar.center-g.panel.center)<1,'rail centered');
+          assert.ok(g.lens.top>=g.panel.top&&g.lens.bottom<=g.panel.bottom,'lens has space between adjacent content');
+          return g;
+        };
+        const initial=await centered();
+        await photo('home-dock-rest');
+        const cdp=await page.context().newCDPSession(page);
+        await cdp.send('Animation.enable');
+        await cdp.send('Animation.setPlaybackRate',{playbackRate:0});
+        await buttons.nth(1).hover();
+        await page.waitForFunction(()=>document.querySelector('.tsugi-hub-dock-lens').getAnimations().some(a=>a.transitionProperty==='left'));
+        const middle=await lens.evaluate(node=>{
+          const animation=node.getAnimations().find(a=>a.transitionProperty==='left');
+          animation.currentTime=animation.effect.getComputedTiming().activeDuration*.18;
+          return node.getBoundingClientRect().left;
         });
-        assert.match(finish.glass, /blur/);
-        assert.ok(finish.tileStyles.every(tile => tile.background === 'none' && tile.fill === 'rgba(0, 0, 0, 0)' &&
-          tile.icon === 'rgb(255, 255, 255)' && tile.centered), 'plain white glyphs are centered inside one glass surface: '+JSON.stringify(finish));
-        assert.equal(bounds.inBounds, true, name + ' hit areas fit');
-        assert.equal(bounds.noHorizontalScroll, true, name + ' does not scroll horizontally');
-        const hover = () => icons.nth(1).locator('button').hover();
-        await hover();
-        await page.waitForFunction(({name, base})=>{
-          const el=document.querySelector(name+' .tsugi-hub-dock-icon:nth-child(2)');
-          return el && el.getBoundingClientRect().width>base+7;
-        }, {name:name==='home'?'[data-page="desktop-landing"]':'[data-ui="watch-hub-picker"]',base:resting[1]});
-        // Read after the spring settles, without Playwright moving the pointer.
-        await page.waitForFunction(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))));
-        const animated = await widths();
-        assert.ok(animated[1] > animated[0] && animated[0] > resting[0], JSON.stringify({resting,animated}));
-        const grown = await layout();
-        assert.ok(grown.width > bounds.width, 'the shared tray expands with its contents');
-        assert.ok(Math.abs(grown.center-bounds.center)<1 && grown.height===bounds.height && grown.top===bounds.top && grown.inBounds,
-          'the expanding dock stays horizontally and vertically centered within its slot');
-        if(width!==320)await photo(name + '-hover');
-        await page.mouse.move(2, 45);
-        await page.waitForFunction(size => [...document.querySelectorAll('.tsugi-hub-dock-icon')].every(el => {
-          const w=el.getBoundingClientRect().width; return Math.abs(w-size)<.2;
-        }),minimum);
+        assert.ok(middle>initial.lens.left+1&&middle<initial.lens.left+initial.targets[0].width,'the actual glass lens paints an intermediate position');
+        await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
+        await cdp.detach();
+        const music=await centered();
+        assert.deepEqual(music.targets,initial.targets,'icon hit targets do not move during selection');
+        await photo('home-dock-music');
+        // Rapidly retarget the spring, then use a real keyboard Tab to preview
+        // the next hub. Navigation occurs only with activation, not hover/focus.
+        await buttons.last().hover(); await buttons.first().hover();
+        await buttons.nth(1).focus(); await page.keyboard.press('Tab');
+        await page.waitForFunction(()=>document.activeElement?.dataset.world==='read');
+        await page.waitForFunction(()=>document.querySelector('.tsugi-hub-dock-button[data-world="read"]')?.dataset.preview==='true');
+        assert.ok(await buttons.nth(2).evaluate(node=>node.matches(':focus-visible')));
+        assert.ok(await home.isVisible());
+        await centered();
+        await photo('home-dock-keyboard');
         await page.emulateMedia({reducedMotion:'reduce'});
-        await hover();
-        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
-        assert.deepEqual(await widths(),resting,'reduced motion stays at the default size');
-        await page.mouse.move(2, 45);
-        await page.emulateMedia({reducedMotion:'no-preference'});
+        await buttons.last().hover();
+        await centered();
+        assert.equal(await lens.evaluate(node=>node.getAnimations().length),0,'reduced motion moves the lens immediately');
+        await page.emulateMedia({forcedColors:'active'});
+        assert.equal(await lens.evaluate(node=>getComputedStyle(node).backdropFilter),'none');
+        await page.emulateMedia({reducedMotion:'no-preference',forcedColors:'none'});
+        await page.mouse.move(2,45);
+        console.log('PASS: Home glass lens '+width+'px '+JSON.stringify({rail:[initial.bar.width,initial.bar.height],lens:[initial.lens.width,initial.lens.height],target:initial.targets[0].width}));
       };
       await nav.waitFor();
       if (baseline) await photo('home-before');
@@ -117,7 +134,7 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
           assert.deepEqual(layout,{dockAfterTitle:true,dockBeforeCards:true,inFirstView:true},'compact Home hub navigation is visible without scrolling');
         }
         assert.equal(await home.getByRole('heading', { name: 'Media hubs', exact: true }).count(), 0);
-        assert.equal(await nav.locator('.tsugi-hub-dock-label').count(), 0);
+        assert.equal(await nav.locator('.tsugi-hub-dock-label').count(), 4);
         assert.equal(await home.getByRole('button', { name: 'Make it yours', exact: true }).count(), 0);
         assert.equal(await home.getByRole('button', { name: 'Introduction', exact: true }).count(), 1);
         assert.ok(await nav.evaluate(node => {
@@ -155,7 +172,7 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
         } else if(width<=440) {
           assert.equal(await glow.evaluate(node=>getComputedStyle(node).display),'none','compact Home has no pointer light');
         }
-        await testDock(nav, 'home');
+        await testDock(nav);
       }
       const video = nav.getByRole('button', { name: 'Movies & TV', exact: true });
       if (!baseline && width === 2560) {

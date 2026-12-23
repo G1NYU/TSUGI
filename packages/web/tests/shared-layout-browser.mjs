@@ -327,7 +327,7 @@ const paletteAuditCases = [
   ['moss', 'Leather Brown', '#0b0500', 'chartreuse', 'Emerald', '#0f7657'],
   ['deep-tide', 'Deep Tide', '#102021', 'mint', 'Mint', '#7cdeb5'],
   ['blue-hour', 'Blue Hour', '#151d33', 'cyan', 'Cyan', '#77d8ea'],
-  ['dune', 'Custard cream', '#fff5d9', 'apricot', 'White', '#ffffff'],
+  ['dune', 'Dead black', '#000000', 'apricot', 'White', '#ffffff'],
   ['matte', 'Matte black', '#08090b', 'crimson', 'Crimson', '#ae1627'],
   ['moss', 'Leather Brown', '#0b0500', 'graphite', 'Graphite', '#28292e'],
 ];
@@ -357,11 +357,10 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     assert.equal(await paletteButton.getAttribute('aria-pressed'), 'true');
     assert.equal(await accentButton.getAttribute('aria-pressed'), 'true');
     assert.ok(await paletteButton.evaluate(node=>{
-      const swatch=node.querySelector('.tsugi-global-swatch');
-      const dots=Array.from(swatch.querySelectorAll('i'),i=>({rect:i.getBoundingClientRect(),radius:getComputedStyle(i).borderRadius,shadow:getComputedStyle(i).boxShadow}));
-      return dots.length===2&&dots.every(d=>d.radius==='50%'&&Math.abs(d.rect.width-15)<.1&&Math.abs(d.rect.height-15)<.1&&d.shadow==='none')&&Math.abs(dots[0].rect.right-dots[1].rect.left-6)<.1;
-    }),theme+': compact overlapping circle palette');
-    assert.ok(await accentButton.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)===12),theme+': Silk accent selector');
+      const swatch=node.querySelector('.tsugi-global-swatch'), colors=[...swatch.querySelectorAll('i')];
+      return colors.length===2&&swatch.getBoundingClientRect().width>=54&&colors.every(color=>color.getBoundingClientRect().width>=16)&&!!swatch.querySelector('.tsugi-palette-check');
+    }),theme+': actual palette preview and check');
+    assert.ok(await accentButton.evaluate(node=>{const swatch=node.querySelector('i');return getComputedStyle(swatch).borderRadius==='50%'&&swatch.getBoundingClientRect().width>=32&&swatch.textContent==='✓';}),theme+': colored circular Avara swatch and check');
     const actual = await settings.evaluate(node => {
       const root = getComputedStyle(document.documentElement), dialog = getComputedStyle(node);
       return { canvas: root.getPropertyValue('--tsugi-canvas').trim().toLowerCase(), accent: root.getPropertyValue('--tsugi-accent').trim().toLowerCase(), fill: root.getPropertyValue('--tsugi-accent-solid').trim().toLowerCase(), background: dialog.backgroundColor, family: dialog.fontFamily };
@@ -388,8 +387,6 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
       const chroma=green-red, emeraldHue=(blue-red)/chroma;
       assert.ok(chroma>=50 && emeraldHue>.6 && emeraldHue<.8, theme + ': the readable accent stays emerald rather than lime or grey');
       assert.notEqual(actual.accent, actual.fill, theme + ': Emerald text is lightened separately');
-    } else if (theme === 'dune') {
-      assert.equal(actual.accent, '#78571f', 'white fills remain white and cream uses contrast-safe ink');
     } else assert.equal(actual.accent, accentColor, theme + ': root accent');
     const period=await page.locator('.tsugi-rail-signature .tsugi-brand-wordmark').first().evaluate(node=>getComputedStyle(node,'::before').backgroundImage);
     assert.ok(period.includes(rgbPaletteColor(actual.accent)),theme+': shared wordmark period uses the active accent');
@@ -536,7 +533,8 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await rail.getByRole('button', { name: 'Music', exact: true }).click();
     const music = page.locator('[data-page="music"]');
     rail = await assertRailGeometry(page, music, 'Music');
-    await assertSettingsGlyph(music.getByRole('button', { name: 'Open player settings', exact: true }), 'workspace', 'Music player titlebar');
+    assert.equal(await music.getByRole('button', { name: 'Open player settings', exact: true }).count(),0,'Music has no duplicate titlebar settings shortcut');
+    assert.equal(await rail.getByRole('button',{name:'Music settings',exact:true}).count(),1,'one sidebar Music settings entry');
     await assertSettingsGlyph(rail.getByRole('button', { name: 'App settings', exact: true }), 'app', 'Music rail');
 
     // Real collection content makes the formerly broad shelf/header backgrounds

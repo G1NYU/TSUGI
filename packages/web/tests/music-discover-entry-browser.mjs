@@ -174,6 +174,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await page.emulateMedia({reducedMotion:'reduce'});
     await assertFrame('playing','playing');
     await assertMusicRailPlayerSeam(page,'Discover playing at 1440px');
+    await verifyRailSlideDuringPlayback({page,music,screenshotDir});
     const original=await feature.locator('.oto-discover-playing-art').evaluate(node=>getComputedStyle(node).filter);
     const projected=music.locator('.oto-workspace-backdrop .oto-workspace-art');
     await projected.waitFor();
@@ -247,6 +248,56 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,screenshotDir,yt,trackTitle});
     console.log('PASS: the compact Discover catalogue entry, real source actions, responsive editorial feature, full compact carousel, and unchanged now-playing album projection and audio ownership.');
   }catch(error){if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-discover-entry-failure.png')}).catch(()=>{});throw error;}finally{await page.close();}
+}
+
+// Exercise the exact reported state (Music Discover with playback active),
+// including reversing a half-finished slide before the rail has settled.
+async function verifyRailSlideDuringPlayback({page,music,screenshotDir}) {
+  const previous=page.viewportSize();
+  const rail=music.locator('.tsugi-desktop-rail');
+  const toggle=rail.locator('[data-ui="tsugi-rail-toggle"]');
+  const cdp=await page.context().newCDPSession(page);
+  const loadCount=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
+  const painted=()=>rail.evaluate(node=>{
+    const bounds=node.getBoundingClientRect();
+    const glyphs=[...node.querySelectorAll('.tsugi-rail-media button svg')].map(icon=>icon.getBoundingClientRect());
+    return {width:bounds.width,separate:glyphs.every((a,i)=>glyphs.slice(i+1).every(b=>a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1)),contained:glyphs.every(a=>a.left>=bounds.left-1&&a.right<=bounds.right+1)};
+  });
+  const atFraction=fraction=>rail.evaluate((node,fraction)=>{
+    const animations=[...node.parentElement.getAnimations(),...node.getAnimations({subtree:true})].filter(animation=>
+      animation.transitionProperty==='--tsugi-rail-motion-width');
+    for(const animation of animations)animation.currentTime=Number(animation.effect.getComputedTiming().activeDuration)*fraction;
+    return animations.length;
+  },fraction);
+  try {
+    await page.setViewportSize({width:2048,height:1124});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await cdp.send('Animation.enable');
+    await cdp.send('Animation.setPlaybackRate',{playbackRate:0});
+    const before=await painted();
+    await toggle.focus();await page.keyboard.press('Enter');
+    await toggle.evaluate(node=>{if(node.getAttribute('aria-expanded')!=='true')throw Error('Sidebar did not expand');});
+    assert.equal(await atFraction(0),1,'only the shared rail width animates');
+    const start=await painted();
+    assert.ok(Math.abs(before.width-start.width)<=2&&start.separate&&start.contained,'playing Discover transitions without icon overlap');
+    await atFraction(.5);
+    const middle=await painted();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-sidebar-playing-mid-slide.png'),animations:'allow'});
+    await page.keyboard.press('Enter');
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    await atFraction(0);
+    const reverse=await painted();
+    assert.ok(middle.separate&&middle.contained&&reverse.separate&&reverse.contained&&Math.abs(middle.width-reverse.width)<=2,'rapid sidebar reversal preserves width and separated controls '+JSON.stringify({middle,reverse}));
+    await atFraction(1);
+  } finally {
+    await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
+    await cdp.detach();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.setViewportSize(previous);
+  }
+  assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length),loadCount,'sidebar motion and reversal never reload audio');
+  await music.getByRole('region',{name:'Music player',exact:true}).getByRole('button',{name:'Pause',exact:true}).waitFor();
+  await assertMusicRailPlayerSeam(page,'Discover playing after sidebar reversal');
 }
 
 async function verifyDiscoverPagination({page,feature,trackTitle,screenshotDir}) {

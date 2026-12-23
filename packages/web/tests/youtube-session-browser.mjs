@@ -1,3 +1,4 @@
+import { openWorkspacePlayerSettings } from './music-settings-entry-browser.mjs';
 // Real Music settings UI with an in-process native-session fixture. No browser
 // profile, provider cookie, live account, or external YouTube request is used.
 import assert from 'node:assert/strict';
@@ -246,8 +247,8 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     assert.equal(current.transportTheme,'inkline','the detached snapshot receives the current default');
     assert.match(current.transportAccent,/^#[a-f0-9]{6}$/i,'default Inkline follows the app accent');
     const beforeFloating=await loads();
-    await music.getByRole('button',{name:'Open player settings',exact:true}).click();
-    const playerSettings=music.getByRole('dialog',{name:'Player settings',exact:true});
+    await openWorkspacePlayerSettings(music);
+    const playerSettings=music.getByRole('dialog',{name:'Music settings',exact:true});
     await playerSettings.getByLabel('Seek bar color',{exact:true}).fill('#33c1dd');
     await page.waitForFunction(()=>window.__youtubeSessionFixture.floating.filter(m=>m.type==='music-floating-state').at(-1)?.snapshot.seekColor==='#33c1dd');
     await playerSettings.getByRole('button',{name:'Reset to theme'}).click();
@@ -444,9 +445,9 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
       return messages.length===count+1&&messages.at(-1).url==='https://www.youtube.com/watch?v=abcdefghij1';
     },count);
     console.log('PASS: data saver revokes active prefetch, manual Next still starts, and normal data mode rearms the exact queue target.');
-    const crossfadeSettings=music.getByRole('dialog',{name:'Player settings',exact:true});
+    const crossfadeSettings=music.getByRole('dialog',{name:'Music settings',exact:true});
     const openCrossfade=async()=>{
-      await music.getByRole('button',{name:'Open player settings',exact:true}).click();
+      await openWorkspacePlayerSettings(music);
       await crossfadeSettings.getByRole('slider',{name:'Crossfade duration'}).waitFor();
     };
     const closeCrossfade=()=>crossfadeSettings.getByRole('button',{name:'Close',exact:true}).click();

@@ -96,6 +96,13 @@ describe('Tsugi preferences backup',()=>{
     expect(applyPreferencesBackup(file,review)).toBe('applied');
     expect(values.get('tsugi-desktop-player-stage-v1')).toBe('{"id":"junction"}');
   });
+  it('round-trips an opaque custom accent without accepting CSS or alpha',()=>{
+    const file=capturePreferencesBackup();file.settings.accent='#12ABEF';
+    const parsed=parsePreferencesBackup(JSON.stringify(file));
+    expect(parsed.settings.accent).toBe('#12ABEF');expect(applyPreferencesBackup(parsed)).toBe('applied');
+    expect(capturePreferencesBackup().settings.accent).toBe('#12ABEF');
+    for(const accent of ['#123','#12345678','url(https://evil.test/x)'])expect(()=>parsePreferencesBackup(JSON.stringify({...file,settings:{...file.settings,accent}}))).toThrow();
+  });
   it('rejects unknown fields, wrong version, malformed values and oversized files',()=>{
     const file=capturePreferencesBackup();
     for(const invalid of [{...file,version:3},{...file,token:'secret'},{...file,settings:{...file.settings,matrix:'unknown'}},

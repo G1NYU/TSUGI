@@ -388,7 +388,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, localErr
         </select></label>
         <div className="flex flex-wrap items-center gap-3">
           <input ref={localPicker} hidden type="file" accept=".epub,.pdf" aria-label={t`Choose local ebook`} onChange={event => { void attach(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
-          <button type="button" className="tsugi-read-action" disabled={busy || importing} onClick={() => localPicker.current?.click()}><BrushPlus aria-hidden/>{importing ? <Trans>Importing ebook…</Trans> : <Trans>Import an EPUB or PDF</Trans>}</button>
+          <button type="button" className="tsugi-read-action tsugi-file-action" disabled={busy || importing} onClick={() => localPicker.current?.click()}><BrushPlus aria-hidden/>{importing ? <Trans>Importing ebook…</Trans> : <Trans>Import an EPUB or PDF</Trans>}</button>
           <p className="text-sm text-[--tsugi-muted]"><Trans>Your saved page is separate from your shelf’s chapter and volume counts.</Trans></p>
         </div>
         <div className="flex flex-wrap gap-2"><button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={busy || importing || !draft.title.trim()}><Trans>Save light novel</Trans></button><button type="button" className="tsugi-read-action" disabled={importing} onClick={() => { setError(''); dismiss(draft.id); }}><Trans>Cancel</Trans></button></div>

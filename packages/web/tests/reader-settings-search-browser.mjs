@@ -126,6 +126,7 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
       await transfer.locator('button[data-reader-transfer="'+id+'"]').click();
       assert.equal(await panel.getAttribute('data-transfer-platform'),id);
       await panel.getByLabel('Choose a Mihon backup',{exact:true}).waitFor();
+      assert.equal(await panel.getByLabel('Choose a Mihon backup',{exact:true}).evaluate(node=>getComputedStyle(node,'::file-selector-button').backgroundColor),'rgb(245, 245, 245)');
     }
     await transfer.locator('button[data-reader-transfer="mal"]').click();
     await panel.getByLabel('Choose MyAnimeList export',{exact:true}).waitFor({state:'attached'});

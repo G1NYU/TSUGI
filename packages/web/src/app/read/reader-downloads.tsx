@@ -1,3 +1,4 @@
+import { TaskProgress } from '@/components/shell/staged-progress';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -96,11 +97,12 @@ export function ReaderDownloads({ downloads, disabled }: { downloads: ReturnType
       </div>
       <ul aria-label={t({ id: 'Chapter download queue', message: 'Chapter download queue' })}>
         {rows.map(item => {
-          const percent = Math.round(item.progress * 100), pages = item.pageCount, tries = item.tries;
+          const pages = item.pageCount, tries = item.tries;
+          const paused = item.state==='DOWNLOADING' && snapshot.status?.state==='STOPPED';
           return <li key={item.id} data-download-id={item.id} data-download-state={item.state} className="tsugi-read-row flex-wrap gap-3">
             <input type="checkbox" aria-label={selectionLabel(item)} checked={selected.includes(item.id)} disabled={blocked || (!selected.includes(item.id) && selected.length >= MAX_DOWNLOAD_SELECTION)} onChange={event => setSelection(event.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />
             <div className="min-w-0 flex-1 basis-48"><strong className="block break-words">{item.mangaTitle}</strong><span className="block break-words text-sm text-[--tsugi-muted]">{item.chapterName}</span></div>
-            <div className="min-w-0 flex-1 basis-48 space-y-1"><div className="flex flex-wrap justify-between gap-2 text-sm"><span>{stateLabel(item.state)}</span><span>{percent}%</span></div><progress className="block h-2 w-full accent-[--tsugi-accent]" value={item.progress} max={1} aria-label={progressLabel(item.chapterName)} /><div className="flex flex-wrap gap-x-3 text-xs text-[--tsugi-muted]">{pages >= 0 && <span><Trans id="Pages: {pages}">Pages: {pages}</Trans></span>}<span><Trans id="Attempts: {tries}">Attempts: {tries}</Trans></span>{item.isDownloaded && <span><Trans id="Downloaded">Downloaded</Trans></span>}</div></div>
+            <div className="min-w-0 flex-1 basis-48 space-y-1"><TaskProgress label={progressLabel(item.chapterName)} stage={paused?t`Paused`:stateLabel(item.state)} value={item.progress} state={item.state==='ERROR'?'error':item.state==='FINISHED'?'done':item.state==='QUEUED'?'queued':paused?'paused':'running'}/><div className="flex flex-wrap gap-x-3 text-xs text-[--tsugi-muted]">{pages >= 0 && <span><Trans id="Pages: {pages}">Pages: {pages}</Trans></span>}<span><Trans id="Attempts: {tries}">Attempts: {tries}</Trans></span>{item.isDownloaded && <span><Trans id="Downloaded">Downloaded</Trans></span>}</div></div>
           </li>;
         })}
       </ul>

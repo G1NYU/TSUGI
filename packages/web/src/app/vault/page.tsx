@@ -1,3 +1,4 @@
+import { TaskProgress } from '@/components/shell/staged-progress';
 import { magneticAction } from '@/components/interaction-motion';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Trans } from '@lingui/react/macro';
@@ -99,7 +100,7 @@ export function VaultPage({ track = null }: { track?: { id: string; title: strin
               {busy && <button type="button" className="tsugi-read-action" onClick={() => controller.current?.abort()}><Trans>Cancel</Trans></button>}
             </div>
             {!supported && <p role="status" className="kura-notice"><Trans>Direct file saving is unavailable in this webview.</Trans></p>}
-            {busy && <><progress aria-label={t`Download progress`} max={progress.total || undefined} value={progress.total ? progress.bytes : undefined}/><span role="status">{(progress.bytes / 1048576).toFixed(1)} MiB</span></>}
+            {busy && <><TaskProgress label={t`Download progress`} stage={t`Downloading`} max={progress.total || undefined} value={progress.total ? progress.bytes : undefined}/><span role="status">{(progress.bytes / 1048576).toFixed(1)} MiB</span></>}
             {error && <p role="alert" className="kura-notice">{error}</p>}
           </form>
         </section>

@@ -42,7 +42,7 @@ export function HomeBackgroundSetting() {
         if (file) void change(file);
       }}/>
     <div className="tsugi-home-background-actions">
-      <button ref={chooseButton} type="button" className="tsugi-read-action" aria-disabled={busy} aria-describedby={hint} onClick={() => { if (!busy) fileInput.current?.click(); }}><Trans>Choose image</Trans></button>
+      <button ref={chooseButton} type="button" className="tsugi-read-action tsugi-file-action" aria-disabled={busy} aria-describedby={hint} onClick={() => { if (!busy) fileInput.current?.click(); }}><Trans>Choose image</Trans></button>
       {background && <button type="button" className="tsugi-read-action" aria-disabled={busy} onClick={() => {
         if (busy) return;
         chooseButton.current?.focus();

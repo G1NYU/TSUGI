@@ -360,6 +360,7 @@ function ControlsCard() {
   const [holdRate, setHoldRate] = useSetting(settings.controls.holdRate);
   const [thumbnails, setThumbnails] = useSetting(settings.controls.thumbnails);
   const [clock, setClock] = useSetting(settings.controls.clock);
+  const [pauseSynopsis, setPauseSynopsis] = useSetting(settings.controls.pauseSynopsis);
   return (
     <SettingsCard name="controls" title={t`Controls`} holds="device">
       <Select
@@ -401,6 +402,13 @@ function ControlsCard() {
         help={t`Shows the time of day at the top of the player with the controls.`}
         value={clock}
         onValueChange={setClock}
+      />
+      <Switch
+        side="right"
+        label={t`Show synopsis while paused`}
+        help={t`Shows the title and synopsis on a black screen when playback stays paused. Move the pointer or press a control to return to the picture.`}
+        value={pauseSynopsis}
+        onValueChange={setPauseSynopsis}
       />
       {!localWatch&&<Switch
         side="right"

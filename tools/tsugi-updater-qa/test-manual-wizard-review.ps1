@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'Only run Setup review on a disposable hosted runner.' }
 if ($CandidateSetup) {
-    if ($Compiler -or $env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.0.6-production') { throw 'Actual candidate review requires its isolated release branch.' }
+    if ($Compiler -or $env:GITHUB_REF -cnotin @('refs/heads/research/tsugi-1.0.6-production','refs/heads/research/tsugi-1.0.7-production')) { throw 'Actual candidate review requires its isolated release branch.' }
+    $expectedTag = if ($env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.0.7-production') { 'v1.0.7' } else { 'v1.0.6' }
 } elseif (-not $Compiler -or $env:GITHUB_REF -cne 'refs/heads/review/tsugi-native-installer-design') {
     throw 'Only compile the inert fixture on the dedicated disposable review runner.'
 }
@@ -17,7 +18,7 @@ try {
     if ($CandidateSetup) {
         $setup = (Resolve-Path -LiteralPath $CandidateSetup).Path
         $identity = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $setup) 'INSTALLER-INFO.json') -Raw | ConvertFrom-Json
-        if ($identity.tag -cne 'v1.0.6' -or $identity.commit -cne $env:GITHUB_SHA -or $identity.run_id -cne $env:GITHUB_RUN_ID -or $identity.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or
+        if ($identity.tag -cne $expectedTag -or $identity.commit -cne $env:GITHUB_SHA -or $identity.run_id -cne $env:GITHUB_RUN_ID -or $identity.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or
             (Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant() -cne $identity.installer_sha256) { throw 'Candidate wizard installer identity mismatch.' }
     } else {
     # No usable app, real release payload, or executable is present in this fixture.

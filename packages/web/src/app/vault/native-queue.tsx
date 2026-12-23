@@ -1,3 +1,4 @@
+import { TaskProgress } from '@/components/shell/staged-progress';
 import { motion } from 'motion/react';
 import { useAnimatedList } from '@/components/animated-list';
 import { MorphingText } from '@/components/morphing-text';
@@ -551,6 +552,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     const videoFile = isVaultVideo(row.vault_title);
     const totalBytes = row.total??0;
     const showTotal = !localOnly&&totalBytes>0;
+    const showProgress = !localOnly && (row.state==='downloading'||totalBytes>0);
     const title = row.vault_title;
     const byteText = (bytes: number) => {
       if (bytes < 1024) return t`${bytes} B`;
@@ -562,7 +564,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       return t`${mib} MiB`;
     };
     return <CardContextMenu key={row.id} title={t`Completed media`} actions={shareActions}><motion.div {...entrance(index,!localOnly&&filter==='all'&&kind==='all'&&!search)} className="tsugi-vault-file-row tsugi-vault-task tsugi-dashboard-transfer" data-vault-job-id={row.id} data-state={row.state} data-transfer-kind={videoFile?'video':undefined}>
-      <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={videoFile?'video':readingFile(row.vault_title||'')?'book':'audio'}>{videoFile?<WatchIcon name="Clapperboard"/>:readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta"><span className="tsugi-vault-task-state" data-state={row.state}>{localOnly&&<VaultCompletionCheck completion={row.completion} claim={claimCompletionDraw}/>}<span>{status(row)}</span></span>{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
+      <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={videoFile?'video':readingFile(row.vault_title||'')?'book':'audio'}>{videoFile?<WatchIcon name="Clapperboard"/>:readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta">{!showProgress&&<span className="tsugi-vault-task-state" data-state={row.state}>{localOnly&&<VaultCompletionCheck completion={row.completion} claim={claimCompletionDraw}/>}<span>{status(row)}</span></span>}{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
         {row.error&&<p role="alert">{youtubeAccessIssue(row)&&/^YouTube (?:requires|still requires) verification\b/u.test(row.error)
           ?<Trans>YouTube asked for verification. No file was saved.</Trans>:row.error}</p>}
         {youtubeAvailable&&youtubeAccessIssue(row)&&<button type="button" className="tsugi-read-action" onClick={event=>{reviewTrigger.current=event.currentTarget;setYoutubeSessionOpen(true);}}><Trans>YouTube download session</Trans></button>}
@@ -570,8 +572,8 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         {row.state==='done'&&vaultAudioType(row.vault_title)&&(savedAudioJobs.has(row.id)?<p role="status" data-vault-audio-import-state={audioImports[row.id]==='imported'?'imported':'existing'}>{audioImports[row.id]==='imported'?<Trans>Audio saved</Trans>:<Trans>Already in Music</Trans>}</p>:audioImports[row.id]==='failed'&&<p role="alert" data-vault-audio-import-state="failed"><Trans>Audio import failed. Check the completed file, local audio support and available storage. Retry import does not restart the download.</Trans></p>)}
       </div></div>
       {row.state!=='done'&&<div className="tsugi-dashboard-progress">
-        <div className="kura-progress-meta"><span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>{row.total!==null&&row.total>0&&<span>{Math.min(100,Math.max(0,Math.round(row.bytes/row.total*100)))}%</span>}</div>
-        {(row.state==='downloading'||row.total!==null&&row.total>0)&&<progress aria-label={title?t`Download progress for ${title}`:t`Download progress`} max={row.total||undefined} value={row.total?Math.min(row.bytes,row.total):undefined}/>}
+        <div className="kura-progress-meta"><span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span></div>
+        {showProgress&&<TaskProgress label={title?t`Download progress for ${title}`:t`Download progress`} stage={status(row)} max={row.total||undefined} value={row.total?Math.min(row.bytes,row.total):undefined} state={row.state==='failed'?'error':row.state==='downloading'?'running':row.state}/>}
         {row.state==='downloading'&&<p className="tsugi-vault-task-rate">{row.speed?<>{vaultTransferRate(row.speed)}{vaultEta(row.bytes,row.total,row.speed)!==null&&<> · {vaultEta(row.bytes,row.total,row.speed)} <Trans>sec remaining</Trans></>}</>:<Trans>Preparing or waiting for data…</Trans>}</p>}
       </div>}
       <div className="tsugi-vault-actions">

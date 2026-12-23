@@ -1,3 +1,4 @@
+import { TaskProgress } from '@/components/shell/staged-progress';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
@@ -186,15 +187,7 @@ function DownloadRow({
           state === 'paused' ||
           (state === 'queued' && download.bytes > 0)) && (
           <div className="flex items-center gap-2">
-            <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
-              <div
-                className={cn(
-                  'h-full rounded-full',
-                  state === 'paused' ? 'bg-gray-400' : 'bg-brand-500'
-                )}
-                style={{ width: `${percent ?? 0}%` }}
-              />
-            </div>
+            <TaskProgress label={t`Download progress`} stage={state==='paused'?t`Paused`:state==='queued'?t`Queued`:t`Downloading`} value={percent??undefined} max={100} state={state==='downloading'?'running':state}/>
             {state === 'downloading' && (
               <span className="flex-none text-xs text-gray-300">
                 {timeLeft(download, speed)}

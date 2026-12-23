@@ -16,6 +16,8 @@ import { ControllerSearchKeyboard } from './controller-ui';
 import { watchLandscapeSources, watchPosterSources } from '@/lib/watch-poster-pattern';
 import { createPortal } from 'react-dom';
 import { searchPublicAnime } from './anime-public-discovery';
+import type { WatchFollow } from '@/lib/hosts/shell/watch-following';
+import type { WatchCollections } from '@/lib/hosts/shell/stremio';
 import { SeriesDiscovery } from './series-discovery';
 import { searchTvmaze } from '@/lib/hosts/shell/tvmaze';
 import { LuGripVertical } from 'react-icons/lu';
@@ -30,7 +32,7 @@ import { WatchNextEpisodeShelf,type WatchHistoryMenuDestination,type WatchHistor
 import { BackdropFrame } from '@/components/media/hero';
 import { Button } from '@aiostreams/ui/button';
 import { CardGrid, MediaRow } from '@/components/media/media-row';
-import { publicCinemeta, loadAddonCatalog, listWatchHistory, searchTmdb, loadTmdbTitle, loadTmdbPopular, invalidateTmdbPopular, invalidateHomeProviderCatalogues, type TmdbTitle, type AddonMetadata, type AddonSource, type CatalogPage, type WatchHistoryEntry, type WatchProgress } from '@/lib/hosts/shell/stremio';
+import { publicCinemeta, loadAddonCatalog, listWatchHistory, searchTmdb, loadTmdbTitle, loadTmdbPopular, cachedTmdbPopular, invalidateTmdbPopular, invalidateHomeProviderCatalogues, type TmdbTitle, type AddonMetadata, type AddonSource, type CatalogPage, type WatchHistoryEntry, type WatchProgress } from '@/lib/hosts/shell/stremio';
 import { rankCatalogueSearch, searchAliasTargets } from '@/lib/hosts/shell/watch-search';
 import './watch-catalogue-board.css';
 import './watch-search-palette.css';
@@ -47,7 +49,7 @@ type Kind='all'|'movie'|'series'|'anime';
 type Target={key:string;source:AddonSource;catalog:AddonSource['manifest']['catalogs'][number];extras:Record<string,string>};
 type Row={page?:CatalogPage;error?:boolean;loading?:boolean;skip:number;pageSkip?:number;repeated?:boolean};
 type Props={
-  profileId:number;posterPattern?:string;sources:AddonSource[];busy:boolean;active:boolean;paused:boolean;
+  profileId:number;collections?:WatchCollections;following?:readonly WatchFollow[];posterPattern?:string;sources:AddonSource[];busy:boolean;active:boolean;paused:boolean;
   scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;calendarOnly?:boolean;resumeOnly?:boolean;browseNavigation?:React.ReactNode;viewContinue?():void;initialQuery?:string;initialKind?:Kind;searchMount?:HTMLElement|null;homeLayoutMount?:HTMLElement|null;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
   cardActions?(item:Item):CardContextAction[];
   openTitle(item:Item,sourceId?:number,opener?:HTMLElement):void;openHistory?(progress:WatchProgress,metadata?:AddonMetadata,mode?:WatchHistoryOpenMode,opener?:HTMLElement):void;historyMenuDestination?:WatchHistoryMenuDestination;openAddons():void;
@@ -109,7 +111,10 @@ export function catalogueTargets(sources:AddonSource[],scope:Scope,kind:Kind,que
 
 // The native browse worker isolates profile credentials and bounds concurrency.
 function useHomePopular(profileId:number,mediaType:'movie'|'series',enabled:boolean){
-  const [result,setResult]=React.useState<{items:Item[];failed:boolean}|null>(null);
+  const [result,setResult]=React.useState<{items:Item[];failed:boolean}|null>(()=>{
+    const items=enabled?cachedTmdbPopular(profileId,mediaType):undefined;
+    return items?{items,failed:false}:null;
+  });
   React.useEffect(()=>{
     if(!enabled||result!==null)return;
     let current=true;
@@ -896,7 +901,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
     data-expand={appearance.expand||undefined} data-dock={appearance.dock||undefined} data-ui="watch-catalogue-board" data-watch-home={includeHistory&&!resumeOnly&&!searchOnly||undefined} data-discovery-provider={seriesDiscovery?'tvmaze':undefined} data-search-only={searchOnly||undefined} hidden={props.paused} inert={props.paused}>
     {!props.paused&&(searchMount?createPortal(toolbar,searchMount):searchMount===undefined?toolbar:null)}
     {!isHome&&(!seriesDiscovery||calendarOnly)&&streamNotice}
-    {!searchOnly&&seriesDiscovery?<>{calendarOnly&&<div className="tsugi-release-toolbar">{browseNavigation}<div className="tsugi-watch-catalogue-tools"><button type="button" className="tsugi-watch-text-action tsugi-watch-catalogue-refresh" aria-label={searchLabel} aria-haspopup="dialog" aria-expanded={searchOpen} aria-controls={dialogId} disabled={props.busy} onClick={()=>openSearch()}><MovieGlyph name="search"/><span><Trans>Search</Trans></span></button>{refreshButton}</div></div>}<SeriesDiscovery refresh={calendarOnly?undefined:refreshButton} notice={calendarOnly?undefined:streamNotice} key={props.profileId+':'+revision} profileId={props.profileId} calendarOnly={calendarOnly} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/></>:!searchOnly&&<CatalogueRows homeKey={homeKey} key={JSON.stringify([props.profileId,scope,revision,homeKey??homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory} resumeOnly={resumeOnly} browseNavigation={browseNavigation} catalogueAction={refreshButton} streamNotice={isHome?streamNotice:undefined}/>}
+    {!searchOnly&&seriesDiscovery?<>{calendarOnly&&<div className="tsugi-release-toolbar">{browseNavigation}<div className="tsugi-watch-catalogue-tools"><button type="button" className="tsugi-watch-text-action tsugi-watch-catalogue-refresh" aria-label={searchLabel} aria-haspopup="dialog" aria-expanded={searchOpen} aria-controls={dialogId} disabled={props.busy} onClick={()=>openSearch()}><MovieGlyph name="search"/><span><Trans>Search</Trans></span></button>{refreshButton}</div></div>}<SeriesDiscovery refresh={calendarOnly?undefined:refreshButton} notice={calendarOnly?undefined:streamNotice} key={props.profileId+':'+revision} profileId={props.profileId} collections={props.collections} following={props.following??[]} sources={props.sources} calendarOnly={calendarOnly} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/></>:!searchOnly&&<CatalogueRows homeKey={homeKey} key={JSON.stringify([props.profileId,scope,revision,homeKey??homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory} resumeOnly={resumeOnly} browseNavigation={browseNavigation} catalogueAction={refreshButton} streamNotice={isHome?streamNotice:undefined}/>}
     <dialog ref={attachDialog} id={dialogId} className="tsugi-watch-search-dialog tsugi-watch-search-palette" aria-label={t`Search titles`} onKeyDown={e=>{
       // Chromium's native search input can consume Escape before the dialog
       // gets its cancel event. A contextual menu keeps its own Escape.

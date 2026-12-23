@@ -1,3 +1,4 @@
+import { TaskProgress } from '@/components/shell/staged-progress';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -320,7 +321,7 @@ function PocketPackControls({ speech }: { speech: ReaderSpeech }) {
             : <Trans>Eve and Michael are installed. Add nine more English voices (10 MB) without downloading the model again.</Trans>
         : <Trans>Two US English voices for live reading. Download once (77 MB) and listen offline.</Trans>}</p>
     {busy ? <>
-      <progress aria-label={t`Updating Pocket voices`}/>
+      <TaskProgress label={t`Updating Pocket voices`} stage={t`Updating Pocket voices`}/>
       {busy !== 'remove' && <button type="button" className="rd-audio-reset" onClick={() => task.current?.abort()}><Trans>Cancel Pocket download</Trans></button>}
     </> : supported && (installed
       ? <div className="rd-setting-actions">

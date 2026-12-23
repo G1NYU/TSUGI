@@ -138,6 +138,7 @@ export function PlayerControls({
   showAtOpen?: boolean;
 }) {
   const { state } = player;
+  const [pauseSynopsis] = useSetting(settings.controls.pauseSynopsis);
   const latest = useLatest(player);
   const tv = !!currentHost().tv;
   const root = React.useRef<HTMLDivElement>(null);
@@ -189,6 +190,8 @@ export function PlayerControls({
     channels ||
     scrub?.resume !== undefined;
   const pauseScreenFits =
+    pauseSynopsis &&
+    !live &&
     ready &&
     !player.external &&
     !locked &&
@@ -519,6 +522,7 @@ export function PlayerControls({
       player={player}
       item={item}
       paused={state.paused}
+      pauseSynopsis={pauseSynopsis}
       waiting={state.waiting && !state.error}
       onPointerType={(type) => setTouch(!tv && type === 'touch')}
       under={<div className="absolute inset-0 touch-none" {...gestures} />}
@@ -844,6 +848,7 @@ function ControlsLayer({
   player,
   item,
   paused,
+  pauseSynopsis,
   waiting,
   onPointerType,
   under,
@@ -860,6 +865,7 @@ function ControlsLayer({
   player: PlayerController;
   item: BaseItemDto;
   paused: boolean;
+  pauseSynopsis: boolean;
   waiting: boolean;
   onPointerType(type: string): void;
   under: React.ReactNode;
@@ -905,7 +911,7 @@ function ControlsLayer({
         }}
       >
         {under}
-        {paused && <PauseScreen item={item} shown={pauseScreen} />}
+        {paused && pauseSynopsis && <PauseScreen item={item} shown={pauseScreen} />}
         {children}
       </div>
     </ControlsShown.Provider>

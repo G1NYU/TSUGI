@@ -50,7 +50,7 @@ function VisualizerPreview({mode,colors,accent}: {mode: MatrixMode;colors?:reado
   return <canvas ref={ref} width={176} height={88} aria-hidden="true" />;
 }
 export function PlayerSettings({
-  onClose, stage, onStage, importedName, importError,
+  onClose, embedded = false, stage, onStage, importedName, importError,
   showHeader, onShowHeader, studioContained, onStudioContained, onImport, matrixMode, onMatrixMode,
   audioProfile, onAudioProfile, eqEnabled, eqAvailable, onEqEnabled, eqError, visualSettings,
   artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs, visualizerColors, visualizerAccent, onVisualizerPrefs, seekPalette, transportPalette,
@@ -58,6 +58,7 @@ export function PlayerSettings({
   badgePreferences, onBadgePreferences, badgeLightSurface,
 }: {
   onClose(): void;
+  embedded?: boolean;
   badgePreferences: AudioBadgePreferences;
   onBadgePreferences(value:AudioBadgePreferences):void;
   badgeLightSurface:boolean;
@@ -134,6 +135,7 @@ export function PlayerSettings({
   };
 
   React.useEffect(() => {
+    if (embedded) return;
     closeRef.current?.focus({preventScroll:true});
     const sheet=closeRef.current?.closest<HTMLElement>('[role="dialog"]');
     const containFocus=(event:KeyboardEvent)=>{
@@ -150,21 +152,17 @@ export function PlayerSettings({
     };
     document.addEventListener('keydown',containFocus);
     return ()=>document.removeEventListener('keydown',containFocus);
-  }, []);
+  }, [embedded]);
 
-  return (
-    <div className="tsugi-settings-backdrop fixed inset-0 z-[60] flex justify-end"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}>
-      <aside role="dialog" aria-modal="true" aria-label={t`Player settings`}
-        className="tsugi-settings-sheet h-full w-full max-w-[440px] tsugi-player-preferences tsugi-settings-surface">
+  const content = <>
         <div className="tsugi-player-settings-head">
-          <h2><Trans>Player settings</Trans></h2>
-          <button ref={closeRef} type="button" className="tsugi-icon-action" data-focus="own"
-            onClick={onClose} aria-label={t`Close`}>
-            <FiX aria-hidden className="text-xl" />
-          </button>
+          {!embedded && <>
+            <h2><Trans>Player settings</Trans></h2>
+            <button ref={closeRef} type="button" className="tsugi-icon-action" data-focus="own"
+              onClick={onClose} aria-label={t`Close`}>
+              <FiX aria-hidden className="text-xl" />
+            </button>
+          </>}
           <div className="tsugi-player-settings-search tsugi-settings-search-expand">
             <CompactSearch type="search" autoComplete="off" enterKeyHint="search" value={query} onChange={event=>updateQuery(event.currentTarget.value)}
               aria-label={t`Search settings`} placeholder={t`Search settings`}
@@ -301,14 +299,22 @@ export function PlayerSettings({
           <p className="mt-4 text-xs leading-5 text-[--tsugi-muted]"><Trans>Available in the expanded player when you are not editing a field.</Trans></p>
         </details>
 
-        <label className="tsugi-primary-action inline-flex cursor-pointer items-center gap-2 text-sm">
+        <label className="tsugi-primary-action tsugi-file-action inline-flex cursor-pointer items-center gap-2 text-sm">
           <Trans>Import Studio layout</Trans>
           <input type="file" accept=".eclipseplayer,application/json" className="sr-only"
             onChange={onImport} />
         </label>
         {importError && <p role="alert" className="mt-3 text-xs text-amber-200">{importError}</p>}
         </div>
-      </aside>
-    </div>
-  );
+  </>;
+  // Workspace settings own the modal, tab rail and focus trap. The same
+  // controls also work in the expanded player’s contextual drawer.
+  if (embedded) return <div className="tsugi-player-preferences" data-embedded="true">{content}</div>;
+  return <div className="tsugi-settings-backdrop fixed inset-0 z-[60] flex justify-end"
+    onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
+    <aside role="dialog" aria-modal="true" aria-label={t`Player settings`}
+      className="tsugi-settings-sheet h-full w-full max-w-[440px] tsugi-player-preferences tsugi-settings-surface">
+      {content}
+    </aside>
+  </div>;
 }

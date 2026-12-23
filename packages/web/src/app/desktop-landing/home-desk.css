@@ -165,6 +165,7 @@
 .tsugi-home-desk .track::-moz-progress-bar{background:var(--accent);border-radius:6px}
 /* The clamped title needs vertical room for the ink below the display face’s baseline. */
 .tsugi-home-desk .story h2{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+@media (max-width:485px){.tsugi-home-desk .story h2{padding-block-end:2px}}
 .tsugi-home-desk :is(.queue-empty,.home-status){font-size:13px;color:var(--muted);padding:10px 6px}
 .tsugi-home-desk:is([dir=rtl],[dir=rtl] .tsugi-home-desk) .secondary svg{scale:-1 1}
 .tsugi-home-desk .firstrun>.home-welcome-art{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:69% 42%}
@@ -186,13 +187,14 @@
 }
 
 /* Keep the original blue glass backdrop; shade the title side rather than whitening the wallpaper. */
-:root[data-tsugi-tone='light'] .tsugi-home-desk[data-desk-wallpaper='ocean']::before {
+:root:is([data-tsugi-tone='light'],[data-tsugi-theme='dune']) .tsugi-home-desk[data-desk-wallpaper='ocean']::before {
   --desk-ocean-title-scrim:radial-gradient(ellipse 500px 142px at 0 174px,#0b172cb8 21%,#0b172c99 42%,#0b172c40 72%,transparent);
 }
-:root[data-tsugi-tone='light'] .tsugi-home-desk[data-desk-wallpaper='ocean'] .titlebar :is(h1,p) {color:var(--art-ink)}
+:root[data-tsugi-tone='light'] .tsugi-home-desk[data-desk-wallpaper='ocean'] .titlebar :is(h1,p),
+:root[data-tsugi-theme='dune'] .tsugi-home-desk[data-desk-wallpaper='ocean'] .titlebar p {color:var(--art-ink)}
 :root[data-tsugi-tone='light'] .tsugi-home-desk[data-desk-wallpaper='ocean'] .titlebar .dot {color:color-mix(in srgb,var(--accent) 45%,var(--art-ink))}
 @media(max-width:485px) {
-  :root[data-tsugi-tone='light'] .tsugi-home-desk[data-desk-wallpaper='ocean']::before {
+  :root:is([data-tsugi-tone='light'],[data-tsugi-theme='dune']) .tsugi-home-desk[data-desk-wallpaper='ocean']::before {
     --desk-ocean-title-scrim:radial-gradient(ellipse 445px 120px at 32px 177px,#0b172cd4 40%,#0b172caa 65%,#0b172c40 83%,transparent);
   }
 }

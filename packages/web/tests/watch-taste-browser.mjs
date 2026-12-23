@@ -169,6 +169,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     const query=command.getByRole('searchbox',{name:'Search or ask'});
     const wave=taste.getByRole('button',{name:'Open TSUGI Command',exact:true});
     const crtTime=command.locator('.tsugi-taste-crt-top time');
+    assert.equal(await command.locator('.tsugi-taste-crt-neck,.tsugi-taste-crt-base').count(),0,'CRT casing has no external stand or feet');
     assert.match(await crtTime.textContent(),/^\d{2}:\d{2}:\d{2} UTC$/);
     assert.equal((await crtTime.getAttribute('datetime')).slice(11,19),(await crtTime.textContent()).slice(0,8),'CRT clock is actual UTC time');
     assert.equal(await wave.getAttribute('data-signal-state'),'standby');
@@ -179,6 +180,14 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
         await taste.evaluate(el=>el.closest('main').scrollTo({top:0,behavior:'instant'}));
         await page.evaluate(()=>document.fonts.ready);
         await taste.locator('.tsugi-taste-hero-art img').first().evaluate(img=>img.decode());
+        const caseBottomDelta=await command.evaluate(el=>Math.abs(el.getBoundingClientRect().bottom-el.querySelector('.tsugi-taste-crt-case').getBoundingClientRect().bottom));
+        assert.ok(caseBottomDelta<=1,'CRT section ends at its casing at '+width+'px');
+        const prompt=await command.locator('.tsugi-taste-command-form').evaluate(form=>Array.from(form.children).map(el=>{const style=getComputedStyle(el),rect=el.getBoundingClientRect();return {tag:el.tagName,center:rect.y+rect.height/2,height:rect.height,alignment:style.alignItems,appearance:style.appearance};}));
+        const [scope,search,submit]=prompt;
+        assert.ok(prompt.every(control=>control.height>=44),'CRT control height '+JSON.stringify(prompt));
+        assert.ok(Math.abs(search.center-submit.center)<=1&& (width<=440||Math.abs(scope.center-search.center)<=1),'CRT prompt controls align '+JSON.stringify(prompt));
+        if(scope.appearance==='base-select')assert.equal(scope.alignment,'center','native custom picker label is centered in its field');
+        console.log('TASTE_PROMPT_ALIGNMENT',width,JSON.stringify(prompt));
         await page.screenshot({path:join(screenshotDir,'taste-crt-idle-'+width+'.png'),animations:'disabled'});
       }
       await page.setViewportSize({width:1440,height:900});
@@ -546,15 +555,15 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       assert.ok(controls&&controls.x>=0&&controls.x+controls.width<=width&&headingBox.y>=controls.y+controls.height,JSON.stringify({headingBox,closeButton:controls,width}));
       const spacing = await command.evaluate(el=>{
         const search=el.querySelector('input').getBoundingClientRect();
-        const panel=el.getBoundingClientRect(), glass=el.querySelector('[data-ui="taste-crt-screen"]').getBoundingClientRect();
+        const panel=el.getBoundingClientRect(), casing=el.querySelector('.tsugi-taste-crt-case').getBoundingClientRect(), glass=el.querySelector('[data-ui="taste-crt-screen"]').getBoundingClientRect();
         const form=el.querySelector('form').getBoundingClientRect(), avatar=el.querySelector('.tsugi-taste-core').getBoundingClientRect();
         const heroNode=el.closest('.tsugi-taste-hero'),hero=heroNode.getBoundingClientRect(),heroStyle=getComputedStyle(heroNode),featured=el.closest('.tsugi-taste-hero').querySelector('.tsugi-taste-hero-copy').getBoundingClientRect();
         const contains=r=>r.left>=glass.left&&r.right<=glass.right+1&&r.top>=glass.top&&r.bottom<=glass.bottom+1;
         return { searchInset:Math.round(search.left-glass.left),formInset:Math.round(form.left-glass.left),
           rightInset:Math.round(glass.right-form.right),centerDelta:Math.abs((panel.left+panel.right-hero.left-hero.right-parseFloat(heroStyle.paddingLeft)+parseFloat(heroStyle.paddingRight))/2),
-          searchInside:contains(form)&&contains(search),avatarInside:contains(avatar),beforeFeature:panel.bottom<=featured.top+1,avatarToSearch:form.top-avatar.bottom };
+          searchInside:contains(form)&&contains(search),avatarInside:contains(avatar),beforeFeature:panel.bottom<=featured.top+1,caseBottomDelta:Math.abs(panel.bottom-casing.bottom),avatarToSearch:form.top-avatar.bottom };
       });
-      assert.ok(spacing.searchInside&&spacing.avatarInside&&spacing.beforeFeature&&spacing.centerDelta<=3&&Math.abs(spacing.formInset-spacing.rightInset)<=2&&spacing.avatarToSearch>=0,JSON.stringify(spacing));
+      assert.ok(spacing.searchInside&&spacing.avatarInside&&spacing.beforeFeature&&spacing.caseBottomDelta<=1&&spacing.centerDelta<=3&&Math.abs(spacing.formInset-spacing.rightInset)<=2&&spacing.avatarToSearch>=0,JSON.stringify(spacing));
       console.log('Taste layout',width,{workspaceLeft:content.x,workspaceRight:width-content.x-content.width,closeClearance:controls ? Math.round(headingBox.y-controls.y-controls.height) : null,...spacing});
       await taste.evaluate(el=>el.closest('main').scrollTo({top:0,behavior:'instant'}));
       if(screenshotDir){

@@ -23931,3 +23931,77 @@ msgstr "Прокрутить вкладки вправо"
 
 msgid "Watch settings sections"
 msgstr "Разделы настроек видео"
+
+msgid "France"
+msgstr "Франция"
+
+msgid "French television today"
+msgstr "Французское телевидение сегодня"
+
+msgid "South Korean television today"
+msgstr "Южнокорейское телевидение сегодня"
+
+msgid "Japanese television today"
+msgstr "Японское телевидение сегодня"
+
+msgid "Show synopsis while paused"
+msgstr "Показывать описание на паузе"
+
+msgid "Shows the title and synopsis on a black screen when playback stays paused. Move the pointer or press a control to return to the picture."
+msgstr "Показывает название и описание на чёрном экране, если воспроизведение остаётся на паузе. Переместите указатель или нажмите элемент управления, чтобы вернуться к видео."
+
+msgid "My upcoming episodes"
+msgstr "Мои предстоящие эпизоды"
+
+msgid "Saved and followed series · Next {AIRING_DAYS} days"
+msgstr "Сохранённые и отслеживаемые сериалы · Следующие {AIRING_DAYS} дней"
+
+msgid "Loading upcoming episodes…"
+msgstr "Загрузка предстоящих эпизодов…"
+
+msgid "Save or follow a series to see its upcoming episodes here."
+msgstr "Сохраните сериал или подпишитесь на него, чтобы видеть здесь предстоящие эпизоды."
+
+msgid "No upcoming episode dates were provided for your series."
+msgstr "Для ваших сериалов не указаны даты предстоящих эпизодов."
+
+msgid "{failed} series could not be checked."
+msgstr "Не удалось проверить сериалы: {failed}."
+
+msgid "Checking the first {AIRING_TITLE_LIMIT} saved or followed series."
+msgstr "Проверяются первые {AIRING_TITLE_LIMIT} сохранённых или отслеживаемых сериалов."
+
+msgid "Personal episode dates come from available addon metadata."
+msgstr "Даты ваших эпизодов взяты из доступных метаданных дополнений."
+
+
+msgid "Custom color"
+msgstr "Свой цвет"
+
+
+msgid "Saturation and brightness"
+msgstr "Насыщенность и яркость"
+
+
+msgid "Hue"
+msgstr "Оттенок"
+
+
+msgid "Color hex code"
+msgstr "Шестнадцатеричный код цвета"
+
+
+msgid "Enter a six-digit hex color."
+msgstr "Введите шестизначный шестнадцатеричный код цвета."
+
+
+msgid "Imported layout"
+msgstr "Импортированный макет"
+
+#. js-lingui-explicit-id
+msgid "Verify"
+msgstr "Проверка"
+
+#. js-lingui-explicit-id
+msgid "Dead black"
+msgstr "Абсолютный чёрный"

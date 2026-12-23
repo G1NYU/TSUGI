@@ -98,7 +98,8 @@ export async function verifyWindowsMusicSettingsBrowser({ browser, origin, insta
           const range=document.createRange();range.selectNodeContents(label);
           return range.getBoundingClientRect().right+6<=selected.getBoundingClientRect().left;
         });
-        return positions.length===3&&Math.max(...positions)-Math.min(...positions)<1&&
+        const rows=[...new Set(positions.map(y=>Math.round(y)))];
+        return positions.length===4&&rows.length===(innerWidth<=540?2:1)&&
           Math.abs(close.top+close.height/2-header.top-header.height/2)<2&&choicesFit;
       }), 'tabs, close button and choice labels align at '+width);
     }

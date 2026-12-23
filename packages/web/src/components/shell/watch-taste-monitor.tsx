@@ -73,8 +73,6 @@ export function TasteMonitor({ output, avatar, prompt, settings, active, matrix,
           <header className="tsugi-taste-command-head">{settings}</header>
         </div>
       </div>
-      <div className="tsugi-taste-crt-neck" aria-hidden/>
-      <div className="tsugi-taste-crt-base" aria-hidden/>
     </section>
   </div>;
 }

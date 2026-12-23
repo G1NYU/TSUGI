@@ -69,7 +69,7 @@ export function CustomCoverEditor({keys,disabled=false,onRefresh,trailingAction}
   return <section className="mt-4 space-y-3" data-ui="custom-manga-cover-editor">
     <input type="file" className="sr-only" tabIndex={-1} ref={input} accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-label={t`Choose custom manga cover`} disabled={disabled||busy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';void choose(file);}}/>
     <div className="reader-cover-actions flex flex-wrap gap-2">
-      <button type="button" className="tsugi-read-action" disabled={disabled||busy||!ready} onClick={()=>input.current?.click()}>{record?<Trans>Replace cover</Trans>:<Trans>Change cover</Trans>}</button>
+      <button type="button" className="tsugi-read-action tsugi-file-action" disabled={disabled||busy||!ready} onClick={()=>input.current?.click()}>{record?<Trans>Replace cover</Trans>:<Trans>Change cover</Trans>}</button>
       {onRefresh&&!record&&!draft&&<button type="button" className="tsugi-read-action" disabled={disabled||busy||!ready} onClick={()=>void refresh()}><Trans>Refresh automatic cover</Trans></button>}
       {record&&!draft&&<button type="button" className="tsugi-read-action" disabled={disabled||busy} onClick={()=>setReset(true)}><Trans>Reset cover</Trans></button>}
       {trailingAction}

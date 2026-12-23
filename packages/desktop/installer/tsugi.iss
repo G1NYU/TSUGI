@@ -111,6 +111,25 @@ function RemovePrivateFont(const Path: String; Flags: Cardinal; Reserved: Intege
 function SetDwmWindowAttribute(Window: HWND; Attribute: Cardinal; var Value: Integer; Size: Cardinal): Integer;
   external 'DwmSetWindowAttribute@dwmapi.dll stdcall';
 
+function CreateRoundRectRgn(X1, Y1, X2, Y2, RadiusX, RadiusY: Integer): THandle;
+  external 'CreateRoundRectRgn@gdi32.dll stdcall';
+function SetWindowRgn(Window: HWND; Region: THandle; Redraw: Integer): Integer;
+  external 'SetWindowRgn@user32.dll stdcall';
+function DeleteSetupRegion(Region: THandle): Integer;
+  external 'DeleteObject@gdi32.dll stdcall';
+
+procedure RoundSetupControl(Control: TWinControl);
+var
+  Region: THandle;
+begin
+  Region := CreateRoundRectRgn(0, 0, Control.Width + 1, Control.Height + 1, Control.Height, Control.Height);
+  if Region <> 0 then begin
+    { Windows owns the region if SetWindowRgn succeeds. }
+    if SetWindowRgn(Control.Handle, Region, 1) = 0 then
+      DeleteSetupRegion(Region);
+  end;
+end;
+
 function ShowSetupWindow(Window: HWND; Command: Integer): Integer;
   external 'ShowWindow@user32.dll stdcall';
 
@@ -217,23 +236,36 @@ begin
     WizardForm.TasksList.Width, WizardForm.TasksList.Height - Delta);
   WizardForm.Bevel.Visible := False;
   WizardForm.Bevel1.Visible := False;
-  WizardForm.ProgressGauge.Height := ScaleY(8);
+  WizardForm.ProgressGauge.Height := ScaleY(10);
   SetupProgress := TNewStaticText.Create(WizardForm);
   SetupProgress.Parent := WizardForm.InstallingPage;
   SetupProgress.AutoSize := False;
-  SetupProgress.Alignment := taRightJustify;
+  SetupProgress.Alignment := taCenter;
+  SetupProgress.Caption := 'Installing 0%';
+  SetupProgress.Color := clWindowText;
+  SetupProgress.Font.Color := clWindow;
   if OnestRegistered then SetupProgress.Font.Name := 'Onest';
   SetupProgress.SetBounds(WizardForm.ProgressGauge.Left,
-    WizardForm.ProgressGauge.Top + WizardForm.ProgressGauge.Height + ScaleY(8),
-    WizardForm.ProgressGauge.Width, ScaleY(18));
+    WizardForm.ProgressGauge.Top, ScaleX(116), ScaleY(25));
+  WizardForm.ProgressGauge.Top := SetupProgress.Top + SetupProgress.Height + ScaleY(6);
+  RoundSetupControl(SetupProgress);
+  RoundSetupControl(WizardForm.ProgressGauge);
 end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+var
+  Percent, EndX: Integer;
 begin
   if Assigned(SetupClose) then
     SetupClose.Enabled := WizardForm.CancelButton.Visible and WizardForm.CancelButton.Enabled;
-  if Assigned(SetupProgress) and (MaxProgress > 0) then
-    SetupProgress.Caption := IntToStr(Round(100.0 * CurProgress / MaxProgress)) + '%';
+  if Assigned(SetupProgress) and (MaxProgress > 0) then begin
+    Percent := Round(100.0 * CurProgress / MaxProgress);
+    if Percent < 0 then Percent := 0;
+    if Percent > 100 then Percent := 100;
+    SetupProgress.Caption := 'Installing ' + IntToStr(Percent) + '%';
+    EndX := WizardForm.ProgressGauge.Left + Round((WizardForm.ProgressGauge.Width - SetupProgress.Width) * Percent / 100.0);
+    SetupProgress.Left := EndX;
+  end;
 end;
 
 function ContainsFiles(Directory: String): Boolean;

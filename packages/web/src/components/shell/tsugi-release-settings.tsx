@@ -11,6 +11,7 @@ import {
   tsugiReleasePage,TSUGI_RELEASES,type TsugiUpdate,writeTsugiAutoCheck,
 } from '@/lib/hosts/shell/tsugi-release';
 import './tsugi-release-settings.css';
+import { StagedProgressBar } from './staged-progress';
 
 function useLatestRelease() {
   return React.useSyncExternalStore(subscribeTsugiRelease,getTsugiReleaseSnapshot,getTsugiReleaseSnapshot);
@@ -75,6 +76,7 @@ function UpdateDialog({update,onClose}:{update:TsugiUpdate;onClose:()=>void}){
   const speed=progress?mib(progress.speed):'';
   const verifiedTag=ready?.tag??'';
   const label=updateTitle(update);
+  const stages=[{id:'download',label:t`Download`},{id:'verify',label:t({id:'Verify',message:'Verify'})},{id:'install',label:t`Install`}];
   return <dialog ref={dialog} className="tsugi-update-dialog" data-ui="tsugi-update-dialog" aria-labelledby={title}
     onCancel={event=>{event.preventDefault();event.stopPropagation();onClose();}}>
     <header>
@@ -83,21 +85,21 @@ function UpdateDialog({update,onClose}:{update:TsugiUpdate;onClose:()=>void}){
     </header>
     {progress&&<>
       {progress.phase==='downloading'?<p><Trans>You can close this window. TSUGI will restart automatically when the update is ready and it’s safe to close.</Trans></p>:<p><Trans>Checking the installer against the published SHA-256 checksum.</Trans></p>}
-      <div className="tsugi-update-progress" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={progress.totalBytes} aria-valuenow={progress.bytesDownloaded}
-        aria-valuetext={t`${downloaded} of ${total} MiB`}>
-        <span style={{inlineSize:`${(progress.bytesDownloaded/progress.totalBytes)*100}%`}} />
-      </div>
+      <StagedProgressBar stages={stages} current={progress.phase==='downloading'?0:1} label={label}
+        value={progress.phase==='downloading'?progress.bytesDownloaded:undefined} max={progress.totalBytes}
+        valueText={progress.phase==='downloading'?t`${downloaded} of ${total} MiB`:label}/>
       <div className="tsugi-update-transfer" aria-hidden="true">
         <span><Trans>{downloaded} of {total} MiB</Trans></span>
         {progress.phase==='downloading'&&progress.speed>0&&<span><Trans>{speed} MiB/s</Trans></span>}
       </div>
     </>}
     {ready&&<>
+      <StagedProgressBar stages={stages} current={2} label={label} state={ready.retryError?'error':'queued'}/>
       <p className="tsugi-release-verified"><Trans>{verifiedTag} · SHA-256 verified</Trans></p>
       <p><Trans>TSUGI will close to run Windows Setup.</Trans></p>
       {ready.retryError&&<p role="alert">{updateError(ready.retryError)}</p>}
     </>}
-    {update.phase==='installing'&&<p role="status"><Trans>Preparing to close TSUGI safely.</Trans></p>}
+    {update.phase==='installing'&&<><StagedProgressBar stages={stages} current={2} label={label}/><p role="status"><Trans>Preparing to close TSUGI safely.</Trans></p></>}
     {update.phase==='error'&&<p role="alert">{updateError(update.error)}</p>}
     {(ready?.retryError||(update.phase==='error'&&update.error!=='update-release-changed'))&&<footer>
       {ready?<button type="button" className="tsugi-read-action tsugi-update-primary" data-focus="own" onClick={()=>void installTsugiUpdate()}><Trans>Retry installation</Trans></button>:

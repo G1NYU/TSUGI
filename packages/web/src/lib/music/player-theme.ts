@@ -69,11 +69,11 @@ export const PLAYER_PALETTES = {
     panel: '#25304A', border: '#3F4C69', accent: '#A4B8F4',
     accentText: '#151D33', muted: '#AAB7D5',
   },
-  // Keep the Dune ID so existing profiles and backups select Custard cream.
+  // Keep the former Custard/Dune ID so saved preferences and backups select Dead black.
   dune: {
-    foreground: '#342719', surface: '#FBEDCA', canvas: '#FFF5D9',
-    panel: '#F4E4BB', border: '#C9B384', accent: '#78571F',
-    accentText: '#FFF5D9', muted: '#655238',
+    foreground: '#F5F5F5', surface: '#0A0A0A', canvas: '#000000',
+    panel: '#151515', border: '#2A2A2A', accent: '#FFFFFF',
+    accentText: '#000000', muted: '#A0A0A0',
   },
 } satisfies Record<string, PlayerPalette>;
 
@@ -103,7 +103,7 @@ export function savePlayerTheme(theme: PlayerThemeId): void {
 }
 
 /** Accent and canvas are independent saved preferences. Presets are deliberately
- *  constrained to accessible colors instead of accepting arbitrary CSS. */
+ *  constrained to validated, opaque hex colors and contrast-adjusted ink. */
 export const PLAYER_ACCENTS = {
   coral: '#F17960',
   'soft-red': '#C44B51',
@@ -123,15 +123,19 @@ export const PLAYER_ACCENTS = {
   graphite: '#28292E',
   smoke: '#44454A',
 } as const;
-export type PlayerAccentId = keyof typeof PLAYER_ACCENTS;
+export type PlayerAccentPresetId = keyof typeof PLAYER_ACCENTS;
+export type PlayerAccentId = PlayerAccentPresetId | `#${string}`;
 const ACCENT_KEY = 'tsugi-global-accent-v1';
-export function isPlayerAccent(value: unknown): value is PlayerAccentId {
+export function isPlayerAccent(value: unknown): value is PlayerAccentPresetId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PLAYER_ACCENTS, value);
 }
 /** Silver was retired. Keep old preferences files importable without
  * treating it as a new red selection or writing over the saved value on read. */
 export function portablePlayerAccent(value: unknown): PlayerAccentId | undefined {
-  return value === 'silver' ? 'coral' : isPlayerAccent(value) ? value : undefined;
+  if(value === 'silver') return 'coral';
+  if(isPlayerAccent(value)) return value;
+  if(typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value)) return value.toUpperCase() as `#${string}`;
+  return undefined;
 }
 export function readPlayerAccent(): PlayerAccentId {
   try {
@@ -140,7 +144,13 @@ export function readPlayerAccent(): PlayerAccentId {
   } catch { return 'coral'; }
 }
 export function savePlayerAccent(value: PlayerAccentId): void {
-  if (isPlayerAccent(value)) storage.set(ACCENT_KEY, value);
+  const validated=portablePlayerAccent(value);
+  if (validated) storage.set(ACCENT_KEY, validated);
+}
+/** Presets and custom opaque HEX colors share a single portable preference. */
+export function playerAccentColor(id: PlayerAccentId): string {
+  const validated=portablePlayerAccent(id) ?? 'coral';
+  return isPlayerAccent(validated) ? PLAYER_ACCENTS[validated] : validated;
 }
 function luminance(value: string): number | undefined {
   const hex = /^#([0-9a-f]{6})$/i.exec(value);
@@ -201,7 +211,30 @@ function tintedForeground(palette: PlayerPalette, id: 'blue' | 'soft-red' | 'cha
   return palette.foreground;
 }
 
+export function accentInk(color: string) {
+  return contrast(luminance(color) ?? 0, 0) >= 4.5 ? '#000000' : '#FFFFFF';
+}
+
+function customAccentForeground(palette: PlayerPalette, color: string) {
+  const backgrounds=[palette.canvas,palette.surface,palette.panel].map(luminance);
+  if(backgrounds.some(value=>value===undefined)) return palette.foreground;
+  const readable=(value:string)=>backgrounds.every(bg=>contrast(bg!,luminance(value)??0)>=4.5);
+  if(readable(color))return color;
+  const channels=[1,3,5].map(at=>parseInt(color.slice(at,at+2),16));
+  for(let step=1;step<=100;step++){
+    for(const target of [0,255]){
+      const tint='#'+channels.map(c=>Math.round(c+(target-c)*step/100).toString(16).padStart(2,'0')).join('');
+      if(readable(tint))return tint;
+    }
+  }
+  return palette.foreground;
+}
+
 export function withPlayerAccent(palette: PlayerPalette, id: PlayerAccentId): PlayerPalette {
+  if(!isPlayerAccent(id)) {
+    const accent=customAccentForeground(palette,playerAccentColor(id));
+    return {...palette,accent,accentText:accentInk(accent)};
+  }
   const canvas = luminance(palette.canvas) ?? 0;
   const candidate = PLAYER_ACCENTS[id];
   const light = luminance(candidate) ?? 1;

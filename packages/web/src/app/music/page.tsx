@@ -441,7 +441,9 @@ export function MusicPage({
   React.useEffect(() => {
     if (!visible || !playbackAllowed || tab !== 'discover' || selectedCollection) setMixDraft(null);
   }, [visible, playbackAllowed, tab, selectedCollection]);
-  const [sourcePane, setSourcePane] = React.useState<'connected' | 'store' | 'playback'>('connected');
+  const [sourcePane, setSourcePane] = React.useState<'connected' | 'store' | 'playback' | 'player'>('connected');
+  const [playerSettingsHost, setPlayerSettingsHost] = React.useState<HTMLDivElement|null>(null);
+  const closeMusicSettings = React.useCallback(()=>setSettingsOpen(false),[]);
   const [storeRevision, setStoreRevision] = React.useState(0);
   React.useEffect(() => { if (libraryRequest) { setTab('library','local'); setSettingsOpen(false);setLocalLibraryRequest(v=>v+1); } }, [libraryRequest]);
 
@@ -1227,11 +1229,11 @@ export function MusicPage({
     settingsCloseRef.current?.focus({ preventScroll: true });
     const sheet = settingsCloseRef.current?.closest<HTMLElement>('[role="dialog"]');
     const dismiss = (event: KeyboardEvent) => {
-      if (!sheet || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+      if (!sheet || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]') || sheet.querySelector('[data-ui="player-settings-choice"][data-state="open"]')) return;
       if (event.key === 'Escape') { event.preventDefault(); setSettingsOpen(false); return; }
       if (event.key !== 'Tab') return;
-      const controls = Array.from(sheet.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,[tabindex]')).filter(node =>
-        node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length > 0 &&
+      const controls = Array.from(sheet.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,summary,[tabindex]')).filter(node =>
+        (node.tagName==='SUMMARY'||node.tabIndex >= 0) && !node.matches(':disabled') && node.getClientRects().length > 0 &&
         !node.closest('[hidden],[inert],[aria-hidden="true"]') && getComputedStyle(node).visibility === 'visible');
       const first = controls[0], last = controls[controls.length - 1];
       if (!first || !last) { event.preventDefault(); return; }
@@ -2822,25 +2824,25 @@ export function MusicPage({
           <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t`Search`} title={t`Search`} aria-current={!selectedCollection && tab === 'search' ? 'page' : undefined} onClick={openMusicSearch}><WatchIcon name="Search"/><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>
           <span className="tsugi-rail-label"><Trans>Music</Trans></span>
           <button type="button" aria-current={tab === 'discover' ? 'page' : undefined}
-            title={t`Discover`} onClick={() => setTab('discover')}><WatchIcon name="Compass"/><Trans>Discover</Trans></button>
+            title={t`Discover`} onClick={() => setTab('discover')}><WatchIcon name="Compass"/><span><Trans>Discover</Trans></span></button>
           <button type="button" aria-current={tab === 'anime-music' ? 'page' : undefined}
-            title={t`Anime Music`} onClick={() => setTab('anime-music')}><WatchIcon name="Clapperboard"/><Trans>Anime Music</Trans></button>
-          <button type="button" aria-current={tab === 'listen' ? 'page' : undefined} title={t`Listen`} onClick={() => setTab('listen')}><WatchIcon name="Disc"/><Trans>Listen</Trans></button>
-          <button type="button" aria-current={tab === 'ink' ? 'page' : undefined} title={t`Radio & Sets`} onClick={() => setTab('ink')}><WatchIcon name="Radio"/><Trans>Radio &amp; Sets</Trans></button>
+            title={t`Anime Music`} onClick={() => setTab('anime-music')}><WatchIcon name="Clapperboard"/><span><Trans>Anime Music</Trans></span></button>
+          <button type="button" aria-current={tab === 'listen' ? 'page' : undefined} title={t`Listen`} onClick={() => setTab('listen')}><WatchIcon name="Disc"/><span><Trans>Listen</Trans></span></button>
+          <button type="button" aria-current={tab === 'ink' ? 'page' : undefined} title={t`Radio & Sets`} onClick={() => setTab('ink')}><WatchIcon name="Radio"/><span><Trans>Radio &amp; Sets</Trans></span></button>
           <button type="button" aria-current={tab === 'library' ? (libraryView === 'overview' ? 'page' : !selectedCollection && (libraryView === 'songs' || libraryView === 'albums') ? 'location' : undefined) : undefined}
-            title={t`Library`} onClick={() => { setTab('library','overview'); }}><WatchIcon name="MusicLibrary"/><Trans>Library</Trans></button>
+            title={t`Library`} onClick={() => { setTab('library','overview'); }}><WatchIcon name="MusicLibrary"/><span><Trans>Library</Trans></span></button>
           <div className="oto-rail-collection-links" hidden={!!selectedCollection}>
             <button type="button" aria-current={tab === 'library' && libraryView === 'songs' ? 'page' : undefined} onClick={() => { setTab('library','songs'); }}><Trans>Songs</Trans></button>
             <button type="button" aria-current={tab === 'library' && libraryView === 'albums' ? 'page' : undefined} onClick={() => { setTab('library','albums'); }}><Trans>Albums</Trans></button>
           </div>
-          <button type="button" title={t`Artists`} aria-current={selectedCollection?.type === 'artist' || (tab === 'library' && libraryView === 'artists') ? 'page' : undefined} onClick={() => { setTab('library','artists'); }}><WatchIcon name="Mic"/><Trans>Artists</Trans></button>
+          <button type="button" title={t`Artists`} aria-current={selectedCollection?.type === 'artist' || (tab === 'library' && libraryView === 'artists') ? 'page' : undefined} onClick={() => { setTab('library','artists'); }}><WatchIcon name="Mic"/><span><Trans>Artists</Trans></span></button>
            <button type="button" aria-current={tab === 'library' && libraryView === 'recent' ? 'page' : undefined}
-            title={t`Recently played`} onClick={() => { setTab('library','recent'); }}><WatchIcon name="History"/><Trans>Recently played</Trans></button>
+            title={t`Recently played`} onClick={() => { setTab('library','recent'); }}><WatchIcon name="History"/><span><Trans>Recently played</Trans></span></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'local' ? 'page' : undefined}
-            title={t`Local music`} onClick={() => { setTab('library','local'); }}><WatchIcon name="Folder"/><Trans>Local music</Trans></button>
+            title={t`Local music`} onClick={() => { setTab('library','local'); }}><WatchIcon name="Folder"/><span><Trans>Local music</Trans></span></button>
           <span className="tsugi-rail-label"><Trans>Playlists & albums</Trans></span>
           <button type="button" aria-current={tab === 'library' && libraryView === SAVED_PLAYLIST_ID ? 'page' : undefined}
-            title={t`Saved tracks`} onClick={() => { setTab('library',SAVED_PLAYLIST_ID); }}><WatchIcon name="Heart"/><Trans>Saved tracks</Trans></button>
+            title={t`Saved tracks`} onClick={() => { setTab('library',SAVED_PLAYLIST_ID); }}><WatchIcon name="Heart"/><span><Trans>Saved tracks</Trans></span></button>
           {railOtherCollections.length > 0 && <div className="oto-rail-collections">{railOtherCollections.map(renderRailCollection)}</div>}
           {railAlbumsList.length > 0 && <div className="oto-rail-albums">
             <button type="button" className="oto-rail-album-toggle" aria-expanded={railAlbums !== 'closed'} aria-controls={railAlbumsId}
@@ -2898,8 +2900,8 @@ export function MusicPage({
       }}
       onMouseDown={event=>{if(navigationAvailable()&&(event.button===3||event.button===4))event.preventDefault();}}
       onMouseUp={event=>{if(!navigationAvailable())return;if(event.button===3){event.preventDefault();musicBack();}else if(event.button===4){event.preventDefault();musicForward();}}}>
-      <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={openSourceSettings}><WatchIcon name="Plug"/><Trans>Music sources</Trans></button>
-        <button type="button" title={t`Music settings`} onClick={event=>{openSourceSettings(event);setSourcePane('playback');}}><WatchIcon name="Settings"/><Trans>Music settings</Trans></button></nav>}>{musicNavigation}</TsugiRail>
+      <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={openSourceSettings}><WatchIcon name="Plug"/><span><Trans>Music sources</Trans></span></button>
+        <button type="button" title={t`Music settings`} onClick={event=>{openSourceSettings(event);setSourcePane('playback');}}><WatchIcon name="Settings"/><span><Trans>Music settings</Trans></span></button></nav>}>{musicNavigation}</TsugiRail>
       {visible && playbackAllowed && !expanded && tab!=='anime-music' && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
         <PlayingArtwork source={playing.artworkURL} target={544} projection readable={artworkAppearance.readable} className="oto-workspace-art" />
       </div>}
@@ -3153,10 +3155,10 @@ export function MusicPage({
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setSettingsOpen(false);
           }}>
-          <aside role="dialog" aria-modal="true" aria-label={sourcePane==='playback'?t`Music settings`:t`Music sources`}
+          <aside role="dialog" aria-modal="true" aria-label={sourcePane==='playback'||sourcePane==='player'?t`Music settings`:t`Music sources`} data-player-pane={sourcePane==='player'||undefined}
             className="tsugi-settings-sheet tsugi-source-sheet tsugi-settings-surface h-full w-full overflow-y-auto px-6 pb-14 pt-10 sm:px-9">
             <div className="tsugi-source-title flex items-center justify-between gap-4">
-              <h2>{sourcePane==='playback'?<Trans>Music settings</Trans>:<Trans>Music sources</Trans>}</h2>
+              <h2>{sourcePane==='playback'||sourcePane==='player'?<Trans>Music settings</Trans>:<Trans>Music sources</Trans>}</h2>
               <button ref={settingsCloseRef} type="button" className="tsugi-icon-action" data-focus="own"
                 onClick={() => setSettingsOpen(false)} aria-label={t`Close`}>
                 <FiX aria-hidden className="text-xl" />
@@ -3166,9 +3168,10 @@ export function MusicPage({
               <button type="button" aria-pressed={sourcePane === 'connected'} onClick={() => setSourcePane('connected')}><Trans>Installed sources</Trans> <span data-count-badge="compact">{connections.length}</span></button>
               <button type="button" aria-pressed={sourcePane === 'store'} onClick={() => setSourcePane('store')}><Trans>Addon store</Trans></button>
               <button type="button" aria-pressed={sourcePane==='playback'} onClick={()=>setSourcePane('playback')}><Trans>Playback & desktop</Trans></button>
+              <button type="button" aria-pressed={sourcePane==='player'} onClick={()=>setSourcePane('player')}><Trans>Player settings</Trans></button>
               <SelectionGlide kind="pill" selection={sourcePane} keyboard/>
             </div>
-            {sourcePane==='playback' ? <div className="tsugi-music-settings-content">
+            {sourcePane==='player' ? <div ref={setPlayerSettingsHost} className="oto-workspace-player-settings tsugi-source-player-host"/> : sourcePane==='playback' ? <div className="tsugi-music-settings-content">
               <BrowserMusicOutputSettings value={outputId} onChange={selectBrowserOutput}/>
               {appBridge()?.nativeMusicAudio && <section className="tsugi-source-section" aria-label={t`Native audio playback`}>
                 <h3 className="tsugi-settings-section-header"><Trans>Native audio playback</Trans></h3>
@@ -3324,7 +3327,7 @@ export function MusicPage({
           setTrackInformation(null);
           if (playlists.some(list => list.id === id)) setTab('library', id);
         }} />}
-      <MusicPlayer badgePreferences={badgePreferences} onBadgePreferences={changeBadgePreferences} suppressTransport={visible && (tab==='anime-music'||tab==='ink') && themeVideoActive} browseRoute={navigation.visits[navigation.cursor].route} onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
+      <MusicPlayer settingsHost={playerSettingsHost} onCloseWorkspaceSettings={closeMusicSettings} badgePreferences={badgePreferences} onBadgePreferences={changeBadgePreferences} suppressTransport={visible && (tab==='anime-music'||tab==='ink') && themeVideoActive} browseRoute={navigation.visits[navigation.cursor].route} onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
         visible: visible && playbackAllowed,
         playbackAllowed, playbackEpoch: playbackRequest.current,
         track: playing,

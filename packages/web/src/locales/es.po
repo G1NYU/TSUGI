@@ -23797,3 +23797,77 @@ msgstr "Desplazar pestañas a la derecha"
 
 msgid "Watch settings sections"
 msgstr "Secciones de ajustes de vídeo"
+
+msgid "France"
+msgstr "Francia"
+
+msgid "French television today"
+msgstr "Televisión francesa hoy"
+
+msgid "South Korean television today"
+msgstr "Televisión surcoreana hoy"
+
+msgid "Japanese television today"
+msgstr "Televisión japonesa hoy"
+
+msgid "Show synopsis while paused"
+msgstr "Mostrar sinopsis en pausa"
+
+msgid "Shows the title and synopsis on a black screen when playback stays paused. Move the pointer or press a control to return to the picture."
+msgstr "Muestra el título y la sinopsis sobre una pantalla negra cuando la reproducción permanece en pausa. Mueve el puntero o pulsa un control para volver a la imagen."
+
+msgid "My upcoming episodes"
+msgstr "Mis próximos episodios"
+
+msgid "Saved and followed series · Next {AIRING_DAYS} days"
+msgstr "Series guardadas y seguidas · Próximos {AIRING_DAYS} días"
+
+msgid "Loading upcoming episodes…"
+msgstr "Cargando próximos episodios…"
+
+msgid "Save or follow a series to see its upcoming episodes here."
+msgstr "Guarda o sigue una serie para ver sus próximos episodios aquí."
+
+msgid "No upcoming episode dates were provided for your series."
+msgstr "No se han proporcionado fechas de próximos episodios para tus series."
+
+msgid "{failed} series could not be checked."
+msgstr "No se pudieron consultar {failed} series."
+
+msgid "Checking the first {AIRING_TITLE_LIMIT} saved or followed series."
+msgstr "Consultando las primeras {AIRING_TITLE_LIMIT} series guardadas o seguidas."
+
+msgid "Personal episode dates come from available addon metadata."
+msgstr "Las fechas de episodios personales proceden de los metadatos disponibles de los complementos."
+
+
+msgid "Custom color"
+msgstr "Color personalizado"
+
+
+msgid "Saturation and brightness"
+msgstr "Saturación y brillo"
+
+
+msgid "Hue"
+msgstr "Tono"
+
+
+msgid "Color hex code"
+msgstr "Código hexadecimal del color"
+
+
+msgid "Enter a six-digit hex color."
+msgstr "Introduce un color hexadecimal de seis dígitos."
+
+
+msgid "Imported layout"
+msgstr "Diseño importado"
+
+#. js-lingui-explicit-id
+msgid "Verify"
+msgstr "Verificar"
+
+#. js-lingui-explicit-id
+msgid "Dead black"
+msgstr "Negro absoluto"

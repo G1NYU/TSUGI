@@ -40,7 +40,11 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     assert.match(await emptyBooks.getAttribute('src'),/ebook-hardback[.]/);
     assert.equal(await emptyBooks.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192);
     if(screenshotDir)await books.locator('.tsugi-reading-empty').screenshot({path:join(screenshotDir,'books-empty-state.png'),animations:'disabled'});
-    await books.getByLabel('Choose ebook files').setInputFiles([
+    const heroImport=books.locator('[data-ui="landscape-spotlight"]').getByRole('button',{name:'Import books',exact:true});
+    const importControl=await heroImport.evaluate(node=>{const style=getComputedStyle(node);return [style.backgroundColor,style.borderRadius];});
+    assert.deepEqual(importControl,['rgb(245, 245, 245)','999px']);
+    const chooser=page.waitForEvent('filechooser');await heroImport.click();
+    await (await chooser).setFiles([
       {name:'Reader desk EPUB.epub',mimeType:'application/epub+zip',buffer:epubFixture({long:true})},
       {name:'Reader desk PDF.pdf',mimeType:'application/pdf',buffer:pdfFixture()},
     ]);

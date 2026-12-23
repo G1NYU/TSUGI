@@ -2,12 +2,12 @@ param(
     [Parameter(Mandatory)][string]$PreviousPayload,
     [Parameter(Mandatory)][string]$NativeShell,
     [Parameter(Mandatory)][string]$WebRoot,
-    [ValidateSet('1.0.4', '1.0.5', '1.0.6')][string]$ReleaseVersion = '1.0.4',
+    [ValidateSet('1.0.4', '1.0.5', '1.0.6', '1.0.7')][string]$ReleaseVersion = '1.0.4',
     [string]$NativeSha256 = '291f625fb2a288ee0c7ec0511ff51fc0d5286f300dfbb18defeb48f8d6632167'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or ($ReleaseVersion -cnotin @('1.0.5','1.0.6')) -or $env:GITHUB_REF -cne "refs/heads/research/tsugi-${ReleaseVersion}-production") {
+if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or ($ReleaseVersion -cnotin @('1.0.5','1.0.6','1.0.7')) -or $env:GITHUB_REF -cne "refs/heads/research/tsugi-${ReleaseVersion}-production") {
     throw 'Only build this candidate on its isolated hosted runner.'
 }
 function Assert-FileHash($Path, $Expected) {
@@ -18,7 +18,9 @@ function Assert-FileHash($Path, $Expected) {
 Assert-FileHash $PreviousPayload 'baaacd34a8ecac8c2ab15afbbede6903c4cc63f198f4075a51e508982db38177'
 if ($NativeSha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing verified native shell digest.' }
 Assert-FileHash $NativeShell $NativeSha256
-$previousVersion, $previousHash = if ($ReleaseVersion -eq '1.0.6') {
+$previousVersion, $previousHash = if ($ReleaseVersion -eq '1.0.7') {
+    '1.0.6', 'ad78a3433d70d186bda411dedac1838462dd2be3af6cba0381e3229d605e53bf'
+} elseif ($ReleaseVersion -eq '1.0.6') {
     '1.0.5', '471ccddde8ef1a7dc217db986c9d4af2d455f408e189fc0efeedb46c66e068f9'
 } elseif ($ReleaseVersion -eq '1.0.5') {
     '1.0.4', 'dfc0f8e78abbf0f9bae503c9a901bb5df3c3fd894084b36cc5a2cbb311b963dd'

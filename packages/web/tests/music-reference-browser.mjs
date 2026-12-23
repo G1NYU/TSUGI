@@ -1,3 +1,4 @@
+import { openWorkspacePlayerSettings } from './music-settings-entry-browser.mjs';
 import { choosePlayerSetting } from './player-setting-choice-browser.mjs';
 // Compare the real TSUGI app with the approved HTML, not another mockup.
 // Original HTML and synthetic media only; no external music or account.
@@ -103,7 +104,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     const music=page.locator('[data-page="music"]');
     const toolbar=music.getByRole('navigation',{name:'Music player shortcuts',exact:true});
     await toolbar.waitFor();
-    assert.equal(await toolbar.getByRole('button').count(),5,'all five approved title-strip shortcuts');
+    assert.equal(await toolbar.getByRole('button').count(),4,'all four remaining reference title-strip shortcuts');
     // Verify the actual rendered, bundled face on every named Music heading.
     const fontSession=await page.context().newCDPSession(page);
     try {
@@ -133,14 +134,14 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-offcut-heading-'+destination.toLowerCase()+'.png'),animations:'disabled'});
       }
     } finally {await fontSession.detach();}
-    const toolbarSettings=toolbar.getByRole('button',{name:'Open player settings',exact:true});
-    await toolbarSettings.click();
-    const settings=music.getByRole('dialog',{name:'Player settings',exact:true});
+    assert.equal(await toolbar.getByRole('button',{name:'Open player settings',exact:true}).count(),0,'no duplicate workspace settings shortcut');
+    const sidebarSettings=music.getByRole('button',{name:'Music settings',exact:true});
+    const settings=await openWorkspacePlayerSettings(music);
     await settings.waitFor();
     assert.equal(await music.locator('.oto-player').count(),0,'settings are directly available without an active track or expanded player');
     await page.keyboard.press('Escape');
     await settings.waitFor({state:'hidden'});
-    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Open player settings');
+    assert.ok(await sidebarSettings.evaluate(node=>node===document.activeElement),'return focus to the sidebar settings button');
     await music.getByRole('button',{name:'Music sources',exact:true}).click();
     const sources=music.getByRole('dialog',{name:'Music sources',exact:true});
     await sources.getByRole('textbox',{name:'Eclipse addon manifest URL'}).fill(source+'/manifest.json');
@@ -176,9 +177,9 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     await dock.waitFor({state:'hidden'});
     await toolbar.getByRole('button',{name:'Toggle listening panel',exact:true}).click();
     assert.equal(await dock.getAttribute('data-mode'),'now');
-    await toolbarSettings.click();
+    await openWorkspacePlayerSettings(music);
     await settings.waitFor();
-    assert.equal(await music.locator('.oto-player').count(),0,'top-bar gear keeps the collection workspace open');
+    assert.equal(await music.locator('.oto-player').count(),0,'sidebar settings keeps the collection workspace open');
     await page.keyboard.press('Escape');
     await settings.waitFor({state:'hidden'});
     assert.equal(await audio.getAttribute('data-audio-request'),request,'title-strip actions retain the active audio request');
@@ -215,7 +216,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       const rail=music.locator('[data-ui="tsugi-desktop-rail"]');
       const railBox=await rail.boundingBox();
       assert.ok(narrowStrip.x>=railBox.x+railBox.width-1,'shortcuts clear the entire compact rail at '+width+': '+JSON.stringify({narrowStrip,railBox}));
-      assert.ok(await toolbar.getByRole('button').evaluateAll(nodes=>nodes.length===5&&nodes.every(node=>{const box=node.getBoundingClientRect();return node.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));})),'all five shortcuts retain their hit targets at '+width);
+      assert.ok(await toolbar.getByRole('button').evaluateAll(nodes=>nodes.length===4&&nodes.every(node=>{const box=node.getBoundingClientRect();return node.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));})),'all four shortcuts retain their hit targets at '+width);
       assert.ok(await rail.evaluate(node=>{
         const box=node.getBoundingClientRect();
         return node.contains(document.elementFromPoint(box.left+box.width/2,8));
@@ -246,10 +247,10 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       const node=document.querySelector(selector);
       if(!node)return [name,null];
       const rect=node.getBoundingClientRect(),s=getComputedStyle(node);
-      return [name,{x:rect.x,y:rect.y,width:rect.width,height:rect.height,radius:s.borderRadius,fontSize:s.fontSize,lineHeight:s.lineHeight}];
+      return [name,{x:rect.x,y:rect.y,width:rect.width,height:rect.height,radius:s.borderRadius,fontSize:s.fontSize,lineHeight:s.lineHeight,columnGap:parseFloat(s.columnGap)||0}];
     })),selectors);
     const browseSelectors = {shortcuts:'.oto-workspace-shortcuts',rail:'.tsugi-desktop-rail',hero:'.tsugi-music-detail-hero',art:'.tsugi-collection-portrait',title:'.tsugi-music-detail-hero h1',play:'.oto-reference-collection-play',row:'.tsugi-music-detail-track',panel:'.tsugi-listening-dock'};
-    const approvedBrowse = {shortcuts:'.ws-window-right',rail:'.ws-sidebar',hero:'.ws-hero',art:'.ws-hero-art',title:'.ws-hero h1',play:'.ws-action.primary',row:'.ws-track-row',panel:'.ws-panel'};
+    const approvedBrowse = {shortcuts:'.ws-window-right',settingsShortcut:'.ws-window-right [aria-label="Player settings"]',rail:'.ws-sidebar',hero:'.ws-hero',art:'.ws-hero-art',title:'.ws-hero h1',play:'.ws-action.primary',row:'.ws-track-row',panel:'.ws-panel'};
     const capture = async (name,actualSelectors,referenceSelectors)=>{
       await Promise.all([page.evaluate(()=>document.fonts.ready),reference.evaluate(()=>document.fonts.ready)]);
       await page.waitForFunction(()=>Array.from(document.querySelectorAll('.tsugi-collection-portrait img,.oto-reference-cover img,img.oto-reference-cover,.tsugi-dock-cover img')).every(img=>img.complete&&img.naturalWidth>0));
@@ -276,7 +277,9 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     }
     const checkBrowse=name=>{
       const {actual,approved}=metrics[name];
-      closeTo(actual.shortcuts.width,approved.shortcuts.width,1,name+' title-strip shortcuts');
+      // The latest annotated request supersedes only the reference’s duplicate
+      // settings shortcut; retain exact remaining button and gap geometry.
+      closeTo(actual.shortcuts.width,approved.shortcuts.width-approved.settingsShortcut.width-approved.shortcuts.columnGap,1,name+' title-strip shortcuts');
       closeTo(actual.rail.width,approved.rail.width,1,name+' sidebar');
       // OFFCUT supersedes the earlier small cover and boxed action styling.
       // Keep rail, dock, row and transport measurements intact.

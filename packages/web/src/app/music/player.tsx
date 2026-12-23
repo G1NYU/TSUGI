@@ -5,6 +5,7 @@ import { BrushDisc as BiDisc, BrushPlay as BiPlay, BrushDown as FiChevronDown, B
 import { Transport } from './transport';
 import { usePresentationMotion } from './presentation-motion';
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 
@@ -154,18 +155,19 @@ export function Timeline({ p, palette, showDuration = false, ruler = false }: { 
 
 type ListeningDockMode = 'closed' | 'now' | 'lyrics' | 'queue';
 
-export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false, browseRoute, artworkAccent, artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs,visualizerColors,onVisualizerPrefs,onBack,badgePreferences,onBadgePreferences }: {
+export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false, browseRoute, artworkAccent, artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs,visualizerColors,onVisualizerPrefs,onBack,badgePreferences,onBadgePreferences,settingsHost,onCloseWorkspaceSettings }: {
   p: MusicPlayerProps; dockAvailable?: boolean; suppressTransport?: boolean; browseRoute?: object; artworkAccent: ArtworkAccent | null;
   artworkAccentEnabled: boolean; onArtworkAccentEnabled(value: boolean): void;
   visualizerPrefs:ArtVisualPalette; visualizerColors:readonly string[]; onVisualizerPrefs(value:ArtVisualPalette):void;
   onBack?: () => void;
+  settingsHost: HTMLDivElement|null;
+  onCloseWorkspaceSettings():void;
   badgePreferences: AudioBadgePreferences;
   onBadgePreferences(next: AudioBadgePreferences): void;
 }) {
   const [dockMode, setDockMode] = React.useState<ListeningDockMode>('closed');
   const dockTrigger = React.useRef<HTMLButtonElement>(null);
   const toolbarDockTrigger = React.useRef<HTMLButtonElement>(null);
-  const toolbarSettingsTrigger = React.useRef<HTMLButtonElement>(null);
   const expandedSettingsTrigger = React.useRef<HTMLButtonElement>(null);
   const restoreSettingsFocus = React.useRef(false);
   const dockPanel = React.useRef<HTMLElement>(null);
@@ -325,7 +327,8 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
       setStageId('imported');
       savePlayerStage('imported', json);
       setImportError('');
-      setSettingsOpen(false);
+      if(settingsHost)onCloseWorkspaceSettings();
+      else closeSettings();
     } catch (reason) {
       setImportError(reason instanceof Error ? reason.message : t`This Eclipse player file could not be imported.`);
     }
@@ -341,11 +344,11 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
     if (settingsOpen || !restoreSettingsFocus.current) return;
     restoreSettingsFocus.current = false;
     if (p.visible === false) return;
-    (p.expanded ? expandedSettingsTrigger : toolbarSettingsTrigger).current?.focus({ preventScroll: true });
+    (p.expanded ? expandedSettingsTrigger : toolbarDockTrigger).current?.focus({ preventScroll: true });
   }, [settingsOpen, p.expanded, p.visible]);
   React.useEffect(() => {
-    if (p.visible === false || !dockAvailable) setSettingsOpen(false);
-  }, [p.visible, dockAvailable]);
+    if (p.visible === false || !dockAvailable || !p.expanded || !p.track) setSettingsOpen(false);
+  }, [p.visible, dockAvailable, p.expanded, p.track]);
   React.useEffect(() => {
     if (!p.expanded && !settingsOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -404,12 +407,11 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
         <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Show queue`} aria-label={t`Show queue`} aria-pressed={dockVisible && dockMode === 'queue'} disabled={!p.track} onClick={() => changeDock(dockVisible && dockMode === 'queue' ? 'closed' : 'queue')}><TsugiIcon name="queue" /></button>
         <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Expand player`} aria-label={t`Expand full player`} disabled={!p.track} data-player-expand-origin="toolbar" onClick={() => changeExpanded(true, 'toolbar')}><TsugiIcon name="up" /></button>
         {floating.available && !p.live && <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Floating player`} aria-label={t`Floating player`} aria-pressed={floating.open} disabled={!p.track && !floating.open} onClick={floating.toggle}><TsugiIcon name="floating" /></button>}
-        <button ref={toolbarSettingsTrigger} type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Player settings`} aria-label={t`Open player settings`} aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(true)}><TsugiWorkspaceSettingsIcon aria-hidden /></button>
       </nav>}
     </header>
   );
   const playerSettings = (
-    <PlayerSettings onClose={closeSettings} importError={importError}
+    <PlayerSettings onClose={closeSettings} embedded={!!settingsHost} importError={importError}
               badgePreferences={badgePreferences} onBadgePreferences={onBadgePreferences}
               badgeLightSurface={isLightAudioBadgeSurface(palette.canvas)}
               stage={stageId} onStage={changeStage}
@@ -433,6 +435,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
               }}
               onImport={(event) => { void importLayout(event); }} />
   );
+  const workspaceSettings = settingsHost ? createPortal(playerSettings,settingsHost) : null;
   const track = p.track;
   const openCatalogue:CatalogueOpener=sourceId=>{
     const open=p.catalogueOpener?.(sourceId);
@@ -449,11 +452,11 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
         <div className="tsugi-mini-queue-panel"><PlaybackQueue p={cataloguePlayer} onSelect={event=>event.currentTarget.closest('details')?.removeAttribute('open')}/></div>
       </details>
     </div>
-  </section>}{settingsOpen && !suppressTransport && p.visible !== false && dockAvailable && <div className="oto-workspace-player-settings">{playerSettings}</div>}</>;
+  </section>}{workspaceSettings}</>;
   return (
     <PlayerVisualsProvider value={{prefs:visualSettings.prefs,urls:visualSettings.urls,transportAccent:basePalette}}>
       {workspaceToolbar}
-      {!p.expanded && settingsOpen && !suppressTransport && p.visible !== false && dockAvailable && <div className="oto-workspace-player-settings">{playerSettings}</div>}
+      {workspaceSettings}
       {!suppressTransport && !p.expanded && !dockNow && <section ref={motionRoot} aria-label={t`Music player`} data-player-material="glass"
         className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
         {track.artworkURL && <div className="oto-mini-frost-art" data-ui="mini-frost-art" aria-hidden="true">
@@ -615,7 +618,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
               </div>
             ) : <JunctionPlayer key={stageId} p={cataloguePlayer} palette={palette} badgePack={badgePack} lyricSession={lyricSession} matrixMode={matrixMode} visualColors={activeVisualColors} readArtworkAccent={artworkAccentEnabled||visualizerPrefs.mode==='artwork'} layout={stageId === 'imported' ? 'default' : stageId} findOpen={offcut && findOpen} onCloseFind={closeFind} />}
           </div>
-          {settingsOpen && playerSettings}
+          {settingsOpen && !settingsHost && playerSettings}
         </section>
       )}
       {downloadTrack&&<TrackDownload track={downloadTrack} onClose={()=>setDownloadTrack(null)}/>}

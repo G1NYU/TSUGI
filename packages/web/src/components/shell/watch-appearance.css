@@ -3,7 +3,7 @@
   --tsugi-rail-width:var(--tsugi-rail-motion-width);
   --watch-ease:cubic-bezier(.2,.8,.2,1);
 }
-:root[data-host=desktop] .tsugi-direct-watch:has(.tsugi-watch-shared-rail[data-expanded=true]) {--tsugi-rail-motion-width:min(221px,52vw)}
+:root[data-host=desktop] .tsugi-direct-watch:has(.tsugi-watch-shared-rail[data-rail-open=true]) {--tsugi-rail-motion-width:min(221px,52vw)}
 :root[data-host=desktop] .tsugi-direct-watch .tsugi-watch-shared-rail[data-expanded] {
   width:var(--tsugi-rail-width); min-width:0; padding:max(17px,var(--tsugi-window-strip,0px)) 12px 20px;
   background:#101116;gap:12px;

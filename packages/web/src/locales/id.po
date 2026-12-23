@@ -23809,3 +23809,77 @@ msgstr "Gulir tab ke kanan"
 
 msgid "Watch settings sections"
 msgstr "Bagian pengaturan video"
+
+msgid "France"
+msgstr "Prancis"
+
+msgid "French television today"
+msgstr "Televisi Prancis hari ini"
+
+msgid "South Korean television today"
+msgstr "Televisi Korea Selatan hari ini"
+
+msgid "Japanese television today"
+msgstr "Televisi Jepang hari ini"
+
+msgid "Show synopsis while paused"
+msgstr "Tampilkan sinopsis saat dijeda"
+
+msgid "Shows the title and synopsis on a black screen when playback stays paused. Move the pointer or press a control to return to the picture."
+msgstr "Menampilkan judul dan sinopsis di layar hitam saat pemutaran tetap dijeda. Gerakkan penunjuk atau tekan kontrol untuk kembali ke gambar."
+
+msgid "My upcoming episodes"
+msgstr "Episode mendatang saya"
+
+msgid "Saved and followed series · Next {AIRING_DAYS} days"
+msgstr "Serial tersimpan dan diikuti · {AIRING_DAYS} hari ke depan"
+
+msgid "Loading upcoming episodes…"
+msgstr "Memuat episode mendatang…"
+
+msgid "Save or follow a series to see its upcoming episodes here."
+msgstr "Simpan atau ikuti serial untuk melihat episode mendatang di sini."
+
+msgid "No upcoming episode dates were provided for your series."
+msgstr "Tidak ada tanggal episode mendatang yang tersedia untuk serial Anda."
+
+msgid "{failed} series could not be checked."
+msgstr "{failed} serial tidak dapat diperiksa."
+
+msgid "Checking the first {AIRING_TITLE_LIMIT} saved or followed series."
+msgstr "Memeriksa {AIRING_TITLE_LIMIT} serial tersimpan atau diikuti pertama."
+
+msgid "Personal episode dates come from available addon metadata."
+msgstr "Tanggal episode pribadi berasal dari metadata addon yang tersedia."
+
+
+msgid "Custom color"
+msgstr "Warna khusus"
+
+
+msgid "Saturation and brightness"
+msgstr "Saturasi dan kecerahan"
+
+
+msgid "Hue"
+msgstr "Rona"
+
+
+msgid "Color hex code"
+msgstr "Kode heksadesimal warna"
+
+
+msgid "Enter a six-digit hex color."
+msgstr "Masukkan warna heksadesimal enam digit."
+
+
+msgid "Imported layout"
+msgstr "Tata letak impor"
+
+#. js-lingui-explicit-id
+msgid "Verify"
+msgstr "Verifikasi"
+
+#. js-lingui-explicit-id
+msgid "Dead black"
+msgstr "Hitam mutlak"

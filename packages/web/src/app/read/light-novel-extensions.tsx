@@ -1,3 +1,4 @@
+import { TaskProgress } from '@/components/shell/staged-progress';
 import { DetailBackButton } from '@/components/detail-back-button';
 import { MorphingText } from '@/components/morphing-text';
 import { magneticAction } from '@/components/interaction-motion';
@@ -1378,7 +1379,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                 {!batchProgress.current&&batchFailed>0&&<> <Trans>Failed: {batchFailed}.</Trans></>}
                 {!batchProgress.current&&batchRemaining>0&&<> <Trans>Not downloaded: {batchRemaining}.</Trans></>}
               </p>
-              {batchProgress.current&&<progress aria-label={t`Chapter download progress`} max={batchProgress.total} value={batchProgress.total-batchProgress.remaining}/>}
+              {batchProgress.current&&<TaskProgress label={t`Chapter download progress`} stage={t`Downloading`} max={batchProgress.total} value={batchProgress.total-batchProgress.remaining}/>}
               {!batchProgress.current&&batchProgress.failed.length>0&&<details>
                 <summary><Trans>Download errors</Trans></summary>
                 <ul>{batchProgress.failed.map(({item,reason})=><li key={item.key}><bdi>{chapterLabel(item.chapter)}</bdi>: {sourceError(reason)}</li>)}</ul>

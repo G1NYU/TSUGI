@@ -122,7 +122,7 @@ export function RailMediaSwitcher({ area, actions, disabled, className = '', onV
   return <nav ref={ref} className={'tsugi-rail-media ' + className} data-selection-glide="pill"
     aria-label={t({ id: 'Media sections', message: 'Media sections' })}>
     {mediaDestinations(actions).map(({ id, label, open }) =>
-      <button type="button" key={id} data-name={id} disabled={disabled}
+      <button type="button" key={id} data-name={id} disabled={disabled} aria-busy={id==='video'&&actions.moviesEntering||undefined}
         onClick={(event) => request(event,id,open)} aria-current={area === id ? 'page' : undefined}
         title={label} aria-label={label}><WatchIcon name={mediaIcons[id]} className="tsugi-media-icon"/></button>)}
     <SelectionGlide kind="pill" selection={area} />

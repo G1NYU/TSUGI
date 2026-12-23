@@ -364,3 +364,7 @@
 /* Keep the detail return above the heading, clear of native drag controls. */
 :root[data-host='desktop'] .tsugi-watch-heading-copy > .tsugi-watch-masthead-back {margin-block-start:-28px;margin-inline-start:-20px;}
 @media (min-width:1024px) { :root[data-host='desktop'] .tsugi-watch-heading-copy > .tsugi-watch-masthead-back {margin-block-start:-36px;} }
+
+/* The audio engine stays alive while choosing a profile/hub, but the floating
+   controls must not cover the chooser's confirmation or setup actions. */
+:root[data-host='desktop'] [data-ui='desktop-workspace']:has(> .tsugi-direct-watch:not([data-watch-layout='rail'])) ~ .tsugi-reading-music {display:none}

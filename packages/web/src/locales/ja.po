@@ -22358,3 +22358,77 @@ msgstr "タブを右にスクロール"
 
 msgid "Watch settings sections"
 msgstr "動画設定のセクション"
+
+msgid "France"
+msgstr "フランス"
+
+msgid "French television today"
+msgstr "今日のフランスのテレビ番組"
+
+msgid "South Korean television today"
+msgstr "今日の韓国のテレビ番組"
+
+msgid "Japanese television today"
+msgstr "今日の日本のテレビ番組"
+
+msgid "Show synopsis while paused"
+msgstr "一時停止中にあらすじを表示"
+
+msgid "Shows the title and synopsis on a black screen when playback stays paused. Move the pointer or press a control to return to the picture."
+msgstr "再生の一時停止が続くと、黒い画面にタイトルとあらすじを表示します。ポインターを動かすか操作ボタンを押すと映像に戻ります。"
+
+msgid "My upcoming episodes"
+msgstr "マイ配信予定エピソード"
+
+msgid "Saved and followed series · Next {AIRING_DAYS} days"
+msgstr "保存・フォローしたシリーズ · 今後{AIRING_DAYS}日間"
+
+msgid "Loading upcoming episodes…"
+msgstr "配信予定のエピソードを読み込み中…"
+
+msgid "Save or follow a series to see its upcoming episodes here."
+msgstr "シリーズを保存またはフォローすると、今後のエピソードがここに表示されます。"
+
+msgid "No upcoming episode dates were provided for your series."
+msgstr "シリーズの今後のエピソードの配信日は提供されていません。"
+
+msgid "{failed} series could not be checked."
+msgstr "{failed}件のシリーズを確認できませんでした。"
+
+msgid "Checking the first {AIRING_TITLE_LIMIT} saved or followed series."
+msgstr "保存・フォローしたシリーズの最初の{AIRING_TITLE_LIMIT}件を確認します。"
+
+msgid "Personal episode dates come from available addon metadata."
+msgstr "マイエピソードの配信日は利用可能なアドオンのメタデータに基づきます。"
+
+
+msgid "Custom color"
+msgstr "カスタムカラー"
+
+
+msgid "Saturation and brightness"
+msgstr "彩度と明るさ"
+
+
+msgid "Hue"
+msgstr "色相"
+
+
+msgid "Color hex code"
+msgstr "カラーの16進コード"
+
+
+msgid "Enter a six-digit hex color."
+msgstr "6桁の16進カラーコードを入力してください。"
+
+
+msgid "Imported layout"
+msgstr "インポートしたレイアウト"
+
+#. js-lingui-explicit-id
+msgid "Verify"
+msgstr "検証"
+
+#. js-lingui-explicit-id
+msgid "Dead black"
+msgstr "漆黒"

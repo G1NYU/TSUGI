@@ -7,7 +7,7 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Plural, Trans } from '@lingui/react/macro';
 import { themeVariables } from '@aiostreams/ui/utils/palette';
-import { PLAYER_PALETTES, readPlayerTheme, savePlayerTheme, isPlayerTheme, type PlayerThemeId, PLAYER_ACCENTS, readPlayerAccent, savePlayerAccent, withPlayerAccent, type PlayerPalette, type PlayerAccentId } from '@/lib/music/player-theme';
+import { PLAYER_PALETTES, readPlayerTheme, savePlayerTheme, isPlayerTheme, type PlayerThemeId, PLAYER_ACCENTS, readPlayerAccent, savePlayerAccent, withPlayerAccent, type PlayerPalette, type PlayerAccentId, type PlayerAccentPresetId, isPlayerAccent, playerAccentColor, accentInk } from '@/lib/music/player-theme';
 import { applyEclipseAppearance, deriveEclipseAppearance } from '@/lib/music/eclipse-appearance';
 import { readPlayerStage, savePlayerStage, readMatrixMode, saveMatrixMode, type PlayerStageId } from '@/lib/music/player-layout';
 import { VisualizerOptions } from '@/app/music/visualizer-options';
@@ -46,6 +46,7 @@ import { SelectionGlide } from './selection-glide';
 import { LuArrowLeft, LuGamepad2 } from 'react-icons/lu';
 import { ControllerSettingsGuide } from './controller-ui';
 import './app-settings.css';
+import { AppearancePickerTray, AccentStudio } from './appearance-picker';
 
 function AmvOptInSettings() {
   const enabled = useAmvsEnabled();
@@ -86,19 +87,19 @@ export function applyGlobalAppearance(root = document.documentElement) {
   applyEclipseAppearance(useImported ? stage : { id: 'default', imported: null, template: null }, root);
   const a = resolveGlobalPalette();
   const border = a.border;
-  const light = theme === 'dune' && !useImported;
-  root.dataset.tsugiTone = light ? 'light' : 'dark';
-  const focus = light || useImported ? a.foreground : '#D5D5DC';
+  root.dataset.tsugiTone = 'dark';
+  const focus = useImported ? a.foreground : '#D5D5DC';
   const accentId = readPlayerAccent();
   root.dataset.tsugiAccent = accentId;
-  const solidAccent = accentId === 'apricot' || accentId === 'graphite' || accentId === 'crimson' || accentId === 'blue' || accentId === 'soft-red' || accentId === 'chartreuse' || accentId === 'smoke';
-  const vars = { ...themeVariables({ background: a.canvas, accent: a.accent, foreground: light ? a.foreground : undefined }),
+  const customAccent=!isPlayerAccent(accentId);
+  const solidAccent = customAccent || accentId === 'apricot' || accentId === 'graphite' || accentId === 'crimson' || accentId === 'blue' || accentId === 'soft-red' || accentId === 'chartreuse' || accentId === 'smoke';
+  const vars = { ...themeVariables({ background: a.canvas, accent: a.accent }),
     '--background': a.canvas, '--foreground': a.foreground, '--paper': a.panel, '--brand': a.accent,
     '--ring': focus, '--tsugi-focus': focus, '--tsugi-on-accent': a.accentText, '--border': border, '--muted': a.muted,
     '--tsugi-canvas': a.canvas, '--tsugi-surface': a.surface, '--tsugi-panel': a.panel,
     '--tsugi-ink': a.foreground, '--tsugi-muted': a.muted, '--tsugi-accent': a.accent,
-    '--tsugi-accent-solid': solidAccent ? PLAYER_ACCENTS[accentId] : a.accent,
-    '--tsugi-on-accent-solid': accentId === 'apricot' ? '#101214' : accentId === 'graphite' ? '#F1F1F4' : accentId === 'crimson' ? '#FFF3F0' : solidAccent ? '#FFFFFF' : a.accentText,
+    '--tsugi-accent-solid': solidAccent ? playerAccentColor(accentId) : a.accent,
+    '--tsugi-on-accent-solid': customAccent ? accentInk(playerAccentColor(accentId)) : accentId === 'apricot' ? '#101214' : accentId === 'graphite' ? '#F1F1F4' : accentId === 'crimson' ? '#FFF3F0' : solidAccent ? '#FFFFFF' : a.accentText,
     '--tsugi-line': border, '--tsugi-wash': 'color-mix(in srgb, ' + a.foreground + ' 7%, ' + a.canvas + ')',
     '--tsugi-glass': a.panel,
     '--tsugi-row': a.surface,
@@ -167,9 +168,9 @@ export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolea
     moss: t({ id: 'Leather Brown', message: 'Leather Brown' }),
     'deep-tide': t({ id: 'Deep Tide', message: 'Deep Tide' }),
     'blue-hour': t({ id: 'Blue Hour', message: 'Blue Hour' }),
-    dune: t({ id: 'Custard cream', message: 'Custard cream' }),
+    dune: t({ id: 'Dead black', message: 'Dead black' }),
   };
-  const accentLabels: Record<PlayerAccentId, string> = {
+  const accentLabels: Record<PlayerAccentPresetId, string> = {
     coral: t`Coral`,
     'soft-red': t`Soft red`,
     blue: t`Royal blue`,
@@ -186,19 +187,29 @@ export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolea
     graphite: t`Graphite`,
     smoke: t`Smoke`,
   };
+  const palette=PLAYER_PALETTES[theme];
+  const accentColor=playerAccentColor(accent);
+  const accentLabel=isPlayerAccent(accent)?accentLabels[accent]:t`Custom`;
+  const selectAccent=(id:PlayerAccentId)=>{savePlayerAccent(id);announce(theme);};
   return <section className="tsugi-global-appearance">
     <h3>{illustrated&&<FiMonitor aria-hidden/>}<Trans id="Appearance">Appearance</Trans></h3>
     <p><Trans>One palette for Movies &amp; TV, Music, Read and Vault.</Trans></p>
-    <div className="tsugi-global-palettes">{(Object.keys(PLAYER_PALETTES) as PlayerThemeId[]).map((id) => {
-      const p = PLAYER_PALETTES[id];
-      const label = paletteLabels[id];
-      return <button type="button" key={id} aria-pressed={theme === id && !(hasImported && useImported)} onClick={() => choose(id)}><span aria-hidden className="tsugi-global-swatch"><i style={{ background:id==='dune'?p.canvas:p.accent }} /><i style={{ background:id==='dune'?p.border:p.muted }} /></span>{label}</button>;
-    })}</div>
-    <h3 className="tsugi-accent-heading" id={accentHeading}>{illustrated&&<FiDroplet aria-hidden/>}<Trans id="Accent">Accent</Trans></h3>
-    <div className="tsugi-accent-options" role="group" aria-labelledby={accentHeading}>{(Object.keys(PLAYER_ACCENTS) as PlayerAccentId[]).map(id => {
-      const label = accentLabels[id];
-      return <button type="button" key={id} aria-pressed={accent === id} onClick={() => { savePlayerAccent(id); announce(theme); }}><i aria-hidden data-light-swatch={id==='apricot'||undefined} style={{ background: PLAYER_ACCENTS[id] }} /><span>{label}</span></button>;
-    })}</div>
+    <AppearancePickerTray label={t`Palette`} note={hasImported&&useImported?t`Imported layout`:paletteLabels[theme]} fill={`linear-gradient(135deg, ${palette.canvas} 0 42%, ${palette.surface} 42% 70%, ${palette.accent} 70%)`}>
+      <div className="tsugi-global-palettes" role="group" aria-label={t`Palette`}>{(Object.keys(PLAYER_PALETTES) as PlayerThemeId[]).map(id => {
+        const p=PLAYER_PALETTES[id], selected=theme===id&&!(hasImported&&useImported);
+        return <button key={id} type="button" aria-pressed={selected} onClick={()=>choose(id)}>
+          <span className="tsugi-global-swatch" aria-hidden style={{background:p.canvas,color:p.foreground,borderColor:p.border}}><i style={{background:p.panel}}/><i style={{background:p.accent}}/>{selected&&<span className="tsugi-palette-check">✓</span>}</span><span>{paletteLabels[id]}</span>
+        </button>;
+      })}</div>
+    </AppearancePickerTray>
+    <h3 id={accentHeading} className="tsugi-accent-heading">{illustrated&&<FiDroplet aria-hidden/>}<Trans id="Accent">Accent</Trans></h3>
+    <AppearancePickerTray label={accentLabel} note={accentColor.toUpperCase()} fill={accentColor}>
+      <div className="tsugi-accent-options" role="group" aria-labelledby={accentHeading}>{(Object.keys(PLAYER_ACCENTS) as PlayerAccentPresetId[]).map(id => {
+        const color=PLAYER_ACCENTS[id];
+        return <button type="button" key={id} aria-pressed={accent===id} onClick={()=>selectAccent(id)}><i aria-hidden style={{background:color,color:accentInk(color)}}>{accent===id?'✓':''}</i><span>{accentLabels[id]}</span></button>;
+      })}</div>
+      <AccentStudio value={accentColor} onApply={selectAccent}/>
+    </AppearancePickerTray>
     {hasImported && <label className="flex items-center gap-3"><input type="checkbox" checked={useImported} onChange={(event) => { storage.set(IMPORT_COLORS_KEY, event.target.checked); announce(theme); }} /><Trans id="Use imported player layout colours throughout Tsugi">Use imported player layout colours throughout Tsugi</Trans></label>}
   </section>;
 }

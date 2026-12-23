@@ -59,7 +59,7 @@ describe('TVmaze discovery',()=>{
     const invalid={...broadcast,show:{...show,externals:{imdb:'tt456'},network:{name:'bad\x01channel'}},name:'bad\x02episode',number:-1,season:NaN,airtime:'27:30',airstamp:'garbage',runtime:-1};
     vi.stubGlobal('fetch',vi.fn(async (url:string)=>new Response(JSON.stringify(url.includes('/web')?[streaming]:[broadcast,invalid]))));
     try{
-      const [air,bad]=await loadTvmazeFeed('broadcast-ca',new AbortController().signal);
+      const [air,bad]=await loadTvmazeFeed('broadcast-fr',new AbortController().signal);
       const [web]=await loadTvmazeFeed('streaming-tomorrow',new AbortController().signal);
       const episode={...valid,network:channel.name,timezone:channel.country.timezone};
       expect(air.id).toBe('tt123');
@@ -75,12 +75,12 @@ describe('TVmaze discovery',()=>{
     const b={...a,id:178002,number:5,name:'Second episode',airstamp:'2026-12-24T00:15:00Z'};
     vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify([a,a,b]))));
     try{
-      const calendar=await loadTvmazeFeed('broadcast-au',new AbortController().signal,true);
+      const calendar=await loadTvmazeFeed('broadcast-kr',new AbortController().signal,true);
       expect(calendar.map(item=>item.id)).toEqual(['tt123','tt123']);
       expect(calendar.map(item=>item.episode?.number)).toEqual([4,5]);
       expect(new Set(calendar.map(tvmazeScheduleKey)).size).toBe(2);
       expect(new Intl.DateTimeFormat('en-GB',{timeZone:calendar[0].episode?.timezone,day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(calendar[0].episode!.airstamp!))).toContain('00:30');
-      expect(await loadTvmazeFeed('broadcast-au',new AbortController().signal)).toHaveLength(1);
+      expect(await loadTvmazeFeed('broadcast-kr',new AbortController().signal)).toHaveLength(1);
     }finally{vi.unstubAllGlobals();}
   });
   it('uses fixed schedule endpoints and crosses dates correctly',()=>{
@@ -89,7 +89,8 @@ describe('TVmaze discovery',()=>{
     expect(tvmazeFeedPath('streaming-tomorrow',date)).toBe('/schedule/web?date=2025-01-01');
     expect(tvmazeFeedPath('broadcast-gb',date)).toBe('/schedule?country=GB&date=2024-12-31');
     expect(tvmazeFeedPath('broadcast-us',date)).toBe('/schedule?country=US&date=2024-12-31');
-    expect(tvmazeFeedPath('broadcast-ca',date)).toBe('/schedule?country=CA&date=2024-12-31');
-    expect(tvmazeFeedPath('broadcast-au',date)).toBe('/schedule?country=AU&date=2024-12-31');
+    expect(tvmazeFeedPath('broadcast-fr',date)).toBe('/schedule?country=FR&date=2024-12-31');
+    expect(tvmazeFeedPath('broadcast-kr',date)).toBe('/schedule?country=KR&date=2024-12-31');
+    expect(tvmazeFeedPath('broadcast-jp',date)).toBe('/schedule?country=JP&date=2024-12-31');
   });
 });

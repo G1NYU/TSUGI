@@ -15,7 +15,7 @@
 }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button {
   border-radius:12px;
-  padding-block-end:4px;
+  padding-block-end:0;
 }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button:hover:not(:disabled) {
   color:var(--tsugi-ink);
@@ -28,19 +28,8 @@
 }
 @media (forced-colors:none) {
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button[aria-current='page'] > svg {
-    color:var(--tsugi-accent);
-  }
-  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button[aria-current='page']::after {
-    content:'';
-    position:absolute;
-    inset-inline-start:calc(50% - 2px);
-    inset-block-end:4px;
-    inline-size:4px;
-    block-size:4px;
-    border-radius:50%;
-    background:var(--tsugi-accent);
-    box-shadow:0 0 6px var(--tsugi-accent);
-    pointer-events:none;
+    color:color-mix(in srgb,var(--tsugi-accent) 70%,var(--tsugi-ink));
+    filter:drop-shadow(0 0 4px color-mix(in srgb,var(--tsugi-accent) 60%,transparent));
   }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill']:has(> .tsugi-selection-glide[data-ready]:not([hidden])) > button[aria-current='page'] {
     background:transparent;
@@ -99,29 +88,20 @@
   inherits: true;
   initial-value: 72px;
 }
+:root[data-host='desktop'] {
+  --tsugi-rail-slide-duration:280ms;
+  --tsugi-rail-slide-ease:cubic-bezier(.77,0,.175,1);
+}
 @media (prefers-reduced-motion:no-preference) {
   :root[data-host='desktop'] :is(
     .tsugi-music-root,.tsugi-read-workspace,.tsugi-vault-root,.tsugi-video-shell,
     .tsugi-direct-watch[data-watch-layout='rail']
   ):has(.tsugi-desktop-rail) {
-    transition:--tsugi-rail-motion-width 280ms cubic-bezier(.22,.85,.25,1);
+    transition:--tsugi-rail-motion-width var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease);
   }
   :root[data-host='desktop'] .tsugi-direct-watch .tsugi-workspace-titlebar::before {
     transition:none;
   }
-  /* Expanded text enters after the rail has made room for it. Never animate
-     letter spacing or font size, and don't delay the accessible toggle. */
-  :root[data-host='desktop'] .tsugi-desktop-rail[data-expanded='true'] :is(
-    .tsugi-rail-context,.tsugi-rail-label,.oto-rail-collection-links,
-    .tsugi-rail-local > button > span:not(.tsugi-reading-unread-dot,.kura-connection-dot,.sr-only),
-    .tsugi-rail-footer > button > span,[data-rail-primary='search'] > :is(span,kbd)
-  ) {
-    animation:tsugi-rail-label-in 160ms ease-out 100ms both;
-  }
-}
-@keyframes tsugi-rail-label-in {
-  from { opacity:0; }
-  to { opacity:1; }
 }
 
 /* The host that reserves the sidebar also owns its width. Vault mounts the
@@ -138,10 +118,10 @@
   --tsugi-rail-width:var(--tsugi-rail-motion-width);
 }
 :root[data-host='desktop'] :is(
-  .tsugi-music-root:has(> .tsugi-desktop-rail[data-expanded='true']),
-  .tsugi-read-workspace:has(> .tsugi-desktop-rail[data-expanded='true']),
-  .tsugi-vault-root:has(.kura-rail.tsugi-desktop-rail[data-expanded='true']),
-  .tsugi-video-shell:has(.tsugi-server-rail.tsugi-desktop-rail[data-expanded='true'])
+  .tsugi-music-root:has(> .tsugi-desktop-rail[data-rail-open='true']),
+  .tsugi-read-workspace:has(> .tsugi-desktop-rail[data-rail-open='true']),
+  .tsugi-vault-root:has(.kura-rail.tsugi-desktop-rail[data-rail-open='true']),
+  .tsugi-video-shell:has(.tsugi-server-rail.tsugi-desktop-rail[data-rail-open='true'])
 ) {
   --tsugi-rail-motion-width:var(--tsugi-rail-expanded);
 }
@@ -259,3 +239,33 @@
     min-block-size:44px;
   }
 }
+
+/* The rail's width is the only expansion animation. Let its existing dock
+   reflow without transforming individual controls or forcing undersized cells. */
+:root[data-host='desktop'] .tsugi-desktop-rail[data-expanded] .tsugi-rail-media[data-selection-glide='pill'] {
+  grid-template-columns:1fr;
+  justify-items:center;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-bottom {
+  container:tsugi-rail-bottom / inline-size;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-expanded] .tsugi-rail-media[data-selection-glide='pill'] > button {
+  max-inline-size:40px;
+}
+@container tsugi-rail-bottom (min-width:170px) {
+  :root[data-host='desktop'] .tsugi-desktop-rail[data-expanded] .tsugi-rail-media[data-selection-glide='pill'] {
+    grid-template-columns:repeat(4,minmax(0,1fr));
+  }
+  :root[data-host='desktop'] .tsugi-desktop-rail[data-expanded] .tsugi-rail-media[data-selection-glide='pill'] > button {
+    max-inline-size:none;
+  }
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-expanded='true'] :is(.tsugi-rail-local,.tsugi-rail-footer) > button > span:not(.tsugi-reading-unread-dot,.kura-connection-dot,.sr-only) {
+  min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+
+:root[data-host='desktop'] .tsugi-desktop-rail[data-expanded='true'] :is(.tsugi-rail-context,.tsugi-rail-label) {
+  min-inline-size:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+:root[data-host='desktop'] .tsugi-rail-media > button[aria-busy='true'] {cursor:progress;color:var(--tsugi-ink)}

@@ -176,7 +176,7 @@ export function NovelReaderSettings({ value, onChange, onReset, preview = false,
             <small><Trans>TTF, OTF or WOFF2, up to 24 MB. Stored on this device.</Trans></small>
           </div>
           <div className="tsugi-novel-font-actions">
-            <label className="tsugi-read-action tsugi-novel-file-action">
+            <label className="tsugi-read-action tsugi-novel-file-action tsugi-file-action">
               <input className="sr-only" type="file" aria-label={t`Upload font`} accept=".ttf,.otf,.woff2" disabled={fontBusy} onChange={event => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = '';

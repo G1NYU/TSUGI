@@ -149,7 +149,7 @@ export function MalCollectionPanel({kind,entries,busy,selectedId,run,onImport,on
             <small>{preview?<Trans id="Export ready for review">Export ready for review</Trans>:animeLayout==='import'?<Trans id="MyAnimeList XML or XML.GZ · up to 8 MiB and 3,000 titles">MyAnimeList XML or XML.GZ · up to 8 MiB and 3,000 titles</Trans>:<Trans id="MyAnimeList XML or XML.GZ · up to 8 MiB">MyAnimeList XML or XML.GZ · up to 8 MiB</Trans>}</small>
           </div>
           <input ref={fileInput} type="file" className="sr-only" tabIndex={-1} accept=".xml,.xml.gz,application/xml,application/gzip" aria-label={t({ id: "Choose MyAnimeList export", message: "Choose MyAnimeList export" })} disabled={locked} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';void chooseFile(file);}}/>
-          <button type="button" className="tsugi-read-action" disabled={locked} onClick={()=>fileInput.current?.click()}>{animeLayout==='import'?<Trans id="Choose file">Choose file</Trans>:<Trans id="Import MAL list">Import MAL list</Trans>}</button>
+          <button type="button" className="tsugi-read-action tsugi-file-action" disabled={locked} onClick={()=>fileInput.current?.click()}>{animeLayout==='import'?<Trans id="Choose file">Choose file</Trans>:<Trans id="Import MAL list">Import MAL list</Trans>}</button>
         </div>
       </div>}
     </div>

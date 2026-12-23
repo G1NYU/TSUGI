@@ -274,6 +274,10 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     await search.fill('nIGHT signal');
     await row('vault-audio-running').waitFor();
     await row('vault-audio-running').getByRole('progressbar',{name:'Download progress for Night Signal.m4a',exact:true}).waitFor();
+    assert.ok(await row('vault-audio-running').locator('.tsugi-task-progress').evaluate(node=>{
+      const track=node.querySelector('progress').getBoundingClientRect(),pill=node.querySelector('.tsugi-progress-pill').getBoundingClientRect();
+      return track.height>=7&&pill.left>=track.left-1&&pill.right<=track.right+1;
+    }),'Vault status capsule fits its actual transfer bar');
     assert.equal(await row('vault-audio-waiting').count(),0);
     assert.equal(await row('vault-book-done').count(),0);
     assert.ok((await search.boundingBox()).width>=80,'filtering out the completed archive keeps the query input usable');

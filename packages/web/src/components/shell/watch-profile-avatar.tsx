@@ -42,7 +42,7 @@ export function WatchProfilePicture({profileId,name,busy,onChanged}:{profileId:n
       <WatchProfileAvatar profileId={profileId} name={name}/>
       <div>
         <input ref={input} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label={t`Choose profile picture`} disabled={busy||saving} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void choose(file);}}/>
-        <button type="button" className="tsugi-read-action" disabled={busy||saving} onClick={()=>input.current?.click()}>{saving?<Trans>Saving picture…</Trans>:<Trans>Change profile picture</Trans>}</button>
+        <button type="button" className="tsugi-read-action tsugi-file-action" disabled={busy||saving} onClick={()=>input.current?.click()}>{saving?<Trans>Saving picture…</Trans>:<Trans>Change profile picture</Trans>}</button>
         {readWatchAvatar(profileId)&&<button type="button" className="tsugi-read-action" disabled={busy||saving} onClick={remove}><Trans>Remove profile picture</Trans></button>}
       </div>
     </div>

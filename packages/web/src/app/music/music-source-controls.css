@@ -118,7 +118,7 @@
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-tabs {
   display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-columns:repeat(4,minmax(0,1fr));
   overflow:clip;
   padding:3px;
   gap:3px;
@@ -126,6 +126,11 @@
   border:1px solid var(--tsugi-settings-rim);
   border-radius:14px;
   background:color-mix(in srgb,var(--tsugi-ink) 5%,transparent);
+}
+@media (max-width:540px) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-tabs {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-tabs > button {
   min-block-size:42px;
@@ -135,6 +140,7 @@
   justify-content:center;
   gap:5px;
   white-space:normal;
+  border-radius:10px!important;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-tabs > button [data-count-badge] {
   flex:none;
@@ -144,6 +150,11 @@
   font-weight:650;
 }
 .tsugi-source-tabs > .tsugi-selection-glide {background:var(--tsugi-settings-control);box-shadow:var(--tsugi-settings-lip);}
+@media (forced-colors:none) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-tabs > .tsugi-selection-glide {
+    clip-path:inset(0 round var(--tsugi-glide-radius,9px));
+  }
+}
 :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-section {
   gap:11px;
   margin-block:0 var(--tsugi-settings-gap);

@@ -50,7 +50,7 @@ function installUpdaterFixture(){
 }
 
 export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFixture,screenshotDir}){
-  const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB',reducedMotion:'reduce'});
+  const page=await browser.newPage({viewport:{width:2560,height:1440},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(18_000);
   const errors=[];
   page.on('pageerror',error=>errors.push(String(error)));
@@ -110,7 +110,27 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     await page.evaluate(()=>window.__updaterFixture.emitProgress('downloading',52*1048576));
     await popup.getByText('52 of 120 MiB',{exact:true}).waitFor();
     assert.equal(await popup.getByRole('progressbar').getAttribute('aria-valuenow'),String(52*1048576));
+    const stageCheck=async(expected,percent)=>{
+      const result=await popup.locator('.tsugi-staged-progress').evaluate(node=>{
+        const track=node.querySelector('.tsugi-stage-track').getBoundingClientRect();
+        const head=node.querySelector('.tsugi-progress-pill').getBoundingClientRect();
+        return {stage:node.querySelector('[data-stage-state=active]')?.getAttribute('data-stage'),
+          text:node.querySelector('.tsugi-progress-percent')?.textContent??null,
+          fit:head.left>=track.left-1&&head.right<=track.right+1&&node.scrollWidth<=node.clientWidth,
+          fill:node.querySelector('.tsugi-stage-fill').getBoundingClientRect().width/track.width};
+      });
+      assert.equal(result.stage,expected);
+      assert.equal(result.text,percent);
+      assert.equal(result.fit,true,'stage capsule fits the measured track');
+      assert.deepEqual(await popup.locator('.tsugi-stage-labels li').allTextContents(),['Download','Verify','Install']);
+      return result.fill;
+    };
+    assert.ok(Math.abs(await stageCheck('download','43%')-52/120/3)<.01,'download fraction is scoped to the download stage');
     await capture('03-downloading');
+    await page.setViewportSize({width:390,height:844});
+    await stageCheck('download','43%');
+    await capture('03-downloading-compact');
+    await page.setViewportSize({width:2560,height:1440});
     await page.keyboard.press('Escape');
     await popup.waitFor({state:'detached'});
     const resume=region.getByRole('button',{name:'View update progress',exact:true});
@@ -125,7 +145,13 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     await popup.getByRole('heading',{name:'Verifying download',exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.__updaterFixture.downloads.length),1,'closing and reopening the popup never starts over');
     assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0,'never installs before verification');
+    assert.equal(await popup.getByRole('progressbar').getAttribute('aria-valuenow'),null,'verification has no invented percent');
+    assert.ok(Math.abs(await stageCheck('verify',null)-1/3)<.01,'only download is complete');
     await capture('04-verifying');
+    await page.setViewportSize({width:390,height:844});
+    await stageCheck('verify',null);
+    await capture('04-verifying-compact');
+    await page.setViewportSize({width:2560,height:1440});
     await page.evaluate(()=>window.__updaterFixture.emitResult());
     await popup.getByText('v0.9.3 · SHA-256 verified',{exact:true}).waitFor();
     await popup.getByRole('alert').filter({hasText:/couldn’t close safely/}).waitFor();
@@ -183,6 +209,24 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     await region.getByText('Update available',{exact:true}).waitFor();
     assert.equal(await region.getByRole('button',{name:'Download and install',exact:true}).count(),0,'portable mode never offers installation');
     assert.equal(await region.getByRole('link',{name:'View release on GitHub',exact:true}).getAttribute('href'),'https://github.com/G1NYU/TSUGI/releases/tag/v0.9.3');
+    await page.evaluate(()=>localStorage.setItem('aiokai-desktop-player-theme-v1','"dune"'));
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(origin);
+    await page.waitForFunction(()=>document.documentElement.dataset.tsugiTheme==='dune'&&document.documentElement.dataset.tsugiTone==='dark');
+    await shortcut.click();
+    await page.evaluate(()=>{window.__updaterFixture.status='newer-release';});
+    await region.getByRole('button',{name:'Check for updates',exact:true}).click();
+    await region.getByRole('button',{name:'Download and install',exact:true}).click();
+    await popup.getByRole('heading',{name:'Downloading update',exact:true}).waitFor();
+    await page.evaluate(()=>window.__updaterFixture.emitProgress('downloading',88*1048576));
+    await popup.getByText('88 of 120 MiB',{exact:true}).waitFor();
+    await popup.locator('.tsugi-stage-fill').evaluate(node=>Promise.all(node.getAnimations().map(anim=>anim.finished.catch(()=>{}))));
+    assert.ok(Math.abs(await stageCheck('download','73%')-88/120/3)<.01,'animated progress reaches correct final value');
+    await capture('08-dead-black-compact');
+    await page.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});
+    await stageCheck('download','73%');
+    await capture('09-forced-colors');
     assert.deepEqual(errors,[]);
     console.log('PASS: quiet checks, exact origin release link, safe Markdown, explicit popup, dismiss/reopen, real progress binding, verification, errors and retries, install IPC and portable fallback.');
   }finally{await page.close();}

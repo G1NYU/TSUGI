@@ -18,12 +18,14 @@ export function RailSelectionGlide() {
     const host = marker?.parentElement;
     if (!marker || !host) return;
     let active: HTMLButtonElement | undefined;
+    let lastGeometry: string | undefined;
 
     function sync() {
       if (!host || !marker) return;
       const next = choices.flatMap(selector => Array.from(host.querySelectorAll<HTMLButtonElement>(selector)))
         .find(node => node.offsetWidth && (node.getAttribute('aria-current') !== 'location' || matchMedia('(max-width:760px)').matches));
-      if (next !== active) {
+      const routeChanged = next !== active;
+      if (routeChanged) {
         if (active) {
           resize.unobserve(active);
           active.removeAttribute('data-rail-glide-current');
@@ -34,15 +36,25 @@ export function RailSelectionGlide() {
       if (!next) {
         marker.hidden = true;
         delete marker.dataset.ready;
+        lastGeometry = undefined;
         return;
       }
       const bounds = next.getBoundingClientRect();
       const frame = host.getBoundingClientRect();
       const x = bounds.left - frame.left - host.clientLeft + host.scrollLeft;
       const y = bounds.top - frame.top - host.clientTop + host.scrollTop;
-      marker.style.transform = `translate3d(${x}px,${y}px,0)`;
-      marker.style.width = `${bounds.width}px`;
-      marker.style.height = `${bounds.height}px`;
+      const transform = `translate3d(${x}px,${y}px,0)`;
+      const width = `${bounds.width}px`, height = `${bounds.height}px`;
+      // Resize is not a route change. Keep the selected paint on its actual
+      // button rather than animating across unrelated navigation items.
+      const geometry = `${transform};${width};${height}`;
+      if (routeChanged || lastGeometry !== geometry) {
+        lastGeometry = geometry;
+        marker.style.transition = routeChanged ? '' : 'none';
+        marker.style.transform = transform;
+        marker.style.width = width;
+        marker.style.height = height;
+      }
       marker.hidden = false;
       next.setAttribute('data-rail-glide-current', '');
       if (!marker.dataset.ready) {

@@ -385,7 +385,12 @@ export function installStremioFixture(initializeStartup=true){
       case 'browse-metadata':
       case 'metadata':{
         const source=profile.sources.find(s=>s.sourceId===a.sourceId&&s.enabled&&s.manifest.resources.includes('meta'));
+        if(f.releaseCalendarMetadata?.[a.itemId]&&a.sourceId===0){
+          const metadata=f.releaseCalendarMetadata[a.itemId];
+          return reply({sourceId:0,metadata:{...metadata,id:a.itemId,mediaType:a.mediaType}});
+        }
         if(a.sourceId===0&&f.boardFixture&&a.itemId==='tt90007')return reply({sourceId:0,metadata:{id:a.itemId,mediaType:'movie',name:'Fixture alias movie',description:null,videos:[{id:a.itemId,name:'Fixture alias movie',season:null,episode:null}]}});
+        if(f.detailControlsFixture&&a.sourceId!==0&&/^(mal|kitsu):/.test(a.itemId))return emit(null,'unsupported-resource');
         if(f.boardFixture&&source?.sourceId===103&&a.itemId==='tmdb:90007')return reply({sourceId:103,metadata:{id:a.itemId,mediaType:'movie',name:'Fixture alias movie',description:null,videos:[{id:a.itemId,name:'Fixture alias movie',season:null,episode:null}],identities:['tt90007','tmdb:90007']}});
         if(f.boardFixture&&a.itemId==='tmdb:tv:90021')return emit(null,'unsupported-resource');
         if(f.boardFixture&&a.itemId==='tt90021'){
@@ -1547,7 +1552,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await genreShelves.click();
     await genreShelves.and(page.locator('[aria-pressed="true"]')).waitFor();
     const feeds=discovery.locator('[data-ui="series-discovery-feed"]');
-    for(const feed of ['streaming-today','streaming-tomorrow','broadcast-us','broadcast-gb','broadcast-ca','broadcast-au']){
+    for(const feed of ['streaming-today','streaming-tomorrow','broadcast-us','broadcast-kr','broadcast-jp','broadcast-fr','broadcast-gb']){
       const row=discovery.locator('[data-ui="series-discovery-feed"][data-feed="'+feed+'"]');
       await row.getByRole('button',{name:'Family Guy',exact:true}).waitFor();
       assert.equal(await row.getByRole('button',{name:'Family Guy',exact:true}).count(),1);
@@ -4661,6 +4666,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await firstLaunch.keyboard.press('Escape');
     const settingsPreview=subtitleSettings.locator('[data-ui="subtitle-preview"] .tsugi-subtitle-preview-caption');
     const fontInput=subtitleSettings.getByLabel('Upload font',{exact:true});
+    assert.deepEqual(await fontInput.evaluate(node=>{const style=getComputedStyle(node,'::file-selector-button');return [style.backgroundColor,style.borderRadius];}),['rgb(245, 245, 245)','999px']);
     await fontInput.setInputFiles({name:'invalid.ttf',mimeType:'font/ttf',buffer:Buffer.from('not a valid font file')});
     await subtitleSettings.getByText('Choose a supported .ttf or .otf font.',{exact:true}).waitFor();
     const fontBytes=await readFile(new URL('../../desktop/core/src/subtitle_fonts/fixture.ttf',import.meta.url));

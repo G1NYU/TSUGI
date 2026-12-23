@@ -22,7 +22,7 @@
     .tsugi-home-desk button.primary, .tsugi-world-actions > button.primary
   ):not(:where([data-selection-glide]>button,[role='tab'],[role='switch'],[data-ui='player-controls'] *,
     .tsugi-player-controls *,.tsugi-chapter-toolbar *,.tsugi-desktop-rail *,
-    .UI-IconButton__root,.UI-Modal__close,.UI-Drawer__close,.UI-CloseButton__root,[data-window-action])) {
+    .UI-IconButton__root,.UI-Modal__close,.UI-Drawer__close,.UI-CloseButton__root,.tsugi-file-action,[data-window-action])) {
     --tsugi-silk-control:1;
     --tsugi-action-radius:var(--tsugi-silk-action-radius);
     background:linear-gradient(180deg,#ffffff22,transparent 75%),var(--tsugi-accent-solid,var(--tsugi-accent))!important;
@@ -38,7 +38,7 @@
   :root[data-host='desktop'] body button.UI-Button__root:not(:where(.UI-IconButton__root,.UI-Modal__close,.UI-Drawer__close,[data-intent$='-basic'],[data-intent$='-link'],[role='tab'],.tsugi-desktop-rail *)) {
     --tsugi-action-radius:var(--tsugi-silk-action-radius);
   }
-  :root[data-host='desktop'] body button.tsugi-read-action:not(:where(.tsugi-icon-action,.tsugi-vault-icon-action,.tsugi-desktop-rail *,.tsugi-chapter-toolbar *,.tsugi-player-controls *)) {
+  :root[data-host='desktop'] body button.tsugi-read-action:not(:where(.tsugi-icon-action,.tsugi-vault-icon-action,.tsugi-desktop-rail *,.tsugi-chapter-toolbar *,.tsugi-player-controls *,.tsugi-file-action)) {
     --tsugi-action-radius:var(--tsugi-silk-action-radius);
     --tsugi-pill-finish:var(--tsugi-silk-shine);
   }
@@ -88,7 +88,6 @@
   /* These native selections already had a painted accent state. Inactive
    * elements remain exactly as authored; the selected state alone changes. */
   :root[data-host='desktop'] body :is(
-    .tsugi-accent-options > button,
     .tsugi-vault-destinations > button,.tsugi-reader-choice > button,
     .tsugi-reader-layout-options > button,.tsugi-amv-facet-button,
     .tsugi-stream-filter-rail button,.tsugi-subtitle-preset

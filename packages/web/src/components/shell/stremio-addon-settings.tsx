@@ -21,8 +21,8 @@ import { writeWatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
 import { readMalPosterBadges, readPosterPattern, writeMalPosterBadges, writePosterPattern, watchPosterSources } from '@/lib/watch-poster-pattern';
 import { StremioAccountImport, AddonLogo, importFailureText, manifestFailureText } from './stremio-account-import';
 import { MdblistSettings } from './mdblist-settings';
-import { inspectWatchSetup,watchConnectionsReady,WatchSetupGate,TmdbSettings,type WatchSetupCheck } from './watch-setup-gate';
-import { MalAnimeLibrary } from './mal-anime-library';
+import { inspectWatchSetup,watchConnectionsReady,WatchSetupGate,TmdbSettings,type WatchSetupCheck,type PreparedWatchEntry } from './watch-setup-gate';
+import { MalAnimeLibrary, type AnimeLibraryNavigation } from './mal-anime-library';
 import { WatchFollowingShelf } from './watch-following-shelf';
 import { WatchSaved } from './watch-saved';
 import { WatchTaste } from './watch-taste';
@@ -129,8 +129,10 @@ function watchHealthFailure(reason: unknown) {
 
 export type WatchBrowseLayout = 'profiles' | 'setup' | 'hubs' | 'rail';
 
-export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',initialAnimeSearch='',openServer}:{onBrowseLayout?:(layout:WatchBrowseLayout)=>void;initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlaybackReturn|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane;initialAnimeSearch?:string}={}){
+export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',initialAnimeSearch='',openServer,preparedEntry}:{preparedEntry?:PreparedWatchEntry;onBrowseLayout?:(layout:WatchBrowseLayout)=>void;initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlaybackReturn|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane;initialAnimeSearch?:string}={}){
   const desktopArea=useDesktopArea();
+  const prepared=preparedEntry&&'state' in preparedEntry?preparedEntry:undefined;
+  const preparedMatches=!!prepared&&prepared.state.activeProfileId===initialProfileId;
   const [autoPlayFirst]=useSetting(settings.playback.autoPlayFirst);
   const [maxQuality]=useSetting(settings.playback.watchAutoplayMaxQuality);
   const [maxSizeGb]=useSetting(settings.playback.watchAutoplayMaxSizeGb);
@@ -139,9 +141,11 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const [boardSearch,setBoardSearch]=React.useState('');
   const [boardSearchKind,setBoardSearchKind]=React.useState<'movie'|'series'>();
   const [animeSearch,setAnimeSearch]=React.useState(initialAnimeSearch);
+  const animeNavigation=React.useRef<AnimeLibraryNavigation>(null);
+  const [animeNestedView,setAnimeNestedView]=React.useState(false);
   const [searchMount,setSearchMount]=React.useState<HTMLDivElement|null>(null);
   const [homeLayoutMount,setHomeLayoutMount]=React.useState<HTMLDivElement|null>(null);
-  const [entered,setEntered]=React.useState(workspace&&initialProfileId!==undefined);
+  const [entered,setEntered]=React.useState(workspace&&initialProfileId!==undefined&&(!prepared||preparedMatches));
   const amvsEnabled=useAmvsEnabled();
   const [requestedPane,setPane]=React.useState<WatchPane>(initialPane);
   const pane=requestedPane==='amvs'&&!amvsEnabled?'home':requestedPane;
@@ -165,10 +169,10 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const [hubChoice,setHubChoice]=React.useState<StreamingHubChoice>('standalone');
   const [creating,setCreating]=React.useState(false);
   const titleId=React.useId();
-  const [profileState,setProfileState]=React.useState<ProfileState|null>(null);
-  const [profileReady,setProfileReady]=React.useState(false);
-  const [setupVerified,setSetupVerified]=React.useState<number>();
-  const [setupCheck,setSetupCheck]=React.useState<WatchSetupCheck>();
+  const [profileState,setProfileState]=React.useState<ProfileState|null>(prepared?.state??null);
+  const [profileReady,setProfileReady]=React.useState(!!prepared);
+  const [setupVerified,setSetupVerified]=React.useState<number|undefined>(preparedMatches&&prepared?.check&&watchConnectionsReady(prepared.check)?prepared.state.activeProfileId:undefined);
+  const [setupCheck,setSetupCheck]=React.useState<WatchSetupCheck|undefined>(prepared?.check);
   const [profileName,setProfileName]=React.useState('');
   const [renameName,setRenameName]=React.useState('');
   const [,setAvatarRevision]=React.useState(0);
@@ -199,12 +203,12 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const [url,setUrl]=React.useState('');
   const [consent,setConsent]=React.useState(false);
   const [review,setReview]=React.useState<AddonReview|null>(null);
-  const [sources,setSources]=React.useState<AddonSource[]>([]);
+  const [sources,setSources]=React.useState<AddonSource[]>(prepared?.sources??[]);
   React.useEffect(() => {
     if (profileReady && profileId !== undefined) sourceHealth.publish('watch', sources.map(source => watchSourceHealth(profileId, source)));
   }, [profileId, profileReady, sources]);
   const [busy,setBusy]=React.useState(false);
-  const [error,setError]=React.useState('');
+  const [error,setError]=React.useState(preparedEntry&&'error' in preparedEntry?feedback(preparedEntry.error):'');
   const [importReport,setImportReport]=React.useState<{profileId:number;result:ImportResult}|null>(null);
   const importedCount=importReport?.result.historyImport?.imported??0;
   const [notice,setNotice]=React.useState('');
@@ -286,7 +290,9 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   }
   React.useEffect(()=>{
     mounted.current=true;
-    void run(async()=>{
+    if(preparedEntry){
+      if(prepared)onProfileSelected?.(preparedMatches?prepared.state.activeProfileId:undefined);
+    }else void run(async()=>{
       const state=await listAddonProfiles();
       if(!mounted.current)return;
       // A remembered profile indicates an entry preference, not verified
@@ -616,7 +622,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     // destroy an already-issued capability before it can be consumed.
     onPlay({profileId,selection:{reviewId:picked.reviewId,optionIndex:index},mediaType:item.mediaType,itemId:item.id,videoId:video,title:metadata?.name??item.name,
       episodeTitle:isWatchMovie(item.mediaType)?null:metadata?.videos.find(v=>v.id===video)?.name??episodeTitle,
-      titleArtwork,certifications:titleCinema?.certifications,titleLogo:titleCinema?.logo,titlePoster:titleCinema?.poster??metadata?.poster??item.poster,episodeArtwork:episodeArtwork?{videoId:video,url:episodeArtwork}:undefined,
+      titleArtwork,certifications:titleCinema?.certifications,titleLogo:titleCinema?.logo,titlePoster:titleCinema?.poster??metadata?.poster??item.poster,titleDescription:metadata?.description??titleCinema?.description??item.description,episodeArtwork:episodeArtwork?{videoId:video,url:episodeArtwork}:undefined,
       startMs,anime:pane==='anime'||item.mediaType.startsWith('anime')||item.id.startsWith('kitsu:')||(pane==='taste'&&watchFollowScope(followOrigin.current??item,false)==='anime'),videos:metadata?.videos??[],routes:watchVideoRoutes(item,video,metadata),refractTitleIds:refractTitleIds(item,metadata,cinema),streamSources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('stream')).map(s=>({sourceId:s.sourceId,name:s.manifest.name,logo:s.manifest.logo})),
       subtitleSources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('subtitles')).map(s=>({sourceId:s.sourceId,name:s.manifest.name}))});
   }
@@ -1058,15 +1064,15 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const heroProgress=title&&heroVideoId?progressFor(title,heroVideoId):null;
   const canResumeHero=!!heroProgress&&!heroProgress.completed&&heroProgress.positionMs>0&&heroProgress.positionMs<heroProgress.durationMs;
   const titleBackdropSources=[cinema?.background,details?.background,title?.background,cinema?.poster,details?.poster,title?.poster,...(title?.posterAlternatives??[])].filter((value):value is string=>!!value);
-  const titleFacts:{label:string;value:React.ReactNode}[]=[
+  const titleFacts:{label:string;provider?:string;value:React.ReactNode}[]=[
     {label:t`Release`,value:details?.releaseInfo??cinema?.releaseInfo??title?.releaseInfo},
     {label:t`Seasons`,value:hasEpisodeTab?seasons.filter(season=>season!=='other'&&season!=='0').length||undefined:undefined},
     {label:t`Known episodes`,value:hasEpisodeTab?videos.length||undefined:undefined},
     {label:t`Runtime`,value:details?.runtime??(cinemaRuntime?t`${cinemaRuntime} min`:undefined)},
     {label:t`Genres`,value:genres?.join(', ')},
-    {label:t`IMDb`,value:details?.imdbRating!==undefined?details.imdbRating.toFixed(1)+'/10':undefined},
-    {label:t`TMDB`,value:cinema?.tmdbRating!==undefined?cinema.tmdbRating.toFixed(1)+'/10':undefined},
-    {label:t`MAL`,value:title?.malRating!==undefined?title.malRating.toFixed(1)+'/10':undefined}
+    {label:t`IMDb`,provider:'imdb',value:details?.imdbRating!==undefined?details.imdbRating.toFixed(1)+'/10':undefined},
+    {label:t`TMDB`,provider:'tmdb',value:cinema?.tmdbRating!==undefined?cinema.tmdbRating.toFixed(1)+'/10':undefined},
+    {label:t`MAL`,provider:'mal',value:title?.malRating!==undefined?title.malRating.toFixed(1)+'/10':undefined}
   ].filter(row=>row.value!==undefined&&row.value!==null&&row.value!=='');
   const needsSetup=workspace&&(directWatch||setupConnections)&&(!profileReady||profileId===undefined||setupVerified!==profileId);
   const hubChooser=workspace&&directWatch&&pane==='hubs';
@@ -1122,6 +1128,14 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const dramaChrome=workspace&&!!onPlay&&pane==='asian-drama'&&!title;
   const amvChrome=workspace&&!!onPlay&&pane==='amvs'&&!title;
   const browseChrome=discoverChrome||animeChrome||dramaChrome||amvChrome;
+  function backFromBrowse(){
+    if(busy||flight.current)return;
+    if(animeChrome&&animeNavigation.current?.backToOverview()){
+      workspaceContent.current?.closest('.tsugi-direct-watch')?.scrollTo({top:0,behavior:'instant'});
+      return;
+    }
+    void selectPane('home');
+  }
   const libraryChrome=!title&&(pane==='favorites'||pane==='queue'||pane==='history'||pane==='following'||pane==='taste');
   const settingsTabs=([
     ['addons',t`Your addons`,'addons'],
@@ -1169,7 +1183,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const tasteHeroMasthead = workspace && onPlay && !!desktopArea && pane==='taste' && profileReady && profileId!==undefined && !title;
   return <WatchRatingScope key={profileId??0} profileId={profileId} enabled={ratingEnabled}><section className={workspace?onPlay?'tsugi-watch-workspace tsugi-watch-hub':'tsugi-app-general tsugi-watch-workspace tsugi-watch-configuration':'tsugi-app-general'} data-ui="stremio-addon-settings" data-watch-layout={workspace&&directWatch?layout:undefined} data-watch-pane={pane} aria-labelledby={titleId}>
     {workspace&&!hubChooser&&!tasteHeroMasthead&&<header className={browseChrome?'tsugi-watch-hub-header tsugi-discover-topbar':homeChrome?'tsugi-watch-hub-header tsugi-watch-home-topbar':onPlay&&!inSettings?'tsugi-watch-hub-header':'tsugi-watch-workspace-banner'} style={{'--tsugi-watch-art':"url('/design/watch/watch-hero.webp')"} as React.CSSProperties}>
-      {browseChrome?<><div className="tsugi-discover-crumb"><DetailBackButton className="tsugi-discover-icon" label={t`Back to Movies & TV`} disabled={busy} onClick={()=>void selectPane('home')}/><span><Trans>Movies &amp; TV</Trans></span><span aria-hidden="true">/</span><h3 id={titleId}>{animeChrome?<Trans>Anime</Trans>:dramaChrome?<Trans>Asian Drama</Trans>:amvChrome?<Trans>AMVs</Trans>:<Trans>Discover</Trans>}</h3></div>
+      {browseChrome?<><div className="tsugi-discover-crumb"><DetailBackButton className="tsugi-discover-icon" label={animeChrome&&animeNestedView?t`Back to overview`:t`Back to Movies & TV`} disabled={busy} onClick={backFromBrowse}/><span><Trans>Movies &amp; TV</Trans></span><span aria-hidden="true">/</span><h3 id={titleId}>{animeChrome?<Trans>Anime</Trans>:dramaChrome?<Trans>Asian Drama</Trans>:amvChrome?<Trans>AMVs</Trans>:<Trans>Discover</Trans>}</h3></div>
         <div className="tsugi-discover-top-tools">{!desktopArea&&<div ref={setSearchMount} data-ui="watch-discover-search"/>}{discoverChrome&&<button type="button" className="tsugi-discover-icon" data-focus={desktopArea?'own':undefined} aria-label={t`Open release calendar`} disabled={busy} onClick={()=>void selectPane('calendar')}><MovieGlyph name="calendar"/></button>}<button type="button" className="tsugi-discover-icon" data-focus={desktopArea&&(discoverChrome||animeChrome||dramaChrome)?'own':undefined} aria-label={t`Open Watch settings`} disabled={busy} onClick={()=>void selectPane('addons')}><TsugiWorkspaceSettingsIcon /></button></div></>:<>
       <div className={homeChrome&&desktopArea&&layout==='rail'?'tsugi-watch-heading-copy tsugi-watch-home-heading-a11y':'tsugi-watch-heading-copy'}>{title&&<DetailBackButton className="tsugi-watch-close-title tsugi-watch-masthead-back" label={t`Close title`} disabled={busy} onClick={closeTitle}/>}{!(homeChrome&&desktopArea&&layout==='rail')&&<TsugiBrand className="tsugi-watch-header-brand"/>}{pane!=='taste'&&<p>{!title&&(pane==='favorites'||pane==='queue')?<Trans>Movies &amp; TV</Trans>:<><Trans>Watch profile</Trans> / {activeProfile?.name}</>}</p>}<h3 id={titleId} className={libraryChrome?'tsugi-watch-collection-heading':undefined} tabIndex={libraryChrome?-1:undefined}>{pane==='anime'?<Trans>Anime</Trans>:pane==='discover'?<Trans>Series hub</Trans>:pane==='taste'?<TasteGreeting name={activeProfile?.name} active={historyActive&&!title}/>:pane==='calendar'?<Trans>Release calendar</Trans>:pane==='continue'?<Trans>Continue watching</Trans>:pane==='asian-drama'?<Trans>Asian Drama</Trans>:pane==='amvs'?<Trans>AMVs</Trans>:pane==='following'?<Trans>Followed movies &amp; TV</Trans>:pane==='favorites'?<Trans>Favorites</Trans>:pane==='queue'?<Trans>Your queue</Trans>:pane==='history'?<Trans>Watch history</Trans>:homeChrome?<><Trans>Movies &amp; TV</Trans> <span aria-hidden="true">/</span> <Trans>Home</Trans></>:pane==='home'?<Trans>Movies &amp; TV</Trans>:<Trans>Watch settings</Trans>}</h3></div>
       {pane==='taste'&&!title&&<TasteClock active={historyActive}/>}
@@ -1213,7 +1227,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       {onPlay&&<button type="button" className="tsugi-watch-settings-back tsugi-watch-nav-item" disabled={busy} onClick={()=>void selectPane(settingsReturnPane.current)}><WatchIcon name="Back"/><span><Trans>Back to streaming hub</Trans></span></button>}
     </nav>}
     {!workspace&&<h3 id={titleId}><Trans>Stremio addons</Trans></h3>}
-    {workspace&&onPlay&&profileReady&&profileId!==undefined&&['home','discover','calendar','continue','asian-drama','amvs'].includes(pane)&&<WatchCatalogueBoard key={JSON.stringify([profileId,pane,boardSearch,boardSearchKind])} initialQuery={boardSearch} initialKind={boardSearchKind} searchMount={searchMount} searchOnly={pane==='asian-drama'||pane==='amvs'} homeLayoutMount={homeChrome?homeLayoutMount:null} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} run={run} active={historyActive} paused={!!title} includeHistory={pane==='home'||pane==='continue'} resumeOnly={pane==='continue'} seriesDiscovery={pane==='discover'||pane==='calendar'} calendarOnly={pane==='calendar'} browseNavigation={hubNavigation} viewContinue={()=>void selectPane('continue')} cardActions={cardActions} openTitle={(item,sourceId,opener)=>void openTitle(item,sourceId,false,opener)} openHistory={openHistory} historyMenuDestination={historyMenuDestination} openAddons={()=>void selectPane('addons')}/>}
+    {workspace&&onPlay&&profileReady&&profileId!==undefined&&['home','discover','calendar','continue','asian-drama','amvs'].includes(pane)&&<WatchCatalogueBoard key={JSON.stringify([profileId,pane,boardSearch,boardSearchKind])} initialQuery={boardSearch} initialKind={boardSearchKind} searchMount={searchMount} searchOnly={pane==='asian-drama'||pane==='amvs'} homeLayoutMount={homeChrome?homeLayoutMount:null} profileId={profileId} posterPattern={posterPattern} sources={sources} collections={collections} following={following} busy={busy} run={run} active={historyActive} paused={!!title} includeHistory={pane==='home'||pane==='continue'} resumeOnly={pane==='continue'} seriesDiscovery={pane==='discover'||pane==='calendar'} calendarOnly={pane==='calendar'} browseNavigation={hubNavigation} viewContinue={()=>void selectPane('continue')} cardActions={cardActions} openTitle={(item,sourceId,opener)=>void openTitle(item,sourceId,false,opener)} openHistory={openHistory} historyMenuDestination={historyMenuDestination} openAddons={()=>void selectPane('addons')}/>}
     {workspace&&onPlay&&profileReady&&profileId!==undefined&&pane==='asian-drama'&&<WatchAsianDrama key={profileId} profileId={profileId} detailOpen={!!title} busy={busy} posterPattern={posterPattern} queue={collections?.queue} cardActions={cardActions} openTitle={item=>void openTitle(item)} openHistory={openHistory} openQueue={()=>void selectPane('queue')} viewHistory={()=>void selectPane('history')} openTmdb={()=>void selectPane('tmdb')}/>}
     {workspace&&onPlay&&profileReady&&profileId!==undefined&&pane==='amvs'&&<div className="tsugi-watch-board" hidden={!!title} inert={!!title}><WatchAmvLibrary profileId={profileId} active={historyActive&&!title} searchWatch={busy?undefined:searchAnimeFromAmv}/></div>}
     {workspace&&onPlay&&isWatchPlaybackSection(pane)&&<section className="min-w-0" data-ui="watch-playback-settings"><WatchPlaybackSettings key={pane} section={pane} subtitleScope={profileId===undefined?undefined:{profileId,sources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('subtitles')).map(s=>({sourceId:s.sourceId,name:s.manifest.name}))}}/></section>}
@@ -1347,7 +1361,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       }}
       actions={<WatchDoubleFeature profileId={profileId} disabled={busy} queue={collections?.queue} onAdd={addDoubleFeature}/>}/>}
     {workspace&&pane==='history'&&profileReady&&profileId!==undefined&&<WatchHistory key={profileId} profileId={profileId} headingId={titleId} collections={collections} busy={busy} active={historyActive} hidden={!!title} simklConnected={activeTrackers?.simkl===true} run={run} open={openHistory}/>}
-    {workspace&&(pane==='anime'||pane==='anime-import')&&profileReady&&profileId!==undefined&&<MalAnimeLibrary key={profileId+':'+pane} profileId={profileId} posterPattern={posterPattern} showMalBadges={showMalBadges} sources={sources} busy={busy} historyActive={pane==='anime'&&historyActive} setupOnly={!onPlay||pane==='anime-import'} detailOpen={!!title} searchMount={searchMount} initialSearch={pane==='anime'?animeSearch:undefined} collections={collections} following={following} onFollow={item=>toggleTitleFollowing(item,true)} onUnfollow={changeFollowing} run={run} cardActions={onPlay?cardActions:undefined} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} clearTitle={clearTitle} openAddons={()=>void selectPane('addons')} openPlaybackSettings={onPlay?()=>void selectPane('playback'):undefined}/>}
+    {workspace&&(pane==='anime'||pane==='anime-import')&&profileReady&&profileId!==undefined&&<MalAnimeLibrary key={profileId+':'+pane} ref={pane==='anime'?animeNavigation:undefined} onNestedViewChange={pane==='anime'?setAnimeNestedView:undefined} profileId={profileId} posterPattern={posterPattern} showMalBadges={showMalBadges} sources={sources} busy={busy} historyActive={pane==='anime'&&historyActive} setupOnly={!onPlay||pane==='anime-import'} detailOpen={!!title} searchMount={searchMount} initialSearch={pane==='anime'?animeSearch:undefined} collections={collections} following={following} onFollow={item=>toggleTitleFollowing(item,true)} onUnfollow={changeFollowing} run={run} cardActions={onPlay?cardActions:undefined} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} clearTitle={clearTitle} openAddons={()=>void selectPane('addons')} openPlaybackSettings={onPlay?()=>void selectPane('playback'):undefined}/>}
     {workspace&&pane==='artwork'&&profileReady&&profileId!==undefined&&(nativePoster?<WatchPosterSettings key={profileId} ratings={ratingFlags} onRatingChange={(provider,value)=>{writeWatchRatingFlag(profileId,provider,value);setRatingOverrides({profileId,flags:{...ratingFlags,[provider]:value}});}} showMalBadges={showMalBadges} onMalBadgesChange={enabled=>{writeMalPosterBadges(profileId,enabled);setMalPosterOverride({profileId,enabled});}} configured={!!posterPattern} unavailable={!!nativePoster?.unavailable} onSave={async pattern=>{
       const capability=await savePosterPattern(profileId,pattern);
       writePosterPattern(profileId,undefined);
@@ -1454,7 +1468,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
           <progress aria-label={t`Episodes watched`} max={videos.length} value={completedEpisodes}/><small className="tsugi-watch-muted"><Trans>Known episodes watched</Trans></small></>:<p className="tsugi-watch-muted"><Trans>Watch progress is not available yet.</Trans></p>}
         </section>}
         {automatic&&titleFacts.length>0&&<section className="tsugi-watch-title-facts"><h4>{isWatchMovie(title.mediaType)?<Trans>Movie information</Trans>:<Trans>Series information</Trans>}</h4>
-          <dl>{titleFacts.map(row=><div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
+          <dl>{titleFacts.map(row=><div key={row.label}><dt>{row.provider?<ProviderRating provider={row.provider} label={row.label}/>:row.label}</dt><dd>{row.value}</dd></div>)}</dl>
         </section>}
       {automatic&&<div className="tsugi-watch-detail-recovery"><button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={searchTitleInAddons}><Trans>Search this title across addons</Trans></button>{desktopArea?.openServerSearch&&<button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={()=>desktopArea.openServerSearch?.(title.name)}><Trans>Find on AIOStreams / media server</Trans></button>}</div>}
       {onPlay&&appBridge()?.simkl===true&&profileReady&&profileId!==undefined&&<SimklTitleStatus key={JSON.stringify([profileId,title.mediaType,title.id])} profileId={profileId} mediaType={title.mediaType} itemId={title.id} cachedStatus={cachedSimkl?.status} busy={busy||titleLoading} run={run}/>}

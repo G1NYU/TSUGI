@@ -6,7 +6,7 @@ import { Plural, Trans } from '@lingui/react/macro';
 import { FiArrowRight, FiCheck, FiClock, FiLayers, FiPlay, FiPlayCircle, FiUser } from 'react-icons/fi';
 import { TsugiBrand, TsugiMediaIcon } from '@/components/tsugi-brand';
 import { VideoText } from '@/components/video-text';
-import { HubDock, HubDockIcon } from '@/components/hub-dock';
+import { HubDock } from '@/components/hub-dock';
 import { useMediaQuery } from '@aiostreams/ui/hooks/media-query';
 import { TsugiAppSettingsIcon } from '@/components/tsugi-icons';
 import { isStartupArea, readStartupArea, saveStartupArea, useDesktopArea } from '@/lib/desktop-area';
@@ -18,6 +18,7 @@ import { deskOceanArt, deskOceanStyle } from '@/components/shell/ocean-desk';
 import { TsugiReleaseShortcut } from '@/components/shell/tsugi-release-settings';
 import { HomeMediaDesk } from './home-media-desk';
 import { HomePointerLight } from './home-pointer-light';
+import { HomePointerGlow } from './home-pointer-glow';
 import { useHomeResumeLibrary } from './home-resume-library';
 import { shellDownloads } from '@/lib/hosts/shell/downloads';
 
@@ -102,21 +103,13 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
   </section>;
   const dock = <nav ref={hubsNav} className="dock" aria-label={t({id:'Media sections',message:'Media sections'})}>
         {!welcome&&<HomePointerLight desk={desk} still={preferences.stillArtwork}/>}
-        <HubDock still={preferences.stillArtwork}>
-          {worlds.flatMap(({id,label,detail,open},index)=>[
-            id==='vault'&&index>0&&index===worlds.length-1?<span key="vault-divider" className="tsugi-hub-dock-divider" aria-hidden/>:null,
-            <HubDockIcon key={id}>
-              <button type="button" className="tsugi-hub-dock-button tsugi-world-card" data-focus="own" data-world={id}
-                aria-label={label} aria-description={detail} title={label + '\n' + detail} onClick={()=>enter(open)}>
-                <span className="tsugi-hub-dock-glyph" aria-hidden><TsugiMediaIcon area={id}/></span>
-              </button>
-            </HubDockIcon>])}
-        </HubDock>
+        <HubDock still={preferences.stillArtwork} destinations={worlds.map(world => ({...world, open: () => enter(world.open)}))}/>
       </nav>;
   const enterMovies=()=>enter(()=>openWatch?openWatch(introProfile):openVideo());
   return <main ref={desk} data-page="desktop-landing" data-view={welcome?'welcome':'home'} data-motion={preferences.stillArtwork?'still':undefined} className="tsugi-home-desk tsugi-ocean-desk"
     data-desk-wallpaper={welcome?undefined:background?'custom':'ocean'}
     style={welcome?undefined:background?{'--home-ocean-art':`url("${background}")`} as React.CSSProperties:deskOceanStyle}>
+    {!welcome&&<HomePointerGlow desk={desk} still={preferences.stillArtwork}/>}
     {openVault&&<FirstBootAppearance manual revisit={introRevisit} onProfileSelected={setIntroProfile} onFinished={()=>setWelcome(false)} appearanceExtra={personalization} stillArtwork={preferences.stillArtwork}/>}
     {desktopArea?.openResume&&<UpNext open={upNextOpen} onClose={()=>setUpNextOpen(false)} library={library}/>}
     <header className="mast"><div className="mast-inner tsugi-world-topbar">

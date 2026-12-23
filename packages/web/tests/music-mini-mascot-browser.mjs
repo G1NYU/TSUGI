@@ -1,3 +1,4 @@
+import { openWorkspacePlayerSettings } from './music-settings-entry-browser.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -106,8 +107,8 @@ export async function verifyMusicMiniMascotBrowser({browser,origin,installDeskto
     assert.equal(await totalLoads(),loads,'moving/pausing/resuming/seeking between both routes does not reload the audio');
     if (!baseline) {
       await page.setViewportSize({width:2048,height:1124});
-      await music.getByRole('button',{name:'Open player settings',exact:true}).click();
-      const settings=music.getByRole('dialog',{name:'Player settings',exact:true});
+      await openWorkspacePlayerSettings(music);
+      const settings=music.getByRole('dialog',{name:'Music settings',exact:true});
       const mascot=settings.getByRole('combobox',{name:'Listening mascot',exact:true});
       await choosePlayerSetting(mascot,'off');
       assert.equal(await mini.locator('[data-mini-companion]').count(),0,'opt-out does not leave a placeholder');

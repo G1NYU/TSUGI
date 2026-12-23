@@ -1,7 +1,10 @@
+import { verifyFilePickerDesignBrowser, verifyMusicFileActionsBrowser } from './file-picker-design-browser.mjs';
 import { verifySilkControlsBrowser } from './silk-controls-browser.mjs';
 import { verifyTypographyBrowser } from './typography-browser.mjs';
+import { verifyWatchDetailControlsBrowser } from './watch-detail-controls-browser.mjs';
 import { verifyAiringTastePolish } from './watch-airing-taste-polish-browser.mjs';
 import { verifyWatchAutoplayBrowser } from './watch-autoplay-browser.mjs';
+import { verifyWatchPauseSynopsisBrowser } from './watch-pause-synopsis-browser.mjs';
 import { verifyWatchOpeningBrowser, verifyWatchAutoplayNextBrowser } from "./watch-opening-browser.mjs";
 import { verifyTsugiAppLanguagesBrowser } from './tsugi-app-languages-browser.mjs';
 import { verifyLiquidGlassBrowser } from './liquid-glass-browser.mjs';
@@ -45,6 +48,8 @@ import { verifyEclipseHlsBrowser } from './eclipse-hls-browser.mjs';
 import { verifyAccentOptionsBrowser } from './accent-options-browser.mjs';
 import { verifyMediaControlGlideBrowser } from './media-control-glide-browser.mjs';
 import { verifyHomeDeskBrowser } from './home-desk-browser.mjs';
+import { verifyAppearancePickerBrowser } from './appearance-picker-browser.mjs';
+import { verifyHomePointerGlowBrowser } from './home-pointer-glow-browser.mjs';
 import { verifyHomeHubDockBrowser } from './home-hub-dock-browser.mjs';
 import { verifyHomeBackgroundBrowser } from './home-background-browser.mjs';
 import { verifyAnimatedListBrowser } from './animated-list-browser.mjs';
@@ -813,14 +818,21 @@ readerSmoke: try {
   const independentVerifiers = [
     ['verifySilkControlsBrowser', browser => verifySilkControlsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyTypographyBrowser', browser => verifyTypographyBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyWatchDetailControlsBrowser', browser => verifyWatchDetailControlsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyAiringTastePolish', browser => verifyAiringTastePolish({browser,origin,installDesktopFixture,screenshotDir,baseline:process.env.TSUGI_AIRING_TASTE_BASELINE==='1'})],
     ["verifyDiscoverToolbar", browser => verifyDiscoverToolbar({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWatchAutoplayBrowser', browser => verifyWatchAutoplayBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyWatchPauseSynopsisBrowser', browser => verifyWatchPauseSynopsisBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchOpeningBrowser', browser => verifyWatchOpeningBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchAutoplayNextBrowser', browser => verifyWatchAutoplayNextBrowser({ browser,origin,installDesktopFixture })],
     ['verifyTsugiAppLanguagesBrowser', browser => verifyTsugiAppLanguagesBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyHomeDeskBrowser', browser => verifyHomeDeskBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyAppearancePickerBrowser', browser => verifyAppearancePickerBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyHomePointerGlowBrowser', browser => verifyHomePointerGlowBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyHomeHubDockBrowser', browser => verifyHomeHubDockBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyStartupSplashBrowser', browser => verifyStartupSplashBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyMusicFileActionsBrowser', browser => verifyMusicFileActionsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyFilePickerDesignBrowser', browser => verifyFilePickerDesignBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyHomeBackgroundBrowser', browser => verifyHomeBackgroundBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAnimatedListBrowser', browser => verifyAnimatedListBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyVideoTextBrowser', browser => verifyVideoTextBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
@@ -906,6 +918,7 @@ readerSmoke: try {
     ['verifyEclipseHlsBrowser', browser => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicReactivityBrowser', browser => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
     ['verifyUpNextBrowser', browser => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyWatchPreparedReentryBrowser', browser => verifyWatchPreparedReentryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMediaControlGlideBrowser', browser => verifyMediaControlGlideBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySharedSearchControlsBrowser', browser => verifySharedSearchControlsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyAccentOptionsBrowser', browser => verifyAccentOptionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1187,7 +1200,7 @@ readerSmoke: try {
   await verifyHomeHubDockBrowser({browser,origin,installDesktopFixture});
   await verifyAnimatedListBrowser({browser,origin,installDesktopFixture});
   await verifyWorkspaceCraftBrowser({ browser, origin, installDesktopFixture, screenshotDir });
-  await verifyWatchPreparedReentryBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyIndependent('verifyWatchPreparedReentryBrowser', browser => verifyWatchPreparedReentryBrowser({ browser, origin, installDesktopFixture, screenshotDir }));
   await verifySharedSidebarCorrectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyDesktopDesignCraftBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifySourceHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });
@@ -1315,7 +1328,7 @@ readerSmoke: try {
   assert.equal(await onboarding.locator('.tsugi-intro-art img').evaluate(image=>getComputedStyle(image).animationName),'none');
   await page.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await onboarding.evaluate(node => getComputedStyle(node).borderRadius), '16px');
-  assert.equal(await onboarding.locator('.tsugi-global-swatch i').first().evaluate(node => getComputedStyle(node).borderRadius), '50%');
+  assert.equal(await onboarding.locator('.tsugi-global-swatch i').first().evaluate(node => getComputedStyle(node).borderRadius), '4px');
   const appearanceSignature=node=>{
     const selectors=['.tsugi-global-appearance h3','.tsugi-global-palettes button','.tsugi-global-swatch i','.tsugi-accent-options button'];
     return selectors.map(selector=>{const style=getComputedStyle(node.querySelector(selector));return [style.fontFamily,style.fontSize,style.fontWeight,style.borderRadius,style.minHeight,style.display];});
@@ -2511,7 +2524,7 @@ readerSmoke: try {
   await musicSettings.getByRole('button', { name: 'Addon store', exact: true }).click();
   await musicSettings.getByRole('heading', { name: 'Eclipse community addon store', exact: true }).waitFor();
   const sourceTabs = await musicSettings.locator('.tsugi-source-tabs > button').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
-  assert.ok(sourceTabs.length === 2 && sourceTabs.every(color => ['transparent', 'rgba(0, 0, 0, 0)'].includes(color)), 'Music source categories are unboxed');
+  assert.ok(sourceTabs.length === 4 && sourceTabs.every(color => ['transparent', 'rgba(0, 0, 0, 0)'].includes(color)), 'Music source categories are unboxed');
   const storeSurfaces = await musicSettings.locator('.tsugi-source-addon').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
   assert.ok(storeSurfaces.length > 0 && storeSurfaces.every(color => ['transparent', 'rgba(0, 0, 0, 0)'].includes(color)), 'addon store metadata has no decorative cards');
   await capture('10-addon-store');

@@ -506,7 +506,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
           onClick={()=>toggleNavigation()}><BrushList aria-hidden/></button>}
       </>}
       topActions={<div className="tsugi-book-tools rd-book-toolbar-actions">
-        {onOpenFile&&<button type="button" className="rd-outline rd-book-open-file" aria-label={t`Open file`} title={t`Open file`} disabled={closing} onClick={onOpenFile}><BrushFolder aria-hidden/><span><Trans>Open file</Trans></span></button>}
+        {onOpenFile&&<button type="button" className="rd-outline rd-book-open-file tsugi-file-action" aria-label={t`Open file`} title={t`Open file`} disabled={closing} onClick={onOpenFile}><BrushFolder aria-hidden/><span><Trans>Open file</Trans></span></button>}
         {canAnnotate&&<button type="button" className="rd-icon-button rd-book-desktop-action" aria-label={t`Search this book`} title={t`Search this book`} onClick={()=>toggleNavigation('search')}><BrushSearch aria-hidden/></button>}
         <button type="button" className="rd-icon-button" aria-label={t`Bookmark current position`} aria-pressed={marked} title={t`Bookmark current position`} disabled={!ready||closing}
           onClick={toggleBookmark}><BrushBookmark aria-hidden/></button>

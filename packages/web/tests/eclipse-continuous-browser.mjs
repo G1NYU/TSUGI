@@ -1,3 +1,4 @@
+import { openWorkspacePlayerSettings } from './music-settings-entry-browser.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -280,8 +281,8 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         }
         await page.setViewportSize({width,height:1124});
         const request=await audio.getAttribute('data-audio-request');
-        await music.getByRole('button',{name:'Open player settings',exact:true}).click();
-        const settings=music.getByRole('dialog',{name:'Player settings',exact:true});
+        await openWorkspacePlayerSettings(music);
+        const settings=music.getByRole('dialog',{name:'Music settings',exact:true});
         await choosePlayerSetting(settings.getByRole('combobox',{name:'Audio badge pack',exact:true}),'tape');
         await page.keyboard.press('Escape');
         await settings.waitFor({state:'hidden'});

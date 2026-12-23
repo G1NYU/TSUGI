@@ -1,3 +1,4 @@
+import { addonReleaseDay } from './watch-airing-calendar';
 import { publicShareIdentity, shareDescription, type DiscordShareMedia } from '../../discord-share-model';
 import { appBridge, ask } from './bridge';
 import { homeGenres, isHomeProvider, type HomeDiscovery, type HomeProvider } from './watch-home-layout';
@@ -407,7 +408,7 @@ export function parseAsianDramaPage(value:unknown,originCountry:AsianDramaRegion
 // Cache only validated public display metadata in memory, never credentials,
 // source responses, stream reviews or media grants. Concurrent consumers of
 // the same read share one request; failures remain immediately retryable.
-type TmdbRead<T>={promise:Promise<T>;expires:number};
+type TmdbRead<T>={promise:Promise<T>;expires:number;value?:T};
 const popularReads=new Map<string,TmdbRead<MetadataItem[]>>();
 const providerReads=new Map<string,TmdbRead<MetadataItem[]>>();
 const discoveryReads=new Map<string,TmdbRead<MetadataItem[]>>();
@@ -428,8 +429,9 @@ function memoTmdbRead<T>(cache:Map<string,TmdbRead<T>>,key:string,read:()=>Promi
   }):fresh;
   const entry:TmdbRead<T>={promise,expires:Infinity};
   cache.set(key,entry);
-  void fresh.then(()=>{
+  void fresh.then(value=>{
     if(cache.get(key)!==entry)return;
+    entry.value=value;
     entry.expires=Date.now()+TMDB_READ_TTL;
     while(cache.size>TMDB_READ_LIMIT){
       const oldest=[...cache].find(([,value])=>Number.isFinite(value.expires));
@@ -460,6 +462,10 @@ export function loadTmdbDiscoveryCatalog(profileId:number,mediaType:'movie'|'ser
 export async function loadTmdbFilmCatalog(profileId:number,genre?:number,originCountry?:string){
   const row=await scoped(profileId,{kind:'tmdb-film-catalog',genre,originCountry});
   return parseHomeCatalogueItems(row,'movie');
+}
+export function cachedTmdbPopular(profileId:number,mediaType:'movie'|'series'){
+  const entry=popularReads.get(JSON.stringify([profileId,mediaType]));
+  return entry&&entry.expires>Date.now()?entry.value:undefined;
 }
 export function loadTmdbPopular(profileId:number,mediaType:'movie'|'series'){
   return memoTmdbRead(popularReads,JSON.stringify([profileId,mediaType]),async()=>parseTmdbPopular(await scoped(profileId,{kind:'tmdb-popular',mediaType}),mediaType));
@@ -714,7 +720,7 @@ export async function retryAddonImport(profileId:number,importId:number){return 
 export async function cancelAddonImport(profileId:number,importId:number){await scoped(profileId,{kind:'import-cancel',importId});}
 
 export type VideoRoute={mediaType:string;videoId:string};
-export type AddonVideo={id:string;name:string;season:number|null;episode:number|null;imdbSeason?:number;imdbEpisode?:number;thumbnail?:string;description?:string;routes?:VideoRoute[]};
+export type AddonVideo={id:string;name:string;season:number|null;episode:number|null;imdbSeason?:number;imdbEpisode?:number;thumbnail?:string;description?:string;released?:string;routes?:VideoRoute[]};
 export type AddonMetadata={id:string;mediaType:string;name:string;description:string|null;videos:AddonVideo[];
   poster?:string;background?:string;releaseInfo?:string;imdbRating?:number;runtime?:string;genres?:string[];cast?:string[];directors?:string[];identities?:string[]};
 export type AddonOption={name:string;detail?:string;supported:boolean;reason:'direct-https'|'unsupported-transport'|'invalid-media-url'|'proxy-headers';language:string|null};
@@ -744,7 +750,7 @@ export async function loadAddonMetadata(profileId:number,sourceId:number,mediaTy
     const mapped=typeof row.imdbSeason==='number'&&Number.isInteger(row.imdbSeason)&&row.imdbSeason>=0&&row.imdbSeason<=0xffffffff&&
       typeof row.imdbEpisode==='number'&&Number.isInteger(row.imdbEpisode)&&row.imdbEpisode>0&&row.imdbEpisode<=0xffffffff
       ? {imdbSeason:row.imdbSeason,imdbEpisode:row.imdbEpisode}:{};
-    return {id:str(row.id,512),name:str(row.name,512),season:row.season===null?null:integer(row.season,0,0xffffffff),episode:row.episode===null?null:integer(row.episode,0,0xffffffff),...mapped,thumbnail:publicAddonPoster(row.thumbnail),description:optionalDisplay(row.description,2048)};
+    return {id:str(row.id,512),name:str(row.name,512),season:row.season===null?null:integer(row.season,0,0xffffffff),episode:row.episode===null?null:integer(row.episode,0,0xffffffff),...mapped,thumbnail:publicAddonPoster(row.thumbnail),description:optionalDisplay(row.description,2048),released:addonReleaseDay(row.released)};
   });
   if(new Set(videos.map(video=>video.id)).size!==videos.length)return fail();
   return {id:itemId,mediaType,name:str(m.name,512),description:m.description===null?null:str(m.description,4096),videos,
@@ -866,7 +872,7 @@ export async function removeWatchHistory(profileId:number,progress:Pick<WatchPro
 
 export type WatchPlayback={
   profileId:number;mediaType:string;itemId:string;videoId:string;title:string;episodeTitle:string|null;
-  titleArtwork?:string;titleLogo?:string;titlePoster?:string;certifications?:WatchCertification[];episodeArtwork?:{videoId:string;url:string};
+  titleArtwork?:string;titleLogo?:string;titlePoster?:string;titleDescription?:string;certifications?:WatchCertification[];episodeArtwork?:{videoId:string;url:string};
   startMs:number;anime?:boolean;videos:AddonVideo[];routes?:VideoRoute[];refractTitleIds?:string[];streamSources:{sourceId:number;name:string;logo?:string}[];
   subtitleSources:{sourceId:number;name:string}[];
 } & ({grantId:number;selection?:never}|{grantId?:never;selection:{reviewId:number;optionIndex:number}});

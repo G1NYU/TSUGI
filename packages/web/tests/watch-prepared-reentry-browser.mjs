@@ -18,13 +18,14 @@ export async function verifyWatchPreparedReentryBrowser({browser,origin,installD
         localStorage.setItem('tsugi.vault.intro','seen');
         localStorage.setItem('tsugi.landscape.local-only','true');
         const fixture=window.__stremioFixture;
+        fixture.boardFixture=true;
         fixture.profiles[0].watchSetup={tmdbConnected:true,accountProvider:'nuvio'};
         window.__readerFixture.installed=true;
         const host=window.aiostreamsApp,send=host.send.bind(host);
         host.send=message=>{
           const action=message.action?.action?.kind;
           if(message.type==='stremio-request'&&(action==='watch-setup-status'||action==='list')){
-            setTimeout(()=>send(message),action==='list'?120:90);
+            setTimeout(()=>send(message),window.__watchEntryDelay??(action==='list'?120:90));
           }else send(message);
         };
         window.__observeWatchEntry=()=>{
@@ -32,7 +33,7 @@ export async function verifyWatchPreparedReentryBrowser({browser,origin,installD
           const gate=watch+' [data-ui="watch-required-setup"]';
           const picker=watch+' [data-ui="watch-profile-picker"]';
           const selector=gate+','+picker;
-          const state={mounts:[],frames:[]};
+          const state={mounts:[],frames:[],railGaps:[],heroGaps:[]};
           const seen=new Set();
           const record=node=>{
             if(node instanceof Element&&!seen.has(node)){
@@ -52,6 +53,10 @@ export async function verifyWatchPreparedReentryBrowser({browser,origin,installD
           observer.observe(document.documentElement,{childList:true,subtree:true});
           let frame=requestAnimationFrame(function tick(){
             const node=document.querySelector(selector);
+            const visibleRail=[...document.querySelectorAll('.tsugi-rail-media')].some(rail=>rail.getClientRects().length&&!rail.closest('[hidden],[inert]')&&getComputedStyle(rail).visibility==='visible');
+            if(!visibleRail)state.railGaps.push(performance.now());
+            const home=document.querySelector(watch+' [data-watch-pane="home"]');
+            if(home?.getClientRects().length&&!home.querySelector('.tsugi-home-featured'))state.heroGaps.push(performance.now());
             if(node?.getClientRects().length&&getComputedStyle(node).visibility==='visible')state.frames.push(node.getAttribute('data-ui'));
             frame=requestAnimationFrame(tick);
           });
@@ -64,7 +69,8 @@ export async function verifyWatchPreparedReentryBrowser({browser,origin,installD
       const dock=()=>page.locator('.tsugi-rail-media:visible:not([inert] *)');
       const watch=page.locator('[data-page="direct-watch"]:visible');
       const home=watch.locator('[data-ui="stremio-addon-settings"][data-watch-pane="home"]');
-      const enter=async label=>{
+      const enter=async (label,warm=false)=>{
+        await dock().getByRole('button',{name:'Movies & TV',exact:true}).waitFor();
         const callCount=await page.evaluate(()=>window.__stremioFixture.calls.length);
         await page.evaluate(()=>{window.__finishWatchObservation=window.__observeWatchEntry();});
         await dock().getByRole('button',{name:'Movies & TV',exact:true}).click();
@@ -75,16 +81,36 @@ export async function verifyWatchPreparedReentryBrowser({browser,origin,installD
           return {...result,verified:calls.filter(call=>call.action?.kind==='watch-setup-status').map(call=>call.profileId)};
         },callCount);
         assert.deepEqual({mounts:evidence.mounts,frames:evidence.frames},{mounts:[],frames:[]},label+' opens without mounting or painting setup or profile selection');
+        console.log('WATCH_ENTRY '+label+' '+width+'px '+JSON.stringify({railGapFrames:evidence.railGaps.length}));
+        assert.equal(evidence.railGaps.length,0,label+' must not paint a frame without an outgoing or incoming navigation rail');
+        if(warm)assert.equal(evidence.heroGaps.length,0,label+' warm Movies Home has a hero from its first painted frame');
         assert.ok(evidence.verified.length&&evidence.verified.every(profileId=>profileId===1),label+' still rechecks the native active profile');
       };
       await enter('Music');
+      await home.locator('.tsugi-home-featured').waitFor();
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-prepared-reentry-'+width+'.png'),animations:'disabled'});
+      const leave=async(label,area)=>{
+        await page.evaluate(()=>{window.__finishWatchObservation=window.__observeWatchEntry();});
+        await dock().getByRole('button',{name:label,exact:true}).click();
+        await page.locator(`[data-page="${area}"]:visible`).waitFor();
+        const exit=await page.evaluate(()=>window.__finishWatchObservation());
+        assert.equal(exit.railGaps.length,0,'leaving Movies for '+label+' keeps an active navigation rail on every rendered frame');
+        console.log('WATCH_EXIT '+label+' '+width+'px '+JSON.stringify({railGapFrames:exit.railGaps.length}));
+      };
+      await leave('Read','read');
+      await enter('Reader',true);
+      await leave('Vault','vault');
+      await enter('Vault',true);
+      // A newer hub selection supersedes an in-flight Movies entry.
+      await page.evaluate(()=>{window.__watchEntryDelay=700;});
+      await leave('Music','music');
+      await dock().getByRole('button',{name:'Movies & TV',exact:true}).click();
+      await dock().getByRole('button',{name:'Movies & TV',exact:true}).and(page.locator('[aria-busy="true"]')).waitFor();
       await dock().getByRole('button',{name:'Read',exact:true}).click();
       await page.locator('[data-page="read"]:visible').waitFor();
-      await enter('Reader');
-      await dock().getByRole('button',{name:'Vault',exact:true}).click();
-      await page.locator('[data-page="vault"]:visible').waitFor();
-      await enter('Vault');
+      await page.waitForTimeout(900);
+      await page.evaluate(()=>{delete window.__watchEntryDelay;});
+      assert.equal(await watch.count(),0,'late native preparation cannot override the next hub selection');
       // An unreadable verification response is not a request to reconfigure
       // or permission to enter the workspace. Recovery rechecks the bridge.
       await dock().getByRole('button',{name:'Music',exact:true}).click();

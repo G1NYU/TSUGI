@@ -171,6 +171,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     const preview=shelf.locator('.tsugi-novel-setting-preview .tsugi-lnreader-copy');
     assert.equal(await preview.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(245, 239, 220)');
     const upload=defaults.getByLabel('Upload font',{exact:true});
+    assert.deepEqual(await upload.evaluate(node=>{const style=getComputedStyle(node.closest('label'));return [style.backgroundColor,style.borderRadius];}),['rgb(245, 245, 245)','999px']);
     await upload.setInputFiles({name:'invalid.woff2',mimeType:'font/woff2',buffer:Buffer.from('bad font payload without font data')});
     await defaults.getByRole('alert').filter({hasText:'Choose a valid TTF, OTF, or WOFF2 font.'}).waitFor();
     assert.equal(await defaults.getByLabel('Typeface',{exact:true}).inputValue(),'serif');

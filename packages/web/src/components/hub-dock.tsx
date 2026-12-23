@@ -1,50 +1,30 @@
-// Adapted from the Magic UI Dock registry (MIT). See public/licenses/magic-ui.txt.
 import React from 'react';
-import { useMediaQuery } from '@aiostreams/ui/hooks/media-query';
-import { motion, useMotionValue, useSpring, useTransform, type MotionValue } from 'motion/react';
+import { TsugiMediaIcon } from '@/components/tsugi-brand';
 import './hub-dock.css';
 
-const SIZE = 52;
-const MAGNIFICATION = 72;
-const COMPACT_SIZE = 48;
-const COMPACT_MAGNIFICATION = 58;
-const DISTANCE = 140;
-const SPRING = { mass: 0.1, stiffness: 150, damping: 12 };
-
-type DockIconProps = {
-  children: React.ReactNode;
-  mouseX?: MotionValue<number>;
-  size?: number;
-  magnification?: number;
+type HubDestination = {
+  id: 'video' | 'music' | 'read' | 'vault';
+  label: string;
+  detail: string;
+  open: () => void;
 };
 
-export function HubDock({ children, still = false }: { children: React.ReactNode; still?: boolean }) {
-  const mouseX = useMotionValue(Infinity);
-  const pointer = useMediaQuery('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-  const compact = useMediaQuery('(max-width: 380px)');
-  const size = compact ? COMPACT_SIZE : SIZE;
-  const magnification = still || !pointer ? size : compact ? COMPACT_MAGNIFICATION : MAGNIFICATION;
-  React.useEffect(() => { mouseX.set(Infinity); }, [mouseX, magnification]);
-  return <div className="tsugi-hub-dock-slot"><motion.div className="tsugi-hub-dock"
-    onMouseMove={size !== magnification ? event => mouseX.set(event.clientX) : undefined}
-    onMouseLeave={() => mouseX.set(Infinity)}>
-    {React.Children.map(children, child => React.isValidElement<DockIconProps>(child) && child.type === HubDockIcon
-      ? React.cloneElement(child, { mouseX, size, magnification })
-      : child)}
-  </motion.div></div>;
-}
-
-export function HubDockIcon({ children, mouseX, size = SIZE, magnification = MAGNIFICATION }: DockIconProps) {
-  const ref = React.useRef<HTMLDivElement>(null);
-  const restingX = useMotionValue(Infinity);
-  const distanceCalc = useTransform(mouseX ?? restingX, (x: number) => {
-    const bounds = ref.current?.getBoundingClientRect() ?? { x: 0, width: 0 };
-    return x - bounds.x - bounds.width / 2;
-  });
-  const sizeTransform = useTransform(distanceCalc, [-DISTANCE, 0, DISTANCE], [size, magnification, size]);
-  const scaleSize = useSpring(sizeTransform, SPRING);
-  const dimension = size === magnification ? size : scaleSize;
-  return <motion.div ref={ref} className="tsugi-hub-dock-icon" style={{ width: dimension, height: dimension }}>
-    {children}
-  </motion.div>;
+// The supplied liquid-glass tab design is a navigation preview here, not a
+// selected workspace: the real destinations still launch on click or Enter.
+export function HubDock({ destinations, still = false }: { destinations: HubDestination[]; still?: boolean }) {
+  const [preview, setPreview] = React.useState<HubDestination['id']>();
+  const active = Math.max(0, destinations.findIndex(item => item.id === preview));
+  return <div className="tsugi-hub-dock-slot">
+    <div className="tsugi-hub-dock" data-still={still || undefined} style={{'--dock-index': active} as React.CSSProperties}>
+      <span className="tsugi-hub-dock-lens" aria-hidden="true" />
+      {destinations.map(({id, label, detail, open}, index) => <button key={id} type="button"
+        className="tsugi-hub-dock-button tsugi-world-card" data-focus="own" data-world={id} data-preview={index === active}
+        aria-label={label} aria-description={detail} title={label}
+        onPointerEnter={event => { if (event.pointerType === 'mouse') setPreview(id); }}
+        onFocus={() => setPreview(id)} onClick={open}>
+        <span className="tsugi-hub-dock-glyph" aria-hidden="true"><TsugiMediaIcon area={id}/></span>
+        <span className="tsugi-hub-dock-label" aria-hidden="true">{label}</span>
+      </button>)}
+    </div>
+  </div>;
 }

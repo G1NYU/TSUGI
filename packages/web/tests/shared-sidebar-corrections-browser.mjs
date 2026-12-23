@@ -4,7 +4,7 @@ import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 /** Verify the desktop controls on all four actual routes, not a component mock. */
 export async function verifySharedSidebarCorrectionsBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
-  for (const [width,height,reducedMotion] of [[2560,1440,'no-preference'],[440,844,'no-preference'],[440,844,'reduce'],[390,844,'no-preference'],[390,844,'reduce']]) {
+  for (const [width,height,reducedMotion] of [[2048,1124,'no-preference'],[2560,1440,'no-preference'],[440,844,'no-preference'],[440,844,'reduce'],[390,844,'no-preference'],[390,844,'reduce']]) {
     const page=await browser.newPage({viewport:{width,height},locale:'en-GB',reducedMotion});
     page.setDefaultTimeout(15000);
     try {
@@ -66,33 +66,34 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
             const track=getComputedStyle(node),mark=node.querySelector('.tsugi-selection-glide');
             const selection=getComputedStyle(mark);
             const buttons=[...node.querySelectorAll('button')],active=buttons.find(button=>button.getAttribute('aria-current')==='page');
-            const dot=getComputedStyle(active,'::after'),box=active.getBoundingClientRect(),icon=active.querySelector('svg').getBoundingClientRect();
+            const box=active.getBoundingClientRect(),icon=active.querySelector('svg').getBoundingClientRect();
             const tile=mark.getBoundingClientRect(),outer=node.getBoundingClientRect();
             const expanded=node.closest('.tsugi-desktop-rail').dataset.expanded==='true';
             const reference=document.createElement('span');
-            reference.style.cssText='position:absolute;visibility:hidden;color:var(--tsugi-accent)';node.append(reference);
+            reference.style.cssText='position:absolute;visibility:hidden;color:color-mix(in srgb,var(--tsugi-accent) 70%,var(--tsugi-ink))';node.append(reference);
             const accent=getComputedStyle(reference).color;reference.remove();
             return {
               expanded,trackRadius:track.borderRadius,trackDepth:track.boxShadow,
               trackInset:expanded?Math.min(tile.top-outer.top,outer.bottom-tile.bottom):Math.min(tile.left-outer.left,outer.right-tile.right),
-              dotColor:dot.backgroundColor,iconColor:getComputedStyle(active.querySelector('svg')).color,accent,
+              iconColor:getComputedStyle(active.querySelector('svg')).color,accent,
+              litIcons:buttons.filter(button=>getComputedStyle(button.querySelector('svg')).filter!=='none').length,
               markerRadius:selection.borderRadius,markerDepth:selection.boxShadow,markerPaint:selection.backgroundImage,
               insets:[tile.left-box.left,tile.top-box.top,box.right-tile.right,box.bottom-tile.bottom],
               selectedCount:buttons.filter(button=>button.getAttribute('aria-current')==='page').length,
               litDots:buttons.filter(button=>getComputedStyle(button,'::after').content!== 'none').length,
-              dotSize:[dot.width,dot.height],dotClearance:box.bottom-parseFloat(dot.bottom)-parseFloat(dot.height)-icon.bottom,
+              iconCentered:Math.abs(icon.top+icon.height/2-box.top-box.height/2)<=1,
               hitTargets:buttons.every(button=>{const target=button.getBoundingClientRect();return button.contains(document.elementFromPoint(target.left+target.width/2,target.top+target.height/2));}),
             };
           });
           assert.equal(paint.trackRadius,paint.expanded?'18px':'16px',key+': Soft Touch rounded track');
           assert.ok(Math.abs(parseFloat(paint.trackRadius)-paint.trackInset-parseFloat(paint.markerRadius))<=1,key+': concentric selection corners '+JSON.stringify(paint));
-          assert.deepEqual([paint.dotColor,paint.iconColor],[paint.accent,paint.accent],key+': active icon and status dot use the current theme accent');
+          assert.equal(paint.iconColor,paint.accent,key+': current icon lights up with the theme accent');
           console.log('Soft Touch geometry', key, width, paint.expanded?'expanded':'collapsed',JSON.stringify({trackRadius:paint.trackRadius,trackInset:paint.trackInset,markerRadius:paint.markerRadius,accent:paint.accent}));
           assert.ok(paint.trackDepth.includes('inset')&&paint.markerDepth==='none'&&paint.markerPaint==='none',key+': recessed track and flat selection');
           assert.equal(paint.markerRadius,'11px',key+': rounded flat marker');
           assert.ok(paint.insets.every(inset=>Math.abs(inset-1)<=1),key+': selection plate stays aligned '+JSON.stringify(paint));
-          assert.deepEqual([paint.selectedCount,paint.litDots,paint.dotSize],[1,1,['4px','4px']],key+': one illuminated current-state dot');
-          assert.ok(paint.dotClearance>=0&&paint.hitTargets,key+': dot clears icon and targets remain clickable '+JSON.stringify(paint));
+          assert.deepEqual([paint.selectedCount,paint.litDots,paint.litIcons],[1,0,1],key+': only the current icon is illuminated, without a separate status dot');
+          assert.ok(paint.iconCentered&&paint.hitTargets,key+': icon centered and targets remain clickable '+JSON.stringify(paint));
           await page.mouse.move(width-2,height-2);
         };
         const metrics=()=>rail.evaluate(node=>{
@@ -169,21 +170,20 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
               const box=node.getBoundingClientRect();
               const topbar=node.parentElement.querySelector('.tsugi-workspace-titlebar');
               const cap=topbar?.getClientRects().length?parseFloat(getComputedStyle(topbar,'::before').left):box.right;
-              return [box.width,cap];
+              const glyphs=[...node.querySelectorAll('.tsugi-rail-media button svg')].map(icon=>icon.getBoundingClientRect().toJSON());
+              const separate=glyphs.every((a,i)=>glyphs.slice(i+1).every(b=>a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1));
+              const contained=glyphs.every(glyph=>glyph.left>=box.left-1&&glyph.right<=box.right+1);
+              return [box.width,cap,separate,contained];
             };
-            if(!motion){resolve([metrics()]);return;}
-            const original=motion.currentTime;
-            motion.pause();
+            if(!motion){resolve({frames:[metrics()]});return;}
+            const currentTime=motion.currentTime;
             const duration=Number(motion.effect.getTiming().duration);
-            const widths=[0,.25,.5,.75,1].map(fraction=>{
-              motion.currentTime=duration*fraction;
-              return metrics();
-            });
-            motion.currentTime=original;
-            motion.play();
-            resolve(widths);
+            motion.pause();
+            const frames=Array.from({length:11},(_,i)=>{motion.currentTime=duration*i/10;return metrics();});
+            motion.currentTime=currentTime;motion.play();
+            resolve({frames,duration});
           });
-          observer.observe(node,{attributes:true,attributeFilter:['data-expanded']});
+          observer.observe(node,{attributes:true,attributeFilter:['data-rail-open']});
           });});
           return ()=>rail.evaluate(node=>node.__railMotionSample);
         };
@@ -194,10 +194,12 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
         await settleRailWidth();
         const expanded=await metrics();
         await verifySoftTouch();
-        const openingFrames=await opening();
+        const {frames:openingFrames,duration:openingDuration}=await opening();
         const intermediate=openingFrames.filter(([frame])=>frame>compact.width+3&&frame<expanded.width-3);
         assert.ok(reducedMotion==='reduce'?intermediate.length===0:intermediate.length>=2,JSON.stringify({key,width,reducedMotion,openingFrames}));
         assert.ok(openingFrames.every(([rail,cap])=>Math.abs(cap-rail)<=1),key+' titlebar stays flush throughout the width transition');
+        assert.ok(openingFrames.every(([, ,separate,contained])=>separate&&contained),key+' dock icons stay separated and contained throughout opening '+JSON.stringify(openingFrames));
+        if(reducedMotion!=='reduce')assert.ok(Math.abs(openingDuration-280)<=1,'one 280ms sidebar width transition');
         assert.equal(await toggle.evaluate(node=>document.activeElement===node),true,key+' maintains keyboard focus during the transition');
         console.log('Rail opening',key,width,reducedMotion,JSON.stringify(openingFrames.map(([w])=>Math.round(w))));
         assert.deepEqual(expanded.edge,['0px','0px','none'],key+' expanded rail does not draw either edge');
@@ -237,10 +239,12 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
         await toggle.press('Enter');
         assert.equal(await toggle.getAttribute('aria-expanded'),'false');
         await page.waitForFunction(key=>[...document.querySelectorAll(`[data-page="${key}"] [data-ui=tsugi-desktop-rail]`)].some(node=>Math.abs(node.getBoundingClientRect().width-(innerWidth<=760&&key!=='direct-watch'?58:72))<=1),key);
-        const closingFrames=await closing();
+        const {frames:closingFrames,duration:closingDuration}=await closing();
+        if(reducedMotion!=='reduce')assert.ok(Math.abs(closingDuration-280)<=1,'one 280ms sidebar width transition');
         const intermediateClosing=closingFrames.filter(([frame])=>frame>compact.width+3&&frame<expanded.width-3);
         assert.ok(reducedMotion==='reduce'?intermediateClosing.length===0:intermediateClosing.length>=2,JSON.stringify({key,width,reducedMotion,closingFrames}));
         assert.ok(closingFrames.every(([rail,cap])=>Math.abs(cap-rail)<=1),key+' titlebar stays flush when collapsed');
+        assert.ok(closingFrames.every(([, ,separate,contained])=>separate&&contained),key+' dock icons stay separated and contained throughout closing '+JSON.stringify(closingFrames));
         console.log('Rail closing',key,width,reducedMotion,JSON.stringify(closingFrames.map(([w])=>Math.round(w))));
         if(dest)await navigate(rail,dest);
         else {

@@ -2,7 +2,7 @@
 import type { CatalogPage } from './stremio';
 
 type Item=CatalogPage['items'][number];
-export type SeriesFeed='streaming-today'|'streaming-tomorrow'|'broadcast-us'|'broadcast-gb'|'broadcast-ca'|'broadcast-au';
+export type SeriesFeed='streaming-today'|'streaming-tomorrow'|'broadcast-us'|'broadcast-gb'|'broadcast-fr'|'broadcast-kr'|'broadcast-jp';
 export const seriesCategories=['korean-dramas','drama','crime','thriller','comedy','science-fiction','fantasy','romance','action','mystery','documentaries'] as const;
 export type SeriesCategory=typeof seriesCategories[number];
 export type TvmazeEpisode={id?:number;name?:string;season?:number;number?:number;airtime?:string;airstamp?:string;runtime?:number;network?:string;timezone?:string};
@@ -137,7 +137,7 @@ function localDate(offset:number,now:Date){
 }
 export function tvmazeFeedPath(feed:SeriesFeed,now=new Date()){
   const date=localDate(feed==='streaming-tomorrow'?1:0,now);
-  const countries:Partial<Record<SeriesFeed,string>>={'broadcast-us':'US','broadcast-gb':'GB','broadcast-ca':'CA','broadcast-au':'AU'};
+  const countries:Partial<Record<SeriesFeed,string>>={'broadcast-us':'US','broadcast-gb':'GB','broadcast-fr':'FR','broadcast-kr':'KR','broadcast-jp':'JP'};
   const country=countries[feed];
   if(country)return '/schedule?'+new URLSearchParams({country,date});
   return '/schedule/web?'+new URLSearchParams({date});

@@ -251,7 +251,7 @@ export function ListeningMascotSettings({state}: {state:VisualSettingsState}) {
         {urls && <img src={urls.poster} alt={t`Saved mascot preview`} />}
       </div>
       <div className="tsugi-player-mascot-actions">
-        <button type="button" className="tsugi-read-action" disabled={busy || count >= CUSTOM_MASCOT_SLOTS.length} onClick={()=>fileInput.current?.click()}><Trans>Import mascot images</Trans></button>
+        <button type="button" className="tsugi-read-action tsugi-file-action" disabled={busy || count >= CUSTOM_MASCOT_SLOTS.length} onClick={()=>fileInput.current?.click()}><Trans>Import mascot images</Trans></button>
         <input ref={fileInput} type="file" aria-label={t`Import mascot images`} accept="image/png,image/webp,image/gif" className="sr-only" tabIndex={-1} multiple disabled={busy || count >= CUSTOM_MASCOT_SLOTS.length}
           onChange={e=>{const files=Array.from(e.target.files ?? []);e.target.value='';void importImages(files);}} />
         {selected && (library[selected] || unavailable.includes(selected)) && <button type="button" disabled={busy} className="tsugi-read-action" onClick={()=>void removeImage(selected)}><Trans>Remove custom image</Trans></button>}

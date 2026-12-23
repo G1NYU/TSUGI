@@ -16,6 +16,7 @@ export type DesktopAreaActions = {
   openMusic(): void;
   openVideo(): void;
   openMovies?: () => void;
+  moviesEntering?: boolean;
   openServerSearch?: (title:string) => void;
   openAnimeSearch?: (title:string) => void;
   openAnimeMusicFor?: (intent: AnimeSeriesIntent) => void;

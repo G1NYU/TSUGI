@@ -86,7 +86,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
           proofItem(56804,'The Dark Shrine','Mystery','anime/art-torii.webp')
         ];
         const proofSeason=()=>titles.map((item,index)=>({...item,mal_id:57000+index,images:{jpg:{image_url:`https://cdn.myanimelist.net/images/anime/7/${57000+index}.jpg`}}}));
-        const data=!hasSeason?[]:seasonal?(visualProof?proofSeason():[...titles,base,...fillers]):popular?(visualProof?proofPopular():[variant(56500,'Popular fixture','Action')]):upcoming?(visualProof?proofUpcoming():[variant(56600,'Upcoming fixture','Drama')]):film&&visualProof?proofFilm():genre==='4'?[variant(56700,'Comedy fixture','Comedy')]:genre==='7'?[variant(56800,'Mystery fixture','Mystery'),...(visualProof?proofGenre():[])]:[];
+        const data=!hasSeason?[]:seasonal?(visualProof?proofSeason():[...titles,base,...fillers]):popular?(visualProof?proofPopular():[variant(56500,'Popular fixture','Action')]):upcoming?(visualProof?proofUpcoming():[variant(56600,'Upcoming fixture','Drama')]):film&&visualProof?proofFilm():genre==='2'?[variant(56710,'Adventure fixture','Adventure')]:genre==='4'?[variant(56700,'Comedy fixture','Comedy')]:genre==='7'?[variant(56800,'Mystery fixture','Mystery'),...(visualProof?proofGenre():[])]:[];
         return route.fulfill({headers,json:{data,pagination:{has_next_page:seasonal&&hasSeason}}});
       }
       if(url.hostname==='cdn.myanimelist.net'){
@@ -454,6 +454,34 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     });
     assert.ok(matched,'BeUI indicator matches the selected genre width and x position');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-discover-genre-rail-2560.png'),animations:'disabled'});
+    // Entering an Overview genre creates a nested Anime page, not another hub.
+    // The global Back chevron must return to the Anime overview first.
+    const watch=page.locator('[data-ui="stremio-addon-settings"]');
+    const hubOverview=watch.locator('[data-ui="mal-anime-library"][data-anime-overview="true"]');
+    const back=watch.getByRole('button',{name:'Back to overview',exact:true});
+    await back.click();
+    await hubOverview.waitFor();
+    assert.equal(await watch.getAttribute('data-watch-pane'),'anime','nested Anime back stays in Anime');
+    for (const [width,height] of [[2048,1124],[390,844]]) {
+      await page.setViewportSize({width,height});
+      await overviewGenres.getByRole('button',{name:'Adventure',exact:true}).click();
+      const adventure=discoverGenres.getByRole('button',{name:'Adventure',exact:true});
+      await adventure.waitFor();
+      assert.equal(await adventure.getAttribute('aria-pressed'),'true','Overview genre is selected before navigating back');
+      await page.getByText('Adventure fixture',{exact:true}).first().waitFor();
+      await back.scrollIntoViewIfNeeded();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`anime-genre-back-before-${width}.png`),animations:'disabled'});
+      await back.click();
+      await hubOverview.waitFor();
+      assert.equal(await watch.getAttribute('data-watch-pane'),'anime');
+      assert.equal(await discoverGenres.count(),0,'Back leaves the filtered Discover page');
+      assert.equal(await hubOverview.getByRole('button',{name:'Overview',exact:true}).getAttribute('aria-current'),'page','Overview is the selected Anime section');
+      assert.equal(await overviewGenres.getByRole('button',{name:'All genres',exact:true}).getAttribute('aria-pressed'),'true');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`anime-genre-back-after-${width}.png`),animations:'disabled'});
+    }
+    await watch.getByRole('button',{name:'Back to Movies & TV',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('[data-ui="stremio-addon-settings"]')?.getAttribute('data-watch-pane')==='home');
+
     console.log(proofOnly?'PASS: Illustrated fixture only: Explore spotlight geometry and shared genre navigation.':'PASS: Anime featured blur, compact layout, saved and legacy settings, no-repeat carousel, reduced motion, graphite and crimson fills, Explore spotlight geometry and shared genre navigation.');
   }finally{await page.close();}
 }

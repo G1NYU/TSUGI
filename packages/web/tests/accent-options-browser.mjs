@@ -120,7 +120,7 @@ export async function verifyAccentOptionsBrowser({browser,origin,installDesktopF
       assert.deepEqual(emeraldPaint.slice(0,2),['#0f7657','#ffffff'],'Emerald uses a rich green fill, with a white label');
       assert.notEqual(emeraldPaint[0],emeraldPaint[2],'Emerald text gets an independently legible tint');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'tsugi-emerald-settings-'+width+'.png'),animations:'disabled'});
-      const custard=dialog.getByRole('button',{name:'Custard cream',exact:true});
+      const deadBlack=dialog.getByRole('button',{name:'Dead black',exact:true});
       const white=accents.getByRole('button',{name:'White',exact:true});
       assert.equal(await dialog.getByRole('button',{name:'Dune',exact:true}).count(),0);
       assert.equal(await accents.getByRole('button',{name:'Apricot',exact:true}).count(),0);
@@ -128,24 +128,24 @@ export async function verifyAccentOptionsBrowser({browser,origin,installDesktopF
       if(touch)await white.tap();else await white.press('Enter');
       await page.waitForFunction(()=>getComputedStyle(document.documentElement).getPropertyValue('--tsugi-accent-solid').trim()==='#FFFFFF');
       assert.equal(await white.getAttribute('aria-pressed'),'true');
-      if(touch)await custard.tap();else await custard.press('Enter');
-      await page.waitForFunction(()=>document.documentElement.dataset.tsugiTone==='light');
-      const cream=await page.evaluate(()=>{
+      if(touch)await deadBlack.tap();else await deadBlack.press('Enter');
+      await page.waitForFunction(()=>document.documentElement.dataset.tsugiTheme==='dune'&&document.documentElement.dataset.tsugiTone==='dark');
+      const black=await page.evaluate(()=>{
         const css=getComputedStyle(document.documentElement);
         return ['--tsugi-canvas','--tsugi-ink','--tsugi-accent','--tsugi-on-accent-solid'].map(key=>css.getPropertyValue(key).trim());
       });
-      assert.deepEqual(cream,['#FFF5D9','#342719','#78571F','#101214'],'White stays the solid accent, using readable ink where white would vanish on cream');
-      assert.equal(await custard.getAttribute('aria-pressed'),'true');
-      assert.ok(await custard.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'the new theme label fits its card');
+      assert.deepEqual(black,['#000000','#F5F5F5','#FFFFFF','#101214'],'Dead black uses a true black canvas and a separate white accent');
+      assert.equal(await deadBlack.getAttribute('aria-pressed'),'true');
+      assert.ok(await deadBlack.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'the new theme label fits its card');
       const persist=await page.evaluate(()=>[JSON.parse(localStorage.getItem('aiokai-desktop-player-theme-v1')),JSON.parse(localStorage.getItem('tsugi-global-accent-v1'))]);
       assert.deepEqual(persist,['dune','apricot'],'existing profiles and backups keep their stable preference keys');
       await page.reload({waitUntil:'domcontentloaded'});
-      await page.waitForFunction(()=>document.documentElement.dataset.tsugiTone==='light'&&document.documentElement.dataset.tsugiAccent==='apricot');
+      await page.waitForFunction(()=>document.documentElement.dataset.tsugiTheme==='dune'&&document.documentElement.dataset.tsugiTone==='dark'&&document.documentElement.dataset.tsugiAccent==='apricot');
       await settings.press('Enter');
-      assert.equal(await custard.getAttribute('aria-pressed'),'true');
+      assert.equal(await deadBlack.getAttribute('aria-pressed'),'true');
       assert.equal(await white.getAttribute('aria-pressed'),'true');
-      await custard.scrollIntoViewIfNeeded();
-      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'tsugi-custard-cream-white-'+width+'.png'),animations:'disabled'});
+      await deadBlack.scrollIntoViewIfNeeded();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'tsugi-dead-black-white-'+width+'.png'),animations:'disabled'});
       await dialog.getByRole('button',{name:'Default',exact:true}).click();
       await page.waitForFunction(()=>document.documentElement.dataset.tsugiTone==='dark');
       await emerald.click();
@@ -155,5 +155,5 @@ export async function verifyAccentOptionsBrowser({browser,origin,installDesktopF
       assert.equal(await emerald.getAttribute('aria-pressed'),'true','the saved old ID selects Emerald after reload');
     } finally {await page.close();}
   }
-  console.log('PASS: fifteen accent presets in two desktop rows, compact touch/focus targets, Soft red, White and Emerald persistence, Custard cream contrast, legacy preference IDs.');
+  console.log('PASS: fifteen accent presets in two desktop rows, compact touch/focus targets, Soft red, White and Emerald persistence, Dead black contrast, legacy preference IDs.');
 }
