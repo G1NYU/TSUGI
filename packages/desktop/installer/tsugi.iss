@@ -99,6 +99,7 @@ var
   PinnedBundleFiles: array of TFileStream;
   BundleDecision: array[0..3] of Integer;
   SetupProgress: TNewStaticText;
+  SetupMinimize, SetupClose: TNewButton;
   OnestRegistered, OutfitRegistered: Boolean;
   OnestPath, OutfitPath: String;
 
@@ -109,6 +110,9 @@ function RemovePrivateFont(const Path: String; Flags: Cardinal; Reserved: Intege
 
 function SetDwmWindowAttribute(Window: HWND; Attribute: Cardinal; var Value: Integer; Size: Cardinal): Integer;
   external 'DwmSetWindowAttribute@dwmapi.dll stdcall';
+
+function ShowSetupWindow(Window: HWND; Command: Integer): Integer;
+  external 'ShowWindow@user32.dll stdcall';
 
 function WinFileAttributes(const Path: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
@@ -144,6 +148,50 @@ begin
   end;
 end;
 
+procedure MinimizeSetup(Sender: TObject);
+begin
+  ShowSetupWindow(WizardForm.Handle, 6);  { SW_MINIMIZE }
+end;
+
+procedure CloseSetup(Sender: TObject);
+begin
+  { Route through Inno's own cancellation and confirmation, never terminate Setup. }
+  if WizardForm.CancelButton.Visible and WizardForm.CancelButton.Enabled then
+    WizardForm.Close;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if Assigned(SetupClose) then begin
+    SetupClose.Enabled := WizardForm.CancelButton.Visible and WizardForm.CancelButton.Enabled;
+    if CurPageID = wpSelectDir then
+      WizardForm.ActiveControl := WizardForm.DirEdit
+    else if CurPageID = wpSelectTasks then
+      WizardForm.ActiveControl := WizardForm.TasksList;
+  end;
+end;
+
+procedure AddSetupWindowControls;
+var
+  ControlsWidth, ButtonTop: Integer;
+begin
+  ControlsWidth := ScaleX(72 + 58 + 18);
+  ButtonTop := (WizardForm.MainPanel.ClientHeight - ScaleY(27)) div 2;
+  WizardForm.WizardSmallBitmapImage.Left := WizardForm.WizardSmallBitmapImage.Left - ControlsWidth;
+  WizardForm.PageNameLabel.Width := WizardForm.PageNameLabel.Width - ControlsWidth;
+  WizardForm.PageDescriptionLabel.Width := WizardForm.PageDescriptionLabel.Width - ControlsWidth;
+  SetupMinimize := TNewButton.Create(WizardForm);
+  SetupMinimize.Parent := WizardForm.MainPanel;
+  SetupMinimize.Caption := 'Minimize';
+  SetupMinimize.SetBounds(WizardForm.MainPanel.ClientWidth - ScaleX(72 + 58 + 14), ButtonTop, ScaleX(72), ScaleY(27));
+  SetupMinimize.OnClick := @MinimizeSetup;
+  SetupClose := TNewButton.Create(WizardForm);
+  SetupClose.Parent := WizardForm.MainPanel;
+  SetupClose.Caption := '× Close';
+  SetupClose.SetBounds(WizardForm.MainPanel.ClientWidth - ScaleX(58 + 10), ButtonTop, ScaleX(58), ScaleY(27));
+  SetupClose.OnClick := @CloseSetup;
+end;
+
 procedure InitializeWizard;
 var
   CornerPreference, InitialTasksHeight, Delta: Integer;
@@ -155,6 +203,7 @@ begin
   SetDwmWindowAttribute(WizardForm.Handle, 33, CornerPreference, 4);
   WizardForm.PageNameLabel.Font.Style := [fsBold];
   LoadSetupFonts;
+  AddSetupWindowControls;
   { Inno measures this label before our private fonts are applied. Reflow it
     with the actual font and preserve the list's bottom, just as Inno does. }
   InitialTasksHeight := WizardForm.SelectTasksLabel.Height;
@@ -181,6 +230,8 @@ end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
 begin
+  if Assigned(SetupClose) then
+    SetupClose.Enabled := WizardForm.CancelButton.Visible and WizardForm.CancelButton.Enabled;
   if Assigned(SetupProgress) and (MaxProgress > 0) then
     SetupProgress.Caption := IntToStr(Round(100.0 * CurProgress / MaxProgress)) + '%';
 end;
