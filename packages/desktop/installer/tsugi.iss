@@ -146,7 +146,7 @@ end;
 
 procedure InitializeWizard;
 var
-  CornerPreference: Integer;
+  CornerPreference, InitialTasksHeight, Delta: Integer;
 begin
   { Keep Inno's ordinary folder, scope, navigation, Cancel and Finish controls. }
   if WizardSilent then Exit;
@@ -155,6 +155,17 @@ begin
   SetDwmWindowAttribute(WizardForm.Handle, 33, CornerPreference, 4);
   WizardForm.PageNameLabel.Font.Style := [fsBold];
   LoadSetupFonts;
+  { Inno measures this label before our private fonts are applied. Reflow it
+    with the actual font and preserve the list's bottom, just as Inno does. }
+  InitialTasksHeight := WizardForm.SelectTasksLabel.Height;
+  WizardForm.SelectTasksLabel.WordWrap := True;
+  WizardForm.SelectTasksLabel.AdjustHeight;
+  if WizardForm.SelectTasksLabel.Height < InitialTasksHeight then
+    WizardForm.SelectTasksLabel.Height := InitialTasksHeight;
+  WizardForm.SelectTasksLabel.Height := WizardForm.SelectTasksLabel.Height + ScaleY(4);
+  Delta := WizardForm.SelectTasksLabel.Height - InitialTasksHeight;
+  WizardForm.TasksList.SetBounds(WizardForm.TasksList.Left, WizardForm.TasksList.Top + Delta,
+    WizardForm.TasksList.Width, WizardForm.TasksList.Height - Delta);
   WizardForm.Bevel.Visible := False;
   WizardForm.Bevel1.Visible := False;
   WizardForm.ProgressGauge.Height := ScaleY(8);
