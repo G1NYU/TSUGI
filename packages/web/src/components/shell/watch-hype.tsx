@@ -1,3 +1,4 @@
+import { Select } from '@aiostreams/ui/select';
 import { useEffect, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
@@ -73,10 +74,10 @@ export function WatchHype({profileId, history, historyFailed, refresh, manga}: {
         </header>
         <section aria-label={t`Recently finished`}>
         <h3><Trans>Recently finished</Trans></h3>
-        <select className="tsugi-read-input tsugi-hype-select" aria-label={t`Recently finished title`}
-          value={selected.key} onChange={event => setPicked(event.currentTarget.value)}>
-          {entries.map(entry => <option key={entry.key} value={entry.key}>{entry.title} · {entry.detail || kindLabel(entry.source.kind)}</option>)}
-        </select>
+        <Select fieldClass="tsugi-hype-select" className="tsugi-read-input" aria-label={t`Recently finished title`}
+          value={selected.key} onValueChange={setPicked} menuPosition="popper" nativeMenuScroll
+          contentClass="tsugi-scroll-fade-picker" viewportClass="tsugi-scroll-fade-viewport"
+          options={entries.map(entry=>({value:entry.key,label:entry.title+' · '+(entry.detail||kindLabel(entry.source.kind))}))}/>
         <ul className="tsugi-hype-recent">{entries.map(entry => <li key={entry.key}>
           <button type="button" aria-pressed={entry.key === selected.key} onClick={() => setPicked(entry.key)}>
             <TsugiMediaIcon area={entry.source.kind === 'manga' ? 'read' : 'video'}/>

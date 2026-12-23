@@ -1,3 +1,4 @@
+import { assertDropdownDesign } from './dropdown-design-browser.mjs';
 import { assertNestedSelectionRail } from './nested-selection-rail-browser.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -180,9 +181,43 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     assert.ok(progress.value>0&&progress.value<progress.max,'featured progress comes from the actual saved playback record');
     assert.equal(await feature.getByText('Bitrate',{exact:true}).count(),0,'no inert diagnostics are advertised');
     const mission=taste.getByRole('region',{name:'Mission Brief',exact:true});
-    const missionTitle=mission.getByLabel('Briefing title');
+    const missionTitle=mission.getByRole('combobox',{name:'Briefing title',exact:true});
     assert.ok(await mission.getByRole('button',{name:/Build mood mix/}).isEnabled(),'Mood Mix works without an AI key');
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.mediaQuestions),[],'opening Mission Brief sends nothing');
+    for(const width of [2560,2048,390]) {
+      await page.setViewportSize({width,height:width===2560?1440:width===2048?1124:850});
+      await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference'});
+      await missionTitle.click();
+      const menu=page.getByRole('listbox');
+      const viewport=menu.locator('.UI-Select__viewport');
+      await viewport.waitFor();
+      await assertDropdownDesign(menu,'.UI-Select__item');
+      const max=await viewport.evaluate(el=>el.scrollHeight-el.clientHeight);
+      assert.ok(max>24,'the populated briefing picker must actually scroll');
+      await viewport.evaluate(el=>{el.scrollTop=0;});
+      await viewport.hover();
+      await page.mouse.wheel(0,Math.ceil(max/2));
+      await page.waitForFunction(()=>document.querySelector('[role=listbox] .UI-Select__viewport')?.scrollTop>0);
+      for(const [name,position] of [['top',0],['middle',Math.round(max/2)],['bottom',max]]) {
+        await viewport.evaluate((el,top)=>{el.scrollTop=top;},position);
+        await page.waitForFunction(({position,max})=>{
+          const el=document.querySelector('[role=listbox] .UI-Select__viewport');
+          if(!el)return false;
+          const style=getComputedStyle(el),fadeTop=parseFloat(style.getPropertyValue('--tsugi-fade-start')),fadeBottom=parseFloat(style.getPropertyValue('--tsugi-fade-end'));
+          return style.maskImage!=='none'&&Math.abs(fadeTop-Math.min(76,position))<2&&Math.abs(fadeBottom-Math.min(76,max-position))<2;
+        },{position,max});
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'taste-scroll-fade-'+name+'-'+width+'.png')});
+      }
+      await page.keyboard.press('End');
+      await page.waitForFunction(()=>getComputedStyle(document.querySelector('[role=listbox] .UI-Select__viewport')).maskImage==='none');
+      await page.keyboard.press('Escape');
+      await menu.waitFor({state:'hidden'});
+      await page.waitForFunction(()=>document.activeElement?.matches('.tsugi-taste-mission-select'));
+    }
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.setViewportSize({width:1440,height:900});
+    console.log('PASS: Briefing title shows the reference fade at top, middle and bottom, with keyboard readability and focus restoration.');
+
     await command.getByRole('searchbox').fill('What are the critics saying?');
     await query.press('Enter');
     await command.getByRole('status').getByText(/Add an AI key in AI settings/).waitFor();
@@ -570,13 +605,21 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     await wave.scrollIntoViewIfNeeded();
     assert.equal(await wave.locator('[data-core-fallback] path').first().evaluate(el=>getComputedStyle(el).animationName),'none','reduced motion stops the current point-cloud portrait');
     const chooseRecent=hype.getByRole('combobox',{name:'Recently finished title'});
-    await chooseRecent.selectOption({label:'The City After Dark · Series'});
+    const chooseHypeTitle=async name=>{
+      await chooseRecent.click();
+      const list=page.getByRole('listbox');
+      await list.waitFor();
+      await assertDropdownDesign(list,'.UI-Select__item');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-hype-scroll-picker-440.png')});
+      await list.getByRole('option',{name,exact:true}).click();
+    };
+    await chooseHypeTitle('The City After Dark · Series');
     await community.getByText(/cover the entire series/).waitFor();
     assert.equal(await community.getByText('Review by CinemaFan',{exact:true}).count(),0);
     await community.getByRole('button',{name:'Show community reviews'}).click();
     await community.getByRole('button',{name:'Try again'}).click();
     await community.getByText('No community reviews for this title on TMDB.').waitFor();
-    await chooseRecent.selectOption({label:'To the Night Market · Chapter 8'});
+    await chooseHypeTitle('To the Night Market · Chapter 8');
     await community.getByRole('button',{name:'Check chapter reply count'}).click();
     assert.equal(await community.getByRole('link').count(),0);
     await community.getByText('12 replies on MangaDex').waitFor();
@@ -669,7 +712,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     await input.fill('AQ.fake-browser-credential');
     await settings.getByRole('button',{name:'Use for this session'}).press('Enter');
     await keyToggle.press('Enter');
-    const chosen=async name=>missionTitle.selectOption({label:name});
+    const chosen=async name=>{await missionTitle.click();await page.getByRole('listbox').getByRole('option',{name,exact:true}).click();};
     const sent=()=>page.evaluate(()=>window.__stremioFixture.mediaQuestions);
     const beforeMission=(await sent()).length;
     await chosen('Dusk on the Coast');

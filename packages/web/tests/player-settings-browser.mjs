@@ -398,20 +398,21 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       await page.mouse.wheel(0,-100000);
       await page.waitForFunction(()=>document.querySelector('[data-radix-select-viewport]').scrollTop===0);
       const reduced=await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
-      const fade=async (start,end)=>{
-        await viewport.evaluate((el,{start,end,reduced})=>new Promise((resolve,reject)=>{
+      const fade=async ()=>{
+        await viewport.evaluate(el=>new Promise((resolve,reject)=>{
           const deadline=performance.now()+2000;
           function read(){
             const css=getComputedStyle(el);
             const edges=['start','end'].map(edge=>parseFloat(css.getPropertyValue('--tsugi-fade-'+edge)));
-            if(reduced ? css.maskImage==='none' : edges[0]===start && edges[1]===end && css.maskImage!=='none') return resolve();
-            if(performance.now()>deadline) return reject(new Error('Scroll fade expected '+[start,end]+'; painted '+edges+' / '+css.maskImage+' at '+el.scrollTop+'; '+css.animationRange));
+            const expected=[Math.min(76,el.scrollTop),Math.min(76,Math.max(0,el.scrollHeight-el.clientHeight-el.scrollTop))];
+            if(edges.every((edge,i)=>Math.abs(edge-expected[i])<2)&&css.maskImage!=='none') return resolve();
+            if(performance.now()>deadline) return reject(new Error('Scroll fade expected '+expected+'; painted '+edges+' / '+css.maskImage+' at '+el.scrollTop+'; '+css.animationRange));
             requestAnimationFrame(read);
           }
           read();
-        }),{start,end,reduced});
+        }));
       };
-      await fade(0,14);
+      await fade();
       const before = await viewport.evaluate(el => ({
         height:el.clientHeight, max:el.scrollHeight-el.clientHeight, scroll:el.scrollTop,
         contained:getComputedStyle(el).overscrollBehaviorY, scrollbar:getComputedStyle(el).scrollbarWidth,
@@ -429,13 +430,13 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       await page.mouse.wheel(0,120);
       await page.waitForFunction(()=>document.querySelector('[data-radix-select-viewport]').scrollTop>=100);
       assert.equal(await viewport.evaluate(el=>el.clientHeight),before.height,'wheel cannot resize the scroll viewport');
-      await fade(14,14);
+      await fade();
       await page.mouse.wheel(0,before.max*2);
       await page.waitForFunction(()=>{
         const el=document.querySelector('[data-radix-select-viewport]');
         return el.scrollTop+el.clientHeight>=el.scrollHeight-1;
       });
-      await fade(14,0);
+      await fade();
       assert.equal(await drawer.evaluate(el=>el.scrollTop),drawerScroll,'wheel cannot move the drawer below the popup');
       await page.mouse.wheel(0,-120);
       await page.waitForFunction(()=>{

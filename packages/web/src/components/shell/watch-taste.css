@@ -479,13 +479,14 @@ body:has([data-ui='reading-music-controls']) .tsugi-taste {
   border-radius:var(--tsugi-radius-control,8px); background:var(--tsugi-canvas); color:var(--taste-muted);
 }
 .tsugi-taste-mission-art img { display:block; inline-size:100%; block-size:100%; object-fit:cover; object-position:center 42%; pointer-events:none; }
-.tsugi-taste-mission-target label { display:grid; gap:5px; font-size:13px; color:var(--taste-muted); }
-.tsugi-taste-mission-target select {
+.tsugi-taste-mission-field { margin:0; min-inline-size:0; }
+.tsugi-taste-mission-field .UI-BasicField__fieldLabel { font-size:13px; color:var(--taste-muted); }
+.tsugi-taste-mission-target .tsugi-taste-mission-select {
   min-inline-size:0; min-block-size:44px; padding-inline:10px; text-overflow:ellipsis;
   color:var(--tsugi-ink); background:var(--tsugi-canvas); border:1px solid var(--tsugi-line);
   border-radius:var(--tsugi-radius-control,8px); font-weight:650;
 }
-.tsugi-taste-mission-target select:focus-visible { outline:2px solid var(--taste-accent); outline-offset:2px; }
+.tsugi-taste-mission-select > span:first-child { overflow:hidden; text-overflow:ellipsis; }
 .tsugi-taste-mission-controls { min-inline-size:0; display:grid; align-content:start; gap:8px; }
 .tsugi-taste-mission-actions {
   display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)); gap:8px;

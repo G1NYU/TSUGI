@@ -1,6 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { Select } from '@aiostreams/ui/select';
 import { FiCompass, FiHeadphones, FiRadio } from 'react-icons/fi';
 import { Artwork } from '@/components/media/cards';
 import { watchLandscapeSources } from '@/lib/watch-poster-pattern';
@@ -68,11 +69,11 @@ export function TasteMission({recent,featured,onHype,posterPattern,...props}:Mis
     {target ? <div className="tsugi-taste-mission-deck">
       <div className="tsugi-taste-mission-target">
         <div className="tsugi-taste-mission-art"><Artwork src={watchLandscapeSources(target.item,posterPattern,...target.art)} alt="" eager standIn={<FiRadio aria-hidden/>}/></div>
-        <label><span><Trans>Briefing title</Trans></span>
-          <select value={target.key} onChange={event=>setPicked(event.currentTarget.value)}>
-            {recent.map(row=><option key={row.key} value={row.key}>{row.item.name}</option>)}
-          </select>
-        </label>
+        <Select label={t`Briefing title`} aria-label={t`Briefing title`} value={target.key} onValueChange={setPicked}
+          options={recent.map(row=>({value:row.key,label:row.item.name}))}
+          fieldClass="tsugi-taste-mission-field" className="tsugi-taste-mission-select"
+          menuPosition="popper" nativeMenuScroll contentClass="tsugi-scroll-fade-picker"
+          viewportClass="tsugi-scroll-fade-viewport"/>
       </div>
       <MissionControls key={target.key} target={target} {...props}/>
     </div> : <p className="tsugi-taste-muted"><Trans>Watch a title to start your first brief.</Trans></p>}

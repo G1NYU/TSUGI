@@ -22,6 +22,7 @@ export async function verifyMusicSearchSourceBrowser({ browser, origin, installD
       localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify(${JSON.stringify([
         { id: youtube, kind: 'youtube-music', url: 'https://music.youtube.com/' },
         addon(ownerA, 'fixture-a.test', nameA), addon(ownerB, 'fixture-b.test', nameB),
+        ...Array.from({length:12},(_,i)=>addon('00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),'fixture-extra-'+i+'.test','Fixture source '+(i+1))),
       ])}));` });
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
@@ -75,6 +76,9 @@ export async function verifyMusicSearchSourceBrowser({ browser, origin, installD
     await music.getByRole('button', { name: 'Search', exact: true }).last().click();
     await list.waitFor();
     await assertDropdownDesign(list,'.UI-Select__item');
+    const viewport=list.locator('.UI-Select__viewport');
+    assert.ok(await viewport.evaluate(el=>el.scrollHeight>el.clientHeight),'the long Music source picker scrolls');
+    await page.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('[role=listbox] .UI-Select__viewport')).getPropertyValue('--tsugi-fade-end'))>30);
     await capture('music-search-source-popup-2048');
     assert.equal(await nativeSearches(), 0, 'first Search opens the source chooser without submitting');
     await page.keyboard.press('Escape');
