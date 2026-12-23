@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -147,7 +148,7 @@ export function SubtitlesSection(){
   const [tab,setTab]=React.useState<'appearance'|'behavior'|'sources'>(localWatch?'behavior':'appearance');
   const tabs=[{id:'appearance' as const,label:t`Appearance`},{id:'behavior' as const,label:t`Behavior`},...(scope?[{id:'sources' as const,label:t`Sources`}]:[])];
   return <div data-ui="subtitle-studio">
-    {!words.length&&<div className="tsugi-subtitle-tabs" role="tablist" aria-label={t`Subtitle settings`}>{tabs.map(v=><button type="button" role="tab" aria-selected={tab===v.id} key={v.id} onClick={()=>setTab(v.id)}>{v.label}</button>)}</div>}
+    {!words.length&&<div className="tsugi-subtitle-tabs" data-selection-glide="pill" role="tablist" aria-label={t`Subtitle settings`}>{tabs.map(v=><button type="button" role="tab" aria-selected={tab===v.id} key={v.id} onClick={()=>setTab(v.id)}>{v.label}</button>)}<SelectionGlide kind="pill" selection={tab} keyboard/></div>}
     {(tab==='appearance'||words.length>0)&&<SubtitleAppearance/>}
     {(tab==='behavior'||words.length>0)&&<Behavior/>}
     {scope&&(tab==='sources'||words.length>0)&&<Sources key={scope.profileId} scope={scope}/>}

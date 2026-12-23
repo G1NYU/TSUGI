@@ -57,7 +57,7 @@ export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'b
       last.current = { selection, left, top };
       if (previous && previous.selection !== selection) {
         stretch.current?.cancel();
-        if (previous.top === top && previous.left !== left && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (document.documentElement.dataset.host !== 'desktop' && previous.top === top && previous.left !== left && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
           // Stretch the paint inside the moving marker. Keep its hit box and alignment fixed.
           marker.style.transformOrigin = left > previous.left ? '0%' : '100%';
           stretch.current = marker.animate(

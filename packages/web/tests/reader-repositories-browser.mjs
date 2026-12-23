@@ -118,8 +118,8 @@ export async function verifyReaderRepositoriesBrowser({ browser, origin, install
     const sectionNav=read.getByRole('navigation',{name:'Reader settings sections',exact:true});
     assert.ok(await sectionNav.evaluate(node=>{
       const style=getComputedStyle(node),rim=node.querySelector('.tsugi-selection-glide');
-      return style.backgroundImage==='none'&&style.borderWidth==='0px'&&getComputedStyle(rim).borderWidth==='1px';
-    }),'only the selected settings section has a border; the row itself is unframed');
+      return style.backgroundImage==='none'&&style.borderRadius==='16px'&&getComputedStyle(rim).borderWidth==='0px'&&getComputedStyle(rim).borderRadius==='12px';
+    }),'settings uses the shared rounded Silk rail and borderless selected plate');
     assert.equal(await sectionNav.getByRole('button',{name:'Extension repositories',exact:true}).getAttribute('aria-current'),'page');
     await sectionNav.getByRole('button',{name:'Reader',exact:true}).click();
     await sectionNav.getByRole('button',{name:'Extension repositories',exact:true}).click();

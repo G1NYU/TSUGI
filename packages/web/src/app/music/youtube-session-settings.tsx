@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
 import { WatchIcon } from '@/components/shell/watch-icons';
 import { FiGlobe } from 'react-icons/fi';
@@ -136,9 +137,10 @@ export function YouTubeQualitySettings({onChanged}:{onChanged():void}) {
   return <section aria-labelledby="youtube-quality-heading" className="tsugi-source-section">
     <h3 className="tsugi-settings-section-header" id="youtube-quality-heading"><WatchIcon name="Disc" aria-hidden/><Trans>YouTube audio quality</Trans></h3>
     <p id="youtube-quality-help" className="text-sm text-[--tsugi-muted]"><Trans>Balanced prefers audio up to 128 kbps when available. Applies from the next YouTube track this session. Downloads and other sources are unchanged.</Trans></p>
-    <div role="group" aria-labelledby="youtube-quality-heading" aria-describedby="youtube-quality-help" className="tsugi-source-tabs">
+    <div role="group" aria-labelledby="youtube-quality-heading" aria-describedby="youtube-quality-help" className="tsugi-source-tabs" data-selection-glide="pill">
       <button type="button" aria-pressed={quality==='best'} disabled={busy||quality===null} onClick={()=>void change('best')}><Trans>Best available</Trans></button>
       <button type="button" aria-pressed={quality==='balanced'} disabled={busy||quality===null} onClick={()=>void change('balanced')}><Trans>Balanced</Trans></button>
+      <SelectionGlide kind="pill" selection={quality??''} keyboard/>
     </div>
     {quality===null&&!error&&<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Checking audio quality…</Trans></p>}
     {error&&<div role="alert" className="text-sm text-red-300">{error} <button type="button" className="tsugi-library-action"

@@ -327,7 +327,7 @@
 }
 :root[data-host='desktop'] :is(
   button.tsugi-read-action:not([aria-pressed],[aria-current],[role='tab'],[role='switch'],[role='checkbox'],.tsugi-icon-action),
-  button.UI-Button__root:not(.UI-IconButton__root,[role='tab'],[role='switch'],[role='checkbox'],[aria-pressed],[aria-current],[data-intent$='-link'],[data-intent$='-basic']),
+  button.UI-Button__root:not(.UI-IconButton__root,.UI-Modal__close,.UI-Drawer__close,.UI-CloseButton__root,[role='tab'],[role='switch'],[role='checkbox'],[aria-pressed],[aria-current],[data-intent$='-link'],[data-intent$='-basic']),
   .tsugi-world-actions>button,
   .tsugi-watch-title-actions>button,.tsugi-watch-featured-actions>button,
   .tsugi-watch-close-title

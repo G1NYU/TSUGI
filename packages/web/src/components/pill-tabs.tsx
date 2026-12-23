@@ -1,6 +1,7 @@
 import { Button } from '@aiostreams/ui/button';
 import { cn } from '@aiostreams/ui/core/styling';
 import { tab, tabList } from '@/lib/input';
+import { SelectionGlide } from '@/components/shell/selection-glide';
 
 const PILL_LIMIT = 12;
 const PILL_CHARACTERS = 120;
@@ -27,6 +28,7 @@ export function PillTabs<T>({
   return (
     <div
       data-ui="pill-tabs"
+      data-selection-glide="pill"
       data-name={name}
       {...tabList}
       className={cn(
@@ -56,6 +58,7 @@ export function PillTabs<T>({
           </Button>
         );
       })}
+      <SelectionGlide kind="pill" selection={String(value)} />
     </div>
   );
 }

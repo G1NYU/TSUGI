@@ -12,3 +12,27 @@
   .tsugi-landscape-spotlight:not([data-design-area='read'][data-artwork-mode='featured']):has(.tsugi-spotlight-featured-next) { padding-bottom:88px!important; }
   .tsugi-spotlight-featured-next { inset-inline-start:20px; bottom:46px; }
 }
+
+/* Keep the opt-out visible without giving the hero's artwork utility the
+ * same weight as a primary action. Keyboard and hover restore full emphasis. */
+:root[data-host='desktop'] body .tsugi-landscape-credit {
+  background:linear-gradient(90deg,transparent,#0b0c1090)!important;
+  color:#e7e5df;
+  border-radius:6px;
+  font-size:11px;
+  opacity:.88;
+}
+:root[data-host='desktop'] body .tsugi-landscape-credit button {
+  background:transparent!important;
+  text-decoration:none;
+  color:inherit;
+  font-size:inherit;
+  border-radius:6px;
+  padding:4px 6px;
+  min-height:28px;
+}
+:root[data-host='desktop'] body .tsugi-landscape-credit:is(:hover,:focus-within) { opacity:1; }
+:root[data-host='desktop'] body .tsugi-landscape-credit button:focus-visible {
+  outline:2px solid var(--tsugi-focus);
+  outline-offset:1px;
+}

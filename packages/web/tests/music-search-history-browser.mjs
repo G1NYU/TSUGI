@@ -60,7 +60,7 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
       probe.remove();
       return { label:current.textContent, background:active.backgroundColor,
         buttonBorder:active.borderBottomColor, markerColour:style.borderColor, accent,
-        rim:style.borderWidth, aligned:Math.abs(rim.left-button.left-1)<=1 &&
+        rim:style.borderWidth, radius:style.borderRadius, plate:style.backgroundImage, aligned:Math.abs(rim.left-button.left-1)<=1 &&
           Math.abs(button.bottom-rim.bottom-1)<=1 && Math.abs(button.width-rim.width-2)<=1 &&
           Math.abs(rim.top-button.top-1)<=1,
         animated:marker.getAnimations().length>0 };
@@ -68,8 +68,9 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     const assertSelection = async label => {
       const state=await selection();
       assert.deepEqual([state.label,state.background,state.buttonBorder,state.rim,state.aligned],
-        [label,'rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)','1px',true],'one shared full rim without a second selection tile');
-      assert.equal(state.markerColour,state.accent,'selection uses the active accent outline');
+        [label,'rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)','0px',true],'one shared raised plate without a second selection tile');
+      assert.equal(state.radius,'12px');
+      assert.match(state.plate,/^linear-gradient\(/, 'selection uses the Silk Segment raised material');
     };
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await assertSelection('All');

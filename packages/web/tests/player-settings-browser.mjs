@@ -341,7 +341,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     assert.equal(await playerChoiceValue(layout),'nocturne');
     const selectedPill=layout.locator('.tsugi-selection-glide');
     await selectedPill.waitFor({state:'visible'});
-    assert.match(await selectedPill.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'the travelling layout pill uses the shared finish');
+    assert.match(await selectedPill.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(/, 'the travelling layout selection uses Silk Segment');
 
     await settingsControls(settings).evaluate(node => { node.scrollTop = 0; });
     await page.mouse.move(110, 150);

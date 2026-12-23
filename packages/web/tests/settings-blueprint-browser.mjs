@@ -98,12 +98,10 @@ export async function verifySettingsBlueprintBrowser({browser,origin,installDesk
       await capture('app-settings-preferences');
       const nav=app.getByRole('navigation',{name:'App settings sections'});
       const indexPaint=await nav.evaluate(node=>{
-        const {backgroundColor,backgroundImage,borderTopWidth,borderRightWidth,borderBottomWidth,borderLeftWidth,boxShadow}=getComputedStyle(node);
-        return {backgroundColor,backgroundImage,borderTopWidth,borderRightWidth,borderBottomWidth,borderLeftWidth,boxShadow};
+        const {backgroundColor,backgroundImage,borderTopWidth,borderRightWidth,borderBottomWidth,borderLeftWidth,boxShadow,borderRadius}=getComputedStyle(node);
+        return {backgroundColor,backgroundImage,borderTopWidth,borderRightWidth,borderBottomWidth,borderLeftWidth,boxShadow,borderRadius};
       });
-      assert.deepEqual(indexPaint,{
-        backgroundColor:'rgba(0, 0, 0, 0)',backgroundImage:'none',borderTopWidth:'0px',borderRightWidth:'0px',borderBottomWidth:'0px',borderLeftWidth:'0px',boxShadow:'none',
-      },'App Settings shortcuts do not draw a frame around the selected pill');
+      assert.ok(indexPaint.backgroundColor!=='rgba(0, 0, 0, 0)'&&indexPaint.backgroundImage==='none'&&indexPaint.borderRadius==='16px'&&indexPaint.boxShadow.includes('inset'), 'App Settings uses the quiet inset Silk track with no extra outlined buttons');
       const marker=nav.locator('.tsugi-selection-glide');
       const preferences=nav.getByRole('button',{name:'Preferences',exact:true});
       const selectionPaint=await marker.evaluate(node=>{
@@ -113,8 +111,8 @@ export async function verifySettingsBlueprintBrowser({browser,origin,installDesk
         const style=getComputedStyle(node);
         return {left:rect.left-target.left,top:rect.top-target.top,width:target.width-rect.width,height:target.height-rect.height,backgroundColor:style.backgroundColor,backgroundImage:style.backgroundImage};
       });
-      assert.ok(Math.abs(selectionPaint.left-1)<=1&&Math.abs(selectionPaint.top-1)<=1&&Math.abs(selectionPaint.width-2)<=1&&Math.abs(selectionPaint.height-2)<=1,'selection remains inset and aligned on the unframed grid');
-      assert.ok(selectionPaint.backgroundColor!=='rgba(0, 0, 0, 0)'||selectionPaint.backgroundImage!=='none','the current shortcut still has a visible pill');
+      assert.ok(Math.abs(selectionPaint.left-1)<=1&&Math.abs(selectionPaint.top-1)<=1&&Math.abs(selectionPaint.width-2)<=1&&Math.abs(selectionPaint.height-2)<=1,'selection remains inset and aligned on the shared Silk grid');
+      assert.ok(selectionPaint.backgroundColor!=='rgba(0, 0, 0, 0)'||selectionPaint.backgroundImage!=='none','the current shortcut still has a visible raised selection');
       assert.equal(await nav.getByRole('button',{name:'Connections',exact:true}).evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','inactive shortcuts have no fill');
       await nav.getByRole('button',{name:'Connections',exact:true}).hover();
       assert.equal(await nav.getByRole('button',{name:'Connections',exact:true}).evaluate(node=>node.matches(':hover')),true,'inactive shortcuts remain hoverable');

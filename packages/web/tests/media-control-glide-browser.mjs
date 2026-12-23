@@ -41,11 +41,11 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
         const current=point.parentElement.querySelector(':scope > button:is([aria-pressed=true],[aria-current=page],[aria-current=location],[aria-selected=true])');
         const a=point.getBoundingClientRect(),b=current.getBoundingClientRect(),s=getComputedStyle(point);
         return {insets:[a.left-b.left,a.top-b.top,b.right-a.right,b.bottom-a.bottom],
-          edges:[s.borderLeftWidth,s.borderTopWidth,s.borderRightWidth,s.borderBottomWidth],
+          edges:[s.borderLeftWidth,s.borderTopWidth,s.borderRightWidth,s.borderBottomWidth], radius:s.borderRadius, plate:s.backgroundImage,
           focus:getComputedStyle(current).outlineStyle,activeShadow:getComputedStyle(current).boxShadow};
       });
       assert.ok(paint.insets.every(inset=>Math.abs(inset-1)<=1),label+' rim surrounds the full current button: '+JSON.stringify(paint));
-      assert.ok(paint.edges.every(edge=>edge==='1px'),label+' has all four accent edges');
+      assert.ok(paint.edges.every(edge=>edge==='0px')&&paint.radius==='12px'&&paint.plate.startsWith('linear-gradient('),label+' has the Silk Segment raised plate');
       assert.equal(paint.activeShadow,'none',label+' does not paint a second underline');
     }
     const cdp=await page.context().newCDPSession(page);

@@ -1,3 +1,4 @@
+import { verifySilkControlsBrowser } from './silk-controls-browser.mjs';
 import { verifyTypographyBrowser } from './typography-browser.mjs';
 import { verifyAiringTastePolish } from './watch-airing-taste-polish-browser.mjs';
 import { verifyWatchAutoplayBrowser } from './watch-autoplay-browser.mjs';
@@ -809,6 +810,7 @@ readerSmoke: try {
   const independentFailures = [];
   const attemptedVerifiers = new Set();
   const independentVerifiers = [
+    ['verifySilkControlsBrowser', browser => verifySilkControlsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyTypographyBrowser', browser => verifyTypographyBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyAiringTastePolish', browser => verifyAiringTastePolish({browser,origin,installDesktopFixture,screenshotDir,baseline:process.env.TSUGI_AIRING_TASTE_BASELINE==='1'})],
     ["verifyDiscoverToolbar", browser => verifyDiscoverToolbar({browser,origin,installDesktopFixture,screenshotDir})],
@@ -1832,7 +1834,7 @@ readerSmoke: try {
   const entryBounds = await entry.boundingBox();
   assert.ok(connectionForm.width <= 440, 'server setup remains readable on a wide window');
   assert.ok(Math.abs(connectionForm.x + connectionForm.width / 2 - entryBounds.x - entryBounds.width / 2) <= 2, 'server setup is centered inside the usable window without a sideways offset: ' + JSON.stringify({ connectionForm, entryBounds }));
-  assert.equal(await entry.getByRole('button', { name: 'Connect', exact: true }).evaluate((node) => getComputedStyle(node).borderRadius), '999px', 'desktop action capsule');
+  assert.equal(await entry.getByRole('button', { name: 'Connect', exact: true }).evaluate((node) => getComputedStyle(node).borderRadius), '11px', 'desktop Silk Segment action radius');
   assert.equal(await entry.evaluate((node) => getComputedStyle(node).backgroundColor), 'rgb(12, 13, 16)');
   assert.equal(await entry.locator('.tsugi-auth-brand').count(), 0, 'desktop setup has no redundant foreground wordmark');
   const mediaNav = entry.locator('.tsugi-profile-mast');

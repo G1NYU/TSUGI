@@ -77,6 +77,7 @@ export function installLiquidGlass() {
     if (target === selected) return;
     clear();
     if (!target || target.closest(protectedSurface) || target.matches(disabled)) return;
+    if (getComputedStyle(target).getPropertyValue('--tsugi-silk-control').trim() === '1') return;
     if (event.type === 'focusin' && !target.matches(':focus-visible')) return;
     selected = target;
     pending = setTimeout(() => show(target), 60);

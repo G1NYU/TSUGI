@@ -1,0 +1,401 @@
+/* Silk Segment — the one desktop material for navigation, filters and actions.
+ * Keep media tiles, list rows, native window controls, hardware-style player
+ * transports and input/switch geometry independent. Never repaint badges. */
+:root[data-host='desktop'] {
+  --tsugi-silk-radius: 12px;
+  --tsugi-silk-action-radius: 11px;
+  --tsugi-silk-track: color-mix(in srgb, var(--tsugi-panel) 86%, #000);
+  --tsugi-silk-selection: color-mix(in srgb, var(--tsugi-panel) 77%, var(--tsugi-ink));
+  --tsugi-silk-raised: color-mix(in srgb, var(--tsugi-panel) 94%, var(--tsugi-ink));
+  --tsugi-silk-lip: inset 0 1px 0 #ffffff24, 0 2px 6px #0005;
+  --tsugi-silk-shine: linear-gradient(180deg,#ffffff17,transparent 90%);
+  --tsugi-action-radius: var(--tsugi-silk-action-radius);
+}
+
+/* Both the bordered and pill variants formerly used in the app now share the
+ * same raised, softly rounded moving selection. Existing layout/keyboard
+ * contracts stay in their owners. Multi-select groups use individual plates. */
+@media (forced-colors:none) {
+  :root[data-host='desktop'] body :is(
+    [data-selection-glide], [data-ui='pill-tabs'], .UI-Tabs__list,
+    .tsugi-watch-text-tabs, .tsugi-anime-nav-tabs,
+    .tsugi-read-subnav, .tsugi-library-shelves, .yomi-settings-nav,
+    .oto-library-tabs, .oto-reference-desk-tabs, .oto-catalog-filters,
+    .tsugi-hub-source-filters, .tsugi-source-tabs, .tsugi-vault-tabs,
+    .tsugi-dashboard-filters, .tsugi-story-tabs, .tsugi-story-themes,
+    .tsugi-story-layout, .tsugi-saved-filters, .tsugi-reader-choice,
+    .tsugi-reader-layout-options, .rd-side-tabs, .rd-settings-tabs,
+    .tsugi-subtitle-tabs, .tsugi-subtitle-modal-tabs, .tsugi-taste-pills,
+    .tsugi-taste-library-tabs, .tsugi-player-layout-switcher,
+    .oto-anime-music .tabs, .oto-anime-music .filters, .oto-ink-programmes,
+    .tsugi-subtitle-inline, .tsugi-server-desk-destinations, .tsugi-drama-genres, .tsugi-amv-facets
+  ):not(:where(.tsugi-rail-media,.tsugi-hub-dock,.tsugi-player-controls *,[data-ui='player-controls'] *)) {
+    --tsugi-silk-control:1;
+    --tsugi-pill-finish:var(--tsugi-silk-shine);
+    background:var(--tsugi-silk-track)!important;
+    background-image:none!important;
+    border-color:transparent!important;
+    border-radius:calc(var(--tsugi-silk-radius) + 4px)!important;
+    box-shadow:inset 0 1px 4px #0006, inset 0 -1px 0 #ffffff08!important;
+    padding:4px;
+    gap:4px;
+    min-inline-size:0;
+    max-inline-size:100%;
+    & > button:not([data-glide-action]) {
+      background:transparent!important;
+      border-color:transparent!important;
+      border-radius:var(--tsugi-silk-radius)!important;
+      box-shadow:none!important;
+      color:var(--tsugi-muted)!important;
+      text-decoration:none!important;
+      text-shadow:none;
+      backdrop-filter:none!important;
+      flex-shrink:0;
+      min-inline-size:44px;
+      min-block-size:44px;
+      margin-block:0;
+      transition:background-color 140ms ease-out,color 140ms ease-out,scale 150ms cubic-bezier(.25,.9,.3,1.25);
+    }
+    & > button:is([aria-pressed='true'],[aria-current='page'],[aria-current='location'],[aria-selected='true'],[data-state='active']):not([data-glide-action]) {
+      color:var(--tsugi-ink)!important;
+      font-weight:650;
+      background:var(--tsugi-silk-shine),var(--tsugi-silk-selection)!important;
+      box-shadow:var(--tsugi-silk-lip)!important;
+    }
+  }
+  /* A single real moving marker owns the paint, including the first frame.
+   * Keep the static plate when motion is reduced or a marker is hidden. */
+  :root[data-host='desktop'] body [data-selection-glide]:not(:where(.tsugi-rail-media,.tsugi-hub-dock,[data-ui='player-controls'] *)):has(> .tsugi-selection-glide[data-ready]:not([hidden])) > button:is([aria-pressed='true'],[aria-current='page'],[aria-current='location'],[aria-selected='true']) {
+    background:transparent!important;
+    box-shadow:none!important;
+  }
+  :root[data-host='desktop'] body [data-selection-glide]:not(:where(.tsugi-rail-media,.tsugi-hub-dock,[data-ui='player-controls'] *)) > .tsugi-selection-glide:not([hidden]),
+  :root[data-host='desktop'] body .UI-Tabs__trigger > [data-silk-tab-indicator] {
+    background:var(--tsugi-silk-shine),var(--tsugi-silk-selection)!important;
+    background-image:var(--tsugi-silk-shine)!important;
+    border:0!important;
+    border-radius:var(--tsugi-silk-radius)!important;
+    box-shadow:var(--tsugi-silk-lip)!important;
+  }
+  :root[data-host='desktop'] body .UI-Tabs__trigger:has(> [data-silk-tab-indicator]) {
+    background:transparent!important;
+    box-shadow:none!important;
+  }
+  :root[data-host='desktop'] body .UI-Tabs__trigger > [data-silk-tab-indicator] {
+    inset:1px!important;
+    height:auto!important;
+  }
+
+  /* Conventional buttons. The shared primitive and shared native action
+   * class cover the majority; the named families are the remaining one-off
+   * implementations found in the route inventory. Links, switches, transport
+   * keys, artwork and destructive semantic colours retain their role. */
+  :root[data-host='desktop'] body :is(
+    button.UI-Button__root, button.tsugi-read-action, button[data-surface-finish='glass-pill'],
+    button.tsugi-watch-title-secondary, button.tsugi-watch-text-action,
+    button.tsugi-discover-button, button.tsugi-drama-button,
+    button.tsugi-library-action, button.tsugi-library-inline-action,
+    button.tsugi-notebook-action, button.tsugi-collection-primary,
+    button.tsugi-reader-link, button.tsugi-discover-primary, button.oto-primary,
+    button.oto-discover-primary, button.oto-discover-secondary,
+    button.oto-listen-primary, button.tsugi-empty-primary,
+    button.tsugi-update-primary, button.tsugi-subtitle-cancel, button.tsugi-subtitle-apply,
+    button.tsugi-notebook-primary, button.rd-primary, button.rd-outline,
+    button.kura-handoff-action, button.tsugi-vault-quiet, button.tsugi-watch-page-action,
+    button.tsugi-novel-secondary, button.tsugi-saved-open, button.tsugi-anime-clear-filters,
+    button.tsugi-home-addon-action, button.tsugi-home-hero-primary,
+    button.tsugi-search-submit, button.tsugi-stream-mode-button, button.tsugi-stream-more-filters,
+    button.tsugi-backup-progress-action, button.tsugi-watch-chooser-continue,
+    button.tsugi-collection-track-toggle, button.tsugi-queue-clear,
+    button.oto-reference-collection-play,button.oto-reference-collection-shuffle,
+    button.oto-listen-expand,button.oto-listen-queue-open,button.oto-offcut-find-toggle,
+    button.oto-lyric-details-toggle,button.tsugi-stream-restart,button.tsugi-stream-refresh,
+    button.tsugi-subtitle-compare,button.tsugi-story-parts-trigger,button.rd-audio-reset,
+    button.tsugi-book-reset,button.tsugi-novel-reset,button.tsugi-live-retry,
+    button.tsugi-watch-addon-browse,button.tsugi-watch-chooser-back,button.tsugi-watch-close-title,
+    button.tsugi-amv-facet-button,button.tsugi-amv-reel-button,button.tsugi-taste-morph,
+    button.watch-settings-reset,button.un-action,
+    .oto-anime-music :is(button.button,button.line-button,button.feature-primary,button.feature-secondary,button.top-saved),
+    .tsugi-world-toolbar > button,.tsugi-drama-jump > button,
+    .tsugi-anime-connections > button,.tsugi-lyrics-timing > button,
+    .tsugi-saved-undo > button,.tsugi-subtitle-timing-controls > button,
+    .tsugi-watch-chooser-settings > button,.oto-reference-desk-head > button,
+    .tsugi-stream-provider-picker > button,.tsugi-stream-provider-options > button,
+    .tsugi-anime-genre-actions > button,
+    .tsugi-world-actions > button, .tsugi-watch-featured-actions > button,
+    .tsugi-watch-title-actions > button, .tsugi-taste-actions > button,
+    .tsugi-taste-mission-actions > button, .kura-hero-actions > button,
+    .kura-library-links > button, .yomi-library-links > button,
+    .tsugi-home-desk :is(button.primary,button.secondary,button.textbtn),
+    .tsugi-lyrics-timing-actions > button, .rd-setting-actions > button,
+    .oto-tape-options > button, .oto-ink-shelf-controls > button,
+    .tsugi-controller-keyboard-actions > button, button[data-silk-action]
+  ):not(:where(
+    .UI-IconButton__root,.UI-Modal__close,.UI-Drawer__close,.UI-CloseButton__root,[data-window-action],[role='switch'],[role='checkbox'],[role='radio'],[role='tab'],
+    [data-ui='window-controls'] *,[data-ui='player-controls'] *,[data-drag-region],
+    .tsugi-desktop-rail *, .tsugi-player-controls *, .tsugi-chapter-toolbar *,
+    .tsugi-icon-action,.tsugi-vault-icon-action,.tsugi-reader-icon,
+    .tsugi-read-row,.tsugi-watch-episode,.tsugi-manga-card,.discover-tile,
+    [data-selection-glide] > button:not([data-glide-action]), .UI-Tabs__list > button,
+    .tsugi-watch-text-tabs > button,.tsugi-library-shelves > button,.tsugi-source-tabs > button,
+    .tsugi-reader-choice > button,.tsugi-reader-layout-options > button,
+    .tsugi-dashboard-filters > button,.tsugi-saved-filters > button
+  )) {
+    --tsugi-silk-control:1;
+    border-radius:var(--tsugi-silk-action-radius)!important;
+    border-color:transparent!important;
+    background-image:none!important;
+    box-shadow:inset 0 1px 0 #ffffff12!important;
+    backdrop-filter:none!important;
+  }
+
+  /* Neutral raised action. Preserve intent colors for warnings, errors and
+   * success; the ghost/link variant stays unboxed and gets a hover surface. */
+  :root[data-host='desktop'] body :is(
+    button.UI-Button__root:is([data-intent='gray'],[data-intent='gray-outline'],[data-intent='gray-subtle'],[data-intent='white-outline'],[data-intent='white-subtle']),
+    button.tsugi-read-action,button[data-surface-finish='glass-pill'],
+    button.tsugi-watch-title-secondary,
+    button.tsugi-discover-button,button.tsugi-drama-button,button.tsugi-library-action,
+    button.tsugi-notebook-action,button.rd-outline,
+    button.kura-handoff-action,button.tsugi-novel-secondary,button.oto-discover-secondary,
+    button.tsugi-subtitle-cancel,button[data-silk-action='secondary'],
+    button.oto-reference-collection-shuffle,
+    button.oto-listen-expand,button.oto-listen-queue-open,button.oto-offcut-find-toggle,
+    button.oto-lyric-details-toggle,button.tsugi-stream-restart,button.tsugi-stream-refresh,
+    button.tsugi-subtitle-compare,button.tsugi-story-parts-trigger,button.rd-audio-reset,
+    button.tsugi-live-retry,button.tsugi-watch-addon-browse,button.tsugi-watch-chooser-back,
+    button.watch-settings-reset,button.un-action,
+    .oto-anime-music :is(button.button:not(.primary),button.line-button,button.feature-secondary,button.top-saved),
+    .tsugi-world-toolbar > button,.tsugi-drama-jump > button,
+    .tsugi-anime-connections > button,.tsugi-lyrics-timing > button,
+    .tsugi-saved-undo > button,.tsugi-subtitle-timing-controls > button
+  ):not(:where(
+    [role='tab'],[role='switch'],[role='checkbox'],[role='radio'],.UI-IconButton__root,.UI-Modal__close,.UI-Drawer__close,.UI-CloseButton__root,[data-window-action],
+    .tsugi-icon-action,.tsugi-vault-icon-action,.tsugi-reader-icon,
+    .tsugi-desktop-rail *,[data-ui='player-controls'] *,.tsugi-player-controls *, .tsugi-chapter-toolbar *,
+    [data-selection-glide] > button:not([data-glide-action]),.UI-Tabs__list > button,
+    .tsugi-watch-text-tabs > button,.tsugi-library-shelves > button,.tsugi-source-tabs > button,
+    .tsugi-reader-choice > button,.tsugi-reader-layout-options > button,.tsugi-dashboard-filters > button,
+    .tsugi-series-primary,.tsugi-vault-capture-primary,.tsugi-update-primary,.tsugi-collection-primary,
+    .tsugi-empty-primary,.oto-primary,.tsugi-discover-primary,.tsugi-drama-primary,
+    .tsugi-search-submit,.tsugi-subtitle-apply,.rd-primary,.tsugi-notebook-primary,.tsugi-notebook-danger,
+    [aria-pressed],[aria-current],[aria-selected],[data-selected]
+  )) {
+    --tsugi-silk-control:1;
+    background:var(--tsugi-silk-raised)!important;
+    color:var(--tsugi-ink)!important;
+  }
+  :root[data-host='desktop'] body :is(
+    button.UI-Button__root[data-intent='primary'],button.tsugi-series-primary,
+    button.tsugi-vault-capture-primary,button.tsugi-update-primary,
+    button.tsugi-collection-primary,button.tsugi-empty-primary,button.oto-primary,
+    button.oto-discover-primary,button.oto-listen-primary,button.tsugi-discover-primary,
+    button.tsugi-drama-primary,button.tsugi-home-hero-primary,button.tsugi-notebook-primary,
+    button.tsugi-subtitle-apply,button.rd-primary,button.tsugi-search-submit,
+    button.tsugi-watch-chooser-continue,button.oto-reference-collection-play,
+    .oto-anime-music :is(button.button.primary,button.feature-primary),
+    .tsugi-home-desk button.primary, .tsugi-world-actions > button.primary,
+    button[data-silk-action='primary']
+  ):not(:where(
+    [data-selection-glide] > button,[role='tab'],[role='switch'],[data-ui='player-controls'] *,
+    .tsugi-player-controls *,.tsugi-chapter-toolbar *,.tsugi-desktop-rail *,
+    .UI-IconButton__root,.UI-Modal__close,.UI-Drawer__close,.UI-CloseButton__root,[data-window-action]
+  )) {
+    --tsugi-silk-control:1;
+    background:linear-gradient(180deg,#ffffff22,transparent 75%),var(--tsugi-accent-solid,var(--tsugi-accent))!important;
+    color:var(--tsugi-on-accent-solid,var(--tsugi-on-accent))!important;
+    border-radius:var(--tsugi-silk-action-radius)!important;
+    border-color:transparent!important;
+    box-shadow:inset 0 1px 0 #ffffff38,0 2px 5px #0004!important;
+  }
+  :root[data-host='desktop'] body :is(
+    button.UI-Button__root:is([data-intent$='-basic'],[data-intent$='-link']),
+    button.tsugi-taste-link,button.tsugi-reader-link,button.tsugi-read-link,
+    button.oto-discover-text-action,button.oto-discover-row-link,button.tsugi-drama-text,
+    button.tsugi-subtitle-text-button,button.tsugi-subtitle-link,button[data-silk-action='ghost'],
+    .kura-library-links > button,
+    .oto-anime-music button.wide-link,.tsugi-home-desk button.textbtn,
+    button.tsugi-music-detail-back,button.tsugi-category-link,button.tsugi-catalogue-link
+  ):not(:where([data-ui='player-controls'] *,[data-selection-glide] > button,[role='tab'],[aria-pressed='true'],.UI-IconButton__root,.UI-Modal__close,.UI-Drawer__close,.UI-CloseButton__root,[data-window-action])) {
+    --tsugi-silk-control:1;
+    background:transparent!important;
+    border-color:transparent!important;
+    box-shadow:none!important;
+    border-radius:var(--tsugi-silk-action-radius)!important;
+  }
+  :root[data-host='desktop'] body :is(
+    button.tsugi-read-action,button.tsugi-library-action,button.tsugi-stream-mode-button,
+    button.tsugi-amv-facet-button,button.tsugi-subtitle-preset,
+    button.tsugi-watch-text-action,button.tsugi-discover-button,
+    .tsugi-stream-filter-rail button,.tsugi-amv-toolbar button
+  ):is([aria-pressed='true'],[aria-current='page'],[data-selected='true']):not(:where(
+    [data-selection-glide] > button,.UI-Tabs__list > button,
+    .tsugi-read-subnav > button,.tsugi-watch-text-tabs > button,
+    .tsugi-library-shelves > button,.tsugi-reader-choice > button,.tsugi-dashboard-filters > button,
+    [role='switch'],[role='checkbox'],[data-ui='player-controls'] *,.tsugi-player-controls *,
+    .tsugi-desktop-rail *,.tsugi-chapter-toolbar *
+  )) {
+    border-radius:var(--tsugi-silk-radius)!important;
+    background:var(--tsugi-silk-shine),var(--tsugi-silk-selection)!important;
+    border-color:transparent!important;
+    color:var(--tsugi-ink)!important;
+    box-shadow:var(--tsugi-silk-lip)!important;
+  }
+  @media (hover:hover) {
+    :root[data-host='desktop'] body :is(
+      button.UI-Button__root,button.tsugi-read-action,button[data-surface-finish='glass-pill'],
+      button.tsugi-watch-title-secondary,button.tsugi-discover-button,button.tsugi-drama-button,
+      button.tsugi-library-action,button.tsugi-library-inline-action,button[data-silk-action],
+      .tsugi-world-actions > button,.tsugi-watch-featured-actions > button,.tsugi-taste-actions > button
+    ):hover:not(:where(
+      :disabled,[aria-disabled='true'],[aria-busy='true'],[role='switch'],[role='checkbox'],
+      [aria-pressed='true'],[aria-selected='true'],[aria-current='page'],
+      [data-ui='player-controls'] *,.tsugi-player-controls *,.tsugi-desktop-rail *,
+      [data-selection-glide] > button,.UI-Tabs__list > button
+    )) { filter:brightness(1.12); }
+  }
+  @media(hover:hover) {
+    :root[data-host='desktop'] body :is(
+      [data-selection-glide], [data-ui='pill-tabs'], .UI-Tabs__list,
+      .tsugi-watch-text-tabs,.tsugi-read-subnav,.tsugi-source-tabs,.tsugi-reader-choice,
+      .tsugi-dashboard-filters,.tsugi-saved-filters,.rd-side-tabs,.rd-settings-tabs
+    ) > button:hover:not(:disabled,[aria-disabled='true'],[aria-current='page'],[aria-pressed='true'],[aria-selected='true']) {
+      color:var(--tsugi-ink)!important;
+      background:color-mix(in srgb,var(--tsugi-ink) 8%,transparent)!important;
+    }
+  }
+}
+
+/* Do not shrink narrow translated labels or introduce full-row horizontal
+ * scrolling: existing component wrapping/pickers remain responsible. */
+@media (pointer:coarse) {
+  :root[data-host='desktop'] body :is([data-selection-glide],[data-ui='pill-tabs'],.UI-Tabs__list):not(.tsugi-rail-media) > button:not([data-glide-action]) {
+    min-block-size:44px;
+  }
+}
+:root[data-host='desktop'] body :is([data-selection-glide],[data-ui='pill-tabs'],.UI-Tabs__list) > button:focus-visible {
+  outline:2px solid var(--tsugi-focus);
+  outline-offset:-2px;
+}
+@media (prefers-reduced-motion:reduce) {
+  :root[data-host='desktop'] body :is([data-selection-glide],[data-ui='pill-tabs'],.UI-Tabs__list) > button {
+    transition:none!important;
+  }
+}
+
+@media (forced-colors:none) {
+  :root[data-host='desktop'] body :is(
+    .tsugi-dashboard-filters,.tsugi-vault-tabs,.tsugi-watch-text-tabs,
+    .tsugi-anime-nav-tabs,.tsugi-library-shelves,.tsugi-read-subnav,
+    .oto-library-tabs,.oto-catalog-filters,.tsugi-source-tabs,
+    .tsugi-saved-filters,.tsugi-story-tabs,.tsugi-story-themes,
+    .tsugi-hub-source-filters,.tsugi-taste-pills,.tsugi-taste-library-tabs
+  ) {
+    inline-size:fit-content;
+    max-inline-size:100%;
+  }
+  /* Section links are the third, quiet Silk tier, not another raised card.
+   * Keep their existing 44px target and the heading's optical alignment. */
+  :root[data-host='desktop'] body :is(
+    button.tsugi-watch-text-action,button.tsugi-vault-quiet,
+    button.tsugi-library-inline-action,button.oto-discover-row-link,
+    button.tsugi-collection-track-toggle
+  ):not(:where([data-selection-glide] > button,[aria-pressed='true'],.tsugi-watch-text-tabs > button)) {
+    background:transparent!important;
+    box-shadow:none!important;
+    border-radius:var(--tsugi-silk-action-radius)!important;
+    padding-inline:10px;
+  }
+}
+
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  :root[data-host='desktop'] body :is(
+    button.UI-Button__root,button.tsugi-read-action,button[data-surface-finish='glass-pill'],
+    button.tsugi-library-action,button.tsugi-discover-button,button.tsugi-drama-button,
+    button[data-silk-action],[data-selection-glide] > button
+  ):not(:where(:disabled,[aria-disabled='true'],[aria-busy='true'],[role='switch'],[role='checkbox'],
+    .tsugi-desktop-rail *,[data-ui='player-controls'] *,.tsugi-player-controls *,.tsugi-chapter-toolbar *,
+    .tsugi-hold,.tsugi-read-row,.tsugi-watch-episode)):active {
+    scale:.96;
+  }
+}
+@media (forced-colors:none) {
+  :root[data-host='desktop'] body :is(button[data-ui='settings-tab'][role='tab'],button[role='tab']):not(:where(
+    [data-ui='player-controls'] *,.tsugi-player-controls *,[data-selection-glide] > button,
+    .UI-Tabs__list > button,.tsugi-subtitle-tabs > button
+  )) {
+    --tsugi-silk-control:1;
+    color:var(--tsugi-muted)!important;
+    border-radius:var(--tsugi-silk-radius)!important;
+    border-color:transparent!important;
+    background:transparent!important;
+    box-shadow:none!important;
+  }
+  :root[data-host='desktop'] body :is(button[data-ui='settings-tab'][role='tab'],button[role='tab']):is([aria-selected='true'],[data-state='active']):not(:where(
+    [data-ui='player-controls'] *,.tsugi-player-controls *,[data-selection-glide] > button,
+    .UI-Tabs__list > button,.tsugi-subtitle-tabs > button,:has(> [data-silk-tab-indicator])
+  )) {
+    background:var(--tsugi-silk-shine),var(--tsugi-silk-selection)!important;
+    color:var(--tsugi-ink)!important;
+    box-shadow:var(--tsugi-silk-lip)!important;
+    font-weight:650;
+  }
+  :root[data-host='desktop'] body .UI-Tabs__trigger[aria-selected='true'] {
+    color:var(--tsugi-ink)!important;
+    font-weight:650;
+  }
+}
+
+@media (forced-colors:none) {
+  :root[data-host='desktop'] body :is(.tsugi-chapter-toolbar button.tsugi-read-action:has(> span),
+    .tsugi-vault-destinations > button,.tsugi-app-settings-matches > button) {
+    --tsugi-silk-control:1;
+    border-radius:var(--tsugi-silk-action-radius)!important;
+    background:var(--tsugi-silk-raised)!important;
+    box-shadow:inset 0 1px 0 #ffffff12!important;
+    border-color:transparent!important;
+    color:var(--tsugi-ink)!important;
+  }
+  :root[data-host='desktop'] body :is(.tsugi-chapter-toolbar button.tsugi-read-action:has(> span),
+    .tsugi-vault-destinations > button)[aria-pressed='true'] {
+    background:var(--tsugi-silk-shine),var(--tsugi-silk-selection)!important;
+    box-shadow:var(--tsugi-silk-lip)!important;
+  }
+}
+
+/* Anime Music previously painted a separate pseudo-element as the selection.
+ * Let the standard marker own that paint, and remove the old glass blur. */
+:root[data-host='desktop'] body .oto-anime-music .tabs[data-selection-glide]::before { content:none; }
+:root[data-host='desktop'] body .oto-anime-music .tabs[data-selection-glide] { backdrop-filter:none!important; }
+/* The accent picker retains each actual colour swatch, not the legacy pill.
+ * Watch/Reader settings routes likewise share the same quiet selection. */
+@media (forced-colors:none) {
+  :root[data-host='desktop'] body :is(.tsugi-accent-options > button,
+    .tsugi-watch-settings-group button,.tsugi-watch-settings-back) {
+    --tsugi-silk-control:1;
+    border-radius:var(--tsugi-silk-action-radius)!important;
+    background:var(--tsugi-silk-raised)!important;
+    background-image:none!important;
+    box-shadow:inset 0 1px 0 #ffffff12!important;
+    border-color:transparent!important;
+    color:var(--tsugi-ink)!important;
+  }
+  :root[data-host='desktop'] body :is(.tsugi-accent-options > button,.tsugi-watch-settings-group button)[aria-pressed='true'] {
+    color:var(--tsugi-ink)!important;
+    background:var(--tsugi-silk-shine),var(--tsugi-silk-selection)!important;
+    box-shadow:var(--tsugi-silk-lip)!important;
+  }
+}
+@media (min-width:761px) and (forced-colors:none) {
+  :root[data-host='desktop'] body .yomi-settings-nav { inline-size:fit-content; max-inline-size:100%; }
+}
+@media (forced-colors:none) {
+  :root[data-host='desktop'] body :is([data-selection-glide],[data-ui='pill-tabs'],.UI-Tabs__list) > button:focus-visible {
+    outline-color:var(--tsugi-field-focus,var(--tsugi-accent))!important;
+  }
+}
+/* The 44px Silk tabs need their own complete line on compact Anime Music.
+ * Keep the hero art and the content's lower edge flush after that resize. */
+@media(max-width:850px) {
+  :root[data-host='desktop'] .oto-anime-music { --nav-y:116px; }
+}

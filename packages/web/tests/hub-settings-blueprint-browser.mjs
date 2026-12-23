@@ -45,17 +45,17 @@ async function assertSubtitleTabPaint(surface) {
   const tabs=surface.getByRole('tablist',{name:'Subtitle settings',exact:true});
   await tabs.waitFor();
   const paint=await tabs.evaluate(row=>{
-    const active=getComputedStyle(row.querySelector('[aria-selected=true]'));
+    const active=getComputedStyle(row.querySelector('.tsugi-selection-glide'));
     const resting=getComputedStyle(row.querySelector('[aria-selected=false]'));
     return {
       rule:getComputedStyle(row).borderBlockEndWidth,
-      selected:active.borderInlineStartColor,
-      resting:resting.borderInlineStartColor,
-      stroke:active.borderInlineStartWidth,
+      selected:active.backgroundColor,
+      resting:resting.backgroundColor,
+      radius:active.borderRadius,
     };
   });
   assert.equal(paint.rule,'0px','the studio has no decorative line under the tabs');
-  assert.equal(paint.stroke,'1px','the selected tab retains its outline');
+  assert.equal(paint.radius,'12px','the selected tab has the Silk Segment radius');
   assert.notEqual(paint.selected,paint.resting,'the selected and idle tabs remain visibly distinguishable');
 }
 
@@ -272,9 +272,9 @@ export async function verifyHubSettingsBlueprintBrowser({browser,origin,installD
             const label=range.getBoundingClientRect(),target=button.getBoundingClientRect();
             return Math.abs(label.left+label.width/2-target.left-target.width/2);
           });
-          return {width:epub.width,height:epub.height,gap:pdf.left-epub.right,below:surface.top-node.getBoundingClientRect().bottom,left:Math.abs(surface.left-epub.left),centers};
+          return {width:epub.width,height:epub.height,gap:pdf.left-epub.right,below:surface.top-node.getBoundingClientRect().bottom,left:Math.abs(surface.left-node.getBoundingClientRect().left),inset:Math.abs(epub.left-node.getBoundingClientRect().left),centers};
         });
-        assert.ok(geometry.width>=64&&geometry.height>=44&&geometry.gap>=12&&geometry.below>=14&&geometry.left<=1&&geometry.centers.every(offset=>offset<=1),
+        assert.ok(geometry.width>=64&&geometry.height>=44&&geometry.gap>=12&&geometry.below>=14&&geometry.left<=1&&Math.abs(geometry.inset-4)<=1&&geometry.centers.every(offset=>offset<=1),
           'Books format shortcuts have clearance and align with the settings surface: '+JSON.stringify(geometry));
         await nav.getByRole('button',{name:'EPUB',exact:true}).press('ArrowRight');
         assert.equal(await nav.getByRole('button',{name:'PDF',exact:true}).getAttribute('aria-pressed'),'true');

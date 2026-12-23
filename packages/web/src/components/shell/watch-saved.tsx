@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -88,9 +89,9 @@ export function WatchSaved({pane,rows,headingId,profileId,hidden,disabled,poster
     }finally{processing.current=false;}
   }
   const filters=<div className="tsugi-saved-tools">
-    <div className="tsugi-saved-filters" role="group" aria-label={t`Filter by title type`}>{([
+    <div className="tsugi-saved-filters" data-selection-glide="pill" role="group" aria-label={t`Filter by title type`}>{([
       ['all',t`All titles`],['movies',t`Movies`],['series',t`Series`],
-    ] as const).map(([id,label])=><button type="button" key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div>
+    ] as const).map(([id,label])=><button type="button" key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}<SelectionGlide kind="pill" selection={filter} keyboard/></div>
     <label className="tsugi-saved-search"><FiSearch aria-hidden/><input type="search" value={query} onChange={event=>setQuery(event.target.value)} aria-label={t`Search saved titles`} placeholder={t`Find a title`}/></label>
   </div>;
   const stage=item&&<SavedStage key={selection} item={item} profileId={profileId} posterPattern={posterPattern} disabled={disabled} onOpen={onOpen}/>;

@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -70,9 +71,10 @@ export function AniListImportPanel({busy,onBusyChange,onOpenLibrary}:{busy:boole
   function selectMethod(value:'public'|'csv'){setMethod(value);setPreview(null);setError('');setSaved(null);}
   return <section data-ui="anilist-import" className="yomi-transfer-list-actions space-y-3">
     <p><Trans id="AniList import introduction">Import your manga list directly into your library, without installing extensions. This is a one-time import, not account sync.</Trans></p>
-    <div className="tsugi-read-subnav" role="group" aria-label={t({id:'AniList import method',message:'AniList import method'})}>
+    <div className="tsugi-read-subnav" data-selection-glide="pill" role="group" aria-label={t({id:'AniList import method',message:'AniList import method'})}>
       <button type="button" aria-pressed={method==='public'} aria-current={method==='public'?'page':undefined} disabled={locked} onClick={()=>selectMethod('public')}><Trans id="Public AniList profile">Public profile</Trans></button>
       <button type="button" aria-pressed={method==='csv'} aria-current={method==='csv'?'page':undefined} disabled={locked} onClick={()=>selectMethod('csv')}><Trans id="Fern CSV">Fern CSV</Trans></button>
+      <SelectionGlide kind="pill" selection={method} keyboard/>
     </div>
     {method==='public'?<form className="space-y-2" onSubmit={event=>{event.preventDefault();void publicList();}}>
       <label className="block text-sm" htmlFor="anilist-import-username"><Trans id="AniList username or profile URL">AniList username or profile URL</Trans></label>

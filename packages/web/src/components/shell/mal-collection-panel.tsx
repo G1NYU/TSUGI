@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import { CompactSearch } from '@/components/shell/search-controls';
 import React from 'react';
 import { t } from '@lingui/core/macro';
@@ -190,7 +191,7 @@ export function MalCollectionPanel({kind,entries,busy,selectedId,run,onImport,on
     </section>}
     {notice&&<p role="status">{notice}</p>}
     {!hideEntries&&animeLayout!=='import'&&!!entries.length&&<>
-      {animeLayout==='list'&&<div className="tsugi-watch-text-tabs" role="group" aria-label={t({id:"Imported anime status",message:"Imported anime status"})}><button type="button" aria-pressed={!status} onClick={()=>{setStatus('');setPage(0);}}><Trans id="All">All</Trans> <small data-count-badge="compact">{entries.length}</small></button>{(['active','completed','on-hold','dropped','planned'] as const).map(value=><button key={value} type="button" aria-pressed={status===value} onClick={()=>{setStatus(value);setPage(0);}}>{statusLabel(kind,value)} <small data-count-badge="compact">{entries.filter(row=>row.status===value).length}</small></button>)}</div>}
+      {animeLayout==='list'&&<div className="tsugi-watch-text-tabs" data-selection-glide="pill" role="group" aria-label={t({id:"Imported anime status",message:"Imported anime status"})}><button type="button" aria-pressed={!status} onClick={()=>{setStatus('');setPage(0);}}><Trans id="All">All</Trans> <small data-count-badge="compact">{entries.length}</small></button>{(['active','completed','on-hold','dropped','planned'] as const).map(value=><button key={value} type="button" aria-pressed={status===value} onClick={()=>{setStatus(value);setPage(0);}}>{statusLabel(kind,value)} <small data-count-badge="compact">{entries.filter(row=>row.status===value).length}</small></button>)}<SelectionGlide kind="pill" selection={status} keyboard/></div>}
       <div className="flex flex-wrap gap-2 items-center">
         <CompactSearch fieldClass="min-w-0 grow" maxLength={200} value={filter} aria-label={t({ id: "Filter imported titles", message: "Filter imported titles" })} placeholder={t({ id: "Filter imported titles", message: "Filter imported titles" })} onChange={event=>{setFilter(event.target.value);setPage(0);}}/>
         {animeLayout!=='list'&&<select className="tsugi-read-input min-w-0" value={status} aria-label={t({ id: "Imported status", message: "Imported status" })} onChange={event=>{setStatus(event.target.value as MalStatus|'');setPage(0);}}>

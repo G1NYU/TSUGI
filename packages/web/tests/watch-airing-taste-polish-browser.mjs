@@ -19,8 +19,8 @@ export async function verifyAiringTastePolish({browser,origin,installDesktopFixt
       localStorage.setItem('tsugi-streaming-destination-v1','"anime"');
       const f=window.__stremioFixture;f.profiles[0].name='Alex';window.aiostreamsApp.mediaPlanner=true;
       f.profiles[0].collections={favorites:[],queue:[]};
-      f.profiles[0].history=[{updatedAt:Date.now()-22*3600000,progress:{itemId:'tt41',mediaType:'movie',title:'A film still in progress',videoId:'tt41',episodeTitle:null,positionMs:3000,durationMs:120000,completed:false}}];
-      localStorage.setItem('tsugi-watch-artwork-v2:1',JSON.stringify({[JSON.stringify(['movie','tt41','tt41'])]:['https://image.tmdb.org/t/p/w500/taste-3.webp']}));
+      f.profiles[0].history=[{updatedAt:Date.now()-22*3600000,progress:{itemId:'tt41',mediaType:'movie',title:'A film still in progress',videoId:'tt41',episodeTitle:null,positionMs:3000,durationMs:120000,completed:false}},{updatedAt:Date.now()-24*3600000,progress:{itemId:'mal:56000',mediaType:'series',title:'Chibi Godzilla Raids Again Season 4',videoId:'mal:56000:1:2',episodeTitle:'Episode 2',positionMs:90000,durationMs:120000,completed:false}}];
+      localStorage.setItem('tsugi-watch-artwork-v2:1',JSON.stringify({[JSON.stringify(['movie','tt41','tt41'])]:['https://image.tmdb.org/t/p/w500/taste-3.webp'],[JSON.stringify(['series','mal:56000','mal:56000:1:2'])]:['https://image.tmdb.org/t/p/w500/taste-0.webp']}));
     `});
     await page.route('**/*',route=>{
       const url=new URL(route.request().url()),headers={'access-control-allow-origin':'*'};
@@ -36,6 +36,17 @@ export async function verifyAiringTastePolish({browser,origin,installDesktopFixt
     for(const width of [2560,440]){
       await page.setViewportSize({width,height:width===2560?1440:850});
       await airing.scrollIntoViewIfNeeded();
+      const resume=page.locator('[data-ui="anime-continue"] .tsugi-anime-resume-row').first();
+      await resume.waitFor();
+      await resume.scrollIntoViewIfNeeded();
+      if(!baseline)await resume.locator('.tsugi-anime-air-strip :is(img,canvas)').waitFor();
+      const resumePaint=await resume.evaluate(row=>{
+        const art=row.querySelector('.tsugi-anime-resume-art').getBoundingClientRect();
+        const strip=row.querySelector('.tsugi-anime-air-strip');
+        const progress=row.querySelector('progress');
+        return {ratio:art.width/art.height,grayscale:strip&&getComputedStyle(strip).filter,progress:progress?.value, painted: [strip,row.querySelector('.tsugi-anime-resume-art')].every(node=>{const art=node?.querySelector('img,canvas');return art instanceof HTMLImageElement?art.complete&&art.naturalWidth>0:art instanceof HTMLCanvasElement&&art.width>0&&art.height>0;})};
+      });
+      if(!baseline)assert.ok(Math.abs(resumePaint.ratio-16/9)<.02&&resumePaint.grayscale==='grayscale(1)'&&resumePaint.progress===75&&resumePaint.painted,'Anime Continue Watching retains color thumbnail, monochrome strip and progress');
       const bounds=await airing.locator('.tsugi-anime-air-row').evaluateAll(nodes=>nodes.map(row=>{
         const art=row.querySelector('.tsugi-anime-air-art'),r=art.getBoundingClientRect(),box=row.getBoundingClientRect();
         const strip=row.querySelector('.tsugi-anime-air-strip');

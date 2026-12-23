@@ -2,61 +2,58 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
 const nextFrame = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-const indicatorX = pill => pill.evaluate(node => new DOMMatrix(getComputedStyle(node, '::before').transform).m41);
-
-/** Exercise the rendered pseudo-element, not only the active class. Run the
- * document timeline at 10% and reverse while the indicator is still moving. */
+/** Sample the actual shared moving plate with a paused document clock, then
+ * reverse direction and verify the reduced-motion keyboard path. */
 export async function verifyCinematicPillMotion(page, pill, toRight, toLeft, selected, shot) {
-  const cdp = await page.context().newCDPSession(page);
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const marker=pill.locator('.tsugi-selection-glide');
+  await marker.waitFor();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await marker.evaluate(node=>Promise.allSettled(node.getAnimations().map(anim=>anim.finished)));
+  const target=button=>button.evaluate(node=>node.offsetLeft+1);
+  const x=()=>marker.evaluate(node=>new DOMMatrixReadOnly(getComputedStyle(node).transform).m41);
+  const left=await target(toLeft),right=await target(toRight);
+  assert.ok(Math.abs((await x())-left)<=1,'initial marker is aligned without an entrance glide');
+  const cdp=await page.context().newCDPSession(page);
   await cdp.send('Animation.enable');
-  await cdp.send('Animation.setPlaybackRate', { playbackRate: .1 });
+  await cdp.send('Animation.setPlaybackRate',{playbackRate:0});
   try {
-    await nextFrame(page);
-    const start = await indicatorX(pill);
-    assert.ok(Math.abs(start) < .1, 'there is no entrance glide on initial load');
     await toRight.click();
-    assert.equal(await toRight.getAttribute(selected), selected === 'aria-current' ? 'page' : 'true');
-    await page.waitForFunction(selector => {
-      const node = document.querySelector(selector);
-      return node && new DOMMatrix(getComputedStyle(node,'::before').transform).m41 > 3;
-    }, await pill.evaluate(node => '.' + node.classList[0]));
-    const middle = await indicatorX(pill);
-    const distance = await pill.evaluate(node => parseFloat(getComputedStyle(node,'::before').width));
-    assert.ok(middle > 3 && middle < distance*.94, `indicator visibly interpolates at 10%: ${middle}/${distance}`);
-    if (shot) await page.screenshot({path:shot});
+    assert.equal(await toRight.getAttribute(selected),selected==='aria-current'?'page':'true');
+    const sample=await marker.evaluate(node=>{
+      const anim=node.getAnimations().find(effect=>effect.transitionProperty==='transform');
+      if(!anim)return null;
+      const duration=anim.effect.getComputedTiming().activeDuration;
+      anim.currentTime=duration*.35;
+      return new DOMMatrixReadOnly(getComputedStyle(node).transform).m41;
+    });
+    assert.ok(sample!==null&&sample>left+3&&sample<right-3,'selection travels through intermediate pixels');
+    if(shot)await page.screenshot({path:shot});
     await toRight.press('ArrowLeft');
-    assert.equal(await toLeft.getAttribute(selected), selected === 'aria-current' ? 'page' : 'true');
-    const returning = await indicatorX(pill);
-    assert.ok(returning > .2 && returning < distance, 'rapid reversal does not jump to an endpoint');
-    await nextFrame(page);
-    assert.ok(await indicatorX(pill) <= returning + 2, 'the indicator follows the latest selection');
+    assert.equal(await toLeft.getAttribute(selected),selected==='aria-current'?'page':'true');
+    const reverse=await marker.evaluate(node=>{
+      const anim=node.getAnimations().find(effect=>effect.transitionProperty==='transform');
+      if(!anim)return null;
+      anim.currentTime=0;
+      const before=new DOMMatrixReadOnly(getComputedStyle(node).transform).m41;
+      anim.currentTime=anim.effect.getComputedTiming().activeDuration*.35;
+      const after=new DOMMatrixReadOnly(getComputedStyle(node).transform).m41;
+      anim.finish();
+      return {before,after};
+    });
+    assert.ok(reverse&&Math.abs(reverse.before-sample)<=2&&reverse.after<reverse.before&&reverse.after>left,'rapid reversal starts at the painted position and follows the latest selection');
     assert.ok(await toLeft.evaluate(el=>document.activeElement===el),'keyboard focus follows the left tab');
   } finally {
-    await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
-    // Detaching a secondary Chromium session can reset desktop input media
-    // features. Disable animation inspection; page.close() owns the session.
+    await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
     await cdp.send('Animation.disable');
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.emulateMedia({reducedMotion:'reduce'});
   }
-  // The CDP media change can land between style reads. Observe the next
-  // painted state, then exercise both sides with reduced motion active.
   await nextFrame(page);
-  assert.ok(await pill.evaluate(node => matchMedia('(prefers-reduced-motion: reduce)').matches &&
-    getComputedStyle(node, '::before').transitionDuration.split(',').every(value => parseFloat(value) === 0)),
-  'the indicator does not transition in Reduced Motion');
-  // CSS can finish the transition already running when the media preference
-  // changes. Confirm its resting edge before checking new reduced-motion input.
-  await page.waitForFunction(selector=>{
-    const node=document.querySelector(selector);
-    return node && Math.abs(new DOMMatrix(getComputedStyle(node,'::before').transform).m41)<.1;
-  },await pill.evaluate(node=>'.'+node.classList[0]));
+  assert.equal(await marker.evaluate(node=>getComputedStyle(node).transitionDuration),'0s');
   await toRight.click();
-  const destination = await pill.evaluate(node => parseFloat(getComputedStyle(node, '::before').width));
-  assert.ok(Math.abs((await indicatorX(pill)) - destination) < 0.1, 'reduced-motion selection snaps to the destination');
+  assert.ok(Math.abs((await x())-right)<=1,'reduced-motion selection snaps to the destination');
   await toRight.press('ArrowLeft');
-  assert.equal(await toLeft.getAttribute(selected), selected === 'aria-current' ? 'page' : 'true');
-  assert.equal(await indicatorX(pill), 0, 'keyboard return snaps without interpolating');
+  assert.equal(await toLeft.getAttribute(selected),selected==='aria-current'?'page':'true');
+  assert.ok(Math.abs((await x())-left)<=1,'keyboard return snaps without interpolating');
 }
 
 export async function verifyCinematicTileAndMenuMotion(page,{tile,more,menu,screenshotDir,tag}){
@@ -86,7 +83,7 @@ export async function verifyCinematicTileAndMenuMotion(page,{tile,more,menu,scre
   assert.ok(await more.evaluate(el=>el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle!=='none'),JSON.stringify(focus));
   await more.press('Enter');
   await menu.waitFor();
-  assert.equal(await menu.evaluate(el=>getComputedStyle(el).animationName),'tsugi-action-menu-in');
+  assert.match(await menu.evaluate(el=>getComputedStyle(el).animationName),/^(tsugi-action-menu-in|tsugi-picker-open)$/,'the menu retains its origin-aware entrance');
   if(screenshotDir)await page.screenshot({path:join(screenshotDir,tag+'-menu.png'),animations:'disabled'});
   await page.keyboard.press('Escape');
   await menu.waitFor({state:'hidden'});

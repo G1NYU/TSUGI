@@ -36,9 +36,9 @@ export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDe
     assert.ok(await rim.evaluate(el=>{
       const style=getComputedStyle(el),active=el.parentElement.querySelector('button[aria-pressed=true]');
       const a=el.getBoundingClientRect(),b=active.getBoundingClientRect();
-      return style.borderWidth==='1px'&&style.borderStyle==='solid'&&active?.textContent==='All'&&
+      return style.borderWidth==='0px'&&style.borderRadius==='12px'&&style.backgroundImage.startsWith('linear-gradient(')&&active?.textContent==='All'&&
         Math.abs(a.width-b.width+2)<=1&&Math.abs(a.height-b.height+2)<=1&&Math.abs(a.top-b.top-1)<=1;
-    }),'one rounded rim spans the selected catalogue filter');
+    }),'one rounded Silk plate spans the selected catalogue filter');
     const selected=async(title,id)=>{
       await hero.getByRole('heading',{name:title,exact:true}).waitFor();
       assert.match(await hub.locator('.hero-art img').getAttribute('src'),new RegExp('/banner/'+id+'-'),'the automatically selected title and exact banner stay in sync');
@@ -332,7 +332,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
         const discover=el.querySelector('.discovery').getBoundingClientRect();
         const tiles=[...el.querySelectorAll('.discover-tile')].map(node=>node.getBoundingClientRect());
         const a=el.querySelector('.series-grid').getBoundingClientRect(), b=el.querySelector('.catalogue-heading').getBoundingClientRect();
-        return {fits:el.scrollWidth<=el.clientWidth+1, art:Math.abs(art.top-hero.top)<2&&Math.abs(art.bottom-hero.bottom)<2,
+        return {fits:el.scrollWidth<=el.clientWidth+1, art:art.top<=hero.top+2&&Math.abs(art.bottom-hero.bottom)<2,artBounds:[art.top,art.bottom,hero.top,hero.bottom],
           empty:tiles.some(t=>t.width<80||t.right>innerWidth),order:hero.bottom<=discover.top+1&&a.bottom<=b.top};
       });
       assert.ok(layout.fits&&layout.art&&!layout.empty&&layout.order,`approved hero/sections fit at ${width}: ${JSON.stringify(layout)}`);

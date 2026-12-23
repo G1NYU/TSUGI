@@ -93,9 +93,8 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     const railAdd=vault.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Add links',exact:true});
     const heroAdd=vault.locator('[data-ui="kura-hero"]').getByRole('button',{name:'Add links',exact:true});
     assert.equal(await railAdd.getAttribute('data-surface-finish'),'glass-pill','persistent shortcut uses the quiet surface');
-    for (const pill of [railAdd,heroAdd]) {
-      assert.match(await pill.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'Vault shortcut and primary action both use the shared pill finish');
-    }
+    assert.match(await railAdd.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'the separate rail shortcut retains its icon treatment');
+    assert.deepEqual(await heroAdd.evaluate(el=>{const s=getComputedStyle(el);return [s.borderRadius,s.backgroundImage.startsWith('linear-gradient(')];}),['11px',true],'hero action uses the Silk primary material');
     assert.match(await heroAdd.getAttribute('class'),/\btsugi-series-primary\b/,'hero action keeps the primary treatment');
     const hero=vault.locator('[data-ui="kura-hero"]');
     const title=vault.getByRole('heading',{name:'Vault',exact:true,level:1});
@@ -275,7 +274,7 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     const kinds=vault.getByRole('group',{name:'Download type',exact:true});
     const selectedFilterPill=kinds.locator('.tsugi-selection-glide');
     await selectedFilterPill.waitFor({state:'visible'});
-    assert.match(await selectedFilterPill.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'Vault selection uses the same finish as its action pills');
+    assert.match(await selectedFilterPill.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(/, 'Vault selection uses the shared raised Silk Segment finish');
 
     const musicFilter=kinds.getByRole('button',{name:'Music',exact:true});
     await musicFilter.click();
@@ -513,10 +512,9 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     assert.equal(await art.evaluate(img=>img.decode().then(()=>img.naturalWidth)),240);
     const add=empty.getByRole('button',{name:'Add your first link',exact:true});
     const glass=await add.evaluate(node=>{const style=getComputedStyle(node);return [style.backgroundImage,style.backdropFilter,style.borderTopLeftRadius];});
-    assert.match(glass[0],/^linear-gradient/);
-    assert.doesNotMatch(glass[0],/repeating/);
-    assert.match(glass[1],/blur\(9px\)/);
-    assert.equal(glass[2],'999px');
+    assert.equal(glass[0],'none');
+    assert.equal(glass[1],'none');
+    assert.equal(glass[2],'11px');
     for(const width of [1440,390]){
       await page.setViewportSize({width,height:900});
       assert.equal(await empty.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Vault empty state fits at '+width);

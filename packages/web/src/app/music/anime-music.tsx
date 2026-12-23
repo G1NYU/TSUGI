@@ -451,7 +451,7 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
     {!isVideo&&<div className="hero-art" aria-hidden="true" style={{'--position':feature.position,'--compact-position':feature.compact} as React.CSSProperties}><SeriesArt key={feature.malId} feature={feature}/></div>}
     <div className="navbar">
       <div className="locator"><FiDisc aria-hidden/><Trans>Music</Trans><i aria-hidden/><strong><Trans>Anime Music</Trans></strong></div>
-      <nav ref={tabs} className="tabs" role="tablist" aria-label={t`Anime Music views`} onKeyDown={event=>{
+      <nav ref={tabs} className="tabs" data-selection-glide="pill" role="tablist" aria-label={t`Anime Music views`} onKeyDown={event=>{
         if(!isCinematicDirection(event))return;
         event.preventDefault();
         const next=event.key==='Home'?'music':event.key==='End'?'video':isVideo?'music':'video';
@@ -459,6 +459,7 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
       }}>
         <button id="oto-tab-music" type="button" role="tab" tabIndex={isVideo?-1:0} aria-selected={!isVideo} aria-controls="oto-anime-workspace" onClick={()=>changeView('music')}><FiDisc aria-hidden/><Trans>Music</Trans></button>
         <button id="oto-tab-video" type="button" role="tab" tabIndex={isVideo?0:-1} aria-selected={isVideo} aria-controls="oto-anime-workspace" onClick={()=>changeView('video')}><FiFilm aria-hidden/><Trans>Videos</Trans></button>
+        <SelectionGlide kind="pill" selection={isVideo?'video':'music'}/>
       </nav>
       <div className="top-actions">
         <button ref={searchTrigger} className="top-search" type="button" data-anime-theme-search aria-expanded={searchOpen}

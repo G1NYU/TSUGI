@@ -1150,8 +1150,9 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     [t`Watching`,['playback','player','audio','subtitles']],
     [t`Preferences`,['artwork','interface','theme','shortcuts','profile']]
   ] as const).map(([label,ids])=>({label,tabs:settingChoices.filter(([id])=>(ids as readonly string[]).includes(id))})).filter(group=>group.tabs.length);
-  const hubNavigation=workspace&&onPlay&&<nav className="tsugi-watch-text-tabs" data-ui="watch-hub-tabs" aria-label={t`Browse Watch`}>
+  const hubNavigation=workspace&&onPlay&&<nav className="tsugi-watch-text-tabs" data-ui="watch-hub-tabs" data-selection-glide="border" aria-label={t`Browse Watch`}>
     {([['home',t`For you`],['discover',t`All series`],['anime',t`Anime`],['calendar',t`New episodes`],['queue',t`My queue`]] as const).map(([id,label])=><button key={id} type="button" aria-current={pane===id?'page':undefined} disabled={busy} onClick={()=>void selectPane(id)}>{label}</button>)}
+    <SelectionGlide kind="border" selection={pane} keyboard/>
   </nav>;
   function searchAnimeFromAmv(name:string){
     if(flight.current)return;

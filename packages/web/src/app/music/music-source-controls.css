@@ -103,7 +103,7 @@
   padding-block-start:0;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface > .tsugi-source-title {
-  min-block-size:74px;
+  min-block-size:76px;
   padding-block:8px;
   background:var(--tsugi-settings-canvas);
   border-color:var(--tsugi-settings-rim);
