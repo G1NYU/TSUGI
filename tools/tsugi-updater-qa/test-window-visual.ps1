@@ -1,4 +1,4 @@
-param([string]$CandidateSetup, [switch]$FromPublic103, [switch]$FromPublic104, [switch]$ReviewPublic104To105)
+param([string]$CandidateSetup, [switch]$FromPublic103, [switch]$FromPublic104, [switch]$FromPublic105, [switch]$ReviewPublic104To105)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
@@ -9,7 +9,7 @@ $previous = Join-Path $env:RUNNER_TEMP 'tsugi-window-starting-version.exe'
 $base = 'https://github.com/G1NYU/TSUGI/releases/download'
 $public102 = '50e7ae134fa4b9284cc87537679715eaa725dafb46403541ed48070906580c1f'
 if ($ReviewPublic104To105) {
-    if ($CandidateSetup -or $FromPublic103 -or $FromPublic104 -or
+    if ($CandidateSetup -or $FromPublic103 -or $FromPublic104 -or $FromPublic105 -or
         $env:GITHUB_REF -cne 'refs/heads/review/tsugi-native-installer-design') {
         throw 'Public installer review must run only on the dedicated review branch.'
     }
@@ -22,7 +22,10 @@ if ($ReviewPublic104To105) {
     Invoke-WebRequest -UseBasicParsing -Uri "$base/$tag/Tsugi-windows-x64-setup.exe" -OutFile $setup
     Write-Host 'REVIEW ONLY: public v1.0.4 to public v1.0.5; candidate handoff script, not a new installer or payload.'
 } elseif ($CandidateSetup) {
-    $fromTag, $fromHash, $expectedTag = if ($FromPublic104) {
+    $fromTag, $fromHash, $expectedTag = if ($FromPublic105) {
+        if ($env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.0.6-production') { throw 'Only verify the new release on its dedicated runner branch.' }
+        'v1.0.5', '471ccddde8ef1a7dc217db986c9d4af2d455f408e189fc0efeedb46c66e068f9', 'v1.0.6'
+    } elseif ($FromPublic104) {
         'v1.0.4', 'dfc0f8e78abbf0f9bae503c9a901bb5df3c3fd894084b36cc5a2cbb311b963dd', 'v1.0.5'
     } elseif ($FromPublic103) {
         'v1.0.3', '4f5d3501e097e0b0fb2057cce2090dc0b399c7a9562cc09c7573eec53cec3af5', 'v1.0.4'
@@ -160,6 +163,9 @@ try {
     $pipe = $preview.StandardInput.BaseStream
     $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($config))
     $request = [Text.Encoding]::ASCII.GetBytes($encoded + "`n")
+    # Candidate is already downloaded and checksummed; measure from the local
+    # handoff request as well as the actual install permit, not network download.
+    $handoffClock = [Diagnostics.Stopwatch]::StartNew()
     $pipe.Write($request, 0, $request.Length)
     $pipe.Flush()
     $ready = $preview.StandardOutput.ReadLineAsync()
@@ -231,6 +237,15 @@ try {
         throw 'The exact target did not reopen automatically with the original profile marker.'
     }
     $elapsed = $clock.Elapsed.TotalSeconds
+    $handoffElapsed = $handoffClock.Elapsed.TotalSeconds
+    if ($FromPublic105) {
+        @{ purpose='exact candidate local-package handoff'; previous=$fromTag; installed=$tag; installedCommit=$commit;
+           requestToVisibleProcessSeconds=$handoffElapsed; permitToVisibleProcessSeconds=$elapsed;
+           profileMarkerPreserved=$true; previousInstallerSha256=$fromHash; installedInstallerSha256=$sha } |
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'candidate-upgrade-review.json') -Encoding utf8
+        if ($elapsed -ge 15 -or $handoffElapsed -ge 15) { throw 'Candidate handoff exceeded the 15-second local-package request or install-permit budget.' }
+    }
+    Write-Host ('PASS: installed {0} and reopened in {1:F2}s from the local package handoff request (download excluded).' -f $tag, $handoffElapsed)
     Write-Host ('PASS: installed {0} and reopened without a click in {1:F2}s from install permit (download excluded).' -f $tag, $elapsed)
     if ($ReviewPublic104To105) {
         @{ purpose='candidate handoff on public installers only'; helperCommit=$env:GITHUB_SHA;

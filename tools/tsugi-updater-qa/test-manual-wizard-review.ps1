@@ -1,10 +1,11 @@
-param([Parameter(Mandatory)][string]$Compiler)
+param([string]$Compiler, [string]$CandidateSetup)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or
-    $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
-    $env:GITHUB_REF -cne 'refs/heads/review/tsugi-native-installer-design') {
-    throw 'Only run the non-installable Setup fixture on the dedicated disposable review runner.'
+if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'Only run Setup review on a disposable hosted runner.' }
+if ($CandidateSetup) {
+    if ($Compiler -or $env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.0.6-production') { throw 'Actual candidate review requires its isolated release branch.' }
+} elseif (-not $Compiler -or $env:GITHUB_REF -cne 'refs/heads/review/tsugi-native-installer-design') {
+    throw 'Only compile the inert fixture on the dedicated disposable review runner.'
 }
 $out = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'tsugi-manual-wizard-review')
 $fixture = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP ('tsugi-inert-fixture-' + [guid]::NewGuid()))
@@ -13,6 +14,12 @@ $setupOut = New-Item -ItemType Directory (Join-Path $fixture.FullName 'setup')
 $target = Join-Path $fixture.FullName 'must-not-install'
 $log = Join-Path $out.FullName 'wizard.log'
 try {
+    if ($CandidateSetup) {
+        $setup = (Resolve-Path -LiteralPath $CandidateSetup).Path
+        $identity = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $setup) 'INSTALLER-INFO.json') -Raw | ConvertFrom-Json
+        if ($identity.tag -cne 'v1.0.6' -or $identity.commit -cne $env:GITHUB_SHA -or $identity.run_id -cne $env:GITHUB_RUN_ID -or $identity.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or
+            (Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant() -cne $identity.installer_sha256) { throw 'Candidate wizard installer identity mismatch.' }
+    } else {
     # No usable app, real release payload, or executable is present in this fixture.
     $current = New-Item -ItemType Directory (Join-Path $stage.FullName 'current')
     'Inert text, not an executable' | Set-Content -LiteralPath (Join-Path $current.FullName 'Tsugi.exe')
@@ -37,6 +44,7 @@ end;
     if ($LASTEXITCODE -ne 0) { throw 'Failed to compile the exact Setup script with inert files.' }
     $setup = Join-Path $setupOut.FullName 'Tsugi-windows-x64-setup.exe'
     if (-not (Test-Path -LiteralPath $setup)) { throw 'No review-only fixture Setup was built.' }
+    }
     Add-Type -AssemblyName System.Drawing
     Add-Type -AssemblyName WindowsBase
     Add-Type -AssemblyName UIAutomationTypes
@@ -234,7 +242,8 @@ public static class WizardStyleProbe {
     if ($logText -notmatch 'TSUGI private font selected: Onest' -or $logText -notmatch 'TSUGI private font selected: Outfit SemiBold') {
         throw 'Both private Setup font registrations and selections were not confirmed by the log.'
     }
-    Write-Host 'PASS: compiled exact Setup source with inert fixture, title bar removed, private fonts selected, Next/Back/Cancel verified without installing.'
+    $sourceKind = if ($CandidateSetup) { 'exact candidate installer' } else { 'inert fixture compiled from exact Setup source' }
+    Write-Host "PASS: $sourceKind, title bar removed, private fonts selected, Next/Back/Cancel verified without installing."
 } finally {
     # The fixture directory contains only temporary files created above. Upload
     # logs and screenshots separately; the review-only Setup is never an artifact.
