@@ -280,6 +280,13 @@ async function verifyDiscoverPagination({page,feature,trackTitle,screenshotDir})
   for (const [width,height,reduce] of [[2048,1124,false],[768,610,false],[390,900,true]]) {
     await page.setViewportSize({width,height});
     await page.emulateMedia({reducedMotion:reduce?'reduce':'no-preference'});
+    // Responsive sidebar width now animates across viewport changes. Wait for
+    // its actual finite transition before comparing the three slide baselines.
+    await feature.evaluate(async node=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const animations=[];for(let el=node;el;el=el.parentElement) animations.push(...el.getAnimations());
+      await Promise.all(animations.filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})));
+    });
     await now.press('Enter');
     await feature.locator('.oto-discover-playing-cover img').evaluate(img=>img.decode());
     await resetScroll();
@@ -301,8 +308,8 @@ async function verifyDiscoverPagination({page,feature,trackTitle,screenshotDir})
     assert.ok(featuredShort.titleLines===1&&featuredLong.titleLines===2,`${width}px title wrapping coverage: ${JSON.stringify({featuredShort,featuredLong})}`);
     if(width!==768){
       assert.ok([playing,featuredShort,featuredLong].every(state=>state.hittable),`${width}px dot targets reachable without an overlapping shell`);
-      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`discover-centered-selector-long-${width}.png`),animations:'disabled'});
     }
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,`discover-centered-selector-long-${width}.png`),animations:'disabled'});
     await long.press('Home');
     assert.equal(await now.getAttribute('aria-pressed'),'true');
     assert.ok(await now.evaluate(button=>document.activeElement===button&&button.matches(':focus-visible')&&getComputedStyle(button).outlineWidth==='2px'),'Home selects Now Playing and preserves the visible focus ring');
@@ -455,6 +462,12 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
         glass:resolve('background-color','color-mix(in srgb,var(--tsugi-panel) 84%,transparent)'),
         actualGlass:anime?get('.oto-anime-music .tabs').backgroundColor:null,
         primary:get(anime?'.oto-anime-music .feature-primary':'.oto-discover-primary').backgroundColor,
+        primaryText:get(anime?'.oto-anime-music .feature-primary':'.oto-discover-primary').color,
+        primaryGradient:get(anime?'.oto-anime-music .feature-primary':'.oto-discover-primary').backgroundImage,
+        primaryRadius:get(anime?'.oto-anime-music .feature-primary':'.oto-discover-primary').borderRadius,
+        accentSolid:resolve('background-color','var(--tsugi-accent-solid,var(--tsugi-accent))'),
+        onAccent:resolve('color','var(--tsugi-on-accent-solid,var(--tsugi-on-accent))'),
+        silkRim:resolve('border-top-color','color-mix(in srgb,var(--tsugi-accent) 42%,transparent)'),
         desk:anime?get('.oto-anime-music .deck').backgroundColor:null,
         gutters:anime?['.feature-inner .feature-copy','.discovery .discovery-grid','#oto-anime-workspace .searchbar']
           .map(selector=>box(`${scope} ${selector}`).left-hub.left):null,
@@ -485,13 +498,16 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       for(const finish of state.shortcuts)assert.deepEqual(finish,reference,'the secondary hero action matches the Home pill');
     }
     if(anime)assert.equal(state.actualGlass,state.glass,`${mode}: sliding pill uses palette glass`);
-    assert.equal(state.primary,state.ink,`${mode}: hero action keeps the high-contrast palette ink fill`);
+    assert.equal(state.primary,state.accentSolid,`${mode}: hero action uses the approved theme-accent Silk fill`);
+    assert.equal(state.primaryText,state.onAccent,`${mode}: hero action uses the matching readable foreground`);
+    assert.match(state.primaryGradient,/linear-gradient/);
+    assert.equal(state.primaryRadius,'11px',`${mode}: hero action uses the shared Silk radius`);
     if(anime){
       assert.equal(state.desk,state.panel,'Anime Music Listening Desk uses the active panel, not prototype brown');
       assert.ok(state.gutters.every(gutter=>gutter>=14&&gutter<=61),'Anime Music spans the workspace with only the normal inset, including at 2560px');
       assert.ok(Math.abs(state.gutters[0]-state.rightGutter)<1,'anime hero and discovery share aligned left and right insets');
       assert.equal(state.divider,'none','the outlined Anime Music search field does not add a second decorative rule');
-      assert.deepEqual(state.selectionRim,['1px','solid',state.accent],'filter selection uses a single accent rim');
+      assert.deepEqual(state.selectionRim,['1px','solid',state.silkRim],'filter selection uses a single subtle theme-accent rim');
     }
     if(anime)await animeSearch.getByRole('searchbox').press('Escape');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-${mode}-${palette}-${(page.viewportSize()).width}.png`),animations:'disabled'});

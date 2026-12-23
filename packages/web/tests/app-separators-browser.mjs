@@ -171,15 +171,40 @@ export async function verifyAppSeparatorsBrowser({ browser, origin, installDeskt
     const choices = page.getByRole('listbox');
     await choices.waitFor();
     await clearInteraction();
-    await assertBands(choices.locator('[role="option"]'), 'Movie select menu', { offset: 1 });
+    // The approved model-selector uses a single surface, not alternating boxed rows.
+    const idleChoices = choices.locator('[role="option"][data-state="unchecked"]:not([data-highlighted])');
+    const idleRows = await idleChoices.evaluateAll(nodes => nodes.map(node => {
+      const style = getComputedStyle(node);
+      return { background: style.backgroundColor, image: style.backgroundImage,
+        borders: [style.borderTopWidth, style.borderBottomWidth], height: node.getBoundingClientRect().height };
+    }));
+    assert.ok(idleRows.length >= 2 && idleRows.every(row => row.height >= 36 &&
+      row.background === 'rgba(0, 0, 0, 0)' && row.image === 'none' &&
+      row.borders.every(width => parseFloat(width) === 0)),
+      'Movie select has flat, readable idle rows, without nested boxes or separators: ' + JSON.stringify(idleRows));
     const selectedChoice = choices.locator('[role="option"][data-state="checked"]');
-    const selectedTone = await selectedChoice.evaluate(node => getComputedStyle(node).backgroundColor);
+    const selectionMark = selectedChoice.locator('.UI-Select__checkIcon');
+    const check = () => selectionMark.evaluate(node => {
+      const style=getComputedStyle(node), box=node.getBoundingClientRect();
+      const probe=document.createElement('span');node.parentElement.append(probe);
+      probe.style.color='var(--tsugi-accent)';const accent=getComputedStyle(probe).color;probe.remove();
+      return {color:style.color,accent,visible:box.width>0&&box.height>0&&style.visibility!=='hidden'&&style.display!=='none'};
+    });
+    const selectedMark=await check();
+    assert.ok(selectedMark.visible&&selectedMark.color===selectedMark.accent,'Selected menu choice has a visible accent check: '+JSON.stringify(selectedMark));
     await selectedChoice.hover();
-    assert.equal(await selectedChoice.evaluate(node => getComputedStyle(node).backgroundColor), selectedTone, 'Selected menu choice keeps its active state when hovered');
-    const unselectedChoice = choices.locator('[role="option"]').nth(1);
-    const restingTone = await unselectedChoice.evaluate(node => getComputedStyle(node).backgroundColor);
+    assert.deepEqual(await check(),selectedMark,'Selected check remains visible when hovered');
+    const unselectedChoice = choices.locator('[role="option"][data-state="unchecked"]').first();
+    const hoverPaint=() => unselectedChoice.evaluate(node=>{
+      const style=getComputedStyle(node);return {background:style.backgroundColor,outline:style.outlineColor,
+        width:parseFloat(style.outlineWidth),style:style.outlineStyle,highlighted:node.hasAttribute('data-highlighted')};
+    });
+    const resting=await hoverPaint();
     await unselectedChoice.hover();
-    assert.notEqual(await unselectedChoice.evaluate(node => getComputedStyle(node).backgroundColor), restingTone, 'Menu hover remains visible over the row bands');
+    const hovered=await hoverPaint();
+    assert.ok(hovered.highlighted&&(hovered.background!==resting.background||
+      (hovered.width>0&&hovered.style!=='none'&&hovered.outline===selectedMark.accent&&resting.width===0)),
+      'Menu hover remains visible on the flat surface: '+JSON.stringify({resting,hovered}));
     await page.keyboard.press('Escape');
     console.log('PASS: Movie select menu preserves control borders, visible keyboard focus and selected/hover states.');
 
@@ -241,7 +266,7 @@ export async function verifyAppSeparatorsBrowser({ browser, origin, installDeskt
     assert.ok(await menu.locator('.UI-DropdownMenu__separator').count() > 0, 'Account fixture exercises actual grouped menu separators');
     await assertNoVisibleSeparators(menu, 'Movie account menu');
     await clearInteraction();
-    await assertBands(menu.locator('[role="menuitem"]'), 'Movie account menu');
+    await assertUnboxed(menu.locator('[role="menuitem"]'), 'Movie account menu');
     const accountGroups = await menu.getByRole('menuitem').evaluateAll(nodes => nodes.map(node => ({
       name: node.textContent.trim(), top: node.getBoundingClientRect().top, bottom: node.getBoundingClientRect().bottom,
     })));

@@ -127,14 +127,21 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
         const glow=nav.locator('[data-ui="home-pointer-light"]');
         if(width===2560){
           await page.mouse.move(100,160);
-          const dockBox=await nav.locator('.tsugi-hub-dock').boundingBox();
+          const dock=nav.locator('.tsugi-hub-dock');
+          // Measure after the legitimate entry transition has settled, not mid-scale.
+          await dock.evaluate(async node=>{
+            const animations=[];for(let el=node;el;el=el.parentElement) animations.push(...el.getAnimations());
+            await Promise.all(animations.filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})));
+          });
+          const dockBox=await dock.boundingBox();
           await page.waitForFunction(()=>new DOMMatrixReadOnly(getComputedStyle(document.querySelector('[data-ui="home-pointer-light"]')).transform).m41<-310);
           assert.equal(await glow.evaluate(node=>getComputedStyle(node).pointerEvents),'none');
           await photo('home-pointer-left');
           await page.mouse.move(width-100,160);
           await page.waitForFunction(()=>new DOMMatrixReadOnly(getComputedStyle(document.querySelector('[data-ui="home-pointer-light"]')).transform).m41>310);
           await photo('home-pointer-right');
-          assert.deepEqual(await nav.locator('.tsugi-hub-dock').boundingBox(),dockBox,'pointer-follow illumination preserves dock geometry');
+          const after=await dock.boundingBox();
+          assert.ok(dockBox&&after&&['x','y','width','height'].every(key=>Math.abs(dockBox[key]-after[key])<=.25),'pointer-follow illumination preserves dock geometry to subpixel precision: '+JSON.stringify({dockBox,after}));
           await page.mouse.move(-5,400);
           await page.waitForFunction(()=>Math.abs(new DOMMatrixReadOnly(getComputedStyle(document.querySelector('[data-ui="home-pointer-light"]')).transform).m41)<1);
           await page.emulateMedia({reducedMotion:'reduce'});

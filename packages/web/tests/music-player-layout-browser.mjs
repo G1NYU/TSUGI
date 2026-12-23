@@ -521,9 +521,14 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const focus=await dockClose.evaluate(button=>{
         const outline=getComputedStyle(button);
         const marker=getComputedStyle(button.parentElement.querySelector('.tsugi-selection-glide'));
-        return {focused:document.activeElement===button,offset:outline.outlineOffset,color:outline.outlineColor,accent:marker.borderTopColor};
+        const probe=document.createElement('span');button.append(probe);
+        probe.style.color='var(--tsugi-accent)';
+        probe.style.borderColor='color-mix(in srgb,var(--tsugi-accent) 42%,transparent)';
+        const accent=getComputedStyle(probe).color, subtle=getComputedStyle(probe).borderTopColor;
+        probe.remove();
+        return {focused:document.activeElement===button,offset:outline.outlineOffset,color:outline.outlineColor,accent,marker:marker.borderTopColor,subtle};
       });
-      assert.ok(focus.focused&&focus.offset==='-2px'&&focus.color===focus.accent,
+      assert.ok(focus.focused&&focus.offset==='-2px'&&focus.color===focus.accent&&focus.marker===focus.subtle,
         'Listening dock close uses the same theme accent as the selection marker, not a white inset focus ring: '+JSON.stringify(focus));
       console.log('Listening dock close at '+width+'px:',geometry,focus);
       const activeLyric=collectionDock.locator('.oto-lyric-line[aria-current="true"]').first();

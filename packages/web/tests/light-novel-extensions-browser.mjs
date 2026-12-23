@@ -478,14 +478,17 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
         const bounds=nav.getBoundingClientRect(),title=node.querySelector('h1').getBoundingClientRect();
         const native=document.querySelector('[data-ui="window-controls"]').getBoundingClientRect();
         const buttons=[...nav.querySelectorAll('button')].map(button=>{const box=button.getBoundingClientRect();return {size:box.height,right:box.right,fit:box.left>=bounds.left&&box.right<=bounds.right+1&&box.top>=bounds.top&&box.bottom<=bounds.bottom+1};});
-        return {top:art.top,edgeGap:[art.left-surface.left,surface.right-art.right],titleGap:bounds.top-title.bottom,
+        const active=nav.querySelector('button[aria-current="page"]');
+        const marker=nav.querySelector('.tsugi-selection-glide[data-ready]:not([hidden])');
+        const activeFill=getComputedStyle(marker??active).backgroundColor;
+        return {activeFill,top:art.top,edgeGap:[art.left-surface.left,surface.right-art.right],titleGap:bounds.top-title.bottom,
           clearance:title.top-native.bottom,tint:getComputedStyle(nav).backgroundColor,buttons,unusedEnd:bounds.right-Math.max(...buttons.map(button=>button.right)),overflow:content.scrollWidth-content.clientWidth};
       });
       assert.ok(Math.abs(geometry.top)<=1&&geometry.edgeGap.every(gap=>Math.abs(gap)<=1)&&geometry.overflow<=1,
         'light novel artwork fills the canvas under the titlebar: '+JSON.stringify(geometry));
       assert.ok(geometry.buttons.length>=4&&geometry.buttons.every(button=>button.size>=44&&button.fit)
-        &&geometry.titleGap>=8&&geometry.clearance>=8&&geometry.tint!=='rgba(0, 0, 0, 0)',
-        'the dark controls bar stays readable, clickable and clear of titlebar: '+JSON.stringify(geometry));
+        &&geometry.titleGap>=8&&geometry.clearance>=8&&geometry.tint==='rgba(0, 0, 0, 0)'&&geometry.activeFill!=='rgba(0, 0, 0, 0)',
+        'the unboxed controls retain a visible selection, clickable targets and titlebar clearance: '+JSON.stringify(geometry));
       if(width>760)assert.ok(geometry.unusedEnd>=0&&geometry.unusedEnd<=6,'desktop bar ends just after the last control: '+JSON.stringify(geometry));
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-light-novel-shelf-art-'+width+'.png'),animations:'disabled'});
     }

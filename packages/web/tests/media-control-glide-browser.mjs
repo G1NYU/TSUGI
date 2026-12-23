@@ -148,17 +148,25 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const arm=()=>marker.evaluate(node=>{
       node.removeAttribute('data-rail-test-captured');
       const previous=node.__railTestTransition;
-      function capture(event){
-        if(event.target!==node||event.propertyName!=='transform')return;
+      const arm={};node.__railTestArm=arm;
+      const started=performance.now();
+      function capture(){
+        if(node.__railTestArm!==arm)return false;
         const transition=node.getAnimations().find(animation=>
-          animation.transitionProperty==='transform'&&animation!==previous);
-        if(!transition)return;
-        node.removeEventListener('transitionrun',capture);
+          animation.transitionProperty==='transform'&&animation!==previous&&animation.playState!=='finished');
+        if(!transition)return false;
+        node.removeEventListener('transitionrun',onRun);
         transition.pause();
         node.__railTestTransition=transition;
         node.setAttribute('data-rail-test-captured','');
+        return true;
       }
-      node.addEventListener('transitionrun',capture);
+      function onRun(event){if(event.target===node&&event.propertyName==='transform')capture();}
+      // Chromium may batch the reverse transition's event while the previous
+      // transition is paused. Inspect the real CSS animation on each frame too.
+      function poll(){if(node.__railTestArm===arm&&!node.hasAttribute('data-rail-test-captured')&&!capture()&&performance.now()-started<12000)requestAnimationFrame(poll);}
+      node.addEventListener('transitionrun',onRun);
+      requestAnimationFrame(poll);
     });
     const sample=(fractions,finish=false)=>marker.evaluate(async(node,{fractions,finish})=>{
       const transition=node.__railTestTransition;
@@ -225,6 +233,12 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
       const routes=rail.locator('.tsugi-rail-workspace .tsugi-rail-local');
       const current=routes.locator('button:not([data-rail-primary]):is([aria-current="page"],[aria-pressed="true"]):visible').first();
       await current.waitFor();
+      // The shared rail now animates its real width when crossing a breakpoint.
+      // Wait for that finite motion to finish before checking settled tile geometry.
+      await rail.evaluate(async node=>{
+        const animations=[];for(let el=node;el;el=el.parentElement) animations.push(...el.getAnimations());
+        await Promise.all(animations.filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})));
+      });
       const tile=await current.evaluate(node=>{
         const b=node.getBoundingClientRect(),s=getComputedStyle(node);
         const marker=node.closest('.tsugi-rail-workspace')?.querySelector('.tsugi-rail-selection-glide');
