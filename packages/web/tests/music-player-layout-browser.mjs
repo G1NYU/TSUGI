@@ -717,14 +717,37 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await capture('49-dock-' + mode.toLowerCase().replace(' ','-'));
     }
     await page.setViewportSize({width:440,height:900});
-    const dockBounds = await dock.boundingBox();
-    assert.ok(dockBounds.x >= 0 && dockBounds.x + dockBounds.width <= 441 && dockBounds.y >= 0 && dockBounds.y + dockBounds.height <= 901);
-    assert.ok(await dock.evaluate(node=>{
-      const root=node.closest('[data-page="music"]'),rail=root.querySelector('[data-ui="tsugi-desktop-rail"]');
-      const panel=node.getBoundingClientRect(),sidebar=rail.getBoundingClientRect();
-      return Math.abs(panel.left-sidebar.right)<2&&Math.abs(panel.right-innerWidth)<2&&
-        getComputedStyle(root.querySelector('.tsugi-music-workspace')).visibility==='hidden';
-    }),'the compact panel reaches the rail edge and hides the clipped browse column');
+    // Resizing across a rail breakpoint now animates the rail width and dock
+    // inset. Sample both in one frame after the transition has settled rather
+    // than comparing an intermediate panel edge with the final rail edge.
+    const compactDockMetrics = () => {
+      const root = document.querySelector('[data-page="music"]');
+      const node = root?.querySelector(':scope > .tsugi-listening-dock');
+      const rail = root?.querySelector('[data-ui="tsugi-desktop-rail"]');
+      const workspace = root?.querySelector('.tsugi-music-workspace');
+      if (!node || !rail || !workspace) return null;
+      const panel = node.getBoundingClientRect(), sidebar = rail.getBoundingClientRect();
+      return { x:panel.left, y:panel.top, right:panel.right, bottom:panel.bottom,
+        railRight:sidebar.right, width:innerWidth, height:innerHeight,
+        visibility:getComputedStyle(workspace).visibility,
+        transitioning:[node,rail].some(el=>el.getAnimations().some(animation=>animation.playState==='running')) };
+    };
+    const initialCompactDock = await page.evaluate(compactDockMetrics);
+    // The animation is 300ms; give a loaded CI compositor a bounded margin.
+    // A genuinely misplaced panel or visible clipped workspace still fails.
+    await page.waitForFunction(() => {
+      const root = document.querySelector('[data-page="music"]');
+      const panel = root?.querySelector(':scope > .tsugi-listening-dock');
+      const rail = root?.querySelector('[data-ui="tsugi-desktop-rail"]');
+      return panel && rail && [panel,rail].every(el=>el.getAnimations().every(animation=>animation.playState!=='running'));
+    }, undefined, {timeout:3000});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const compact = await page.evaluate(compactDockMetrics);
+    console.log('Compact dock resize geometry',JSON.stringify({initial:initialCompactDock,settled:compact}));
+    assert.ok(compact && compact.x >= 0 && compact.right <= 441 && compact.y >= 0 && compact.bottom <= 901,
+      'compact dock stays inside the viewport: '+JSON.stringify(compact));
+    assert.ok(Math.abs(compact.x-compact.railRight)<2&&Math.abs(compact.right-compact.width)<2&&
+      compact.visibility==='hidden', 'the compact panel reaches the rail edge and hides the clipped browse column: '+JSON.stringify(compact));
     await capture('49-dock-narrow');
     await page.setViewportSize({width:2048,height:1124});
     dockPosition = await dockAudio.evaluate(media => media.currentTime);
