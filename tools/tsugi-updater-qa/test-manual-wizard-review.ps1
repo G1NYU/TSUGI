@@ -3,8 +3,8 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'Only run Setup review on a disposable hosted runner.' }
 if ($CandidateSetup) {
-    if ($Compiler -or $env:GITHUB_REF -cnotin @('refs/heads/research/tsugi-1.0.6-production','refs/heads/research/tsugi-1.0.7-production','refs/heads/research/tsugi-1.0.8-production')) { throw 'Actual candidate review requires its isolated release branch.' }
-    $expectedTag = if ($env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.0.8-production') { 'v1.0.8' } elseif ($env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.0.7-production') { 'v1.0.7' } else { 'v1.0.6' }
+    if ($Compiler -or $env:GITHUB_REF -cnotin @('refs/heads/research/tsugi-1.0.6-production','refs/heads/research/tsugi-1.0.7-production','refs/heads/research/tsugi-1.0.8-production','refs/heads/research/tsugi-1.0.9-candidate')) { throw 'Actual candidate review requires its isolated release branch.' }
+    $expectedTag = if ($env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.0.9-candidate') { 'v1.0.9' } elseif ($env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.0.8-production') { 'v1.0.8' } elseif ($env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.0.7-production') { 'v1.0.7' } else { 'v1.0.6' }
 } elseif (-not $Compiler -or $env:GITHUB_REF -cne 'refs/heads/review/tsugi-native-installer-design') {
     throw 'Only compile the inert fixture on the dedicated disposable review runner.'
 }

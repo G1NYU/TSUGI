@@ -498,7 +498,7 @@
 .tsugi-watch-addon-actions>button:hover:not(:disabled){color:var(--tsugi-accent);background:var(--tsugi-wash)}
 .tsugi-watch-addon-actions>button:focus-visible{outline:2px solid var(--tsugi-accent);outline-offset:2px}
 .tsugi-watch-addon-actions>button:disabled{opacity:.42}
-.tsugi-watch-addon-actions>.tsugi-watch-addon-browse{color:var(--tsugi-ink)}
+.tsugi-watch-addon-actions>.tsugi-watch-addon-configure{color:var(--tsugi-ink)}
 .tsugi-watch-addon-actions>.tsugi-watch-addon-toggle{min-width:64px}
 .tsugi-watch-addon-actions>.tsugi-watch-addon-icon{width:36px;padding:6px}
 .tsugi-watch-addon-icon svg{width:17px;height:17px}
@@ -856,3 +856,13 @@ button.tsugi-stream-select-row{min-height:40px;border-radius:4px}
   width:min(100%,1040px);
 }
 
+
+.tsugi-watch-addon-row > .tsugi-watch-addon-inline{flex:1 1 100%;min-width:0;padding:12px 0 4px;scroll-margin-block:16px}
+.tsugi-watch-addon-inline label{min-width:0}
+
+.tsugi-watch-addon-inline label.tsugi-watch-addon-consent{display:flex;align-items:center;gap:8px}
+
+/* Keep the expanded content beneath the associated addon at every width. */
+.tsugi-watch-addon-row:has(> .tsugi-watch-addon-inline){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.tsugi-watch-addon-row > .tsugi-watch-addon-inline{grid-column:1/-1;justify-self:start}
+@media(max-width:900px){.tsugi-watch-addon-row:has(> .tsugi-watch-addon-inline){grid-template-columns:minmax(0,1fr)}}

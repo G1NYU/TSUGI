@@ -368,3 +368,17 @@
 :root[data-host='desktop'] .yomi-workspace[data-read-view='book-settings'] .tsugi-books-settings {
   max-width:var(--tsugi-focused-workspace);
 }
+
+/* Only the short, two-column Account view fills to the end of the actual
+   settings groups. Larger content and compact single-column layouts stay natural. */
+:root[data-host='desktop'] .tsugi-hub-settings [data-ui='settings-layout'] [data-ui='settings-panel'][data-name='account']:not([hidden]):has(>[data-name='refract-server']) {
+  display:flex;
+  flex-direction:column;
+  min-block-size:var(--aio-settings-group-height,0px);
+}
+:root[data-host='desktop'] .tsugi-hub-settings [data-ui='settings-layout'] [data-ui='settings-panel'][data-name='account']:not([hidden]):has(>[data-name='refract-server']) > [data-ui='settings-card'] {
+  flex-grow:1;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+}

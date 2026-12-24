@@ -43,3 +43,44 @@ export async function resolveRecommendationArtist(
     }
   } catch { /* Keep the original track and navigation untouched. */ }
 }
+
+export function recommendationAlbumName(track: EclipseTrack): string | undefined {
+  return publicLabel(track.album) && recommendationArtistName(track) ? display(track.album) : undefined;
+}
+
+export type RecommendationAlbum = { item: EclipseCatalogItem; metadata: boolean };
+
+/** Album navigation requires a unique release from the owning catalogue.
+ * A metadata fallback must link the exact recording to the named release. */
+export async function resolveRecommendationAlbum(
+  track: EclipseTrack,
+  owner: Pick<MusicProvider, 'search'>,
+  metadata: Pick<MusicProvider, 'search'> | undefined,
+  signal: AbortSignal,
+): Promise<RecommendationAlbum | undefined> {
+  const name = recommendationAlbumName(track), artist = recommendationArtistName(track);
+  if (!name || !artist || signal.aborted) return;
+  const exactName = identity(name), exactArtist = identity(artist);
+  try {
+    const result = await owner.search(name + ' ' + artist, signal, undefined, false, 'albums');
+    if (signal.aborted) return;
+    const matches = new Map(result.albums.filter(item => item.type === 'album' &&
+      isEclipseCatalogueId(item.id) && publicLabel(item.title) && identity(item.title) === exactName &&
+      publicLabel(item.artist) && identity(item.artist) === exactArtist)
+      .map(item => [item.id, item]));
+    if (matches.size === 1) return { item: matches.values().next().value!, metadata: false };
+    if (matches.size > 1) return;
+  } catch { /* The owning provider might only publish tracks. */ }
+  if (!metadata || !publicLabel(track.title) || signal.aborted) return;
+  try {
+    const result = await metadata.search(display(track.title) + ' ' + artist, signal, undefined, false, 'songs');
+    if (signal.aborted) return;
+    const match = exactDiscoveryTrack(track, result.tracks);
+    const link = safeCatalogueLinks(match).albumLink;
+    if (match && publicLabel(match.artist) && identity(match.artist) === exactArtist &&
+        link && identity(link.title) === exactName &&
+        (!match.album || identity(match.album) === exactName)) {
+      return { item: { id: link.id, title: link.title, artist, type: 'album' }, metadata: true };
+    }
+  } catch { /* Keep the original track and navigation untouched. */ }
+}

@@ -23888,3 +23888,32 @@ msgstr "Vérifier"
 #. js-lingui-explicit-id
 msgid "Dead black"
 msgstr "Noir absolu"
+
+msgid "Frosted Glass"
+msgstr "Verre dépoli"
+
+msgid "Apply Frosted Glass"
+msgstr "Appliquer le verre dépoli"
+
+msgid "Player materials"
+msgstr "Matériaux du lecteur"
+
+msgid "Floating player material"
+msgstr "Matériau du lecteur flottant"
+
+msgid "Volume control theme"
+msgstr "Thème du contrôle du volume"
+
+msgid "Uses the frosted highlight"
+msgstr "Utilise le reflet dépoli"
+
+msgid "Match the floating player, transport, seek and volume in one step, or choose each separately."
+msgstr "Harmonisez le lecteur flottant, les commandes de lecture, la barre de progression et le volume en une seule étape, ou choisissez-les séparément."
+
+#: src/app/music/player.tsx
+msgid "New floating player: Frosted Glass"
+msgstr "Nouveau lecteur flottant : Verre dépoli"
+
+#: src/app/music/player.tsx
+msgid "Now enabled. Change the look anytime in Music settings → Player settings."
+msgstr "Activé. Modifiez son apparence à tout moment dans les paramètres de musique → Paramètres du lecteur."

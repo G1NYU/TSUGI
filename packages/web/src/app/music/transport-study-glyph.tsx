@@ -25,8 +25,18 @@ const inklineFaces = {
   repeat: 'M20.5 7H8a4.5 4.5 0 0 0-4.5 4.5M17.5 4l3 3-3 3M3.5 17H16a4.5 4.5 0 0 0 4.5-4.5M6.5 14l-3 3 3 3',
 };
 /* eslint-enable lingui/no-unlocalized-strings */
-export function TransportStudyGlyph({ action, paused, style }: { action: TransportAction; paused: boolean; style?: 'modern'|'prism'|'inkline' }) {
+export function TransportStudyGlyph({ action, paused, style }: { action: TransportAction; paused: boolean; style?: 'modern'|'prism'|'inkline'|'frosted' }) {
   const symbol=action==='toggle'?(paused?'play':'pause'):action;
+  if (style==='frosted') {
+    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+      aria-hidden="true" focusable="false" className="tsugi-transport-study-glyph tsugi-frosted-glyph" data-prototype-glyph={symbol}>
+      {symbol === 'pause' ? <><rect className="tsugi-frosted-solid" x="5.6" y="3.3" width="4.3" height="17.4" rx="1.3"/><rect className="tsugi-frosted-solid" x="14.1" y="3.3" width="4.3" height="17.4" rx="1.3"/></>
+        : symbol === 'play' ? <path className="tsugi-frosted-solid" d={modernFaces.play}/>
+        : symbol === 'previous' ? <><rect className="tsugi-frosted-solid" x="3.6" y="4.2" width="2.1" height="15.6" rx=".7"/><path className="tsugi-frosted-solid" d="M19.2 4.9a.8.8 0 0 0-1.2-.7L7.2 11.3a.8.8 0 0 0 0 1.4L18 19.8a.8.8 0 0 0 1.2-.7z"/></>
+        : symbol === 'next' ? <><rect className="tsugi-frosted-solid" x="18.3" y="4.2" width="2.1" height="15.6" rx=".7"/><path className="tsugi-frosted-solid" d="M4.8 4.9a.8.8 0 0 1 1.2-.7l10.8 7.1a.8.8 0 0 1 0 1.4L6 19.8a.8.8 0 0 1-1.2-.7z"/></>
+        : <path d={symbol === 'repeat' ? inklineFaces.repeat : modernFaces.shuffle}/>}
+    </svg>;
+  }
   if (style==='inkline') {
     return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"
       aria-hidden="true" focusable="false" className="tsugi-transport-study-glyph" data-prototype-glyph={symbol}>

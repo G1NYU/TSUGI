@@ -2,7 +2,7 @@ import { watchHomeAppearance } from './watch-home-appearance-test.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { installStremioFixture } from './stremio-addons-browser.mjs';
+import { installStremioFixture, openOriginalFixtureFromWatchSearch } from './stremio-addons-browser.mjs';
 
 /** Real Watch routes, deterministic fixture data, and no provider traffic. */
 export async function verifyWatchSettingsOverlaysBrowser({browser,origin,installDesktopFixture,screenshotDir,baseline=false}) {
@@ -45,7 +45,7 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
         f.holdSubtitleCompletion=true;
         f.spanishDefault=true;
 
-        f.profiles[0].sources=[{sourceId:3,enabled:true,manifest:{id:'org.fixture',name:'Original addon fixture',version:'1.0.0',resources:['catalog','stream','subtitles'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null}]}]}}];
+        f.profiles[0].sources=[{sourceId:3,enabled:true,manifest:{id:'org.fixture',name:'Original addon fixture',version:'1.0.0',resources:['catalog','meta','stream','subtitles'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null}]}]}}];
         f.profiles[0].sources.push({sourceId:44,enabled:true,manifest:{...f.profiles[0].sources[0].manifest,id:'slow.fixture',name:'Slow subtitle provider',resources:['subtitles'],catalogs:[]}});
       }.toString()+')();'});
       await page.goto(origin,{waitUntil:'domcontentloaded'});
@@ -144,15 +144,7 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
         await shot('settings-subtitles-global-default');
         await section('Your addons','addons');
       }
-      const catalogButton=watch.getByRole('button',{name:'Browse catalogues',exact:true}).and(watch.locator(':enabled'));
-      await catalogButton.click();
-      const catalog=watch.locator('[data-ui="stremio-catalog"]');
-      await catalog.getByLabel('Search',{exact:true}).fill('original');
-      await catalog.getByRole('button',{name:'Load catalogue'}).click();
-      await catalog.getByRole('button',{name:'First original film',exact:true}).click();
-      const item=watch.locator('[data-ui="watch-item-details"]');
-      await item.getByRole('button',{name:'Streams · Original addon fixture',exact:true}).click();
-      const options=item.locator('[data-ui="watch-item-options"]');
+      const options=await openOriginalFixtureFromWatchSearch(watch);
       await options.getByRole('button',{name:'Play',exact:true}).click();
       const player=watch.locator('[data-ui="direct-watch-player"]');
       await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
@@ -291,7 +283,7 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
         });
         await player.getByRole('button',{name:'Back',exact:true}).click();
         await player.waitFor({state:'detached'});
-        if(!await options.getByRole('button',{name:'Play',exact:true}).isVisible())await item.getByRole('button',{name:'Streams · Original addon fixture',exact:true}).click();
+        if(!await options.getByRole('button',{name:'Play',exact:true}).isVisible())await watch.locator('[data-ui="watch-play-title"]').click();
         await options.getByRole('button',{name:'Play',exact:true}).click();
         await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
         await page.waitForFunction(n=>window.__stremioFixture.mediaCalls.filter(call=>call.type==='stremio-consume-grant'&&call.subtitles).length>n,before);

@@ -22432,3 +22432,32 @@ msgstr "検証"
 #. js-lingui-explicit-id
 msgid "Dead black"
 msgstr "漆黒"
+
+msgid "Frosted Glass"
+msgstr "すりガラス"
+
+msgid "Apply Frosted Glass"
+msgstr "すりガラスを適用"
+
+msgid "Player materials"
+msgstr "プレーヤーの素材"
+
+msgid "Floating player material"
+msgstr "フローティングプレーヤーの素材"
+
+msgid "Volume control theme"
+msgstr "音量コントロールのテーマ"
+
+msgid "Uses the frosted highlight"
+msgstr "すりガラスのハイライトを使用"
+
+msgid "Match the floating player, transport, seek and volume in one step, or choose each separately."
+msgstr "フローティングプレーヤー、再生コントロール、シークバー、音量を一括で設定するか、個別に選択します。"
+
+#: src/app/music/player.tsx
+msgid "New floating player: Frosted Glass"
+msgstr "新しいフローティングプレーヤー：すりガラス"
+
+#: src/app/music/player.tsx
+msgid "Now enabled. Change the look anytime in Music settings → Player settings."
+msgstr "有効になりました。ミュージック設定 → プレーヤー設定でいつでも外観を変更できます。"

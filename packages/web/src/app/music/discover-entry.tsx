@@ -16,7 +16,7 @@ import './discover-entry.css';
 
 export type LiveDiscoverPick={key:string;item:EclipseCatalogItem;open:()=>void;actions?:CardContextAction[]};
 type DiscoverPlaybackFeature={title:string;byline?:string;providerLabel?:string;artwork?:string;paused:boolean;badges:readonly AudioBadge[];quality:string;
-  action:'album'|'artist'|'player';actionLabel?:string;open:()=>void};
+  action:'album'|'artist'|'player';actionLabel?:string;open:()=>void;actions?:CardContextAction[]};
 
 export function DiscoverEditorialHero({featured,byline,providerLabel,slides,current,onSelect,hasPlayback,playback,onPlaying,hasSource,loading,findAndPlay,onOpen,onLibrary,more,badgePack,automix}:{
   badgePack:AudioBadgePack;
@@ -63,12 +63,16 @@ export function DiscoverEditorialHero({featured,byline,providerLabel,slides,curr
         {displayedSource&&<>{(displayedByline||displayedKind||displayedYear)&&<i aria-hidden>·</i>}<span className="oto-discover-provenance">{displayedSource}</span></>}
       </div>
       <div className="oto-discover-hero-actions">
-        {playback?<button type="button" className="oto-discover-primary" onClick={playback.open} aria-label={playback.actionLabel}>
-          <FiMusic aria-hidden/>{playback.action==='album'?<Trans>Open album</Trans>:playback.action==='artist'?<Trans>Open artist</Trans>:<Trans>Open player</Trans>}
+        {playback?<button type="button" className="oto-discover-primary" onClick={playback.open} aria-label={playback.actionLabel} title={playback.actionLabel}>
+          <FiMusic aria-hidden/><span>{playback.action==='album'?<Trans>Open album</Trans>:playback.action==='artist'?<Trans>Open artist</Trans>:<Trans>Open player</Trans>}</span>
         </button>:<button type="button" className="oto-discover-primary" onClick={onOpen}>{action}</button>}
         {!playback&&more}
-        <button type="button" className="oto-discover-secondary" data-surface-finish="glass-pill" onClick={onLibrary}><FiFolder aria-hidden/><Trans>Open library</Trans></button>
+        <button type="button" className="oto-discover-secondary oto-discover-library-action" data-surface-finish="glass-pill" onClick={onLibrary} title={t`Open library`}><FiFolder aria-hidden/><span><Trans>Open library</Trans></span></button>
         {playback&&automix&&<AutoMixControl state={automix} variant="hero"/>}
+        {playback?.actions?.map(action=><button key={action.id} type="button" className="oto-discover-secondary oto-discover-catalogue-action" data-surface-finish="glass-pill" aria-label={action.label} title={action.label}
+          onClick={event=>action.runWithOpener?action.runWithOpener(event.currentTarget):action.run()}>
+          {action.id==='add-to-playlist'?<FiPlus aria-hidden/>:<FiMusic aria-hidden/>}<span>{action.label}</span>
+        </button>)}
       </div>
     </div>
     {playbackArt&&<div className="oto-discover-playing-cover" aria-hidden="true">

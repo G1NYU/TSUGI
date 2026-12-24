@@ -188,6 +188,16 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
         assert.equal(await card.evaluate(node=>getComputedStyle(node).textAlign),'center');
       }
       await followed.scrollIntoViewIfNeeded();
+      // The pill is allowed to travel; verify its settled placement before
+      // capturing the actual selected tab in the artist layout.
+      await page.waitForFunction(()=>{
+        const group=document.querySelector('[data-ui="tsugi-library"] [data-ui="beui-navigation"]');
+        const active=group?.querySelector('[data-tabs-active=true]');
+        const marker=group?.querySelector('[data-tabs-indicator]');
+        if(!active||!marker)return false;
+        const a=active.getBoundingClientRect(),b=marker.getBoundingClientRect();
+        return Math.abs(a.x-b.x)<=.1&&Math.abs(a.y-b.y)<=.1&&Math.abs(a.width-b.width)<=.1&&Math.abs(a.height-b.height)<=.1;
+      });
       if (screenshotDir) await page.screenshot({path:join(screenshotDir,'library-artists-'+width+'.png')});
     }
     const fullGrid = library.locator('.tsugi-library-main > .tsugi-library-artist-grid');

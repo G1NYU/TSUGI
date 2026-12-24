@@ -329,7 +329,7 @@ function PlaylistIndex({
   return (
     <>
       <Header kicker={t`Playlists`} />
-      <div className="border-t border-white/5 px-4 py-3">
+      <div className="px-4 py-3">
         <NameForm
           placeholder={t`New playlist`}
           action={t`Create`}
@@ -343,7 +343,7 @@ function PlaylistIndex({
           ref={box}
           data-ui="playlists-list"
           data-nav-group
-          className="min-h-0 flex-1 space-y-1 overflow-y-auto border-t border-white/5 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+          className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
         >
           {playlists.isError && !list.length && (
             <p className="py-6 text-center text-sm text-[--muted]">
@@ -498,7 +498,7 @@ function PlaylistView({
       <Header kicker={t`Playlist`} title={name || undefined} onBack={onBack} />
       <div
         data-ui="playlist-actions"
-        className="space-y-3 border-t border-white/5 px-4 py-3"
+        className="space-y-3 px-4 py-3"
       >
         {renaming ? (
           <NameForm
@@ -610,7 +610,7 @@ function PlaylistView({
         <div
           ref={listRef}
           data-ui="playlist-entries"
-          className="relative min-h-0 flex-1 overflow-y-auto border-t border-white/5 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+          className="relative min-h-0 flex-1 overflow-y-auto p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
         >
           {entries.isError && !list.length && (
             <p className="py-6 text-center text-sm text-[--muted]">

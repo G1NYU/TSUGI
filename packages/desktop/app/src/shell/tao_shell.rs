@@ -347,7 +347,7 @@ pub fn run(app: App) {
     )));
     // The same exact bundled Windows origin gate as managed backups.
     #[cfg(windows)]
-    let stremio = backup_root.as_ref().map(|root| Rc::new(aiostreams_desktop_core::stremio::registry::Worker::start(root.clone(), {
+    let stremio = backup_root.as_ref().map(|root| Rc::new(aiostreams_desktop_core::stremio::registry::Worker::start(root.clone(), crate::platform::open_external_checked, {
         let proxy = proxy.clone();
         move |message| { let _ = proxy.send_event(UserEvent::Emit(receive_script(&message))); }
     })));

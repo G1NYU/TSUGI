@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { artworkHue, deriveArtworkAccent, artworkAccentVariables } from '../src/lib/music/artwork-accent';
 import { PLAYER_PALETTES } from '../src/lib/music/player-theme';
 import { paintReactiveMatrix, REACTIVE_MATRIX_MODES, isReactiveMatrix, type MatrixSignal, type ReactiveMatrixMode } from '../src/lib/music/pixel-patterns';
 import { ART_VISUAL_MODES, paintArtVisual, visualEnvelope } from '../src/lib/music/art-visuals';
 import { SPECTRUM_SHAPES, usesMeasuredSpectrum } from '../src/lib/music/spectrum-shapes';
 import { visualInk } from '../src/lib/music/visual-ink';
-import { mascotImageInfo, nativeMotionLevel, pcmMotionLevel, parsePlayerVisuals, parseSeekColor, parseTransportTheme, seekColorInk, MAX_MASCOT_BYTES } from '../src/lib/music/player-visuals';
+import { mascotImageInfo, nativeMotionLevel, pcmMotionLevel, parsePlayerVisuals, parseSeekColor, parseTransportTheme, seekColorInk, MAX_MASCOT_BYTES, readPlayerVisuals, savePlayerVisuals, FROSTED_ROLLOUT_KEY, PLAYER_VISUALS_KEY } from '../src/lib/music/player-visuals';
 
 describe('Music-only artwork accent', () => {
   const ratio = (a: string, b: string) => {
@@ -53,7 +53,7 @@ describe('measured music visuals', () => {
     expect(parsePlayerVisuals({seekMotion:true,mascot:'builtin'})).toEqual({seekMotion:true,seekTheme:'kinetic-soundwave',mascot:'builtin'});
     expect(parsePlayerVisuals({seekMotion:false,mascot:'custom'})).toEqual({seekMotion:false,seekTheme:'kinetic-soundwave',mascot:'custom'});
     expect(parsePlayerVisuals({seekMotion:'false',mascot:'remote'})).toEqual({seekMotion:false,seekTheme:'kinetic-soundwave',mascot:'off'});
-    for(const theme of ['pixel','wave','wave-line','regular','dots','ferric','glass','splice','kinetic-soundwave','heatmap-energy-ribbon'])expect(parsePlayerVisuals({seekTheme:theme}).seekTheme).toBe(theme);
+    for(const theme of ['pixel','wave','wave-line','regular','dots','ferric','glass','splice','kinetic-soundwave','heatmap-energy-ribbon','frosted'])expect(parsePlayerVisuals({seekTheme:theme}).seekTheme).toBe(theme);
     expect(parsePlayerVisuals({seekTheme:'phantom',seekMotion:false,seekColor:'#Aa22FF',transportTheme:'inkline',mascot:'builtin'})).toEqual({
       seekTheme:'wave-line',seekMotion:false,seekColor:'#aa22ff',transportTheme:'inkline',mascot:'builtin',
     });
@@ -70,7 +70,7 @@ describe('measured music visuals', () => {
   });
 
   it('keeps transport themes independent from saved seek styles and ignores unknown values', () => {
-    for (const transportTheme of ['classic', 'trace', 'mercury', 'keys', 'halo', 'split', 'rocker', 'clutch', 'float', 'prism', 'inkline']) {
+    for (const transportTheme of ['classic', 'trace', 'mercury', 'keys', 'halo', 'split', 'rocker', 'clutch', 'float', 'prism', 'inkline', 'frosted']) {
       expect(parseTransportTheme(transportTheme)).toBe(transportTheme);
       expect(parsePlayerVisuals({ transportTheme, seekTheme: 'splice', seekColor: '#22AACD' })).toMatchObject({
         transportTheme, seekTheme: 'splice', seekColor: '#22aacd',
@@ -82,6 +82,50 @@ describe('measured music visuals', () => {
     }
   });
 
+  it('preserves independent Frosted Glass preferences and rejects unknown materials', () => {
+    expect(parsePlayerVisuals({surfaceTheme:'frosted',volumeTheme:'frosted',transportTheme:'frosted',seekTheme:'frosted'}))
+      .toEqual({surfaceTheme:'frosted',volumeTheme:'frosted',transportTheme:'frosted',seekTheme:'frosted',seekMotion:true,mascot:'off'});
+    expect(parsePlayerVisuals({surfaceTheme:'untrusted',volumeTheme:'standard',seekTheme:'regular'}))
+      .toEqual({seekTheme:'regular',seekMotion:true,mascot:'off'});
+  });
+
+  it('enables Frosted Glass exactly once for clean and existing profiles, preserving later choices', () => {
+    for(const raw of [null,{transportTheme:'classic',seekTheme:'splice',seekColor:'#22aacc',seekMotion:false,mascot:'builtin'}]){
+      const values=new Map<string,string>();
+      vi.stubGlobal('localStorage',{
+        getItem:(key:string)=>values.get(key)??null,
+        setItem:(key:string,value:string)=>values.set(key,value),
+        removeItem:(key:string)=>values.delete(key),
+      });
+      try{
+        if(raw) values.set(PLAYER_VISUALS_KEY,JSON.stringify(raw));
+        values.set('unrelated','kept');
+        const prefs=readPlayerVisuals();
+        expect(prefs).toMatchObject({surfaceTheme:'frosted',volumeTheme:'frosted',transportTheme:'frosted',seekTheme:'frosted',seekMotion:raw?false:true,mascot:raw?'builtin':'off'});
+        expect(prefs.seekColor).toBeUndefined();
+        expect(values.get(FROSTED_ROLLOUT_KEY)).toBe('true');
+        expect(values.get('unrelated')).toBe('kept');
+        expect(savePlayerVisuals({...prefs,surfaceTheme:undefined,volumeTheme:undefined,transportTheme:'classic',seekTheme:'regular'})).toBe(true);
+        expect(readPlayerVisuals()).toMatchObject({transportTheme:'classic',seekTheme:'regular',mascot:raw?'builtin':'off'});
+        expect(readPlayerVisuals().surfaceTheme).toBeUndefined();
+        expect(readPlayerVisuals().volumeTheme).toBeUndefined();
+      }finally{vi.unstubAllGlobals();}
+    }
+  });
+
+  it('does not mark a rollout complete if preference storage rejects the write', () => {
+    const values=new Map<string,string>();
+    vi.stubGlobal('localStorage',{
+      getItem:(key:string)=>values.get(key)??null,
+      setItem:(key:string,value:string)=>{if(key===PLAYER_VISUALS_KEY)throw new Error('storage blocked');else values.set(key,value);},
+      removeItem:(key:string)=>values.delete(key),
+    });
+    try{
+      expect(readPlayerVisuals().surfaceTheme).toBe('frosted');
+      expect(values.has(FROSTED_ROLLOUT_KEY)).toBe(false);
+      expect(savePlayerVisuals(readPlayerVisuals())).toBe(false);
+    }finally{vi.unstubAllGlobals();}
+  });
   it('rejects stale, future and malformed native samples and bounds valid RMS', () => {
     expect(nativeMotionLevel({level:.8,at:100},749)).toBe(.8);
     expect(nativeMotionLevel({level:.8,at:100},750)).toBe(0);

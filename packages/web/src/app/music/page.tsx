@@ -1,3 +1,4 @@
+import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
 import type { WorkspaceSettingTarget } from '@/lib/workspace-settings-search';
 import { WatchIcon } from '@/components/shell/watch-icons';
 import { SearchAction } from '@/components/shell/search-controls';
@@ -64,6 +65,7 @@ import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
 import { decoderAudioBadges, providerAudioBadges, type AudioBadge } from '@/lib/music/audio-format';
 import { activeAudioBadgePack, readAudioBadgePreferences, saveAudioBadgePreferences, type AudioBadgePreferences } from '@/lib/music/audio-badge-pack';
 import { MusicPlayer, type RepeatMode } from './player';
+import { AddToPlaylistDialog, type PlaylistDestination, type PlaylistPick } from './add-to-playlist-dialog';
 import { TrackInformation, type TrackInformationState } from './track-information';
 import type { CardContextAction } from '@/components/media/card-context-menu';
 import { ListeningDesk } from './listening-desk';
@@ -92,7 +94,7 @@ import {
 import {
   findLocalPlaylistMatch, findImportedTrackMatch, isTransferredTrack,
   readMusicLibrary, saveMusicLibrary, saveMusicCollection, saveMusicTracks, sameMusicCollection, isSavedMusicTrack,
-  findMusicPlaylistMemberships,
+  findMusicPlaylistMemberships, createMusicPlaylist, addToMusicPlaylist,
   savedTrack, type MusicPlaylist, type SavedMusicTrack,
 } from '@/lib/music/library';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
@@ -104,7 +106,7 @@ import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { useDiscoverSuggestions, useMusicSuggestions } from './use-music-suggestions';
 import { eclipseAutoMixTracks, eclipseSearchQueue, hasAnimeCredit, radioContinuation, sameMixSong } from '@/lib/music/suggestions';
 import { soundtrackContext } from '@/lib/music/soundtrack-context';
-import { recommendationArtistName, resolveRecommendationArtist } from '@/lib/music/recommendation-artist';
+import { recommendationArtistName, resolveRecommendationArtist, recommendationAlbumName, resolveRecommendationAlbum } from '@/lib/music/recommendation-artist';
 import { rememberMusicSearch, suggestMusicSearches, type RecentMusicSearches } from '@/lib/music/search-recent';
 import { exactDiscoveryTrack } from '@/lib/music/metadata-discovery';
 import { eclipseSource, recordingSearchQuery, resolveEclipseFallback } from '@/lib/music/playback-fallback';
@@ -396,8 +398,9 @@ export function MusicPage({
     return ()=>window.removeEventListener('tsugi-music-library-restored',refresh);
   },[]);
   const [libraryError, setLibraryError] = React.useState('');
+  const [playlistPick,setPlaylistPick] = React.useState<PlaylistPick|null>(null);
   const [trackInformation, setTrackInformation] = React.useState<TrackInformationState | null>(null);
-  React.useEffect(() => { if (!visible) setTrackInformation(null); }, [visible]);
+  React.useEffect(() => { if (!visible) { setTrackInformation(null); setPlaylistPick(null); } }, [visible]);
   const [importMatchProgress,setImportMatchProgress]=React.useState<{done:number;total:number}|null>(null);
   const [saveNotice, setSaveNotice] = React.useState('');
   const [sessionTracks, setSessionTracks] = React.useState<EclipseTrack[]>([]);
@@ -2146,6 +2149,7 @@ export function MusicPage({
   const collectionSaving = {
     isTrackSaved, isCollectionSaved,
     trackInformation: (track: EclipseTrack, sourceId: string) => trackInformationAction(track, sourceId),
+    playlistAction: (track:EclipseTrack,sourceId:string)=>playlistAction(track,sourceId),
     isArtistFollowed: (sourceId: string, artistId: string) => followedArtists.some(artist => artist.sourceId === sourceId && artist.artistId === artistId),
     onArtistFollow: (sourceId: string, artistId: string, title: string, next: boolean) => changeArtistFollowing({ sourceId, artistId, title }, next),
     onToggleTrack: (source: MusicConnection, track: EclipseTrack) => toggleTrackInLibrary(source.id, track),
@@ -2687,10 +2691,7 @@ export function MusicPage({
     ? <button type="button" className="tsugi-read-action" disabled={tracks.every(track=>isTrackSaved(searchSource,track))}
         onClick={()=>saveTracksInLibrary(searchSource.id,tracks)}><FiPlus aria-hidden/><Trans>Save all tracks</Trans></button>
     : null;
-  const searchNavigation = (track: EclipseTrack) => [
-    ...(searchSource?.kind === 'youtube-music' ? catalogueNavigationActions(track, item => openCollection(item, false, searchSource.id)) : []),
-    trackInformationAction(track, searchSource?.id),
-  ];
+  const searchNavigation = (track: EclipseTrack) => catalogueActionsFor(track, searchSource?.id);
   const renderSearchTrack = (track: EclipseTrack, at: number) => (
                 <li key={track.id} className="tsugi-search-track-line" data-active={playing?.id === track.id && playingSourceId === searchSource?.id ? 'true' : 'false'}>
                   <QueueTrackContext title={track.title} navigation={searchNavigation(track)} share={musicShare(track,searchSource?.id)} onQueue={searchSource ? mode=>queueMusic(searchSource.id,[track],mode) : undefined}>
@@ -2759,47 +2760,95 @@ export function MusicPage({
       sourceName: sourceId === LOCAL_SOURCE ? t`Local audio`
         : connected?.manifest.name ?? (sourceId ? t`Disconnected source` : t`Unknown source`),
       catalogue: catalogueOpener(sourceId),
+      addToPlaylist: playlistAction(track,sourceId),
       recordingLookup: (!!connected || !!localRecordingCode) && appBridge()?.musicBrainzCatalogue === true,
       playlists: findMusicPlaylistMemberships(playlists, track.id, sourceId === LOCAL_SOURCE ? undefined : sourceId),
       badges: sourceId === playingSourceId && track.id === playing?.id ? audioBadges : [],
     });
     return { id: 'details', label: t`Track details`, run: show, runWithOpener: show };
   }
-  const catalogueActionsFor = (track:EclipseTrack,sourceId?:string) => {
-    const open=catalogueOpener(sourceId);
-    return [...(open ? catalogueNavigationActions(track,open) : []), trackInformationAction(track, sourceId)];
-  };
+  function playlistAction(track:EclipseTrack,sourceId?:string):CardContextAction|undefined {
+    const remote=connections.some(source=>source.id===sourceId);
+    const stableLocal=sourceId===LOCAL_SOURCE && (track.id.startsWith('folder:') || /^vault-audio:[a-f0-9]{64}$/.test(track.id));
+    if(!remote&&!stableLocal)return;
+    const safe=savedTrack(track,remote?sourceId:undefined);
+    if(!safe.title||(!safe.sourceId&&!safe.artist))return;
+    const show=(opener?:HTMLElement)=>setPlaylistPick({track:safe,opener});
+    return {id:'add-to-playlist',label:t`Add to playlist`,icon:'list',run:show,runWithOpener:show};
+  }
+  function savePlaylistPick(destination:PlaylistDestination):boolean {
+    if(!playlistPick)return false;
+    const track=playlistPick.track;
+    // Storage is authoritative across Library/import changes. Build a single
+    // atomic update and keep the original provider identity.
+    let lists=readMusicLibrary();
+    let target:MusicPlaylist|undefined;
+    if('id' in destination)target=lists.find(list=>list.id===destination.id&&!list.collection&&list.id!==SAVED_PLAYLIST_ID);
+    else {
+      if(!destination.name.trim()||lists.length>=100)return false;
+      target=createMusicPlaylist(destination.name);
+      lists=[...lists,target];
+    }
+    if(!target||target.tracks.length>=1000||target.tracks.some(item=>item.id===track.id&&item.sourceId===track.sourceId))return false;
+    const next=track.sourceId?saveMusicTracks(lists,target.id,target.name,[track],track.sourceId):
+      lists.map(list=>list.id===target!.id?addToMusicPlaylist(list,track):list);
+    if(!next||next.find(list=>list.id===target!.id)?.tracks.length!==target.tracks.length+1||!persistLibrary(next))return false;
+    toast.success(t`Track added to playlist.`);
+    return true;
+  }
   const artistLookup = React.useRef<AbortController | null>(null);
   React.useEffect(() => () => artistLookup.current?.abort(), []);
-  const recommendationCatalogueActionsFor = (track:EclipseTrack, sourceId?:string):CardContextAction[] => {
+  const catalogueActionsFor = (track:EclipseTrack,sourceId?:string):CardContextAction[] => {
     const connected=connections.find(source=>source.id===sourceId);
-    if(!connected || !recommendationArtistName(track))return catalogueActionsFor(track,sourceId);
     const opener=catalogueOpener(sourceId);
-    const known=opener?safeCatalogueLinks(track,opener.catalogueScope).artistLinks:undefined;
-    const openArtist=async(focus?:'discography')=>{
+    const known=opener?safeCatalogueLinks(track,opener.catalogueScope):{};
+    const actions=opener?catalogueNavigationActions(track,opener):[];
+    const artist=recommendationArtistName(track),album=recommendationAlbumName(track);
+    const navigate=async(kind:'artist'|'album',focus?:'discography')=>{
+      if(!connected)return;
       artistLookup.current?.abort();
       const controller=new AbortController();
       artistLookup.current=controller;
       const visit=navigationRef.current;
       const commit=(item:EclipseCatalogItem,metadata:boolean)=>{
-        if(controller.signal.aborted || visit!==navigationRef.current)return;
+        if(controller.signal.aborted||visit!==navigationRef.current)return;
         setExpanded(false);
         openCollection(item,metadata,connected.id,focus);
       };
-      if(known?.length===1){const {id,title}=known[0];commit({id,title,type:'artist'},false);return;}
+      const direct=kind==='album'?known.albumLink:known.artistLinks?.length===1?known.artistLinks[0]:undefined;
+      if(direct){commit({id:direct.id,title:direct.title,type:kind},false);return;}
       const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(10_000)]);
-      const match=await resolveRecommendationArtist(track,providerFor(connected),
-        connected.kind!=='youtube-music'&&supportsYouTubeMusic()?providerFor(youtubeMusicConnection()):undefined,signal);
-      if(controller.signal.aborted || visit!==navigationRef.current)return;
-      if(match)commit(match.item,match.metadata);
-      else toast.info(t`No exact artist page was found for this track.`);
+      const owner=providerFor(connected);
+      const metadata=connected.kind!=='youtube-music'&&supportsYouTubeMusic()?providerFor(youtubeMusicConnection()):undefined;
+      const match=kind==='album'?await resolveRecommendationAlbum(track,owner,metadata,signal):await resolveRecommendationArtist(track,owner,metadata,signal);
+      if(controller.signal.aborted||visit!==navigationRef.current)return;
+      if(match){commit(match.item,match.metadata);return;}
+      // No confident ID: show the owner's search results instead of opening
+      // an unrelated release or silently starting playback.
+      const term=kind==='album'?[artist,album].filter(Boolean).join(' '):artist;
+      if(term){
+        toast.info(kind==='album'?t`No exact album page was found. Showing search results.`:t`No exact artist page was found. Showing search results.`);
+        setExpanded(false);setQuery(term);setSearchFilter(connected.kind==='youtube-music'?(kind==='album'?'albums':'artists'):'all');
+        void runCatalogueSearch(term,false,kind==='album'?'albums':'artists',false,connected);
+      }
     };
-    return [
-      ...(known && known.length>1 ? catalogueNavigationActions(track,opener!).filter(action=>action.id.startsWith('open-artist:')) : []),
-      {id:'open-recommendation-artist',label:t`Open artist`,run:()=>void openArtist()},
-      {id:'open-recommendation-discography',label:t`Open discography`,run:()=>void openArtist('discography')},
-      ...catalogueActionsFor(track,sourceId).filter(action=>!action.id.startsWith('open-artist:')),
-    ];
+    if(connected&&artist){
+      if(!known.artistLinks?.length)actions.push({id:'open-artist:lookup',label:t`Open artist`,run:()=>void navigate('artist')});
+      actions.push({id:'open-discography',label:t`Open discography`,run:()=>void navigate('artist','discography')});
+    }
+    if(connected&&album&&!known.albumLink)actions.push({id:'open-album:lookup',label:t`Open album`,run:()=>void navigate('album')});
+    const add=playlistAction(track,sourceId);
+    if(add)actions.push(add);
+    actions.push(trackInformationAction(track,sourceId));
+    return actions;
+  };
+  const recommendationCatalogueActionsFor = (track:EclipseTrack,sourceId?:string)=>{
+    const entries=catalogueActionsFor(track,sourceId);
+    // Keep recommendation menu's established explicit Open artist action
+    // when the provider supplies one unambiguous artist link.
+    const direct=entries.filter(action=>action.id.startsWith('open-artist:')&&action.id!=='open-artist:lookup');
+    if(direct.length===1)return entries.map(action=>action===direct[0]?{...action,label:t`Open artist`}:action);
+    return entries;
   };
   const savedCatalogueActions = (track: SavedMusicTrack) => catalogueActionsFor(track,
     track.sourceId ?? (localTracks.some(local => local.id === track.id) ? LOCAL_SOURCE : undefined));
@@ -2841,6 +2890,8 @@ export function MusicPage({
           <button type="button" aria-current={tab === 'library' && libraryView === 'local' ? 'page' : undefined}
             title={t`Local music`} onClick={() => { setTab('library','local'); }}><WatchIcon name="Folder"/><span><Trans>Local music</Trans></span></button>
           <span className="tsugi-rail-label"><Trans>Playlists & albums</Trans></span>
+          <button type="button" aria-current={tab === 'library' && libraryView === 'playlists' ? 'page' : undefined}
+            title={t`Playlists`} onClick={()=>setTab('library','playlists')}><WatchIcon name="List"/><span><Trans>Playlists</Trans></span></button>
           <button type="button" aria-current={tab === 'library' && libraryView === SAVED_PLAYLIST_ID ? 'page' : undefined}
             title={t`Saved tracks`} onClick={() => { setTab('library',SAVED_PLAYLIST_ID); }}><WatchIcon name="Heart"/><span><Trans>Saved tracks</Trans></span></button>
           {railOtherCollections.length > 0 && <div className="oto-rail-collections">{railOtherCollections.map(renderRailCollection)}</div>}
@@ -2879,7 +2930,7 @@ export function MusicPage({
     {watchCompanion && playbackAllowed && moodMixTitle && onMoodMixClosed &&
       <MusicMixBuilder key={moodMixTitle} moodTitle={moodMixTitle} library={mixLibraryTracks()} sources={connections}
         onAppend={queueMixPicks} onPlay={rows => queueMixPicks(rows, true)} onClose={onMoodMixClosed} />}
-    <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent), '--oto-player-cover-accent': artworkAppearance.ambient ?? 'var(--tsugi-accent)' } as React.CSSProperties & { '--oto-player-cover-accent': string }}
+    <main ref={musicRoot} onLoadCapture={captureWorkspaceLight} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent), '--oto-player-cover-accent': artworkAppearance.ambient ?? 'var(--tsugi-accent)' } as React.CSSProperties & { '--oto-player-cover-accent': string }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]"
       onDragOver={event=>{
         if (!event.dataTransfer.types.includes('Files')) return;
@@ -2901,7 +2952,7 @@ export function MusicPage({
       onMouseDown={event=>{if(navigationAvailable()&&(event.button===3||event.button===4))event.preventDefault();}}
       onMouseUp={event=>{if(!navigationAvailable())return;if(event.button===3){event.preventDefault();musicBack();}else if(event.button===4){event.preventDefault();musicForward();}}}>
       <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={openSourceSettings}><WatchIcon name="Plug"/><span><Trans>Music sources</Trans></span></button>
-        <button type="button" title={t`Music settings`} onClick={event=>{openSourceSettings(event);setSourcePane('playback');}}><WatchIcon name="Settings"/><span><Trans>Music settings</Trans></span></button></nav>}>{musicNavigation}</TsugiRail>
+        <button type="button" title={t`Music settings`} onClick={event=>{openSourceSettings(event);setSourcePane('playback');}}><WatchIcon name="SlidersHorizontal" rail="settings" data-settings-scope="workspace"/><span><Trans>Music settings</Trans></span></button></nav>}>{musicNavigation}</TsugiRail>
       {visible && playbackAllowed && !expanded && tab!=='anime-music' && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
         <PlayingArtwork source={playing.artworkURL} target={544} projection readable={artworkAppearance.readable} className="oto-workspace-art" />
       </div>}
@@ -2975,7 +3026,7 @@ export function MusicPage({
           onRadio={chooseBroadcast} onConfigure={openSourceSettings}
           onPlay={(source, track) => { if (playbackAllowedRef.current) playCollection(source, [track], 0); }} />}
 
-        {tab === 'listen' && <ListeningDesk track={playing} visualColors={artworkAppearance.visualizerPrefs.mode==='default'?undefined:artworkAppearance.visualizerColors} catalogueOpener={catalogueOpener} sourceId={playingSourceId} sourceName={broadcast?t`Live radio`:playingSourceId===LOCAL_SOURCE?t`Local audio`:playingSource?.manifest.name??''}
+        {tab === 'listen' && <ListeningDesk track={playing} visualColors={artworkAppearance.visualizerPrefs.mode==='default'?undefined:artworkAppearance.visualizerColors} catalogueOpener={catalogueOpener} trackMenuActions={catalogueActionsFor} sourceId={playingSourceId} sourceName={broadcast?t`Live radio`:playingSourceId===LOCAL_SOURCE?t`Local audio`:playingSource?.manifest.name??''}
           identity={JSON.stringify([playingSourceId,playing?.id,playbackRequest.current,browserPlayback?.request,browserPlayback?.mode])}
           active={listenVisible} motion={listenMotion} paused={paused} loading={resolving} error={playError}
           analyser={eqGraph.current?.element===audioRef.current?matrixAnalyser:null}
@@ -3322,6 +3373,7 @@ export function MusicPage({
           }}
           visible={visible && !expanded && !settingsOpen} backRef={collectionBack} forwardRef={collectionForward} rootCanForward={rootCanForward} onRootForward={()=>navigateHistory(1)} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
       )}
+      {playlistPick && <AddToPlaylistDialog pick={playlistPick} lists={playlists} onSave={savePlaylistPick} onClose={()=>setPlaylistPick(null)} />}
       {trackInformation && <TrackInformation state={trackInformation} onClose={() => setTrackInformation(null)}
         onOpenPlaylist={id => {
           setTrackInformation(null);
@@ -3332,6 +3384,7 @@ export function MusicPage({
         playbackAllowed, playbackEpoch: playbackRequest.current,
         track: playing,
         catalogueOpener,
+        trackMenuActions:catalogueActionsFor,
         openFloatingCatalogue: desktopArea?.openMusic ? item => {
           const open=catalogueOpener(playingSourceId);
           if(!open || settingsOpen || document.querySelector('dialog[open]')) return false;

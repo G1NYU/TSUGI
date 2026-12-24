@@ -16,8 +16,10 @@ import './listen.css';
 
 type Signal = 'idle'|'paused'|'waiting'|'unavailable'|'reduced'|'spectrum'|'level';
 type Reading = { signal: Signal; value: number|null };
+import type { CardContextAction } from '@/components/media/card-context-menu';
+
 type DeskProps = {
-  track: EclipseTrack|null; sourceName:string; identity:string; sourceId?:string; catalogueOpener?:CatalogueOpener;
+  track: EclipseTrack|null; sourceName:string; identity:string; sourceId?:string; catalogueOpener?:CatalogueOpener;trackMenuActions?:(track:EclipseTrack,sourceId?:string)=>CardContextAction[];
   active:boolean; motion:boolean; paused:boolean; loading:boolean; error:string;
   analyser?:AnalyserNode|null; meter?:React.RefObject<NativeMotionSample|null>;
   unavailable:boolean; visualColors?:readonly string[]; queue:QueueEntry<EclipseTrack>[]; index:number;
@@ -148,7 +150,7 @@ export function ListeningDesk(p:DeskProps){
       </header>
       {p.automix&&<div className="oto-listen-queue-help"><AutoMixControl state={p.automix} variant="description"/></div>}
       {upcoming.length?<div className="oto-listen-queue">{upcoming.slice(0,5).map((track,i)=>
-        <QueueTrackContext key={i} title={track.title} navigation={(()=>{const open=p.catalogueOpener?.(track.queueSourceId);return open?catalogueNavigationActions(track,open):[];})()}><button type="button" disabled={p.loading} className="oto-listen-queue-row" onClick={()=>p.onQueue(Math.max(0,p.index+1)+i)}>
+        <QueueTrackContext key={i} title={track.title} navigation={(()=>{const open=p.catalogueOpener?.(track.queueSourceId);return p.trackMenuActions?.(track,track.queueSourceId)??(open?catalogueNavigationActions(track,open):[]);})()}><button type="button" disabled={p.loading} className="oto-listen-queue-row" onClick={()=>p.onQueue(Math.max(0,p.index+1)+i)}>
           <span className="oto-listen-position" aria-hidden="true">{i+1}</span>
           <div className="oto-listen-thumb">{track.artworkURL?<MusicArtwork source={track.artworkURL} target={128} className="oto-listen-art"/>:<BrushDisc aria-hidden/>}</div>
           <span className="oto-listen-queue-copy"><strong>{track.title}</strong><small>{track.artist}</small></span><TransportGlyph action="toggle" paused/>

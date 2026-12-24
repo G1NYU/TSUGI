@@ -83,6 +83,23 @@ describe('TVmaze discovery',()=>{
       expect(await loadTvmazeFeed('broadcast-kr',new AbortController().signal)).toHaveLength(1);
     }finally{vi.unstubAllGlobals();}
   });
+  it('includes verified anime in Japan calendar without admitting it to Discover or fabricating an ID',async()=>{
+    const anime={...show,name:'Japanese anime fixture',type:'Animation',genres:['Anime'],externals:{imdb:'tt830001'},network:{name:'Demo JP',country:{code:'JP',timezone:'Asia/Tokyo'}}};
+    const episode={id:830002,season:1,number:12,show:anime};
+    const invalid={...episode,id:830003,show:{...anime,externals:{imdb:null}}};
+    const adult={...episode,id:830004,show:{...anime,genres:['Anime','Adult'],externals:{imdb:'tt830005'}}};
+    const fetch=vi.fn(async()=>new Response(JSON.stringify([episode,invalid,adult])));
+    vi.stubGlobal('fetch',fetch);
+    try{
+      const signal=new AbortController().signal;
+      expect(await loadTvmazeFeed('broadcast-jp',signal)).toEqual([]);
+      const calendar=await loadTvmazeFeed('broadcast-jp',signal,true);
+      expect(calendar.map(item=>[item.id,item.episode?.number,item.episode?.timezone])).toEqual([['tt830001',12,'Asia/Tokyo']]);
+      expect(await loadTvmazeFeed('broadcast-jp',signal)).toEqual([]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(parseTvmaze([anime])).toEqual([]);
+    }finally{vi.unstubAllGlobals();}
+  });
   it('uses fixed schedule endpoints and crosses dates correctly',()=>{
     const date=new Date(2024,11,31,12);
     expect(tvmazeFeedPath('streaming-today',date)).toBe('/schedule/web?date=2024-12-31');

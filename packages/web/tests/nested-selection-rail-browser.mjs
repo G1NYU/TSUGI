@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 
 /** Read rendered corners independently of the component's geometry helper. */
-export async function assertNestedSelectionRail(rail, { painted = true } = {}) {
+export async function assertNestedSelectionRail(rail, { painted = true, exactCenter = false } = {}) {
   const marker = rail.locator(':scope > .tsugi-selection-glide[data-ready]:not([hidden])');
   await marker.waitFor();
+  if (exactCenter) {
+    await rail.page().waitForFunction(track=>{
+      const active=track.querySelector(':scope > button:is([aria-pressed=true],[aria-current=page],[aria-selected=true])');
+      const marker=track.querySelector(':scope > .tsugi-selection-glide');
+      if(!active||!marker||marker.getAnimations().length)return false;
+      const a=active.getBoundingClientRect(),b=marker.getBoundingClientRect();
+      return [b.left-a.left,a.right-b.right,b.top-a.top,a.bottom-b.bottom].every(gap=>Math.abs(gap-1)<=.1);
+    },await rail.elementHandle());
+  }
   const shape = await rail.evaluate(track => {
     const marker = track.querySelector(':scope > .tsugi-selection-glide');
     const css = getComputedStyle(track);

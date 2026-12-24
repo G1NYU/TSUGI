@@ -55,9 +55,9 @@ export function Transport({ p, palette, large = false, spectrum = false, visualC
         : 'tsugi-control inline-flex size-10 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 tsugi-transport-button'
       : 'tsugi-themed-transport-key';
     const paused = p.paused && !(p.live && p.loading);
-    const glyph = classic ? <TransportGlyph action={action} repeatOne={p.repeat === 'one'} paused={paused}
+    const glyph = classic ? <TransportGlyph glass action={action} repeatOne={p.repeat === 'one'} paused={paused}
       className={play ? (large ? 'text-4xl' : 'text-3xl') : (large ? 'text-2xl' : 'text-xl')} /> : <>
-      <TransportStudyGlyph action={action} paused={paused} style={theme === 'prism' || theme === 'inkline' ? theme : theme === 'clutch' || theme === 'float' ? 'modern' : undefined} />
+      <TransportStudyGlyph action={action} paused={paused} style={theme === 'frosted' ? 'frosted' : theme === 'prism' || theme === 'inkline' ? theme : theme === 'clutch' || theme === 'float' ? 'modern' : undefined} />
       {(theme === 'keys' || theme === 'split' && play) &&
         <span className="tsugi-transport-key-label" aria-hidden="true">{brief[action]}</span>}
       {action === 'repeat' && p.repeat === 'one' && <span className="tsugi-transport-mode-number" aria-hidden="true">1</span>}

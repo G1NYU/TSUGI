@@ -259,7 +259,7 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
     assert.equal(await home.getAttribute('stroke-width'),'1.75');
     const rail=watch.locator('[data-ui="tsugi-desktop-rail"][data-area="video"]');
     await rail.getByRole('button',{name:'Expand sidebar',exact:true}).press('Enter');
-    await page.waitForFunction(()=>Math.abs(document.querySelector('[data-ui="tsugi-desktop-rail"][data-area="video"]').getBoundingClientRect().width-221)<1);
+    await page.waitForFunction(()=>Math.abs(document.querySelector('[data-ui="tsugi-desktop-rail"][data-area="video"]').getBoundingClientRect().width-(innerWidth<=760?Math.min(221,innerWidth*.52):innerWidth<=1300?232:270))<1);
     assert.equal(await anime.getAttribute('data-tsugi-icon'),'ToriiGate','expanded rail retains the Japanese outline');
     assert.equal(await home.getAttribute('data-tsugi-icon'),'WelcomeMat','expanded rail retains the welcome mat');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-icons-expanded.png'),animations:'disabled'});

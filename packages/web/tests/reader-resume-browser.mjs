@@ -69,7 +69,7 @@ export async function verifyReaderResumeBrowser({ browser, origin, installDeskto
   } finally { await page.close(); }
 }
 
-export async function verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture }) {
+export async function verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
   page.setDefaultTimeout(20_000);
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');

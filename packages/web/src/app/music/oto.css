@@ -1496,7 +1496,7 @@
 
 .tsugi-mini-art-trigger { display:block; width:100%; height:100%; background:none; padding:0; border:0; }
 .tsugi-mini-art-trigger:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
-.tsugi-queue-list .tsugi-catalogue-menu-trigger { flex:0 0 28px; width:28px; height:28px; align-self:center; color:var(--tsugi-muted); }
+.tsugi-queue-list .tsugi-catalogue-menu-trigger { display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;min-height:28px;padding:0;gap:0;align-self:center;color:var(--tsugi-muted); }
 .tsugi-listening-dock .tsugi-queue-list .tsugi-catalogue-menu-trigger { margin-inline-start:auto; }
 
 /* Keep the existing table geometry and row-sized play target. Verified catalogue

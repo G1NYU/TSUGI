@@ -5,7 +5,7 @@ import { Trans } from '@lingui/react/macro';
 import { BrushDisc, BrushClose, BrushMinus } from '@/components/tsugi-icons';
 import { PLAYER_PALETTES, type PlayerPalette } from '@/lib/music/player-theme';
 import { floatingBridge, type FloatingAction, type FloatingUpdate } from '@/lib/music/floating-player';
-import { parseSeekColor, parseSeekTheme, parseTransportTheme, seekColorInk } from '@/lib/music/player-visuals';
+import { parseFrostedChoice, parseSeekColor, parseSeekTheme, parseTransportTheme, seekColorInk } from '@/lib/music/player-visuals';
 import { PlayerVisualsProvider } from './player-visuals';
 import { Timeline } from './player';
 import { Transport } from './transport';
@@ -21,6 +21,8 @@ export function FloatingPlayer() {
   const snapshot = update.snapshot;
   const palette: PlayerPalette = { ...PLAYER_PALETTES.sumi, ...snapshot?.palette };
   const transportAccent = parseSeekColor(snapshot?.transportAccent);
+  const surfaceTheme = parseFrostedChoice(snapshot?.surfaceTheme);
+  const volumeTheme = parseFrostedChoice(snapshot?.volumeTheme);
   const enabled = !!snapshot?.available && !snapshot.loading;
   React.useEffect(() => {
     if (!bridge) return;
@@ -39,13 +41,14 @@ export function FloatingPlayer() {
     onRepeat: () => command({ action: 'repeat' }), onSeek: (value: number) => command({ action: 'seek', value }),
   };
   const catalogueArtist=snapshot?.catalogueArtist, catalogueAlbum=snapshot?.catalogueAlbum;
-  return <main className="tsugi-floating-player" aria-label={t`Floating Music player`}
+  return <main className="tsugi-floating-player" data-player-surface={surfaceTheme} aria-label={t`Floating Music player`}
       style={{ '--tsugi-ink': palette.foreground, '--tsugi-muted': palette.muted, '--tsugi-bg': palette.canvas,
         '--tsugi-surface': palette.surface, '--tsugi-line': palette.border, '--tsugi-accent': palette.accent,
         '--tsugi-accent-text': palette.accentText, color: palette.foreground } as React.CSSProperties}
       onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); bridge?.send({ type: 'close' }); }
       }}>
+    {surfaceTheme === 'frosted' && snapshot?.artwork && failedArtwork !== snapshot.artwork && <div className="tsugi-floating-frost-art" aria-hidden="true"><img src={snapshot.artwork} alt="" draggable={false} referrerPolicy="no-referrer" crossOrigin="anonymous" /></div>}
     <div className="tsugi-floating-resize" aria-hidden
       onMouseDown={event => {
         if (event.button !== 0) return;
@@ -75,6 +78,7 @@ export function FloatingPlayer() {
             {catalogueAlbum && <button type="button" className="tsugi-catalogue-link" disabled={!enabled}
               title={catalogueAlbum} aria-label={t`Go to album: ${catalogueAlbum}`} onClick={()=>command({action:'open-album'})}>{catalogueAlbum}</button>}
           </p>}
+          {surfaceTheme === 'frosted' && snapshot?.sourceLabel && !snapshot.loading && <p className="tsugi-floating-source" title={snapshot.sourceLabel}>{snapshot.sourceLabel}</p>}
           {snapshot?.loading && <p role="status"><Trans>Loading track…</Trans></p>}
         </div>
       </div>
@@ -88,12 +92,12 @@ export function FloatingPlayer() {
       </div>
     </header>
     <fieldset disabled={!enabled} className="tsugi-floating-controls" aria-label={t`Playback controls`}>
-      <PlayerVisualsProvider value={{ prefs: { seekMotion: false, seekTheme: parseSeekTheme(snapshot?.seekTheme), seekColor: parseSeekColor(snapshot?.seekColor), transportTheme: parseTransportTheme(snapshot?.transportTheme), mascot: 'off' }, urls: null,
+      <PlayerVisualsProvider value={{ prefs: { surfaceTheme, volumeTheme, seekMotion: false, seekTheme: parseSeekTheme(snapshot?.seekTheme), seekColor: parseSeekColor(snapshot?.seekColor), transportTheme: parseTransportTheme(snapshot?.transportTheme), mascot: 'off' }, urls: null,
         transportAccent: transportAccent ? { accent: transportAccent, accentText: seekColorInk(transportAccent) } : undefined }}>
         <Timeline p={controls} palette={palette} showDuration />
         <Transport p={controls} palette={palette} />
       </PlayerVisualsProvider>
-      <div className="tsugi-floating-volume"><VolumeControl compact quiet value={snapshot?.volume ?? 0} onChange={value => command({ action: 'volume', value })} /></div>
+      <div className="tsugi-floating-volume"><VolumeControl compact quiet theme={volumeTheme} value={snapshot?.volume ?? 0} onChange={value => command({ action: 'volume', value })} /></div>
     </fieldset>
   </main>;
 }

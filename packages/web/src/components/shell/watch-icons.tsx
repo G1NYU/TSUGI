@@ -78,6 +78,7 @@ const glyphs = {
   Theme: <path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>,
   Keyboard: <><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 10h.2M10 10h.2M14 10h.2M18 10h.2M8 15h8"/></>,
 
+  Menu: <path d="M4 6h16M4 12h16M4 18h16"/>,
   PanelLeftOpen: <><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></>,
   PanelLeftClose: <><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></>,
   Search: <><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></>,

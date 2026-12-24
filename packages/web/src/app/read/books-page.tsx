@@ -1,3 +1,4 @@
+import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
 import { DetailBackButton } from '@/components/detail-back-button';
 import { magneticAction } from '@/components/interaction-motion';
 import { WatchIcon } from '@/components/shell/watch-icons';
@@ -7,7 +8,7 @@ import { CardContextMenu } from '@/components/media/card-context-menu';
 import { discordShareActions } from '@/components/media/discord-share';
 import { bookShare } from '@/lib/discord-share-model';
 import { FaDiscord } from 'react-icons/fa';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { toast } from 'sonner';
 import { Trans } from '@lingui/react/macro';
@@ -27,17 +28,37 @@ import './yomi.css';
 import './book-reader-settings.css';
 import './book-detail.css';
 
-function BookCover({ book, showProgress = false, ambient = false }: { book: BookEntry; showProgress?: boolean; ambient?: boolean }) {
+function BookCover({ book, showProgress = false, ambient = false, spotlight = false }: { book: BookEntry; showProgress?: boolean; ambient?: boolean; spotlight?: boolean }) {
   const [url, setUrl] = useState('');
   const online=bookCoverUrl(book.metadata);
   const [failedOnline,setFailedOnline]=useState<string>();
+  const [ready,setReady]=useState('');
   const source=online&&online!==failedOnline?online:url;
+  const reject=()=>{if(source===online)setFailedOnline(online);else setUrl('');};
   useEffect(() => {
     if (!book.cover) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(book.cover);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [book.cover]);
+  // One decoded jacket supplies both the full-bleed atmosphere and the
+  // foreground cover. Always render the backdrop and cover slot, even while
+  // a local Blob resolves or the selected online cover fails.
+  if (spotlight) {
+    const loaded=!!source&&ready===source;
+    return <>
+      <div className="tsugi-hero-artwork tsugi-spotlight-backdrop yomi-series-backdrop" data-ui="book-spotlight-backdrop" data-artwork-kind={loaded?'cover':'fallback'} aria-hidden="true">
+        {source&&<img key={source} className="yomi-series-matched-art" src={source} alt="" data-artwork-kind="cover" referrerPolicy="no-referrer"
+          style={{opacity:loaded?1:0}} onError={reject} onLoad={event=>{
+            if(event.currentTarget.naturalWidth<2||event.currentTarget.naturalHeight<2){reject();return;}
+            setReady(source);
+          }}/>}
+      </div>
+      <div className="tsugi-spotlight-source-cover" data-book-cover-ready={loaded} aria-hidden="true">
+        <div className="tsugi-manga-cover tsugi-book-cover">{loaded&&<img key={source} src={source} alt="" referrerPolicy="no-referrer" onError={reject}/>}</div>
+      </div>
+    </>;
+  }
   if (ambient) return source ? <img className="book-detail-ambience" src={source} alt="" aria-hidden
     referrerPolicy="no-referrer" onError={() => source===online ? setFailedOnline(online) : setUrl('')}/> : null;
   return <div className="tsugi-manga-cover tsugi-book-cover">{source ? <img src={source} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => source===online?setFailedOnline(online):setUrl('')}/> : <span className="yomi-cover-fallback" aria-hidden="true"><BrushBook/><span>{bookDisplayTitle(book)}</span><small>{book.format.toUpperCase()}</small></span>}
@@ -72,7 +93,7 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
   const [bookPreferences, setBookPreferences] = useState(readBookReaderPreferences);
   const bookSettingsTitle = useRef<HTMLHeadingElement>(null);
   const openBookSettings = useRef<HTMLButtonElement>(null);
-  const hideBookSettings = () => { setShowBookSettings(false); openBookSettings.current?.focus(); };
+  const hideBookSettings = () => { setShowBookSettings(false); requestAnimationFrame(()=>openBookSettings.current?.focus()); };
   useEffect(() => { if (showBookSettings) bookSettingsTitle.current?.focus(); }, [showBookSettings]);
   const [sort, setSort] = useState<'recent' | 'title'>('recent');
   const [spotlightId, setSpotlightId] = useState('');
@@ -158,7 +179,17 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
   function library() { setActive(null); setDetails(null); setConfirm(false); void refresh(); }
   function selectBooks(next:typeof filter) { setFilter(next); setError(''); setShowBookSettings(false); library(); }
   function selectNovelView(next:NovelView){setNovelView(next);setActive(null);setDetails(null);setError('');}
-  return <main data-page="books" data-read-view={active ? 'book-reader' : shelf === 'novels' ? 'light-novels' : showBookSettings ? 'book-settings' : details ? 'book-detail' : 'books'} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
+  const booksHeader=<header className="tsugi-reading-header">
+          <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Books</Trans></h1>{loaded && <p className="tsugi-library-summary"><Trans>Saved titles</Trans> <strong data-count-badge="compact">{books.length}</strong><span aria-hidden="true"> · </span><Trans>EPUB & PDF</Trans></p>}</div>
+          <div className="tsugi-books-header-tools">
+            {!showBookSettings && <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/><input ref={railSearchInput} value={query} onChange={event => { setQuery(event.target.value); setDetails(null); }} aria-label={t`Search books`} placeholder={t`Search books`}/></label>}
+            <button type="button" className="tsugi-read-action" ref={openBookSettings} aria-expanded={showBookSettings} aria-controls={showBookSettings ? 'book-reading-defaults' : undefined} disabled={busy} onClick={() => {
+              if (showBookSettings) hideBookSettings();
+              else { setBookPreferences(readBookReaderPreferences()); setShowBookSettings(true); }
+            }}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>
+          </div>
+        </header>;
+  return <main onLoadCapture={captureWorkspaceLight} data-page="books" data-read-view={active ? 'book-reader' : shelf === 'novels' ? 'light-novels' : showBookSettings ? 'book-settings' : details ? 'book-detail' : 'books'} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
     <TsugiRail area="read" disabled={busy} titleStrip={!active} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={shelf==='books'&&<nav className="tsugi-rail-local" aria-label={t`Book tools`}><button type="button" title={t`Import books`} aria-label={t`Import books`} disabled={busy} onClick={() => picker.current?.click()}><BrushUpload/><span><Trans>Import books</Trans></span></button></nav>}>
       <nav className="tsugi-rail-local" aria-label={t`Reading sections`}>
         {!active && shelf === 'books' && !showBookSettings && <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t`Search books`} aria-label={t`Search books`} disabled={busy} onClick={()=>railSearchInput.current?.focus()}><WatchIcon name="Search"/><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>}
@@ -192,16 +223,7 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
       </> : shelf === 'novels' ? <>
         <LightNovels view={novelView} setView={setNovelView} seriesSearch={seriesSearch} onSeriesSearchOpened={onSeriesSearchOpened} books={books} booksLoading={loading} busy={busy} localError={error} onOpenBook={entry => { void open(entry); }} onBookImported={entry => setBooks(current => [entry, ...current])}/>
       </> : <>
-        <header className="tsugi-reading-header">
-          <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Books</Trans></h1>{loaded && <p className="tsugi-library-summary"><Trans>Saved titles</Trans> <strong data-count-badge="compact">{books.length}</strong><span aria-hidden="true"> · </span><Trans>EPUB & PDF</Trans></p>}</div>
-          <div className="tsugi-books-header-tools">
-            {!showBookSettings && <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/><input ref={railSearchInput} value={query} onChange={event => { setQuery(event.target.value); setDetails(null); }} aria-label={t`Search books`} placeholder={t`Search books`}/></label>}
-            <button type="button" className="tsugi-read-action" ref={openBookSettings} aria-expanded={showBookSettings} aria-controls={showBookSettings ? 'book-reading-defaults' : undefined} disabled={busy} onClick={() => {
-              if (showBookSettings) hideBookSettings();
-              else { setBookPreferences(readBookReaderPreferences()); setShowBookSettings(true); }
-            }}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>
-          </div>
-        </header>
+        {(showBookSettings||details)&&booksHeader}
         {showBookSettings ? <section id="book-reading-defaults" aria-labelledby="book-reading-settings-title" className="tsugi-books-settings tsugi-settings-surface tsugi-hub-settings" onKeyDown={event => {
           if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) { event.preventDefault(); hideBookSettings(); }
         }}>
@@ -220,17 +242,15 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
           <div className="tsugi-book-preferences tsugi-settings-section"><BookReaderSettings format={settingsFormat} value={bookPreferences} onChange={next => { setBookPreferences(next); saveBookReaderPreferences(next); }}/></div>
         </section> : <>
         {!details && <LandscapeSpotlight
-          designArea="read"
+          designArea="read" readingHeader={{area:'books',content:booksHeader}}
           title={continuing ? bookDisplayTitle(continuing) : t`A room for words.`}
           eyebrow={continuing ? t`Continue reading` : t`Local books`}
           description={continuing ? t`${resumePercent}% read` : t`Keep your own EPUB and PDF collection available offline.`}
           actionLabel={continuing ? t`Resume reading` : t`Import books`}
           fileAction={!continuing}
           featuredKey={continuing?.id}
-          featuredPresentation={continuing ? <Fragment key={continuing.id}>
-            <BookCover book={continuing} ambient/>
-            <div className="tsugi-spotlight-source-cover"><BookCover book={continuing}/></div>
-          </Fragment> : <div className="tsugi-spotlight-backdrop" aria-hidden="true"/>}
+          featuredPresentation={continuing ? <BookCover key={continuing.id} book={continuing} spotlight/> :
+            <div className="tsugi-hero-artwork tsugi-spotlight-backdrop yomi-series-backdrop" data-ui="book-spotlight-backdrop" data-artwork-kind="fallback" aria-hidden="true"/>}
           onNextFeatured={continuing && continuingBooks.length > 1 ? () => setSpotlightId(continuingBooks[(continuingBooks.indexOf(continuing) + 1) % continuingBooks.length].id) : undefined}
           onAction={() => continuing ? void open(continuing) : picker.current?.click()} disabled={busy || loading}/>}
         {loading && !busy && <p role="status" className="yomi-loading"><Trans>Loading your books…</Trans></p>}

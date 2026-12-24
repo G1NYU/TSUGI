@@ -231,7 +231,7 @@ export async function verifyVaultBookImportsBrowser({ browser, origin, installDe
     await spotlight.getByRole('heading', { name: 'Recovered novel', exact: true }).waitFor();
     for (const width of [2048, 390]) {
       await page.setViewportSize({ width, height: 1124 });
-      const ambient = spotlight.locator('.book-detail-ambience');
+      const ambient = spotlight.locator('[data-ui="book-spotlight-backdrop"] img');
       const cover = spotlight.locator('.tsugi-spotlight-source-cover img');
       const source = await ambient.evaluate(async img => { await img.decode(); return img.currentSrc; });
       assert.match(source, /^https:\/\/covers\.openlibrary\.org\//);
@@ -243,8 +243,8 @@ export async function verifyVaultBookImportsBrowser({ browser, origin, installDe
       // not the decorative child's extra width inside the inset banner.
       const overflow=await spotlight.evaluate(el=>{
         const area=el.closest('.tsugi-reading-content'),outer=area.getBoundingClientRect(),banner=el.getBoundingClientRect();
-        const art=el.querySelector('.book-detail-ambience').getBoundingClientRect();
-        const content=[...el.children].filter(c=>!c.classList.contains('book-detail-ambience')).map(c=>c.getBoundingClientRect());
+        const art=el.querySelector('[data-ui="book-spotlight-backdrop"]').getBoundingClientRect();
+        const content=[...el.children].filter(c=>!c.classList.contains('tsugi-spotlight-backdrop')).map(c=>c.getBoundingClientRect());
         return {width:area.clientWidth,scroll:area.scrollWidth,viewport:innerWidth,outer:[outer.left,outer.right],art:[art.left,art.right],bounded:content.every(r=>r.left>=banner.left-1&&r.right<=banner.right+1)};
       });
       assert.ok(overflow.scroll<=overflow.width+1&&overflow.bounded&&Math.abs(overflow.art[0]-overflow.outer[0])<=2&&Math.abs(overflow.art[1]-overflow.outer[1])<=2,'full-bleed artwork reaches the workspace edges without overflow: '+JSON.stringify(overflow));
@@ -252,7 +252,7 @@ export async function verifyVaultBookImportsBrowser({ browser, origin, installDe
       assert.ok(search && search.width >= 90, 'the shelf search displays its whole placeholder');
       const bounds = await spotlight.boundingBox();
       const resume = await spotlight.getByRole('button', { name: 'Resume reading', exact: true }).boundingBox();
-      assert.ok(bounds && resume && resume.x > bounds.x && resume.x + resume.width < bounds.x + bounds.width && resume.height >= 44, 'resume clears both banner edges and has a full target');
+      assert.ok(bounds && resume && Math.abs(resume.x-bounds.x)<=1 && resume.x + resume.width <= bounds.x + bounds.width && resume.height >= 44, 'resume clears both banner edges and has a full target');
       if (screenshotDir) await page.screenshot({path:join(screenshotDir,'books-shelf-'+width+'.png'),animations:'disabled'});
     }
     await page.setViewportSize({ width: 1440, height: 950 });

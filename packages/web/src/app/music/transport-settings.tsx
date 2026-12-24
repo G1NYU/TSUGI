@@ -21,6 +21,7 @@ export function TransportThemeSettings({ state, palette, imported }: { state: Vi
     <div className="tsugi-player-setting-fields">
       <PlayerSettingChoice name={t`Transport theme`} label={t`Transport theme`} value={theme}
         onValueChange={value => change({ ...prefs, transportTheme: parseTransportTheme(value) }, 'transport')}>
+          <option value="frosted">{t`Frosted Glass`}</option>
           <option value="classic">{t`Classic`}</option>
           <option value="trace">{t`Trace`}</option>
           <option value="mercury">{t`Mercury`}</option>

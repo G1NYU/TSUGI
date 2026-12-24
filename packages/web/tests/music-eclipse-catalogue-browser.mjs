@@ -236,3 +236,124 @@ export async function verifyDiscoverSuggestionFallbackBrowser({ browser, origin,
     console.log('PASS: Discover shows soundtrack metadata when the current Eclipse add-on has no related tracks; only an explicit click starts the matched add-on recording.');
   }finally{ await page.close(); }
 }
+
+export async function verifyMusicPlaylistNavigationBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  const page=await browser.newPage({viewport:{width:2560,height:1440},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(20000);
+  const yt='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9',owner='c41b1bb5-fb2c-4c28-9c2d-7fb87029d8f6';
+  const source={id:owner,kind:'eclipse',url:'https://owner-fixture.test/manifest.json',manifest:{id:'fixture.playlist',name:'Catalogue fixture',version:'1',resources:['search','stream','album','artist']}};
+  const artist='Fixture ensemble',album='Fixture release',albumId='album:verified-1',artistId='artist:verified-1';
+  const first={id:'fixture-track-1',title:'Fixture opening',artist,album,duration:180},
+    second={id:'fixture-track-2',title:'Fixture finale',artist,album,duration:180};
+  const visited=[], streamRequests=[],wav=shortAudio();
+  const response={tracks:[first,second],albums:[{id:albumId,type:'album',title:album,artist}],artists:[{id:artistId,type:'artist',title:artist}]};
+  const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1')??'[]'));
+  try{
+    await page.addInitScript({content:'('+installDesktopFixture.toString()+')(true);'+`
+      localStorage.setItem('tsugi-startup-area-v1','"music"');
+      localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      localStorage.setItem('aiostreams-desktop-music-remember-v1','true');
+      localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify(${JSON.stringify([{id:yt,kind:'youtube-music',url:'https://music.youtube.com/'},source])}));
+      localStorage.setItem('tsugi-independent-playlists-v1','[]');
+    `});
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url()),headers={'access-control-allow-origin':'*'};
+      if(url.origin===origin)return route.continue();
+      if(url.hostname!=='owner-fixture.test')return route.abort();
+      if(url.pathname==='/search')return route.fulfill({headers,json:response});
+      if(url.pathname.startsWith('/album/')){visited.push('album');return route.fulfill({headers,json:{id:albumId,title:album,artist,tracks:[first,second]}});}
+      if(url.pathname.startsWith('/artist/')){visited.push('artist');return route.fulfill({headers,json:{id:artistId,title:artist,topTracks:[first,second],albums:[{id:albumId,title:album,type:'album'}]}});}
+      if(url.pathname.startsWith('/stream/')){streamRequests.push(url.pathname);return route.fulfill({headers,json:{url:'https://owner-fixture.test/fixture.wav',format:'wav'}});}
+      if(url.pathname==='/fixture.wav')return route.fulfill({headers,contentType:'audio/wav',body:wav});
+      return route.abort();
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]'),nav=music.getByRole('navigation',{name:'Music sections'});
+    await nav.getByRole('button',{name:'Search',exact:true}).click();
+    await music.getByRole('textbox',{name:'Search music',exact:true}).fill('Fixture opening');
+    await music.getByRole('button',{name:'Search',exact:true}).last().click();
+    await page.getByRole('listbox').getByRole('option',{name:'Catalogue fixture',exact:true}).click();
+    const row=name=>music.locator('[data-ui="music-track-row"]').filter({hasText:name}).first();
+    await row(first.title).waitFor();
+    const openMenu=async(name)=>{await row(name).click({button:'right'});await page.getByRole('menuitem',{name:'Add to playlist',exact:true}).waitFor();};
+    await openMenu(first.title);
+    if(screenshotDir)await page.screenshot({path:screenshotDir+'/catalogue-context-2560.png',animations:'disabled'});
+    await page.getByRole('menuitem',{name:'Add to playlist',exact:true}).click();
+    const picker=page.getByRole('dialog',{name:'Add to playlist',exact:true});
+    await picker.getByText('Create your first playlist to add this track.',{exact:true}).waitFor();
+    await picker.getByRole('textbox',{name:'Playlist name',exact:true}).fill('Fixture favourites');
+    if(screenshotDir)await page.screenshot({path:screenshotDir+'/playlist-create-2560.png',animations:'disabled'});
+    await picker.getByRole('button',{name:'Create playlist and add',exact:true}).click();
+    await picker.waitFor({state:'hidden'});
+    let lists=await snapshot();assert.equal(lists.length,1);assert.equal(lists[0].tracks[0].sourceId,owner);assert.equal(lists[0].tracks[0].id,first.id);
+    assert.ok(!JSON.stringify(lists).includes('fixture.wav'),'save metadata, not audio URLs');
+    await openMenu(second.title);
+    await page.getByRole('menuitem',{name:'Add to playlist',exact:true}).click();
+    for(const width of [2560,440]){
+      await page.setViewportSize({width,height:width===2560?1440:850});
+      const geometry=await picker.evaluate(node=>{const b=node.getBoundingClientRect(),h=node.querySelector('header').getBoundingClientRect(),c=node.querySelector('header button').getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,header:h.right,close:c.right,overflow:node.scrollWidth>node.clientWidth+1};});
+      assert.ok(geometry.left>=0&&geometry.right<=width+.5&&geometry.top>=0&&geometry.bottom<=page.viewportSize().height+.5&&!geometry.overflow&&geometry.close<=geometry.header+.5,JSON.stringify(geometry));
+      if(screenshotDir)await page.screenshot({path:screenshotDir+'/playlist-picker-'+width+'.png',animations:'disabled'});
+    }
+    await picker.getByRole('button',{name:'Add to playlist: Fixture favourites',exact:true}).click();await picker.waitFor({state:'hidden'});
+    lists=await snapshot();assert.deepEqual(lists[0].tracks.map(track=>track.id),[first.id,second.id]);
+    await openMenu(first.title);
+    await page.getByRole('menuitem',{name:'Add to playlist',exact:true}).click();
+    assert.ok(await picker.getByRole('button',{name:'Fixture favourites (Added)',exact:true}).isDisabled());
+    await picker.getByRole('button',{name:'Cancel',exact:true}).click();await picker.waitFor({state:'hidden'});
+    assert.deepEqual((await snapshot())[0].tracks.map(track=>track.id),[first.id,second.id]);
+    await page.setViewportSize({width:2560,height:1440});
+    await openMenu(first.title);
+    await page.getByRole('menuitem',{name:'Open album',exact:true}).click();
+    const collection=music.locator('[data-ui="music-collection-workspace"]');
+    await collection.getByRole('heading',{name:album,exact:true}).waitFor();
+    await collection.getByRole('button',{name:'Back to music',exact:true}).click();
+    await openMenu(first.title);
+    await page.getByRole('menuitem',{name:'Open discography',exact:true}).click();
+    const discography=collection.getByRole('heading',{name:'Discography',exact:true});
+    await discography.waitFor();assert.ok(await discography.evaluate(el=>document.activeElement===el));
+    await collection.getByRole('button',{name:'Back to music',exact:true}).click();
+    assert.equal(streamRequests.length,0,'catalogue and playlist actions never start audio');
+    await row(first.title).click();
+    const audio=page.locator('[data-ui="tsugi-audio-engine"]');
+    await page.waitForFunction(()=>{const el=document.querySelector('[data-ui="tsugi-audio-engine"]');return el?.readyState>=2&&!el.paused;});
+    const request=await audio.getAttribute('data-audio-request');
+    await nav.getByRole('button',{name:'Discover',exact:true}).click();
+    const hero=music.getByRole('region',{name:'Featured music',exact:true});
+    await hero.getByRole('button',{name:'Open album',exact:true}).waitFor();
+    await hero.getByRole('button',{name:'Open discography',exact:true}).waitFor();
+    await hero.getByRole('button',{name:'Add to playlist',exact:true}).waitFor();
+    const heroActions=hero.locator('.oto-discover-hero-actions');
+    const actionGeometry=await heroActions.locator('button').evaluateAll(nodes=>nodes.map(node=>({text:node.textContent,top:node.getBoundingClientRect().top,left:node.getBoundingClientRect().left,right:node.getBoundingClientRect().right})));
+    assert.ok(actionGeometry.every(item=>Math.abs(item.top-actionGeometry[0].top)<1),'Desktop hero actions stay on one row');
+    if(screenshotDir)await page.screenshot({path:screenshotDir+'/discover-actions-2560.png',animations:'disabled'});
+    await page.setViewportSize({width:440,height:850});
+    assert.ok(await heroActions.evaluate(node=>[...node.querySelectorAll('button')].every(button=>{const box=button.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth+.5})));
+    if(screenshotDir)await page.screenshot({path:screenshotDir+'/discover-actions-440.png',animations:'disabled'});
+    await page.setViewportSize({width:2560,height:1440});
+    const recommendation=music.locator('[data-ui="music-suggestions"]').getByRole('button',{name:new RegExp(second.title)});
+    await recommendation.click({button:'right'});
+    await page.getByRole('menuitem',{name:'Add to playlist',exact:true}).click();
+    await picker.getByRole('button',{name:'Fixture favourites (Added)',exact:true}).waitFor();
+    assert.ok(await picker.getByRole('button',{name:'Fixture favourites (Added)',exact:true}).isDisabled());
+    await picker.getByRole('button',{name:'Cancel',exact:true}).click();
+    await picker.waitFor({state:'hidden'});
+    await hero.getByRole('button',{name:'Add to playlist',exact:true}).click();
+    await picker.getByRole('button',{name:'Create playlist',exact:true}).click();
+    await picker.getByRole('textbox',{name:'Playlist name',exact:true}).fill('Current track fixture');
+    await picker.getByRole('button',{name:'Create playlist and add',exact:true}).click();
+    await picker.waitFor({state:'hidden'});
+    lists=await snapshot();assert.equal(lists.find(list=>list.name==='Current track fixture').tracks[0].id,first.id);
+    assert.equal(await audio.getAttribute('data-audio-request'),request,'adding a track never restarts playback');
+    await hero.getByRole('button',{name:'Open album',exact:true}).click();
+    await collection.getByRole('heading',{name:album,exact:true}).waitFor();
+    assert.equal(await audio.getAttribute('data-audio-request'),request);
+    await collection.getByRole('button',{name:'Back to music',exact:true}).click();
+    await nav.getByRole('button',{name:'Playlists',exact:true}).click();
+    const library=music.locator('[data-library-view="playlists"]');
+    await library.getByRole('button',{name:/Current track fixture/}).waitFor();
+    assert.equal(await library.getByText('Recently played',{exact:true}).count(),0);
+    if(screenshotDir)await page.screenshot({path:screenshotDir+'/dedicated-playlists-2560.png',animations:'disabled'});
+    console.log('PASS: owner album and discography, empty playlist creation, existing picker, duplicate and cancel, main Discover actions, 2560/440 and no audio restart.');
+  }finally{await page.close();}
+}

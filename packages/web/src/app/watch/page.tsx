@@ -1,3 +1,4 @@
+import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
 import { Artwork } from '@/components/media/cards';
 import { useAppearance } from '@/components/shell/watch-preferences';
 import React from 'react';
@@ -70,7 +71,7 @@ export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialP
     onVideoActive?.(videoActive);
     return ()=>onVideoActive?.(false);
   },[onVideoActive,videoActive]);
-  return <main ref={browseRef} data-page="direct-watch" className="tsugi-direct-watch" data-watch-layout={browseLayout} data-watch-playing={!!playing||undefined} data-trailer-cover={trailerCovers||undefined}>
+  return <main ref={browseRef} onLoadCapture={captureWorkspaceLight} data-page="direct-watch" className="tsugi-direct-watch" data-watch-layout={browseLayout} data-watch-playing={!!playing||undefined} data-trailer-cover={trailerCovers||undefined}>
     <div data-ui="watch-browse-layer" hidden={!!playing} inert={!!playing||trailerCovers}>
       <header className="flex flex-wrap gap-3 justify-between"><button type="button" className="tsugi-read-action" onClick={openWelcome}><Trans id="All media">All media</Trans></button></header>
       {historyError&&<p role="alert"><Trans>Watch progress could not be confirmed saved. Check your history before resuming.</Trans></p>}

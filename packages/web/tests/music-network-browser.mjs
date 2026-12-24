@@ -266,12 +266,12 @@ export async function verifyMusicSettingsDrawerDensityBrowser({ browser, origin,
       await close.focus();
       await page.keyboard.press('Tab');
       assert.ok(await tab('Installed sources').evaluate(node=>document.activeElement===node),'keyboard reaches installed sources from Close');
-      await assertNestedSelectionRail(dialog.getByRole('group',{name:'Music source views',exact:true}));
+      await assertNestedSelectionRail(dialog.getByRole('group',{name:'Music source views',exact:true}),{exactCenter:true});
       const installed=await measure();
       await tab('Addon store').press('Enter');
       await dialog.getByRole('heading',{name:'Community Music',exact:true}).waitFor();
       await page.evaluate(()=>document.fonts.ready);
-      await assertNestedSelectionRail(dialog.getByRole('group',{name:'Music source views',exact:true}));
+      await assertNestedSelectionRail(dialog.getByRole('group',{name:'Music source views',exact:true}),{exactCenter:true});
       const store=await measure();
       if(screenshotDir){
         await tab('Addon store').blur();
@@ -284,7 +284,7 @@ export async function verifyMusicSettingsDrawerDensityBrowser({ browser, origin,
       await dialog.getByRole('checkbox',{name:'Hardware acceleration',exact:true}).waitFor();
       await dialog.getByRole('heading',{name:'DLNA speakers',exact:true}).waitFor();
       await dialog.getByRole('heading',{name:'WebDAV music folder',exact:true}).waitFor();
-      await assertNestedSelectionRail(dialog.getByRole('group',{name:'Music source views',exact:true}));
+      await assertNestedSelectionRail(dialog.getByRole('group',{name:'Music source views',exact:true}),{exactCenter:true});
       const playback=await measure();
       layouts.push({width,installed,store,playback});
       if(screenshotDir){

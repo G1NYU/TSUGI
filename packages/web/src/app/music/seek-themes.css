@@ -1,3 +1,5 @@
+@import './frosted-material.css';
+
 .tsugi-theme-seeker{position:relative;display:flex;flex:1;align-items:center;min-width:0;height:24px;direction:ltr}
 .tsugi-theme-seek-ink{position:absolute;inset:0 6px;pointer-events:none}
 .tsugi-theme-seek-ink svg{width:100%;height:100%;display:block;overflow:visible}
@@ -278,4 +280,52 @@
     :is(.tsugi-theme-seek-thumb,.tsugi-seek-material-head,.tsugi-kinetic-head,.tsugi-heatmap-head){
     outline-color:CanvasText;
   }
+}
+
+/* Reference: a softly lit glass track and the live elapsed time within
+   a rounded translucent playhead. The range remains the only input. */
+.tsugi-theme-seeker[data-seek-style='frosted'] {
+  --seek-frosted-rail:clamp(7px, .7vw, 14px);
+  --seek-frosted-head:clamp(28px, 2.2vw, 44px);
+  /* Resolve width from the actual capsule font size, not inherited ch units.
+     The rail, capsule and native range otherwise disagree at large sizes. */
+  --seek-frosted-font-size:clamp(11px,.9vw,18px);
+  --seek-frosted-width:max(48px,calc(max(39px,calc(var(--seek-frosted-font-size) * var(--seek-elapsed-chars) * .65 + 9px)) + clamp(6px,1vw,22px)));
+  height:var(--seek-frosted-head);
+}
+[data-seek-style='frosted'] .tsugi-theme-seek-ink { inset-inline:calc(var(--seek-frosted-width) / 2); }
+[data-seek-style='frosted'] .tsugi-seek-material-rail {
+  height:var(--seek-frosted-rail); border-radius:99px;
+  background:color-mix(in srgb,var(--seek-ink) 22%,transparent);
+}
+[data-seek-style='frosted'] .tsugi-seek-material-fill {
+  height:var(--seek-frosted-rail); border-radius:99px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--seek-ink) 78%,transparent),color-mix(in srgb,var(--seek-ink) 43%,transparent));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--seek-ink) 45%,transparent);
+}
+[data-seek-color='custom'][data-seek-style='frosted'] .tsugi-seek-material-fill {
+  background:linear-gradient(180deg,color-mix(in srgb,var(--seek-accent) 70%,white),color-mix(in srgb,var(--seek-accent) 70%,transparent));
+}
+[data-seek-style='frosted'] .tsugi-seek-material-head {
+  width:var(--seek-frosted-width); height:var(--seek-frosted-head);
+  display:grid; place-items:center; padding-inline:5px;
+  border-radius:99px; border:var(--tsugi-frosted-rim);
+  background:var(--tsugi-frosted-fill);
+  box-shadow:var(--tsugi-frosted-shadow);
+  font-weight:650; font-size:var(--seek-frosted-font-size); font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--seek-ink);
+}
+/* The glass label must not have a bright rail running through its digits. */
+[data-seek-style='frosted']:has(.tsugi-seek-material-head) .tsugi-seek-material-rail {
+  mask-image:linear-gradient(to right,#000 0 calc(var(--seek-progress) - var(--seek-frosted-width) / 2),transparent calc(var(--seek-progress) - var(--seek-frosted-width) / 2) calc(var(--seek-progress) + var(--seek-frosted-width) / 2),#000 calc(var(--seek-progress) + var(--seek-frosted-width) / 2));
+}
+[data-seek-style='frosted']:has(.tsugi-seek-material-head) .tsugi-seek-material-fill {
+  clip-path:inset(0 min(100%,calc(var(--seek-frosted-width) / 2)) 0 0 round 99px);
+}
+[data-seek-style='frosted'] input::-webkit-slider-thumb { width:var(--seek-frosted-width); height:var(--seek-frosted-head); }
+[data-seek-style='frosted'] input::-moz-range-thumb { width:var(--seek-frosted-width); height:var(--seek-frosted-head); }
+[data-seek-style='frosted']:focus-within { outline:2px solid var(--seek-ink); outline-offset:3px; border-radius:99px; }
+@media(forced-colors:active) {
+  [data-seek-style='frosted'] .tsugi-seek-material-rail { background:GrayText; }
+  [data-seek-style='frosted'] .tsugi-seek-material-fill { background:Highlight; }
+  [data-seek-style='frosted'] .tsugi-seek-material-head { background:Highlight; color:HighlightText; border-color:HighlightText; box-shadow:none; }
 }

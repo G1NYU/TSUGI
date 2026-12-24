@@ -1,0 +1,156 @@
+/* Frosted Glass is the new default Music mini-player. The Standard option
+   and all non-Music heroes/players retain their established material. */
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] {
+  --oto-mini-cover-size:clamp(54px,4.7vw,96px);
+  --tsugi-ink:#fff;
+  --tsugi-muted:#e4e3df;
+  --tsugi-surface:#777873;
+  --oto-player-caption:#eae9e6;
+  --oto-frost-saturation:1.04;
+  --oto-pill-gutter:12px;
+  isolation:auto;
+  border-radius:clamp(22px,2.1vw,43px);
+  inline-size:auto; max-inline-size:none; margin-inline:0;
+  box-shadow:0 12px 25px rgb(0 0 0 / .18);
+  border:1px solid rgb(255 255 255 / .26)!important;
+  border-block-start-color:rgb(255 255 255 / .39)!important;
+}
+:root[data-host='desktop'] .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] {
+  left:calc(var(--tsugi-rail-width) + var(--oto-pill-gutter)); right:var(--oto-pill-gutter);
+  inline-size:auto; border-radius:clamp(22px,2.1vw,43px);
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted']::before {
+  background:linear-gradient(145deg,rgb(214 214 204 / .22),rgb(102 102 96 / .32)),#4c4d48;
+  box-shadow:inset 0 1px 2px rgb(255 255 255 / .14);
+}
+@supports (backdrop-filter:blur(32px)) {
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted']::before {
+    background:linear-gradient(145deg,rgb(211 211 203 / .38),rgb(124 121 116 / .20)),rgb(46 46 45 / .29);
+    backdrop-filter:blur(36px) saturate(.92) brightness(.70);
+  }
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .oto-mini-frost-art { background:none; }
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .oto-mini-frost-art > img { filter:blur(58px) saturate(.9); opacity:.17; transform:scale(1.7); }
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-player-grid {
+  display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); grid-template-rows:auto auto auto;
+  padding:clamp(12px,.98vw,20px) clamp(14px,1.55vw,32px) clamp(12px,1vw,22px);
+  gap:clamp(8px,.78vw,16px) 20px; min-height:0;
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-track {
+  grid-area:1 / 1; align-items:center; gap:clamp(12px,1.25vw,25px);
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-track > span:first-child {
+  width:var(--oto-mini-cover-size); height:var(--oto-mini-cover-size); border-radius:14px; align-self:center;
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-title {
+  color:#fff; font-size:clamp(16px,1.25vw,25px); line-height:1.3; font-weight:650;
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-artist {
+  font-size:clamp(12px,1.02vw,21px); color:#f6f5f2; margin-top:5px;
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-meta {
+  display:block; font-size:clamp(11px,.9vw,18px); color:#e7e5df; margin-top:8px;
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-tools {
+  grid-area:1 / 2; justify-self:end; gap:clamp(5px,.6vw,13px); max-inline-size:100%; align-self:center;
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-tools :is(.tsugi-control,.oto-mini-expand) {
+  color:#fff; background:transparent; box-shadow:none; border:0;
+  min-height:40px; min-width:38px; width:auto; padding-inline:4px;
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-tools :is(.tsugi-control,.oto-mini-expand) svg {
+  width:clamp(19px,1.5vw,30px);height:clamp(19px,1.5vw,30px);
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .oto-mini-expand {
+  gap:10px; white-space:nowrap; font-size:clamp(14px,1.2vw,24px); font-weight:650; max-inline-size:none;
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-queue-count { font-size:clamp(12px,.9vw,18px); color:#eae9e6; }
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-transport { display:contents; }
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-transport > .oto-transport {
+  grid-area:2 / 1 / 3 / -1; justify-self:center;
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-transport > :is(.oto-timeline,.oto-live-timeline) {
+  grid-area:3 / 1 / 4 / -1; justify-self:center; min-inline-size:0; width:min(58%,1160px);
+  min-height:44px; color:#f5f4f0!important; font-size:clamp(12px,.95vw,19px);
+}
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .oto-timeline > span { width:auto; min-width:36px; text-align:center; }
+:root :is(.oto-mini-player,.tsugi-floating-player)[data-player-surface='frosted'] .oto-transport {
+  --study-ink:#fff; --study-highlight:#fff; --study-muted:#f1efea;
+}
+:root .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .oto-transport[data-transport-theme='frosted'] {
+  --study-scale:1.2;
+}
+:root .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .oto-transport[data-transport-theme='frosted'] .tsugi-themed-transport-bank { gap:clamp(12px,1.25vw,26px); }
+:root :is(.oto-mini-player,.tsugi-floating-player)[data-player-surface='frosted'] [data-seek-style='frosted'] {
+  --seek-ink:#fff!important; --seek-base:#898984!important;
+}
+@media(min-width:1201px) {
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .oto-mini-settings { display:none; }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-player-grid {
+    grid-template-rows:minmax(96px,auto) minmax(76px,auto) minmax(52px,auto);
+  }
+}
+@media(max-width:1200px) {
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-transport > :is(.oto-timeline,.oto-live-timeline) { width:min(88%,960px); }
+}
+@media(max-width:900px) {
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-player-grid { grid-template-columns:minmax(0,1fr); gap:8px; padding:11px 12px; }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-track { grid-area:1 / 1; }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-tools { grid-area:2 / 1; justify-self:stretch; justify-content:space-between; gap:2px; flex-wrap:wrap; }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-transport > .oto-transport { grid-area:3 / 1; }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-transport > :is(.oto-timeline,.oto-live-timeline) { grid-area:4 / 1; width:100%; min-height:34px; }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .oto-mini-expand > span { display:none; }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-meta { margin-top:3px; }
+  :root .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .oto-transport[data-transport-theme='frosted'] { --study-scale:.84; }
+  :root .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .oto-transport[data-transport-theme='frosted'] .tsugi-themed-transport-bank { gap:5px; }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-tools .tsugi-volume { gap:2px; }
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted']::before { background:#444641; backdrop-filter:none; }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .oto-mini-frost-art { display:none; }
+}
+@media (forced-colors:active) {
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted']::before { background:Canvas; }
+}
+
+:root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-art-trigger > :is(img,span) { border-radius:inherit; }
+:root[data-host='desktop'] .oto-mini-player .tsugi-mini-volume input[data-volume-theme='frosted'] { width:clamp(76px,5.5vw,116px); }
+
+@media(max-width:600px){
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-tools {
+    flex-wrap:nowrap; gap:1px;
+  }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-tools :is(.tsugi-control,.oto-mini-expand) {
+    min-inline-size:30px; padding-inline:2px; min-height:40px;
+  }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .oto-mini-expand {
+    inline-size:30px; min-inline-size:30px; flex:none;
+  }
+  :root[data-host='desktop'] .oto-mini-player.tsugi-mini-player[data-player-surface='frosted'] .tsugi-mini-volume input[data-volume-theme='frosted'] { width:60px; }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-tools .tsugi-control svg { width:19px;height:19px; }
+}
+
+/* Keep the one-time introduction below native caption controls on compact windows. */
+@media (max-width:600px) {
+  [data-sonner-toast].tsugi-frosted-rollout-toast { margin-block-start:32px; }
+}
+
+/* A restored desktop window has room for a horizontal header but not the
+ * four-row compact stack. Keep the approved glass material and all actions,
+ * placing the toolbar beside the track so it cannot cover Discover's dots. */
+@media (min-width:701px) and (max-width:900px) and (max-height:700px) {
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-player-grid {
+    grid-template-columns:minmax(0,1fr) minmax(0,max-content);
+    grid-template-rows:auto auto auto;
+    gap:6px 12px;
+  }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-tools {
+    grid-area:1 / 2;justify-self:end;justify-content:flex-end;flex-wrap:nowrap;
+  }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-transport > .oto-transport {
+    grid-area:2 / 1 / 3 / -1;
+  }
+  :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'][data-player-surface='frosted'] .tsugi-mini-transport > :is(.oto-timeline,.oto-live-timeline) {
+    grid-area:3 / 1 / 4 / -1;
+  }
+}

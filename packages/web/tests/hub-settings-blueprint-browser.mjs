@@ -199,8 +199,8 @@ export async function verifyHubSettingsBlueprintBrowser({browser,origin,installD
       const addons=root.locator('[data-ui="watch-installed-addons"]');
       await addons.locator('[data-stremio-source-id="103"]').waitFor();
       // Capture the active desktop and compact section selectors and verify the
-      // disabled subtitle-only row remains disabled for catalogue browsing.
-      assert.equal(await addons.locator('[data-stremio-source-id="104"]').getByRole('button',{name:'Browse catalogues'}).isDisabled(),true);
+      // subtitle-only source has no obsolete catalogue browser.
+      assert.equal(await addons.locator('[data-stremio-source-id="104"]').getByRole('button',{name:'Browse catalogues'}).count(),0);
       if(!baseline) {
         const card=addons.locator('..');
         await assertSurface(card,'Watch installed add-ons');

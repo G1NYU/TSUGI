@@ -50,7 +50,7 @@ export function installStremioFixture(initializeStartup=true){
   host.simkl=true;
   const send=host.send.bind(host),subscribe=host.subscribe.bind(host),listeners=new Set();
   const fixtureLogo='https://raw.githubusercontent.com/example/fixture/main/logo.svg';
-  const manifest={id:'org.fixture',name:'Original addon fixture',version:'1.0.0',resources:['catalog','stream','subtitles'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null},{name:'skip',required:false,options:[],optionsLimit:null}]}]};
+  const manifest={id:'org.fixture',name:'Original addon fixture',version:'1.0.0',resources:['catalog','meta','stream','subtitles'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null},{name:'skip',required:false,options:[],optionsLimit:null}]}]};
   const emptySimkl=()=>({connected:false,username:null,pin:null,retryAfter:0,error:null,autoEnabled:false,autoPending:0,autoReview:0,autoAcknowledged:0,autoOverflow:false});
   const emptySimklLibrary=()=>({ready:false,rows:[]});
   const simklFixtureLibrary=()=>({ready:true,rows:[{simklId:101,mediaType:'movie',itemId:'tt123',name:'MDBList fixture film',status:'completed',watchedEpisodes:0,recordedEpisodes:0},{simklId:102,mediaType:'series',itemId:'tmdb:tv:99',name:'SIMKL fixture series',status:'watching',watchedEpisodes:2,recordedEpisodes:1}]});
@@ -276,6 +276,7 @@ export function installStremioFixture(initializeStartup=true){
         return reply({status:a.status});
       }
       case 'refract-status':return reply(profile.refract);
+      case 'refract-server-status':return reply({...profile.refract,bindingId:null});
       case 'refract-connect':{
         if(a.key==='rfk_other_account'&&profile.refract.connected)return emit(null,'refract-account-changed');
         if(a.key!=='rfk_fixture-only')return emit(null,'refract-auth');
@@ -369,6 +370,27 @@ export function installStremioFixture(initializeStartup=true){
         f.import=null;return reply({sources:profile.sources,rejected:[],retryImportId:null});
       }
       case 'import-cancel':f.import=null;return reply({cancelled:true});
+      case 'configure-source':{
+        const owner=profile.sources.find(s=>s.sourceId===a.sourceId);
+        return owner?.manifest.configurable?reply({opened:true}):emit(null,'not-configurable');
+      }
+      case 'review-replacement':{
+        f.pendingReplacement=null;
+        const owner=profile.sources.find(s=>s.sourceId===a.sourceId);
+        if(!owner)return emit(null,'unknown-source');
+        if(!a.url.startsWith('https://example.invalid/'))return emit(null,'replacement-origin');
+        f.pendingReplacement={sourceId:a.sourceId,reviewId:++f.sequence,manifest:{...owner.manifest,version:'2.0.0'}};
+        return reply(f.pendingReplacement);
+      }
+      case 'replace-source':{
+        const pending=f.pendingReplacement;
+        if(!pending||pending.sourceId!==a.sourceId||pending.reviewId!==a.reviewId)return emit(null,'expired-review');
+        profile.sources=profile.sources.map(s=>s.sourceId===a.sourceId?{...s,manifest:pending.manifest}:s);
+        f.pendingReplacement=null;return reply({sources:profile.sources});
+      }
+      case 'refresh-source':
+        profile.sources=profile.sources.map(s=>s.sourceId===a.sourceId?{...s,manifest:{...s.manifest,version:'2.1.0'}}:s);
+        return reply({sources:profile.sources});
       case 'review':
         assertFixtureUrl(a.url);
         if(f.manifestMode==='bad-extras'){f.pending=null;return emit(null,'manifest-extras');}
@@ -376,7 +398,7 @@ export function installStremioFixture(initializeStartup=true){
         if(f.manifestMode==='cloudstream-repo'){f.pending=null;return emit(null,'cloudstream-runtime-required');}
         f.pending=++f.sequence;
         return reply({reviewId:f.pending,manifest:f.manifestMode==='large'?{...manifest,catalogs:[...manifest.catalogs,...Array.from({length:199},(_,index)=>({id:'fixture-'+index,mediaType:'movie',name:'Catalogue '+index,extras:[]}))]}:manifest});
-      case 'cancel-review':if(f.pending===a.reviewId)f.pending=null;return reply({cancelled:true});
+      case 'cancel-review':if(f.pending===a.reviewId)f.pending=null;if(f.pendingReplacement?.reviewId===a.reviewId)f.pendingReplacement=null;return reply({cancelled:true});
       case 'install':
         if(f.pending!==a.reviewId)return emit(null,'expired-review');
         profile.sources.push({sourceId:f.pending,enabled:true,manifest});f.pending=null;return reply({sources:profile.sources});
@@ -417,6 +439,10 @@ export function installStremioFixture(initializeStartup=true){
         if(f.boardFixture&&a.itemId==='tt90025'){
           if(a.sourceId!==0)return emit(null,'unsupported-resource');
           return reply({sourceId:0,metadata:{id:a.itemId,mediaType:'series',name:'Related fixture series',description:'A separate related title.',videos:[{id:'tt90025:1:1',name:'Related first episode',season:1,episode:1}]}});
+        }
+        if(!f.boardFixture&&source?.manifest.id==='org.fixture'&&a.mediaType==='movie'&&['tt123','tt456'].includes(a.itemId)){
+          const name=a.itemId==='tt123'?'First original film':'Second original film';
+          return reply({sourceId:a.sourceId,metadata:{id:a.itemId,name,mediaType:'movie',description:null,videos:[{id:a.itemId,name,season:null,episode:null}]}});
         }
         if(!f.boardFixture||!source||source.sourceId!==103)return emit(null,'unsupported-resource');
         if(f.failMetadata)return emit(null,'request');
@@ -3812,23 +3838,11 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await row.waitFor();
     await row.locator('[data-health="not-checked"]').filter({hasText:'Not checked'}).waitFor();
     assert.deepEqual((await calls()).find(a=>a.kind==='install'),{kind:'install',reviewId:3});
-    await row.getByRole('button',{name:'Browse catalogues'}).click();
-    const catalog=panel.locator('[data-ui="stremio-catalog"]');
-    assert.equal(await catalog.getByRole('button',{name:'Load catalogue'}).isEnabled(),false);
-    await catalog.getByLabel('Search',{exact:true}).fill('original');
-    await catalog.getByRole('button',{name:'Load catalogue'}).click();
-    await catalog.getByText('First original film',{exact:true}).waitFor();
-    await row.locator('[data-health="online"]').filter({hasText:'Online'}).waitFor();
-    assert.deepEqual((await calls()).find(a=>a.kind==='catalog'),{kind:'catalog',sourceId:3,mediaType:'movie',catalogId:'search',extras:{search:'original'}});
-    await catalog.getByRole('button',{name:'Next page'}).click();
-    await catalog.getByText('Second original film',{exact:true}).waitFor();
-    await catalog.getByRole('button',{name:'Next page'}).click();
-    await panel.getByText('This source repeated a page. Pagination stopped.').waitFor();
-    assert.equal(await catalog.getByRole('button',{name:'Next page'}).count(),0);
+    assert.equal(await row.getByRole('button',{name:'Browse catalogues'}).count(),0);
     await row.getByRole('button',{name:'Disable',exact:true}).click();
     await row.getByRole('button',{name:'Enable',exact:true}).waitFor();
     await row.locator('[data-health="disabled"]').waitFor();
-    assert.equal(await row.getByRole('button',{name:'Browse catalogues'}).isEnabled(),false);
+    assert.equal(await row.getByRole('button',{name:'Browse catalogues'}).count(),0);
     await row.getByRole('button',{name:'Enable',exact:true}).click();
     await row.getByRole('button',{name:'Disable',exact:true}).waitFor();
     const profiles=panel.locator('[data-ui="stremio-profile-management"]');
@@ -4272,8 +4286,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
       const style=getComputedStyle(node);
       return style.borderStyle==='none'&&style.boxShadow==='none'&&
         style.backgroundColor==='rgba(0, 0, 0, 0)'&&node.offsetWidth===32&&node.offsetHeight===32&&
-        node.closest('[data-ui="tsugi-shared-rail-footer"]')?.lastElementChild===node&&node.querySelector('svg').getBoundingClientRect().width===15;
-    }),'smaller sidebar icon stays frameless, with a 32px target at the bottom');
+        node.closest('[data-ui="tsugi-shared-rail-footer"]')?.lastElementChild===node&&node.querySelector('svg').getBoundingClientRect().width===23;
+    }),'sidebar toggle stays frameless, with a 32px target at the bottom');
     await checkToggle();
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     assert.ok(await rail.evaluate(node=>{
@@ -4281,7 +4295,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
       return Math.abs(center(node.querySelector('[data-ui="tsugi-rail-toggle"] svg'))-center(node.querySelector('[data-settings-scope=app]')))<=1;
     }),'collapsed footer icons share the same centerline');
     await toggle.click();
-    await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-221)<1);
+    await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-(innerWidth<=760?Math.min(221,innerWidth*.52):innerWidth<=1300?232:270))<1);
     assert.equal(await toggle.getAttribute('aria-expanded'),'true');
     await toggle.hover();
     await checkToggle();
@@ -4693,14 +4707,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await subtitleSettings.getByRole('tab',{name:'Appearance',exact:true}).click();
     await firstLaunch.waitForFunction(el=>getComputedStyle(el).color==='rgb(255, 242, 163)',await settingsPreview.elementHandle());
     await watchSetting('Your addons');
-    await watch.getByRole('button',{name:'Browse catalogues',exact:true}).click();
-    const catalog=watch.locator('[data-ui="stremio-catalog"]');
-    await catalog.getByLabel('Search',{exact:true}).fill('original');
-    await catalog.getByRole('button',{name:'Load catalogue'}).click();
-    await catalog.getByRole('button',{name:'First original film',exact:true}).click();
+    const options=await openOriginalFixtureFromWatchSearch(watch);
     const item=watch.locator('[data-ui="watch-item-details"]');
-    await item.getByRole('button',{name:'Streams · Original addon fixture',exact:true}).click();
-    const options=item.locator('[data-ui="watch-item-options"]');
     await options.getByText('HD fixture',{exact:true}).waitFor();
     assert.equal(await options.getByRole('button',{name:'Play',exact:true}).count(),1);
     assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.mediaCalls.some(a=>a.type==='stremio-consume-grant')),false);
@@ -4788,7 +4796,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await history.getByRole('button',{name:'First original film',exact:true}).click();
     await item.getByText('Saved playback position: 00:00:45',{exact:true}).waitFor();
     await item.getByRole('button',{name:'Streams · Original addon fixture',exact:true}).click();
-    await options.getByRole('button',{name:'Resume',exact:true}).click();
+    await item.locator('[data-ui="watch-item-options"]').getByRole('button',{name:'Resume',exact:true}).click();
     await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
     await player.hover();
     await player.hover();
@@ -4928,7 +4936,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const profileRail=watch.locator('.tsugi-watch-shared-rail');
     const expandProfileRail=profileRail.getByRole('button',{name:'Expand sidebar',exact:true});
     if(await expandProfileRail.isVisible())await expandProfileRail.click();
-    await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-221)<1);
+    await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-(innerWidth<=760?Math.min(221,innerWidth*.52):innerWidth<=1300?232:270))<1);
     await remembered.locator('.tsugi-rail-profile-copy').waitFor({state:'visible'});
     assert.equal(await remembered.locator('.tsugi-rail-profile-copy > strong').innerText(),'Default');
     const profileSwitch=watch.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true});
@@ -5582,4 +5590,83 @@ export async function verifyWatchSettingsEntryBrowser({browser,origin,installDes
       throw error;
     }finally{await page.close();}
   }
+}
+
+export async function verifyAddonConfigurationBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  for(const viewport of [{width:2560,height:1440},{width:440,height:800}]){
+    const page=await browser.newPage({viewport,locale:'en-GB',reducedMotion:'reduce'});
+    try{
+      await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
+        const f=window.__stremioFixture;f.boardFixture=true;f.sequence=10;
+        const base={version:'1.0.0',configurationRequired:false,p2p:false,adult:false};
+        f.profiles[0].sources=[
+          {sourceId:3,enabled:true,manifest:{...base,id:'org.fixture.meta',name:'Metadata addon fixture',configurable:true,resources:['catalog','meta'],catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null}]}]}},
+          {sourceId:4,enabled:false,manifest:{...base,id:'org.fixture.stream',name:'Stream addon fixture',configurable:true,resources:['stream'],catalogs:[]}},
+          {sourceId:5,enabled:true,manifest:{...base,id:'org.fixture.other',name:'Nonconfigurable fixture',configurable:false,resources:['stream'],catalogs:[]}}
+        ];
+      }.toString()+')();'});
+      await page.goto(origin);
+      await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click({timeout:90_000});
+      const watch=page.locator('[data-page="direct-watch"]');
+      await watch.locator('[data-ui="watch-profile-picker"] [data-profile-id="1"]').click();
+      const picker=watch.locator('[data-ui="watch-hub-picker"]');
+      await picker.locator('[data-watch-destination="standalone"]').click();
+      await picker.getByRole('button',{name:'Continue',exact:true}).click();
+      await watch.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Settings',exact:true}).click();
+      const rows=watch.locator('[data-ui="watch-installed-addons"] .tsugi-watch-addon-row');
+      await rows.last().waitFor();
+      const meta=rows.nth(0),stream=rows.nth(1),other=rows.nth(2);
+      assert.equal(await watch.getByRole('button',{name:'Browse catalogues'}).count(),0);
+      assert.equal(await watch.locator('[data-ui="stremio-catalog"]').count(),0);
+      assert.equal(await other.getByRole('button',{name:'Configure',exact:true}).count(),0);
+      const assertBelow=async (expanded)=>assert.ok(await expanded.evaluate(node=>{
+        const row=node.closest('.tsugi-watch-addon-row'),identity=row.querySelector('.tsugi-watch-addon-identity').getBoundingClientRect(),actions=row.querySelector('.tsugi-watch-addon-actions').getBoundingClientRect(),rect=node.getBoundingClientRect();
+        return rect.top>=Math.max(identity.bottom,actions.bottom)&&Math.abs(rect.left-row.getBoundingClientRect().left)<=2;
+      }),'expanded addon panel belongs below its own row');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'addon-list-'+viewport.width+'.png'),animations:'disabled'});
+      const configure=stream.getByRole('button',{name:'Configure',exact:true});
+      await configure.focus();await page.keyboard.press('Enter');
+      const panel=stream.locator('[data-ui="addon-configure"]');await panel.waitFor();await assertBelow(panel);
+      assert.equal(await panel.getByRole('button',{name:'Open configuration page',exact:true}).count(),0);
+      if(screenshotDir){await panel.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'addon-update-'+viewport.width+'.png'),animations:'disabled'});}
+      const field=panel.getByLabel('New manifest link',{exact:true});
+      const review=panel.getByRole('button',{name:'Review update',exact:true});
+      await review.waitFor();
+      await field.fill('https://other.invalid/new/manifest.json');await panel.getByRole('checkbox').check();await review.click();
+      await watch.getByText('The new link must belong to the same addon provider.',{exact:true}).waitFor();
+      assert.equal(await field.inputValue(),'');
+      await field.fill('https://example.invalid/new/manifest.json?token=fixture-only');await panel.getByRole('checkbox').check();await review.click();
+      const confirmation=panel.locator('[data-ui="addon-replacement-review"]');await confirmation.waitFor();
+      assert.equal(await field.count(),0);
+      assert.ok(!(await panel.innerText()).includes('fixture-only'));
+      assert.ok(await confirmation.getByText('Stream addon fixture · 2.0.0',{exact:true}).isVisible());
+      if(screenshotDir){await panel.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'addon-configure-'+viewport.width+'.png'),animations:'disabled'});}
+      await confirmation.getByRole('button',{name:'Cancel',exact:true}).click();await panel.waitFor({state:'detached'});
+      assert.ok((await stream.innerText()).includes('1.0.0'));
+      await configure.click();await panel.waitFor();
+      await field.fill('https://example.invalid/new/manifest.json?token=fixture-only');await panel.getByRole('checkbox').check();await review.click();
+      await confirmation.getByRole('button',{name:'Apply update',exact:true}).click();await panel.waitFor({state:'detached'});
+      const current=await page.evaluate(()=>window.__stremioFixture.profiles[0].sources.map(s=>[s.sourceId,s.enabled,s.manifest.version]));
+      assert.deepEqual(current,[[3,true,'1.0.0'],[4,false,'2.0.0'],[5,true,'1.0.0']]);
+      await configure.click();await panel.getByRole('button',{name:'Refresh manifest',exact:true}).click();await panel.waitFor({state:'detached'});
+      assert.ok((await stream.innerText()).includes('2.1.0'));
+      const geometry=await rows.evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {width:r.width,scroll:node.scrollWidth,client:node.clientWidth};}));
+      assert.ok(geometry.every(r=>r.scroll<=r.client+1),JSON.stringify(geometry));
+      console.log('PASS addon configuration '+viewport.width+': obsolete browse removed, keyboard activation, origin rejection, review cancellation, update/refresh preserve source identity/order/state, no overflow.');
+    }catch(error){if(screenshotDir)await page.screenshot({path:join(screenshotDir,'addon-error-'+viewport.width+'.png')}).catch(()=>{});throw error;}
+    finally{await page.close();}
+  }
+}
+
+export async function openOriginalFixtureFromWatchSearch(watch){
+  const back=watch.getByRole('button',{name:'Back to streaming hub',exact:true});
+  if(await back.isVisible())await back.click();
+  await watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).click();
+  await watch.getByRole('searchbox',{name:'Search across addons',exact:true}).fill('original');
+  await watch.locator('[data-ui="watch-search-results"]').getByRole('button',{name:'First original film',exact:true}).first().click();
+  await watch.locator('[data-ui="watch-play-title"]').click();
+  const options=watch.page().locator('[data-ui="watch-stream-groups"] [data-stream-source]').filter({hasText:'Original addon fixture'});
+  await options.waitFor();
+  return options;
 }

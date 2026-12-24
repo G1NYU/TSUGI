@@ -85,3 +85,30 @@ html[data-tsugi-floating="true"] { scrollbar-gutter: auto; scrollbar-width: none
   .tsugi-floating-player :is(button,input):focus-visible { outline-color: Highlight; }
   .tsugi-floating-window-controls button[aria-pressed="true"] { color: Highlight; }
 }
+
+/* The detached window cannot sample other desktop windows through CSS.
+   Frost current artwork inside its own transparent, rounded frame instead. */
+.tsugi-floating-player[data-player-surface='frosted'] {
+  position:relative; isolation:isolate; border-radius:22px; background:#666962;
+  border-color:rgb(255 255 255 / .38);
+  --tsugi-ink:#fff!important; --tsugi-muted:#eeede8!important; --tsugi-surface:#888b83!important;
+  color:#fff!important; gap:5px;
+}
+.tsugi-floating-frost-art { position:absolute; inset:0; border-radius:inherit; overflow:hidden; pointer-events:none; z-index:-1; }
+.tsugi-floating-frost-art img { width:100%; height:100%; object-fit:cover; transform:scale(1.4); filter:blur(33px) saturate(.9); opacity:.65; }
+.tsugi-floating-frost-art::after { content:'';position:absolute;inset:0;background:linear-gradient(155deg,rgb(218 218 210 / .20),rgb(35 35 33 / .57)); }
+.tsugi-floating-player[data-player-surface='frosted'] .tsugi-floating-art { border-radius:10px; }
+.tsugi-floating-player[data-player-surface='frosted'] .tsugi-floating-controls { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto auto; justify-items:center; gap:1px; }
+.tsugi-floating-player[data-player-surface='frosted'] .tsugi-floating-controls > .oto-transport { grid-row:1; --study-scale:.84; }
+.tsugi-floating-player[data-player-surface='frosted'] .tsugi-floating-controls > .oto-timeline { grid-row:2; color:#fff!important; }
+.tsugi-floating-player[data-player-surface='frosted'] .tsugi-floating-volume { grid-row:3; justify-self:end;align-self:center; }
+.tsugi-floating-player[data-player-surface='frosted'] .tsugi-floating-volume .tsugi-volume-range[data-volume-theme='frosted'] { width:84px; height:36px; }
+@media(prefers-reduced-transparency:reduce),(forced-colors:active) {
+  .tsugi-floating-frost-art{ display:none; }
+  .tsugi-floating-player[data-player-surface='frosted']{background:#444641;}
+}
+@media(forced-colors:active) {
+  .tsugi-floating-player[data-player-surface='frosted']{background:Canvas;border-color:CanvasText;}
+}
+
+.tsugi-floating-player[data-player-surface='frosted'] .tsugi-floating-source { font-size:11px; margin-top:2px; color:#e7e5df; }

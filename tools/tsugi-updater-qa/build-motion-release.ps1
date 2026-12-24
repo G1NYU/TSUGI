@@ -2,12 +2,12 @@ param(
     [Parameter(Mandatory)][string]$PreviousPayload,
     [Parameter(Mandatory)][string]$NativeShell,
     [Parameter(Mandatory)][string]$WebRoot,
-    [ValidateSet('1.0.4', '1.0.5', '1.0.6', '1.0.7', '1.0.8')][string]$ReleaseVersion = '1.0.4',
+    [ValidateSet('1.0.4', '1.0.5', '1.0.6', '1.0.7', '1.0.8', '1.0.9')][string]$ReleaseVersion = '1.0.4',
     [string]$NativeSha256 = '291f625fb2a288ee0c7ec0511ff51fc0d5286f300dfbb18defeb48f8d6632167'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or ($ReleaseVersion -cnotin @('1.0.5','1.0.6','1.0.7','1.0.8')) -or $env:GITHUB_REF -cne "refs/heads/research/tsugi-${ReleaseVersion}-production") {
+if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or ($ReleaseVersion -cnotin @('1.0.5','1.0.6','1.0.7','1.0.8','1.0.9')) -or ($ReleaseVersion -eq '1.0.9' -and $env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.0.9-candidate') -or ($ReleaseVersion -ne '1.0.9' -and $env:GITHUB_REF -cne "refs/heads/research/tsugi-${ReleaseVersion}-production")) {
     throw 'Only build this candidate on its isolated hosted runner.'
 }
 function Assert-FileHash($Path, $Expected) {
@@ -18,7 +18,9 @@ function Assert-FileHash($Path, $Expected) {
 Assert-FileHash $PreviousPayload 'baaacd34a8ecac8c2ab15afbbede6903c4cc63f198f4075a51e508982db38177'
 if ($NativeSha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing verified native shell digest.' }
 Assert-FileHash $NativeShell $NativeSha256
-$previousVersion, $previousHash = if ($ReleaseVersion -eq '1.0.8') {
+$previousVersion, $previousHash = if ($ReleaseVersion -eq '1.0.9') {
+    '1.0.8', 'ca2bdb3365c546a9cd0096860a6ba50edea2ed245dece016bc5eeb63098ddcae'
+} elseif ($ReleaseVersion -eq '1.0.8') {
     '1.0.7', '38bdc6d33ef6999fabc2e07cde82c13e00901fbf873493fdeb5166a9bff18225'
 } elseif ($ReleaseVersion -eq '1.0.7') {
     '1.0.6', 'ad78a3433d70d186bda411dedac1838462dd2be3af6cba0381e3229d605e53bf'

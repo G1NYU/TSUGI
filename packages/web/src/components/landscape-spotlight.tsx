@@ -8,7 +8,7 @@ type SpotlightProps = {
   title:string;eyebrow:string;description:string;actionLabel:string;onAction:()=>void;disabled?:boolean;fileAction?:boolean;
   featuredKey?:string;featuredArtwork?:ReactNode;featuredPresentation?:ReactNode;onNextFeatured?:()=>void;
   designArea?:'read'|'music'|'vault';localArtwork?:string;active?:boolean;
-  readingHeader?:{area:'library'|'novels';content:ReactNode};
+  readingHeader?:{area:'library'|'novels'|'books';content:ReactNode};
 };
 
 export function LandscapeSpotlight({title,eyebrow,description,actionLabel,onAction,disabled=false,fileAction=false,featuredKey,featuredArtwork,featuredPresentation,onNextFeatured,designArea,localArtwork,active=true,readingHeader}:SpotlightProps) {

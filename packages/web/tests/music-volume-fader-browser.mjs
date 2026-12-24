@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { assertFrostedHandles } from './frosted-player-browser.mjs';
+import { assertClassicTransportGlass, assertClearCore } from './classic-transport-glass-browser.mjs';
 import { join } from 'node:path';
 
 export async function verifyMusicVolumeFaderBrowser({browser,origin,screenshotDir}) {
@@ -122,15 +124,33 @@ export async function verifyMusicVolumeFaderBrowser({browser,origin,screenshotDi
     assert.equal(ink.rail,2,'two painted pixels on the rail');
     assert.ok(ink.thumb>=5&&ink.thumb<=7,JSON.stringify(ink));
     for(const theme of ['classic','trace','mercury','keys','halo','split','rocker','clutch','float','prism','inkline']){
-      await page.evaluate(transportTheme=>window.__floatingVariant({transportTheme}),theme);
+      await page.evaluate(transportTheme=>window.__floatingVariant({transportTheme,...(transportTheme==='classic'?{seekTheme:'glass'}:{})}),theme);
       const bank=panel.locator('.oto-transport[data-transport-theme="'+theme+'"]');
       await bank.waitFor();
+      if(theme==='classic'){await assertClassicTransportGlass(bank);await assertClearCore(bank);await panel.locator('[data-seek-style="glass"]').waitFor();await photo('classic-glass');}
+      else assert.equal(await bank.locator('[data-transport-material="glass"]').count(),0);
       assert.equal(await bank.getByRole('button').count(),5);
       assert.ok(await bank.evaluate(node=>[...node.querySelectorAll('button')].every(button=>{
         const box=button.getBoundingClientRect();
         return box.width>0&&box.left>=0&&box.right<=innerWidth&&box.bottom<=innerHeight;
       })),theme+' transport stays in the compact window');
     }
+    await page.evaluate(()=>window.__floatingVariant({surfaceTheme:'frosted',volumeTheme:'frosted',transportTheme:'frosted',seekTheme:'frosted',sourceLabel:'Local fixture · lossless'}));
+    for(const [width,height] of [[440,234],[340,228]]){
+      await page.setViewportSize({width,height});
+      await panel.locator('[data-transport-theme="frosted"]').waitFor();
+      await panel.locator('[data-seek-style="frosted"]').waitFor();
+      const frost=panel.getByRole('slider',{name:'Volume',exact:true});
+      assert.equal(await frost.getAttribute('data-volume-theme'),'frosted');
+      assert.equal(await panel.getAttribute('data-player-surface'),'frosted');
+      await panel.getByText('Local fixture · lossless',{exact:true}).waitFor();
+      await assertFrostedHandles(panel,width===340);
+      assert.ok(await panel.evaluate(node=>node.scrollWidth<=node.clientWidth+1&&node.scrollHeight<=node.clientHeight+1),'frosted detached window fits '+width);
+      await photo('frosted-'+width);
+    }
+    await page.evaluate(()=>window.__floatingVariant({surfaceTheme:undefined,volumeTheme:undefined,transportTheme:'classic',seekTheme:'regular'}));
+    await panel.locator('[data-transport-theme="classic"]').waitFor();
+    assert.equal(await panel.getAttribute('data-player-surface'),null);
     await page.evaluate(()=>window.__floatingVariant({title:'A long track title that must not slide underneath the window controls at the minimum size',loading:true}));
     await panel.getByRole('status').waitFor();
     assert.ok(await panel.getByRole('heading').evaluate(h=>h.scrollWidth>h.clientWidth));

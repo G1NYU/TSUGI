@@ -1,5 +1,6 @@
 import React from 'react';
 import './tsugi-surface-finish.css';
+import './tsugi-workspace-atmosphere.css';
 import './tsugi-silk-controls.css';
 import './tsugi-file-picker.css';
 import './tsugi-progress.css';

@@ -6955,3 +6955,11 @@ msgstr "Scroll tabs right"
 
 msgid "Watch settings sections"
 msgstr "Watch settings sections"
+
+#: src/app/music/player.tsx
+msgid "New floating player: Frosted Glass"
+msgstr "New floating player: Frosted Glass"
+
+#: src/app/music/player.tsx
+msgid "Now enabled. Change the look anytime in Music settings → Player settings."
+msgstr "Now enabled. Change the look anytime in Music settings → Player settings."

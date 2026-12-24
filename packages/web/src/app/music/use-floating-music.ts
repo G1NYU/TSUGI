@@ -8,7 +8,7 @@ import type { MusicPlayerProps } from './player';
 import { nextQueueIndex } from '@/lib/music/queue';
 
 /** The second window never owns playback. Its controls are checked against the current main-player epoch. */
-export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette, prefs: Pick<PlayerVisuals, 'seekTheme' | 'seekColor' | 'transportTheme'>, globalPalette: PlayerPalette) {
+export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette, prefs: Pick<PlayerVisuals, 'seekTheme' | 'seekColor' | 'transportTheme' | 'surfaceTheme' | 'volumeTheme'>, globalPalette: PlayerPalette) {
   const available = !!appBridge()?.musicFloating;
   const taskbarAvailable = available && !!appBridge()?.musicTaskbar;
   const [open, setOpen] = React.useState(false);
@@ -20,13 +20,15 @@ export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette, pr
   const artist = links?.artistLinks?.[0];
   const album = links?.albumLink;
   const transportTheme = parseTransportTheme(prefs.transportTheme);
+  const sourceLabel = active && prefs.surfaceTheme === 'frosted' ? [p.sourceName,p.quality].filter(Boolean).join(' · ').slice(0,512) : '';
   const snapshot: FloatingSnapshot = {
     epoch: p.playbackEpoch ?? 0, available: active, title: active ? p.track!.title.slice(0, 512) : '',
     artist: active ? (p.track!.artist ?? '').slice(0, 512) : '', artwork: active ? floatingArtwork(p.track!.artworkURL) : null,
     ...(artist ? { catalogueArtist: artist.title.slice(0, 512) } : {}),
     ...(album ? { catalogueAlbum: album.title.slice(0, 512) } : {}),
     paused: p.paused, loading: p.loading, duration, position: finiteRange(p.position, duration),
-    transportTheme,
+    ...(sourceLabel ? {sourceLabel} : {}),
+    transportTheme, surfaceTheme:prefs.surfaceTheme, volumeTheme:prefs.volumeTheme,
     ...(transportTheme !== 'classic' ? { transportAccent: floatingPalette(globalPalette).accent } : {}),
     volume: finiteRange(p.volume, 1), seekTheme: prefs.seekTheme, seekColor: prefs.seekColor, shuffle: p.shuffle, repeat: p.repeat, palette: floatingPalette(palette),
   };

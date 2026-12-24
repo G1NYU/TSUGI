@@ -6,7 +6,7 @@ import { assertMusicRailPlayerSeam } from './music-player-seam.mjs';
 // The underlay is a test-only target below the production surface, with two
 // broad color bands and fine stripes that a working frost layer must resolve
 // differently. Crop out controls for the pixel measurements.
-async function assertPaintedFrost(page, player, label) {
+export async function assertPaintedFrost(page, player, label) {
   const selector='[data-mini-frost-probe]';
   const probe=page.locator(selector);
   const geometry=await player.evaluate(node=>{

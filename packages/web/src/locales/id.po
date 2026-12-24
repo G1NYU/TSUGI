@@ -23883,3 +23883,32 @@ msgstr "Verifikasi"
 #. js-lingui-explicit-id
 msgid "Dead black"
 msgstr "Hitam mutlak"
+
+msgid "Frosted Glass"
+msgstr "Kaca buram"
+
+msgid "Apply Frosted Glass"
+msgstr "Terapkan kaca buram"
+
+msgid "Player materials"
+msgstr "Material pemutar"
+
+msgid "Floating player material"
+msgstr "Material pemutar mengambang"
+
+msgid "Volume control theme"
+msgstr "Tema kontrol volume"
+
+msgid "Uses the frosted highlight"
+msgstr "Menggunakan sorotan kaca buram"
+
+msgid "Match the floating player, transport, seek and volume in one step, or choose each separately."
+msgstr "Selaraskan pemutar mengambang, kontrol pemutaran, bilah kemajuan, dan volume dalam satu langkah, atau pilih masing-masing secara terpisah."
+
+#: src/app/music/player.tsx
+msgid "New floating player: Frosted Glass"
+msgstr "Pemutar mengambang baru: Kaca buram"
+
+#: src/app/music/player.tsx
+msgid "Now enabled. Change the look anytime in Music settings → Player settings."
+msgstr "Sudah aktif. Ubah tampilannya kapan saja di pengaturan musik → Pengaturan pemutar."

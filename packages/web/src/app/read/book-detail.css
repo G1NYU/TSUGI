@@ -1,7 +1,42 @@
-:root[data-host='desktop'] .yomi-workspace:is([data-read-view='books'],[data-read-view='book-detail']) .tsugi-books-header-tools .tsugi-reading-global {
+:root[data-host='desktop'] .yomi-workspace[data-read-view='book-detail'] .tsugi-books-header-tools .tsugi-reading-global {
   width:clamp(150px,22vw,220px);
   max-width:100%;
 }
+:root[data-host='desktop'] .yomi-workspace [data-read-hero='books'] .tsugi-books-header-tools {
+  display:flex;
+  flex:0 1 auto;
+  flex-wrap:nowrap;
+  max-inline-size:100%;
+}
+:root[data-host='desktop'] .yomi-workspace [data-read-hero='books'] .tsugi-books-header-tools .tsugi-reading-global {
+  flex:0 1 350px;
+  inline-size:350px;
+  max-inline-size:100%;
+  min-inline-size:0;
+  min-block-size:48px;
+}
+:root[data-host='desktop'] .yomi-workspace [data-read-hero='books'] .tsugi-books-header-tools > .tsugi-read-action {
+  flex:none;
+  min-block-size:48px;
+}
+@media (width <= 760px) {
+  :root[data-host='desktop'] .yomi-workspace [data-read-hero='books'] .tsugi-books-header-tools {
+    flex:1 1 100%;
+    flex-wrap:wrap;
+    inline-size:100%;
+    justify-content:flex-start;
+  }
+  :root[data-host='desktop'] .yomi-workspace [data-read-hero='books'] .tsugi-books-header-tools .tsugi-reading-global {
+    flex:1 1 100%;
+  }
+}
+:root[data-host='desktop'] .yomi-workspace [data-read-hero='books'] .tsugi-spotlight-source-cover[data-book-cover-ready='false'] {
+  visibility:hidden;
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+  [data-read-hero='books'] .tsugi-spotlight-backdrop > img { display:none; }
+}
+
 .book-detail-page {
   --book-detail-inset:clamp(16px,3vw,54px);
   --book-cover-width:clamp(150px,17vw,282px);

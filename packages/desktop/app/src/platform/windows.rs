@@ -670,18 +670,12 @@ pub fn display_probe(video: &VideoSurface) -> Option<DisplayProbe> {
 /// mpv keeps the display on itself, as the video is its own window.
 pub fn keep_awake(_on: bool) {}
 
-pub fn open_external(url: &str) {
-    let (op, file) = (wide("open"), wide(url));
-    unsafe {
-        ShellExecuteW(
-            std::ptr::null_mut(),
-            op.as_ptr(),
-            file.as_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+pub fn open_external(url: &str) { let _=open_external_checked(url); }
+
+/// The ShellExecute receipt is checked without logging the potentially private URL.
+pub fn open_external_checked(url:&str)->bool {
+    let (op,file)=(wide("open"),wide(url));
+    unsafe { (ShellExecuteW(std::ptr::null_mut(),op.as_ptr(),file.as_ptr(),std::ptr::null(),std::ptr::null(),SW_SHOWNORMAL) as isize)>32 }
 }
 
 pub fn choose_program(window: &Window, title: &str) -> Option<PathBuf> {

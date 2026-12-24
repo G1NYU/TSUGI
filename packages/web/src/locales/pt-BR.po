@@ -5839,3 +5839,32 @@ msgstr "Fundo da tela inicial atualizado."
 #: src/components/shell/home-background-setting.tsx
 msgid "Restore default background"
 msgstr "Restaurar fundo padrão"
+
+msgid "Frosted Glass"
+msgstr "Vidro fosco"
+
+msgid "Apply Frosted Glass"
+msgstr "Aplicar vidro fosco"
+
+msgid "Player materials"
+msgstr "Materiais do player"
+
+msgid "Floating player material"
+msgstr "Material do player flutuante"
+
+msgid "Volume control theme"
+msgstr "Tema do controle de volume"
+
+msgid "Uses the frosted highlight"
+msgstr "Usa o reflexo do vidro fosco"
+
+msgid "Match the floating player, transport, seek and volume in one step, or choose each separately."
+msgstr "Combine o player flutuante, os controles de reprodução, a barra de progresso e o volume em uma etapa ou escolha cada um separadamente."
+
+#: src/app/music/player.tsx
+msgid "New floating player: Frosted Glass"
+msgstr "Novo player flutuante: Vidro fosco"
+
+#: src/app/music/player.tsx
+msgid "Now enabled. Change the look anytime in Music settings → Player settings."
+msgstr "Ativado. Altere a aparência a qualquer momento nas configurações de música → configurações do player."

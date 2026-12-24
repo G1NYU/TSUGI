@@ -226,8 +226,8 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     await resumeHero.waitFor();
     assert.deepEqual(await resumeHero.evaluate(node=>{
       const style=getComputedStyle(node);
-      return [style.overflow,style.borderTopColor,style.borderTopLeftRadius];
-    }),['visible','rgba(0, 0, 0, 0)','0px'],'the Books resume hero does not pick up a frame without artwork');
+      return [style.overflow,style.borderTopWidth,style.borderTopLeftRadius];
+    }),['visible','0px','0px'],'the Books resume hero does not pick up a frame without artwork');
     const coverMeter=books.locator('.tsugi-reading-resume-card .tsugi-manga-cover progress');
     await coverMeter.waitFor();
     assert.ok(await coverMeter.evaluate(node=>{
@@ -267,10 +267,15 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
       const stage=document.querySelector('#stage'),canvas=stage.querySelector('canvas');
       const {width,height}=canvas;
       const bytes=canvas.getContext('2d').getImageData(0,0,width,height).data;
+      // Snapshot style and page with the measured pixels before the async hash.
+      // A late resize can replace the canvas during digest; querying the
+      // detached element would report an empty computed background.
+      const paper=getComputedStyle(canvas).backgroundColor,page=stage.dataset.page;
       const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))];
-      return {page:stage.dataset.page,width,height,digest,paper:getComputedStyle(canvas).backgroundColor};
+      return {page,width,height,digest,paper};
     });
     const beforePdfTheme=await pdfPixels();
+    assert.equal(beforePdfTheme.paper,'rgb(255, 255, 255)','PDF paper is white before theme change');
     await setAppTheme('aio-dark');
     await engine().waitForFunction(()=>getComputedStyle(document.querySelector('#stage')).backgroundColor==='rgb(9, 13, 16)');
     assert.deepEqual(await pdfPixels(),beforePdfTheme,'theme changes only the PDF surround, not the page, its dimensions, or rendered pixels');

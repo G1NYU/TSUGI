@@ -16,6 +16,7 @@ import { createTrackLyricsSession, useTrackLyrics } from './use-track-lyrics';
 import type { TrackLyrics } from '@/lib/music/lyrics';
 import { usePanelViewport } from './panel-motion';
 import type { EclipseTrack, EclipseCatalogItem } from '@/lib/music/eclipse';
+import type { CardContextAction } from '@/components/media/card-context-menu';
 import { CatalogueByline, type CatalogueOpener } from './queue-track-menu';
 import type { QueueEntry } from '@/lib/music/queue';
 import { parsePlayerTemplate } from '@/lib/music/player-template';
@@ -33,9 +34,11 @@ import './offcut-type.css';
 import './offcut.css';
 import './player-title-polish.css';
 import './player-expand-entry.css';
-import { musicTime } from '@/lib/music/player-visuals';
+import { FROSTED_NOTICE_KEY, musicTime } from '@/lib/music/player-visuals';
+import { toast } from 'sonner';
 import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';
+import './frosted-player.css';
 import { VolumeControl } from './volume-control';
 import { useFloatingMusic } from './use-floating-music';
 import { storage } from '@/lib/storage';
@@ -57,6 +60,7 @@ export type MusicPlayerProps = {
   sourceId?: string;
   localLyrics?: TrackLyrics|null;
   catalogueOpener?:CatalogueOpener;
+  trackMenuActions?:(track:EclipseTrack,sourceId?:string)=>CardContextAction[];
   openFloatingCatalogue?: (item: EclipseCatalogItem) => boolean;
   sourceName: string;
   queue: QueueEntry<EclipseTrack>[];
@@ -141,7 +145,7 @@ export function Timeline({ p, palette, showDuration = false, ruler = false }: { 
     {!p.loading && !p.paused && !p.error && <i aria-hidden="true" />}
     {p.error ? <Trans>Broadcast unavailable</Trans> : p.loading ? <Trans>Tuning in…</Trans> : p.paused ? <Trans>Broadcast stopped</Trans> : <Trans>Live broadcast</Trans>}
   </div>;
-  const splice = prefs.seekTheme === 'splice' && Number.isFinite(p.duration) && p.duration > 0;
+  const splice = (prefs.seekTheme === 'splice' || prefs.seekTheme === 'frosted') && Number.isFinite(p.duration) && p.duration > 0;
   return (
     <div className={`oto-timeline flex w-full items-center gap-3 text-xs tabular-nums${ruler ? ' oto-timeline-ruler' : ''}`}
       style={{color:palette.muted}}>
@@ -218,6 +222,18 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   const visible = p.visible !== false && !suppressTransport && !!p.track;
   const dockVisible = visible && dockAvailable && !p.expanded && dockMode !== 'closed';
   const dockNow = dockVisible && dockMode === 'now';
+  // Show the update once, in context, never over video or the reading workspace.
+  // Leave the notice pending until the user actually sees the new mini-player.
+  const announcedFrost = React.useRef(false);
+  React.useEffect(() => {
+    if (!visible || p.live || p.expanded || dockNow || visualSettings.prefs.surfaceTheme!=='frosted' ||
+        announcedFrost.current || storage.get(FROSTED_NOTICE_KEY)===true) return;
+    announcedFrost.current=true;
+    storage.set(FROSTED_NOTICE_KEY,true);
+    toast.info(t`New floating player: Frosted Glass`,{
+      id:'tsugi-frosted-player-intro',description:t`Now enabled. Change the look anytime in Music settings → Player settings.`,duration:8000,closeButton:true,className:'tsugi-frosted-rollout-toast',
+    });
+  },[visible,p.live,p.expanded,dockNow,visualSettings.prefs.surfaceTheme]);
   const dockViewport = usePanelViewport<HTMLDivElement>(dockVisible ? dockMode : null, !dockNow);
   const [lyricSession] = React.useState(createTrackLyricsSession);
   const dockLyrics = useTrackLyrics(p.live ? null : p.track, p.sourceId ?? p.sourceName, p.mediaDuration, !p.live && dockVisible && dockMode !== 'queue', lyricSession,p.localLyrics);
@@ -457,7 +473,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
     <PlayerVisualsProvider value={{prefs:visualSettings.prefs,urls:visualSettings.urls,transportAccent:basePalette}}>
       {workspaceToolbar}
       {workspaceSettings}
-      {!suppressTransport && !p.expanded && !dockNow && <section ref={motionRoot} aria-label={t`Music player`} data-player-material="glass"
+      {!suppressTransport && !p.expanded && !dockNow && <section ref={motionRoot} aria-label={t`Music player`} data-player-material="glass" data-player-surface={visualSettings.prefs.surfaceTheme}
         className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
         {track.artworkURL && <div className="oto-mini-frost-art" data-ui="mini-frost-art" aria-hidden="true">
           <PlayingArtwork source={track.artworkURL} target={544} projection className="size-full object-cover"/>

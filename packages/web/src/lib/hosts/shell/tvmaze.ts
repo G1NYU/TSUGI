@@ -44,8 +44,9 @@ function parseRows(value:unknown, preserveEpisodes=false):ShowRow[]{
     const row=object(entry),show=object(row.show??object(row._embedded).show??row),external=object(show.externals);
     const id=external.imdb,name=clean(show.name,512);
     if(typeof id!=='string'||!/^tt[0-9]{1,12}$/.test(id)||!name)continue;
-    if(show.type==='Animation'&&Array.isArray(show.genres)&&show.genres.includes('Anime'))continue;
-    if(Array.isArray(show.genres)&&show.genres.some(g=>g==='Anime'||g==='Adult'))continue;
+    // Schedule rows retain mapped anime for the release calendar. Discovery
+    // and search remain non-anime catalogues; adult titles are always excluded.
+    if(Array.isArray(show.genres)&&show.genres.some(g=>g==='Adult'||(!preserveEpisodes&&g==='Anime')))continue;
     if(show.type!=='Scripted'&&show.type!=='Animation'&&show.type!=='Documentary')continue;
     const images=object(show.image),art=poster(images.medium)??poster(images.original);
     const premiered=typeof show.premiered==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(show.premiered)?show.premiered:undefined;
@@ -154,18 +155,19 @@ async function request(path:string,signal:AbortSignal):Promise<ShowRow[]>{
     return parseRows(JSON.parse(raw),path.startsWith('/schedule'));
   }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
-async function cachedRows(path:string,signal:AbortSignal):Promise<ShowRow[]>{
+async function cachedRows(path:string,signal:AbortSignal,includeAnime=false):Promise<ShowRow[]>{
+  const select=(rows:ShowRow[])=>includeAnime?rows:rows.filter(row=>!row.genres.includes('Anime'));
   const hit=cache.get(path);
-  if(hit&&hit.expires>Date.now())return hit.rows;
+  if(hit&&hit.expires>Date.now())return select(hit.rows);
   const rows=await request(path,signal);
   if(!signal.aborted){
     if(cache.size>=64)cache.delete(cache.keys().next().value!);
     cache.set(path,{rows,expires:Date.now()+(path.startsWith('/shows?page=')?86400000:600000)});
   }
-  return rows;
+  return select(rows);
 }
 export async function loadTvmazeFeed(feed:SeriesFeed,signal:AbortSignal,includeEpisodes=false):Promise<TvmazeScheduleItem[]>{
-  const rows=await cachedRows(tvmazeFeedPath(feed),signal);
+  const rows=await cachedRows(tvmazeFeedPath(feed),signal,includeEpisodes);
   const seen=new Set<string>();
   const selected=includeEpisodes?rows:rows.filter(({item})=>{
     if(seen.has(item.id))return false;

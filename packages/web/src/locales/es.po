@@ -23871,3 +23871,32 @@ msgstr "Verificar"
 #. js-lingui-explicit-id
 msgid "Dead black"
 msgstr "Negro absoluto"
+
+msgid "Frosted Glass"
+msgstr "Vidrio esmerilado"
+
+msgid "Apply Frosted Glass"
+msgstr "Aplicar vidrio esmerilado"
+
+msgid "Player materials"
+msgstr "Materiales del reproductor"
+
+msgid "Floating player material"
+msgstr "Material del reproductor flotante"
+
+msgid "Volume control theme"
+msgstr "Tema del control de volumen"
+
+msgid "Uses the frosted highlight"
+msgstr "Usa el reflejo esmerilado"
+
+msgid "Match the floating player, transport, seek and volume in one step, or choose each separately."
+msgstr "Combina el reproductor flotante, los controles de reproducción, la barra de progreso y el volumen en un paso, o elige cada uno por separado."
+
+#: src/app/music/player.tsx
+msgid "New floating player: Frosted Glass"
+msgstr "Nuevo reproductor flotante: Vidrio esmerilado"
+
+#: src/app/music/player.tsx
+msgid "Now enabled. Change the look anytime in Music settings → Player settings."
+msgstr "Activado. Cambia su aspecto en cualquier momento en los ajustes de música → Ajustes del reproductor."

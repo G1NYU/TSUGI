@@ -47,6 +47,7 @@ type CollectionSaving = {
   onQueue(source:MusicConnection,tracks:EclipseTrack[],mode:QueueMode):void;
   isArtistFollowed?(sourceId: string, artistId: string): boolean;
   trackInformation?(track: EclipseTrack, sourceId: string): CardContextAction;
+  playlistAction?(track:EclipseTrack,sourceId:string):CardContextAction|undefined;
   onArtistFollow?(sourceId: string, artistId: string, title: string, next: boolean): void;
 };
 
@@ -460,6 +461,7 @@ export function MusicCollection({
   const navigation = (track: EclipseTrack) => [
     ...(openTrackCatalogue ? catalogueNavigationActions(linkedTrack(track), openTrackCatalogue) : []),
     ...(!metadata && saving.trackInformation ? [saving.trackInformation(track, source.id)] : []),
+    ...(!metadata ? [saving.playlistAction?.(track,source.id)].filter((action):action is CardContextAction=>!!action) : []),
   ];
   React.useLayoutEffect(() => {
     if (!detail || !visible || !restore.current || restore.current.item !== current) return;
@@ -1043,6 +1045,7 @@ export function MusicDiscover({
   const playingNavigation = contextualTrack && nowPlaying ? catalogueActionsFor?.(contextualTrack, nowPlaying.sourceId) : undefined;
   const playingAction = playingNavigation?.find(action => action.id.startsWith('open-album:')) ??
     playingNavigation?.find(action => action.id.startsWith('open-artist:'));
+  const playbackActions=['add-to-playlist','open-discography'].flatMap(id=>playingNavigation?.filter(action=>action.id===id)??[]);
   const catalogueJump=()=>{
     const lane=discoverRoot.current?.querySelector<HTMLElement>('.tsugi-catalog-lane:has(.tsugi-music-tile)');
     if(!lane){onSearch();return;}
@@ -1076,7 +1079,7 @@ export function MusicDiscover({
       title:contextualTrack.title,byline:[contextualTrack.artist,contextualTrack.album].filter(Boolean).join(' · '),
       providerLabel:nowPlaying.sourceName,badges:nowPlaying.badges,quality:nowPlaying.quality,artwork:contextualTrack.artworkURL,paused:nowPlaying.paused,
       action:playingAction?.id.startsWith('open-album:')?'album':playingAction?'artist':'player',
-      actionLabel:playingAction?.label,open:playingAction?()=>playingAction.run():onOpenPlayer,
+      actionLabel:playingAction?.label,open:playingAction?()=>playingAction.run():onOpenPlayer, actions:playbackActions,
     }:undefined}
     hasSource={!!source} loading={loading} findAndPlay={!!featuredRow?.metadata} onLibrary={onLibrary}
     onOpen={()=>featured&&featuredRow?openCatalogItem(featuredRow,featured):source?onSearch():onConfigure()}

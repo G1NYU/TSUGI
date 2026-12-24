@@ -19,7 +19,7 @@ import { AIRING_DAYS,AIRING_TITLE_LIMIT,calendarDates,calendarTitles,airingEntri
 
 type Item=CatalogPage['items'][number];
 const feeds:SeriesFeed[]=['streaming-today','streaming-tomorrow','broadcast-us','broadcast-kr','broadcast-jp','broadcast-fr','broadcast-gb'];
-const calendarFeeds:SeriesFeed[]=['broadcast-us','broadcast-kr','broadcast-jp','broadcast-fr','broadcast-gb','streaming-today','streaming-tomorrow'];
+const calendarFeeds:SeriesFeed[]=['broadcast-us','broadcast-kr','broadcast-jp','broadcast-gb','streaming-today','streaming-tomorrow'];
 const regions:Partial<Record<SeriesFeed,string>>={'broadcast-us':'US','broadcast-gb':'GB','broadcast-fr':'FR','broadcast-kr':'KR','broadcast-jp':'JP'};
 const scheduleClock=(episode:TvmazeEpisode|undefined,locale:string)=>{
   if(episode?.airstamp){

@@ -343,6 +343,20 @@ async function verifyDiscoverPagination({page,feature,trackTitle,screenshotDir})
     await feature.locator('.oto-discover-playing-cover img').evaluate(img=>img.decode());
     await resetScroll();
     const playing=await geometry();
+    if(width===768) {
+      const actionGeometry=await feature.locator('.oto-discover-hero-actions').evaluate(node=>{
+        const buttons=[...node.querySelectorAll('button')];
+        return buttons.map(button=>{
+          const rect=button.getBoundingClientRect(),icon=button.querySelector('svg');
+          const glyph=icon?.getBoundingClientRect();
+          return {height:rect.height,label:button.getAttribute('aria-label')||button.innerText.trim(),
+            hit:button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)),
+            centered:!button.classList.contains('oto-discover-catalogue-action')||!!glyph&&Math.abs(glyph.x+glyph.width/2-rect.x-rect.width/2)<=.1};
+        });
+      });
+      assert.ok(actionGeometry.every(item=>item.height>=44&&item.label&&item.hit&&item.centered),'short-window actions stay labeled, aligned and reachable: '+JSON.stringify(actionGeometry));
+    }
+
     await short.press('Enter');
     await feature.getByRole('heading',{name:'Mix',exact:true}).waitFor();
     await resetScroll();
@@ -358,14 +372,12 @@ async function verifyDiscoverPagination({page,feature,trackTitle,screenshotDir})
       assert.ok(Math.abs(state.baseline-playing.baseline)<=.5,`${width}px stable selector baseline: ${JSON.stringify({playing,featuredShort,featuredLong})}`);
     }
     assert.ok(featuredShort.titleLines===1&&featuredLong.titleLines===2,`${width}px title wrapping coverage: ${JSON.stringify({featuredShort,featuredLong})}`);
-    if(width!==768){
-      assert.ok([playing,featuredShort,featuredLong].every(state=>state.hittable),`${width}px dot targets reachable without an overlapping shell`);
-    }
+    assert.ok([playing,featuredShort,featuredLong].every(state=>state.hittable),`${width}px dot targets reachable without an overlapping shell`);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`discover-centered-selector-long-${width}.png`),animations:'disabled'});
     await long.press('Home');
     assert.equal(await now.getAttribute('aria-pressed'),'true');
     assert.ok(await now.evaluate(button=>document.activeElement===button&&button.matches(':focus-visible')&&getComputedStyle(button).outlineWidth==='2px'),'Home selects Now Playing and preserves the visible focus ring');
-    if(width!==768&&screenshotDir) {
+    if(screenshotDir) {
       await resetScroll();
       await page.screenshot({path:join(screenshotDir,`discover-centered-selector-playing-${width}.png`),animations:'disabled'});
     }

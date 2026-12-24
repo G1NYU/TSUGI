@@ -96,7 +96,7 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
         <div className="tsugi-rail-footer" data-ui="tsugi-shared-rail-footer">
           {globalSettings&&<button type="button" className="tsugi-rail-global" disabled={disabled} onClick={actions.openSettings} title={settings} aria-label={settings}><WatchIcon name="Settings" data-settings-scope="app"/><span>{settings}</span></button>}
           <button className="tsugi-rail-toggle" data-ui="tsugi-rail-toggle" type="button" aria-expanded={expanded} aria-label={toggleLabel} title={toggleLabel} onClick={toggle}>
-            <WatchIcon name={expanded ? 'PanelLeftClose' : 'PanelLeftOpen'}/>
+            <WatchIcon name="Menu"/>
           </button>
         </div>
       </div>

@@ -16,6 +16,8 @@ type SwitchRequest = { from: string; to: Destination; trigger: HTMLButtonElement
 const switched = new WeakMap<Document, SwitchRequest>();
 const activeButton = '[aria-current="page"]'; // eslint-disable-line lingui/no-unlocalized-strings -- DOM selector.
 const handoffDuration = 1100;
+const centerX = (box: DOMRect) => box.left + box.width / 2;
+const centerY = (box: DOMRect) => box.top + box.height / 2;
 
 export function RailMediaSwitcher({ area, actions, disabled, className = '', onVideoOpen }: {
   area: 'home' | Destination;
@@ -82,8 +84,10 @@ export function RailMediaSwitcher({ area, actions, disabled, className = '', onV
         const ease = getComputedStyle(marker).getPropertyValue('--tsugi-feedback-ease').trim() || 'ease-out';
         // On rapid switches, start from the departing pill’s painted position,
         // not from the icon it had not yet reached.
-        const x = from.offsetLeft - current.offsetLeft + pending.offsetX;
-        const y = from.offsetTop - current.offsetTop + pending.offsetY;
+        const departure = from.getBoundingClientRect();
+        const arrival = current.getBoundingClientRect();
+        const x = centerX(departure) - centerX(arrival) + pending.offsetX;
+        const y = centerY(departure) - centerY(arrival) + pending.offsetY;
         marker.animate([
           // eslint-disable-next-line lingui/no-unlocalized-strings -- CSS lengths.
           { translate: `${x}px ${y}px` },
@@ -107,8 +111,8 @@ export function RailMediaSwitcher({ area, actions, disabled, className = '', onV
       const marker = nav?.querySelector('.tsugi-selection-glide[data-ready]:not([hidden])')?.getBoundingClientRect();
       const next = {
         from: area, to: destination, trigger: event.currentTarget, keyboard: event.detail === 0, at: performance.now(),
-        offsetX: selected && marker ? marker.left - selected.left - 1 : 0,
-        offsetY: selected && marker ? marker.top - selected.top - 1 : 0,
+        offsetX: selected && marker ? centerX(marker) - centerX(selected) : 0,
+        offsetY: selected && marker ? centerY(marker) - centerY(selected) : 0,
       };
       switched.set(doc, next);
       // A route may open a chooser instead of a rail. Do not retain its

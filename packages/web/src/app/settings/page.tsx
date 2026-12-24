@@ -498,6 +498,25 @@ function WideSettings({
   const shown = React.useDeferredValue(active.id);
   const desktop = currentHost().name === 'desktop';
   const searching = words.length > 0;
+  const layoutRef = React.useRef<HTMLDivElement>(null);
+  const indexRef = React.useRef<HTMLDivElement>(null);
+  // Match the visible settings groups, not the Donate action beneath them.
+  // The account cards may grow naturally when translated or more profiles exist.
+  React.useLayoutEffect(() => {
+    const layout = layoutRef.current, index = indexRef.current;
+    if (!desktop || !layout || !index) return;
+    const groups = Array.from(index.querySelectorAll<HTMLElement>('[data-ui="settings-tab-group"]'));
+    const last = groups.at(-1), list = index.querySelector<HTMLElement>('[data-ui="settings-tabs"]');
+    if (!last || !list) return;
+    const measure = () => {
+      const bottom = Math.min(last.getBoundingClientRect().bottom, list.getBoundingClientRect().bottom);
+      layout.style.setProperty('--aio-settings-group-height', Math.max(0, bottom - index.getBoundingClientRect().top) + 'px');
+    };
+    const observer = new ResizeObserver(measure);
+    [index, list, ...groups].forEach(node => observer.observe(node));
+    measure();
+    return () => { observer.disconnect(); layout.style.removeProperty('--aio-settings-group-height'); };
+  }, [desktop, all.length]);
   const open = (id: string) => {
     onQuery('');
     if(onPick) onPick(id);
@@ -515,6 +534,7 @@ function WideSettings({
         <h1 data-ui="page-title" className="text-3xl font-bold"><Trans>Settings</Trans></h1>
       )}
       <Tabs
+        ref={layoutRef}
         data-ui="settings-layout"
         value={searching ? '' : active.id}
         onValueChange={open}
@@ -532,6 +552,7 @@ function WideSettings({
         listClass="block h-fit w-full space-y-3"
       >
         <div
+          ref={indexRef}
           data-sticky
           data-ui="settings-index"
           className="sticky top-6 z-[1] flex max-h-[calc(100vh-3rem)] flex-col gap-3 self-start"

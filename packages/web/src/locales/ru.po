@@ -24005,3 +24005,32 @@ msgstr "Проверка"
 #. js-lingui-explicit-id
 msgid "Dead black"
 msgstr "Абсолютный чёрный"
+
+msgid "Frosted Glass"
+msgstr "Матовое стекло"
+
+msgid "Apply Frosted Glass"
+msgstr "Применить матовое стекло"
+
+msgid "Player materials"
+msgstr "Материалы проигрывателя"
+
+msgid "Floating player material"
+msgstr "Материал плавающего проигрывателя"
+
+msgid "Volume control theme"
+msgstr "Тема регулятора громкости"
+
+msgid "Uses the frosted highlight"
+msgstr "Используется матовый блик"
+
+msgid "Match the floating player, transport, seek and volume in one step, or choose each separately."
+msgstr "Настройте плавающий проигрыватель, кнопки воспроизведения, шкалу перемотки и громкость одним действием или по отдельности."
+
+#: src/app/music/player.tsx
+msgid "New floating player: Frosted Glass"
+msgstr "Новый плавающий проигрыватель: Матовое стекло"
+
+#: src/app/music/player.tsx
+msgid "Now enabled. Change the look anytime in Music settings → Player settings."
+msgstr "Включено. Внешний вид можно изменить в настройках музыки → Настройки проигрывателя."

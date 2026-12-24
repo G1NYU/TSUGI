@@ -1,11 +1,9 @@
 :root[data-host=desktop] .tsugi-direct-watch[data-watch-layout=rail] {
-  --tsugi-rail-width:72px;
   --watch-ease:cubic-bezier(.2,.8,.2,1);
 }
-:root[data-host=desktop] .tsugi-direct-watch:has(.tsugi-watch-shared-rail[data-rail-open=true]) {--tsugi-rail-width:min(221px,52vw)}
 :root[data-host=desktop] .tsugi-direct-watch .tsugi-watch-shared-rail[data-expanded] {
   width:var(--tsugi-rail-width); min-width:0; padding:max(17px,var(--tsugi-window-strip,0px)) 12px 20px;
-  background:#101116;gap:12px;
+  gap:12px;
   & .tsugi-rail-body {padding:0 0 3px;gap:16px;min-height:0;overflow-y:auto;scrollbar-width:none;width:100%}
   & .tsugi-watch-nav {gap:4px}
   & .tsugi-watch-rail-search {margin-block-end:4px}
@@ -282,3 +280,10 @@
 .watch-settings-destinations{margin-block:3px 14px}
 .watch-panel [data-ui='watch-appearance-home'] .tsugi-home-customization{padding-block-end:0}
 .watch-panel [data-ui='watch-appearance-home'] .tsugi-watch-catalogue-refresh{justify-self:start}
+
+/* The compact Watch shell now reserves the same 58px rail as every other hub. */
+@media(max-width:760px) {
+  :root[data-host=desktop] .tsugi-direct-watch .tsugi-watch-shared-rail[data-expanded=false] {
+    padding-inline:4px 5px;
+  }
+}

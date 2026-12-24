@@ -10,8 +10,8 @@ import { assertContextMenuDesign } from './context-menu-design-browser.mjs';
 import { collectAppPerformance, installAppPerformanceFixture } from './app-performance-browser.mjs';
 import { installLowerDiscoverFixture } from './music-discover-lower-browser.mjs';
 
-export async function verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, sidebarOnly = false, settingsGallery = false, baseline = false, performanceViewport }) {
-  const page = await browser.newPage({ viewport: performanceViewport ?? { width: 1600, height: 1000 }, locale: 'en-GB', reducedMotion: performanceViewport ? 'no-preference' : 'reduce' });
+export async function verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, sidebarOnly = false, settingsGallery = false, aioVisualCorrections = false, baseline = false, performanceViewport }) {
+  const page = await browser.newPage({ viewport: performanceViewport ?? (aioVisualCorrections ? { width: 2048, height: 1124 } : { width: 1600, height: 1000 }), locale: 'en-GB', reducedMotion: performanceViewport ? 'no-preference' : 'reduce' });
   page.setDefaultTimeout(20_000);
   const failures = [];
   const unexpected = new Set();
@@ -62,7 +62,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
   };
   try {
     await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);if(window.top===window)window.aiostreamsApp.miniPlayer=true;${performanceViewport ? `if(window.top===window){(${installLowerDiscoverFixture.toString()})();(${installAppPerformanceFixture.toString()})();}` : ''}`});
-    await page.addInitScript(({ base, userId, sidebarOnly }) => {
+    await page.addInitScript(({ base, userId, sidebarOnly, aioVisualCorrections }) => {
       const put = (key, value) => localStorage.setItem(key, JSON.stringify(value));
       put('aiostreams-web-servers', [{ base, name: 'Original movie server', logo: null, lastUsed: 1 }]);
       put('aiostreams-web-server', base);
@@ -73,11 +73,14 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
       put('tsugi-onboarding-complete-v1', true);
       put('tsugi-startup-area-v1', 'video');
       put('aiostreams-web-interface-desktop-navigation', 'sidebar');
+      if (aioVisualCorrections && window.top===window) {
+        window.__stremioFixture.profiles[0].refract={connected:true,username:'Original fixture',enabled:false,pending:0,sent:0,skipped:0,retryAt:0,lastError:null};
+      }
       if (sidebarOnly) {
         localStorage.setItem('tsugi-watch-sidebar', 'expanded');
         localStorage.setItem('tsugi-music-sidebar', 'collapsed');
       }
-    }, { base, userId, sidebarOnly });
+    }, { base, userId, sidebarOnly, aioVisualCorrections });
     await page.routeWebSocket(url => url.pathname.startsWith(basePath + '/'), () => {});
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
@@ -98,7 +101,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
       }
       let json;
       if (path === '/Users/Me') json = user;
-      else if (path === '/System/Info/Public') json = { ServerName: 'Original movie server', Id: 'original-fixture-server', aiostreams: { features: {} } };
+      else if (path === '/System/Info/Public') json = { ServerName: 'Original movie server', Id: 'original-fixture-server', aiostreams: { features: aioVisualCorrections ? {history:1} : {}, ...(aioVisualCorrections?{configureUrl:"/configure"}:{}) } };
       else if (path === '/UserViews') json = nodes(libraries);
       else if (path === '/QuickConnect/Enabled') json = true;
       else if (path === '/Users/Public') json = [{ ...user, HasPassword:true }];
@@ -117,7 +120,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
         { ...channel, UserData:{ PlaybackPositionTicks: 12_000_000 } },
       ]);
       else if (path === '/Items') {
-        const items = url.searchParams.has('Ids') ? movies.filter(movie => movie.Id === url.searchParams.get('Ids')) : movies;
+        const items = aioVisualCorrections && url.searchParams.get('IncludeItemTypes')==='Playlist' ? [] : url.searchParams.has('Ids') ? movies.filter(movie => movie.Id === url.searchParams.get('Ids')) : movies;
         // A distinct artwork tag keeps the PNG wash fixture independent of
         // earlier cached SVG layout art.
         json = nodes(washFixture ? items.map(movie => ({ ...movie, ImageTags:{Primary:'wash-poster'}, BackdropImageTags:['wash-backdrop'] })) : items);
@@ -144,6 +147,64 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.equal(await sharedRail.count(),1,'connected Movies uses the same desktop rail as other worlds');
     if (performanceViewport) {
       await collectAppPerformance({ page, ...performanceViewport, browserVersion: browser.version() });
+      return;
+    }
+    if(aioVisualCorrections){
+      const account=sharedRail.locator('button[data-name="account"]');
+      const avatar=account.locator('[data-rail-icon]');
+      const checkIcon=async()=>{
+        const geometry=await avatar.evaluate(node=>{
+          const rect=node.getBoundingClientRect(),button=node.closest('button').getBoundingClientRect();
+          return {width:rect.width,height:rect.height,clipped:getComputedStyle(node).clipPath,center:Math.abs(rect.top+rect.height/2-button.top-button.height/2)};
+        });
+        assert.ok(geometry.width>=20&&geometry.height>=20&&geometry.clipped==='none'&&geometry.center<=1,JSON.stringify(geometry));
+      };
+      await checkIcon();
+      await account.hover();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-account-icon-hover.png'),animations:'disabled'});
+      await account.press('Enter');
+      const panel=settingsPage().locator('[data-ui="settings-panel"][data-name="account"]:visible');
+      const lastCard=panel.locator('[data-name="refract-server"]');
+      await lastCard.getByRole('button',{name:'Link this server account'}).waitFor();
+      await page.evaluate(()=>document.fonts.ready);
+      for(const size of [{width:2048,height:1124},{width:2560,height:1440}]){
+        await page.setViewportSize(size);
+        await page.waitForFunction(()=>{
+        const settings=document.querySelector('[data-page="settings"]:not([inert])'),groups=settings?.querySelectorAll('[data-ui="settings-tab-group"]');
+        const card=settings?.querySelector('[data-ui="settings-panel"][data-name="account"] [data-name="refract-server"]');
+        if(!groups?.length||!card)return false;
+        return Math.abs(groups[groups.length-1].getBoundingClientRect().bottom-card.getBoundingClientRect().bottom)<=1;
+      });
+        await capture('aio-account-aligned-'+size.width);
+      }
+      await page.setViewportSize({width:440,height:800});
+      await panel.waitFor();
+      await noHorizontalOverflow('compact Account');
+      await capture('aio-account-440');
+      await page.setViewportSize({width:2048,height:1124});
+      await page.locator('[data-ui="tsugi-desktop-rail"][data-area="video"]:visible').locator('button[data-name="home"]').click();
+      await home().waitFor();
+      const playlists=sharedRail.locator('button[data-name="playlists"]');
+      await playlists.click();
+      const drawer=page.locator('[data-ui="dialog"][data-name="playlists"]');
+      const header=drawer.locator('[data-ui="playlists-header"]');
+      await drawer.getByText('No playlists yet. Make one here, or add a title to one from its menu.').waitFor();
+      for(const size of [{width:2048,height:1124},{width:440,height:800}]){
+        await page.setViewportSize(size);
+        await header.waitFor();
+        const geometry=await header.evaluate(node=>{
+          const next=node.nextElementSibling,head=node.getBoundingClientRect(),row=next.getBoundingClientRect(),drawer=node.closest('[role="dialog"]').getBoundingClientRect();
+          return {border:getComputedStyle(next).borderTopWidth,headerBorder:getComputedStyle(node).borderBottomWidth,gap:row.top-head.bottom,within:row.right<=drawer.right+1&&row.left>=drawer.left-1};
+        });
+        assert.equal(geometry.border,'0px',JSON.stringify(geometry));
+        assert.equal(geometry.headerBorder,'0px',JSON.stringify(geometry));
+        assert.equal(await drawer.locator('[data-ui="playlists-list"]').evaluate(node=>getComputedStyle(node).borderTopWidth),'0px');
+        assert.ok(geometry.within&&geometry.gap>=-1,JSON.stringify(geometry));
+        await capture('aio-playlists-'+size.width);
+      }
+      await page.keyboard.press('Escape');
+      await drawer.waitFor({state:'hidden'});
+      console.log('PASS AIO account icon, account card/nav alignment, playlist header and compact fit.');
       return;
     }
     if (settingsGallery) {

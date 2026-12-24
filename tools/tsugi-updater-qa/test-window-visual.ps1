@@ -1,4 +1,4 @@
-param([string]$CandidateSetup, [switch]$FromPublic103, [switch]$FromPublic104, [switch]$FromPublic105, [switch]$FromPublic106, [switch]$FromPublic107, [switch]$ReviewPublic104To105)
+param([string]$CandidateSetup, [switch]$FromPublic103, [switch]$FromPublic104, [switch]$FromPublic105, [switch]$FromPublic106, [switch]$FromPublic107, [switch]$FromPublic108, [switch]$ReviewPublic104To105)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
@@ -9,7 +9,7 @@ $previous = Join-Path $env:RUNNER_TEMP 'tsugi-window-starting-version.exe'
 $base = 'https://github.com/G1NYU/TSUGI/releases/download'
 $public102 = '50e7ae134fa4b9284cc87537679715eaa725dafb46403541ed48070906580c1f'
 if ($ReviewPublic104To105) {
-    if ($CandidateSetup -or $FromPublic103 -or $FromPublic104 -or $FromPublic105 -or $FromPublic106 -or $FromPublic107 -or
+    if ($CandidateSetup -or $FromPublic103 -or $FromPublic104 -or $FromPublic105 -or $FromPublic106 -or $FromPublic107 -or $FromPublic108 -or
         $env:GITHUB_REF -cne 'refs/heads/review/tsugi-native-installer-design') {
         throw 'Public installer review must run only on the dedicated review branch.'
     }
@@ -22,7 +22,10 @@ if ($ReviewPublic104To105) {
     Invoke-WebRequest -UseBasicParsing -Uri "$base/$tag/Tsugi-windows-x64-setup.exe" -OutFile $setup
     Write-Host 'REVIEW ONLY: public v1.0.4 to public v1.0.5; candidate handoff script, not a new installer or payload.'
 } elseif ($CandidateSetup) {
-    $fromTag, $fromHash, $expectedTag = if ($FromPublic107) {
+    $fromTag, $fromHash, $expectedTag = if ($FromPublic108) {
+        if ($env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.0.9-candidate') { throw 'Only verify the new candidate on its dedicated runner branch.' }
+        'v1.0.8', 'ca2bdb3365c546a9cd0096860a6ba50edea2ed245dece016bc5eeb63098ddcae', 'v1.0.9'
+    } elseif ($FromPublic107) {
         if ($env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.0.8-production') { throw 'Only verify the new release on its dedicated runner branch.' }
         'v1.0.7', '38bdc6d33ef6999fabc2e07cde82c13e00901fbf873493fdeb5166a9bff18225', 'v1.0.8'
     } elseif ($FromPublic106) {
