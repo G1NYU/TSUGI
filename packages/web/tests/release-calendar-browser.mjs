@@ -126,7 +126,7 @@ export async function verifyReleaseCalendarBrowser({browser,origin,installDeskto
     assert.equal(await cal.locator('[data-feed="broadcast-fr"]').count(),0,'France is removed from the calendar');
     assert.equal(await japan.locator('[data-ui="release-calendar-card"]').count(),8,'all mapped anime in the Japan schedule are shown');
     assert.equal(await japan.getByText('Unmapped Japan fixture',{exact:true}).count(),0,'unmapped titles cannot acquire fabricated playback IDs');
-    const calendarSearch=watch.locator('.tsugi-release-toolbar').getByRole('button',{name:'Search TVmaze series',exact:true});
+    const calendarSearch=watch.locator('.tsugi-release-toolbar').getByRole('button',{name:'Search movies & series',exact:true});
     await calendarSearch.click();
     const dialog=page.getByRole('dialog',{name:'Search titles',exact:true});
     await dialog.waitFor();

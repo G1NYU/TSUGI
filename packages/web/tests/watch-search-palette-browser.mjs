@@ -19,7 +19,18 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
       f.boardFixture=true;
       f.profiles[0].watchSetup={tmdbConnected:true,accountProvider:'nuvio'};
       f.paletteOverflowFixture=true;
-      f.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture streaming source',version:'1.0.0',resources:['stream'],catalogs:[],configurable:false,configurationRequired:false,p2p:false,adult:false}}];`});
+      f.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture streaming source',version:'1.0.0',resources:['stream'],catalogs:[],configurable:false,configurationRequired:false,p2p:false,adult:false}}];
+      if(localStorage.getItem('test-federated-metadata')==='true'){
+        const f=window.__stremioFixture;
+        f.federatedSearchFixture=true;
+        f.metadataSearchUnavailable=true;
+        const base={name:'French metadata fixture',version:'1.0.0',resources:['catalog','meta'],configurable:false,configurationRequired:false,p2p:false,adult:false};
+        const catalog=i=>({id:'metadata-search-'+i,mediaType:'series',name:'Metadata search '+i,extras:[{name:'search',required:true,options:[],optionsLimit:null}]});
+        f.profiles[0].sources=[{sourceId:103,enabled:true,manifest:{...base,id:'fixture.french',catalogs:[...Array.from({length:27},(_,i)=>catalog(i)),{...catalog(28),extras:[]},{...catalog(29),extras:[...catalog(29).extras,{name:'genre',required:true,options:['Drama'],optionsLimit:null}]}]}},
+          {sourceId:104,enabled:false,manifest:{...base,id:'fixture.disabled',catalogs:[catalog(30)]}},
+          {sourceId:105,enabled:true,manifest:{...base,id:'fixture.adult',adult:true,catalogs:[catalog(31)]}},
+          {sourceId:106,enabled:true,manifest:{...base,id:'fixture.config',configurationRequired:true,catalogs:[catalog(32)]}}];
+      }`});
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
       if(url.origin===origin)return route.continue();
@@ -321,6 +332,55 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
     assert.equal(await dialog.evaluate(el=>getComputedStyle(el,'::before').backdropFilter),'none','forced-colors switches to solid material');
     await page.mouse.click(2,2);
     await dialog.waitFor({state:'hidden'});
+    if(verify){
+      // A late catalogue provides a reality title which is absent from both
+      // built-in search providers. No live provider or real credentials used.
+      await page.emulateMedia({reducedMotion:'reduce',forcedColors:'none'});
+      await page.evaluate(()=>localStorage.setItem('test-federated-metadata','true'));
+      let tvmazeUnavailable=true;
+      await page.route('https://api.tvmaze.com/search/shows?**',route=>route.fulfill({status:tvmazeUnavailable?503:200,json:[],headers:{'access-control-allow-origin':'*'}}));
+      await page.reload({waitUntil:'domcontentloaded'});
+      const lesAnges=results.getByRole('button',{name:'Les Anges de la Téléréalité',exact:true});
+      for(const [hub,width,height] of [['Home',2560,1440],['Discover',390,600]]){
+        await page.setViewportSize({width,height});
+        await watch.locator('.tsugi-watch-nav').getByRole('button',{name:hub,exact:true}).click();
+        const start=await page.evaluate(()=>window.__stremioFixture.calls.length);
+        await watch.locator('[data-ui="watch-rail-search"] [data-ui="watch-search-trigger"]').click();
+        await input.fill('les anges');
+        await lesAnges.waitFor();
+        await page.waitForFunction(()=>window.__stremioFixture.catalogPending===0&&!document.querySelector('[data-ui="watch-search-results"] [role="status"]')?.textContent?.includes('Searching metadata'));
+        assert.equal(await lesAnges.count(),1,'two addon catalogues of the same identity merge into one card');
+        const calls=await page.evaluate(start=>window.__stremioFixture.calls.slice(start).map(c=>c.action).filter(Boolean),start);
+        assert.ok(calls.some(c=>c.kind==='tmdb-search'&&c.query==='les anges'));
+        const queried=calls.filter(c=>c.kind==='browse-catalog'&&c.extras?.search==='les anges');
+        assert.equal(new Set(queried.filter(c=>c.sourceId===103).map(c=>c.catalogId)).size,27,'every searchable catalogue is queried, including entries after the old 24-catalogue cap');
+        assert.ok(!queried.some(c=>[104,105,106].includes(c.sourceId)||['metadata-search-28','metadata-search-29'].includes(c.catalogId)),'disabled, adult, configuration-required and nonsearchable catalogues remain excluded');
+        assert.ok(await page.evaluate(()=>window.__stremioFixture.catalogPeak<=4),'native catalogue request concurrency remains bounded');
+        assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'federated results fit the existing palette');
+        if(hub==='Home'){
+          const failures=results.locator('[data-ui="watch-search-catalogue-failures"]');
+          await failures.waitFor();
+          await page.evaluate(()=>window.__stremioFixture.metadataSearchUnavailable=false);
+          await failures.getByRole('button',{name:'Retry',exact:true}).click();
+          await failures.waitFor({state:'detached'});
+          await lesAnges.waitFor();
+        }else{
+          const failure=results.locator('[data-ui="tvmaze-search-unavailable"]');
+          await failure.waitFor();
+          tvmazeUnavailable=false;
+          await failure.getByRole('button',{name:'Retry',exact:true}).click();
+          await failure.waitFor({state:'detached'});
+          await lesAnges.waitFor();
+        }
+        await capture('les-anges-'+hub.toLowerCase()+'-'+width);
+        await lesAnges.click();
+        const detail=watch.locator('[data-ui="watch-item-details"]');
+        await detail.locator('[data-video-id="tmdb:68702:1:1"]').waitFor();
+        assert.ok(await page.evaluate(start=>window.__stremioFixture.calls.slice(start).some(c=>c.action?.sourceId===103&&['metadata','browse-metadata'].includes(c.action.kind)&&c.action.itemId==='tmdb:68702'),start),'the selected metadata-only addon resolves the exact series and episode');
+        await watch.getByRole('button',{name:'Close title',exact:true}).click();
+      }
+      console.log('PASS: Home and Discover query all enabled metadata catalogues with a bounded scheduler; addon-only French reality result, duplicate identity, retry and exact episode detail verified.');
+    }
     console.log('PASS: Watch search fixture states'+(verify?', keyboard groups/activation, nested Escape, debounce, routing and focus return':''));
   }finally{await page.close();}
 }

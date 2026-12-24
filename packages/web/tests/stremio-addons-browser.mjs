@@ -407,6 +407,7 @@ export function installStremioFixture(initializeStartup=true){
       case 'browse-metadata':
       case 'metadata':{
         const source=profile.sources.find(s=>s.sourceId===a.sourceId&&s.enabled&&s.manifest.resources.includes('meta'));
+        if(f.federatedSearchFixture&&source?.sourceId===103&&a.itemId==='tmdb:68702')return reply({sourceId:103,metadata:{id:a.itemId,mediaType:'series',name:'Les Anges de la Téléréalité',description:'Synthetic metadata-only reality show fixture.',videos:[{id:'tmdb:68702:1:1',name:'Episode fixture',season:1,episode:1}]}});
         if(f.releaseCalendarMetadata?.[a.itemId]&&a.sourceId===0){
           const metadata=f.releaseCalendarMetadata[a.itemId];
           return reply({sourceId:0,metadata:{...metadata,id:a.itemId,mediaType:a.mediaType}});
@@ -609,6 +610,12 @@ export function installStremioFixture(initializeStartup=true){
           const source=profile.sources.find(s=>s.sourceId===a.sourceId&&s.enabled);
           const catalogue=source?.manifest.catalogs.find(c=>c.id===a.catalogId&&c.mediaType===a.mediaType);
           if(!catalogue)return emit(null,'unsupported-resource');
+          if(f.federatedSearchFixture&&a.catalogId.startsWith('metadata-search-')){
+            const query=a.extras.search?.toLowerCase();
+            if(a.catalogId==='metadata-search-0'&&f.metadataSearchUnavailable)return emit(null,'request');
+            const items=query==='les anges'&&['metadata-search-25','metadata-search-26'].includes(a.catalogId)?[{id:'tmdb:68702',mediaType:'series',name:'Les Anges de la Téléréalité',poster:'https://image.tmdb.org/t/p/w500/series-fixture.jpg',releaseInfo:'2011'}]:[];
+            return reply({sourceId:a.sourceId,mediaType:a.mediaType,catalogId:a.catalogId,items,sourceCount:items.length,nextSkip:null});
+          }
           if(f.homePerfFixture&&a.catalogId.startsWith('perf-')){
             const shelf=Number(a.catalogId.slice(5));
             const items=Array.from({length:18},(_,index)=>({id:'tt'+(981000+shelf*100+index),mediaType:a.mediaType,name:'Movie '+shelf+' / '+(index+1),poster:'https://image.tmdb.org/t/p/w342/perf-'+shelf+'-'+index+'.jpg'}));
@@ -1498,7 +1505,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const discoverSelected=watch.locator('[data-ui="watch-hub-navigation"] button[aria-current="page"]');
     assert.equal(await discoverSelected.getAttribute('aria-label'),'Discover');
     assert.ok(await discoverSelected.evaluate(node=>{const style=getComputedStyle(node);return ['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'].every(key=>style[key]==='0px');}),'Discover selection has no accent edge');
-    const discoverSearch=watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search TVmaze series',exact:true});
+    const discoverSearch=watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true});
     await discoverSearch.waitFor();
     assert.equal(await discoverSearch.getAttribute('aria-haspopup'),'dialog');
     assert.equal(await watch.locator('[data-ui="watch-rail-search"] button').count(),1,'Discover uses the shared primary search');
@@ -1682,7 +1689,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await discovery.locator('[data-category="thriller"]').getByRole('button',{name:'Crime and thriller fixture',exact:true}).waitFor();
     assert.ok(tvmazeRequests.includes('/schedule')&&tvmazeRequests.includes('/schedule/web')&&tvmazeRequests.includes('/shows'));
     await discoverSearch.click();
-    const tvmazeSearch=board.getByRole('searchbox',{name:'Search TVmaze series',exact:true});
+    const tvmazeSearch=board.getByRole('searchbox',{name:'Search across addons',exact:true});
     await tvmazeSearch.waitFor();
     await page.keyboard.press('Escape');
     await tvmazeSearch.waitFor({state:'hidden'});
@@ -1695,9 +1702,14 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     tvmazeSearchUnavailable=false;
     await tvmazeSearch.fill('family guy');
     const mazeResult=board.locator('[data-ui="watch-search-results"]').getByRole('button',{name:'Family Guy',exact:true});
-    await mazeResult.waitFor();
-    assert.ok(tvmazeRequests.includes('/search/shows'));
-    assert.equal(await page.evaluate(start=>window.__stremioFixture.calls.slice(start).some(a=>a.kind==='profile-request'&&['tmdb-search','browse-catalog'].includes(a.action.kind)),discoverCallsStart),false,'Discover never substitutes TMDB or addon catalogue search for TVmaze');
+    await page.waitForFunction(start=>{
+      const calls=window.__stremioFixture.calls.slice(start);
+      const results=document.querySelector('[data-ui="watch-search-results"]');
+      return calls.some(a=>a.action?.kind==='tmdb-search'&&a.action.query==='family guy')&&
+        calls.some(a=>a.action?.kind==='browse-catalog'&&a.action.extras?.search==='family guy')&&
+        results?.querySelectorAll('button[data-ui="watch-search-result"][aria-label="Family Guy"]').length===1;
+    },discoverCallsStart);
+    assert.ok(tvmazeRequests.includes('/search/shows'),'Discover combines TVmaze with TMDB and installed catalogue search');
     await mazeResult.click();
     const mazeDetail=watch.locator('[data-ui="watch-item-details"]');
     await mazeDetail.locator('[data-video-id="tt90021:1:1"]').waitFor();
