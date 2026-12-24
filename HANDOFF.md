@@ -1,3 +1,7 @@
+## December 24 — v1.0.8 Spotlight and responsiveness candidate
+
+The requested combined update builds on public v1.0.7. See [release notes](docs/releases/v1.0.8.md), [sidebar engineering comparison](docs/design/2026-12-24-sidebar-motion-comparison.md) and [four-pass visual acceptance](docs/design/2026-12-24-spotlight-release-audit.md). Release only after exact source, web, native, Windows installer, checksum and v1.0.7 in-place upgrade gates pass. Existing artwork, flat icons, themes and playback behavior remain intact.
+
 ## December 23 — v1.0.6 follow-up source candidate
 
 The published v1.0.6 remains unchanged. This batch is based on the verified public tag `8ca8a09a354574e90c5a817ed98cbbc9f31491f4`. See the [follow-up visual audit](docs/tsugi-visual-audit.md#december-23--v106-follow-up-screenshot-corrections) for the annotated scope and evidence. On December 23 the maintainer requested the combined v1.0.7 update after replacing Custard with Dead black. Publish only after the audited source, exact renderer, native compile, package, both install scopes, v1.0.6 upgrade and digest gates pass; then run the Discord announcement.

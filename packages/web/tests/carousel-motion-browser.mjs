@@ -81,6 +81,26 @@ export async function verifyCarouselMotionBrowser({ browser, origin, installDesk
     await waitForPrevious(true);
     const destination = await settled();
     assert.ok(regular.from - destination > 24, 'normal carousel reaches the next snap');
+    // Sidebar resize must preserve the offset of a scrolled shelf, and the
+    // normal navigation remains usable after both transitions.
+    const relativePosition = () => track.evaluate(node =>
+      node.getBoundingClientRect().left - node.parentElement.getBoundingClientRect().left);
+    const offset = await relativePosition();
+    const rail = watch.locator('[data-ui="tsugi-desktop-rail"]');
+    const toggle = rail.locator('[data-ui="tsugi-rail-toggle"]');
+    for (const expanded of ['true', 'false']) {
+      await toggle.click();
+      await page.waitForFunction(({ expanded }) => {
+        const rail = document.querySelector('[data-page="direct-watch"] [data-ui="tsugi-desktop-rail"]');
+        const toggle = rail?.querySelector('[data-ui="tsugi-rail-toggle"]');
+        return toggle?.getAttribute('aria-expanded') === expanded &&
+          !rail.getAnimations().some(animation => animation.playState === 'running' || animation.pending);
+      }, { expanded });
+      await settled();
+      assert.ok(Math.abs((await relativePosition()) - offset) < 2,
+        'sidebar slide preserves the scrolled shelf offset');
+      await waitForPrevious(true);
+    }
     await previous.press('Enter');
     await waitForPrevious(false);
     assert.ok(Math.abs((await settled()) - regular.from) < 2, 'normal keyboard Previous restores the same snap');

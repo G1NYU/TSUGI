@@ -203,7 +203,7 @@ export async function verifyAppSeparatorsBrowser({ browser, origin, installDeskt
     await unselectedChoice.hover();
     const hovered=await hoverPaint();
     assert.ok(hovered.highlighted&&(hovered.background!==resting.background||
-      (hovered.width>0&&hovered.style!=='none'&&hovered.outline===selectedMark.accent&&resting.width===0)),
+      (hovered.width>0&&hovered.style!=='none'&&hovered.outline===selectedMark.accent&&(resting.width===0||resting.style==='none'))),
       'Menu hover remains visible on the flat surface: '+JSON.stringify({resting,hovered}));
     await page.keyboard.press('Escape');
     console.log('PASS: Movie select menu preserves control borders, visible keyboard focus and selected/hover states.');

@@ -1,3 +1,7 @@
+## December 24 — v1.0.8 Spotlight and responsiveness candidate
+
+The requested combined update builds on public v1.0.7. See [release notes](docs/releases/v1.0.8.md), [sidebar engineering comparison](docs/design/2026-12-24-sidebar-motion-comparison.md) and [four-pass visual acceptance](docs/design/2026-12-24-spotlight-release-audit.md). Release only after exact source, web, native, Windows installer, checksum and v1.0.7 in-place upgrade gates pass. Existing artwork, flat icons, themes and playback behavior remain intact.
+
 ## December 19 — Trakt for Hype and Watch
 
 [Trakt setup, privacy and acceptance](docs/design/tsugi-trakt.md): the Standard development app is registered. Direct public movie/show briefs and device code issuance returned HTTP 200. Trakt granted production access; the public privacy and non-endorsement notices are live. Native account tracking is opt-in and separate; Windows OAuth, rotating refresh and writes are not verified. Do not queue an installer yet.

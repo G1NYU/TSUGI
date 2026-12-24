@@ -264,10 +264,11 @@ async function verifyRailSlideDuringPlayback({page,music,screenshotDir}) {
     return {width:bounds.width,separate:glyphs.every((a,i)=>glyphs.slice(i+1).every(b=>a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1)),contained:glyphs.every(a=>a.left>=bounds.left-1&&a.right<=bounds.right+1)};
   });
   const atFraction=fraction=>rail.evaluate((node,fraction)=>{
-    const animations=[...node.parentElement.getAnimations(),...node.getAnimations({subtree:true})].filter(animation=>
-      animation.transitionProperty==='--tsugi-rail-motion-width');
+    const animations=node.parentElement.getAnimations({subtree:true}).filter(animation=>
+      animation instanceof CSSTransition && Number(animation.effect.getTiming().duration)===300 &&
+      ['width','padding-inline-start','padding-left','grid-template-columns','left','inline-size'].includes(animation.transitionProperty));
     for(const animation of animations)animation.currentTime=Number(animation.effect.getComputedTiming().activeDuration)*fraction;
-    return animations.length;
+    return node.getAnimations().filter(animation=>animation.transitionProperty==='width').length;
   },fraction);
   try {
     await page.setViewportSize({width:2048,height:1124});
@@ -277,7 +278,7 @@ async function verifyRailSlideDuringPlayback({page,music,screenshotDir}) {
     const before=await painted();
     await toggle.focus();await page.keyboard.press('Enter');
     await toggle.evaluate(node=>{if(node.getAttribute('aria-expanded')!=='true')throw Error('Sidebar did not expand');});
-    assert.equal(await atFraction(0),1,'only the shared rail width animates');
+    assert.equal(await atFraction(0),1,'the sidebar has one direct width transition');
     const start=await painted();
     assert.ok(Math.abs(before.width-start.width)<=2&&start.separate&&start.contained,'playing Discover transitions without icon overlap');
     await atFraction(.5);

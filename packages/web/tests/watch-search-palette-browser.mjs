@@ -64,16 +64,51 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
     await trigger.waitFor();await trigger.focus();
     await page.keyboard.press('Control+k');await dialog.waitFor();
     const searchPill=dialog.locator('.tsugi-watch-search-field[data-tsugi-search="compact"]');
-    assert.match(await searchPill.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'search uses the shared capsule finish');
+    assert.match(await searchPill.evaluate(el=>getComputedStyle(el).backgroundImage),/^none(?:, none)*$/,'matte Spotlight field has no glossy gradients');
     assert.equal(await focused(input),true,'Ctrl+K focuses the real search field');
+    const allShortcut=dialog.getByRole('group',{name:'Media type'}).getByRole('button',{name:'All titles',exact:true});
+    const shortcutGeometry=await allShortcut.evaluate(el=>{
+      const r=el.getBoundingClientRect();return {width:r.width,height:r.height,radius:getComputedStyle(el).borderRadius};
+    });
+    console.log('Spotlight shortcut geometry',JSON.stringify(shortcutGeometry));
+    assert.ok(shortcutGeometry.width>=44&&Math.abs(shortcutGeometry.width-shortcutGeometry.height)<.5&&parseFloat(shortcutGeometry.radius)>=shortcutGeometry.width/2,'idle Spotlight uses circular shortcut pods');
+    await allShortcut.hover();
+    assert.equal(await input.getAttribute('placeholder'),'All titles','empty field previews the real hovered shortcut');
+    await input.hover();
+    assert.match(await input.getAttribute('placeholder'),/Search/,'leaving the shortcut restores the real search prompt');
     await capture('search-idle-1440');
+    // When no element in the command head has focus, pointer exit returns the
+    // extra width to the field; pointer entry restores the real shortcut rail.
+    await page.mouse.move(2,2);
+    await input.evaluate(node=>node.blur());
+    const closedWidth=await searchPill.evaluate(node=>node.getBoundingClientRect().width);
+    await searchPill.hover();
+    const revealedWidth=await searchPill.evaluate(node=>node.getBoundingClientRect().width);
+    assert.ok(closedWidth-revealedWidth>200,'pointer entry separates the shortcut pods and contracts the field');
+    await input.focus();
+    await page.setViewportSize({width:2560,height:1440});
+    await capture('spotlight-idle-2560');
+    await page.setViewportSize({width:390,height:600});
+    await capture('spotlight-idle-390');
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'idle shortcut pods fit narrow layout');
+    await page.setViewportSize({width:1440,height:940});
     if(verify){
-      await input.fill('not-real-then-family');
-      await input.fill('family guy');
+      // A paired input event in one renderer task represents a rapid edit,
+      // regardless of cloud transport/CPU delays between Playwright calls.
+      // React still receives both actual native input events.
+      await input.evaluate(node=>{
+        const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+        for(const value of ['not-real-then-family','family guy']){
+          set.call(node,value);
+          node.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+        }
+      });
     }else await input.fill('family guy');
     await short.waitFor();await long.waitFor();await family.waitFor();
     assert.deepEqual(await results.locator('[data-search-kind]').evaluateAll(nodes=>nodes.map(node=>node.dataset.searchKind)),['series','movie']);
     await capture('search-results-1440');
+    await page.setViewportSize({width:2560,height:1440});
+    await capture('spotlight-results-2560');
     await page.setViewportSize({width:2048,height:1124});
     await capture('home-search-2048');
     await page.setViewportSize({width:440,height:800});
@@ -160,7 +195,7 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
       await page.setViewportSize({width:2048,height:1124});
     }
     const glassPaint=[];
-    for(const [palette,accent,expectedSurface] of [['sumi','coral','#17191e'],['deep-tide','blue','#182b2c']]){
+    for(const [palette,accent] of [['sumi','coral'],['deep-tide','blue']]){
       await page.evaluate(([theme,accent])=>{
         localStorage.setItem('aiokai-desktop-player-theme-v1',JSON.stringify(theme));
         localStorage.setItem('tsugi-global-accent-v1',JSON.stringify(accent));
@@ -180,9 +215,10 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
         return {surface:glass.getPropertyValue('--tsugi-surface').trim().toLowerCase(),color:glass.backgroundColor,
           image:glass.backgroundImage,filter:glass.backdropFilter};
       });
-      assert.equal(paint.surface,expectedSurface);
-      assert.match(paint.image,/linear-gradient/);
-      assert.match(paint.filter,/blur\(20px\) saturate\(1\.15\)/);
+      assert.equal(paint.surface,'#101114','Spotlight keeps the matte-black material under every app theme');
+      assert.equal(paint.image,'none','no specular or gradient paint in the matte surface');
+      assert.equal(paint.color,'rgb(16, 17, 20)');
+      assert.equal(paint.filter,'none','avoid repaints from full-dialog live backdrop blur');
       glassPaint.push(paint.color);
       for(const [width,height] of [[2048,1124],[440,800]]){
         await page.setViewportSize({width,height});
@@ -239,13 +275,51 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
       await page.keyboard.press('Escape');
       await dialog.waitFor({state:'hidden'});
     }
-    assert.notEqual(glassPaint[0],glassPaint[1],'glass tint follows the actual selected palette');
+    assert.equal(glassPaint[0],glassPaint[1],'the deliberately dark material does not become themed or white');
     const beforeForced=await page.evaluate(()=>document.documentElement.dataset.tsugiAccent);
     assert.equal(beforeForced,'blue');
-    await page.emulateMedia({forcedColors:'active'});
+    await page.setViewportSize({width:2048,height:1124});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    // Slow the real CSS animation before the opening click. Sampling at
+    // normal speed after a Playwright round-trip may miss the entire entry.
+    const animationSession=await page.context().newCDPSession(page);
+    await animationSession.send('Animation.enable');
+    await animationSession.send('Animation.setPlaybackRate',{playbackRate:.1});
+    try{
+      await trigger.click();
+      await dialog.waitFor();
+      const startup=await dialog.evaluate(modal=>{
+        const css=getComputedStyle(modal.querySelector('.tsugi-spotlight-entry')).animationName;
+        const animations=modal.getAnimations({subtree:true}).filter(a=>a.animationName?.startsWith('tsugi-spotlight-'));
+        const names=animations.map(a=>a.animationName);
+        for(const animation of animations){animation.pause();animation.currentTime=animation.effect.getTiming().delay+30;}
+        return {css,names};
+      });
+      console.log('Spotlight entry slowed', JSON.stringify(startup));
+      assert.ok(startup.css.includes('tsugi-spotlight-enter')&&startup.names.includes('tsugi-spotlight-enter'),'Spotlight plays its bounded spring-like entry');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'spotlight-motion-ten-percent.png')});
+      await dialog.evaluate(modal=>modal.getAnimations({subtree:true}).filter(a=>a.animationName?.startsWith('tsugi-spotlight-')).forEach(a=>a.finish()));
+      await animationSession.send('Animation.setPlaybackRate',{playbackRate:1});
+      await dialog.getByRole('button',{name:'Clear search',exact:true}).click();
+      await page.mouse.move(2,2);
+      await input.evaluate(node=>node.blur());
+      await page.waitForFunction(()=>getComputedStyle(document.querySelector('dialog[data-spotlight][open] .tsugi-search-palette-tools')).opacity==='0');
+      await animationSession.send('Animation.setPlaybackRate',{playbackRate:.1});
+      await searchPill.hover();
+      const sliding=await dialog.evaluate(modal=>modal.getAnimations({subtree:true}).filter(a=>a instanceof CSSTransition).map(a=>a.transitionProperty));
+      console.log('Spotlight pod reveal slowed', JSON.stringify(sliding));
+      assert.ok(sliding.includes('grid-template-columns')&&sliding.includes('transform'),'shortcut disclosure animates field width and pod position');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'spotlight-pods-ten-percent.png')});
+    }finally{
+      await animationSession.send('Animation.setPlaybackRate',{playbackRate:1});
+      await animationSession.detach();
+    }
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    await page.emulateMedia({reducedMotion:'reduce',forcedColors:'active'});
     await trigger.click();
     assert.equal(await dialog.evaluate(el=>getComputedStyle(el,'::before').backdropFilter),'none','forced-colors switches to solid material');
-    await page.keyboard.press('Escape');
+    await page.mouse.click(2,2);
     await dialog.waitFor({state:'hidden'});
     console.log('PASS: Watch search fixture states'+(verify?', keyboard groups/activation, nested Escape, debounce, routing and focus return':''));
   }finally{await page.close();}

@@ -3669,11 +3669,6 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   content:''; position:absolute; inset:0 0 0 var(--tsugi-rail-width); z-index:-1;
   background:var(--tsugi-workspace-chrome-fill,var(--tsugi-canvas));
 }
-@media (prefers-reduced-motion:no-preference) {
-  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-workspace-titlebar::before {
-    transition:left .34s var(--watch-ease,ease);
-  }
-}
 :root[data-host='desktop'][data-platform='macos'] .tsugi-workspace-titlebar { padding-right:12px; padding-left:84px; }
 .tsugi-workspace-shortcuts {
   display:flex; align-items:center; gap:4px; min-width:0;

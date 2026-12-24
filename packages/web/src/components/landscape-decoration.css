@@ -36,3 +36,6 @@
   outline:2px solid var(--tsugi-focus);
   outline-offset:1px;
 }
+
+/* The decoded bundled variant already contains the approved subtle blur. */
+:root[data-host=desktop] .tsugi-hero-artwork > img.tsugi-design-illustration[data-preblurred=true] { filter:none; }

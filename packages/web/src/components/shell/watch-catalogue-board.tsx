@@ -1,16 +1,15 @@
 import { CachedImage } from '@/components/cached-image';
-import { WatchIcon } from './watch-icons';
+import { WatchIcon, type SidebarIconName } from './watch-icons';
 import { LiquidHeart, Segments } from './watch-motion';
 import { magneticAction } from '@/components/interaction-motion';
 import { appearanceStyle, artworkQuality, CardPreferences, useAppearance, type Appearance } from './watch-preferences';
 import { WatchPosterCard } from './watch-rating-badges';
-import { SelectionGlide } from '@/components/shell/selection-glide';
 import { ProviderRating } from '@/components/provider-mark';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { ScrollRoot, useNear, watch } from '@/hooks/use-in-view';
 import { watchPosterScroll, whenPosterIdle } from '@/components/media/catalogue-poster';
 import React from 'react';
-import { FiArrowUpRight, FiBookmark, FiFilm, FiPause, FiPlay } from 'react-icons/fi';
+import { FiArrowUpRight, FiFilm, FiPause, FiPlay } from 'react-icons/fi';
 import { ownDirectionalKeys, useAction, usingGamepad } from '@/lib/input/dispatch';
 import { ControllerSearchKeyboard } from './controller-ui';
 import { watchLandscapeSources, watchPosterSources } from '@/lib/watch-poster-pattern';
@@ -36,6 +35,7 @@ import { publicCinemeta, loadAddonCatalog, listWatchHistory, searchTmdb, loadTmd
 import { rankCatalogueSearch, searchAliasTargets } from '@/lib/hosts/shell/watch-search';
 import './watch-catalogue-board.css';
 import './watch-search-palette.css';
+import './apple-spotlight.css';
 import { useWatchResumeArtwork } from '@/lib/hosts/shell/watch-artwork';
 import { chooseWatchFeatured, watchResumePresentation, watchCountryFromLocales } from '@/lib/hosts/shell/watch-presentation';
 
@@ -796,6 +796,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
   const [query,setQuery]=React.useState(initialQuery);
   const [submitted,setSubmitted]=React.useState(initialQuery);
   const [searchOpen,setSearchOpen]=React.useState(!!initialQuery);
+  const [shortcutHint,setShortcutHint]=React.useState('');
   const [keyboardDraft,setKeyboardDraft]=React.useState<string|null>(null);
   const [controllerSearch,setControllerSearch]=React.useState(false);
   const keyboardOpen=keyboardDraft!==null;
@@ -809,7 +810,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
   const restoreFocus=React.useRef(false);
   const dialogId=React.useId();
   const triggerId=dialogId+'-trigger';
-  const dismissSearch=()=>{restoreFocus.current=true;setKeyboardDraft(null);setControllerSearch(false);setSearchOpen(false);};
+  const dismissSearch=()=>{setShortcutHint('');restoreFocus.current=true;setKeyboardDraft(null);setControllerSearch(false);setSearchOpen(false);};
   function openSearch(keyboard=usingGamepad()){
     setControllerSearch(keyboard);
     if(keyboard)setKeyboardDraft(query);
@@ -885,6 +886,11 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
     window.addEventListener('keydown',shortcut);return ()=>window.removeEventListener('keydown',shortcut);
   },[discoverSearch,props.paused,props.active]);
   const librarySearch = useDesktopArea()?.openLibrarySearch;
+  const previewShortcut=(label:string)=>{if(!query.trim())setShortcutHint(label);};
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- Media kinds and glyph IDs are not user-facing; every label is translated.
+  const spotlightChoices=[{value:'all',label:t`All titles`,icon:'Grid'},{value:'series',label:t`Series`,icon:'TvMinimal'},{value:'movie',label:t`Movies`,icon:'Clapperboard'},{value:'anime',label:t`Anime`,icon:'ToriiGate'}] as const satisfies readonly {value:Kind;label:string;icon:SidebarIconName}[];
+  const prompt=(!query.trim()&&!keyboardOpen&&shortcutHint)||
+    (kind==='series'?t`Search series…`:kind==='anime'?t`Search anime…`:kind==='movie'?t`Search movies…`:t`Search`);
   const refreshLabel=seriesDiscovery?t`Refresh schedules`:resumeOnly?t`Refresh history`:t`Refresh catalogues`;
   const searchButton=<button id={triggerId} data-rail-primary={railSearch?'search':undefined} aria-keyshortcuts={railSearch||discoverSearch?'Control+k Meta+k':undefined} type="button" data-ui="watch-search-trigger" className={railSearch?'tsugi-watch-nav-item':discoverSearch?'tsugi-discover-search-button':'tsugi-watch-search-trigger'} title={searchLabel} aria-label={searchLabel} aria-haspopup="dialog" aria-expanded={searchOpen} aria-controls={dialogId} disabled={props.busy} onClick={()=>openSearch()}>{railSearch?<WatchIcon name="Search" rail="search"/>:<MovieGlyph name="search"/>}<span>{railSearch?<Trans>Search</Trans>:discoverSearch?(scope==='all'?<Trans>Search series…</Trans>:<Trans>Search anime…</Trans>):searchLabel}</span>{(railSearch||discoverSearch)&&<kbd><Trans>Ctrl K</Trans></kbd>}</button>;
   const refreshButton=<button type="button" data-ui="watch-catalogue-refresh" className="tsugi-watch-text-action tsugi-watch-catalogue-refresh" aria-label={refreshLabel} title={refreshLabel} disabled={props.busy} onClick={()=>{if(homeKey)recentHome=undefined;invalidateTmdbPopular(props.profileId);invalidateHomeProviderCatalogues(props.profileId);setRevision(r=>r+1);}}><MovieGlyph name="refresh"/><span><Trans>Refresh</Trans></span></button>;
@@ -902,7 +908,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
     {!props.paused&&(searchMount?createPortal(toolbar,searchMount):searchMount===undefined?toolbar:null)}
     {!isHome&&(!seriesDiscovery||calendarOnly)&&streamNotice}
     {!searchOnly&&seriesDiscovery?<>{calendarOnly&&<div className="tsugi-release-toolbar">{browseNavigation}<div className="tsugi-watch-catalogue-tools"><button type="button" className="tsugi-watch-text-action tsugi-watch-catalogue-refresh" aria-label={searchLabel} aria-haspopup="dialog" aria-expanded={searchOpen} aria-controls={dialogId} disabled={props.busy} onClick={()=>openSearch()}><MovieGlyph name="search"/><span><Trans>Search</Trans></span></button>{refreshButton}</div></div>}<SeriesDiscovery refresh={calendarOnly?undefined:refreshButton} notice={calendarOnly?undefined:streamNotice} key={props.profileId+':'+revision} profileId={props.profileId} collections={props.collections} following={props.following??[]} sources={props.sources} calendarOnly={calendarOnly} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/></>:!searchOnly&&<CatalogueRows homeKey={homeKey} key={JSON.stringify([props.profileId,scope,revision,homeKey??homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory} resumeOnly={resumeOnly} browseNavigation={browseNavigation} catalogueAction={refreshButton} streamNotice={isHome?streamNotice:undefined}/>}
-    <dialog ref={attachDialog} id={dialogId} className="tsugi-watch-search-dialog tsugi-watch-search-palette" aria-label={t`Search titles`} onKeyDown={e=>{
+    <dialog ref={attachDialog} id={dialogId} className="tsugi-watch-search-dialog tsugi-watch-search-palette" data-spotlight="" data-spotlight-idle={!query.trim()&&!submitted&&!keyboardOpen||undefined} aria-label={t`Search titles`} onKeyDown={e=>{
       // Chromium's native search input can consume Escape before the dialog
       // gets its cancel event. A contextual menu keeps its own Escape.
       if(e.key==='Escape'&&!e.nativeEvent.isComposing){
@@ -936,25 +942,25 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
       }
     }} onCancel={e=>{e.preventDefault();if(!e.currentTarget.querySelector('[data-ui="watch-card-menu"][data-state="open"]')){if(keyboardOpen)finishKeyboard(false);else dismissSearch();}}} onClick={e=>{if(e.target===e.currentTarget)dismissSearch();}}>
       {searchOpen&&<div className="tsugi-watch-search-panel">
-        <div className="tsugi-search-palette-header">
+        <div className="tsugi-search-palette-header tsugi-spotlight-entry">
         <form className="tsugi-watch-search-bar" onSubmit={e=>{e.preventDefault();if(keyboardOpen)finishKeyboard(true);else setSubmitted(query.trim());}}>
-          <div className="tsugi-watch-search-field" data-tsugi-search="compact">
+          <div className="tsugi-watch-search-field tsugi-spotlight-field" data-tsugi-search="compact">
             <TsugiIcon name="search"/>
-            <input ref={searchInput} type="search" aria-label={tvmazeSearch?t`Search TVmaze series`:t`Search across addons`} value={keyboardDraft??query} maxLength={512} placeholder={kind==='series'?t`Search television series…`:kind==='anime'?t`Search anime…`:kind==='movie'?t`Search movies…`:t`Search movies, series and anime…`} onChange={e=>keyboardOpen?setKeyboardDraft(e.target.value):setQuery(e.target.value)}/>
+            <input ref={searchInput} type="search" aria-label={tvmazeSearch?t`Search TVmaze series`:t`Search across addons`} value={keyboardDraft??query} maxLength={512} placeholder={prompt} onChange={e=>keyboardOpen?setKeyboardDraft(e.target.value):setQuery(e.target.value)}/>
+            {!(keyboardDraft??query)&&<span key={prompt} className="tsugi-spotlight-placeholder" aria-hidden="true">{prompt}</span>}
             {(keyboardDraft??query)&&<button type="button" className="tsugi-watch-search-clear" title={t`Clear search`} aria-label={t`Clear search`} onClick={()=>{if(keyboardOpen)setKeyboardDraft('');else{setQuery('');setSubmitted('');}searchInput.current?.focus();}}><TsugiIcon name="clear"/></button>}
           </div>
-          <button type="button" className="tsugi-watch-search-close" data-tsugi-search-action="dismiss" title={t`Close search`} aria-label={t`Close search`} aria-keyshortcuts="Escape" onClick={dismissSearch}><TsugiIcon name="close"/></button>
+          <button type="button" className="tsugi-watch-search-close tsugi-spotlight-close" data-tsugi-search-action="dismiss" title={t`Close search`} aria-label={t`Close search`} aria-keyshortcuts="Escape" onClick={dismissSearch}><TsugiIcon name="close"/></button>
         </form>
         {keyboardOpen&&<p className="sr-only" role="status" aria-atomic="true">{keyboardDraft}</p>}
-        {!keyboardOpen&&<div className="tsugi-search-palette-tools">
-          <div className="tsugi-search-kind" role="group" data-selection-glide="border" aria-label={t`Media type`}>
-          {([{value:'all',label:t`All titles`},{value:'series',label:t`Series`},{value:'movie',label:t`Movies`},{value:'anime',label:t`Anime`}] as const).map(({value,label})=><button type="button" key={value} aria-pressed={kind===value} onClick={()=>setKind(value)}>{label}</button>)}
-          <SelectionGlide kind="border" selection={kind} keyboard/>
+        {!keyboardOpen&&<div className="tsugi-search-palette-tools tsugi-spotlight-pods">
+          <div className="tsugi-search-kind" role="group" aria-label={t`Media type`}>
+          {spotlightChoices.map(({value,label,icon})=><button type="button" key={value} data-spotlight-shortcut="" title={label} aria-pressed={kind===value} onPointerEnter={()=>previewShortcut(label)} onPointerLeave={()=>setShortcutHint('')} onFocus={()=>previewShortcut(label)} onBlur={()=>setShortcutHint('')} onClick={()=>setKind(value)}><WatchIcon name={icon}/><span>{label}</span></button>)}
           </div>
-          {librarySearch&&<button type="button" className="tsugi-watch-text-action tsugi-search-palette-library" onClick={()=>{setSearchOpen(false);librarySearch(query);}}><FiBookmark aria-hidden/><Trans>My Library</Trans></button>}
+          {librarySearch&&<button type="button" data-spotlight-shortcut="" title={t`My Library`} className="tsugi-watch-text-action tsugi-search-palette-library" onPointerEnter={()=>previewShortcut(t`My Library`)} onPointerLeave={()=>setShortcutHint('')} onFocus={()=>previewShortcut(t`My Library`)} onBlur={()=>setShortcutHint('')} onClick={()=>{setSearchOpen(false);librarySearch(query);}}><TsugiIcon name="bookmark"/><span><Trans>My Library</Trans></span></button>}
         </div>}
         </div>
-        <div key={JSON.stringify([kind,submitted])} className="tsugi-search-palette-viewport" data-ui="watch-search-viewport">
+        <div key={JSON.stringify([kind,submitted])} className="tsugi-search-palette-viewport tsugi-spotlight-results" data-ui="watch-search-viewport">
         {keyboardOpen?<ControllerSearchKeyboard onKey={(key)=>setKeyboardDraft(draft=>draft===null?null:key==='Backspace'?[...draft].slice(0,-1).join(''):(draft+key).slice(0,512))} onCancel={()=>finishKeyboard(false)} onDone={()=>finishKeyboard(true)}/>:<>
         {!query.trim()&&<p className="tsugi-search-palette-idle"><Trans>Type a title to start searching.</Trans></p>}
         {submitted&&<CardContextMenuPortal.Provider value={menuContainer}><CatalogueRows key={JSON.stringify([props.profileId,scope,kind,submitted,targets.map(row=>row.key)])} {...props} openTitle={(item,sourceId)=>{

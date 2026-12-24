@@ -1,5 +1,10 @@
 # Changelog
 
+## TSUGI 1.0.8 candidate
+
+See [complete release notes](docs/releases/v1.0.8.md) for the approved dark Spotlight search, sidebar optimization, compact Reader spacing and shared card-menu performance work.
+
+
 ## TSUGI 1.0.0 candidate
 
 - Music search continues through the result list instead of stopping at the clicked track. Soundtrack selections stay within the same film with AutoMix off.

@@ -187,7 +187,39 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
         let toggle = await check('video',false);
         if(screenshotDir) await capture(`aio-sidebar-collapsed-${width}`);
         await toggle.hover();
-        await toggle.press('Enter');
+        // Connected AIO uses an AppLayout reservation and a full-bleed hero.
+        // Verify the live slide, including its workspace and art alignment.
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        const cdp=await page.context().newCDPSession(page);
+        await cdp.send('Animation.enable');
+        await cdp.send('Animation.setPlaybackRate',{playbackRate:0});
+        try {
+          await toggle.press('Enter');
+          const frames=await railFor('video').evaluate(rail=>{
+            const shell=rail.closest('.tsugi-video-shell');
+            const sidebar=rail.closest('[data-ui="sidebar"]');
+            const hero=shell.querySelector('[data-ui="hero-content"]');
+            const rows=shell.querySelector('[data-ui="home-rows"]');
+            rail.getBoundingClientRect();
+            const motion=rail.getAnimations().find(animation=>animation.transitionProperty==='width');
+            if(!motion)throw Error('No direct rail width transition');
+            const peers=shell.getAnimations({subtree:true}).filter(animation=>animation instanceof CSSTransition && Number(animation.effect.getTiming().duration)===300);
+            const all=[...new Set([motion,...peers])];
+            const edge=node=>node.getBoundingClientRect().left+parseFloat(getComputedStyle(node).paddingLeft);
+            return [0,.25,.5,.75,1].map(fraction=>{
+              for(const animation of all)animation.currentTime=Number(animation.effect.getComputedTiming().activeDuration)*fraction;
+              const box=rail.getBoundingClientRect();
+              return {rail:box.width,reservation:sidebar.getBoundingClientRect().width,hero:edge(hero)-box.right,rows:edge(rows)-box.right};
+            });
+          });
+          assert.ok(frames[2].rail>frames[0].rail+3&&frames[2].rail<frames[4].rail-3,'AIO has visible intermediate width');
+          assert.ok(frames.every(frame=>Math.abs(frame.rail-frame.reservation)<=1&&Math.abs(frame.hero-frame.rows)<=1&&Math.abs(frame.rows-frames[0].rows)<=1),'AIO rail and hero/shelf edges remain synchronized '+JSON.stringify(frames));
+          console.log('PASS: AIO direct slide geometry',width,JSON.stringify(frames));
+        } finally {
+          await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
+          await cdp.detach();
+          await page.emulateMedia({reducedMotion:'reduce'});
+        }
         await check('video',true);
         if(screenshotDir) await capture(`aio-sidebar-expanded-${width}`);
         await switchTo('video','music');

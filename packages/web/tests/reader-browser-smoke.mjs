@@ -1,3 +1,4 @@
+import { verifyBakedArtworkFallbackBrowser } from './baked-artwork-fallback-browser.mjs';
 import { verifyFilePickerDesignBrowser, verifyMusicFileActionsBrowser } from './file-picker-design-browser.mjs';
 import { verifySilkControlsBrowser } from './silk-controls-browser.mjs';
 import { verifyTypographyBrowser } from './typography-browser.mjs';
@@ -879,6 +880,7 @@ readerSmoke: try {
     ['verifyStoriesBrowser', browser => verifyStoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyStoriesFloatingGlassBrowser', browser => verifyStoriesFloatingGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyStoryResumeLayoutBrowser', browser => verifyStoryResumeLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyBakedArtworkFallbackBrowser', browser => verifyBakedArtworkFallbackBrowser({browser,origin,installDesktopFixture})],
     ['verifySharedSidebarCorrectionsBrowser', browser => verifySharedSidebarCorrectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAppSeparatorsBrowser', browser => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAioSharedSidebarBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, sidebarOnly:true })],
@@ -929,6 +931,8 @@ readerSmoke: try {
     ['verifyVaultQueueControlBrowser', browser => verifyVaultQueueControlBrowser({ browser, origin, installDesktopFixture })],
     ['verifyVaultVisibleControlsBrowser', browser => verifyVaultVisibleControlsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchSearchPalette', browser => verifyWatchSearchPalette({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifySharedPalette', browser => verifySharedPalette({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyLocalLibrarySearchBrowser', browser => verifyLocalLibrarySearchBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyVaultVideoBrowser', browser => verifyVaultVideoBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderCategoryCardBrowser', browser => verifyReaderCategoryCardBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultYouTubePlaylistBrowser', browser => verifyVaultYouTubePlaylistBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1201,6 +1205,7 @@ readerSmoke: try {
   await verifyAnimatedListBrowser({browser,origin,installDesktopFixture});
   await verifyWorkspaceCraftBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyIndependent('verifyWatchPreparedReentryBrowser', browser => verifyWatchPreparedReentryBrowser({ browser, origin, installDesktopFixture, screenshotDir }));
+  await verifyBakedArtworkFallbackBrowser({ browser, origin, installDesktopFixture });
   await verifySharedSidebarCorrectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyDesktopDesignCraftBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifySourceHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });

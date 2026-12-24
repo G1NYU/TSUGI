@@ -1,4 +1,4 @@
-param([string]$CandidateSetup, [switch]$FromPublic103, [switch]$FromPublic104, [switch]$FromPublic105, [switch]$FromPublic106, [switch]$ReviewPublic104To105)
+param([string]$CandidateSetup, [switch]$FromPublic103, [switch]$FromPublic104, [switch]$FromPublic105, [switch]$FromPublic106, [switch]$FromPublic107, [switch]$ReviewPublic104To105)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
@@ -9,7 +9,7 @@ $previous = Join-Path $env:RUNNER_TEMP 'tsugi-window-starting-version.exe'
 $base = 'https://github.com/G1NYU/TSUGI/releases/download'
 $public102 = '50e7ae134fa4b9284cc87537679715eaa725dafb46403541ed48070906580c1f'
 if ($ReviewPublic104To105) {
-    if ($CandidateSetup -or $FromPublic103 -or $FromPublic104 -or $FromPublic105 -or $FromPublic106 -or
+    if ($CandidateSetup -or $FromPublic103 -or $FromPublic104 -or $FromPublic105 -or $FromPublic106 -or $FromPublic107 -or
         $env:GITHUB_REF -cne 'refs/heads/review/tsugi-native-installer-design') {
         throw 'Public installer review must run only on the dedicated review branch.'
     }
@@ -22,7 +22,10 @@ if ($ReviewPublic104To105) {
     Invoke-WebRequest -UseBasicParsing -Uri "$base/$tag/Tsugi-windows-x64-setup.exe" -OutFile $setup
     Write-Host 'REVIEW ONLY: public v1.0.4 to public v1.0.5; candidate handoff script, not a new installer or payload.'
 } elseif ($CandidateSetup) {
-    $fromTag, $fromHash, $expectedTag = if ($FromPublic106) {
+    $fromTag, $fromHash, $expectedTag = if ($FromPublic107) {
+        if ($env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.0.8-production') { throw 'Only verify the new release on its dedicated runner branch.' }
+        'v1.0.7', '38bdc6d33ef6999fabc2e07cde82c13e00901fbf873493fdeb5166a9bff18225', 'v1.0.8'
+    } elseif ($FromPublic106) {
         if ($env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.0.7-production') { throw 'Only verify the new release on its dedicated runner branch.' }
         'v1.0.6', 'ad78a3433d70d186bda411dedac1838462dd2be3af6cba0381e3229d605e53bf', 'v1.0.7'
     } elseif ($FromPublic105) {
@@ -241,7 +244,7 @@ try {
     }
     $elapsed = $clock.Elapsed.TotalSeconds
     $handoffElapsed = $handoffClock.Elapsed.TotalSeconds
-    if ($FromPublic105 -or $FromPublic106) {
+    if ($FromPublic105 -or $FromPublic106 -or $FromPublic107) {
         @{ purpose='exact candidate local-package handoff'; previous=$fromTag; installed=$tag; installedCommit=$commit;
            requestToVisibleProcessSeconds=$handoffElapsed; permitToVisibleProcessSeconds=$elapsed;
            profileMarkerPreserved=$true; previousInstallerSha256=$fromHash; installedInstallerSha256=$sha } |

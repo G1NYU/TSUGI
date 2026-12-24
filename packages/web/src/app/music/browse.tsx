@@ -34,7 +34,7 @@ import type { QueueEntry, QueueMode } from '@/lib/music/queue';
 import { isSamePlaylistPrefix, type MusicCollectionSnapshot, type MusicCollectionHistory, type MusicCollectionVisit as CollectionVisit,
   type MusicReleaseFilter as ReleaseFilter, type MusicReleasePages as ReleasePages, type MusicPlaylistVisit } from '@/lib/music/navigation';
 import { QueueTrackMenu, QueueTrackContext, CatalogueByline, catalogueNavigationActions, eclipseCatalogueOpener } from './queue-track-menu';
-import { CardActionDropdown, CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
+import { CardActionDropdown, CardContextMenu, CardContextMenuHost, type CardContextAction } from '@/components/media/card-context-menu';
 import { AutoMixControl, type AutoMixState } from './automix-control';
 import type { SuggestionState } from './use-music-suggestions';
 
@@ -1110,6 +1110,7 @@ export function MusicDiscover({
   return (
     <section ref={discoverRoot} aria-label={t`Music discovery`} className="tsugi-hub tsugi-discovery-workspace" data-discover-style="cinematic">
       {editorialHero}
+      <CardContextMenuHost>
       {recommendationsFirst&&recommendations}
       {entry}
       {browsingStatus}
@@ -1179,6 +1180,7 @@ export function MusicDiscover({
         </section>
       ))}
 
+      </CardContextMenuHost>
       {(source.kind === 'youtube-music' || canUseMetadata) && appBridge()?.youtubeMusicMoods &&
         <MoodExplorer key={source.id} needsMatch={canUseMetadata} onOpen={item => onOpenCollection(item, canUseMetadata)}
           onPlay={track => canUseMetadata ? onFindMetadataTrack(track) : onPlay(source, [track], 0)} />}

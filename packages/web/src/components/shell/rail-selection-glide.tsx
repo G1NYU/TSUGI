@@ -55,8 +55,8 @@ export function RailSelectionGlide() {
         marker.style.width = width;
         marker.style.height = height;
       }
-      marker.hidden = false;
-      next.setAttribute('data-rail-glide-current', '');
+      if (marker.hidden) marker.hidden = false;
+      if (!next.hasAttribute('data-rail-glide-current')) next.setAttribute('data-rail-glide-current', '');
       if (!marker.dataset.ready) {
         // Establish the initial paint without sliding from the top left.
         void marker.offsetWidth;

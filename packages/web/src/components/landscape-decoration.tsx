@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { useMediaQuery } from '@aiostreams/ui/hooks/media-query';
 import { LANDSCAPE_ROTATION_MS, landscapeArtworkPool, landscapeCandidates, localLandscapes, type LandscapeArtwork } from './landscape-artwork';
 import './landscape-decoration.css';
 
@@ -42,6 +43,28 @@ function ArtworkImage({ artwork, onFailure, onReady }: { artwork: LandscapeArtwo
     if (naturalWidth < 800 || naturalHeight < 300 || naturalWidth / naturalHeight < 1.2) { onFailure(); return; }
     setLoaded(true); onReady();
   }} />;
+}
+
+// Local decorative hero blur is baked at the typical 2400 CSS px artwork
+// width. Keep the originals for smaller windows, provider art and fallback.
+const softenedLandscapes: Readonly<Record<string, string>> = {
+  '/design/yomi/hero-torii.webp': '/design/yomi/hero-torii-soft.webp',
+  '/design/shared/hero-neon.webp': '/design/shared/hero-neon-soft.webp',
+  '/design/shared/hero-train.webp': '/design/shared/hero-train-soft.webp',
+  '/design/kura/hero-kura.webp': '/design/kura/hero-kura-soft.webp',
+};
+
+function BundledLandscape({ source, className }: { source:string; className:string }) {
+  const wide=useMediaQuery('(min-width:1800px)');
+  const [failed,setFailed]=useState(false);
+  const [decoded,setDecoded]=useState('');
+  const eligible=wide&&typeof document!=='undefined'&&document.documentElement.dataset.host==='desktop'&&
+    ['tsugi-spotlight-backdrop','kura-hero-art','yomi-banner-art'].includes(className);
+  const soft=eligible&&!failed?softenedLandscapes[source]:undefined;
+  return <img className="tsugi-design-illustration" src={source} srcSet={soft ? `${soft} 1x` : undefined} alt=""
+    data-preblurred={soft&&decoded===soft ? 'true' : undefined}
+    onLoad={event=>setDecoded(soft&&new URL(event.currentTarget.currentSrc).pathname===soft?soft:'')}
+    onError={soft?()=>{setDecoded('');setFailed(true);}:undefined}/>;
 }
 
 type DecorationProps = { fallback?: string; className?: string; active?: boolean };
@@ -116,7 +139,7 @@ function DecorationContent({ fallback, className = '', active = true, external }
         <path d="M0 470 340 320 520 405 810 265 1090 420 1320 300 1600 445V600H0Z" fill="#37495b" />
         <path d="M0 560 340 460 650 520 965 395 1250 500 1600 420V600H0Z" fill="#192b3b" />
       </svg>
-      {fallback && <img className="tsugi-design-illustration" src={fallback} alt="" />}
+      {fallback && <BundledLandscape key={fallback} source={fallback} className={className} />}
       {external && artwork && (ready || visible) && <ArtworkImage key={artwork.url} artwork={artwork} onFailure={onFailure} onReady={onReady} />}
     </div>
     <div className="tsugi-landscape-credit" data-ui="landscape-artwork-controls">

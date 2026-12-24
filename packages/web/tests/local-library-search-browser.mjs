@@ -36,6 +36,12 @@ export async function verifyLocalLibrarySearchBrowser({browser,origin,installDes
     await search.fill('Shared fixture');
     const results=dialog.getByRole('list',{name:'Saved search results'});
     await results.getByRole('button',{name:'Shared fixture Watch',exact:true}).waitFor();
+    await search.focus();await page.keyboard.press('ArrowDown');
+    assert.equal(await results.getByRole('button').first().evaluate(node=>document.activeElement===node),true,'direct My Library now shares the same arrow navigation');
+    await page.keyboard.press('End');
+    assert.equal(await results.getByRole('button').last().evaluate(node=>document.activeElement===node),true);
+    await page.keyboard.press('Home');
+    assert.equal(await results.getByRole('button').first().evaluate(node=>document.activeElement===node),true);
     assert.equal(await results.getByText('Shared fixture private',{exact:true}).count(),0);
     await page.evaluate(()=>window.__stremioFixture.active=2);
     await results.getByRole('button',{name:'Shared fixture Watch',exact:true}).click();

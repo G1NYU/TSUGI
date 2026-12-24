@@ -7,6 +7,7 @@ import {
   CarouselNext,
   CarouselPrevious,
   useCarousel,
+  type CarouselApi,
 } from '@aiostreams/ui/carousel';
 import { Skeleton } from '@aiostreams/ui/skeleton';
 import { cn } from '@aiostreams/ui/core/styling';
@@ -399,6 +400,45 @@ function NativeRow({
 }
 
 /** A titled, draggable row of cards that pages as it nears its end. */
+/** Let desktop Watch shelves measure once after the sidebar slide, not on
+ * every intermediate width. Other resizes retain Embla's normal behavior. */
+function useSidebarResize() {
+  type Api = NonNullable<CarouselApi>;
+  const pending = React.useRef<{ api: Api; slide: CSSTransition } | null>(null);
+  React.useEffect(() => () => { pending.current = null; }, []);
+  return React.useCallback((api: Api) => {
+    function activeSlide() {
+      if (document.documentElement.dataset.host !== 'desktop') return;
+      const rail = api.rootNode().closest('.tsugi-direct-watch,.tsugi-video-shell')
+        ?.querySelector('[data-ui="tsugi-desktop-rail"]');
+      return rail?.getAnimations().find((animation): animation is CSSTransition =>
+        animation instanceof CSSTransition && animation.transitionProperty === 'width' &&
+        (animation.pending || animation.playState === 'running'));
+    }
+    function defer(slide: CSSTransition) {
+      if (pending.current?.api === api && pending.current.slide === slide) return;
+      const job = { api, slide };
+      pending.current = job;
+      const finish = () => {
+        if (pending.current !== job) return;
+        pending.current = null;
+        if (!api.rootNode().isConnected) return;
+        const next = activeSlide();
+        if (next && next !== slide) defer(next);
+        else api.reInit();
+      };
+      void slide.finished.then(finish, finish);
+    }
+    const slide = activeSlide();
+    if (!slide) {
+      pending.current = null;
+      return true;
+    }
+    defer(slide);
+    return false;
+  }, []);
+}
+
 export function MediaRow({
   id,
   title,
@@ -449,6 +489,7 @@ export function MediaRow({
   const { drawn, fades, onView } = useWindow(items.length, start);
   // A finger scrolls a plain scroller on the compositor; Embla is for a mouse to drag.
   const touch = useMediaQuery('(pointer: coarse)');
+  const watchResize = useSidebarResize();
   if (!loading && !items.length) return null;
   const native = !!currentHost().tv || touch;
   const skeletons = (count: number) =>
@@ -529,7 +570,7 @@ export function MediaRow({
         </>
       ) : (
         <Carousel
-          opts={{ align: 'start', dragFree: true, startIndex: start }}
+          opts={{ align: 'start', dragFree: true, startIndex: start, watchResize }}
           restoreKey={restoreKey}
           anchor={anchored}
         >

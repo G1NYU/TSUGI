@@ -1480,6 +1480,18 @@
     padding-block:calc(var(--tsugi-window-strip,36px) + 14px) 22px;
     gap:16px 12px;
   }
+  /* Reserve a real footer row when the rail leaves little content width.
+     Artwork attribution must not cover the primary reading action. */
+  :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-read-hero][data-artwork-mode='illustration']:has(> .tsugi-landscape-credit) {
+    grid-template-areas:'header' 'copy' 'credit';
+    grid-template-rows:auto minmax(0,1fr) auto;
+  }
+  :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-read-hero][data-artwork-mode='illustration'] > .tsugi-landscape-credit {
+    position:static;
+    grid-area:credit;
+    justify-self:end;
+    max-inline-size:100%;
+  }
   :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-read-hero][data-artwork-mode='featured'] {
     grid-template-areas:'header header' 'copy cover' 'next next' 'credit credit';
     grid-template-columns:minmax(0,1fr) minmax(68px,25%);

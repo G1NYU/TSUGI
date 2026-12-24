@@ -26,6 +26,16 @@ export async function verifySharedPalette({browser,origin,installDesktopFixture,
     await page.keyboard.press('Control+k');
     const modal=page.getByRole('dialog',{name:'My Library',exact:true});
     await modal.waitFor();assert.equal(await modal.getAttribute('data-command-palette'),'true');
+    assert.equal(await modal.evaluate(node=>getComputedStyle(node).getPropertyValue('--tsugi-surface').trim()),'#101114');
+    await page.setViewportSize({width:2560,height:1440});
+    const fieldGeometry=await modal.evaluate(node=>{
+      const row=node.querySelector('.tsugi-library-search-controls');
+      const field=row.querySelector('label').getBoundingClientRect();
+      const close=row.querySelector('button').getBoundingClientRect();
+      return {field:field.width,row:row.clientWidth,gap:close.left-field.right,centerDiff:Math.abs(close.top+close.height/2-field.top-field.height/2)};
+    });
+    assert.ok(fieldGeometry.field>fieldGeometry.row-60&&fieldGeometry.gap>=6&&fieldGeometry.gap<=12&&fieldGeometry.centerDiff<=1,'shared Spotlight field fills its primary row: '+JSON.stringify(fieldGeometry));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'spotlight-music-idle-2560.png'),animations:'disabled'});
     await modal.getByRole('button',{name:'Search music providers',exact:true}).waitFor();
     const input=modal.getByRole('searchbox',{name:'Search My Library',exact:true});
     assert.equal(await input.evaluate(node=>document.activeElement===node),true);
@@ -34,7 +44,7 @@ export async function verifySharedPalette({browser,origin,installDesktopFixture,
     await match.waitFor();
     await page.keyboard.press('ArrowDown');
     assert.equal(await match.evaluate(node=>document.activeElement===node),true,'saved playlist receives initial ArrowDown focus');
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'shared-search-music-1440.png'),animations:'disabled'});
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'spotlight-music-results-2560.png'),animations:'disabled'});
     await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'});
     assert.equal(await search.evaluate(node=>node===document.activeElement),true,'Escape returns focus to original music trigger');
     await page.keyboard.press('Meta+k');await modal.waitFor();
@@ -46,12 +56,12 @@ export async function verifySharedPalette({browser,origin,installDesktopFixture,
     await music.getByRole('navigation',{name:'Media sections'}).getByRole('button',{name:'Read',exact:true}).click();
     const read=page.locator('[data-page="read"]'),mangaRail=read.locator('[data-rail-primary="search"]');
     await mangaRail.waitFor();await mangaRail.focus();
-    await page.setViewportSize({width:480,height:800});
+    await page.setViewportSize({width:390,height:800});
     await page.keyboard.press('Control+k');await modal.waitFor();
     const mangaCommand=modal.getByRole('button',{name:'Search manga sources',exact:true});
     await mangaCommand.waitFor();await input.fill('Tsugi Original Fixture');
     await modal.getByRole('button',{name:/Tsugi Original Fixture/}).waitFor();
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'shared-search-manga-480.png'),animations:'disabled'});
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'spotlight-manga-results-390.png'),animations:'disabled'});
     assert.ok(await modal.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'global palette remains compact at minimum app width');
     await mangaCommand.click();await modal.waitFor({state:'hidden'});
     const mangaInput=read.getByRole('textbox',{name:'Global manga search',exact:true});

@@ -82,6 +82,11 @@ export async function verifyMalMangaCoverBatchBrowser({browser,origin,installDes
     const card=id=>grid.locator(`[data-imported-mal-id="${id}"]`);
     const image=id=>card(id).locator('img[data-cover-origin="metadata"]');
     await card(10001).waitFor();
+    assert.equal(await reader.locator('[data-ui="watch-catalogue-menu-host"]').count(),1,
+      'large imported library owns one shared context-menu host, not one Radix instance per card');
+    const cardCount=await grid.locator('button[data-imported-mal-id]').count();
+    assert.ok(cardCount>20,'the workload has a populated collection window');
+    assert.equal(await grid.locator('[data-watch-shared-menu-trigger]').count(),cardCount);
     await card(10001).scrollIntoViewIfNeeded();
     for (const id of [10002,10003,10004,10005,10006]){
       await decodedCover(card(id),'metadata',{src:coverFor(id)});
@@ -238,8 +243,19 @@ export async function verifyMalMangaBrowser({browser,origin,installDesktopFixtur
     assert.equal(await preview.getByRole('button',{name:'Import reviewed list',exact:true}).isEnabled(),false);
     await preview.getByRole('button',{name:'Cancel',exact:true}).click();
     if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'reader-mal-collection.png'),animations:'disabled'});}
-    await row.click({button:'right'});
+    // The entire library shares one menu host; every eligible card remains
+    // independently operable using the context key or pointer.
+    assert.equal(await reader.locator('[data-ui="watch-catalogue-menu-host"]').count(),1);
+    assert.equal(await row.getAttribute('data-watch-shared-menu-trigger'),'true');
     const importedMenu=page.locator('[data-card-menu="context"]');
+    await row.focus();
+    await row.press('Shift+F10');
+    await importedMenu.waitFor();
+    assert.equal(await importedMenu.locator('[data-action-id="source"]').count(),1);
+    await page.keyboard.press('Escape');
+    await importedMenu.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.activeElement?.matches('[data-imported-mal-id="501"]'));
+    await row.click({button:'right'});
     await importedMenu.waitFor();
     assert.equal(await importedMenu.locator('[data-action-id="mark-read"]').count(),0);
     await importedMenu.locator('[data-action-id="source"]').click();

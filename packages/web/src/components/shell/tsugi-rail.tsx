@@ -45,9 +45,12 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
     if (!node) return;
     // Keep the existing wide layout until the sliding rail is actually narrow.
     // No independent icon motion; switch layout only when its width permits.
+    let wasWide=node.dataset.expanded==='true';
     const observer=new ResizeObserver(([entry])=>{
       const width=entry.borderBoxSize[0]?.inlineSize ?? node.getBoundingClientRect().width;
-      if(width>0)setWideLayout(width>=Math.min(140,innerWidth*.4));
+      if(width<=0)return;
+      const wide=width>=Math.min(140,innerWidth*.4);
+      if(wide!==wasWide){wasWide=wide;setWideLayout(wide);}
     });
     observer.observe(node);
     return ()=>observer.disconnect();

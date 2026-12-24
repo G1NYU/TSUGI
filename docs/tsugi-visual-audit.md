@@ -1,3 +1,7 @@
+## December 24 — v1.0.8 Spotlight and responsiveness
+
+[Four-pass review](design/2026-12-24-spotlight-release-audit.md), [Spotlight design](design/2026-12-24-spotlight-search.md), and [shell performance audit](design/2026-12-24-shell-performance-audit.md) document final desktop/compact renderer verification, scope and measured limitations. The compact Reader artwork preference footer clears the primary action, and matte floating search stays dark without changing flat inline search. All four local review passes, production renderer build, lint, typecheck and 1,178 unit tests passed. Windows packaging and public upgrade integrity gates remain independent.
+
 ## December 23 — v1.0.6 follow-up screenshot corrections
 
 The maintainer's 2048×1124 screenshots govern this targeted repair. Keep the approved v1.0.6 design, typography, artwork, controls and playback behavior. UI/UX Pro Max, Impeccable (Operate/Experience), Maintain UI Cohesion and Unslop guide the changes; all visual proof uses the actual standalone app and deterministic fixture metadata, not a physical Windows/WebView2 or live playback claim.

@@ -47,7 +47,7 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
             node.getBoundingClientRect(); // Flush style before looking up CSS transitions.
             const ancestors=[]; for(let cursor=node;cursor;cursor=cursor.parentElement) ancestors.push(cursor);
             const widthTransitions=ancestors.flatMap(el=>el.getAnimations()).filter(animation=>
-              ['width','--tsugi-rail-motion-width'].includes(animation.transitionProperty)&&(animation.pending||animation.playState==='running'));
+              animation.transitionProperty==='width'&&(animation.pending||animation.playState==='running'));
             if(!widthTransitions.length) return;
             await Promise.allSettled(widthTransitions.map(animation=>animation.finished));
           } while(node.isConnected);
@@ -123,6 +123,18 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
           };
         });
         await settleRailWidth();
+        // A wide bundled hero uses a decoded art variant, not a live blur.
+        // Keep the exact same recording of the source through both rail states.
+        const heroArt=['read','vault'].includes(key)?screen(key).locator('img.tsugi-design-illustration').first():null;
+        let artworkSource;
+        if(heroArt){
+          await heroArt.evaluate(image=>image.decode());
+          await page.waitForFunction(({key,wide})=>{
+            const image=document.querySelector(`[data-page="${key}"] img.tsugi-design-illustration`);
+            return image?.complete&&image.naturalWidth>0&&(image.currentSrc.includes('-soft.webp'))===wide&&(getComputedStyle(image).filter==='none')===wide;
+          },{key,wide:width>=1800});
+          artworkSource=await heroArt.evaluate(image=>image.currentSrc);
+        }
         const compact=await metrics();
         await verifySoftTouch();
         assert.deepEqual(compact.edge,['0px','0px','none'],key+' does not draw either edge');
@@ -165,7 +177,11 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
             observer.disconnect();
             node.getBoundingClientRect();
             const ancestors=[]; for(let cursor=node;cursor;cursor=cursor.parentElement) ancestors.push(cursor);
-            const motion=ancestors.flatMap(el=>el.getAnimations()).find(animation=>animation.transitionProperty==='--tsugi-rail-motion-width');
+            const motion=node.getAnimations().find(animation=>animation.transitionProperty==='width');
+            const scope=ancestors.find(el=>el.matches('.tsugi-music-root,.tsugi-read-workspace,.tsugi-vault-root,.tsugi-video-shell,.tsugi-direct-watch'));
+            const peers=scope?.getAnimations({subtree:true}).filter(animation=>
+              animation instanceof CSSTransition && Number(animation.effect.getTiming().duration)===300 &&
+              ['width','padding-inline-start','padding-left','grid-template-columns','left','inline-size','margin-inline-start','inset-inline-start','max-width'].includes(animation.transitionProperty))??[];
             const metrics=()=>{
               const box=node.getBoundingClientRect();
               const topbar=node.parentElement.querySelector('.tsugi-workspace-titlebar');
@@ -173,14 +189,16 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
               const glyphs=[...node.querySelectorAll('.tsugi-rail-media button svg')].map(icon=>icon.getBoundingClientRect().toJSON());
               const separate=glyphs.every((a,i)=>glyphs.slice(i+1).every(b=>a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1));
               const contained=glyphs.every(glyph=>glyph.left>=box.left-1&&glyph.right<=box.right+1);
-              return [box.width,cap,separate,contained];
+              const track=scope?.matches('.tsugi-read-workspace')?scope:scope?.querySelector('.tsugi-watch-hub[data-watch-layout="rail"]');
+              const contentOffset=track?parseFloat(getComputedStyle(track).gridTemplateColumns):scope?parseFloat(getComputedStyle(scope).paddingInlineStart):box.width;
+              return [box.width,cap,separate,contained,contentOffset-box.width];
             };
             if(!motion){resolve({frames:[metrics()]});return;}
-            const currentTime=motion.currentTime;
             const duration=Number(motion.effect.getTiming().duration);
-            motion.pause();
-            const frames=Array.from({length:11},(_,i)=>{motion.currentTime=duration*i/10;return metrics();});
-            motion.currentTime=currentTime;motion.play();
+            const running=[...new Set([motion,...peers])].map(animation=>({animation,time:animation.currentTime}));
+            for(const {animation} of running)animation.pause();
+            const frames=Array.from({length:11},(_,i)=>{for(const {animation} of running)animation.currentTime=duration*i/10;return metrics();});
+            for(const {animation,time} of running){animation.currentTime=time;animation.play();}
             resolve({frames,duration});
           });
           observer.observe(node,{attributes:true,attributeFilter:['data-rail-open']});
@@ -193,13 +211,24 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
         await page.waitForFunction(key=>[...document.querySelectorAll(`[data-page="${key}"] [data-ui=tsugi-desktop-rail]`)].some(node=>node.getBoundingClientRect().width>Math.min(220,innerWidth*.52-2)),key);
         await settleRailWidth();
         const expanded=await metrics();
+        if(key==='read'&&width<=760) {
+          const geometry=await screen(key).locator('.tsugi-landscape-spotlight[data-read-hero]').evaluate(hero=>{
+            const button=hero.querySelector('.tsugi-spotlight-copy > button').getBoundingClientRect();
+            const credit=hero.querySelector('.tsugi-landscape-credit').getBoundingClientRect();
+            return {buttonBottom:button.bottom,creditTop:credit.top,creditRight:credit.right,heroRight:hero.getBoundingClientRect().right};
+          });
+          assert.ok(geometry.creditTop>=geometry.buttonBottom+8&&geometry.creditRight<=geometry.heroRight+1,
+            'compact Reader artwork credit clears primary action: '+JSON.stringify(geometry));
+        }
+        if(heroArt)assert.equal(await heroArt.evaluate(image=>image.currentSrc),artworkSource,key+' open does not replace hero artwork');
         await verifySoftTouch();
         const {frames:openingFrames,duration:openingDuration}=await opening();
         const intermediate=openingFrames.filter(([frame])=>frame>compact.width+3&&frame<expanded.width-3);
         assert.ok(reducedMotion==='reduce'?intermediate.length===0:intermediate.length>=2,JSON.stringify({key,width,reducedMotion,openingFrames}));
         assert.ok(openingFrames.every(([rail,cap])=>Math.abs(cap-rail)<=1),key+' titlebar stays flush throughout the width transition');
+        assert.ok(openingFrames.every(frame=>Math.abs(frame[4]-openingFrames[0][4])<=1),key+' workspace stays aligned with the sidebar while opening '+JSON.stringify(openingFrames));
         assert.ok(openingFrames.every(([, ,separate,contained])=>separate&&contained),key+' dock icons stay separated and contained throughout opening '+JSON.stringify(openingFrames));
-        if(reducedMotion!=='reduce')assert.ok(Math.abs(openingDuration-280)<=1,'one 280ms sidebar width transition');
+        if(reducedMotion!=='reduce')assert.ok(Math.abs(openingDuration-300)<=1,'300ms sidebar width transition');
         assert.equal(await toggle.evaluate(node=>document.activeElement===node),true,key+' maintains keyboard focus during the transition');
         console.log('Rail opening',key,width,reducedMotion,JSON.stringify(openingFrames.map(([w])=>Math.round(w))));
         assert.deepEqual(expanded.edge,['0px','0px','none'],key+' expanded rail does not draw either edge');
@@ -239,11 +268,13 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
         await toggle.press('Enter');
         assert.equal(await toggle.getAttribute('aria-expanded'),'false');
         await page.waitForFunction(key=>[...document.querySelectorAll(`[data-page="${key}"] [data-ui=tsugi-desktop-rail]`)].some(node=>Math.abs(node.getBoundingClientRect().width-(innerWidth<=760&&key!=='direct-watch'?58:72))<=1),key);
+        if(heroArt)assert.equal(await heroArt.evaluate(image=>image.currentSrc),artworkSource,key+' collapse does not replace hero artwork');
         const {frames:closingFrames,duration:closingDuration}=await closing();
-        if(reducedMotion!=='reduce')assert.ok(Math.abs(closingDuration-280)<=1,'one 280ms sidebar width transition');
+        if(reducedMotion!=='reduce')assert.ok(Math.abs(closingDuration-300)<=1,'300ms sidebar width transition');
         const intermediateClosing=closingFrames.filter(([frame])=>frame>compact.width+3&&frame<expanded.width-3);
         assert.ok(reducedMotion==='reduce'?intermediateClosing.length===0:intermediateClosing.length>=2,JSON.stringify({key,width,reducedMotion,closingFrames}));
         assert.ok(closingFrames.every(([rail,cap])=>Math.abs(cap-rail)<=1),key+' titlebar stays flush when collapsed');
+        assert.ok(closingFrames.every(frame=>Math.abs(frame[4]-closingFrames[0][4])<=1),key+' workspace stays aligned with the sidebar while closing '+JSON.stringify(closingFrames));
         assert.ok(closingFrames.every(([, ,separate,contained])=>separate&&contained),key+' dock icons stay separated and contained throughout closing '+JSON.stringify(closingFrames));
         console.log('Rail closing',key,width,reducedMotion,JSON.stringify(closingFrames.map(([w])=>Math.round(w))));
         if(dest)await navigate(rail,dest);

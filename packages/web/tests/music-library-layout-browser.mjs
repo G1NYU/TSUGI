@@ -77,6 +77,15 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
     await librarySearch.waitFor();
     const input=librarySearch.getByRole('searchbox',{name:'Search saved music',exact:true});
     assert.ok(await input.evaluate(node=>document.activeElement===node),'Library search autofocuses');
+    await page.setViewportSize({width:2560,height:1440});
+    const fieldGeometry=await librarySearch.evaluate(modal=>{
+      const wrap=modal.querySelector('.tsugi-library-search-controls');
+      const field=wrap.querySelector('.tsugi-spotlight-field').getBoundingClientRect();
+      const close=wrap.querySelector('.tsugi-spotlight-close').getBoundingClientRect();
+      return {field:field.width,gap:close.left-field.right,centerDiff:Math.abs(close.top+close.height/2-field.top-field.height/2),row:wrap.clientWidth};
+    });
+    assert.ok(fieldGeometry.field>fieldGeometry.row-60&&fieldGeometry.gap>=6&&fieldGeometry.gap<=12&&fieldGeometry.centerDiff<=1,'Spotlight field fills row up to close button: '+JSON.stringify(fieldGeometry));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'spotlight-music-library-idle-2560.png'),animations:'disabled'});
     await input.fill('NoRtH sIgNaL');
     const track=librarySearch.getByRole('button',{name:/Geometry track/});
     await track.waitFor();
@@ -89,9 +98,9 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
     await input.fill('Library geometry');
     const list=librarySearch.getByRole('button',{name:/Library geometry/});
     await list.waitFor();
-    await page.setViewportSize({width:480,height:800});
+    await page.setViewportSize({width:390,height:800});
     assert.ok(await librarySearch.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Music library search fits compact desktop width');
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-library-search.png'),animations:'disabled'});
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'spotlight-music-library-results-390.png'),animations:'disabled'});
     await page.keyboard.press('Escape');
     await librarySearch.waitFor({state:'detached'});
     assert.ok(await searchTrigger.evaluate(node=>document.activeElement===node),'Closing search restores focus to its entry');
@@ -127,14 +136,19 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
     }
     for(const width of [1440,768,480]) {
       await page.setViewportSize({ width, height:900 });
-      const [left,rightPanel,button,folder,folderBox,libraryBox] = await Promise.all([
-        panels.nth(0).boundingBox(),panels.nth(1).boundingBox(),manage.boundingBox(),
-        remember.boundingBox(),folderHead.boundingBox(),library.boundingBox(),
-      ]);
+      // The playlist-focus step above can leave the scrolling workspace in
+      // motion. Measure all boxes in one frame, after responsive layout has
+      // settled, so differences in protocol-call timing aren't geometry bugs.
+      const nodes=await Promise.all([panels.nth(0),panels.nth(1),manage,remember,folderHead,library].map(locator=>locator.elementHandle()));
+      const [left,rightPanel,button,folder,folderBox,libraryBox]=await page.evaluate(async elements=>{
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        return elements.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
+      },nodes);
+      await Promise.all(nodes.map(node=>node.dispose()));
       assert.ok([left,rightPanel,button,folder,folderBox,libraryBox].every(Boolean));
       assert.ok(inside(button,rightPanel),'Manage stays inside heading/panel '+width);
       assert.ok(inside(folder,folderBox),'Folder stays inside heading '+width);
-      assert.ok(inside(left,libraryBox)&&inside(rightPanel,libraryBox),'Panel overflows Library '+width);
+      assert.ok(inside(left,libraryBox)&&inside(rightPanel,libraryBox),'Panel overflows Library '+width+': '+JSON.stringify({left,rightPanel,libraryBox}));
       assert.ok(button.width<rightPanel.width-16&&folder.width<folderBox.width-16,'Full-width action reverted '+width);
       assert.ok(rightPanel.x>=right(left)-1 || rightPanel.y>=left.y+left.height-1,'Panels overlap '+width);
       if(width===1440) {

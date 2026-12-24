@@ -80,28 +80,29 @@
   stroke-width: 1.75;
 }
 
-/* Interpolate the shared rail reservation itself. Every consumer (the rail,
-   workspace, titlebar and player) receives the same painted width, avoiding
-   a separate easing curve or an instant change in the content offset. */
-@property --tsugi-rail-motion-width {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 72px;
-}
+/* Direct width and layout transitions avoid interpolating an inherited custom
+   property on every descendant every frame. All edges share one easing.
+   Motion reference: https://codepen.io/azrikahar/pen/YzWeqJE */
 :root[data-host='desktop'] {
-  --tsugi-rail-slide-duration:280ms;
-  --tsugi-rail-slide-ease:cubic-bezier(.77,0,.175,1);
+  --tsugi-rail-slide-duration:300ms;
+  --tsugi-rail-slide-ease:ease-in-out;
 }
 @media (prefers-reduced-motion:no-preference) {
-  :root[data-host='desktop'] :is(
-    .tsugi-music-root,.tsugi-read-workspace,.tsugi-vault-root,.tsugi-video-shell,
-    .tsugi-direct-watch[data-watch-layout='rail']
-  ):has(.tsugi-desktop-rail) {
-    transition:--tsugi-rail-motion-width var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease);
-  }
-  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-workspace-titlebar::before {
-    transition:none;
-  }
+  :root[data-host='desktop'] .tsugi-desktop-rail,
+  :root[data-host='desktop'] .UI-AppLayoutSidebar__root:has(> .tsugi-desktop-rail) { transition:width var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease); }
+  :root[data-host='desktop'] :is(.tsugi-music-root,.tsugi-vault-root),
+  :root[data-host='desktop'] .UI-AppLayout__root.with-sidebar:has(> .UI-AppLayoutSidebar__root > .tsugi-desktop-rail) > .UI-AppLayout__root { transition:padding-inline-start var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease); }
+  :root[data-host='desktop'] :is(.tsugi-read-workspace,.tsugi-watch-hub[data-watch-layout='rail']) { transition:grid-template-columns var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease); }
+  :root[data-host='desktop'] .tsugi-workspace-titlebar { transition:padding-left var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease); }
+  :root[data-host='desktop'] .tsugi-workspace-titlebar::before,
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-workspace-titlebar::before,
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-detail,
+  :root[data-host='desktop'] .oto-workspace-backdrop,
+  :root[data-host='desktop'] .tsugi-oto > .tsugi-listening-dock { transition:left var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease); }
+  :root[data-host='desktop'] .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'] { transition:left var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease),inline-size var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease); }
+  :root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] [data-ui='server-home'] > [data-ui='hero'] {transition:margin-inline-start var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease),width var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease);}
+  :root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] [data-ui='hero-content'] {transition:inset-inline-start var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease);}
+  :root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] [data-ui='hero-backdrops'] [data-ui='backdrop-frame'] {transition:max-width var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease);}
 }
 
 /* The host that reserves the sidebar also owns its width. Vault mounts the
@@ -114,8 +115,7 @@
 ) {
   --tsugi-rail-expanded:270px;
   --tsugi-rail-collapsed:72px;
-  --tsugi-rail-motion-width:var(--tsugi-rail-collapsed);
-  --tsugi-rail-width:var(--tsugi-rail-motion-width);
+  --tsugi-rail-width:var(--tsugi-rail-collapsed);
 }
 :root[data-host='desktop'] :is(
   .tsugi-music-root:has(> .tsugi-desktop-rail[data-rail-open='true']),
@@ -123,7 +123,7 @@
   .tsugi-vault-root:has(.kura-rail.tsugi-desktop-rail[data-rail-open='true']),
   .tsugi-video-shell:has(.tsugi-server-rail.tsugi-desktop-rail[data-rail-open='true'])
 ) {
-  --tsugi-rail-motion-width:var(--tsugi-rail-expanded);
+  --tsugi-rail-width:var(--tsugi-rail-expanded);
 }
 @media (max-width:1300px) and (min-width:761px) {
   :root[data-host='desktop'] :is(.tsugi-music-root,.tsugi-read-workspace,.tsugi-vault-root,.tsugi-video-shell):has(.tsugi-desktop-rail) {
