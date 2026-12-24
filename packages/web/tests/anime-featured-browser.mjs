@@ -379,20 +379,42 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     await page.waitForFunction(()=>[...document.querySelectorAll('.tsugi-anime-editorial-grid img,.tsugi-anime-rank-card img')].every(img=>img.complete&&img.naturalWidth>0));
     assert.ok(await explore.locator('img').evaluateAll(imgs=>imgs.length===3&&imgs.every(img=>img.naturalWidth>400)),'the cards use the larger bundled illustrations, not the earlier geometric fixtures');
     for(const [width,height] of [[2560,1440],[2048,1152],[390,900]]){
+      // Resize starts the shared rail's responsive slide. Sample only after
+      // the actual artwork/card bounds stop moving, with the pointer outside.
+      await page.mouse.move(2,2);
       await page.setViewportSize({width,height});
       await page.evaluate(()=>document.activeElement?.blur());
+      await page.evaluate(()=>document.fonts.ready);
       await card.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+      await card.evaluate(async node=>{
+        let previous='',stable=0;
+        for(let frame=0;frame<120;frame++){
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+          const rect=node.getBoundingClientRect();
+          const current=[rect.x,rect.y,rect.width,rect.height].join(',');
+          stable=current===previous?stable+1:0;
+          if(stable>=3)return;
+          previous=current;
+        }
+        throw new Error('Explore card did not settle after the viewport change');
+      });
       const box=await card.boundingBox(), image=await art.boundingBox();
       assert.ok(box&&image&&box.x>=0&&box.x+box.width<=width&&box.y>=0&&box.y+box.height<=height,'Explore card is fully reachable at '+width);
       for(const fraction of [.16,.8]){
         const x=box.x+box.width*fraction,y=box.y+box.height*.38;
+        // Check the real click target before moving, rather than relying
+        // on a coordinate collected while the sidebar was still animating.
+        assert.ok(await card.locator('.tsugi-discover-feature-hit').evaluate((node,[x,y])=>node.contains(document.elementFromPoint(x,y)),[x,y]),'settled hover point is inside the real card target');
         await page.mouse.move(x,y);
         await page.waitForFunction(([expectedX,expectedY])=>{
           const node=document.querySelector('.tsugi-anime-editorial-grid [data-magic-card]');
           const [x,y]=node.style.getPropertyValue('--magic-card-at').split(' ').map(value=>parseFloat(value));
           const light=node.querySelector('.tsugi-magic-card-light');
           return node.dataset.magicHover==='tracking'&&Math.abs(x-expectedX)<2&&Math.abs(y-expectedY)<2&&Number(getComputedStyle(light).opacity)>.95;
-        },[x-box.x,y-box.y]);
+        },[x-box.x,y-box.y]).catch(async error=>{
+          const state=await card.evaluate((node,{x,y})=>{const rect=node.getBoundingClientRect(),light=node.querySelector('.tsugi-magic-card-light');return {expected:[x-rect.x,y-rect.y],at:node.style.getPropertyValue('--magic-card-at'),tracking:node.dataset.magicHover,opacity:getComputedStyle(light).opacity,hover:node.matches(':hover'),hit:document.elementFromPoint(x,y)?.className};},{x,y});
+          throw new Error('Explore pointer tracking did not settle: '+JSON.stringify(state),{cause:error});
+        });
         assert.equal(await light.evaluate(node=>getComputedStyle(node).pointerEvents),'none','spotlight cannot intercept clicks');
         assert.ok(await card.locator('.tsugi-discover-feature-hit').evaluate((node,[x,y])=>node.contains(document.elementFromPoint(x,y)),[x,y]),'existing detail hit target stays clickable');
         assert.ok(await art.evaluate(node=>new DOMMatrixReadOnly(getComputedStyle(node).transform==='none'?undefined:getComputedStyle(node).transform).isIdentity),'artwork stays stationary');

@@ -31,9 +31,21 @@ export async function verifyReaderResumeBrowser({ browser, origin, installDeskto
     assert.equal(await disclosure.evaluate(node=>getComputedStyle(node).outlineStyle),'solid','disclosure focus is visible');
     const nested=versions.locator('.tsugi-chapter-list-item').first();
     const ordinary=read.locator('.tsugi-chapter-list-item').filter({hasText:'Chapter 2'});
-    const nestedCheck=await nested.getByRole('checkbox').boundingBox();
-    const ordinaryCheck=await ordinary.getByRole('checkbox').boundingBox();
-    assert.ok(Math.abs(nestedCheck.x-ordinaryCheck.x)<=1,'compact grouped and ordinary checkbox columns share an inset');
+    // Measure both inputs in one layout snapshot; separate Playwright calls
+    // can observe different frames of the shared rail's responsive slide.
+    const nestedInput=await nested.getByRole('checkbox').elementHandle();
+    const ordinaryInput=await ordinary.getByRole('checkbox').elementHandle();
+    const assertAligned=async width=>{
+      const columns=await page.evaluate(([grouped,single])=>{
+        const a=grouped.getBoundingClientRect(),b=single.getBoundingClientRect();
+        return {grouped:a.x,single:b.x,groupWidth:a.width,singleWidth:b.width};
+      },[nestedInput,ordinaryInput]);
+      assert.ok(Math.abs(columns.grouped-columns.single)<=1&&Math.abs(columns.groupWidth-columns.singleWidth)<=1,
+        'grouped and ordinary checkbox columns share an inset at '+width+': '+JSON.stringify(columns));
+      console.log('Reader checkbox alignment',width,JSON.stringify(columns));
+    };
+    await assertAligned(480);
+    if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-checkbox-aligned-480.png',animations:'disabled'});
     const title=await nested.locator('.reader-chapter-main').boundingBox();
     const status=await nested.locator('.manga-chapter-status').boundingBox();
     assert.ok(status.y>=title.y+title.height,'compact status does not squeeze the title column');
@@ -41,7 +53,13 @@ export async function verifyReaderResumeBrowser({ browser, origin, installDeskto
       const bounds=await action.boundingBox();
       assert.ok(bounds.height>=44,'compact chapter actions have a full-height target');
     }
+    await page.setViewportSize({width:390,height:900});
+    await assertAligned(390);
+    if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-checkbox-aligned-390.png',animations:'disabled'});
     await page.setViewportSize({width:1440,height:900});
+    await assertAligned(1440);
+    await nestedInput.dispose();
+    await ordinaryInput.dispose();
     await read.getByRole('button', { name: 'Start or resume reading', exact: true }).click();
     const reader = page.locator('.tsugi-chapter-reader');
     await reader.getByText('Chapter 1 · Alternate', { exact: true }).waitFor();
