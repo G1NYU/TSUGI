@@ -137,6 +137,13 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-controls-'+width+'.png'),animations:'disabled'});
     }
     await page.setViewportSize({width:1440,height:940});
+    const resizedInstant=await hero.evaluate(el=>{
+      const rail=document.querySelector('.tsugi-watch-shared-rail');
+      return {heroWidth:el.offsetWidth,railWidth:rail.getBoundingClientRect().width,
+        targetRailWidth:parseFloat(getComputedStyle(rail).getPropertyValue('--tsugi-rail-width')),
+        transitions:rail.getAnimations().map(a=>({property:a.transitionProperty,state:a.playState}))};
+    });
+    console.log('ANIME_BLUR_GEOMETRY immediately after resize '+JSON.stringify(resizedInstant));
     // Geometry captures can take longer than the carousel's rotation timer.
     // Return to the first slide through the real keyboard control before
     // testing the full wraparound sequence.
@@ -149,14 +156,47 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     const posterBefore=await poster.getAttribute('src');
     await blurTrigger.waitFor();
     assert.equal(await heroBlur.count(),0,'the slider is closed at rest');
-    const heroSize=()=>hero.evaluate(el=>[el.offsetWidth,el.offsetHeight]);
-    const initialHero=await heroSize();
+    const heroSize=async(label)=>{
+      // The responsive rail is animated (58px compact, 72px desktop).
+      // Finish the actual layout transition before comparing dialog states;
+      // otherwise the earlier viewport resize can be misread as a blur resize.
+      const geometry=await hero.evaluate(async el=>{
+        const rail=document.querySelector('.tsugi-watch-shared-rail');
+        if(!rail)throw new Error('Anime rail is missing');
+        await document.fonts.ready;
+        let last='',stable=0,now;
+        for(let frame=0;frame<180;frame++){
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+          const box=el.getBoundingClientRect(),railBox=rail.getBoundingClientRect();
+          now={width:el.offsetWidth,height:el.offsetHeight,left:box.left,right:box.right,
+            railRight:railBox.right,railWidth:railBox.width,
+            expectedRailWidth:parseFloat(getComputedStyle(rail).getPropertyValue('--tsugi-rail-width')),viewport:innerWidth};
+          const animations=rail.getAnimations();
+          for(let node=el;node;node=node.parentElement)animations.push(...node.getAnimations());
+          const moving=animations.some(a=>a.playState==='running'&&Number.isFinite(a.effect?.getComputedTiming().endTime));
+          const key=JSON.stringify(now);
+          stable=!moving&&key===last?stable+1:0;last=key;
+          if(stable>=3)return now;
+        }
+        throw new Error('Anime hero did not settle: '+JSON.stringify(now));
+      });
+      console.log('ANIME_BLUR_GEOMETRY '+label+' '+JSON.stringify(geometry));
+      // A settled layout must still match the approved edge contract. Never
+      // accept a permanent dialog-induced gap merely because animation ended.
+      assert.ok(Math.abs(geometry.left-geometry.railRight)<=1&&Math.abs(geometry.right-geometry.viewport)<=8,
+        'hero remains flush to the rail and window: '+JSON.stringify(geometry));
+      assert.ok(Math.abs(geometry.railWidth-geometry.expectedRailWidth)<=1,
+        'rail reaches its rendered target: '+JSON.stringify(geometry));
+      return [geometry.width,geometry.height];
+    };
+    const initialHero=await heroSize('initial');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-before-desktop.png'),animations:'allow'});
     await blurTrigger.press('Enter');
     await heroBlur.waitFor();
     await heroBlur.focus();
     // A dialog can lock the window scrollbar. Compare slider changes within
     // the same open state rather than treating that change as a resize by blur.
-    const openHero=await heroSize();
+    const openHero=await heroSize('open');
     assert.equal(await auto.getAttribute('aria-pressed'),'true');
     assert.equal(await heroBlur.inputValue(),'12');
     assert.match(await artworkFilter(),/blur\(12px\)/,'automatic preserves the portrait fallback');
@@ -175,7 +215,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     assert.equal(await poster.getAttribute('src'),posterBefore,'focused slider holds the title while adjusting the artwork');
     await auto.click();
     assert.match(await artworkFilter(),/blur\(12px\)/,'Auto restores the default immediately');
-    const adjustedHero=await heroSize();
+    const adjustedHero=await heroSize('adjusted');
     assert.equal(adjustedHero[0],openHero[0],'adjusting blur does not change the open hero width');
     assert.ok(Math.abs(adjustedHero[1]-openHero[1])<=1,'adjusting blur preserves hero height within rounding');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-desktop.png'),animations:'disabled'});
@@ -184,9 +224,10 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     await page.clock.runFor(32);
     await page.waitForFunction(()=>document.activeElement?.classList.contains('tsugi-anime-blur-trigger'));
     assert.equal(await blurTrigger.evaluate(node=>document.activeElement===node),true,'Escape returns keyboard focus to the blur icon');
-    const closedHero=await heroSize();
+    const closedHero=await heroSize('closed');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-closed-desktop.png'),animations:'allow'});
     assert.ok(Math.abs(closedHero[1]-initialHero[1])<=1,'closing the dialog preserves hero height within rounding');
-    assert.ok(Math.abs(closedHero[0]-initialHero[0])<=8,'closing the dialog changes hero width by at most the 8px scrollbar');
+    assert.ok(Math.abs(closedHero[0]-initialHero[0])<=8,'closing the dialog changes hero width by at most the 8px scrollbar: '+JSON.stringify({initialHero,closedHero}));
     assert.match(await hero.locator('.tsugi-anime-hero-controls').textContent(),/1\s*\/\s*15/,'the bounded season feed contributes all 15 confirmed titles, not four');
     const nav=hero.getByRole('group',{name:'Featured titles',exact:true});
     const first=await current();
