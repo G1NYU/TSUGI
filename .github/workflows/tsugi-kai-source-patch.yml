@@ -1,0 +1,41 @@
+name: Apply audited official migration source patch
+on:
+  push:
+    branches: [research/kai-v1.1.0-source-import]
+permissions:
+  contents: read
+jobs:
+  apply:
+    if: github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Apply audited official TSUGI migration source patch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Apply exact reviewed source patch without building or publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=57707997f0783c376a265441999f5415d5261a79
+          destination=refs/heads/research/tsugi-1.1.0-migration-test
+          file="$RUNNER_TEMP/tsugi-migration.patch"
+          cp .github/tsugi-migration-source.patch "$file"
+          echo "dddd184c8ec4b3f9113d20ea89a721e52e4ce3afcc3e349ac468086c747c1a0f  $file" | sha256sum --check
+          test "$(git ls-remote origin "$destination" | cut -f1)" = "$base"
+          git fetch --no-tags origin "$destination"
+          test "$(git rev-parse FETCH_HEAD)" = "$base"
+          git switch --detach "$base"
+          git apply --index --check "$file"
+          git apply --index "$file"
+          test "$(git write-tree)" = 44a2468c88a73ab641b6e1cb78b9b58c33f5a301
+          git diff --cached --exit-code "$base" -- .github/workflows
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Adapt approved Kai source to original TSUGI distribution and upgrade contract"
+          test "$(git rev-parse HEAD^)" = "$base"
+          git push origin "HEAD:$destination"
+          test "$(git ls-remote origin "$destination" | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "Migrated source commit $(git rev-parse HEAD) tree $(git rev-parse HEAD^{tree})"

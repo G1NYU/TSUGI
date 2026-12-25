@@ -1,0 +1,1998 @@
+diff --git a/HANDOFF.md b/HANDOFF.md
+index f43a7db..bd793e3 100644
+--- a/HANDOFF.md
++++ b/HANDOFF.md
+@@ -1,3 +1,7 @@
++## December 25 — Original TSUGI v1.1.0 migration (test only)
++
++The maintainer approved moving the exact published Kai v1.0.2 visual/functional source (`ec92f0f399c9309097881ab61a7794a21b3e6396`, tree `7efe20c9dd3957acd3aceebc17dd0fc86240e9a2`) into the canonical `G1NYU/TSUGI` repository. The candidate descends from official v1.0.8 (`2aa60f1be5014e42cf658cfa2841579d3ab57186`); v1.0.6 is a verified ancestor. Preserve original workflows, website, releases, official update identity and local user data. Separate renderer edition (`TSUGI_EDITION=kai`) from distribution (`TSUGI_DISTRIBUTION=tsugi`). See [migration candidate and cumulative release notes](docs/releases/v1.1.0.md). Exact integrated tests and actual Windows upgrade/relaunch evidence are required before public release; do not overwrite or publish a version during testing.
++
+ ## December 24 — Uniform sidebar widths and navigation baselines
+ 
+ [Shared rail width and icon refinement](docs/design/2026-12-24-shared-rail-width.md) unifies expanded and collapsed responsive widths, aligns the primary control, section heading and first rows on one grid, preserves the original wordmark and bottom switcher, and retains only the approved heavier icon treatment. Source-only candidate; installer and publication gated.
+diff --git a/PROGRESS.md b/PROGRESS.md
+index 49e2669..ddc8be5 100644
+--- a/PROGRESS.md
++++ b/PROGRESS.md
+@@ -1,3 +1,7 @@
++## December 25 — Original TSUGI v1.1.0 migration (test only)
++
++The maintainer approved moving the exact published Kai v1.0.2 visual/functional source (`ec92f0f399c9309097881ab61a7794a21b3e6396`, tree `7efe20c9dd3957acd3aceebc17dd0fc86240e9a2`) into the canonical `G1NYU/TSUGI` repository. The candidate descends from official v1.0.8 (`2aa60f1be5014e42cf658cfa2841579d3ab57186`); v1.0.6 is a verified ancestor. Preserve original workflows, website, releases, official update identity and local user data. Separate renderer edition (`TSUGI_EDITION=kai`) from distribution (`TSUGI_DISTRIBUTION=tsugi`). See [migration candidate and cumulative release notes](docs/releases/v1.1.0.md). Exact integrated tests and actual Windows upgrade/relaunch evidence are required before public release; do not overwrite or publish a version during testing.
++
+ ## December 24 — Uniform sidebar widths and navigation baselines
+ 
+ [Shared rail width and icon refinement](docs/design/2026-12-24-shared-rail-width.md) unifies expanded and collapsed responsive widths, aligns the primary control, section heading and first rows on one grid, preserves the original wordmark and bottom switcher, and retains only the approved heavier icon treatment. Source-only candidate; installer and publication gated.
+diff --git a/README.md b/README.md
+index d3dd83b..5d730a8 100644
+--- a/README.md
++++ b/README.md
+@@ -1,21 +1,21 @@
+-<p align="center"><img src="branding/readme/hero.svg" width="100%" alt="TSUGI Kai — What comes next. Your media, your sources, one workspace."></p>
++<p align="center"><img src="branding/readme/hero.svg" width="100%" alt="TSUGI — What comes next. Your media, your sources, one workspace."></p>
+ 
+ <p align="center">
+-  <a href="https://github.com/G1NYU/TSUGI-KAI/releases/latest"><strong>Download Windows x64</strong></a> &nbsp;·&nbsp;
+-  <a href="https://github.com/G1NYU/TSUGI-KAI/tree/research/kai-v1.0.2-candidate">Source</a> &nbsp;·&nbsp;
+-  <a href="https://github.com/G1NYU/TSUGI-KAI/issues">Issues</a> &nbsp;·&nbsp;
++  <a href="https://github.com/G1NYU/TSUGI/releases/latest"><strong>Download Windows x64</strong></a> &nbsp;·&nbsp;
++  <a href="https://github.com/G1NYU/TSUGI/tree/research/tsugi-1.1.0-migration-test">Source</a> &nbsp;·&nbsp;
++  <a href="https://github.com/G1NYU/TSUGI/issues">Issues</a> &nbsp;·&nbsp;
+   <a href="LICENSE">AGPL-3.0</a>
+ </p>
+ 
+ <p align="center"><sub>INDEPENDENT OPEN SOURCE · WINDOWS x64 · BY GIINYU</sub></p>
+ 
+-**Get TSUGI Kai:** [Latest Windows x64 release](https://github.com/G1NYU/TSUGI-KAI/releases/latest). Development test builds are separate from public releases.
++**Get TSUGI:** [Latest Windows x64 release](https://github.com/G1NYU/TSUGI/releases/latest). Development test builds are separate from public releases.
+ 
+ ## 次 / 継ぎ — what comes next
+ 
+ **Tsugi** (つぎ) means *next* when written 次; 継ぎ, another spelling, evokes a join or continuation. The name joins two ideas: the next film, the next song, the next chapter — and a continuous experience across them.
+ 
+-**TSUGI Kai** is a separate desktop edition of TSUGI that uses AIOStreams as its sole online video workspace. The separate Direct Watch/Stremio client is not available in Kai. Music, Reader, Vault, Your Taste, anime, Discover, Asian Drama and the release calendar retain the established TSUGI design and native integrations.
++**TSUGI v1.1.0 migration candidate** incorporates the approved Kai renderer and uses AIOStreams as its sole online video workspace. The separate Direct Watch/Stremio client is no longer available in this candidate. The existing public TSUGI release remains unchanged until migration acceptance. Music, Reader, Vault, Your Taste, anime, Discover, Asian Drama and the release calendar retain the established TSUGI design and native integrations.
+ 
+ Four independent media engines. One visual identity. Your own sources.
+ 
+@@ -50,7 +50,7 @@ The original SVG artwork throughout this README is a deliberate project signatur
+ 
+ <img src="branding/readme/watch.svg" width="100%" alt="Illustrative video discovery with original cinematic hero and continue-watching row.">
+ 
+-Kai derives from [TSUGI](https://github.com/G1NYU/TSUGI) and [AIOStreams](https://github.com/Viren070/AIOStreams). Its video workflow is the AIOStreams media-server API and native playback, not a second direct-addon renderer.
++This edition incorporates [TSUGI Kai v1.0.2](https://github.com/G1NYU/TSUGI-KAI/releases/tag/v1.0.2) and [AIOStreams](https://github.com/Viren070/AIOStreams). Its video workflow is the AIOStreams media-server API and native playback, not a second direct-addon renderer.
+ 
+ ```text
+ Authorized user-configured media sources
+@@ -60,7 +60,7 @@ Authorized user-configured media sources
+                          |
+                 Jellyfin-compatible media API
+                          |
+-                    TSUGI Kai
++                    TSUGI
+                  native mpv playback
+ ```
+ 
+@@ -110,7 +110,7 @@ A particularly uncommon desktop capability is **direct in-app support for Mihon-
+ 
+ Add a trusted repository, install individual extensions, browse their catalogues, search across sources and read chapters. The workflow is familiar to users of [Mihon](https://github.com/mihonapp/mihon) and [Komikku](https://github.com/komikku-app/komikku).
+ 
+-Related desktop projects sharing this ecosystem include [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server), [Moku](https://github.com/moku-project/Moku), [Kagami](https://github.com/ItsMeYoshiro/kagami-manga-reader-desktop) and [Mirah](https://github.com/MirahApp/Mirah). They approach compatible extension execution differently. Kai combines that repository workflow with AIO video, music and downloads in a single desktop shell. Community stores such as [Keiyoushi](https://github.com/keiyoushi/extensions) may be added by the user; compatibility is per extension, not universal.
++Related desktop projects sharing this ecosystem include [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server), [Moku](https://github.com/moku-project/Moku), [Kagami](https://github.com/ItsMeYoshiro/kagami-manga-reader-desktop) and [Mirah](https://github.com/MirahApp/Mirah). They approach compatible extension execution differently. TSUGI combines that repository workflow with AIO video, music and downloads in a single desktop shell. Community stores such as [Keiyoushi](https://github.com/keiyoushi/extensions) may be added by the user; compatibility is per extension, not universal.
+ 
+ - Manga and manhwa library, installed sources, global search and extension catalogue.
+ - Continuous vertical, single-page and two-page reading, zoom, direction, page spacing and focus mode.
+@@ -129,14 +129,14 @@ Import completed books into Read or open downloaded audio in Music. Files remain
+ 
+ ## Get Tsugi
+ 
+-**Windows x64:** [Download the current stable installer](https://github.com/G1NYU/TSUGI-KAI/releases/latest) or check [all GitHub releases](https://github.com/G1NYU/TSUGI-KAI/releases). Each current installer release includes the matching application source, verification links and SHA-256 checksum.
++**Windows x64:** [Download the current stable installer](https://github.com/G1NYU/TSUGI/releases/latest) or check [all GitHub releases](https://github.com/G1NYU/TSUGI/releases). Each current installer release includes the matching application source, verification links and SHA-256 checksum.
+ 
+-1. Download `Tsugi-Kai-windows-x64-setup.exe` and `SHA256SUMS.txt` from the official release.
+-2. Compare the installer's SHA-256 (PowerShell: `Get-FileHash .\Tsugi-Kai-windows-x64-setup.exe -Algorithm SHA256`) against the checksum file before running it.
++1. Download `Tsugi-windows-x64-setup.exe` and `SHA256SUMS.txt` from the official release.
++2. Compare the installer's SHA-256 (PowerShell: `Get-FileHash .\Tsugi-windows-x64-setup.exe -Algorithm SHA256`) against the checksum file before running it.
+ 3. Run setup and choose the desired installation scope. Back up your existing library and application data before updating. Windows may warn about an unsigned executable.
+ 4. Choose a palette and the media space you want to configure. Manga & Books can be used without a TMDB key or streaming account.
+ 
+-**Installing Kai beside regular TSUGI:** Kai has its own installer, application identity, profile storage and updater. Do not select your existing TSUGI installation directory. The regular app stays installed and its data is not automatically transferred. Kai can explicitly import supported library backups. Video history may be imported server-side through the official [Watch Import tracker](https://github.com/Viren070/watch-import); Kai does not collect Stremio credentials or import direct addon configurations.
++**Migration from TSUGI 1.0.x:** the candidate retains the original Windows app identity, installation scope, local data location and update channel. Set up or select an AIOStreams or compatible Jellyfin server for video. Direct Watch history and addon settings are not deleted or transferred automatically; use the official [Watch Import tracker](https://github.com/Viren070/watch-import) for supported server-side history import. The independent Kai installation remains separate. Back up your local TSUGI data before testing this candidate.
+ 
+ See the [development roadmap](ROADMAP.md) and [progress notes](PROGRESS.md) for upcoming work.
+ 
+@@ -156,10 +156,10 @@ Existing [Rich Presence](docs/discord-rich-presence.md) uses local Discord IPC a
+ | Vault | Rust queue, Aria2 Next, yt-dlp, TorBox WebDL |
+ | Validation | Vitest, Playwright, Cargo, GitHub Actions |
+ 
+-The Kai application-development branch is [`research/kai-v1.0.0-candidate`](https://github.com/G1NYU/TSUGI-KAI/tree/research/kai-v1.0.0-candidate). Published tags identify exact application revisions; the untouched `main` is the original upstream fork baseline.
++The migration test branch is [`research/tsugi-1.1.0-migration-test`](https://github.com/G1NYU/TSUGI/tree/research/tsugi-1.1.0-migration-test). Published tags identify exact application revisions; the existing distribution branch and GitHub Pages site remain unchanged.
+ 
+ ```sh
+-git clone --branch research/kai-v1.0.0-candidate https://github.com/G1NYU/TSUGI-KAI.git
++git clone --branch research/tsugi-1.1.0-migration-test https://github.com/G1NYU/TSUGI.git
+ cd TSUGI
+ corepack enable
+ pnpm install --frozen-lockfile
+@@ -167,9 +167,10 @@ pnpm -F @aiostreams/core build
+ pnpm -F @aiostreams/web typecheck
+ pnpm -F @aiostreams/web lint
+ pnpm -F @aiostreams/web prepare:ebooks
++TSUGI_EDITION=kai TSUGI_DISTRIBUTION=tsugi pnpm -F @aiostreams/web build:standalone
+ ```
+ 
+-Node.js 24+, pnpm 11+ and Rust are required (pnpm is pinned to 11.0.8). See the [Windows development and acceptance guide](docs/windows-development.md) and the [Kai Windows workflows](https://github.com/G1NYU/TSUGI-KAI/actions), [reading runtime notes](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/docs/tsugi-read-runtime.md), [roadmap](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/ROADMAP.md) and [development history](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/PROGRESS.md). Kai-specific verification accompanies the exact candidate release. Live source compatibility, tracker authorization, provider transfers, physical performance and visual acceptance remain separate checks.
++Node.js 24+, pnpm 11+ and Rust are required (pnpm is pinned to 11.0.8). See the [Windows development and acceptance guide](docs/windows-development.md) and the [TSUGI Windows workflows](https://github.com/G1NYU/TSUGI/actions), [reading runtime notes](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/docs/tsugi-read-runtime.md), [roadmap](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/ROADMAP.md) and [development history](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/PROGRESS.md). The migration candidate requires exact-source verification, including an in-place Windows upgrade from v1.0.8. Live source compatibility, tracker authorization, provider transfers, physical performance and visual acceptance remain separate checks.
+ 
+ ## In review: December 13 test-build follow-up
+ 
+@@ -177,7 +178,7 @@ See the [installed-build feedback and acceptance checklist](docs/design/2026-12-
+ 
+ ## Support and bug reports
+ 
+-Found a cicada? Use **App settings → Report bugs** or [browse Tsugi issues](https://github.com/G1NYU/TSUGI-KAI/issues). The in-app Diagnostics section creates a reviewable, allowlisted build summary without uploading logs or account details. See the [reporting guide](docs/support.md). About Tsugi includes matching source references, credits, dependency licenses and third-party notices.
++Found a cicada? Use **App settings → Report bugs** or [browse Tsugi issues](https://github.com/G1NYU/TSUGI/issues). The in-app Diagnostics section creates a reviewable, allowlisted build summary without uploading logs or account details. See the [reporting guide](docs/support.md). About Tsugi includes matching source references, credits, dependency licenses and third-party notices.
+ 
+ ## Credits & license
+ 
+@@ -189,7 +190,7 @@ With credit to [AIOStreams](https://github.com/Viren070/AIOStreams), [Stremio](h
+ 
+ Tsugi's source is licensed under the **[GNU AGPL-3.0](LICENSE)**, inherited from AIOStreams. It is the Affero variant of GPLv3, not a permissive license or plain GPLv3. You may run, study, modify and redistribute the covered program under its terms. When conveying covered modifications or binaries, retain notices, license the covered work as required and make the complete Corresponding Source available in a permitted manner. Section 13 also requires a modified version that supports remote network interaction to prominently offer its Corresponding Source to users interacting with it remotely. See the [complete license text](https://www.gnu.org/licenses/agpl-3.0.html) for the precise conditions and definitions.
+ 
+-Source for the distributed Tsugi application and build scripts is available at the [matching tag and source references in each release](https://github.com/G1NYU/TSUGI-KAI/releases). Separately distributed or incorporated components retain their own licenses and notices: the patched libmpv/FFmpeg playback build is GPL-3.0, Aria2 Next is a separate GPLv2 sidecar with accompanying source, and standalone FFmpeg tools have their own LGPL configuration. Other components are covered by their respective licenses. See [third-party notices and corresponding source references](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/packages/desktop/THIRD-PARTY.md), packaged license files and source archives.
++Source for the distributed Tsugi application and build scripts is available at the [matching tag and source references in each release](https://github.com/G1NYU/TSUGI/releases). Separately distributed or incorporated components retain their own licenses and notices: the patched libmpv/FFmpeg playback build is GPL-3.0, Aria2 Next is a separate GPLv2 sidecar with accompanying source, and standalone FFmpeg tools have their own LGPL configuration. Other components are covered by their respective licenses. See [third-party notices and corresponding source references](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/packages/desktop/THIRD-PARTY.md), packaged license files and source archives.
+ 
+ The program is provided without warranty, as set out in the license. Tsugi does not host or supply copyrighted media, subscriptions or bundled content sources. Use only sources you are authorized to access and comply with applicable terms and law.
+ 
+diff --git a/ROADMAP.md b/ROADMAP.md
+index e7a1548..1ec26d9 100644
+--- a/ROADMAP.md
++++ b/ROADMAP.md
+@@ -1,3 +1,7 @@
++## December 25 — Original TSUGI v1.1.0 migration (test only)
++
++The maintainer approved moving the exact published Kai v1.0.2 visual/functional source (`ec92f0f399c9309097881ab61a7794a21b3e6396`, tree `7efe20c9dd3957acd3aceebc17dd0fc86240e9a2`) into the canonical `G1NYU/TSUGI` repository. The candidate descends from official v1.0.8 (`2aa60f1be5014e42cf658cfa2841579d3ab57186`); v1.0.6 is a verified ancestor. Preserve original workflows, website, releases, official update identity and local user data. Separate renderer edition (`TSUGI_EDITION=kai`) from distribution (`TSUGI_DISTRIBUTION=tsugi`). See [migration candidate and cumulative release notes](docs/releases/v1.1.0.md). Exact integrated tests and actual Windows upgrade/relaunch evidence are required before public release; do not overwrite or publish a version during testing.
++
+ ## December 24 — Uniform sidebar widths and navigation baselines
+ 
+ [Shared rail width and icon refinement](docs/design/2026-12-24-shared-rail-width.md) unifies expanded and collapsed responsive widths, aligns the primary control, section heading and first rows on one grid, preserves the original wordmark and bottom switcher, and retains only the approved heavier icon treatment. Source-only candidate; installer and publication gated.
+diff --git a/docs/releases/v1.1.0.md b/docs/releases/v1.1.0.md
+new file mode 100644
+index 0000000..890b9b0
+--- /dev/null
++++ b/docs/releases/v1.1.0.md
+@@ -0,0 +1,83 @@
++# TSUGI v1.1.0 — migration candidate
++
++TSUGI now uses the approved [Kai v1.0.2 architecture and visual design](https://github.com/G1NYU/TSUGI-KAI/releases/tag/v1.0.2) while retaining the original TSUGI distribution, executable, installer identity, application data location and update channel. The independent Kai application remains a separate install. **This branch is for verification only; the stable v1.0.8 release is unchanged.**
++
++## Important upgrade information
++
++- AIOStreams is the sole online video workspace. Connect an existing AIOStreams or compatible Jellyfin server, or set one up with authorized sources. The old direct Stremio Watch client is no longer a destination.
++- Your existing local Music, Reader, Vault and supported preference records remain in their original data paths. Direct Watch data is retained, not silently deleted or converted. Import supported video history server-side using the [official Watch Import tracker](https://github.com/Viren070/watch-import); no automatic transfer of credentials or private keys.
++- Existing TSUGI and separate Kai installs are not merged. Back up local files and settings before testing; use the original TSUGI folder and installation scope.
++- The original setup asset and repository URL remain the same.
++
++## Included architectural and feature changes
++
++
++### Foundation
++
++- AIO-native Home, library, history, Continue Watching, Next Up, favourites, details, streams and metadata search through the connected server API.
++- Exact TSUGI dark Spotlight search, animated hover pods, grouped results, keyboard focus restoration and compact layout.
++- Anime seasonal and public discovery, Discover/TVmaze, Asian Drama and release calendar integrated into AIO navigation; user-owned calendar entries take priority over defaults.
++- Your Taste uses the TSUGI monitor interface with server-provided history and library state.
++- Music/Reader/Vault retained from the approved TSUGI source, including Frosted floating controls, balanced geometry, local files, font suite and palette settings.
++- Scoped metadata settings and explicit Refract connection, canonical episode tracking and duplicate-safe retry.
++- Direct Stremio Watch navigation removed; native command boundary rejects direct stream resolution, addon installation and playback grants. The shared native metadata and profile components remain for retained editorial features.
++
++
++### Home, navigation and appearance
++
++- Continuous AIO hero colour and artwork across the whole page, top and sidebar; fixed transparent compact desktop rail with flat icons, hover labels and matching geometry in retained hubs. No separating stripe and no blank flash when returning from Music, Reader or Vault.
++- Right-aligned, expandable, glass hero search and the original TSUGI appearance sheet. Adjust TV/portrait card style, sizing, corner radius, artwork quality/loading, focused cards, dock magnification, previews, shelf headings, player title size and series/episode title order. Appearance is scoped to the connected AIO account. The server still owns its catalogue configuration.
++- Transparent settings opt-in now covers panels, the category rail, selected accents, grey actions, switches, fields and search. Compact AIO navigation is flat, without the glass bubble. Forced-colour and keyboard focus support remain intact.
++- Artwork, native window edges, hero dots, title and search spacing, no-flicker workspace handoff and compact layout fixes. Unwatched count badges are off by default, with a retained opt-in.
++
++### Playback and discovery
++
++- Versions glass selector accepts real resolution filters, search and custom quick filters together. Exact response requests begin immediately on click; duplicate requests are avoided and abandoned requests cancelled. Upstream addon response time is unchanged.
++- Download/Copy controls are flat and accessible; title detail actions are consolidated in the existing menu without removing functionality. Playback and trailer actions stay visible.
++- Anime, Discover and Asian Drama have seamless independent hero/background composition. Discover's full-width hero no longer lifts or zooms as a card. Anime resume artwork is correctly contained; Drama favourites and metadata controls use matching flat icons.
++- Restored hover/press/focus card motion across AIO, Anime, Discover and Drama with reduced-motion support. Transparent release-calendar cards keep personal releases first and preserve exact episode identity.
++- Refract is visible in Account & tracking and shows an explicit explanation when unavailable. The supported connection still requires explicit linking; canonical episode identity and duplicate-safe retry are maintained.
++
++### Reader, Music and Vault
++
++- Updated Reader first-run setup to match the current UI, with retained source/account workflow. Reader, Books, Light Novels, Music and Vault artwork and navigation align with the fixed shared shell. Existing library, player, local-file and download behavior is preserved.
++
++
++### Further interface and installer improvements
++
++- The actual on/off switch tracks now use translucent theme-coloured fills by default, rather than only when the optional transparent settings surface is active. The appearance panel's segmented controls share that material. The switch thumb, state, keyboard focus and forced-colour support remain intact.
++- Both Home hero/navigation search icons open the identical centered Spotlight immediately, preserving search results, Home position, keyboard focus and the user's chosen glass/solid material.
++- Correct the actual Windows installer layout and staged progress/download presentation against the supplied reference: font-measured header, separate filename/status rows, true rounded foreground track, measured moving capsule, correct label spacing, restrained completion state and native high-contrast fallback. The web updater, Reader and Vault queues share the same 10px track, 28px capsule and edge-safe position, including RTL. Keep real measured stages, cancellation and relaunch behaviour. The native Setup also uses the supplied 8×16 Tetris loader with its original palette and timing as a nonblocking decoration beside actual progress; reduced-motion users get a still board.
++
++- Series Discover now prioritizes recent and active Western shows in the default catalogue, including current broadcast and streaming samples. Korean dramas remain selectable, and explicit rating/date/status filters retain their meaning.
++- Manga Library uses the same matte, fully opaque compact search pill and Reading settings action as Books; the existing all-source search still runs on submission.
++- Books: empty shelf headline is “Your Library.”; long imported filenames no longer force the hero outside its bounds. A richer context menu opens/resumes reading, details, explicit public Open Library cover/metadata selection, local cover upload, restoration and removal. Selected covers are kept separately from original files and reading progress.
++- PDF/ebook reader: align the toolbar, use shared animated category tabs, remove the extra divider, and group reading controls and shortcuts with consistent spacing.
++- Music Discover: the disconnected start state is a compact, aligned onboarding composition with single source/library actions and the mix builder; populated and currently playing layouts are unchanged.
++
++- Regular Books now defaults to the supplied interactive, optically centered 3D spine-to-cover carousel with an opening book animation and top-aligned navigation/actions, real local/selected cover art, bounded motion and keyboard support. Keep the original grid as a selectable alternative. Manga and Light Novels keep their established layouts.
++
++- Settings and menu sliders use the supplied M3 Expressive segmented 8px track, slim 24px visual handle, endpoint/tick markers (independent 44px interaction target) and theme-driven color. The approved music/playback seek, volume, rotary controls and progress meters keep their own visual language.
++- AIO Downloads and Vault use compact interactive frosted-glass folders (240px desktop / 225px compact) populated by actual transfer jobs; opening a folder fans real file cards, while selecting a card takes users to its existing queue actions. Existing filters, status counts and complete lists remain intact.
++
++- Live TV has the uploaded full-workspace preview and channel-directory design with real station and programme information, actual search, list/grid selection, favorites, watch handoff and preserved EPG Guide mode. Search uses the existing channel search endpoint, explicitly scopes the displayed results to all channels, and preserves the previous category on clear.
++
++- TSUGI desktop empty/error states use the approved TSUGI pictorial mark. Appearance settings align slider labels, values and rails and use compact 44px rows; adaptive stacked rows preserve usability at narrow widths. Live TV details now have equal, readable programme spacing, aligned available-channel count, and a clean line-free directory header, exact matched glass boundaries and the existing scroll-fade animation. Keyboard Home/End correctly bring an already-selected station back into view.
++
++- AIO media details retain the continuous artwork backdrop with improved synopsis readability; Favourites and Activity use unframed page filters while retaining individual pill motion and state. The Playlists drawer uses aligned header, creation controls, and empty-state spacing.
++
++- Shared Sort by and direction buttons now match at 40px with the original 20px glyph. The AIO profile chooser uses the existing Home action dock and the supplied hover-reveal profile cards in 5:6 proportions, distinct expressive dark gradients and an unboxed blurred wallpaper backdrop without a masthead separator. Direct Music and Reader shortcuts give access to those hubs before connecting to a server; account selection, Quick Connect, server management and profile protection remain available.
++
++- Main Home retains the original ocean wallpaper and ultra-light pointer follower. The cursor highlight becomes a small glass water droplet that stretches with movement and springs back when the pointer stops; two tiny, reusable translucent wakes fade behind movement without a recurring render loop. The fluid/WebGL alternative was removed to protect responsiveness. Custom uploaded photos still take precedence, and still-artwork, reduced-motion and forced-colour preferences are honored. No continuous animation loop or new dependency.
++
++- The generic local hero and fallback illustration suite is replaced with distinct high-resolution dark abstract gradients, including the Home Vault strip, Vault, Reader/Books, Anime, Stories and Appearance. Actual provider/cover artwork, custom backgrounds and approved onboarding/profile wallpapers are preserved.
++
++- Your Taste moves below Playlists and before Downloads in the AIO desktop rail, uses an outlined T keycap instead of the repeated heart, and retains its accessible label, route, hover tooltip and keyboard activation. The compact account menu uses the same keycap. Other sidebar styling and destinations are unchanged.
++
++
++## Acceptance gates
++
++- Exact approved Kai source, ordinary Git ancestry from TSUGI v1.0.8 (also v1.0.6/1.0.7), renderer and profile-compatibility verifiers.
++- Typecheck, lint, unit/runtime and full browser suites; desktop and compact visual proof.
++- Native compile, pinned bundled media and Reader tools, fresh installer scopes, actual v1.0.8 upgrade and updater handoff checks, source and SHA-256 integrity, native launch.
++- The candidate is not a public release. The production tag, download links and Discord announcement are gated on maintainer review. Real account/provider, physical GPU and public OTA discovery/download remain distinct from deterministic tests.
+diff --git a/packages/desktop/app/build.rs b/packages/desktop/app/build.rs
+index 2e2f4c4..edc768a 100644
+--- a/packages/desktop/app/build.rs
++++ b/packages/desktop/app/build.rs
+@@ -6,13 +6,13 @@ fn main() {
+             winresource::WindowsResource::new()
+                 .set_icon("icons/tsugi.ico")
+                 .set_manifest_file("tsugi.exe.manifest")
+-                .set("ProductName", "TSUGI Kai")
+-                .set("FileDescription", "TSUGI Kai — Media, Music & Reading")
+-                .set("OriginalFilename", "Tsugi-Kai.exe")
+-                .set("FileVersion", "1.0.2")
+-                .set("ProductVersion", "1.0.2")
+-                .set_version_info(winresource::VersionInfo::FILEVERSION, 0x0001000000020000)
+-                .set_version_info(winresource::VersionInfo::PRODUCTVERSION, 0x0001000000020000)
++                .set("ProductName", "Tsugi")
++                .set("FileDescription", "Tsugi — Movies, Music & Reading")
++                .set("OriginalFilename", "Tsugi.exe")
++                .set("FileVersion", "1.1.0")
++                .set("ProductVersion", "1.1.0")
++                .set_version_info(winresource::VersionInfo::FILEVERSION, 0x0001000100000000)
++                .set_version_info(winresource::VersionInfo::PRODUCTVERSION, 0x0001000100000000)
+                 .compile()
+                 .expect("could not embed the Windows resources");
+         }
+diff --git a/packages/desktop/app/src/main.rs b/packages/desktop/app/src/main.rs
+index b6feb22..9f3527e 100644
+--- a/packages/desktop/app/src/main.rs
++++ b/packages/desktop/app/src/main.rs
+@@ -160,7 +160,7 @@ fn args() -> Args {
+ 
+ fn app_dir(base: Option<PathBuf>) -> PathBuf {
+     base.unwrap_or_else(std::env::temp_dir)
+-        .join("TSUGI Kai")
++        .join("AIOStreams Desktop")
+ }
+ 
+ /// A portable copy's own folder. Velopack runs the app from `<root>/current`,
+@@ -182,8 +182,8 @@ fn installed_root() -> Option<PathBuf> {
+     if dir.file_name()?.to_str()? != "current" { return None; }
+     let root = dir.parent()?;
+     if root.join(".portable").exists() || aiostreams_desktop_core::release_check::local_identity(root).1.is_none() { return None; }
+-    let marker = std::fs::read(root.join(".tsugi-kai-installed")).ok()?;
+-    (marker.as_slice() == b"TSUGI-KAI-INSTALLATION-1\n").then(|| root.to_path_buf())
++    let marker = std::fs::read(root.join(".tsugi-installed")).ok()?;
++    (marker.as_slice() == b"TSUGI-INSTALLATION-1\n").then(|| root.to_path_buf())
+ }
+ 
+ fn tsugi_package_root() -> Option<PathBuf> {
+@@ -193,7 +193,7 @@ fn tsugi_package_root() -> Option<PathBuf> {
+ fn installed_data_dir() -> PathBuf {
+     dirs::data_local_dir()
+         .unwrap_or_else(|| platform::fatal("The Windows user data directory is unavailable."))
+-        .join("TSUGI Kai")
++        .join("TSUGI")
+ }
+ 
+ /// Beside the app or libmpv, or in a macOS bundle's Resources beside either.
+@@ -506,7 +506,7 @@ fn main() {
+         (None, None) => (app_dir(dirs::config_dir()), app_dir(dirs::data_local_dir())),
+     };
+     let download_folder = match (&portable, &installed, dirs::video_dir()) {
+-        (None, None, Some(videos)) => videos.join("TSUGI Kai"),
++        (None, None, Some(videos)) => videos.join("AIOStreams"),
+         _ => data_dir.join("downloads"),
+     };
+     let logs = data_dir.join("logs");
+@@ -611,7 +611,7 @@ pub fn start_player(
+     let mut defaults: Vec<(&str, String)> = vec![
+         ("config-dir", mpv_dir.to_string_lossy().into_owned()),
+         ("config", "yes".into()),
+-        ("audio-client-name", "TSUGI Kai".into()),
++        ("audio-client-name", "TSUGI".into()),
+         // `%23%` quotes the next 23 characters, whose commas would split the option.
+         (
+             "stream-lavf-o",
+@@ -1200,7 +1200,7 @@ pub fn handle(
+         Inbound::Diagnostics { web, server } => {
+             let (mpv, ffmpeg) = player.as_ref().map(Player::versions).unwrap_or_default();
+             let text = format!(
+-                "TSUGI Kai {}\nweb=\"{}\" server=\"{}\"\nmpv=\"{}\" ffmpeg={}\nlog={}\n\n{}",
++                "TSUGI {}\nweb=\"{}\" server=\"{}\"\nmpv=\"{}\" ffmpeg={}\nlog={}\n\n{}",
+                 about(),
+                 web.unwrap_or_default(),
+                 server.unwrap_or_default(),
+diff --git a/packages/desktop/app/src/platform/windows.rs b/packages/desktop/app/src/platform/windows.rs
+index 74fbe22..070a565 100644
+--- a/packages/desktop/app/src/platform/windows.rs
++++ b/packages/desktop/app/src/platform/windows.rs
+@@ -54,7 +54,7 @@ mod super_resolution;
+ pub use super_resolution::{check_super_resolution, super_resolution};
+ 
+ /// Separate taskbar identity, regardless of the executable's launch location.
+-const TSUGI_APP_ID: &str = "G1NYU.TSUGI.KAI.Windows";
++const TSUGI_APP_ID: &str = "G1NYU.TSUGI.Windows";
+ pub fn claim_app_id() -> bool {
+     let id = wide(TSUGI_APP_ID);
+     unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) == 0 }
+@@ -80,7 +80,7 @@ pub const PIP: bool = true;
+ pub const WEB_DATA_DIR: &str = "WebView2";
+ 
+ /// The main window's class, which a second launch looks the first one up by.
+-pub const WINDOW_CLASS: &str = "TsugiKaiDesktop";
++pub const WINDOW_CLASS: &str = "AIOStreamsDesktop";
+ 
+ fn wide(s: &str) -> Vec<u16> {
+     s.encode_utf16().chain(Some(0)).collect()
+@@ -101,7 +101,7 @@ fn instance_key(data_dir: &Path) -> String {
+     let hash = key.bytes().fold(0xcbf29ce484222325u64, |h, b| {
+         (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
+     });
+-    format!("TsugiKaiDesktop-{hash:016x}")
++    format!("AIOStreamsDesktop-{hash:016x}")
+ }
+ 
+ #[derive(Debug)]
+@@ -427,7 +427,7 @@ impl VideoSurface {
+     pub fn new(window: &Window) -> Result<Self, String> {
+         let (parent, size) = (window.hwnd(), window.inner_size());
+         let (width, height) = (size.width, size.height);
+-        let class = wide("TsugiKaiVideo");
++        let class = wide("AIOStreamsVideo");
+         unsafe {
+             let instance = GetModuleHandleW(std::ptr::null());
+             let wc = WNDCLASSW {
+@@ -714,7 +714,7 @@ pub fn choose_folder(window: &Window, title: &str) -> Option<PathBuf> {
+ 
+ pub fn fatal(message: &str) -> ! {
+     log::error!("{message}");
+-    let (text, title) = (wide(message), wide("Tsugi Kai"));
++    let (text, title) = (wide(message), wide("Tsugi"));
+     unsafe {
+         MessageBoxW(
+             std::ptr::null_mut(),
+diff --git a/packages/desktop/app/src/shell/tao_shell.rs b/packages/desktop/app/src/shell/tao_shell.rs
+index e61c37c..46fa5c5 100644
+--- a/packages/desktop/app/src/shell/tao_shell.rs
++++ b/packages/desktop/app/src/shell/tao_shell.rs
+@@ -213,7 +213,7 @@ pub fn run(app: App) {
+     });
+     let mut placement = placement::load(&data_dir);
+     let builder = WindowBuilder::new()
+-        .with_title("Tsugi Kai")
++        .with_title("Tsugi")
+         .with_window_icon(platform::window_icon())
+         .with_inner_size(LogicalSize::new(placement.width, placement.height))
+         .with_min_inner_size(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1))
+diff --git a/packages/desktop/app/src/shell/tao_shell/tray_menu.rs b/packages/desktop/app/src/shell/tao_shell/tray_menu.rs
+index 9064c99..869b100 100644
+--- a/packages/desktop/app/src/shell/tao_shell/tray_menu.rs
++++ b/packages/desktop/app/src/shell/tao_shell/tray_menu.rs
+@@ -151,7 +151,7 @@ impl Inner {
+         data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
+         data.uCallbackMessage = TRAY_CALLBACK;
+         data.hIcon = self.icon;
+-        for (output, ch) in data.szTip.iter_mut().zip("TSUGI Kai".encode_utf16()) {
++        for (output, ch) in data.szTip.iter_mut().zip("TSUGI".encode_utf16()) {
+             *output = ch;
+         }
+         if unsafe { Shell_NotifyIconW(NIM_ADD, &data) } == 0 {
+diff --git a/packages/desktop/app/src/shell/tao_shell/tray_menu_model.rs b/packages/desktop/app/src/shell/tao_shell/tray_menu_model.rs
+index e5ed17d..2defef1 100644
+--- a/packages/desktop/app/src/shell/tao_shell/tray_menu_model.rs
++++ b/packages/desktop/app/src/shell/tao_shell/tray_menu_model.rs
+@@ -56,7 +56,7 @@ fn command(choice: Choice, label: &'static str, enabled: bool) -> Item {
+ }
+ 
+ pub(super) fn menu(state: Option<MusicTaskbarState>) -> Vec<Item> {
+-    let mut items = vec![command(Choice::Open, "&Open TSUGI Kai", true)];
++    let mut items = vec![command(Choice::Open, "&Open TSUGI", true)];
+     if let Some(state) = state.filter(MusicTaskbarState::valid) {
+         items.push(Item::Separator);
+         for (choice, label, action) in [
+@@ -80,7 +80,7 @@ pub(super) fn menu(state: Option<MusicTaskbarState>) -> Vec<Item> {
+         }
+     }
+     items.push(Item::Separator);
+-    items.push(command(Choice::Exit, "E&xit TSUGI Kai", true));
++    items.push(command(Choice::Exit, "E&xit TSUGI", true));
+     items
+ }
+ 
+@@ -131,9 +131,9 @@ mod tests {
+         assert_eq!(
+             menu(None),
+             [
+-                command(Choice::Open, "&Open TSUGI Kai", true),
++                command(Choice::Open, "&Open TSUGI", true),
+                 Item::Separator,
+-                command(Choice::Exit, "E&xit TSUGI Kai", true)
++                command(Choice::Exit, "E&xit TSUGI", true)
+             ],
+         );
+         assert_eq!(
+diff --git a/packages/desktop/app/src/tsugi_update_handoff.ps1 b/packages/desktop/app/src/tsugi_update_handoff.ps1
+index 265bc0f..971efd4 100644
+--- a/packages/desktop/app/src/tsugi_update_handoff.ps1
++++ b/packages/desktop/app/src/tsugi_update_handoff.ps1
+@@ -148,7 +148,7 @@ public static class TsugiFileLocks {
+         int code = RmStartSession(out session, 0, new StringBuilder(33));
+         if (code != 0) throw new Win32Exception(code);
+         try {
+-            // All TSUGI Kai files belong to this one update. Avoid repeated registry writes.
++            // All TSUGI files belong to this one update. Avoid repeated registry writes.
+             code = RmRegisterResources(session, (uint)paths.Length, paths, 0, IntPtr.Zero, 0, IntPtr.Zero);
+             if (code != 0) throw new Win32Exception(code);
+             do {
+@@ -164,7 +164,7 @@ public static class TsugiFileLocks {
+ }
+ '@
+     $progress = New-Object Windows.Forms.Form
+-    $progress.Text = 'Updating TSUGI Kai'
++    $progress.Text = 'Updating TSUGI'
+     $progress.ClientSize = [Drawing.Size]::new(440, 274)
+     $progress.StartPosition = 'Manual'
+     $progress.FormBorderStyle = 'None'
+@@ -195,7 +195,7 @@ public static class TsugiFileLocks {
+     $art.TabStop = $false
+ 
+     $brand = New-Object Windows.Forms.Label
+-    $brand.Text = 'TSUGI Kai Update'
++    $brand.Text = 'TSUGI Update'
+     $brand.AutoSize = $true
+     $brand.Location = [Drawing.Point]::new(65, 28)
+     $brandFont = [Drawing.Font]::new($progress.Font.FontFamily, 11, [Drawing.FontStyle]::Bold)
+@@ -220,7 +220,7 @@ public static class TsugiFileLocks {
+     $detail.Location = [Drawing.Point]::new(25, 112)
+     $detail.Size = [Drawing.Size]::new(390, 44)
+     $detail.ForeColor = $muted
+-    $detail.Text = 'Getting ready to close TSUGI Kai safely.'
++    $detail.Text = 'Getting ready to close TSUGI safely.'
+ 
+     $bar = New-Object TsugiStageTrack
+     $bar.Location = [Drawing.Point]::new(24, 168)
+@@ -288,11 +288,11 @@ function Set-UpdatePhase([string]$phase) {
+     $bar.AccessibleDescription = $stage.Text + ': ' + $bar.StageLabel
+     $bar.Invalidate()
+     switch ($phase) {
+-        'closing' { $message.Text = 'Closing TSUGI Kai'; $detail.Text = 'Finishing up safely before Setup starts.' }
++        'closing' { $message.Text = 'Closing TSUGI'; $detail.Text = 'Finishing up safely before Setup starts.' }
+         'verifying' { $message.Text = 'Checking the installer'; $detail.Text = 'Verifying the downloaded update before opening it.' }
+-        'checking-locks' { $message.Text = 'Getting Windows ready'; $detail.Text = 'Making sure no TSUGI Kai files are still in use.' }
+-        'installing' { $message.Text = 'Installing the update'; $detail.Text = 'Leave this window open. TSUGI Kai will reopen on its own.' }
+-        'reopening' { $message.Text = 'Reopening TSUGI Kai'; $detail.Text = 'The update is installed. Starting TSUGI Kai again.' }
++        'checking-locks' { $message.Text = 'Getting Windows ready'; $detail.Text = 'Making sure no TSUGI files are still in use.' }
++        'installing' { $message.Text = 'Installing the update'; $detail.Text = 'Leave this window open. TSUGI will reopen on its own.' }
++        'reopening' { $message.Text = 'Reopening TSUGI'; $detail.Text = 'The update is installed. Starting TSUGI again.' }
+     }
+ }
+ 
+@@ -306,9 +306,9 @@ try {
+     # Acquire the real process handle while the parent is still waiting for READY.
+     $null = $parentProcess.Handle
+     $root = [IO.Path]::GetFullPath([string]$config.root).TrimEnd('\')
+-    $currentExe = Join-Path $root 'current\Tsugi-Kai.exe'
++    $currentExe = Join-Path $root 'current\Tsugi.exe'
+     $installer = [string]$config.installer
+-    $key = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
++    $key = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+     $scope = InstalledScope
+     $before = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
+     if ($before -cnotmatch '^[0-9a-f]{40}$') { throw 'The installed build could not be verified.' }
+@@ -362,7 +362,7 @@ try {
+         [Windows.Forms.Application]::DoEvents()
+         $originalExited = $parentProcess.WaitForExit(30)
+     } while (-not $originalExited -and [DateTime]::UtcNow -lt $deadline)
+-    if (-not $originalExited) { throw 'TSUGI Kai did not close in time. No installer was started.' }
++    if (-not $originalExited) { throw 'TSUGI did not close in time. No installer was started.' }
+     if ((InstalledScope) -ne $scope) { throw 'The installation scope changed.' }
+     $setupArguments = @($scope, ('/DIR="' + $root + '"'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1')
+     $phases = [Collections.Concurrent.ConcurrentQueue[string]]::new()
+@@ -383,7 +383,7 @@ try {
+                 if ($actual -cne $expectedHash) { throw 'The downloaded installer no longer matches its checksum.' }
+                 $phases.Enqueue('checking-locks')
+                 $files = @([IO.Directory]::EnumerateFiles((Join-Path $root 'current'), '*', 'AllDirectories'))
+-                $files += @('BUILD-INFO.json','.tsugi-kai-installed','README-INSTALL.txt','LICENSE') | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
++                $files += @('BUILD-INFO.json','.tsugi-installed','README-INSTALL.txt','LICENSE') | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+                 if (-not [TsugiFileLocks]::WaitUntilClear([string[]]$files)) {
+                     throw 'A TSUGI file is still in use. Close the other window or player and try again.'
+                 }
+@@ -412,12 +412,12 @@ try {
+     do {
+         [Windows.Forms.Application]::DoEvents()
+         $reopened.Refresh()
+-        if ($reopened.HasExited) { throw 'TSUGI Kai closed before its new window appeared. Open TSUGI Kai again from Start.' }
++        if ($reopened.HasExited) { throw 'TSUGI closed before its new window appeared. Open TSUGI again from Start.' }
+         if ($reopened.MainWindowHandle -ne [IntPtr]::Zero) { break }
+         Start-Sleep -Milliseconds 30
+     } while ([DateTime]::UtcNow -lt $deadline)
+     if ($reopened.MainWindowHandle -eq [IntPtr]::Zero) {
+-        throw 'Setup finished, but the new TSUGI Kai window has not appeared yet.'
++        throw 'Setup finished, but the new TSUGI window has not appeared yet.'
+     }
+ } catch {
+     $pulse.Stop()
+@@ -426,8 +426,8 @@ try {
+     $bar.Stopped = $true
+     $bar.Invalidate()
+     $message.Text = $(if ($installed) { 'Update installed' } else { 'Update interrupted' })
+-    $detail.Text = $(if ($installed) { 'TSUGI Kai could not reopen automatically.' } else { 'Setup could not finish this update.' })
+-    [void][Windows.Forms.MessageBox]::Show($progress, $_.Exception.Message, 'TSUGI Kai update')
++    $detail.Text = $(if ($installed) { 'TSUGI could not reopen automatically.' } else { 'Setup could not finish this update.' })
++    [void][Windows.Forms.MessageBox]::Show($progress, $_.Exception.Message, 'TSUGI update')
+     $restored = try { (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit } catch { '' }
+     if ($originalExited -and $restored -ceq $before -and (Test-Path -LiteralPath $currentExe -PathType Leaf)) {
+         Start-Process -FilePath $currentExe -WorkingDirectory (Split-Path -Parent $currentExe)
+diff --git a/packages/desktop/app/src/updates.rs b/packages/desktop/app/src/updates.rs
+index d5ed1ec..a1e3d7d 100644
+--- a/packages/desktop/app/src/updates.rs
++++ b/packages/desktop/app/src/updates.rs
+@@ -57,7 +57,7 @@ impl Updater {
+     pub fn start(emit: impl Fn(Outbound) + Send + 'static) -> Option<Updater> {
+         // Neither TSUGI distribution format follows the upstream update feed.
+         if cfg!(windows) || crate::tsugi_package_root().is_some() {
+-            log::info!("upstream updates off: TSUGI Kai package");
++            log::info!("upstream updates off: TSUGI package");
+             return None;
+         }
+         let installed = match auto_locate_app_manifest(LocationContext::FromCurrentExe) {
+diff --git a/packages/desktop/core/src/discord.rs b/packages/desktop/core/src/discord.rs
+index 4f5f791..d4fd609 100644
+--- a/packages/desktop/core/src/discord.rs
++++ b/packages/desktop/core/src/discord.rs
+@@ -13,7 +13,7 @@ use serde_json::{Value, json};
+ 
+ use crate::bridge::Outbound;
+ 
+-const DOWNLOAD_URL: &str = "https://github.com/G1NYU/TSUGI-KAI/releases/latest";
++const DOWNLOAD_URL: &str = "https://github.com/G1NYU/TSUGI/releases/latest";
+ // The public invite is the link on the official TSUGI website, not a webhook.
+ const COMMUNITY_URL: &str = "https://discord.gg/sWntVrG";
+ // This is an approved first-party static asset, not a second media URL.
+@@ -405,7 +405,7 @@ fn activity(p: &Presence) -> Value {
+         "type": match p.media { Media::Video => 3, Media::Music => 2, _ => 0 },
+         "details": clip(&p.title),
+         "buttons": [
+-            { "label": "Get TSUGI Kai", "url": DOWNLOAD_URL },
++            { "label": "Get TSUGI", "url": DOWNLOAD_URL },
+             { "label": "Join the TSUGI Discord", "url": COMMUNITY_URL },
+         ],
+     });
+@@ -436,7 +436,7 @@ fn activity(p: &Presence) -> Value {
+             "large_image": large,
+             "large_text": clip(&p.title),
+             "small_image": small,
+-            "small_text": "TSUGI Kai",
++            "small_text": "TSUGI",
+         });
+     }
+     if media && !p.paused && !p.browsing {
+@@ -656,10 +656,10 @@ mod tests {
+             };
+             assert_eq!(a["assets"]["large_image"], expected_art);
+             assert_eq!(a["assets"]["small_image"], if media == Media::Video { VIDEO_FALLBACK_ART } else { TSUGI_SMALL_MARK });
+-            assert_eq!(a["assets"]["small_text"], "TSUGI Kai");
++            assert_eq!(a["assets"]["small_text"], "TSUGI");
+             assert!(!a.to_string().contains("AIOStreams"));
+             assert_eq!(a["buttons"], json!([
+-                { "label": "Get TSUGI Kai", "url": DOWNLOAD_URL },
++                { "label": "Get TSUGI", "url": DOWNLOAD_URL },
+                 { "label": "Join the TSUGI Discord", "url": COMMUNITY_URL },
+             ]));
+         }
+@@ -892,7 +892,7 @@ mod tests {
+         let active = activities.recv_timeout(Duration::from_secs(1)).unwrap();
+         assert_eq!(active["assets"]["large_image"], MUSIC_FALLBACK_ART);
+         assert_eq!(active["assets"]["small_image"], TSUGI_SMALL_MARK);
+-        assert_eq!(active["assets"]["small_text"], "TSUGI Kai");
++        assert_eq!(active["assets"]["small_text"], "TSUGI");
+         tx.send(Command::Check).unwrap(); assert_eq!(status(), "connected");
+         assert!(activities.try_recv().is_err(), "connection checks do not consume activity updates");
+         // This title is queued inside the four-second rate gap. Private mode must
+diff --git a/packages/desktop/core/src/portable_package.rs b/packages/desktop/core/src/portable_package.rs
+index d9cc9d5..6459435 100644
+--- a/packages/desktop/core/src/portable_package.rs
++++ b/packages/desktop/core/src/portable_package.rs
+@@ -26,9 +26,14 @@ const MAX_ENTRIES: usize = 4096;
+ const MAX_BUILD_INFO: u64 = 8192;
+ const MAX_PE_HEADER: usize = 1024 * 1024;
+ const REPARSE_POINT: u32 = 0x400;
++// The one pre-manifest release accepted for read-only review. The exact
++// published identity is pinned; this does not authorize a downgrade/apply.
++const LEGACY_COMMIT: &str = "e8e7140fe20ae265ffae4e559a45f939dd5b243b";
++const LEGACY_SHA256: &str = "e26fb604d39a1b6a13c6e976f2f820bc6338ee044a21d5c8451d1ed68fa2cd65";
++const LEGACY_BYTES: u64 = 173235714;
+ const REQUIRED: &[&str] = &[
+     ".portable", "BUILD-INFO.json", "LICENSE", "README-TEST.txt",
+-    "current/Tsugi-Kai.exe", "current/libmpv-2.dll", "current/vulkan/vulkan-1.dll",
++    "current/Tsugi.exe", "current/libmpv-2.dll", "current/vulkan/vulkan-1.dll",
+     "current/THIRD-PARTY.md", "current/web/index.html",
+     "current/music-tools/yt-dlp.exe", "current/music-tools/deno.exe",
+     "current/music-tools/SOURCE.txt", "current/music-tools/GPL-3.0.txt",
+@@ -52,7 +57,7 @@ const DESIGN: &[&str] = &[
+     "current/web/design/shared/hero-train.webp",
+ ];
+ const PE_FILES: &[&str] = &[
+-    "current/Tsugi-Kai.exe", "current/libmpv-2.dll", "current/vulkan/vulkan-1.dll",
++    "current/Tsugi.exe", "current/libmpv-2.dll", "current/vulkan/vulkan-1.dll",
+     "current/music-tools/yt-dlp.exe", "current/music-tools/deno.exe",
+     "current/vault-tools/aria2-next.exe", "current/media-tools/ffmpeg.exe",
+     "current/media-tools/ffprobe.exe",
+@@ -171,7 +176,7 @@ fn safe_name(name: &str, directory: bool) -> Result<&str> {
+     } else if let Some(sub) = path.strip_prefix("current/") {
+         let first = sub.split('/').next().unwrap_or("");
+         if matches!(first.to_ascii_lowercase().as_str(), "data" | "read-tools" | "webview2") ||
+-            sub.eq_ignore_ascii_case("aiostreams-desktop.exe") || sub.eq_ignore_ascii_case("Tsugi.exe") {
++            sub.eq_ignore_ascii_case("aiostreams-desktop.exe") || sub.eq_ignore_ascii_case("Tsugi-Kai.exe") {
+             return Err("Package contains a mutable or legacy application path.");
+         }
+     } else if directory || !matches!(path, ".portable" | "BUILD-INFO.json" | "LICENSE" | "README-TEST.txt") {
+@@ -379,7 +384,7 @@ fn build_identity(bytes: &[u8], expected: &str, legacy: bool) -> Result<()> {
+         .map_err(|_| "Invalid package build identity.")?;
+     let numeric = |key: &str| value[key].as_str().is_some_and(|s|
+         !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit()) && !s.starts_with('0'));
+-    if value["repository"] != "G1NYU/TSUGI-KAI" || value["commit"] != expected ||
++    if value["repository"] != "G1NYU/TSUGI" || value["commit"] != expected ||
+         !numeric("run_id") || !numeric("run_attempt") ||
+         !matches!(value["ref"].as_str(), Some("refs/heads/feature/tsugi-read-runtime" | "refs/heads/main")) {
+         return Err("Portable package build identity disagrees with release.");
+@@ -401,7 +406,7 @@ fn verify<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &
+     if length != expected_bytes { return Err("Package byte count disagrees with release."); }
+     let digest = hash(&mut source, length, cancel)?;
+     if digest != expected_sha256 { return Err("Package SHA-256 disagrees with release."); }
+-    let legacy = false;
++    let legacy = expected_commit == LEGACY_COMMIT && digest == LEGACY_SHA256 && length == LEGACY_BYTES;
+     let (entries, unpacked) = directory(&mut source, length, cancel)?;
+     inventory(&entries, legacy)?;
+     // Use the pinned ZIP crate for actual decompression, while requiring it to
+@@ -469,7 +474,7 @@ mod tests {
+     fn fixture(extra: Option<(&str, &[u8])>, omit: Option<&str>, identity: &str, bad_pe: bool) -> Vec<u8> {
+         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+-        let info = serde_json::json!({"repository":"G1NYU/TSUGI-KAI", "commit":identity, "run_id":"123",
++        let info = serde_json::json!({"repository":"G1NYU/TSUGI", "commit":identity, "run_id":"123",
+             "run_attempt":"1", "ref":"refs/heads/feature/tsugi-read-runtime",
+             "package_format":1,"architecture":"windows-x64"}).to_string();
+         for name in REQUIRED.iter().chain(DESIGN) {
+@@ -537,8 +542,8 @@ mod tests {
+     fn rejects_traversal_windows_aliases_mutable_paths_and_file_parent_collisions() {
+         for name in ["../data/x","/current/x","current/../data/x","current/a:b","current/NUL.txt",
+             "current/COM1.log","current/a. ","current/data/settings","current/read-tools/jre.exe",
+-            "current/web/INDEX.HTML","current/WEB/extra","current/Tsugi-Kai.exe/child",
+-            "current/aiostreams-desktop.exe","data/config.json"] {
++            "current/web/INDEX.HTML","current/WEB/extra","current/Tsugi.exe/child",
++            "current/aiostreams-desktop.exe","current/Tsugi-Kai.exe","data/config.json"] {
+             assert!(inspect(fixture(Some((name,b"x")),None,COMMIT,false)).is_err(),"{name}");
+         }
+     }
+@@ -564,7 +569,7 @@ mod tests {
+         let mut bytes = fixture(None,None,COMMIT,false);
+         bytes[30] = b'x';
+         assert_eq!(inspect(bytes).unwrap_err(),"ZIP local and central entry names disagree.");
+-        let info = serde_json::json!({"repository":"G1NYU/TSUGI-KAI","commit":COMMIT,
++        let info = serde_json::json!({"repository":"G1NYU/TSUGI","commit":COMMIT,
+             "run_id":"123","run_attempt":"1","ref":"refs/heads/main","package_format":2,
+             "architecture":"windows-x64"}).to_string();
+         assert!(build_identity(info.as_bytes(),COMMIT,false).is_err());
+diff --git a/packages/desktop/core/src/release_check.rs b/packages/desktop/core/src/release_check.rs
+index c3022b1..2e0fbe4 100644
+--- a/packages/desktop/core/src/release_check.rs
++++ b/packages/desktop/core/src/release_check.rs
+@@ -6,9 +6,9 @@ use std::path::Path;
+ use std::sync::Mutex;
+ use std::time::Duration;
+ 
+-const API:&str="https://api.github.com/repos/G1NYU/TSUGI-KAI";
+-const ASSET:&str="Tsugi-Kai-windows-x64.zip"; // earlier stable releases
+-const INSTALLER:&str="Tsugi-Kai-windows-x64-setup.exe";
++const API:&str="https://api.github.com/repos/G1NYU/TSUGI";
++const ASSET:&str="Tsugi-windows-x64.zip"; // earlier stable releases
++const INSTALLER:&str="Tsugi-windows-x64-setup.exe";
+ const CHECKSUM:&str="SHA256SUMS.txt";
+ const LIMIT:u64=512*1024;
+ type ReleaseCache = Mutex<BTreeMap<String, (String, Value)>>;
+@@ -38,7 +38,7 @@ fn build_info(root:&Path)->Option<Value>{
+     file.take(8193).read_to_end(&mut bytes).ok()?;
+     if bytes.len()>8192{return None;}
+     let value:Value=serde_json::from_slice(bytes.strip_prefix(&[0xef,0xbb,0xbf]).unwrap_or(&bytes)).ok()?;
+-    (value["repository"]=="G1NYU/TSUGI-KAI"&&value["commit"].as_str().is_some_and(|sha|hex(sha,40))).then_some(value)
++    (value["repository"]=="G1NYU/TSUGI"&&value["commit"].as_str().is_some_and(|sha|hex(sha,40))).then_some(value)
+ }
+ pub fn local_identity(root:&Path)->(Option<String>,Option<String>){
+     let info=build_info(root);
+@@ -112,7 +112,7 @@ fn agent()->ureq::Agent{
+ fn stable_tag(release:&Value)->Result<&str,&'static str>{
+     let name=release["tag_name"].as_str().ok_or("Missing release tag.")?;
+     if !tag(name)||release["draft"]!=false||release["prerelease"]!=false||
+-        release["html_url"]!=format!("https://github.com/G1NYU/TSUGI-KAI/releases/tag/{name}"){
++        release["html_url"]!=format!("https://github.com/G1NYU/TSUGI/releases/tag/{name}"){
+         return Err("Unsupported Tsugi stable release.");
+     }
+     Ok(name)
+@@ -123,7 +123,7 @@ fn asset<'a>(release:&'a Value,name:&str,tag:&str,max:u64)->Result<&'a Value,&'s
+     let mut matches=rows.iter().filter(|row|row["name"]==name);
+     let row=matches.next().ok_or("Missing required release asset.")?;
+     if matches.next().is_some()||row["state"]!="uploaded"||
+-        row["browser_download_url"]!=format!("https://github.com/G1NYU/TSUGI-KAI/releases/download/{tag}/{name}")||
++        row["browser_download_url"]!=format!("https://github.com/G1NYU/TSUGI/releases/download/{tag}/{name}")||
+         !row["size"].as_u64().is_some_and(|size|size>0&&size<=max){
+         return Err("Invalid Tsugi release asset.");
+     }
+@@ -207,13 +207,13 @@ mod tests{
+         let commit="a".repeat(40);
+         let release=json!({
+             "tag_name":"v0.1.0","draft":false,"prerelease":false,
+-            "html_url":"https://github.com/G1NYU/TSUGI-KAI/releases/tag/v0.1.0",
++            "html_url":"https://github.com/G1NYU/TSUGI/releases/tag/v0.1.0",
+             "target_commitish":commit,"body":"Release notes",
+             "assets":[
+                 {"name":ASSET,"state":"uploaded","size":1000,"digest":format!("sha256:{}","b".repeat(64)),
+-                    "browser_download_url":format!("https://github.com/G1NYU/TSUGI-KAI/releases/download/v0.1.0/{ASSET}")},
++                    "browser_download_url":format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{ASSET}")},
+                 {"name":CHECKSUM,"state":"uploaded","size":88,
+-                    "browser_download_url":format!("https://github.com/G1NYU/TSUGI-KAI/releases/download/v0.1.0/{CHECKSUM}")}
++                    "browser_download_url":format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{CHECKSUM}")}
+             ]
+         });
+         (release,json!({"ref":"refs/tags/v0.1.0","object":{"type":"commit","sha":commit}}))
+@@ -227,20 +227,20 @@ mod tests{
+         assert!(!tag("v0.01.0"));assert!(!tag("v0.1.0-beta"));assert!(!tag("../bad"));
+     }
+     #[test]
+-    fn refuses_regular_tsugi_release_channel(){
++    fn refuses_separate_kai_release_channel(){
+         let (mut release,reference)=fixture();
+-        release["html_url"]=json!("https://github.com/G1NYU/TSUGI/releases/tag/v0.1.0");
++        release["html_url"]=json!("https://github.com/G1NYU/TSUGI-KAI/releases/tag/v0.1.0");
+         assert!(project_release(&release,&reference,None).is_err());
+         let (mut release,reference)=fixture();
+-        release["assets"][0]["name"]=json!("Tsugi-windows-x64-setup.exe");
+-        release["assets"][0]["browser_download_url"]=json!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/Tsugi-windows-x64-setup.exe");
++        release["assets"][0]["name"]=json!("Tsugi-Kai-windows-x64-setup.exe");
++        release["assets"][0]["browser_download_url"]=json!("https://github.com/G1NYU/TSUGI-KAI/releases/download/v0.1.0/Tsugi-Kai-windows-x64-setup.exe");
+         assert!(project_release(&release,&reference,None).is_err());
+     }
+     #[test]
+     fn installer_only_release_and_legacy_zip_are_supported(){
+         let (mut release,reference)=fixture();
+         release["assets"][0]["name"]=json!(INSTALLER);
+-        release["assets"][0]["browser_download_url"]=json!(format!("https://github.com/G1NYU/TSUGI-KAI/releases/download/v0.1.0/{INSTALLER}"));
++        release["assets"][0]["browser_download_url"]=json!(format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{INSTALLER}"));
+         assert_eq!(project_release(&release,&reference,Some("a".repeat(40))).unwrap()["packageBytes"],1000);
+         let mut bad=release.clone();
+         bad["assets"][0]["digest"]=Value::Null;
+@@ -364,7 +364,7 @@ mod tests{
+     fn install_requires_canonical_setup_a_newer_version_and_proven_ancestry(){
+         let (mut release,reference)=fixture();
+         release["assets"][0]["name"]=json!(INSTALLER);
+-        release["assets"][0]["browser_download_url"]=json!(format!("https://github.com/G1NYU/TSUGI-KAI/releases/download/v0.1.0/{INSTALLER}"));
++        release["assets"][0]["browser_download_url"]=json!(format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{INSTALLER}"));
+         let base_commit="c".repeat(40);
+         let ancestor=json!({"status":"ahead","base_commit":{"sha":base_commit},"merge_base_commit":{"sha":base_commit},"ahead_by":2,"behind_by":0});
+         for (current,query_ahead,ancestor_found,download) in [
+diff --git a/packages/desktop/core/src/release_download.rs b/packages/desktop/core/src/release_download.rs
+index 7a7b18b..cf9bb45 100644
+--- a/packages/desktop/core/src/release_download.rs
++++ b/packages/desktop/core/src/release_download.rs
+@@ -11,7 +11,7 @@ use std::{
+ use ureq::{Body, http::Response};
+ use url::Url;
+ 
+-const INSTALLER: &str = "Tsugi-Kai-windows-x64-setup.exe";
++const INSTALLER: &str = "Tsugi-windows-x64-setup.exe";
+ const CHECKSUM: &str = "SHA256SUMS.txt";
+ const MAX_INSTALLER: u64 = 2 * 1024 * 1024 * 1024;
+ const MAX_CHECKSUM: u64 = 16 * 1024;
+@@ -129,7 +129,7 @@ fn cdn_url(url: &Url) -> bool {
+ }
+ 
+ fn asset(agent: &ureq::Agent, tag: &str, name: &str, range: Option<Range<'_>>) -> Result<Asset> {
+-    let mut address = Url::parse(&format!("https://github.com/G1NYU/TSUGI-KAI/releases/download/{tag}/{name}"))
++    let mut address = Url::parse(&format!("https://github.com/G1NYU/TSUGI/releases/download/{tag}/{name}"))
+         .map_err(|_| VERIFY)?;
+     for _ in 0..=3 {
+         let mut request = agent.get(address.as_str())
+@@ -567,7 +567,7 @@ mod tests {
+         release["latestTag"] = serde_json::json!("../v0.9.3");
+         assert!(Package::from_release(&release).is_err());
+         release["latestTag"] = serde_json::json!("v0.9.3");
+-        release["packageName"] = serde_json::json!("Tsugi-Kai-windows-x64.zip");
++        release["packageName"] = serde_json::json!("Tsugi-windows-x64.zip");
+         assert!(Package::from_release(&release).is_err());
+         release["packageName"] = serde_json::json!(INSTALLER);
+         release["canDownload"] = serde_json::json!(false);
+diff --git a/packages/desktop/installer/tsugi.iss b/packages/desktop/installer/tsugi.iss
+index c8297c1..671d123 100644
+--- a/packages/desktop/installer/tsugi.iss
++++ b/packages/desktop/installer/tsugi.iss
+@@ -16,15 +16,15 @@ VersionInfoProductVersion={#WindowsVersion}
+ VersionInfoTextVersion={#AppVersion}
+ VersionInfoProductTextVersion={#AppVersion}
+ #endif
+-AppId=G1NYU.TSUGI.KAI.Windows
+-AppName=TSUGI Kai
++AppId=G1NYU.TSUGI.Windows
++AppName=TSUGI
+ AppVersion={#AppVersion}
+-AppPublisher=TSUGI Kai
+-AppPublisherURL=https://github.com/G1NYU/TSUGI-KAI
+-AppSupportURL=https://github.com/G1NYU/TSUGI-KAI/issues
+-AppUpdatesURL=https://github.com/G1NYU/TSUGI-KAI/releases
+-DefaultDirName={autopf}\TSUGI Kai
+-DefaultGroupName=TSUGI Kai
++AppPublisher=TSUGI
++AppPublisherURL=https://github.com/G1NYU/TSUGI
++AppSupportURL=https://github.com/G1NYU/TSUGI/issues
++AppUpdatesURL=https://github.com/G1NYU/TSUGI/releases
++DefaultDirName={autopf}\TSUGI
++DefaultGroupName=TSUGI
+ DisableDirPage=no
+ DisableProgramGroupPage=yes
+ UsePreviousAppDir=yes
+@@ -35,7 +35,7 @@ PrivilegesRequiredOverridesAllowed=dialog commandline
+ UsePreviousPrivileges=yes
+ ArchitecturesAllowed=x64compatible
+ ArchitecturesInstallIn64BitMode=x64compatible
+-UninstallDisplayIcon={app}\current\Tsugi-Kai.exe
++UninstallDisplayIcon={app}\current\Tsugi.exe
+ SetupIconFile=..\app\icons\tsugi.ico
+ ; Use the native 100%-height wizard instead of its default 120% expansion.
+ ; The 6.7.4 background hook is automatically disabled in High Contrast or /NOSTYLE.
+@@ -50,7 +50,7 @@ WizardImageFile=setup-side.bmp
+ Compression=lzma2
+ SolidCompression=yes
+ OutputDir={#OutputDir}
+-OutputBaseFilename=Tsugi-Kai-windows-x64-setup
++OutputBaseFilename=Tsugi-windows-x64-setup
+ CloseApplications=yes
+ RestartApplications=no
+ SetupLogging=yes
+@@ -72,7 +72,7 @@ Source: "{#StageDir}\current\web\native-fonts\Outfit-SemiBold.ttf"; Flags: dontc
+ Source: "{#StageDir}\current\*"; DestDir: "{app}\current"; Excludes: "\music-tools\*,\vault-tools\*,\media-tools\*,\reader-redo\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+ Source: "{#StageDir}\BUILD-INFO.json"; DestDir: "{app}"; Flags: ignoreversion
+ Source: "{#StageDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+-Source: "{#StageDir}\.tsugi-kai-installed"; DestDir: "{app}"; Flags: ignoreversion
++Source: "{#StageDir}\.tsugi-installed"; DestDir: "{app}"; Flags: ignoreversion
+ Source: "{#StageDir}\README-INSTALL.txt"; DestDir: "{app}"; Flags: ignoreversion
+ Source: "{#StageDir}\current\music-tools\*"; DestDir: "{app}\current\music-tools"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak; Check: InstallToolBundle(0, 'music-tools')
+ Source: "{#StageDir}\current\vault-tools\*"; DestDir: "{app}\current\vault-tools"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak; Check: InstallToolBundle(1, 'vault-tools')
+@@ -80,12 +80,12 @@ Source: "{#StageDir}\current\media-tools\*"; DestDir: "{app}\current\media-tools
+ Source: "{#StageDir}\current\reader-redo\*"; DestDir: "{app}\current\reader-redo"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak skipifsourcedoesntexist; Check: InstallToolBundle(3, 'reader-redo')
+ 
+ [Icons]
+-Name: "{autoprograms}\TSUGI Kai\TSUGI Kai"; Filename: "{app}\current\Tsugi-Kai.exe"; WorkingDir: "{app}\current"; IconFilename: "{app}\current\Tsugi-Kai.exe"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.KAI.Windows"
+-Name: "{autodesktop}\TSUGI Kai"; Filename: "{app}\current\Tsugi-Kai.exe"; WorkingDir: "{app}\current"; IconFilename: "{app}\current\Tsugi-Kai.exe"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.KAI.Windows"; Tasks: desktopicon
+-Name: "{autoprograms}\TSUGI Kai\Uninstall TSUGI Kai"; Filename: "{uninstallexe}"
++Name: "{autoprograms}\TSUGI\TSUGI"; Filename: "{app}\current\Tsugi.exe"; WorkingDir: "{app}\current"; IconFilename: "{app}\current\Tsugi.exe"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.Windows"
++Name: "{autodesktop}\TSUGI"; Filename: "{app}\current\Tsugi.exe"; WorkingDir: "{app}\current"; IconFilename: "{app}\current\Tsugi.exe"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.Windows"; Tasks: desktopicon
++Name: "{autoprograms}\TSUGI\Uninstall TSUGI"; Filename: "{uninstallexe}"
+ 
+ [Run]
+-Filename: "{app}\current\Tsugi-Kai.exe"; Description: "Launch TSUGI Kai"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: LaunchedManually
++Filename: "{app}\current\Tsugi.exe"; Description: "Launch TSUGI"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: LaunchedManually
+ 
+ ; All installed Reader runtimes and libraries are per-user and deliberately
+ ; outside the application folder. Do not recursively delete user data.
+@@ -656,9 +656,9 @@ end;
+ 
+ function IsTsugiInstall(Directory: String): Boolean;
+ begin
+-  Result := FileExists(AddBackslash(Directory) + '.tsugi-kai-installed') and
++  Result := FileExists(AddBackslash(Directory) + '.tsugi-installed') and
+     FileExists(AddBackslash(Directory) + 'BUILD-INFO.json') and
+-    FileExists(AddBackslash(Directory) + 'current\Tsugi-Kai.exe') and
++    FileExists(AddBackslash(Directory) + 'current\Tsugi.exe') and
+     not FileExists(AddBackslash(Directory) + '.portable');
+ end;
+ 
+@@ -792,32 +792,32 @@ var
+ begin
+   Result := '';
+   { Do not silently change the scope of an existing installation. }
+-  if (IsAdminInstallMode and RegKeyExists(HKCU64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1')) or
+-     (not IsAdminInstallMode and RegKeyExists(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1')) then
++  if (IsAdminInstallMode and RegKeyExists(HKCU64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1')) or
++     (not IsAdminInstallMode and RegKeyExists(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1')) then
+   begin
+-    Result := 'TSUGI Kai is already installed in the other installation mode. Uninstall that copy first; your personal data will be preserved.';
++    Result := 'TSUGI is already installed in the other installation mode. Uninstall that copy first; your personal data will be preserved.';
+     Exit;
+   end;
+   Target := ExpandConstant('{app}');
+   Previous := GetPreviousData('InstallRoot', '');
+-  if FileExists(AddBackslash(Target) + '.tsugi-installed') or
+-     FileExists(AddBackslash(Target) + 'current\Tsugi.exe') then
++  if FileExists(AddBackslash(Target) + '.tsugi-kai-installed') or
++     FileExists(AddBackslash(Target) + 'current\Tsugi-Kai.exe') then
+   begin
+-    Result := 'This is a regular TSUGI installation. Choose a separate folder for TSUGI Kai.';
++    Result := 'This is a separate Kai installation. Choose a separate folder for TSUGI.';
+     Exit;
+   end;
+   if FileExists(AddBackslash(Target) + '.portable') then
+   begin
+-    Result := 'This is a portable TSUGI Kai folder. Choose a separate installation folder to keep your existing data.';
++    Result := 'This is a portable TSUGI folder. Choose a separate installation folder to keep your existing data.';
+     Exit;
+   end;
+   if (Previous <> '') and (CompareText(Previous, Target) <> 0) and IsTsugiInstall(Previous) then
+   begin
+-    Result := 'TSUGI Kai is already installed elsewhere. Uninstall that copy before choosing another drive. Your personal data will be preserved.';
++    Result := 'TSUGI is already installed elsewhere. Uninstall that copy before choosing another drive. Your personal data will be preserved.';
+     Exit;
+   end;
+   if DirExists(Target) and ContainsFiles(Target) and not IsTsugiInstall(Target) then
+-    Result := 'Choose a new or empty folder, or your existing installed TSUGI Kai folder.';
++    Result := 'Choose a new or empty folder, or your existing installed TSUGI folder.';
+ end;
+ 
+ procedure RegisterPreviousData(PreviousDataKey: Integer);
+diff --git a/packages/desktop/scripts/build-tsugi-installer.ps1 b/packages/desktop/scripts/build-tsugi-installer.ps1
+index 1d4c29b..1ae5bf7 100644
+--- a/packages/desktop/scripts/build-tsugi-installer.ps1
++++ b/packages/desktop/scripts/build-tsugi-installer.ps1
+@@ -26,34 +26,34 @@ try {
+     $expectedRun = $env:GITHUB_RUN_ID
+     $expectedAttempt = $env:GITHUB_RUN_ATTEMPT
+     $expectedRef = $env:GITHUB_REF
+-    if ($AcceptedEvaluationManifest) { throw 'Kai accepts only current-run artifacts.' }
+-    if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI-KAI') { throw 'Kai installer compilation is restricted to the separate Kai repository.' }
+-    if ($identity.repository -cne $env:GITHUB_REPOSITORY -or $identity.commit -cne $expectedCommit -or $identity.run_id -cne $expectedRun -or $identity.run_attempt -cne $expectedAttempt -or $identity.ref -cne $expectedRef -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1) {
++    if ($AcceptedEvaluationManifest) { throw 'TSUGI accepts only current-run artifacts.' }
++    if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI') { throw 'TSUGI installer compilation is restricted to the official TSUGI repository.' }
++    if ($identity.repository -cne $env:GITHUB_REPOSITORY -or $identity.commit -cne $expectedCommit -or $identity.run_id -cne $expectedRun -or $identity.run_attempt -cne $expectedAttempt -or $identity.ref -cne $expectedRef -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1 -or $identity.edition -cne 'kai' -or $identity.distribution -cne 'tsugi' -or $identity.releaseVersion -cne $Version) {
+         throw 'Installer payload does not match the validated build'
+     }
+-    foreach ($name in @('current/Tsugi-Kai.exe','current/web/index.html','current/read-launcher/fetch-read-tools.ps1','current/read-launcher/TsugiReadLauncher.class','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/music-tools/MUSIC-TOOLS-SHA256SUMS.txt','LICENSE','BUILD-INFO.json','.portable')) {
++    foreach ($name in @('current/Tsugi.exe','current/web/index.html','current/read-launcher/fetch-read-tools.ps1','current/read-launcher/TsugiReadLauncher.class','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/music-tools/MUSIC-TOOLS-SHA256SUMS.txt','LICENSE','BUILD-INFO.json','.portable')) {
+         if (-not (Test-Path -LiteralPath (Join-Path $stage $name) -PathType Leaf)) { throw "Missing validated payload file $name" }
+     }
+-    if ((Test-Path -LiteralPath (Join-Path $stage 'current/Tsugi.exe')) -or (Test-Path -LiteralPath (Join-Path $stage '.tsugi-installed')) -or (Test-Path -LiteralPath (Join-Path $stage 'data'))) { throw 'Regular TSUGI or personal data found in Kai payload.' }
++    if ((Test-Path -LiteralPath (Join-Path $stage 'current/Tsugi-Kai.exe')) -or (Test-Path -LiteralPath (Join-Path $stage '.tsugi-kai-installed')) -or (Test-Path -LiteralPath (Join-Path $stage 'data'))) { throw 'Separate Kai or personal data found in TSUGI payload.' }
+     if (Test-Path -LiteralPath (Join-Path $stage 'current/read-tools')) { throw 'Unexpected upstream reading runtime in distributable payload' }
+-    [IO.File]::WriteAllText((Join-Path $stage '.tsugi-kai-installed'), "TSUGI-KAI-INSTALLATION-1" + [char]10, [Text.UTF8Encoding]::new($false))
++    [IO.File]::WriteAllText((Join-Path $stage '.tsugi-installed'), "TSUGI-INSTALLATION-1" + [char]10, [Text.UTF8Encoding]::new($false))
+     @'
+-TSUGI KAI WINDOWS INSTALLATION
++TSUGI WINDOWS INSTALLATION
+ 
+-Launch TSUGI Kai from the Start menu. The selected installation folder contains
++Launch TSUGI from the Start menu. The selected installation folder contains
+ the application and its bundled tools. Preferences, libraries, history,
+-backups and default downloads are under %LOCALAPPDATA%\TSUGI Kai.
++backups and default downloads are under %LOCALAPPDATA%\TSUGI.
+ The Vault download folder can be changed from the application.
+ 
+ Choose Install for all users (administrator approval) to install into
+ Program Files or another protected local folder. Install for me only is
+ available without elevation and defaults to your user Programs directory.
+ Both modes allow a custom suitable local folder on another drive. Start
+-TSUGI Kai normally from the shortcut; administrator rights are not required
++TSUGI normally from the shortcut; administrator rights are not required
+ for ordinary application use.
+ 
+ Read downloads its verified Java/server runtime into
+-%LOCALAPPDATA%\TSUGI Kai\read-tools on first setup, even when TSUGI is installed
++%LOCALAPPDATA%\TSUGI\read-tools on first setup, even when TSUGI is installed
+ in Program Files. Internet access and sufficient space are required.
+ 
+ Upgrading in the same folder preserves user data. Uninstall from Windows
+@@ -62,9 +62,9 @@ and the per-user Reader runtime alone. To switch installation mode or move
+ the program to another drive, uninstall the existing copy first, then
+ reinstall. Your user data stays in its original location.
+ 
+-TSUGI Kai uses a dedicated Windows taskbar identity. If an older pinned
++TSUGI retains its existing Windows taskbar identity. If an older pinned
+ shortcut still shows the AIOStreams name or icon, unpin that old shortcut
+-and pin TSUGI Kai again from the updated Start menu. Upgrades preserve your
++and pin TSUGI again from the updated Start menu. Upgrades preserve your
+ personal taskbar pins and do not reset the Windows icon cache.
+ 
+ Previous portable builds keep their own data folders. This installer does
+@@ -100,7 +100,7 @@ The executable and installer are unsigned. Verify the published SHA-256.
+     if ($DisplayVersion) { $definitions += "/DWindowsVersion=$Version" }
+     & $compilerPath @definitions $script
+     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler failed: $LASTEXITCODE" }
+-    $exe = Join-Path $out 'Tsugi-Kai-windows-x64-setup.exe'
++    $exe = Join-Path $out 'Tsugi-windows-x64-setup.exe'
+     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'No installer output' }
+     if ($DisplayVersion) {
+         $info = (Get-Item -LiteralPath $exe).VersionInfo
+@@ -113,7 +113,7 @@ The executable and installer are unsigned. Verify the published SHA-256.
+         }
+     }
+     $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+-    "$hash  Tsugi-Kai-windows-x64-setup.exe" | Set-Content -LiteralPath (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
++    "$hash  Tsugi-windows-x64-setup.exe" | Set-Content -LiteralPath (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
+     $installerInfo = [ordered]@{
+         repository = $identity.repository
+         commit = $identity.commit
+diff --git a/packages/desktop/scripts/test-kai-installer-compile.ps1 b/packages/desktop/scripts/test-kai-installer-compile.ps1
+index 906ebde..32bff02 100644
+--- a/packages/desktop/scripts/test-kai-installer-compile.ps1
++++ b/packages/desktop/scripts/test-kai-installer-compile.ps1
+@@ -13,7 +13,7 @@ $stage = Join-Path $root 'stage'
+ $out = Join-Path $root 'out'
+ try {
+     New-Item -ItemType Directory -Path $stage,$out -Force | Out-Null
+-    $files = @('current/compile-only.txt','current/music-tools/compile-only.txt','current/vault-tools/compile-only.txt','current/media-tools/compile-only.txt','current/reader-redo/compile-only.txt','BUILD-INFO.json','LICENSE','.tsugi-kai-installed','README-INSTALL.txt')
++    $files = @('current/compile-only.txt','current/music-tools/compile-only.txt','current/vault-tools/compile-only.txt','current/media-tools/compile-only.txt','current/reader-redo/compile-only.txt','BUILD-INFO.json','LICENSE','.tsugi-installed','README-INSTALL.txt')
+     foreach ($file in $files) {
+         $path = Join-Path $stage $file
+         New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
+@@ -22,7 +22,7 @@ try {
+     # A realistic extraction window lets the same native visual harness
+     # exercise geometry and motion before the expensive renderer/media builds.
+     # No actual application executable or provider data is used.
+-    Set-Content -LiteralPath (Join-Path $stage 'current/Tsugi-Kai.exe') -Value 'Inert installer visual fixture. Never execute.' -Encoding ascii
++    Set-Content -LiteralPath (Join-Path $stage 'current/Tsugi.exe') -Value 'Inert installer visual fixture. Never execute.' -Encoding ascii
+     $fixtureDir = Join-Path $stage 'current/web/static/js'
+     New-Item -ItemType Directory -Path $fixtureDir -Force | Out-Null
+     $bytes = [byte[]]::new(524288)
+@@ -49,11 +49,11 @@ end;
+ '@ | Set-Content -LiteralPath (Join-Path $stage 'tsugi-bundle-manifest.iss') -Encoding ascii
+     & $compilerPath "/DStageDir=$stage" "/DOutputDir=$out" "/DAppVersion=$Version" $script
+     if ($LASTEXITCODE -ne 0) { throw "Pinned Inno full-script compile gate failed: $LASTEXITCODE" }
+-    if (-not (Test-Path -LiteralPath (Join-Path $out 'Tsugi-Kai-windows-x64-setup.exe') -PathType Leaf)) { throw 'Compile-only gate produced no output' }
++    if (-not (Test-Path -LiteralPath (Join-Path $out 'Tsugi-windows-x64-setup.exe') -PathType Leaf)) { throw 'Compile-only gate produced no output' }
+     Write-Host 'PASS: full production installer script compiled with pinned Inno 6.7.4.'
+     # Use the exact same strict native visual check as the real package. The
+     # artifacts here are deliberately temporary and never become test builds.
+-    & (Join-Path $PSScriptRoot 'test-kai-installer-visual.ps1') -Installer (Join-Path $out 'Tsugi-Kai-windows-x64-setup.exe') -EvidenceDir (Join-Path $root 'visual')
++    & (Join-Path $PSScriptRoot 'test-kai-installer-visual.ps1') -Installer (Join-Path $out 'Tsugi-windows-x64-setup.exe') -EvidenceDir (Join-Path $root 'visual')
+     Write-Host 'PASS: isolated inert fixture completed the native visual and cleanup gate. No fixture executable is published.'
+ } finally {
+     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+diff --git a/packages/desktop/scripts/test-kai-installer-visual.ps1 b/packages/desktop/scripts/test-kai-installer-visual.ps1
+index f5b3b9f..1550de3 100644
+--- a/packages/desktop/scripts/test-kai-installer-visual.ps1
++++ b/packages/desktop/scripts/test-kai-installer-visual.ps1
+@@ -5,14 +5,14 @@ param(
+     [Parameter(Mandatory)][string]$EvidenceDir
+ )
+ $ErrorActionPreference = 'Stop'
+-if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI-KAI') { throw 'Interactive installer proof requires the isolated Kai CI repository.' }
++if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI') { throw 'Interactive installer proof requires the official TSUGI CI repository.' }
+ $setup = (Resolve-Path -LiteralPath $Installer).Path
+ $out = (New-Item -ItemType Directory -Force -Path $EvidenceDir).FullName
+ $root = Join-Path $env:RUNNER_TEMP ('kai-visual-install-' + [Guid]::NewGuid().ToString('N'))
+-$target = Join-Path $root 'TSUGI Kai'
++$target = Join-Path $root 'TSUGI'
+ $log = Join-Path $out 'interactive-setup.log'
+-$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
+-$otherRegistry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
++$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
++$otherRegistry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+ if ((Test-Path $registry) -or (Test-Path $otherRegistry)) { throw 'Interactive proof requires a clean CI installation.' }
+ New-Item -ItemType Directory -Path $root | Out-Null
+ Add-Type -AssemblyName System.Drawing
+@@ -146,7 +146,7 @@ function Save-InstallerEvidence($wizard,$controls,$percent) {
+ 
+     $caption = @($controls | Where-Object Text -ceq "Installing $percent%")
+     $title = @($controls | Where-Object Text -ceq 'Installing')
+-    $description = @($controls | Where-Object Text -like 'Please wait while Setup installs TSUGI Kai*')
++    $description = @($controls | Where-Object Text -like 'Please wait while Setup installs TSUGI*')
+     $minimize = @($controls | Where-Object Text -ceq 'Minimize')
+     $close = @($controls | Where-Object Text -like '* Close')
+     $stage = @($controls | Where-Object Text -ceq 'INSTALL')
+@@ -316,7 +316,7 @@ try {
+     while ([DateTime]::UtcNow -lt $deadline) {
+         $process.Refresh()
+         if ($process.HasExited) { break }
+-        $wizards=@([KaiSetupVisual]::Wizards() | Where-Object Text -like '*TSUGI Kai*')
++        $wizards=@([KaiSetupVisual]::Wizards() | Where-Object Text -like '*TSUGI*')
+         if ($wizards.Count -eq 1) {
+             $wizard=$wizards[0]
+             $controls=@([KaiSetupVisual]::Children($wizard.Handle))
+@@ -344,7 +344,7 @@ try {
+                 $finish=@($controls | Where-Object { $_.Enabled -and $_.Text.Replace('&','') -ceq 'Finish' })
+                 if ($finish.Count -eq 1) {
+                     # Never launch a user-profile app as part of this installer test.
+-                    foreach($checkbox in @($controls | Where-Object { $_.Text.Replace('&','') -like 'Launch TSUGI Kai*' })) {
++                    foreach($checkbox in @($controls | Where-Object { $_.Text.Replace('&','') -like 'Launch TSUGI*' })) {
+                         if ([KaiSetupVisual]::Checked($checkbox.Handle) -eq 1) {
+                             [void][KaiSetupVisual]::PostMessage($checkbox.Handle,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)
+                             $lastAction=[DateTime]::UtcNow
+@@ -372,7 +372,7 @@ try {
+     Assert ($process.HasExited -and $process.ExitCode -eq 0) 'Actual interactive installer did not complete successfully.'
+     if ($null -ne $captureFailure) { throw $captureFailure }
+     Assert $captured "No real intermediate installer frame was captured; refusing fabricated visual proof. Observed progress: $(@($observedPercent | Sort-Object) -join ','); capture attempts: $sampleAttempts."
+-    Assert (Test-Path -LiteralPath (Join-Path $target 'current/Tsugi-Kai.exe') -PathType Leaf) 'Interactive Setup did not write the application.'
++    Assert (Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe') -PathType Leaf) 'Interactive Setup did not write the application.'
+ } catch {
+     $primaryFailure=if ($null -ne $captureFailure) {$captureFailure} else {$_}
+     ($primaryFailure | Out-String) | Set-Content -LiteralPath (Join-Path $out 'INSTALLER-PRIMARY-FAILURE.txt') -Encoding utf8
+diff --git a/packages/desktop/scripts/test-kai-native-launch.ps1 b/packages/desktop/scripts/test-kai-native-launch.ps1
+index c899655..a285e7a 100644
+--- a/packages/desktop/scripts/test-kai-native-launch.ps1
++++ b/packages/desktop/scripts/test-kai-native-launch.ps1
+@@ -7,7 +7,7 @@ param(
+     [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version
+ )
+ $ErrorActionPreference = 'Stop'
+-if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI-KAI') { throw 'Kai native launch gate requires the separate CI repository.' }
++if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI') { throw 'Kai native launch gate requires the official TSUGI CI repository.' }
+ $zip = (Resolve-Path -LiteralPath $PortableZip).Path
+ $out = (New-Item -ItemType Directory -Force -Path $EvidenceDir).FullName
+ $id = [Guid]::NewGuid().ToString('N')
+@@ -27,12 +27,12 @@ public static class KaiLaunchProbe {
+ '@
+ try {
+     [IO.Compression.ZipFile]::ExtractToDirectory($zip,$root)
+-    $exe = Join-Path $root 'current/Tsugi-Kai.exe'
++    $exe = Join-Path $root 'current/Tsugi.exe'
+     $data = Join-Path $root 'data'
+     $info = Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+-    if ($info.repository -cne 'G1NYU/TSUGI-KAI' -or $info.commit -cne $env:GITHUB_SHA -or $info.releaseVersion -cne $Version -or $info.edition -cne 'kai') { throw 'Incorrect native-launch payload source/version.' }
++    if ($info.repository -cne 'G1NYU/TSUGI' -or $info.commit -cne $env:GITHUB_SHA -or $info.releaseVersion -cne $Version -or $info.edition -cne 'kai' -or $info.distribution -cne 'tsugi') { throw 'Incorrect native-launch payload source/version.' }
+     if (!(Test-Path -LiteralPath (Join-Path $root '.portable') -PathType Leaf) -or (Test-Path -LiteralPath $data)) { throw 'Native launch must start with an empty isolated portable profile.' }
+-    if ((Get-Item -LiteralPath $exe).VersionInfo.ProductName -cne 'TSUGI Kai') { throw 'Incorrect native launch executable identity.' }
++    if ((Get-Item -LiteralPath $exe).VersionInfo.ProductName -cne 'Tsugi') { throw 'Incorrect native launch executable identity.' }
+     [void][KaiLaunchProbe]::SetProcessDPIAware()
+     $clock = [Diagnostics.Stopwatch]::StartNew()
+     $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -PassThru
+@@ -44,14 +44,14 @@ try {
+         if ($process.HasExited) { throw "Kai exited before opening a native window (exit $($process.ExitCode))." }
+         $window = $process.MainWindowHandle
+         $title = [string]$process.MainWindowTitle
+-    } until (($window -ne [IntPtr]::Zero -and [KaiLaunchProbe]::IsWindowVisible($window) -and $title -match '^(?i:TSUGI Kai)(?:\b|$)') -or $clock.ElapsedMilliseconds -gt 45000)
+-    if ($window -eq [IntPtr]::Zero -or -not [KaiLaunchProbe]::IsWindowVisible($window) -or $title -notmatch '^(?i:TSUGI Kai)(?:\b|$)') { throw "Kai did not open its own visible native window within 45 seconds. Title: $title" }
++    } until (($window -ne [IntPtr]::Zero -and [KaiLaunchProbe]::IsWindowVisible($window) -and $title -match '^(?i:TSUGI)$') -or $clock.ElapsedMilliseconds -gt 45000)
++    if ($window -eq [IntPtr]::Zero -or -not [KaiLaunchProbe]::IsWindowVisible($window) -or $title -notmatch '^(?i:TSUGI)$') { throw "Kai did not open its own visible native window within 45 seconds. Title: $title" }
+     $launchMs = [long]$clock.ElapsedMilliseconds
+     if (-not (Test-Path -LiteralPath $data -PathType Container)) { throw 'Kai did not create its own portable profile.' }
+     $evidence = [ordered]@{
+         sourceCommit = $env:GITHUB_SHA
+-        edition = 'kai'; releaseVersion = $Version
+-        executable = 'Tsugi-Kai.exe'
++        edition = 'kai'; distribution = 'tsugi'; releaseVersion = $Version
++        executable = 'Tsugi.exe'
+         payloadSha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+         title = $title; processId = $process.Id; launchMs = $launchMs
+         visibleNativeWindow = $true; freshPortableProfile = $true
+diff --git a/packages/desktop/scripts/test-tsugi-installer.ps1 b/packages/desktop/scripts/test-tsugi-installer.ps1
+index 33c3d7a..f516df5 100644
+--- a/packages/desktop/scripts/test-tsugi-installer.ps1
++++ b/packages/desktop/scripts/test-tsugi-installer.ps1
+@@ -5,11 +5,13 @@ param(
+     [Parameter(Mandatory)][string]$Version,
+     [switch]$AllUsers,
+     [string]$PreviousInstaller,
+-    [string]$PreviousVersion
++    [string]$PreviousVersion,
++    [switch]$UpdaterMode
+ )
+ $ErrorActionPreference = 'Stop'
+ $setup = (Resolve-Path -LiteralPath $Installer).Path
+ if ([bool]$PreviousInstaller -ne [bool]$PreviousVersion) { throw 'Both previous installer and version are required for an upgrade test' }
++if ($UpdaterMode -and ($PreviousVersion -cne '1.0.8' -or -not $PreviousInstaller -or $AllUsers)) { throw 'Exact old-helper rehearsal requires the official v1.0.8 installer and current-user scope' }
+ $previousSetup = if ($PreviousInstaller) { (Resolve-Path -LiteralPath $PreviousInstaller).Path } else { $null }
+ $zip = (Resolve-Path -LiteralPath $PortableZip).Path
+ $id = [Guid]::NewGuid().ToString('N')
+@@ -20,11 +22,11 @@ if ($other.Count -eq 1) {
+     try { New-Item -ItemType Directory -Path $candidate | Out-Null; $root = $candidate } catch { Write-Host 'Alternate drive not writable; using temporary test root.' }
+ }
+ New-Item -ItemType Directory -Path $root -Force | Out-Null
+-$target = Join-Path $root 'Custom TSUGI Kai folder'
++$target = Join-Path $root 'Custom TSUGI folder'
+ $expected = Join-Path $root 'expected'
+ $mode = '/CURRENTUSER'
+-$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
+-$otherRegistry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
++$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
++$otherRegistry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+ $programs = [Environment]::GetFolderPath('Programs')
+ $desktop = [Environment]::GetFolderPath('DesktopDirectory')
+ if ($AllUsers) {
+@@ -34,27 +36,137 @@ if ($AllUsers) {
+         throw 'All-users installer smoke requires an elevated Windows runner'
+     }
+     $mode = '/ALLUSERS'
+-    $target = Join-Path $env:ProgramFiles "TSUGI Kai Installer Smoke $id"
+-    $registry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
+-    $otherRegistry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
++    $target = Join-Path $env:ProgramFiles "TSUGI Installer Smoke $id"
++    $registry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
++    $otherRegistry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+     $programs = [Environment]::GetFolderPath('CommonPrograms')
+     $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
+ }
+-$shortcut = Join-Path $programs 'TSUGI Kai\TSUGI Kai.lnk'
+-$desktopShortcut = Join-Path $desktop 'TSUGI Kai.lnk'
+-$data = Join-Path $env:LOCALAPPDATA 'TSUGI Kai'
++$shortcut = Join-Path $programs 'TSUGI\TSUGI.lnk'
++$desktopShortcut = Join-Path $desktop 'TSUGI.lnk'
++$data = Join-Path $env:LOCALAPPDATA 'TSUGI'
+ $sentinel = Join-Path $data "installer-smoke-$id.txt"
+ $createdDataDir = -not (Test-Path -LiteralPath $data)
+ $runtime = Join-Path $data 'read-tools'
+ $runtimeCreated = $false
+-$expectedAppId = 'G1NYU.TSUGI.KAI.Windows'
++$handoffIncomplete = $false
++$expectedAppId = 'G1NYU.TSUGI.Windows'
+ if ((Test-Path $registry) -or (Test-Path $otherRegistry) -or (Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $runtime)) { throw 'Installer smoke requires a clean runner account and installation/runtime location' }
+ if ((Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Installer smoke requires fresh shortcuts' }
+-function Install-Test([string]$Destination, [string]$Program = $setup) {
++if ($UpdaterMode -and -not $createdDataDir) { throw 'Updater rehearsal requires a fresh disposable CI profile' }
++function Install-Test([string]$Destination, [string]$Program = $setup, [switch]$Updater) {
+     $arguments = "$mode /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=desktopicon /DIR=" + '"' + $Destination + '"'
++    if ($Updater) { $arguments += " /TSUGIUPDATER=1" }
+     $result = Start-Process -FilePath $Program -ArgumentList $arguments -PassThru -Wait
+     if ($result.ExitCode -ne 0) { throw "Installer returned $($result.ExitCode)" }
+ }
++# Extract the exact helper embedded by the published v1.0.8 source, not a
++# rewritten test clone. The only simulated boundary is the Rust READY/permit
++# protocol; the installed old app, lock checks, Setup, and reopened app are real.
++function Read-GitBlob([string]$Object) {
++    $psi = [Diagnostics.ProcessStartInfo]::new()
++    $psi.FileName = (Get-Command git).Source
++    $psi.Arguments = "cat-file blob $Object"
++    $psi.UseShellExecute = $false
++    $psi.RedirectStandardOutput = $true
++    $p = [Diagnostics.Process]::Start($psi)
++    $bytes = [IO.MemoryStream]::new()
++    try {
++        $p.StandardOutput.BaseStream.CopyTo($bytes)
++        $p.WaitForExit()
++        if ($p.ExitCode -ne 0) { throw "Cannot read pinned helper: $Object" }
++        return ,$bytes.ToArray()
++    } finally { $bytes.Dispose(); $p.Dispose() }
++}
++function Wait-VisibleApp($Process, [int]$TimeoutMs) {
++    $clock = [Diagnostics.Stopwatch]::StartNew()
++    do {
++        $Process.Refresh()
++        if ($Process.HasExited) { throw "App exited before showing a window (exit $($Process.ExitCode))" }
++        if ($Process.MainWindowHandle -ne [IntPtr]::Zero -and $Process.MainWindowTitle -match '^(?i:TSUGI)$') { return }
++        Start-Sleep -Milliseconds 100
++    } while ($clock.ElapsedMilliseconds -lt $TimeoutMs)
++    throw 'Expected real TSUGI window did not appear'
++}
++function Stop-OwnedApp($Process) {
++    if ($Process -and -not $Process.HasExited) {
++        [void]$Process.CloseMainWindow()
++        if (-not $Process.WaitForExit(15000)) { $Process.Kill(); $Process.WaitForExit() }
++    }
++}
++function Test-OldUpdaterHandoff {
++    $oldCommit = '2aa60f1be5014e42cf658cfa2841579d3ab57186'
++    $oldInfo = Get-Content -LiteralPath (Join-Path $target 'BUILD-INFO.json') -Raw | ConvertFrom-Json
++    $nextInfo = Get-Content -LiteralPath (Join-Path $expected 'BUILD-INFO.json') -Raw | ConvertFrom-Json
++    if ($oldInfo.repository -cne 'G1NYU/TSUGI' -or $oldInfo.commit -cne $oldCommit -or $nextInfo.repository -cne 'G1NYU/TSUGI' -or $nextInfo.commit -cne $env:GITHUB_SHA) { throw 'Unexpected source identity for exact old helper rehearsal' }
++    $helperBytes = Read-GitBlob "${oldCommit}:packages/desktop/app/src/tsugi_update_handoff.ps1"
++    $bootstrapBytes = Read-GitBlob "${oldCommit}:packages/desktop/app/src/tsugi_update_bootstrap.ps1"
++    $exe = Join-Path $target 'current/Tsugi.exe'
++    $profileDir = Join-Path $data 'WebView2'
++    $profileSentinel = Join-Path $profileDir "migration-$id.txt"
++    $old = $null; $helper = $null; $reopened = $null
++    try {
++        $old = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -PassThru
++        Wait-VisibleApp $old 45000
++        # The real WebView must create this directory before the migration.
++        $profileClock = [Diagnostics.Stopwatch]::StartNew()
++        while (-not (Test-Path -LiteralPath $profileDir -PathType Container)) {
++            if ($profileClock.ElapsedMilliseconds -gt 30000) { throw 'Old app did not create its expected WebView2 profile' }
++            Start-Sleep -Milliseconds 100
++        }
++        [IO.File]::WriteAllText($profileSentinel, $id)
++        $psi = [Diagnostics.ProcessStartInfo]::new()
++        $psi.FileName = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
++        $encodedBootstrap = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([Text.Encoding]::UTF8.GetString($bootstrapBytes)))
++        $psi.Arguments = "-NoLogo -NoProfile -NonInteractive -EncodedCommand $encodedBootstrap"
++        $psi.UseShellExecute = $false
++        $psi.CreateNoWindow = $true
++        $psi.WorkingDirectory = [IO.Path]::GetTempPath()
++        $psi.RedirectStandardInput = $true
++        $psi.RedirectStandardOutput = $true
++        $psi.RedirectStandardError = $true
++        $psi.EnvironmentVariables['TSUGI_HANDOFF_SCRIPT'] = [Convert]::ToBase64String($helperBytes)
++        $helper = [Diagnostics.Process]::Start($psi)
++        $errors = $helper.StandardError.ReadToEndAsync()
++        $payload = [ordered]@{
++            parent = $old.Id; installer = $setup; root = $target
++            sha256 = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
++            commit = $nextInfo.commit; tag = "v$Version"
++        } | ConvertTo-Json -Compress
++        $wire = [Text.Encoding]::ASCII.GetBytes([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($payload)) + "`n")
++        $pipe = $helper.StandardInput.BaseStream
++        $pipe.Write($wire, 0, $wire.Length); $pipe.Flush()
++        $ready = $helper.StandardOutput.ReadLineAsync()
++        if (-not $ready.Wait(30000) -or $ready.Result -cne 'READY') { throw 'Old helper did not issue READY for the real installed app' }
++        $remainingOutput = $helper.StandardOutput.ReadToEndAsync()
++        $clock = [Diagnostics.Stopwatch]::StartNew()
++        $pipe.WriteByte(1); $pipe.Flush(); $helper.StandardInput.Close()
++        if (-not $old.CloseMainWindow() -or -not $old.WaitForExit(45000)) { throw 'Old installed app did not close gracefully after the permit' }
++        if (-not $helper.WaitForExit(360000)) { throw 'Old helper did not finish setup/reopen within 6 minutes' }
++        if ($helper.ExitCode -ne 0) { throw "Old helper returned $($helper.ExitCode): $($errors.Result)" }
++        $appProcesses = @(Get-Process -Name 'Tsugi' -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old.Id -and $_.Path -eq $exe })
++        if ($appProcesses.Count -ne 1) { throw 'Exact old helper did not reopen one new app process from the registered install path' }
++        $reopened = $appProcesses[0]
++        Wait-VisibleApp $reopened 15000
++        $after = Get-Content -LiteralPath (Join-Path $target 'BUILD-INFO.json') -Raw | ConvertFrom-Json
++        if ($after.commit -cne $nextInfo.commit -or $after.releaseVersion -cne $Version -or $after.distribution -cne 'tsugi') { throw 'Reopened application has the wrong installed build identity' }
++        if ((Get-Content -LiteralPath $profileSentinel -Raw) -cne $id) { throw 'Existing native WebView2 profile directory was replaced' }
++        Write-Host "PASS: exact official v1.0.8 helper READY/permit, old PID $($old.Id) exited, verified candidate Setup, new PID $($reopened.Id) visible at same path, profile sentinel preserved, elapsed $($clock.ElapsedMilliseconds)ms. Local candidate only; live OTA not exercised."
++        Stop-OwnedApp $reopened
++    } finally {
++        if ($helper -and -not $helper.HasExited) {
++            # Never race uninstall against a still-running Setup process.
++            # The runner is disposable; leave it to timeout rather than kill Setup.
++            $script:handoffIncomplete = $true
++            Write-Warning 'Old updater helper is still active; cleanup will not race running Setup.'
++        } else {
++            Stop-OwnedApp $old
++            Stop-OwnedApp $reopened
++            if (Test-Path -LiteralPath $profileSentinel) { Remove-Item -LiteralPath $profileSentinel -Force }
++            if ($helper) { $helper.Dispose() }
++        }
++    }
++}
+ function Assert-ApplicationIdentity([string]$Executable) {
+     $probe = Start-Process -FilePath $Executable -ArgumentList @('--check-windows-app-id', $expectedAppId) -PassThru -Wait
+     if ($probe.ExitCode -ne 0) { throw "Process AppUserModelID does not match $expectedAppId" }
+@@ -70,7 +182,7 @@ function Assert-Payload {
+         if ((Get-FileHash -LiteralPath (Join-Path $expected $name) -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath (Join-Path $target $name) -Algorithm SHA256).Hash) { throw "Installed identity differs: $name" }
+     }
+     if (Test-Path -LiteralPath (Join-Path $target '.portable')) { throw 'Installed copy incorrectly marked portable' }
+-    $exe = Join-Path $target 'current/Tsugi-Kai.exe'
++    $exe = Join-Path $target 'current/Tsugi.exe'
+     Assert-ApplicationIdentity $exe
+     foreach ($probe in @(@('--check-tsugi-installation',0),@('--check-vault-engine',0),@('--check-media-tools',0),@('--check-reading-setup',2))) {
+         $result = Start-Process -FilePath $exe -ArgumentList $probe[0] -PassThru -Wait
+@@ -83,7 +195,7 @@ function Assert-Payload {
+     & (Join-Path $PSScriptRoot 'verify-music-tools.ps1') -Directory (Join-Path $target 'current/music-tools')
+     $entry = Get-ItemProperty -LiteralPath $registry
+     if (Test-Path $otherRegistry) { throw 'Installer registered the wrong or duplicate scope' }
+-    if ($entry.DisplayName -notlike 'TSUGI Kai*' -or $entry.DisplayVersion -cne $Version -or $entry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\')) { throw 'Installed application registration mismatch' }
++    if ($entry.DisplayName -notlike 'TSUGI*' -or $entry.DisplayName -like 'TSUGI Kai*' -or $entry.DisplayVersion -cne $Version -or $entry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\')) { throw 'Installed application registration mismatch' }
+     $shell = New-Object -ComObject WScript.Shell
+     $propertyShell = New-Object -ComObject Shell.Application
+     foreach ($link in @($shortcut,$desktopShortcut)) {
+@@ -112,7 +224,7 @@ function Remove-TestInstall {
+ try {
+     Add-Type -AssemblyName System.IO.Compression.FileSystem
+     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $expected)
+-    $portableExe = Join-Path $expected 'current/Tsugi-Kai.exe'
++    $portableExe = Join-Path $expected 'current/Tsugi.exe'
+     Assert-ApplicationIdentity $portableExe
+     $negativeProbe = Start-Process -FilePath $portableExe -ArgumentList @('--check-windows-app-id', 'velopack.aiostreams-desktop') -PassThru -Wait
+     if ($negativeProbe.ExitCode -ne 2) { throw 'Portable TSUGI must reject the inherited AIOStreams AppUserModelID' }
+@@ -122,32 +234,32 @@ try {
+     'Portable fixture, do not overwrite' | Set-Content -LiteralPath (Join-Path $portableFixture '.portable') -Encoding ascii
+     $blockedArgs = "$mode /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=" + '"' + $portableFixture + '"'
+     $blocked = Start-Process -FilePath $setup -ArgumentList $blockedArgs -PassThru -Wait
+-    if ($blocked.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $portableFixture 'current/Tsugi-Kai.exe')) -or (Test-Path $registry)) { throw 'Setup did not protect an existing portable folder' }
++    if ($blocked.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $portableFixture 'current/Tsugi.exe')) -or (Test-Path $registry)) { throw 'Setup did not protect an existing portable folder' }
+     if ((Get-Content -LiteralPath (Join-Path $portableFixture '.portable') -Raw).Trim() -cne 'Portable fixture, do not overwrite') { throw 'Portable marker changed' }
++    $kaiFixture = Join-Path $root 'separate-kai-install'
++    New-Item -ItemType Directory -Path (Join-Path $kaiFixture 'current') -Force | Out-Null
++    'TSUGI-KAI-INSTALLATION-1' | Set-Content -LiteralPath (Join-Path $kaiFixture '.tsugi-kai-installed') -Encoding ascii
++    'Separate Kai edition sentinel' | Set-Content -LiteralPath (Join-Path $kaiFixture 'current/Tsugi-Kai.exe') -Encoding ascii
++    $kaiHash = (Get-FileHash -LiteralPath (Join-Path $kaiFixture 'current/Tsugi-Kai.exe')).Hash
++    $arguments = "$mode /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=" + '"' + $kaiFixture + '"'
++    $blocked = Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -Wait
++    if ($blocked.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $kaiFixture 'current/Tsugi.exe')) -or (Get-FileHash -LiteralPath (Join-Path $kaiFixture 'current/Tsugi-Kai.exe')).Hash -cne $kaiHash) {
++        throw 'TSUGI installer must reject and preserve separate Kai installations'
++    }
+     if ($previousSetup) {
+         Install-Test $target $previousSetup
+         $previousEntry = Get-ItemProperty -LiteralPath $registry
+         if ($previousEntry.DisplayVersion -cne $PreviousVersion -or $previousEntry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\') -or (Test-Path $otherRegistry)) {
+             throw 'Previous installer registration does not match the upgrade fixture'
+         }
+-        $previousExe = Join-Path $target 'current/Tsugi-Kai.exe'
++        $previousExe = Join-Path $target 'current/Tsugi.exe'
+         Assert-ApplicationIdentity $previousExe
+         if ($PreviousVersion -ceq $Version -and
+             (Get-FileHash -LiteralPath $previousExe -Algorithm SHA256).Hash -ceq (Get-FileHash -LiteralPath $portableExe -Algorithm SHA256).Hash) {
+             throw 'Same-version upgrade fixture already contains the new EXE'
+         }
+     } else {
+-        $regularFixture = Join-Path $root 'regular-tsugi-install'
+-    New-Item -ItemType Directory -Path (Join-Path $regularFixture 'current') -Force | Out-Null
+-    'TSUGI-INSTALLATION-1' | Set-Content -LiteralPath (Join-Path $regularFixture '.tsugi-installed') -Encoding ascii
+-    'Regular edition sentinel' | Set-Content -LiteralPath (Join-Path $regularFixture 'current/Tsugi.exe') -Encoding ascii
+-    $regularHash = (Get-FileHash -LiteralPath (Join-Path $regularFixture 'current/Tsugi.exe')).Hash
+-    $arguments = "$mode /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=" + '"' + $regularFixture + '"'
+-    $blocked = Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -Wait
+-    if ($blocked.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $regularFixture 'current/Tsugi-Kai.exe')) -or (Get-FileHash -LiteralPath (Join-Path $regularFixture 'current/Tsugi.exe')).Hash -cne $regularHash) {
+-        throw 'Kai installer must reject and preserve regular TSUGI installations'
+-    }
+-    Install-Test $target
++        Install-Test $target
+         Assert-Payload
+     }
+     New-Item -ItemType Directory -Path $data -Force | Out-Null
+@@ -158,18 +270,18 @@ try {
+     foreach ($link in @($shortcut,$desktopShortcut)) {
+         Remove-Item -LiteralPath $link -Force
+         $legacy = $legacyShell.CreateShortcut($link)
+-        $legacy.TargetPath = Join-Path $target 'current/Tsugi-Kai.exe'
++        $legacy.TargetPath = Join-Path $target 'current/Tsugi.exe'
+         $legacy.WorkingDirectory = Join-Path $target 'current'
+         $legacy.Save()
+     }
+-    Install-Test $target
++    if ($UpdaterMode) { Test-OldUpdaterHandoff } else { Install-Test $target }
+     Assert-Payload
+     if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Upgrade modified user data' }
+     if ($AllUsers) {
+         # Exercise the actual first-time Reader setup in Program Files, not
+         # merely a successful installer copy. Downloads must stay per-user.
+         $runtimeCreated = $true
+-        $exe = Join-Path $target 'current/Tsugi-Kai.exe'
++        $exe = Join-Path $target 'current/Tsugi.exe'
+         $prepare = Start-Process -FilePath $exe -ArgumentList '--prepare-reading' -PassThru -Wait
+         if ($prepare.ExitCode -ne 0) { throw "Installed Reader preparation failed: $($prepare.ExitCode)" }
+         foreach ($name in @('jre/bin/java.exe','bin/Suwayomi-Server.jar','launcher/TsugiReadLauncher.class')) {
+@@ -185,16 +297,19 @@ try {
+     }
+     Remove-TestInstall
+     if ($AllUsers -and -not (Test-Path -LiteralPath (Join-Path $runtime 'bin/Suwayomi-Server.jar'))) { throw 'Uninstall deleted per-user Reader runtime' }
+-    if ((Test-Path -LiteralPath (Join-Path $target 'current/Tsugi-Kai.exe')) -or (Test-Path -LiteralPath (Join-Path $target '.tsugi-kai-installed')) -or (Test-Path $registry) -or (Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Uninstaller left registered program files or shortcuts' }
++    if ((Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe')) -or (Test-Path -LiteralPath (Join-Path $target '.tsugi-installed')) -or (Test-Path $registry) -or (Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Uninstaller left registered program files or shortcuts' }
+     if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Uninstall modified user data' }
+     if ($previousSetup) { Write-Host "PASS: preserved data upgrading TSUGI $PreviousVersion to $Version in the same folder and scope." }
+     Write-Host "PASS: $mode selectable install folder ($target), exact program files, native probes, shortcuts, upgrade and uninstall with preserved personal data."
+ } finally {
++    if (-not $handoffIncomplete) {
+     if (Test-Path -LiteralPath $sentinel) { Remove-Item -LiteralPath $sentinel -Force }
+     if ($runtimeCreated -and (Test-Path -LiteralPath $runtime)) { Remove-Item -LiteralPath $runtime -Recurse -Force }
+     if ($createdDataDir -and (Test-Path -LiteralPath $data) -and -not (Get-ChildItem -LiteralPath $data -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $data }
+-    if (Test-Path -LiteralPath (Join-Path $target 'current/Tsugi-Kai.exe')) {
++    if (Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe')) {
+         try { Remove-TestInstall } catch { Write-Warning 'Test uninstaller cleanup failed.' }
+     }
++    if ($UpdaterMode -and $createdDataDir -and (Test-Path -LiteralPath $data)) { Remove-Item -LiteralPath $data -Recurse -Force }
+     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
++    }
+ }
+diff --git a/packages/desktop/scripts/verify-kai-stage.ps1 b/packages/desktop/scripts/verify-kai-stage.ps1
+index f001aa5..9debda4 100644
+--- a/packages/desktop/scripts/verify-kai-stage.ps1
++++ b/packages/desktop/scripts/verify-kai-stage.ps1
+@@ -4,10 +4,10 @@ param(
+     [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version
+ )
+ $ErrorActionPreference = 'Stop'
+-if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI-KAI' -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'Kai source revision mismatch.' }
++if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'Kai source revision mismatch.' }
+ $root = (Resolve-Path -LiteralPath $Stage).Path
+ $current = Join-Path $root 'current'
+-$exe = Join-Path $current 'Tsugi-Kai.exe'
++$exe = Join-Path $current 'Tsugi.exe'
+ function Require-File([string]$Path) { if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing Kai payload file: $Path" } }
+ function Probe([string]$Argument, [int]$Expected=0) {
+     $result = Start-Process -FilePath $exe -ArgumentList $Argument -PassThru -Wait
+@@ -17,10 +17,10 @@ function Check-Hash([string]$Path, [string]$Hash) {
+     Require-File $Path
+     if ($Hash -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Hash) { throw "Kai package checksum mismatch: $Path" }
+ }
+-foreach ($path in @('data','.tsugi-installed','.tsugi-kai-installed','current/Tsugi.exe','current/aiostreams-desktop.exe','current/read-tools')) {
+-    if (Test-Path -LiteralPath (Join-Path $root $path)) { throw "Unexpected regular or mutable payload: $path" }
++foreach ($path in @('data','.tsugi-installed','.tsugi-kai-installed','current/Tsugi-Kai.exe','current/aiostreams-desktop.exe','current/read-tools')) {
++    if (Test-Path -LiteralPath (Join-Path $root $path)) { throw "Unexpected separate-edition or mutable payload: $path" }
+ }
+-foreach ($path in @('.portable','LICENSE','current/Tsugi-Kai.exe','current/libmpv-2.dll','current/vulkan/vulkan-1.dll','current/web/index.html','current/read-launcher/TsugiReadLauncher.class','current/read-launcher/fetch-read-tools.ps1','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/reader-redo/tsugi-redo-gate.jar','current/reader-redo-source/PACKAGE-MANIFEST.json')) { Require-File (Join-Path $root $path) }
++foreach ($path in @('.portable','LICENSE','current/Tsugi.exe','current/libmpv-2.dll','current/vulkan/vulkan-1.dll','current/web/index.html','current/read-launcher/TsugiReadLauncher.class','current/read-launcher/fetch-read-tools.ps1','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/reader-redo/tsugi-redo-gate.jar','current/reader-redo-source/PACKAGE-MANIFEST.json')) { Require-File (Join-Path $root $path) }
+ $identity = [ordered]@{
+     repository = $env:GITHUB_REPOSITORY
+     commit = $env:GITHUB_SHA
+@@ -31,22 +31,23 @@ $identity = [ordered]@{
+     architecture = 'windows-x64'
+     releaseVersion = $Version
+     edition = 'kai'
++    distribution = 'tsugi'
+ }
+ $identity | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Encoding utf8
+ @'
+-TSUGI Kai — Windows x64 portable candidate
++TSUGI — Windows x64 portable candidate
+ 
+-Extract the complete ZIP into its own empty writable folder. Open current/Tsugi-Kai.exe.
++Extract the complete ZIP into its own empty writable folder. Open current/Tsugi.exe.
+ Keep .portable; this copy stores its own configuration and libraries in data/.
+-Use a separate folder from regular TSUGI. Kai does not copy or migrate your existing TSUGI profile.
+-The conventional installer instead preserves Kai data under %LOCALAPPDATA%\TSUGI Kai.
++Use a separate folder from installed TSUGI or Kai. A portable copy does not copy or migrate either installed profile.
++The conventional installer instead preserves Kai data under %LOCALAPPDATA%\TSUGI.
+ Internet is needed for the verified first-time Reader engine setup.
+ Verify the published SHA-256 before installing. This unsigned candidate is not a public release.
+ '@ | Set-Content -LiteralPath (Join-Path $root 'README-TEST.txt') -Encoding utf8
+ $pe = (Get-Item -LiteralPath $exe).VersionInfo
+-if ($pe.ProductName -cne 'TSUGI Kai' -or $pe.OriginalFilename -cne 'Tsugi-Kai.exe' -or $pe.ProductVersion.Trim() -cne $Version -or $pe.ProductMajorPart -ne 1) { throw 'Unexpected PE product identity' }
+-Probe '--check-windows-app-id G1NYU.TSUGI.KAI.Windows'
+-Probe '--check-windows-app-id G1NYU.TSUGI.Windows' 2
++if ($pe.ProductName -cne 'Tsugi' -or $pe.OriginalFilename -cne 'Tsugi.exe' -or $pe.ProductVersion.Trim() -cne $Version -or $pe.ProductMajorPart -ne 1) { throw 'Unexpected PE product identity' }
++Probe '--check-windows-app-id G1NYU.TSUGI.Windows'
++Probe '--check-windows-app-id G1NYU.TSUGI.KAI.Windows' 2
+ Probe '--check-tsugi-installation' 2
+ Probe '--check-vault-engine'
+ Probe '--check-media-tools'
+diff --git a/packages/web/rsbuild.config.ts b/packages/web/rsbuild.config.ts
+index 83e0b10..3a445b7 100644
+--- a/packages/web/rsbuild.config.ts
++++ b/packages/web/rsbuild.config.ts
+@@ -133,12 +133,14 @@ function usageStats(standalone: boolean) {
+ export default defineConfig(async ({ envMode }) => {
+   const standalone = envMode === 'standalone';
+   const kai = standalone && process.env.TSUGI_EDITION === 'kai';
++  const mainDistribution = kai && process.env.TSUGI_DISTRIBUTION === 'tsugi';
+   const engine = webGpuPlayer();
+   const define = {
+     // Read by @aiostreams/ui components.
+     'process.env.NEXT_PUBLIC_PLATFORM': JSON.stringify(''),
+     __STANDALONE__: JSON.stringify(standalone),
+     __TSUGI_KAI__: JSON.stringify(kai),
++    __TSUGI_MAIN_DISTRIBUTION__: JSON.stringify(mainDistribution),
+     __APP_COMMIT__: JSON.stringify(buildCommit()),
+     __UNFINISHED_LOCALES__: JSON.stringify(await unfinishedLocales()),
+     __LICENSES_FILE__: JSON.stringify(LICENSES_FILE),
+@@ -184,7 +186,7 @@ export default defineConfig(async ({ envMode }) => {
+         },
+       },
+       output: {
+-        distPath: { root: kai ? 'dist-kai' : 'dist-standalone' },
++        distPath: { root: kai && !mainDistribution ? 'dist-kai' : 'dist-standalone' },
+         // Relative, since the TV apps load it from their package's files.
+         assetPrefix: 'auto',
+         copy: [
+diff --git a/packages/web/src/app.tsx b/packages/web/src/app.tsx
+index bdc9abd..18901ac 100644
+--- a/packages/web/src/app.tsx
++++ b/packages/web/src/app.tsx
+@@ -58,7 +58,7 @@ import { WindowControls } from './components/shell/window-controls';
+ import { InputSetup } from './components/shell/input-setup';
+ import { CrashReportDialog } from './components/shell/crash-report';
+ import { SplashEnd } from './lib/splash';
+-import { kaiEdition } from './lib/edition';
++import { kaiEdition, kaiDistribution } from './lib/edition';
+ import { DesktopAreaContext, initialDesktopArea, moviesEntryArea, readStartupArea, readReaderFirst, saveReaderFirst, allowsMusicPlayback, readStreamingDestination, saveStreamingDestination, readRememberedWatchProfile, saveRememberedWatchProfile, rememberedHub, validWatchProfile, type StreamingDestination, type DesktopArea, type WatchEntryPane, type MusicWorkspaceIntent } from './lib/desktop-area';
+ import type { ResumeRow, ResumeTarget } from './lib/up-next';
+ import type { LibrarySearchRecord, LibraryTarget } from './lib/local-library-search';
+@@ -705,7 +705,7 @@ function Session({
+     [infoQuery.data, branding]
+   );
+   React.useEffect(() => {
+-    document.title = currentHost().name === 'desktop' ? (kaiEdition ? t`Tsugi Kai` : t`Tsugi`) : (info.name || 'AIOStreams');
++    document.title = currentHost().name === 'desktop' ? (kaiDistribution ? t`Tsugi Kai` : t`Tsugi`) : (info.name || 'AIOStreams');
+   }, [info.name]);
+   React.useEffect(() => {
+     if (ready) currentHost().signedIn?.(ready.client);
+diff --git a/packages/web/src/app/servers/page.tsx b/packages/web/src/app/servers/page.tsx
+index 8849455..a6f8659 100644
+--- a/packages/web/src/app/servers/page.tsx
++++ b/packages/web/src/app/servers/page.tsx
+@@ -26,6 +26,8 @@ import {
+ import { UserAvatar } from '@/components/user-avatar';
+ import { JellyfinClient } from '@/lib/jellyfin/client';
+ import { currentHost } from '@/lib/hosts';
++import { kaiDistribution, mainDistribution } from '@/lib/edition';
++import { readRememberedWatchProfile, readStreamingDestination } from '@/lib/desktop-area';
+ import { readCredentials } from '@/lib/jellyfin/credentials';
+ import { endSession } from '@/lib/jellyfin/session';
+ import {
+@@ -418,9 +420,12 @@ export function ServersPage({
+   const queryClient = useQueryClient();
+   const [servers, setServers] = React.useState(savedServers);
+   const [adding, setAdding] = React.useState(servers.length === 0 || !!address);
++  const oldDestination = readStreamingDestination();
++  const legacyWatch = mainDistribution && currentHost().name === 'desktop' &&
++    (readRememberedWatchProfile() !== undefined || oldDestination === 'home' || oldDestination === 'anime');
+   React.useEffect(() => {
+     // eslint-disable-next-line lingui/no-unlocalized-strings -- product and protocol names
+-    document.title = currentHost().name === 'desktop' ? 'Tsugi' : 'AIOStreams';
++    document.title = currentHost().name === 'desktop' ? (kaiDistribution ? 'Tsugi Kai' : 'Tsugi') : 'AIOStreams';
+   }, []);
+ 
+   const [target, setTarget] = React.useState<SavedServer | null>(null);
+@@ -456,6 +461,10 @@ export function ServersPage({
+   return (
+     <Screen name="servers" className={adding ? undefined : 'max-w-5xl'}>
+       <motion.div {...RISE}>
++        {legacyWatch && <div data-ui="tsugi-legacy-watch-notice" className="mx-auto mb-4 max-w-sm space-y-1 text-center text-sm text-[--muted]">
++          <p className="font-semibold text-[--foreground]"><Trans>Movies &amp; TV now use AIOStreams.</Trans></p>
++          <p><Trans>Your local music, books and downloads stay on this device. Earlier direct-watch data is not automatically imported into your server account. Choose or connect an AIOStreams server to continue.</Trans></p>
++        </div>}
+         <AnimatePresence mode="wait" initial={false}>
+           <motion.div key={adding ? 'add' : 'list'} {...FADE}>
+             {adding ? (
+diff --git a/packages/web/src/env.d.ts b/packages/web/src/env.d.ts
+index aac942f..1153d10 100644
+--- a/packages/web/src/env.d.ts
++++ b/packages/web/src/env.d.ts
+@@ -3,6 +3,8 @@
+ /** True in the standalone build, which picks its server instead of being served by one. */
+ declare const __STANDALONE__: boolean;
+ declare const __TSUGI_KAI__: boolean;
++/** Kai renderer delivered in the original TSUGI distribution. */
++declare const __TSUGI_MAIN_DISTRIBUTION__: boolean;
+ 
+ /** The commit this build comes from, with its date. */
+ declare const __APP_COMMIT__: string;
+diff --git a/packages/web/src/lib/edition.ts b/packages/web/src/lib/edition.ts
+index b88643c..17e5dbc 100644
+--- a/packages/web/src/lib/edition.ts
++++ b/packages/web/src/lib/edition.ts
+@@ -1,3 +1,7 @@
+ /** Build-time edition. Undefined in the unit-test environment means regular TSUGI. */
+ export const kaiEdition = typeof __TSUGI_KAI__ !== 'undefined' && __TSUGI_KAI__;
++/** UI edition and installed product identity are intentionally independent.
++ * The migrated original TSUGI keeps Kai's UI but stays on its own update channel. */
++export const mainDistribution = kaiEdition && typeof __TSUGI_MAIN_DISTRIBUTION__ !== 'undefined' && __TSUGI_MAIN_DISTRIBUTION__;
++export const kaiDistribution = kaiEdition && !mainDistribution;
+ export type KaiEditorialPane = 'anime' | 'discover' | 'drama';
+diff --git a/packages/web/src/lib/hosts/shell/tsugi-release.ts b/packages/web/src/lib/hosts/shell/tsugi-release.ts
+index 4a88f3d..6bc37bb 100644
+--- a/packages/web/src/lib/hosts/shell/tsugi-release.ts
++++ b/packages/web/src/lib/hosts/shell/tsugi-release.ts
+@@ -1,4 +1,4 @@
+-import { kaiEdition } from '../../edition';
++import { kaiDistribution } from '../../edition';
+ import { appBridge,ask } from './bridge';
+ 
+ export type TsugiRelease={
+@@ -25,9 +25,9 @@ const DIGEST=/^[a-f\d]{64}$/;
+ const AUTO_CHECK='tsugi-update-auto-check-v1';
+ const RELEASE_FIELDS=new Set(['latestTag','latestCommit','currentCommit','status','packageBytes','sha256','notes','currentVersion','canDownload','packageName']);
+ const UPDATE_ERRORS=new Set<UpdateFailure>(['update-busy','update-not-ready','update-shutdown-blocked','update-setup-unavailable','update-integrity','update-storage','update-rate-limit','update-network']);
+-export const TSUGI_RELEASES=kaiEdition?'https://github.com/G1NYU/TSUGI-KAI/releases':'https://github.com/G1NYU/TSUGI/releases';
+-const SETUP_PACKAGE=kaiEdition?'Tsugi-Kai-windows-x64-setup.exe':'Tsugi-windows-x64-setup.exe';
+-const PORTABLE_PACKAGE=kaiEdition?'Tsugi-Kai-windows-x64.zip':'Tsugi-windows-x64.zip';
++export const TSUGI_RELEASES=kaiDistribution?'https://github.com/G1NYU/TSUGI-KAI/releases':'https://github.com/G1NYU/TSUGI/releases';
++const SETUP_PACKAGE=kaiDistribution?'Tsugi-Kai-windows-x64-setup.exe':'Tsugi-windows-x64-setup.exe';
++const PORTABLE_PACKAGE=kaiDistribution?'Tsugi-Kai-windows-x64.zip':'Tsugi-windows-x64.zip';
+ 
+ export function parseTsugiRelease(value:unknown):TsugiRelease {
+   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('release-response');
+diff --git a/packages/web/src/lib/music/player-visuals.ts b/packages/web/src/lib/music/player-visuals.ts
+index fb976b4..8165eb9 100644
+--- a/packages/web/src/lib/music/player-visuals.ts
++++ b/packages/web/src/lib/music/player-visuals.ts
+@@ -1,4 +1,5 @@
+ import { storage } from '../storage';
++import { mainDistribution } from '../edition';
+ 
+ export const CUSTOM_MASCOT_SLOTS = ['custom', 'custom-2', 'custom-3', 'custom-4'] as const;
+ export type CustomMascotSlot = typeof CUSTOM_MASCOT_SLOTS[number];
+@@ -67,6 +68,13 @@ export function readPlayerVisuals(): PlayerVisuals {
+   const raw = storage.get(PLAYER_VISUALS_KEY);
+   const prefs = parsePlayerVisuals(raw);
+   if (raw !== null && storage.get(FROSTED_ROLLOUT_KEY) === true) return prefs;
++  // A v1.0.x TSUGI update retains the existing person's explicit player
++  // choices. Don't rewrite their preference record or clear their seek color.
++  // Fresh profiles still get the approved Frosted defaults.
++  if (mainDistribution && raw !== null) {
++    storage.set(FROSTED_ROLLOUT_KEY, true);
++    return prefs;
++  }
+   const next = frostedPlayerVisuals(prefs);
+   savePlayerVisuals(next);
+   return next;
+diff --git a/packages/web/src/locales/en-GB.po b/packages/web/src/locales/en-GB.po
+index fa6c0d6..80357ae 100644
+--- a/packages/web/src/locales/en-GB.po
++++ b/packages/web/src/locales/en-GB.po
+@@ -31863,3 +31863,11 @@ msgstr "Show the number of episodes left to watch on show posters."
+ #: src/app/item/_components/header.tsx
+ msgid "External links"
+ msgstr "External links"
++
++#: src/app/servers/page.tsx
++msgid "Movies & TV now use AIOStreams."
++msgstr "Movies & TV now use AIOStreams."
++
++#: src/app/servers/page.tsx
++msgid "Your local music, books and downloads stay on this device. Earlier direct-watch data is not automatically imported into your server account. Choose or connect an AIOStreams server to continue."
++msgstr "Your local music, books and downloads stay on this device. Earlier direct-watch data is not automatically imported into your server account. Choose or connect an AIOStreams server to continue."
+diff --git a/packages/web/src/locales/messages.pot b/packages/web/src/locales/messages.pot
+index 4191e6e..af85100 100644
+--- a/packages/web/src/locales/messages.pot
++++ b/packages/web/src/locales/messages.pot
+@@ -31861,3 +31861,11 @@ msgstr ""
+ #: src/app/item/_components/header.tsx
+ msgid "External links"
+ msgstr ""
++
++#: src/app/servers/page.tsx
++msgid "Movies & TV now use AIOStreams."
++msgstr ""
++
++#: src/app/servers/page.tsx
++msgid "Your local music, books and downloads stay on this device. Earlier direct-watch data is not automatically imported into your server account. Choose or connect an AIOStreams server to continue."
++msgstr ""
+diff --git a/packages/web/tests/download-cleanup-browser.mjs b/packages/web/tests/download-cleanup-browser.mjs
+index c97f9a6..f07d881 100644
+--- a/packages/web/tests/download-cleanup-browser.mjs
++++ b/packages/web/tests/download-cleanup-browser.mjs
+@@ -313,7 +313,7 @@ export async function verifyTsugiUpdateNotice({browser,origin,installDesktopFixt
+       assert.ok(await dialog.locator('.tsugi-intro-art img').evaluate(async image=>{await image.decode();return image.naturalWidth>0;}),'approved app settings artwork remains');
+       await dialog.locator('.tsugi-intro-art-signature').waitFor();
+       assert.equal(await page.evaluate(()=>window.__releaseChecks),1);
+-      assert.equal(await updates.getByRole('link',{name:'View release on GitHub',exact:true}).getAttribute('href'),'https://github.com/G1NYU/'+(process.env.TSUGI_EDITION==='kai'?'TSUGI-KAI':'TSUGI')+'/releases/tag/v0.2.0');
++      assert.equal(await updates.getByRole('link',{name:'View release on GitHub',exact:true}).getAttribute('href'),'https://github.com/G1NYU/'+(process.env.TSUGI_EDITION==='kai'&&process.env.TSUGI_DISTRIBUTION!=='tsugi'?'TSUGI-KAI':'TSUGI')+'/releases/tag/v0.2.0');
+       assert.equal(await updates.getByText('Published SHA-256',{exact:true}).isVisible(),false,'technical fields do not crowd the primary actions');
+       if(newer&&screenshotDir)await page.screenshot({path:join(screenshotDir,'app-settings-verified-update-wide.png'),animations:'disabled'});
+       await updates.getByText('Build details',{exact:true}).focus();await page.keyboard.press('Space');
+diff --git a/packages/web/tests/kai-release.test.ts b/packages/web/tests/kai-release.test.ts
+index 787436d..37fd6b3 100644
+--- a/packages/web/tests/kai-release.test.ts
++++ b/packages/web/tests/kai-release.test.ts
+@@ -1,5 +1,5 @@
+ import {describe,expect,it,vi} from 'vitest';
+-vi.mock('../src/lib/edition',()=>({kaiEdition:true}));
++vi.mock('../src/lib/edition',()=>({kaiEdition:true,kaiDistribution:true,mainDistribution:false}));
+ vi.mock('../src/lib/hosts/shell/bridge',()=>({appBridge:vi.fn(),ask:vi.fn()}));
+ import {parseTsugiRelease,tsugiReleasePage,safeTsugiReleaseNotesLink} from '../src/lib/hosts/shell/tsugi-release';
+ 
+diff --git a/packages/web/tests/main-distribution-migration-browser.mjs b/packages/web/tests/main-distribution-migration-browser.mjs
+new file mode 100644
+index 0000000..3bba973
+--- /dev/null
++++ b/packages/web/tests/main-distribution-migration-browser.mjs
+@@ -0,0 +1,141 @@
++import assert from 'node:assert/strict';
++import { mkdir } from 'node:fs/promises';
++import { join } from 'node:path';
++import { pdfFixture } from './ebook-fixtures.mjs';
++import { installStremioFixture } from './stremio-addons-browser.mjs';
++
++// Seed the v1.0.8 storage schema *before* navigation into the migrated app.
++// Same browser context and origin, no storage copy, reset or external server.
++export async function verifyMainDistributionMigrationBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
++  if(process.env.TSUGI_DISTRIBUTION!=='tsugi'||process.env.TSUGI_EDITION!=='kai')return;
++  if(screenshotDir)await mkdir(screenshotDir,{recursive:true});
++  for(const connected of [true,false]){
++    const page=await browser.newPage({viewport:{width:connected?1440:440,height:900},locale:'en-GB',reducedMotion:'reduce'});
++    page.setDefaultTimeout(45000);
++    const requests=[],errors=[];
++    const seedUrl=origin+'/migration-seed.html',base=origin+'/fixture-api';
++    const bookId='1'.repeat(32),pdf=[...pdfFixture()];
++    const oldPrefs={seekMotion:false,seekTheme:'dots',transportTheme:'classic',seekColor:'#334455',mascot:'off'};
++    const playlist=[{id:'legacy-playlist',name:'Legacy music collection',tracks:[{id:'legacy-track',title:'Archived track',artist:'Fixture artist',duration:180}]}];
++    const credentials={Servers:[{Id:'fixture',ManualAddress:base,AccessToken:'synthetic-existing-token',UserId:'fixture-user',DateLastAccessed:1700000000000,LastConnectionMode:2}]};
++    const keys={
++      'tsugi-onboarding-complete-v1':'true',
++      'tsugi-startup-area-v1':JSON.stringify('auto'),
++      'tsugi-streaming-destination-v1':JSON.stringify('home'),
++      'tsugi-remembered-watch-profile-v1':'1',
++      'tsugi-sidebar-v1':'expanded',
++      'tsugi.vault.intro':'seen',
++      'tsugi-update-auto-check-v1':'off',
++      'aiokai-desktop-player-theme-v1':JSON.stringify('moss'),
++      'tsugi-player-visuals-v1':JSON.stringify(oldPrefs),
++      'tsugi-independent-playlists-v1':JSON.stringify(playlist),
++      'tsugi-watch-appearance-v1:1':JSON.stringify({addons:true}),
++      ...(connected?{
++        'aiostreams-web-servers':JSON.stringify([{base,name:'Existing AIO',logo:null,lastUsed:1700000000000}]),
++        'aiostreams-web-server':JSON.stringify(base),
++        'jellyfin_credentials':JSON.stringify(credentials),
++        ['aiostreams-web-picked-user:'+base]:JSON.stringify('fixture-user'),
++      }:{})
++    };
++    const photo=async name=>screenshotDir&&page.screenshot({path:join(screenshotDir,'main-distribution-migration-'+name+'.png'),animations:'disabled'});
++    page.on('pageerror',error=>errors.push(String(error)));
++    try {
++      await page.addInitScript({content:'('+installDesktopFixture.toString()+')(false,"Fixture native track",false,false);('+installStremioFixture.toString()+')(false);('+function(){
++        window.__readerFixture.vaultJobs=[{id:'vault-legacy-done',vault_title:'Legacy completed archive.zip',vault_direct:true,state:'done',bytes:4096,total:4096}];
++      }.toString()+')();'});
++      await page.route('**/*',route=>{
++        const url=new URL(route.request().url()),path=url.pathname;
++        if(route.request().url()===seedUrl)return route.fulfill({contentType:'text/html',body:'<!doctype html><title>v1.0.8 fixture profile</title>'});
++        if(url.origin!==origin)return route.abort();
++        if(!path.startsWith('/fixture-api'))return route.continue();
++        requests.push({path,method:route.request().method()});
++        const data=path.endsWith('/Users/Me')?{Id:'fixture-user',Name:'Existing AIO account',Policy:{IsAdministrator:true},Configuration:{}}:
++          path.endsWith('/System/Info/Public')?{Id:'fixture',ServerName:'Existing AIO',aiostreams:{features:{}}}:
++          path.includes('/DisplayPreferences/')?{CustomPrefs:{saved:'1'}}:
++          path.includes('/Items')||path.includes('/Views')||path.includes('/NextUp')?{Items:[],TotalRecordCount:0}:{};
++        return route.fulfill({json:data});
++      });
++      await page.goto(seedUrl);
++      await page.evaluate(async({keys,bookId,pdf,base})=>{
++        for(const [key,value] of Object.entries(keys))localStorage.setItem(key,value);
++        const open=(name,create)=>new Promise((resolve,reject)=>{
++          const request=indexedDB.open(name,1);
++          request.onupgradeneeded=()=>create(request.result);
++          request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
++        });
++        const complete=tx=>new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error);});
++        const books=await open('tsugi-local-books-v1',db=>{db.createObjectStore('books',{keyPath:'id'});db.createObjectStore('files');});
++        const file=new Blob([new Uint8Array(pdf)],{type:'application/pdf'});
++        let tx=books.transaction(['books','files'],'readwrite'),done=complete(tx);
++        tx.objectStore('books').add({id:bookId,name:'Legacy.pdf',title:'Legacy indexed book',format:'pdf',size:file.size,addedAt:1700000000000,lastReadAt:1700000000001,position:1,fraction:.4});tx.objectStore('files').add(file,bookId);
++        await done;books.close();
++        const downloads=await open('aiostreams-web-downloads',db=>db.createObjectStore('jobs',{keyPath:'id'}));
++        tx=downloads.transaction('jobs','readwrite');done=complete(tx);
++        tx.objectStore('jobs').add({id:'legacy-video-job',base,userId:'fixture-user',item:{Id:'fixture-movie',Name:'Legacy video download',Type:'Movie'},state:'done',bytes:4096,total:4096,addedAt:1700000000000});
++        await done;downloads.close();
++      },{keys,bookId,pdf,base});
++      await page.goto(origin,{waitUntil:'domcontentloaded'});
++      await page.waitForFunction(()=>document.documentElement.dataset.edition==='kai');
++      const rail=()=>page.locator('[data-ui="tsugi-desktop-rail"]:visible').first();
++      if(connected){
++        await page.locator('[data-page="home"]:visible').waitFor();
++        await page.waitForFunction(()=>document.title==='Tsugi');
++        assert.equal(await page.locator('[data-page="direct-watch"]').count(),0);
++        await photo('existing-aio');
++        await rail().locator('.tsugi-rail-media button[data-name="music"]').click();
++      }else{
++        const picker=page.locator('[data-page="sign-in"][data-name="servers"]');
++        await picker.waitFor();
++        const notice=picker.locator('[data-ui="tsugi-legacy-watch-notice"]');
++        await notice.getByText('Movies & TV now use AIOStreams.',{exact:true}).waitFor();
++        await notice.getByText(/Earlier direct-watch data is not automatically imported/).waitFor();
++        await picker.getByRole('textbox',{name:'Server address'}).waitFor();
++        assert.equal(await page.title(),'Tsugi');
++        await photo('legacy-watch-notice');
++        await picker.getByRole('navigation',{name:'Media sections'}).getByRole('button',{name:'Music',exact:true}).click();
++      }
++      const music=page.locator('[data-page="music"]:visible');
++      await music.waitFor();
++      await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
++      await music.getByText('Legacy music collection',{exact:true}).filter({visible:true}).first().waitFor();
++      await photo('music-'+(connected?'desktop':'compact'));
++      await rail().locator('.tsugi-rail-media button[data-name="read"]').click();
++      await page.locator('[data-page="read"]').getByRole('button',{name:'Books',exact:true}).click();
++      const bookPage=page.locator('[data-page="books"]:visible');
++      await bookPage.waitFor();
++      await bookPage.getByRole('heading',{name:'Legacy indexed book',exact:true}).filter({visible:true}).first().waitFor();
++      await bookPage.getByText('40% read',{exact:true}).filter({visible:true}).first().waitFor();
++      await photo('books-'+(connected?'desktop':'compact'));
++      await rail().locator('.tsugi-rail-media button[data-name="vault"]').click();
++      const vault=page.locator('[data-page="vault"]:visible');
++      await vault.waitFor();
++      const archived=vault.getByText('Legacy completed archive.zip',{exact:true}).filter({visible:true}).first();
++      await archived.waitFor();await archived.scrollIntoViewIfNeeded();
++      await photo('vault-'+(connected?'desktop':'compact'));
++      const retained=await page.evaluate(async({keys,bookId})=>{
++        const result=Object.fromEntries(Object.keys(keys).map(k=>[k,localStorage.getItem(k)]));
++        const get=async(name,store,key)=>{
++          const db=await new Promise((resolve,reject)=>{const qr=indexedDB.open(name,1);qr.onsuccess=()=>resolve(qr.result);qr.onerror=()=>reject(qr.error);});
++          try{return await new Promise((resolve,reject)=>{const qr=db.transaction(store).objectStore(store).get(key);qr.onsuccess=()=>resolve(qr.result);qr.onerror=()=>reject(qr.error);});}finally{db.close();}
++        };
++        const book=await get('tsugi-local-books-v1','books',bookId),file=await get('tsugi-local-books-v1','files',bookId);
++        const download=await get('aiostreams-web-downloads','jobs','legacy-video-job');
++        return {result,book,pdf:[...new Uint8Array(await file.arrayBuffer())],download,legacyCalls:window.__stremioFixture.calls.map(call=>call.action?.kind),rollout:localStorage.getItem('tsugi-frosted-player-rollout-v1')};
++      },{keys,bookId});
++      // Navigation can intentionally change startup or routing preferences; it must
++      // not rewrite pre-existing playlist, theme, player or Watch/account records.
++      for(const key of Object.keys(keys).filter(k=>!['tsugi-startup-area-v1','tsugi-streaming-destination-v1'].includes(k)&&!k.startsWith('aiostreams-web-picked-user:')))assert.equal(retained.result[key],keys[key],key+' retained in place');
++      // Both v1.0.8 and Kai consume the one-use picked-user navigation hint
++      // during session verification; durable credentials above must not change.
++      if(connected)assert.equal(retained.result['aiostreams-web-picked-user:'+base],null);
++      assert.equal(retained.rollout,'true');
++      assert.equal(retained.book.position,1);assert.equal(retained.book.fraction,.4);assert.deepEqual(retained.pdf,pdf);
++      assert.equal(retained.download?.id,'legacy-video-job','old download record remains local');
++      assert.ok(!retained.legacyCalls.some(kind=>/import|sync|remove|delete|prepare-playback/i.test(kind??'')),'no implicit legacy Watch mutations');
++      assert.ok(!requests.some(r=>/Authenticate|Import|Sync/i.test(r.path)&&r.method!=='GET'),'no sign-in or import by migration');
++      assert.deepEqual(errors,[]);
++      console.log('PASS original TSUGI distribution uses Kai UI and preserves existing local profile',connected?'connected AIO':'legacy Watch without AIO');
++    }catch(error){if(screenshotDir)await photo('failure-'+connected);throw error;}
++    finally{await page.close();}
++  }
++}
+diff --git a/packages/web/tests/main-distribution-migration.test.ts b/packages/web/tests/main-distribution-migration.test.ts
+new file mode 100644
+index 0000000..b806455
+--- /dev/null
++++ b/packages/web/tests/main-distribution-migration.test.ts
+@@ -0,0 +1,49 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++vi.mock('../src/lib/hosts/shell/bridge',()=>({appBridge:vi.fn(),ask:vi.fn()}));
++
++afterEach(()=>{
++  vi.unstubAllGlobals();
++  vi.resetModules();
++});
++
++function fixtureStorage(seed:Record<string,string>) {
++  const values=new Map(Object.entries(seed));
++  const localStorage={getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>values.set(key,value),removeItem:(key:string)=>values.delete(key)};
++  vi.stubGlobal('localStorage',localStorage);
++  return values;
++}
++
++describe('main TSUGI distribution with Kai renderer',()=>{
++  it('keeps Kai UI while accepting links and assets only for the original updater channel',async()=>{
++    vi.stubGlobal('__TSUGI_KAI__',true);
++    vi.stubGlobal('__TSUGI_MAIN_DISTRIBUTION__',true);
++    const edition=await import('../src/lib/edition');
++    expect(edition.kaiEdition).toBe(true);
++    expect(edition.mainDistribution).toBe(true);
++    expect(edition.kaiDistribution).toBe(false);
++    const { initialDesktopArea, moviesEntryArea }=await import('../src/lib/desktop-area');
++    expect(initialDesktopArea(true,false,true,'auto','home',true)).toBe('video');
++    expect(initialDesktopArea(true,true,true,'auto','anime',true)).toBe('video');
++    expect(moviesEntryArea(true,true,'home')).toBe('video');
++    for(const startup of ['music','read','vault','welcome'] as const)expect(initialDesktopArea(true,true,true,startup,'home',true)).toBe(startup);
++    const {parseTsugiRelease,tsugiReleasePage,safeTsugiReleaseNotesLink}=await import('../src/lib/hosts/shell/tsugi-release');
++    const meta={latestTag:'v1.1.0',latestCommit:'a'.repeat(40),currentCommit:'b'.repeat(40),status:'newer-release',currentVersion:'1.0.8',packageBytes:1000,sha256:'c'.repeat(64),notes:'Official upgrade',canDownload:true};
++    expect(tsugiReleasePage(parseTsugiRelease({...meta,packageName:'Tsugi-windows-x64-setup.exe'}))).toBe('https://github.com/G1NYU/TSUGI/releases/tag/v1.1.0');
++    expect(()=>parseTsugiRelease({...meta,packageName:'Tsugi-Kai-windows-x64-setup.exe'})).toThrow('release-response');
++    expect(safeTsugiReleaseNotesLink('https://github.com/G1NYU/TSUGI-KAI/releases/tag/v1.1.0')).toBe('');
++    expect(safeTsugiReleaseNotesLink('https://github.com/G1NYU/TSUGI/releases/tag/v1.1.0')).toBe('https://github.com/G1NYU/TSUGI/releases/tag/v1.1.0');
++  });
++  it('preserves explicit v1.0.x player preferences in place and defaults a fresh profile to Frosted',async()=>{
++    vi.stubGlobal('__TSUGI_KAI__',true);vi.stubGlobal('__TSUGI_MAIN_DISTRIBUTION__',true);
++    const v=await import('../src/lib/music/player-visuals');
++    const old={seekMotion:false,seekTheme:'dots',transportTheme:'classic',seekColor:'#334455',mascot:'off'};
++    const values=fixtureStorage({[v.PLAYER_VISUALS_KEY]:JSON.stringify(old)});
++    expect(v.readPlayerVisuals()).toEqual(old);
++    expect(values.get(v.PLAYER_VISUALS_KEY)).toBe(JSON.stringify(old));
++    expect(values.get(v.FROSTED_ROLLOUT_KEY)).toBe('true');
++    expect(v.readPlayerVisuals()).toEqual(old);
++    const fresh=fixtureStorage({});
++    expect(v.readPlayerVisuals()).toMatchObject({surfaceTheme:'frosted',volumeTheme:'frosted',seekTheme:'frosted',transportTheme:'frosted'});
++    expect(fresh.get(v.FROSTED_ROLLOUT_KEY)).toBe('true');
++  });
++});
+diff --git a/packages/web/tests/reader-browser-smoke.mjs b/packages/web/tests/reader-browser-smoke.mjs
+index 7ecc5aa..5e6ed40 100644
+--- a/packages/web/tests/reader-browser-smoke.mjs
++++ b/packages/web/tests/reader-browser-smoke.mjs
+@@ -9,6 +9,7 @@ import { verifyKaiAioWorkspaceHandoff } from './kai-aio-workspace-handoff-browse
+ import { verifyKaiDockedScroll } from './kai-docked-scroll-browser.mjs';
+ import { verifyReaderSetupBrowser } from './reader-setup-browser.mjs';
+ import { verifyKaiRetainedHubs } from './kai-retained-hubs-browser.mjs';
++import { verifyMainDistributionMigrationBrowser } from './main-distribution-migration-browser.mjs';
+ import { verifyKaiEdition, verifyKaiImportedWatchRows, verifyKaiEditorialCalendar } from './kai-edition-browser.mjs';
+ import { verifyBakedArtworkFallbackBrowser } from './baked-artwork-fallback-browser.mjs';
+ import { verifyFilePickerDesignBrowser, verifyMusicFileActionsBrowser } from './file-picker-design-browser.mjs';
+@@ -862,6 +863,7 @@ readerSmoke: try {
+     ['verifyKaiAioWorkspaceHandoff', browser => verifyKaiAioWorkspaceHandoff({browser,origin,installDesktopFixture,screenshotDir})],
+     ['verifyKaiItemActionsMenu', browser => verifyKaiItemActionsMenu({browser,origin,installDesktopFixture,screenshotDir})],
+     ['verifyKaiDockedScroll', browser => verifyKaiDockedScroll({browser})],
++    ['verifyMainDistributionMigrationBrowser', browser => verifyMainDistributionMigrationBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+     ['verifyKaiRetainedHubs', browser => verifyKaiRetainedHubs({browser,origin,installDesktopFixture,screenshotDir})],
+     ['verifySilkControlsBrowser', browser => verifySilkControlsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+     ['verifyTypographyBrowser', browser => verifyTypographyBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+@@ -1695,7 +1697,7 @@ readerSmoke: try {
+   await releaseSettings.getByRole('button',{name:'Check for updates',exact:true}).click();
+   await releaseSettings.getByText(/Latest stable: v0.1.0/).waitFor();
+   await releaseSettings.getByText('Check this build on GitHub',{exact:true}).waitFor();
+-  assert.equal(await releaseSettings.getByRole('link',{name:'View release on GitHub'}).getAttribute('href'),'https://github.com/G1NYU/'+(process.env.TSUGI_EDITION==='kai'?'TSUGI-KAI':'TSUGI')+'/releases/tag/v0.1.0');
++  assert.equal(await releaseSettings.getByRole('link',{name:'View release on GitHub'}).getAttribute('href'),'https://github.com/G1NYU/'+(process.env.TSUGI_EDITION==='kai'&&process.env.TSUGI_DISTRIBUTION!=='tsugi'?'TSUGI-KAI':'TSUGI')+'/releases/tag/v0.1.0');
+   await releaseSettings.getByText('Release notes',{exact:true}).focus();
+   await page.keyboard.press('Space');
+   await releaseSettings.getByText('Fixture release notes',{exact:true}).waitFor();
+diff --git a/packages/web/tests/tsugi-updater-browser.mjs b/packages/web/tests/tsugi-updater-browser.mjs
+index 5176966..520b5cc 100644
+--- a/packages/web/tests/tsugi-updater-browser.mjs
++++ b/packages/web/tests/tsugi-updater-browser.mjs
+@@ -51,7 +51,7 @@ function installUpdaterFixture(kai){
+ }
+ 
+ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+-  const kai=process.env.TSUGI_EDITION==='kai';
++  const kai=process.env.TSUGI_EDITION==='kai'&&process.env.TSUGI_DISTRIBUTION!=='tsugi';
+   const releasePage='https://github.com/G1NYU/'+(kai?'TSUGI-KAI':'TSUGI')+'/releases/tag/v0.9.3';
+   const page=await browser.newPage({viewport:{width:2560,height:1440},locale:'en-GB',reducedMotion:'reduce'});
+   page.setDefaultTimeout(18_000);
