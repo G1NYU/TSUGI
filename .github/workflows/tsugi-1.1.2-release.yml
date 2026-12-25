@@ -39,12 +39,12 @@ jobs:
           test "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 2
           git diff --exit-code HEAD^ HEAD
           # Preserve the published baseline and all historical workflows.
-          baseline=bb210e546113412a1a29f4eeda73a4279ee56abc
+          baseline=43bd31c632f579edc1273b7506b0c4cec220fc6b
           git merge-base --is-ancestor "$baseline" HEAD
           # A queued follow-up cannot compile or publish until its exact predecessor
           # completed and became the official stable release.
           for attempt in $(seq 1 90); do
-            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51863312977")
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51866878146")
             jq -e --arg old "$baseline" '.head_sha==$old' <<<"$run" >/dev/null
             if jq -e '.status=="completed"' <<<"$run" >/dev/null; then
               jq -e '.conclusion=="success"' <<<"$run" >/dev/null
@@ -339,7 +339,7 @@ jobs:
           $previous = Join-Path $env:RUNNER_TEMP 'Tsugi-v1.1.1-setup.exe'
           Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.1/Tsugi-windows-x64-setup.exe' -OutFile $previous
           $prior = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/v1.1.1" -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
-          if ($prior.tag_name -cne 'v1.1.1' -or $prior.draft -or $prior.prerelease -or $prior.target_commitish -cne 'bb210e546113412a1a29f4eeda73a4279ee56abc') { throw 'Wrong predecessor release identity' }
+          if ($prior.tag_name -cne 'v1.1.1' -or $prior.draft -or $prior.prerelease -or $prior.target_commitish -cne '43bd31c632f579edc1273b7506b0c4cec220fc6b') { throw 'Wrong predecessor release identity' }
           $asset = @($prior.assets | Where-Object { $_.name -ceq 'Tsugi-windows-x64-setup.exe' -and $_.state -ceq 'uploaded' })
           if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Missing predecessor installer digest' }
           if ((Get-FileHash -LiteralPath $previous -Algorithm SHA256).Hash.ToLowerInvariant() -cne $asset[0].digest.Substring(7)) { throw 'Previous published installer checksum mismatch' }
