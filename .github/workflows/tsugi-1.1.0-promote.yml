@@ -1,0 +1,92 @@
+name: Publish exact tested TSUGI v1.1.0
+on:
+  push:
+    branches: [research/tsugi-1.1.0-promote]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tsugi-1.1.0-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Publish verified TSUGI v1.1.0 [promote tested migration]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      commit: ${{ steps.release.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Promote the independently validated candidate without rebuilding
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_COMMIT: '0e0252165b8927c0e17d8d8ed48bc1161c103db4'
+          CANDIDATE_RUN: '51849832716'
+          CANDIDATE_INSTALLER_SHA256: '0c2261aca9a78a254ecc5e5b9246b864b8609f6b2cacfe7666d18f86b9a52f73'
+          CANDIDATE_PORTABLE_SHA256: 'ce77ea465e849c9519160bd2b3cc939fbe85005733c3c2083ce03f8058393c23'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$CANDIDATE_COMMIT"
+          git diff --exit-code "$CANDIDATE_COMMIT" HEAD -- . ':(exclude).github/workflows/tsugi-1.1.0-promote.yml'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/research/tsugi-1.1.0-migration-test" --jq .object.sha)" = "$CANDIDATE_COMMIT"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" | jq -e --arg sha "$CANDIDATE_COMMIT" '.head_sha == $sha and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs" | jq -e '[.jobs[]|select(.conclusion=="success")|.name]|sort == ["gate","installer-compile","media-tools","native","package","web"]' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name=="v1.0.8" and (.draft|not) and (.prerelease|not)' >/dev/null
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.1.0" >/dev/null 2>&1 || gh release view v1.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Refusing to overwrite an existing version or draft' >&2; exit 1
+          fi
+          gh run download "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name tsugi-v1.1.0-migration-test-windows-x64 --dir verified
+          python3 - <<'PYTHON'
+          import hashlib, pathlib
+          root=pathlib.Path('verified'); expected={'Tsugi-windows-x64-setup.exe','Tsugi-windows-x64.zip'}
+          rows=[line.split(None,1) for line in (root/'SHA256SUMS.txt').read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+          assert len(rows)==2 and {name.strip() for _,name in rows}==expected
+          for digest,name in rows:
+              with (root/name.strip()).open('rb') as f: assert hashlib.file_digest(f,'sha256').hexdigest()==digest.lower()
+          PYTHON
+          test "$(sha256sum verified/Tsugi-windows-x64-setup.exe | cut -d' ' -f1)" = "$CANDIDATE_INSTALLER_SHA256"
+          test "$(sha256sum verified/Tsugi-windows-x64.zip | cut -d' ' -f1)" = "$CANDIDATE_PORTABLE_SHA256"
+          jq -e --arg sha "$CANDIDATE_COMMIT" --arg run "$CANDIDATE_RUN" --arg setup "$CANDIDATE_INSTALLER_SHA256" --arg zip "$CANDIDATE_PORTABLE_SHA256" '.repository=="G1NYU/TSUGI" and .commit==$sha and .tag=="v1.1.0" and (.run_id|tostring)==$run and .installer_sha256==$setup and .portable_payload_sha256==$zip' verified/INSTALLER-INFO.json >/dev/null
+          jq -e --arg sha "$CANDIDATE_COMMIT" --arg setup "$CANDIDATE_INSTALLER_SHA256" '.sourceCommit==$sha and .installerSha256==$setup and .actualInteractiveInstaller' verified/native-visual/INSTALLER-VISUAL-INFO.json >/dev/null
+          jq -e --arg sha "$CANDIDATE_COMMIT" --arg zip "$CANDIDATE_PORTABLE_SHA256" '.sourceCommit==$sha and .payloadSha256==$zip and .distribution=="tsugi" and .edition=="kai" and .visibleNativeWindow and .freshPortableProfile' verified/native-launch/NATIVE-LAUNCH-INFO.json >/dev/null
+          sed -e 's/— migration candidate/— official migration/' -e 's/\*\*This branch is for verification only; the stable v1\.0\.8 release is unchanged\.\*\*/The exact tested Windows release replaces v1.0.8 as the official stable update./' -e '/^- The candidate is not a public release\./d' docs/releases/v1.1.0.md > "$RUNNER_TEMP/notes.md"
+          printf '\n## Verified release\n\n- [Exact CI run](https://github.com/G1NYU/TSUGI/actions/runs/%s)\n- Source: `%s`\n- Verified native upgrade, installer UI and SHA-256 integrity.\n- Live-provider and real-user account contents are not inferred from deterministic tests.\n' "$CANDIDATE_RUN" "$CANDIDATE_COMMIT" >> "$RUNNER_TEMP/notes.md"
+          assets=(verified/Tsugi-windows-x64-setup.exe verified/Tsugi-windows-x64.zip verified/SHA256SUMS.txt verified/native-launch/NATIVE-LAUNCH-INFO.json verified/native-visual/INSTALLER-VISUAL-INFO.json verified/native-visual/kai-installer-actual-installing.png)
+          if test -f verified/native-launch/kai-native-first-launch.png; then assets+=(verified/native-launch/kai-native-first-launch.png); fi
+          gh release create v1.1.0 --repo "$GITHUB_REPOSITORY" --target "$CANDIDATE_COMMIT" --title 'TSUGI v1.1.0' --draft --notes-file "$RUNNER_TEMP/notes.md" "${assets[@]}"
+          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[]|select(.tag_name=="v1.1.0" and .draft)]|if length==1 then .[0].id else error("Missing unique release draft") end')
+          gh release view v1.1.0 --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish,assets > "$RUNNER_TEMP/release-metadata.json"
+          python3 - "$RUNNER_TEMP/release-metadata.json" "${assets[@]}" <<'PYTHON'
+          import json, os, pathlib, sys
+          meta=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          assert meta['isDraft'] and meta['targetCommitish']==os.environ['CANDIDATE_COMMIT']
+          expected={pathlib.Path(p).name:pathlib.Path(p).stat().st_size for p in sys.argv[2:]}
+          assert {a['name']:a['size'] for a in meta['assets']}==expected
+          PYTHON
+          for attempt in 1 2 3 4 5; do
+            if gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" | jq -e --arg sha "$CANDIDATE_COMMIT" --arg setup "sha256:$CANDIDATE_INSTALLER_SHA256" --arg zip "sha256:$CANDIDATE_PORTABLE_SHA256" '.draft and .target_commitish==$sha and ([.assets[]|select(.name=="Tsugi-windows-x64-setup.exe" and .digest==$setup and .state=="uploaded")]|length)==1 and ([.assets[]|select(.name=="Tsugi-windows-x64.zip" and .digest==$zip and .state=="uploaded")]|length)==1' >/dev/null; then break; fi
+            if test "$attempt" = 5; then echo 'Draft asset digest verification failed; left unpublished' >&2; exit 1; fi
+            sleep 3
+          done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/research/tsugi-1.1.0-migration-test" --jq .object.sha)" = "$CANDIDATE_COMMIT"
+          gh release edit v1.1.0 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.1.0" --jq .object.sha)" = "$CANDIDATE_COMMIT"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg sha "$CANDIDATE_COMMIT" '.tag_name=="v1.1.0" and .target_commitish==$sha and (.draft|not) and (.prerelease|not)' >/dev/null
+          echo "commit=$CANDIDATE_COMMIT" >> "$GITHUB_OUTPUT"
+          echo 'Published exact tested official TSUGI v1.1.0.'
+  announce:
+    needs: publish
+    uses: ./.github/workflows/tsugi-discord-release.yml
+    with:
+      tag: v1.1.0
+      commit: ${{ needs.publish.outputs.commit }}
+    secrets:
+      TSUGI_DISCORD_RELEASE_WEBHOOK: ${{ secrets.TSUGI_DISCORD_RELEASE_WEBHOOK }}
