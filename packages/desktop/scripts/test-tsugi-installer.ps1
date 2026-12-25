@@ -11,7 +11,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $setup = (Resolve-Path -LiteralPath $Installer).Path
 if ([bool]$PreviousInstaller -ne [bool]$PreviousVersion) { throw 'Both previous installer and version are required for an upgrade test' }
-if ($UpdaterMode -and ($PreviousVersion -cne '1.0.8' -or -not $PreviousInstaller -or $AllUsers)) { throw 'Exact old-helper rehearsal requires the official v1.0.8 installer and current-user scope' }
+# Only immutable, independently published predecessor versions are accepted.
+$updaterSourceCommits = @{
+    '1.0.8' = '2aa60f1be5014e42cf658cfa2841579d3ab57186'
+    '1.1.0' = '0e0252165b8927c0e17d8d8ed48bc1161c103db4'
+}
+if ($UpdaterMode -and (-not $PreviousVersion -or -not $PreviousInstaller -or $AllUsers -or -not $updaterSourceCommits.ContainsKey($PreviousVersion))) { throw 'Exact old-helper rehearsal requires a pinned official predecessor installer and current-user scope' }
 $previousSetup = if ($PreviousInstaller) { (Resolve-Path -LiteralPath $PreviousInstaller).Path } else { $null }
 $zip = (Resolve-Path -LiteralPath $PortableZip).Path
 $id = [Guid]::NewGuid().ToString('N')
@@ -60,7 +65,7 @@ function Install-Test([string]$Destination, [string]$Program = $setup, [switch]$
     $result = Start-Process -FilePath $Program -ArgumentList $arguments -PassThru -Wait
     if ($result.ExitCode -ne 0) { throw "Installer returned $($result.ExitCode)" }
 }
-# Extract the exact helper embedded by the published v1.0.8 source, not a
+# Extract the exact helper embedded by the pinned published source, not a
 # rewritten test clone. The only simulated boundary is the Rust READY/permit
 # protocol; the installed old app, lock checks, Setup, and reopened app are real.
 function Read-GitBlob([string]$Object) {
@@ -95,7 +100,7 @@ function Stop-OwnedApp($Process) {
     }
 }
 function Test-OldUpdaterHandoff {
-    $oldCommit = '2aa60f1be5014e42cf658cfa2841579d3ab57186'
+    $oldCommit = $updaterSourceCommits[$PreviousVersion]
     $oldInfo = Get-Content -LiteralPath (Join-Path $target 'BUILD-INFO.json') -Raw | ConvertFrom-Json
     $nextInfo = Get-Content -LiteralPath (Join-Path $expected 'BUILD-INFO.json') -Raw | ConvertFrom-Json
     if ($oldInfo.repository -cne 'G1NYU/TSUGI' -or $oldInfo.commit -cne $oldCommit -or $nextInfo.repository -cne 'G1NYU/TSUGI' -or $nextInfo.commit -cne $env:GITHUB_SHA) { throw 'Unexpected source identity for exact old helper rehearsal' }
@@ -151,7 +156,7 @@ function Test-OldUpdaterHandoff {
         $after = Get-Content -LiteralPath (Join-Path $target 'BUILD-INFO.json') -Raw | ConvertFrom-Json
         if ($after.commit -cne $nextInfo.commit -or $after.releaseVersion -cne $Version -or $after.distribution -cne 'tsugi') { throw 'Reopened application has the wrong installed build identity' }
         if ((Get-Content -LiteralPath $profileSentinel -Raw) -cne $id) { throw 'Existing native WebView2 profile directory was replaced' }
-        Write-Host "PASS: exact official v1.0.8 helper READY/permit, old PID $($old.Id) exited, verified candidate Setup, new PID $($reopened.Id) visible at same path, profile sentinel preserved, elapsed $($clock.ElapsedMilliseconds)ms. Local candidate only; live OTA not exercised."
+        Write-Host "PASS: exact official v$PreviousVersion helper READY/permit, old PID $($old.Id) exited, verified candidate Setup, new PID $($reopened.Id) visible at same path, profile sentinel preserved, elapsed $($clock.ElapsedMilliseconds)ms. Local candidate only; live OTA not exercised."
         Stop-OwnedApp $reopened
     } finally {
         if ($helper -and -not $helper.HasExited) {
