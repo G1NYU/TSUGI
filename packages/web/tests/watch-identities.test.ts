@@ -98,6 +98,17 @@ describe('Exact AIOStreams server Refract identities',()=>{
     }
     for(const bad of [{...ep,Id:packed(4,8,3,42,1,2),SeriesId:packed(2,8,3,42)},{...ep,IndexNumber:3},{...ep,SeriesId:packed(2,2,2,99)},{...ep,Id:packed(4,4,3,42,1,2)},{...ep,Id:'b2'+'0'.repeat(30)},{...ep,Type:'Series'},{...ep,Id:packed(4,2,2,42,65535,2)},{...movie,Id:packed(1,3,1,42)},{...movie,Id:packed(1,2,1,0)},{...movie,Type:'Trailer'},{...movie,Id:'a1'+'0'.repeat(29)+'1'}])expect(serverWatchIdentity(bad)).toBeNull();
   });
+  it('uses exact movie DTO provider ids for opaque and unsupported movie identities, never episode ids',()=>{
+    const opaque={...movie,Id:'b2'+'1'.repeat(30),ProviderIds:{Imdb:'tt7654321',Tmdb:'42'}};
+    expect(serverWatchIdentity(opaque)?.videoId).toBe('tt7654321');
+    expect(serverWatchIdentity({...opaque,ProviderIds:{Tmdb:'42'}})?.videoId).toBe('tmdb:movie:42');
+    expect(serverWatchIdentity({...opaque,Id:packed(1,8,1,123)})?.videoId).toBe('tt7654321');
+    expect(serverWatchIdentity({...opaque,Id:movie.Id})?.videoId).toBe('tt1234567');
+    for(const ids of [{Imdb:null,Tmdb:null},{Imdb:'tt0000000'},{Imdb:'https://example.test/tt123'}, {Tmdb:'0'}, {Tmdb:'4294967296'}])
+      expect(serverWatchIdentity({...opaque,ProviderIds:ids})).toBeNull();
+    expect(serverWatchIdentity({...ep,Id:opaque.Id,ProviderIds:opaque.ProviderIds})).toBeNull();
+    expect(serverWatchIdentity({...opaque,Id:'unrecognized'})).toBeNull();
+  });
   it('uses the server-issued shared episode ID for a hashed cross-provider episode without guessing',()=>{
     const shared={...ep,Id:'b2'+'0'.repeat(30),aiostreams:{sharedId:packed(4,1,2,1234567,1,2)}};
     expect(serverWatchIdentity(shared)).toMatchObject({itemId:'tt1234567',videoId:'tt1234567:1:2'});

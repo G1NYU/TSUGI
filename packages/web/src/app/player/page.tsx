@@ -950,12 +950,14 @@ function Player({
         : undefined,
     [playlistItemId, playForParty, queued]
   );
+  const completeAutoAdvance = React.useCallback(() => refractComplete.current?.(), []);
   const next = useUpNextPrompt({
     item,
     source,
     player,
     segments,
     onBack: stop,
+    onAutoAdvance: completeAutoAdvance,
     group,
     playlist,
   });

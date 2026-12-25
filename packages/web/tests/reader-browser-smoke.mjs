@@ -972,6 +972,7 @@ readerSmoke: try {
     ['verifySettingsInteractionMotionBrowser', browser => verifySettingsInteractionMotionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAioVisualCorrectionsBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, aioVisualCorrections:true })],
     ['verifyAioRefractBrowser', browser => verifyAioRefractBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyAioRefractAutoNextBrowser', browser => verifyAioRefractBrowser({browser,origin,installDesktopFixture,autoNext:true})],
     ['verifyConnectedSettingsBlueprintBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, settingsGallery:true })],
     ['verifyMusicPortableResumeBrowser', browser => verifyMusicPortableResumeBrowser({browser,origin,installDesktopFixture})],
     ['verifyMusicNetworkBrowser', browser => verifyMusicNetworkBrowser({browser,origin,installDesktopFixture})],

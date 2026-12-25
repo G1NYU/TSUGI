@@ -1,11 +1,13 @@
+/* eslint-disable lingui/no-unlocalized-strings -- Native diagnostic categories must remain stable and are not user-facing UI copy. */
 import React from 'react';
 import { useSession } from '@/lib/jellyfin/session';
+import { useItem } from '@/lib/jellyfin/queries';
 import { useFeature } from '@/lib/jellyfin/server-info';
-import { appBridge } from '@/lib/hosts/shell/bridge';
+import { appBridge, appLog } from '@/lib/hosts/shell/bridge';
 import { AddonError, listAddonProfiles, refractServerStatus, recordRefractServer, type WatchProgress } from '@/lib/hosts/shell/stremio';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 import type { PlayerController } from './controller';
-import { serverRefractScope, serverWatchIdentity, serverWatchProgress } from './server-refract-identity';
+import { serverRefractScope, serverWatchIdentity, serverWatchProgress, type ServerMedia } from './server-refract-identity';
 
 import { retryServerRefract } from './server-refract-retry';
 
@@ -14,16 +16,21 @@ const isTransient = (error: unknown) => error instanceof AddonError && ['network
 type Binding = { profileId: number; scope: string; bindingId: string; threshold: number | null };
 type Viewing = {
   base: string; userId: string; binding: Promise<Binding | null>;
-  recorded: boolean; busy: boolean; pending?: WatchProgress;
+  recorded: boolean; busy: boolean; pending?: WatchProgress; reportedIssue?: string;
 };
 const viewings = new Map<string, Viewing>();
 
 async function captureBinding(base: string, userId: string): Promise<Binding | null> {
   const scope = await serverRefractScope(base, userId);
-  if (!scope) return null;
-  const { activeProfileId: profileId } = await listAddonProfiles();
+  if (!scope) { appLog('warn', 'Refract: server account scope unavailable'); return null; }
+  // Retry only before a profile is captured; subsequent status and record
+  // retries stay on that exact profile/account/binding, never a new linkage.
+  const { activeProfileId: profileId } = await retryServerRefract(listAddonProfiles, isTransient);
   const status = await retryServerRefract(() => refractServerStatus(profileId, scope), isTransient);
-  if (!status.enabled || !status.bindingId) return null;
+  if (!status.enabled || !status.bindingId) {
+    appLog('info', !status.connected ? 'Refract: not connected' : !status.bindingId ? 'Refract: server account not linked' : 'Refract: tracking disabled');
+    return null;
+  }
   return { profileId, scope, bindingId: status.bindingId, threshold: status.threshold };
 }
 
@@ -31,7 +38,7 @@ function viewingFor(id: string, base: string, userId: string): Viewing | null {
   const existing = viewings.get(id);
   if (existing) return existing.base === base && existing.userId === userId ? existing : null;
   const next: Viewing = {
-    base, userId, binding: captureBinding(base, userId).catch(() => null), recorded: false, busy: false,
+    base, userId, binding: captureBinding(base, userId).catch(() => { appLog('warn', 'Refract: could not read local tracking binding'); return null; }), recorded: false, busy: false,
   };
   viewings.set(id, next);
   if (viewings.size > 64) {
@@ -57,7 +64,17 @@ function submit(viewing: Viewing, id: string, progress: WatchProgress) {
       if (!current.completed && (binding.threshold === null || current.positionMs * 100 < current.durationMs * binding.threshold)) continue;
       try {
         viewing.recorded = await retryServerRefract(() => recordRefractServer(binding.profileId, binding.scope, binding.bindingId, current, id), isTransient);
-      } catch {
+        if (viewing.recorded) appLog('info', 'Refract: queued locally; remote delivery pending');
+        else if (viewing.reportedIssue !== 'not-queued') {
+          viewing.reportedIssue = 'not-queued';
+          appLog('warn', 'Refract: native queue declined watch');
+        }
+      } catch (error) {
+        const reason = error instanceof AddonError && ['network', 'busy', 'profile-changed', 'refract-conflict', 'refract-queue-full', 'invalid-watch-progress', 'refract-unmatched', 'refract-disconnected'].includes(error.code) ? error.code : 'request';
+        if (viewing.reportedIssue !== reason) {
+          viewing.reportedIssue = reason;
+          appLog('warn', `Refract: native queue error (${reason})`);
+        }
         // The native actor rejects stale profiles, revoked bindings and full queues.
         // Never switch accounts or claim success on a failed write.
       }
@@ -71,11 +88,26 @@ export function useServerRefract(player: PlayerController, item: BaseItemDto, vi
   const { client, user } = useSession();
   const available = useFeatureGate();
   const enabled = eligible && available;
-  const identity = React.useMemo(() => serverWatchIdentity(item), [item]);
+  const directIdentity = React.useMemo(() => serverWatchIdentity(item), [item]);
+  // Use the ordinary authenticated, server/user-scoped item cache; this query
+  // is already shared with Now Playing. Do not query arbitrary episode IDs.
+  const needsParent = enabled && !directIdentity && item.Type === 'Episode' &&
+    !!(item as ServerMedia).aiostreams?.sharedId && /^b2[0-9a-f]{30}$/i.test(item.SeriesId?.replace(/-/g, '') ?? '');
+  const parentQuery = useItem(needsParent ? item.SeriesId! : '');
+  const parent = parentQuery.data;
+  const identity = React.useMemo(() => directIdentity ?? (needsParent && parent ? serverWatchIdentity(item, parent) : null),
+    [directIdentity, needsParent, item, parent]);
   const active = React.useRef<{ viewing: Viewing; id: string; sample: () => void; complete: () => void } | null>(null);
   const latest = React.useRef({ player, viewingId, base: client.base, userId: user.Id });
   latest.current = { player, viewingId, base: client.base, userId: user.Id };
   const started = player.state.started && player.state.loaded;
+  const diagnosed = React.useRef<string>(undefined);
+  React.useEffect(() => {
+    if (!enabled || !started || !viewingId || identity || diagnosed.current === viewingId ||
+        (item.Type !== 'Movie' && item.Type !== 'Episode') || (needsParent && parentQuery.isPending)) return;
+    diagnosed.current = viewingId;
+    appLog('warn', 'Refract: unsupported exact playback identity');
+  }, [enabled, started, viewingId, identity, item.Type, needsParent, parentQuery.isPending]);
   React.useEffect(() => {
     if (!enabled || !identity || !viewingId || !user.Id || !started) return;
     const viewing = viewingFor(viewingId, client.base, user.Id);

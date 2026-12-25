@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
-export async function verifyAioRefractBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+export async function verifyAioRefractBrowser({ browser, origin, installDesktopFixture, screenshotDir, autoNext = false }) {
   const page = await browser.newPage({ viewport: { width: 2048, height: 1124 }, locale: 'en-GB', reducedMotion: 'reduce' });
   page.setDefaultTimeout(22000);
   const base = origin + '/__aio_refract';
@@ -15,7 +15,9 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
   const baseline = process.env.TSUGI_AIO_REFRACT_BASELINE==='1';
   const packed = (kind, provider, media, id, season=65535, episode=65535) => `a1${kind}${provider}0${media}${id.toString(16).padStart(12,'0')}${season.toString(16).padStart(4,'0')}${episode.toString(16).padStart(4,'0')}000000`;
   const sharedEpisode = 'b2'+'1'.repeat(30);
-  const episode = {Id: sharedEpisode, Type:'Episode', Name:'Original mapped episode', MediaType:'Video', SeriesId:packed(2,2,2,42), SeriesName:'Original series', ParentIndexNumber:3, IndexNumber:9, RunTimeTicks:1200000000, aiostreams:{sharedId:packed(4,1,2,1234567,1,2)}, ImageTags:{}, UserData:{Played:false,PlaybackPositionTicks:0}};
+  const episode = {Id: sharedEpisode, Type:'Episode', Name:'Original mapped episode', MediaType:'Video', SeriesId:autoNext?'b2'+'2'.repeat(30):packed(2,2,2,42), SeriesName:'Original series', ParentIndexNumber:3, IndexNumber:9, RunTimeTicks:1200000000, aiostreams:{sharedId:packed(4,1,2,1234567,1,2)}, ImageTags:{}, UserData:{Played:false,PlaybackPositionTicks:0}};
+  const parent={Id:episode.SeriesId,Type:'Series',Name:episode.SeriesName,ProviderIds:{Imdb:'tt1234567'},ImageTags:{}};
+  const nextEpisode={...episode,Id:packed(4,2,2,42,3,10),Name:'Following episode',IndexNumber:10,aiostreams:undefined};
   const user = {Id:userId,Name:'Fixture viewer',Configuration:{},Policy:{EnableUserPreferenceAccess:true}};
   const list = Items => ({Items,TotalRecordCount:Items.length,StartIndex:0});
   const errors = [], requests=[];
@@ -23,7 +25,7 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
   page.on('pageerror', e => errors.push(e.message));
   try {
     await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);`});
-    await page.addInitScript(({base,userId,bindingId,baseline,appearanceKey})=>{
+    await page.addInitScript(({base,userId,bindingId,baseline,appearanceKey,autoNext})=>{
       if(window.top!==window)return;
       const put=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
       put('aiostreams-web-servers',[{base,name:'AIO Refract fixture',logo:null,lastUsed:1}]);
@@ -34,16 +36,21 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
       put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');put('tsugi-streaming-destination-v1','server');put('aiostreams-web-interface-desktop-navigation','sidebar');
       const host=window.aiostreamsApp, f=window.__stremioFixture, send=host.send.bind(host);
       host.miniPlayer=true;
-      f.refractProof={link:null,status:[],records:[],loads:[],failStatus:false,failRecord:true,receipts:[]};
+      f.refractProof={link:null,status:[],records:[],loads:[],failStatus:false,failProfile:false,profileRetries:0,failRecord:true,receipts:[],diagnostics:[]};
       f.profiles[0].refract={connected:baseline,username:baseline?'Original fixture':null,enabled:baseline,threshold:baseline?70:null,pending:0,sent:0,skipped:0,retryAt:0,lastError:null};
       host.send=message=>{
         const p=f.refractProof;
         const action=message.action?.action;
+        if(message.type==='log'&&message.message?.startsWith('Refract:'))p.diagnostics.push(message.message);
+        if(message.type==='stremio-request'&&message.action?.kind==='profile-list'&&p.failProfile){
+          p.failProfile=false;p.profileRetries++;
+          queueMicrotask(()=>f.emitPlayer({type:'stremio-result',request:message.request,data:null,error:'busy'}));return;
+        }
         if(message.type==='player-load' && !message.external){
           p.loads.push({startMs:message.startMs});
           queueMicrotask(()=>{
             f.emitPlayer({type:'player-event',name:'start'});
-            f.emitPlayer({type:'player-state',positionMs:90000,durationMs:120000,paused:false,volume:1,maxVolume:1,speed:1});
+            f.emitPlayer({type:'player-state',positionMs:autoNext&&p.loads.length>1?0:90000,durationMs:120000,paused:false,volume:1,maxVolume:1,speed:1});
             f.emitPlayer({type:'player-event',name:'loaded'});
             f.emitPlayer({type:'player-event',name:'restart'});
           });return;
@@ -67,7 +74,7 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
         }
         return reply({...profile.refract,bindingId:p.link?.scope===action.scope?p.link.bindingId:null,profileId:profile.profileId});
       };
-    },{base,userId,bindingId,baseline,appearanceKey});
+    },{base,userId,bindingId,baseline,appearanceKey,autoNext});
     await page.routeWebSocket(u=>u.pathname.startsWith('/__aio_refract/'),()=>{});
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url());
@@ -78,9 +85,14 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
       if(path==='/Users/Me')json=user;
       else if(path==='/System/Info/Public')json={Id:'refract-fixture',ServerName:'AIO Refract fixture',aiostreams:{features:supportsHistory?{history:1}:{}}};
       else if(path==='/UserViews')json=list([{Id:'fixture-view',Name:'Original series',CollectionType:'tvshows'}]);
+      else if(autoNext&&path===`/Shows/${episode.SeriesId}/Episodes`)json=list([episode,nextEpisode]);
+      else if(autoNext&&path==='/Items/'+episode.SeriesId)json=parent;
+      else if(autoNext&&path==='/Items'&&url.searchParams.get('Ids')===episode.SeriesId)json=list([parent]);
+      else if(path==='/Items'&&url.searchParams.get('Ids')===nextEpisode.Id)json=list([nextEpisode]);
+      else if(path==='/Items/'+nextEpisode.Id)json=nextEpisode;
       else if(path==='/Items'&&url.searchParams.get('Ids')===episode.Id)json=list([episode]);
       else if(path==='/Items/'+episode.Id)json=episode;
-      else if(path==='/Items/'+episode.Id+'/PlaybackInfo')json={MediaSources:[{Id:'fixture-native',Path:base+'/fixture.mp4',Protocol:'Http',SupportsDirectPlay:true,MediaStreams:[],RunTimeTicks:1200000000}],PlaySessionId:'fixture-session'};
+      else if(path==='/Items/'+episode.Id+'/PlaybackInfo'||path==='/Items/'+nextEpisode.Id+'/PlaybackInfo')json={MediaSources:[{Id:'fixture-native',Path:base+'/fixture.mp4',Protocol:'Http',SupportsDirectPlay:true,MediaStreams:[],RunTimeTicks:1200000000}],PlaySessionId:'fixture-session'};
       else if(path.startsWith('/Sessions/')||path==='/Users/Configuration')return route.fulfill({status:204});
       else if(path.startsWith('/DisplayPreferences'))json={CustomPrefs:{}};
       else if(path==='/Sessions')json=[];
@@ -105,9 +117,11 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
       assert.equal(await page.evaluate(()=>window.__stremioFixture.refractProof.link),null,'connecting alone does not link the AIO account');
       await settings.getByRole('switch',{name:'Track completed movies and episodes'}).click();
       await page.waitForFunction(()=>window.__stremioFixture.profiles[0].refract.enabled);
-      await settings.getByRole('combobox',{name:'Log a watch at'}).click();
-      await page.getByRole('option',{name:'70%',exact:true}).click();
-      await page.waitForFunction(()=>window.__stremioFixture.profiles[0].refract.threshold===70);
+      if(!autoNext){
+        await settings.getByRole('combobox',{name:'Log a watch at'}).click();
+        await page.getByRole('option',{name:'70%',exact:true}).click();
+        await page.waitForFunction(()=>window.__stremioFixture.profiles[0].refract.threshold===70);
+      }
       if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await settings.getByRole('switch').scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'aio-refract-management-2048.png'),animations:'disabled'});}
       await page.setViewportSize({width:440,height:800});
       await card.getByRole('button',{name:'Manage Refract'}).click();
@@ -127,7 +141,7 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
     await card.scrollIntoViewIfNeeded();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-refract-linked-440.png'),animations:'disabled'});
     await page.setViewportSize({width:2048,height:1124});
-    await page.evaluate(id=>{window.__stremioFixture.refractProof.failStatus=true;location.hash=`#/play/${id}?source=fixture-native`;},episode.Id);
+    await page.evaluate(id=>{window.__stremioFixture.refractProof.failStatus=true;window.__stremioFixture.refractProof.failProfile=true;location.hash=`#/play/${id}?source=fixture-native`;},episode.Id);
     await page.waitForFunction(()=>window.__stremioFixture.refractProof.loads.length>=1);
     if(baseline){
       await page.waitForTimeout(1000);
@@ -137,8 +151,14 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
       console.log('REPRODUCED: linked AIO account and real player load, but old renderer sent zero record requests for exact shared episode ID.');
       return;
     }
-    await page.waitForFunction(()=>window.__stremioFixture.refractProof.records.length===2);
-    if(await page.evaluate(()=>document.documentElement.dataset.edition==='kai')){
+    if(autoNext){
+      await page.waitForTimeout(1000);
+      assert.equal(await page.evaluate(()=>window.__stremioFixture.refractProof.records.length),0,'completion-only does not log partial position before auto countdown');
+      await page.waitForFunction(()=>window.__stremioFixture.refractProof.loads.length===2);
+      assert.equal(await page.evaluate(()=>location.hash.includes('/play/')),true);
+    }
+    await page.waitForFunction(()=>{const proof=window.__stremioFixture.refractProof;return proof.records.length===2&&proof.diagnostics.includes('Refract: queued locally; remote delivery pending');});
+    if(!autoNext&&await page.evaluate(()=>document.documentElement.dataset.edition==='kai')){
       await page.mouse.move(400,200);
       const title=page.locator('[data-ui="player-title"]').first();await title.waitFor();
       assert.equal(await title.locator('[data-name="name"]').innerText(),episode.Name);
@@ -148,18 +168,24 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
     }
     const evidence = await page.evaluate(()=>window.__stremioFixture.refractProof);
     assert.equal(evidence.records.length,2);
+    assert.equal(evidence.profileRetries,1,'transient initial profile-list error is retried once before account binding');
+    assert.ok(evidence.diagnostics.includes('Refract: queued locally; remote delivery pending'),'diagnostic distinguishes queued from delivered');
     assert.deepEqual(evidence.records[0],evidence.records[1],'retry uses identical scope, binding and viewing id');
     assert.equal(evidence.receipts.length,1);
     assert.equal(evidence.records[0].progress.itemId,'tt1234567');
     assert.equal(evidence.records[0].progress.videoId,'tt1234567:1:2');
     assert.equal(evidence.records[0].scope,expectedScope);
     assert.equal(evidence.records[0].bindingId,bindingId);
-    assert.equal(evidence.records[0].progress.positionMs,90000);
+    assert.equal(evidence.records[0].progress.positionMs,autoNext?120000:90000);
+    assert.equal(evidence.records[0].progress.completed,autoNext);
     assert.ok(evidence.status.length>=3,'link settings status and playback transient status retry');
     assert.ok(evidence.loads.length>=1,'real AIO player requested local fixture playback');
     assert.deepEqual(errors,[]);
-    if(screenshotDir)await writeFile(join(screenshotDir,'aio-refract-native-fixture.json'),JSON.stringify(evidence,null,2));
+    if(screenshotDir)await writeFile(join(screenshotDir,autoNext?'aio-refract-auto-next-fixture.json':'aio-refract-native-fixture.json'),JSON.stringify(evidence,null,2));
     console.log('PASS: AIO explicit account link, hashed alternate-provider episode, single native receipt across transient status and record retries. Synthetic player/bridge only; no provider credentials or real media.');
+    if(autoNext){
+      assert.ok(requests.some(r=>r.path==='/Items/'+episode.SeriesId||(r.path==='/Items'&&r.search.includes(episode.SeriesId))),'exact opaque parent DTO was fetched');
+      console.log('PASS completion-only Refract records the original episode when countdown opens the next episode, not partial progress.');return;}
     if(await page.evaluate(()=>document.documentElement.dataset.edition==='kai')){
       supportsHistory=false;
       await page.goto(origin+'/#/');await page.reload();

@@ -2,6 +2,8 @@
 
 The maintainer approved moving the exact published Kai v1.0.2 visual/functional source (`ec92f0f399c9309097881ab61a7794a21b3e6396`, tree `7efe20c9dd3957acd3aceebc17dd0fc86240e9a2`) into the canonical `G1NYU/TSUGI` repository. The candidate descends from official v1.0.8 (`2aa60f1be5014e42cf658cfa2841579d3ab57186`); v1.0.6 is a verified ancestor. Preserve original workflows, website, releases, official update identity and local user data. Separate renderer edition (`TSUGI_EDITION=kai`) from distribution (`TSUGI_DISTRIBUTION=tsugi`). See [migration candidate and cumulative release notes](docs/releases/v1.1.0.md). Exact integrated tests and actual Windows upgrade/relaunch evidence are required before public release; do not overwrite or publish a version during testing.
 
+AIO Refract follow-up: fixed countdown completion, exact opaque media identities and bounded transient initial profile discovery. Local reason-only diagnostics do not claim remote delivery. The original migration baseline Windows run 51825969529 passed both install scopes, 1.0.6/1.0.8 upgrades and automatic reopen; the corrected Refract candidate must repeat the exact-source gate. Actual account delivery remains distinct from deterministic playback/queue tests.
+
 ## December 24 — Uniform sidebar widths and navigation baselines
 
 [Shared rail width and icon refinement](docs/design/2026-12-24-shared-rail-width.md) unifies expanded and collapsed responsive widths, aligns the primary control, section heading and first rows on one grid, preserves the original wordmark and bottom switcher, and retains only the approved heavier icon treatment. Source-only candidate; installer and publication gated.

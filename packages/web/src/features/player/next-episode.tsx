@@ -155,6 +155,7 @@ export function useUpNextPrompt({
   player,
   segments,
   onBack,
+  onAutoAdvance,
   group,
   playlist,
 }: {
@@ -163,6 +164,8 @@ export function useUpNextPrompt({
   player: PlayerController;
   segments: MediaSegmentDto[] | null | undefined;
   onBack: () => void;
+  /** A verified countdown actually moves to the next item before EOF. */
+  onAutoAdvance?: () => void;
   /** Moves a watch party on instead, for everyone. */
   group?: {
     queued: PartyNeighbours | undefined;
@@ -221,7 +224,7 @@ export function useUpNextPrompt({
   /** `previous`, `next`, or the id of a title picked from a list. */
   const [loading, setLoading] = React.useState<string | null>(null);
   const playOne = React.useCallback(
-    async (key: string, target: BaseItemDto | null, playlist?: string) => {
+    async (key: string, target: BaseItemDto | null, playlist?: string, onMove?: () => void) => {
       if (!target || leaving.current) return false;
       if (group) {
         if (key === 'next' || key === 'previous') group.step(key);
@@ -230,13 +233,15 @@ export function useUpNextPrompt({
       }
       if (wanted.current === key) return true;
       wanted.current = key;
-      const go = (sourceId: string) =>
+      const go = (sourceId: string) => {
+        onMove?.();
         moveOn({
           itemId: target.Id!,
           sourceId,
           startMs: resumeMs(target),
           playlist,
         });
+      };
       // A downloaded title plays its own file, as Play does.
       const local = downloaded(target);
       if (local) {
@@ -307,9 +312,14 @@ export function useUpNextPrompt({
         return Promise.resolve(true);
       }
       countPlayedOn();
-      return playNext();
+      const complete = pause && onAutoAdvance && at !== null ? () => {
+        const current = latestPlayer.current;
+        if (current.state.started && current.state.loaded && !current.state.error && current.playhead.positionMs >= at)
+          onAutoAdvance();
+      } : undefined;
+      return playOne('next', next, upNext.playlist, complete);
     },
-    [next, stillWatching, playNext, latestPlayer, group]
+    [next, stillWatching, playOne, upNext.playlist, latestPlayer, group, onAutoAdvance, at]
   );
 
   // A player in its own window takes input there; its pauses are what the page sees of it.

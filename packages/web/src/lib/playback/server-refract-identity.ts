@@ -6,6 +6,7 @@ export type ServerMedia = {
   SeriesId?: string | null; SeriesName?: string | null;
   ParentIndexNumber?: number | null; IndexNumber?: number | null;
   aiostreams?: { sharedId?: string };
+  ProviderIds?: Record<string, string | null> | null;
 };
 export type ServerWatchIdentity = {
   mediaType: 'movie' | 'series'; itemId: string; videoId: string;
@@ -35,12 +36,38 @@ function externalId(p: NonNullable<ReturnType<typeof packed>>, movie: boolean): 
   const animeProvider = ({ 4: 'kitsu', 5: 'mal', 6: 'anilist', 7: 'anidb' } as Record<number, string>)[p.provider];
   return animeProvider ? `${animeProvider}:${p.number}` : null;
 }
+/** The movie DTO contains exact title-level provider identities. Never use
+ * episode ProviderIds as series IDs: those identify the episode itself. */
+function movieProviderId(ids: ServerMedia['ProviderIds']): string | null {
+  const imdb = ids?.Imdb;
+  if (typeof imdb === 'string' && /^tt[0-9]{1,12}$/.test(imdb) && Number(imdb.slice(2)) > 0) return imdb;
+  const tmdb = ids?.Tmdb;
+  if (typeof tmdb === 'string' && /^[1-9][0-9]{0,9}$/.test(tmdb) && Number(tmdb) <= 0xffffffff) return `tmdb:movie:${tmdb}`;
+  return null;
+}
 function cleanTitle(s: string | null | undefined) {
   if (typeof s !== 'string') return '';
   return s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120);
 }
-export function serverWatchIdentity(item: ServerMedia): ServerWatchIdentity | null {
+function confirmsOpaqueParent(item: ServerMedia, parent: ServerMedia | null | undefined, p: NonNullable<ReturnType<typeof packed>>, id: string): boolean {
+  const parentHex = guidHex(item.SeriesId);
+  if (!parentHex?.startsWith('b2') || parent?.Type !== 'Series' || guidHex(parent.Id) !== parentHex) return false;
+  // A B2 series cannot be decoded. Corroborate the shared episode's exact
+  // canonical title ID from this same server/user's fetched parent DTO.
+  const key = ({ 1: 'Imdb', 2: 'Tmdb', 3: 'Tvdb', 4: 'Kitsu', 5: 'MyAnimeList', 6: 'AniList', 7: 'AniDB' } as Record<number, string>)[p.provider];
+  if (!key) return false;
+  const expected = p.provider === 1 ? id : String(p.number);
+  return parent.ProviderIds?.[key] === expected;
+}
+export function serverWatchIdentity(item: ServerMedia, exactParent?: ServerMedia | null): ServerWatchIdentity | null {
+  const hex = guidHex(item.Id);
   const own = packed(item.Id);
+  // Opaque AIO movie IDs can still carry verified external provider IDs
+  // from that exact movie DTO. Do not decode the hash or search by title.
+  if (item.Type === 'Movie' && !own && hex?.startsWith('b2')) {
+    const id = movieProviderId(item.ProviderIds), title = cleanTitle(item.Name);
+    return id && title ? { mediaType: 'movie', itemId: id, videoId: id, title, episodeTitle: null } : null;
+  }
   // Upstream emits sharedId only for an episode whose authoritative video ID
   // differs from its stored parent. The opaque b2 ID itself is never decoded.
   const shared = !own && item.Type === 'Episode' && guidHex(item.Id)?.startsWith('b2')
@@ -48,15 +75,24 @@ export function serverWatchIdentity(item: ServerMedia): ServerWatchIdentity | nu
   const p = own ?? shared;
   if (!p) return null;
   if (item.Type === 'Movie' && p.kind === 1 && (p.media === 1 || p.media === 3) && p.season === 0xffff && p.episode === 0xffff) {
-    const id = externalId(p, true), title = cleanTitle(item.Name);
+    const id = externalId(p, true) ?? movieProviderId(item.ProviderIds), title = cleanTitle(item.Name);
     return id && title ? { mediaType: 'movie', itemId: id, videoId: id, title, episodeTitle: null } : null;
   }
   if (item.Type !== 'Episode' || p.kind !== 4 || (p.media !== 2 && p.media !== 3) || p.season === 0xffff || p.episode === 0xffff || p.episode < 1) return null;
   if (!shared && (p.season !== item.ParentIndexNumber || p.episode !== item.IndexNumber)) return null;
   const parent = packed(item.SeriesId);
-  if (!parent || parent.kind !== 2 || parent.media !== p.media || parent.season !== 0xffff || parent.episode !== 0xffff) return null;
-  if (!shared && (parent.provider !== p.provider || parent.number !== p.number)) return null;
-  const id = externalId(p, false), title = cleanTitle(item.SeriesName);
+  const id = externalId(p, false);
+  if (!id) return null;
+  if (!parent) {
+    // Only the server-issued shared ID supplies exact canonical coordinates
+    // for an opaque episode. Display season/episode and episode-level
+    // ProviderIds are insufficient evidence of the matching series.
+    if (!shared || !confirmsOpaqueParent(item, exactParent, p, id)) return null;
+  } else {
+    if (parent.kind !== 2 || parent.media !== p.media || parent.season !== 0xffff || parent.episode !== 0xffff) return null;
+    if (!shared && (parent.provider !== p.provider || parent.number !== p.number)) return null;
+  }
+  const title = cleanTitle(item.SeriesName) || (!parent ? cleanTitle(exactParent?.Name) : '');
   // Anime-specific generators encode an entry-relative episode only, not a
   // Refract season. Server-supplied shared IDs use their canonical video slot.
   const videoId = p.provider >= 4 ? `${id}:${p.episode}` : `${id}:${p.season}:${p.episode}`;
