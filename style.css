@@ -42,3 +42,6 @@
 @media(max-width:800px){.header-actions{gap:12px}.header-actions .discord{font-size:13px}}
 @media(max-width:400px){.header-actions{gap:8px}.site-header .button{padding-inline:10px}}
 @media(max-width:350px){.site-header{padding-inline:12px;column-gap:8px}.header-actions{gap:6px}.header-actions .discord,.header-actions .github,.site-header .button{font-size:12px}.site-header nav{gap:8px}}
+
+/* Keep the Listen copy in the compact section flow, not on top of its preview. */
+@media (max-width:800px){.listen .feature-copy{top:auto}}

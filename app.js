@@ -3,7 +3,7 @@
   const dialog = document.getElementById('screenshot-dialog');
   const full = document.getElementById('full-screenshot');
   const title = document.getElementById('dialog-title');
-  const names = { watch: 'Movies & TV', anime: 'Anime Hub', music: 'Music player', reader: 'Reader library' };
+  const names = { home: 'Main Home', watch: 'Movies & TV (AIOStreams)', anime: 'Anime Hub', music: 'Music Discover', reader: 'Manga Library' };
   let opener = null;
   // Use the source of the existing screenshot, which also works in the offline HTML.
   document.querySelectorAll('button[data-screen]').forEach((button) => {
