@@ -35,14 +35,14 @@ $identity = [ordered]@{
 }
 $identity | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Encoding utf8
 @'
-TSUGI — Windows x64 portable candidate
+TSUGI — Windows x64 portable package
 
 Extract the complete ZIP into its own empty writable folder. Open current/Tsugi.exe.
 Keep .portable; this copy stores its own configuration and libraries in data/.
 Use a separate folder from installed TSUGI or Kai. A portable copy does not copy or migrate either installed profile.
-The conventional installer instead preserves Kai data under %LOCALAPPDATA%\TSUGI.
+The conventional installer instead preserves original TSUGI data under %LOCALAPPDATA%\TSUGI.
 Internet is needed for the verified first-time Reader engine setup.
-Verify the published SHA-256 before installing. This unsigned candidate is not a public release.
+This package is unsigned. Check its SHA-256 against the matching test artifact or official release before running.
 '@ | Set-Content -LiteralPath (Join-Path $root 'README-TEST.txt') -Encoding utf8
 $pe = (Get-Item -LiteralPath $exe).VersionInfo
 if ($pe.ProductName -cne 'Tsugi' -or $pe.OriginalFilename -cne 'Tsugi.exe' -or $pe.ProductVersion.Trim() -cne $Version -or $pe.ProductMajorPart -ne 1) { throw 'Unexpected PE product identity' }

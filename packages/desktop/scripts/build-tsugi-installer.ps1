@@ -67,9 +67,10 @@ shortcut still shows the AIOStreams name or icon, unpin that old shortcut
 and pin TSUGI again from the updated Start menu. Upgrades preserve your
 personal taskbar pins and do not reset the Windows icon cache.
 
-Previous portable builds keep their own data folders. This installer does
-not copy or delete them. Retain the original and use the supported backup/
-restore features to migrate data you want to keep.
+Previous portable builds and separate TSUGI Kai installations keep their
+own data folders. This installer does not copy or delete them. Retain
+the original and use supported backup/restore features to migrate data
+you want to keep.
 
 The executable and installer are unsigned. Verify the published SHA-256.
 '@ | Set-Content -LiteralPath (Join-Path $stage 'README-INSTALL.txt') -Encoding utf8
