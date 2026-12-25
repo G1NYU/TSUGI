@@ -160,7 +160,7 @@ fn args() -> Args {
 
 fn app_dir(base: Option<PathBuf>) -> PathBuf {
     base.unwrap_or_else(std::env::temp_dir)
-        .join("TSUGI Kai")
+        .join("AIOStreams Desktop")
 }
 
 /// A portable copy's own folder. Velopack runs the app from `<root>/current`,
@@ -182,8 +182,8 @@ fn installed_root() -> Option<PathBuf> {
     if dir.file_name()?.to_str()? != "current" { return None; }
     let root = dir.parent()?;
     if root.join(".portable").exists() || aiostreams_desktop_core::release_check::local_identity(root).1.is_none() { return None; }
-    let marker = std::fs::read(root.join(".tsugi-kai-installed")).ok()?;
-    (marker.as_slice() == b"TSUGI-KAI-INSTALLATION-1\n").then(|| root.to_path_buf())
+    let marker = std::fs::read(root.join(".tsugi-installed")).ok()?;
+    (marker.as_slice() == b"TSUGI-INSTALLATION-1\n").then(|| root.to_path_buf())
 }
 
 fn tsugi_package_root() -> Option<PathBuf> {
@@ -193,7 +193,7 @@ fn tsugi_package_root() -> Option<PathBuf> {
 fn installed_data_dir() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(|| platform::fatal("The Windows user data directory is unavailable."))
-        .join("TSUGI Kai")
+        .join("TSUGI")
 }
 
 /// Beside the app or libmpv, or in a macOS bundle's Resources beside either.
@@ -506,7 +506,7 @@ fn main() {
         (None, None) => (app_dir(dirs::config_dir()), app_dir(dirs::data_local_dir())),
     };
     let download_folder = match (&portable, &installed, dirs::video_dir()) {
-        (None, None, Some(videos)) => videos.join("TSUGI Kai"),
+        (None, None, Some(videos)) => videos.join("AIOStreams"),
         _ => data_dir.join("downloads"),
     };
     let logs = data_dir.join("logs");
@@ -611,7 +611,7 @@ pub fn start_player(
     let mut defaults: Vec<(&str, String)> = vec![
         ("config-dir", mpv_dir.to_string_lossy().into_owned()),
         ("config", "yes".into()),
-        ("audio-client-name", "TSUGI Kai".into()),
+        ("audio-client-name", "TSUGI".into()),
         // `%23%` quotes the next 23 characters, whose commas would split the option.
         (
             "stream-lavf-o",
@@ -1200,7 +1200,7 @@ pub fn handle(
         Inbound::Diagnostics { web, server } => {
             let (mpv, ffmpeg) = player.as_ref().map(Player::versions).unwrap_or_default();
             let text = format!(
-                "TSUGI Kai {}\nweb=\"{}\" server=\"{}\"\nmpv=\"{}\" ffmpeg={}\nlog={}\n\n{}",
+                "TSUGI {}\nweb=\"{}\" server=\"{}\"\nmpv=\"{}\" ffmpeg={}\nlog={}\n\n{}",
                 about(),
                 web.unwrap_or_default(),
                 server.unwrap_or_default(),

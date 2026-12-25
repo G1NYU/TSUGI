@@ -1,4 +1,4 @@
-import { kaiEdition } from '../../edition';
+import { kaiDistribution } from '../../edition';
 import { appBridge,ask } from './bridge';
 
 export type TsugiRelease={
@@ -25,9 +25,9 @@ const DIGEST=/^[a-f\d]{64}$/;
 const AUTO_CHECK='tsugi-update-auto-check-v1';
 const RELEASE_FIELDS=new Set(['latestTag','latestCommit','currentCommit','status','packageBytes','sha256','notes','currentVersion','canDownload','packageName']);
 const UPDATE_ERRORS=new Set<UpdateFailure>(['update-busy','update-not-ready','update-shutdown-blocked','update-setup-unavailable','update-integrity','update-storage','update-rate-limit','update-network']);
-export const TSUGI_RELEASES=kaiEdition?'https://github.com/G1NYU/TSUGI-KAI/releases':'https://github.com/G1NYU/TSUGI/releases';
-const SETUP_PACKAGE=kaiEdition?'Tsugi-Kai-windows-x64-setup.exe':'Tsugi-windows-x64-setup.exe';
-const PORTABLE_PACKAGE=kaiEdition?'Tsugi-Kai-windows-x64.zip':'Tsugi-windows-x64.zip';
+export const TSUGI_RELEASES=kaiDistribution?'https://github.com/G1NYU/TSUGI-KAI/releases':'https://github.com/G1NYU/TSUGI/releases';
+const SETUP_PACKAGE=kaiDistribution?'Tsugi-Kai-windows-x64-setup.exe':'Tsugi-windows-x64-setup.exe';
+const PORTABLE_PACKAGE=kaiDistribution?'Tsugi-Kai-windows-x64.zip':'Tsugi-windows-x64.zip';
 
 export function parseTsugiRelease(value:unknown):TsugiRelease {
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('release-response');

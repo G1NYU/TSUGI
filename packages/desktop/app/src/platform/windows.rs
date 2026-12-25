@@ -54,7 +54,7 @@ mod super_resolution;
 pub use super_resolution::{check_super_resolution, super_resolution};
 
 /// Separate taskbar identity, regardless of the executable's launch location.
-const TSUGI_APP_ID: &str = "G1NYU.TSUGI.KAI.Windows";
+const TSUGI_APP_ID: &str = "G1NYU.TSUGI.Windows";
 pub fn claim_app_id() -> bool {
     let id = wide(TSUGI_APP_ID);
     unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) == 0 }
@@ -80,7 +80,7 @@ pub const PIP: bool = true;
 pub const WEB_DATA_DIR: &str = "WebView2";
 
 /// The main window's class, which a second launch looks the first one up by.
-pub const WINDOW_CLASS: &str = "TsugiKaiDesktop";
+pub const WINDOW_CLASS: &str = "AIOStreamsDesktop";
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
@@ -101,7 +101,7 @@ fn instance_key(data_dir: &Path) -> String {
     let hash = key.bytes().fold(0xcbf29ce484222325u64, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
     });
-    format!("TsugiKaiDesktop-{hash:016x}")
+    format!("AIOStreamsDesktop-{hash:016x}")
 }
 
 #[derive(Debug)]
@@ -427,7 +427,7 @@ impl VideoSurface {
     pub fn new(window: &Window) -> Result<Self, String> {
         let (parent, size) = (window.hwnd(), window.inner_size());
         let (width, height) = (size.width, size.height);
-        let class = wide("TsugiKaiVideo");
+        let class = wide("AIOStreamsVideo");
         unsafe {
             let instance = GetModuleHandleW(std::ptr::null());
             let wc = WNDCLASSW {
@@ -714,7 +714,7 @@ pub fn choose_folder(window: &Window, title: &str) -> Option<PathBuf> {
 
 pub fn fatal(message: &str) -> ! {
     log::error!("{message}");
-    let (text, title) = (wide(message), wide("Tsugi Kai"));
+    let (text, title) = (wide(message), wide("Tsugi"));
     unsafe {
         MessageBoxW(
             std::ptr::null_mut(),

@@ -58,7 +58,7 @@ import { WindowControls } from './components/shell/window-controls';
 import { InputSetup } from './components/shell/input-setup';
 import { CrashReportDialog } from './components/shell/crash-report';
 import { SplashEnd } from './lib/splash';
-import { kaiEdition } from './lib/edition';
+import { kaiEdition, kaiDistribution } from './lib/edition';
 import { DesktopAreaContext, initialDesktopArea, moviesEntryArea, readStartupArea, readReaderFirst, saveReaderFirst, allowsMusicPlayback, readStreamingDestination, saveStreamingDestination, readRememberedWatchProfile, saveRememberedWatchProfile, rememberedHub, validWatchProfile, type StreamingDestination, type DesktopArea, type WatchEntryPane, type MusicWorkspaceIntent } from './lib/desktop-area';
 import type { ResumeRow, ResumeTarget } from './lib/up-next';
 import type { LibrarySearchRecord, LibraryTarget } from './lib/local-library-search';
@@ -705,7 +705,7 @@ function Session({
     [infoQuery.data, branding]
   );
   React.useEffect(() => {
-    document.title = currentHost().name === 'desktop' ? (kaiEdition ? t`Tsugi Kai` : t`Tsugi`) : (info.name || 'AIOStreams');
+    document.title = currentHost().name === 'desktop' ? (kaiDistribution ? t`Tsugi Kai` : t`Tsugi`) : (info.name || 'AIOStreams');
   }, [info.name]);
   React.useEffect(() => {
     if (ready) currentHost().signedIn?.(ready.client);

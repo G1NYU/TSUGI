@@ -148,7 +148,7 @@ public static class TsugiFileLocks {
         int code = RmStartSession(out session, 0, new StringBuilder(33));
         if (code != 0) throw new Win32Exception(code);
         try {
-            // All TSUGI Kai files belong to this one update. Avoid repeated registry writes.
+            // All TSUGI files belong to this one update. Avoid repeated registry writes.
             code = RmRegisterResources(session, (uint)paths.Length, paths, 0, IntPtr.Zero, 0, IntPtr.Zero);
             if (code != 0) throw new Win32Exception(code);
             do {
@@ -164,7 +164,7 @@ public static class TsugiFileLocks {
 }
 '@
     $progress = New-Object Windows.Forms.Form
-    $progress.Text = 'Updating TSUGI Kai'
+    $progress.Text = 'Updating TSUGI'
     $progress.ClientSize = [Drawing.Size]::new(440, 274)
     $progress.StartPosition = 'Manual'
     $progress.FormBorderStyle = 'None'
@@ -195,7 +195,7 @@ public static class TsugiFileLocks {
     $art.TabStop = $false
 
     $brand = New-Object Windows.Forms.Label
-    $brand.Text = 'TSUGI Kai Update'
+    $brand.Text = 'TSUGI Update'
     $brand.AutoSize = $true
     $brand.Location = [Drawing.Point]::new(65, 28)
     $brandFont = [Drawing.Font]::new($progress.Font.FontFamily, 11, [Drawing.FontStyle]::Bold)
@@ -220,7 +220,7 @@ public static class TsugiFileLocks {
     $detail.Location = [Drawing.Point]::new(25, 112)
     $detail.Size = [Drawing.Size]::new(390, 44)
     $detail.ForeColor = $muted
-    $detail.Text = 'Getting ready to close TSUGI Kai safely.'
+    $detail.Text = 'Getting ready to close TSUGI safely.'
 
     $bar = New-Object TsugiStageTrack
     $bar.Location = [Drawing.Point]::new(24, 168)
@@ -288,11 +288,11 @@ function Set-UpdatePhase([string]$phase) {
     $bar.AccessibleDescription = $stage.Text + ': ' + $bar.StageLabel
     $bar.Invalidate()
     switch ($phase) {
-        'closing' { $message.Text = 'Closing TSUGI Kai'; $detail.Text = 'Finishing up safely before Setup starts.' }
+        'closing' { $message.Text = 'Closing TSUGI'; $detail.Text = 'Finishing up safely before Setup starts.' }
         'verifying' { $message.Text = 'Checking the installer'; $detail.Text = 'Verifying the downloaded update before opening it.' }
-        'checking-locks' { $message.Text = 'Getting Windows ready'; $detail.Text = 'Making sure no TSUGI Kai files are still in use.' }
-        'installing' { $message.Text = 'Installing the update'; $detail.Text = 'Leave this window open. TSUGI Kai will reopen on its own.' }
-        'reopening' { $message.Text = 'Reopening TSUGI Kai'; $detail.Text = 'The update is installed. Starting TSUGI Kai again.' }
+        'checking-locks' { $message.Text = 'Getting Windows ready'; $detail.Text = 'Making sure no TSUGI files are still in use.' }
+        'installing' { $message.Text = 'Installing the update'; $detail.Text = 'Leave this window open. TSUGI will reopen on its own.' }
+        'reopening' { $message.Text = 'Reopening TSUGI'; $detail.Text = 'The update is installed. Starting TSUGI again.' }
     }
 }
 
@@ -306,9 +306,9 @@ try {
     # Acquire the real process handle while the parent is still waiting for READY.
     $null = $parentProcess.Handle
     $root = [IO.Path]::GetFullPath([string]$config.root).TrimEnd('\')
-    $currentExe = Join-Path $root 'current\Tsugi-Kai.exe'
+    $currentExe = Join-Path $root 'current\Tsugi.exe'
     $installer = [string]$config.installer
-    $key = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
+    $key = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
     $scope = InstalledScope
     $before = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
     if ($before -cnotmatch '^[0-9a-f]{40}$') { throw 'The installed build could not be verified.' }
@@ -362,7 +362,7 @@ try {
         [Windows.Forms.Application]::DoEvents()
         $originalExited = $parentProcess.WaitForExit(30)
     } while (-not $originalExited -and [DateTime]::UtcNow -lt $deadline)
-    if (-not $originalExited) { throw 'TSUGI Kai did not close in time. No installer was started.' }
+    if (-not $originalExited) { throw 'TSUGI did not close in time. No installer was started.' }
     if ((InstalledScope) -ne $scope) { throw 'The installation scope changed.' }
     $setupArguments = @($scope, ('/DIR="' + $root + '"'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1')
     $phases = [Collections.Concurrent.ConcurrentQueue[string]]::new()
@@ -383,7 +383,7 @@ try {
                 if ($actual -cne $expectedHash) { throw 'The downloaded installer no longer matches its checksum.' }
                 $phases.Enqueue('checking-locks')
                 $files = @([IO.Directory]::EnumerateFiles((Join-Path $root 'current'), '*', 'AllDirectories'))
-                $files += @('BUILD-INFO.json','.tsugi-kai-installed','README-INSTALL.txt','LICENSE') | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+                $files += @('BUILD-INFO.json','.tsugi-installed','README-INSTALL.txt','LICENSE') | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
                 if (-not [TsugiFileLocks]::WaitUntilClear([string[]]$files)) {
                     throw 'A TSUGI file is still in use. Close the other window or player and try again.'
                 }
@@ -412,12 +412,12 @@ try {
     do {
         [Windows.Forms.Application]::DoEvents()
         $reopened.Refresh()
-        if ($reopened.HasExited) { throw 'TSUGI Kai closed before its new window appeared. Open TSUGI Kai again from Start.' }
+        if ($reopened.HasExited) { throw 'TSUGI closed before its new window appeared. Open TSUGI again from Start.' }
         if ($reopened.MainWindowHandle -ne [IntPtr]::Zero) { break }
         Start-Sleep -Milliseconds 30
     } while ([DateTime]::UtcNow -lt $deadline)
     if ($reopened.MainWindowHandle -eq [IntPtr]::Zero) {
-        throw 'Setup finished, but the new TSUGI Kai window has not appeared yet.'
+        throw 'Setup finished, but the new TSUGI window has not appeared yet.'
     }
 } catch {
     $pulse.Stop()
@@ -426,8 +426,8 @@ try {
     $bar.Stopped = $true
     $bar.Invalidate()
     $message.Text = $(if ($installed) { 'Update installed' } else { 'Update interrupted' })
-    $detail.Text = $(if ($installed) { 'TSUGI Kai could not reopen automatically.' } else { 'Setup could not finish this update.' })
-    [void][Windows.Forms.MessageBox]::Show($progress, $_.Exception.Message, 'TSUGI Kai update')
+    $detail.Text = $(if ($installed) { 'TSUGI could not reopen automatically.' } else { 'Setup could not finish this update.' })
+    [void][Windows.Forms.MessageBox]::Show($progress, $_.Exception.Message, 'TSUGI update')
     $restored = try { (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit } catch { '' }
     if ($originalExited -and $restored -ceq $before -and (Test-Path -LiteralPath $currentExe -PathType Leaf)) {
         Start-Process -FilePath $currentExe -WorkingDirectory (Split-Path -Parent $currentExe)

@@ -56,7 +56,7 @@ fn command(choice: Choice, label: &'static str, enabled: bool) -> Item {
 }
 
 pub(super) fn menu(state: Option<MusicTaskbarState>) -> Vec<Item> {
-    let mut items = vec![command(Choice::Open, "&Open TSUGI Kai", true)];
+    let mut items = vec![command(Choice::Open, "&Open TSUGI", true)];
     if let Some(state) = state.filter(MusicTaskbarState::valid) {
         items.push(Item::Separator);
         for (choice, label, action) in [
@@ -80,7 +80,7 @@ pub(super) fn menu(state: Option<MusicTaskbarState>) -> Vec<Item> {
         }
     }
     items.push(Item::Separator);
-    items.push(command(Choice::Exit, "E&xit TSUGI Kai", true));
+    items.push(command(Choice::Exit, "E&xit TSUGI", true));
     items
 }
 
@@ -131,9 +131,9 @@ mod tests {
         assert_eq!(
             menu(None),
             [
-                command(Choice::Open, "&Open TSUGI Kai", true),
+                command(Choice::Open, "&Open TSUGI", true),
                 Item::Separator,
-                command(Choice::Exit, "E&xit TSUGI Kai", true)
+                command(Choice::Exit, "E&xit TSUGI", true)
             ],
         );
         assert_eq!(

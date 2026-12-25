@@ -16,15 +16,15 @@ VersionInfoProductVersion={#WindowsVersion}
 VersionInfoTextVersion={#AppVersion}
 VersionInfoProductTextVersion={#AppVersion}
 #endif
-AppId=G1NYU.TSUGI.KAI.Windows
-AppName=TSUGI Kai
+AppId=G1NYU.TSUGI.Windows
+AppName=TSUGI
 AppVersion={#AppVersion}
-AppPublisher=TSUGI Kai
-AppPublisherURL=https://github.com/G1NYU/TSUGI-KAI
-AppSupportURL=https://github.com/G1NYU/TSUGI-KAI/issues
-AppUpdatesURL=https://github.com/G1NYU/TSUGI-KAI/releases
-DefaultDirName={autopf}\TSUGI Kai
-DefaultGroupName=TSUGI Kai
+AppPublisher=TSUGI
+AppPublisherURL=https://github.com/G1NYU/TSUGI
+AppSupportURL=https://github.com/G1NYU/TSUGI/issues
+AppUpdatesURL=https://github.com/G1NYU/TSUGI/releases
+DefaultDirName={autopf}\TSUGI
+DefaultGroupName=TSUGI
 DisableDirPage=no
 DisableProgramGroupPage=yes
 UsePreviousAppDir=yes
@@ -35,7 +35,7 @@ PrivilegesRequiredOverridesAllowed=dialog commandline
 UsePreviousPrivileges=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-UninstallDisplayIcon={app}\current\Tsugi-Kai.exe
+UninstallDisplayIcon={app}\current\Tsugi.exe
 SetupIconFile=..\app\icons\tsugi.ico
 ; Use the native 100%-height wizard instead of its default 120% expansion.
 ; The 6.7.4 background hook is automatically disabled in High Contrast or /NOSTYLE.
@@ -50,7 +50,7 @@ WizardImageFile=setup-side.bmp
 Compression=lzma2
 SolidCompression=yes
 OutputDir={#OutputDir}
-OutputBaseFilename=Tsugi-Kai-windows-x64-setup
+OutputBaseFilename=Tsugi-windows-x64-setup
 CloseApplications=yes
 RestartApplications=no
 SetupLogging=yes
@@ -72,7 +72,7 @@ Source: "{#StageDir}\current\web\native-fonts\Outfit-SemiBold.ttf"; Flags: dontc
 Source: "{#StageDir}\current\*"; DestDir: "{app}\current"; Excludes: "\music-tools\*,\vault-tools\*,\media-tools\*,\reader-redo\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\BUILD-INFO.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#StageDir}\.tsugi-kai-installed"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\.tsugi-installed"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\README-INSTALL.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\current\music-tools\*"; DestDir: "{app}\current\music-tools"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak; Check: InstallToolBundle(0, 'music-tools')
 Source: "{#StageDir}\current\vault-tools\*"; DestDir: "{app}\current\vault-tools"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak; Check: InstallToolBundle(1, 'vault-tools')
@@ -80,12 +80,12 @@ Source: "{#StageDir}\current\media-tools\*"; DestDir: "{app}\current\media-tools
 Source: "{#StageDir}\current\reader-redo\*"; DestDir: "{app}\current\reader-redo"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak skipifsourcedoesntexist; Check: InstallToolBundle(3, 'reader-redo')
 
 [Icons]
-Name: "{autoprograms}\TSUGI Kai\TSUGI Kai"; Filename: "{app}\current\Tsugi-Kai.exe"; WorkingDir: "{app}\current"; IconFilename: "{app}\current\Tsugi-Kai.exe"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.KAI.Windows"
-Name: "{autodesktop}\TSUGI Kai"; Filename: "{app}\current\Tsugi-Kai.exe"; WorkingDir: "{app}\current"; IconFilename: "{app}\current\Tsugi-Kai.exe"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.KAI.Windows"; Tasks: desktopicon
-Name: "{autoprograms}\TSUGI Kai\Uninstall TSUGI Kai"; Filename: "{uninstallexe}"
+Name: "{autoprograms}\TSUGI\TSUGI"; Filename: "{app}\current\Tsugi.exe"; WorkingDir: "{app}\current"; IconFilename: "{app}\current\Tsugi.exe"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.Windows"
+Name: "{autodesktop}\TSUGI"; Filename: "{app}\current\Tsugi.exe"; WorkingDir: "{app}\current"; IconFilename: "{app}\current\Tsugi.exe"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.Windows"; Tasks: desktopicon
+Name: "{autoprograms}\TSUGI\Uninstall TSUGI"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{app}\current\Tsugi-Kai.exe"; Description: "Launch TSUGI Kai"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: LaunchedManually
+Filename: "{app}\current\Tsugi.exe"; Description: "Launch TSUGI"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: LaunchedManually
 
 ; All installed Reader runtimes and libraries are per-user and deliberately
 ; outside the application folder. Do not recursively delete user data.
@@ -656,9 +656,9 @@ end;
 
 function IsTsugiInstall(Directory: String): Boolean;
 begin
-  Result := FileExists(AddBackslash(Directory) + '.tsugi-kai-installed') and
+  Result := FileExists(AddBackslash(Directory) + '.tsugi-installed') and
     FileExists(AddBackslash(Directory) + 'BUILD-INFO.json') and
-    FileExists(AddBackslash(Directory) + 'current\Tsugi-Kai.exe') and
+    FileExists(AddBackslash(Directory) + 'current\Tsugi.exe') and
     not FileExists(AddBackslash(Directory) + '.portable');
 end;
 
@@ -792,32 +792,32 @@ var
 begin
   Result := '';
   { Do not silently change the scope of an existing installation. }
-  if (IsAdminInstallMode and RegKeyExists(HKCU64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1')) or
-     (not IsAdminInstallMode and RegKeyExists(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1')) then
+  if (IsAdminInstallMode and RegKeyExists(HKCU64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1')) or
+     (not IsAdminInstallMode and RegKeyExists(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1')) then
   begin
-    Result := 'TSUGI Kai is already installed in the other installation mode. Uninstall that copy first; your personal data will be preserved.';
+    Result := 'TSUGI is already installed in the other installation mode. Uninstall that copy first; your personal data will be preserved.';
     Exit;
   end;
   Target := ExpandConstant('{app}');
   Previous := GetPreviousData('InstallRoot', '');
-  if FileExists(AddBackslash(Target) + '.tsugi-installed') or
-     FileExists(AddBackslash(Target) + 'current\Tsugi.exe') then
+  if FileExists(AddBackslash(Target) + '.tsugi-kai-installed') or
+     FileExists(AddBackslash(Target) + 'current\Tsugi-Kai.exe') then
   begin
-    Result := 'This is a regular TSUGI installation. Choose a separate folder for TSUGI Kai.';
+    Result := 'This is a separate Kai installation. Choose a separate folder for TSUGI.';
     Exit;
   end;
   if FileExists(AddBackslash(Target) + '.portable') then
   begin
-    Result := 'This is a portable TSUGI Kai folder. Choose a separate installation folder to keep your existing data.';
+    Result := 'This is a portable TSUGI folder. Choose a separate installation folder to keep your existing data.';
     Exit;
   end;
   if (Previous <> '') and (CompareText(Previous, Target) <> 0) and IsTsugiInstall(Previous) then
   begin
-    Result := 'TSUGI Kai is already installed elsewhere. Uninstall that copy before choosing another drive. Your personal data will be preserved.';
+    Result := 'TSUGI is already installed elsewhere. Uninstall that copy before choosing another drive. Your personal data will be preserved.';
     Exit;
   end;
   if DirExists(Target) and ContainsFiles(Target) and not IsTsugiInstall(Target) then
-    Result := 'Choose a new or empty folder, or your existing installed TSUGI Kai folder.';
+    Result := 'Choose a new or empty folder, or your existing installed TSUGI folder.';
 end;
 
 procedure RegisterPreviousData(PreviousDataKey: Integer);

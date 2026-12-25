@@ -11,7 +11,7 @@ use std::{
 use ureq::{Body, http::Response};
 use url::Url;
 
-const INSTALLER: &str = "Tsugi-Kai-windows-x64-setup.exe";
+const INSTALLER: &str = "Tsugi-windows-x64-setup.exe";
 const CHECKSUM: &str = "SHA256SUMS.txt";
 const MAX_INSTALLER: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_CHECKSUM: u64 = 16 * 1024;
@@ -129,7 +129,7 @@ fn cdn_url(url: &Url) -> bool {
 }
 
 fn asset(agent: &ureq::Agent, tag: &str, name: &str, range: Option<Range<'_>>) -> Result<Asset> {
-    let mut address = Url::parse(&format!("https://github.com/G1NYU/TSUGI-KAI/releases/download/{tag}/{name}"))
+    let mut address = Url::parse(&format!("https://github.com/G1NYU/TSUGI/releases/download/{tag}/{name}"))
         .map_err(|_| VERIFY)?;
     for _ in 0..=3 {
         let mut request = agent.get(address.as_str())
@@ -567,7 +567,7 @@ mod tests {
         release["latestTag"] = serde_json::json!("../v0.9.3");
         assert!(Package::from_release(&release).is_err());
         release["latestTag"] = serde_json::json!("v0.9.3");
-        release["packageName"] = serde_json::json!("Tsugi-Kai-windows-x64.zip");
+        release["packageName"] = serde_json::json!("Tsugi-windows-x64.zip");
         assert!(Package::from_release(&release).is_err());
         release["packageName"] = serde_json::json!(INSTALLER);
         release["canDownload"] = serde_json::json!(false);

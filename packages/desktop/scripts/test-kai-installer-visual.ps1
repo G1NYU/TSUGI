@@ -5,14 +5,14 @@ param(
     [Parameter(Mandatory)][string]$EvidenceDir
 )
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI-KAI') { throw 'Interactive installer proof requires the isolated Kai CI repository.' }
+if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI') { throw 'Interactive installer proof requires the official TSUGI CI repository.' }
 $setup = (Resolve-Path -LiteralPath $Installer).Path
 $out = (New-Item -ItemType Directory -Force -Path $EvidenceDir).FullName
 $root = Join-Path $env:RUNNER_TEMP ('kai-visual-install-' + [Guid]::NewGuid().ToString('N'))
-$target = Join-Path $root 'TSUGI Kai'
+$target = Join-Path $root 'TSUGI'
 $log = Join-Path $out 'interactive-setup.log'
-$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
-$otherRegistry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
+$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+$otherRegistry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
 if ((Test-Path $registry) -or (Test-Path $otherRegistry)) { throw 'Interactive proof requires a clean CI installation.' }
 New-Item -ItemType Directory -Path $root | Out-Null
 Add-Type -AssemblyName System.Drawing
@@ -146,7 +146,7 @@ function Save-InstallerEvidence($wizard,$controls,$percent) {
 
     $caption = @($controls | Where-Object Text -ceq "Installing $percent%")
     $title = @($controls | Where-Object Text -ceq 'Installing')
-    $description = @($controls | Where-Object Text -like 'Please wait while Setup installs TSUGI Kai*')
+    $description = @($controls | Where-Object Text -like 'Please wait while Setup installs TSUGI*')
     $minimize = @($controls | Where-Object Text -ceq 'Minimize')
     $close = @($controls | Where-Object Text -like '* Close')
     $stage = @($controls | Where-Object Text -ceq 'INSTALL')
@@ -316,7 +316,7 @@ try {
     while ([DateTime]::UtcNow -lt $deadline) {
         $process.Refresh()
         if ($process.HasExited) { break }
-        $wizards=@([KaiSetupVisual]::Wizards() | Where-Object Text -like '*TSUGI Kai*')
+        $wizards=@([KaiSetupVisual]::Wizards() | Where-Object Text -like '*TSUGI*')
         if ($wizards.Count -eq 1) {
             $wizard=$wizards[0]
             $controls=@([KaiSetupVisual]::Children($wizard.Handle))
@@ -344,7 +344,7 @@ try {
                 $finish=@($controls | Where-Object { $_.Enabled -and $_.Text.Replace('&','') -ceq 'Finish' })
                 if ($finish.Count -eq 1) {
                     # Never launch a user-profile app as part of this installer test.
-                    foreach($checkbox in @($controls | Where-Object { $_.Text.Replace('&','') -like 'Launch TSUGI Kai*' })) {
+                    foreach($checkbox in @($controls | Where-Object { $_.Text.Replace('&','') -like 'Launch TSUGI*' })) {
                         if ([KaiSetupVisual]::Checked($checkbox.Handle) -eq 1) {
                             [void][KaiSetupVisual]::PostMessage($checkbox.Handle,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)
                             $lastAction=[DateTime]::UtcNow
@@ -372,7 +372,7 @@ try {
     Assert ($process.HasExited -and $process.ExitCode -eq 0) 'Actual interactive installer did not complete successfully.'
     if ($null -ne $captureFailure) { throw $captureFailure }
     Assert $captured "No real intermediate installer frame was captured; refusing fabricated visual proof. Observed progress: $(@($observedPercent | Sort-Object) -join ','); capture attempts: $sampleAttempts."
-    Assert (Test-Path -LiteralPath (Join-Path $target 'current/Tsugi-Kai.exe') -PathType Leaf) 'Interactive Setup did not write the application.'
+    Assert (Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe') -PathType Leaf) 'Interactive Setup did not write the application.'
 } catch {
     $primaryFailure=if ($null -ne $captureFailure) {$captureFailure} else {$_}
     ($primaryFailure | Out-String) | Set-Content -LiteralPath (Join-Path $out 'INSTALLER-PRIMARY-FAILURE.txt') -Encoding utf8

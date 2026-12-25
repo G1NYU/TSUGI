@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version
 )
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI-KAI') { throw 'Kai native launch gate requires the separate CI repository.' }
+if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI') { throw 'Kai native launch gate requires the official TSUGI CI repository.' }
 $zip = (Resolve-Path -LiteralPath $PortableZip).Path
 $out = (New-Item -ItemType Directory -Force -Path $EvidenceDir).FullName
 $id = [Guid]::NewGuid().ToString('N')
@@ -27,12 +27,12 @@ public static class KaiLaunchProbe {
 '@
 try {
     [IO.Compression.ZipFile]::ExtractToDirectory($zip,$root)
-    $exe = Join-Path $root 'current/Tsugi-Kai.exe'
+    $exe = Join-Path $root 'current/Tsugi.exe'
     $data = Join-Path $root 'data'
     $info = Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
-    if ($info.repository -cne 'G1NYU/TSUGI-KAI' -or $info.commit -cne $env:GITHUB_SHA -or $info.releaseVersion -cne $Version -or $info.edition -cne 'kai') { throw 'Incorrect native-launch payload source/version.' }
+    if ($info.repository -cne 'G1NYU/TSUGI' -or $info.commit -cne $env:GITHUB_SHA -or $info.releaseVersion -cne $Version -or $info.edition -cne 'kai' -or $info.distribution -cne 'tsugi') { throw 'Incorrect native-launch payload source/version.' }
     if (!(Test-Path -LiteralPath (Join-Path $root '.portable') -PathType Leaf) -or (Test-Path -LiteralPath $data)) { throw 'Native launch must start with an empty isolated portable profile.' }
-    if ((Get-Item -LiteralPath $exe).VersionInfo.ProductName -cne 'TSUGI Kai') { throw 'Incorrect native launch executable identity.' }
+    if ((Get-Item -LiteralPath $exe).VersionInfo.ProductName -cne 'Tsugi') { throw 'Incorrect native launch executable identity.' }
     [void][KaiLaunchProbe]::SetProcessDPIAware()
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -PassThru
@@ -44,14 +44,14 @@ try {
         if ($process.HasExited) { throw "Kai exited before opening a native window (exit $($process.ExitCode))." }
         $window = $process.MainWindowHandle
         $title = [string]$process.MainWindowTitle
-    } until (($window -ne [IntPtr]::Zero -and [KaiLaunchProbe]::IsWindowVisible($window) -and $title -match '^(?i:TSUGI Kai)(?:\b|$)') -or $clock.ElapsedMilliseconds -gt 45000)
-    if ($window -eq [IntPtr]::Zero -or -not [KaiLaunchProbe]::IsWindowVisible($window) -or $title -notmatch '^(?i:TSUGI Kai)(?:\b|$)') { throw "Kai did not open its own visible native window within 45 seconds. Title: $title" }
+    } until (($window -ne [IntPtr]::Zero -and [KaiLaunchProbe]::IsWindowVisible($window) -and $title -match '^(?i:TSUGI)$') -or $clock.ElapsedMilliseconds -gt 45000)
+    if ($window -eq [IntPtr]::Zero -or -not [KaiLaunchProbe]::IsWindowVisible($window) -or $title -notmatch '^(?i:TSUGI)$') { throw "Kai did not open its own visible native window within 45 seconds. Title: $title" }
     $launchMs = [long]$clock.ElapsedMilliseconds
     if (-not (Test-Path -LiteralPath $data -PathType Container)) { throw 'Kai did not create its own portable profile.' }
     $evidence = [ordered]@{
         sourceCommit = $env:GITHUB_SHA
-        edition = 'kai'; releaseVersion = $Version
-        executable = 'Tsugi-Kai.exe'
+        edition = 'kai'; distribution = 'tsugi'; releaseVersion = $Version
+        executable = 'Tsugi.exe'
         payloadSha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
         title = $title; processId = $process.Id; launchMs = $launchMs
         visibleNativeWindow = $true; freshPortableProfile = $true

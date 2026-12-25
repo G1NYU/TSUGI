@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from 'vitest';
-vi.mock('../src/lib/edition',()=>({kaiEdition:true}));
+vi.mock('../src/lib/edition',()=>({kaiEdition:true,kaiDistribution:true,mainDistribution:false}));
 vi.mock('../src/lib/hosts/shell/bridge',()=>({appBridge:vi.fn(),ask:vi.fn()}));
 import {parseTsugiRelease,tsugiReleasePage,safeTsugiReleaseNotesLink} from '../src/lib/hosts/shell/tsugi-release';
 

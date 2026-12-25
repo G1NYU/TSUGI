@@ -4,10 +4,10 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version
 )
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI-KAI' -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'Kai source revision mismatch.' }
+if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'Kai source revision mismatch.' }
 $root = (Resolve-Path -LiteralPath $Stage).Path
 $current = Join-Path $root 'current'
-$exe = Join-Path $current 'Tsugi-Kai.exe'
+$exe = Join-Path $current 'Tsugi.exe'
 function Require-File([string]$Path) { if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing Kai payload file: $Path" } }
 function Probe([string]$Argument, [int]$Expected=0) {
     $result = Start-Process -FilePath $exe -ArgumentList $Argument -PassThru -Wait
@@ -17,10 +17,10 @@ function Check-Hash([string]$Path, [string]$Hash) {
     Require-File $Path
     if ($Hash -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Hash) { throw "Kai package checksum mismatch: $Path" }
 }
-foreach ($path in @('data','.tsugi-installed','.tsugi-kai-installed','current/Tsugi.exe','current/aiostreams-desktop.exe','current/read-tools')) {
-    if (Test-Path -LiteralPath (Join-Path $root $path)) { throw "Unexpected regular or mutable payload: $path" }
+foreach ($path in @('data','.tsugi-installed','.tsugi-kai-installed','current/Tsugi-Kai.exe','current/aiostreams-desktop.exe','current/read-tools')) {
+    if (Test-Path -LiteralPath (Join-Path $root $path)) { throw "Unexpected separate-edition or mutable payload: $path" }
 }
-foreach ($path in @('.portable','LICENSE','current/Tsugi-Kai.exe','current/libmpv-2.dll','current/vulkan/vulkan-1.dll','current/web/index.html','current/read-launcher/TsugiReadLauncher.class','current/read-launcher/fetch-read-tools.ps1','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/reader-redo/tsugi-redo-gate.jar','current/reader-redo-source/PACKAGE-MANIFEST.json')) { Require-File (Join-Path $root $path) }
+foreach ($path in @('.portable','LICENSE','current/Tsugi.exe','current/libmpv-2.dll','current/vulkan/vulkan-1.dll','current/web/index.html','current/read-launcher/TsugiReadLauncher.class','current/read-launcher/fetch-read-tools.ps1','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/reader-redo/tsugi-redo-gate.jar','current/reader-redo-source/PACKAGE-MANIFEST.json')) { Require-File (Join-Path $root $path) }
 $identity = [ordered]@{
     repository = $env:GITHUB_REPOSITORY
     commit = $env:GITHUB_SHA
@@ -31,22 +31,23 @@ $identity = [ordered]@{
     architecture = 'windows-x64'
     releaseVersion = $Version
     edition = 'kai'
+    distribution = 'tsugi'
 }
 $identity | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Encoding utf8
 @'
-TSUGI Kai — Windows x64 portable candidate
+TSUGI — Windows x64 portable candidate
 
-Extract the complete ZIP into its own empty writable folder. Open current/Tsugi-Kai.exe.
+Extract the complete ZIP into its own empty writable folder. Open current/Tsugi.exe.
 Keep .portable; this copy stores its own configuration and libraries in data/.
-Use a separate folder from regular TSUGI. Kai does not copy or migrate your existing TSUGI profile.
-The conventional installer instead preserves Kai data under %LOCALAPPDATA%\TSUGI Kai.
+Use a separate folder from installed TSUGI or Kai. A portable copy does not copy or migrate either installed profile.
+The conventional installer instead preserves Kai data under %LOCALAPPDATA%\TSUGI.
 Internet is needed for the verified first-time Reader engine setup.
 Verify the published SHA-256 before installing. This unsigned candidate is not a public release.
 '@ | Set-Content -LiteralPath (Join-Path $root 'README-TEST.txt') -Encoding utf8
 $pe = (Get-Item -LiteralPath $exe).VersionInfo
-if ($pe.ProductName -cne 'TSUGI Kai' -or $pe.OriginalFilename -cne 'Tsugi-Kai.exe' -or $pe.ProductVersion.Trim() -cne $Version -or $pe.ProductMajorPart -ne 1) { throw 'Unexpected PE product identity' }
-Probe '--check-windows-app-id G1NYU.TSUGI.KAI.Windows'
-Probe '--check-windows-app-id G1NYU.TSUGI.Windows' 2
+if ($pe.ProductName -cne 'Tsugi' -or $pe.OriginalFilename -cne 'Tsugi.exe' -or $pe.ProductVersion.Trim() -cne $Version -or $pe.ProductMajorPart -ne 1) { throw 'Unexpected PE product identity' }
+Probe '--check-windows-app-id G1NYU.TSUGI.Windows'
+Probe '--check-windows-app-id G1NYU.TSUGI.KAI.Windows' 2
 Probe '--check-tsugi-installation' 2
 Probe '--check-vault-engine'
 Probe '--check-media-tools'

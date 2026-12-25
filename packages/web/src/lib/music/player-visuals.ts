@@ -1,4 +1,5 @@
 import { storage } from '../storage';
+import { mainDistribution } from '../edition';
 
 export const CUSTOM_MASCOT_SLOTS = ['custom', 'custom-2', 'custom-3', 'custom-4'] as const;
 export type CustomMascotSlot = typeof CUSTOM_MASCOT_SLOTS[number];
@@ -67,6 +68,13 @@ export function readPlayerVisuals(): PlayerVisuals {
   const raw = storage.get(PLAYER_VISUALS_KEY);
   const prefs = parsePlayerVisuals(raw);
   if (raw !== null && storage.get(FROSTED_ROLLOUT_KEY) === true) return prefs;
+  // A v1.0.x TSUGI update retains the existing person's explicit player
+  // choices. Don't rewrite their preference record or clear their seek color.
+  // Fresh profiles still get the approved Frosted defaults.
+  if (mainDistribution && raw !== null) {
+    storage.set(FROSTED_ROLLOUT_KEY, true);
+    return prefs;
+  }
   const next = frostedPlayerVisuals(prefs);
   savePlayerVisuals(next);
   return next;

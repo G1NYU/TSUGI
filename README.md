@@ -1,21 +1,21 @@
-<p align="center"><img src="branding/readme/hero.svg" width="100%" alt="TSUGI Kai — What comes next. Your media, your sources, one workspace."></p>
+<p align="center"><img src="branding/readme/hero.svg" width="100%" alt="TSUGI — What comes next. Your media, your sources, one workspace."></p>
 
 <p align="center">
-  <a href="https://github.com/G1NYU/TSUGI-KAI/releases/latest"><strong>Download Windows x64</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/G1NYU/TSUGI-KAI/tree/research/kai-v1.0.2-candidate">Source</a> &nbsp;·&nbsp;
-  <a href="https://github.com/G1NYU/TSUGI-KAI/issues">Issues</a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/releases/latest"><strong>Download Windows x64</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/tree/research/tsugi-1.1.0-migration-test">Source</a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/issues">Issues</a> &nbsp;·&nbsp;
   <a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center"><sub>INDEPENDENT OPEN SOURCE · WINDOWS x64 · BY GIINYU</sub></p>
 
-**Get TSUGI Kai:** [Latest Windows x64 release](https://github.com/G1NYU/TSUGI-KAI/releases/latest). Development test builds are separate from public releases.
+**Get TSUGI:** [Latest Windows x64 release](https://github.com/G1NYU/TSUGI/releases/latest). Development test builds are separate from public releases.
 
 ## 次 / 継ぎ — what comes next
 
 **Tsugi** (つぎ) means *next* when written 次; 継ぎ, another spelling, evokes a join or continuation. The name joins two ideas: the next film, the next song, the next chapter — and a continuous experience across them.
 
-**TSUGI Kai** is a separate desktop edition of TSUGI that uses AIOStreams as its sole online video workspace. The separate Direct Watch/Stremio client is not available in Kai. Music, Reader, Vault, Your Taste, anime, Discover, Asian Drama and the release calendar retain the established TSUGI design and native integrations.
+**TSUGI v1.1.0 migration candidate** incorporates the approved Kai renderer and uses AIOStreams as its sole online video workspace. The separate Direct Watch/Stremio client is no longer available in this candidate. The existing public TSUGI release remains unchanged until migration acceptance. Music, Reader, Vault, Your Taste, anime, Discover, Asian Drama and the release calendar retain the established TSUGI design and native integrations.
 
 Four independent media engines. One visual identity. Your own sources.
 
@@ -50,7 +50,7 @@ The original SVG artwork throughout this README is a deliberate project signatur
 
 <img src="branding/readme/watch.svg" width="100%" alt="Illustrative video discovery with original cinematic hero and continue-watching row.">
 
-Kai derives from [TSUGI](https://github.com/G1NYU/TSUGI) and [AIOStreams](https://github.com/Viren070/AIOStreams). Its video workflow is the AIOStreams media-server API and native playback, not a second direct-addon renderer.
+This edition incorporates [TSUGI Kai v1.0.2](https://github.com/G1NYU/TSUGI-KAI/releases/tag/v1.0.2) and [AIOStreams](https://github.com/Viren070/AIOStreams). Its video workflow is the AIOStreams media-server API and native playback, not a second direct-addon renderer.
 
 ```text
 Authorized user-configured media sources
@@ -60,7 +60,7 @@ Authorized user-configured media sources
                          |
                 Jellyfin-compatible media API
                          |
-                    TSUGI Kai
+                    TSUGI
                  native mpv playback
 ```
 
@@ -110,7 +110,7 @@ A particularly uncommon desktop capability is **direct in-app support for Mihon-
 
 Add a trusted repository, install individual extensions, browse their catalogues, search across sources and read chapters. The workflow is familiar to users of [Mihon](https://github.com/mihonapp/mihon) and [Komikku](https://github.com/komikku-app/komikku).
 
-Related desktop projects sharing this ecosystem include [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server), [Moku](https://github.com/moku-project/Moku), [Kagami](https://github.com/ItsMeYoshiro/kagami-manga-reader-desktop) and [Mirah](https://github.com/MirahApp/Mirah). They approach compatible extension execution differently. Kai combines that repository workflow with AIO video, music and downloads in a single desktop shell. Community stores such as [Keiyoushi](https://github.com/keiyoushi/extensions) may be added by the user; compatibility is per extension, not universal.
+Related desktop projects sharing this ecosystem include [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server), [Moku](https://github.com/moku-project/Moku), [Kagami](https://github.com/ItsMeYoshiro/kagami-manga-reader-desktop) and [Mirah](https://github.com/MirahApp/Mirah). They approach compatible extension execution differently. TSUGI combines that repository workflow with AIO video, music and downloads in a single desktop shell. Community stores such as [Keiyoushi](https://github.com/keiyoushi/extensions) may be added by the user; compatibility is per extension, not universal.
 
 - Manga and manhwa library, installed sources, global search and extension catalogue.
 - Continuous vertical, single-page and two-page reading, zoom, direction, page spacing and focus mode.
@@ -129,14 +129,14 @@ Import completed books into Read or open downloaded audio in Music. Files remain
 
 ## Get Tsugi
 
-**Windows x64:** [Download the current stable installer](https://github.com/G1NYU/TSUGI-KAI/releases/latest) or check [all GitHub releases](https://github.com/G1NYU/TSUGI-KAI/releases). Each current installer release includes the matching application source, verification links and SHA-256 checksum.
+**Windows x64:** [Download the current stable installer](https://github.com/G1NYU/TSUGI/releases/latest) or check [all GitHub releases](https://github.com/G1NYU/TSUGI/releases). Each current installer release includes the matching application source, verification links and SHA-256 checksum.
 
-1. Download `Tsugi-Kai-windows-x64-setup.exe` and `SHA256SUMS.txt` from the official release.
-2. Compare the installer's SHA-256 (PowerShell: `Get-FileHash .\Tsugi-Kai-windows-x64-setup.exe -Algorithm SHA256`) against the checksum file before running it.
+1. Download `Tsugi-windows-x64-setup.exe` and `SHA256SUMS.txt` from the official release.
+2. Compare the installer's SHA-256 (PowerShell: `Get-FileHash .\Tsugi-windows-x64-setup.exe -Algorithm SHA256`) against the checksum file before running it.
 3. Run setup and choose the desired installation scope. Back up your existing library and application data before updating. Windows may warn about an unsigned executable.
 4. Choose a palette and the media space you want to configure. Manga & Books can be used without a TMDB key or streaming account.
 
-**Installing Kai beside regular TSUGI:** Kai has its own installer, application identity, profile storage and updater. Do not select your existing TSUGI installation directory. The regular app stays installed and its data is not automatically transferred. Kai can explicitly import supported library backups. Video history may be imported server-side through the official [Watch Import tracker](https://github.com/Viren070/watch-import); Kai does not collect Stremio credentials or import direct addon configurations.
+**Migration from TSUGI 1.0.x:** the candidate retains the original Windows app identity, installation scope, local data location and update channel. Set up or select an AIOStreams or compatible Jellyfin server for video. Direct Watch history and addon settings are not deleted or transferred automatically; use the official [Watch Import tracker](https://github.com/Viren070/watch-import) for supported server-side history import. The independent Kai installation remains separate. Back up your local TSUGI data before testing this candidate.
 
 See the [development roadmap](ROADMAP.md) and [progress notes](PROGRESS.md) for upcoming work.
 
@@ -156,10 +156,10 @@ Existing [Rich Presence](docs/discord-rich-presence.md) uses local Discord IPC a
 | Vault | Rust queue, Aria2 Next, yt-dlp, TorBox WebDL |
 | Validation | Vitest, Playwright, Cargo, GitHub Actions |
 
-The Kai application-development branch is [`research/kai-v1.0.0-candidate`](https://github.com/G1NYU/TSUGI-KAI/tree/research/kai-v1.0.0-candidate). Published tags identify exact application revisions; the untouched `main` is the original upstream fork baseline.
+The migration test branch is [`research/tsugi-1.1.0-migration-test`](https://github.com/G1NYU/TSUGI/tree/research/tsugi-1.1.0-migration-test). Published tags identify exact application revisions; the existing distribution branch and GitHub Pages site remain unchanged.
 
 ```sh
-git clone --branch research/kai-v1.0.0-candidate https://github.com/G1NYU/TSUGI-KAI.git
+git clone --branch research/tsugi-1.1.0-migration-test https://github.com/G1NYU/TSUGI.git
 cd TSUGI
 corepack enable
 pnpm install --frozen-lockfile
@@ -167,9 +167,10 @@ pnpm -F @aiostreams/core build
 pnpm -F @aiostreams/web typecheck
 pnpm -F @aiostreams/web lint
 pnpm -F @aiostreams/web prepare:ebooks
+TSUGI_EDITION=kai TSUGI_DISTRIBUTION=tsugi pnpm -F @aiostreams/web build:standalone
 ```
 
-Node.js 24+, pnpm 11+ and Rust are required (pnpm is pinned to 11.0.8). See the [Windows development and acceptance guide](docs/windows-development.md) and the [Kai Windows workflows](https://github.com/G1NYU/TSUGI-KAI/actions), [reading runtime notes](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/docs/tsugi-read-runtime.md), [roadmap](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/ROADMAP.md) and [development history](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/PROGRESS.md). Kai-specific verification accompanies the exact candidate release. Live source compatibility, tracker authorization, provider transfers, physical performance and visual acceptance remain separate checks.
+Node.js 24+, pnpm 11+ and Rust are required (pnpm is pinned to 11.0.8). See the [Windows development and acceptance guide](docs/windows-development.md) and the [TSUGI Windows workflows](https://github.com/G1NYU/TSUGI/actions), [reading runtime notes](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/docs/tsugi-read-runtime.md), [roadmap](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/ROADMAP.md) and [development history](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/PROGRESS.md). The migration candidate requires exact-source verification, including an in-place Windows upgrade from v1.0.8. Live source compatibility, tracker authorization, provider transfers, physical performance and visual acceptance remain separate checks.
 
 ## In review: December 13 test-build follow-up
 
@@ -177,7 +178,7 @@ See the [installed-build feedback and acceptance checklist](docs/design/2026-12-
 
 ## Support and bug reports
 
-Found a cicada? Use **App settings → Report bugs** or [browse Tsugi issues](https://github.com/G1NYU/TSUGI-KAI/issues). The in-app Diagnostics section creates a reviewable, allowlisted build summary without uploading logs or account details. See the [reporting guide](docs/support.md). About Tsugi includes matching source references, credits, dependency licenses and third-party notices.
+Found a cicada? Use **App settings → Report bugs** or [browse Tsugi issues](https://github.com/G1NYU/TSUGI/issues). The in-app Diagnostics section creates a reviewable, allowlisted build summary without uploading logs or account details. See the [reporting guide](docs/support.md). About Tsugi includes matching source references, credits, dependency licenses and third-party notices.
 
 ## Credits & license
 
@@ -189,7 +190,7 @@ With credit to [AIOStreams](https://github.com/Viren070/AIOStreams), [Stremio](h
 
 Tsugi's source is licensed under the **[GNU AGPL-3.0](LICENSE)**, inherited from AIOStreams. It is the Affero variant of GPLv3, not a permissive license or plain GPLv3. You may run, study, modify and redistribute the covered program under its terms. When conveying covered modifications or binaries, retain notices, license the covered work as required and make the complete Corresponding Source available in a permitted manner. Section 13 also requires a modified version that supports remote network interaction to prominently offer its Corresponding Source to users interacting with it remotely. See the [complete license text](https://www.gnu.org/licenses/agpl-3.0.html) for the precise conditions and definitions.
 
-Source for the distributed Tsugi application and build scripts is available at the [matching tag and source references in each release](https://github.com/G1NYU/TSUGI-KAI/releases). Separately distributed or incorporated components retain their own licenses and notices: the patched libmpv/FFmpeg playback build is GPL-3.0, Aria2 Next is a separate GPLv2 sidecar with accompanying source, and standalone FFmpeg tools have their own LGPL configuration. Other components are covered by their respective licenses. See [third-party notices and corresponding source references](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/packages/desktop/THIRD-PARTY.md), packaged license files and source archives.
+Source for the distributed Tsugi application and build scripts is available at the [matching tag and source references in each release](https://github.com/G1NYU/TSUGI/releases). Separately distributed or incorporated components retain their own licenses and notices: the patched libmpv/FFmpeg playback build is GPL-3.0, Aria2 Next is a separate GPLv2 sidecar with accompanying source, and standalone FFmpeg tools have their own LGPL configuration. Other components are covered by their respective licenses. See [third-party notices and corresponding source references](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/packages/desktop/THIRD-PARTY.md), packaged license files and source archives.
 
 The program is provided without warranty, as set out in the license. Tsugi does not host or supply copyrighted media, subscriptions or bundled content sources. Use only sources you are authorized to access and comply with applicable terms and law.
 

@@ -13,7 +13,7 @@ $stage = Join-Path $root 'stage'
 $out = Join-Path $root 'out'
 try {
     New-Item -ItemType Directory -Path $stage,$out -Force | Out-Null
-    $files = @('current/compile-only.txt','current/music-tools/compile-only.txt','current/vault-tools/compile-only.txt','current/media-tools/compile-only.txt','current/reader-redo/compile-only.txt','BUILD-INFO.json','LICENSE','.tsugi-kai-installed','README-INSTALL.txt')
+    $files = @('current/compile-only.txt','current/music-tools/compile-only.txt','current/vault-tools/compile-only.txt','current/media-tools/compile-only.txt','current/reader-redo/compile-only.txt','BUILD-INFO.json','LICENSE','.tsugi-installed','README-INSTALL.txt')
     foreach ($file in $files) {
         $path = Join-Path $stage $file
         New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
@@ -22,7 +22,7 @@ try {
     # A realistic extraction window lets the same native visual harness
     # exercise geometry and motion before the expensive renderer/media builds.
     # No actual application executable or provider data is used.
-    Set-Content -LiteralPath (Join-Path $stage 'current/Tsugi-Kai.exe') -Value 'Inert installer visual fixture. Never execute.' -Encoding ascii
+    Set-Content -LiteralPath (Join-Path $stage 'current/Tsugi.exe') -Value 'Inert installer visual fixture. Never execute.' -Encoding ascii
     $fixtureDir = Join-Path $stage 'current/web/static/js'
     New-Item -ItemType Directory -Path $fixtureDir -Force | Out-Null
     $bytes = [byte[]]::new(524288)
@@ -49,11 +49,11 @@ end;
 '@ | Set-Content -LiteralPath (Join-Path $stage 'tsugi-bundle-manifest.iss') -Encoding ascii
     & $compilerPath "/DStageDir=$stage" "/DOutputDir=$out" "/DAppVersion=$Version" $script
     if ($LASTEXITCODE -ne 0) { throw "Pinned Inno full-script compile gate failed: $LASTEXITCODE" }
-    if (-not (Test-Path -LiteralPath (Join-Path $out 'Tsugi-Kai-windows-x64-setup.exe') -PathType Leaf)) { throw 'Compile-only gate produced no output' }
+    if (-not (Test-Path -LiteralPath (Join-Path $out 'Tsugi-windows-x64-setup.exe') -PathType Leaf)) { throw 'Compile-only gate produced no output' }
     Write-Host 'PASS: full production installer script compiled with pinned Inno 6.7.4.'
     # Use the exact same strict native visual check as the real package. The
     # artifacts here are deliberately temporary and never become test builds.
-    & (Join-Path $PSScriptRoot 'test-kai-installer-visual.ps1') -Installer (Join-Path $out 'Tsugi-Kai-windows-x64-setup.exe') -EvidenceDir (Join-Path $root 'visual')
+    & (Join-Path $PSScriptRoot 'test-kai-installer-visual.ps1') -Installer (Join-Path $out 'Tsugi-windows-x64-setup.exe') -EvidenceDir (Join-Path $root 'visual')
     Write-Host 'PASS: isolated inert fixture completed the native visual and cleanup gate. No fixture executable is published.'
 } finally {
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }

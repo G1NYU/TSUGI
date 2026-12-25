@@ -26,6 +26,8 @@ import {
 import { UserAvatar } from '@/components/user-avatar';
 import { JellyfinClient } from '@/lib/jellyfin/client';
 import { currentHost } from '@/lib/hosts';
+import { kaiDistribution, mainDistribution } from '@/lib/edition';
+import { readRememberedWatchProfile, readStreamingDestination } from '@/lib/desktop-area';
 import { readCredentials } from '@/lib/jellyfin/credentials';
 import { endSession } from '@/lib/jellyfin/session';
 import {
@@ -418,9 +420,12 @@ export function ServersPage({
   const queryClient = useQueryClient();
   const [servers, setServers] = React.useState(savedServers);
   const [adding, setAdding] = React.useState(servers.length === 0 || !!address);
+  const oldDestination = readStreamingDestination();
+  const legacyWatch = mainDistribution && currentHost().name === 'desktop' &&
+    (readRememberedWatchProfile() !== undefined || oldDestination === 'home' || oldDestination === 'anime');
   React.useEffect(() => {
     // eslint-disable-next-line lingui/no-unlocalized-strings -- product and protocol names
-    document.title = currentHost().name === 'desktop' ? 'Tsugi' : 'AIOStreams';
+    document.title = currentHost().name === 'desktop' ? (kaiDistribution ? 'Tsugi Kai' : 'Tsugi') : 'AIOStreams';
   }, []);
 
   const [target, setTarget] = React.useState<SavedServer | null>(null);
@@ -456,6 +461,10 @@ export function ServersPage({
   return (
     <Screen name="servers" className={adding ? undefined : 'max-w-5xl'}>
       <motion.div {...RISE}>
+        {legacyWatch && <div data-ui="tsugi-legacy-watch-notice" className="mx-auto mb-4 max-w-sm space-y-1 text-center text-sm text-[--muted]">
+          <p className="font-semibold text-[--foreground]"><Trans>Movies &amp; TV now use AIOStreams.</Trans></p>
+          <p><Trans>Your local music, books and downloads stay on this device. Earlier direct-watch data is not automatically imported into your server account. Choose or connect an AIOStreams server to continue.</Trans></p>
+        </div>}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={adding ? 'add' : 'list'} {...FADE}>
             {adding ? (

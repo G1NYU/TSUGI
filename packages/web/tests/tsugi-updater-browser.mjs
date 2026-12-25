@@ -51,7 +51,7 @@ function installUpdaterFixture(kai){
 }
 
 export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFixture,screenshotDir}){
-  const kai=process.env.TSUGI_EDITION==='kai';
+  const kai=process.env.TSUGI_EDITION==='kai'&&process.env.TSUGI_DISTRIBUTION!=='tsugi';
   const releasePage='https://github.com/G1NYU/'+(kai?'TSUGI-KAI':'TSUGI')+'/releases/tag/v0.9.3';
   const page=await browser.newPage({viewport:{width:2560,height:1440},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(18_000);

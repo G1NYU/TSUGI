@@ -133,12 +133,14 @@ function usageStats(standalone: boolean) {
 export default defineConfig(async ({ envMode }) => {
   const standalone = envMode === 'standalone';
   const kai = standalone && process.env.TSUGI_EDITION === 'kai';
+  const mainDistribution = kai && process.env.TSUGI_DISTRIBUTION === 'tsugi';
   const engine = webGpuPlayer();
   const define = {
     // Read by @aiostreams/ui components.
     'process.env.NEXT_PUBLIC_PLATFORM': JSON.stringify(''),
     __STANDALONE__: JSON.stringify(standalone),
     __TSUGI_KAI__: JSON.stringify(kai),
+    __TSUGI_MAIN_DISTRIBUTION__: JSON.stringify(mainDistribution),
     __APP_COMMIT__: JSON.stringify(buildCommit()),
     __UNFINISHED_LOCALES__: JSON.stringify(await unfinishedLocales()),
     __LICENSES_FILE__: JSON.stringify(LICENSES_FILE),
@@ -184,7 +186,7 @@ export default defineConfig(async ({ envMode }) => {
         },
       },
       output: {
-        distPath: { root: kai ? 'dist-kai' : 'dist-standalone' },
+        distPath: { root: kai && !mainDistribution ? 'dist-kai' : 'dist-standalone' },
         // Relative, since the TV apps load it from their package's files.
         assetPrefix: 'auto',
         copy: [

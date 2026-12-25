@@ -9,6 +9,7 @@ import { verifyKaiAioWorkspaceHandoff } from './kai-aio-workspace-handoff-browse
 import { verifyKaiDockedScroll } from './kai-docked-scroll-browser.mjs';
 import { verifyReaderSetupBrowser } from './reader-setup-browser.mjs';
 import { verifyKaiRetainedHubs } from './kai-retained-hubs-browser.mjs';
+import { verifyMainDistributionMigrationBrowser } from './main-distribution-migration-browser.mjs';
 import { verifyKaiEdition, verifyKaiImportedWatchRows, verifyKaiEditorialCalendar } from './kai-edition-browser.mjs';
 import { verifyBakedArtworkFallbackBrowser } from './baked-artwork-fallback-browser.mjs';
 import { verifyFilePickerDesignBrowser, verifyMusicFileActionsBrowser } from './file-picker-design-browser.mjs';
@@ -862,6 +863,7 @@ readerSmoke: try {
     ['verifyKaiAioWorkspaceHandoff', browser => verifyKaiAioWorkspaceHandoff({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiItemActionsMenu', browser => verifyKaiItemActionsMenu({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiDockedScroll', browser => verifyKaiDockedScroll({browser})],
+    ['verifyMainDistributionMigrationBrowser', browser => verifyMainDistributionMigrationBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiRetainedHubs', browser => verifyKaiRetainedHubs({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifySilkControlsBrowser', browser => verifySilkControlsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyTypographyBrowser', browser => verifyTypographyBrowser({browser,origin,installDesktopFixture,screenshotDir})],
@@ -1695,7 +1697,7 @@ readerSmoke: try {
   await releaseSettings.getByRole('button',{name:'Check for updates',exact:true}).click();
   await releaseSettings.getByText(/Latest stable: v0.1.0/).waitFor();
   await releaseSettings.getByText('Check this build on GitHub',{exact:true}).waitFor();
-  assert.equal(await releaseSettings.getByRole('link',{name:'View release on GitHub'}).getAttribute('href'),'https://github.com/G1NYU/'+(process.env.TSUGI_EDITION==='kai'?'TSUGI-KAI':'TSUGI')+'/releases/tag/v0.1.0');
+  assert.equal(await releaseSettings.getByRole('link',{name:'View release on GitHub'}).getAttribute('href'),'https://github.com/G1NYU/'+(process.env.TSUGI_EDITION==='kai'&&process.env.TSUGI_DISTRIBUTION!=='tsugi'?'TSUGI-KAI':'TSUGI')+'/releases/tag/v0.1.0');
   await releaseSettings.getByText('Release notes',{exact:true}).focus();
   await page.keyboard.press('Space');
   await releaseSettings.getByText('Fixture release notes',{exact:true}).waitFor();

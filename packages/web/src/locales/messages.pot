@@ -31861,3 +31861,11 @@ msgstr ""
 #: src/app/item/_components/header.tsx
 msgid "External links"
 msgstr ""
+
+#: src/app/servers/page.tsx
+msgid "Movies & TV now use AIOStreams."
+msgstr ""
+
+#: src/app/servers/page.tsx
+msgid "Your local music, books and downloads stay on this device. Earlier direct-watch data is not automatically imported into your server account. Choose or connect an AIOStreams server to continue."
+msgstr ""

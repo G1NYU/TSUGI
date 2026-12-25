@@ -26,9 +26,14 @@ const MAX_ENTRIES: usize = 4096;
 const MAX_BUILD_INFO: u64 = 8192;
 const MAX_PE_HEADER: usize = 1024 * 1024;
 const REPARSE_POINT: u32 = 0x400;
+// The one pre-manifest release accepted for read-only review. The exact
+// published identity is pinned; this does not authorize a downgrade/apply.
+const LEGACY_COMMIT: &str = "e8e7140fe20ae265ffae4e559a45f939dd5b243b";
+const LEGACY_SHA256: &str = "e26fb604d39a1b6a13c6e976f2f820bc6338ee044a21d5c8451d1ed68fa2cd65";
+const LEGACY_BYTES: u64 = 173235714;
 const REQUIRED: &[&str] = &[
     ".portable", "BUILD-INFO.json", "LICENSE", "README-TEST.txt",
-    "current/Tsugi-Kai.exe", "current/libmpv-2.dll", "current/vulkan/vulkan-1.dll",
+    "current/Tsugi.exe", "current/libmpv-2.dll", "current/vulkan/vulkan-1.dll",
     "current/THIRD-PARTY.md", "current/web/index.html",
     "current/music-tools/yt-dlp.exe", "current/music-tools/deno.exe",
     "current/music-tools/SOURCE.txt", "current/music-tools/GPL-3.0.txt",
@@ -52,7 +57,7 @@ const DESIGN: &[&str] = &[
     "current/web/design/shared/hero-train.webp",
 ];
 const PE_FILES: &[&str] = &[
-    "current/Tsugi-Kai.exe", "current/libmpv-2.dll", "current/vulkan/vulkan-1.dll",
+    "current/Tsugi.exe", "current/libmpv-2.dll", "current/vulkan/vulkan-1.dll",
     "current/music-tools/yt-dlp.exe", "current/music-tools/deno.exe",
     "current/vault-tools/aria2-next.exe", "current/media-tools/ffmpeg.exe",
     "current/media-tools/ffprobe.exe",
@@ -171,7 +176,7 @@ fn safe_name(name: &str, directory: bool) -> Result<&str> {
     } else if let Some(sub) = path.strip_prefix("current/") {
         let first = sub.split('/').next().unwrap_or("");
         if matches!(first.to_ascii_lowercase().as_str(), "data" | "read-tools" | "webview2") ||
-            sub.eq_ignore_ascii_case("aiostreams-desktop.exe") || sub.eq_ignore_ascii_case("Tsugi.exe") {
+            sub.eq_ignore_ascii_case("aiostreams-desktop.exe") || sub.eq_ignore_ascii_case("Tsugi-Kai.exe") {
             return Err("Package contains a mutable or legacy application path.");
         }
     } else if directory || !matches!(path, ".portable" | "BUILD-INFO.json" | "LICENSE" | "README-TEST.txt") {
@@ -379,7 +384,7 @@ fn build_identity(bytes: &[u8], expected: &str, legacy: bool) -> Result<()> {
         .map_err(|_| "Invalid package build identity.")?;
     let numeric = |key: &str| value[key].as_str().is_some_and(|s|
         !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit()) && !s.starts_with('0'));
-    if value["repository"] != "G1NYU/TSUGI-KAI" || value["commit"] != expected ||
+    if value["repository"] != "G1NYU/TSUGI" || value["commit"] != expected ||
         !numeric("run_id") || !numeric("run_attempt") ||
         !matches!(value["ref"].as_str(), Some("refs/heads/feature/tsugi-read-runtime" | "refs/heads/main")) {
         return Err("Portable package build identity disagrees with release.");
@@ -401,7 +406,7 @@ fn verify<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &
     if length != expected_bytes { return Err("Package byte count disagrees with release."); }
     let digest = hash(&mut source, length, cancel)?;
     if digest != expected_sha256 { return Err("Package SHA-256 disagrees with release."); }
-    let legacy = false;
+    let legacy = expected_commit == LEGACY_COMMIT && digest == LEGACY_SHA256 && length == LEGACY_BYTES;
     let (entries, unpacked) = directory(&mut source, length, cancel)?;
     inventory(&entries, legacy)?;
     // Use the pinned ZIP crate for actual decompression, while requiring it to
@@ -469,7 +474,7 @@ mod tests {
     fn fixture(extra: Option<(&str, &[u8])>, omit: Option<&str>, identity: &str, bad_pe: bool) -> Vec<u8> {
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-        let info = serde_json::json!({"repository":"G1NYU/TSUGI-KAI", "commit":identity, "run_id":"123",
+        let info = serde_json::json!({"repository":"G1NYU/TSUGI", "commit":identity, "run_id":"123",
             "run_attempt":"1", "ref":"refs/heads/feature/tsugi-read-runtime",
             "package_format":1,"architecture":"windows-x64"}).to_string();
         for name in REQUIRED.iter().chain(DESIGN) {
@@ -537,8 +542,8 @@ mod tests {
     fn rejects_traversal_windows_aliases_mutable_paths_and_file_parent_collisions() {
         for name in ["../data/x","/current/x","current/../data/x","current/a:b","current/NUL.txt",
             "current/COM1.log","current/a. ","current/data/settings","current/read-tools/jre.exe",
-            "current/web/INDEX.HTML","current/WEB/extra","current/Tsugi-Kai.exe/child",
-            "current/aiostreams-desktop.exe","data/config.json"] {
+            "current/web/INDEX.HTML","current/WEB/extra","current/Tsugi.exe/child",
+            "current/aiostreams-desktop.exe","current/Tsugi-Kai.exe","data/config.json"] {
             assert!(inspect(fixture(Some((name,b"x")),None,COMMIT,false)).is_err(),"{name}");
         }
     }
@@ -564,7 +569,7 @@ mod tests {
         let mut bytes = fixture(None,None,COMMIT,false);
         bytes[30] = b'x';
         assert_eq!(inspect(bytes).unwrap_err(),"ZIP local and central entry names disagree.");
-        let info = serde_json::json!({"repository":"G1NYU/TSUGI-KAI","commit":COMMIT,
+        let info = serde_json::json!({"repository":"G1NYU/TSUGI","commit":COMMIT,
             "run_id":"123","run_attempt":"1","ref":"refs/heads/main","package_format":2,
             "architecture":"windows-x64"}).to_string();
         assert!(build_identity(info.as_bytes(),COMMIT,false).is_err());

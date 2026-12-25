@@ -31863,3 +31863,11 @@ msgstr "Show the number of episodes left to watch on show posters."
 #: src/app/item/_components/header.tsx
 msgid "External links"
 msgstr "External links"
+
+#: src/app/servers/page.tsx
+msgid "Movies & TV now use AIOStreams."
+msgstr "Movies & TV now use AIOStreams."
+
+#: src/app/servers/page.tsx
+msgid "Your local music, books and downloads stay on this device. Earlier direct-watch data is not automatically imported into your server account. Choose or connect an AIOStreams server to continue."
+msgstr "Your local music, books and downloads stay on this device. Earlier direct-watch data is not automatically imported into your server account. Choose or connect an AIOStreams server to continue."
