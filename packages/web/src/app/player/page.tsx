@@ -39,7 +39,9 @@ import {
   useYouTubeStream,
 } from '@/lib/playback/stream';
 import { PlaybackReporter } from '@/lib/playback/reporter';
+import { playbackDiagnosticsText, type PlaybackDiagnosticFacts } from '@/lib/playback/playback-diagnostics';
 import { useServerRefract } from '@/lib/playback/server-refract';
+import { AioContentAdvisory } from '@/features/player/aio-content-advisory';
 import { currentHost } from '@/lib/hosts';
 import { appBridge, appLog } from '@/lib/hosts/shell/bridge';
 import { useFeature } from '@/lib/jellyfin/server-info';
@@ -357,7 +359,10 @@ export function PlayerPage({
           />
         </VersionPickerProvider>
       ) : loading ? null : (
-        <Failure itemId={itemId} message={failed} zap={zap} />
+        <Failure itemId={itemId} message={failed} zap={zap} diagnostic={{
+          category: missing ? 'channel-unavailable' : youTubeId && !youTube.data ? 'online-video-unavailable' : 'version-unavailable',
+          engine:'not-started',source:'not-selected',
+        }} />
       )}
     </>
   );
@@ -547,6 +552,7 @@ function Failure({
   onVersions,
   retry,
   zap,
+  diagnostic,
 }: {
   itemId: string;
   message: string;
@@ -555,6 +561,7 @@ function Failure({
   onVersions?: () => void;
   retry?: { label: string; run(): void };
   zap?: Zap;
+  diagnostic: PlaybackDiagnosticFacts;
 }) {
   const { client } = useSession();
   const step = zap?.step;
@@ -572,7 +579,7 @@ function Failure({
       data-ui="player-error"
       className="fixed inset-0 z-20 flex items-center justify-center bg-black/90 p-6"
     >
-      <div className="max-w-md space-y-4 text-center">
+      <div className="w-full max-w-md space-y-4 text-center">
         <p className="text-lg font-semibold [overflow-wrap:anywhere]">
           {message}
         </p>
@@ -647,6 +654,23 @@ function Failure({
             </Button>
           )}
         </div>
+        {!currentHost().tv && <div className="flex flex-col items-center gap-2">
+          <Button
+            intent="gray-outline"
+            className="min-h-11 max-w-full rounded-full"
+            data-ui="copy-playback-diagnostics"
+            leftIcon={<BiCopy />}
+            onClick={() => copyToClipboard(playbackDiagnosticsText({
+              webVersion:__APP_VERSION__,webBuild:__APP_COMMIT__,bridge:appBridge(),facts:diagnostic,
+            }),{
+              onSuccess:()=>toast.success(t`Playback diagnostics copied`),
+              onError:()=>toast.error(t`Could not copy playback diagnostics`),
+            })}
+          >
+            <Trans>Copy playback diagnostics</Trans>
+          </Button>
+          <p className="text-xs text-white/70"><Trans>No links, titles or account details included.</Trans></p>
+        </div>}
       </div>
     </div>
   );
@@ -1050,10 +1074,18 @@ function Player({
       }
     : controls;
   const elsewhere = !!inWindow || !!player.state.pictureInPicture;
+  // The actual server rating is the fallback; read-only configured TMDB
+  // enrichment is optional and cannot block playback.
+  const advisory = (item.Type === 'Movie' || item.Type === 'Episode') && !source.IsInfiniteStream && !launched
+    ? <AioContentAdvisory key={JSON.stringify([client.base,user.Id,item.Id])} item={item}
+        started={player.state.started && player.state.loaded && !player.state.error}
+        hidden={!!failure || !!pip || !!mini || elsewhere || !!next.asking || player.state.paused} />
+    : null;
 
   if (pip)
     return (
       <div data-page="player" className="fixed inset-0">
+        {advisory}
         {/* Android draws its own controls over the small window. */}
         {currentHost().name === 'desktop' && (
           <PictureInPicture
@@ -1070,6 +1102,7 @@ function Player({
   // The same element either way, as a new video would start the file again.
   return (
     <div data-page="player" className={mini ? 'contents' : 'fixed inset-0'}>
+      {advisory}
       {!hostPlayer && (
         <>
           <div ref={slot} className="contents" />
@@ -1166,6 +1199,14 @@ function Player({
               onVersions={switchVersion}
               retry={player.retry}
               zap={zap}
+              diagnostic={{
+                category: player.state.started ? 'during-playback' : player.state.loaded ? 'before-first-frame' : 'before-load',
+                engine: launched ? 'external-mpv' : hostPlayer ? currentHost().name==='desktop' ? 'mpv' : 'native' : 'browser',
+                source: source.IsInfiniteStream ? 'live' : local?.local ? 'local-file' : youTube ? 'online-video' : 'server',
+                loaded: player.state.loaded,firstFrame:player.state.started,waiting:player.state.waiting,
+                retryAvailable:!!player.retry,converting:!!player.state.stream,
+                directPlaySupported:source.SupportsDirectPlay??undefined,conversionSupported:source.SupportsTranscoding??undefined,
+              }}
             />
           ) : (
             <>

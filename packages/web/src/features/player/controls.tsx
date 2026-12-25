@@ -148,6 +148,9 @@ export function PlayerControls({
   const customKai=typeof scope==='string';
   const reverseKai=customKai&&!kaiAppearance.series&&item.Type==='Episode'&&!!item.Name&&!!item.SeriesName&&displayTitle===undefined&&caption===undefined;
   const [pauseSynopsis] = useSetting(settings.controls.pauseSynopsis);
+  // Without a real synopsis, keep the paused image and controls instead of
+  // replacing them with an empty/title-only black screen.
+  const hasPauseSynopsis = (item.Type === 'Movie' || item.Type === 'Episode') && !!item.Overview?.trim();
   const latest = useLatest(player);
   const tv = !!currentHost().tv;
   const root = React.useRef<HTMLDivElement>(null);
@@ -200,8 +203,12 @@ export function PlayerControls({
     scrub?.resume !== undefined;
   const pauseScreenFits =
     pauseSynopsis &&
+    hasPauseSynopsis &&
     !live &&
+    state.loaded &&
     ready &&
+    !state.waiting &&
+    !state.reconnecting &&
     !player.external &&
     !locked &&
     state.paused &&
@@ -533,7 +540,7 @@ export function PlayerControls({
       player={player}
       item={item}
       paused={state.paused}
-      pauseSynopsis={pauseSynopsis}
+      pauseSynopsis={pauseSynopsis && hasPauseSynopsis}
       waiting={state.waiting && !state.error}
       onPointerType={(type) => setTouch(!tv && type === 'touch')}
       under={<div className="absolute inset-0 touch-none" {...gestures} />}

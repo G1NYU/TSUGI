@@ -1,0 +1,51 @@
+/* A compact extension of the shared notification surface; use its existing
+   placement, lifecycle and accessibility instead of adding a second overlay. */
+[data-sonner-toast][data-styled='true'].tsugi-whats-new-toast {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 18px 12px;
+}
+[data-sonner-toast][data-styled='true'].tsugi-whats-new-toast [data-content] {
+  flex-basis: 100%;
+  min-inline-size: 0;
+}
+[data-sonner-toast][data-styled='true'].tsugi-whats-new-toast [data-title] {
+  padding-inline-end: 40px;
+  font-weight: 650;
+}
+[data-sonner-toast][data-styled='true'].tsugi-whats-new-toast [data-description] {
+  font-size: 13px;
+  line-height: 1.45;
+}
+[data-sonner-toast][data-styled='true'].tsugi-whats-new-toast [data-button] {
+  min-block-size: 44px;
+  margin: 0;
+  padding-inline: 14px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / .10);
+  color: inherit;
+  white-space: normal;
+}
+[data-sonner-toast][data-styled='true'].tsugi-whats-new-toast [data-close-button] {
+  inset: 3px 4px auto auto;
+  inset-inline: auto 4px;
+  transform: none;
+  inline-size: 44px;
+  block-size: 44px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+[data-sonner-toast][data-styled='true'].tsugi-whats-new-toast [data-close-button] svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+[data-sonner-toast][data-styled='true'].tsugi-whats-new-toast :is([data-button],[data-close-button]):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+@media (max-width: 600px) {
+  [data-sonner-toast].tsugi-whats-new-toast {
+    margin-block-start: 40px;
+  }
+}

@@ -165,7 +165,7 @@ export function VersionPickerProvider({
   const downloaded = useFindDownloaded();
   const [autoPick] = useSetting(settings.playback.autoPlayFirst);
   const [preload] = useSetting(settings.playback.preloadVersions);
-  const { base } = useSession().client;
+  const { client: { base }, versionFilters } = useSession();
   const latest = React.useRef({
     straight,
     queryClient,
@@ -360,7 +360,7 @@ export function VersionPickerProvider({
   const restoreFocus = useRestoreFocus(open);
   const versions = request && (
     <Versions
-      key={request.item.Id}
+      key={JSON.stringify([versionFilters.epoch,request.item.Id,!!request.download])}
       request={request}
       compact={sheet}
       onDone={() => setRequest(null)}

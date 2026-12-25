@@ -40,7 +40,9 @@ describe('Tsugi preferences backup',()=>{
   });
   it('round-trips the default and every native layout and visualizer',()=>{
     const initial=capturePreferencesBackup();
-    expect(initial.settings.layout).toBe('default');
+    expect(initial.settings.layout).toBe('tape');
+    expect(initial.settings.theme).toBe('matte');
+    expect(initial.settings.accent).toBe('graphite');
     expect(initial.settings.matrix).toBe('ribbon');
     expect(parsePreferencesBackup(JSON.stringify(initial))).toEqual(initial);
     for(const layout of ['default','junction','nocturne','offcut','tape'] as const){

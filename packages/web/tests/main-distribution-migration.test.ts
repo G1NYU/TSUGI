@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/lib/hosts/shell/bridge',()=>({appBridge:vi.fn(),ask:vi.fn()}));
+vi.mock('@lingui/core/macro',()=>({t:(strings:TemplateStringsArray)=>strings.join('')}));
 
 afterEach(()=>{
   vi.unstubAllGlobals();
@@ -14,6 +15,22 @@ function fixtureStorage(seed:Record<string,string>) {
 }
 
 describe('main TSUGI distribution with Kai renderer',()=>{
+  it('limits the migration notice to the original installed v1.1.0 and not later versions or Kai',async()=>{
+    vi.stubGlobal('__TSUGI_KAI__',true);
+    vi.stubGlobal('__TSUGI_MAIN_DISTRIBUTION__',true);
+    const bridge=await import('../src/lib/hosts/shell/bridge');
+    const appBridge=vi.mocked(bridge.appBridge);
+    const {isOfficialMigrationBuild}=await import('../src/lib/migration-notice');
+    appBridge.mockReturnValue({platform:'windows',tsugiReleaseCheck:true,tsugiInstalledVersion:'v1.1.0'} as ReturnType<typeof bridge.appBridge>);
+    expect(isOfficialMigrationBuild()).toBe(true);
+    appBridge.mockReturnValue({platform:'windows',tsugiReleaseCheck:true,tsugiInstalledVersion:'1.1.1'} as ReturnType<typeof bridge.appBridge>);
+    expect(isOfficialMigrationBuild()).toBe(false);
+    vi.stubGlobal('__TSUGI_MAIN_DISTRIBUTION__',false);
+    vi.resetModules();
+    const separate=await import('../src/lib/migration-notice');
+    expect(separate.isOfficialMigrationBuild()).toBe(false);
+  });
+
   it('keeps Kai UI while accepting links and assets only for the original updater channel',async()=>{
     vi.stubGlobal('__TSUGI_KAI__',true);
     vi.stubGlobal('__TSUGI_MAIN_DISTRIBUTION__',true);

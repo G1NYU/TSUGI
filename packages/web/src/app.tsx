@@ -83,6 +83,7 @@ import { GlobalAppearance, GlobalSettingsDialog } from './components/shell/globa
 import { DiscordShareHost } from './components/media/discord-share';
 import { startScheduledBackups } from './lib/backup/scheduled-runner';
 import { TsugiReleasePrompt } from './components/shell/tsugi-release-prompt';
+import { TsugiWhatsNew } from './components/shell/tsugi-whats-new';
 
 /** The web app served at the Jellyfin API's `/web`. */
 export default function JellyfinWebApp() {
@@ -230,6 +231,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const consumeLibraryTarget = React.useCallback((target: LibraryTarget)=>setLibraryTarget(value=>value===target?null:value),[]);
   const openLibrarySearch = React.useCallback((query = '', scope?: LibraryTarget['kind'])=>{setLibraryProvider(null);setLibraryThemeSearch(false);setLibraryQuery(query.slice(0,200));setLibraryScope(scope);},[]);
   const [globalSettings, setGlobalSettings] = React.useState(false);
+  const [returningInstallation] = React.useState(hasCompletedIntroduction);
   const [settingsTarget, setSettingsTarget] = React.useState<WorkspaceSettingTarget | null>(null);
   const [readerSettingsBlocked, setReaderSettingsBlocked] = React.useState(false);
   const [musicSettingsBlocked, setMusicSettingsBlocked] = React.useState(false);
@@ -558,6 +560,8 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     <DesktopAreaContext.Provider value={desktop ? areaActions : null}>
       <>
       <PageBackground router={webRouter} serverActive={!desktop || (area === 'video' && !!base && !picking)} />
+      {desktop && <TsugiWhatsNew returning={returningInstallation} landing={!globalSettings && libraryQuery === null && area === 'welcome'}
+        aioLanding={!globalSettings && libraryQuery === null && area === 'video'} onReadNotes={openUpdates}/>}
       {desktop && <><RichPresenceSession /><GlobalAppearance /><DiscordShareHost /><GlobalSettingsDialog open={globalSettings} initialSection={settingsSection} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} workspaceSettings={workspaceSettings} onOpenWorkspaceSetting={openWorkspaceSetting} /></>}
       {desktop && libraryQuery !== null && <LocalLibrarySearch initialQuery={libraryQuery} initialScope={libraryScope} books={books} readerReady={readerReady} sourceActions={librarySourceActions} onClose={closeLibrarySearch} onOpen={openLibraryResult} />}
       <WorkspaceSwitch desktop={desktop} workspaceKey={desktop && area !== 'video' ? area : (picking && base ? 'picker' : (base ?? 'servers'))}>

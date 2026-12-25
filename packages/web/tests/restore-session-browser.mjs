@@ -37,7 +37,7 @@ export async function verifyRestoreSessionBrowser({browser,origin,installDesktop
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   const journal=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-portable-restore-session-v1')));
-  const theme=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('aiokai-desktop-player-theme-v1')??'"sumi"'));
+  const theme=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('aiokai-desktop-player-theme-v1')??'"matte"'));
   const file=value=>({name:'checkpoint-fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(value))});
   try{
     // A single init script fixes the fixture-install order, including reloads.

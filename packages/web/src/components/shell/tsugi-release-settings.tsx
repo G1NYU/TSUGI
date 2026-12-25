@@ -11,6 +11,7 @@ import {
   safeTsugiReleaseNotesLink,tsugiReleasePage,TSUGI_RELEASES,type TsugiUpdate,writeTsugiAutoCheck,
 } from '@/lib/hosts/shell/tsugi-release';
 import './tsugi-release-settings.css';
+import { isOfficialMigrationBuild, migrationHighlights } from '@/lib/migration-notice';
 import { StagedProgressBar } from './staged-progress';
 
 function useLatestRelease() {
@@ -128,6 +129,10 @@ export function TsugiReleaseSettings(){
 
   return <section className="tsugi-app-general" data-ui="tsugi-release-settings" aria-label={t`Tsugi updates`}>
     <h3><Trans>Updates</Trans></h3>
+    {isOfficialMigrationBuild()&&<details className="tsugi-release-disclosure" data-ui="tsugi-migration-notes">
+      <summary><Trans>What’s new in TSUGI 1.1.0</Trans></summary>
+      <div className="tsugi-release-notes"><p>{migrationHighlights()}</p></div>
+    </details>}
     <div className="tsugi-release-result">
       <div role={error?'alert':'status'} aria-atomic="true">
         <strong>{title}</strong>

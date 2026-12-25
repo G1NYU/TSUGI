@@ -169,9 +169,9 @@ export async function verifyWatchOpeningBrowser({browser,origin,installDesktopFi
     await rating.waitFor();
     await rating.getByText('12A',{exact:true}).waitFor();
     assert.equal(await rating.getByText('GB',{exact:true}).count(),0,'no visible country suffix');
-    const violence=rating.getByRole('listitem').filter({hasText:'Violence & Gore'});
+    const violence=rating.getByRole('listitem').filter({hasText:/violence/i});
     await violence.getByText('Moderate',{exact:true}).waitFor();
-    await rating.getByRole('listitem').filter({hasText:'Profanity'}).getByText('Mild',{exact:true}).waitFor();
+    await rating.getByRole('listitem').filter({hasText:/language/i}).getByText('Mild',{exact:true}).waitFor();
     assert.equal(await rating.locator('button,svg').count(),0,'only text is shown over the video');
     await loader.waitFor({state:'hidden'});
     const stagger=await rating.evaluate(node=>{

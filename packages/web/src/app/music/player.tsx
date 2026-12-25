@@ -36,6 +36,7 @@ import './offcut.css';
 import './player-title-polish.css';
 import './player-expand-entry.css';
 import { FROSTED_NOTICE_KEY, musicTime } from '@/lib/music/player-visuals';
+import { isOfficialMigrationBuild } from '@/lib/migration-notice';
 import { toast } from 'sonner';
 import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';
@@ -227,7 +228,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   // Leave the notice pending until the user actually sees the new mini-player.
   const announcedFrost = React.useRef(false);
   React.useEffect(() => {
-    if (!visible || p.live || p.expanded || dockNow || visualSettings.prefs.surfaceTheme!=='frosted' ||
+    if (isOfficialMigrationBuild() || !visible || p.live || p.expanded || dockNow || visualSettings.prefs.surfaceTheme!=='frosted' ||
         announcedFrost.current || storage.get(FROSTED_NOTICE_KEY)===true) return;
     announcedFrost.current=true;
     storage.set(FROSTED_NOTICE_KEY,true);

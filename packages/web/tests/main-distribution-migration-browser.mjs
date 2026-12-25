@@ -42,6 +42,7 @@ export async function verifyMainDistributionMigrationBrowser({browser,origin,ins
     try {
       await page.addInitScript({content:'('+installDesktopFixture.toString()+')(false,"Fixture native track",false,false);('+installStremioFixture.toString()+')(false);('+function(){
         window.__readerFixture.vaultJobs=[{id:'vault-legacy-done',vault_title:'Legacy completed archive.zip',vault_direct:true,state:'done',bytes:4096,total:4096}];
+        window.aiostreamsApp.tsugiInstalledVersion='1.1.0';
       }.toString()+')();'});
       await page.route('**/*',route=>{
         const url=new URL(route.request().url()),path=url.pathname;
@@ -81,8 +82,11 @@ export async function verifyMainDistributionMigrationBrowser({browser,origin,ins
         await page.locator('[data-page="home"]:visible').waitFor();
         await page.waitForFunction(()=>document.title==='Tsugi');
         assert.equal(await page.locator('[data-page="direct-watch"]').count(),0);
+        const notice=page.locator('.tsugi-whats-new-toast[data-sonner-toast]');
+        await notice.waitFor();
         await photo('existing-aio');
         await rail().locator('.tsugi-rail-media button[data-name="music"]').click();
+        await notice.waitFor({state:'detached'});
       }else{
         const picker=page.locator('[data-page="sign-in"][data-name="servers"]');
         await picker.waitFor();

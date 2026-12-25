@@ -36,14 +36,14 @@ describe('Tsugi visualizer preferences', () => {
 });
 
 describe('Tsugi Studio player persistence', () => {
-  it('defaults to Gallery and preserves all explicitly chosen native layouts', () => {
-    expect(readPlayerStage()).toEqual({id:'default', imported:null, template:null});
+  it('defaults to Tape Deck and preserves all explicitly chosen native layouts', () => {
+    expect(readPlayerStage()).toEqual({id:'tape', imported:null, template:null});
     for (const id of ['default','junction','nocturne','offcut','tape'] as const) {
       savePlayerStage(id, null);
       expect(readPlayerStage().id).toBe(id);
     }
     values.set('tsugi-desktop-player-stage-v1', JSON.stringify({id:'invalid', imported:null}));
-    expect(readPlayerStage().id).toBe('default');
+    expect(readPlayerStage().id).toBe('tape');
   });
   it('restores a previously imported Studio player and its selection', () => {
     savePlayerStage('imported', file);
@@ -60,7 +60,7 @@ describe('Tsugi Studio player persistence', () => {
   });
   it('rejects invalid saved imports without crashing', () => {
     savePlayerStage('imported', { ...file, layers: [{kind:'script',visible:true}] });
-    expect(readPlayerStage().id).toBe('default');
+    expect(readPlayerStage().id).toBe('tape');
     expect(readPlayerStage().template).toBeNull();
   });
   it('keeps imported selection independent from the display size setting', () => {
@@ -77,7 +77,7 @@ describe('Tsugi Studio player persistence', () => {
       setItem: () => { throw Error('blocked'); },
     });
     expect(() => savePlayerStage('junction', file)).not.toThrow();
-    expect(readPlayerStage().id).toBe('default');
+    expect(readPlayerStage().id).toBe('tape');
   });
 });
 

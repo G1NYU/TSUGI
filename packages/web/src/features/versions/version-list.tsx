@@ -97,7 +97,7 @@ export function Versions({
   /** In a narrow sheet, however wide the screen. */
   compact: boolean;
 }) {
-  const { client } = useSession();
+  const { client, versionFilters } = useSession();
   const { item } = request;
   const purpose = request.download ? 'download' : undefined;
   const [preloaded] = useSetting(settings.playback.preloadVersions);
@@ -118,15 +118,19 @@ export function Versions({
   const replaceVersion = useReplaceVersion();
   const download = request.download;
   const [startMs, setStartMs] = React.useState(request.startMs);
-  const [filter, setFilter] = React.useState('');
+  const filterPurpose = download ? 'download' : 'playback';
+  const [initialFilter] = React.useState(() => kaiEdition
+    ? versionFilters.restore(item.Id,filterPurpose)
+    : {filter:'',quickName:null,resolution:null});
+  const [filter, setFilter] = React.useState(initialFilter.filter);
   const filterInput = React.useRef<HTMLInputElement>(null);
   const clearFilter = () => {
     setFilter('');
     filterInput.current?.focus({ preventScroll: true });
   };
   const [quickFilters] = useSetting(settings.playback.quickFilters);
-  const [quickName, setQuickName] = React.useState<string | null>(null);
-  const [resolution,setResolution] = React.useState<ResolutionFilter | null>(null);
+  const [quickName, setQuickName] = React.useState<string | null>(initialFilter.quickName);
+  const [resolution,setResolution] = React.useState<ResolutionFilter | null>(initialFilter.resolution);
   const badges = useBadges();
   const sources = React.useMemo(
     () =>
@@ -231,6 +235,7 @@ export function Versions({
   }, [partial, limit, pageKey]);
 
   const start = (source: SourceInfo) => {
+    if(kaiEdition) versionFilters.remember(item.Id,filterPurpose,{filter,quickName,resolution:selectedResolution});
     if (download) {
       onDone();
       if (download.replace) replaceVersion(download.replace, source);

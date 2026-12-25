@@ -41,7 +41,7 @@ describe('Tsugi music theme pack', () => {
     }
   });
   it('only accepts bundled, validated theme names', () => {
-    expect(DEFAULT_PLAYER_THEME).toBe('sumi');
+    expect(DEFAULT_PLAYER_THEME).toBe('matte');
     expect(Object.keys(PLAYER_PALETTES).sort()).toEqual(['aio-dark', 'blue-hour', 'carbon', 'deep-tide', 'dune', 'matte', 'mocha', 'moss', 'mulberry', 'nightfall', 'redwood', 'sumi']);
     expect(Object.keys(PLAYER_ACCENTS).sort()).toEqual(['amber', 'apricot', 'blue', 'chartreuse', 'citrus', 'coral', 'crimson', 'cyan', 'graphite', 'iris', 'lavender', 'mint', 'rose', 'smoke', 'soft-red']);
     expect(isPlayerTheme('sumi')).toBe(true);
@@ -50,6 +50,26 @@ describe('Tsugi music theme pack', () => {
     expect(isPlayerTheme('nightfall')).toBe(true);
     expect(isPlayerTheme('__proto__')).toBe(false);
     expect(isPlayerTheme('https://elsewhere.test/skin.css')).toBe(false);
+  });
+
+  it('defaults to Matte black and Graphite without rewriting unset or explicit legacy choices', () => {
+    const saved = new Map<string, string>();
+    const setItem = vi.fn((key: string, value: string) => saved.set(key, value));
+    vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem });
+    expect(readPlayerTheme()).toBe('matte');
+    expect(readPlayerAccent()).toBe('graphite');
+    expect(playerAccentColor(readPlayerAccent())).toBe('#28292E');
+    expect(setItem).not.toHaveBeenCalled();
+    saved.set('aiokai-desktop-player-theme-v1', JSON.stringify('sumi'));
+    saved.set('tsugi-global-accent-v1', JSON.stringify('coral'));
+    expect(readPlayerTheme()).toBe('sumi');
+    expect(readPlayerAccent()).toBe('coral');
+    expect(setItem).not.toHaveBeenCalled();
+    saved.set('aiokai-desktop-player-theme-v1', JSON.stringify('invalid'));
+    saved.set('tsugi-global-accent-v1', JSON.stringify('invalid'));
+    expect(readPlayerTheme()).toBe('matte');
+    expect(readPlayerAccent()).toBe('graphite');
+    expect(setItem).not.toHaveBeenCalled();
   });
 
   it('keeps saved Moss profiles on the Leather Brown replacement', () => {

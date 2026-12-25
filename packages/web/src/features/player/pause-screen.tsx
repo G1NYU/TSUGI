@@ -38,11 +38,11 @@ export function PauseScreen({
       data-visible={shown || undefined}
       aria-hidden={!shown}
       className={cn(
-        'pointer-events-none absolute inset-0 flex items-center bg-black text-white transition-opacity duration-700 ease-out motion-reduce:transition-none',
+        'pointer-events-none absolute inset-0 flex items-center bg-black px-[max(1.5rem,8vw)] text-white transition-opacity duration-700 ease-out motion-reduce:transition-none',
         shown ? 'opacity-100' : 'opacity-0'
       )}
     >
-      <div className="relative max-w-[min(42rem,70vw)] space-y-3 ps-[max(1.5rem,8vw)]">
+      <div className="relative min-w-0 w-full max-w-[42rem] space-y-3">
         {logo && failedLogo !== logo ? (
           <CachedImage
             data-ui="pause-logo"
@@ -54,7 +54,7 @@ export function PauseScreen({
         ) : (
           <p
             data-ui="pause-title"
-            className="text-balance text-3xl font-bold sm:text-5xl"
+            className="line-clamp-3 text-balance break-words text-3xl font-bold sm:line-clamp-2 sm:text-5xl"
           >
             {title}
           </p>
@@ -72,7 +72,7 @@ export function PauseScreen({
             {item.Name && (
               <p
                 data-ui="pause-episode-title"
-                className="text-xl font-semibold sm:text-2xl"
+                className="line-clamp-2 break-words text-xl font-semibold sm:text-2xl"
               >
                 {item.Name}
               </p>
@@ -82,7 +82,7 @@ export function PauseScreen({
         {item.Overview && (
           <p
             data-ui="pause-overview"
-            className="line-clamp-4 text-sm text-gray-200 sm:text-base"
+            className="line-clamp-8 break-words text-sm leading-relaxed text-gray-200 sm:line-clamp-6 sm:text-base [@media(max-height:500px)]:line-clamp-3"
           >
             {item.Overview}
           </p>

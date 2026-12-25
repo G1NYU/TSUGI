@@ -8,7 +8,7 @@ const KEY = 'tsugi-desktop-player-stage-v1';
 export type PlayerStageId = 'default' | 'junction' | 'nocturne' | 'offcut' | 'tape' | 'imported';
 type StoredStage = { id: PlayerStageId; imported: unknown };
 export type PlayerStageState = StoredStage & { template: EclipsePlayerTemplate | null };
-const DEFAULT_STAGE: PlayerStageId = 'default'; // Gallery
+const DEFAULT_STAGE: PlayerStageId = 'tape'; // Tape Deck
 const valid: readonly string[] = ['default', 'junction', 'nocturne', 'offcut', 'tape', 'imported'];
 
 export function readPlayerStage(): PlayerStageState {

@@ -20,6 +20,12 @@ import { verifyAnimeEpisodePerformanceBrowser } from './anime-episode-performanc
 import { verifyAiringTastePolish } from './watch-airing-taste-polish-browser.mjs';
 import { verifyWatchAutoplayBrowser } from './watch-autoplay-browser.mjs';
 import { verifyWatchPauseSynopsisBrowser } from './watch-pause-synopsis-browser.mjs';
+import { verifyAioPauseSynopsisBrowser } from './aio-pause-synopsis-browser.mjs';
+import { verifyAioContentAdvisoryBrowser } from './aio-content-advisory-browser.mjs';
+import { verifyMusicDefaultsBrowser } from './music-defaults-browser.mjs';
+import { verifyTsugiWhatsNewBrowser } from './tsugi-whats-new-browser.mjs';
+import { verifyAioVersionFilterMemoryBrowser } from './aio-version-filter-memory-browser.mjs';
+import { verifyAioPlaybackDiagnosticsBrowser } from './aio-playback-diagnostics-browser.mjs';
 import { verifyWatchOpeningBrowser, verifyWatchAutoplayNextBrowser } from "./watch-opening-browser.mjs";
 import { verifyTsugiAppLanguagesBrowser } from './tsugi-app-languages-browser.mjs';
 import { verifyLiquidGlassBrowser } from './liquid-glass-browser.mjs';
@@ -874,6 +880,12 @@ readerSmoke: try {
     ["verifyDiscoverToolbar", browser => verifyDiscoverToolbar({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWatchAutoplayBrowser', browser => verifyWatchAutoplayBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchPauseSynopsisBrowser', browser => verifyWatchPauseSynopsisBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyAioPauseSynopsisBrowser', browser => verifyAioPauseSynopsisBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyAioContentAdvisoryBrowser', browser => verifyAioContentAdvisoryBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyMusicDefaultsBrowser', browser => verifyMusicDefaultsBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyTsugiWhatsNewBrowser', browser => verifyTsugiWhatsNewBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyAioVersionFilterMemoryBrowser', browser => verifyAioVersionFilterMemoryBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyAioPlaybackDiagnosticsBrowser', browser => verifyAioPlaybackDiagnosticsBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchOpeningBrowser', browser => verifyWatchOpeningBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchAutoplayNextBrowser', browser => verifyWatchAutoplayNextBrowser({ browser,origin,installDesktopFixture })],
     ['verifyTsugiAppLanguagesBrowser', browser => verifyTsugiAppLanguagesBrowser({browser,origin,installDesktopFixture,screenshotDir})],
@@ -1454,9 +1466,9 @@ readerSmoke: try {
   await capture('00-illustrated-app-settings');
   const defaultLayout=bootSettings.getByLabel('Default player layout');
   const defaultVisualizer=bootSettings.getByLabel('Default visualizer');
-  assert.equal(await defaultLayout.inputValue(),'default','fresh settings default to Gallery');
+  assert.equal(await defaultLayout.inputValue(),'tape','fresh settings default to Tape Deck');
   assert.equal(await defaultVisualizer.inputValue(),'ribbon','fresh settings default to Ribbon');
-  assert.deepEqual(await defaultLayout.locator('option').evaluateAll(options=>options.map(option=>option.value)),['default','junction','nocturne','offcut']);
+  assert.deepEqual(await defaultLayout.locator('option').evaluateAll(options=>options.map(option=>option.value)),['default','junction','nocturne','offcut','tape']);
   assert.deepEqual(await defaultVisualizer.locator('option').evaluateAll(options=>options.map(option=>option.value)),[
     'spectrum-smooth','spectrum-steps','spectrum-angular','wave-steps','wave-smooth','wave-staircase','wave-pixels','spectrum-pixels',
     'radial-bars','radial-steps','radial-pixels','radial-fluid','ribbon','spectrum-blocks','flow','pulse-field',

@@ -10,6 +10,7 @@ import {
   signedOut,
 } from './credentials';
 import { storage } from '@/lib/storage';
+import { VersionFilterMemory } from '@/lib/version-filter-memory';
 import { settings, syncPreferences } from '@/lib/settings';
 import { useLatest } from '@/hooks/use-latest';
 import { forgetSavedUser, forgetUser, savedUser, saveUser } from '@/lib/cache';
@@ -27,6 +28,7 @@ import type {
 interface SessionValue {
   client: JellyfinClient;
   user: UserDto;
+  versionFilters: VersionFilterMemory;
   /** A client acting as another user of the configuration. */
   clientFor(userId: string): Promise<JellyfinClient>;
   switchUser(): void;
@@ -518,9 +520,12 @@ export function SessionProvider({
     [client, user.Id]
   );
 
+  // Shared by the shell and the nested player picker, discarded with the
+  // authenticated identity. Nothing is written to browser storage.
+  const versionFilters = React.useMemo(() => new VersionFilterMemory(), [client, user.Id]);
   const value = React.useMemo(
-    () => ({ client, user, clientFor, switchUser, signOut, changeServer }),
-    [client, user, clientFor, switchUser, signOut, changeServer]
+    () => ({ client, user, clientFor, switchUser, signOut, changeServer, versionFilters }),
+    [client, user, clientFor, switchUser, signOut, changeServer, versionFilters]
   );
   return (
     <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

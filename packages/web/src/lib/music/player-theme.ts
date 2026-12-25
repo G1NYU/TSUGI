@@ -81,7 +81,7 @@ export type PlayerThemeId = keyof typeof PLAYER_PALETTES;
 
 /** Keep the existing key: migrating it would reset current users' choices. */
 const KEY = 'aiokai-desktop-player-theme-v1';
-export const DEFAULT_PLAYER_THEME: PlayerThemeId = 'sumi';
+export const DEFAULT_PLAYER_THEME: PlayerThemeId = 'matte';
 
 export function isPlayerTheme(value: unknown): value is PlayerThemeId {
   return typeof value === 'string' &&
@@ -126,6 +126,7 @@ export const PLAYER_ACCENTS = {
 export type PlayerAccentPresetId = keyof typeof PLAYER_ACCENTS;
 export type PlayerAccentId = PlayerAccentPresetId | `#${string}`;
 const ACCENT_KEY = 'tsugi-global-accent-v1';
+export const DEFAULT_PLAYER_ACCENT: PlayerAccentPresetId = 'graphite';
 export function isPlayerAccent(value: unknown): value is PlayerAccentPresetId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PLAYER_ACCENTS, value);
 }
@@ -140,8 +141,8 @@ export function portablePlayerAccent(value: unknown): PlayerAccentId | undefined
 export function readPlayerAccent(): PlayerAccentId {
   try {
     const value = storage.get<unknown>(ACCENT_KEY);
-    return portablePlayerAccent(value) ?? 'coral';
-  } catch { return 'coral'; }
+    return portablePlayerAccent(value) ?? DEFAULT_PLAYER_ACCENT;
+  } catch { return DEFAULT_PLAYER_ACCENT; }
 }
 export function savePlayerAccent(value: PlayerAccentId): void {
   const validated=portablePlayerAccent(value);
@@ -149,7 +150,7 @@ export function savePlayerAccent(value: PlayerAccentId): void {
 }
 /** Presets and custom opaque HEX colors share a single portable preference. */
 export function playerAccentColor(id: PlayerAccentId): string {
-  const validated=portablePlayerAccent(id) ?? 'coral';
+  const validated=portablePlayerAccent(id) ?? DEFAULT_PLAYER_ACCENT;
   return isPlayerAccent(validated) ? PLAYER_ACCENTS[validated] : validated;
 }
 function luminance(value: string): number | undefined {

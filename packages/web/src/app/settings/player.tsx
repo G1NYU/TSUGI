@@ -406,7 +406,7 @@ function ControlsCard() {
       <Switch
         side="right"
         label={t`Show synopsis while paused`}
-        help={t`Shows the title and synopsis on a black screen when playback stays paused. Move the pointer or press a control to return to the picture.`}
+        help={t`Shows the title and available synopsis on a black screen after a few seconds paused. Move the pointer or press a control to return to the picture.`}
         value={pauseSynopsis}
         onValueChange={setPauseSynopsis}
       />

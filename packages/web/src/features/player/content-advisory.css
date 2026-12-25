@@ -1,0 +1,100 @@
+/* Reference: transparent rating and descriptor lockup over the actual video.
+ * Native MPV remains visible behind the WebView; only chips are opaque. */
+.tsugi-watch-content-advisory {
+  position:absolute;
+  inset-block-start:80px;
+  inset-inline-start:24px;
+  z-index:30;
+  display:flex;
+  align-items:center;
+  gap:clamp(16px,1.8vw,32px);
+  inline-size:max-content;
+  max-inline-size:calc(100% - 48px);
+  pointer-events:none;
+  color:#fff;
+  text-shadow:0 1px 2px #000,0 1px 5px #0009;
+}
+.tsugi-watch-advisory-title {
+  flex-shrink:0;
+  min-inline-size:0;
+  max-inline-size:100%;
+  line-height:1.04;
+}
+.tsugi-watch-advisory-title strong {
+  display:block;
+  font-size:clamp(28px,2.4vw,48px);
+  font-weight:550;
+  letter-spacing:-.025em;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.tsugi-watch-advisory-divider {
+  align-self:stretch;
+  flex:0 0 1px;
+  margin-block:-4px;
+  background:#fff;
+  box-shadow:0 0 4px #0009;
+}
+.tsugi-watch-content-advisory ul {
+  display:grid;
+  min-inline-size:0;
+  gap:clamp(9px,.8vw,14px);
+}
+.tsugi-watch-content-advisory li {
+  display:grid;
+  grid-template-columns:clamp(22px,1.7vw,32px) minmax(0,1fr);
+  align-items:center;
+  column-gap:clamp(9px,1vw,17px);
+  font-size:clamp(13px,1vw,18px);
+  line-height:1.25;
+  overflow-wrap:anywhere;
+}
+.tsugi-watch-advisory-code {
+  display:grid;
+  place-items:center;
+  aspect-ratio:1;
+  border-radius:4px;
+  background:#f7f8f6;
+  color:#26302f;
+  font-size:clamp(11px,.85vw,15px);
+  line-height:1;
+  font-weight:600;
+  text-shadow:none;
+  letter-spacing:-.025em;
+}
+.tsugi-watch-advisory-copy {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:3px 8px;
+  font-weight:590;
+}
+.tsugi-watch-advisory-severity {
+  color:#ffffffe0;
+  font-size:.75em;
+  font-weight:450;
+}
+@media (max-width:560px) {
+  .tsugi-watch-content-advisory { gap:14px; }
+  .tsugi-watch-advisory-title:not([data-short-rating]) { max-inline-size:36%; }
+  .tsugi-watch-advisory-title[data-short-rating] strong { white-space:nowrap; }
+  .tsugi-watch-content-advisory:not(:has(ul)) .tsugi-watch-advisory-title { max-inline-size:100%; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .tsugi-watch-content-advisory :is(.tsugi-watch-advisory-title,li) {
+    animation:tsugi-watch-advisory-line-in 350ms cubic-bezier(.16,1,.3,1) both;
+  }
+  .tsugi-watch-advisory-divider { animation:tsugi-watch-advisory-divider-in 350ms ease-out both; }
+  .tsugi-watch-content-advisory:dir(rtl) { --tsugi-advisory-entry:12px; --tsugi-advisory-overshoot:-2px; }
+  .tsugi-watch-content-advisory[data-phase='collapsing'] { animation:tsugi-watch-advisory-out 160ms ease-out forwards; }
+  @keyframes tsugi-watch-advisory-line-in {
+    from { opacity:0;transform:translateX(var(--tsugi-advisory-entry,-12px)); }
+    76% { opacity:.98;transform:translateX(var(--tsugi-advisory-overshoot,2px)); }
+    to { opacity:1;transform:none; }
+  }
+  @keyframes tsugi-watch-advisory-divider-in { from { opacity:0; } to { opacity:1; } }
+  @keyframes tsugi-watch-advisory-out { to { opacity:0; } }
+}
+@media (prefers-reduced-motion:reduce) {
+  .tsugi-watch-content-advisory[data-phase='collapsing'] { opacity:0; }
+}
