@@ -7,6 +7,7 @@ export type ResumeTarget =
   | { kind: 'book'; id: string }
   | { kind: 'novel'; id: string; fingerprint: string; offline: boolean }
   | { kind: 'watch'; profileId: number; mediaType: string; itemId: string; videoId: string }
+  | { kind: 'aio'; base: string; userId: string; itemId: string; mediaType: 'Movie' | 'Episode'; seriesId?: string; seasonId?: string; resumable: boolean }
   | { kind: 'manga'; mangaId: number; chapterId: number; title: string; chapter: string }
   | { kind: 'music'; sourceId: string; trackId: string };
 
@@ -16,6 +17,8 @@ export type ResumeRow = {
   subtitle: string;
   at: number;
   progress?: number;
+  positionMs?: number;
+  durationMs?: number;
   page?: number;
   format?: 'epub' | 'pdf';
   available: boolean;
@@ -43,6 +46,7 @@ export function resumeKey(target: ResumeTarget): string {
     case 'book': return JSON.stringify(['book', target.id]);
     case 'novel': return JSON.stringify(['novel', target.id, target.fingerprint]);
     case 'watch': return JSON.stringify(['watch', target.profileId, target.mediaType, target.itemId, target.videoId]);
+    case 'aio': return JSON.stringify(['aio', target.base, target.userId, target.itemId]);
     case 'manga': return JSON.stringify(['manga', target.mangaId, target.chapterId]);
     case 'music': return JSON.stringify(['music', target.sourceId, target.trackId]);
   }
@@ -77,13 +81,29 @@ export function upNextRows(rows: ResumeRow[]) {
   const primary = new Set(newest);
   const rest = reading.filter(row => !primary.has(row)).slice(0, 12 - newest.length);
   const music = orderedResumeRows(rows.filter(row => row.target.kind === 'music'));
-  return [...orderedResumeRows([...newest, ...rest]), ...music];
+  const aioResume=orderedResumeRows(rows.filter(row=>row.target.kind==='aio'&&row.target.resumable));
+  const aioNext=orderedResumeRows(rows.filter(row=>row.target.kind==='aio'&&!row.target.resumable));
+  return [...aioResume,...aioNext,...orderedResumeRows([...newest, ...rest]), ...music];
 }
 
 /** Retain the three-slot Home layout and the current player as the first item. */
 export function homeResumeRows(rows: ResumeRow[]) {
   const available = rows.filter(row => row.available);
   const home = orderedResumeRows(available, 3);
+  const video = orderedResumeRows(available.filter(row=>row.target.kind==='aio'&&row.target.resumable),1)[0]
+    ??orderedResumeRows(available.filter(row=>row.target.kind==='aio'),1)[0];
+  if (video) {
+    // Preserve all three media kinds when present instead of letting recent
+    // songs crowd the paused video out of the three-slot Home desk.
+    const current = home.find(row => row.current);
+    const reading = orderedResumeRows(available.filter(isReading), 1)[0];
+    const selected = [current, video, reading].filter((row): row is ResumeRow => !!row);
+    for (const row of orderedResumeRows(available)) {
+      if (selected.length >= 3) break;
+      if (!selected.some(previous => resumeKey(previous.target) === resumeKey(row.target))) selected.push(row);
+    }
+    return orderedResumeRows(selected, 3);
+  }
   if (!home.some(isReading)) {
     const read = orderedResumeRows(available.filter(isReading), 1)[0];
     if (read) return [...home.slice(0, 2), read];

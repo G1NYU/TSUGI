@@ -21,6 +21,6 @@ export function ResumeFallbackArt({kind}:{kind:ResumeTarget['kind']}) {
     return <img src={art} alt="" decoding="async" loading="lazy"
       data-ui="resume-fallback-art" data-kind={kind} onError={() => setUnavailable(art)}/>;
   }
-  return <TsugiIcon name={kind==='watch'?'video':kind==='music'?'music':'book'}
+  return <TsugiIcon name={kind==='watch'||kind==='aio'?'video':kind==='music'?'music':'book'}
     data-ui="resume-fallback-icon" data-kind={kind} aria-hidden="true"/>;
 }

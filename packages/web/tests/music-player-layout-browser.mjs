@@ -72,8 +72,14 @@ async function assertPaintedProjection(page, image, label, surface) {
   console.log('PASS: painted album projection',label,changed.toFixed(3));
 }
 
+// This is an original synthetic PCM tone. The comprehensive layout matrix can
+// run for several minutes on software-rendered CI; natural EOF must not be
+// confused with settings-triggered playback replacement.
+const FIXTURE_DURATION = 900;
+const FIXTURE_MIDPOINT = FIXTURE_DURATION / 2;
+
 function originalTone() {
-  const rate = 8000, samples = rate * 120;
+  const rate = 8000, samples = rate * FIXTURE_DURATION;
   const wav = Buffer.alloc(44 + samples * 2);
   wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4);
   wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
@@ -123,9 +129,9 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
   const art = `${mediaOrigin}/cover.svg`;
   const restrictedArt = `${mediaOrigin}/restricted-cover.svg`;
   const tracks = [
-    { id: 'horizon', title: 'Where Is The Horizon', artist: 'Original Artist', album: 'Original Album', duration: 120, artworkURL: art },
-    { id: 'without', title: 'Without Me', artist: 'Original Artist', duration: 120, artworkURL: restrictedArt },
-    { id: 'next', title: 'Following The Evening Light Beyond the Distant Horizon (Album Version)', artist: 'Original Artist', duration: 120, artworkURL: art },
+    { id: 'horizon', title: 'Where Is The Horizon', artist: 'Original Artist', album: 'Original Album', duration: FIXTURE_DURATION, artworkURL: art },
+    { id: 'without', title: 'Without Me', artist: 'Original Artist', duration: FIXTURE_DURATION, artworkURL: restrictedArt },
+    { id: 'next', title: 'Following The Evening Light Beyond the Distant Horizon (Album Version)', artist: 'Original Artist', duration: FIXTURE_DURATION, artworkURL: art },
   ];
   const artistItem = { id: 'fixture-artist', type: 'artist', title: 'Original Artist Collection', artworkURL: art };
   const albumItem = { id: 'fixture-album', type: 'album', title: 'Original Collection Album', artist: 'Original Artist', artworkURL: art, year: '2026' };
@@ -170,6 +176,16 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       put('tsugi-player-visuals-v1', {transportTheme:'classic',seekTheme:'wave',...(prototype ? {seekMotion:false} : {})});
       put('tsugi-desktop-player-stage-v1', { id: 'default', imported: null });
       window.__playerLayoutAnalysers = [];
+      window.__playerLayoutMediaEvents = [];
+      for(const type of ['loadstart','ended','error','pause','play']){
+        document.addEventListener(type,event=>{
+          const media=event.target;
+          if(!(media instanceof HTMLAudioElement)||media.dataset.ui!=='tsugi-audio-engine')return;
+          const events=window.__playerLayoutMediaEvents;
+          events.push({type,at:performance.now(),request:media.dataset.audioRequest,position:media.currentTime,duration:media.duration});
+          if(events.length>40)events.shift();
+        },true);
+      }
       const original = AudioContext.prototype.createAnalyser;
       AudioContext.prototype.createAnalyser = function (...args) {
         const analyser = original.apply(this, args);
@@ -203,7 +219,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const lyricHeaders = { ...headers, 'access-control-allow-headers': 'Lrclib-Client', 'access-control-allow-methods': 'GET, OPTIONS' };
         if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: lyricHeaders });
         const track = tracks.find(item => item.title === url.searchParams.get('track_name')) || tracks[0];
-        const row = { id: tracks.indexOf(track) + 1, trackName: track.title, artistName: track.artist, albumName: track.album || '', duration: 120, syncedLyrics: ['[00:00.00]An original line for layout testing','[00:12.00]A second original line','[00:24.00]A third original line',...Array.from({length:24},(_,i)=>{const at=28+i*3;return '['+String(Math.floor(at/60)).padStart(2,'0')+':'+String(at%60).padStart(2,'0')+'.00]Original transcript line '+(i+4);})].join('\n') };
+        const row = { id: tracks.indexOf(track) + 1, trackName: track.title, artistName: track.artist, albumName: track.album || '', duration: FIXTURE_DURATION, syncedLyrics: ['[00:00.00]An original line for layout testing','[00:12.00]A second original line','[00:24.00]A third original line',...Array.from({length:24},(_,i)=>{const at=28+i*3;return '['+String(Math.floor(at/60)).padStart(2,'0')+':'+String(at%60).padStart(2,'0')+'.00]Original transcript line '+(i+4);})].join('\n') };
         return route.fulfill({ headers: lyricHeaders, json: url.pathname === '/api/get' ? row : [row] });
       }
       if (url.origin === origin || url.origin === mediaLoopback) return route.continue();
@@ -801,7 +817,21 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await page.waitForFunction(() => window.__playerLayoutAnalysers.some(analyser => { const samples = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(samples); return analyser.context.state === 'running' && samples.some(value => Math.abs(value - 128) > 3); }));
     await page.evaluate(() => document.fonts.ready);
     const globalAccent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--tsugi-accent').trim());
-    const accentRequest = await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
+    const badgeAudio=await page.locator('[data-ui="tsugi-audio-engine"]').elementHandle();
+    const accentRequest=await badgeAudio.getAttribute('data-audio-request');
+    // Eleven badge styles and screenshots can take substantial time
+    // on slow renderers. The live analyser above already proves real playback;
+    // pause through its actual control before sampling, retaining the exact
+    // media element, request and clock. This prevents a genuine end-of-track
+    // from masquerading as a settings-induced restart.
+    await expanded.getByRole('button',{name:'Pause',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
+    const badgePosition=await badgeAudio.evaluate(media=>media.currentTime);
+    const assertBadgeContinuity=async()=>assert.ok(await badgeAudio.evaluate((media,expected)=>
+      media===document.querySelector('[data-ui="tsugi-audio-engine"]')&&media.dataset.audioRequest===expected.request&&
+      media.paused&&Math.abs(media.currentTime-expected.position)<.2,{request:accentRequest,position:badgePosition}),
+      'badge theme changes preserve the paused audio element, request and clock');
+    await assertBadgeContinuity();
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     const accentSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
     const appearanceGeometry = await accentSettings.locator('.tsugi-global-appearance').evaluate(node=>{
@@ -834,6 +864,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await page.waitForFunction(id=>document.querySelector('.oto-player [data-audio-badges="true"]')?.dataset.audioPack===id,pack.id);
       assert.equal(await liveBadges.innerText(),originalBadgeText,'a theme cannot change live audio claims');
       assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest,'theme changes never reload playback');
+      await assertBadgeContinuity();
       const preview=accentSettings.locator('[data-ui="audio-badge-preview"]');
       assert.equal(await preview.getAttribute('data-audio-pack'),pack.id);
       if(pack.id!=='original'){
@@ -898,12 +929,36 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.equal(await playerChoiceValue(packPicker),'original');
     assert.equal(await liveBadges.innerText(),originalBadgeText);
     assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest);
+    await assertBadgeContinuity();
+    console.log('Audio badge sample clock', {request:accentRequest,position:badgePosition,events:await page.evaluate(()=>window.__playerLayoutMediaEvents)});
+    await badgeAudio.dispose();
     console.log('PASS: eleven audio badge styles, underlines removed, distinct readable detail gradients, unchanged playback/provenance, safe imports and restore original.');
     if(process.env.TSUGI_AUDIO_BADGE_STYLE_ONLY==='1')return;
     const artworkToggle=accentSettings.getByRole('checkbox',{name:/Artwork accent/});
     const waveToggle=accentSettings.getByRole('checkbox',{name:/Reactive seek bar/});
     if(!await waveToggle.isChecked())await waveToggle.check();
     await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
+    // Reset the synthetic track's clock while paused; actual play and theme
+    // selection below then have a full fixture duration on slower runners.
+    await expanded.getByRole('slider',{name:'Seek position',exact:true}).press('Home');
+    await page.waitForFunction(()=>{const media=document.querySelector('[data-ui="tsugi-audio-engine"]');return media.paused&&!media.seeking&&media.currentTime<.2;});
+    await expanded.getByRole('button',{name:'Play',exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
+    assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest,'resuming the badge samples retains the audio request');
+    const liveBadgeAudio=await page.locator('[data-ui="tsugi-audio-engine"]').elementHandle();
+    // A real key change while playing must also preserve the same audio
+    // element, request and advancing clock (not only the paused matrix).
+    const liveBadgePosition=await liveBadgeAudio.evaluate(media=>media.currentTime);
+    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+    for(const id of ['alloy','original']){
+      await choosePlayerSetting(packPicker,id);
+      assert.ok(await liveBadgeAudio.evaluate((media,expected)=>
+        media===document.querySelector('[data-ui="tsugi-audio-engine"]')&&media.dataset.audioRequest===expected.request&&
+        !media.paused&&media.currentTime+.25>=expected.position,{request:accentRequest,position:liveBadgePosition}),
+        'changing badge style during playback retains the actual playing audio element, request and clock');
+    }
+    await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
+    await liveBadgeAudio.dispose();
     await page.waitForFunction(()=>{const root=document.querySelector('.oto-player'), wave=root?.querySelector('[data-seek-style="wave"][data-seek-motion="on"] .tsugi-theme-seek-played');return wave&&Number(root.style.getPropertyValue('--tsugi-audio-energy'))>.012&&getComputedStyle(wave).transform!=='none';});
     await expanded.getByRole('button',{name:'Pause',exact:true}).click();
     await page.waitForFunction(()=>Number(document.querySelector('.oto-player')?.style.getPropertyValue('--tsugi-audio-energy'))===0);
@@ -912,10 +967,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await seekRange.press('Home');
     await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime<.2);
     // Confirm the real media fixture can seek beyond the buffered prefix.
-    await page.waitForFunction(()=>{
+    await page.waitForFunction(({duration,midpoint})=>{
       const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
-      return media?.paused&&media.duration===120&&Array.from({length:media.seekable.length},(_,i)=>media.seekable.start(i)<=60&&media.seekable.end(i)>=61).some(Boolean);
-    });
+      return media?.paused&&media.duration===duration&&Array.from({length:media.seekable.length},(_,i)=>media.seekable.start(i)<=midpoint&&media.seekable.end(i)>=midpoint+1).some(Boolean);
+    },{duration:FIXTURE_DURATION,midpoint:FIXTURE_MIDPOINT});
     const seekRect=await seekRange.boundingBox();
     assert.ok(seekRect&&seekRect.width>24);
     await seekRange.evaluate(node=>{
@@ -924,12 +979,15 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     });
     await seekRange.click({position:{x:seekRect.width*.5,y:seekRect.height/2}});
     const midpointInputs=await page.evaluate(()=>window.__u8SeekInputs.slice());
-    assert.ok(midpointInputs.some(value=>Math.abs(value-60)<3),'pointer delivers the native midpoint value: '+JSON.stringify(midpointInputs));
-    await page.waitForFunction(()=>{
+    // Native pointer coordinates are rounded to device pixels. Bound the
+    // value error to the original 3s tolerance or two track pixels.
+    const seekTolerance=Math.max(3,FIXTURE_DURATION*2/(seekRect.width-24));
+    assert.ok(midpointInputs.some(value=>Math.abs(value-FIXTURE_MIDPOINT)<seekTolerance),'pointer delivers the native midpoint value: '+JSON.stringify(midpointInputs));
+    await page.waitForFunction(({midpoint,tolerance})=>{
       const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
       const slider=document.querySelector('.oto-reference-stage .tsugi-theme-seeker input[type="range"]');
-      return media&&!media.seeking&&Math.abs(media.currentTime-60)<3&&slider&&Math.abs(Number(slider.value)-media.currentTime)<.11;
-    });
+      return media&&!media.seeking&&Math.abs(media.currentTime-midpoint)<tolerance&&slider&&Math.abs(Number(slider.value)-media.currentTime)<.11;
+    },{midpoint:FIXTURE_MIDPOINT,tolerance:seekTolerance});
     const seekBefore=Number(await seekRange.inputValue());
     await seekRange.press('ArrowRight');
     await page.waitForFunction(before=>{
@@ -1259,6 +1317,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       ['sumi','Default','coral','Coral'],['mocha','Mocha','blue','Royal blue'],
       ['matte','Matte black','soft-red','Soft red'],['aio-dark','Ink','lavender','Lavender'],
       ['nightfall','Nightfall','rose','Rose'],['carbon','Carbon','amber','Amber'],
+      ['matte','Matte black','graphite','Graphite'],
     ];
     const savedPalette=await page.evaluate(()=>[document.documentElement.dataset.tsugiTheme,document.documentElement.dataset.tsugiAccent]);
     const themeLabel=paletteCases.find(item=>item[0]===savedPalette[0])?.[1];
@@ -1284,14 +1343,14 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         return ['ink','muted','accent'].every(role=>styles.getPropertyValue('--transport-'+role).trim()===root.getPropertyValue('--tsugi-'+role).trim());
       });
       assert.ok(ink,entry[0]+': transport uses actual selected palette');
-      await capture('u8-gallery-'+entry[0]);
+      await capture('u8-gallery-'+entry[0]+(entry[2]==='graphite'?'-graphite':''));
     }
     await applyPlayerPalette(savedPalette[0],themeLabel,savedPalette[1],accentLabel);
-    assert.ok(await page.locator('[data-ui="tsugi-audio-engine"]').evaluate((media,expected)=>media.dataset.audioRequest===expected.request&&media.paused&&Math.abs(media.currentTime-expected.position)<.2,{request:audioRequest,position:palettePosition}),'all six palette changes preserve the paused audio session and clock');
+    assert.ok(await page.locator('[data-ui="tsugi-audio-engine"]').evaluate((media,expected)=>media.dataset.audioRequest===expected.request&&media.paused&&Math.abs(media.currentTime-expected.position)<.2,{request:audioRequest,position:palettePosition}),'all seven palette/accent selections preserve the paused audio session and clock');
     await page.setViewportSize({width:440,height:900});
     await stage.getByRole('button',{name:'Play',exact:true}).click();
     await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
-    console.log('PASS: actual Gallery transport across six real palette selections without playback restart.');
+    console.log('PASS: actual Gallery transport across seven real palette/accent selections without playback restart.');
     const identityToggle=stage.locator('[data-transport-action="toggle"]');
     const identityToggleNode=await identityToggle.elementHandle();
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -1564,7 +1623,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const ranges=source=>Array.from({length:source.length},(_,i)=>[source.start(i),source.end(i)]);
       return media ? { position:media.currentTime,duration:media.duration,paused:media.paused,seeking:media.seeking,readyState:media.readyState,seekable:ranges(media.seekable),buffered:ranges(media.buffered),input:window.__u8SeekInputs??[],error:media.error?.code } : null;
     }).catch(()=>null);
-    console.error('Music player layout fixture failed', { mediaState, mediaRequests:mediaRequests.slice(-12), errors });
+    console.error('Music player layout fixture failed', { mediaState, mediaRequests:mediaRequests.slice(-12), mediaEvents:await page.evaluate(()=>window.__playerLayoutMediaEvents??[]).catch(()=>[]), errors });
     await capture('player-layout-failure').catch(() => {});
     throw error;
   } finally {

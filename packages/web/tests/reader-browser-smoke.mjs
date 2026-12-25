@@ -26,6 +26,7 @@ import { verifyMusicDefaultsBrowser } from './music-defaults-browser.mjs';
 import { verifyTsugiWhatsNewBrowser } from './tsugi-whats-new-browser.mjs';
 import { verifyAioVersionFilterMemoryBrowser } from './aio-version-filter-memory-browser.mjs';
 import { verifyAioPlaybackDiagnosticsBrowser } from './aio-playback-diagnostics-browser.mjs';
+import { verifyAioHomeResumeBrowser } from './aio-home-resume-browser.mjs';
 import { verifyWatchOpeningBrowser, verifyWatchAutoplayNextBrowser } from "./watch-opening-browser.mjs";
 import { verifyTsugiAppLanguagesBrowser } from './tsugi-app-languages-browser.mjs';
 import { verifyLiquidGlassBrowser } from './liquid-glass-browser.mjs';
@@ -886,6 +887,7 @@ readerSmoke: try {
     ['verifyTsugiWhatsNewBrowser', browser => verifyTsugiWhatsNewBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAioVersionFilterMemoryBrowser', browser => verifyAioVersionFilterMemoryBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAioPlaybackDiagnosticsBrowser', browser => verifyAioPlaybackDiagnosticsBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyAioHomeResumeBrowser', browser => verifyAioHomeResumeBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchOpeningBrowser', browser => verifyWatchOpeningBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchAutoplayNextBrowser', browser => verifyWatchAutoplayNextBrowser({ browser,origin,installDesktopFixture })],
     ['verifyTsugiAppLanguagesBrowser', browser => verifyTsugiAppLanguagesBrowser({browser,origin,installDesktopFixture,screenshotDir})],

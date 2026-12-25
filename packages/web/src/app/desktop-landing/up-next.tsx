@@ -29,13 +29,14 @@ function ResumeThumbnail({kind,art,watchArt=[]}:{kind:ResumeTarget['kind'];art?:
   // never look up missing manga, novel, or Watch covers by title or source.
   const candidates=[art?.url,local?.cover===cover?local?.url:undefined,...watchArt];
   const src=candidates.find(url=>url&&!failed.includes(url));
-  return <div className="un-thumb" data-media={kind==='watch'?'video':kind==='music'?'music':'read'} aria-hidden="true">
+  return <div className="un-thumb" data-media={kind==='watch'||kind==='aio'?'video':kind==='music'?'music':'read'} aria-hidden="true">
     {src?<img key={src} src={src} alt="" decoding="async" loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(items=>[...items,src])}/>:<ResumeFallbackArt kind={kind}/>}
   </div>;
 }
 
 function openLabel(row:ResumeRow) {
   if(row.target.kind==='music')return row.current?t`Open player`:t`Play again`;
+  if(row.target.kind==='aio')return row.target.resumable?t`Continue watching`:t`Play episode`;
   if(row.target.kind==='novel'){
     if(row.target.offline)return t`Read offline`;
     if(!row.available)return t`Reconnect source`;
@@ -47,12 +48,14 @@ export function UpNext({open,onClose,library}: {open:boolean;onClose:()=>void;li
   const actions=useDesktopArea();
   const dialog=React.useRef<HTMLDialogElement>(null);
   const refreshButton=React.useRef<HTMLButtonElement>(null);
-  const {rows,watchRow,watchProfile,canManga,hiddenCount,refresh,hide,resetHidden,booksStatus,mangaStatus,novelsStatus,artFor}=library;
+  const {rows,watchRow,watchProfile,canManga,hiddenCount,refresh,hide,resetHidden,booksStatus,mangaStatus,novelsStatus,aioStatus,artFor}=library;
   const current=rows.find(row=>row.current);
-  const reading=rows.filter(row=>row.target.kind!=='music');
+  const reading=rows.filter(row=>row.target.kind!=='music'&&!(row.target.kind==='aio'&&!row.target.resumable));
+  const nextEpisodes=rows.filter(row=>row.target.kind==='aio'&&!row.target.resumable);
   const recentMusic=rows.filter(row=>row.target.kind==='music'&&!row.current);
   const watchArt=open&&watchRow&&watchProfile!==undefined?readWatchArtworkCandidates(watchProfile)(watchRow.progress):[];
-  const loading=[booksStatus,mangaStatus,novelsStatus].includes('loading');
+  const loading=[booksStatus,mangaStatus,novelsStatus,aioStatus].includes('loading');
+  const hasAio=rows.some(row=>row.target.kind==='aio');
   const itemCount=rows.length+(watchRow?1:0);
   React.useEffect(() => {
     const node=dialog.current;
@@ -72,8 +75,8 @@ export function UpNext({open,onClose,library}: {open:boolean;onClose:()=>void;li
   function resumeRow(row:ResumeRow) {
     const {title,page}=row;
     const label=openLabel(row);
-    const area=row.target.kind==='music'?'music':'read';
-    const Icon=row.current?FiArrowUpRight:area==='music'?FiPlay:FiBookOpen;
+    const area=row.target.kind==='music'?'music':row.target.kind==='aio'?'video':'read';
+    const Icon=row.current?FiArrowUpRight:area==='read'?FiBookOpen:FiPlay;
     return <article key={resumeKey(row.target)} className="tsugi-up-next-row" data-current={row.current||undefined}>
       <ResumeThumbnail kind={row.target.kind} art={artFor(row)}/>
       <div className="un-row-copy">
@@ -131,23 +134,28 @@ export function UpNext({open,onClose,library}: {open:boolean;onClose:()=>void;li
     </div>
     <div className="tsugi-up-next-list">
       {open&&<>
-        {(loading||booksStatus==='error'||mangaStatus==='error'||novelsStatus==='error')&&<div className="un-notices" role="status">
+        {(loading||booksStatus==='error'||mangaStatus==='error'||novelsStatus==='error'||aioStatus==='error')&&<div className="un-notices" role="status">
           {loading&&<p><Trans>Checking your libraries…</Trans></p>}
           {booksStatus==='error'&&<p><Trans>Books could not be loaded. Refresh to try again.</Trans></p>}
           {mangaStatus==='error'&&<p><Trans>Manga history could not be loaded. Refresh to try again.</Trans></p>}
           {novelsStatus==='error'&&<p><Trans>Light Novel shortcuts could not be loaded. Refresh to try again.</Trans></p>}
+          {aioStatus==='error'&&<p><Trans>AIOStreams watch history could not be loaded. Refresh to try again.</Trans></p>}
         </div>}
         {current&&resumeRow(current)}
         {(reading.length>0||watchRow)&&<section className="un-group" aria-labelledby="un-progress-title">
           <h3 id="un-progress-title" className="un-section-title"><Trans>In progress</Trans></h3>
           {watchRow&&watch()}{reading.map(resumeRow)}
         </section>}
+        {nextEpisodes.length>0&&<section className="un-group" aria-labelledby="un-next-episodes-title">
+          <h3 id="un-next-episodes-title" className="un-section-title"><Trans>Next episodes</Trans></h3>
+          {nextEpisodes.map(resumeRow)}
+        </section>}
         {recentMusic.length>0&&<section className="un-group" aria-labelledby="un-music-title">
           <h3 id="un-music-title" className="un-section-title"><Trans>Recently played</Trans></h3>
           {recentMusic.map(resumeRow)}
         </section>}
-        {!rows.length&&!watchRow&&!loading&&<p className="tsugi-up-next-empty"><Trans>Start reading or listening to see your recent items here.</Trans></p>}
-        {!watchRow&&watch()}
+        {!rows.length&&!watchRow&&!loading&&<p className="tsugi-up-next-empty"><Trans>Start watching, reading or listening to see your recent items here.</Trans></p>}
+        {!watchRow&&!hasAio&&watch()}
         {!!actions?.openManga&&!canManga&&<button type="button" className="un-action un-setup" onClick={()=>{onClose();actions.openManga?.();}}>
           <FiBookOpen aria-hidden/><Trans>Set up Manga to continue reading</Trans><FiArrowUpRight aria-hidden/>
         </button>}

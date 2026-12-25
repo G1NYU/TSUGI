@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { installStremioFixture } from './stremio-addons-browser.mjs';
+
+export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  if(process.env.TSUGI_EDITION!=='kai')return;
+  const measures=[];
+  for(const [width,height] of [[2560,1440],[440,840]]) {
+    const page=await browser.newPage({viewport:{width,height},locale:'en-GB',reducedMotion:'reduce'});
+    page.setDefaultTimeout(25000);
+    const base=origin+'/__aio_home_resume', userId='c0ffee00112233445566778899001122', alternate='a1112233445566778899001122334455';
+    const episode={Id:'a1410200000012345600010002000000',Type:'Episode',Name:'The paused episode',SeriesId:'a12102000000123456ffffffff000000',SeasonId:'a131020000001234560001ffff000000',SeriesName:'Exact AIO series',ParentIndexNumber:1,IndexNumber:2,MediaType:'Video',RunTimeTicks:1200000000,ImageTags:{Primary:'episode-art'},BackdropImageTags:['hero-art'],UserData:{Played:false,PlaybackPositionTicks:0}};
+    const next={...episode,Id:'a1410200000012345600010003000000',Name:'Next in same series',IndexNumber:3};
+    const unrelated={...episode,Id:'a1410200000012345700010001000000',SeriesId:'a12102000000123457ffffffff000000',SeasonId:'a131020000001234570001ffff000000',SeriesName:'Another AIO series',Name:'Upcoming first episode',IndexNumber:1};
+    const alternateMovie={Id:'a11101000000123458ffffffff000000',Type:'Movie',Name:'Alternate profile film',RunTimeTicks:1000000000,MediaType:'Video',ImageTags:{Primary:'art'},UserData:{Played:false,PlaybackPositionTicks:270000000,LastPlayedDate:'2026-12-25T18:00:00Z'}};
+    const series={Id:episode.SeriesId,Type:'Series',Name:episode.SeriesName,Overview:'A synthetic series profile for the exact saved episode.',ImageTags:{Primary:'series-art'},UserData:{Played:false}};
+    const season={Id:episode.SeasonId,Type:'Season',Name:'Season 1',SeriesId:series.Id,IndexNumber:1,UserData:{Played:false}};
+    const mediaSources=[{Id:'fixture-native',Name:'AIO fixture stream',Type:'Default',Path:base+'/fixture.mp4',Protocol:'Http',SupportsDirectPlay:true,MediaStreams:[],RunTimeTicks:1200000000}];
+    const list=Items=>({Items,TotalRecordCount:Items.length,StartIndex:0});
+    const requests=[],errors=[];
+    let positionTicks=0,stops=0,paused=0,loaded=false;
+    const viewed=()=>({...episode,UserData:{Played:false,PlaybackPositionTicks:positionTicks,LastPlayedDate:positionTicks?new Date().toISOString():undefined}});
+    page.on('pageerror',error=>errors.push(error.message));
+    try {
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')(false);'});
+      await page.addInitScript(({base,userId})=>{
+        if(window.top!==window)return;
+        const put=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
+        put('aiostreams-web-servers',[{base,name:'AIO Home resume fixture',logo:null,lastUsed:1}]);put('aiostreams-web-server',base);
+        put('jellyfin_credentials',{Servers:[{Id:'resume-fixture',ManualAddress:base,AccessToken:'fixture-primary-only',UserId:userId,DateLastAccessed:1,LastConnectionMode:2}]});
+        put('aiostreams-web-picked-user:'+base,userId);put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');
+        put('tsugi-streaming-destination-v1','server');put('aiostreams-web-interface-desktop-navigation','sidebar');
+        const sourceId='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+        put('aiostreams-desktop-music-remember-v1',true);put('aiostreams-desktop-music-sources-v1',[{id:sourceId,kind:'youtube-music',url:'https://music.youtube.com/'}]);
+        put('tsugi-recent-music-v1',Array.from({length:5},(_,i)=>({sourceId,playedAt:Date.now()+1000-i,track:{id:'music'+i,title:'Fixture recent music '+i,artist:'Fixture artist'}})));
+        const host=window.aiostreamsApp,f=window.__stremioFixture,send=host.send.bind(host);
+        host.miniPlayer=true;f.resumeLoads=[];
+        host.send=message=>{
+          if(message.type==='player-load'&&!message.external){
+            f.resumeLoads.push(message);
+            queueMicrotask(()=>{
+              f.emitPlayer({type:'player-event',name:'start'});
+              f.emitPlayer({type:'player-state',positionMs:42000,durationMs:120000,paused:false,volume:1,maxVolume:1,speed:1});
+              f.emitPlayer({type:'player-event',name:'loaded'});f.emitPlayer({type:'player-event',name:'restart'});
+            });return;
+          }
+          return send(message);
+        };
+      },{base,userId});
+      await page.routeWebSocket(u=>u.pathname.startsWith('/__aio_home_resume/'),()=>{});
+      await page.route('**/*',async route=>{
+        const url=new URL(route.request().url());if(!url.href.startsWith(base+'/'))return url.origin===origin?route.continue():route.abort();
+        const path=url.pathname.slice('/__aio_home_resume'.length);
+        const account=route.request().headers().authorization?.includes('fixture-alternate-only')?alternate:userId;
+        if(path==='/UserItems/Resume'||path==='/Shows/NextUp'){
+          requests.push({path,account,query:userId===url.searchParams.get('userId')?userId:alternate});
+          assert.equal(url.searchParams.get('userId'),account,'query belongs to authenticated profile');
+        }
+        let json;
+        if(path==='/Users/Me')json={Id:account,Name:'Fixture viewer',Configuration:{},Policy:{EnableUserPreferenceAccess:true}};
+        else if(path==='/System/Info/Public')json={Id:'resume-fixture',ServerName:'AIO Home resume fixture',aiostreams:{features:{versions:1,history:1}}};
+        else if(path==='/UserViews')json=list([{Id:'fixture-view',Name:'Cinema',CollectionType:'tvshows'}]);
+        else if(path==='/UserItems/Resume')json=list(account===alternate?[alternateMovie]:positionTicks?[viewed()]:[]);
+        else if(path==='/Shows/NextUp')json=list(account===alternate?[]:[next,unrelated]);
+        else if(path.includes('/Images/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="563"><defs><linearGradient id="a"><stop stop-color="#183a65"/><stop offset="1" stop-color="#825b38"/></linearGradient></defs><rect width="1000" height="563" fill="url(#a)"/><circle cx="690" cy="170" r="115" fill="#b9a286" opacity=".4"/></svg>'});
+        else if(path.endsWith('/PlaybackInfo')){loaded=true;json={MediaSources:mediaSources,PlaySessionId:'fixture-session'};}
+        else if(path==='/Sessions/Playing/Progress'){
+          const body=route.request().postDataJSON();
+          if(body?.EventName==='Pause'&&body?.ItemId===episode.Id&&body.PositionTicks>0){paused++;assert.equal(body.PositionTicks,420000000);}
+          return route.fulfill({status:204});
+        }else if(path==='/Sessions/Playing/Stopped'){
+          const body=route.request().postDataJSON();
+          if(body?.ItemId===episode.Id&&body.PositionTicks>0){
+            stops++;await new Promise(r=>setTimeout(r,700));positionTicks=body.PositionTicks;
+          }
+          return route.fulfill({status:204});
+        }else if(path.startsWith('/Sessions/')||path==='/Users/Configuration')return route.fulfill({status:204});
+        else if(path.startsWith('/DisplayPreferences'))json={CustomPrefs:{}};
+        else if(path.endsWith('/Seasons'))json=list([season]);
+        else if(path.endsWith('/Episodes'))json=list([viewed(),next]);
+        else if(path==='/Sessions')json=[];
+        else {
+          const item=[viewed(),next,unrelated,alternateMovie,series,season].find(i=>path==='/Items/'+i.Id||url.searchParams.get('Ids')===i.Id);
+          json=item?(path==='/Items'?list([item]):item):list([]);
+        }
+        return route.fulfill({json,headers:{'cache-control':'no-store'}});
+      });
+      const home=page.locator('[data-page="desktop-landing"]:visible');
+      const queue=home.locator('.queue-list');
+      const featured=home.locator('[data-ui="home-continue-watching"]');
+      const player=page.locator('[data-page="player"]:visible');
+      const controls=player.locator('[data-ui="player-controls"]');
+      const dialog=page.getByRole('dialog',{name:'Up next',exact:true});
+      const picker=page.locator('[data-ui="dialog"][data-name="versions"]:visible');
+      const openHome=async()=>{
+        const brand=page.locator('[data-ui="tsugi-desktop-rail"] .tsugi-rail-brand:visible');
+        if(await brand.count())await brand.first().click();
+        else {
+          const account=page.locator('[data-ui="mobile-nav"]:visible').getByRole('button',{name:'Account',exact:true});
+          await account.focus(); // real keyboard focus reveals the scroll-away navigation
+          await page.locator('[data-ui="mobile-nav"]:not([data-away])').waitFor();
+          await account.click();
+          await page.locator('[data-ui="account-menu"]').getByRole('menuitem',{name:'All media',exact:true}).click();
+        }
+        await home.waitFor();
+      };
+      await page.goto(origin+'/#/');
+      await page.locator('[data-page="home"]:visible').waitFor();
+      await page.evaluate(id=>location.hash='#/play/'+id+'?source=fixture-native',episode.Id);
+      await controls.waitFor();await page.mouse.move(width/2,height/2);
+      await controls.getByRole('button',{name:'Pause',exact:true}).filter({visible:true}).first().click();
+      await controls.and(page.locator('[data-paused="true"]')).waitFor();
+      await page.waitForTimeout(300);
+      assert.ok(paused>0&&loaded,'actual native pause reached AIO, no test-seeded partial state');
+      // Stop's server write deliberately lags navigation; shared key invalidation
+      // must still refresh the independent desktop Home.
+      await controls.getByRole('button',{name:'Back',exact:true}).click();
+      await player.waitFor({state:'detached'});
+      await page.locator('[data-page="home"]:visible').waitFor();
+      await openHome();
+      const entry=queue.getByRole('button',{name:/Exact AIO series/}).filter({hasText:'S01E02'});
+      await entry.waitFor();
+      assert.equal(positionTicks,420000000);assert.ok(stops>0);
+      assert.equal(await queue.locator('.queue-item').count(),3,'Home retains three-slot layout');
+      assert.match(await entry.innerText(),/S01E02 · The paused episode/);
+      assert.equal(await queue.getByText('Next in same series',{exact:false}).count(),0);
+      await entry.click();
+      await featured.getByRole('heading',{name:'Exact AIO series',exact:true}).waitFor();
+      assert.equal(await featured.locator('progress').evaluate(el=>el.value),35,'server-reported 42/120s exactly');
+      assert.match(await featured.innerText(),/2 min left/);
+      const geometry=await featured.evaluate(el=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,feature:el.getBoundingClientRect().toJSON()}));
+      assert.ok(geometry.scrollWidth<=width+1&&geometry.feature.left>=0&&geometry.feature.right<=width+1);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-home-resume-'+width+'.png'),animations:'disabled'});
+      await home.getByRole('button',{name:'Open Up next',exact:true}).click();await dialog.waitFor();
+      const row=dialog.locator('article').filter({has:page.getByRole('heading',{name:'Exact AIO series',exact:true})});
+      await row.waitFor();assert.equal(await row.locator('progress').evaluate(el=>el.value),.35);
+      assert.equal(await dialog.getByText('Next in same series',{exact:false}).count(),0,'partial episode displaces its duplicate next');
+      await dialog.getByRole('region',{name:'Next episodes',exact:true}).getByRole('heading',{name:'Another AIO series',exact:true}).waitFor();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-up-next-'+width+'.png'),animations:'disabled'});
+      await row.getByRole('button',{name:'Continue watching',exact:true}).click();
+      await picker.getByRole('button',{name:'Resume from 0:42',exact:true}).waitFor();
+      assert.match(await page.evaluate(()=>location.hash),new RegExp(episode.SeriesId));
+      assert.match(await page.evaluate(()=>location.hash),new RegExp('episode='+episode.Id));
+      await page.keyboard.press('Escape');await picker.waitFor({state:'hidden'});
+      await openHome();await entry.waitFor();
+      await entry.click();await featured.getByRole('button',{name:'Resume episode',exact:true}).click();
+      await picker.getByRole('button',{name:'Resume from 0:42',exact:true}).waitFor();
+      // The selected version's native handoff receives the actual saved seek.
+      await picker.locator('[data-ui="version-play"]').first().click();
+      await page.waitForFunction(()=>window.__stremioFixture.resumeLoads.length>1);
+      const handoff=await page.evaluate(()=>window.__stremioFixture.resumeLoads.at(-1));
+      assert.equal(handoff.startMs,42000,'actual native launch receives the saved seek');
+      await controls.waitFor();await page.mouse.move(width/2,height/2);
+      await controls.getByRole('button',{name:'Back',exact:true}).click();await player.waitFor({state:'detached'});
+      await page.evaluate(()=>location.hash='#/');
+      await page.locator('[data-page="home"]:visible').waitFor();
+      await openHome();await entry.waitFor();
+      // Actual open Home stays mounted during a credential event. Old profile
+      // content must disappear and only the new account's exact item can show.
+      await page.evaluate(({base,alternate})=>{
+        localStorage.setItem('jellyfin_credentials',JSON.stringify({Servers:[{Id:'resume-fixture',ManualAddress:base,AccessToken:'fixture-alternate-only',UserId:alternate,DateLastAccessed:1,LastConnectionMode:2}]}));
+        window.dispatchEvent(new StorageEvent('storage',{key:'jellyfin_credentials'}));
+      },{base,alternate});
+      await queue.getByRole('button',{name:/Alternate profile film/}).waitFor();
+      assert.equal(await entry.count(),0,'prior profile cannot leak into new Home');
+      const before=requests.length;
+      await page.evaluate(({base,alternate})=>{
+        localStorage.setItem('aiostreams-web-left-user:'+base,JSON.stringify(alternate));
+        window.dispatchEvent(new StorageEvent('storage',{key:'aiostreams-web-left-user:'+base}));
+      },{base,alternate});
+      await queue.getByRole('button',{name:/Alternate profile film/}).waitFor({state:'detached'});
+      await page.waitForTimeout(450);
+      assert.equal(requests.length,before,'locked profile triggers no history reads');
+      assert.deepEqual(errors,[]);
+      measures.push({width,height,positionTicks,paused,stops,geometry,queries:requests.map(({path,account})=>({path,profile:account===userId?'primary':'alternate'}))});
+      console.log('PASS AIO Main Home and Up Next exact paused episode, current profile and locked profile',width);
+    }catch(error){console.error('AIO Home fixture diagnostic',await page.locator('body').innerText().then(x=>x.slice(0,2000)));throw error;}
+    finally{await page.close();}
+  }
+  if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await writeFile(join(screenshotDir,'aio-home-resume-measures.json'),JSON.stringify(measures,null,2));}
+}

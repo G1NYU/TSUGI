@@ -26,7 +26,7 @@ import { SignInScreen, Unreachable, UserPicker } from './app/sign-in/page';
 import { PageBackground } from './components/shell/layout';
 import { PageShown } from './lib/page-shown';
 import { apiBase, JellyfinClient } from './lib/jellyfin/client';
-import { navigate, to } from './lib/paths';
+import { navigate, to, versionsPath } from './lib/paths';
 import {
   NO_SERVER_INFO,
   ServerInfoProvider,
@@ -61,11 +61,13 @@ import { SplashEnd } from './lib/splash';
 import { kaiEdition, kaiDistribution } from './lib/edition';
 import { DesktopAreaContext, initialDesktopArea, moviesEntryArea, readStartupArea, readReaderFirst, saveReaderFirst, allowsMusicPlayback, readStreamingDestination, saveStreamingDestination, readRememberedWatchProfile, saveRememberedWatchProfile, rememberedHub, validWatchProfile, type StreamingDestination, type DesktopArea, type WatchEntryPane, type MusicWorkspaceIntent } from './lib/desktop-area';
 import type { ResumeRow, ResumeTarget } from './lib/up-next';
+import type { AioResumeTarget } from './lib/aio-resume';
 import type { LibrarySearchRecord, LibraryTarget } from './lib/local-library-search';
 import { savedWatchRecord } from './lib/local-library-read';
 import { LocalLibrarySearch } from './components/shell/local-library-search';
 import { normalizeSeriesIntent, type AnimeSeriesIntent } from './lib/anime-series-links';
 import { DesktopLandingPage } from './app/desktop-landing/page';
+import { canOpenAioResume } from './app/desktop-landing/home-aio-resume';
 import { DirectWatchPage } from './app/watch/page';
 import { WatchSetupGate, prepareWatchEntry, type PreparedWatchEntry } from './components/shell/watch-setup-gate';
 import { completeIntroduction, hasCompletedIntroduction } from './app/desktop-landing/first-boot-appearance';
@@ -208,6 +210,13 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     initialArea??(!kaiEdition&&desktop&&appBridge()?.stremioAddons&&!hasCompletedIntroduction()&&!(books&&readReaderFirst())?'welcome':
       initialDesktopArea(desktop, !!currentServer(), reading || books, desktop ? readStartupArea() : 'auto',streamingDestination,desktop&&!!appBridge()?.stremioAddons))
   );
+  const [aioResumeIntent,setAioResumeIntent]=React.useState<AioResumeTarget|null>(null);
+  const consumeAioResume=React.useCallback((target:AioResumeTarget)=>setAioResumeIntent(current=>current===target?null:current),[]);
+  React.useEffect(()=>{
+    if(!aioResumeIntent)return;
+    const timer=window.setTimeout(()=>consumeAioResume(aioResumeIntent),15000);
+    return()=>window.clearTimeout(timer);
+  },[aioResumeIntent,consumeAioResume]);
   const [preparedWatchEntry,setPreparedWatchEntry]=React.useState<PreparedWatchEntry>();
   const [moviesEntering,setMoviesEntering]=React.useState(false);
   const entryRequest=React.useRef<object|null>(null);
@@ -215,6 +224,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     entryRequest.current=null;
     setMoviesEntering(false);
     setPreparedWatchEntry(undefined);
+    setAioResumeIntent(null);
     setAreaState(next);
   },[]);
   const [resumeTarget, setResumeTarget] = React.useState<ResumeTarget | null>(null);
@@ -419,6 +429,18 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const openWelcome = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setArea('welcome'); }, []);
   const openVideoDownloads = React.useCallback(() => { openVideo(); navigate(to.downloads); }, [openVideo]);
   const openResume = React.useCallback((target: ResumeTarget) => {
+    if(target.kind==='aio'){
+      // Recheck the unlocked account at click time; never open a prior
+      // account's title after switching profiles or servers.
+      if(base!==target.base||!canOpenAioResume(target)){
+        toast.error(t`The AIOStreams profile changed. Open the streaming hub and select your profile.`);return;
+      }
+      // AIO's router is unmounted while Main Home is visible. Hand off this
+      // one-shot intent only after its authenticated session mounts again.
+      openVideo();
+      setAioResumeIntent(target);
+      return;
+    }
     if (target.kind === 'book' && books) openBooks();
     else if (target.kind === 'manga' && reading && readerReady) openManga();
     else if (target.kind === 'novel' && books) { setNovelSeriesSearch(null); openLightNovels(); }
@@ -426,7 +448,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     else if (target.kind === 'music') openMusic();
     else return;
     setResumeTarget({...target});
-  }, [books, reading, readerReady, openBooks, openManga, openLightNovels, openWatchPane, openMusic]);
+  }, [base, books, reading, readerReady, openBooks, openManga, openLightNovels, openWatchPane, openMusic, openVideo]);
   const openLibraryResult = React.useCallback(async ({target}: LibrarySearchRecord, signal:AbortSignal)=>{
     switch(target.kind){
       case 'watch': {
@@ -470,6 +492,9 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     const here = currentServer();
     return !!here && pickerServers(here).length > 0 && asksWho(here);
   });
+  React.useEffect(()=>{
+    if(aioResumeIntent&&(picking||!base||base!==aioResumeIntent.base))consumeAioResume(aioResumeIntent);
+  },[picking,base,aioResumeIntent,consumeAioResume]);
   // A linked server fills in the add form; it never connects on its own.
   const [linked, setLinked] = React.useState<string | null>(null);
   const [asking, setAsking] = React.useState<string | null>(null);
@@ -594,6 +619,8 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
             <Session
               base={base}
               changeServer={leave}
+              resumeIntent={aioResumeIntent}
+              onResumeIntent={consumeAioResume}
               askAll={pickerServers(base).length > 0 ? askAll : undefined}
             />
           ) : (
@@ -682,10 +709,14 @@ function Session({
   base,
   changeServer: leave,
   askAll,
+  resumeIntent,
+  onResumeIntent,
 }: {
   base: string;
   changeServer?: () => void;
   askAll?: () => void;
+  resumeIntent?: AioResumeTarget|null;
+  onResumeIntent?: (target:AioResumeTarget)=>void;
 }) {
   const desktopKai = kaiEdition && currentHost().name === 'desktop';
   const { phase, signIn, signInWithQuickConnect, switchUser, signOut, retry } =
@@ -695,6 +726,43 @@ function Session({
   React.useEffect(() => currentHost().start?.({ base }), [base]);
 
   const ready = phase.kind === 'ready' ? phase : null;
+  const queryClient=useQueryClient();
+  const readyClient=ready?.client,readyUser=ready?.user.Id;
+  React.useEffect(()=>{
+    if(!resumeIntent||!onResumeIntent)return;
+    const target=resumeIntent;
+    if(base!==target.base||phase.kind==='picking'||phase.kind==='signed-out'||phase.kind==='unreachable'){
+      onResumeIntent(target);return;
+    }
+    if(!readyClient||!readyUser)return;
+    if(readyUser!==target.userId||!canOpenAioResume(target,readyClient)){
+      onResumeIntent(target);return;
+    }
+    const route=webRouter.history.location.href;
+    const controller=new AbortController();
+    const timeout=window.setTimeout(()=>{
+      controller.abort();onResumeIntent(target);toast.error(t`AIOStreams could not confirm the resume profile.`);
+    },8000);
+    // Session can initially be optimistic from its saved user. Validate the
+    // actual server identity before opening a private title from another hub.
+    void readyClient.get<{Id?:string}>('/Users/Me',undefined,controller.signal).then(me=>{
+      if(controller.signal.aborted)return;
+      if(me.Id!==target.userId||!canOpenAioResume(target,readyClient)||webRouter.history.location.href!==route){
+        onResumeIntent(target);return;
+      }
+      // The item/picker must fetch the current position, not use an older
+      // cached detail from before Pause or Stop.
+      queryClient.removeQueries({queryKey:['jf',target.base,target.userId,'item',target.itemId],exact:true});
+      // Commit immediately after the final scope check, rather than queueing
+      // a view-transition callback that could outlive this account intent.
+      webRouter.history.push(versionsPath({Id:target.itemId,Type:target.mediaType,SeriesId:target.seriesId,SeasonId:target.seasonId}));
+      webRouter.history.flush();
+      onResumeIntent(target);
+    }).catch(()=>{
+      if(!controller.signal.aborted){onResumeIntent(target);toast.error(t`AIOStreams could not confirm the resume profile.`);}
+    }).finally(()=>window.clearTimeout(timeout));
+    return()=>{window.clearTimeout(timeout);controller.abort();};
+  },[base,phase.kind,readyClient,readyUser,resumeIntent,onResumeIntent,queryClient]);
   // Built anew in another language, as some text is written outside React.
   const { i18n } = useLingui();
   const anonymous = React.useMemo(() => new JellyfinClient(base), [base]);

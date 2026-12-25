@@ -154,9 +154,20 @@ export async function verifyExpressiveSettingsSlidersBrowser({browser,origin,ins
       const hex=studio.getByRole('textbox',{name:'Color hex code'});
       await hue.press('Home');let hueGeometry=await measure(hue);
       assert.match(hueGeometry.spectrum,/linear-gradient/);
-      const oldHex=await hex.inputValue();
-      await hue.press('ArrowRight');assert.notEqual(await hex.inputValue(),oldHex);
-      await measure(hue);await hue.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));await photo('hue');
+      assert.equal(hueGeometry.value,hueGeometry.min);
+      // Graphite has very low saturation: neighbouring hue degrees can round
+      // to the same 8-bit RGB value. The accessible slider must still advance.
+      await hue.press('ArrowRight');
+      assert.equal((await measure(hue)).value,hueGeometry.min+1);
+      // Prove the color calculation independently with a fully saturated draft.
+      // Editing the draft does not change the user's saved Graphite accent.
+      await hex.fill('#FF0000');
+      await hue.press('Home');
+      assert.equal(await hex.inputValue(),'#FF0000');
+      await hue.press('ArrowRight');
+      assert.equal((await measure(hue)).value,1);
+      assert.equal(await hex.inputValue(),'#FF0400');
+      await hue.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));await photo('hue');
       console.log('PASS expressive native/Radix settings sliders',width,JSON.stringify({poster:4,track:8,hit:44,delayStep:50,subtitle:geometry}));
     }finally{await page.close();}
   }

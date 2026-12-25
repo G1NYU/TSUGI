@@ -18,6 +18,7 @@ import { floatingArtwork } from '@/lib/music/floating-player';
 import { readRecentPlays } from '@/lib/music/history';
 import { bookResumeRows, homeResumeRows, mangaResumeRows, musicResumeRows, orderedResumeRows, resumeKey, upNextRows, type ResumeRow } from '@/lib/up-next';
 import { useWatchResume } from './home-continue-watching';
+import { useHomeAioResume } from './home-aio-resume';
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
 type MediaArt = {url?:string;cover?:Blob;load?:(signal:AbortSignal)=>Promise<Blob>};
@@ -33,6 +34,7 @@ export function resumeMediaLabel(row:ResumeRow) {
     case 'manga': return t`Manga`;
     case 'novel': return t`Light Novel`;
     case 'watch': return t`Movies & TV`;
+    case 'aio': return t`AIOStreams`;
     case 'music': return t`Music`;
   }
 }
@@ -47,6 +49,7 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
   const destination=readStreamingDestination();
   const watchPreferred=moviesEntryArea(!!currentServer(),!!actions?.openWatchPane,destination)==='watch';
   const {confirmed:watchProfile,row:watchRow}=useWatchResume(profileId,enabled&&watchPreferred,revision);
+  const aio=useHomeAioResume(enabled,revision);
   const canBooks=!!actions?.openBooks,canManga=!!actions?.readerReady&&!!actions.openManga,canNovels=!!actions?.openLightNovels&&supportsNovelSources();
   const music=actions?.musicResumeRows;
   const recent=React.useMemo(()=>enabled?readRecentPlays():[],[enabled,music,revision]);
@@ -89,7 +92,7 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
     })().catch(()=>{if(active)setNovels({status:'error',rows:[]});});
     return()=>{active=false;};
   },[enabled,revision,canBooks,canManga,canNovels]);
-  const rows=upNextRows([...books.rows,...manga.rows,...novels.rows,...musicRows].filter(row=>!hidden.has(resumeKey(row.target))));
+  const rows=upNextRows([...aio.rows,...books.rows,...manga.rows,...novels.rows,...musicRows].filter(row=>!hidden.has(resumeKey(row.target))));
   const progress=watchRow?.progress;
   const watchEntry:ResumeRow|undefined=watchRow&&progress&&watchProfile!==undefined?{
     target:{kind:'watch',profileId:watchProfile,mediaType:progress.mediaType,itemId:progress.itemId,videoId:progress.videoId},
@@ -98,6 +101,7 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
   }:undefined;
   const home=homeResumeRows([...rows,...(watchEntry?[watchEntry]:[])]);
   const artFor=(row:ResumeRow):MediaArt|undefined=>{
+    if(row.target.kind==='aio')return aio.art.get(resumeKey(row.target));
     if(row.target.kind==='music'){
       const {sourceId,trackId}=row.target,play=recent.find(item=>item.sourceId===sourceId&&item.track.id===trackId);
       const url=floatingArtwork(play?.albumCover)??floatingArtwork(play?.track.artworkURL);
@@ -110,7 +114,7 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
     const key=resumeKey(row.target);
     return books.art?.get(key)??novels.art?.get(key);
   };
-  return {rows,home,watchRow,watchProfile,canManga,artFor,booksStatus:books.status,mangaStatus:manga.status,novelsStatus:novels.status,hiddenCount:hidden.size,
+  return {rows,home,watchRow,watchProfile,canManga,artFor,booksStatus:books.status,mangaStatus:manga.status,novelsStatus:novels.status,aioStatus:aio.status,hiddenCount:hidden.size,
     refresh:()=>setRevision(value=>value+1),
     hide:(row:ResumeRow)=>{
       const key=resumeKey(row.target);

@@ -14,10 +14,11 @@ import { ResumeFallbackArt } from './resume-fallback-art';
 import { resumeMediaLabel, type useHomeResumeLibrary } from './home-resume-library';
 
 type Library=ReturnType<typeof useHomeResumeLibrary>;
-const world=(row:ResumeRow)=>row.target.kind==='watch'?'video':row.target.kind==='music'?'music':'read';
-const kicker=(row:ResumeRow)=>row.target.kind==='watch'?t`Continue watching`:row.target.kind==='music'?t`Continue listening`:t`Continue reading`;
+const world=(row:ResumeRow)=>row.target.kind==='watch'||row.target.kind==='aio'?'video':row.target.kind==='music'?'music':'read';
+const kicker=(row:ResumeRow)=>row.target.kind==='watch'||row.target.kind==='aio'&&row.target.resumable?t`Continue watching`:row.target.kind==='aio'?t`Up next`:row.target.kind==='music'?t`Continue listening`:t`Continue reading`;
 function resumeLabel(row:ResumeRow){
   if(row.target.kind==='watch')return ['movie','anime.movie'].includes(row.target.mediaType)?t`Resume film`:t`Resume episode`;
+  if(row.target.kind==='aio')return row.target.resumable?(row.target.mediaType==='Movie'?t`Resume film`:t`Resume episode`):t`Play episode`;
   if(row.target.kind==='music')return row.current?t`Open player`:t`Play again`;
   return row.target.kind==='novel'&&row.target.offline?t`Read offline`:t`Resume reading`;
 }
@@ -73,8 +74,10 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies,still}:{still:bo
   const {numbers,remainingMinutes}=watchProgress?watchResumePresentation(watchProgress):{};
   const pageNumber=row?.page,season=numbers?.season,episode=numbers?.episode,itemCount=home.length;
   const percent=row?.progress===undefined?undefined:Math.round(row.progress*100);
-  const start=watchProgress?durationClock(watchProgress.positionMs):pageNumber!==undefined?t`Page ${pageNumber}`:undefined;
-  const remaining=remainingMinutes!==undefined?t`${remainingMinutes} min left`:percent!==undefined?t`${percent}% complete`:undefined;
+  const start=watchProgress?durationClock(watchProgress.positionMs):row?.positionMs!==undefined?durationClock(row.positionMs):pageNumber!==undefined?t`Page ${pageNumber}`:undefined;
+  const aioRemaining=row?.durationMs!==undefined&&row.positionMs!==undefined?Math.ceil(Math.max(0,row.durationMs-row.positionMs)/60000):undefined;
+  const left=remainingMinutes??aioRemaining;
+  const remaining=left!==undefined?t`${left} min left`:percent!==undefined?t`${percent}% complete`:undefined;
   const label=row?resumeLabel(row):t`Open Movies & TV`;
   const detail=React.useRef<HTMLDialogElement>(null);
   const detailTitle=React.useRef<HTMLHeadingElement>(null);
@@ -83,7 +86,7 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies,still}:{still:bo
     if(!row){onMovies();return;}
     detail.current?.close();onOpen?.(row.target);
   }
-  const loading=[library.booksStatus,library.mangaStatus,library.novelsStatus].includes('loading');
+  const loading=[library.booksStatus,library.mangaStatus,library.novelsStatus,library.aioStatus].includes('loading');
   return <section className="scene" aria-label={t`Continue your media`} data-ui="home-media-desk">
     <article className="feature tsugi-desk-glass" data-kind={row?.target.kind} data-ui="home-continue-watching" aria-labelledby="home-feature-title">
       {row&&<div className="art-layer" key={key} data-kind={row.target.kind}><DeskArt row={row} art={artFor(row)} watchArt={watchArt} hero/></div>}

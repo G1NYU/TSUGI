@@ -89,32 +89,38 @@ export function libraryTypes(view: BaseItemDto): string {
   /* eslint-enable lingui/no-unlocalized-strings */
 }
 
+/** Shared key and endpoint for both AIO Home and the outer desktop Home desk.
+ * A completed native playback report invalidates exactly these query keys. */
+export function resumeQueryOptions(client: JellyfinClient | null, userId: string | undefined) {
+  return queryOptions({
+    queryKey: ['jf', client?.base, userId, 'resume'] as const,
+    meta: { cache: 'home' },
+    queryFn: ({signal}) =>
+      client && userId ? client.get<BaseItemDtoQueryResult>('/UserItems/Resume', {
+        userId, Limit: 24, MediaTypes: 'Video',
+      }, signal) : Promise.resolve({Items:[]} as BaseItemDtoQueryResult),
+  });
+}
+
 export function useResume() {
   const { client, user } = useSession();
-  return useQuery({
-    queryKey: [...useKey(), 'resume'],
+  return useQuery(resumeQueryOptions(client, user.Id));
+}
+
+export function nextUpQueryOptions(client: JellyfinClient | null, userId: string | undefined) {
+  return queryOptions({
+    queryKey: ['jf', client?.base, userId, 'next-up'] as const,
     meta: { cache: 'home' },
-    queryFn: () =>
-      client.get<BaseItemDtoQueryResult>('/UserItems/Resume', {
-        userId: user.Id,
-        Limit: 24,
-        MediaTypes: 'Video',
-      }),
+    queryFn: ({signal}) =>
+      client && userId ? client.get<BaseItemDtoQueryResult>('/Shows/NextUp', {
+        userId, Limit: 24, EnableResumable: false,
+      }, signal) : Promise.resolve({Items:[]} as BaseItemDtoQueryResult),
   });
 }
 
 export function useNextUp() {
   const { client, user } = useSession();
-  return useQuery({
-    queryKey: [...useKey(), 'next-up'],
-    meta: { cache: 'home' },
-    queryFn: () =>
-      client.get<BaseItemDtoQueryResult>('/Shows/NextUp', {
-        userId: user.Id,
-        Limit: 24,
-        EnableResumable: false,
-      }),
-  });
+  return useQuery(nextUpQueryOptions(client, user.Id));
 }
 
 /** When a title was last watched; for a next episode, when its show was. */
