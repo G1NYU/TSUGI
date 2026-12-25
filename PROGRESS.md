@@ -10,6 +10,9 @@ Start with [MAINTAINER-GUIDE.md](MAINTAINER-GUIDE.md), [cumulative release notes
 - Main Home and Up Next use the exact current unlocked AIO account and its actual server progress/next episode state, with local Music/Reader still available and explicit account isolation. Clicks open the existing authenticated version picker; no guessed title, history writes or persisted credentials.
 - Live Refract acceptance was confirmed on an earlier corrected migration candidate; the final build must preserve exact identity, completion and retry regression. Privacy-safe diagnostics, session-scoped filters, genuine optional advisory/synopsis and one-time migration notice are included in final scope.
 
+
+**26 December maintenance follow-up (v1.1.1 candidate):** [Home browsing row controls](docs/releases/v1.1.1.md) are independent profile preferences, default on. The published v1.1.0 tag and binaries remain immutable; any new public version requires the dedicated exact-source gated workflow.
+
 ## Final migration ledger
 
 - [x] Independent Kai v1.0.2 published and verified; original distribution keeps its ancestry and identity.

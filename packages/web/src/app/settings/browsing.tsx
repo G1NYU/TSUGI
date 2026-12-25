@@ -39,6 +39,12 @@ function HomeCard() {
   const [mergeNextUp, setMergeNextUp] = useSetting(
     settings.interface.mergeNextUp
   );
+  const [showNextUpRow, setShowNextUpRow] = useSetting(
+    settings.interface.showNextUpRow
+  );
+  const [showUpcomingRow, setShowUpcomingRow] = useSetting(
+    settings.interface.showUpcomingRow
+  );
   const [liveTv, setLiveTv] = useSetting(settings.interface.liveTv);
   const hasLiveTv = !!useLiveTvView().data;
 
@@ -116,6 +122,20 @@ function HomeCard() {
         help={t`Shows next episodes in the continue watching row, after what you are partway through.`}
         value={mergeNextUp}
         onValueChange={setMergeNextUp}
+      />
+      <Switch
+        side="right"
+        label={t`Show separate Next up row`}
+        help={t`Hide the separate row without changing merged continue watching or your watch history.`}
+        value={showNextUpRow}
+        onValueChange={setShowNextUpRow}
+      />
+      <Switch
+        side="right"
+        label={t`Show Upcoming row`}
+        help={t`Show future episodes on Home. The release calendar remains available.`}
+        value={showUpcomingRow}
+        onValueChange={setShowUpcomingRow}
       />
       {hasLiveTv && (
         <Select

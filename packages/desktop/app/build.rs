@@ -9,10 +9,10 @@ fn main() {
                 .set("ProductName", "Tsugi")
                 .set("FileDescription", "Tsugi — Movies, Music & Reading")
                 .set("OriginalFilename", "Tsugi.exe")
-                .set("FileVersion", "1.1.0")
-                .set("ProductVersion", "1.1.0")
-                .set_version_info(winresource::VersionInfo::FILEVERSION, 0x0001000100000000)
-                .set_version_info(winresource::VersionInfo::PRODUCTVERSION, 0x0001000100000000)
+                .set("FileVersion", "1.1.1")
+                .set("ProductVersion", "1.1.1")
+                .set_version_info(winresource::VersionInfo::FILEVERSION, 0x0001000100010000)
+                .set_version_info(winresource::VersionInfo::PRODUCTVERSION, 0x0001000100010000)
                 .compile()
                 .expect("could not embed the Windows resources");
         }

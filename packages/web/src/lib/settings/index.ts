@@ -451,6 +451,8 @@ export const settings = {
     ),
     showUnwatchedCounts: syncedFlag('tsugiShowUnwatchedCounts', !kaiEdition),
     mergeNextUp: syncedFlag('mergeNextUp'),
+    showNextUpRow: syncedFlag('tsugiShowNextUpRow', true),
+    showUpcomingRow: syncedFlag('tsugiShowUpcomingRow', true),
     combineSearch: syncedFlag('combineSearch'),
     blurSpoilers: syncedFlag('blurSpoilers'),
     heroMode: syncedChoice<HeroMode>('heroMode', HERO_MODES, 'rotate'),

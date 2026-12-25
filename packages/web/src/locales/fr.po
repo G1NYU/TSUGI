@@ -25061,3 +25061,19 @@ msgstr "Afficher le nombre d’épisodes restant à regarder sur les affiches de
 #: src/app/item/_components/header.tsx
 msgid "External links"
 msgstr "Liens externes"
+
+#: src/app/settings/browsing.tsx
+msgid "Show separate Next up row"
+msgstr "Afficher la rangée À suivre séparée"
+
+#: src/app/settings/browsing.tsx
+msgid "Hide the separate row without changing merged continue watching or your watch history."
+msgstr "Masque la rangée séparée sans modifier la reprise fusionnée ni ton historique."
+
+#: src/app/settings/browsing.tsx
+msgid "Show Upcoming row"
+msgstr "Afficher la rangée À venir"
+
+#: src/app/settings/browsing.tsx
+msgid "Show future episodes on Home. The release calendar remains available."
+msgstr "Affiche les futurs épisodes sur l’accueil. Le calendrier des sorties reste disponible."

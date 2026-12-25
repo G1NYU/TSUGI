@@ -23640,3 +23640,19 @@ msgstr "シリーズのポスターに残りの未視聴エピソード数を表
 #: src/app/item/_components/header.tsx
 msgid "External links"
 msgstr "外部リンク"
+
+#: src/app/settings/browsing.tsx
+msgid "Show separate Next up row"
+msgstr "「次のエピソード」を別の列で表示"
+
+#: src/app/settings/browsing.tsx
+msgid "Hide the separate row without changing merged continue watching or your watch history."
+msgstr "視聴履歴や「視聴を続ける」に統合された項目は変更せず、独立した列を非表示にします。"
+
+#: src/app/settings/browsing.tsx
+msgid "Show Upcoming row"
+msgstr "「配信予定」の列を表示"
+
+#: src/app/settings/browsing.tsx
+msgid "Show future episodes on Home. The release calendar remains available."
+msgstr "今後のエピソードをホームに表示します。リリースカレンダーは引き続き利用できます。"

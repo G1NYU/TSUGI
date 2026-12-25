@@ -31871,3 +31871,19 @@ msgstr "Movies & TV now use AIOStreams."
 #: src/app/servers/page.tsx
 msgid "Your local music, books and downloads stay on this device. Earlier direct-watch data is not automatically imported into your server account. Choose or connect an AIOStreams server to continue."
 msgstr "Your local music, books and downloads stay on this device. Earlier direct-watch data is not automatically imported into your server account. Choose or connect an AIOStreams server to continue."
+
+#: src/app/settings/browsing.tsx
+msgid "Show separate Next up row"
+msgstr "Show separate Next up row"
+
+#: src/app/settings/browsing.tsx
+msgid "Hide the separate row without changing merged continue watching or your watch history."
+msgstr "Hide the separate row without changing merged continue watching or your watch history."
+
+#: src/app/settings/browsing.tsx
+msgid "Show Upcoming row"
+msgstr "Show Upcoming row"
+
+#: src/app/settings/browsing.tsx
+msgid "Show future episodes on Home. The release calendar remains available."
+msgstr "Show future episodes on Home. The release calendar remains available."

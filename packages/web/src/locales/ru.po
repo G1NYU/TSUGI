@@ -25017,3 +25017,19 @@ msgstr "Показывать на постерах сериалов количе
 #: src/app/item/_components/header.tsx
 msgid "External links"
 msgstr "Внешние ссылки"
+
+#: src/app/settings/browsing.tsx
+msgid "Show separate Next up row"
+msgstr "Показывать отдельный ряд «Следующие серии»"
+
+#: src/app/settings/browsing.tsx
+msgid "Hide the separate row without changing merged continue watching or your watch history."
+msgstr "Скрывает отдельный ряд, не меняя объединённый ряд продолжения просмотра и историю."
+
+#: src/app/settings/browsing.tsx
+msgid "Show Upcoming row"
+msgstr "Показывать ряд «Скоро»"
+
+#: src/app/settings/browsing.tsx
+msgid "Show future episodes on Home. The release calendar remains available."
+msgstr "Показывает предстоящие серии на главной странице. Календарь релизов остаётся доступным."

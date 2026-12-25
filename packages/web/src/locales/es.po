@@ -25065,3 +25065,19 @@ msgstr "Muestra cuántos episodios quedan por ver en los pósteres de series."
 #: src/app/item/_components/header.tsx
 msgid "External links"
 msgstr "Enlaces externos"
+
+#: src/app/settings/browsing.tsx
+msgid "Show separate Next up row"
+msgstr "Mostrar fila independiente de Próximos episodios"
+
+#: src/app/settings/browsing.tsx
+msgid "Hide the separate row without changing merged continue watching or your watch history."
+msgstr "Oculta la fila independiente sin cambiar Continuar viendo combinado ni tu historial."
+
+#: src/app/settings/browsing.tsx
+msgid "Show Upcoming row"
+msgstr "Mostrar fila Próximamente"
+
+#: src/app/settings/browsing.tsx
+msgid "Show future episodes on Home. The release calendar remains available."
+msgstr "Muestra los próximos episodios en Inicio. El calendario de estrenos sigue disponible."

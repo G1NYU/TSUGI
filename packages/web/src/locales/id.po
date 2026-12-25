@@ -25062,3 +25062,19 @@ msgstr "Tampilkan jumlah episode yang tersisa untuk ditonton pada poster serial.
 #: src/app/item/_components/header.tsx
 msgid "External links"
 msgstr "Tautan eksternal"
+
+#: src/app/settings/browsing.tsx
+msgid "Show separate Next up row"
+msgstr "Tampilkan baris Berikutnya secara terpisah"
+
+#: src/app/settings/browsing.tsx
+msgid "Hide the separate row without changing merged continue watching or your watch history."
+msgstr "Sembunyikan baris terpisah tanpa mengubah Lanjutkan menonton yang digabung atau riwayat tontonan."
+
+#: src/app/settings/browsing.tsx
+msgid "Show Upcoming row"
+msgstr "Tampilkan baris Segera hadir"
+
+#: src/app/settings/browsing.tsx
+msgid "Show future episodes on Home. The release calendar remains available."
+msgstr "Tampilkan episode mendatang di Beranda. Kalender rilis tetap tersedia."

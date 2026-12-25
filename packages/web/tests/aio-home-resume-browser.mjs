@@ -19,6 +19,7 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
     const mediaSources=[{Id:'fixture-native',Name:'AIO fixture stream',Type:'Default',Path:base+'/fixture.mp4',Protocol:'Http',SupportsDirectPlay:true,MediaStreams:[],RunTimeTicks:1200000000}];
     const list=Items=>({Items,TotalRecordCount:Items.length,StartIndex:0});
     const requests=[],errors=[];
+    let prefs={saved:'1'};
     let positionTicks=0,stops=0,paused=0,loaded=false;
     const viewed=()=>({...episode,UserData:{Played:false,PlaybackPositionTicks:positionTicks,LastPlayedDate:positionTicks?new Date().toISOString():undefined}});
     page.on('pageerror',error=>errors.push(error.message));
@@ -63,6 +64,7 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
         else if(path==='/UserViews')json=list([{Id:'fixture-view',Name:'Cinema',CollectionType:'tvshows'}]);
         else if(path==='/UserItems/Resume')json=list(account===alternate?[alternateMovie]:positionTicks?[viewed()]:[]);
         else if(path==='/Shows/NextUp')json=list(account===alternate?[]:[next,unrelated]);
+        else if(path==='/Shows/Upcoming')json=list(account===alternate?[]:[{...unrelated,PremiereDate:'2027-01-15T00:00:00Z'}]);
         else if(path.includes('/Images/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="563"><defs><linearGradient id="a"><stop stop-color="#183a65"/><stop offset="1" stop-color="#825b38"/></linearGradient></defs><rect width="1000" height="563" fill="url(#a)"/><circle cx="690" cy="170" r="115" fill="#b9a286" opacity=".4"/></svg>'});
         else if(path.endsWith('/PlaybackInfo')){loaded=true;json={MediaSources:mediaSources,PlaySessionId:'fixture-session'};}
         else if(path==='/Sessions/Playing/Progress'){
@@ -76,7 +78,13 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
           }
           return route.fulfill({status:204});
         }else if(path.startsWith('/Sessions/')||path==='/Users/Configuration')return route.fulfill({status:204});
-        else if(path.startsWith('/DisplayPreferences'))json={CustomPrefs:{}};
+        else if(path.startsWith('/DisplayPreferences')){
+          if(route.request().method()==='POST'){
+            prefs=route.request().postDataJSON().CustomPrefs??{};
+            return route.fulfill({status:204});
+          }
+          json={CustomPrefs:account===alternate?{}:prefs};
+        }
         else if(path.endsWith('/Seasons'))json=list([season]);
         else if(path.endsWith('/Episodes'))json=list([viewed(),next]);
         else if(path==='/Sessions')json=[];
@@ -106,7 +114,51 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
         await home.waitFor();
       };
       await page.goto(origin+'/#/');
-      await page.locator('[data-page="home"]:visible').waitFor();
+      const aioHome=page.locator('[data-page="home"]:visible');
+      const upcomingRow=aioHome.locator('[data-row="upcoming"]');
+      const nextRow=aioHome.locator('[data-row="next-up"]');
+      await upcomingRow.waitFor();await nextRow.waitFor();
+      await upcomingRow.getByText('Upcoming first episode',{exact:false}).first().waitFor();
+      const settingsHome=page.locator('[data-ui="settings-panel"][data-name="browsing"]:visible [data-name="home"]');
+      const upcomingToggle=settingsHome.getByRole('switch',{name:'Show Upcoming row',exact:true});
+      const nextToggle=settingsHome.getByRole('switch',{name:'Show separate Next up row',exact:true});
+      const mergeToggle=settingsHome.getByRole('switch',{name:'Merge continue watching and next up',exact:true});
+      const openRowSettings=async()=>{
+        await page.evaluate(()=>location.hash='/settings?tab=browsing');
+        await upcomingToggle.waitFor();await nextToggle.waitFor();
+      };
+      const waitPrefs=async predicate=>{
+        for(let i=0;i<60&&!predicate(prefs);i++)await new Promise(r=>setTimeout(r,100));
+        assert.ok(predicate(prefs),'profile preferences reached the server');
+      };
+      await openRowSettings();
+      assert.equal(await upcomingToggle.getAttribute('aria-checked'),'true');
+      assert.equal(await nextToggle.getAttribute('aria-checked'),'true');
+      await upcomingToggle.scrollIntoViewIfNeeded();
+      const bounds=await upcomingToggle.evaluate(el=>{
+        const r=el.getBoundingClientRect(),f=el.closest('.UI-BasicField__field').getBoundingClientRect();
+        return {left:r.left,right:r.right,fieldLeft:f.left,fieldRight:f.right,fieldHeight:f.height,width:innerWidth};
+      });
+      assert.ok(bounds.left>=bounds.fieldLeft-1&&bounds.right<=bounds.fieldRight+1&&bounds.right<=width&&bounds.fieldHeight>=44);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-home-row-settings-'+width+'.png'),animations:'disabled'});
+      await upcomingToggle.focus();await upcomingToggle.press('Space');
+      await nextToggle.click();
+      await waitPrefs(p=>p.tsugiShowUpcomingRow==='0'&&p.tsugiShowNextUpRow==='0');
+      await page.evaluate(()=>location.hash='/');await aioHome.waitFor();
+      await upcomingRow.waitFor({state:'detached'});await nextRow.waitFor({state:'detached'});
+      await page.reload();await aioHome.waitFor();
+      await upcomingRow.waitFor({state:'detached'});await nextRow.waitFor({state:'detached'});
+      await openRowSettings();
+      assert.equal(await upcomingToggle.getAttribute('aria-checked'),'false');
+      assert.equal(await nextToggle.getAttribute('aria-checked'),'false');
+      await mergeToggle.click();await waitPrefs(p=>p.mergeNextUp==='1');
+      await page.evaluate(()=>location.hash='/');
+      await aioHome.locator('[data-row="resume"]').waitFor();
+      assert.equal(await nextRow.count(),0,'merge works even if the separate row is hidden');
+      await openRowSettings();await mergeToggle.click();
+      await upcomingToggle.click();await nextToggle.click();
+      await waitPrefs(p=>p.mergeNextUp===undefined&&p.tsugiShowUpcomingRow===undefined&&p.tsugiShowNextUpRow===undefined);
+      await page.evaluate(()=>location.hash='/');await upcomingRow.waitFor();await nextRow.waitFor();
       await page.evaluate(id=>location.hash='#/play/'+id+'?source=fixture-native',episode.Id);
       await controls.waitFor();await page.mouse.move(width/2,height/2);
       await controls.getByRole('button',{name:'Pause',exact:true}).filter({visible:true}).first().click();

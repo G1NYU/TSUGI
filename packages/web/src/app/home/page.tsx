@@ -105,6 +105,8 @@ export function HomePage() {
   const views = useViews();
   const [featured] = useSetting(settings.interface.featured);
   const [mergeNextUp] = useSetting(settings.interface.mergeNextUp);
+  const [showNextUpRow] = useSetting(settings.interface.showNextUpRow);
+  const [showUpcomingRow] = useSetting(settings.interface.showUpcomingRow);
   const continueItems = React.useMemo(
     () =>
       mergeRows(resume.data?.Items, mergeNextUp ? nextUp.data?.Items : null),
@@ -175,7 +177,7 @@ export function HomePage() {
           </Button>
         }
       />
-      {!mergeNextUp && (
+      {!mergeNextUp && showNextUpRow && (
         <EpisodeRow
           id="next-up"
           title={t`Next up`}
@@ -184,7 +186,7 @@ export function HomePage() {
         />
       )}
       <LiveRow />
-      <UpcomingRow />
+      {showUpcomingRow && <UpcomingRow />}
       {noCatalogs ? (
         <div className="flex flex-1 flex-col justify-center">
           <NoCatalogs />

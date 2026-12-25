@@ -23640,3 +23640,19 @@ msgstr "시리즈 포스터에 아직 시청하지 않은 에피소드 수를 �
 #: src/app/item/_components/header.tsx
 msgid "External links"
 msgstr "외부 링크"
+
+#: src/app/settings/browsing.tsx
+msgid "Show separate Next up row"
+msgstr "다음 에피소드 별도 행 표시"
+
+#: src/app/settings/browsing.tsx
+msgid "Hide the separate row without changing merged continue watching or your watch history."
+msgstr "시청 기록이나 통합된 이어 보기는 변경하지 않고 별도 행만 숨깁니다."
+
+#: src/app/settings/browsing.tsx
+msgid "Show Upcoming row"
+msgstr "공개 예정 행 표시"
+
+#: src/app/settings/browsing.tsx
+msgid "Show future episodes on Home. The release calendar remains available."
+msgstr "홈에 공개 예정 에피소드를 표시합니다. 공개 일정은 계속 이용할 수 있습니다."

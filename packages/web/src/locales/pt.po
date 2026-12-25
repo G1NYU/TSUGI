@@ -25049,3 +25049,19 @@ msgstr "O suplemento de pesquisa selecionado está indisponível. Gira os suplem
 #: src/app/read/stories-hub.tsx
 msgid "YouTube video link"
 msgstr ""
+
+#: src/app/settings/browsing.tsx
+msgid "Show separate Next up row"
+msgstr "Mostrar linha Próximos episódios separada"
+
+#: src/app/settings/browsing.tsx
+msgid "Hide the separate row without changing merged continue watching or your watch history."
+msgstr "Oculta a linha separada sem alterar Continuar a ver combinado nem o teu histórico."
+
+#: src/app/settings/browsing.tsx
+msgid "Show Upcoming row"
+msgstr "Mostrar linha Em breve"
+
+#: src/app/settings/browsing.tsx
+msgid "Show future episodes on Home. The release calendar remains available."
+msgstr "Mostra episódios futuros na página inicial. O calendário de lançamentos continua disponível."
