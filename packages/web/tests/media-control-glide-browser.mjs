@@ -346,7 +346,7 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
         }),'collapsed Watch matches the other compact headers and the smaller control is pinned at the bottom');
         await toggle.press('Enter');
         const collapse=rail.getByRole('button',{name:'Collapse sidebar',exact:true});
-        await page.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-221)<1);
+        await page.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-(innerWidth<=760?Math.min(221,innerWidth*.52):innerWidth<=1300?232:270))<1);
         assert.ok(await brand.locator('.tsugi-brand-wordmark').isVisible());
         assert.equal(await mark.count(),0,'expanded Watch has no pictorial mark');
         const [header,button]=await Promise.all([brand.boundingBox(),collapse.boundingBox()]);

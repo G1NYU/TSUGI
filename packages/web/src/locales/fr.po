@@ -641,10 +641,6 @@ msgstr "Demander si vous êtes toujours là"
 msgid "Ask when the app opens"
 msgstr "Demander à l'ouverture de l'application"
 
-#: src/app/settings/subtitles.tsx
-msgid "At 0% there is no background."
-msgstr "À 0 %, il n'y a aucun arrière-plan."
-
 #: src/app/settings/page.tsx src/features/player/options.tsx src/features/remote/remote-sheet.tsx
 msgid "Audio"
 msgstr "Audio"
@@ -969,10 +965,6 @@ msgstr "Code ou lien d'invitation"
 msgid "Collections"
 msgstr "Collections"
 
-#: src/app/settings/subtitles.tsx
-msgid "Colour"
-msgstr "Couleur"
-
 #: src/app/settings/theme.tsx
 msgid "Colours"
 msgstr "Couleurs"
@@ -1020,10 +1012,6 @@ msgstr "Confirmer"
 #: src/app/servers/page.tsx
 msgid "Connect"
 msgstr "Se connecter"
-
-#: src/app/settings/apps.tsx
-msgid "Connected to Discord."
-msgstr "Connecté à Discord."
 
 #: src/features/party/in-party.tsx
 msgid "Connection lost"
@@ -1076,10 +1064,6 @@ msgstr "Impossible d'ajouter à {name}"
 #: src/lib/hosts/shell/index.ts
 msgid "Could not check: {error}"
 msgstr "Impossible de vérifier : {error}"
-
-#: src/app/settings/apps.tsx
-msgid "Could not connect: {message}"
-msgstr "Impossible de se connecter : {message}"
 
 #: src/components/shell/crash-report.tsx
 msgid "Could not copy it"
@@ -1382,18 +1366,6 @@ msgstr "Décédé(e) le {date} (à l'âge de {age} ans)"
 #: src/components/media/people.tsx
 msgid "Director"
 msgstr "Réalisateur"
-
-#: src/app/settings/apps.tsx
-msgid "Discord"
-msgstr "Discord"
-
-#: src/app/settings/apps.tsx
-msgid "Discord is not running on this computer."
-msgstr "Discord n'est pas lancé sur cet ordinateur."
-
-#: src/app/settings/apps.tsx
-msgid "Discord refused the status: {message}"
-msgstr "Discord a refusé le statut : {message}"
 
 #: src/app/discover/page.tsx src/app/settings/apps.tsx src/app/settings/interface.tsx src/components/shell/layout.tsx
 msgid "Discover"
@@ -1876,10 +1848,6 @@ msgstr "Ligne entendue"
 msgid "Height"
 msgstr "Hauteur"
 
-#: src/app/settings/subtitles.tsx
-msgid "Height: {position}%"
-msgstr "Hauteur : {position} %"
-
 #: src/app/settings/player.tsx
 msgid "Held speed"
 msgstr "Vitesse maintenue"
@@ -1940,10 +1908,6 @@ msgstr "Accueil, recherche et catalogues"
 #: src/features/party/in-party.tsx
 msgid "Host"
 msgstr "Hôte"
-
-#: src/app/settings/subtitles.tsx
-msgid "How far subtitles sit above their usual place near the bottom, or below it down to the edge."
-msgstr "Décalage des sous-titres par rapport à leur position habituelle en bas, ou vers le bord de l'écran."
 
 #: src/app/settings/player.tsx
 msgid "How far the skip buttons, double taps and the arrow keys jump."
@@ -4373,10 +4337,6 @@ msgstr "Studios"
 msgid "Style"
 msgstr "Style"
 
-#: src/app/settings/subtitles.tsx
-msgid "Styled subtitles, common in anime, keep their own fonts and colours unless this is on. Blu-ray and DVD subtitles always keep their look and size. Only in the desktop app."
-msgstr "Les sous-titres stylisés, courants dans les animes, conservent leurs polices et couleurs sauf si cette option est activée. Les sous-titres Blu-ray et DVD conservent toujours leur aspect et leur taille. Uniquement dans l'application de bureau."
-
 #: src/app/settings/downloads.tsx
 msgid "Subtitle files go next to the video, named so players find them."
 msgstr "Les fichiers de sous-titres sont placés à côté de la vidéo, nommés pour que les lecteurs les détectent."
@@ -4621,10 +4581,6 @@ msgstr "Ce relais utilise une version différente des sessions de visionnage."
 msgid "That title could not be opened"
 msgstr "Impossible d'ouvrir ce titre"
 
-#: src/app/settings/apps.tsx
-msgid "That you are searching, not what for."
-msgstr "Indique que vous cherchez, sans préciser quoi."
-
 #: src/app/settings/player.tsx
 msgid "The {name} installed on this computer, in a window of its own with its own controls and configuration. This app still saves your place, marks what you watched and plays the next episode. Compared with the built-in player, you lose:<0><1>The controls, skip buttons and next episode card over the video. They stay in this window, which works as a remote.</1><2>This app's subtitle style, video fit, hardware decoding and audio output settings.</2></0>"
 msgstr "Le lecteur {name} installé sur cet ordinateur, dans sa propre fenêtre avec ses propres contrôles et sa configuration. Cette application continue d'enregistrer votre progression, de marquer les contenus vus et de lancer l'épisode suivant. Par rapport au lecteur intégré, vous perdez :<0><1>Les contrôles, les boutons de saut et la carte de l'épisode suivant sur la vidéo. Ils restent dans cette fenêtre qui fait office de télécommande.</1><2>Le style des sous-titres, l'ajustement vidéo, le décodage matériel et les paramètres de sortie audio de cette application.</2></0>"
@@ -4730,10 +4686,6 @@ msgstr "Le mini-lecteur garde la vidéo sur les pages pendant que vous regardez 
 msgid "The most a version may stream at. Above it, the server converts it down, which helps on a slow connection. Original plays every version as it is. The player's own quality menu changes this too."
 msgstr "Au-dessus, le serveur le convertit, ce qui aide à une connexion lente. L'original joue chaque version telle qu'elle est. Le menu qualité du lecteur change aussi cela."
 
-#: src/app/settings/apps.tsx
-msgid "The movie or show whose page is open."
-msgstr "Le film ou la série dont la page est ouverte."
-
 #: src/app/settings/player.tsx
 msgid "The older way mpv draws, for Macs where the others fail. Some Dolby Vision videos show the wrong colours."
 msgstr "L'ancienne méthode de rendu de mpv, pour les Mac où les autres échouent. Certaines vidéos Dolby Vision affichent des couleurs incorrectes."
@@ -4816,10 +4768,6 @@ msgstr "le flux s'est interrompu prématurément"
 #: src/lib/playback/video.ts
 msgid "the stream stopped loading"
 msgstr "le flux a arrêté le chargement"
-
-#: src/app/settings/apps.tsx
-msgid "The title, the episode and the time left."
-msgstr "Le titre, l'épisode et le temps restant."
 
 #: src/lib/hosts/tizen/player.ts
 msgid "the TV cannot play this format"
@@ -4921,10 +4869,6 @@ msgstr "Cet appareil n'a pas pu lire ce que diffuse la session."
 #: src/lib/playback/shaders.ts
 msgid "This is a GLSL shader. Convert it to a .wgsl pass file first."
 msgstr "C'est un shader GLSL. Convertissez-le en fichier .wgsl pass d'abord."
-
-#: src/app/settings/subtitles.tsx
-msgid "This is how subtitles will look."
-msgstr "Voici l'apparence qu'auront les sous-titres."
 
 #: src/components/shell/crash-report.tsx
 msgid "This is what the device recorded about it. Sending or saving the report helps get it fixed."
@@ -5466,18 +5410,9 @@ msgstr "Qu'est-ce que toucher ou tenir la vidéo fait."
 msgid "What you can send from a party's chat."
 msgstr "Ce que vous pouvez envoyer dans le chat d'une session."
 
-#: src/app/settings/apps.tsx
-#, fuzzy
-msgid "What your Discord profile shows."
-msgstr "Ce qu'affiche votre profil Discord. Conservé sur cet appareil."
-
 #: src/app/settings/audio.tsx
 msgid "What your speakers or receiver take. Surround sound with more is mixed down, with its dialogue kept in."
 msgstr "Ce que vos haut-parleurs ou votre ampli prennent en charge. Le son surround supérieur est mixé vers le bas tout en préservant les dialogues."
-
-#: src/app/settings/apps.tsx
-msgid "What's playing"
-msgstr "En cours de lecture"
 
 #: src/lib/input/keys.ts
 msgid "Wheel down"
@@ -5582,10 +5517,6 @@ msgstr "Qui regarde"
 #: src/app/sign-in/page.tsx
 msgid "Who's watching?"
 msgstr "Qui regarde ?"
-
-#: src/app/settings/subtitles.tsx
-msgid "Width"
-msgstr "Largeur"
 
 #: src/lib/input/keys.ts
 msgid "Win"
@@ -6017,10 +5948,6 @@ msgstr "1 titre"
 
 msgid "1 video"
 msgstr "1 vidéo"
-
-#. js-lingui-explicit-id
-msgid "1–14 hours"
-msgstr "1 à 14 heures"
 
 #. js-lingui-explicit-id
 msgid "1–3 hours"
@@ -7213,9 +7140,6 @@ msgstr "Visuels à effet réactif"
 msgid "Audio, sizes and cache status are provider-reported, not independently verified."
 msgstr "L'audio, les tailles et le statut de cache sont déclarés par le fournisseur, et non vérifiés de façon indépendante."
 
-msgid "Australian television today"
-msgstr "La télévision australienne aujourd'hui"
-
 #. js-lingui-explicit-id
 msgid "Authorization expired or was refused."
 msgstr "L'autorisation a expiré ou a été refusée."
@@ -7749,9 +7673,6 @@ msgstr "Parcourir par série"
 msgid "Browse catalogue"
 msgstr "Parcourir le catalogue"
 
-msgid "Browse catalogues"
-msgstr "Parcourir les catalogues"
-
 msgid "Browse community badge packs"
 msgstr "Parcourir les packs de badges communautaires"
 
@@ -7770,9 +7691,6 @@ msgstr "Parcourir les extensions"
 
 msgid "Browse GitHub releases"
 msgstr "Parcourir les versions de GitHub"
-
-msgid "Browse instead"
-msgstr "Parcourir plutôt"
 
 msgid "Browse known issues"
 msgstr "Parcourir les questions connues"
@@ -7871,9 +7789,6 @@ msgstr "Images cachées sélectionnées : {count} ({bytes})."
 
 msgid "Campfire Cooking in Another World with My Absurd Skill"
 msgstr "Cuisine au feu de camp dans un autre monde avec mon absurde compétence"
-
-msgid "Canadian television today"
-msgstr "La télévision canadienne aujourd'hui"
 
 #. js-lingui-explicit-id
 msgid "Cancel"
@@ -8437,9 +8352,6 @@ msgstr "Vérification de l'accès Vault..."
 #. js-lingui-explicit-id
 msgid "Checking video details…"
 msgstr "Vérification des détails vidéo..."
-
-msgid "Checking Watch profile…"
-msgstr "Vérification du profil de la montre..."
 
 msgid "Checking your connections…"
 msgstr "Vérification de vos connexions..."
@@ -9252,12 +9164,6 @@ msgstr "Connexion Refract"
 
 msgid "Connect Refract for this Watch profile first."
 msgstr "Connectez Refract pour ce profil de montre d'abord."
-
-msgid "Connect Refract in the direct Watch workspace first."
-msgstr "Connectez Refract dans l'espace de travail direct Watch d'abord."
-
-msgid "Connect Refract in your Watch profile first."
-msgstr "Connectez Refract dans votre profil Montres d'abord."
 
 msgid "Connect SIMKL"
 msgstr "Connexion SIMKL"
@@ -10078,10 +9984,6 @@ msgstr "instantané actuel"
 msgid "Current source"
 msgstr "Source actuelle"
 
-#. js-lingui-explicit-id
-msgid "Custard cream"
-msgstr "Crème de custaud"
-
 msgid "Custom"
 msgstr "Personnalisé"
 
@@ -10699,9 +10601,6 @@ msgstr "Éditorial"
 msgid "Edits"
 msgstr "Éditions"
 
-msgid "Elapsed"
-msgstr "Échec"
-
 #. js-lingui-explicit-id
 msgid "Eligible chapters: {totalCount} ({totalSize})."
 msgstr "Chapitres éligibles: {totalCount} ({totalSize})."
@@ -11038,9 +10937,6 @@ msgstr "Exporter la bibliothèque musicale"
 msgid "Export notes for this title"
 msgstr "Notes d'exportation pour ce titre"
 
-msgid "Export playlist"
-msgstr "Exporter la liste de lecture"
-
 msgid "Export portable backup"
 msgstr "Exporter une sauvegarde portable"
 
@@ -11354,10 +11250,6 @@ msgstr "Filtres"
 msgid "Filter music source"
 msgstr "Filtre source de musique"
 
-#. js-lingui-explicit-id
-msgid "Filter or search YouTube"
-msgstr "Filtrer ou rechercher YouTube"
-
 msgid "Filter or select up to 100 chapters per download."
 msgstr "Filtrez ou sélectionnez jusqu'à 100 chapitres par téléchargement."
 
@@ -11464,8 +11356,9 @@ msgstr "Retrouvez dans ce chapitre"
 msgid "Find light novels"
 msgstr "Trouver des romans légers"
 
+#: src/app/music/library-search.tsx
 msgid "Find local tracks, saved tracks, and collections."
-msgstr "Trouvez des pistes locales, des pistes sauvegardées et des collections."
+msgstr ""
 
 #. js-lingui-explicit-id
 msgid "Find matches"
@@ -11483,9 +11376,6 @@ msgstr "Trouver les couvertures manquantes de bibliothèque"
 
 msgid "Find more edits for this anime"
 msgstr "Trouver d'autres modifications pour cet anime"
-
-msgid "Find movies, series and people across your connected server."
-msgstr "Trouvez des films, des séries et des personnes sur votre serveur connecté."
 
 msgid "Find on AIOStreams / media server"
 msgstr "Rechercher sur AIOStreams / serveur multimédia"
@@ -11509,8 +11399,9 @@ msgstr "Trouver des œuvres connexes"
 msgid "Wotaku repository discovery"
 msgstr "Trouvez les dépôts dans le répertoire <0>Wotaku</0>. TSUGI vérifie les mises à jour directement avec les dépôts que vous ajoutez."
 
+#: src/components/shell/local-library-search.tsx
 msgid "Find saved titles and local downloads without searching providers."
-msgstr "Trouver les titres enregistrés et les téléchargements locaux sans les fournisseurs de recherche."
+msgstr ""
 
 msgid "Find soundtracks on MusicBrainz"
 msgstr "Trouvez des bandes sonores sur MusicBrainz"
@@ -12350,9 +12241,6 @@ msgstr "Importer la sauvegarde de l'étagère"
 msgid "Import Studio layout"
 msgstr "Importer la disposition Studio"
 
-msgid "Import TSUGI JSON, M3U, Spotify Playlist JSON or playlist CSV and converted JSON. Music metadata only."
-msgstr "Importez TSUGI JSON, M3U, Spotify Playlist JSON ou playlist CSV et convertissez JSON."
-
 #. js-lingui-explicit-id
 msgid "Import video"
 msgstr "Importer la vidéo"
@@ -12781,10 +12669,6 @@ msgstr "Conservez jusqu'à trois pistes de YouTube Music récemment jouées en m
 msgid "Keep welcome artwork still"
 msgstr "Gardez toujours l'œuvre d'accueil"
 
-#. js-lingui-explicit-id
-msgid "Keep your favorite long-form videos together."
-msgstr "Gardez vos vidéos de longue durée préférées ensemble."
-
 msgid "Keep your own EPUB and PDF collection available offline."
 msgstr "Gardez votre propre collection EPUB et PDF disponible hors ligne."
 
@@ -13108,12 +12992,6 @@ msgstr "Lien avec ce compte serveur"
 msgid "Linked ebook unavailable"
 msgstr "ebook lié non disponible"
 
-msgid "Linked, but tracking is paused in Watch."
-msgstr "Linké, mais le suivi est interrompu dans Watch."
-
-msgid "Linked. Playback uses your Watch tracking preference."
-msgstr "Lié. Playback utilise votre préférence de suivi de la montre."
-
 msgid "Linking to {sourceTitle}"
 msgstr "Lien vers {sourceTitle}"
 
@@ -13210,9 +13088,6 @@ msgid "Load automatic tracking"
 msgstr "Charger le suivi automatique"
 
 #. js-lingui-explicit-id
-msgid "Load catalogue"
-msgstr "Charger le catalogue"
-
 msgid "Load catalogue"
 msgstr "Charger le catalogue"
 
@@ -14150,10 +14025,6 @@ msgstr "Plus de résultats"
 msgid "More title actions"
 msgstr "Autres actions titre"
 
-#. js-lingui-explicit-id
-msgid "Moss"
-msgstr "Mousse"
-
 msgid "Move {label} down"
 msgstr "Déplacer {label} vers le bas"
 
@@ -14730,9 +14601,6 @@ msgstr "Aucun téléchargement ne correspond à votre recherche dans cette vue."
 msgid "No downloads yet"
 msgstr "Pas encore de téléchargements"
 
-msgid "No dramas in progress."
-msgstr "Aucun drame en cours."
-
 msgid "No dramas on this page."
 msgstr "Pas de drames sur cette page."
 
@@ -14760,9 +14628,6 @@ msgstr "Aucune entrée dans cette vue."
 
 msgid "No episodes in this selection."
 msgstr "Pas d'épisodes dans cette sélection."
-
-msgid "No exact artist page was found for this track."
-msgstr "Aucune page d'artiste exacte n'a été trouvée pour cette piste."
 
 #. js-lingui-explicit-id
 msgid "Batch deferred membership"
@@ -15490,9 +15355,6 @@ msgstr "Clavier à l'écran"
 msgid "On: play a clear match and open the stream selector only when needed. Off: always open the selector. End-of-episode autoplay is separate."
 msgstr "On: jouer un match clair et ouvrir le sélecteur de flux seulement lorsque nécessaire. Off: toujours ouvrir le sélecteur. End-of-episode autoplay est séparé."
 
-msgid "One"
-msgstr "Une"
-
 #. js-lingui-explicit-id
 msgid "One chapter becomes another."
 msgstr "Un chapitre en devient un autre."
@@ -15760,9 +15622,6 @@ msgstr "Ouvrir la piste originale sur Spotify"
 
 msgid "Open player"
 msgstr "Ouvrir le lecteur"
-
-msgid "Open player settings"
-msgstr "Ouvrez les paramètres du lecteur"
 
 msgid "Open portable backup"
 msgstr "Ouvrir la sauvegarde portable"
@@ -19267,9 +19126,6 @@ msgstr "Recherchez plus de candidats YouTube tout en gardant vos résultats et f
 msgid "Search movies & series"
 msgstr "Recherche de films et de séries"
 
-msgid "Search movies, series and anime…"
-msgstr "Recherche de films, séries et animes..."
-
 msgid "Search movies…"
 msgstr "Chercher des films..."
 
@@ -19365,9 +19221,6 @@ msgstr "Rechercher sous-titres"
 msgid "Search subtitles, releases or providers"
 msgstr "Rechercher sous-titres, versions ou fournisseurs"
 
-msgid "Search television series…"
-msgstr "Recherche de séries télévisées..."
-
 msgid "Search the light novel catalogue"
 msgstr "Recherche dans le catalogue du roman léger"
 
@@ -19389,9 +19242,6 @@ msgstr "Titres de recherche par sources"
 #. js-lingui-explicit-id
 msgid "Search tracker"
 msgstr "Tracker de recherche"
-
-msgid "Search TVmaze series"
-msgstr "Recherche de séries TVmaze"
 
 msgid "Search videos"
 msgstr "Recherche de vidéos"
@@ -19430,10 +19280,6 @@ msgstr "Rechercher YouTube par titre ou créateur, choisir un thème, ou importe
 
 msgid "Search YouTube for anime edits"
 msgstr "Rechercher YouTube pour les modifications d'anime"
-
-#. js-lingui-explicit-id
-msgid "Search YouTube or paste a link"
-msgstr "Chercher sur YouTube ou coller un lien"
 
 #. js-lingui-explicit-id
 msgid "Search YouTube stories"
@@ -19575,9 +19421,6 @@ msgstr "Sélectionnez un passage plus court (jusqu'à {MAX_READING_PASSAGE} cara
 #. js-lingui-explicit-id
 msgid "Select a source"
 msgstr "Sélectionner une source"
-
-msgid "Select a subtitle and check timing to preview"
-msgstr "Sélectionnez un sous-titre et vérifiez le timing à prévisualiser"
 
 msgid "Select a video from a compatible metadata addon before requesting streams."
 msgstr "Sélectionnez une vidéo à partir d'un addon de métadonnées compatibles avant de demander des flux."
@@ -21978,9 +21821,6 @@ msgstr "Cette source a déménagé sur un autre site. Mettre à jour son extensi
 msgid "This source repeated a page. Pagination stopped."
 msgstr "Cette source a répété une page. Pagination arrêté."
 
-msgid "This source repeated a page. Pagination stopped."
-msgstr "Cette source a répété une page. Pagination arrêté."
-
 #. js-lingui-explicit-id
 msgid "This source returned an unsupported or oversized catalogue. Other sources remain available."
 msgstr "Cette source a retourné un catalogue non soutenu ou surdimensionné. D'autres sources demeurent disponibles."
@@ -22117,9 +21957,6 @@ msgid "Titles on Home"
 msgstr "Titres sur la maison"
 
 #. js-lingui-explicit-id
-msgid "titles on this page"
-msgstr "titres sur cette page"
-
 msgid "titles on this page"
 msgstr "titres sur cette page"
 
@@ -22421,12 +22258,6 @@ msgstr "Tsugi"
 
 msgid "TSUGI"
 msgstr "TSUGI"
-
-msgid "TSUGI · {stripTitle}"
-msgstr "TSUGI · {stripTitle}"
-
-msgid "TSUGI · Music"
-msgstr "TSUGI · Musique"
 
 msgid "TSUGI / JUNCTION"
 msgstr "TSUGI / JUNCTION"
@@ -22955,9 +22786,6 @@ msgstr "Utiliser les valeurs par défaut de lecture"
 msgid "Use selected font"
 msgstr "Utiliser la police sélectionnée"
 
-msgid "Use Selected Subtitle"
-msgstr "Utiliser le sous-titre sélectionné"
-
 msgid "Use settings for this book"
 msgstr "Utiliser les paramètres pour ce livre"
 
@@ -22967,9 +22795,6 @@ msgstr "Utiliser les paramètres pour ce titre"
 
 msgid "Use source or local artwork"
 msgstr "Utiliser la source ou l'œuvre locale"
-
-msgid "Use subtitle"
-msgstr "Utiliser le sous-titre"
 
 msgid "Use Tab or the arrow keys to expand a poster."
 msgstr "Utilisez l'onglet ou les touches fléchées pour agrandir une affiche."
@@ -22985,9 +22810,6 @@ msgstr "Utilisez le bouton de téléchargement à côté d'un signet chapitre po
 
 msgid "Use the folder shown under New download"
 msgstr "Utiliser le dossier affiché sous Nouveau téléchargement"
-
-msgid "Use the Refract account connected to your local Watch profile. Only verified movies and episodes played in this app are tracked."
-msgstr "Utilisez le compte Refract connecté à votre profil local Watch. Seuls les films et épisodes vérifiés joués dans cette application sont suivis."
 
 msgid "Use these defaults for reflowable EPUBs. You can also change them while reading."
 msgstr "Utilisez ces valeurs par défaut pour les EPUBs reflowables. Vous pouvez également les modifier lors de la lecture."
@@ -23806,15 +23628,6 @@ msgstr "Fond de l’accueil mis à jour."
 msgid "Restore default background"
 msgstr "Rétablir le fond par défaut"
 
-msgid "Scroll tabs left"
-msgstr "Faire défiler les onglets vers la gauche"
-
-msgid "Scroll tabs right"
-msgstr "Faire défiler les onglets vers la droite"
-
-msgid "Watch settings sections"
-msgstr "Sections des paramètres vidéo"
-
 msgid "France"
 msgstr "France"
 
@@ -23857,26 +23670,20 @@ msgstr "Vérification des {AIRING_TITLE_LIMIT} premières séries enregistrées 
 msgid "Personal episode dates come from available addon metadata."
 msgstr "Les dates de vos épisodes proviennent des métadonnées disponibles des extensions."
 
-
 msgid "Custom color"
 msgstr "Couleur personnalisée"
-
 
 msgid "Saturation and brightness"
 msgstr "Saturation et luminosité"
 
-
 msgid "Hue"
 msgstr "Teinte"
-
 
 msgid "Color hex code"
 msgstr "Code hexadécimal de la couleur"
 
-
 msgid "Enter a six-digit hex color."
 msgstr "Saisissez une couleur hexadécimale à six chiffres."
-
 
 msgid "Imported layout"
 msgstr "Disposition importée"
@@ -23888,3 +23695,1369 @@ msgstr "Vérifier"
 #. js-lingui-explicit-id
 msgid "Dead black"
 msgstr "Noir absolu"
+
+msgid "Frosted Glass"
+msgstr "Verre dépoli"
+
+msgid "Apply Frosted Glass"
+msgstr "Appliquer le verre dépoli"
+
+msgid "Player materials"
+msgstr "Matériaux du lecteur"
+
+msgid "Floating player material"
+msgstr "Matériau du lecteur flottant"
+
+msgid "Volume control theme"
+msgstr "Thème du contrôle du volume"
+
+msgid "Uses the frosted highlight"
+msgstr "Utilise le reflet dépoli"
+
+msgid "Match the floating player, transport, seek and volume in one step, or choose each separately."
+msgstr "Harmonisez le lecteur flottant, les commandes de lecture, la barre de progression et le volume en une seule étape, ou choisissez-les séparément."
+
+#: src/app/music/player.tsx
+msgid "New floating player: Frosted Glass"
+msgstr "Nouveau lecteur flottant : Verre dépoli"
+
+#: src/app/music/player.tsx
+msgid "Now enabled. Change the look anytime in Music settings → Player settings."
+msgstr "Activé. Modifiez son apparence à tout moment dans les paramètres de musique → Paramètres du lecteur."
+
+#. placeholder {0}: preview.length
+#: src/app/music/smart-playlists.tsx
+msgid "{0, plural, one {# match} other {# matches}}"
+msgstr ""
+
+#. placeholder {0}: unavailable.length
+#: src/app/read/global-search-extension-section.tsx
+msgid "{0, plural, one {# source unavailable} other {# sources unavailable}}"
+msgstr ""
+
+#. placeholder {0}: empty.length
+#: src/app/read/global-search-extension-section.tsx
+msgid "{0, plural, one {# source with no matches} other {# sources with no matches}}"
+msgstr ""
+
+#. placeholder {0}: selected.size
+#: src/app/vault/youtube-playlist-preview.tsx
+msgid "{0, plural, one {# track selected} other {# tracks selected}}"
+msgstr ""
+
+#. placeholder {0}: list.tracks.length
+#. placeholder {0}: tracks.length
+#: src/app/music/library.tsx
+msgid "{0, plural, one {# track} other {# tracks}}"
+msgstr ""
+
+#. placeholder {0}: preview.skipped
+#: src/app/vault/youtube-playlist-preview.tsx
+msgid "{0, plural, one {# unavailable entry skipped.} other {# unavailable entries skipped.}}"
+msgstr ""
+
+#. placeholder {0}: result.commentCount
+#: src/components/shell/watch-hype.tsx
+msgid "{0, plural, one {Based on # Trakt comment} other {Based on # Trakt comments}}"
+msgstr ""
+
+#. placeholder {0}: selected.size
+#: src/app/vault/youtube-playlist-preview.tsx
+msgid "{0, plural, one {Download # track} other {Download # tracks}}"
+msgstr ""
+
+#: src/features/player/watch-episode-selector.tsx
+msgid "{count, plural, one {# episode} other {# episodes}}"
+msgstr ""
+
+#: src/components/shell/reader-cache-cleanup-settings.tsx
+msgid "{count, plural, one {# file} other {# files}}"
+msgstr ""
+
+#: src/app/read/light-novel-sources.tsx
+msgid "{count, plural, one {# source} other {# sources}}"
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "{count, plural, one {Remove # completed entry from this list.} other {Remove # completed entries from this list.}}"
+msgstr ""
+
+#: src/app/desktop-landing/page.tsx
+msgid "{downloadCount, plural, one {# file saved locally. Open your download queue.} other {# files saved locally. Open your download queue.}}"
+msgstr ""
+
+#: src/app/desktop-landing/home-media-desk.tsx
+#: src/app/desktop-landing/up-next.tsx
+msgid "{itemCount, plural, one {# item} other {# items}}"
+msgstr ""
+
+#: src/components/shell/global-settings.tsx
+msgid "{matchingSectionCount, plural, one {# matching section} other {# matching sections}}"
+msgstr ""
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "{name} ({address})"
+msgstr ""
+
+#: src/components/shell/reader-cache-cleanup-settings.tsx
+msgid "{removedFiles, plural, one {# temporary image file} other {# temporary image files}}"
+msgstr ""
+
+#: src/components/shell/watch-hype.tsx
+msgid "{replies, plural, one {# reply on MangaDex} other {# replies on MangaDex}}"
+msgstr ""
+
+#: src/app/settings/playback.tsx
+msgid "{size} GB"
+msgstr ""
+
+#: src/app/live-tv/page.tsx
+msgid "{total, plural, one {# channel} other {# channels}}"
+msgstr ""
+
+#: src/app/music/library.tsx
+msgid "{trackCount, plural, one {# track} other {# tracks}}"
+msgstr ""
+
+#: src/app/music/smart-playlists.tsx
+msgid "{unavailable, plural, one {# unavailable} other {# unavailable}}"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Active profile: {profile}"
+msgstr ""
+
+#: src/components/shell/watch-taste-monitor.tsx
+msgid "Activity this week"
+msgstr ""
+
+#: src/components/shell/series-discovery.tsx
+msgid "Add {title} to queue"
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "Addon settings updated."
+msgstr ""
+
+#: src/components/shell/watch-taste-monitor.tsx
+msgid "Adjust monitor brightness"
+msgstr ""
+
+#: src/components/shell/watch-taste-monitor.tsx
+msgid "Adjust monitor contrast"
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "After configuring in your browser, refresh the manifest if the link is unchanged, or paste the new link below if the provider generates one."
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "AI provider configured for this session."
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "AI questions are enabled for this session."
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "AI questions require a key."
+msgstr ""
+
+#: src/app/kai/editorial-actions.ts
+msgid "AIO could not update favourites. Try again."
+msgstr "AIO n’a pas pu mettre à jour les favoris. Réessayez."
+
+#: src/app/kai/editorial.tsx
+#: src/components/shell/mal-anime-library.tsx
+msgid "AIO favourites"
+msgstr "Favoris AIO"
+
+#: src/app/kai/editorial.tsx
+msgid "AIO history"
+msgstr "Historique AIO"
+
+#: src/features/player/watch-content-advisory.tsx
+msgid "Alcohol, Drugs & Smoking"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/mal-collection-panel.tsx
+msgid "All"
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "All sources searches the built-in providers and installed metadata addons. Choosing one addon uses only its configured search catalogues. Playback sources stay unchanged."
+msgstr "Toutes les sources recherche auprès des fournisseurs intégrés et des extensions de métadonnées installées. En choisissant une extension, seuls ses catalogues de recherche configurés sont utilisés. Les sources de lecture restent inchangées."
+
+#: src/app/settings/playback.tsx
+msgid "Any resolution"
+msgstr ""
+
+#: src/app/music/audio-output-settings.tsx
+msgid "Applies to local files and streams played by the browser engine. Selecting a device pauses playback so you can resume on the new output. If it disconnects, TSUGI won’t switch to your speakers. Device choice lasts until TSUGI closes."
+msgstr ""
+
+#: src/app/music/native-music-output-settings.tsx
+msgid "Applies to sources using Windows native audio. A selected device never falls back to speakers. Exclusive mode can keep other apps from using that device."
+msgstr ""
+
+#: src/app/settings/playback.tsx
+msgid "Applies to Watch add-ons on this device when TSUGI picks a stream automatically. If no stream matches, you can still choose one yourself."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/settings/subtitles.tsx
+msgid "Applies to Watch playback across the app. Languages are tried in this order."
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "Apply update"
+msgstr ""
+
+#: src/features/player/addon-subtitle-selector.tsx
+msgid "Applying subtitles…"
+msgstr ""
+
+#: src/app/kai/editorial.tsx
+msgid "Asian Drama metadata"
+msgstr "Métadonnées des dramas asiatiques"
+
+#: src/app/music/audio-output-settings.tsx
+msgid "Audio device {number}"
+msgstr ""
+
+#: src/app/settings/playback.tsx
+msgid "Autoplay stream filters"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Available commands"
+msgstr ""
+
+#: src/app/kai/editorial.tsx
+msgid "Back to Asian Drama"
+msgstr "Retour aux dramas asiatiques"
+
+#: src/app/music/add-to-playlist-dialog.tsx
+msgid "Back to playlists"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/reader-settings.tsx
+msgid "Black"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/mal-collection-panel.tsx
+msgid "Bring the export closer"
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "Browse audio in an HTTPS WebDAV folder. Leave both credentials blank for an anonymous share. Passwords are not saved."
+msgstr ""
+
+#: src/components/shell/mal-anime-library.tsx
+msgid "Browse seasonal anime, films and your AIO favourites."
+msgstr "Explorez les animés de saison, les films et vos favoris AIO."
+
+#: src/app/music/audio-output-settings.tsx
+msgid "Browser audio output"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/stories-hub.tsx
+msgid "Cards"
+msgstr ""
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "Cast {chosenStationName} to <0>{speakerName}</0>"
+msgstr ""
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "Cast started: {activeStationName} on <0>{activeSpeakerName}</0>."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/redo-workspace.tsx
+msgid "Chapter {number}"
+msgstr ""
+
+#: src/app/music/native-music-output-settings.tsx
+msgid "Checking audio devices…"
+msgstr ""
+
+#: src/app/settings/_components/refract-server-settings.tsx
+msgid "Checking local profile…"
+msgstr "Vérification du profil local…"
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Choose a different letter for each shortcut."
+msgstr ""
+
+#: src/app/music/add-to-playlist-dialog.tsx
+msgid "Choose a playlist"
+msgstr ""
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "Choose a speaker"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/features/player/addon-subtitle-selector.tsx
+msgid "Choose Check timing from a subtitle’s actions to preview"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Choose Music folder"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+#: src/app/read/reader-downloads.tsx
+msgid "Clear selection"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Close search"
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Close to notification area"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Command not found. Type help."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/stories-hub.tsx
+msgid "Confirm video link"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Connect"
+msgstr ""
+
+#: src/app/settings/_components/refract-server-settings.tsx
+msgid "Connect a personal Refract key for this local profile."
+msgstr "Associez une clé Refract personnelle à ce profil local."
+
+#: src/app/settings/_components/refract-server-settings.tsx
+msgid "Connect Refract for your local profile first."
+msgstr "Associez d’abord Refract à votre profil local."
+
+#: src/app/settings/_components/refract-server-settings.tsx
+msgid "Connect Refract to your local profile. Only verified movies and episodes played in this app are tracked."
+msgstr "Associez Refract à votre profil local. Seuls les films et épisodes vérifiés lus dans cette application sont suivis."
+
+#: src/app/music/music-webdav-source.tsx
+msgid "Connect WebDAV"
+msgstr ""
+
+#: src/app/settings/_components/refract-server-settings.tsx
+msgid "Connection and tracking preferences"
+msgstr "Préférences de connexion et de suivi"
+
+#: src/app/music/music-network-source.tsx
+msgid "Contacting your music server…"
+msgstr ""
+
+#: src/features/player/watch-content-advisory.tsx
+msgid "Content advisory"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/reader-settings.tsx
+msgid "Controls"
+msgstr ""
+
+#: src/app/music/music-network-source.tsx
+msgid "Could not check the music server connection."
+msgstr ""
+
+#: src/app.tsx
+msgid "Could not open that audio file."
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "Could not open the WebDAV music folder."
+msgstr ""
+
+#: src/lib/hosts/shell/music-network.ts
+msgid "Could not prepare network playback."
+msgstr ""
+
+#: src/lib/hosts/shell/music-network.ts
+msgid "Could not reach the network music service."
+msgstr ""
+
+#: src/app/music/add-to-playlist-dialog.tsx
+msgid "Create playlist and add"
+msgstr ""
+
+#: src/app/music/add-to-playlist-dialog.tsx
+msgid "Create your first playlist to add this track."
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Ctrl+Alt+{letter}"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Current profile"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/global-settings.tsx
+msgid "Cyan"
+msgstr ""
+
+#: src/app/music/browse.tsx
+msgid "Deezer metadata"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/global-settings.tsx
+msgid "Default"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/settings/subtitles.tsx
+msgid "Default subtitles"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Demonstration complete."
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "Disconnect WebDAV"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/chapter-reader.tsx
+msgid "Dismiss"
+msgstr ""
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "DLNA speakers"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+#: src/app/read/reader-downloads.tsx
+msgid "Downloaded"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/reader-downloads.tsx
+msgid "Downloading"
+msgstr ""
+
+#: src/components/shell/watch-asian-drama.tsx
+msgid "Drama metadata credentials have not been configured for this installation."
+msgstr "Les identifiants de métadonnées des dramas ne sont pas configurés pour cette installation."
+
+#. js-lingui-explicit-id
+#: src/components/shell/mal-collection-panel.tsx
+msgid "Drop export to review"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/mal-collection-panel.tsx
+msgid "Drop your MyAnimeList export here"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/music/tape-deck.tsx
+msgid "Elapsed time"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/reader-settings.tsx
+msgid "Esc"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/mal-collection-panel.tsx
+msgid "Export ready for review"
+msgstr ""
+
+#: src/app/music/library.tsx
+msgid "Export relative M3U8"
+msgstr ""
+
+#: src/app/music/library.tsx
+msgid "Export TSUGI JSON"
+msgstr ""
+
+#: src/app/music/library.tsx
+msgid "Exported M3U8. Skipped {skipped} tracks outside your music folder."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Fade on manual pause"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/reader-downloads.tsx
+msgid "Failed"
+msgstr ""
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "Find speakers"
+msgstr ""
+
+#: src/features/player/watch-content-advisory.tsx
+msgid "Frightening & Intense Scenes"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Gapless native playback"
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Global next track"
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Global play or pause"
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Global previous track"
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Hardware acceleration"
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Hardware acceleration applies to the app renderer and floating Music player after a restart."
+msgstr ""
+
+#: src/app/settings/_components/refract-server-settings.tsx
+msgid "Hide connection settings"
+msgstr "Masquer les paramètres de connexion"
+
+#: src/app/settings/_components/refract-server-settings.tsx
+msgid "Hide connection setup"
+msgstr "Masquer la configuration de connexion"
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "I trust this addon provider."
+msgstr ""
+
+#: src/app/music/library.tsx
+msgid "Import TSUGI JSON, M3U/M3U8, Spotify Playlist JSON or playlist CSV and converted JSON. TSUGI never opens addresses from a playlist."
+msgstr ""
+
+#: src/app/music/library.tsx
+msgid "Imported local playlist. Skipped {skipped} entries that didn’t match your music folder."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Install"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Keeps audio open between compatible YouTube Music tracks. Requires the system output and crossfade off."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/reader-settings.tsx
+msgid "Keyboard shortcuts"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/global-settings.tsx
+msgid "Leather Brown"
+msgstr ""
+
+#: src/app/settings/_components/refract-server-settings.tsx
+msgid "Linked, but tracking is paused. Enable it in connection settings."
+msgstr "Associé, mais le suivi est en pause. Activez-le dans les paramètres de connexion."
+
+#: src/app/settings/_components/refract-server-settings.tsx
+msgid "Linked. Playback uses your tracking preference."
+msgstr "Associé. La lecture respecte vos préférences de suivi."
+
+#. js-lingui-explicit-id
+#: src/app/read/stories-hub.tsx
+msgid "List"
+msgstr ""
+
+#: src/app/kai/editorial.tsx
+msgid "Loading AIO watch state…"
+msgstr "Chargement du suivi AIO…"
+
+#: src/app/kai/editorial.tsx
+msgid "Loading drama metadata…"
+msgstr "Chargement des métadonnées des dramas…"
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Loading Windows settings…"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/redo-workspace.tsx
+msgid "Loading…"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Local audio added to Up Next."
+msgstr ""
+
+#: src/app/settings/_components/refract-server-settings.tsx
+msgid "Local profile: {profileName}"
+msgstr "Profil local : {profileName}"
+
+#: src/app/kai/editorial.tsx
+msgid "Local TMDB metadata is unavailable in this installation."
+msgstr "Les métadonnées TMDB locales ne sont pas disponibles dans cette installation."
+
+#: src/app/settings/_components/refract-server-settings.tsx
+msgid "Manage Refract"
+msgstr "Gérer Refract"
+
+#: src/app/settings/_components/refract-server-settings.tsx
+msgid "Manage the personal key, completion threshold and delivery status."
+msgstr "Gérez la clé personnelle, le seuil de fin et le statut de transmission."
+
+#: src/app/music/library.tsx
+msgid "Match M3U/M3U8 paths relative to my remembered music folder"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Matrix effect off"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Matrix effect on"
+msgstr ""
+
+#: src/app/settings/playback.tsx
+msgid "Maximum file size"
+msgstr ""
+
+#: src/app/settings/playback.tsx
+msgid "Maximum resolution"
+msgstr ""
+
+#: src/features/player/watch-content-advisory.tsx
+msgid "Mild"
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Minimize to notification area"
+msgstr ""
+
+#: src/features/player/watch-content-advisory.tsx
+msgid "Moderate"
+msgstr ""
+
+#: src/components/shell/watch-taste-monitor.tsx
+msgid "Monitor power"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/mal-anime-library.tsx
+msgid "More"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Mount an SMB or NAS share in Windows, then choose its Music folder. TSUGI uses your existing access and never asks for your network password."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/mal-collection-panel.tsx
+msgid "Movies"
+msgstr ""
+
+#: src/app/search/page.tsx
+msgid "Movies and shows"
+msgstr "Films et séries"
+
+#: src/app/music/page.tsx
+msgid "Music folder or mapped NAS share"
+msgstr ""
+
+#: src/app/music/music-network-source.tsx
+msgid "Music server search results"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Music settings"
+msgstr ""
+
+#: src/app/calendar/page.tsx
+msgid "My upcoming releases"
+msgstr "Mes prochaines sorties"
+
+#. js-lingui-explicit-id
+#: src/components/shell/mal-collection-panel.tsx
+msgid "MyAnimeList XML or XML.GZ · up to 8 MiB"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Native audio playback"
+msgstr ""
+
+#: src/lib/hosts/shell/music-network.ts
+msgid "Network music is unavailable in this build."
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "New manifest link"
+msgstr ""
+
+#: src/app/kai/editorial.tsx
+msgid "No anime watch state was identified in AIO. Your other titles remain in AIO Home."
+msgstr "Aucun suivi d’animé trouvé dans AIO. Vos autres titres restent dans l’accueil AIO."
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "No DLNA speakers found. Check that the speaker is on the same network and supports DLNA playback."
+msgstr ""
+
+#: src/app/kai/editorial-actions.ts
+msgid "No exact AIO title match. Open the title and select the correct result before saving."
+msgstr "Aucun titre AIO ne correspond exactement. Ouvrez le titre et sélectionnez le bon résultat avant de l’enregistrer."
+
+#: src/app/music/page.tsx
+msgid "No exact album page was found. Showing search results."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "No exact artist page was found. Showing search results."
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "No folders or supported audio files."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "No more audio files fit in the current session or queue."
+msgstr ""
+
+#: src/components/shell/watch-asian-drama.tsx
+msgid "No recent dramas to feature."
+msgstr ""
+
+#: src/app/settings/playback.tsx
+msgid "No size limit"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/watch/page.tsx
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "No stream matches your autoplay filters. Choose a stream."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "No supported audio files were dropped."
+msgstr ""
+
+#: src/app/music/library.tsx
+msgid "No tracks belong to the remembered music folder. Export TSUGI JSON instead."
+msgstr ""
+
+#: src/app/music/music-network-source.tsx
+msgid "No tracks found."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Normalizes tracks with ReplayGain tags on the next native playback. Untagged tracks and browser audio are unchanged."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/source-settings.tsx
+msgid "Off"
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "Open folder {name}"
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "Opening WebDAV connection…"
+msgstr ""
+
+#: src/app/music/audio-output-settings.tsx
+msgid "Output device"
+msgstr ""
+
+#: src/app/kai/editorial.tsx
+msgid "Page unavailable."
+msgstr "Page indisponible."
+
+#: src/app/music/music-webdav-source.tsx
+msgid "Parent folder"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/stories-hub.tsx
+msgid "Paste a YouTube video link"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Playback & desktop"
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Playback, notification area and background shortcuts."
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Prevent idle sleep while music plays"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+#: src/app/read/redo-workspace.tsx
+#: src/components/shell/mal-collection-panel.tsx
+msgid "Previous"
+msgstr ""
+
+#: src/features/player/watch-content-advisory.tsx
+msgid "Profanity"
+msgstr ""
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "Public station"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/redo-workspace.tsx
+#: src/app/read/stories-hub.tsx
+msgid "Refresh"
+msgstr ""
+
+#: src/app/music/native-music-output-settings.tsx
+msgid "Refresh devices"
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "Refresh folder"
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "Refresh manifest"
+msgstr ""
+
+#: src/components/shell/series-discovery.tsx
+msgid "Remove {title} from queue"
+msgstr ""
+
+#: src/app/kai/editorial-actions.ts
+msgid "Remove from AIO favourites"
+msgstr "Retirer des favoris AIO"
+
+#: src/app/kai/editorial-actions.ts
+msgid "Removed from AIO favourites."
+msgstr "Retiré des favoris AIO."
+
+#. js-lingui-explicit-id
+#: src/app/music/tape-deck.tsx
+msgid "Repeat 1"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "ReplayGain"
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Restart TSUGI to apply the hardware acceleration change."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/chapter-reader.tsx
+#: src/app/read/page.tsx
+#: src/app/read/redo-workspace.tsx
+#: src/app/read/stories-hub.tsx
+msgid "Resume"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/chapter-reader.tsx
+#: src/app/read/page.tsx
+#: src/app/read/redo-workspace.tsx
+msgid "Retry"
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "Review update"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Run"
+msgstr ""
+
+#: src/components/shell/series-discovery.tsx
+msgid "S{season}E{episodeNumber}"
+msgstr ""
+
+#: src/app/kai/editorial-actions.ts
+msgid "Save to AIO favourites"
+msgstr "Ajouter aux favoris AIO"
+
+#: src/app/kai/editorial-actions.ts
+msgid "Saved to AIO favourites."
+msgstr "Ajouté aux favoris AIO."
+
+#: src/lib/hosts/shell/music-dlna.ts
+msgid "Scan again before casting to this speaker."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/beui/navigation.tsx
+msgid "Scroll tabs left"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/beui/navigation.tsx
+msgid "Scroll tabs right"
+msgstr ""
+
+#: src/app/search/spotlight.tsx
+msgid "Search categories"
+msgstr "Catégories de recherche"
+
+#: src/app/search/spotlight.tsx
+msgid "Search connected server"
+msgstr "Rechercher sur le serveur connecté"
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "Search source could not be saved."
+msgstr "Impossible d’enregistrer la source de recherche."
+
+#: src/components/shell/watch-catalogue-board.tsx
+msgid "Search source: {selectedSourceName} only"
+msgstr "Source de recherche : {selectedSourceName} uniquement"
+
+#: src/components/shell/watch-taste.tsx
+msgid "Search your library or ask a media question."
+msgstr ""
+
+#: src/app/music/music-network-source.tsx
+msgid "Search your music server"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/anime-discovery.tsx
+msgid "Select"
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "Selected addon unavailable"
+msgstr "Extension sélectionnée indisponible"
+
+#: src/app/music/audio-output-settings.tsx
+#: src/app/music/native-music-output-settings.tsx
+msgid "Selected device unavailable"
+msgstr ""
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "Send public INK radio to a compatible speaker or TV on a network you trust. Your local player and files stay on this PC."
+msgstr ""
+
+#: src/features/player/watch-content-advisory.tsx
+msgid "Severe"
+msgstr ""
+
+#: src/features/player/watch-content-advisory.tsx
+msgid "Sex & Nudity"
+msgstr ""
+
+#: src/app/music/explorer-original.tsx
+msgid "Show in Explorer or drag to copy"
+msgstr ""
+
+#: src/app/music/explorer-original.tsx
+msgid "Show original in Explorer"
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "Showing up to 500 items. Use a smaller folder URL to see other files."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/music/tape-deck.tsx
+msgid "Side A"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Simulated port scan · No network access"
+msgstr ""
+
+#: src/components/shell/global-settings.tsx
+msgid "Smoke"
+msgstr ""
+
+#: src/app/kai/editorial.tsx
+msgid "Some AIO watch state is unavailable."
+msgstr "Une partie du suivi AIO est indisponible."
+
+#. js-lingui-explicit-id
+#: src/app/read/stories-hub.tsx
+msgid "Source"
+msgstr ""
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "Speaker"
+msgstr ""
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "Speaker controls are unavailable."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/watch/page.tsx
+msgid "Starting playback"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/watch/page.tsx
+msgid "Starting playback…"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/mal-collection-panel.tsx
+msgid "Status"
+msgstr ""
+
+#: src/app/music/playback-queue.tsx
+msgid "Stop after this track"
+msgstr ""
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "Stop casting"
+msgstr ""
+
+#: src/app/music/playback-queue.tsx
+msgid "Stop playback"
+msgstr ""
+
+#: src/lib/hosts/shell/music-dlna.ts
+msgid "Stop the current cast before starting another one."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Subsonic"
+msgstr ""
+
+#: src/app/music/music-network-source.tsx
+msgid "Subsonic server"
+msgstr ""
+
+#: src/components/shell/watch-taste-monitor.tsx
+msgid "Taste"
+msgstr ""
+
+#: src/components/shell/series-discovery.tsx
+msgid "Television schedule"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Terminal"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Terminal output"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Terminal: type /help for commands."
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "The configuration page could not open in your browser."
+msgstr ""
+
+#: src/lib/hosts/shell/music-dlna.ts
+msgid "The local network could not be scanned. Check the connection and Windows firewall."
+msgstr ""
+
+#: src/app/music/music-network-source.tsx
+msgid "The music server could not be reached."
+msgstr ""
+
+#: src/lib/hosts/shell/music-network.ts
+msgid "The music server did not respond."
+msgstr ""
+
+#: src/lib/hosts/shell/music-network.ts
+msgid "The music server sent an invalid track list."
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "The new link must belong to the same addon provider."
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "The new manifest identifies a different addon. The installed addon is unchanged."
+msgstr ""
+
+#: src/app.tsx
+msgid "The original audio file could not be opened in Explorer."
+msgstr ""
+
+#: src/app/music/add-to-playlist-dialog.tsx
+msgid "The playlist could not be updated. Check storage and playlist limits."
+msgstr ""
+
+#: src/components/shell/watch-catalogue-board.tsx
+msgid "The selected addon has no compatible search catalogue for this query."
+msgstr "L’extension sélectionnée ne propose aucun catalogue de recherche compatible avec cette requête."
+
+#: src/app/music/page.tsx
+msgid "The selected audio output is unavailable. Reconnect it or choose System default in Music settings."
+msgstr ""
+
+#: src/lib/hosts/shell/music-webdav.ts
+msgid "The server sent an invalid WebDAV listing."
+msgstr ""
+
+#: src/lib/hosts/shell/music-dlna.ts
+msgid "The speaker did not confirm it stopped. Try again or stop it on the device."
+msgstr ""
+
+#: src/lib/hosts/shell/music-dlna.ts
+msgid "The speaker would not play this stream. It may not support internet radio or this format."
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "The WebDAV server could not be reached."
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "The Windows notification area is unavailable. Window controls were not changed."
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "The Windows settings could not be saved."
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "This addon does not offer a configuration page."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "This source uses browser audio. Choose System default under Windows output to play it."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "This source uses native audio. Choose System default in Music settings to play it."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+#: src/app/read/stories-hub.tsx
+#: src/components/shell/mal-collection-panel.tsx
+msgid "Title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/stories-hub.tsx
+msgid "Title or YouTube link"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Title search works without an AI key."
+msgstr ""
+
+#: src/app/kai/editorial.tsx
+msgid "TMDB metadata and artwork are optional and separate from your AIO playback sources."
+msgstr "Les métadonnées et illustrations TMDB sont facultatives et indépendantes de vos sources de lecture AIO."
+
+#: src/app/kai/editorial.tsx
+msgid "TMDB metadata settings"
+msgstr "Paramètres des métadonnées TMDB"
+
+#: src/components/shell/series-discovery.tsx
+msgid "Today’s releases"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/music/tape-deck.tsx
+msgid "Total time"
+msgstr ""
+
+#: src/lib/hosts/shell/music-dlna.ts
+msgid "TSUGI could not reach the speaker."
+msgstr ""
+
+#: src/app/music/audio-output-settings.tsx
+msgid "TSUGI couldn’t list audio devices. The system default is still available."
+msgstr ""
+
+#: src/lib/hosts/shell/music-dlna.ts
+msgid "TSUGI is already connecting to a speaker. Try again in a moment."
+msgstr ""
+
+#: src/app.tsx
+msgid "Tsugi Kai"
+msgstr "Tsugi Kai"
+
+#: src/components/shell/watch-taste.tsx
+msgid "TSUGI media terminal"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Type help…"
+msgstr ""
+
+#: src/components/shell/series-discovery.tsx
+msgid "United Kingdom"
+msgstr ""
+
+#: src/components/shell/series-discovery.tsx
+msgid "United States"
+msgstr ""
+
+#: src/app/music/playback-queue.tsx
+msgid "Upcoming queue cleared."
+msgstr ""
+
+#: src/app/music/playback-queue.tsx
+msgid "Upcoming queue replaced."
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "Update addon settings"
+msgstr ""
+
+#: src/components/shell/watch-taste.tsx
+msgid "Use / before a command when searching media."
+msgstr ""
+
+#: src/app/music/music-network-source.tsx
+msgid "Use an HTTPS OpenSubsonic server that supports API keys and form requests, such as Navidrome. The key stays in this app session and is not saved."
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Use Exit TSUGI from the notification area to fully close the app. Keeping music awake does not keep the display on."
+msgstr ""
+
+#: src/components/shell/series-discovery.tsx
+msgid "View series: {title}"
+msgstr ""
+
+#: src/features/player/watch-content-advisory.tsx
+msgid "Violence & Gore"
+msgstr ""
+
+#: src/app/music/native-music-output-settings.tsx
+msgid "WASAPI exclusive"
+msgstr ""
+
+#: src/app/music/native-music-output-settings.tsx
+msgid "WASAPI shared"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "Watch settings sections"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/mal-collection-panel.tsx
+msgid "Watching"
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+#: src/app/music/page.tsx
+msgid "WebDAV"
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "WebDAV folder contents"
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "WebDAV folder URL"
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "WebDAV music folder"
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "WebDAV password"
+msgstr ""
+
+#: src/app/music/music-webdav-source.tsx
+msgid "WebDAV username"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/global-settings.tsx
+msgid "White"
+msgstr ""
+
+#: src/app/music/native-music-output-settings.tsx
+msgid "Windows audio devices could not be listed."
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Windows controls"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Windows couldn’t use the selected output. Reconnect it or choose another device, then press Play."
+msgstr ""
+
+#: src/app/music/windows-music-settings.tsx
+msgid "Windows or another app is already using that shortcut. Choose another letter."
+msgstr ""
+
+#: src/app/music/native-music-output-settings.tsx
+msgid "Windows output device"
+msgstr ""
+
+#: src/app/music/native-music-output-settings.tsx
+msgid "Windows output mode"
+msgstr ""
+
+#: src/app/settings/playback.tsx
+msgid "With a limit set, skips streams without a known file size."
+msgstr ""
+
+#: src/app/settings/playback.tsx
+msgid "With a limit set, skips streams without a known resolution."
+msgstr ""
+
+#: src/app/music/dlna-music-settings.tsx
+msgid "Working with DLNA speakers…"
+msgstr ""
+
+#: src/components/shell/series-discovery.tsx
+msgid "Worldwide streaming releases"
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+msgid "Your addon position and enabled state will be preserved."
+msgstr ""
+
+#: src/components/shell/watch-catalogue-board.tsx
+msgid "Your selected search addon is unavailable. Manage addons to change the search source."
+msgstr "L’extension de recherche sélectionnée est indisponible. Gérez les extensions pour modifier la source de recherche."
+
+#. js-lingui-explicit-id
+#: src/app/read/stories-hub.tsx
+msgid "YouTube video link"
+msgstr ""
+
+#: src/app/settings/browsing.tsx
+msgid "Unwatched episode counts"
+msgstr "Nombre d’épisodes non regardés"
+
+#: src/app/settings/browsing.tsx
+msgid "Show the number of episodes left to watch on show posters."
+msgstr "Afficher le nombre d’épisodes restant à regarder sur les affiches des séries."
+
+#: src/app/item/_components/header.tsx
+msgid "External links"
+msgstr "Liens externes"

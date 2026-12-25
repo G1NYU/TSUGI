@@ -86,12 +86,18 @@ pub fn load(request:&str)->Option<(&'static str,Vec<u8>)>{
         let entry=rows.iter().find(|entry|entry.token==token)?;
         (entry.url.clone(),entry.origin.clone(),None)
     };
+    // Retain a small process-local connection pool, not poster bytes or
+    // signed URLs. The workers reuse TLS connections across requests.
+    static AGENT:OnceLock<ureq::Agent>=OnceLock::new();
+    let agent=AGENT.get_or_init(||ureq::Agent::config_builder()
+        .max_redirects(0).max_idle_connections(12).max_idle_connections_per_host(6)
+        .max_idle_age(Duration::from_secs(30)).build().into());
     let started=Instant::now();
     for _ in 0..3{
         let remaining=Duration::from_secs(8).saturating_sub(started.elapsed());
         if remaining.is_zero(){return None;}
-        let agent:ureq::Agent=ureq::Agent::config_builder().timeout_global(Some(remaining)).max_redirects(0).build().into();
-        let response=agent.get(url.as_str()).header("Accept","image/jpeg,image/png,image/webp").call().ok()?;
+        let response=agent.get(url.as_str()).header("Accept","image/jpeg,image/png,image/webp")
+            .config().timeout_global(Some(remaining)).build().call().ok()?;
         if response.status().is_redirection(){
             let location=response.headers().get("location")?.to_str().ok()?;
             let next=url.join(location).ok()?;

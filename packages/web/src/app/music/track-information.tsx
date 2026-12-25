@@ -3,6 +3,7 @@ import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import type { AudioBadge } from '@/lib/music/audio-format';
 import { safeCatalogueLinks, type EclipseCatalogItem, type EclipseTrack } from '@/lib/music/eclipse';
+import type { CardContextAction } from '@/components/media/card-context-menu';
 import type { OpenCatalogue } from './queue-track-menu';
 import { useNativeMusicDialog } from './use-native-music-dialog';
 import { MusicBrainzLookup } from './musicbrainz-lookup';
@@ -13,6 +14,7 @@ export type TrackInformationState = {
   sourceName: string;
   opener?: HTMLElement;
   catalogue?: OpenCatalogue;
+  addToPlaylist?:CardContextAction;
   badges: AudioBadge[];
   recordingLookup: boolean;
   playlists: { id: string; name: string; count: number }[];
@@ -54,6 +56,7 @@ export function TrackInformation({ state, onClose, onOpenPlaylist }: {
       {track.recordingType && <div><dt><Trans>Recording type</Trans></dt><dd>{track.recordingType === 'video' ? <Trans>Music video</Trans> : <Trans>Song</Trans>}</dd></div>}
       {badges.length > 0 && <div><dt><Trans>Audio format</Trans></dt><dd>{badges.map(badge => badge.label).join(' · ')}</dd></div>}
     </dl>
+    {state.addToPlaylist&&<button type="button" className="tsugi-read-action mt-3" onClick={()=>{onClose();state.addToPlaylist?.runWithOpener?.(state.opener);}}><Trans>Add to playlist</Trans></button>}
     {state.playlists.length > 0 && <section aria-label={t`In your playlists`} className="tsugi-track-info-membership mt-4">
       <h3 className="mb-2"><Trans>In your playlists</Trans></h3>
       <div className="flex flex-wrap gap-2">

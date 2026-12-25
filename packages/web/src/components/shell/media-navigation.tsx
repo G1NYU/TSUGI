@@ -1,3 +1,4 @@
+import { kaiEdition } from '@/lib/edition';
 import type { ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -8,7 +9,7 @@ import { TsugiReleaseShortcut } from './tsugi-release-settings';
 
 export function mediaDestinations(actions: DesktopAreaActions) {
   return [
-    { id: 'video' as const, label: t({ id: "Movies & TV", message: "Movies & TV" }), open: actions.openMovies ?? actions.openVideo },
+    { id: 'video' as const, label: kaiEdition ? t`AIOStreams` : t({ id: "Movies & TV", message: "Movies & TV" }), open: actions.openMovies ?? actions.openVideo },
     { id: 'music' as const, label: t({ id: "Music", message: "Music" }), open: actions.openMusic },
     ...(actions.openRead ? [{ id: 'read' as const, label: t({ id: 'Read', message: 'Read' }), open: actions.openRead }] : []),
     ...(actions.openVault ? [{ id: 'vault' as const, label: t({ id: 'Vault', message: 'Vault' }), open: actions.openVault }] : []),

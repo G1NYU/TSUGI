@@ -23,7 +23,7 @@ import type { PlayerPalette } from '@/lib/music/player-theme';
 import { useTrackLyrics, type TrackLyricsSession } from './use-track-lyrics';
 import { LyricsPanel } from './lyrics-panel';
 import { usePanelViewport } from './panel-motion';
-import { ListeningSpirit } from './player-visuals';
+import { ListeningSpirit, useVisuals } from './player-visuals';
 import { GalleryCoverFlow } from './gallery-cover-flow';
 import { TransportGlyph } from './transport-glyph';
 import { TapeDeck } from './tape-deck';
@@ -60,6 +60,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
   onCloseFind?(): void;
 }) {
   const song = p.track;
+  const classicGlass = useVisuals().prefs.transportTheme === 'classic';
   const [pane, setPane] = React.useState<'lyrics' | 'queue' | null>(layout === 'junction' ? 'lyrics' : null);
   const lyrics = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, pane === 'lyrics', lyricSession,p.localLyrics);
   const [lyricControlsTarget, setLyricControlsTarget] = React.useState<HTMLDivElement | null>(null);
@@ -164,8 +165,8 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
   const lyricPanel = <LyricsPanel state={lyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} focusMode controlsTarget={lyricControlsTarget} />;
   const queuePanel = <section className="oto-reference-queue" {...queueViewport} aria-label={t`Playback queue`}>
     {layout === 'offcut' && <div className="oto-offcut-mode-actions">
-      <button type="button" className={buttonClass} aria-label={t`Shuffle`} aria-pressed={p.shuffle} onClick={() => p.onShuffle(!p.shuffle)}><TransportGlyph action="shuffle" /></button>
-      <button type="button" className={buttonClass} aria-label={t`Repeat`} aria-pressed={p.repeat !== 'off'} aria-description={p.repeat === 'one' ? t`Repeat one` : p.repeat === 'all' ? t`Repeat all` : t`Repeat off`} onClick={() => p.onRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off')}><TransportGlyph action="repeat" repeatOne={p.repeat === 'one'} /></button>
+      <button type="button" className={buttonClass} aria-label={t`Shuffle`} aria-pressed={p.shuffle} onClick={() => p.onShuffle(!p.shuffle)}><TransportGlyph glass={classicGlass} action="shuffle" /></button>
+      <button type="button" className={buttonClass} aria-label={t`Repeat`} aria-pressed={p.repeat !== 'off'} aria-description={p.repeat === 'one' ? t`Repeat one` : p.repeat === 'all' ? t`Repeat all` : t`Repeat off`} onClick={() => p.onRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off')}><TransportGlyph glass={classicGlass} action="repeat" repeatOne={p.repeat === 'one'} /></button>
     </div>}
     <PlaybackQueue p={p} onClose={closePane} grouped automixInHeader /></section>;
   const matrixLabel = matrixMode !== 'off' && <p className="oto-reference-matrix-label">{measuredMatrix && p.visualizerUnavailable ? <Trans>Audio visualization unavailable for this stream</Trans> : measuredMatrix && p.browserMeterUnavailable ? <Trans>Audio levels unavailable · playback continues</Trans> : p.analyser || p.nativeMeterAvailable ? (matrixMode === 'frequency' ? (p.analyser?.context.state === 'running' ? <Trans>Frequency spectrum</Trans> : p.nativeMeterAvailable ? <Trans>Level-history bars · no frequency data</Trans> : <Trans>Waiting for audio data</Trans>) : artMode ? (p.analyser?.context.state === 'running' ? (usesMeasuredSpectrum(matrixMode) ? <Trans>Frequency spectrum</Trans> : <Trans>Audio envelope</Trans>) : p.nativeMeterAvailable ? <Trans>Audio level history</Trans> : <Trans>Waiting for audio data</Trans>) : matrixMode === 'wave' ? <Trans>Audio-reactive dot wave</Trans> : <Trans>Audio-reactive matrix</Trans>) : measuredMatrix ? <Trans>Waiting for audio data</Trans> : <Trans>Ambient matrix</Trans>}</p>;
@@ -262,7 +263,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
                 {shownOrder.map(({item, at}) => {
                   const current = p.queue.length ? at === p.index : true;
                   return <li key={JSON.stringify([item.id,at])} data-current={current}>
-                    <CardContextMenu title={item.title} actions={(()=>{const open=p.catalogueOpener?.('queueSourceId' in item && typeof item.queueSourceId==='string'?item.queueSourceId:p.sourceId);return open?catalogueNavigationActions(item,open):[];})()}><button type="button" className="oto-offcut-track" aria-current={current ? 'true' : undefined}
+                    <CardContextMenu title={item.title} actions={(()=>{const open=p.catalogueOpener?.('queueSourceId' in item && typeof item.queueSourceId==='string'?item.queueSourceId:p.sourceId);return p.trackMenuActions?.(item,'queueSourceId' in item && typeof item.queueSourceId==='string'?item.queueSourceId:p.sourceId)??(open?catalogueNavigationActions(item,open):[]);})()}><button type="button" className="oto-offcut-track" aria-current={current ? 'true' : undefined}
                       disabled={p.loading || current} onClick={() => p.onQueue(at)}>
                       <span className="oto-offcut-number">{String(at + 1).padStart(2,'0')}</span>
                       <span className="oto-offcut-track-title">{item.title}</span>

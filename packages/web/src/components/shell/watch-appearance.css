@@ -1,11 +1,9 @@
 :root[data-host=desktop] .tsugi-direct-watch[data-watch-layout=rail] {
-  --tsugi-rail-width:72px;
   --watch-ease:cubic-bezier(.2,.8,.2,1);
 }
-:root[data-host=desktop] .tsugi-direct-watch:has(.tsugi-watch-shared-rail[data-rail-open=true]) {--tsugi-rail-width:min(221px,52vw)}
 :root[data-host=desktop] .tsugi-direct-watch .tsugi-watch-shared-rail[data-expanded] {
   width:var(--tsugi-rail-width); min-width:0; padding:max(17px,var(--tsugi-window-strip,0px)) 12px 20px;
-  background:#101116;gap:12px;
+  gap:12px;
   & .tsugi-rail-body {padding:0 0 3px;gap:16px;min-height:0;overflow-y:auto;scrollbar-width:none;width:100%}
   & .tsugi-watch-nav {gap:4px}
   & .tsugi-watch-rail-search {margin-block-end:4px}
@@ -134,9 +132,10 @@
   & .sample {display:flex;align-items:center;justify-content:center;height:164px;padding:8px}
   & .sample>div {display:flex;align-items:flex-end;max-width:100%;max-height:100%;padding:8px;
     background:linear-gradient(transparent 45%,#090a0fd9),var(--tsugi-watch-art) center/cover}
-  & .range {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;padding:3px 0}
-  & .range output {color:var(--a);font-size:12px;font-variant-numeric:tabular-nums}
-  & .range input {grid-column:1/-1;width:100%;height:28px;border:0;accent-color:var(--a);margin:0;cursor:grab}
+  & .range {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:center;column-gap:10px;min-height:44px;font-size:13px;font-weight:550;min-width:0}
+  & .range output {color:var(--a);font-size:12px;font-variant-numeric:tabular-nums;text-align:end;overflow-wrap:anywhere;max-width:70px}
+  & .watch-range-control {display:grid;grid-template-columns:minmax(0,1fr) 60px;align-items:center;column-gap:4px;min-width:0}
+  & .watch-range-control > .tsugi-expressive-slider {width:100%;margin:0}
   & .watch-settings-empty {padding:10px 0}
 }
 :root[data-host='desktop'] .watch-panel.tsugi-settings-surface .tsugi-settings-section-header {
@@ -148,6 +147,10 @@
 .watch-tools .watch-panel button.watch-settings-reset {margin-top:12px;min-height:36px;border-color:var(--tsugi-settings-rim,#ffffff20)}
 @media (max-width:390px) {
   .watch-panel .setting[data-watch-choice] {grid-template-columns:minmax(0,1fr);gap:4px}
+  .watch-panel .range {grid-template-columns:minmax(0,1fr) auto;column-gap:8px}
+  .watch-panel .watch-range-control {display:contents}
+  .watch-panel .watch-range-control .tsugi-expressive-slider {grid-column:1/-1;grid-row:2}
+  .watch-panel .watch-range-control output {grid-column:2;grid-row:1}
 }
 @media (prefers-reduced-transparency:reduce),(forced-colors:active) {
   .watch-panel,.watch-panel[data-settings-scrolled] .ph {background:var(--tsugi-settings-canvas);backdrop-filter:none}
@@ -158,7 +161,7 @@
 }
 @media (pointer:coarse) {
   .watch-panel .ph>button {width:44px;height:44px;min-width:44px;min-height:44px}
-  .watch-panel .seg button,.watch-panel .setting,.watch-panel .range input {min-height:44px}
+  .watch-panel .seg button,.watch-panel .setting,.watch-panel .watch-range-control > .tsugi-expressive-slider {min-height:44px}
 }
 
 .watch-tools .glass,.watch-panel .watch-heart {
@@ -282,3 +285,39 @@
 .watch-settings-destinations{margin-block:3px 14px}
 .watch-panel [data-ui='watch-appearance-home'] .tsugi-home-customization{padding-block-end:0}
 .watch-panel [data-ui='watch-appearance-home'] .tsugi-watch-catalogue-refresh{justify-self:start}
+
+/* The compact Watch shell now reserves the same 58px rail as every other hub. */
+@media(max-width:760px) {
+  :root[data-host=desktop] .tsugi-direct-watch .tsugi-watch-shared-rail[data-expanded=false] {
+    padding-inline:4px 5px;
+  }
+}
+
+/* Reuse the approved Watch artwork in the appearance preview. The Kai hero
+   does not inherit the standalone Watch header's artwork token. */
+:root[data-edition='kai'][data-host='desktop'] .kai-hero-quick-tools .watch-panel .sample > div {flex:none;box-shadow:0 6px 16px #0005}
+
+/* Kai Home uses the same appearance options on real server rows, scoped to
+   the catalogue area. Preserve the AIO standard width and responsive title. */
+:root[data-edition='kai'][data-host='desktop'] [data-kai-home-appearance] {--kai-home-wide:calc(var(--watch-card)*1.59)}
+:root[data-edition='kai'][data-host='desktop'] [data-kai-home-appearance] :is([data-ui='poster-card-image'],[data-ui='wide-card-image']) {border-radius:var(--watch-radius)}
+:root[data-edition='kai'][data-host='desktop'] [data-kai-home-appearance]:not([data-heading='21']) [data-ui='media-row-title'] {font-size:var(--watch-heading)}
+:root[data-edition='kai'][data-host='desktop'] [data-kai-home-appearance]:not([data-size='2']) [data-row^='view:'][data-shape='poster'] [data-ui='media-row-item']:not([data-open],[data-opening]) {flex-basis:var(--watch-card)}
+:root[data-edition='kai'][data-host='desktop'] [data-kai-home-appearance]:not([data-size='2']) [data-row^='view:'][data-shape='wide'] [data-ui='media-row-item']:not([data-open],[data-opening]) {flex-basis:var(--kai-home-wide)}
+:root[data-edition='kai'][data-host='desktop'] [data-kai-home-appearance][data-effect='2'] [data-ui='artwork'] {transition-property:transform}
+@media(prefers-reduced-motion:no-preference) {
+  :root[data-edition='kai'][data-host='desktop'] [data-kai-home-appearance][data-effect='0'] [data-ui='artwork']:is(.opacity-100,[data-artwork-loaded='true']) {animation:watch-blur .42s ease-out}
+  :root[data-edition='kai'][data-host='desktop'] [data-kai-home-appearance][data-effect='1'] [data-ui='artwork']:is(.opacity-100,[data-artwork-loaded='true']) {animation:watch-fade .25s ease-out}
+}
+:root[data-edition='kai'][data-host='desktop'] [data-kai-home-appearance][data-focus-cards] [data-row^='view:']:has([data-ui='poster-card']:is(:hover,:focus-visible)) [data-ui='media-row-item']:not(:has([data-ui='poster-card']:is(:hover,:focus-visible))) {opacity:.45;filter:blur(1.3px)}
+@media(prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+  :root[data-edition='kai'][data-host='desktop'] [data-kai-home-appearance][data-dock] [data-row^='view:'] [data-ui='media-row-item']:not([data-open],[data-opening]):is(:has(+[data-ui='media-row-item']:hover),[data-ui='media-row-item']:hover+*) {scale:1.036}
+  :root[data-edition='kai'][data-host='desktop'] [data-kai-home-appearance][data-dock] [data-row^='view:'] [data-ui='media-row-item']:hover:not([data-open],[data-opening]) {scale:1.075}
+}
+
+@media (forced-colors:none) {
+  :root[data-edition='kai'][data-host='desktop'] .watch-panel.tsugi-settings-transparent .tsugi-settings-section {background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+  :root[data-edition='kai'][data-host='desktop'] .watch-panel .seg {--tsugi-pill-finish:none;background:var(--tsugi-switch-off);box-shadow:none}
+  :root[data-edition='kai'][data-host='desktop'] .watch-panel .seg .glide {background:var(--tsugi-switch-on);border:1px solid var(--tsugi-switch-on-rim)}
+  :root[data-edition='kai'][data-host='desktop'] .watch-panel .seg button[aria-pressed='true'] {color:var(--tsugi-ink)}
+}

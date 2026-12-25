@@ -2,10 +2,14 @@ import React from 'react';
 import { useSession } from '@/lib/jellyfin/session';
 import { useFeature } from '@/lib/jellyfin/server-info';
 import { appBridge } from '@/lib/hosts/shell/bridge';
-import { listAddonProfiles, refractServerStatus, recordRefractServer, type WatchProgress } from '@/lib/hosts/shell/stremio';
+import { AddonError, listAddonProfiles, refractServerStatus, recordRefractServer, type WatchProgress } from '@/lib/hosts/shell/stremio';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 import type { PlayerController } from './controller';
 import { serverRefractScope, serverWatchIdentity, serverWatchProgress } from './server-refract-identity';
+
+import { retryServerRefract } from './server-refract-retry';
+
+const isTransient = (error: unknown) => error instanceof AddonError && ['network', 'busy'].includes(error.code);
 
 type Binding = { profileId: number; scope: string; bindingId: string; threshold: number | null };
 type Viewing = {
@@ -18,7 +22,7 @@ async function captureBinding(base: string, userId: string): Promise<Binding | n
   const scope = await serverRefractScope(base, userId);
   if (!scope) return null;
   const { activeProfileId: profileId } = await listAddonProfiles();
-  const status = await refractServerStatus(profileId, scope);
+  const status = await retryServerRefract(() => refractServerStatus(profileId, scope), isTransient);
   if (!status.enabled || !status.bindingId) return null;
   return { profileId, scope, bindingId: status.bindingId, threshold: status.threshold };
 }
@@ -52,7 +56,7 @@ function submit(viewing: Viewing, id: string, progress: WatchProgress) {
       viewing.pending = undefined;
       if (!current.completed && (binding.threshold === null || current.positionMs * 100 < current.durationMs * binding.threshold)) continue;
       try {
-        viewing.recorded = await recordRefractServer(binding.profileId, binding.scope, binding.bindingId, current, id);
+        viewing.recorded = await retryServerRefract(() => recordRefractServer(binding.profileId, binding.scope, binding.bindingId, current, id), isTransient);
       } catch {
         // The native actor rejects stale profiles, revoked bindings and full queues.
         // Never switch accounts or claim success on a failed write.

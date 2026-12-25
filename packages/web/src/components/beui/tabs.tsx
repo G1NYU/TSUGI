@@ -1,3 +1,4 @@
+import { measureSelectionBox } from '../shell/selection-box';
 // BeUI Tabs — https://beui.dev/components/motion/tabs, MIT, Saurabh Chauhan.
 // Registry source with TSUGI theme/translation adapters; sound intentionally off.
 /* eslint-disable lingui/no-unlocalized-strings -- upstream English labels are overridden by the localized adapter. */
@@ -312,13 +313,8 @@ export function TabsList({
         icon.style.width = open ? "auto" : "0px";
         icon.style.marginRight = open ? `${ICON_GAP}px` : "0px";
       }
-      const box = {
-        x: target.offsetLeft,
-        y: target.offsetTop,
-        // Fractional: a rounded width leaves the pill a hair off its tab.
-        width: target.getBoundingClientRect().width,
-        height: target.offsetHeight,
-      };
+      const precise = measureSelectionBox(list, target);
+      const box = { x: precise.left, y: precise.top, width: precise.width, height: precise.height };
       icons.forEach((icon, index) => {
         [icon.style.width, icon.style.marginRight] = saved[index];
       });

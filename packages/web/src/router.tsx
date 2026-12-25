@@ -14,6 +14,8 @@ import type { PageView } from './components/shell/page-stack';
 import { navigate, setNavigator, to } from './lib/paths';
 import { lastCatalog } from './lib/settings';
 import { openStartPage } from './lib/start-page';
+import { kaiEdition } from './lib/edition';
+import { KaiEditorialPage } from './app/kai/editorial';
 import { HomePage } from './app/home/page';
 import { DiscoverIndex, DiscoverPage } from './app/discover/page';
 import { FavouritesPage } from './app/favourites/page';
@@ -28,7 +30,7 @@ import { openPlayback } from './lib/playback/session';
 import { endNowPlaying } from './lib/playback/now-playing';
 import { TrailerPage } from './app/trailer/page';
 import { Button } from '@aiostreams/ui/button';
-import { LuffyError } from '@aiostreams/ui/shared/luffy-error';
+import { LuffyError } from '@/components/desktop-error';
 import { SettingsPage } from './app/settings/page';
 
 declare module '@tanstack/react-router' {
@@ -50,6 +52,12 @@ const homeRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/',
   staticData: { page: () => <HomePage /> },
+});
+
+const kaiEditorialRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: '/kai/$pane',
+  staticData: { page: ({ params }) => <KaiEditorialPage pane={params.pane ?? ''} /> },
 });
 
 const historyRoute = createRoute({
@@ -240,6 +248,7 @@ function PlayRouteView(): null {
 const routeTree = rootRoute.addChildren([
   shellRoute.addChildren([
     homeRoute,
+    ...(kaiEdition ? [kaiEditorialRoute] : []),
     historyRoute,
     downloadsRoute,
     favouritesRoute,

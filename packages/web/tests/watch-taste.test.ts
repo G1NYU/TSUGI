@@ -58,3 +58,14 @@ it('groups only local clock-dated Watch updates and never counts imports as acti
   ], now);
   expect(days.map(day=>day.entries.map(({entry})=>entry.progress.title))).toEqual([[],[],[],[],[],['Yesterday'],['Today']]);
 });
+
+it('accepts opaque configured server identities only in the AIO scope, not the public/native lookup scope',()=>{
+  const completed=viewed('server-item-1','anime.series',100,'Completed anime');
+  const unfinished=viewed('server-item-2','anime.series',101,'Unfinished anime',false);
+  expect(tasteHistory([completed,unfinished],[]).anime.seeds).toEqual([]);
+  const server=tasteHistory([completed,unfinished],[],true).anime;
+  expect(server.seeds.map(item=>item.id)).toEqual(['server-item-1']);
+  const candidate={id:'server-item-3',name:'New anime',mediaType:'anime.series',poster:'https://fixture.invalid/poster'};
+  expect(unseenTasteTitles('anime',[candidate],server)).toEqual([]);
+  expect(unseenTasteTitles('anime',[candidate,{...candidate,id:'server-item-1'},{...candidate,id:'server-item-4',mediaType:'movie'}],server,true)).toEqual([candidate]);
+});

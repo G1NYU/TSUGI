@@ -182,7 +182,7 @@ export function ListeningSpirit({placement = 'cover'}: {placement?: 'cover' | 'c
 export function SeekBarSettings({state, palette, imported = false}: {state:VisualSettingsState;palette:PlayerPalette;imported?:boolean}) {
   const {prefs,change,seekError} = state;
   const inputRef = React.useRef<HTMLInputElement>(null);
-  const color = prefs.seekColor ?? floatingPalette(palette).accent;
+  const color = prefs.seekColor ?? (prefs.seekTheme === 'frosted' ? floatingPalette(palette).foreground : floatingPalette(palette).accent);
   const spectrum = prefs.seekTheme === 'kinetic-soundwave' || prefs.seekTheme === 'heatmap-energy-ribbon';
   return <section className="tsugi-player-setting-group" aria-label={t`Seek bar`}>
     <PlayerSettingHeading icon={LuActivity} title={t`Seek bar`}
@@ -196,6 +196,7 @@ export function SeekBarSettings({state, palette, imported = false}: {state:Visua
           <option value="regular">{t`Regular`}</option>
           <option value="dots">{t`Dots`}</option>
           <option value="ferric">{t`Ferric`}</option>
+          <option value="frosted">{t`Frosted Glass`}</option>
           <option value="glass">{t`Glass`}</option>
           <option value="splice">{t`Splice`}</option>
           <option value="kinetic-soundwave">{t`Kinetic Soundwave`}</option>
@@ -205,7 +206,7 @@ export function SeekBarSettings({state, palette, imported = false}: {state:Visua
         <label className="oto-color-row">
           <span>
             <Trans>Seek bar color</Trans>
-            <small>{prefs.seekColor ? <code>{prefs.seekColor.toUpperCase()}</code> : <Trans>Uses the theme color</Trans>}</small>
+            <small>{prefs.seekColor ? <code>{prefs.seekColor.toUpperCase()}</code> : prefs.seekTheme === 'frosted' ? <Trans>Uses the frosted highlight</Trans> : <Trans>Uses the theme color</Trans>}</small>
           </span>
           <input ref={inputRef} type="color" aria-label={t`Seek bar color`} value={color}
             onChange={e=>{ const next = parseSeekColor(e.target.value); if (next) change({...prefs,seekColor:next}); }} />

@@ -1,3 +1,4 @@
+import { kaiEdition } from '@/lib/edition';
 import { WatchPosterCard } from './watch-rating-badges';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
@@ -10,7 +11,7 @@ import { Artwork } from '@/components/media/cards';
 import { MovieGlyph } from '@/components/movie-icons';
 import { CardContextMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
-import { loadTvmazeFeed,tvmazeScheduleKey,loadTvmazeCategories,diversifyTvmazeCategories,tvmazeHighlights,seriesCategories,type SeriesFeed,type SeriesCategory,type TvmazeGenreInfo,type TvmazeStatus,type TvmazeScheduleItem,type TvmazeEpisode } from '@/lib/hosts/shell/tvmaze';
+import { loadTvmazeFeed,tvmazeScheduleKey,loadTvmazeCategories,diversifyTvmazeCategories,orderTvmazeCatalogue,tvmazeHighlights,seriesCategories,type SeriesFeed,type SeriesCategory,type TvmazeGenreInfo,type TvmazeStatus,type TvmazeScheduleItem,type TvmazeEpisode } from '@/lib/hosts/shell/tvmaze';
 import { loadAddonMetadata,loadTmdbIdentity,type AddonSource,type CatalogPage,type WatchCollections } from '@/lib/hosts/shell/stremio';
 import { nextEpisodeSources } from '@/lib/hosts/shell/watch-next-episodes';
 import { watchKind } from '@/lib/hosts/shell/watch-identities';
@@ -19,7 +20,7 @@ import { AIRING_DAYS,AIRING_TITLE_LIMIT,calendarDates,calendarTitles,airingEntri
 
 type Item=CatalogPage['items'][number];
 const feeds:SeriesFeed[]=['streaming-today','streaming-tomorrow','broadcast-us','broadcast-kr','broadcast-jp','broadcast-fr','broadcast-gb'];
-const calendarFeeds:SeriesFeed[]=['broadcast-us','broadcast-kr','broadcast-jp','broadcast-fr','broadcast-gb','streaming-today','streaming-tomorrow'];
+const calendarFeeds:SeriesFeed[]=['broadcast-us','broadcast-kr','broadcast-jp','broadcast-gb','streaming-today','streaming-tomorrow'];
 const regions:Partial<Record<SeriesFeed,string>>={'broadcast-us':'US','broadcast-gb':'GB','broadcast-fr':'FR','broadcast-kr':'KR','broadcast-jp':'JP'};
 const scheduleClock=(episode:TvmazeEpisode|undefined,locale:string)=>{
   if(episode?.airstamp){
@@ -55,7 +56,7 @@ function CalendarCard({item,busy,posterPattern,cardActions,openTitle,locale,airD
         </span>
       </button>
     </CardContextMenu>
-    {queue&&<button type="button" className="tsugi-release-queue" aria-label={queue.selected?t`Remove ${title} from queue`:t`Add ${title} to queue`} title={queue.label} aria-pressed={!!queue.selected} disabled={busy||queue.disabled} onClick={queue.run}><MovieGlyph name={queue.selected?'list':'add'}/></button>}
+    {queue&&<button type="button" className="tsugi-release-queue" aria-label={kaiEdition?queue.label:queue.selected?t`Remove ${title} from queue`:t`Add ${title} to queue`} title={queue.label} aria-pressed={!!queue.selected} disabled={busy||queue.disabled} onClick={queue.run}><MovieGlyph name={queue.selected?'list':'add'}/></button>}
   </article>;
 }
 
@@ -130,7 +131,7 @@ function PersonalAiringShelf({active,profileId,collections,following,sources,loc
   </section>;
 }
 
-export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle,profileId,refresh,notice,calendarOnly=false,collections,following,sources}:{collections?:WatchCollections;following:readonly WatchFollow[];sources:AddonSource[];refresh?:React.ReactNode;notice?:React.ReactNode;profileId:number;active:boolean;busy:boolean;posterPattern?:string;cardActions?(item:Item):CardContextAction[];openTitle(item:Item,sourceId?:number):void;calendarOnly?:boolean}){
+export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle,profileId,refresh,notice,calendarOnly=false,personalCalendar=true,collections,following,sources}:{collections?:WatchCollections;following:readonly WatchFollow[];sources:AddonSource[];refresh?:React.ReactNode;notice?:React.ReactNode;profileId:number;active:boolean;busy:boolean;posterPattern?:string;cardActions?(item:Item):CardContextAction[];openTitle(item:Item,sourceId?:number):void;calendarOnly?:boolean;personalCalendar?:boolean}){
   const {i18n}=useLingui();
   const [rows,setRows]=React.useState<Partial<Record<SeriesFeed,TvmazeScheduleItem[]>>>({});
   const [errors,setErrors]=React.useState<SeriesFeed[]>([]);
@@ -165,7 +166,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
     if(!active||calendarOnly)return;
     const controller=new AbortController();
     void loadTvmazeCategories(controller.signal).then(result=>{
-      if(!controller.signal.aborted){setCategories(diversifyTvmazeCategories(result.rows));setGenreInfo(result.info);setCategoryError(result.partial);}
+      if(!controller.signal.aborted){setCategories(diversifyTvmazeCategories(result.rows,result.info));setGenreInfo(result.info);setCategoryError(result.partial);}
     }).catch(()=>{if(!controller.signal.aborted)setCategoryError(true);});
     return()=>controller.abort();
   },[active,retry,calendarOnly]);
@@ -177,16 +178,26 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
     'science-fiction':t`Science fiction`,fantasy:t`Fantasy`,romance:t`Romance`,action:t`Action`,mystery:t`Mystery`,documentaries:t`Documentaries`
   };
   const filtered=genre!=='all'||status!=='all'||sort!=='provider';
-  const unique=categories?genre==='all'?[...new Map(seriesCategories.flatMap(key=>categories[key]).map(item=>[item.id,item])).values()]:categories[genre]:[];
-  const results=unique.filter(item=>status==='all'||genreInfo[item.id]?.status===status);
-  if(sort==='rating')results.sort((a,b)=>(genreInfo[b.id]?.rating??0)-(genreInfo[a.id]?.rating??0));
-  else if(sort==='newest')results.sort((a,b)=>(b.releaseInfo??'').localeCompare(a.releaseInfo??''));
-  else if(sort==='name')results.sort((a,b)=>a.name.localeCompare(b.name));
+  const results=React.useMemo(()=>{
+    const unique=categories?genre==='all'?[...new Map(seriesCategories.flatMap(key=>categories[key]).map(item=>[item.id,item])).values()]:categories[genre]:[];
+    const matching=unique.filter(item=>status==='all'||genreInfo[item.id]?.status===status);
+    if(genre==='all'&&sort==='provider')return orderTvmazeCatalogue(matching,genreInfo);
+    if(sort==='rating')matching.sort((a,b)=>(genreInfo[b.id]?.rating??0)-(genreInfo[a.id]?.rating??0));
+    else if(sort==='newest')matching.sort((a,b)=>(b.releaseInfo??'').localeCompare(a.releaseInfo??''));
+    else if(sort==='name')matching.sort((a,b)=>a.name.localeCompare(b.name));
+    return matching;
+  },[categories,genre,genreInfo,status,sort]);
   const resultCount=results.length;
   const showShelves=layout==='shelves'&&!filtered;
   const editorial=genre==='all'&&status==='all'&&layout!=='shelves';
-  const moodGenres=['action','mystery','drama','fantasy'] as const;
-  const moods=moodGenres.map(key=>({genre:key,item:categories?.[key].find(item=>!!item.poster)??categories?.[key][0]}));
+  const moods=React.useMemo(()=>{
+    const used=new Set<string>();
+    return (['action','mystery','drama','fantasy'] as const).map(genre=>{
+      const item=categories?.[genre].find(item=>!!item.poster&&!used.has(item.poster));
+      if(item?.poster)used.add(item.poster);
+      return {genre,item:item??categories?.[genre][0],artItem:item};
+    });
+  },[categories]);
   const reset=()=>{setGenre('all');setStatus('all');setSort('provider');};
   const chooseMood=(key:SeriesCategory)=>{focusCatalogue.current=true;setGenre(key);setStatus('all');};
   const hasHero=editorial&&features.length>0;
@@ -255,7 +266,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
     </section>)}
     {!calendarOnly&&!categories&&!categoryError&&<p role="status" className="tsugi-watch-muted"><Trans>Loading genre catalogues…</Trans></p>}
     {!calendarOnly&&categoryError&&<p role="status" className="tsugi-watch-muted"><Trans>Some TVmaze genre catalogues are unavailable.</Trans> <button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>{setCategoryError(false);setRetry(n=>n+1);}}><Trans>Retry</Trans></button></p>}
-    {calendarOnly&&<PersonalAiringShelf active={active} profileId={profileId} collections={collections} following={following} sources={sources} locale={i18n.locale} {...shared}/>}
+    {calendarOnly&&personalCalendar&&<PersonalAiringShelf active={active} profileId={profileId} collections={collections} following={following} sources={sources} locale={i18n.locale} {...shared}/>}
     {calendarOnly&&<header className="tsugi-release-day"><h2><Trans>Today’s releases</Trans></h2><span><time>{dayLabel}</time></span></header>}
     {(calendarOnly||showShelves)&&(calendarOnly?calendarFeeds:feeds).map(feed=>{
       const items=rows[feed],failed=errors.includes(feed);
@@ -268,6 +279,6 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
       </section>;
     })}
     <p className="tsugi-watch-muted"><Trans>Series catalogues, schedules and search by <a href="https://www.tvmaze.com/" target="_blank" rel="noreferrer">TVmaze</a>. Discover shows a bounded sample of the provider catalogue. Only titles with a known IMDb identity are shown. Schedule listings do not guarantee a playable stream; playback uses your connected addons.</Trans></p>
-    {calendarOnly&&<p className="tsugi-watch-muted"><Trans>Personal episode dates come from available addon metadata.</Trans></p>}
+    {calendarOnly&&personalCalendar&&<p className="tsugi-watch-muted"><Trans>Personal episode dates come from available addon metadata.</Trans></p>}
   </section>;
 }

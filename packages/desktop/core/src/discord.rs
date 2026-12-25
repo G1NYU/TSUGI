@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::bridge::Outbound;
 
-const DOWNLOAD_URL: &str = "https://github.com/G1NYU/TSUGI/releases/latest";
+const DOWNLOAD_URL: &str = "https://github.com/G1NYU/TSUGI-KAI/releases/latest";
 // The public invite is the link on the official TSUGI website, not a webhook.
 const COMMUNITY_URL: &str = "https://discord.gg/sWntVrG";
 // This is an approved first-party static asset, not a second media URL.
@@ -405,7 +405,7 @@ fn activity(p: &Presence) -> Value {
         "type": match p.media { Media::Video => 3, Media::Music => 2, _ => 0 },
         "details": clip(&p.title),
         "buttons": [
-            { "label": "Get TSUGI", "url": DOWNLOAD_URL },
+            { "label": "Get TSUGI Kai", "url": DOWNLOAD_URL },
             { "label": "Join the TSUGI Discord", "url": COMMUNITY_URL },
         ],
     });
@@ -436,7 +436,7 @@ fn activity(p: &Presence) -> Value {
             "large_image": large,
             "large_text": clip(&p.title),
             "small_image": small,
-            "small_text": "TSUGI",
+            "small_text": "TSUGI Kai",
         });
     }
     if media && !p.paused && !p.browsing {
@@ -656,10 +656,10 @@ mod tests {
             };
             assert_eq!(a["assets"]["large_image"], expected_art);
             assert_eq!(a["assets"]["small_image"], if media == Media::Video { VIDEO_FALLBACK_ART } else { TSUGI_SMALL_MARK });
-            assert_eq!(a["assets"]["small_text"], "TSUGI");
+            assert_eq!(a["assets"]["small_text"], "TSUGI Kai");
             assert!(!a.to_string().contains("AIOStreams"));
             assert_eq!(a["buttons"], json!([
-                { "label": "Get TSUGI", "url": DOWNLOAD_URL },
+                { "label": "Get TSUGI Kai", "url": DOWNLOAD_URL },
                 { "label": "Join the TSUGI Discord", "url": COMMUNITY_URL },
             ]));
         }
@@ -892,7 +892,7 @@ mod tests {
         let active = activities.recv_timeout(Duration::from_secs(1)).unwrap();
         assert_eq!(active["assets"]["large_image"], MUSIC_FALLBACK_ART);
         assert_eq!(active["assets"]["small_image"], TSUGI_SMALL_MARK);
-        assert_eq!(active["assets"]["small_text"], "TSUGI");
+        assert_eq!(active["assets"]["small_text"], "TSUGI Kai");
         tx.send(Command::Check).unwrap(); assert_eq!(status(), "connected");
         assert!(activities.try_recv().is_err(), "connection checks do not consume activity updates");
         // This title is queued inside the four-second rate gap. Private mode must

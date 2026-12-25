@@ -13,10 +13,12 @@ import { canShrink, shrinkArtwork } from '@/lib/artwork/shrink';
 import { currentHost } from '@/lib/hosts';
 import { drawnRatio } from '@/lib/artwork/urls';
 import { settings, useSetting } from '@/lib/settings';
+import { kaiEdition } from '@/lib/edition';
 import { CachedImage } from '@/components/cached-image';
 import { Anchor } from '@/components/anchor';
 import { CardContextMenu,type CardContextAction,type CardContextActions } from './card-context-menu';
 import { CachedPosterArtwork } from './cached-poster-artwork';
+import './kai-card-motion.css';
 
 type Sources = string | string[] | null;
 
@@ -101,6 +103,7 @@ export function Artwork({
   eager = false,
   highPriority = false,
   cataloguePoster = false,
+  nativeImage = false,
   resumeKey,
 }: {
   src: ArtworkSource;
@@ -113,6 +116,8 @@ export function Artwork({
   eager?: boolean;
   highPriority?: boolean;
   cataloguePoster?: boolean;
+  /** Use browser-native lazy decode; fixed URLs also skip box measurement. */
+  nativeImage?: boolean;
   resumeKey?: string;
 }) {
   const [box, measure] = useBox();
@@ -130,6 +135,9 @@ export function Artwork({
   // What an earlier card drew of the image, shown before this one is measured,
   // so a page built again shows its artwork at once.
   const [early] = React.useState(() => {
+    // An explicitly sized native source must not start from a width-insensitive
+    // shrink-cache entry produced for a different quality setting.
+    if(nativeImage&&typeof src==='function')return null;
     const first = firstOf(typeof src === 'function' ? src(1) : src);
     const kept = first ? drawnArtwork(first) : undefined;
     return kept && first ? { key: artworkKey(first), src: kept.src } : null;
@@ -151,16 +159,18 @@ export function Artwork({
     setUnseen(!!el && !onScreen(el));
     setLoadedKey(currentKey);
   };
-  // Home uses a separate preview surface. Keep both class lists stable during
-  // loading and reveal the source without measuring or rerendering the card.
-  const direct = cataloguePoster && !eager && typeof src !== 'function' &&
-    current?.startsWith('http://tsugi-addon-art.localhost/poster/');
+  // Fixed images already know their box. Reveal their decoded pixels without
+  // a synchronous geometry read and another React update for every image.
+  const nativeFixed = nativeImage && typeof src !== 'function';
+  const direct = nativeImage || (cataloguePoster && !eager && typeof src !== 'function' &&
+    current?.startsWith('http://tsugi-addon-art.localhost/poster/'));
   const imageClass = cn(
     // A focus's scale keeps up with focus; a loaded image fades in slower.
     'absolute inset-0 h-full w-full object-cover [transition-duration:250ms,300ms]',
-    unseen || restored ? 'transition-[transform]' : 'transition-[transform,opacity]',
-    // Scaled at rest too: gaining or losing a transform costs a layout, changing one doesn't.
-    'scale-100',
+    direct || unseen || restored ? 'transition-[transform]' : 'transition-[transform,opacity]',
+    // Shrunk art can keep its focus scale ready. A fixed, flat image does
+    // not need its own transform/stacking context at rest.
+    !nativeFixed && 'scale-100',
     !direct && (loaded ? 'opacity-100' : 'opacity-0'),
     className
   );
@@ -184,7 +194,7 @@ export function Artwork({
   }
   return (
     <>
-      {!eager && canShrink && plain !== current && !current?.startsWith('http://tsugi-addon-art.localhost/poster/') ? (
+      {!nativeImage && !eager && canShrink && plain !== current && !current?.startsWith('http://tsugi-addon-art.localhost/poster/') ? (
         <ShrunkImage
           src={current}
           early={early?.src}
@@ -202,7 +212,7 @@ export function Artwork({
           // Protected fixed-URL catalogue posters never use the shrink worker.
           // Preserve the established measurement lifecycle for all other artwork,
           // including the eager spotlight leads and width-dependent sources.
-          ref={!eager && typeof src !== 'function' && current?.startsWith('http://tsugi-addon-art.localhost/poster/') ? undefined : measure}
+          ref={nativeFixed || (!eager && typeof src !== 'function' && current?.startsWith('http://tsugi-addon-art.localhost/poster/')) ? undefined : measure}
           data-ui="artwork"
           src={current}
           alt={alt}
@@ -211,7 +221,7 @@ export function Artwork({
           decoding="async"
           draggable={false}
           onLoad={(e) => {
-            if (direct) e.currentTarget.style.opacity = '1';
+            if (direct) {e.currentTarget.style.opacity = '1';e.currentTarget.dataset.artworkLoaded='true';}
             else onLoad(e.currentTarget);
           }}
           onError={() =>
@@ -400,6 +410,7 @@ export interface PosterCardProps {
   /** Keep deferred art empty so a far shelf doesn't construct image work. */
   hideArtwork?: boolean;
   cataloguePoster?: boolean;
+  nativeArtwork?: boolean;
   contextActions?: CardContextActions;
   href?: string;
   onClick?: () => void;
@@ -463,6 +474,20 @@ export function PosterArtworkOverlay({ caption, badges }: { caption?: React.Reac
   </div>;
 }
 
+/** Only cards with an unwatched count subscribe to its appearance setting. */
+function UnwatchedCount({ count }: { count: number }) {
+  const [visible] = useSetting(settings.interface.showUnwatchedCounts);
+  if (kaiEdition && !visible) return null;
+  return (
+    <span
+      data-ui="unwatched-count"
+      className="absolute end-2 top-2 z-[2] rounded-full bg-brand-500 px-2 py-0.5 text-xs font-semibold text-white shadow tsugi-unwatched-badge"
+    >
+      {count}
+    </span>
+  );
+}
+
 export function PosterCard(props: PosterCardProps) {
   const { href, image, title, subtitle, itemType, watched } = props;
   const { favourite, unwatched, progress } = props;
@@ -505,6 +530,7 @@ export function PosterCard(props: PosterCardProps) {
           src={image}
           alt={title}
           cataloguePoster={props.cataloguePoster}
+          nativeImage={props.nativeArtwork}
           eager={props.priorityArtwork}
           highPriority={props.priorityArtwork}
           className="motion-safe:group-hover/poster:scale-[1.04] motion-reduce:transition-none"
@@ -519,14 +545,7 @@ export function PosterCard(props: PosterCardProps) {
         {usesArtworkOverlay
           ? <PosterArtworkOverlay caption={props.captionOnArtwork ? caption : undefined} badges={badges}/>
           : props.badge&&<span data-ui="poster-card-badge" className="pointer-events-none absolute bottom-2 end-2 z-[2] rounded-md bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">{props.badge}</span>}
-        {!watched && !!unwatched && (
-          <span
-            data-ui="unwatched-count"
-            className="absolute end-2 top-2 z-[2] rounded-full bg-brand-500 px-2 py-0.5 text-xs font-semibold text-white shadow tsugi-unwatched-badge"
-          >
-            {unwatched}
-          </span>
-        )}
+        {!watched && !!unwatched && <UnwatchedCount count={unwatched} />}
         {progress != null && progress > 0 && <ProgressBar percent={progress} />}
       </div>
       {!props.captionOnArtwork && caption}

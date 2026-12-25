@@ -1,3 +1,4 @@
+import { kaiEdition } from '@/lib/edition';
 import { useSeekTilt } from '@/components/interaction-motion';
 import { inkStation } from '@/lib/music/ink';
 import { SelectionGlide } from '@/components/shell/selection-glide';
@@ -16,6 +17,7 @@ import { createTrackLyricsSession, useTrackLyrics } from './use-track-lyrics';
 import type { TrackLyrics } from '@/lib/music/lyrics';
 import { usePanelViewport } from './panel-motion';
 import type { EclipseTrack, EclipseCatalogItem } from '@/lib/music/eclipse';
+import type { CardContextAction } from '@/components/media/card-context-menu';
 import { CatalogueByline, type CatalogueOpener } from './queue-track-menu';
 import type { QueueEntry } from '@/lib/music/queue';
 import { parsePlayerTemplate } from '@/lib/music/player-template';
@@ -33,9 +35,11 @@ import './offcut-type.css';
 import './offcut.css';
 import './player-title-polish.css';
 import './player-expand-entry.css';
-import { musicTime } from '@/lib/music/player-visuals';
+import { FROSTED_NOTICE_KEY, musicTime } from '@/lib/music/player-visuals';
+import { toast } from 'sonner';
 import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';
+import './frosted-player.css';
 import { VolumeControl } from './volume-control';
 import { useFloatingMusic } from './use-floating-music';
 import { storage } from '@/lib/storage';
@@ -57,6 +61,7 @@ export type MusicPlayerProps = {
   sourceId?: string;
   localLyrics?: TrackLyrics|null;
   catalogueOpener?:CatalogueOpener;
+  trackMenuActions?:(track:EclipseTrack,sourceId?:string)=>CardContextAction[];
   openFloatingCatalogue?: (item: EclipseCatalogItem) => boolean;
   sourceName: string;
   queue: QueueEntry<EclipseTrack>[];
@@ -141,7 +146,7 @@ export function Timeline({ p, palette, showDuration = false, ruler = false }: { 
     {!p.loading && !p.paused && !p.error && <i aria-hidden="true" />}
     {p.error ? <Trans>Broadcast unavailable</Trans> : p.loading ? <Trans>Tuning in…</Trans> : p.paused ? <Trans>Broadcast stopped</Trans> : <Trans>Live broadcast</Trans>}
   </div>;
-  const splice = prefs.seekTheme === 'splice' && Number.isFinite(p.duration) && p.duration > 0;
+  const splice = (prefs.seekTheme === 'splice' || prefs.seekTheme === 'frosted') && Number.isFinite(p.duration) && p.duration > 0;
   return (
     <div className={`oto-timeline flex w-full items-center gap-3 text-xs tabular-nums${ruler ? ' oto-timeline-ruler' : ''}`}
       style={{color:palette.muted}}>
@@ -218,6 +223,18 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   const visible = p.visible !== false && !suppressTransport && !!p.track;
   const dockVisible = visible && dockAvailable && !p.expanded && dockMode !== 'closed';
   const dockNow = dockVisible && dockMode === 'now';
+  // Show the update once, in context, never over video or the reading workspace.
+  // Leave the notice pending until the user actually sees the new mini-player.
+  const announcedFrost = React.useRef(false);
+  React.useEffect(() => {
+    if (!visible || p.live || p.expanded || dockNow || visualSettings.prefs.surfaceTheme!=='frosted' ||
+        announcedFrost.current || storage.get(FROSTED_NOTICE_KEY)===true) return;
+    announcedFrost.current=true;
+    storage.set(FROSTED_NOTICE_KEY,true);
+    toast.info(t`New floating player: Frosted Glass`,{
+      id:'tsugi-frosted-player-intro',description:t`Now enabled. Change the look anytime in Music settings → Player settings.`,duration:8000,closeButton:true,className:'tsugi-frosted-rollout-toast',
+    });
+  },[visible,p.live,p.expanded,dockNow,visualSettings.prefs.surfaceTheme]);
   const dockViewport = usePanelViewport<HTMLDivElement>(dockVisible ? dockMode : null, !dockNow);
   const [lyricSession] = React.useState(createTrackLyricsSession);
   const dockLyrics = useTrackLyrics(p.live ? null : p.track, p.sourceId ?? p.sourceName, p.mediaDuration, !p.live && dockVisible && dockMode !== 'queue', lyricSession,p.localLyrics);
@@ -399,7 +416,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   // Reference workspace shortcuts live in the existing desktop drag strip.
   // Distinct accessible labels preserve the existing mini/dock control entry points.
   const workspaceToolbar = p.visible !== false && dockAvailable && !p.expanded && (
-    <header data-ui="music-workspace-topbar" className="oto-workspace-titlebar tsugi-workspace-titlebar">
+    <header data-ui="music-workspace-topbar" data-kai-chrome={kaiEdition || undefined} className="oto-workspace-titlebar tsugi-workspace-titlebar">
       {onBack && <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut tsugi-workspace-back" aria-label={t`Back in Music`} title={t`Back`} onClick={onBack}><BrushLeft aria-hidden /></button>}
       {!suppressTransport&&<nav className="oto-workspace-shortcuts tsugi-workspace-shortcuts" aria-label={t`Music player shortcuts`}>
         <button ref={toolbarDockTrigger} type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Toggle listening panel`} aria-label={t`Toggle listening panel`} aria-expanded={dockVisible} disabled={!p.track} onClick={() => changeDock(dockVisible ? 'closed' : 'now')}><TsugiIcon name="panel" /></button>
@@ -457,7 +474,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
     <PlayerVisualsProvider value={{prefs:visualSettings.prefs,urls:visualSettings.urls,transportAccent:basePalette}}>
       {workspaceToolbar}
       {workspaceSettings}
-      {!suppressTransport && !p.expanded && !dockNow && <section ref={motionRoot} aria-label={t`Music player`} data-player-material="glass"
+      {!suppressTransport && !p.expanded && !dockNow && <section ref={motionRoot} aria-label={t`Music player`} data-player-material="glass" data-player-surface={visualSettings.prefs.surfaceTheme}
         className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
         {track.artworkURL && <div className="oto-mini-frost-art" data-ui="mini-frost-art" aria-hidden="true">
           <PlayingArtwork source={track.artworkURL} target={544} projection className="size-full object-cover"/>
@@ -474,6 +491,13 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
               </span>}
               {(p.sourceName || p.quality) && <span className="tsugi-mini-meta block truncate">{[p.sourceName, p.quality].filter(Boolean).join(' · ')}</span>}
             </span>
+            {(p.canDownload||p.canFavorite)&&<div className="tsugi-mini-track-actions">
+              {p.canDownload&&<button type="button" className={buttonClass} aria-label={t`Download track`} title={t`Download track`} onClick={()=>setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden className="text-lg"/></button>}
+              {p.canFavorite && <button type="button" className={buttonClass} onClick={p.onFavorite}
+                aria-label={t`Save playing track`} title={t`Save playing track`} aria-pressed={p.isFavorite}>
+                <FiHeart aria-hidden className="text-lg" fill={p.isFavorite ? 'currentColor' : 'none'} />
+              </button>}
+            </div>}
             {!liveStation && <ListeningSpirit placement="mini" />}
           </div>
           <div className="tsugi-mini-transport flex w-full flex-col items-center gap-1">
@@ -481,11 +505,6 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
             <Timeline p={p} palette={palette} />
           </div>
           <div className="tsugi-mini-tools flex items-center justify-self-end gap-3">
-            {p.canDownload&&<button type="button" className={buttonClass} aria-label={t`Download track`} title={t`Download track`} onClick={()=>setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden className="text-lg"/></button>}
-            {p.canFavorite && <button type="button" className={buttonClass} onClick={p.onFavorite}
-              aria-label={t`Save playing track`} aria-pressed={p.isFavorite}>
-              <FiHeart aria-hidden className="text-lg" fill={p.isFavorite ? 'currentColor' : 'none'} />
-            </button>}
             {dockAvailable && <button ref={dockTrigger} type="button" className={buttonClass}
               aria-label={dockVisible ? t`Close listening panel` : t`Open listening panel`}
               title={dockVisible ? t`Close listening panel` : t`Open listening panel`}
@@ -504,7 +523,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
             <button type="button" className={`${buttonClass} oto-mini-settings`} aria-label={t`Player settings`} title={t`Player settings`} data-player-expand-origin="mini-settings" onClick={() => { changeExpanded(true, 'mini-settings'); setSettingsOpen(true); }}><TsugiWorkspaceSettingsIcon aria-hidden /></button>
             <button type="button" data-player-expand-origin="mini-expand" onClick={() => changeExpanded(true, 'mini-expand')}
               aria-haspopup="dialog" title={t`Expand player`} aria-label={t`Expand player`} className="oto-mini-expand" data-no-liquid-glass>
-              <FiMaximize2 aria-hidden /><span><Trans>Expand player</Trans></span>
+              <FiMaximize2 aria-hidden />
             </button>
           </div>
         </div>

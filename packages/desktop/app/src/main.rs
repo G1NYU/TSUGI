@@ -160,7 +160,7 @@ fn args() -> Args {
 
 fn app_dir(base: Option<PathBuf>) -> PathBuf {
     base.unwrap_or_else(std::env::temp_dir)
-        .join("AIOStreams Desktop")
+        .join("TSUGI Kai")
 }
 
 /// A portable copy's own folder. Velopack runs the app from `<root>/current`,
@@ -170,7 +170,7 @@ fn portable_root() -> Option<PathBuf> {
     let payload = exe.parent()?;
     if cfg!(windows) && !payload.file_name().is_some_and(|name| name == "current") { return None; }
     let root = payload.parent()?;
-    root.join(".portable").is_file().then(|| root.to_path_buf())
+    (root.join(".portable").is_file() && aiostreams_desktop_core::release_check::local_identity(root).1.is_some()).then(|| root.to_path_buf())
 }
 
 /// A conventional installer retains the current/ payload but never marks
@@ -181,9 +181,9 @@ fn installed_root() -> Option<PathBuf> {
     let dir = exe.parent()?;
     if dir.file_name()?.to_str()? != "current" { return None; }
     let root = dir.parent()?;
-    if root.join(".portable").exists() || !root.join("BUILD-INFO.json").is_file() { return None; }
-    let marker = std::fs::read(root.join(".tsugi-installed")).ok()?;
-    (marker.as_slice() == b"TSUGI-INSTALLATION-1\n").then(|| root.to_path_buf())
+    if root.join(".portable").exists() || aiostreams_desktop_core::release_check::local_identity(root).1.is_none() { return None; }
+    let marker = std::fs::read(root.join(".tsugi-kai-installed")).ok()?;
+    (marker.as_slice() == b"TSUGI-KAI-INSTALLATION-1\n").then(|| root.to_path_buf())
 }
 
 fn tsugi_package_root() -> Option<PathBuf> {
@@ -193,7 +193,7 @@ fn tsugi_package_root() -> Option<PathBuf> {
 fn installed_data_dir() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(|| platform::fatal("The Windows user data directory is unavailable."))
-        .join("TSUGI")
+        .join("TSUGI Kai")
 }
 
 /// Beside the app or libmpv, or in a macOS bundle's Resources beside either.
@@ -490,16 +490,9 @@ fn main() {
         std::process::exit(if result.is_ok() { 0 } else { 1 });
     }
     // Runs Velopack's install and update hooks, which exit when they are the reason for this launch.
-    let mut velopack = velopack::VelopackApp::build();
-    // Only an installed copy claims the scheme, so a portable one never takes it over.
-    #[cfg(windows)]
-    {
-        velopack = velopack
-            .on_after_install_fast_callback(|_| platform::register_links())
-            .on_after_update_fast_callback(|_| platform::register_links())
-            .on_before_uninstall_fast_callback(|_| platform::unregister_links());
-    }
-    velopack.run();
+    // Kai is an Inno package. Never take the shared AIOStreams URL handler
+    // away from an existing regular TSUGI or AIOStreams installation.
+    velopack::VelopackApp::build().run();
     #[cfg(windows)]
     let app_id_claimed = platform::claim_app_id();
     let portable = portable_root();
@@ -513,7 +506,7 @@ fn main() {
         (None, None) => (app_dir(dirs::config_dir()), app_dir(dirs::data_local_dir())),
     };
     let download_folder = match (&portable, &installed, dirs::video_dir()) {
-        (None, None, Some(videos)) => videos.join("AIOStreams"),
+        (None, None, Some(videos)) => videos.join("TSUGI Kai"),
         _ => data_dir.join("downloads"),
     };
     let logs = data_dir.join("logs");
@@ -618,7 +611,7 @@ pub fn start_player(
     let mut defaults: Vec<(&str, String)> = vec![
         ("config-dir", mpv_dir.to_string_lossy().into_owned()),
         ("config", "yes".into()),
-        ("audio-client-name", "AIOStreams".into()),
+        ("audio-client-name", "TSUGI Kai".into()),
         // `%23%` quotes the next 23 characters, whose commas would split the option.
         (
             "stream-lavf-o",
@@ -1207,7 +1200,7 @@ pub fn handle(
         Inbound::Diagnostics { web, server } => {
             let (mpv, ffmpeg) = player.as_ref().map(Player::versions).unwrap_or_default();
             let text = format!(
-                "AIOStreams Desktop {}\nweb=\"{}\" server=\"{}\"\nmpv=\"{}\" ffmpeg={}\nlog={}\n\n{}",
+                "TSUGI Kai {}\nweb=\"{}\" server=\"{}\"\nmpv=\"{}\" ffmpeg={}\nlog={}\n\n{}",
                 about(),
                 web.unwrap_or_default(),
                 server.unwrap_or_default(),

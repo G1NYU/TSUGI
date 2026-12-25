@@ -6,10 +6,10 @@ export type MascotMode = 'off' | 'builtin' | CustomMascotSlot;
 export function isCustomMascot(value: unknown): value is CustomMascotSlot {
   return typeof value === 'string' && (CUSTOM_MASCOT_SLOTS as readonly string[]).includes(value);
 }
-export const SEEK_THEMES = ['pixel','wave','wave-line','regular','dots','ferric','glass','splice','kinetic-soundwave','heatmap-energy-ribbon'] as const;
+export const SEEK_THEMES = ['pixel','wave','wave-line','regular','dots','ferric','glass','splice','kinetic-soundwave','heatmap-energy-ribbon','frosted'] as const;
 export type SeekTheme = typeof SEEK_THEMES[number];
 export const DEFAULT_SEEK_THEME: SeekTheme = 'kinetic-soundwave';
-export const TRANSPORT_THEMES = ['classic', 'trace', 'mercury', 'keys', 'halo', 'split', 'rocker', 'clutch', 'float', 'prism', 'inkline'] as const;
+export const TRANSPORT_THEMES = ['classic', 'trace', 'mercury', 'keys', 'halo', 'split', 'rocker', 'clutch', 'float', 'prism', 'inkline', 'frosted'] as const;
 export type TransportTheme = typeof TRANSPORT_THEMES[number];
 export const DEFAULT_TRANSPORT_THEME: TransportTheme = 'inkline';
 function isTransportTheme(value: unknown): value is TransportTheme {
@@ -42,7 +42,9 @@ export function seekColorInk(hex: string): '#000000' | '#ffffff' {
     ? '#000000' : '#ffffff';
 }
 
-export type PlayerVisuals = { seekMotion: boolean; seekTheme: SeekTheme; seekColor?: string; transportTheme?: TransportTheme; mascot: MascotMode };
+export type FrostedChoice = 'frosted';
+export const parseFrostedChoice = (value: unknown): FrostedChoice | undefined => value === 'frosted' ? value : undefined;
+export type PlayerVisuals = { surfaceTheme?: FrostedChoice; volumeTheme?: FrostedChoice; seekMotion: boolean; seekTheme: SeekTheme; seekColor?: string; transportTheme?: TransportTheme; mascot: MascotMode };
 export const PLAYER_VISUALS_KEY = 'tsugi-player-visuals-v1';
 export function parsePlayerVisuals(value: unknown): PlayerVisuals {
   const item = value && typeof value === 'object' && !Array.isArray(value) ? value as Partial<PlayerVisuals> : {};
@@ -50,16 +52,38 @@ export function parsePlayerVisuals(value: unknown): PlayerVisuals {
   // Omitted preferences use the current default; an explicit choice survives
   // a future default change even if it matches today's default.
   const transportTheme = isTransportTheme(item.transportTheme) ? item.transportTheme : undefined;
-  return { ...(seekColor ? { seekColor } : {}), ...(transportTheme ? { transportTheme } : {}), seekMotion: item.seekMotion === undefined || item.seekMotion === true, seekTheme: parseSeekTheme(item.seekTheme),
+  return { ...(parseFrostedChoice(item.surfaceTheme) ? { surfaceTheme: 'frosted' as const } : {}), ...(parseFrostedChoice(item.volumeTheme) ? { volumeTheme: 'frosted' as const } : {}), ...(seekColor ? { seekColor } : {}), ...(transportTheme ? { transportTheme } : {}), seekMotion: item.seekMotion === undefined || item.seekMotion === true, seekTheme: parseSeekTheme(item.seekTheme),
     mascot: item.mascot === 'builtin' || isCustomMascot(item.mascot) ? item.mascot : 'off' };
 }
-export function readPlayerVisuals(): PlayerVisuals { return parsePlayerVisuals(storage.get(PLAYER_VISUALS_KEY)); }
+// The Frosted Glass rollout intentionally changes only the four material
+// controls once, including existing installations. Subsequent choices are
+// independent and durable; mascots, motion and playback settings are untouched.
+export const FROSTED_ROLLOUT_KEY = 'tsugi-frosted-player-rollout-v1';
+export const FROSTED_NOTICE_KEY = 'tsugi-frosted-player-notice-v1';
+export function frostedPlayerVisuals(prefs: PlayerVisuals): PlayerVisuals {
+  return {...prefs, surfaceTheme:'frosted', volumeTheme:'frosted', transportTheme:'frosted', seekTheme:'frosted', seekColor:undefined};
+}
+export function readPlayerVisuals(): PlayerVisuals {
+  const raw = storage.get(PLAYER_VISUALS_KEY);
+  const prefs = parsePlayerVisuals(raw);
+  if (raw !== null && storage.get(FROSTED_ROLLOUT_KEY) === true) return prefs;
+  const next = frostedPlayerVisuals(prefs);
+  savePlayerVisuals(next);
+  return next;
+}
 export function savePlayerVisuals(value: PlayerVisuals): boolean {
   const normalized = parsePlayerVisuals(value);
   storage.set(PLAYER_VISUALS_KEY, normalized);
-  const saved = readPlayerVisuals();
-  return saved.seekMotion === value.seekMotion && saved.seekTheme === value.seekTheme &&
+  const stored = storage.get(PLAYER_VISUALS_KEY);
+  if (stored === null) return false;
+  const saved = parsePlayerVisuals(stored);
+  const ok = saved.seekMotion === value.seekMotion && saved.seekTheme === value.seekTheme &&
+    saved.surfaceTheme === normalized.surfaceTheme && saved.volumeTheme === normalized.volumeTheme &&
     saved.seekColor === normalized.seekColor && saved.transportTheme === normalized.transportTheme && saved.mascot === value.mascot;
+  if (!ok) return false;
+  // Write the marker only after the actual preference record has been verified.
+  if (storage.get(FROSTED_ROLLOUT_KEY) !== true) storage.set(FROSTED_ROLLOUT_KEY, true);
+  return storage.get(FROSTED_ROLLOUT_KEY) === true;
 }
 
 export const MAX_MASCOT_BYTES = 4 * 1024 * 1024;

@@ -24,6 +24,8 @@ pub struct MusicFloatingSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalogue_album: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seek_theme: Option<MusicSeekTheme>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seek_color: Option<String>,
@@ -31,6 +33,10 @@ pub struct MusicFloatingSnapshot {
     pub transport_theme: Option<MusicTransportTheme>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transport_accent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface_theme: Option<MusicFrostedChoice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume_theme: Option<MusicFrostedChoice>,
     pub artwork: Option<String>,
     pub paused: bool,
     pub loading: bool,
@@ -57,6 +63,7 @@ pub enum MusicSeekTheme {
     Dots,
     Ferric,
     Glass,
+    Frosted,
     Splice,
     #[serde(rename = "kinetic-soundwave")]
     KineticSoundwave,
@@ -66,7 +73,11 @@ pub enum MusicSeekTheme {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum MusicTransportTheme { Classic, Trace, Mercury, Keys, Halo, Split, Rocker, Clutch, Float, Prism, Inkline }
+pub enum MusicTransportTheme { Classic, Trace, Mercury, Keys, Halo, Split, Rocker, Clutch, Float, Prism, Inkline, Frosted }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MusicFrostedChoice { Frosted }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -88,7 +99,7 @@ impl MusicFloatingSnapshot {
     pub fn valid(&self) -> bool {
         self.epoch <= 9_007_199_254_740_991 && self.title.len() <= 2048 &&
         self.artist.len() <= 2048 &&
-        [&self.catalogue_artist, &self.catalogue_album].iter().all(|label|
+        [&self.catalogue_artist, &self.catalogue_album, &self.source_label].iter().all(|label|
             label.as_ref().is_none_or(|value| !value.trim().is_empty() && value.len() <= 2048)) &&
         self.seek_color.as_deref().is_none_or(is_rgb_hex) &&
         self.transport_accent.as_deref().is_none_or(is_rgb_hex) &&
@@ -1330,7 +1341,7 @@ mod floating_music_tests {
     fn floating_seek_theme_accepts_only_built_in_display_choices() {
         let baseline = serde_json::to_value(snapshot()).unwrap();
         assert!(baseline.get("seekTheme").is_none());
-        for theme in ["pixel", "wave", "wave-line", "regular", "dots", "ferric", "glass", "splice", "kinetic-soundwave", "heatmap-energy-ribbon"] {
+        for theme in ["pixel", "wave", "wave-line", "regular", "dots", "ferric", "glass", "splice", "kinetic-soundwave", "heatmap-energy-ribbon", "frosted"] {
             let mut raw = baseline.clone();
             raw["seekTheme"] = json!(theme);
             let item: MusicFloatingSnapshot = serde_json::from_value(raw).unwrap();
@@ -1344,6 +1355,20 @@ mod floating_music_tests {
         assert_eq!(serde_json::to_value(legacy).unwrap()["seekTheme"], "wave-line");
         raw["seekTheme"] = json!("url(https://example.test/)");
         assert!(serde_json::from_value::<MusicFloatingSnapshot>(raw).is_err());
+    }
+    #[test]
+    fn floating_frosted_choices_are_optional_and_allowlisted() {
+        let baseline = serde_json::to_value(snapshot()).unwrap();
+        for field in ["surfaceTheme", "volumeTheme"] {
+            assert!(baseline.get(field).is_none());
+            let mut raw = baseline.clone();
+            raw[field] = json!("frosted");
+            let item: MusicFloatingSnapshot = serde_json::from_value(raw.clone()).unwrap();
+            assert!(item.valid());
+            assert_eq!(serde_json::to_value(item).unwrap()[field], "frosted");
+            raw[field] = json!("remote");
+            assert!(serde_json::from_value::<MusicFloatingSnapshot>(raw).is_err());
+        }
     }
     #[test]
     fn floating_seek_color_is_optional_and_rgb_only() {
@@ -1365,7 +1390,7 @@ mod floating_music_tests {
         let baseline = serde_json::to_value(snapshot()).unwrap();
         assert!(baseline.get("transportTheme").is_none());
         assert!(baseline.get("transportAccent").is_none());
-        for theme in ["classic", "trace", "mercury", "keys", "halo", "split", "rocker", "clutch", "float", "prism", "inkline"] {
+        for theme in ["classic", "trace", "mercury", "keys", "halo", "split", "rocker", "clutch", "float", "prism", "inkline", "frosted"] {
             let mut raw = baseline.clone();
             raw["transportTheme"] = json!(theme);
             raw["transportAccent"] = json!("#B395FB");

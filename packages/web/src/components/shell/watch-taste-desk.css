@@ -148,19 +148,19 @@
 .tsugi-taste-timeline-labels > span:first-child { font:600 11px/1.2 var(--taste-instrument-font); }
 .tsugi-taste-timeline-labels svg { inline-size:15px; block-size:15px; color:var(--taste-series-color); }
 .tsugi-taste-timeline-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:clamp(3px,.5cqi,10px); }
-.tsugi-taste-timeline-days > button { min-inline-size:0; padding:0; text-align:start; color:var(--desk-muted); border-radius:8px; }
+.tsugi-taste-timeline-days > button { align-items:stretch; min-inline-size:0; padding:0; text-align:start; color:var(--desk-muted); border-radius:8px; }
 .tsugi-taste-timeline-days > button:hover { background:color-mix(in srgb,var(--tsugi-ink) 4%,transparent); }
 .tsugi-taste-timeline-days > button[aria-pressed=true] { color:var(--tsugi-ink); background:color-mix(in srgb,var(--desk-accent) 6%,transparent); }
 .tsugi-taste-timeline-days > button:focus-visible { outline:2px solid var(--desk-accent); outline-offset:2px; }
 .tsugi-taste-timeline-date {
-  display:flex; align-items:center; gap:5px; justify-content:center; min-inline-size:0;
+  display:flex; align-items:center; align-self:stretch; gap:5px; justify-content:center; min-inline-size:0;
   font:600 12px/1.2 var(--taste-instrument-font); white-space:nowrap; border-radius:7px;
 }
 .tsugi-taste-timeline-days > button[aria-pressed=true] .tsugi-taste-timeline-date {
   color:var(--tsugi-ink); background:color-mix(in srgb,var(--desk-accent) 17%,transparent);
 }
 .tsugi-taste-timeline-cell {
-  position:relative; isolation:isolate; display:grid; place-items:center;
+  position:relative; isolation:isolate; display:grid; place-items:center; align-self:stretch;
   min-inline-size:0; margin-inline:clamp(1px,.35cqi,8px); overflow:hidden; border-radius:6px;
   background:color-mix(in srgb,var(--tsugi-ink) 4%,transparent); color:var(--desk-muted);
 }

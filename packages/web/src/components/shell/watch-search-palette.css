@@ -14,10 +14,7 @@
 .tsugi-search-palette-viewport{
   flex:0 1 auto;min-block-size:0;min-inline-size:0;overflow:auto;overscroll-behavior:contain;
   margin-inline-end:-8px;padding-inline-end:8px;
-  scrollbar-width:thin;scrollbar-color:var(--tsugi-muted) transparent;scroll-padding-block:8px;
-}
-@media(forced-colors:active){
-  .tsugi-search-palette-viewport{scrollbar-color:auto}
+  scroll-padding-block:8px;
 }
 .tsugi-watch-search-palette .tsugi-watch-search-field input:is(:focus,:focus-visible){outline:none!important;box-shadow:none!important}
 .tsugi-search-palette-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
@@ -28,6 +25,17 @@
 .tsugi-search-palette-idle{margin:8px 0 0;padding:16px 8px 24px;color:var(--tsugi-muted);font-size:14px}
 .tsugi-watch-search-palette .tsugi-watch-search-results{gap:20px;padding-block:12px 22px}
 .tsugi-watch-search-palette .tsugi-watch-search-heading h3{font-size:15px}
+/* Partial failures belong to the result count, never between the query
+ * and its first useful result. Retain the native Retry action and status. */
+.tsugi-watch-search-summary{min-block-size:32px}
+.tsugi-watch-search-summary-actions{display:flex;align-items:center;gap:8px;flex:none}
+.tsugi-watch-search-retry{display:grid;place-items:center;inline-size:32px;block-size:32px;border:0;border-radius:var(--tsugi-radius-control,8px);background:transparent;color:var(--tsugi-muted)}
+.tsugi-watch-search-retry svg{inline-size:14px;block-size:14px}
+.tsugi-watch-search-retry:is(:hover,:focus-visible){color:var(--tsugi-ink);background:var(--tsugi-row-hover)}
+.tsugi-watch-search-retry:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.tsugi-watch-search-retry:disabled{opacity:.5}
+@media(pointer:coarse){.tsugi-watch-search-summary{min-block-size:44px}.tsugi-watch-search-retry{inline-size:44px;block-size:44px}}
+
 .tsugi-watch-search-palette .tsugi-watch-search-heading h4{font-size:13px;font-weight:650;color:var(--tsugi-muted)}
 .tsugi-watch-search-palette .tsugi-watch-search-section{gap:4px}
 .tsugi-watch-search-palette .tsugi-watch-search-row{
@@ -113,8 +121,13 @@
 :root .tsugi-watch-search-palette[data-spotlight] .tsugi-watch-search-result-art {
   outline:1px solid #ffffff0f;outline-offset:-1px;
 }
-:root .tsugi-watch-search-palette[data-spotlight] .tsugi-search-palette-viewport{
+:root dialog.tsugi-watch-search-palette[data-spotlight] .tsugi-search-palette-viewport{
   margin-inline-end:0;padding-inline-end:0;
+  /* Keep native scrolling and keyboard focus; hide only the scrollbar chrome. */
+  scrollbar-width:none;scrollbar-gutter:auto;
+}
+@media(forced-colors:active){
+  :root dialog.tsugi-watch-search-palette[data-spotlight] .tsugi-search-palette-viewport{scrollbar-width:thin;scrollbar-color:auto}
 }
 @media(min-width:850px){
   :root .tsugi-watch-search-palette[data-spotlight-idle] .tsugi-search-palette-header{

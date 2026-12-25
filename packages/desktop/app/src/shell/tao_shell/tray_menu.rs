@@ -151,7 +151,7 @@ impl Inner {
         data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
         data.uCallbackMessage = TRAY_CALLBACK;
         data.hIcon = self.icon;
-        for (output, ch) in data.szTip.iter_mut().zip("TSUGI".encode_utf16()) {
+        for (output, ch) in data.szTip.iter_mut().zip("TSUGI Kai".encode_utf16()) {
             *output = ch;
         }
         if unsafe { Shell_NotifyIconW(NIM_ADD, &data) } == 0 {

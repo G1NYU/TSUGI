@@ -1,8 +1,21 @@
+import { verifyKaiProfileGlassDock } from './kai-profile-glass-dock-browser.mjs';
+import { verifyKaiDetailReadability } from './kai-detail-readability-browser.mjs';
+import { verifyKaiPageFiltersBrowser } from './aio-page-filters-browser.mjs';
+import { verifyKaiPlaylistDrawerBrowser } from './kai-playlists-drawer-browser.mjs';
+import { verifyExpressiveSettingsSlidersBrowser } from './expressive-settings-slider-browser.mjs';
+import { verifyKaiItemActionsMenu } from './kai-item-actions-menu-browser.mjs';
+import { verifyKaiEpisodeBadgesBrowser } from './kai-episode-badges-browser.mjs';
+import { verifyKaiAioWorkspaceHandoff } from './kai-aio-workspace-handoff-browser.mjs';
+import { verifyKaiDockedScroll } from './kai-docked-scroll-browser.mjs';
+import { verifyReaderSetupBrowser } from './reader-setup-browser.mjs';
+import { verifyKaiRetainedHubs } from './kai-retained-hubs-browser.mjs';
+import { verifyKaiEdition, verifyKaiImportedWatchRows, verifyKaiEditorialCalendar } from './kai-edition-browser.mjs';
 import { verifyBakedArtworkFallbackBrowser } from './baked-artwork-fallback-browser.mjs';
 import { verifyFilePickerDesignBrowser, verifyMusicFileActionsBrowser } from './file-picker-design-browser.mjs';
 import { verifySilkControlsBrowser } from './silk-controls-browser.mjs';
 import { verifyTypographyBrowser } from './typography-browser.mjs';
 import { verifyWatchDetailControlsBrowser } from './watch-detail-controls-browser.mjs';
+import { verifyAnimeEpisodePerformanceBrowser } from './anime-episode-performance-browser.mjs';
 import { verifyAiringTastePolish } from './watch-airing-taste-polish-browser.mjs';
 import { verifyWatchAutoplayBrowser } from './watch-autoplay-browser.mjs';
 import { verifyWatchPauseSynopsisBrowser } from './watch-pause-synopsis-browser.mjs';
@@ -26,6 +39,8 @@ import { verifyMusicNetworkBrowser, verifyMusicSettingsDrawerDensityBrowser, ver
 import { verifyWindowsMusicSettingsBrowser } from './windows-music-settings-browser.mjs';
 import { verifyNativeMusicOutputBrowser } from './music-native-output-browser.mjs';
 import { verifyDlnaMusicSettingsBrowser } from './dlna-music-settings-browser.mjs';
+import { verifyClassicTransportGlassBrowser } from './classic-transport-glass-browser.mjs';
+import { verifyFrostedPlayerBrowser, verifyFrostedRolloutBrowser } from './frosted-player-browser.mjs';
 import { verifyPlayerSettingsDrawer } from './player-settings-browser.mjs';
 import { verifySettingsBlueprintBrowser } from './settings-blueprint-browser.mjs';
 import { verifyHubSettingsBlueprintBrowser } from './hub-settings-blueprint-browser.mjs';
@@ -41,6 +56,7 @@ import { pdfFixture, epubFixture } from './ebook-fixtures.mjs';
 import { assertReadingCatFits } from './reader-cat-geometry-browser.mjs';
 import { verifyAppSeparatorsBrowser } from './app-separators-browser.mjs';
 import { verifyMoviesLayoutBrowser } from './movies-layout-browser.mjs';
+import { verifyAioRefractBrowser } from './aio-refract-browser.mjs';
 import { verifyWatchCataloguesOffBrowser } from './watch-catalogues-off-browser.mjs';
 import { verifyLiveTvWorkspaceBrowser } from './live-tv-workspace-browser.mjs';
 import { verifyInkRadioBrowser, verifyMusicAudioBrowser, verifyWatchMusicContinuityBrowser, verifyProviderBadgeLayoutsBrowser } from './music-audio-browser.mjs';
@@ -60,7 +76,8 @@ import { verifyEpubNotebookBrowser } from './epub-notebook-browser.mjs';
 import { verifyReadingNotebookBrowser } from './reading-notebook-browser.mjs';
 import { verifySmartPlaylistsBrowser } from './smart-playlists-browser.mjs';
 import { verifyVaultQueueControlBrowser } from './vault-queue-control-browser.mjs';
-import { verifyVaultVisibleControlsBrowser } from './vault-visible-controls-browser.mjs';
+import { verifyKaiDownloadFoldersBrowser } from './kai-download-folders-browser.mjs';
+import { verifyVaultVisibleControlsBrowser, verifyVaultFolderBrowser } from './vault-visible-controls-browser.mjs';
 import { verifyVaultVideoBrowser } from './vault-offline-video-browser.mjs';
 import { verifyReaderCategoryCardBrowser } from './reader-category-card-browser.mjs';
 import { verifyVaultYouTubePlaylistBrowser } from './vault-youtube-playlist-browser.mjs';
@@ -107,7 +124,7 @@ import { verifyReaderRepositoriesBrowser } from './reader-repositories-browser.m
 import { verifySupportSummaryBrowser } from './support-summary-browser.mjs';
 import { verifyMangaChapterBandsBrowser, verifyReaderDownloadsBrowser } from './reader-downloads-browser.mjs';
 import { verifyLocalComicImportBrowser } from './local-comic-import-browser.mjs';
-import { verifyMoviesHomePerformanceBrowser, verifyMoviesRestoreBridgeBrowser, verifyStremioAddonsBrowser, verifyWatchSettingsEntryBrowser, verifyWatchSpotlightArtworkBrowser } from './stremio-addons-browser.mjs';
+import { verifyAddonConfigurationBrowser, verifyMoviesHomePerformanceBrowser, verifyMoviesRestoreBridgeBrowser, verifyStremioAddonsBrowser, verifyWatchSettingsEntryBrowser, verifyWatchSpotlightArtworkBrowser, verifyWatchDirectNextBrowser } from './stremio-addons-browser.mjs';
 import { verifySourceHealthBrowser } from './source-health-browser.mjs';
 import { verifyAnimeSeriesLinksBrowser } from './anime-series-links-browser.mjs';
 import { verifyLocalLibrarySearchBrowser } from './local-library-search-browser.mjs';
@@ -130,6 +147,8 @@ import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
 import { verifyNovelReadingBrowser } from './novel-reading-browser.mjs';
 import { verifyNovelReadingWorkspaceBrowser } from './novel-reading-workspace-browser.mjs';
 import { verifyBooksReaderDeskBrowser } from './books-reader-desk-browser.mjs';
+import { verifyBooksHeroBrowser } from './books-hero-browser.mjs';
+import { verifyBooksCarouselBrowser } from './books-carousel-browser.mjs';
 import { verifyNarrationFollowBrowser } from './reader-pocket-browser.mjs';
 import { verifyStartupSplashBrowser } from './startup-splash-browser.mjs';
 import { verifyLightNovelShelfBrowser } from './light-novel-browser.mjs';
@@ -149,7 +168,7 @@ import { verifyMusicLibraryHistoryBrowser } from './music-library-history-browse
 import { verifyMusicLibraryLayoutBrowser } from './music-library-layout-browser.mjs';
 import { verifyMusicLibraryDetailToolsBrowser } from './music-library-detail-tools-browser.mjs';
 import { verifyMusicSavedOwnerBrowser } from './music-saved-owner-browser.mjs';
-import { verifyDiscoverSuggestionFallbackBrowser, verifyEclipseCatalogueBrowser } from './music-eclipse-catalogue-browser.mjs';
+import { verifyDiscoverSuggestionFallbackBrowser, verifyEclipseCatalogueBrowser, verifyMusicPlaylistNavigationBrowser } from './music-eclipse-catalogue-browser.mjs';
 import { verifyMusicSearchHistoryBrowser } from './music-search-history-browser.mjs';
 import { verifyMusicSearchSourceBrowser } from './music-search-source-browser.mjs';
 import { verifyMusicReleaseFeedbackBrowser } from './music-release-feedback-browser.mjs';
@@ -166,6 +185,7 @@ import { verifyWorkspacePolishBrowser } from './workspace-polish-browser.mjs';
 import { verifyDesktopDesignCraftBrowser } from './desktop-design-craft-browser.mjs';
 import { verifyWorkspaceCraftBrowser } from './workspace-craft-browser.mjs';
 import { verifySharedSidebarCorrectionsBrowser } from './shared-sidebar-corrections-browser.mjs';
+import { verifyWorkspaceAtmosphereBrowser } from './workspace-atmosphere-browser.mjs';
 import { verifyReaderExtensionRecoveryBrowser } from './reader-extension-recovery-browser.mjs';
 import { verifyRedoReaderBrowser } from './redo-reader-browser.mjs';
 import { pathToFileURL } from 'node:url';
@@ -209,8 +229,15 @@ readerSmoke: try {
   const capture = async (name) => { if (screenshotDir) await page.screenshot({ path: join(screenshotDir, name + '.png'), animations: 'disabled' }); };
   const errors = [];
   page?.on('pageerror', (error) => errors.push(error.message));
-  function installDesktopFixture(enableFloating = false, musicTrackTitle = 'Native fixture track', fullDiscoverCarousel = false) {
+  function installDesktopFixture(enableFloating = false, musicTrackTitle = 'Native fixture track', fullDiscoverCarousel = false, seedLegacyVisuals = true) {
     if (window.top !== window) return;
+    // Existing visual regressions exercise an explicitly established Standard
+    // profile, not first launch. The rollout verifier clears these seeds.
+    if(seedLegacyVisuals){
+      if (localStorage.getItem('tsugi-player-visuals-v1')===null) localStorage.setItem('tsugi-player-visuals-v1','{}');
+      localStorage.setItem('tsugi-frosted-player-rollout-v1','true');
+      localStorage.setItem('tsugi-frosted-player-notice-v1','true');
+    }
     const listeners = new Set();
     const manga = { id: '1', title: 'Tsugi Original Fixture', author: 'Tsugi', thumbnailUrl: '/api/v1/manga/1/thumbnail', inLibrary: true, unreadCount: 2, description: '**Original fixture** for reader tests.', genre: ['Adventure'] };
     const chapters = [{ id: 11, name: 'Chapter 1', chapterNumber: 1, scanlator: 'Original', isRead: false, lastPageRead: 0, pageCount: 4 }, { id: 12, name: 'Chapter 2', chapterNumber: 2, scanlator: 'Original', isRead: false, lastPageRead: 0, pageCount: 4 }];
@@ -259,6 +286,7 @@ readerSmoke: try {
     const emit = (message) => queueMicrotask(() => { for (const listener of listeners) listener(message); });
     state.emitLink = url => emit({ type: 'link', url });
     state.emitOpenedAudio = file => emit({ type: 'music-opened-file', ...file });
+    state.emitNativeMusicPosition = position => emit({ type: 'music-audio-state', request:state.nativeRequest, status: 'playing', position, duration:180, error:null });
     state.emitNativeMusicEnd = request => emit({ type: 'music-audio-state', request, status: 'ended', position: 180, duration: 180, error: null });
     state.emitMusicControl = (epoch, action) => emit({ type: 'music-floating-command', epoch, command: { action } });
     state.emitBrowserAudioMeter = (request, level) => emit({ type: 'music-browser-meter', request, level });
@@ -525,6 +553,15 @@ readerSmoke: try {
         let data;
         let error = null;
         switch (a.kind) {
+          case 'prepare':
+            if (state.deferReadingSetup) {
+              state.finishReadingSetup = (success) => {
+                state.finishReadingSetup = null;
+                emit({ type: 'read-result', request: message.request, data: success ? {ready:true} : null, error: success ? null : 'Fixture setup failed' });
+              };
+              return;
+            }
+            data = {ready:true}; break;
           case 'engine-read': {
             const q = a.request, f = state.redoFixture;
             const engine = 'kotatsu-redo';
@@ -817,9 +854,20 @@ readerSmoke: try {
   const independentFailures = [];
   const attemptedVerifiers = new Set();
   const independentVerifiers = [
+    ['verifyExpressiveSettingsSlidersBrowser', browser => verifyExpressiveSettingsSlidersBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiEditorialCalendar', browser => verifyKaiEditorialCalendar({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiEdition', browser => verifyKaiEdition({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiImportedWatchRows', browser => verifyKaiImportedWatchRows({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiEpisodeBadgesBrowser', browser => verifyKaiEpisodeBadgesBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiAioWorkspaceHandoff', browser => verifyKaiAioWorkspaceHandoff({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiItemActionsMenu', browser => verifyKaiItemActionsMenu({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiDockedScroll', browser => verifyKaiDockedScroll({browser})],
+    ['verifyKaiRetainedHubs', browser => verifyKaiRetainedHubs({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifySilkControlsBrowser', browser => verifySilkControlsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyTypographyBrowser', browser => verifyTypographyBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWatchDetailControlsBrowser', browser => verifyWatchDetailControlsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyAnimeEpisodePerformanceBrowser', browser => verifyAnimeEpisodePerformanceBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ...(verifierSpecification?.split(',').includes('verifyWatchDirectNextBrowser')?[['verifyWatchDirectNextBrowser',browser=>verifyWatchDirectNextBrowser({browser,origin,installDesktopFixture,screenshotDir})]]:[]),
     ['verifyAiringTastePolish', browser => verifyAiringTastePolish({browser,origin,installDesktopFixture,screenshotDir,baseline:process.env.TSUGI_AIRING_TASTE_BASELINE==='1'})],
     ["verifyDiscoverToolbar", browser => verifyDiscoverToolbar({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWatchAutoplayBrowser', browser => verifyWatchAutoplayBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
@@ -852,15 +900,17 @@ readerSmoke: try {
     ['verifyMusicAlbumDiscsBrowser', browser => verifyMusicAlbumDiscsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicTrackInformationBrowser', browser => verifyMusicTrackInformationBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderSourceWebviewBrowser', browser => verifyReaderSourceWebviewBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyReaderSetupBrowser', browser => verifyReaderSetupBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyReaderHeroBrowser', browser => verifyReaderHeroBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderResumeBrowser', browser => verifyReaderResumeBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
-    ['verifyReaderReturnScrollBrowser', browser => verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyReaderReturnScrollBrowser', browser => verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyQueuePlaylistBrowser', browser => verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicLibraryHistoryBrowser', browser => verifyMusicLibraryHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicLibraryLayoutBrowser', browser => verifyMusicLibraryLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicLibraryDetailToolsBrowser', browser => verifyMusicLibraryDetailToolsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicSavedOwnerBrowser', browser => verifyMusicSavedOwnerBrowser({ browser, origin, installDesktopFixture })],
     ['verifyEclipseCatalogueBrowser', browser => verifyEclipseCatalogueBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicPlaylistNavigationBrowser', browser => verifyMusicPlaylistNavigationBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyDiscoverSuggestionFallbackBrowser', browser => verifyDiscoverSuggestionFallbackBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicSearchHistoryBrowser', browser => verifyMusicSearchHistoryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicSearchSourceBrowser', browser => verifyMusicSearchSourceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -882,7 +932,18 @@ readerSmoke: try {
     ['verifyStoryResumeLayoutBrowser', browser => verifyStoryResumeLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyBakedArtworkFallbackBrowser', browser => verifyBakedArtworkFallbackBrowser({browser,origin,installDesktopFixture})],
     ['verifySharedSidebarCorrectionsBrowser', browser => verifySharedSidebarCorrectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyWorkspaceAtmosphereBrowser', browser => verifyWorkspaceAtmosphereBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAppSeparatorsBrowser', browser => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyKaiHeroBackdropBrowser', browser => verifyMoviesLayoutBrowser({browser,origin,installDesktopFixture,screenshotDir,kaiAioCohesion:true,kaiHeroBackdrop:true})],
+    ['verifyKaiHeroVisualBrowser', browser => verifyMoviesLayoutBrowser({browser,origin,installDesktopFixture,screenshotDir,kaiAioCohesion:true,kaiHeroBackdrop:'visual'})],
+    ['verifyKaiVersionSelectorAio', browser => verifyMoviesLayoutBrowser({browser,origin,installDesktopFixture,screenshotDir,kaiVersionSelector:'aio'})],
+    ['verifyKaiVersionSelectorStock', browser => verifyMoviesLayoutBrowser({browser,origin,installDesktopFixture,screenshotDir,kaiVersionSelector:'stock'})],
+    ['verifyKaiDetailReadability', browser => verifyKaiDetailReadability({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiPageFiltersBrowser', browser => verifyKaiPageFiltersBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiProfileGlassDock', browser => verifyKaiProfileGlassDock({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiPlaylistDrawerBrowser', browser => verifyKaiPlaylistDrawerBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiAioCohesionBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, aioSearchSpotlight:true, kaiAioCohesion:true })],
+    ['verifyAioSearchSpotlightBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, aioSearchSpotlight:true })],
     ['verifyAioSharedSidebarBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, sidebarOnly:true })],
     ['verifyMoviesLayoutBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyCarouselMotionBrowser', browser => verifyCarouselMotionBrowser({ browser, origin, installDesktopFixture })],
@@ -907,6 +968,8 @@ readerSmoke: try {
     ['verifyHubSettingsBlueprintBrowser', browser => verifyHubSettingsBlueprintBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchSettingsOverlaysBrowser', browser => verifyWatchSettingsOverlaysBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySettingsInteractionMotionBrowser', browser => verifySettingsInteractionMotionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyAioVisualCorrectionsBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, aioVisualCorrections:true })],
+    ['verifyAioRefractBrowser', browser => verifyAioRefractBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyConnectedSettingsBlueprintBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, settingsGallery:true })],
     ['verifyMusicPortableResumeBrowser', browser => verifyMusicPortableResumeBrowser({browser,origin,installDesktopFixture})],
     ['verifyMusicNetworkBrowser', browser => verifyMusicNetworkBrowser({browser,origin,installDesktopFixture})],
@@ -915,6 +978,9 @@ readerSmoke: try {
     ['verifyWindowsMusicSettingsBrowser', browser => verifyWindowsMusicSettingsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyNativeMusicOutputBrowser', browser => verifyNativeMusicOutputBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyDlnaMusicSettingsBrowser', browser => verifyDlnaMusicSettingsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyClassicTransportGlassBrowser', browser => verifyClassicTransportGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyFrostedPlayerBrowser', browser => verifyFrostedPlayerBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyFrostedRolloutBrowser', browser => verifyFrostedRolloutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyPlayerSettingsDrawer', browser => verifyPlayerSettingsDrawer({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseContinuousBrowser', browser => verifyEclipseContinuousBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseHlsBrowser', browser => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
@@ -930,6 +996,9 @@ readerSmoke: try {
     ['verifySmartPlaylistsBrowser', browser => verifySmartPlaylistsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyVaultQueueControlBrowser', browser => verifyVaultQueueControlBrowser({ browser, origin, installDesktopFixture })],
     ['verifyVaultVisibleControlsBrowser', browser => verifyVaultVisibleControlsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyKaiDownloadFoldersBrowser',browser=>verifyKaiDownloadFoldersBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiVaultFolderBrowser',browser=>verifyVaultFolderBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyKaiVaultGlassSearch', browser => verifyVaultVisibleControlsBrowser({browser,origin,installDesktopFixture,screenshotDir,kaiSearchOnly:true})],
     ['verifyWatchSearchPalette', browser => verifyWatchSearchPalette({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifySharedPalette', browser => verifySharedPalette({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyLocalLibrarySearchBrowser', browser => verifyLocalLibrarySearchBrowser({browser,origin,installDesktopFixture,screenshotDir})],
@@ -962,6 +1031,7 @@ readerSmoke: try {
     ['verifySourceFeedBrowser', browser => verifySourceFeedBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicMixBuilderBrowser', browser => verifyMusicMixBuilderBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchDoubleFeatureBrowser', browser => verifyWatchDoubleFeatureBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyAddonConfigurationBrowser', browser => verifyAddonConfigurationBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchTasteBrowser', browser => verifyWatchTasteBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchTasteAnswerBreakBrowser', browser => verifyWatchTasteAnswerBreakBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceLanguageGroupsBrowser', browser => verifySourceLanguageGroupsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -978,6 +1048,8 @@ readerSmoke: try {
     ['verifyVaultBookImportsBrowser', browser => verifyVaultBookImportsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyNovelReadingBrowser', browser => verifyNovelReadingBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyBooksReaderDeskBrowser', browser => verifyBooksReaderDeskBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyBooksHeroBrowser', browser => verifyBooksHeroBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyBooksCarouselBrowser', browser => verifyBooksCarouselBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyNarrationFollowBrowser', browser => verifyNarrationFollowBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLightNovelShelfBrowser', browser => verifyLightNovelShelfBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLightNovelExtensionsBrowser', browser => verifyLightNovelExtensionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1019,7 +1091,7 @@ readerSmoke: try {
     const baseline = process.env.TSUGI_MOVIES_HOME_BASELINE === '1';
     if (!baseline) await verifyMoviesRestoreBridgeBrowser({ browser });
     await verifyMoviesHomePerformanceBrowser({ browser, origin, installDesktopFixture, screenshotDir, baseline });
-    if (!baseline) {
+    if (!baseline && process.env.TSUGI_HOME_PUBLIC_PIXEL_PROBE!=='1') {
       await verifyWatchAioHomeLifecycleBrowser({ browser, origin, installDesktopFixture });
       await verifyWatchCollectionResultArrowsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
     }
@@ -1623,7 +1695,7 @@ readerSmoke: try {
   await releaseSettings.getByRole('button',{name:'Check for updates',exact:true}).click();
   await releaseSettings.getByText(/Latest stable: v0.1.0/).waitFor();
   await releaseSettings.getByText('Check this build on GitHub',{exact:true}).waitFor();
-  assert.equal(await releaseSettings.getByRole('link',{name:'View release on GitHub'}).getAttribute('href'),'https://github.com/G1NYU/TSUGI/releases/tag/v0.1.0');
+  assert.equal(await releaseSettings.getByRole('link',{name:'View release on GitHub'}).getAttribute('href'),'https://github.com/G1NYU/'+(process.env.TSUGI_EDITION==='kai'?'TSUGI-KAI':'TSUGI')+'/releases/tag/v0.1.0');
   await releaseSettings.getByText('Release notes',{exact:true}).focus();
   await page.keyboard.press('Space');
   await releaseSettings.getByText('Fixture release notes',{exact:true}).waitFor();
@@ -2270,11 +2342,15 @@ readerSmoke: try {
   await page.setViewportSize({ width: 1440, height: 900 });
   // The header and dedicated search use the same discovery path.
   await rail.getByRole('button', { name: 'Library', exact: true }).click();
-  await page.locator('[data-page="read"]').getByRole('button',{name:'Search all installed sources',exact:true}).click();
-  const headerSearch = page.locator('[data-page="read"] .tsugi-manga-global-search');
+  const headerSearch = page.locator('[data-page="read"] [data-read-hero="library"] form.tsugi-reading-global');
+  await headerSearch.waitFor();
   for (const width of [1440, 440]) {
     await page.setViewportSize({ width, height: 900 });
-    await assertSearchFieldVisibility(headerSearch,'.tsugi-reading-header');
+    const field=headerSearch.getByRole('textbox',{name:'Global manga search',exact:true});
+    const geometry=await headerSearch.evaluate(node=>{const r=node.getBoundingClientRect(),input=node.querySelector('input');return {height:r.height,overflow:node.scrollWidth-node.clientWidth,font:parseFloat(getComputedStyle(input).fontSize)};});
+    assert.ok(geometry.height>=48&&geometry.overflow<=1&&geometry.font>=14,'shared compact header search remains readable and bounded');
+    await field.focus();
+    assert.ok(await headerSearch.evaluate(node=>getComputedStyle(node).outlineStyle!=='none'&&parseFloat(getComputedStyle(node).outlineWidth)>=2),'visible focus outline');
     await capture(width === 1440 ? '03-reader-header-search' : '03-reader-header-search-compact');
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -3371,6 +3447,7 @@ readerSmoke: try {
     {name:'Tsugi PDF Fixture.pdf',mimeType:'application/pdf',buffer:pdfFixture()},
     {name:'Tsugi EPUB Fixture.epub',mimeType:'application/epub+zip',buffer:epubFixture()},
   ]);
+  await books.getByRole('button',{name:'Grid view',exact:true}).click();
   await books.locator('.tsugi-manga-card').filter({hasText:'Tsugi PDF Fixture'}).click();
   await books.getByRole('button',{name:'Read book',exact:true}).click();
   const bookReader=books.locator('[data-ui="tsugi-book-reader"]');
@@ -3590,9 +3667,9 @@ readerSmoke: try {
   const setup=page.locator('[data-page="read-setup"]');
   await setup.getByRole('heading',{name:'Mihon-compatible extensions',exact:true}).waitFor();
   await setup.getByText("Already use Mihon, Komikku or another Tachiyomi-compatible fork? Tsugi supports the same compatible extension repositories. After setup, add a trusted repository URL in Settings → Browse → Sources → Extension repositories, then install individual extensions from Extensions. Sources are not bundled, and compatibility varies by extension.",{exact:true}).waitFor();
-  const bannerWidth = await setup.locator(':scope > .yomi-banner').evaluate(el => el.getBoundingClientRect().width);
-  const cardWidth = await setup.locator(':scope > section:not(.yomi-banner)').evaluate(el => el.getBoundingClientRect().width);
-  assert.ok(Math.abs(bannerWidth - cardWidth) < 2, `Reader setup card and artwork banner must share a width: ${bannerWidth} vs ${cardWidth}`);
+  const setupArt = await setup.locator('[data-read-hero="setup"] > .tsugi-spotlight-backdrop').boundingBox();
+  const setupContent = await setup.locator('.tsugi-reading-content').boundingBox();
+  assert.ok(Math.abs(setupArt.x-setupContent.x)<2 && Math.abs(setupArt.x+setupArt.width-setupContent.x-setupContent.width)<2, 'Reader setup artwork fills the workspace width');
   await capture('13-reader-setup-compatibility');
   assert.deepEqual(errors, []);
   // No remaining case uses the main page or its state. End both the renderer

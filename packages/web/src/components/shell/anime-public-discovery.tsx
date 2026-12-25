@@ -42,6 +42,22 @@ function knownGenre(value:string){return Object.hasOwn(genreIds,value);}
 
 type FeedResult={items:PublicAnimeItem[];expires:number};
 const cache=new Map<string,FeedResult>();
+// Pace network starts, not cache hits or the completion of unrelated responses.
+// A multi-page broadcast schedule joins the back of the queue after each page,
+// so one slow feed cannot hold the other shelves hostage.
+let nextPageAt=0;
+let pageStarts=Promise.resolve();
+function pacePage(signal:AbortSignal){
+  const turn=pageStarts.then(async()=>{
+    signal.throwIfAborted();
+    const remaining=nextPageAt-performance.now();
+    if(remaining>0)await new Promise<void>(resolve=>setTimeout(resolve,remaining));
+    signal.throwIfAborted();
+    nextPageAt=performance.now()+1250;
+  });
+  pageStarts=turn.catch(()=>{});
+  return turn;
+}
 // eslint-disable-next-line lingui/no-unlocalized-strings -- External API rating enum.
 const safeRatings=new Set(['G - All Ages','PG - Children','PG-13 - Teens 13 or older','R - 17+ (violence & profanity)']);
 // eslint-disable-next-line lingui/no-unlocalized-strings -- External API format enum.
@@ -98,6 +114,7 @@ export async function loadPublicAnimeGenre(genre:string,signal:AbortSignal):Prom
   return items;
 }
 async function requestPublicAnimePage(endpoint:string,films:boolean,signal:AbortSignal){
+  await pacePage(signal);
   const response=await fetch(TENRAI_API+endpoint,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])});
   if(!response.ok)throw new Error('anime-request');
   const raw=await response.text();
@@ -115,7 +132,6 @@ async function loadDailySchedule(day:AnimeScheduleDay,signal:AbortSignal):Promis
   if(hit&&hit.expires>Date.now())return hit.items;
   const collected:PublicAnimeItem[]=[];
   for(let page=1;page<=8;page++){
-    if(page>1)await new Promise(resolve=>setTimeout(resolve,1250));
     if(signal.aborted)throw new Error('anime-request');
     const result=await requestPublicAnimePage(animeScheduleEndpoint(day,page),false,signal);
     collected.push(...result.items);
@@ -147,7 +163,7 @@ export async function loadExactPublicAnime(id:string,signal:AbortSignal){
   return parsePublicAnime({data:[object(JSON.parse(raw)).data]}).find(item=>item.id===id);
 }
 function PublicPoster({item,busy,posterPattern,showMalBadges,openTitle,cardActions}:Shared&{item:PublicAnimeItem}){
-  return <WatchPosterCard ratingItem={item} title={item.name} badge={showMalBadges!==false&&item.malRating!==undefined?<><ProviderRating provider="mal" label={t`MAL`} value={item.malRating.toFixed(1)}/></>:undefined} image={watchPosterSources(item,posterPattern)} subtitle={[item.year,item.genres?.[0]].filter(Boolean).join(' · ')||undefined} itemType={item.mediaType==='movie'?t`Movie`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>;
+  return <WatchPosterCard nativeArtwork ratingItem={item} title={item.name} badge={showMalBadges!==false&&item.malRating!==undefined?<><ProviderRating provider="mal" label={t`MAL`} value={item.malRating.toFixed(1)}/></>:undefined} image={watchPosterSources(item,posterPattern)} subtitle={[item.year,item.genres?.[0]].filter(Boolean).join(' · ')||undefined} itemType={item.mediaType==='movie'?t`Movie`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>;
 }
 function PublicMeta({item}:{item:PublicAnimeItem}){
   return <div className="tsugi-discover-meta">{item.malRating!==undefined&&<span className="tsugi-discover-rating"><ProviderRating provider="mal" label={t`MAL`} value={item.malRating.toFixed(1)}/></span>}{item.year&&<span>{item.year}</span>}{item.format&&<span>{item.format}</span>}{!!item.genres?.length&&<span>{item.genres.slice(0,2).join(' · ')}</span>}</div>;
@@ -256,7 +272,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
   React.useEffect(()=>{
     if(!active||remoteGenre)return;
     // A selected supported genre is its own bounded request, not another
-    // request competing with the sequential overview feeds.
+    // request competing with the overview feeds.
     const controller=new AbortController();
     const requested:(Feed|'daily')[]=schedule?['daily']:seasonal?['airing','upcoming']:hasOverview?['airing','daily','popular','films','upcoming']:['airing','popular','films','upcoming'];
     if(hasOverview||schedule)setDaily(null);
@@ -264,8 +280,8 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
       // Let a discarded mount clean up before starting the provider request.
       // React's development replay would otherwise start and abort a duplicate.
       await Promise.resolve();
-      for(const feed of requested){
-        if(controller.signal.aborted)return;
+      if(controller.signal.aborted)return;
+      await Promise.all(requested.map(async feed=>{
         if(feed==='daily'){
           try{
             const items=await loadDailySchedule(day,controller.signal);
@@ -277,8 +293,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
             if(!controller.signal.aborted){setRows(old=>({...old,[feed]:items}));setErrors(old=>old.filter(key=>key!==feed));}
           }catch{if(!controller.signal.aborted)setErrors(old=>old.includes(feed)?old:[...old,feed]);}
         }
-        if(!controller.signal.aborted)await new Promise(resolve=>setTimeout(resolve,1250));
-      }
+      }));
     })();
     return()=>controller.abort();
   },[active,seasonal,schedule,retry,remoteGenre,hasOverview,day]);
@@ -342,7 +357,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
     <section data-ui="anime-genre-discovery"><header className="tsugi-discover-section-head"><h2><Trans>Browse by genre</Trans></h2></header>
       <BeuiNavigation<string> className="tsugi-anime-genre-actions" label={t`Browse by genre`} value="" choices={[{value:"",label:t`All genres`,disabled:busy},...options.map(option=>({value:option.name,label:option.label,disabled:busy}))]} onChange={overview.openGenre}/>
     </section>
-    {(['films','upcoming'] as const).filter(feed=>rows[feed]?.length!==0).map(feed=><MediaRow key={feed} contained shape="poster" title={feed==='films'?t`Anime films`:t`Upcoming season`} action={feed==='films'?<button type="button" className="tsugi-watch-text-action" onClick={overview.openFilms}><Trans>View all</Trans><MovieGlyph name="forward"/></button>:undefined} loading={!rows[feed]&&!errors.includes(feed)}>{rows[feed]?.map(item=><PublicPoster key={item.id} item={item} {...shared}/>)}</MediaRow>)}
+    {(['films','upcoming'] as const).filter(feed=>rows[feed]?.length!==0).map(feed=><MediaRow key={feed} contained animateCards={false} shape="poster" title={feed==='films'?t`Anime films`:t`Upcoming season`} action={feed==='films'?<button type="button" className="tsugi-watch-text-action" onClick={overview.openFilms}><Trans>View all</Trans><MovieGlyph name="forward"/></button>:undefined} loading={!rows[feed]&&!errors.includes(feed)}>{rows[feed]?.map(item=><PublicPoster key={item.id} item={item} {...shared}/>)}</MediaRow>)}
     </>:schedule?<><header className="tsugi-discover-intro"><h1><Trans>Airing schedule</Trans></h1><select className="tsugi-menu-select" aria-label={t`Broadcast day`} value={scheduleDay} onChange={event=>setScheduleDay(event.target.value as AnimeScheduleDay|'today')}><option value="today"><Trans>Today</Trans></option>{animeScheduleDays.map(value=><option key={value} value={value}>{weekdayLabels[value]}</option>)}</select></header>
       {onFollow&&<div className="tsugi-watch-text-tabs" role="group" data-selection-glide="border" data-glide-finish="cinematic" aria-label={t`Schedule view`}>
         <button type="button" aria-pressed={!showFollowed} onClick={()=>setShowFollowed(false)}><Trans>All broadcasts</Trans></button>

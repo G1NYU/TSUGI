@@ -3,35 +3,29 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: 7px;
   min-block-size: 40px;
+  inline-size: 40px;
   min-inline-size: 40px;
-  max-inline-size: 172px;
-  margin-inline-start: 4px;
-  padding-inline: 12px;
+  padding: 0;
   color: var(--tsugi-ink);
   border:0;
   border-radius:var(--tsugi-radius-control,8px);
   background:transparent;
   box-shadow:none;
-  font-size: 12px;
-  line-height: 1.2;
-  font-weight: 600;
 }
 .oto-mini-expand > svg { inline-size: 15px; block-size: 15px; flex: none; }
-.oto-mini-expand > span { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .oto-mini-expand:is(:hover,:focus-visible) { background:var(--tsugi-row-hover); }
 .oto-mini-expand:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
 @media (max-width: 600px) {
-  .oto-mini-expand { min-block-size: 44px; min-inline-size: 44px; max-inline-size: 37vw; gap: 5px; padding-inline: 9px; }
+  .oto-mini-expand { min-block-size: 44px; inline-size:44px; min-inline-size: 44px; }
 }
 @media (prefers-reduced-motion:no-preference) {
   .oto-mini-expand { transition:background-color 140ms ease, scale 140ms cubic-bezier(.22,1,.36,1); }
   .oto-mini-expand:active { scale:.96; }
 }
 @media (pointer: coarse) {
-  .oto-mini-expand { min-block-size: 44px; min-inline-size: 44px; }
+  .oto-mini-expand { min-block-size: 44px; inline-size:44px; min-inline-size: 44px; }
 }
 @media (forced-colors: active) {
   .oto-mini-expand { border: 1px solid ButtonText; }

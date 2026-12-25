@@ -31,9 +31,21 @@ export async function verifyReaderResumeBrowser({ browser, origin, installDeskto
     assert.equal(await disclosure.evaluate(node=>getComputedStyle(node).outlineStyle),'solid','disclosure focus is visible');
     const nested=versions.locator('.tsugi-chapter-list-item').first();
     const ordinary=read.locator('.tsugi-chapter-list-item').filter({hasText:'Chapter 2'});
-    const nestedCheck=await nested.getByRole('checkbox').boundingBox();
-    const ordinaryCheck=await ordinary.getByRole('checkbox').boundingBox();
-    assert.ok(Math.abs(nestedCheck.x-ordinaryCheck.x)<=1,'compact grouped and ordinary checkbox columns share an inset');
+    // Measure both inputs in one layout snapshot; separate Playwright calls
+    // can observe different frames of the shared rail's responsive slide.
+    const nestedInput=await nested.getByRole('checkbox').elementHandle();
+    const ordinaryInput=await ordinary.getByRole('checkbox').elementHandle();
+    const assertAligned=async width=>{
+      const columns=await page.evaluate(([grouped,single])=>{
+        const a=grouped.getBoundingClientRect(),b=single.getBoundingClientRect();
+        return {grouped:a.x,single:b.x,groupWidth:a.width,singleWidth:b.width};
+      },[nestedInput,ordinaryInput]);
+      assert.ok(Math.abs(columns.grouped-columns.single)<=1&&Math.abs(columns.groupWidth-columns.singleWidth)<=1,
+        'grouped and ordinary checkbox columns share an inset at '+width+': '+JSON.stringify(columns));
+      console.log('Reader checkbox alignment',width,JSON.stringify(columns));
+    };
+    await assertAligned(480);
+    if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-checkbox-aligned-480.png',animations:'disabled'});
     const title=await nested.locator('.reader-chapter-main').boundingBox();
     const status=await nested.locator('.manga-chapter-status').boundingBox();
     assert.ok(status.y>=title.y+title.height,'compact status does not squeeze the title column');
@@ -41,7 +53,13 @@ export async function verifyReaderResumeBrowser({ browser, origin, installDeskto
       const bounds=await action.boundingBox();
       assert.ok(bounds.height>=44,'compact chapter actions have a full-height target');
     }
+    await page.setViewportSize({width:390,height:900});
+    await assertAligned(390);
+    if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-checkbox-aligned-390.png',animations:'disabled'});
     await page.setViewportSize({width:1440,height:900});
+    await assertAligned(1440);
+    await nestedInput.dispose();
+    await ordinaryInput.dispose();
     await read.getByRole('button', { name: 'Start or resume reading', exact: true }).click();
     const reader = page.locator('.tsugi-chapter-reader');
     await reader.getByText('Chapter 1 · Alternate', { exact: true }).waitFor();
@@ -69,7 +87,7 @@ export async function verifyReaderResumeBrowser({ browser, origin, installDeskto
   } finally { await page.close(); }
 }
 
-export async function verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture }) {
+export async function verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
   page.setDefaultTimeout(20_000);
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');
@@ -176,8 +194,8 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     await sourceArt.waitFor();
     const sourceCover = hero.locator('.tsugi-spotlight-source-cover img');
     await sourceCover.waitFor();
-    for(const width of [2560,440]) {
-      await page.setViewportSize({width,height:width===2560?1440:820});
+    for(const width of [2560,2048,440]) {
+      await page.setViewportSize({width,height:width===2560?1440:width===2048?1124:820});
       const strip=read.locator('.tsugi-workspace-titlebar');
       assert.equal(await strip.evaluate(el=>getComputedStyle(el).boxShadow),'none','Reader shares the divider-free titlebar');
       assert.equal((await strip.textContent()).trim(),'','Reader shares the label-free titlebar');
@@ -200,26 +218,35 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       assert.ok(Math.abs(edges.leading)<=1&&Math.abs(edges.trailing)<=1&&edges.overflow<=1,'Manga artwork fills the content canvas: '+JSON.stringify(edges));
       assert.ok(edges.coverTrailing>=12&&edges.titleLeading>=12,'Title and cover retain their own safe gutters at '+width+': '+JSON.stringify(edges));
       assert.ok(Math.abs(edges.artTop)<=1,'library artwork continues into the native titlebar');
-      const trigger=hero.getByRole('button',{name:'Search all installed sources',exact:true});
       const field=hero.getByRole('textbox',{name:'Global manga search',exact:true});
-      assert.equal(await field.count(),0,'Library initially shows the Movies-style search trigger, not a live input');
-      if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-manga-shelf-art-'+width+'.png',animations:'disabled'});
-      await trigger.press('Enter');
-      await field.and(page.locator(':focus')).waitFor();
+      await field.waitFor();
+      assert.equal(await field.count(),1,'Library has a single immediately editable compact search like Books');
+      const matte=await field.evaluate(input=>{const style=getComputedStyle(input.closest('form')),ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return {alpha:ctx.getImageData(0,0,1,1).data[3],blur:style.backdropFilter,image:style.backgroundImage};});
+      if(await page.locator('html').getAttribute('data-edition')==='kai')assert.ok(matte.alpha===255&&matte.blur==='none'&&matte.image.split(',').every(layer=>layer.trim()==='none'),'Manga search remains genuinely matte over artwork: '+JSON.stringify(matte));
+      const settings=hero.getByRole('button',{name:'Reading settings',exact:true});
+      await settings.waitFor();
       const bounds=await field.evaluate(input=>{
         const form=input.closest('form'),header=input.closest('header');
         const rect=form.getBoundingClientRect(),outer=header.getBoundingClientRect();
         const chrome=document.querySelector('[data-ui="window-controls"]').getBoundingClientRect();
         const title=header.querySelector('h1').getBoundingClientRect();
-        return {height:rect.height,right:rect.right,outerRight:outer.right,chromeClear:rect.top-chrome.bottom,
-          titleGap:innerWidth<=760?rect.top-title.bottom:rect.left-title.right};
+        const settings=form.nextElementSibling.getBoundingClientRect();
+        return {height:rect.height,width:rect.width,right:rect.right,outerRight:outer.right,chromeClear:rect.top-chrome.bottom,
+          titleGap:innerWidth<=760?rect.top-title.bottom:rect.left-title.right,
+          settingsHeight:settings.height,settingsGap:innerWidth<=760?settings.top-rect.bottom:settings.left-rect.right,
+          settingsRight:settings.right,aligned:Math.abs(rect.top-settings.top)<=1};
       });
-      assert.ok(bounds.height>=48&&bounds.right<=bounds.outerRight+1&&bounds.chromeClear>=8&&bounds.titleGap>=8,
-        'inline search clears the title and native controls at both sizes: '+JSON.stringify(bounds));
+      assert.ok(bounds.height>=48&&bounds.settingsHeight>=44&&bounds.right<=bounds.outerRight+1&&bounds.settingsRight<=bounds.outerRight+1&&bounds.chromeClear>=8&&bounds.titleGap>=8&&bounds.settingsGap>=7,
+        'Manga shared search/settings clear the title and native controls at both sizes: '+JSON.stringify(bounds));
+      if(width>760)assert.ok(bounds.aligned&&Math.abs(bounds.width-350)<=1&&Math.abs(bounds.height-bounds.settingsHeight)<=1,'same geometry as Books on desktop');
+      if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-manga-shelf-art-'+width+'.png',animations:'disabled'});
+      await field.focus();
+      assert.ok(await field.evaluate(node=>document.activeElement===node));
+      await field.fill('Test title');
+      await hero.getByRole('button',{name:'Search',exact:true}).waitFor();
       if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-library-search-open-'+width+'.png',animations:'disabled'});
-      await field.press('Escape');
-      await trigger.and(page.locator(':focus')).waitFor();
-      assert.equal(await field.count(),0,'Escape returns to the collapsed trigger');
+      await field.fill('');
+      assert.equal(await hero.getByRole('button',{name:'Search',exact:true}).count(),0,'idle control is the same clean input as Books');
     }
     await page.setViewportSize({width:1440,height:1000});
     assert.ok(!queried.includes('Tsugi Original Fixture'),'a working jacket is projected without public lookup');
@@ -233,10 +260,19 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     await read.getByRole('button',{name:'Settings',exact:true}).click();
     await read.getByRole('button',{name:/Reader Set the default reading layout/}).click();
     const coverSwitch=read.getByRole('checkbox',{name:/Find missing library covers/});
-    const coverSwitchFinish=()=>coverSwitch.evaluate(node=>getComputedStyle(node).backgroundImage);
-    assert.match(await coverSwitchFinish(),/^linear-gradient\(168deg,/, 'Reader uses the same pill finish while off');
+    const coverSwitchFinish=()=>coverSwitch.evaluate(node=>{
+      const style=getComputedStyle(node),c=document.createElement('canvas');c.width=c.height=1;
+      const ctx=c.getContext('2d');ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);
+      return {image:style.backgroundImage,alpha:ctx.getImageData(0,0,1,1).data[3]/255,kai:document.documentElement.dataset.edition==='kai'};
+    });
+    const checkFinish=async checked=>{
+      const finish=await coverSwitchFinish();
+      if(finish.kai)assert.ok(finish.image==='none'&&(checked?finish.alpha>.19&&finish.alpha<.25:finish.alpha>.04&&finish.alpha<.12),JSON.stringify(finish));
+      else assert.match(finish.image,/^linear-gradient\(168deg,/, 'Reader retains the regular TSUGI pill finish');
+    };
+    await checkFinish(false);
     await coverSwitch.check();
-    assert.match(await coverSwitchFinish(),/^linear-gradient\(168deg,/, 'Reader retains the same finish while on');
+    await checkFinish(true);
     await read.getByRole('button',{name:'Library',exact:true}).click();
     await hero.getByRole('heading',{name:'ZZ Missing Fixture',exact:true}).waitFor();
     const heroJacket=hero.locator('.tsugi-spotlight-source-cover img[data-cover-origin="metadata"]');

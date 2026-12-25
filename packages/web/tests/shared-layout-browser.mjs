@@ -41,7 +41,7 @@ export async function assertPrimarySearchLine(search, area) {
   const collapsed=geometry.expanded==='false';
   assert.ok(Math.abs(geometry.height-(collapsed?44:compact?40:48))<=1&&Math.abs(geometry.width-geometry.workspace)<=1&&
     geometry.radius==='9px'&&geometry.padding===(collapsed||compact?0:12)&&geometry.gap===(collapsed||compact?0:12)&&
-    geometry.iconWidth===20&&geometry.iconHeight===20,
+    geometry.iconWidth===23&&geometry.iconHeight===23,
     `${area}: shared Search geometry must be exact: ${JSON.stringify(geometry)}`);
   const key=geometry.viewport+':'+geometry.rail;
   const previous=primarySearchWidths.get(key);
@@ -99,7 +99,7 @@ async function assertOffcutRenderedFace(page, selector, weight) {
     const {root}=await session.send('DOM.getDocument');
     const {nodeId}=await session.send('DOM.querySelector',{nodeId:root.nodeId,selector});
     const {fonts}=await session.send('CSS.getPlatformFontsForNode',{nodeId});
-    assert.ok(fonts.some(font=>font.isCustomFont&&/^Outfit(?:-|$)/.test(font.postScriptName)&&font.glyphCount>0),selector+': actual bundled Outfit face: '+JSON.stringify(fonts));
+    assert.ok(fonts.some(font=>font.isCustomFont&&/^Outfit(?:-|Thin_|$)/.test(font.postScriptName)&&font.glyphCount>0),selector+': actual bundled Outfit face: '+JSON.stringify(fonts));
   } finally {await session.detach();}
 }
 
@@ -516,7 +516,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     const startupValue = await startupSelect.inputValue();
     const nextKey = await startupSelect.evaluate(node => node.selectedIndex === node.options.length - 1 ? 'ArrowUp' : 'ArrowDown');
     await startupSelect.press(nextKey);
-    if(await startupSelect.evaluate(el=>el.matches(':open'))){
+    if(await startupSelect.evaluate(el=>CSS.supports('selector(:open)')&&el.matches(':open'))){
       await page.keyboard.press(nextKey==='ArrowDown'?'End':'Home');
       await page.keyboard.press('Enter');
     }

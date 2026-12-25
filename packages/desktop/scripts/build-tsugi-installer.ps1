@@ -26,41 +26,34 @@ try {
     $expectedRun = $env:GITHUB_RUN_ID
     $expectedAttempt = $env:GITHUB_RUN_ATTEMPT
     $expectedRef = $env:GITHUB_REF
-    if ($AcceptedEvaluationManifest) {
-        $approved = Get-Content -LiteralPath $AcceptedEvaluationManifest -Raw | ConvertFrom-Json
-        if ($approved.tag -cne "v$Version" -or $approved.commit -cnotmatch '^[0-9a-f]{40}$' -or $approved.run_id -cnotmatch '^[1-9][0-9]{0,19}$' -or $approved.run_attempt -cnotmatch '^[1-9][0-9]{0,19}$' -or $approved.ref -cne 'refs/heads/research/app-wide-polish' -or $approved.sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid accepted evaluation identity' }
-        if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $approved.sha256) { throw 'Accepted evaluation checksum mismatch' }
-        if ($identity.evaluation -cne 'polish-refract' -or $identity.base_artifact_id -cne '15631193337' -or (Test-Path -LiteralPath (Join-Path $stage 'data')) -or (Test-Path -LiteralPath (Join-Path $stage 'current/resident-music-runtime'))) { throw 'Not the clean standard evaluation payload' }
-        $expectedCommit = $approved.commit
-        $expectedRun = $approved.run_id
-        $expectedAttempt = $approved.run_attempt
-        $expectedRef = $approved.ref
-    }
+    if ($AcceptedEvaluationManifest) { throw 'Kai accepts only current-run artifacts.' }
+    if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI-KAI') { throw 'Kai installer compilation is restricted to the separate Kai repository.' }
     if ($identity.repository -cne $env:GITHUB_REPOSITORY -or $identity.commit -cne $expectedCommit -or $identity.run_id -cne $expectedRun -or $identity.run_attempt -cne $expectedAttempt -or $identity.ref -cne $expectedRef -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1) {
         throw 'Installer payload does not match the validated build'
     }
-    foreach ($name in @('current/Tsugi.exe','current/web/index.html','current/read-launcher/fetch-read-tools.ps1','current/read-launcher/TsugiReadLauncher.class','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/music-tools/MUSIC-TOOLS-SHA256SUMS.txt','LICENSE','BUILD-INFO.json','.portable')) {
+    foreach ($name in @('current/Tsugi-Kai.exe','current/web/index.html','current/read-launcher/fetch-read-tools.ps1','current/read-launcher/TsugiReadLauncher.class','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/music-tools/MUSIC-TOOLS-SHA256SUMS.txt','LICENSE','BUILD-INFO.json','.portable')) {
         if (-not (Test-Path -LiteralPath (Join-Path $stage $name) -PathType Leaf)) { throw "Missing validated payload file $name" }
     }
+    if ((Test-Path -LiteralPath (Join-Path $stage 'current/Tsugi.exe')) -or (Test-Path -LiteralPath (Join-Path $stage '.tsugi-installed')) -or (Test-Path -LiteralPath (Join-Path $stage 'data'))) { throw 'Regular TSUGI or personal data found in Kai payload.' }
     if (Test-Path -LiteralPath (Join-Path $stage 'current/read-tools')) { throw 'Unexpected upstream reading runtime in distributable payload' }
-    [IO.File]::WriteAllText((Join-Path $stage '.tsugi-installed'), "TSUGI-INSTALLATION-1" + [char]10, [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText((Join-Path $stage '.tsugi-kai-installed'), "TSUGI-KAI-INSTALLATION-1" + [char]10, [Text.UTF8Encoding]::new($false))
     @'
-TSUGI WINDOWS INSTALLATION
+TSUGI KAI WINDOWS INSTALLATION
 
-Launch TSUGI from the Start menu. The selected installation folder contains
+Launch TSUGI Kai from the Start menu. The selected installation folder contains
 the application and its bundled tools. Preferences, libraries, history,
-backups and default downloads are under %LOCALAPPDATA%\TSUGI.
+backups and default downloads are under %LOCALAPPDATA%\TSUGI Kai.
 The Vault download folder can be changed from the application.
 
 Choose Install for all users (administrator approval) to install into
 Program Files or another protected local folder. Install for me only is
 available without elevation and defaults to your user Programs directory.
 Both modes allow a custom suitable local folder on another drive. Start
-TSUGI normally from the shortcut; administrator rights are not required
+TSUGI Kai normally from the shortcut; administrator rights are not required
 for ordinary application use.
 
 Read downloads its verified Java/server runtime into
-%LOCALAPPDATA%\TSUGI\read-tools on first setup, even when TSUGI is installed
+%LOCALAPPDATA%\TSUGI Kai\read-tools on first setup, even when TSUGI is installed
 in Program Files. Internet access and sufficient space are required.
 
 Upgrading in the same folder preserves user data. Uninstall from Windows
@@ -69,9 +62,9 @@ and the per-user Reader runtime alone. To switch installation mode or move
 the program to another drive, uninstall the existing copy first, then
 reinstall. Your user data stays in its original location.
 
-TSUGI now uses a dedicated Windows taskbar identity. If an older pinned
+TSUGI Kai uses a dedicated Windows taskbar identity. If an older pinned
 shortcut still shows the AIOStreams name or icon, unpin that old shortcut
-and pin TSUGI again from the updated Start menu. Upgrades preserve your
+and pin TSUGI Kai again from the updated Start menu. Upgrades preserve your
 personal taskbar pins and do not reset the Windows icon cache.
 
 Previous portable builds keep their own data folders. This installer does
@@ -107,7 +100,7 @@ The executable and installer are unsigned. Verify the published SHA-256.
     if ($DisplayVersion) { $definitions += "/DWindowsVersion=$Version" }
     & $compilerPath @definitions $script
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler failed: $LASTEXITCODE" }
-    $exe = Join-Path $out 'Tsugi-windows-x64-setup.exe'
+    $exe = Join-Path $out 'Tsugi-Kai-windows-x64-setup.exe'
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'No installer output' }
     if ($DisplayVersion) {
         $info = (Get-Item -LiteralPath $exe).VersionInfo
@@ -120,7 +113,7 @@ The executable and installer are unsigned. Verify the published SHA-256.
         }
     }
     $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  Tsugi-windows-x64-setup.exe" | Set-Content -LiteralPath (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
+    "$hash  Tsugi-Kai-windows-x64-setup.exe" | Set-Content -LiteralPath (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
     $installerInfo = [ordered]@{
         repository = $identity.repository
         commit = $identity.commit

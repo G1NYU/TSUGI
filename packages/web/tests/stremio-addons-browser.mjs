@@ -50,7 +50,7 @@ export function installStremioFixture(initializeStartup=true){
   host.simkl=true;
   const send=host.send.bind(host),subscribe=host.subscribe.bind(host),listeners=new Set();
   const fixtureLogo='https://raw.githubusercontent.com/example/fixture/main/logo.svg';
-  const manifest={id:'org.fixture',name:'Original addon fixture',version:'1.0.0',resources:['catalog','stream','subtitles'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null},{name:'skip',required:false,options:[],optionsLimit:null}]}]};
+  const manifest={id:'org.fixture',name:'Original addon fixture',version:'1.0.0',resources:['catalog','meta','stream','subtitles'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null},{name:'skip',required:false,options:[],optionsLimit:null}]}]};
   const emptySimkl=()=>({connected:false,username:null,pin:null,retryAfter:0,error:null,autoEnabled:false,autoPending:0,autoReview:0,autoAcknowledged:0,autoOverflow:false});
   const emptySimklLibrary=()=>({ready:false,rows:[]});
   const simklFixtureLibrary=()=>({ready:true,rows:[{simklId:101,mediaType:'movie',itemId:'tt123',name:'MDBList fixture film',status:'completed',watchedEpisodes:0,recordedEpisodes:0},{simklId:102,mediaType:'series',itemId:'tmdb:tv:99',name:'SIMKL fixture series',status:'watching',watchedEpisodes:2,recordedEpisodes:1}]});
@@ -276,6 +276,7 @@ export function installStremioFixture(initializeStartup=true){
         return reply({status:a.status});
       }
       case 'refract-status':return reply(profile.refract);
+      case 'refract-server-status':return reply({...profile.refract,bindingId:null});
       case 'refract-connect':{
         if(a.key==='rfk_other_account'&&profile.refract.connected)return emit(null,'refract-account-changed');
         if(a.key!=='rfk_fixture-only')return emit(null,'refract-auth');
@@ -369,22 +370,44 @@ export function installStremioFixture(initializeStartup=true){
         f.import=null;return reply({sources:profile.sources,rejected:[],retryImportId:null});
       }
       case 'import-cancel':f.import=null;return reply({cancelled:true});
+      case 'configure-source':{
+        const owner=profile.sources.find(s=>s.sourceId===a.sourceId);
+        return owner?.manifest.configurable?reply({opened:true}):emit(null,'not-configurable');
+      }
+      case 'review-replacement':{
+        f.pendingReplacement=null;
+        const owner=profile.sources.find(s=>s.sourceId===a.sourceId);
+        if(!owner)return emit(null,'unknown-source');
+        if(!a.url.startsWith('https://example.invalid/'))return emit(null,'replacement-origin');
+        f.pendingReplacement={sourceId:a.sourceId,reviewId:++f.sequence,manifest:f.identicalSearchFixture&&owner.sourceId===109?{...owner.manifest,version:'4.2.0',catalogs:owner.manifest.catalogs.map(c=>({...c,id:'instance-b-replaced.search.series'}))}:{...owner.manifest,version:'2.0.0'}};
+        return reply(f.pendingReplacement);
+      }
+      case 'replace-source':{
+        const pending=f.pendingReplacement;
+        if(!pending||pending.sourceId!==a.sourceId||pending.reviewId!==a.reviewId)return emit(null,'expired-review');
+        profile.sources=profile.sources.map(s=>s.sourceId===a.sourceId?{...s,manifest:pending.manifest}:s);
+        f.pendingReplacement=null;return reply({sources:profile.sources});
+      }
+      case 'refresh-source':
+        profile.sources=profile.sources.map(s=>s.sourceId===a.sourceId?{...s,manifest:f.identicalSearchFixture&&s.sourceId===109?{...s.manifest,version:'4.1.0',catalogs:s.manifest.catalogs.map(c=>({...c,id:'instance-b-refreshed.search.series'}))}:{...s.manifest,version:'2.1.0'}}:s);
+        return reply({sources:profile.sources});
       case 'review':
         assertFixtureUrl(a.url);
         if(f.manifestMode==='bad-extras'){f.pending=null;return emit(null,'manifest-extras');}
         if(f.manifestMode==='nuvio-repo'){f.pending=null;return emit(null,'nuvio-runtime-required');}
         if(f.manifestMode==='cloudstream-repo'){f.pending=null;return emit(null,'cloudstream-runtime-required');}
         f.pending=++f.sequence;
-        return reply({reviewId:f.pending,manifest:f.manifestMode==='large'?{...manifest,catalogs:[...manifest.catalogs,...Array.from({length:199},(_,index)=>({id:'fixture-'+index,mediaType:'movie',name:'Catalogue '+index,extras:[]}))]}:manifest});
-      case 'cancel-review':if(f.pending===a.reviewId)f.pending=null;return reply({cancelled:true});
+        return reply({reviewId:f.pending,manifest:f.identicalSearchFixture?f.identicalCopyManifest:f.manifestMode==='large'?{...manifest,catalogs:[...manifest.catalogs,...Array.from({length:199},(_,index)=>({id:'fixture-'+index,mediaType:'movie',name:'Catalogue '+index,extras:[]}))]}:manifest});
+      case 'cancel-review':if(f.pending===a.reviewId)f.pending=null;if(f.pendingReplacement?.reviewId===a.reviewId)f.pendingReplacement=null;return reply({cancelled:true});
       case 'install':
         if(f.pending!==a.reviewId)return emit(null,'expired-review');
-        profile.sources.push({sourceId:f.pending,enabled:true,manifest});f.pending=null;return reply({sources:profile.sources});
+        profile.sources.push({sourceId:f.pending,enabled:true,manifest:f.identicalSearchFixture?f.identicalCopyManifest:manifest});f.pending=null;return reply({sources:profile.sources});
       case 'set-enabled':profile.sources=profile.sources.map(s=>s.sourceId===a.sourceId?{...s,enabled:a.enabled}:s);return reply({sources:profile.sources});
       case 'remove':profile.sources=profile.sources.filter(s=>s.sourceId!==a.sourceId);return reply({sources:profile.sources});
       case 'browse-metadata':
       case 'metadata':{
         const source=profile.sources.find(s=>s.sourceId===a.sourceId&&s.enabled&&s.manifest.resources.includes('meta'));
+        if((f.federatedSearchFixture&&source?.sourceId===103||f.exclusiveSearchFixture&&source?.sourceId===107)&&a.itemId==='tmdb:68702')return reply({sourceId:source.sourceId,metadata:{id:a.itemId,mediaType:'series',name:'Les Anges de la Téléréalité',description:'Synthetic metadata-only reality show fixture.',videos:[{id:'tmdb:68702:1:1',name:'Episode fixture',season:1,episode:1}]}});
         if(f.releaseCalendarMetadata?.[a.itemId]&&a.sourceId===0){
           const metadata=f.releaseCalendarMetadata[a.itemId];
           return reply({sourceId:0,metadata:{...metadata,id:a.itemId,mediaType:a.mediaType}});
@@ -418,9 +441,17 @@ export function installStremioFixture(initializeStartup=true){
           if(a.sourceId!==0)return emit(null,'unsupported-resource');
           return reply({sourceId:0,metadata:{id:a.itemId,mediaType:'series',name:'Related fixture series',description:'A separate related title.',videos:[{id:'tt90025:1:1',name:'Related first episode',season:1,episode:1}]}});
         }
+        if(!f.boardFixture&&source?.manifest.id==='org.fixture'&&a.mediaType==='movie'&&['tt123','tt456'].includes(a.itemId)){
+          const name=a.itemId==='tt123'?'First original film':'Second original film';
+          return reply({sourceId:a.sourceId,metadata:{id:a.itemId,name,mediaType:'movie',description:null,videos:[{id:a.itemId,name,season:null,episode:null}]}});
+        }
         if(!f.boardFixture||!source||source.sourceId!==103)return emit(null,'unsupported-resource');
         if(f.failMetadata)return emit(null,'request');
         const videos=!f.emptyMetadata&&a.mediaType==='series'?[{id:'tt90002:1:1',name:'Episode one',season:1,episode:1,thumbnail:'https://image.tmdb.org/t/p/w300/episode.jpg',description:'Episode overview from the provider.'},{id:'tt90002:1:2',name:'Episode two',season:1,episode:2},{id:'tt90002:0:1',name:'Special',season:0,episode:1},{id:'tt90002:2:1',name:'Second season',season:2,episode:1},{id:'tt90002:extra',name:'Unnumbered episode',season:null,episode:null}]:[];
+        if(f.episodePerfFixture&&a.itemId==='tt90002')for(let episode=3;episode<=120;episode++)videos.push({
+          id:'tt90002:1:'+episode,name:'Fixture episode '+episode,season:1,episode,
+          thumbnail:'https://image.tmdb.org/t/p/w300/perf-episode-'+episode+'.jpg',description:'Long season fixture, with the original episode synopsis layout preserved.',
+        });
         if(f.directNextFixture&&a.itemId==='tt90002'){
           const second=videos.find(video=>video.id==='tt90002:1:2');
           if(second){second.thumbnail='https://image.tmdb.org/t/p/w300/episode-two.jpg';second.description='A second episode description supplied by the metadata source.';}
@@ -488,7 +519,7 @@ export function installStremioFixture(initializeStartup=true){
         return emit(null,'tmdb-not-found');
       case 'tmdb-watch-providers':return reply({mediaType:a.mediaType,tmdbId:a.tmdbId,regions:f.boardFixture&&a.tmdbId===90001?[{country:'BE',providers:{flatrate:[{id:11,name:'Fixture Plus',logo:'https://image.tmdb.org/t/p/w92/provider.png'}],rent:[{id:12,name:'Fixture Rental'}]}},{country:'US',providers:{buy:[{id:13,name:'Fixture Store'}]}}]:[]});
       case 'tmdb-collection':return reply({collectionId:a.collectionId,tmdbId:a.tmdbId,name:'Fixture franchise',items:f.boardFixture&&a.collectionId===99001&&a.tmdbId===90001?[{id:'tmdb:movie:90008',mediaType:'movie',name:'Fixture franchise sequel',poster:'https://image.tmdb.org/t/p/w500/sequel.jpg',releaseInfo:'2025'},{id:'tmdb:movie:90008',mediaType:'movie',name:'Duplicate'},{id:'tmdb:movie:90001',mediaType:'movie',name:'Current'},{id:'tmdb:tv:90009',mediaType:'series',name:'Wrong type'}]:[]});
-      case 'tmdb-season':return reply({tmdbId:a.tmdbId,season:a.season,episodes:a.tmdbId===90002&&a.season===1?[{episode:1,thumbnail:'https://image.tmdb.org/t/p/w500/episode-one.jpg',runtime:24,tmdbRating:8.5},{episode:2,thumbnail:'https://image.tmdb.org/t/p/w500/episode-two.jpg',description:'A synopsis supplied by TMDB.',runtime:25,tmdbRating:8.2}]:[]});
+      case 'tmdb-season':return reply({tmdbId:a.tmdbId,season:a.season,episodes:a.tmdbId===90002&&a.season===1&&f.episodePerfFixture?[{episode:1,name:'Reviewed TMDB fixture title',thumbnail:'https://image.tmdb.org/t/p/w500/episode-one.jpg'},{episode:2,name:'Ambiguous first TMDB title'},{episode:2,name:'Ambiguous second TMDB title'}]:a.tmdbId===90002&&a.season===1?[{episode:1,thumbnail:'https://image.tmdb.org/t/p/w500/episode-one.jpg',runtime:24,tmdbRating:8.5},{episode:2,thumbnail:'https://image.tmdb.org/t/p/w500/episode-two.jpg',description:'A synopsis supplied by TMDB.',runtime:25,tmdbRating:8.2}]:[]});
       case 'begin-stream-options':
       case 'all-stream-options':{
         f.streamQuery={mediaType:a.mediaType,videoId:a.videoId,sourceIds:profile.sources.filter(s=>s.enabled&&s.manifest.resources.includes('stream')).map(s=>s.sourceId)};
@@ -583,6 +614,21 @@ export function installStremioFixture(initializeStartup=true){
           const source=profile.sources.find(s=>s.sourceId===a.sourceId&&s.enabled);
           const catalogue=source?.manifest.catalogs.find(c=>c.id===a.catalogId&&c.mediaType===a.mediaType);
           if(!catalogue)return emit(null,'unsupported-resource');
+          if(f.identicalSearchFixture&&a.catalogId.startsWith('instance-')){
+            const labels={'instance-a.search.series':'Wrapper A fixture','instance-b.search.series':'Wrapper B fixture','instance-b-refreshed.search.series':'Wrapper B refreshed fixture','instance-b-replaced.search.series':'Wrapper B replaced fixture','instance-new.search.series':'Wrapper new fixture'};
+            const items=a.extras.search&&labels[a.catalogId]?[{id:'tmdb:'+(91000+a.sourceId),name:labels[a.catalogId],mediaType:'series'}]:[];
+            return reply({sourceId:a.sourceId,mediaType:a.mediaType,catalogId:a.catalogId,items,sourceCount:items.length,nextSkip:null});
+          }
+          if(f.exclusiveSearchFixture&&['search.series','people_search.people_search_series','wrapped42.search.series','wrapped42.people_search.people_search_series'].includes(a.catalogId)){
+            const items=a.extras.search?.toLowerCase()==='raphael pepin'&&a.catalogId.endsWith('people_search.people_search_series')?[{id:'tmdb:68702',mediaType:'series',name:'Les Anges de la Téléréalité',poster:'https://image.tmdb.org/t/p/w500/series-fixture.jpg'},{id:'tt90123',mediaType:'series',name:'Other cast appearance fixture'}]:[];
+            return reply({sourceId:a.sourceId,mediaType:a.mediaType,catalogId:a.catalogId,items,sourceCount:items.length,nextSkip:null});
+          }
+          if(f.federatedSearchFixture&&a.catalogId.startsWith('metadata-search-')){
+            const query=a.extras.search?.toLowerCase();
+            if(a.catalogId==='metadata-search-0'&&f.metadataSearchUnavailable)return emit(null,'request');
+            const items=query==='les anges'&&['metadata-search-25','metadata-search-26'].includes(a.catalogId)?[{id:'tmdb:68702',mediaType:'series',name:'Les Anges de la Téléréalité',poster:'https://image.tmdb.org/t/p/w500/series-fixture.jpg',releaseInfo:'2011'}]:[];
+            return reply({sourceId:a.sourceId,mediaType:a.mediaType,catalogId:a.catalogId,items,sourceCount:items.length,nextSkip:null});
+          }
           if(f.homePerfFixture&&a.catalogId.startsWith('perf-')){
             const shelf=Number(a.catalogId.slice(5));
             const items=Array.from({length:18},(_,index)=>({id:'tt'+(981000+shelf*100+index),mediaType:a.mediaType,name:'Movie '+shelf+' / '+(index+1),poster:'https://image.tmdb.org/t/p/w342/perf-'+shelf+'-'+index+'.jpg'}));
@@ -1472,7 +1518,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const discoverSelected=watch.locator('[data-ui="watch-hub-navigation"] button[aria-current="page"]');
     assert.equal(await discoverSelected.getAttribute('aria-label'),'Discover');
     assert.ok(await discoverSelected.evaluate(node=>{const style=getComputedStyle(node);return ['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'].every(key=>style[key]==='0px');}),'Discover selection has no accent edge');
-    const discoverSearch=watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search TVmaze series',exact:true});
+    const discoverSearch=watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true});
     await discoverSearch.waitFor();
     assert.equal(await discoverSearch.getAttribute('aria-haspopup'),'dialog');
     assert.equal(await watch.locator('[data-ui="watch-rail-search"] button').count(),1,'Discover uses the shared primary search');
@@ -1656,7 +1702,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await discovery.locator('[data-category="thriller"]').getByRole('button',{name:'Crime and thriller fixture',exact:true}).waitFor();
     assert.ok(tvmazeRequests.includes('/schedule')&&tvmazeRequests.includes('/schedule/web')&&tvmazeRequests.includes('/shows'));
     await discoverSearch.click();
-    const tvmazeSearch=board.getByRole('searchbox',{name:'Search TVmaze series',exact:true});
+    const tvmazeSearch=board.getByRole('searchbox',{name:'Search across addons',exact:true});
     await tvmazeSearch.waitFor();
     await page.keyboard.press('Escape');
     await tvmazeSearch.waitFor({state:'hidden'});
@@ -1669,9 +1715,14 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     tvmazeSearchUnavailable=false;
     await tvmazeSearch.fill('family guy');
     const mazeResult=board.locator('[data-ui="watch-search-results"]').getByRole('button',{name:'Family Guy',exact:true});
-    await mazeResult.waitFor();
-    assert.ok(tvmazeRequests.includes('/search/shows'));
-    assert.equal(await page.evaluate(start=>window.__stremioFixture.calls.slice(start).some(a=>a.kind==='profile-request'&&['tmdb-search','browse-catalog'].includes(a.action.kind)),discoverCallsStart),false,'Discover never substitutes TMDB or addon catalogue search for TVmaze');
+    await page.waitForFunction(start=>{
+      const calls=window.__stremioFixture.calls.slice(start);
+      const results=document.querySelector('[data-ui="watch-search-results"]');
+      return calls.some(a=>a.action?.kind==='tmdb-search'&&a.action.query==='family guy')&&
+        calls.some(a=>a.action?.kind==='browse-catalog'&&a.action.extras?.search==='family guy')&&
+        results?.querySelectorAll('button[data-ui="watch-search-result"][aria-label="Family Guy"]').length===1;
+    },discoverCallsStart);
+    assert.ok(tvmazeRequests.includes('/search/shows'),'Discover combines TVmaze with TMDB and installed catalogue search');
     await mazeResult.click();
     const mazeDetail=watch.locator('[data-ui="watch-item-details"]');
     await mazeDetail.locator('[data-video-id="tt90021:1:1"]').waitFor();
@@ -3621,15 +3672,12 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
     await episodeRow('tt90002:1:3').getByText('Watched',{exact:true}).waitFor();
     await selector.getByText('A second episode description supplied by the metadata source.',{exact:true}).waitFor();
     assert.equal(await suggested.evaluate(el=>getComputedStyle(el).borderTopLeftRadius),'0px');
-    // An ordinary Artwork can paint its decoded image or its still-working
-    // resize canvas. A stand-in, transparent canvas or failed fetch is not art.
+    // Fixed episode thumbnails should decode as images; the old resizer
+    // created an expensive canvas/measurement path on every episode row.
     await page.waitForFunction(()=>{
       const artwork=document.querySelector('[data-ui="watch-player-episodes"] [data-episode-id="tt90002:1:2"] .tsugi-episode-art');
-      return [...artwork?.querySelectorAll('img,canvas')??[]].some(node=>{
-        if(node.getBoundingClientRect().width<=0||Number(getComputedStyle(node).opacity)<.98)return false;
-        if(node instanceof HTMLImageElement)return node.complete&&node.naturalWidth>0;
-        return node.width>0&&node.height>0&&Boolean(node.getContext('2d')?.getImageData(node.width>>1,node.height>>1,1,1).data[3]);
-      });
+      const img=artwork?.querySelector('img');
+      return img?.complete&&img.naturalWidth>0&&img.getBoundingClientRect().width>0&&Number(getComputedStyle(img).opacity)>=.98&&!artwork.querySelector('canvas');
     });
     const geometry=()=>selector.evaluate(el=>{
       const panel=el.getBoundingClientRect(),footer=el.querySelector('footer').getBoundingClientRect();
@@ -3812,23 +3860,11 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await row.waitFor();
     await row.locator('[data-health="not-checked"]').filter({hasText:'Not checked'}).waitFor();
     assert.deepEqual((await calls()).find(a=>a.kind==='install'),{kind:'install',reviewId:3});
-    await row.getByRole('button',{name:'Browse catalogues'}).click();
-    const catalog=panel.locator('[data-ui="stremio-catalog"]');
-    assert.equal(await catalog.getByRole('button',{name:'Load catalogue'}).isEnabled(),false);
-    await catalog.getByLabel('Search',{exact:true}).fill('original');
-    await catalog.getByRole('button',{name:'Load catalogue'}).click();
-    await catalog.getByText('First original film',{exact:true}).waitFor();
-    await row.locator('[data-health="online"]').filter({hasText:'Online'}).waitFor();
-    assert.deepEqual((await calls()).find(a=>a.kind==='catalog'),{kind:'catalog',sourceId:3,mediaType:'movie',catalogId:'search',extras:{search:'original'}});
-    await catalog.getByRole('button',{name:'Next page'}).click();
-    await catalog.getByText('Second original film',{exact:true}).waitFor();
-    await catalog.getByRole('button',{name:'Next page'}).click();
-    await panel.getByText('This source repeated a page. Pagination stopped.').waitFor();
-    assert.equal(await catalog.getByRole('button',{name:'Next page'}).count(),0);
+    assert.equal(await row.getByRole('button',{name:'Browse catalogues'}).count(),0);
     await row.getByRole('button',{name:'Disable',exact:true}).click();
     await row.getByRole('button',{name:'Enable',exact:true}).waitFor();
     await row.locator('[data-health="disabled"]').waitFor();
-    assert.equal(await row.getByRole('button',{name:'Browse catalogues'}).isEnabled(),false);
+    assert.equal(await row.getByRole('button',{name:'Browse catalogues'}).count(),0);
     await row.getByRole('button',{name:'Enable',exact:true}).click();
     await row.getByRole('button',{name:'Disable',exact:true}).waitFor();
     const profiles=panel.locator('[data-ui="stremio-profile-management"]');
@@ -4272,8 +4308,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
       const style=getComputedStyle(node);
       return style.borderStyle==='none'&&style.boxShadow==='none'&&
         style.backgroundColor==='rgba(0, 0, 0, 0)'&&node.offsetWidth===32&&node.offsetHeight===32&&
-        node.closest('[data-ui="tsugi-shared-rail-footer"]')?.lastElementChild===node&&node.querySelector('svg').getBoundingClientRect().width===15;
-    }),'smaller sidebar icon stays frameless, with a 32px target at the bottom');
+        node.closest('[data-ui="tsugi-shared-rail-footer"]')?.lastElementChild===node&&node.querySelector('svg').getBoundingClientRect().width===23;
+    }),'sidebar toggle stays frameless, with a 32px target at the bottom');
     await checkToggle();
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     assert.ok(await rail.evaluate(node=>{
@@ -4281,7 +4317,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
       return Math.abs(center(node.querySelector('[data-ui="tsugi-rail-toggle"] svg'))-center(node.querySelector('[data-settings-scope=app]')))<=1;
     }),'collapsed footer icons share the same centerline');
     await toggle.click();
-    await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-221)<1);
+    await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-(innerWidth<=760?Math.min(221,innerWidth*.52):innerWidth<=1300?232:270))<1);
     assert.equal(await toggle.getAttribute('aria-expanded'),'true');
     await toggle.hover();
     await checkToggle();
@@ -4693,14 +4729,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await subtitleSettings.getByRole('tab',{name:'Appearance',exact:true}).click();
     await firstLaunch.waitForFunction(el=>getComputedStyle(el).color==='rgb(255, 242, 163)',await settingsPreview.elementHandle());
     await watchSetting('Your addons');
-    await watch.getByRole('button',{name:'Browse catalogues',exact:true}).click();
-    const catalog=watch.locator('[data-ui="stremio-catalog"]');
-    await catalog.getByLabel('Search',{exact:true}).fill('original');
-    await catalog.getByRole('button',{name:'Load catalogue'}).click();
-    await catalog.getByRole('button',{name:'First original film',exact:true}).click();
+    const options=await openOriginalFixtureFromWatchSearch(watch);
     const item=watch.locator('[data-ui="watch-item-details"]');
-    await item.getByRole('button',{name:'Streams · Original addon fixture',exact:true}).click();
-    const options=item.locator('[data-ui="watch-item-options"]');
     await options.getByText('HD fixture',{exact:true}).waitFor();
     assert.equal(await options.getByRole('button',{name:'Play',exact:true}).count(),1);
     assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.mediaCalls.some(a=>a.type==='stremio-consume-grant')),false);
@@ -4788,7 +4818,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await history.getByRole('button',{name:'First original film',exact:true}).click();
     await item.getByText('Saved playback position: 00:00:45',{exact:true}).waitFor();
     await item.getByRole('button',{name:'Streams · Original addon fixture',exact:true}).click();
-    await options.getByRole('button',{name:'Resume',exact:true}).click();
+    await item.locator('[data-ui="watch-item-options"]').getByRole('button',{name:'Resume',exact:true}).click();
     await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
     await player.hover();
     await player.hover();
@@ -4928,7 +4958,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const profileRail=watch.locator('.tsugi-watch-shared-rail');
     const expandProfileRail=profileRail.getByRole('button',{name:'Expand sidebar',exact:true});
     if(await expandProfileRail.isVisible())await expandProfileRail.click();
-    await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-221)<1);
+    await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-(innerWidth<=760?Math.min(221,innerWidth*.52):innerWidth<=1300?232:270))<1);
     await remembered.locator('.tsugi-rail-profile-copy').waitFor({state:'visible'});
     assert.equal(await remembered.locator('.tsugi-rail-profile-copy > strong').innerText(),'Default');
     const profileSwitch=watch.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true});
@@ -4979,9 +5009,12 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
   }
   const art=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
   const stress=process.env.TSUGI_HOME_SHARED_MENU_AB==='1';
+  const publicArt=process.env.TSUGI_HOME_PUBLIC_ART==='1';
+  const pixelProbe=process.env.TSUGI_HOME_PUBLIC_PIXEL_PROBE==='1';
   const order=stress && process.env.TSUGI_SCROLL_PROFILE;
   const cold=order && process.env.TSUGI_COLD_HOME==='1';
   const viewports=[{width:2048,height:1124},{width:900,height:700}];
+  if(pixelProbe)viewports.splice(1);
   if(cold){
     const modes=process.env.TSUGI_COLD_HOME_GROUPS==='art'
       ?['normal','contained','offscreen','still','static-ancestors','pending','hidden','small']
@@ -5017,7 +5050,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
       await page.route(/https?:\/\/(?:image\.tmdb\.org|tsugi-addon-art\.localhost)\//,route=>{
         const url=route.request().url();
-        if(url.includes('981'))custom.add(url);
+        if(url.includes('981')||publicArt&&url.includes('/perf-'))custom.add(url);
         // Fixture IDs range from tt981100 to tt983417 across the 24 shelves.
         const poster=url.startsWith('http://tsugi-addon-art.localhost/poster/')||url.includes('/perf-');
         if(holding&&poster){
@@ -5026,7 +5059,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         }
         return route.fulfill({contentType:'image/webp',body:poster?posterArt:art,headers:{'access-control-allow-origin':'*'}});
       });
-      await page.addInitScript({content:'window.__homeRowPrefetchAudit='+JSON.stringify(rowPrefetchAudit)+';window.__homeSharedMenuStress='+JSON.stringify(stress)+';('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
+      await page.addInitScript({content:'window.__homePublicArt='+JSON.stringify(publicArt)+';window.__homeRowPrefetchAudit='+JSON.stringify(rowPrefetchAudit)+';window.__homeSharedMenuStress='+JSON.stringify(stress)+';('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
         // Record observed elements without retaining detached artwork.
         const observedArtwork=new WeakSet();
         const observe=ResizeObserver.prototype.observe;
@@ -5037,7 +5070,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         window.__homeObservedArtwork=observedArtwork;
         const f=window.__stremioFixture;f.boardFixture=true;f.homePerfFixture=true;
         const profile=f.profiles[0];
-        profile.posterPattern='https://posters.invalid/poster/{imdb_id}.jpg';
+        profile.posterPattern=window.__homePublicArt?null:'https://posters.invalid/poster/{imdb_id}.jpg';
         profile.sources=[{sourceId:103,enabled:true,manifest:{id:'fixture.103',name:'Performance fixture source',version:'1.0.0',resources:['meta','catalog'],configurable:false,configurationRequired:false,p2p:false,adult:false,
           catalogs:Array.from({length:window.__homeSharedMenuStress?24:window.__homeRowPrefetchAudit?12:4},(_,i)=>({id:'perf-'+(i+1),name:'Fixture shelf '+(i+1),mediaType:'movie',extras:[]}))}}];
       }.toString()+')();'});
@@ -5079,7 +5112,29 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       assert.equal(await watch.locator('.tsugi-watch-hub[data-watch-layout="rail"] .tsugi-watch-shared-rail').count(),1);
       assert.equal(await watch.locator('[data-ui="watch-browse-layer"] > header:first-child').isVisible(),false);
       assert.equal(await watch.getAttribute('data-watch-playing'),null);
-      await watch.locator('[data-home-spotlight] [data-ui="watch-rating-badges"]').first().waitFor({state:'attached'});
+      const spotlightBadge=watch.locator('[data-home-spotlight] [data-ui="watch-rating-badges"]').first();
+      // Compact Home lays approved pinned shelves above Spotlight. It is
+      // legitimately deferred until near, so visit it before requiring a badge.
+      if(await spotlightBadge.count()===0){
+        const spotlight=watch.locator('[data-home-spotlight]').first();
+        await spotlight.waitFor({state:'attached'});
+        const former=await spotlight.evaluate(shelf=>{
+          let scroller=shelf.parentElement;
+          while(scroller&&!(scroller.scrollHeight>scroller.clientHeight+1&&/^(auto|scroll)$/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
+          scroller??=document.scrollingElement;
+          if(!scroller)throw Error('Missing Home scroll root');
+          const previous=scroller.scrollTop;
+          scroller.scrollTop+=shelf.getBoundingClientRect().top-scroller.getBoundingClientRect().top;
+          return previous;
+        });
+        await spotlightBadge.waitFor({state:'attached'});
+        await spotlight.evaluate((shelf,previous)=>{
+          let scroller=shelf.parentElement;
+          while(scroller&&!(scroller.scrollHeight>scroller.clientHeight+1&&/^(auto|scroll)$/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
+          scroller??=document.scrollingElement;
+          if(scroller)scroller.scrollTop=previous;
+        },former);
+      }else await spotlightBadge.waitFor({state:'attached'});
       if(cold){
         const { profileFirstVisit }=await import('./home-scroll-profile.mjs');
         if(mode==='previous-layout'){
@@ -5209,16 +5264,49 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         assert.equal(await deep.locator('[data-ui="artwork"]').count(),0);
         const controls=hero.locator('.tsugi-home-hero-primary,.tsugi-home-hero-secondary');
         assert.ok(await controls.count()>0,'the approved featured hero has real actions');
-        const finish=await controls.evaluateAll(nodes=>nodes.map(el=>{const style=getComputedStyle(el);return [style.backdropFilter,style.borderTopLeftRadius];}));
-        assert.ok(finish.every(([blur,radius])=>blur==='none'&&radius==='999px'),'Home keeps the approved pill shape without live backdrop blur: '+JSON.stringify(finish));
+        const finish=await controls.evaluateAll(nodes=>nodes.map(el=>{const style=getComputedStyle(el);return [style.backdropFilter,style.borderTopLeftRadius,el.classList.contains('tsugi-home-hero-primary')?style.getPropertyValue('--tsugi-silk-action-radius').trim():'5px'];}));
+        assert.ok(finish.every(([blur,radius,approved])=>blur==='none'&&radius===approved),'Home keeps the approved Silk action radius without live backdrop blur: '+JSON.stringify(finish));
       }
       const beforeScroll=custom.size;
-      const beforeDeep=[...custom].filter(url=>url.includes('9814')).length;
+      const shelfFourUrl=url=>publicArt?url.includes('/perf-4-'):url.includes('9814');
+      const beforeDeep=[...custom].filter(shelfFourUrl).length;
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-home-'+(baseline?'before':'after')+'-'+viewport.width+'.png'),animations:'disabled'});
       const layout=await cards.first().boundingBox();
+      if(!baseline&&!stress){
+        // Regress the actual starvation, not just average frame time. Reach a
+        // previously unvisited catalogue and keep its real scroller moving for
+        // much longer than the old 160ms quiet period. Artwork must begin while
+        // movement continues, not only after the user stops.
+        const activeScroll=await deep.evaluate(async shelf=>{
+          let scroller=shelf.parentElement;
+          while(scroller&&!(scroller.scrollHeight>scroller.clientHeight+1&&/^(auto|scroll)$/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
+          scroller??=document.scrollingElement;
+          if(!scroller)throw Error('Missing Home scroll root');
+          const box=shelf.getBoundingClientRect(),frame=scroller.getBoundingClientRect();
+          const target=Math.max(2,Math.min(scroller.scrollHeight-scroller.clientHeight-2,scroller.scrollTop+box.top-frame.top-(scroller.clientHeight-box.height)/2));
+          const start=performance.now();
+          let readyAt=null,sourceAt=null,steps=0,maxGap=0,last=start;
+          await new Promise(resolve=>{
+            const move=()=>{
+              const now=performance.now(),elapsed=now-start;
+              maxGap=Math.max(maxGap,now-last);last=now;
+              // Alternating offsets are real DOM scrolling, not synthetic events.
+              scroller.scrollTop=target+(++steps%2?2:-2);
+              if(readyAt===null&&shelf.getAttribute('data-home-artwork-ready')==='true')readyAt=Math.round(elapsed);
+              if(sourceAt===null&&shelf.querySelector('img[data-ui="artwork"][src]'))sourceAt=Math.round(elapsed);
+              if(elapsed<900)setTimeout(move,25);else resolve();
+            };
+            move();
+          });
+          return {readyAt,sourceAt,steps,maxGap:Math.round(maxGap),durationMs:Math.round(performance.now()-start)};
+        });
+        console.log('Home active scrolling artwork '+JSON.stringify(activeScroll));
+        assert.ok(activeScroll.steps>=5,'continuous scrolling fixture exercised multiple movements');
+        assert.ok(activeScroll.readyAt!==null&&activeScroll.sourceAt!==null&&activeScroll.sourceAt<activeScroll.durationMs-100,'catalogue must release images while scroll is active: '+JSON.stringify(activeScroll));
+      }
       await scrollShelf(4);
       if(!baseline)await deep.locator('[data-ui="artwork"]').first().waitFor({state:'attached'});
-      await page.waitForFunction(()=>[...performance.getEntriesByType('resource')].some(e=>e.name.includes('tsugi-addon-art.localhost')&&e.name.includes('9814')),null,{timeout:8000});
+      await page.waitForFunction(publicArt=>[...performance.getEntriesByType('resource')].some(e=>publicArt?e.name.includes('/perf-4-'):e.name.includes('tsugi-addon-art.localhost')&&e.name.includes('9814')),publicArt,{timeout:8000});
       const directPoster=cards.first().locator('img[data-ui="artwork"]');
       await directPoster.waitFor({state:'attached'});
       await page.waitForFunction(()=>[...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')].some(shelf=>shelf.textContent.includes('Fixture shelf 4')&&shelf.querySelector('img[data-ui="artwork"]')?.naturalWidth>0));
@@ -5243,6 +5331,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       },baseline,{timeout:12000});
       if(!baseline){
         assert.equal(await deep.locator('[data-row-title] > [data-ui="media-row-title"]').count(),1);
+        assert.equal(await deep.locator('.UI-Carousel__content').evaluate(el=>getComputedStyle(el).isolation),'isolate','catalogue hover paint is locally isolated');
       }
       const {observed}=await painted.jsonValue();
       await painted.dispose();
@@ -5268,6 +5357,70 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       const now=await cards.first().boundingBox();
       assert.equal(now.width,layout.width);
       assert.equal(now.height,layout.height);
+      if(!baseline&&!stress){
+        const visibleReady=await page.waitForFunction(()=>{
+          const shelf=[...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')].find(row=>row.querySelector('[data-ui="media-row-title"]')?.firstChild?.textContent?.trim()==='Fixture shelf 4');
+          const row=shelf?.querySelector('.UI-Carousel__content');
+          if(!row)return false;
+          const clip=row.getBoundingClientRect();
+          const visible=[...row.querySelectorAll('[data-ui="poster-card-image"]')].filter(card=>{
+            const box=card.getBoundingClientRect();
+            return box.width>0&&Math.min(clip.right,innerWidth,box.right)-Math.max(clip.left,0,box.left)>=box.width*.95;
+          });
+          const painted=node=>{
+            if(!node||!node.getBoundingClientRect().width||!node.getBoundingClientRect().height)return false;
+            const style=getComputedStyle(node);
+            return style.visibility==='visible'&&style.display!=='none'&&Number(style.opacity)>=.99;
+          };
+          const loaded=visible.filter(card=>{
+            const image=card.querySelector('img[data-ui="artwork"]');
+            const canvas=card.querySelector('canvas[data-catalogue-preview]');
+            return image?.naturalWidth>0&&(painted(image)||(canvas?.width&&canvas.height&&painted(canvas)));
+          }).length;
+          return visible.length>0&&loaded===visible.length?{loaded,visible:visible.length}:false;
+        },null,{timeout:12000});
+        console.log('Home all fully visible catalogue artwork '+JSON.stringify(await visibleReady.jsonValue()));
+        await visibleReady.dispose();
+        // naturalWidth is available as soon as the image header is known. Decode
+        // the in-viewport pictures and allow two compositor frames before taking
+        // visual evidence; a DOM-ready image is not necessarily on screen yet.
+        await deep.evaluate(async shelf=>{
+          const row=shelf.querySelector('.UI-Carousel__content');
+          const clip=row?.getBoundingClientRect();
+          if(!row||!clip)throw Error('Missing Home catalogue viewport');
+          const pictures=[...row.querySelectorAll('img[data-ui="artwork"]')].filter(image=>{
+            const box=image.getBoundingClientRect();
+            return box.width>0&&Math.min(clip.right,innerWidth,box.right)-Math.max(clip.left,0,box.left)>=box.width*.95;
+          });
+          await Promise.all(pictures.map(image=>image.decode()));
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        });
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-catalogue-loaded-'+viewport.width+'.png'),animations:'disabled'});
+        if(pixelProbe&&screenshotDir){
+          const began=Date.now();
+          for(const [index,wait] of [0,100,150,250,500,1000].entries()){
+            if(wait)await page.waitForTimeout(wait);
+            const status=await deep.evaluate(shelf=>{
+              const row=shelf.querySelector('.UI-Carousel__content');
+              const clip=row?.getBoundingClientRect();
+              if(!row||!clip)throw Error('Missing Home catalogue viewport');
+              return [...row.querySelectorAll('img[data-ui="artwork"]')].filter(image=>{
+                const box=image.getBoundingClientRect();return box.width>0&&Math.min(clip.right,innerWidth,box.right)-Math.max(clip.left,0,box.left)>=box.width*.95;
+              }).map(image=>{
+                const box=image.getBoundingClientRect(),style=getComputedStyle(image);
+                const center={x:box.x+box.width/2,y:box.y+box.height/2};
+                const stack=document.elementsFromPoint(center.x,center.y).slice(0,5).map(node=>[node.tagName,node.getAttribute('data-ui'),getComputedStyle(node).opacity]);
+                const ancestors=[];let parent=image.parentElement;
+                while(parent&&parent!==shelf){const css=getComputedStyle(parent);ancestors.push([parent.getAttribute('data-ui'),css.opacity,css.visibility,css.contentVisibility,css.transform]);parent=parent.parentElement;}
+                return {box:[box.x,box.y,box.width,box.height],sourceKind:image.currentSrc.split(':')[0],opacity:style.opacity,visibility:style.visibility,complete:image.complete,natural:[image.naturalWidth,image.naturalHeight],stack,ancestors};
+              });
+            });
+            const elapsed=Date.now()-began,file='public-pixel-'+index+'.png';
+            await page.screenshot({path:join(screenshotDir,file),animations:'allow'});
+            console.log('Home public pixel probe '+JSON.stringify({elapsed,file,status}));
+          }
+        }
+      }
       if(rowPrefetchAudit){
         const shelves=watch.locator('[data-ui="watch-catalogue-shelf"]');
         const sixth=shelves.filter({hasText:'Fixture shelf 6'}).first();
@@ -5287,7 +5440,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         await poster.evaluate(img=>img.decode());
         console.log('Home catalogue prefetch: '+(baseline?'manual baseline':'automatic candidate')+'; seventh shelf decoded with original title and card geometry retained');
       }
-      assert.ok([...custom].some(url=>url.includes('9814')),'custom poster attempts when the shelf is in view');
+      assert.ok([...custom].some(shelfFourUrl),'poster attempts when the shelf is in view');
       if(stress){
         const cdp=await page.context().newCDPSession(page);
         await cdp.send('Performance.enable');
@@ -5582,4 +5735,83 @@ export async function verifyWatchSettingsEntryBrowser({browser,origin,installDes
       throw error;
     }finally{await page.close();}
   }
+}
+
+export async function verifyAddonConfigurationBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  for(const viewport of [{width:2560,height:1440},{width:440,height:800}]){
+    const page=await browser.newPage({viewport,locale:'en-GB',reducedMotion:'reduce'});
+    try{
+      await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
+        const f=window.__stremioFixture;f.boardFixture=true;f.sequence=10;
+        const base={version:'1.0.0',configurationRequired:false,p2p:false,adult:false};
+        f.profiles[0].sources=[
+          {sourceId:3,enabled:true,manifest:{...base,id:'org.fixture.meta',name:'Metadata addon fixture',configurable:true,resources:['catalog','meta'],catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null}]}]}},
+          {sourceId:4,enabled:false,manifest:{...base,id:'org.fixture.stream',name:'Stream addon fixture',configurable:true,resources:['stream'],catalogs:[]}},
+          {sourceId:5,enabled:true,manifest:{...base,id:'org.fixture.other',name:'Nonconfigurable fixture',configurable:false,resources:['stream'],catalogs:[]}}
+        ];
+      }.toString()+')();'});
+      await page.goto(origin);
+      await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click({timeout:90_000});
+      const watch=page.locator('[data-page="direct-watch"]');
+      await watch.locator('[data-ui="watch-profile-picker"] [data-profile-id="1"]').click();
+      const picker=watch.locator('[data-ui="watch-hub-picker"]');
+      await picker.locator('[data-watch-destination="standalone"]').click();
+      await picker.getByRole('button',{name:'Continue',exact:true}).click();
+      await watch.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Settings',exact:true}).click();
+      const rows=watch.locator('[data-ui="watch-installed-addons"] .tsugi-watch-addon-row');
+      await rows.last().waitFor();
+      const meta=rows.nth(0),stream=rows.nth(1),other=rows.nth(2);
+      assert.equal(await watch.getByRole('button',{name:'Browse catalogues'}).count(),0);
+      assert.equal(await watch.locator('[data-ui="stremio-catalog"]').count(),0);
+      assert.equal(await other.getByRole('button',{name:'Configure',exact:true}).count(),0);
+      const assertBelow=async (expanded)=>assert.ok(await expanded.evaluate(node=>{
+        const row=node.closest('.tsugi-watch-addon-row'),identity=row.querySelector('.tsugi-watch-addon-identity').getBoundingClientRect(),actions=row.querySelector('.tsugi-watch-addon-actions').getBoundingClientRect(),rect=node.getBoundingClientRect();
+        return rect.top>=Math.max(identity.bottom,actions.bottom)&&Math.abs(rect.left-row.getBoundingClientRect().left)<=2;
+      }),'expanded addon panel belongs below its own row');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'addon-list-'+viewport.width+'.png'),animations:'disabled'});
+      const configure=stream.getByRole('button',{name:'Configure',exact:true});
+      await configure.focus();await page.keyboard.press('Enter');
+      const panel=stream.locator('[data-ui="addon-configure"]');await panel.waitFor();await assertBelow(panel);
+      assert.equal(await panel.getByRole('button',{name:'Open configuration page',exact:true}).count(),0);
+      if(screenshotDir){await panel.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'addon-update-'+viewport.width+'.png'),animations:'disabled'});}
+      const field=panel.getByLabel('New manifest link',{exact:true});
+      const review=panel.getByRole('button',{name:'Review update',exact:true});
+      await review.waitFor();
+      await field.fill('https://other.invalid/new/manifest.json');await panel.getByRole('checkbox').check();await review.click();
+      await watch.getByText('The new link must belong to the same addon provider.',{exact:true}).waitFor();
+      assert.equal(await field.inputValue(),'');
+      await field.fill('https://example.invalid/new/manifest.json?token=fixture-only');await panel.getByRole('checkbox').check();await review.click();
+      const confirmation=panel.locator('[data-ui="addon-replacement-review"]');await confirmation.waitFor();
+      assert.equal(await field.count(),0);
+      assert.ok(!(await panel.innerText()).includes('fixture-only'));
+      assert.ok(await confirmation.getByText('Stream addon fixture · 2.0.0',{exact:true}).isVisible());
+      if(screenshotDir){await panel.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'addon-configure-'+viewport.width+'.png'),animations:'disabled'});}
+      await confirmation.getByRole('button',{name:'Cancel',exact:true}).click();await panel.waitFor({state:'detached'});
+      assert.ok((await stream.innerText()).includes('1.0.0'));
+      await configure.click();await panel.waitFor();
+      await field.fill('https://example.invalid/new/manifest.json?token=fixture-only');await panel.getByRole('checkbox').check();await review.click();
+      await confirmation.getByRole('button',{name:'Apply update',exact:true}).click();await panel.waitFor({state:'detached'});
+      const current=await page.evaluate(()=>window.__stremioFixture.profiles[0].sources.map(s=>[s.sourceId,s.enabled,s.manifest.version]));
+      assert.deepEqual(current,[[3,true,'1.0.0'],[4,false,'2.0.0'],[5,true,'1.0.0']]);
+      await configure.click();await panel.getByRole('button',{name:'Refresh manifest',exact:true}).click();await panel.waitFor({state:'detached'});
+      assert.ok((await stream.innerText()).includes('2.1.0'));
+      const geometry=await rows.evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {width:r.width,scroll:node.scrollWidth,client:node.clientWidth};}));
+      assert.ok(geometry.every(r=>r.scroll<=r.client+1),JSON.stringify(geometry));
+      console.log('PASS addon configuration '+viewport.width+': obsolete browse removed, keyboard activation, origin rejection, review cancellation, update/refresh preserve source identity/order/state, no overflow.');
+    }catch(error){if(screenshotDir)await page.screenshot({path:join(screenshotDir,'addon-error-'+viewport.width+'.png')}).catch(()=>{});throw error;}
+    finally{await page.close();}
+  }
+}
+
+export async function openOriginalFixtureFromWatchSearch(watch){
+  const back=watch.getByRole('button',{name:'Back to streaming hub',exact:true});
+  if(await back.isVisible())await back.click();
+  await watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).click();
+  await watch.getByRole('searchbox',{name:'Search across addons',exact:true}).fill('original');
+  await watch.locator('[data-ui="watch-search-results"]').getByRole('button',{name:'First original film',exact:true}).first().click();
+  await watch.locator('[data-ui="watch-play-title"]').click();
+  const options=watch.page().locator('[data-ui="watch-stream-groups"] [data-stream-source]').filter({hasText:'Original addon fixture'});
+  await options.waitFor();
+  return options;
 }

@@ -1,4 +1,5 @@
 import React from 'react';
+import { kaiEdition } from '@/lib/edition';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import {
@@ -75,6 +76,7 @@ import { PageStack } from './page-stack';
 import { ArtWash } from './art-wash';
 import {
   artPageOf,
+  hasEditorialBackdrop,
   setWashPaused,
   setWashVisible,
 } from '@/lib/artwork/background';
@@ -84,7 +86,7 @@ import { Logo, onBar } from './nav/common';
 import { SidebarAccount, YouIcon } from './nav/account';
 import { TsugiRail } from './tsugi-rail';
 import { MovieIcons } from '@/components/movie-icons';
-import { WatchIcon, referenceGlyphs } from './watch-icons';
+import { WatchIcon, TasteKeyIcon, referenceGlyphs } from './watch-icons';
 import { TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import { MobileNav } from './nav/mobile-nav';
 import { TouchRail } from './nav/touch-rail';
@@ -106,12 +108,13 @@ export function PageBackground({ router, serverActive = true }: { router: AnyRou
   });
   // The server router keeps its last route while another desktop workspace
   // is open. It must not continue to paint the shared page background there.
-  const shown = serverActive && pages.includes(artPageOf(pathname));
+  const editorialBackdrop = serverActive && hasEditorialBackdrop(pathname);
+  const shown = serverActive && !editorialBackdrop && pages.includes(artPageOf(pathname));
   const playing = !!usePlayback();
   React.useLayoutEffect(() => {
     setWashVisible(shown);
-    setWashPaused(playing || !serverActive);
-  }, [shown, playing, serverActive]);
+    setWashPaused(playing || !serverActive || editorialBackdrop);
+  }, [shown, playing, serverActive, editorialBackdrop]);
   React.useLayoutEffect(() => {
     const root = document.documentElement;
     if (serverActive && glass && surface !== 'solid') root.dataset.artGlass = surface;
@@ -126,6 +129,7 @@ export function PageBackground({ router, serverActive = true }: { router: AnyRou
     <div
       aria-hidden
       data-ui="page-background"
+      style={editorialBackdrop ? { backgroundColor: 'var(--tsugi-canvas, var(--background))' } : undefined}
       // The tallest the viewport gets: a browser's bars slide away mid-scroll before it grows to match.
       className="page-background pointer-events-none fixed inset-x-0 top-0 -z-10 h-screen bg-[--background]"
     >
@@ -219,7 +223,7 @@ export function WebLayout() {
     : null;
   const calendar: SidebarItem = {
     id: 'calendar',
-    name: t`Calendar`,
+    name: kaiEdition ? t`Release calendar` : t`Calendar`,
     iconType: desktopArea ? MovieIcons.calendar : BiCalendar,
     isCurrent: pathname.startsWith('/calendar'),
     onClick: () => navigate(to.calendar()),
@@ -243,7 +247,7 @@ export function WebLayout() {
   ] : [];
   // The desktop AIOStreams hub uses its configured Home/Search catalogues.
   // Keep the genuine Discover route for stock Jellyfin and other clients.
-  const showDiscover = !desktopArea?.openWatchPane || stock;
+  const showDiscover = !kaiEdition && (!desktopArea?.openWatchPane || stock);
   const items: SidebarItem[] = [
     {
       id: 'home',
@@ -256,6 +260,11 @@ export function WebLayout() {
     ...(desktopArea ? mediaDestinations(desktopArea).filter(({ id }) => id !== 'video').map(({ id, label, open }) => ({
       id, name: label, iconType: id === 'music' ? TsugiMusicIcon : id === 'vault' ? TsugiVaultIcon : TsugiReadIcon, isCurrent: false, onClick: open,
     })) : []),
+    ...(kaiEdition ? [
+      {id:'anime',name:t`Anime`,iconType:MovieIcons.anime,isCurrent:pathname==='/kai/anime',onClick:()=>navigate('/kai/anime')},
+      {id:'discover',name:t`Discover`,iconType:MovieIcons.discover,isCurrent:pathname==='/kai/discover',onClick:()=>navigate('/kai/discover')},
+      {id:'asian-drama',name:t`Asian Drama`,iconType:MovieIcons.tv,isCurrent:pathname==='/kai/drama',onClick:()=>navigate('/kai/drama')},
+    ] : []),
     ...(showDiscover ? [{
       id: 'discover',
       name: t`Discover`,
@@ -269,7 +278,7 @@ export function WebLayout() {
       name: t`Search`,
       iconType: desktopArea ? MovieIcons.search : BiSearch,
       isCurrent: pathname.startsWith('/search'),
-      onClick: () => navigate(to.search()),
+      onClick: () => navigate(to.search(), { keepScroll: currentHost().name === 'desktop' }),
     },
     {
       id: 'favourites',
@@ -282,6 +291,7 @@ export function WebLayout() {
     calendar,
     activity,
     playlists,
+    ...(kaiEdition ? [{id:'taste',name:t`Your Taste`,iconType:TasteKeyIcon,isCurrent:pathname==='/kai/taste',onClick:()=>navigate('/kai/taste')}] : []),
     ...hubItems,
     together,
     ...(downloads ? [downloads] : []),
@@ -305,7 +315,7 @@ export function WebLayout() {
     iconType: desktopArea ? MovieIcons.switch : BiTransferAlt,
     onClick: switchUser,
   };
-  const exploreIds = new Set(['home','discover','live','calendar']);
+  const exploreIds = new Set(['home','anime','discover','asian-drama','live','calendar']);
   const workspaceToolIds = new Set(['streaming-hubs','party']);
   const renderRailItem = (item: SidebarItem) => {
     const Icon = item.iconType;
@@ -488,11 +498,13 @@ export function WebLayout() {
               items={items}
               places={[
                 ...hubItems,
+                ...(kaiEdition ? items.filter(item => item.id === 'anime' || item.id === 'asian-drama') : []),
                 ...(live ? [live] : []),
                 ...(downloads ? [downloads] : []),
                 activity,
                 calendar,
                 playlists,
+                ...(kaiEdition ? items.filter(item => item.id === 'taste') : []),
                 together,
                 ...mediaItems,
                 ...items.filter(onBar),
@@ -561,7 +573,7 @@ function PagesWork({
   useDiscordBrowsing(pathname);
   usePendingStops();
   useWebGpuWarmUp();
-  useAction('search', () => navigate(to.search()));
+  useAction('search', () => navigate(to.search(), { keepScroll: currentHost().name === 'desktop' }));
   useAction('home', () => navigate(to.home));
   return (
     <>

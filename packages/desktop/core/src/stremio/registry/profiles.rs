@@ -81,7 +81,7 @@ fn name_valid(name: &str) -> bool {
         name.chars().count() <= 64 && !name.chars().any(char::is_control)
 }
 fn source_action(action: &Action) -> bool {
-    matches!(action,Action::DiscordWebhook{..}|Action::List|Action::Review{..}|Action::Install{..}|Action::CancelReview{..}|
+    matches!(action,Action::DiscordWebhook{..}|Action::List|Action::Review{..}|Action::ReviewReplacement{..}|Action::Install{..}|Action::CancelReview{..}|Action::ReplaceSource{..}|Action::RefreshSource{..}|
         Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::Catalog{..}|Action::Metadata{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::AllSubtitleOptions{..}|Action::InspectSubtitle{..}|Action::BeginStreamOptions{..}|Action::BeginSubtitleOptions{..}|Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::RetryStreamOptions{..}|Action::PrepareMedia{..}|Action::MalAnimeList|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollections|Action::WatchHistory|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractStatus|Action::RefractServerStatus{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractSync|Action::RefractWatchlist{..}|Action::WatchSetupStatus|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternStatus|Action::PosterPatternSave{..}|Action::SimklStatus|Action::SimklAutoEnable{..}|Action::SimklAutoClearReview|Action::SimklPinStart{..}|Action::SimklPinPoll|Action::SimklPinCancel|Action::SimklDisconnect|Action::SimklListSet{..}|Action::SimklCompletion{..}|Action::SimklLibrary|Action::SimklLibraryReview|Action::SimklLibraryApply{..}|Action::SimklLibraryCancel{..}|Action::SimklTitleState{..}|Action::MdblistStatus|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MdblistLists|Action::MdblistPage{..}|
         Action::ImportConnect{..}|Action::ImportNuvioProfile{..}|Action::ImportReview{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::ImportCancel{..})
 }
@@ -89,7 +89,7 @@ pub(super) fn is_mutation(action: &Action) -> bool {
     match action {
         Action::ProfileCreate{..}|Action::ProfileRename{..}|Action::ProfileSwitch{..}|Action::ProfileRemove{..} => true,
         Action::ProfileRequest{action,..} if matches!(action.as_ref(),Action::DiscordWebhook{action} if action.is_mutation())=>true,
-        Action::ProfileRequest{action,..} => matches!(action.as_ref(),Action::Install{..}|Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternSave{..}|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::SimklPinPoll|Action::SimklDisconnect|Action::SimklAutoEnable{..}|Action::SimklAutoClearReview|Action::SimklLibraryApply{..}|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractWatchlist{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}),
+        Action::ProfileRequest{action,..} => matches!(action.as_ref(),Action::Install{..}|Action::ReplaceSource{..}|Action::RefreshSource{..}|Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternSave{..}|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::SimklPinPoll|Action::SimklDisconnect|Action::SimklAutoEnable{..}|Action::SimklAutoClearReview|Action::SimklLibraryApply{..}|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractWatchlist{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}),
         _ => false,
     }
 }
@@ -233,6 +233,10 @@ impl Profiles {
     pub(super) fn webhook_test(&self,profile_id:u32,destination_id:u32,confirm:bool)->Result<super::discord_webhook::Delivery>{
         if self.active!=profile_id{return Err("profile-changed");}
         self.profiles[self.index(profile_id)?].registry.discord_webhooks.prepare_test(destination_id,confirm)
+    }
+    pub(super) fn configure_source_url(&self,profile_id:u32,source_id:u32)->Result<url::Url>{
+        if self.active!=profile_id{return Err("profile-changed");}
+        self.profiles[self.index(profile_id)?].registry.configure_source_url(source_id)
     }
     pub(super) fn execute(&mut self, action:Action) -> Result<Value> {
         match action {

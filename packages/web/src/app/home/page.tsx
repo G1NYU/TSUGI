@@ -37,6 +37,8 @@ import { href, itemPath, navigate, to, versionsPath } from '@/lib/paths';
 import { settings, useSetting, type FeaturedSource } from '@/lib/settings';
 import { useFeature, useServerInfo } from '@/lib/jellyfin/server-info';
 import { FollowHero, Hero } from '@/components/media/hero';
+import { AppearanceTools } from '@/components/shell/watch-appearance';
+import { appearanceStyle,kaiAppearanceProfile,useAppearance,type Appearance } from '@/components/shell/watch-preferences';
 import { CardPreviewHost } from '@/components/media/card-preview';
 import { MediaRow } from '@/components/media/media-row';
 import { ItemsRow, ROW_PAGE } from '@/components/media/items-row';
@@ -59,6 +61,7 @@ import { NoCatalogs } from '@/components/media/no-catalogs';
 import { FILL_WINDOW, PAGE_TOP } from '@/components/shell/page';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 import { currentHost } from '@/lib/hosts';
+import { kaiEdition } from '@/lib/edition';
 import { storedMap } from '@/lib/storage';
 
 const HERO_ITEMS = 8;
@@ -91,6 +94,12 @@ function interleave(lists: BaseItemDto[][], max: number): BaseItemDto[] {
 }
 
 export function HomePage() {
+  const {client,user}=useSession();
+  const isKaiHome=kaiEdition&&currentHost().name==='desktop';
+  const appearanceProfile=React.useMemo(()=>isKaiHome&&user.Id?kaiAppearanceProfile(client.base,user.Id):-1,[isKaiHome,client.base,user.Id]);
+  const [appearance]=useAppearance(appearanceProfile);
+  const rowAppearance=isKaiHome?appearance:undefined;
+  const appearanceProps=rowAppearance?{'data-kai-home-appearance':'','data-size':rowAppearance.size,'data-effect':rowAppearance.effect,'data-focus-cards':rowAppearance.focus||undefined,'data-dock':rowAppearance.dock||undefined,'data-heading':rowAppearance.heading,style:appearanceStyle(rowAppearance) as React.CSSProperties}:{};
   const resume = useResume();
   const nextUp = useNextUp();
   const views = useViews();
@@ -182,11 +191,13 @@ export function HomePage() {
         </div>
       ) : (
         onHome.map((view, i) => (
-          <LibraryRow key={view.Id} view={view} first={i === 0} />
+          <LibraryRow key={view.Id} view={view} first={i === 0} appearance={rowAppearance} />
         ))
       )}
     </>
   );
+
+  const quickSearch = isKaiHome && typeof appearanceProfile==='string' ? <AppearanceTools kai profile={appearanceProfile}/> : undefined;
 
   // Without catalogs the pinned hero would stand empty over the message.
   if (follow && !noCatalogs)
@@ -195,9 +206,11 @@ export function HomePage() {
         items={heroItems.length ? heroItems : continueItems}
         loading={heroLoading}
         corner={heroMode === 'corner'}
+        quickSearch={quickSearch}
       >
         <div
           data-ui="home-rows"
+          {...appearanceProps}
           className="space-y-10 px-4 pb-16 pt-8 lg:ps-0 lg:pe-10"
         >
           {rows}
@@ -206,9 +219,10 @@ export function HomePage() {
     );
   return (
     <div data-ui="server-home" className={cn('pb-16', noCatalogs && ['flex flex-col', FILL_WINDOW])}>
-      <Hero items={heroItems} loading={heroLoading} />
+      <Hero items={heroItems} loading={heroLoading} quickSearch={quickSearch} />
       <div
         data-ui="home-rows"
+          {...appearanceProps}
         className={cn(
           heroItems.length || heroLoading
             ? 'relative z-[1] space-y-10 px-4 pt-2 lg:ps-0 lg:pe-10'
@@ -424,7 +438,7 @@ function LiveRow() {
   );
 }
 
-function LibraryRow({ view, first }: { view: BaseItemDto; first: boolean }) {
+function LibraryRow({ view, first, appearance }: { view: BaseItemDto; first: boolean; appearance?:Appearance }) {
   const { stock } = useServerInfo();
   return (
     <ItemsRow
@@ -440,7 +454,8 @@ function LibraryRow({ view, first }: { view: BaseItemDto; first: boolean }) {
       label={libraryLabel(view)}
       link={to.discover(view.Id!)}
       first={first}
-      showUnwatched={currentHost().name !== 'desktop'}
+      appearance={appearance}
+      showUnwatched={kaiEdition || currentHost().name !== 'desktop'}
     />
   );
 }

@@ -1,3 +1,11 @@
+## December 24 — Uniform sidebar widths and navigation baselines
+
+[Shared rail width and icon refinement](docs/design/2026-12-24-shared-rail-width.md) unifies expanded and collapsed responsive widths, aligns the primary control, section heading and first rows on one grid, preserves the original wordmark and bottom switcher, and retains only the approved heavier icon treatment. Source-only candidate; installer and publication gated.
+
+## December 24 — Frosted Glass rollout and Books hero follow-up
+
+The [two-pass visual acceptance record](docs/design/2026-12-24-frosted-rollout-books.md) describes the source-only candidate on public v1.0.8. The approved floating player becomes the default in a one-time migration; subsequent appearance choices remain saved. Regular Books uses the stable shared Manga hero. Combine with the other reviewed post-release patches, without the cancelled search redesign. Installer/release held until the normal exact-source Windows gate.
+
 ## December 24 — v1.0.8 Spotlight and responsiveness candidate
 
 The requested combined update builds on public v1.0.7. See [release notes](docs/releases/v1.0.8.md), [sidebar engineering comparison](docs/design/2026-12-24-sidebar-motion-comparison.md) and [four-pass visual acceptance](docs/design/2026-12-24-spotlight-release-audit.md). Release only after exact source, web, native, Windows installer, checksum and v1.0.7 in-place upgrade gates pass. Existing artwork, flat icons, themes and playback behavior remain intact.
@@ -3017,3 +3025,21 @@ Next: finish consolidated checks, inspect regenerated full-size Music/Watch/Anim
 ## Community Music audio badges — 2026-12-05
 
 The approved ten styles from G1NYU/TSUGI-Audio-Badges@f43ea4933cbb14836f44ff1c531929a3442773ec are bundled and available in Music > Player settings > Audio badges. The original renderer remains the default. Shared native Gallery/Junction/Nocturne/Offcut badge row preserves the real decoder/provider labels, source and provenance; imported Studio layouts are not altered. Bounded device-local collection, JSON file and raw GitHub URL imports, preview, restore original and remove imported pack. JSON accepts only known shape templates and hex palette colors; no scripts, CSS, SVG URLs or metadata claims. Original detector and marks unchanged. Added unit and browser regression coverage. Windows evaluation pins updated to the exact already-published v0.1.9 release-only blobs so its older verified portable base can still be checked without relaxing other rules. No native engine changes, no release modification. CI and native visual acceptance remain pending.
+
+### December 24: sidebar search and toggle
+The shared Watch/Music/Reader search tile uses a contrasting theme panel and matching text, icon and geometry. All four shared rails use a simple hamburger toggle with existing accessible collapse/expand behavior. Original wordmark, bottom media switcher, aligned baselines and Vault Add links remain intact. See the visual audit for the renderer acceptance contract; Windows packaging remains separate.
+
+### December 24: exact media dock plate alignment
+All shared sidebar dock selection plates retain their existing look and interaction but use fractional element centers, preventing half-pixel rounding from moving the highlight off its icon. The renderer regression now checks exact left/right and top/bottom insets rather than a coarse one-pixel tolerance.
+
+### December 24: app-wide center and spacing pass
+Surgical geometry fixes are recorded in the optical alignment section of the visual audit: fractional shared selection markers, mini queue catalogue icon, stable Music Discover selectors with compact accessible actions, restored-height Frosted header, and the Taste activity grid. The approved hero/rail/player identity and all actions are retained; no dependency or native engine changes. Baseline and final compiled-renderer captures, browser assertions, unit/lint/typecheck and native packaging are distinguished.
+
+### December 24: sidebar theme surface parity
+Removed the legacy Movies & TV `#101116` sidebar override; the shared rail now inherits the same global theme surface as Music, Reader and Vault. Sumi is `#17191E` for all four. Added a rendered palette parity assertion for all 12 built-in themes and both rail states at the existing viewport checkpoints. Geometry, wordmark, icons and motion are unchanged; no installer was queued.
+
+### December 24: release calendar country coverage
+The TVmaze Japan schedule supplied eight episodes on the December 24 query: six IMDb-mapped anime and two entries without an IMDb ID. The old shared filtering excluded all eight; France returned an empty provider response. The calendar now includes mapped anime, keeping Discover and search's non-anime filtering and the existing adult/identity exclusions. France is removed from the calendar only at the maintainer's request, including its network request. Country order is USA, Korea, Japan, UK; the personal shelf remains first. No additional HTTP requests or provider services, no synthetic mapping and no native packaging.
+
+### December 24: atmospheric surface depth
+Motrix's quiet, layered opaque surfaces and AIOStreams' artwork wash informed a shared desktop atmosphere, not a component/hero redesign. Tiny idle-time hue sampling uses only already-decoded lead artwork; blocked canvas reads retain the theme accent. The background is static CSS, with no network request, polling, scroll sampling or new backdrop filters. Preserve all rail colors, flat icons, controls, typography, artwork and playback/native behavior. Existing cinematic Watch heroes retain their original fade and Taste's backdrop blends into the ambient canvas; Dead black, imported studios and forced colors retain their own treatment. Vault's existing metrics become one instrument surface with higher numeric hierarchy (four columns desktop, two compact). Existing cards/settings panels gain restrained depth. The broad Reader regression found a pre-existing global separator rule overriding the chapter picker's shared 1px perimeter; exclude the popup from that structural rule, not restore top separators. Renderer fixtures are not native Windows acceptance; no installer or release is queued.

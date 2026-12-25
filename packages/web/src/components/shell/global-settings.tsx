@@ -1,3 +1,4 @@
+import { kaiEdition } from '@/lib/edition';
 import { FiMonitor, FiDroplet, FiSettings, FiPlayCircle, FiHeadphones, FiLink2, FiMessageSquare, FiX, FiChevronRight } from 'react-icons/fi';
 import { ProviderMark } from '@/components/provider-mark';
 import { TsugiBrand } from '@/components/tsugi-brand';
@@ -330,7 +331,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     </header>
     {controllerGuide?<ControllerSettingsGuide/>:addonManager?<>
       <button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(false)}><Trans>Back to app settings</Trans></button>
-      {open&&bridge?.stremioAddons&&<StremioAddonSettings/>}
+      {open&&!kaiEdition&&bridge?.stremioAddons&&<StremioAddonSettings/>}
     </>:<>
     <div className="tsugi-app-settings-search tsugi-settings-search-expand" data-ui="app-settings-search">
       <CompactSearch type="search" className="tsugi-read-input" aria-label={t`Search app settings`} placeholder={t`Search app settings`} maxLength={120} value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/>
@@ -379,7 +380,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       </label>
       <p><Trans>Applies the next time Tsugi opens.</Trans></p>
     </section>
-    {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch playback preferences`}><h3><FiPlayCircle aria-hidden/><Trans>Playback</Trans></h3><FirstVersionSwitch/></section>}
+    {!kaiEdition&&bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch playback preferences`}><h3><FiPlayCircle aria-hidden/><Trans>Playback</Trans></h3><FirstVersionSwitch/></section>}
     <section className="tsugi-app-general" aria-label={t`Controller settings`}>
       <h3><LuGamepad2 aria-hidden/><Trans>Controller</Trans></h3>
       <p><Trans>Browse Movies &amp; TV, search with an on-screen keyboard, and control playback.</Trans></p>
@@ -423,14 +424,14 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     {open && <SourceHealthSettings actions={{
       manga: desktop?.openManga ? () => { onClose(); desktop.openManga?.(); } : undefined,
       novel: desktop?.openLightNovels ? () => { onClose(); desktop.openLightNovels?.(); } : undefined,
-      watch: bridge?.stremioAddons ? () => setAddonManager(true) : undefined,
+      watch: !kaiEdition && bridge?.stremioAddons ? () => setAddonManager(true) : undefined,
       music: desktop ? () => { onClose(); desktop.openMusic(); } : undefined,
     }} />}
     {open && <DiscordAccountSettings />}
     {open && bridge?.platform==='windows' && <GithubConnectionSettings />}
     <DiscordPresenceSettings />
     {open&&bridge?.stremioAddons&&<DiscordWebhookSettings/>}
-    {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch connections`}><h3><FiLink2 aria-hidden/><Trans>Watch connections</Trans></h3><p><Trans>Installed sources are managed separately from application preferences.</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(true)}><Trans>Manage Watch addons</Trans></button></section>}
+    {!kaiEdition&&bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch connections`}><h3><FiLink2 aria-hidden/><Trans>Watch connections</Trans></h3><p><Trans>Installed sources are managed separately from application preferences.</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(true)}><Trans>Manage Watch addons</Trans></button></section>}
     {groupHeading('data')}
     <PortableArchiveSettings archive={archive} onArchive={setArchive} />
     {/* Closing or replacing an archive invalidates every unconfirmed section review. */}

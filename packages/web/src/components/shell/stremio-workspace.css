@@ -417,6 +417,16 @@
 .tsugi-watch-detail .tsugi-watch-episode-count{font-size:17px;font-weight:650;color:var(--tsugi-ink);line-height:1.3}
 .tsugi-watch-detail .tsugi-watch-episode-list{gap:6px;container:tsugi-watch-episodes / inline-size}
 .tsugi-watch-detail .tsugi-watch-episode{padding:10px 12px;gap:16px;min-width:0;border:0;border-radius:6px;background:color-mix(in srgb,var(--tsugi-surface) 72%,var(--tsugi-canvas));box-shadow:none}
+/* Wide, long seasons need only lay out visible rows. Reserve the existing
+   thumbnail's 16:9 content height (or the existing 76px content minimum);
+   auto remembers any genuinely taller title after first layout. Buttons,
+   text, focus order and the actual scroll container are never replaced. */
+@container tsugi-watch-episodes (min-width:900px){
+  :root[data-host='desktop'] .tsugi-watch-detail .tsugi-watch-episode-list[data-long-episodes]>.tsugi-watch-episode{
+    content-visibility:auto;
+    contain-intrinsic-block-size:auto max(76px,calc(clamp(112px,12vw,180px) * .5625))
+  }
+}
 /* Explicit row geometry takes precedence over the generic desktop control radius. */
 :root[data-host='desktop'] .tsugi-watch-detail .tsugi-watch-episode{border-radius:6px}
 .tsugi-watch-detail .tsugi-watch-episode:nth-child(even){background:var(--tsugi-surface)}
@@ -426,7 +436,7 @@
 .tsugi-watch-detail .tsugi-watch-episode-copy{gap:5px}
 .tsugi-watch-detail .tsugi-watch-episode-action{display:flex;align-items:center;gap:7px;min-height:34px;padding:7px 10px;border-radius:5px;background:color-mix(in srgb,var(--tsugi-surface) 90%,var(--tsugi-ink) 10%)}
 /* Connect the selected or resumable episode to its action without recoloring completed status. */
-.tsugi-watch-detail .tsugi-watch-episode:is([aria-current='true'],:has(.tsugi-watch-episode-progress)) .tsugi-watch-episode-action:not([data-completed]){
+.tsugi-watch-detail .tsugi-watch-episode:is([aria-current='true'],[data-has-progress]) .tsugi-watch-episode-action:not([data-completed]){
   background:var(--tsugi-row-active,color-mix(in srgb,var(--tsugi-accent) 14%,var(--tsugi-surface)));
   color:color-mix(in srgb,var(--tsugi-accent) 80%,var(--tsugi-ink));
 }
@@ -498,7 +508,7 @@
 .tsugi-watch-addon-actions>button:hover:not(:disabled){color:var(--tsugi-accent);background:var(--tsugi-wash)}
 .tsugi-watch-addon-actions>button:focus-visible{outline:2px solid var(--tsugi-accent);outline-offset:2px}
 .tsugi-watch-addon-actions>button:disabled{opacity:.42}
-.tsugi-watch-addon-actions>.tsugi-watch-addon-browse{color:var(--tsugi-ink)}
+.tsugi-watch-addon-actions>.tsugi-watch-addon-configure{color:var(--tsugi-ink)}
 .tsugi-watch-addon-actions>.tsugi-watch-addon-toggle{min-width:64px}
 .tsugi-watch-addon-actions>.tsugi-watch-addon-icon{width:36px;padding:6px}
 .tsugi-watch-addon-icon svg{width:17px;height:17px}
@@ -856,3 +866,13 @@ button.tsugi-stream-select-row{min-height:40px;border-radius:4px}
   width:min(100%,1040px);
 }
 
+
+.tsugi-watch-addon-row > .tsugi-watch-addon-inline{flex:1 1 100%;min-width:0;padding:12px 0 4px;scroll-margin-block:16px}
+.tsugi-watch-addon-inline label{min-width:0}
+
+.tsugi-watch-addon-inline label.tsugi-watch-addon-consent{display:flex;align-items:center;gap:8px}
+
+/* Keep the expanded content beneath the associated addon at every width. */
+.tsugi-watch-addon-row:has(> .tsugi-watch-addon-inline){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.tsugi-watch-addon-row > .tsugi-watch-addon-inline{grid-column:1/-1;justify-self:start}
+@media(max-width:900px){.tsugi-watch-addon-row:has(> .tsugi-watch-addon-inline){grid-template-columns:minmax(0,1fr)}}

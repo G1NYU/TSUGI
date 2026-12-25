@@ -1,3 +1,5 @@
+import { localGradientArtwork } from '@/components/local-gradient-art';
+import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
 import { DetailBackButton } from '@/components/detail-back-button';
 import { motion } from 'motion/react';
 import { useAnimatedList } from '@/components/animated-list';
@@ -10,17 +12,16 @@ import { discordShareActions } from '@/components/media/discord-share';
 import { mangaShare } from '@/lib/discord-share-model';
 import { CardContextMenu, CardContextMenuHost, type CardContextAction } from '@/components/media/card-context-menu';
 import { ProviderMark } from '@/components/provider-mark';
-import { BrushBack as FiArrowLeft, BrushBook as FiBookOpen, BrushRight as FiChevronRight, BrushCompass as FiCompass, BrushGrid as FiGrid, BrushSearch as FiSearch, BrushHistory as FiClock, BrushRefresh as FiRefreshCw, BrushBookmark as FiBookmark, BrushFolder as FiFolder, BrushBell as FiBell, BrushPlus as FiPlus, BrushCheck as FiCheck, BrushClose as FiX } from '@/components/tsugi-icons';
+import { BrushBack as FiArrowLeft, BrushBook as FiBookOpen, BrushRight as FiChevronRight, BrushCompass as FiCompass, BrushGrid as FiGrid, BrushSearch as FiSearch, BrushHistory as FiClock, BrushRefresh as FiRefreshCw, BrushBookmark as FiBookmark, BrushFolder as FiFolder, BrushBell as FiBell, BrushPlus as FiPlus, BrushCheck as FiCheck } from '@/components/tsugi-icons';
 import mangaEmptyArt from '@/assets/design/resume/manga-volume.webp';
 import React from 'react';
 import { toast } from 'sonner';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { MediaNavigation } from '@/components/shell/media-navigation';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { TsugiWorkspaceSettingsIcon, BrushDownload } from '@/components/tsugi-icons';
+import { TsugiWorkspaceSettingsIcon, BrushDownload, BrushSliders } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
-import { closeReadingChapter, prepareReading, readRequest, readImage, supportsSourceWebview, type ReadAction } from '@/lib/hosts/shell/reading';
+import { closeReadingChapter, readRequest, readImage, supportsSourceWebview, type ReadAction } from '@/lib/hosts/shell/reading';
 import { ChapterReader } from './chapter-reader';
 import { RedoBrowser, RedoReader, RedoRepositoryPane, useRedoWorkspace } from './redo-workspace';
 import { ReaderRepositoryOrigin, repositoryAddress } from './repository-origin';
@@ -154,14 +155,6 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [transferTarget,setTransferTarget]=React.useState<ReaderTransferTarget|null>(null);
   const [transferBusy,setTransferBusy]=React.useState(false);
   const [globalQuery, setGlobalQuery] = React.useState('');
-  const [librarySearchOpen,setLibrarySearchOpen]=React.useState(false);
-  const librarySearchButton=React.useRef<HTMLButtonElement>(null);
-  const librarySearchField=React.useRef<HTMLInputElement>(null);
-
-  function showLibrarySearch(open:boolean){
-    setLibrarySearchOpen(open);
-    requestAnimationFrame(()=>(open?librarySearchField.current:librarySearchButton.current)?.focus({preventScroll:true}));
-  }
   const railSearchInput = React.useRef<HTMLInputElement>(null);
   const [globalTerm, setGlobalTerm] = React.useState('');
   const [globalResults, setGlobalResults] = React.useState<SearchGroup[]>([]);
@@ -1211,22 +1204,27 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             <input type="text" role="searchbox" value={settingsQuery} onChange={(event) => setSettingsQuery(event.target.value)} maxLength={120} disabled={busy || transferBusy} placeholder={t({ id: 'Search reader settings', message: 'Search reader settings' })} aria-label={t({ id: 'Search reader settings', message: 'Search reader settings' })} />
           </label>
           <SearchAction disabled={busy || transferBusy || !settingsQuery.trim()} label={t({ id: 'Search', message: 'Search' })} />
-        </form> : !(tab === 'browse' && browseTab === 'search' && !details && !previewManga) && (libraryHero&&!librarySearchOpen ?
-          <button type="button" ref={librarySearchButton} className="tsugi-watch-search-trigger tsugi-reading-hero-search-trigger" aria-expanded={false} disabled={busy} onClick={()=>showLibrarySearch(true)}>
-            <FiSearch aria-hidden/><span><Trans id="Search all installed sources">Search all installed sources</Trans></span>
-          </button> :
+        </form> : libraryHero ? <div className="tsugi-books-header-tools">
+          <form className="tsugi-reading-global" data-tsugi-search="compact" data-search-inline-action={globalQuery.trim()?true:undefined} onSubmit={event=>{
+            event.preventDefault(); if (!globalQuery.trim() || busy || transferBusy) return;
+            switchBrowse('search'); void searchAll();
+          }}>
+            <FiSearch aria-hidden/>
+            <input value={globalQuery} onChange={event=>setGlobalQuery(event.target.value)} maxLength={200} disabled={busy||transferBusy} placeholder={t({id:'Search manga',message:'Search manga'})} aria-label={t({id:'Global manga search',message:'Global manga search'})}/>
+            {!!globalQuery.trim()&&<SearchAction disabled={busy||transferBusy} label={t({id:'Search',message:'Search'})}/>}
+          </form>
+          <button type="button" className="tsugi-read-action" disabled={busy||transferBusy} onClick={()=>openSettings('reader')}><BrushSliders aria-hidden/><Trans id="Reading settings">Reading settings</Trans></button>
+        </div> : !(tab === 'browse' && browseTab === 'search' && !details && !previewManga) &&
           <form className="tsugi-manga-global-search" data-tsugi-search="bar"
-            onKeyDown={event=>{if(libraryHero&&event.key==='Escape'&&!event.nativeEvent.isComposing){event.preventDefault();showLibrarySearch(false);}}}
-            onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy) return; setLibrarySearchOpen(false); setDetails(null); setImportedTitleKey(null); setTab('browse'); setBrowseTab('search'); void searchAll(); }}>
+            onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy || transferBusy) return; switchBrowse('search'); void searchAll(); }}>
             <label data-tsugi-search-entry>
               <FiSearch aria-hidden />
-              <input ref={libraryHero?librarySearchField:undefined} value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} maxLength={200} placeholder={t({ id: "Search all installed sources", message: "Search all installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} />
+              <input value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} maxLength={200} placeholder={t({ id: "Search all installed sources", message: "Search all installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} />
             </label>
-            <SearchAction disabled={busy || !globalQuery.trim()} label={t({ id: "Search", message: "Search" })} />
-            {libraryHero&&<button type="button" className="tsugi-reading-hero-search-close" aria-label={t({id:'Close search',message:'Close search'})} onClick={()=>showLibrarySearch(false)}><FiX aria-hidden/></button>}
-          </form>)}
+            <SearchAction disabled={busy || transferBusy || !globalQuery.trim()} label={t({ id: "Search", message: "Search" })} />
+          </form>}
       </header>;
-  return <main data-page="read" data-read-view={details || previewManga || importedEntry ? 'series' : tab === 'browse' ? browseTab : tab} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
+  return <main onLoadCapture={captureWorkspaceLight} data-page="read" data-read-view={details || previewManga || importedEntry ? 'series' : tab === 'browse' ? browseTab : tab} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
     <TsugiRail area="read" disabled={busy || transferBusy} workspaceSettings={{ label: t({ id: 'Open Reader settings', message: 'Open Reader settings' }), open: () => switchTab('settings') }} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t({ id: "Reading tools", message: "Reading tools" })}><button title={t({ id: "Import local comic", message: "Import local comic" })} aria-label={t({ id: "Import local comic", message: "Import local comic" })} disabled={busy || transferBusy} onClick={() => { setVaultImportId(undefined); setLocalImportOpen(true); void localImport.controller.begin(); }}><WatchIcon name="Plus"/><span><Trans id="Import local comic">Import local comic</Trans></span></button><button title={t({ id: "Settings", message: "Settings" })} aria-current={tab === 'settings' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchTab('settings')}><WatchIcon name="SlidersHorizontal" data-settings-scope="workspace"/><span><Trans id="Settings">Settings</Trans></span></button></nav>}>
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
         <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t({ id: "Global search", message: "Global search" })} title={t({ id: "Global search", message: "Global search" })} aria-current={tab === 'browse' && browseTab === 'search' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => { switchBrowse('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><WatchIcon name="Search"/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
@@ -1458,7 +1456,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           </form>
           <nav aria-label={t({ id: "Custom categories", message: "Custom categories" })} className="yomi-category-cards">
             {categories.map((category, index) => <button type="button" key={category.id} className="tsugi-category-item yomi-category-card" aria-current={categoryId === category.id ? 'page' : undefined} onClick={() => { setCategoryId(category.id); setRenameCategory(category.name); setConfirmDelete(false); }} disabled={busy}>
-              <img className="yomi-category-art" src={index % 2 ? '/design/shared/hero-train.webp' : '/design/shared/hero-neon.webp'} alt="" />
+              <img className="yomi-category-art" src={localGradientArtwork(index % 2 ? '/design/shared/hero-train.webp' : '/design/shared/hero-neon.webp')} alt="" />
               <span className="yomi-category-copy"><FiFolder aria-hidden /><strong dir="auto">{category.name}</strong><small>{filterReaderLibrary(collectionItems,'all','',category.id,'title',category.name).length} <Trans id="Saved titles">Saved titles</Trans></small></span>
               <span className="yomi-cover-stack" aria-hidden="true">{allLibrary.filter(manga => categoryContains(manga, category.id)).slice(0, 3).map(manga => <MangaCover key={manga.id} manga={manga} imported={catalogueEntry(manga)} visible={visible} fallbackEnabled={visible && coverFallback} />)}</span>
             </button>)}
@@ -1756,40 +1754,4 @@ function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onHeroCov
   return <div ref={box} className="tsugi-manga-cover">{custom.url?<img key={custom.url} src={custom.url} alt="" decoding="async" data-cover-origin="custom" onLoad={()=>onHeroCover?.({url:custom.url!,provider:'custom',kind:'cover'})} onError={custom.failed}/>:jacket.url ? <img key={jacket.url} src={jacket.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" data-cover-origin="metadata" onLoad={()=>{jacket.loaded();onHeroCover?.({url:jacket.url!,provider:'catalogue',kind:'cover'});}} onError={jacket.failed}/> : useSource && url && !failed ? <img src={url} alt="" data-cover-origin="source" onLoad={({currentTarget})=>onHeroCover?.(currentTarget.naturalWidth>1&&currentTarget.naturalHeight>1?{url,provider:'source',kind:'cover'}:null)} onError={()=>setFailed(true)} /> : eligible && fallback ? <img src={fallback} alt="" referrerPolicy="no-referrer" data-cover-origin="metadata" onError={() => setFallback('')} /> : <span className="yomi-cover-fallback" aria-hidden="true"><FiBookOpen /><span>{manga.title}</span></span>}{meter}</div>;
 }
 
-/** One-time native setup without a console window or manual script. */
-export function ReadSetupPage({ openWelcome, onReady, openBooks, openLightNovels }: { openWelcome(): void; onReady(): void; openBooks?: () => void; openLightNovels?:() => void }) {
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState('');
-  async function setup() {
-    setBusy(true);
-    setError('');
-    try {
-      await prepareReading();
-      onReady();
-    } catch (error) {
-      setError(error instanceof Error ? error.message : t({ id: "Reading setup failed.", message: "Reading setup failed." }));
-      setBusy(false);
-    }
-  }
-  return <main data-page="read-setup" className="tsugi-read-root yomi-setup min-h-dvh px-6 pb-12 pt-12 sm:px-10 lg:px-[5vw]">
-    <MediaNavigation area="read" disabled={busy} />
-    <h1 className="my-9 text-4xl font-semibold tracking-tight"><Trans id="Read">Read</Trans></h1>
-    <YomiBanner eyebrow={t({ id: 'Your reading space', message: 'Your reading space' })} title={t({ id: 'A world between pages.', message: 'A world between pages.' })} description={t({ id: 'Set up manga reading or open your local book collection.', message: 'Set up manga reading or open your local book collection.' })} />
-    <section className="max-w-2xl space-y-4">
-      <h2 className="text-xl font-semibold"><Trans id="Set up reading">Set up reading</Trans></h2>
-      <p className="text-[--tsugi-muted]"><Trans id="Tsugi will download and verify its reading engine once. Internet access and a writable application folder are required. No separate Java or manga server installation is needed.">Tsugi will download and verify its reading engine once. Internet access and a writable application folder are required. No separate Java or manga server installation is needed.</Trans></p>
-      <div className="border-t border-[--tsugi-line] pt-4">
-        <h3 className="font-semibold"><Trans id="Mihon-compatible extensions">Mihon-compatible extensions</Trans></h3>
-        <p className="mt-2 text-sm leading-relaxed text-[--tsugi-muted]"><Trans id="Already use Mihon, Komikku or another Tachiyomi-compatible fork? Tsugi supports the same compatible extension repositories. After setup, add a trusted repository URL in Settings → Browse → Sources → Extension repositories, then install individual extensions from Extensions. Sources are not bundled, and compatibility varies by extension.">Already use Mihon, Komikku or another Tachiyomi-compatible fork? Tsugi supports the same compatible extension repositories. After setup, add a trusted repository URL in Settings → Browse → Sources → Extension repositories, then install individual extensions from Extensions. Sources are not bundled, and compatibility varies by extension.</Trans></p>
-      </div>
-      {busy && <p role="status" className="text-[--tsugi-muted]"><Trans id="Preparing reading engine… This may take a few minutes.">Preparing reading engine… This may take a few minutes.</Trans></p>}
-      {error && <p role="alert" className="tsugi-read-error">{error}</p>}
-      <div className="flex flex-wrap gap-3">
-        <button className="tsugi-read-action" disabled={busy} onClick={() => void setup()}>{busy ? t({ id: "Preparing…", message: "Preparing…" }) : error ? t({ id: "Retry setup", message: "Retry setup" }) : t({ id: "Set up reading", message: "Set up reading" })}</button>
-        {openLightNovels&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={openLightNovels}><Trans id="Open Light Novels">Open Light Novels</Trans></button>}
-        {openBooks && <button className="tsugi-read-action" disabled={busy} onClick={openBooks}><Trans id="Open local books">Open local books</Trans></button>}
-        <button className="tsugi-read-action" disabled={busy} onClick={openWelcome}><Trans id="Back to all media">Back to all media</Trans></button>
-      </div>
-    </section>
-  </main>;
-}
+export { ReadSetupPage } from './read-setup-page';

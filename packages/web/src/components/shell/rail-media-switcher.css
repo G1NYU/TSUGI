@@ -105,36 +105,39 @@
   :root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] [data-ui='hero-backdrops'] [data-ui='backdrop-frame'] {transition:max-width var(--tsugi-rail-slide-duration) var(--tsugi-rail-slide-ease);}
 }
 
-/* The host that reserves the sidebar also owns its width. Vault mounts the
-   rail inside the queue; the server layout mounts it inside its sidebar. */
+/* One responsive width contract for Watch (including direct Watch), Music,
+ * Reader, Vault and the signed-in server/AIO layout. Only a deliberate
+ * collapse/expand changes the edge, never a cross-hub navigation. */
+:root[data-host='desktop'] {
+  --tsugi-rail-expanded:270px;
+  --tsugi-rail-collapsed:72px;
+}
+@media (max-width:1300px) and (min-width:761px) {
+  :root[data-host='desktop'] { --tsugi-rail-expanded:232px; }
+}
+@media (max-width:760px) {
+  :root[data-host='desktop'] {
+    --tsugi-rail-expanded:min(221px,52vw);
+    --tsugi-rail-collapsed:58px;
+  }
+}
 :root[data-host='desktop'] :is(
   .tsugi-music-root:has(> .tsugi-desktop-rail),
   .tsugi-read-workspace:has(> .tsugi-desktop-rail),
   .tsugi-vault-root:has(.tsugi-desktop-rail),
-  .tsugi-video-shell:has(.tsugi-desktop-rail)
+  .tsugi-video-shell:has(.tsugi-desktop-rail),
+  .tsugi-direct-watch[data-watch-layout='rail']
 ) {
-  --tsugi-rail-expanded:270px;
-  --tsugi-rail-collapsed:72px;
   --tsugi-rail-width:var(--tsugi-rail-collapsed);
 }
 :root[data-host='desktop'] :is(
   .tsugi-music-root:has(> .tsugi-desktop-rail[data-rail-open='true']),
   .tsugi-read-workspace:has(> .tsugi-desktop-rail[data-rail-open='true']),
   .tsugi-vault-root:has(.kura-rail.tsugi-desktop-rail[data-rail-open='true']),
-  .tsugi-video-shell:has(.tsugi-server-rail.tsugi-desktop-rail[data-rail-open='true'])
+  .tsugi-video-shell:has(.tsugi-server-rail.tsugi-desktop-rail[data-rail-open='true']),
+  .tsugi-direct-watch:has(.tsugi-watch-shared-rail[data-rail-open='true'])
 ) {
   --tsugi-rail-width:var(--tsugi-rail-expanded);
-}
-@media (max-width:1300px) and (min-width:761px) {
-  :root[data-host='desktop'] :is(.tsugi-music-root,.tsugi-read-workspace,.tsugi-vault-root,.tsugi-video-shell):has(.tsugi-desktop-rail) {
-    --tsugi-rail-expanded:232px;
-  }
-}
-@media (max-width:760px) {
-  :root[data-host='desktop'] :is(.tsugi-music-root,.tsugi-read-workspace,.tsugi-vault-root,.tsugi-video-shell):has(.tsugi-desktop-rail) {
-    --tsugi-rail-expanded:min(221px,52vw);
-    --tsugi-rail-collapsed:58px;
-  }
 }
 
 :root[data-host='desktop'] .tsugi-desktop-rail[data-expanded] .tsugi-rail-header > .tsugi-rail-brand {
@@ -167,7 +170,7 @@
   [data-rail-primary='search'] > :is(span,kbd),
   .kura-rail-add > span,.kura-rail-add + .tsugi-rail-local > button > small
 ) { display:none; }
-:root[data-host='desktop'] .tsugi-desktop-rail[data-expanded='false'] :is(.tsugi-rail-local,.tsugi-rail-footer) > button > span:not(.tsugi-reading-unread-dot,.kura-connection-dot,.sr-only) {
+:root[data-host='desktop'] .tsugi-desktop-rail[data-expanded='false'] :is(.tsugi-rail-local,.tsugi-rail-footer) > button > span:not(.tsugi-reading-unread-dot,.kura-connection-dot,.sr-only,[data-rail-icon]) {
   position:absolute;
   inline-size:1px;
   block-size:1px;
@@ -260,7 +263,7 @@
     max-inline-size:none;
   }
 }
-:root[data-host='desktop'] .tsugi-desktop-rail[data-expanded='true'] :is(.tsugi-rail-local,.tsugi-rail-footer) > button > span:not(.tsugi-reading-unread-dot,.kura-connection-dot,.sr-only) {
+:root[data-host='desktop'] .tsugi-desktop-rail[data-expanded='true'] :is(.tsugi-rail-local,.tsugi-rail-footer) > button > span:not(.tsugi-reading-unread-dot,.kura-connection-dot,.sr-only,[data-rail-icon]) {
   min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 
@@ -269,3 +272,166 @@
 }
 
 :root[data-host='desktop'] .tsugi-rail-media > button[aria-busy='true'] {cursor:progress;color:var(--tsugi-ink)}
+
+/* Approved optical refinement only: preserve the shapes, flat navigation,
+ * established media-switcher skin, selection glide, wordmark and click boxes.
+ * Scope to the shared rails; never restyle player/hero or settings-page icons. */
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-expanded] :is(.tsugi-rail-local,.tsugi-rail-footer,.tsugi-rail-media) > button > :is(svg,.tsugi-release-shortcut-icon),
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-expanded] :is(.tsugi-rail-local,.tsugi-rail-footer) > button > [data-rail-icon] > svg {
+  inline-size:23px;block-size:23px;width:23px;height:23px;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-expanded] :is(.tsugi-rail-local,.tsugi-rail-footer,.tsugi-rail-media) > button svg[stroke='currentColor'] {
+  stroke-width:2.05;
+}
+
+/* Expanded navigation uses one baseline grid: header, primary action,
+ * section heading and the first row pair share positions across workspaces.
+ * The collapsed rail, dock skin, account controls and nested collection links
+ * retain their existing specialized layouts. */
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] {
+  --tsugi-rail-row-height:44px;
+  --tsugi-rail-row-gap:6px;
+  --tsugi-rail-row-inset:12px;
+  padding-block-start:calc(var(--tsugi-window-strip) + 20px);
+  gap:12px;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] .tsugi-rail-header {
+  padding-block:0;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] .tsugi-rail-header > .tsugi-rail-brand {
+  height:48px;min-height:48px;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] .tsugi-rail-body {
+  padding-block-start:0;padding-inline:0;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] .tsugi-rail-workspace {
+  padding-block-start:3px;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] .tsugi-rail-workspace .tsugi-rail-local {
+  gap:var(--tsugi-rail-row-gap);padding:0;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] .tsugi-rail-workspace .tsugi-rail-label {
+  margin:0;padding:16px var(--tsugi-rail-row-inset) 4px;
+  font-size:12px;line-height:16px;font-weight:500;letter-spacing:0;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] .tsugi-rail-workspace .tsugi-rail-label:first-of-type {
+  padding-block-start:8px;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] .tsugi-rail-workspace :is([data-rail-primary='search'],.kura-rail-add) {
+  height:48px;min-height:48px;max-height:48px;box-sizing:border-box;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] .tsugi-rail-workspace :is(.tsugi-watch-rail-search,.kura-rail-add) {
+  margin-block:0 var(--tsugi-rail-row-gap);
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] .tsugi-rail-workspace .tsugi-rail-local > button:not([data-rail-primary]) {
+  height:var(--tsugi-rail-row-height);min-height:var(--tsugi-rail-row-height);
+  padding:0 var(--tsugi-rail-row-inset);gap:12px;
+  justify-content:flex-start;align-items:center;font-size:14px;line-height:1.3;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] .tsugi-rail-workspace .tsugi-rail-local > button[data-rail-primary='search'] {
+  padding:0 var(--tsugi-rail-row-inset);gap:12px;font-size:14px;
+  font-weight:400;line-height:1.35;border-radius:9px;color:var(--tsugi-ink);
+}
+@media(max-width:760px) {
+  :root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-rail-open][data-expanded='true'] {
+    padding-block-start:calc(var(--tsugi-window-strip) + 8px);gap:8px;
+  }
+}
+
+/* Below the split-scroll height, every rail scrolls as one column. Do not
+ * reserve a native scrollbar gutter in only some hubs: it steals 10px from
+ * their controls and shifts the visible edges during a hub switch. */
+@media (min-width:761px) and (max-height:639px) {
+  :root[data-host='desktop'] .tsugi-desktop-rail[data-ui] .tsugi-rail-body {
+    scrollbar-width:none;scrollbar-gutter:auto;
+  }
+}
+
+/* The Watch search tile is the shared primary search affordance, not a flat
+ * navigation item. Keep its silhouette, text and icon consistent in each hub. */
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui][data-area][data-expanded='false'] .tsugi-rail-body .tsugi-rail-local > button[data-rail-primary='search'] {
+  height:44px;min-height:44px;max-height:44px;border-radius:9px;
+}
+
+/* Kai keeps the icon-only Search hitbox but removes its independent tile. */
+@media (forced-colors:none) {
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-desktop-rail[data-kai-rail] :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] {
+    background:transparent!important;box-shadow:none!important;color:var(--tsugi-muted);
+  }
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-desktop-rail[data-kai-rail] :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search']:is(:hover,:focus-visible) {
+    color:var(--tsugi-ink);
+  }
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-desktop-rail[data-kai-rail] :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search']:is([aria-current='page'],[aria-pressed='true']) {
+    color:var(--tsugi-accent)!important;
+  }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-desktop-rail[data-kai-rail] button[data-rail-primary='search'] > svg {
+    transition:scale var(--tsugi-feedback-release,180ms) var(--tsugi-feedback-ease);
+  }
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-desktop-rail[data-kai-rail] button[data-rail-primary='search']:active:not(:disabled) > svg {
+    scale:.94;transition-duration:var(--tsugi-feedback-press,80ms);
+  }
+}
+
+/* Kai follows the original AIO desktop rail: the workspace atmosphere is one
+ * continuous surface, rather than a separate strip in front of it. Even a
+ * short fading veil creates a visible band and independent compositing
+ * boundary; leave the rail entirely unpainted. Contrast belongs to the
+ * existing continuous workspace/hero shading. The media dock,
+ * navigation selections, rail sizing and slide animation remain unchanged.
+ * Reference: Viren070/AIOStreams a5dd3b7 packages/ui/src/shared/sidebar.tsx. */
+:root[data-host='desktop'] .tsugi-desktop-rail[data-kai-rail][data-ui][data-area][data-expanded] {
+  background:transparent;
+  border:0;
+  box-shadow:none;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+:root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] [data-ui='sidebar']:has(> .tsugi-desktop-rail[data-kai-rail]) {
+  background:transparent;
+  border:0;
+  box-shadow:none;
+}
+/* The rail is not a translucent panel: the opaque workspace already paints
+ * underneath it, even with reduced transparency. Retain the high-contrast
+ * system surface only in forced colors. */
+@media (forced-colors:active) {
+  :root[data-host='desktop'] .tsugi-desktop-rail[data-kai-rail][data-ui][data-area][data-expanded] {
+    background:var(--tsugi-rail-panel);
+  }
+}
+/* Kai's icon-only rail is deliberately permanent, so navigating between
+ * workspaces cannot pick up an old per-installation expansion choice. The
+ * label pill mirrors the upstream tooltip without shifting the layout. */
+:root[data-edition='kai'][data-host='desktop'] .tsugi-desktop-rail[data-kai-rail] {
+  transition:none;
+}
+/* The fixed Kai rail cannot expand. Do not retain Watch's rail-width layout
+ * animation on AIO resize; hero image/slide opacity transitions are separate. */
+:root[data-edition='kai'][data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] :is(
+  .UI-AppLayout__root.with-sidebar > .UI-AppLayout__root,
+  [data-ui='server-home'] > [data-ui='hero'],
+  [data-ui='hero-content'],
+  [data-ui='hero-backdrops'] [data-ui='backdrop-frame']
+) {transition:none;}
+
+.tsugi-rail-tip[data-kai-rail-tip] {
+  transform:translateY(-50%);
+  border-radius:999px;
+  padding:6px 11px;
+  max-inline-size:calc(100vw - 90px);
+  overflow-wrap:anywhere;
+  font-size:12px;
+  font-weight:550;
+  line-height:1.35;
+  background:color-mix(in srgb,var(--tsugi-canvas) 92%,var(--tsugi-panel));
+  box-shadow:0 3px 12px rgb(0 0 0 / 24%);
+}
+/* Vault used reversed compact outer insets. Keep all Kai icon centres and
+ * the media switcher on the very same x coordinate as Music and Reader. */
+@media(max-width:760px) {
+  :root[data-host='desktop'] .tsugi-desktop-rail.kura-rail[data-kai-rail][data-expanded='false'] {
+    padding-inline:4px 5px;
+  }
+}

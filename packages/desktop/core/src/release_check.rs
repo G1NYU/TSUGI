@@ -6,9 +6,9 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const API:&str="https://api.github.com/repos/G1NYU/TSUGI";
-const ASSET:&str="Tsugi-windows-x64.zip"; // earlier stable releases
-const INSTALLER:&str="Tsugi-windows-x64-setup.exe";
+const API:&str="https://api.github.com/repos/G1NYU/TSUGI-KAI";
+const ASSET:&str="Tsugi-Kai-windows-x64.zip"; // earlier stable releases
+const INSTALLER:&str="Tsugi-Kai-windows-x64-setup.exe";
 const CHECKSUM:&str="SHA256SUMS.txt";
 const LIMIT:u64=512*1024;
 type ReleaseCache = Mutex<BTreeMap<String, (String, Value)>>;
@@ -38,7 +38,7 @@ fn build_info(root:&Path)->Option<Value>{
     file.take(8193).read_to_end(&mut bytes).ok()?;
     if bytes.len()>8192{return None;}
     let value:Value=serde_json::from_slice(bytes.strip_prefix(&[0xef,0xbb,0xbf]).unwrap_or(&bytes)).ok()?;
-    (value["repository"]=="G1NYU/TSUGI"&&value["commit"].as_str().is_some_and(|sha|hex(sha,40))).then_some(value)
+    (value["repository"]=="G1NYU/TSUGI-KAI"&&value["commit"].as_str().is_some_and(|sha|hex(sha,40))).then_some(value)
 }
 pub fn local_identity(root:&Path)->(Option<String>,Option<String>){
     let info=build_info(root);
@@ -112,7 +112,7 @@ fn agent()->ureq::Agent{
 fn stable_tag(release:&Value)->Result<&str,&'static str>{
     let name=release["tag_name"].as_str().ok_or("Missing release tag.")?;
     if !tag(name)||release["draft"]!=false||release["prerelease"]!=false||
-        release["html_url"]!=format!("https://github.com/G1NYU/TSUGI/releases/tag/{name}"){
+        release["html_url"]!=format!("https://github.com/G1NYU/TSUGI-KAI/releases/tag/{name}"){
         return Err("Unsupported Tsugi stable release.");
     }
     Ok(name)
@@ -123,7 +123,7 @@ fn asset<'a>(release:&'a Value,name:&str,tag:&str,max:u64)->Result<&'a Value,&'s
     let mut matches=rows.iter().filter(|row|row["name"]==name);
     let row=matches.next().ok_or("Missing required release asset.")?;
     if matches.next().is_some()||row["state"]!="uploaded"||
-        row["browser_download_url"]!=format!("https://github.com/G1NYU/TSUGI/releases/download/{tag}/{name}")||
+        row["browser_download_url"]!=format!("https://github.com/G1NYU/TSUGI-KAI/releases/download/{tag}/{name}")||
         !row["size"].as_u64().is_some_and(|size|size>0&&size<=max){
         return Err("Invalid Tsugi release asset.");
     }
@@ -207,13 +207,13 @@ mod tests{
         let commit="a".repeat(40);
         let release=json!({
             "tag_name":"v0.1.0","draft":false,"prerelease":false,
-            "html_url":"https://github.com/G1NYU/TSUGI/releases/tag/v0.1.0",
+            "html_url":"https://github.com/G1NYU/TSUGI-KAI/releases/tag/v0.1.0",
             "target_commitish":commit,"body":"Release notes",
             "assets":[
                 {"name":ASSET,"state":"uploaded","size":1000,"digest":format!("sha256:{}","b".repeat(64)),
-                    "browser_download_url":format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{ASSET}")},
+                    "browser_download_url":format!("https://github.com/G1NYU/TSUGI-KAI/releases/download/v0.1.0/{ASSET}")},
                 {"name":CHECKSUM,"state":"uploaded","size":88,
-                    "browser_download_url":format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{CHECKSUM}")}
+                    "browser_download_url":format!("https://github.com/G1NYU/TSUGI-KAI/releases/download/v0.1.0/{CHECKSUM}")}
             ]
         });
         (release,json!({"ref":"refs/tags/v0.1.0","object":{"type":"commit","sha":commit}}))
@@ -227,10 +227,20 @@ mod tests{
         assert!(!tag("v0.01.0"));assert!(!tag("v0.1.0-beta"));assert!(!tag("../bad"));
     }
     #[test]
+    fn refuses_regular_tsugi_release_channel(){
+        let (mut release,reference)=fixture();
+        release["html_url"]=json!("https://github.com/G1NYU/TSUGI/releases/tag/v0.1.0");
+        assert!(project_release(&release,&reference,None).is_err());
+        let (mut release,reference)=fixture();
+        release["assets"][0]["name"]=json!("Tsugi-windows-x64-setup.exe");
+        release["assets"][0]["browser_download_url"]=json!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/Tsugi-windows-x64-setup.exe");
+        assert!(project_release(&release,&reference,None).is_err());
+    }
+    #[test]
     fn installer_only_release_and_legacy_zip_are_supported(){
         let (mut release,reference)=fixture();
         release["assets"][0]["name"]=json!(INSTALLER);
-        release["assets"][0]["browser_download_url"]=json!(format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{INSTALLER}"));
+        release["assets"][0]["browser_download_url"]=json!(format!("https://github.com/G1NYU/TSUGI-KAI/releases/download/v0.1.0/{INSTALLER}"));
         assert_eq!(project_release(&release,&reference,Some("a".repeat(40))).unwrap()["packageBytes"],1000);
         let mut bad=release.clone();
         bad["assets"][0]["digest"]=Value::Null;
@@ -354,7 +364,7 @@ mod tests{
     fn install_requires_canonical_setup_a_newer_version_and_proven_ancestry(){
         let (mut release,reference)=fixture();
         release["assets"][0]["name"]=json!(INSTALLER);
-        release["assets"][0]["browser_download_url"]=json!(format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{INSTALLER}"));
+        release["assets"][0]["browser_download_url"]=json!(format!("https://github.com/G1NYU/TSUGI-KAI/releases/download/v0.1.0/{INSTALLER}"));
         let base_commit="c".repeat(40);
         let ancestor=json!({"status":"ahead","base_commit":{"sha":base_commit},"merge_base_commit":{"sha":base_commit},"ahead_by":2,"behind_by":0});
         for (current,query_ahead,ancestor_found,download) in [

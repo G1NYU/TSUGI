@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { selectionTrackRadius } from './selection-track-radius';
+import { measureSelectionBox } from './selection-box';
 
 // eslint-disable-next-line lingui/no-unlocalized-strings -- DOM selectors and KeyboardEvent.key values.
 const choiceSelector = ':scope > button:not(:disabled,[aria-disabled=true],[hidden],[data-glide-action])';
@@ -52,8 +53,14 @@ export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'b
       }
       marker.hidden = false;
       const inset = 1;
-      const left = button.offsetLeft + inset;
-      const top = button.offsetTop + inset;
+      const railDock = host.classList.contains('tsugi-rail-media');
+      const box = document.documentElement.dataset.host === 'desktop'
+        ? measureSelectionBox(host, button)
+        : { left: button.offsetLeft, top: button.offsetTop, width: button.offsetWidth, height: button.offsetHeight };
+      const left = box.left + inset;
+      const top = box.top + inset;
+      const width = box.width - inset * 2;
+      const height = box.height - inset * 2;
       // Use the track's real curvature, including its padding and border.
       // Unboxed groups keep their authored selection style.
       if (document.documentElement.dataset.host === 'desktop') {
@@ -91,14 +98,14 @@ export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'b
           );
         }
       }
-      if (host.classList.contains('tsugi-rail-media')) {
+      if (railDock) {
         // Follow a resizing dock immediately; only a destination change glides.
         if (!previous || previous.selection !== selection) marker.style.transition = '';
-        else if (previous.left !== left || previous.top !== top || Math.abs(marker.offsetWidth - (button.offsetWidth - inset * 2)) > 1 || Math.abs(marker.offsetHeight - (button.offsetHeight - inset * 2)) > 1) marker.style.transition = 'none';
+        else if (previous.left !== left || previous.top !== top || Math.abs(parseFloat(marker.style.inlineSize) - width) > .01 || Math.abs(parseFloat(marker.style.blockSize) - height) > .01) marker.style.transition = 'none';
       }
       marker.style.transform = `translate3d(${left}px, ${top}px, 0)`;
-      marker.style.inlineSize = `${button.offsetWidth - inset * 2}px`;
-      marker.style.blockSize = `${button.offsetHeight - inset * 2}px`;
+      marker.style.inlineSize = `${width}px`;
+      marker.style.blockSize = `${height}px`;
       if (!marker.dataset.ready) {
         // Commit the initial position before allowing later transitions.
         void marker.offsetWidth;

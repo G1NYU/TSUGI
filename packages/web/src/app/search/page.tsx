@@ -12,6 +12,7 @@ import {
   ContextMenuTrigger,
 } from '@aiostreams/ui/context-menu';
 import { CompactSearch } from '@/components/shell/search-controls';
+import { AioSpotlight, type SpotlightGroup } from './spotlight';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useDebounce } from '@aiostreams/ui/hooks/debounce';
 import { currentHost, type Hearing } from '@/lib/hosts';
@@ -96,17 +97,16 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
   // A remote reaches the microphone in one press, and the keyboard only on Select.
   const voiceFirst = !!voice && !!currentHost().tv;
   const desktop = currentHost().name === 'desktop';
-  const idle = desktop && !typed;
 
   // Keeps the term in the address, so back returns to the same results.
   React.useEffect(() => {
     if (query !== initialTerm) {
-      navigate(to.search(query), { replace: true });
+      navigate(to.search(query), { replace: true, keepScroll: desktop });
     }
-  }, [query, initialTerm]);
+  }, [query, initialTerm, desktop]);
 
   const hints =
-    suggesting && typed.length >= 2
+    suggesting && typed.length >= 2 && !suggestions.isPlaceholderData
       ? (suggestions.data?.SearchHints ?? [])
       : [];
   useKeyboardCompletions(hints.map((h) => h.Name ?? '').filter(Boolean));
@@ -143,9 +143,10 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
     ? []
     : (channels.data?.Items ?? []);
   const loading =
-    (combine ? mixed.isLoading : moviesLoading || showsLoading) ||
-    people.isLoading ||
-    people.isPlaceholderData;
+    (combine ? mixed.isLoading || mixed.isPlaceholderData : moviesLoading || showsLoading) ||
+    people.isLoading || people.isPlaceholderData ||
+    (live && (channels.isLoading || channels.isPlaceholderData)) ||
+    (stock && (collections.isLoading || collections.isPlaceholderData || episodes.isLoading || episodes.isPlaceholderData));
   const found =
     (combine
       ? !!mixed.data?.Items?.length || !!named.length
@@ -154,34 +155,7 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
     !!collectionItems.length ||
     !!episodeItems.length;
 
-  return (
-    <PageBody>
-      <section className={desktop ? 'tsugi-video-search-workspace' : 'space-y-6'} data-idle={idle || undefined}>
-      <h1 data-ui="page-title" className="text-3xl font-bold">
-        <Trans>Search</Trans>
-      </h1>
-      {idle && <p className="tsugi-video-search-intro"><Trans>Find movies, series and people across your connected server.</Trans></p>}
-      <div className={cn('flex items-center gap-2', desktop ? 'tsugi-video-search-field' : 'max-w-xl')}>
-        {voiceFirst && voice.button}
-        <CompactSearch
-          autoFocus={!voiceFirst}
-          type="search"
-          autoComplete="off"
-          enterKeyHint="search"
-          value={term}
-          onChange={event=>setTerm(event.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') choose(term);
-          }}
-          placeholder={
-            voice?.hearing ? t`Listening…` : t`Movies, shows and people`
-          }
-          data-ui="search-input"
-          fieldClass="flex-1"
-        />
-        {!voiceFirst && voice?.button}
-      </div>
-      {hints.length > 0 && (
+  const suggestionRows = hints.length > 0 && (
         <ul data-ui="search-suggestions" className="-mx-2 max-w-xl">
           {hints.map((hint) => (
             <li
@@ -198,8 +172,8 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
             </li>
           ))}
         </ul>
-      )}
-      {!typed && history.terms.length > 0 && (
+      );
+  const historyRows = (portalContainer?: HTMLElement | null) => !typed && history.terms.length > 0 && (
         <section data-ui="search-history" className="max-w-xl space-y-1">
           <div className="flex items-center justify-between gap-3">
             <h2
@@ -228,7 +202,7 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
                       onClick={() => choose(term)}
                     />
                   </ContextMenuTrigger>
-                  <ContextMenuContent data-ui="search-history-menu" aria-label={t`Search history actions`}>
+                  <ContextMenuContent data-ui="search-history-menu" aria-label={t`Search history actions`} portalContainer={portalContainer}>
                     <ContextMenuLabel className="tsugi-card-menu-title"><span className="tsugi-card-menu-title-text">{term}</span></ContextMenuLabel>
                     <ContextMenuItem onSelect={() => history.remove(term)}>
                       <BiX className="tsugi-card-menu-icon" aria-hidden />
@@ -250,15 +224,56 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
             ))}
           </ul>
         </section>
-      )}
-      {idle && <div className="tsugi-video-search-actions">
-        <h2><Trans>Browse instead</Trans></h2>
-        <div className="tsugi-search-shortcuts">
-          <Button intent="gray-subtle" onClick={() => navigate(to.home)}><Trans>Home</Trans></Button>
-          <Button intent="gray-subtle" onClick={() => navigate(to.discover())}><Trans>Discover</Trans></Button>
-          <Button intent="gray-subtle" onClick={() => navigate(to.favourites())}><Trans>Favourites</Trans></Button>
-        </div>
-      </div>}
+      );
+
+  if (desktop) {
+    const mixedItems = mixed.isPlaceholderData ? [] : (mixed.data?.Items ?? []);
+    const groups: SpotlightGroup[] = [
+      ...(combine ? [{ id: 'mixed' as const, label: t`Movies and shows`, items: mixedItems }] : [
+        { id: 'movies' as const, label: t`Movies`, items: movieItems },
+        { id: 'shows' as const, label: t`Shows`, items: showItems },
+      ]),
+      { id: 'collections', label: t`Collections`, items: collectionItems },
+      { id: 'episodes', label: t`Episodes`, items: episodeItems },
+      { id: 'people', label: t`People`, items: named.map(({person}) => person) },
+      { id: 'channels', label: t`Channels`, items: channelItems },
+    ];
+    return <AioSpotlight
+      term={term} query={query} loading={loading}
+      groups={groups} peopleFirst={peopleFirst} voice={voice?.button} listening={!!voice?.hearing}
+      onTerm={setTerm} onChoose={choose} onResult={()=>history.add(query)}
+      suggestions={suggestionRows} history={historyRows}
+    />;
+  }
+
+  return (
+    <PageBody>
+      <section className="space-y-6">
+      <h1 data-ui="page-title" className="text-3xl font-bold">
+        <Trans>Search</Trans>
+      </h1>
+      <div className="flex items-center gap-2 max-w-xl">
+        {voiceFirst && voice.button}
+        <CompactSearch
+          autoFocus={!voiceFirst}
+          type="search"
+          autoComplete="off"
+          enterKeyHint="search"
+          value={term}
+          onChange={event=>setTerm(event.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') choose(term);
+          }}
+          placeholder={
+            voice?.hearing ? t`Listening…` : t`Movies, shows and people`
+          }
+          data-ui="search-input"
+          fieldClass="flex-1"
+        />
+        {!voiceFirst && voice?.button}
+      </div>
+      {suggestionRows}
+      {historyRows()}
       </section>
       {searching && (
         <div
@@ -382,6 +397,7 @@ const TermButton = React.forwardRef<
       ref={ref}
       type="button"
       data-focus="own"
+      data-aio-result=""
       className={cn(
         'flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-start focus-visible:bg-white/10 [[data-tv]_&]:py-3',
         className

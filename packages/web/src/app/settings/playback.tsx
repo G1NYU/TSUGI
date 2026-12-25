@@ -3,6 +3,7 @@ import { plural, t } from '@lingui/core/macro';
 import { Select } from '@aiostreams/ui/select';
 import { Switch } from '@aiostreams/ui/switch';
 import { shellHost } from '@/lib/hosts/shell';
+import { kaiEdition } from '@/lib/edition';
 import { usePlaybackPrefs } from '@/lib/jellyfin/user-config';
 import {
   settings,
@@ -124,7 +125,7 @@ export function PlaybackSection() {
         {!localWatch && <QuickFiltersRow />}
         {!localWatch && <BadgesRow />}
       </SettingsCard>
-      {deviceFirstVersion && <SettingsCard
+      {!kaiEdition && deviceFirstVersion && <SettingsCard
         name="autoplay-stream-filters"
         title={t`Autoplay stream filters`}
         description={t`Applies to Watch add-ons on this device when TSUGI picks a stream automatically. If no stream matches, you can still choose one yourself.`}

@@ -313,7 +313,7 @@ export async function verifyTsugiUpdateNotice({browser,origin,installDesktopFixt
       assert.ok(await dialog.locator('.tsugi-intro-art img').evaluate(async image=>{await image.decode();return image.naturalWidth>0;}),'approved app settings artwork remains');
       await dialog.locator('.tsugi-intro-art-signature').waitFor();
       assert.equal(await page.evaluate(()=>window.__releaseChecks),1);
-      assert.equal(await updates.getByRole('link',{name:'View release on GitHub',exact:true}).getAttribute('href'),'https://github.com/G1NYU/TSUGI/releases/tag/v0.2.0');
+      assert.equal(await updates.getByRole('link',{name:'View release on GitHub',exact:true}).getAttribute('href'),'https://github.com/G1NYU/'+(process.env.TSUGI_EDITION==='kai'?'TSUGI-KAI':'TSUGI')+'/releases/tag/v0.2.0');
       assert.equal(await updates.getByText('Published SHA-256',{exact:true}).isVisible(),false,'technical fields do not crowd the primary actions');
       if(newer&&screenshotDir)await page.screenshot({path:join(screenshotDir,'app-settings-verified-update-wide.png'),animations:'disabled'});
       await updates.getByText('Build details',{exact:true}).focus();await page.keyboard.press('Space');

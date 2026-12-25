@@ -462,20 +462,22 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await page.setViewportSize({ width, height:width >= 1440 ? 900 : 850 });
       const geometry = await expandEntry.evaluate(button => {
         const box = button.getBoundingClientRect();
-        const label = button.querySelector('span');
+        const glyph = button.querySelector('svg').getBoundingClientRect();
         const tools = button.parentElement.getBoundingClientRect();
         const track = button.closest('.tsugi-mini-player-grid').querySelector('.tsugi-mini-track').getBoundingClientRect();
         const transport = [...button.closest('.tsugi-mini-player-grid').querySelectorAll('.oto-transport,.oto-timeline')].map(node=>node.getBoundingClientRect());
         const disjoint=(a,b)=>a.left>=b.right-1||a.right<=b.left+1||a.top>=b.bottom-1||a.bottom<=b.top+1;
         return {
-          width:box.width, height:box.height, edge:innerWidth-box.right, labelWidth:label.clientWidth, labelContent:label.scrollWidth,
+          width:box.width, height:box.height, edge:innerWidth-box.right, glyphCenter:Math.abs(glyph.left+glyph.width/2-box.left-box.width/2),
           clearTrack:disjoint(tools,track),clearTransport:transport.every(box=>disjoint(tools,box)),
           pageFits:document.documentElement.scrollWidth<=innerWidth+1,
         };
       });
-      assert.ok(geometry.width>=40 && geometry.height >= (width<=600 ? 44 : 40) && geometry.edge>=8, 'Expand player target fits the '+width+'px bar: '+JSON.stringify(geometry));
-      assert.ok(geometry.labelWidth>0 && geometry.labelContent<=geometry.labelWidth+1 && geometry.clearTrack && geometry.clearTransport && geometry.pageFits, 'Expand label, tools, track and transport stay readable and separate at '+width+'px: '+JSON.stringify(geometry));
+      assert.ok(geometry.width>=40 && geometry.width<=44.5 && geometry.height >= (width<=600 ? 44 : 40) && geometry.edge>=8, 'Expand player target fits the '+width+'px bar: '+JSON.stringify(geometry));
+      assert.ok(geometry.glyphCenter<=1 && geometry.clearTrack && geometry.clearTransport && geometry.pageFits, 'Expand icon, tools, track and transport stay centered and separate at '+width+'px: '+JSON.stringify(geometry));
       assert.equal(await expandEntry.getAttribute('aria-haspopup'), 'dialog');
+      assert.equal(await expandEntry.getAttribute('aria-label'), 'Expand player');
+      assert.equal(await expandEntry.getAttribute('title'), 'Expand player');
       if(width===2048 || width===480) await capture('music-expand-entry-'+width);
     }
     await page.setViewportSize({width:2048,height:1124});
@@ -511,7 +513,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     }
     assert.equal(streamRequests,entryStreamRequests,'expanded entry never re-resolves the track');
     await page.emulateMedia({reducedMotion:'no-preference'});
-    console.log('PASS: labelled full-player entry fits 390–2048px, opens by keyboard, restores each opener and preserves the playing session.');
+    console.log('PASS: compact full-player entry fits 390–2048px, opens by keyboard, restores each opener and preserves the playing session.');
     await music.getByRole('button', { name: 'Open listening panel', exact: true }).click();
     const collectionDock = music.locator('[data-ui="music-listening-dock"]');
     await collectionDock.waitFor();

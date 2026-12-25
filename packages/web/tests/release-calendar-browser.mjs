@@ -39,11 +39,12 @@ export async function verifyReleaseCalendarBrowser({browser,origin,installDeskto
         const region={US:'America/New_York',GB:'Europe/London',FR:'Europe/Paris',KR:'Asia/Seoul',JP:'Asia/Tokyo',web:'UTC'}[code];
         const rows=names.map((name,i)=>{
           const id=71000+idx*100+i;
-          const show={id,name,type:'Scripted',genres:['Drama'],externals:{imdb:'tt'+id},image:{medium:'https://static.tvmaze.com/uploads/images/medium_portrait/1/'+id+'.jpg'},premiered:'2025-01-01',
+          const show={id,name,type:code==='JP'?'Animation':'Scripted',genres:code==='JP'?['Anime']:['Drama'],externals:{imdb:'tt'+id},image:{medium:'https://static.tvmaze.com/uploads/images/medium_portrait/1/'+id+'.jpg'},premiered:'2025-01-01',
             ...(code==='web'?{webChannel:{name:'Demo streaming',country:{timezone:region}}}:{network:{name:'Demo '+code,country:{code,timezone:region}}})};
           return {id:id+100000,name:'Fixture episode '+String(i+1),season:2,number:i+1,airdate:date,airtime:'20:00',airstamp:date+'T20:00:00+00:00',runtime:48,...(code==='web'?{_embedded:{show}}:{show})};
         });
         if(code==='US'){const original=rows[0];rows.push({...original,id:original.id+700000,number:12,name:'Fixture encore'});}
+        if(code==='JP')rows.push({...rows[0],id:830003,show:{...rows[0].show,id:830003,name:'Unmapped Japan fixture',externals:{imdb:null}}});
         return route.fulfill({json:rows,headers:{'access-control-allow-origin':'*'}});
       }
       return route.abort();
@@ -91,11 +92,10 @@ export async function verifyReleaseCalendarBrowser({browser,origin,installDeskto
     const cal=watch.locator('[data-ui="series-discovery"][data-calendar]');
     const usa=cal.locator('[data-feed="broadcast-us"]');
     const gb=cal.locator('[data-feed="broadcast-gb"]');
-    const france=cal.locator('[data-feed="broadcast-fr"]');
     const korea=cal.locator('[data-feed="broadcast-kr"]');
     const japan=cal.locator('[data-feed="broadcast-jp"]');
     await cal.locator('[data-feed="streaming-tomorrow"] [data-ui="release-calendar-card"]').first().waitFor({state:'attached'});
-    assert.deepEqual(await cal.locator('[data-feed]').evaluateAll(nodes=>nodes.map(el=>el.dataset.feed)),['broadcast-us','broadcast-kr','broadcast-jp','broadcast-fr','broadcast-gb','streaming-today','streaming-tomorrow']);
+    assert.deepEqual(await cal.locator('[data-feed]').evaluateAll(nodes=>nodes.map(el=>el.dataset.feed)),['broadcast-us','broadcast-kr','broadcast-jp','broadcast-gb','streaming-today','streaming-tomorrow']);
     const personal=cal.locator('[data-ui="personal-airing-calendar"]');
     await personal.getByText('My upcoming episodes',{exact:true}).waitFor();
     await personal.getByText('Weekend series fixture with an unusually long title for a season premiere',{exact:true}).waitFor();
@@ -111,10 +111,10 @@ export async function verifyReleaseCalendarBrowser({browser,origin,installDeskto
     assert.ok(await personal.locator('time').first().getAttribute('datetime'));
     assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.filter(c=>c.kind==='profile-request'&&c.action.itemId==='tt9876543'&&c.action.kind==='browse-metadata').length),1,'one passive metadata read for the saved series');
     const actualRequests=[...new Set(scheduleRequests)];
-    assert.deepEqual(actualRequests.map(request=>request.split(':')[0]),['US','KR','JP','FR','GB','web','web'],'calendar requests each displayed country, then both global streaming dates');
+    assert.deepEqual(actualRequests.map(request=>request.split(':')[0]),['US','KR','JP','GB','web','web'],'calendar requests each displayed country, then both global streaming dates');
     assert.notEqual(actualRequests.at(-2),actualRequests.at(-1),'the two streaming feeds cover distinct dates');
-    assert.equal(await cal.locator('.tsugi-release-region img').count(),5,'only genuine regional feeds show flags');
-    for(const [row,label,code] of [[france,'France','FR'],[korea,'South Korea','KR'],[japan,'Japan','JP']]){
+    assert.equal(await cal.locator('.tsugi-release-region img').count(),4,'only genuine regional feeds show flags');
+    for(const [row,label,code] of [[korea,'South Korea','KR'],[japan,'Japan','JP']]){
       assert.equal(await row.locator('.tsugi-release-region h3').innerText(),label);
       const flag=row.locator('.tsugi-release-region img');
       assert.equal(await flag.getAttribute('src'),`/reader-marks/languages/${code}.svg`);
@@ -123,7 +123,10 @@ export async function verifyReleaseCalendarBrowser({browser,origin,installDeskto
       assert.match(await row.locator('[data-ui="release-calendar-card"]').first().innerText(),new RegExp(`Demo ${code}`));
     }
 
-    const calendarSearch=watch.locator('.tsugi-release-toolbar').getByRole('button',{name:'Search TVmaze series',exact:true});
+    assert.equal(await cal.locator('[data-feed="broadcast-fr"]').count(),0,'France is removed from the calendar');
+    assert.equal(await japan.locator('[data-ui="release-calendar-card"]').count(),8,'all mapped anime in the Japan schedule are shown');
+    assert.equal(await japan.getByText('Unmapped Japan fixture',{exact:true}).count(),0,'unmapped titles cannot acquire fabricated playback IDs');
+    const calendarSearch=watch.locator('.tsugi-release-toolbar').getByRole('button',{name:'Search movies & series',exact:true});
     await calendarSearch.click();
     const dialog=page.getByRole('dialog',{name:'Search titles',exact:true});
     await dialog.waitFor();
@@ -191,6 +194,11 @@ export async function verifyReleaseCalendarBrowser({browser,origin,installDeskto
       if(screenshotDir){
         await page.locator('img:visible').evaluateAll(imgs=>Promise.allSettled(imgs.filter(img=>{const r=img.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth}).map(img=>img.decode())));
         await page.screenshot({path:join(screenshotDir,'release-calendar-fixture-'+width+'.png'),animations:'disabled'});
+        if(width===2048||width===390){
+          await japan.scrollIntoViewIfNeeded();
+          await japan.locator('img').evaluateAll(imgs=>Promise.allSettled(imgs.map(img=>img.decode())));
+          await page.screenshot({path:join(screenshotDir,'release-calendar-japan-'+width+'.png'),animations:'disabled'});
+        }
         if(width===2560||width===390){
           await personal.scrollIntoViewIfNeeded();
           await personal.locator('img').evaluateAll(imgs=>Promise.allSettled(imgs.map(img=>img.decode())));
@@ -198,15 +206,15 @@ export async function verifyReleaseCalendarBrowser({browser,origin,installDeskto
         }
       }
     }
-    // The following day is a new cache key. France still renders its real
+    // The following day is a new cache key. Japan still renders its real
     // flag and heading when TVmaze has no IMDb-mapped schedule entries.
-    emptyCountry='FR';
+    emptyCountry='JP';
     const nextDate=new Date();nextDate.setDate(nextDate.getDate()+1);
     await page.clock.setFixedTime(nextDate);
     await watch.locator('.tsugi-release-toolbar [data-ui="watch-catalogue-refresh"]').click();
-    await france.getByText('No mapped series in this schedule.',{exact:true}).waitFor();
-    assert.equal(await france.locator('.tsugi-release-region h3').innerText(),'France');
-    assert.equal(await france.locator('[data-ui="release-calendar-card"]').count(),0);
+    await japan.getByText('No mapped series in this schedule.',{exact:true}).waitFor();
+    assert.equal(await japan.locator('.tsugi-release-region h3').innerText(),'Japan');
+    assert.equal(await japan.locator('[data-ui="release-calendar-card"]').count(),0);
     await korea.locator('[data-ui="release-calendar-card"]').first().waitFor({state:'attached'});
     await personal.locator('[data-ui="release-calendar-card"]').first().waitFor({state:'attached'});
     assert.match(await personal.innerText(),/S01E02 · Upcoming episode/);

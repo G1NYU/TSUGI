@@ -20,11 +20,11 @@ if ($other.Count -eq 1) {
     try { New-Item -ItemType Directory -Path $candidate | Out-Null; $root = $candidate } catch { Write-Host 'Alternate drive not writable; using temporary test root.' }
 }
 New-Item -ItemType Directory -Path $root -Force | Out-Null
-$target = Join-Path $root 'Custom TSUGI folder'
+$target = Join-Path $root 'Custom TSUGI Kai folder'
 $expected = Join-Path $root 'expected'
 $mode = '/CURRENTUSER'
-$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
-$otherRegistry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
+$otherRegistry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
 $programs = [Environment]::GetFolderPath('Programs')
 $desktop = [Environment]::GetFolderPath('DesktopDirectory')
 if ($AllUsers) {
@@ -34,20 +34,20 @@ if ($AllUsers) {
         throw 'All-users installer smoke requires an elevated Windows runner'
     }
     $mode = '/ALLUSERS'
-    $target = Join-Path $env:ProgramFiles "TSUGI Installer Smoke $id"
-    $registry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
-    $otherRegistry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+    $target = Join-Path $env:ProgramFiles "TSUGI Kai Installer Smoke $id"
+    $registry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
+    $otherRegistry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.KAI.Windows_is1'
     $programs = [Environment]::GetFolderPath('CommonPrograms')
     $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
 }
-$shortcut = Join-Path $programs 'TSUGI\TSUGI.lnk'
-$desktopShortcut = Join-Path $desktop 'TSUGI.lnk'
-$data = Join-Path $env:LOCALAPPDATA 'TSUGI'
+$shortcut = Join-Path $programs 'TSUGI Kai\TSUGI Kai.lnk'
+$desktopShortcut = Join-Path $desktop 'TSUGI Kai.lnk'
+$data = Join-Path $env:LOCALAPPDATA 'TSUGI Kai'
 $sentinel = Join-Path $data "installer-smoke-$id.txt"
 $createdDataDir = -not (Test-Path -LiteralPath $data)
 $runtime = Join-Path $data 'read-tools'
 $runtimeCreated = $false
-$expectedAppId = 'G1NYU.TSUGI.Windows'
+$expectedAppId = 'G1NYU.TSUGI.KAI.Windows'
 if ((Test-Path $registry) -or (Test-Path $otherRegistry) -or (Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $runtime)) { throw 'Installer smoke requires a clean runner account and installation/runtime location' }
 if ((Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Installer smoke requires fresh shortcuts' }
 function Install-Test([string]$Destination, [string]$Program = $setup) {
@@ -70,7 +70,7 @@ function Assert-Payload {
         if ((Get-FileHash -LiteralPath (Join-Path $expected $name) -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath (Join-Path $target $name) -Algorithm SHA256).Hash) { throw "Installed identity differs: $name" }
     }
     if (Test-Path -LiteralPath (Join-Path $target '.portable')) { throw 'Installed copy incorrectly marked portable' }
-    $exe = Join-Path $target 'current/Tsugi.exe'
+    $exe = Join-Path $target 'current/Tsugi-Kai.exe'
     Assert-ApplicationIdentity $exe
     foreach ($probe in @(@('--check-tsugi-installation',0),@('--check-vault-engine',0),@('--check-media-tools',0),@('--check-reading-setup',2))) {
         $result = Start-Process -FilePath $exe -ArgumentList $probe[0] -PassThru -Wait
@@ -83,7 +83,7 @@ function Assert-Payload {
     & (Join-Path $PSScriptRoot 'verify-music-tools.ps1') -Directory (Join-Path $target 'current/music-tools')
     $entry = Get-ItemProperty -LiteralPath $registry
     if (Test-Path $otherRegistry) { throw 'Installer registered the wrong or duplicate scope' }
-    if ($entry.DisplayName -notlike 'TSUGI*' -or $entry.DisplayVersion -cne $Version -or $entry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\')) { throw 'Installed application registration mismatch' }
+    if ($entry.DisplayName -notlike 'TSUGI Kai*' -or $entry.DisplayVersion -cne $Version -or $entry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\')) { throw 'Installed application registration mismatch' }
     $shell = New-Object -ComObject WScript.Shell
     $propertyShell = New-Object -ComObject Shell.Application
     foreach ($link in @($shortcut,$desktopShortcut)) {
@@ -112,7 +112,7 @@ function Remove-TestInstall {
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $expected)
-    $portableExe = Join-Path $expected 'current/Tsugi.exe'
+    $portableExe = Join-Path $expected 'current/Tsugi-Kai.exe'
     Assert-ApplicationIdentity $portableExe
     $negativeProbe = Start-Process -FilePath $portableExe -ArgumentList @('--check-windows-app-id', 'velopack.aiostreams-desktop') -PassThru -Wait
     if ($negativeProbe.ExitCode -ne 2) { throw 'Portable TSUGI must reject the inherited AIOStreams AppUserModelID' }
@@ -122,7 +122,7 @@ try {
     'Portable fixture, do not overwrite' | Set-Content -LiteralPath (Join-Path $portableFixture '.portable') -Encoding ascii
     $blockedArgs = "$mode /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=" + '"' + $portableFixture + '"'
     $blocked = Start-Process -FilePath $setup -ArgumentList $blockedArgs -PassThru -Wait
-    if ($blocked.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $portableFixture 'current/Tsugi.exe')) -or (Test-Path $registry)) { throw 'Setup did not protect an existing portable folder' }
+    if ($blocked.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $portableFixture 'current/Tsugi-Kai.exe')) -or (Test-Path $registry)) { throw 'Setup did not protect an existing portable folder' }
     if ((Get-Content -LiteralPath (Join-Path $portableFixture '.portable') -Raw).Trim() -cne 'Portable fixture, do not overwrite') { throw 'Portable marker changed' }
     if ($previousSetup) {
         Install-Test $target $previousSetup
@@ -130,14 +130,24 @@ try {
         if ($previousEntry.DisplayVersion -cne $PreviousVersion -or $previousEntry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\') -or (Test-Path $otherRegistry)) {
             throw 'Previous installer registration does not match the upgrade fixture'
         }
-        $previousExe = Join-Path $target 'current/Tsugi.exe'
+        $previousExe = Join-Path $target 'current/Tsugi-Kai.exe'
         Assert-ApplicationIdentity $previousExe
         if ($PreviousVersion -ceq $Version -and
             (Get-FileHash -LiteralPath $previousExe -Algorithm SHA256).Hash -ceq (Get-FileHash -LiteralPath $portableExe -Algorithm SHA256).Hash) {
             throw 'Same-version upgrade fixture already contains the new EXE'
         }
     } else {
-        Install-Test $target
+        $regularFixture = Join-Path $root 'regular-tsugi-install'
+    New-Item -ItemType Directory -Path (Join-Path $regularFixture 'current') -Force | Out-Null
+    'TSUGI-INSTALLATION-1' | Set-Content -LiteralPath (Join-Path $regularFixture '.tsugi-installed') -Encoding ascii
+    'Regular edition sentinel' | Set-Content -LiteralPath (Join-Path $regularFixture 'current/Tsugi.exe') -Encoding ascii
+    $regularHash = (Get-FileHash -LiteralPath (Join-Path $regularFixture 'current/Tsugi.exe')).Hash
+    $arguments = "$mode /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=" + '"' + $regularFixture + '"'
+    $blocked = Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -Wait
+    if ($blocked.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $regularFixture 'current/Tsugi-Kai.exe')) -or (Get-FileHash -LiteralPath (Join-Path $regularFixture 'current/Tsugi.exe')).Hash -cne $regularHash) {
+        throw 'Kai installer must reject and preserve regular TSUGI installations'
+    }
+    Install-Test $target
         Assert-Payload
     }
     New-Item -ItemType Directory -Path $data -Force | Out-Null
@@ -148,7 +158,7 @@ try {
     foreach ($link in @($shortcut,$desktopShortcut)) {
         Remove-Item -LiteralPath $link -Force
         $legacy = $legacyShell.CreateShortcut($link)
-        $legacy.TargetPath = Join-Path $target 'current/Tsugi.exe'
+        $legacy.TargetPath = Join-Path $target 'current/Tsugi-Kai.exe'
         $legacy.WorkingDirectory = Join-Path $target 'current'
         $legacy.Save()
     }
@@ -159,7 +169,7 @@ try {
         # Exercise the actual first-time Reader setup in Program Files, not
         # merely a successful installer copy. Downloads must stay per-user.
         $runtimeCreated = $true
-        $exe = Join-Path $target 'current/Tsugi.exe'
+        $exe = Join-Path $target 'current/Tsugi-Kai.exe'
         $prepare = Start-Process -FilePath $exe -ArgumentList '--prepare-reading' -PassThru -Wait
         if ($prepare.ExitCode -ne 0) { throw "Installed Reader preparation failed: $($prepare.ExitCode)" }
         foreach ($name in @('jre/bin/java.exe','bin/Suwayomi-Server.jar','launcher/TsugiReadLauncher.class')) {
@@ -175,7 +185,7 @@ try {
     }
     Remove-TestInstall
     if ($AllUsers -and -not (Test-Path -LiteralPath (Join-Path $runtime 'bin/Suwayomi-Server.jar'))) { throw 'Uninstall deleted per-user Reader runtime' }
-    if ((Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe')) -or (Test-Path -LiteralPath (Join-Path $target '.tsugi-installed')) -or (Test-Path $registry) -or (Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Uninstaller left registered program files or shortcuts' }
+    if ((Test-Path -LiteralPath (Join-Path $target 'current/Tsugi-Kai.exe')) -or (Test-Path -LiteralPath (Join-Path $target '.tsugi-kai-installed')) -or (Test-Path $registry) -or (Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Uninstaller left registered program files or shortcuts' }
     if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Uninstall modified user data' }
     if ($previousSetup) { Write-Host "PASS: preserved data upgrading TSUGI $PreviousVersion to $Version in the same folder and scope." }
     Write-Host "PASS: $mode selectable install folder ($target), exact program files, native probes, shortcuts, upgrade and uninstall with preserved personal data."
@@ -183,7 +193,7 @@ try {
     if (Test-Path -LiteralPath $sentinel) { Remove-Item -LiteralPath $sentinel -Force }
     if ($runtimeCreated -and (Test-Path -LiteralPath $runtime)) { Remove-Item -LiteralPath $runtime -Recurse -Force }
     if ($createdDataDir -and (Test-Path -LiteralPath $data) -and -not (Get-ChildItem -LiteralPath $data -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $data }
-    if (Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe')) {
+    if (Test-Path -LiteralPath (Join-Path $target 'current/Tsugi-Kai.exe')) {
         try { Remove-TestInstall } catch { Write-Warning 'Test uninstaller cleanup failed.' }
     }
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }

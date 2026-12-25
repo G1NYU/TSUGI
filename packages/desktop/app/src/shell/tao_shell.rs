@@ -213,7 +213,7 @@ pub fn run(app: App) {
     });
     let mut placement = placement::load(&data_dir);
     let builder = WindowBuilder::new()
-        .with_title("Tsugi")
+        .with_title("Tsugi Kai")
         .with_window_icon(platform::window_icon())
         .with_inner_size(LogicalSize::new(placement.width, placement.height))
         .with_min_inner_size(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1))
@@ -347,7 +347,7 @@ pub fn run(app: App) {
     )));
     // The same exact bundled Windows origin gate as managed backups.
     #[cfg(windows)]
-    let stremio = backup_root.as_ref().map(|root| Rc::new(aiostreams_desktop_core::stremio::registry::Worker::start(root.clone(), {
+    let stremio = backup_root.as_ref().map(|root| Rc::new(aiostreams_desktop_core::stremio::registry::Worker::start(root.clone(), crate::platform::open_external_checked, {
         let proxy = proxy.clone();
         move |message| { let _ = proxy.send_event(UserEvent::Emit(receive_script(&message))); }
     })));
@@ -495,8 +495,6 @@ pub fn run(app: App) {
             #[cfg(windows)]
             let discord_account = discord_account.clone();
             #[cfg(windows)]
-            let active_watch=RefCell::new(None::<(u32,String,String)>);
-            #[cfg(windows)]
             let imported_font = RefCell::new(None::<(String, String, String)>);
             #[cfg(windows)]
             let reading = reading.clone();
@@ -555,7 +553,6 @@ pub fn run(app: App) {
                             return;
                         }
                         message @ (bridge::Inbound::PlayerLoad { .. } | bridge::Inbound::PlayerStop { .. }) => {
-                            *active_watch.borrow_mut()=None;
                             if let Some(worker)=&stremio{worker.invalidate_grant();}
                             message
                         }
@@ -563,38 +560,21 @@ pub fn run(app: App) {
                             let reply = crate::vault_video_open_reply(request, || {
                                 crate::try_open_vault_video(player.borrow().as_ref(), &downloads, &id, start_ms)
                             }, || {
-                                *active_watch.borrow_mut() = None;
                                 if let Some(worker) = &stremio { worker.invalidate_grant(); }
                             });
                             if let Some(reply) = reply { send(UserEvent::Emit(receive_script(&reply))); }
                             return;
                         }
-                        bridge::Inbound::StremioConsumeGrant { request, grant_id } => {
+                        bridge::Inbound::StremioConsumeGrant { request, .. } => {
                             if request.is_empty()||request.len()>128||!request.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'){return;}
-                            let result=(||{
-                                let grant=stremio.as_ref().and_then(|worker|worker.take_grant(grant_id)).ok_or("expired-review")?;
-                                let owner=player.borrow();
-                                let p=owner.as_ref().ok_or("unsupported")?;
-                                let (profile,kind,video)=grant.identity();
-                                let identity=(profile,kind.to_owned(),video.to_owned());
-                                if grant.is_subtitle(){
-                                    if active_watch.borrow().as_ref()!=Some(&identity){return Err("invalid-media-selection");}
-                                    let (url,language)=grant.subtitle();
-                                    p.add_subtitle_url(url,"Addon subtitle",language,None,&|_|false).map_err(|_|"request")?;
-                                }else{
-                                    p.stop_music_audio();
-                                    p.load(&grant.load(),&|_|false).map_err(|_|"request")?;
-                                    *active_watch.borrow_mut()=Some(identity);
-                                }
-                                Ok(serde_json::json!({"grantId":grant_id,"accepted":true,"subtitles":grant.is_subtitle()}))
-                            })();
-                            let (data,error)=match result{Ok(data)=>(Some(data),None),Err(error)=>(None,Some(error.to_owned()))};
-                            send(UserEvent::Emit(receive_script(&Outbound::StremioResult{request,data,error})));
+                            send(UserEvent::Emit(receive_script(&Outbound::StremioResult{request,data:None,error:Some("unsupported".into())})));
                             return;
                         }
                         bridge::Inbound::StremioRequest { request, action } => {
-                            if matches!(&action,aiostreams_desktop_core::stremio::registry::Action::ProfileSwitch{..}|aiostreams_desktop_core::stremio::registry::Action::ProfileRemove{..}){
-                                if active_watch.borrow_mut().take().is_some()&&let Some(p)=player.borrow().as_ref(){p.stop();}
+                            if request.is_empty()||request.len()>128||!request.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'){return;}
+                            if !aiostreams_desktop_core::stremio::registry::kai_action_allowed(&action) {
+                                send(UserEvent::Emit(receive_script(&Outbound::StremioResult{request,data:None,error:Some("unsupported".into())})));
+                                return;
                             }
                             let error = match &stremio {
                                 Some(worker) => {

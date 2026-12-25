@@ -1,3 +1,5 @@
+@import './frosted-material.css';
+
 /* One SynthKit-inspired fader treatment for every Music volume surface.
  * Keep the native range's keyboard steps, touch and accessibility. */
 input.tsugi-music-fader {
@@ -40,4 +42,41 @@ input.tsugi-music-fader::-moz-range-thumb {
 }
 @media (forced-colors:active) {
   input.tsugi-music-fader {appearance:auto;background:none;}
+}
+
+/* The frosted cap is transparent: neither rail segment may be painted
+   under it. A native range thumb travels across the track minus its width. */
+:root input.tsugi-frosted-fader[data-volume-theme='frosted'] {
+  appearance:none; -webkit-appearance:none; width:74px; height:36px;
+  --frosted-cap-width:14px; --frosted-cap-height:20px;
+  --frosted-gap-start:calc(var(--tsugi-level) - var(--frosted-cap-width) * var(--tsugi-level-ratio));
+  --frosted-gap-end:calc(var(--frosted-gap-start) + var(--frosted-cap-width));
+  --frosted-track-direction:90deg;
+  --frosted-track:linear-gradient(var(--frosted-track-direction),
+    color-mix(in srgb,var(--tsugi-ink) 64%,transparent) 0 var(--frosted-gap-start),
+    transparent var(--frosted-gap-start) var(--frosted-gap-end),
+    color-mix(in srgb,var(--tsugi-ink) 22%,transparent) var(--frosted-gap-end) 100%);
+  background:none;
+  border-radius:4px;
+}
+:root input.tsugi-frosted-fader[data-volume-theme='frosted']:dir(rtl) {
+  --frosted-track-direction:270deg;
+}
+:root input.tsugi-frosted-fader[data-volume-theme='frosted']::-webkit-slider-runnable-track {
+  height:5px; border-radius:99px; background:var(--frosted-track);
+}
+:root input.tsugi-frosted-fader[data-volume-theme='frosted']::-webkit-slider-thumb {
+  appearance:none; box-sizing:border-box; width:var(--frosted-cap-width); height:var(--frosted-cap-height); margin-top:calc((5px - var(--frosted-cap-height)) / 2); border-radius:5px;
+  background:var(--tsugi-frosted-fill);
+  border:var(--tsugi-frosted-rim);
+  box-shadow:var(--tsugi-frosted-shadow);
+}
+:root input.tsugi-frosted-fader[data-volume-theme='frosted']::-moz-range-track { height:5px; border-radius:99px; background:var(--frosted-track); }
+:root input.tsugi-frosted-fader[data-volume-theme='frosted']::-moz-range-progress { height:5px; background:transparent; }
+:root input.tsugi-frosted-fader[data-volume-theme='frosted']::-moz-range-thumb {
+  box-sizing:border-box; width:var(--frosted-cap-width);height:var(--frosted-cap-height);border-radius:5px;border:var(--tsugi-frosted-rim);
+  background:var(--tsugi-frosted-fill);box-shadow:var(--tsugi-frosted-shadow);
+}
+@media (forced-colors:active) {
+  :root input.tsugi-frosted-fader[data-volume-theme='frosted'] { appearance:auto; background:none; }
 }

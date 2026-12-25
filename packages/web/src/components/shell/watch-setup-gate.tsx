@@ -109,14 +109,14 @@ export function TmdbKeyForm({profileId,busy,run,onVerified,connected=false,illus
     <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={busy||!key.trim()}><Trans>Validate and save key</Trans>{illustrated&&<FiArrowRight aria-hidden/>}</button>
   </form>;
 }
-export function TmdbSettings({profileId}:{profileId:number}){
+export function TmdbSettings({profileId,onVerified}:{profileId:number;onVerified?():void}){
   const [status,setStatus]=React.useState<WatchSetupStatus|null>(null);
   const [busy,setBusy]=React.useState(false),[error,setError]=React.useState('');
   React.useEffect(()=>{let active=true;loadWatchSetup(profileId).then(next=>{if(active)setStatus(next);},reason=>{if(active)setError(errorText(reason));});return()=>{active=false;};},[profileId]);
   async function run(work:()=>Promise<void>){if(busy)return;setBusy(true);setError('');try{await work();}catch(reason){setError(errorText(reason));}finally{setBusy(false);}}
   return <section className="tsugi-watch-key-form" data-ui="watch-tmdb-settings">
     {status?.tmdbConnected&&<p role="status"><Trans>TMDB connected</Trans></p>}
-    <TmdbKeyForm profileId={profileId} busy={busy} run={run} onVerified={setStatus} connected={status?.tmdbConnected}/>
+    <TmdbKeyForm profileId={profileId} busy={busy} run={run} onVerified={next=>{setStatus(next);if(next.tmdbConnected)onVerified?.();}} connected={status?.tmdbConnected}/>
     {error&&<p role="alert">{error}</p>}
   </section>;
 }

@@ -8,6 +8,8 @@ import {
 } from '@tanstack/react-router';
 import { cn } from '@aiostreams/ui/core/styling';
 import { currentWash } from '@/lib/artwork/background';
+import { currentHost } from '@/lib/hosts';
+import { kaiEdition } from '@/lib/edition';
 import { pageOpening } from '@/lib/page-open';
 import { PageSearch, PageShown, usePageShown } from '@/lib/page-shown';
 import { PageScroll } from './page-scroll';
@@ -75,7 +77,9 @@ function settle(
           pathname,
           searchStr,
           view: page,
-          still: top?.index === index - 1 && top.pathname === pathname,
+          // The first page of a remounted desktop Kai session must paint
+          // immediately with its rail; ordinary in-session transitions remain.
+          still: (!top && kaiEdition && currentHost().name === 'desktop') || (top?.index === index - 1 && top.pathname === pathname),
         },
       ];
   }
@@ -96,12 +100,16 @@ const StackPage = React.memo(function StackPage({
   open,
   shown,
   backTo,
+  underSearch,
+  isSearchOverlay,
   className,
 }: {
   entry: Entry;
   open: boolean;
   shown: boolean;
   backTo: boolean;
+  underSearch: boolean;
+  isSearchOverlay: boolean;
   className: string;
 }) {
   return (
@@ -115,8 +123,9 @@ const StackPage = React.memo(function StackPage({
       inert={!open}
       className={cn(
         className,
-        !open &&
-          'invisible absolute inset-x-0 top-0 [content-visibility:hidden]'
+        !open && !underSearch &&
+          'invisible absolute inset-x-0 top-0 [content-visibility:hidden]',
+        isSearchOverlay && 'absolute inset-x-0 top-0'
       )}
     >
       <PageShown.Provider value={open && shown}>
@@ -124,7 +133,7 @@ const StackPage = React.memo(function StackPage({
           {entry.view}
         </PageSearch.Provider>
       </PageShown.Provider>
-      {open && shown && <PageScroll />}
+      {open && shown && !isSearchOverlay && <PageScroll />}
     </motion.div>
   );
 });
@@ -165,6 +174,7 @@ export function PageStack({
   );
   const open = stack.at(-1);
   const back = stack.find((e) => e.index === (open?.index ?? 0) - 1);
+  const searchOverlay = currentHost().name === 'desktop' && open?.pathname === '/search' && back?.pathname !== '/search';
   return stack.map((entry) => (
     <StackPage
       key={entry.id}
@@ -172,6 +182,8 @@ export function PageStack({
       open={entry === open}
       shown={workspaceShown && !covered}
       backTo={entry === back}
+      underSearch={searchOverlay && entry === back}
+      isSearchOverlay={searchOverlay && entry === open && !!back}
       className={className}
     />
   ));

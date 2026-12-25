@@ -66,3 +66,34 @@
     .tsugi-transport-repeat-one, .tsugi-transport-state) { transition: none; }
   .tsugi-transport-button:active:not(:disabled) .tsugi-transport-glyph { transform: none; }
 }
+
+/* Classic's clear glass lives in the glyph, not a new button frame.
+   A nearly clear core shows the surface through each original silhouette;
+   a narrow optical rim keeps the controls legible even at floating-player size. */
+.tsugi-transport-glyph[data-transport-material='glass'] {
+  filter:drop-shadow(0 1px .5px rgb(0 0 0 / .18));
+}
+.tsugi-transport-glass-highlight {
+  stop-color:currentColor;
+  stop-opacity:.45;
+}
+.tsugi-transport-glass-body {
+  stop-color:currentColor;
+  stop-opacity:.075;
+}
+.tsugi-transport-glass-edge {
+  stop-color:currentColor;
+  stop-opacity:.34;
+}
+.tsugi-transport-rim-light {
+  stop-color:color-mix(in srgb,currentColor 65%,var(--transport-ink,currentColor));
+  stop-opacity:1;
+}
+.tsugi-transport-rim-mid {
+  stop-color:currentColor;
+  stop-opacity:.80;
+}
+@media (prefers-reduced-transparency:reduce), (forced-colors:active) {
+  .tsugi-transport-glyph[data-transport-material='glass'] { filter:none; }
+  .tsugi-transport-glyph[data-transport-material='glass'] stop { stop-color:currentColor; stop-opacity:1; }
+}

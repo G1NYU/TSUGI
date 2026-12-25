@@ -612,7 +612,18 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     const menu = page.locator('[id=' + JSON.stringify(menuId) + ']');
     const mercury = menu.getByRole('option', { name: 'Mercury', exact: true });
     await mercury.waitFor();
-    assert.equal(await menu.locator('.UI-Select__viewport').evaluate(el=>getComputedStyle(el).getPropertyValue('--tsugi-fade-end').trim()),'0px','a short dropdown does not get a bottom fade');
+    // Frosted Glass adds another legitimate option. The menu may now
+    // overflow slightly, so assert the actual scroll distance, not old item count.
+    const transportViewport=menu.locator('.UI-Select__viewport');
+    const transportScroll=await transportViewport.evaluate(el=>({top:el.scrollTop,max:el.scrollHeight-el.clientHeight,options:el.querySelectorAll('[role=option]').length}));
+    assert.equal(transportScroll.options,12,'all approved transport themes remain available');
+    await page.waitForFunction(()=>{
+      const el=document.querySelector('[role=listbox] .UI-Select__viewport');
+      if(!el)return false;
+      const style=getComputedStyle(el),fadeTop=parseFloat(style.getPropertyValue('--tsugi-fade-start')),fadeBottom=parseFloat(style.getPropertyValue('--tsugi-fade-end'));
+      return Math.abs(fadeTop-Math.min(76,el.scrollTop))<2&&Math.abs(fadeBottom-Math.min(76,el.scrollHeight-el.clientHeight-el.scrollTop))<2;
+    });
+    console.log('Transport scroll fade matches the remaining distance',JSON.stringify(transportScroll));
     await assertDropdownDesign(menu,'.UI-Select__item');
     await menu.evaluate(async node=>{
       void getComputedStyle(node).animationName;
@@ -626,6 +637,25 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     await menu.waitFor({ state: 'hidden' });
     assert.ok(await transport.evaluate(button => button === document.activeElement), 'the popup closes without closing the drawer');
     await choosePlayerSetting(transport, 'mercury');
+    // Keep an independent no-overflow assertion on a genuinely short picker.
+    await find.fill('listening mascot');
+    const mascot=settings.getByRole('combobox',{name:'Listening mascot',exact:true});
+    await mascot.waitFor();
+    await mascot.press('Space');
+    const shortMenu=page.getByRole('listbox');
+    await shortMenu.getByRole('option',{name:'Off',exact:true}).waitFor();
+    const shortViewport=shortMenu.locator('.UI-Select__viewport');
+    assert.ok(await shortViewport.evaluate(el=>el.scrollHeight-el.clientHeight<=1),'the short mascot picker fits without scrolling');
+    await page.waitForFunction(()=>{
+      const el=document.querySelector('[role=listbox] .UI-Select__viewport');
+      if(!el)return false;
+      const style=getComputedStyle(el);
+      return style.getPropertyValue('--tsugi-fade-start').trim()==='0px'&&style.getPropertyValue('--tsugi-fade-end').trim()==='0px';
+    });
+    await assertDropdownDesign(shortMenu,'.UI-Select__item');
+    await shot('TSUGI Player settings - genuinely short dropdown');
+    await page.keyboard.press('Escape');
+    await shortMenu.waitFor({state:'hidden'});
     await find.fill('does not exist 902');
     await settings.getByText('No setting matches.', { exact: true }).waitFor();
     await find.press('Escape');

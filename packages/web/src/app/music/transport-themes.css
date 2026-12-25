@@ -1,3 +1,5 @@
+@import './frosted-material.css';
+
 /* The five approved prototype studies. The part numbers, shapes and SVG ink
    are independent from Classic's brush controls. Scale the geometry on small
    surfaces as a unit; never substitute a different control or arrangement. */
@@ -590,4 +592,26 @@
 @media (forced-colors:active) {
   :root .oto-transport[data-transport-theme='inkline'] .tsugi-themed-transport-key[data-transport-action] { color:ButtonText; }
   :root .oto-transport[data-transport-theme='inkline'] .tsugi-themed-transport-key:is([data-transport-action='toggle'],[aria-pressed='true'],[data-preview-pressed]) { color:HighlightText; background:Highlight; }
+}
+
+/* Frosted Glass: the reference's isolated soft-square main key, not an
+   encased bank. The other four glyphs remain directly on the surface. */
+[data-transport-theme='frosted'] .tsugi-themed-transport-bank { gap: calc(6px * var(--study-scale)); }
+:root .oto-transport[data-transport-theme='frosted'] .tsugi-themed-transport-key[data-transport-action] {
+  --frosted-key-ink:var(--study-ink);
+  color:var(--frosted-key-ink);
+}
+:root .oto-transport[data-transport-theme='frosted'] .tsugi-themed-transport-key[data-transport-action='toggle'] {
+  border-radius:calc(18px * var(--study-scale));
+  background:var(--tsugi-frosted-fill);
+  border:var(--tsugi-frosted-rim);
+  box-shadow:var(--tsugi-frosted-shadow);
+}
+.tsugi-frosted-glyph .tsugi-frosted-solid { fill:currentColor; fill-opacity:.73; stroke:currentColor; stroke-width:.9; }
+:root .oto-transport[data-transport-theme='frosted'] .tsugi-themed-transport-key:is([aria-pressed='true'],[data-preview-pressed]) { color:var(--study-accent); }
+:root .oto-transport[data-transport-theme='frosted'] button.tsugi-themed-transport-key:not([data-transport-action='toggle']):hover { background:transparent; color:var(--study-highlight); }
+:root .oto-transport[data-transport-theme='frosted'] button.tsugi-themed-transport-key[data-transport-action='toggle']:hover { background:rgb(255 255 255 / .28); }
+@media (forced-colors:active) {
+  :root .oto-transport[data-transport-theme='frosted'] .tsugi-themed-transport-key[data-transport-action] { color:ButtonText; }
+  :root .oto-transport[data-transport-theme='frosted'] .tsugi-themed-transport-key[data-transport-action='toggle'] { background:ButtonFace; border-color:ButtonText; box-shadow:none; }
 }

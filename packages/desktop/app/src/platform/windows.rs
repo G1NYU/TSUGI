@@ -53,25 +53,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 mod super_resolution;
 pub use super_resolution::{check_super_resolution, super_resolution};
 
-/// The explicit taskbar identity shared by the TSUGI EXE and Inno shortcuts.
-const TSUGI_APP_ID: &str = "G1NYU.TSUGI.Windows";
-/// Preserve compatibility only for the separately named upstream Velopack binary.
-const UPSTREAM_APP_ID: &str = "velopack.aiostreams-desktop";
-
-/// Set before any window opens. Unified TSUGI packages always use their own ID.
+/// Separate taskbar identity, regardless of the executable's launch location.
+const TSUGI_APP_ID: &str = "G1NYU.TSUGI.KAI.Windows";
 pub fn claim_app_id() -> bool {
-    let upstream_binary = std::env::current_exe().ok().is_some_and(|exe| {
-        exe.file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.eq_ignore_ascii_case("aiostreams-desktop.exe"))
-    });
-    let tsugi_package = crate::tsugi_package_root()
-        .is_some_and(|root| root.join("BUILD-INFO.json").is_file());
-    let id = wide(if upstream_binary && !tsugi_package {
-        UPSTREAM_APP_ID
-    } else {
-        TSUGI_APP_ID
-    });
+    let id = wide(TSUGI_APP_ID);
     unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) == 0 }
 }
 
@@ -95,7 +80,7 @@ pub const PIP: bool = true;
 pub const WEB_DATA_DIR: &str = "WebView2";
 
 /// The main window's class, which a second launch looks the first one up by.
-pub const WINDOW_CLASS: &str = "AIOStreamsDesktop";
+pub const WINDOW_CLASS: &str = "TsugiKaiDesktop";
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
@@ -116,7 +101,7 @@ fn instance_key(data_dir: &Path) -> String {
     let hash = key.bytes().fold(0xcbf29ce484222325u64, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
     });
-    format!("AIOStreamsDesktop-{hash:016x}")
+    format!("TsugiKaiDesktop-{hash:016x}")
 }
 
 #[derive(Debug)]
@@ -442,7 +427,7 @@ impl VideoSurface {
     pub fn new(window: &Window) -> Result<Self, String> {
         let (parent, size) = (window.hwnd(), window.inner_size());
         let (width, height) = (size.width, size.height);
-        let class = wide("AIOStreamsVideo");
+        let class = wide("TsugiKaiVideo");
         unsafe {
             let instance = GetModuleHandleW(std::ptr::null());
             let wc = WNDCLASSW {
@@ -670,18 +655,12 @@ pub fn display_probe(video: &VideoSurface) -> Option<DisplayProbe> {
 /// mpv keeps the display on itself, as the video is its own window.
 pub fn keep_awake(_on: bool) {}
 
-pub fn open_external(url: &str) {
-    let (op, file) = (wide("open"), wide(url));
-    unsafe {
-        ShellExecuteW(
-            std::ptr::null_mut(),
-            op.as_ptr(),
-            file.as_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+pub fn open_external(url: &str) { let _=open_external_checked(url); }
+
+/// The ShellExecute receipt is checked without logging the potentially private URL.
+pub fn open_external_checked(url:&str)->bool {
+    let (op,file)=(wide("open"),wide(url));
+    unsafe { (ShellExecuteW(std::ptr::null_mut(),op.as_ptr(),file.as_ptr(),std::ptr::null(),std::ptr::null(),SW_SHOWNORMAL) as isize)>32 }
 }
 
 pub fn choose_program(window: &Window, title: &str) -> Option<PathBuf> {
@@ -735,7 +714,7 @@ pub fn choose_folder(window: &Window, title: &str) -> Option<PathBuf> {
 
 pub fn fatal(message: &str) -> ! {
     log::error!("{message}");
-    let (text, title) = (wide(message), wide("Tsugi"));
+    let (text, title) = (wide(message), wide("Tsugi Kai"));
     unsafe {
         MessageBoxW(
             std::ptr::null_mut(),

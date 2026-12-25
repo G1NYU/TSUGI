@@ -26,6 +26,7 @@ import { ListeningMascotSettings, SeekBarSettings, type VisualSettingsState } fr
 import { TransportThemeSettings } from './transport-settings';
 import type { NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
 import { CrossfadeDetent } from './crossfade-detent';
+import { frostedPlayerVisuals, parseFrostedChoice } from '@/lib/music/player-visuals';
 
 function VisualizerPreview({mode,colors,accent}: {mode: MatrixMode;colors?:readonly string[];accent:string}) {
   const ref = React.useRef<HTMLCanvasElement>(null);
@@ -192,6 +193,22 @@ export function PlayerSettings({
               <Trans>Fit Studio layout inside window</Trans>
               <input type="checkbox" checked={studioContained} onChange={(event) => onStudioContained(event.target.checked)} />
             </label>}
+          </div>
+        </section>
+
+        <section className="tsugi-player-setting-group" aria-label={t`Player materials`}>
+          <PlayerSettingHeading icon={LuPanelsTopLeft} title={t`Player materials`}
+            description={t`Match the floating player, transport, seek and volume in one step, or choose each separately.`} />
+          <div className="tsugi-player-setting-fields">
+            <button type="button" className="tsugi-read-action" onClick={()=>visualSettings.change(frostedPlayerVisuals(visualSettings.prefs))}><Trans>Apply Frosted Glass</Trans></button>
+            <PlayerSettingChoice name={t`Floating player material`} label={t`Floating player material`} value={visualSettings.prefs.surfaceTheme ?? 'standard'}
+              onValueChange={value=>visualSettings.change({...visualSettings.prefs,surfaceTheme:parseFrostedChoice(value)})}>
+              <option value="standard">{t`Standard`}</option><option value="frosted">{t`Frosted Glass`}</option>
+            </PlayerSettingChoice>
+            <PlayerSettingChoice name={t`Volume control theme`} label={t`Volume control theme`} value={visualSettings.prefs.volumeTheme ?? 'standard'}
+              onValueChange={value=>visualSettings.change({...visualSettings.prefs,volumeTheme:parseFrostedChoice(value)})}>
+              <option value="standard">{t`Standard`}</option><option value="frosted">{t`Frosted Glass`}</option>
+            </PlayerSettingChoice>
           </div>
         </section>
 

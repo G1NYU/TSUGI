@@ -33,12 +33,12 @@ function runtime(durationMs:number|undefined){
 
 type WatchState='all'|'unwatched'|'watched';
 type History={status:'loading'|'unavailable'}|{status:'ready';entries:Map<string,WatchProgress>};
-function EpisodeArtwork({video,progress,preview=false}:{video:AddonVideo;progress?:number;preview?:boolean}){
+const EpisodeArtwork=React.memo(function EpisodeArtwork({video,progress,preview=false}:{video:AddonVideo;progress?:number;preview?:boolean}){
   return <span aria-hidden className={'tsugi-episode-art'+(preview?' tsugi-episode-preview-art':'')}>
-    <Artwork src={video.thumbnail??null} alt="" standIn={<LuFilm/>}/>
+    <Artwork nativeImage eager={preview} src={video.thumbnail??null} alt="" standIn={<LuFilm/>}/>
     {progress!==undefined&&progress>0&&<span className="tsugi-episode-progress" style={{width:Math.min(100,progress)+'%'}}/>}
   </span>;
-}
+});
 
 /** The native review/selection remains outside this sheet. Browsing does not
  * resolve streams, update history, or change the current video. */

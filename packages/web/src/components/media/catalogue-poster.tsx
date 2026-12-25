@@ -42,8 +42,8 @@ async function remember(url: string, canvas: HTMLCanvasElement) {
   }
 }
 
-// Shelf observers stay live while scrolling so skipped shelves can cancel
-// their queued artwork without delaying the next catalogue request.
+// Only preview rasterization waits for idle. Network dispatch must continue
+// while scrolling so visible catalogue posters never starve.
 let listeners = 0;
 export function watchPosterScroll() {
   if (++listeners === 1) document.addEventListener('scroll', scrolling, { capture: true, passive: true });
@@ -55,12 +55,6 @@ export function watchPosterScroll() {
     frame = resume = undefined;
     quietAt = 0;
   };
-}
-
-export function whenPosterIdle(show: () => void) {
-  if (performance.now() >= quietAt) show();
-  else enqueue(show);
-  return () => { pending.delete(show); };
 }
 
 function scrolling() {

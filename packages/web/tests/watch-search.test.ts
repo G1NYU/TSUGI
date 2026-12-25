@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 // Exercise the real response parser without loading native/Lingui host runtime.
 // Any accidental native request from these pure unit tests must fail.
 vi.mock('../src/lib/hosts/shell/bridge',()=>({appBridge:()=>undefined,ask:()=>{throw new Error('unexpected native request');}}));
-import { rankCatalogueSearch, searchAliasTargets } from '../src/lib/hosts/shell/watch-search';
+import { rankCatalogueSearch, searchAliasTargets, isWatchSearchSource, selectedWatchSearchSource, watchAddonDisplayName, readWatchSearchSource, writeWatchSearchSource } from '../src/lib/hosts/shell/watch-search';
 
 import { chooseWatchFeatured,watchCountryFromLocales,watchResumePresentation } from '../src/lib/hosts/shell/watch-presentation';
 
@@ -32,6 +32,42 @@ describe('Watch presentation',()=>{
   });
 });
 
+describe('Per-profile metadata search source',()=>{
+  const source={sourceId:103,enabled:true,manifest:{id:'aiometadata',name:'AIOMetadata',version:'4.0.0',resources:['catalog','meta'],catalogs:[{id:'search.series',name:'French series',mediaType:'series',extras:[{name:'search',required:true,options:[],optionsLimit:null}]}],configurable:true,configurationRequired:false,p2p:false,adult:false}};
+  it('selects the installed ID and manifest identity, not its name or another copy',()=>{
+    const selection={sourceId:103,manifestId:'aiometadata'};
+    const second={...source,sourceId:104};
+    expect(isWatchSearchSource(source)).toBe(true);
+    expect(selectedWatchSearchSource([second,source],selection)).toEqual(source);
+    const renamed={...source,manifest:{...source.manifest,name:'My French catalogue'}};
+    expect(selectedWatchSearchSource([renamed],selection)).toEqual(renamed);
+    const wrapped={...source,sourceId:109,manifest:{...source.manifest,id:'org.aiostreams.configured',name:'Cinema bundle',catalogs:source.manifest.catalogs.map(c=>({...c,id:'instance42.'+c.id}))}};
+    expect(isWatchSearchSource(wrapped)).toBe(true);
+    expect(isWatchSearchSource({...wrapped,manifest:{...wrapped.manifest,resources:['catalog']}})).toBe(true);
+    expect(isWatchSearchSource({...wrapped,manifest:{...wrapped.manifest,resources:['stream']}})).toBe(false);
+    expect(selectedWatchSearchSource([wrapped],{sourceId:109,manifestId:wrapped.manifest.id})).toEqual(wrapped);
+    expect(selectedWatchSearchSource([second],selection)).toBeUndefined();
+    expect(watchAddonDisplayName(source,[source,second])).toBe('AIOMetadata · #103');
+    expect(watchAddonDisplayName(second,[second,source])).toBe('AIOMetadata · #104');
+    expect(watchAddonDisplayName(renamed,[renamed,second])).toBe('My French catalogue');
+    const refreshed={...source,manifest:{...source.manifest,version:'4.1.0',catalogs:source.manifest.catalogs.map(c=>({...c,id:'updated.search.series'}))}};
+    expect(selectedWatchSearchSource([second,refreshed],selection)).toEqual(refreshed);
+    expect(selectedWatchSearchSource([second,{...refreshed,sourceId:105}],selection)).toBeUndefined();
+    expect(selectedWatchSearchSource([{...source,enabled:false}],selection)).toBeUndefined();
+    expect(selectedWatchSearchSource([{...source,manifest:{...source.manifest,id:'different'}}],selection)).toBeUndefined();
+    expect(isWatchSearchSource({...source,manifest:{...source.manifest,configurationRequired:true}})).toBe(false);
+    expect(isWatchSearchSource({...source,manifest:{...source.manifest,catalogs:[]}})).toBe(false);
+  });
+  it('keeps All sources as the default and choices isolated per profile',()=>{
+    const values=new Map<string,string>();vi.stubGlobal('localStorage',{getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>values.set(key,value),removeItem:(key:string)=>values.delete(key)});
+    try{
+      expect(readWatchSearchSource(1)).toBeNull();
+      const choice={sourceId:103,manifestId:'aiometadata'};
+      writeWatchSearchSource(1,choice);expect(readWatchSearchSource(1)).toEqual(choice);expect(readWatchSearchSource(2)).toBeNull();
+      writeWatchSearchSource(1,null);expect(readWatchSearchSource(1)).toBeNull();
+    }finally{vi.unstubAllGlobals();}
+  });
+});
 describe('Watch catalogue search',()=>{
   const item=(id:string,name:string,mediaType='movie',imdbId?:string,poster?:string,addonPoster?:string)=>({id,name,mediaType,imdbId,poster,addonPoster});
   const candidate=(sourceId:number,row:ReturnType<typeof item>)=>({sourceId,target:sourceId,item:row});
@@ -44,6 +80,11 @@ describe('Watch catalogue search',()=>{
     const exact=candidate(1,item('tt42','Example alternate name','series'));
     const unrelated=candidate(2,item('local:1','Another anime','series'));
     expect(rankCatalogueSearch([publicResult,unrelated,exact],'Example alternate name').map(row=>row.item.id)).toEqual(['tt42','mal:42']);
+  });
+  it('keeps an exclusive provider’s people-search and semantic ordering without lexical filtering',()=>{
+    const rows=[candidate(103,item('tt1','First provider result')),candidate(103,item('tt2','Related result')),candidate(103,item('tt1','First provider result'))];
+    expect(rankCatalogueSearch(rows,'').map(row=>row.item.id)).toEqual(['tt1','tt2']);
+    expect(rankCatalogueSearch(rows,'actor name')).toEqual([]);
   });
   it('merges explicit IMDb matches while preserving the canonical provider route and artwork',()=>{
     const addonPoster='http://tsugi-addon-art.localhost/poster/0123456789abcdef0123456789abcdef';

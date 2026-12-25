@@ -1,5 +1,6 @@
 import React from 'react';
 import './tsugi-surface-finish.css';
+import './tsugi-workspace-atmosphere.css';
 import './tsugi-silk-controls.css';
 import './tsugi-file-picker.css';
 import './tsugi-progress.css';
@@ -57,6 +58,7 @@ import { WindowControls } from './components/shell/window-controls';
 import { InputSetup } from './components/shell/input-setup';
 import { CrashReportDialog } from './components/shell/crash-report';
 import { SplashEnd } from './lib/splash';
+import { kaiEdition } from './lib/edition';
 import { DesktopAreaContext, initialDesktopArea, moviesEntryArea, readStartupArea, readReaderFirst, saveReaderFirst, allowsMusicPlayback, readStreamingDestination, saveStreamingDestination, readRememberedWatchProfile, saveRememberedWatchProfile, rememberedHub, validWatchProfile, type StreamingDestination, type DesktopArea, type WatchEntryPane, type MusicWorkspaceIntent } from './lib/desktop-area';
 import type { ResumeRow, ResumeTarget } from './lib/up-next';
 import type { LibrarySearchRecord, LibraryTarget } from './lib/local-library-search';
@@ -84,13 +86,15 @@ import { TsugiReleasePrompt } from './components/shell/tsugi-release-prompt';
 
 /** The web app served at the Jellyfin API's `/web`. */
 export default function JellyfinWebApp() {
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const html = document.documentElement;
     document.body.classList.add('jellyfin-web');
     html.dataset.host = currentHost().name;
+    if (kaiEdition) html.dataset.edition = 'kai';
     return () => {
       document.body.classList.remove('jellyfin-web');
       delete html.dataset.host;
+      if (kaiEdition) delete html.dataset.edition;
     };
   }, []);
   useStableScrollbar();
@@ -161,7 +165,7 @@ function Served() {
 function Standalone(){
   const desktop=currentHost().name==='desktop';
   const canRead=desktop&&appBridge()?.platform==='windows';
-  const requiresSetup=desktop&&appBridge()?.stremioAddons===true;
+  const requiresSetup=!kaiEdition&&desktop&&appBridge()?.stremioAddons===true;
   const [ready,setReady]=React.useState(()=>!requiresSetup||(canRead&&readReaderFirst()));
   const [readerEntry,setReaderEntry]=React.useState(false);
   if(requiresSetup&&!ready)return <ServerInfoProvider value={NO_SERVER_INFO}>
@@ -200,7 +204,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const [readerReady, setReaderReady] = React.useState(supportsReading);
   const [streamingDestination,setStreamingDestination]=React.useState<StreamingDestination|undefined>(()=>desktop?readStreamingDestination():undefined);
   const [area, setAreaState] = React.useState<DesktopArea>(() =>
-    initialArea??(desktop&&appBridge()?.stremioAddons&&!hasCompletedIntroduction()&&!(books&&readReaderFirst())?'welcome':
+    initialArea??(!kaiEdition&&desktop&&appBridge()?.stremioAddons&&!hasCompletedIntroduction()&&!(books&&readReaderFirst())?'welcome':
       initialDesktopArea(desktop, !!currentServer(), reading || books, desktop ? readStartupArea() : 'auto',streamingDestination,desktop&&!!appBridge()?.stremioAddons))
   );
   const [preparedWatchEntry,setPreparedWatchEntry]=React.useState<PreparedWatchEntry>();
@@ -394,8 +398,8 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     if(base)confirmStreamingDestination('server');
     openVideo();
   },[base,confirmStreamingDestination,openVideo]);
-  const openWatchPane=React.useCallback((pane:WatchEntryPane,profileId?:number)=>{if(profileId!==undefined)setInitialWatchProfile(profileId);setResumeTarget(null);setVaultComicTarget(null);setWatchAnimeSearch('');setWatchPane(pane);setArea('watch');},[]);
-  const openAnimeSearch=React.useCallback((title:string)=>{openWatchPane('anime');setWatchAnimeSearch(title);},[openWatchPane]);
+  const openWatchPane=React.useCallback((pane:WatchEntryPane,profileId?:number)=>{if(kaiEdition){openVideo();navigate(pane==='anime'?'/kai/anime':to.home);return;}if(profileId!==undefined)setInitialWatchProfile(profileId);setResumeTarget(null);setVaultComicTarget(null);setWatchAnimeSearch('');setWatchPane(pane);setArea('watch');},[openVideo]);
+  const openAnimeSearch=React.useCallback((title:string)=>{if(kaiEdition){openVideo();navigate(to.search(title));return;}openWatchPane('anime');setWatchAnimeSearch(title);},[openWatchPane,openVideo]);
   const openMovies=React.useCallback((profileId?:number)=>{
     if(moviesEntryArea(!!base,!!appBridge()?.stremioAddons,streamingDestination)==='video'){openPreferredServer();return;}
     const id=initialWatchProfile??validWatchProfile(profileId);
@@ -416,7 +420,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     if (target.kind === 'book' && books) openBooks();
     else if (target.kind === 'manga' && reading && readerReady) openManga();
     else if (target.kind === 'novel' && books) { setNovelSeriesSearch(null); openLightNovels(); }
-    else if (target.kind === 'watch' && appBridge()?.stremioAddons) openWatchPane('continue', target.profileId);
+    else if (target.kind === 'watch' && !kaiEdition && appBridge()?.stremioAddons) openWatchPane('continue', target.profileId);
     else if (target.kind === 'music') openMusic();
     else return;
     setResumeTarget({...target});
@@ -426,6 +430,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
       case 'watch': {
         const item=await savedWatchRecord(target);
         if(!item||signal.aborted)return false;
+        if(kaiEdition){openVideo();navigate(to.search(item.name));return true;}
         openWatchPane('home',target.profileId);
         break;
       }
@@ -448,14 +453,14 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     }
     setLibraryTarget({...target});
     return true;
-  },[reading,readerReady,books,openWatchPane,openManga,openLightNovels,openResume,openMusic,openVault]);
+  },[reading,readerReady,books,openWatchPane,openVideo,openManga,openLightNovels,openResume,openMusic,openVault]);
   React.useEffect(()=>{
     if(!libraryTarget)return;
     const destination=libraryTarget.kind==='watch'?'watch':libraryTarget.kind==='playlist'?'music':libraryTarget.kind==='vault'?'vault':'read';
     if(area!==destination)consumeLibraryTarget(libraryTarget);
   },[area,libraryTarget,consumeLibraryTarget]);
   const areaActions = React.useMemo(
-    () => ({ moviesEntering, openWelcome, openMusic, openVideo, openMovies, openMusicSearch, openMusicMix, openMoodMix, openServerSearch, openAnimeMusicFor, openNovelSeriesSearch: books ? openNovelSeriesSearch : undefined, openMangaSeriesSearch: reading && readerReady ? openMangaSeriesSearch : undefined, openAnimeSearch: appBridge()?.stremioAddons ? openAnimeSearch : undefined, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openLightNovels: books ? openLightNovels : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
+    () => ({ moviesEntering, openWelcome, openMusic, openVideo, openMovies, openMusicSearch, openMusicMix, openMoodMix, openServerSearch, openAnimeMusicFor, openNovelSeriesSearch: books ? openNovelSeriesSearch : undefined, openMangaSeriesSearch: reading && readerReady ? openMangaSeriesSearch : undefined, openAnimeSearch: kaiEdition || appBridge()?.stremioAddons ? openAnimeSearch : undefined, openWatchPane: !kaiEdition && appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openLightNovels: books ? openLightNovels : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
     [moviesEntering, openWelcome, openMusic, openVideo, openMovies, openMusicSearch, openMusicMix, openMoodMix, openServerSearch, openAnimeSearch, openAnimeMusicFor, openMangaSeriesSearch, openNovelSeriesSearch, openWatchPane, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openLightNovels, openManga, openVaultComic, storiesEnabled, openStories]
   );
   // Who's watching, asked across the saved servers.
@@ -558,10 +563,10 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
       <WorkspaceSwitch desktop={desktop} workspaceKey={desktop && area !== 'video' ? area : (picking && base ? 'picker' : (base ?? 'servers'))}>
           {desktop && area === 'welcome' ? (
             <ServerInfoProvider value={NO_SERVER_INFO}>
-              <DesktopLandingPage openVideo={openVideo} openWatch={appBridge()?.stremioAddons?openMovies:undefined} openMusic={openMusic} openRead={reading || books ? openRead : undefined} openVault={openVault} />
+              <DesktopLandingPage openVideo={openVideo} openWatch={!kaiEdition && appBridge()?.stremioAddons?openMovies:undefined} openMusic={openMusic} openRead={reading || books ? openRead : undefined} openVault={openVault} />
               <SplashEnd />
             </ServerInfoProvider>
-          ) : desktop && area === 'watch' ? (
+          ) : desktop && !kaiEdition && area === 'watch' ? (
             <ServerInfoProvider value={NO_SERVER_INFO}><DirectWatchPage preparedEntry={preparedWatchEntry} openWelcome={openWelcome} openVideo={openPreferredServer} initialPane={watchPane} initialAnimeSearch={watchAnimeSearch} initialProfileId={initialWatchProfile} onProfileSelected={confirmWatchProfile} onHubSelected={confirmHub} onVideoActive={setWatchPlaying} settingsOpen={globalSettings} /><SplashEnd /></ServerInfoProvider>
           ) : desktop && area === 'read' && (reading || books) ? (
             <ServerInfoProvider value={NO_SERVER_INFO}>
@@ -660,8 +665,8 @@ function SharedPicker({
         }}
         onOpenServer={onOpen}
         links={[
-          { label: t`Manage servers`, onClick: onManage },
-          ...(openMusic ? [{ label: t`Music`, onClick: openMusic }] : []),
+          { label: t`Manage servers`, dockAction: 'manage-servers', onClick: onManage },
+          ...(openMusic && !kaiEdition ? [{ label: t`Music`, onClick: openMusic }] : []),
         ]}
       />
       <SplashEnd />
@@ -678,8 +683,9 @@ function Session({
   changeServer?: () => void;
   askAll?: () => void;
 }) {
+  const desktopKai = kaiEdition && currentHost().name === 'desktop';
   const { phase, signIn, signInWithQuickConnect, switchUser, signOut, retry } =
-    useSessionPhase(base, askAll);
+    useSessionPhase(base, askAll, desktopKai);
   const changeServer = leave ?? currentHost().selectServer;
 
   React.useEffect(() => currentHost().start?.({ base }), [base]);
@@ -699,7 +705,7 @@ function Session({
     [infoQuery.data, branding]
   );
   React.useEffect(() => {
-    document.title = currentHost().name === 'desktop' ? t`Tsugi` : (info.name || 'AIOStreams');
+    document.title = currentHost().name === 'desktop' ? (kaiEdition ? t`Tsugi Kai` : t`Tsugi`) : (info.name || 'AIOStreams');
   }, [info.name]);
   React.useEffect(() => {
     if (ready) currentHost().signedIn?.(ready.client);
@@ -764,7 +770,18 @@ function Session({
           signOut={signOut}
           changeServer={changeServer}
         >
-          <RouterProvider router={webRouter} />
+          {desktopKai ? (
+            <>
+              {/* The router publishes its first match after mounting. Until
+                  it renders real DOM, keep the same loading indicator. The
+                  sibling selector swaps it with the destination in one
+                  paint, even if React commits an empty router first. */}
+              <div data-ui="kai-router-entry" className="contents peer/kai-entry">
+                <RouterProvider router={webRouter} />
+              </div>
+              <LoadingOverlay className="hidden peer-empty/kai-entry:flex" />
+            </>
+          ) : <RouterProvider router={webRouter} />}
           {/* Inside a session, which its report is sent through. */}
           {shellHost() && <CrashReportDialog />}
         </SessionProvider>
@@ -775,7 +792,10 @@ function Session({
   return (
     <ServerInfoProvider value={info}>
       <ServerStyles />
-      <AnimatePresence mode="wait">
+      {/* Desktop Kai switches entire workspaces in one commit. A second
+          session-wide fade hides the newly mounted shell (including its
+          loading indicator) and leaves only the native titlebar visible. */}
+      {desktopKai ? <div key={`${ready ? `ready-${ready.user.Id}` : phase.kind}-${i18n.locale}`}>{screen}{!waiting && <SplashEnd />}</div> : <AnimatePresence mode="wait">
         <motion.div
           key={`${ready ? `ready-${ready.user.Id}` : phase.kind}-${i18n.locale}`}
           initial={{ opacity: 0 }}
@@ -786,7 +806,7 @@ function Session({
           {screen}
           {!waiting && <SplashEnd />}
         </motion.div>
-      </AnimatePresence>
+      </AnimatePresence>}
     </ServerInfoProvider>
   );
 }

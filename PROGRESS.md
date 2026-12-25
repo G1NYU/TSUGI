@@ -1,3 +1,11 @@
+## December 24 — Uniform sidebar widths and navigation baselines
+
+[Shared rail width and icon refinement](docs/design/2026-12-24-shared-rail-width.md) unifies expanded and collapsed responsive widths, aligns the primary control, section heading and first rows on one grid, preserves the original wordmark and bottom switcher, and retains only the approved heavier icon treatment. Source-only candidate; installer and publication gated.
+
+## December 24 — Frosted Glass rollout and Books hero follow-up
+
+The [two-pass visual acceptance record](docs/design/2026-12-24-frosted-rollout-books.md) describes the source-only candidate on public v1.0.8. The approved floating player becomes the default in a one-time migration; subsequent appearance choices remain saved. Regular Books uses the stable shared Manga hero. Combine with the other reviewed post-release patches, without the cancelled search redesign. Installer/release held until the normal exact-source Windows gate.
+
 ## December 24 — v1.0.8 Spotlight and responsiveness candidate
 
 The requested combined update builds on public v1.0.7. See [release notes](docs/releases/v1.0.8.md), [sidebar engineering comparison](docs/design/2026-12-24-sidebar-motion-comparison.md) and [four-pass visual acceptance](docs/design/2026-12-24-spotlight-release-audit.md). Release only after exact source, web, native, Windows installer, checksum and v1.0.7 in-place upgrade gates pass. Existing artwork, flat icons, themes and playback behavior remain intact.
@@ -3851,3 +3859,19 @@ extensions are matched against registered package/version metadata before
 pagination, rather than filtered out for a coarse package label. See
 [the runtime and UI contract](docs/tsugi-read-runtime.md#saved-manga-discovery-languages).
 Windows installer and live provider shelves are separate acceptance checks.
+
+### December 24: optical alignment cleanup
+
+The shared selection marker geometry, queue catalogue action, Discover selector,
+restored-window Frosted player and Taste activity lanes are corrected at their
+shared sources. The visual audit records representative desktop/compact
+measurements and remaining native acceptance; no publication is implied.
+
+### December 24: shared sidebar color
+Movies & TV now uses the same theme surface as the other three hubs instead of a fixed color. The sidebar renderer regression verifies actual resolved theme colors across all built-in palettes and checks default color equality on expanded and collapsed rails at desktop and compact widths.
+
+### December 24: calendar coverage
+France removed from the release calendar; Japan now includes IMDb-mapped anime, with unchanged non-anime Discover filtering and no fabricated identities. Tests exercise calendar-only mapped anime, no France request, correct country order and cache reuse.
+
+### December 24: atmospheric depth and material cohesion
+One shared canvas, one opaque working material and preserved existing floating surfaces give the browsing hubs more depth without replacing the approved UI. Artwork light is desaturated, bounded and derived from loaded lead images; original cinematic Watch fades, flat icons and true-black theme remain intact. Added focused actual-renderer and hue tests and repaired the existing Reader chapter-menu perimeter specificity. Renderer and native packaging remain distinct.

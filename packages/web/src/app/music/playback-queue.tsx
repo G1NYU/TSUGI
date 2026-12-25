@@ -87,7 +87,7 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
     const fullMetadata = [item.artist, source].filter(Boolean).join(' · ');
     const sameSource = compact && !!item.artist && item.queueSourceId === p.sourceId;
     const open=p.catalogueOpener?.(item.queueSourceId);
-    const navigation=open?catalogueNavigationActions(item,open):[];
+    const navigation=p.trackMenuActions?.(item,item.queueSourceId)??(open?catalogueNavigationActions(item,open):[]);
     return <li key={item.queueSourceId + ':' + item.id + ':' + at}
       ref={node=>{ if (node) rowNodes.current.set(item,node); else rowNodes.current.delete(item); }}
       data-current={current} data-auto-mix={item.autoMix || undefined}>

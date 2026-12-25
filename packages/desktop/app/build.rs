@@ -6,9 +6,13 @@ fn main() {
             winresource::WindowsResource::new()
                 .set_icon("icons/tsugi.ico")
                 .set_manifest_file("tsugi.exe.manifest")
-                .set("ProductName", "Tsugi")
-                .set("FileDescription", "Tsugi — Movies, Music & Reading")
-                .set("OriginalFilename", "Tsugi.exe")
+                .set("ProductName", "TSUGI Kai")
+                .set("FileDescription", "TSUGI Kai — Media, Music & Reading")
+                .set("OriginalFilename", "Tsugi-Kai.exe")
+                .set("FileVersion", "1.0.2")
+                .set("ProductVersion", "1.0.2")
+                .set_version_info(winresource::VersionInfo::FILEVERSION, 0x0001000000020000)
+                .set_version_info(winresource::VersionInfo::PRODUCTVERSION, 0x0001000000020000)
                 .compile()
                 .expect("could not embed the Windows resources");
         }

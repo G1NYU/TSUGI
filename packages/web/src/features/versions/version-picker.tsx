@@ -1,4 +1,5 @@
 import { t } from '@lingui/core/macro';
+import { kaiEdition } from '@/lib/edition';
 import React from 'react';
 import { toast } from 'sonner';
 import { Drawer } from '@aiostreams/ui/drawer';
@@ -163,6 +164,7 @@ export function VersionPickerProvider({
   const addDownloads = useAddDownloads();
   const downloaded = useFindDownloaded();
   const [autoPick] = useSetting(settings.playback.autoPlayFirst);
+  const [preload] = useSetting(settings.playback.preloadVersions);
   const { base } = useSession().client;
   const latest = React.useRef({
     straight,
@@ -172,6 +174,7 @@ export function VersionPickerProvider({
     addDownloads,
     downloaded,
     autoPick,
+    preload,
     base,
   });
   latest.current = {
@@ -182,10 +185,20 @@ export function VersionPickerProvider({
     addDownloads,
     downloaded,
     autoPick,
+    preload,
     base,
   };
 
   const value = React.useMemo<PickerValue>(() => {
+    // Start the exact user-requested listing before the dialog's first commit.
+    // Its observer shares the promise; completed responses are not refetched.
+    const showList = (request: Request) => {
+      if (!kaiEdition || request.playing) return setRequest(request);
+      const {queryClient,infoOptions,preload}=latest.current;
+      const purpose = request.download ? 'download' : undefined;
+      void queryClient.fetchQuery({...infoOptions(request.item.Id!,undefined,{purpose,abortList:true}),staleTime:preload&&!purpose?PRELOADED_MS:0}).catch(()=>undefined);
+      setRequest({...request,listingStarted:true});
+    };
     // The version last played when resuming, else the first; the list when none plays.
     const playStraight = async (
       item: BaseItemDto,
@@ -213,7 +226,7 @@ export function VersionPickerProvider({
         const info = await queryClient.fetchQuery(infoOptions(item.Id!));
         const sources = playableSources(info);
         const source = findVersion(sources, last) ?? sources[0];
-        if (!source) setRequest({ item, startMs, replace, playlist });
+        if (!source) setRequest({ item, startMs, replace, playlist, listingStarted:kaiEdition });
         else
           await playVersion(item, {
             source,
@@ -223,7 +236,7 @@ export function VersionPickerProvider({
             onExternal: () => setExternal(item),
           });
       } catch {
-        setRequest({ item, startMs, replace, playlist });
+        setRequest({ item, startMs, replace, playlist, listingStarted:kaiEdition });
       } finally {
         setTimeout(() => toast.dismiss(notice));
       }
@@ -276,7 +289,7 @@ export function VersionPickerProvider({
       askIfUnaired,
       open: (item, opts) =>
         askIfUnaired(opts?.playing ? [] : [item], () =>
-          setRequest({
+          showList({
             item,
             startMs: opts?.startMs ?? 0,
             playing: opts?.playing,
@@ -306,7 +319,9 @@ export function VersionPickerProvider({
             latest.current.straight(item, startMs) !== !!opts?.held
           )
             void playStraight(item, startMs, { version, replace, playlist });
-          else if (opts?.held) setRequest({ item, startMs, replace, playlist });
+          // Kai follows the current upstream picker: a deliberate list opens
+          // immediately; the click starts the one shared query.
+          else if (opts?.held || kaiEdition) showList({ item, startMs, replace, playlist });
           else void listOrPlay(item, startMs, { replace, playlist });
         });
       },
@@ -319,7 +334,7 @@ export function VersionPickerProvider({
             if (latest.current.autoPick && !opts?.replace)
               void latest.current.addDownloads(items);
             else
-              setRequest({
+              showList({
                 item: items[0],
                 startMs: 0,
                 download: { items, replace: opts?.replace },
@@ -389,7 +404,7 @@ export function VersionPickerProvider({
               ? itemSubtitle(item)
               : item?.ProductionYear || undefined
           }
-          contentClass="isolate flex w-full max-w-7xl flex-col gap-0 overflow-hidden p-0 max-md:h-[100dvh] max-md:rounded-none max-md:border-0 md:max-h-[85vh]"
+          contentClass={`isolate flex w-full max-w-7xl flex-col gap-0 overflow-hidden p-0 max-md:h-[100dvh] max-md:rounded-none max-md:border-0 md:max-h-[85vh]${kaiEdition ? ' md:h-[85vh]' : ''}`}
           headerClass="relative z-[1] px-4 pb-3 pe-14 pt-5 text-start max-md:pt-[calc(1.25rem+env(safe-area-inset-top))] sm:px-5 sm:pe-14"
           closeClass="z-[2] max-md:top-[calc(1rem+env(safe-area-inset-top))]"
         >

@@ -7,6 +7,8 @@ import {
   refractSync, refractWatchlist, refractState, type RefractStatus,
 } from '@/lib/hosts/shell/stremio';
 import { appBridge } from '@/lib/hosts/shell/bridge';
+import { Switch } from '@aiostreams/ui/switch';
+import { Select } from '@aiostreams/ui/select';
 
 function feedback(code:string){
   switch(code){
@@ -33,7 +35,7 @@ function feedback(code:string){
 }
 type CommonProps={profileId:number;busy:boolean;run(work:()=>Promise<void>):Promise<void>};
 
-export function RefractSettings({profileId,busy,run}:CommonProps){
+export function RefractSettings({profileId,busy,run,embedded=false}:CommonProps&{embedded?:boolean}){
   const [status,setStatus]=React.useState<RefractStatus|null>(null);
   const [key,setKey]=React.useState('');
   const [error,setError]=React.useState('');
@@ -64,8 +66,8 @@ export function RefractSettings({profileId,busy,run}:CommonProps){
     const candidate=key.trim();setKey('');
     if(candidate)void perform(()=>refractConnect(profileId,candidate));
   }
-  return <section className="space-y-3" data-ui="watch-refract">
-    <h4 className="flex items-center gap-2"><ProviderMark provider="refract"/><Trans>Refract</Trans></h4>
+  return <section className={embedded?'space-y-3 text-sm':'space-y-3'} data-ui="watch-refract">
+    {!embedded&&<h4 className="flex items-center gap-2"><ProviderMark provider="refract"/><Trans>Refract</Trans></h4>}
     <p><Trans>Connect your own personal Refract API key. The key is protected by your Windows account and used only for this local Watch profile.</Trans></p>
     <p><Trans>In Refract, open Integrations, then Access and connected apps. Create a personal key with profile:read, library:read, library:write and history:write permissions.</Trans></p>
     <p className="tsugi-settings-note"><Trans>Personal API keys are free when API access is available for your account.</Trans></p>
@@ -76,10 +78,10 @@ export function RefractSettings({profileId,busy,run}:CommonProps){
     </form>}
     {status?.connected&&<>
       <p><Trans>Connected to Refract:</Trans> <strong className="break-words">{status.username}</strong></p>
-      <label className="flex items-start gap-2"><input type="checkbox" checked={status.enabled} disabled={busy} onChange={e=>void perform(()=>refractEnable(profileId,e.target.checked))}/><span><Trans>Track completed movies and episodes</Trans></span></label>
-      <label className="flex items-center gap-2"><Trans>Log a watch at</Trans><select className="tsugi-read-input" disabled={busy||!status.enabled} value={status.threshold??''}
+      {embedded?<Switch side="right" label={t`Track completed movies and episodes`} value={status.enabled} disabled={busy} onValueChange={value=>void perform(()=>refractEnable(profileId,value))}/>:<label className="flex items-start gap-2"><input type="checkbox" checked={status.enabled} disabled={busy} onChange={e=>void perform(()=>refractEnable(profileId,e.target.checked))}/><span><Trans>Track completed movies and episodes</Trans></span></label>}
+      {embedded?<Select label={t`Log a watch at`} aria-label={t`Log a watch at`} disabled={busy||!status.enabled} value={status.threshold===null?'completed':String(status.threshold)} options={[{value:'completed',label:t`Playback completion`},...[50,70,80,90].map(n=>({value:String(n),label:`${n}%`}))]} onValueChange={value=>void perform(()=>setRefractThreshold(profileId,value==='completed'?null:Number(value)))}/>:<label className="flex items-center gap-2"><Trans>Log a watch at</Trans><select className="tsugi-read-input" disabled={busy||!status.enabled} value={status.threshold??''}
         onChange={event=>{const value=event.target.value;void perform(()=>setRefractThreshold(profileId,value?Number(value):null));}}>
-        <option value=""><Trans>Playback completion</Trans></option>{[50,70,80,90].map(n=><option key={n} value={n}>{n}%</option>)}</select></label>
+        <option value=""><Trans>Playback completion</Trans></option>{[50,70,80,90].map(n=><option key={n} value={n}>{n}%</option>)}</select></label>}
       <p><Trans>Early logging keeps your local resume position.</Trans></p>
       <p className="tsugi-settings-note"><Trans>Anime tracking uses exact public AniZip mappings and Refract's episode numbering. Your Refract key is never shared with AniZip. If a watch is skipped, its latest recorded reason appears below; your local Watch history is preserved.</Trans></p>
       <p><Trans>Completed movies and individual episodes are queued with their original time. Completing one episode does not mark the entire series as watched. While TSUGI is open, queued watches for the active Watch profile sync automatically and retry after temporary failures. Older local history is not uploaded automatically. New playback viewings can log first watches and rewatches; Refract deduplicates repeat reports within 30 minutes. Avoid enabling another tracker that sends the same watches.</Trans></p>

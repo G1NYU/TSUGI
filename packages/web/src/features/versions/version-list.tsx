@@ -1,4 +1,7 @@
-import { CompactSearch } from '@/components/shell/search-controls';
+import { SpotlightField } from '@/components/shell/search-controls';
+import '@/components/shell/apple-spotlight.css';
+import './version-actions.css';
+import { kaiEdition } from '@/lib/edition';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
@@ -14,13 +17,11 @@ import {
   BiLinkExternal,
   BiPlay,
   BiRefresh,
-  BiSearch,
 } from 'react-icons/bi';
 import { Button, IconButton } from '@aiostreams/ui/button';
 import { DropdownMenu, DropdownMenuItem } from '@aiostreams/ui/dropdown-menu';
 import { useMediaQuery } from '@aiostreams/ui/hooks/media-query';
 import { Skeleton } from '@aiostreams/ui/skeleton';
-import { TextInput } from '@aiostreams/ui/text-input';
 import { Tooltip } from '@aiostreams/ui/tooltip';
 import { copyToClipboard } from '@aiostreams/ui/utils/clipboard';
 import { useQueryClient } from '@tanstack/react-query';
@@ -53,7 +54,7 @@ import { backdropUrl, landscapeUrl } from '@/lib/artwork/urls';
 import { itemPath, navigate } from '@/lib/paths';
 import { settings, useSetting } from '@/lib/settings';
 import type { BaseItemDto, SourceInfo } from '@/lib/jellyfin/types';
-import { compileQuery, versionText } from '@/lib/versions';
+import { compileQuery, versionText, versionResolution, RESOLUTION_FILTERS, type ResolutionFilter } from '@/lib/versions';
 import { matchBadges } from '@/lib/badges';
 import { CachedImage } from '@/components/cached-image';
 import { BadgeChip, useBadges } from './version-badges';
@@ -62,6 +63,8 @@ import { VersionFrame } from './version-frame';
 export interface Request {
   item: BaseItemDto;
   startMs: number;
+  /** The deliberate Kai picker already dispatched this exact list on click. */
+  listingStarted?: boolean;
   /** From the player: the version playing, which a pick replaces. */
   playing?: string;
   replace?: boolean;
@@ -102,7 +105,7 @@ export function Versions({
     item.Id!,
     request.playing
       ? { kept: true }
-      : { listing: true, preloaded: preloaded && !purpose, purpose }
+      : { listing: true, listingStarted: request.listingStarted, preloaded: preloaded && !purpose, purpose }
   );
   const refresh = useRefreshPlaybackInfo(item.Id!, purpose);
   const refreshing = info.isFetching || refresh.isPending;
@@ -116,8 +119,14 @@ export function Versions({
   const download = request.download;
   const [startMs, setStartMs] = React.useState(request.startMs);
   const [filter, setFilter] = React.useState('');
+  const filterInput = React.useRef<HTMLInputElement>(null);
+  const clearFilter = () => {
+    setFilter('');
+    filterInput.current?.focus({ preventScroll: true });
+  };
   const [quickFilters] = useSetting(settings.playback.quickFilters);
   const [quickName, setQuickName] = React.useState<string | null>(null);
+  const [resolution,setResolution] = React.useState<ResolutionFilter | null>(null);
   const badges = useBadges();
   const sources = React.useMemo(
     () =>
@@ -128,10 +137,9 @@ export function Versions({
     () => new Map(sources.map((s) => [s, versionText(s)])),
     [sources]
   );
-  const shownBadges = React.useMemo(
-    () => new Map(sources.map((s) => [s, matchBadges(texts.get(s)!, badges)])),
-    [sources, texts, badges]
-  );
+  const resolutions = React.useMemo(()=>new Map(sources.map(s=>[s,versionResolution(s)])),[sources]);
+  const resolutionCounts = React.useMemo(()=>{const counts = new Map<ResolutionFilter,number>(); for (const value of resolutions.values()) counts.set(value,(counts.get(value)??0)+1); return counts;},[resolutions]);
+  const selectedResolution = kaiEdition ? resolution : null;
   const quick = React.useMemo(
     () =>
       quickFilters.map((q) => {
@@ -145,20 +153,25 @@ export function Versions({
   );
   const chosen = quick.find((q) => q.name === quickName);
   const typed = React.useMemo(() => compileQuery(filter), [filter]);
-  const filtered = !!filter.trim() || !!chosen;
+  const filtered = !!filter.trim() || !!chosen || !!selectedResolution;
   const notices = React.useMemo(
     () => placedNotices(info.data, sources),
     [info.data, sources]
   );
-  const shown = sources.filter((s) => {
+  const shown = React.useMemo(()=>sources.filter((s) => {
     const text = texts.get(s)!;
-    return (!chosen || !!chosen.test?.(text)) && !!typed?.(text);
-  });
-  const pageKey = `${quickName ?? ''}|${filter}`;
+    return (!selectedResolution || resolutions.get(s)===selectedResolution) && (!chosen || !!chosen.test?.(text)) && !!typed?.(text);
+  }),[sources,texts,selectedResolution,resolutions,chosen,typed]);
+  const pageKey = `${selectedResolution ?? ''}|${quickName ?? ''}|${filter}`;
   const [paged, setPaged] = React.useState({ key: pageKey, limit: PAGE });
   const limit = paged.key === pageKey ? paged.limit : PAGE;
   const partial = limit < shown.length;
-  const page = shown.slice(0, limit);
+  const page = React.useMemo(()=>shown.slice(0, limit),[shown,limit]);
+  // Match imported badge expressions only for the rows about to be drawn.
+  const shownBadges = React.useMemo(
+    () => new Map(page.map((s) => [s, matchBadges(texts.get(s)!, badges)])),
+    [page, texts, badges]
+  );
   const rows = filtered
     ? page
     : [
@@ -258,7 +271,7 @@ export function Versions({
     '(max-height: 500px) and (pointer: coarse)'
   );
   const filtering =
-    sources.length >= FILTER_FROM && !currentHost().tv && !phoneLandscape;
+    sources.length >= (kaiEdition ? 1 : FILTER_FROM) && !currentHost().tv && !phoneLandscape;
   const loadError = info.error?.message ?? '';
   const searchAgain = canRefresh && (
     <Tooltip
@@ -289,6 +302,17 @@ export function Versions({
           })
         : t`Pick the version to download.`}
     </p>
+  );
+  /* eslint-disable lingui/no-unlocalized-strings -- technical resolution labels */
+  const resolutionLabels: Record<ResolutionFilter,string> = { '8k':'8K', '4k':'4K', '1440p':'1440p', '1080p':'1080p', '720p':'720p', sd:t`SD`, unknown:t`Unknown` };
+  /* eslint-enable lingui/no-unlocalized-strings */
+  const resolutionRow = kaiEdition && !currentHost().tv && !!sources.length && (
+    <div data-ui="versions-resolution" role="group" aria-label={t`Resolution`}>
+      <Button data-ui="version-resolution-filter" data-no-liquid-glass="" size="sm" intent="gray-subtle" aria-pressed={selectedResolution===null} onClick={()=>setResolution(null)}><Trans>All</Trans></Button>
+      {RESOLUTION_FILTERS.filter(value=>resolutionCounts.has(value)||value===selectedResolution).map(value=>(
+        <Button key={value} data-ui="version-resolution-filter" data-no-liquid-glass="" size="sm" intent="gray-subtle" aria-pressed={selectedResolution===value} onClick={()=>setResolution(value)}>{resolutionLabels[value]}</Button>
+      ))}
+    </div>
   );
   const quickRow = !!quick.length && !!sources.length && (
     <div
@@ -377,13 +401,16 @@ export function Versions({
           <div className="flex items-center gap-2 pe-9">
             {filtering ? (
               <div className="min-w-0 flex-1">
-                <TextInput
+                <SpotlightField
+                  ref={filterInput}
                   data-ui="versions-filter"
+                  aria-label={t`Filter versions`}
                   value={filter}
-                  onValueChange={setFilter}
+                  onChange={event=>setFilter(event.currentTarget.value)}
                   placeholder={filterHint}
-                  leftIcon={<BiSearch />}
-                  className="rounded-full"
+                  autoComplete="off"
+                  enterKeyHint="search"
+                  onClear={clearFilter}
                 />
               </div>
             ) : (
@@ -396,6 +423,7 @@ export function Versions({
             )}
             {searchAgain}
           </div>
+          {resolutionRow}
           {quickRow}
           {downloadHint}
           {resumeToggle}
@@ -412,6 +440,7 @@ export function Versions({
             >
               {count}
             </p>
+            {resolutionRow}
             <Button
               data-ui="versions-action"
               data-name="details"
@@ -431,12 +460,16 @@ export function Versions({
           {downloadHint}
           {resumeToggle}
           {filtering && (
-            <CompactSearch
+            <SpotlightField
+              ref={filterInput}
               data-ui="versions-filter"
               value={filter}
               onChange={event=>setFilter(event.currentTarget.value)}
               placeholder={t`Filter versions`}
               aria-label={t`Filter versions`}
+              autoComplete="off"
+              enterKeyHint="search"
+              onClear={clearFilter}
             />
           )}
           {quickRow}
@@ -617,6 +650,9 @@ export function Versions({
                     align="end"
                     trigger={
                       <IconButton
+                        data-ui={kaiEdition ? "version-action" : undefined}
+                        data-name={kaiEdition ? "more" : undefined}
+                        data-no-liquid-glass={kaiEdition ? "" : undefined}
                         size="sm"
                         intent="gray-basic"
                         className="rounded-full"
@@ -652,6 +688,7 @@ export function Versions({
                         <IconButton
                           data-ui="version-action"
                           data-name={a.name}
+                          data-no-liquid-glass={kaiEdition ? "" : undefined}
                           size="sm"
                           intent="gray-basic"
                           className="rounded-full"

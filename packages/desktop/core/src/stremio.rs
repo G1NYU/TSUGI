@@ -99,6 +99,16 @@ impl Endpoint {
         Ok(url)
     }
 
+    /// Match Stremio's configure route without returning installed credentials
+    /// to the renderer. The caller must launch only after explicit user action.
+    fn configure_url(&self) -> Result<Url> {
+        let base=self.0.path().strip_suffix("/manifest.json").ok_or("invalid-endpoint")?;
+        let mut url=self.0.clone();
+        url.set_path(&format!("{base}/configure"));
+        if url.origin()!=self.0.origin()||url.as_str().len()>MAX_URL{return Err("invalid-endpoint");}
+        Ok(url)
+    }
+
     pub fn manifest(&self) -> Result<Manifest> {
         self.manifest_with_timeout(Duration::from_secs(20))
     }

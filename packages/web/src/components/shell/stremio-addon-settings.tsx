@@ -18,6 +18,7 @@ import { AccountAvatarCircles } from '@/components/account-avatar-circles';
 import { WatchHubChooser, type StreamingHubChoice } from './watch-hub-chooser';
 import { writeWatchAvatar } from '@/lib/watch-profile-avatar';
 import { writeWatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
+import { isWatchSearchSource, readWatchSearchSource, selectedWatchSearchSource, watchAddonDisplayName, writeWatchSearchSource } from '@/lib/hosts/shell/watch-search';
 import { readMalPosterBadges, readPosterPattern, writeMalPosterBadges, writePosterPattern, watchPosterSources } from '@/lib/watch-poster-pattern';
 import { StremioAccountImport, AddonLogo, importFailureText, manifestFailureText } from './stremio-account-import';
 import { MdblistSettings } from './mdblist-settings';
@@ -49,6 +50,7 @@ import { MovieGlyph } from '@/components/movie-icons';
 import { FiArrowLeft, FiArrowUp, FiArrowDown, FiTrash2, FiRefreshCw, FiMoreHorizontal } from 'react-icons/fi';
 import { MediaRow } from '@/components/media/media-row';
 import { Artwork, PosterCard } from '@/components/media/cards';
+import { useNear } from '@/hooks/use-in-view';
 import { CardActionDropdown, TitleActionMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { TsugiRail } from './tsugi-rail';
 import { readWatchArtworkCandidates, rememberWatchArtwork, watchImdbBackdrop } from '@/lib/hosts/shell/watch-artwork';
@@ -69,7 +71,35 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { SourceHealthBadge, SourceHealthCheck } from './source-health';
 import { healthSource, readHealthFailure, sourceHealth } from '@/lib/source-health';
-import { AddonError, retryAddonImport, cancelAddonImport, type ImportResult, listAddons, reviewAddon, mutateAddon, cancelAddonReview, loadAddonCatalog, listAddonProfiles, mutateAddonProfile, type ProfileState, type ProfileMutation, type AddonSource, type AddonReview, type CatalogPage, type Mutation, loadAddonMetadata, loadAddonOptions, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, type AddonStreamGroup, type AddonMetadata, type AddonVideo, type AddonOptions, listWatchHistory, completeWatch, removeWatchHistory, type WatchPlayback, type WatchPlaybackReturn, type WatchProgress, type WatchHistoryEntry, loadTmdbTitle, loadTmdbIdentity, loadTmdbSeason, type TmdbTitle, type TmdbEpisode, type VideoRoute } from '@/lib/hosts/shell/stremio';
+import { AddonError, retryAddonImport, cancelAddonImport, type ImportResult, listAddons, reviewAddon, configureAddon, reviewAddonReplacement, mutateAddon, cancelAddonReview, loadAddonCatalog, listAddonProfiles, mutateAddonProfile, type ProfileState, type ProfileMutation, type AddonSource, type AddonReview, type CatalogPage, type Mutation, loadAddonMetadata, loadAddonOptions, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, type AddonStreamGroup, type AddonMetadata, type AddonVideo, type AddonOptions, listWatchHistory, completeWatch, removeWatchHistory, type WatchPlayback, type WatchPlaybackReturn, type WatchProgress, type WatchHistoryEntry, loadTmdbTitle, loadTmdbIdentity, loadTmdbSeason, type TmdbTitle, type TmdbEpisode, type VideoRoute } from '@/lib/hosts/shell/stremio';
+
+function WatchSearchSourceSetting({profileId,sources,busy}:{profileId:number;sources:AddonSource[];busy:boolean}){
+  const [choice,setChoice]=React.useState(()=>readWatchSearchSource(profileId));
+  const [failed,setFailed]=React.useState(false);
+  const options=sources.filter(isWatchSearchSource);
+  const selected=selectedWatchSearchSource(sources,choice);
+  const value=choice?(selected?String(selected.sourceId):'unavailable'):'all';
+  return <div className="tsugi-watch-form-stack" data-ui="watch-search-source-setting">
+    <label><Trans>Search source</Trans><select className="tsugi-menu-select" value={value} disabled={busy} onChange={event=>{
+      const source=options.find(option=>String(option.sourceId)===event.target.value);
+      if(event.target.value!=='all'&&!source)return;
+      const next=source?{sourceId:source.sourceId,manifestId:source.manifest.id}:null;
+      try{writeWatchSearchSource(profileId,next);setChoice(next);setFailed(false);}catch{setFailed(true);}
+    }}>
+      <option value="all"><Trans>All sources</Trans></option>
+      {choice&&!selected&&<option value="unavailable" disabled><Trans>Selected addon unavailable</Trans></option>}
+      {options.map(source=><option key={source.sourceId} value={source.sourceId}>{watchAddonDisplayName(source,sources)}</option>)}
+    </select></label>
+    <p><Trans>All sources searches the built-in providers and installed metadata addons. Choosing one addon uses only its configured search catalogues. Playback sources stay unchanged.</Trans></p>
+    {failed&&<p role="alert"><Trans>Search source could not be saved.</Trans></p>}
+  </div>;
+}
+
+/** Keep the stable row/focus target mounted, but compose artwork only near the viewport. */
+function EpisodeArtwork({sources}:{sources:string[]}){
+  const [ref,near]=useNear<HTMLSpanElement>('250px');
+  return <span ref={ref} className="absolute inset-0">{near&&<Artwork eager nativeImage src={sources} alt=""/>}</span>;
+}
 
 function feedback(reason: unknown) {
   const code=reason instanceof AddonError?reason.code:'request';
@@ -78,6 +108,10 @@ function feedback(reason: unknown) {
   switch(code){
     case 'invalid-endpoint': return t`Paste a configured HTTPS or stremio:// manifest link ending in /manifest.json.`;
     case 'configuration-required': return t`Configure this addon with its provider first, then paste its configured link.`;
+    case 'replacement-origin':return t`The new link must belong to the same addon provider.`;
+    case 'replacement-identity':return t`The new manifest identifies a different addon. The installed addon is unchanged.`;
+    case 'not-configurable':return t`This addon does not offer a configuration page.`;
+    case 'configure-open-failed':return t`The configuration page could not open in your browser.`;
     case 'duplicate': return t`This configured addon is already installed.`;
     case 'expired-review': return t`This review expired. Review the manifest again.`;
     case 'auth': return t`The addon rejected the request. Check its configuration.`;
@@ -203,6 +237,10 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const [url,setUrl]=React.useState('');
   const [consent,setConsent]=React.useState(false);
   const [review,setReview]=React.useState<AddonReview|null>(null);
+  const [configureId,setConfigureId]=React.useState<number|null>(null);
+  const [replacement,setReplacement]=React.useState<AddonReview|null>(null);
+  const [replacementUrl,setReplacementUrl]=React.useState('');
+  const [replacementConsent,setReplacementConsent]=React.useState(false);
   const [sources,setSources]=React.useState<AddonSource[]>(prepared?.sources??[]);
   React.useEffect(() => {
     if (profileReady && profileId !== undefined) sourceHealth.publish('watch', sources.map(source => watchSourceHealth(profileId, source)));
@@ -216,9 +254,6 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     setManualTrailer(false);
     if(unavailable)setNotice(t`Trailer playback is unavailable. Try Open on YouTube from the title menu.`);
   },[]);
-  const [selection,setSelection]=React.useState<{sourceId:number;catalogIndex:number}|null>(null);
-  const [filters,setFilters]=React.useState<Map<string,string>>(()=>new Map());
-  const [page,setPage]=React.useState<CatalogPage|null>(null);
   const [collectionState,setCollectionState]=React.useState<{profileId:number;data:WatchCollections}|null>(null);
   const collections=collectionState?.profileId===profileId?collectionState?.data:undefined;
   const savedFollowing=React.useMemo(()=>{
@@ -276,11 +311,8 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const mounted=React.useRef(false);
   const flight=React.useRef(false);
   const pending=React.useRef<{profileId:number;reviewId:number}|null>(null);
-  const seen=React.useRef(new Set<string>());
   const blocked=busy||!profileReady||profileId===undefined;
   const manualBlocked=blocked||importActive;
-  const source=sources.find(s=>s.sourceId===selection?.sourceId&&s.enabled);
-  const catalog=source?.manifest.catalogs[selection?.catalogIndex??0];
 
   async function run(work:()=>Promise<void>){
     if(flight.current)return;
@@ -390,11 +422,12 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     sourceTrigger.current=trigger;
     setSourceOpen(true);
   }
-  function clearPage(){setPage(null);seen.current.clear();clearTitle();}
-  function choose(next:typeof selection){setSelection(next);setFilters(new Map());clearPage();}
-  function clearReview(){const previous=pending.current;pending.current=null;setReview(null);setUrl('');setConsent(false);return previous;}
+  function revealAddonPanel(id:number){
+    requestAnimationFrame(()=>document.getElementById(titleId+'-configure-'+id)?.querySelector('h4')?.scrollIntoView({block:'nearest'}));
+  }
+  function clearReview(){const previous=pending.current;pending.current=null;setReview(null);setUrl('');setConsent(false);setConfigureId(null);setReplacement(null);setReplacementUrl('');setReplacementConsent(false);return previous;}
   async function reloadProfiles(next?:ProfileState,verifyEntry=entered){
-    setSetupVerified(undefined);setSetupCheck(undefined);setProfileReady(false);setProtectedPoster(null);setSources([]);choose(null);
+    setSetupVerified(undefined);setSetupCheck(undefined);setProfileReady(false);setProtectedPoster(null);setSources([]);clearTitle();
     const result=next??await listAddonProfiles();
     if(!mounted.current)return;
     setProfileState(result);
@@ -431,10 +464,10 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       }
       const previous=clearReview();
       if(previous)await cancelAddonReview(previous.profileId,previous.reviewId).catch(()=>{});
-      setSetupVerified(undefined);setProfileReady(false);setSources([]);choose(null);
+      setSetupVerified(undefined);setProfileReady(false);setSources([]);clearTitle();
       let result=await mutateAddonProfile(action);
       if (result.activeProfileId !== profileId) sourceHealth.publish('watch', []);
-      if(action.kind==='profile-remove'){try{writeWatchAvatar(action.profileId,null);}catch{/* A retired native profile ID is never reassigned. */}try{writeWatchHomeLayout(action.profileId,null);}catch{/* A retired profile cannot reuse this layout. */}}
+      if(action.kind==='profile-remove'){try{writeWatchAvatar(action.profileId,null);}catch{/* A retired native profile ID is never reassigned. */}try{writeWatchHomeLayout(action.profileId,null);}catch{/* A retired profile cannot reuse this layout. */}try{writeWatchSearchSource(action.profileId,null);}catch{/* A retired profile cannot reuse this preference. */}}
       if(!mounted.current)return;
       if(enter&&action.kind==='profile-create'){
         const created=result.profiles.find(p=>!profileState.profiles.some(old=>old.profileId===p.profileId));
@@ -450,7 +483,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
 
     });
   }
-  function updateSources(next:AddonSource[],id:number){setSources(next);setProfileState(old=>old?{...old,profiles:old.profiles.map(p=>p.profileId===id?{...p,sourceCount:next.length}:p)}:null);choose(null);}
+  function updateSources(next:AddonSource[],id:number){setSources(next);setProfileState(old=>old?{...old,profiles:old.profiles.map(p=>p.profileId===id?{...p,sourceCount:next.length}:p)}:null);clearTitle();}
   async function inspect(){
     const candidate=url.trim();
     if(!candidate||!consent||flight.current||profileId===undefined||!profileReady||importActive)return;
@@ -461,10 +494,42 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       pending.current={profileId,reviewId:next.reviewId};setReview(next);
     });
   }
+  async function closeConfiguration(){
+    if(flight.current)return;
+    const previous=clearReview();
+    if(previous)await run(async()=>{await cancelAddonReview(previous.profileId,previous.reviewId);});
+  }
+  async function openConfiguration(sourceId:number){
+    if(blocked||flight.current||profileId===undefined)return;
+    const previous=clearReview();clearTitle();setConfigureId(sourceId);revealAddonPanel(sourceId);
+    await run(async()=>{
+      if(previous)await cancelAddonReview(previous.profileId,previous.reviewId);
+      await configureAddon(profileId,sourceId);
+    });
+  }
+  async function inspectReplacement(sourceId:number){
+    const candidate=replacementUrl.trim();
+    if(blocked||flight.current||profileId===undefined||configureId!==sourceId||!candidate||!replacementConsent)return;
+    setReplacementUrl('');setReplacementConsent(false);setReplacement(null);pending.current=null;
+    await run(async()=>{
+      const next=await reviewAddonReplacement(profileId,sourceId,candidate);
+      if(!mounted.current){void cancelAddonReview(profileId,next.reviewId).catch(()=>{});return;}
+      pending.current={profileId,reviewId:next.reviewId};setReplacement(next);
+    });
+  }
+  async function updateConfiguration(action:Extract<Mutation,{kind:'replace-source'|'refresh-source'}>){
+    if(blocked||flight.current||profileId===undefined)return;
+    setReplacement(null);pending.current=null;
+    await run(async()=>{
+      const next=await mutateAddon(profileId,action);
+      if(mounted.current){updateSources(next,profileId);clearReview();setNotice(t`Addon settings updated.`);}
+    });
+  }
   async function change(action:Mutation){
     if(flight.current||profileId===undefined||!profileReady)return;
     if(action.kind==='install'){setReview(null);pending.current=null;}
-    await run(async()=>{const next=await mutateAddon(profileId,action);if(mounted.current){updateSources(next,profileId);if(action.kind==='install'&&workspace&&onPlay)setPane('home');}});
+    const previous=configureId!==null?clearReview():null;
+    await run(async()=>{if(previous)await cancelAddonReview(previous.profileId,previous.reviewId);const next=await mutateAddon(profileId,action);if(mounted.current){updateSources(next,profileId);if(action.kind==='install'&&workspace&&onPlay)setPane('home');}});
   }
   async function cancel(){
     const current=pending.current;if(!current||flight.current)return;
@@ -481,28 +546,6 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
           extras: target.extras.some(extra => extra.name === 'skip' && extra.required) ? { skip: '0' } : {} });
         finish(mounted.current ? 'online' : undefined);
       } catch (reason) { finish(mounted.current ? watchHealthFailure(reason) : undefined); }
-    });
-  }
-  const validFilters=!!catalog&&catalog.extras.every(e=>e.name==='skip'||!e.required||!!filters.get(e.name)?.trim());
-  async function load(skip:number){
-    if(!source||!catalog||!validFilters||flight.current||profileId===undefined||!profileReady)return;
-    const extras=Object.fromEntries(catalog.extras.filter(e=>e.name!=='skip'&&filters.get(e.name)?.trim()).map(e=>[e.name,filters.get(e.name)!]));
-    if(catalog.extras.some(e=>e.name==='skip'&&(skip>0||e.required)))extras.skip=String(skip);
-    await run(async()=>{
-      if(skip===0)clearPage();
-      const finish = sourceHealth.start(watchSourceHealth(profileId, source), 'catalogue');
-      let next: CatalogPage;
-      try {
-        next=await loadAddonCatalog(profileId,{kind:'catalog',sourceId:source.sourceId,mediaType:catalog.mediaType,catalogId:catalog.id,extras});
-        finish(mounted.current ? 'online' : undefined);
-      } catch (reason) {
-        finish(mounted.current ? watchHealthFailure(reason) : undefined);
-        throw reason;
-      }
-      if(!mounted.current)return;
-      const fingerprint=JSON.stringify(next.items.map(i=>i.id).sort());
-      if(seen.current.has(fingerprint)){setPage({...next,nextSkip:null});setNotice(t`This source repeated a page. Pagination stopped.`);}
-      else{seen.current.add(fingerprint);setPage(next);}
     });
   }
   type Title=CatalogPage['items'][number];
@@ -994,7 +1037,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     const browsingPanes:WatchPane[]=['home','discover','taste','calendar','continue','anime','asian-drama','amvs','history','favorites','queue','following'];
     if((pane==='hubs'||browsingPanes.includes(pane))&&!browsingPanes.includes(next)&&next!=='hubs')settingsReturnPane.current=pane;
     if(next==='hubs'&&(pane==='anime'||pane==='home'))setHubChoice(pane==='anime'?'anime':'standalone');
-    setImportActive(false);choose(null);setBoardSearch('');setBoardSearchKind(undefined);setAnimeSearch('');setPane(next);
+    setImportActive(false);clearTitle();setBoardSearch('');setBoardSearchKind(undefined);setAnimeSearch('');setPane(next);
     if(previous)await run(async()=>{await cancelAddonReview(previous.profileId,previous.reviewId);});
   }
   function confirmHub(choice:typeof hubChoice){
@@ -1006,11 +1049,11 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     if(flight.current)return;
     const previous=clearReview();
     if(workspace&&onPlay){profileEntryPane.current='hubs';settingsReturnPane.current='home';setHubChoice('standalone');setAnimeSearch('');}
-    onProfileSelected?.(undefined);setImportActive(false);choose(null);setEntered(false);setCreating(false);
+    onProfileSelected?.(undefined);setImportActive(false);clearTitle();setEntered(false);setCreating(false);
     if(previous)await run(async()=>{await cancelAddonReview(previous.profileId,previous.reviewId);});
   }
-  const videos=details?.videos??[];
-  const seasons=[...new Set(videos.map(seasonOf))].sort((a,b)=>a==='other'?1:b==='other'?-1:Number(a)-Number(b));
+  const videos=React.useMemo(()=>details?.videos??[],[details?.videos]);
+  const seasons=React.useMemo(()=>[...new Set(videos.map(seasonOf))].sort((a,b)=>a==='other'?1:b==='other'?-1:Number(a)-Number(b)),[videos]);
   const knownSeasonCount=seasons.filter(season=>season!=='other'&&season!=='0').length;
   const selectedVideo=videos.find(v=>v.id===videoId);
   const streamSeason=selectedVideo?.season,streamEpisode=selectedVideo?.episode;
@@ -1023,7 +1066,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     return()=>{current=false;};
   },[profileId,titleKey,titleKind,activeTrackers?.simkl,pane]);
   const cachedSimkl=activeTrackers?.simkl&&simklTitle&&simklTitle.profileId===profileId&&simklTitle.itemId===titleKey&&simklTitle.mediaType===titleKind?simklTitle.entry:null;
-  const remoteEpisodes=new Set(cachedSimkl?.episodes.map(ep=>ep.season+':'+ep.episode)??[]);
+  const remoteEpisodes=React.useMemo(()=>new Set(cachedSimkl?.episodes.map(ep=>ep.season+':'+ep.episode)??[]),[cachedSimkl]);
   function remoteWatched(video:AddonVideo){
     return titleKind==='series'&&video.season!==null&&video.episode!==null&&video.id===titleKey+':'+video.season+':'+video.episode&&remoteEpisodes.has(video.season+':'+video.episode);
   }
@@ -1041,17 +1084,31 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const genres=cinema?.genres?.length?cinema.genres:details?.genres;
   const castNames=cinema?.cast?.length?cinema.cast:details?.cast;
   const seasonScope=JSON.stringify([cinemaScope,cinemaId,selectedSeason]);
-  const seasonArt=seasonArtwork?.key===seasonScope?seasonArtwork.episodes:[];
+  const seasonArt=React.useMemo(()=>seasonArtwork?.key===seasonScope?seasonArtwork.episodes:[],[seasonArtwork,seasonScope]);
+  const seasonArtByNumber=React.useMemo(()=>{
+    const index=new Map<number,TmdbEpisode|null>();
+    for(const art of seasonArt)index.set(art.episode,index.has(art.episode)?null:art);
+    return index;
+  },[seasonArt]);
   React.useEffect(()=>{setSeasonArt(null);if(profileId===undefined||!cinemaId||cinema?.mediaType!=='series'||!/^\d+$/.test(selectedSeason))return;let current=true;void loadTmdbSeason(profileId,cinemaId,Number(selectedSeason)).then(episodes=>{if(current)setSeasonArt({key:seasonScope,episodes});}).catch(()=>{});return ()=>{current=false;};},[profileId,cinemaId,cinema?.mediaType,selectedSeason,seasonScope]);
-  const seasonVideos=videos.filter(v=>seasonOf(v)===selectedSeason).sort((a,b)=>(a.episode??Number.MAX_SAFE_INTEGER)-(b.episode??Number.MAX_SAFE_INTEGER));
+  const seasonVideos=React.useMemo(()=>videos.filter(v=>seasonOf(v)===selectedSeason).sort((a,b)=>(a.episode??Number.MAX_SAFE_INTEGER)-(b.episode??Number.MAX_SAFE_INTEGER)),[videos,selectedSeason]);
   React.useEffect(()=>{
     if(profileId===undefined||!titleKey||!historyActive||sourceOpen)return;
     let current=true;
     void listWatchHistory(profileId).then(entries=>{if(current)setEpisodeHistory({profileId,entries});}).catch(()=>{});
     return ()=>{current=false;};
   },[profileId,titleKey,historyActive,sourceOpen,returnedPlayback]);
+  const episodeProgressById=React.useMemo(()=>{
+    const index=new Map<string,WatchProgress>();
+    if(!titleKey||!titleKind)return index;
+    if(episodeHistory&&episodeHistory.profileId===profileId)for(const {progress} of episodeHistory.entries){
+      if(progress.itemId===titleKey&&progress.mediaType===titleKind&&!index.has(progress.videoId))index.set(progress.videoId,progress);
+    }
+    if(resumeEntry?.itemId===titleKey&&resumeEntry.mediaType===titleKind)index.set(resumeEntry.videoId,resumeEntry);
+    return index;
+  },[titleKey,titleKind,episodeHistory,profileId,resumeEntry]);
   function episodeProgress(video:AddonVideo){
-    return title?progressFor(title,video.id):null;
+    return episodeProgressById.get(video.id)??null;
   }
   const historyKnown=episodeHistory?.profileId===profileId&&episodeHistory!==null;
   const hasEpisodeTab=!!title&&(!isWatchMovie(title.mediaType)||videos.length>1);
@@ -1172,12 +1229,12 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   </nav>;
   function searchAnimeFromAmv(name:string){
     if(flight.current)return;
-    choose(null);setAnimeSearch(name);setPane('anime');
+    clearTitle();setAnimeSearch(name);setPane('anime');
   }
   function searchTitleInAddons(){
     if(!title||flight.current)return;
     const name=title.name;
-    choose(null);setBoardSearchKind(undefined);setBoardSearch(name);setPane('home');
+    clearTitle();setBoardSearchKind(undefined);setBoardSearch(name);setPane('home');
   }
   const ratingEnabled={...ratingFlags,mdblist:ratingFlags.mdblist&&trackerConnections?.profileId===profileId&&trackerConnections?.mdblist===true,simkl:ratingFlags.simkl&&trackerConnections?.profileId===profileId&&trackerConnections?.simkl===true};
   const tasteHeroMasthead = workspace && onPlay && !!desktopArea && pane==='taste' && profileReady && profileId!==undefined && !title;
@@ -1306,40 +1363,43 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
         </div>
         <button type="button" className="tsugi-read-action tsugi-watch-refresh" disabled={busy} onClick={()=>void refreshProfiles()}><Trans>Refresh installed addons</Trans></button>
       </header>
+    {workspace&&onPlay&&profileReady&&profileId!==undefined&&<WatchSearchSourceSetting key={profileId} profileId={profileId} sources={sources} busy={busy}/>}
     {profileReady&&!sources.length&&<p><Trans>No addons installed for this profile.</Trans></p>}
     <div className="tsugi-watch-addon-list" data-ui="watch-installed-addons">{sources.map((s,index)=><div key={s.sourceId} data-stremio-source-id={s.sourceId} className="tsugi-watch-addon-row">
       <div className="tsugi-watch-addon-identity">
         <AddonLogo logo={s.manifest.logo}/>
-        <div className="tsugi-watch-addon-copy"><span>{s.manifest.name}</span><small>{s.manifest.version} · {s.enabled?t`Enabled`:t`Disabled`}</small>
+        <div className="tsugi-watch-addon-copy"><span>{watchAddonDisplayName(s,sources)}</span><small>{s.manifest.version} · {s.enabled?t`Enabled`:t`Disabled`}</small>
           {profileId !== undefined && <SourceHealthBadge source={watchSourceHealth(profileId, s)} announce />}
         </div>
       </div>
       <div className="tsugi-watch-addon-actions">
         {profileId !== undefined && !!defaultHealthCatalogue(s) && <SourceHealthCheck source={watchSourceHealth(profileId, s)} disabled={busy || !profileReady} onCheck={()=>void checkWatchSource(s)} />}
-        <button type="button" className="tsugi-watch-addon-browse" disabled={busy||!s.enabled||!s.manifest.catalogs.length} onClick={()=>choose({sourceId:s.sourceId,catalogIndex:0})}><Trans>Browse catalogues</Trans></button>
+        {(s.manifest.configurable||s.manifest.configurationRequired)&&<button type="button" className="tsugi-watch-addon-configure" disabled={blocked} aria-expanded={configureId===s.sourceId} aria-controls={titleId+'-configure-'+s.sourceId} onClick={()=>void openConfiguration(s.sourceId)}><Trans>Configure</Trans></button>}
         <button type="button" className="tsugi-watch-addon-toggle" disabled={busy} aria-pressed={s.enabled} onClick={()=>void change({kind:'set-enabled',sourceId:s.sourceId,enabled:!s.enabled})}>{s.enabled?t`Disable`:t`Enable`}</button>
         <button type="button" className="tsugi-watch-addon-icon" aria-label={t`Move up`} title={t`Move up`} disabled={busy||index===0} onClick={()=>void change({kind:'move',sourceId:s.sourceId,position:index-1})}><FiArrowUp aria-hidden/></button>
         <button type="button" className="tsugi-watch-addon-icon" aria-label={t`Move down`} title={t`Move down`} disabled={busy||index===sources.length-1} onClick={()=>void change({kind:'move',sourceId:s.sourceId,position:index+1})}><FiArrowDown aria-hidden/></button>
         <button type="button" className="tsugi-watch-addon-icon" aria-label={t`Remove`} title={t`Remove`} disabled={busy} onClick={()=>void change({kind:'remove',sourceId:s.sourceId})}><FiTrash2 aria-hidden/></button>
       </div>
+    {configureId===s.sourceId&&<div id={titleId+'-configure-'+s.sourceId} className="tsugi-watch-addon-inline tsugi-watch-form-stack" data-ui="addon-configure">
+      <h4><Trans>Update addon settings</Trans></h4>
+      {!replacement&&<><p><Trans>After configuring in your browser, refresh the manifest if the link is unchanged, or paste the new link below if the provider generates one.</Trans></p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void updateConfiguration({kind:'refresh-source',sourceId:s.sourceId})}><Trans>Refresh manifest</Trans></button>
+        <button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={()=>void closeConfiguration()}><Trans>Close</Trans></button>
+      </div>
+      <form className="tsugi-watch-form-stack" onSubmit={e=>{e.preventDefault();void inspectReplacement(s.sourceId);}}>
+        <label><Trans>New manifest link</Trans><input className="tsugi-read-input w-full min-w-0" type="password" autoComplete="off" spellCheck={false} maxLength={16384} value={replacementUrl} disabled={busy||!!replacement} onChange={e=>{setReplacementUrl(e.target.value);setReplacementConsent(false);}}/></label>
+        <label className="tsugi-watch-addon-consent"><input type="checkbox" checked={replacementConsent} disabled={busy||!!replacement} onChange={e=>setReplacementConsent(e.target.checked)}/><Trans>I trust this addon provider.</Trans></label>
+        <button type="submit" className="tsugi-read-action" disabled={busy||!replacementConsent||!replacementUrl.trim()}><Trans>Review update</Trans></button>
+      </form></>}
+      {replacement&&<div className="tsugi-watch-form-stack" data-ui="addon-replacement-review">
+        <h4>{replacement.manifest.name} · {replacement.manifest.version}</h4>
+        <p><Trans>Your addon position and enabled state will be preserved.</Trans></p>
+        <div className="flex flex-wrap gap-2"><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void updateConfiguration({kind:'replace-source',sourceId:s.sourceId,reviewId:replacement.reviewId})}><Trans>Apply update</Trans></button><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void closeConfiguration()}><Trans>Cancel</Trans></button></div>
+      </div>}
+    </div>}
     </div>)}</div>
     </section>
-    {source&&catalog&&selection&&<form className="space-y-3" data-ui="stremio-catalog" onSubmit={e=>{e.preventDefault();void load(0);}}>
-      <h4 className="break-words">{source.manifest.name}</h4>
-      <label><Trans>Catalogue</Trans><select className="tsugi-menu-select w-full" disabled={busy} value={selection.catalogIndex} onChange={e=>choose({sourceId:source.sourceId,catalogIndex:Number(e.target.value)})}>
-        {source.manifest.catalogs.map((c,index)=><option key={index} value={index}>{c.name} · {c.mediaType}</option>)}
-      </select></label>
-      {catalog.extras.filter(e=>e.name!=='skip').map(extra=>{
-        const label=extra.name==='search'?t`Search`:extra.name==='genre'?t`Genre`:extra.name;
-        const update=(value:string)=>{setFilters(old=>new Map(old).set(extra.name,value));clearPage();};
-        return <label key={extra.name}>{label}{extra.options.length?
-          <select className="tsugi-menu-select w-full" required={extra.required} disabled={busy} value={filters.get(extra.name)??''} onChange={e=>update(e.target.value)}><option value="">{t`Select`}</option>{extra.options.map((o,index)=><option key={index} value={o}>{o}</option>)}</select>:
-          <input className="tsugi-read-input w-full min-w-0" maxLength={512} required={extra.required} disabled={busy} value={filters.get(extra.name)??''} onChange={e=>update(e.target.value)}/>}</label>;
-      })}
-      <button type="submit" className="tsugi-read-action" disabled={busy||!validFilters}><Trans>Load catalogue</Trans></button>
-      {page&&<><p>{page.items.length} <Trans>titles on this page</Trans></p><ul className="max-h-64 overflow-auto">{page.items.map(item=><li className="tsugi-read-row break-words" key={item.id}>{workspace?<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void openTitle(item)}>{item.name}</button>:item.name}</li>)}</ul>
-        {page.nextSkip!==null&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void load(page.nextSkip!)}><Trans>Next page</Trans></button>}</>}
-    </form>}
     </>}
     {workspace&&(pane==='favorites'||pane==='queue')&&<WatchSaved key={JSON.stringify([profileId,pane])}
       pane={pane} rows={collections?.[pane]} headingId={titleId} profileId={profileId} hidden={!!title} disabled={busy}
@@ -1428,8 +1488,8 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
           </div>
         </header>
         {!shownEpisodes.length&&<p className="tsugi-watch-muted"><Trans>No episodes in this selection.</Trans></p>}
-        <div className="tsugi-watch-episode-list">{shownEpisodes.map(video=>{const match=seasonArt.filter(episode=>episode.episode===video.episode);const art=match.length===1?match[0]:undefined;const episodeRuntime=art?.runtime,progress=episodeProgress(video),remote=remoteWatched(video),seasonNumber=video.season,episodeNumber=video.episode;return <button key={video.id} type="button" className="tsugi-read-action tsugi-watch-episode" data-video-id={video.id} aria-current={videoId===video.id?'true':undefined} disabled={busy} onClick={()=>selectVideo(video.id)}>
-          <span className="tsugi-watch-episode-art" aria-hidden="true"><Artwork src={[art?.thumbnail,video.thumbnail,cinema?.background,details?.background].filter((value):value is string=>!!value)} alt=""/>{episodeNumber!==null&&<span className="tsugi-watch-episode-number">{episodeNumber}</span>}{art?.tmdbRating!==undefined&&<span className="tsugi-watch-episode-rating">★ {art.tmdbRating.toFixed(1)}</span>}{progress&&progress.durationMs>0&&<span className="tsugi-watch-episode-progress" style={{width:Math.min(100,100*progress.positionMs/progress.durationMs)+'%'}}/>}</span>
+        <div className="tsugi-watch-episode-list" data-long-episodes={shownEpisodes.length>60||undefined}>{shownEpisodes.map(video=>{const art=video.episode===null?undefined:seasonArtByNumber.get(video.episode)??undefined;const episodeRuntime=art?.runtime,progress=episodeProgress(video),remote=remoteWatched(video),seasonNumber=video.season,episodeNumber=video.episode;return <button key={video.id} type="button" className="tsugi-read-action tsugi-watch-episode" data-video-id={video.id} data-has-progress={!!progress&&progress.durationMs>0||undefined} aria-current={videoId===video.id?'true':undefined} disabled={busy} onClick={()=>selectVideo(video.id)}>
+          <span className="tsugi-watch-episode-art" aria-hidden="true"><EpisodeArtwork sources={[art?.thumbnail,video.thumbnail,cinema?.background,details?.background].filter((value):value is string=>!!value)}/>{episodeNumber!==null&&<span className="tsugi-watch-episode-number">{episodeNumber}</span>}{art?.tmdbRating!==undefined&&<span className="tsugi-watch-episode-rating">★ {art.tmdbRating.toFixed(1)}</span>}{progress&&progress.durationMs>0&&<span className="tsugi-watch-episode-progress" style={{width:Math.min(100,100*progress.positionMs/progress.durationMs)+'%'}}/>}</span>
           <span className="tsugi-watch-episode-copy min-w-0 flex-1 break-words"><strong>{art?.name??video.name}</strong><span className="tsugi-watch-episode-meta">{seasonNumber!==null&&episodeNumber!==null&&<span><Trans>S{seasonNumber} E{episodeNumber}</Trans></span>}{art?.runtime&&<span><Trans>{episodeRuntime} min</Trans></span>}{remote&&!progress?.completed&&<span><Trans>Watched on SIMKL</Trans></span>}</span>{(video.description||art?.description)&&<span className="tsugi-watch-episode-synopsis line-clamp-2">{video.description??art?.description}</span>}</span>
           <span className="ms-auto tsugi-watch-episode-action" data-completed={(progress?.completed||remote)||undefined}><MovieGlyph name="tv"/>{progress?.completed?<Trans>Watched</Trans>:progress&&progress.positionMs>0?<Trans>Continue</Trans>:remote?<Trans>Watched</Trans>:<Trans>Watch</Trans>}</span>
         </button>})}</div>

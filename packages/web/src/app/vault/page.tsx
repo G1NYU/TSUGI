@@ -1,3 +1,4 @@
+import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
 import { TaskProgress } from '@/components/shell/staged-progress';
 import { magneticAction } from '@/components/interaction-motion';
 import { useEffect, useRef, useState, type RefObject } from 'react';
@@ -58,7 +59,7 @@ export function VaultPage({ track = null }: { track?: { id: string; title: strin
     setVideo(null);
     requestAnimationFrame(() => videoTrigger.current?.focus({ preventScroll: true }));
   }
-  return <><main className="tsugi-vault-root kura-page" data-page="vault" hidden={!!video} inert={!!video}>
+  return <><main onLoadCapture={captureWorkspaceLight} className="tsugi-vault-root kura-page" data-page="vault" hidden={!!video} inert={!!video}>
     <div className="kura-masthead">
       <header className="tsugi-vault-page-header">
         <p className="kura-location"><Trans>Your space</Trans><span aria-hidden="true"> / </span><Trans>Vault</Trans></p>

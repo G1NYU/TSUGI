@@ -159,7 +159,7 @@ export const useOpenItemMenu = () => React.useContext(OpenMenu);
 const PHONE_MENU = 240 + 8;
 
 /** The one menu all cards open, so a page of cards doesn't mount one each. */
-export function ItemMenuHost({ children }: { children: React.ReactNode }) {
+export function ItemMenuHost({ children, portalContainer }: { children: React.ReactNode; portalContainer?: HTMLElement | null }) {
   const [target, setTarget] = React.useState<MenuTarget | null>(null);
   const trigger = React.useRef<HTMLSpanElement>(null);
   const owner = React.useRef<Element>(undefined);
@@ -197,7 +197,7 @@ export function ItemMenuHost({ children }: { children: React.ReactNode }) {
           on, restyling every element as it opens and closes. */}
       <ContextMenu modal={false} onOpenChange={(on) => on || own()}>
         <ContextMenuTrigger ref={trigger} className="hidden" />
-        {target && <ItemMenuContent {...target} />}
+        {target && <ItemMenuContent {...target} portalContainer={portalContainer} />}
       </ContextMenu>
     </OpenMenu.Provider>
   );
@@ -271,7 +271,7 @@ export function ItemMenu({
   );
 }
 
-function ItemMenuContent({ item, onPage, onDetails, onHideHome }: MenuTarget) {
+function ItemMenuContent({ item, onPage, onDetails, onHideHome, portalContainer }: MenuTarget & { portalContainer?: HTMLElement | null }) {
   const setPlayed = useSetPlayed();
   const setPlayedUpTo = useSetPlayedUpTo();
   const clearResume = useClearResume();
@@ -286,6 +286,7 @@ function ItemMenuContent({ item, onPage, onDetails, onHideHome }: MenuTarget) {
   return (
     <ContextMenuContent
       data-ui="item-menu"
+      portalContainer={portalContainer}
       // Radix starts on the first entry only for keys it sees, and the input
       // layer takes a remote's held Enter and a gamepad's buttons first.
       onFocus={(e) => {

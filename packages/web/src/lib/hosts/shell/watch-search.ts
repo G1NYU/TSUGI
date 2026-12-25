@@ -1,4 +1,36 @@
-import type { CatalogPage } from './stremio';
+import type { AddonSource, CatalogPage } from './stremio';
+
+export type WatchSearchSource={sourceId:number;manifestId:string};
+const searchSourceKey=(profileId:number)=>'tsugi-watch-search-source-v1:'+profileId;
+export function normalizeWatchSearchSource(value:unknown):WatchSearchSource|null{
+  if(!value||typeof value!=='object'||Array.isArray(value))return null;
+  const row=value as Record<string,unknown>;
+  return typeof row.sourceId==='number'&&Number.isSafeInteger(row.sourceId)&&row.sourceId>0&&typeof row.manifestId==='string'&&row.manifestId.length>0&&row.manifestId.length<=512
+    ?{sourceId:row.sourceId,manifestId:row.manifestId}:null;
+}
+export function readWatchSearchSource(profileId:number):WatchSearchSource|null{
+  try{return normalizeWatchSearchSource(JSON.parse(localStorage.getItem(searchSourceKey(profileId))??'null'));}catch{return null;}
+}
+export function writeWatchSearchSource(profileId:number,value:WatchSearchSource|null){
+  if(!Number.isSafeInteger(profileId)||profileId<=0)throw Error('invalid-profile');
+  if(value===null)localStorage.removeItem(searchSourceKey(profileId));
+  else{const valid=normalizeWatchSearchSource(value);if(!valid)throw Error('invalid-source');localStorage.setItem(searchSourceKey(profileId),JSON.stringify(valid));}
+}
+/** An explicit add-on choice uses its installed identity, not its editable name or private URL. */
+export function isWatchSearchSource(source:AddonSource){
+  return source.sourceId>0&&source.enabled&&!source.manifest.adult&&!source.manifest.configurationRequired&&source.manifest.resources.includes('catalog')&&
+    source.manifest.catalogs.some(c=>['movie','series','anime','anime.movie','anime.series','mixed','all'].includes(c.mediaType.toLowerCase())&&c.extras.some(e=>e.name==='search')&&c.extras.every(e=>!e.required||['search','skip','genre'].includes(e.name)));
+}
+/** Same-name installations need a local, nonsecret label that matches the
+ * installed-addon row. The persisted identity is still ID + manifest ID. */
+export function watchAddonDisplayName(source:AddonSource,sources:readonly AddonSource[]){
+  return sources.some(other=>other.sourceId!==source.sourceId&&other.manifest.name===source.manifest.name)
+    ?source.manifest.name+' · #'+source.sourceId:source.manifest.name;
+}
+export function selectedWatchSearchSource(sources:readonly AddonSource[],selection:WatchSearchSource|null){
+  return selection?sources.find(source=>source.sourceId===selection.sourceId&&source.manifest.id===selection.manifestId&&isWatchSearchSource(source)):undefined;
+}
+
 
 type Item=CatalogPage['items'][number];
 type Candidate<T>={item:Item;sourceId:number;target:T;providerMatch?:boolean};

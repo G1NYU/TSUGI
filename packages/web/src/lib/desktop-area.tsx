@@ -1,4 +1,5 @@
 import React from 'react';
+import { kaiEdition } from './edition';
 import { storage } from './storage';
 import type { ResumeRow, ResumeTarget } from './up-next';
 import type { AnimeSeriesIntent } from './anime-series-links';
@@ -111,6 +112,7 @@ export function initialDesktopArea(
   supportsAddons=false,
 ): DesktopArea {
   if (!isDesktop) return 'video';
+  if(kaiEdition && (preference === 'auto' || preference === 'video')) return 'video';
   if(preference==='video')return moviesEntryArea(hasSavedServer,supportsAddons,destination);
   if (preference !== 'auto' && isStartupArea(preference) && (preference !== 'read' || hasReadSection)) return preference;
   if(preference==='auto'&&destination){
@@ -122,7 +124,7 @@ export function initialDesktopArea(
 
 /** Prefer an explicitly chosen streaming workspace, without discarding saved servers. */
 export function moviesEntryArea(hasSavedServer:boolean,supportsAddons:boolean,destination?:StreamingDestination):'video'|'watch' {
-  if(!supportsAddons)return 'video';
+  if(kaiEdition || !supportsAddons)return 'video';
   if(destination==='home'||destination==='anime')return 'watch';
   return hasSavedServer?'video':'watch';
 }

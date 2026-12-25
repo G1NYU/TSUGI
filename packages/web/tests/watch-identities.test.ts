@@ -98,6 +98,17 @@ describe('Exact AIOStreams server Refract identities',()=>{
     }
     for(const bad of [{...ep,Id:packed(4,8,3,42,1,2),SeriesId:packed(2,8,3,42)},{...ep,IndexNumber:3},{...ep,SeriesId:packed(2,2,2,99)},{...ep,Id:packed(4,4,3,42,1,2)},{...ep,Id:'b2'+'0'.repeat(30)},{...ep,Type:'Series'},{...ep,Id:packed(4,2,2,42,65535,2)},{...movie,Id:packed(1,3,1,42)},{...movie,Id:packed(1,2,1,0)},{...movie,Type:'Trailer'},{...movie,Id:'a1'+'0'.repeat(29)+'1'}])expect(serverWatchIdentity(bad)).toBeNull();
   });
+  it('uses the server-issued shared episode ID for a hashed cross-provider episode without guessing',()=>{
+    const shared={...ep,Id:'b2'+'0'.repeat(30),aiostreams:{sharedId:packed(4,1,2,1234567,1,2)}};
+    expect(serverWatchIdentity(shared)).toMatchObject({itemId:'tt1234567',videoId:'tt1234567:1:2'});
+    expect(serverWatchIdentity({...shared,SeriesId:packed(2,8,2,42)})).toMatchObject({itemId:'tt1234567',videoId:'tt1234567:1:2'});
+    expect(serverWatchIdentity({...shared,ParentIndexNumber:3,IndexNumber:9})).toMatchObject({itemId:'tt1234567',videoId:'tt1234567:1:2'});
+    expect(serverWatchIdentity({...shared,SeriesId:'b2'+'1'.repeat(30)})).toBeNull();
+    expect(serverWatchIdentity({...shared,aiostreams:{sharedId:packed(4,8,2,42,1,2)}})).toBeNull();
+    expect(serverWatchIdentity({...shared,aiostreams:{sharedId:packed(1,1,1,1234567)}})).toBeNull();
+    expect(serverWatchIdentity({...shared,Id:ep.Id})).toMatchObject({itemId:'tmdb:tv:42'});
+    expect(serverWatchIdentity({...shared,Id:'opaque'})).toBeNull();
+  });
   it('bounds actual progress and only projects completion when told',()=>{
     const identity=serverWatchIdentity(ep)!;
     expect(serverWatchProgress(identity,7200,60000)?.positionMs).toBe(7200);

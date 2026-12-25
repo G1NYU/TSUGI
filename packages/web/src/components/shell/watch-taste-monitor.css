@@ -69,6 +69,7 @@
   min-block-size:44px; height:44px; background:#0c1d11; color:var(--crt-text); border:1px solid var(--crt-rule); border-radius:5px;
   font:500 13px/1.3 var(--taste-instrument-font); padding-inline:10px;
 }
+.tsugi-taste-desk .tsugi-taste-crt-content .tsugi-taste-command-form select { justify-content:flex-start; }
 .tsugi-taste-desk .tsugi-taste-crt-content .tsugi-taste-command-form select option { background:#0c1d11; color:var(--crt-text); }
 .tsugi-taste-desk .tsugi-taste-crt-content .tsugi-taste-command-form input::placeholder { color:var(--crt-dim); }
 .tsugi-taste-desk .tsugi-taste-crt-content .tsugi-taste-command-form > button {

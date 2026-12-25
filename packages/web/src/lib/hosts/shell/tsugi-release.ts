@@ -1,10 +1,11 @@
+import { kaiEdition } from '../../edition';
 import { appBridge,ask } from './bridge';
 
 export type TsugiRelease={
   latestTag:string; latestCommit:string; currentCommit:string|null; currentVersion?:string;
   status:'same-build'|'different-build'|'unknown-build'|'newer-release';
   packageBytes:number; sha256:string; notes:string; canDownload?:boolean;
-  packageName?:'Tsugi-windows-x64-setup.exe'|'Tsugi-windows-x64.zip';
+  packageName?:'Tsugi-windows-x64-setup.exe'|'Tsugi-windows-x64.zip'|'Tsugi-Kai-windows-x64-setup.exe'|'Tsugi-Kai-windows-x64.zip';
 };
 
 type TransferProgress={bytesDownloaded:number; totalBytes:number; speed:number};
@@ -24,7 +25,9 @@ const DIGEST=/^[a-f\d]{64}$/;
 const AUTO_CHECK='tsugi-update-auto-check-v1';
 const RELEASE_FIELDS=new Set(['latestTag','latestCommit','currentCommit','status','packageBytes','sha256','notes','currentVersion','canDownload','packageName']);
 const UPDATE_ERRORS=new Set<UpdateFailure>(['update-busy','update-not-ready','update-shutdown-blocked','update-setup-unavailable','update-integrity','update-storage','update-rate-limit','update-network']);
-export const TSUGI_RELEASES='https://github.com/G1NYU/TSUGI/releases';
+export const TSUGI_RELEASES=kaiEdition?'https://github.com/G1NYU/TSUGI-KAI/releases':'https://github.com/G1NYU/TSUGI/releases';
+const SETUP_PACKAGE=kaiEdition?'Tsugi-Kai-windows-x64-setup.exe':'Tsugi-windows-x64-setup.exe';
+const PORTABLE_PACKAGE=kaiEdition?'Tsugi-Kai-windows-x64.zip':'Tsugi-windows-x64.zip';
 
 export function parseTsugiRelease(value:unknown):TsugiRelease {
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('release-response');
@@ -38,9 +41,20 @@ export function parseTsugiRelease(value:unknown):TsugiRelease {
     typeof row.sha256!=='string'||!DIGEST.test(row.sha256)||typeof row.notes!=='string'||[...row.notes].length>12000||
     (row.currentVersion!==undefined&&(typeof row.currentVersion!=='string'||!TAG.test('v'+row.currentVersion)))||
     (row.canDownload!==undefined&&typeof row.canDownload!=='boolean')||
-    (row.packageName!==undefined&&row.packageName!=='Tsugi-windows-x64.zip'&&row.packageName!=='Tsugi-windows-x64-setup.exe')||
-    (row.canDownload===true&&(row.packageName!=='Tsugi-windows-x64-setup.exe'||row.status!=='newer-release')))throw Error('release-response');
+    (row.packageName!==undefined&&row.packageName!==PORTABLE_PACKAGE&&row.packageName!==SETUP_PACKAGE)||
+    (row.canDownload===true&&(row.packageName!==SETUP_PACKAGE||row.status!=='newer-release')))throw Error('release-response');
   return row as TsugiRelease;
+}
+
+/** Release notes may link only to this edition's own GitHub repository. */
+export function safeTsugiReleaseNotesLink(href:string){
+  try{
+    const url=new URL(href);
+    const repository=new URL(TSUGI_RELEASES);
+    const repoPrefix=repository.pathname.slice(0, -'releases'.length);
+    if(url.origin===repository.origin&&!url.username&&!url.password&&url.pathname.startsWith(repoPrefix))return url.href;
+  }catch{}
+  return '';
 }
 
 export function tsugiReleasePage(release:TsugiRelease){

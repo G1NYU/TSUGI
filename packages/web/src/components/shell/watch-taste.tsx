@@ -1,3 +1,4 @@
+import { localGradientArtwork } from '@/components/local-gradient-art';
 import { MorphingText } from '@/components/morphing-text';
 import { ActionMorph } from '@/components/action-morph';
 import React from 'react';
@@ -31,13 +32,13 @@ import './watch-taste-monitor.css';
 
 type Shelf = { items: TasteTitle[]; seed?: string; failed?: boolean };
 type Filter = TasteKind | 'all';
-const deviceActivityKey = (profileId: number) => 'tsugi-taste-device-activity:' + profileId;
+const deviceActivityKey = (profileId: number|string) => 'tsugi-taste-device-activity:' + profileId;
 type LibraryView = 'library' | 'taste' | 'saved';
 type Pick = { item: TasteTitle; kind: TasteKind; seed?: string };
 const titleKey = (item: WatchCollectionItem) => JSON.stringify([item.mediaType, item.id]);
 const label = (kind: Filter) => kind === 'anime' ? t`Anime` : kind === 'series' ? t`Series` : kind === 'movie' ? t`Movies` : t`All`;
 
-function storedDismissals(profileId: number) {
+function storedDismissals(profileId: number|string) {
   try {
     const state: unknown = JSON.parse(localStorage.getItem('tsugi-watch-taste-dismissed:' + profileId) ?? 'null');
     return Array.isArray(state) ? state.filter((key): key is string => typeof key === 'string' && key.length <= 512).slice(0, 100) : [];
@@ -64,7 +65,10 @@ function JournalFilters({ value, choose, group }: { value: Filter; choose(value:
   </div>;
 }
 
-export function WatchTaste({ profileId, active, hidden, busy, headingId, posterPattern, masthead, openTitle, resumeTitle, favorites, changeFavorite, openFavorites, openContinue, searchWatch, actions }: {
+export type ServerTasteSource = {scopeKey:string;history(signal:AbortSignal):Promise<WatchHistoryEntry[]>;related(kind:TasteKind,seed:TasteSeed,signal:AbortSignal):Promise<TasteTitle[]>;artwork(progress:WatchHistoryEntry['progress']):string[]};
+
+export function WatchTaste({ serverSource, profileId, active, hidden, busy, headingId, posterPattern, masthead, openTitle, resumeTitle, favorites, changeFavorite, openFavorites, openContinue, searchWatch, actions }: {
+  serverSource?:ServerTasteSource;
   profileId: number;
   active: boolean;
   hidden: boolean;
@@ -81,6 +85,8 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   searchWatch(kind: TasteKind, query: string): void;
   actions?: React.ReactNode;
 }) {
+  const scopeKey=serverSource?.scopeKey??profileId;
+  const related=React.useCallback((kind:TasteKind,seed:TasteSeed,signal:AbortSignal)=>serverSource?serverSource.related(kind,seed,signal):readRelated(profileId,kind,seed,signal),[serverSource,profileId]);
   const { i18n } = useLingui();
   const desktop = useDesktopArea();
   const [shelves, setShelves] = React.useState<Partial<Record<TasteKind, Shelf>>>({});
@@ -118,16 +124,16 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   const [activityFilter, setActivityFilter] = React.useState<Medium | 'all'>('all');
   const [activityExpanded, setActivityExpanded] = React.useState(false);
   const [deviceActivity, setDeviceActivity] = React.useState(() => {
-    try { return localStorage.getItem(deviceActivityKey(profileId)) === 'on'; } catch { return false; }
+    try { return localStorage.getItem(deviceActivityKey(scopeKey)) === 'on'; } catch { return false; }
   });
   const [deviceSources, setDeviceSources] = React.useState<Partial<Record<'music'|'books'|'manga',JournalSource>>>({});
   const [pickFilter, setPickFilter] = React.useState<Filter>('all');
   const [selected, setSelected] = React.useState('');
-  const [dismissed, setDismissed] = React.useState(() => storedDismissals(profileId));
+  const [dismissed, setDismissed] = React.useState(() => storedDismissals(scopeKey));
   const [feedback, setFeedback] = React.useState('');
   const builderRef = React.useRef<HTMLElement>(null);
   const language = i18n.locale;
-  const artwork = React.useMemo(() => history ? readWatchArtworkCandidates(profileId) : () => [],[profileId,history]);
+  const artwork = React.useMemo(() => serverSource?serverSource.artwork:history ? readWatchArtworkCandidates(profileId) : () => [],[serverSource,profileId,history]);
 
   React.useEffect(() => {
     if (!active || hidden) return;
@@ -137,18 +143,18 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
     async function refresh() {
       setHistoryFailed(false);
       try {
-        const [entries, anime] = await Promise.all([listWatchHistory(profileId), listMalAnime(profileId).catch(() => undefined)]);
+        const [entries, anime] = serverSource?[await serverSource.history(signal),undefined] as const:await Promise.all([listWatchHistory(profileId), listMalAnime(profileId).catch(() => undefined)]);
         if (signal.aborted) return;
         setHistory(entries);
-        const seen = tasteHistory(entries, anime?.matches ?? []);
+        const seen = tasteHistory(entries, anime?.matches ?? [],!!serverSource);
         for (const kind of tasteKinds) {
           void (async () => {
             let shelf: Shelf = { items: [] };
             for (const seed of seen[kind].seeds) {
               if (signal.aborted) return;
               try {
-                const results = await readRelated(profileId, kind, seed, signal);
-                const items = unseenTasteTitles(kind, results, seen[kind]);
+                const results = await related(kind,seed,signal);
+                const items = unseenTasteTitles(kind, results, seen[kind],!!serverSource);
                 if (items.length) {
                   shelf = { items, seed: seed.title };
                   break;
@@ -167,7 +173,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
 
     void refresh();
     return () => controller.abort();
-  }, [profileId, active, hidden, retry]);
+  }, [profileId, active, hidden, retry,serverSource,related]);
 
   React.useEffect(() => {
     if (!active || hidden || !deviceActivity) return;
@@ -324,7 +330,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
       const match = history?.find(({progress,importedStremio})=>!importedStremio && progress.completed &&
         tasteKind(progress.mediaType,progress.itemId)==='anime' &&
         progress.title.normalize('NFKC').toLowerCase()===intent.title.toLowerCase());
-      const seed = match && tasteHistory([match],[]).anime.seeds[0];
+      const seed = match && tasteHistory([match],[],!!serverSource).anime.seeds[0];
       if (!seed) {
         setCommandStatus(t`This works with a supported anime you finished in Watch. Search Anime by title to find something else.`);
         return;
@@ -333,7 +339,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
       commandFlight.current=task;
       setCommandStatus(t`Looking for related anime…`);
       try {
-        const results=unseenTasteTitles('anime',await readRelated(profileId,'anime',seed,task.signal),tasteHistory(history??[],[]).anime);
+        const results=unseenTasteTitles('anime',await related('anime',seed,task.signal),tasteHistory(history??[],[],!!serverSource).anime,!!serverSource);
         if(task.signal.aborted)return;
         if(!results.length){setCommandStatus(t`No related catalogue titles found.`);return;}
         setCommandShelf({items:results,seed:seed.title,kind:'anime'});
@@ -363,8 +369,8 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   }
 
   async function missionPicks(seed: TasteSeed, kind: TasteKind, signal: AbortSignal) {
-    const seen = tasteHistory(history ?? [],[])[kind];
-    const candidates = unseenTasteTitles(kind,await readRelated(profileId,kind,seed,signal),seen);
+    const seen = tasteHistory(history ?? [],[],!!serverSource)[kind];
+    const candidates = unseenTasteTitles(kind,await related(kind,seed,signal),seen,!!serverSource);
     if (signal.aborted || !candidates.length) return false;
     setCommandShelf({items:candidates,seed:seed.title,kind});
     setPickFilter(kind); setSelected(''); setFeedback('');
@@ -384,7 +390,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   }
 
   function toggleDeviceActivity() {
-    try { localStorage.setItem(deviceActivityKey(profileId),deviceActivity ? 'off' : 'on'); } catch { /* Session choice still applies. */ }
+    try { localStorage.setItem(deviceActivityKey(scopeKey),deviceActivity ? 'off' : 'on'); } catch { /* Session choice still applies. */ }
     if (deviceActivity && activityFilter !== 'watch') setActivityFilter('all');
     if (!deviceActivity) setDeviceSources({});
     setDeviceActivity(!deviceActivity);
@@ -398,7 +404,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   function storeDismissals(next: string[], message: string) {
     setDismissed(next);
     try {
-      localStorage.setItem('tsugi-watch-taste-dismissed:' + profileId, JSON.stringify(next));
+      localStorage.setItem('tsugi-watch-taste-dismissed:' + scopeKey, JSON.stringify(next));
       setFeedback(message);
     } catch { setFeedback(t`This change applies until you close the journal.`); }
   }
@@ -406,7 +412,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   return <section className="tsugi-taste tsugi-taste-desk" data-ui="watch-taste" aria-labelledby={headingId} hidden={hidden} inert={hidden}>
     <section className="tsugi-taste-hero" aria-label={t`Daily watch journal`} data-has-feature={!!featured||undefined} data-taste-bleed={!!masthead||undefined}>
       {featured && <div className="tsugi-taste-hero-art" aria-hidden="true">
-        <img src="/design/watch/watch-taste-waterfront.webp" alt="" draggable={false}/>
+        <img src={localGradientArtwork("/design/watch/watch-taste-waterfront.webp")} alt="" draggable={false}/>
         {!!featuredArt.length && <Artwork key={featured?.key} src={featuredArt} alt="" eager highPriority className="tsugi-taste-featured-backdrop"/>}
       </div>}
       {masthead && <header className="tsugi-taste-hero-masthead">
@@ -574,10 +580,10 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
         </section>
         {active && !hidden && <TasteMission key={featured?.key} recent={recent} featured={featured?.key} posterPattern={posterPattern}
           busy={busy} onMix={desktop?.openMoodMix}
-          onPicks={missionPicks} onHype={showHype?undefined:openHype}/>}
+          onPicks={missionPicks} onHype={serverSource||showHype?undefined:openHype}/>}
     </div>
 
-    {showHype && <section className="tsugi-hype tsugi-taste-panel" ref={hypeRef} tabIndex={-1} aria-label={t`Hype`}>
+    {!serverSource&&showHype && <section className="tsugi-hype tsugi-taste-panel" ref={hypeRef} tabIndex={-1} aria-label={t`Hype`}>
       {active && !hidden && <WatchHype key={profileId} profileId={profileId} history={history} historyFailed={historyFailed} refresh={()=>setRetry(value=>value+1)} manga={localRows}/>}
     </section>}
   </section>;

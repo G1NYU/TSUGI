@@ -1,3 +1,4 @@
+import { kaiEdition } from '@/lib/edition';
 import { WatchPosterCard, WatchRatingBadges } from './watch-rating-badges';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
@@ -18,6 +19,8 @@ import './watch-asian-drama.css';
 
 type Props = {
   profileId: number;
+  editorialOnly?: boolean;
+  editorialTools?: React.ReactNode;
   busy: boolean;
   detailOpen: boolean;
   posterPattern?: string;
@@ -72,7 +75,7 @@ function genres() {
 function DramaBookmark({item, action}: {item: AsianDramaItem; action?: CardContextAction}) {
   if (!action) return null;
   const name = item.name;
-  const label = action.selected ? t`Remove ${name} from drama watchlist` : t`Save ${name} to drama watchlist`;
+  const label = kaiEdition ? action.label : action.selected ? t`Remove ${name} from drama watchlist` : t`Save ${name} to drama watchlist`;
   return <button type="button" className="tsugi-drama-bookmark" aria-label={label} title={label} aria-pressed={!!action.selected} disabled={action.disabled} onClick={action.run}>
     <svg aria-hidden="true" viewBox="0 0 24 24" fill={action.selected ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
   </button>;
@@ -102,7 +105,7 @@ function DramaCard({item, posterPattern, busy, cardActions, openTitle, explore}:
   </article>;
 }
 
-export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, queue, openTitle, openHistory, cardActions, openTmdb, openQueue, viewHistory}: Props) {
+export function WatchAsianDrama({profileId, editorialOnly=false, editorialTools, busy, detailOpen, posterPattern, queue, openTitle, openHistory, cardActions, openTmdb, openQueue, viewHistory}: Props) {
   const titleId = React.useId();
   const [activeSection, setActiveSection] = React.useState('featured');
   const [featured, setFeatured] = React.useState<AsianDramaRegion>('KR');
@@ -162,13 +165,13 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
   }, [busy, detailOpen, featured, country, catalogueReady, states, fetchRegion]);
 
   React.useEffect(() => {
-    if (detailOpen || !catalogueReady) return;
+    if (editorialOnly || detailOpen || !catalogueReady) return;
     let live = true;
     void listWatchHistory(profileId).then(result => {
       if (live) { setHistory(result); setHistoryError(false); }
     }, () => { if (live) setHistoryError(true); });
     return () => { live = false; };
-  }, [profileId, detailOpen, catalogueReady, historyRevision]);
+  }, [profileId, editorialOnly, detailOpen, catalogueReady, historyRevision]);
 
   const regionItems = (region: AsianDramaRegion) => states[region]?.result?.items ?? [];
   const active = states[featured];
@@ -249,7 +252,7 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
   }
   const status = (state: RegionState | undefined, region: AsianDramaRegion) =>
     state?.error === 'tmdb-auth' ? <div className="tsugi-drama-status">
-      <p role="status"><Trans>Connect TMDB in Watch settings to browse Asian Drama.</Trans></p>
+      <p role="status">{editorialOnly ? <Trans>Drama metadata credentials have not been configured for this installation.</Trans> : <Trans>Connect TMDB in Watch settings to browse Asian Drama.</Trans>}</p>
       <button type="button" className="tsugi-drama-button" onClick={openTmdb} disabled={busy}><Trans>Open TMDB settings</Trans></button>
     </div> : state?.error ? <div className="tsugi-drama-status">
       <p role="status">{state.error === 'tmdb-rate' ? <Trans>TMDB has reached its request limit. Try again shortly.</Trans> : <Trans>TMDB couldn’t load this page.</Trans>}</p>
@@ -273,7 +276,8 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
         <button type="button" aria-current={activeSection === 'genres' ? 'location' : undefined} onClick={() => jump('genres')}><Trans>Genres</Trans></button>
         <button type="button" aria-current={activeSection === 'explore' ? 'location' : undefined} onClick={() => jump('explore')}><Trans>Explore all</Trans></button>
       </nav>
-      <button type="button" className="tsugi-drama-button" aria-label={t`My drama list`} title={t`My drama list`} onClick={() => showLibrary('saved')}><RailGlyph name="list"/><span><Trans>My drama list</Trans></span></button>
+      {editorialTools}
+      {!editorialOnly&&<button type="button" className="tsugi-drama-button" aria-label={t`My drama list`} title={t`My drama list`} onClick={() => showLibrary('saved')}><RailGlyph name="list"/><span><Trans>My drama list</Trans></span></button>}
     </header>
 
     <div className="tsugi-drama-premiere">
@@ -307,7 +311,7 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
       </div>
     </div>
 
-    <section className="tsugi-drama-section" aria-labelledby={guideKey('continue')}>
+    {!editorialOnly&&<section className="tsugi-drama-section" aria-labelledby={guideKey('continue')}>
       <header className="tsugi-drama-section-head"><h2 id={guideKey('continue')} tabIndex={-1} className={!resumable.length&&!historyError?'sr-only':undefined}><Trans>Continue watching</Trans></h2>
         <button type="button" className="tsugi-drama-text" onClick={() => showLibrary('history')}><Trans>Viewing history</Trans><span aria-hidden="true">›</span></button>
       </header>
@@ -318,7 +322,7 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
           <span><strong>{item.name}</strong><small>{progress.episodeTitle || regionName(item.originCountry)}</small><small><Trans>{percentage}% watched</Trans></small></span>
         </button>;
       })}</div> : historyError && <p className="tsugi-drama-empty" role="status"><Trans>Watch history is unavailable.</Trans></p>}
-    </section>
+    </section>}
 
     {screeningRooms.map(({code, language, local}, i) => {
       const feature = leadFor(code);
@@ -390,7 +394,7 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
       </div>}
     </section>
 
-    <section className="tsugi-drama-section" aria-labelledby={guideKey('library')}>
+    {!editorialOnly&&<section className="tsugi-drama-section" aria-labelledby={guideKey('library')}>
       <header className="tsugi-drama-section-head"><div><h2 id={guideKey('library')} tabIndex={-1}><Trans>My drama list</Trans></h2><p><Trans>Watch queue and episode history for dramas in this catalogue.</Trans></p></div>
         <button type="button" className="tsugi-drama-text" onClick={libraryTab === 'saved' ? openQueue : viewHistory}>{libraryTab === 'saved' ? <Trans>Open Watch queue</Trans> : <Trans>Open Watch history</Trans>}<span aria-hidden="true">›</span></button>
       </header>
@@ -408,7 +412,7 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
           <li key={JSON.stringify([item.id, progress.videoId])}><button type="button" className="tsugi-drama-text" disabled={busy} onClick={() => openHistory(progress)}>
             <strong>{item.name}</strong><span>{progress.episodeTitle || regionName(item.originCountry)}</span>{progress.completed && <small><Trans>Watched</Trans></small>}
           </button></li>)}</ul> : <p className="tsugi-drama-empty"><Trans>No matching episodes in your Watch history.</Trans></p>}
-    </section>
+    </section>}
     <footer className="tsugi-drama-footer"><Trans>Catalogue by <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">TMDB</a>. Stream availability depends on your connected addons.</Trans></footer>
   </section>;
 }

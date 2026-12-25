@@ -41,7 +41,7 @@ export function tasteJournalDays(history: readonly WatchHistoryEntry[], now: Dat
   return days;
 }
 
-export function tasteHistory(history: readonly WatchHistoryEntry[], matches: readonly MalAnimeMatch[]) {
+export function tasteHistory(history: readonly WatchHistoryEntry[], matches: readonly MalAnimeMatch[], serverIds=false) {
   const matched = new Map(matches.map(row => [JSON.stringify([row.mediaType, row.itemId]), row.malId]));
   const shelves = {
     anime: { seeds: [] as TasteSeed[], ids: new Set<string>(), names: new Set<string>() },
@@ -61,7 +61,7 @@ export function tasteHistory(history: readonly WatchHistoryEntry[], matches: rea
     if (name) shelf.names.add(name);
     // Imported resumes and unfinished titles can hide duplicate suggestions,
     // but do not influence taste. Do not retry unresolvable private addon IDs.
-    const eligible = kind === 'anime'
+    const eligible = serverIds ? !!id : kind === 'anime'
       ? mal !== undefined || /^kitsu:[1-9][0-9]{0,9}$/.test(id)
       : /^tt[0-9]{1,12}$/.test(id) || id.startsWith(kind === 'movie' ? 'tmdb:movie:' : 'tmdb:tv:') && tmdbIdentity.test(id);
     if (!eligible || !completed || importedStremio || shelf.seeds.length >= 2 ||
@@ -71,14 +71,14 @@ export function tasteHistory(history: readonly WatchHistoryEntry[], matches: rea
   return shelves;
 }
 
-export function unseenTasteTitles(kind: TasteKind, candidates: readonly TasteTitle[], seen: SeenTitles) {
+export function unseenTasteTitles(kind: TasteKind, candidates: readonly TasteTitle[], seen: SeenTitles, serverIds=false) {
   const ids = new Set(seen.ids), names = new Set(seen.names);
   const items: TasteTitle[] = [];
   for (const candidate of candidates) {
     const keys = [candidate.id, candidate.imdbId, ...(candidate.identities ?? [])]
       .filter((id): id is string => !!id).map(id => identityKey(kind, id));
     const name = titleKey(candidate.name);
-    if (kind === 'anime' ? !animeIdentity.test(candidate.id) : candidate.mediaType !== kind) continue;
+    if (serverIds ? tasteKind(candidate.mediaType,candidate.id)!==kind : kind === 'anime' ? !animeIdentity.test(candidate.id) : candidate.mediaType !== kind) continue;
     if (!candidate.poster || keys.some(key => ids.has(key)) || name && names.has(name)) continue;
     keys.forEach(key => ids.add(key));
     if (name) names.add(name);

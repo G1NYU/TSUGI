@@ -1,3 +1,5 @@
+import { t } from '@lingui/core/macro';
+import { TsugiIcon } from '@/components/tsugi-icons';
 import type { ComponentProps } from 'react';
 import { FiArrowRight, FiSearch, FiX } from 'react-icons/fi';
 
@@ -9,6 +11,22 @@ export function CompactSearch({fieldClass, ...input}:FieldProps) {
     <FiSearch aria-hidden/>
     <input {...input}/>
   </label>;
+}
+
+type SpotlightFieldProps = Omit<ComponentProps<'input'>, 'value'|'placeholder'> & {
+  value: string;
+  placeholder: string;
+  onClear(): void;
+};
+
+/** The one approved floating Spotlight field, including animated prompt and clear control. */
+export function SpotlightField({value,placeholder,onClear,...input}:SpotlightFieldProps) {
+  return <div className="tsugi-watch-search-field tsugi-spotlight-field" data-tsugi-search="compact">
+    <TsugiIcon name="search"/>
+    <input {...input} type="search" value={value} placeholder={placeholder}/>
+    {!value&&<span key={placeholder} className="tsugi-spotlight-placeholder" aria-hidden="true">{placeholder}</span>}
+    {!!value&&<button type="button" className="tsugi-watch-search-clear tsugi-spotlight-clear" title={t`Clear search`} aria-label={t`Clear search`} onClick={onClear}><TsugiIcon name="clear"/></button>}
+  </div>;
 }
 
 type ActionProps = Omit<ComponentProps<'button'>, 'children'|'aria-label'> & {

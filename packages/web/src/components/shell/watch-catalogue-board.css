@@ -301,7 +301,7 @@
 .tsugi-discover-tile-copy p{font-size:11px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tsugi-muted);margin-top:6px}
 .tsugi-discover-tile>.tsugi-discover-save{position:absolute;right:12px;bottom:18px}
 .tsugi-discover-more{margin-top:18px}
-.tsugi-discover-feature:hover .tsugi-discover-art img,.tsugi-discover-tile:hover .tsugi-discover-art img{transform:scale(1.035)}
+.tsugi-discover-feature:not(:where(.tsugi-discover-hero > .tsugi-discover-feature)):hover .tsugi-discover-art img,.tsugi-discover-tile:hover .tsugi-discover-art img{transform:scale(1.035)}
 @media(max-width:1150px){.tsugi-discover-mood-grid,.tsugi-discover-landscape-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:800px){.tsugi-discover-intro{margin:0 0 20px}.tsugi-discover-feature-copy{padding:13px}.tsugi-discover-feature-copy h2{font-size:22px!important}.tsugi-discover-search-button{width:180px}.tsugi-discover-top-tools{gap:7px}.tsugi-discover-number{display:none}}
 @media(max-width:480px){.tsugi-discover-feature-copy h2{font-size:17px!important}.tsugi-discover-feature .tsugi-discover-edition{inset:10px auto auto 10px;font-size:8px;padding:5px}.tsugi-discover-mood{min-height:100px;padding:12px}.tsugi-discover-mood strong{font-size:16px}.tsugi-discover-landscape-grid{gap:10px;grid-template-columns:1fr}.tsugi-discover-tile-copy h3{font-size:16px!important}.tsugi-discover-search-button{width:160px}.tsugi-discover-search-button kbd{display:none}}
@@ -453,6 +453,8 @@
 .tsugi-watch-resume-tools>button{margin-inline-start:auto}
 .tsugi-watch-board [data-home-catalogue] [data-ui='media-row-item']{flex-basis:clamp(145px,12vw,194px)}
 .tsugi-watch-board [data-home-catalogue] [data-ui='poster-card'] [data-focus-frame]{border-radius:6px}
+/* Isolate each existing horizontal viewport so poster hover paint stays in its own shelf. */
+.tsugi-watch-board [data-home-catalogue] .UI-Carousel__content{isolation:isolate}
 .tsugi-watch-board[data-watch-home] :is([data-home-resume],[data-home-spotlight],.tsugi-home-next-episodes) [data-ui='media-row-item']{flex-basis:var(--tsugi-home-card-width);max-width:100%;align-self:flex-start}
 .tsugi-watch-board[data-watch-home] :is([data-home-resume],[data-home-spotlight]) [data-ui='media-row-item']:first-child{flex-basis:var(--tsugi-home-lead-width)}
 .tsugi-watch-board[data-watch-home] :is([data-home-resume],.tsugi-home-next-episodes) [data-ui='wide-card-image']{border-radius:6px}
@@ -583,6 +585,39 @@
 .tsugi-release-shelf [data-ui='media-row-nav']{position:absolute;inset-inline:-6px;inset-block-end:calc((var(--tsugi-release-card-height) - 36px)/2);height:36px;justify-content:space-between;pointer-events:none;z-index:3}
 .tsugi-release-shelf [data-ui='media-row-nav'] button{width:36px;height:36px;pointer-events:auto;background:var(--tsugi-surface);border:1px solid var(--tsugi-line);border-radius:50%;box-shadow:0 3px 10px #0005}
 .tsugi-release-shelf [data-ui='media-row-nav'] button:disabled{opacity:0;visibility:hidden;pointer-events:none}
+
+/* Kai release cards share the AIO atmosphere, including on hover/focus.
+ * A single translucent paint per card keeps dense schedules cheap to scroll.
+ * Kai explicitly keeps these release cards translucent even with OS reduction;
+ * forced colours remain opaque. No backdrop readback or grain per card. */
+:root[data-edition='kai'] :is([data-ui='kai-personal-releases'],[data-ui='kai-public-releases']) {
+  --kai-release-fill:color-mix(in srgb,var(--aio-glass-fill) 75%,transparent);
+  --kai-release-hover:var(--aio-glass-fill);
+  --kai-release-shine:var(--aio-glass-shine);
+  --kai-release-rim:var(--aio-glass-rim);
+  --kai-release-detail-fill:color-mix(in srgb,var(--tsugi-canvas) 34%,transparent);
+}
+:root[data-edition='kai'] :is([data-ui='kai-personal-releases'],[data-ui='kai-public-releases']) .tsugi-release-card-open {
+  background-color:var(--kai-release-fill);
+  background-image:var(--kai-release-shine);
+  border-color:var(--kai-release-rim);
+}
+:root[data-edition='kai'] :is([data-ui='kai-personal-releases'],[data-ui='kai-public-releases']) .tsugi-release-card-open:is(:hover,:focus-visible) {
+  background-color:var(--kai-release-hover);
+}
+:root[data-edition='kai'] :is([data-ui='kai-personal-releases'],[data-ui='kai-public-releases']) .tsugi-release-card :is(.tsugi-release-network,.tsugi-release-view,.tsugi-release-queue:is(:hover,[aria-pressed='true'])) {
+  background:var(--kai-release-detail-fill);
+}
+@media (forced-colors:active) {
+  :root[data-edition='kai'] :is([data-ui='kai-personal-releases'],[data-ui='kai-public-releases']) {
+    --kai-release-fill:Canvas;
+    --kai-release-hover:Canvas;
+    --kai-release-shine:none;
+    --kai-release-rim:ButtonText;
+    --kai-release-detail-fill:Canvas;
+  }
+}
+
 @media(min-width:761px) and (max-width:2499px){
   .tsugi-release-card{--release-action-size:30px}
   .tsugi-release-card-copy{gap:3px}
@@ -701,3 +736,11 @@
     }
   }
 }
+
+/* Discover provider fallbacks: retain the original cover proportions rather
+   than stretching a portrait into a giant, low-resolution landscape crop. */
+.tsugi-discover-art[data-portrait]{background:radial-gradient(ellipse at 70% 40%,color-mix(in srgb,var(--tsugi-ink) 10%,var(--tsugi-canvas)),var(--tsugi-canvas) 75%)}
+.tsugi-discover-art[data-portrait] img{object-fit:contain;object-position:center}
+.tsugi-discover-hero .tsugi-discover-art[data-portrait] img{width:62%;left:auto;right:0;object-position:center;object-fit:contain}
+.tsugi-discover-hero:dir(rtl) .tsugi-discover-art[data-portrait] img{left:0;right:auto}
+@media(max-width:700px){.tsugi-discover-hero .tsugi-discover-art[data-portrait] img{width:100%;left:0;right:0;object-position:center top}}

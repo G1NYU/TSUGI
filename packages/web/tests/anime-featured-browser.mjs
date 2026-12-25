@@ -137,6 +137,13 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-controls-'+width+'.png'),animations:'disabled'});
     }
     await page.setViewportSize({width:1440,height:940});
+    const resizedInstant=await hero.evaluate(el=>{
+      const rail=document.querySelector('.tsugi-watch-shared-rail');
+      return {heroWidth:el.offsetWidth,railWidth:rail.getBoundingClientRect().width,
+        targetRailWidth:parseFloat(getComputedStyle(rail).getPropertyValue('--tsugi-rail-width')),
+        transitions:rail.getAnimations().map(a=>({property:a.transitionProperty,state:a.playState}))};
+    });
+    console.log('ANIME_BLUR_GEOMETRY immediately after resize '+JSON.stringify(resizedInstant));
     // Geometry captures can take longer than the carousel's rotation timer.
     // Return to the first slide through the real keyboard control before
     // testing the full wraparound sequence.
@@ -149,14 +156,47 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     const posterBefore=await poster.getAttribute('src');
     await blurTrigger.waitFor();
     assert.equal(await heroBlur.count(),0,'the slider is closed at rest');
-    const heroSize=()=>hero.evaluate(el=>[el.offsetWidth,el.offsetHeight]);
-    const initialHero=await heroSize();
+    const heroSize=async(label)=>{
+      // The responsive rail is animated (58px compact, 72px desktop).
+      // Finish the actual layout transition before comparing dialog states;
+      // otherwise the earlier viewport resize can be misread as a blur resize.
+      const geometry=await hero.evaluate(async el=>{
+        const rail=document.querySelector('.tsugi-watch-shared-rail');
+        if(!rail)throw new Error('Anime rail is missing');
+        await document.fonts.ready;
+        let last='',stable=0,now;
+        for(let frame=0;frame<180;frame++){
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+          const box=el.getBoundingClientRect(),railBox=rail.getBoundingClientRect();
+          now={width:el.offsetWidth,height:el.offsetHeight,left:box.left,right:box.right,
+            railRight:railBox.right,railWidth:railBox.width,
+            expectedRailWidth:parseFloat(getComputedStyle(rail).getPropertyValue('--tsugi-rail-width')),viewport:innerWidth};
+          const animations=rail.getAnimations();
+          for(let node=el;node;node=node.parentElement)animations.push(...node.getAnimations());
+          const moving=animations.some(a=>a.playState==='running'&&Number.isFinite(a.effect?.getComputedTiming().endTime));
+          const key=JSON.stringify(now);
+          stable=!moving&&key===last?stable+1:0;last=key;
+          if(stable>=3)return now;
+        }
+        throw new Error('Anime hero did not settle: '+JSON.stringify(now));
+      });
+      console.log('ANIME_BLUR_GEOMETRY '+label+' '+JSON.stringify(geometry));
+      // A settled layout must still match the approved edge contract. Never
+      // accept a permanent dialog-induced gap merely because animation ended.
+      assert.ok(Math.abs(geometry.left-geometry.railRight)<=1&&Math.abs(geometry.right-geometry.viewport)<=8,
+        'hero remains flush to the rail and window: '+JSON.stringify(geometry));
+      assert.ok(Math.abs(geometry.railWidth-geometry.expectedRailWidth)<=1,
+        'rail reaches its rendered target: '+JSON.stringify(geometry));
+      return [geometry.width,geometry.height];
+    };
+    const initialHero=await heroSize('initial');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-before-desktop.png'),animations:'allow'});
     await blurTrigger.press('Enter');
     await heroBlur.waitFor();
     await heroBlur.focus();
     // A dialog can lock the window scrollbar. Compare slider changes within
     // the same open state rather than treating that change as a resize by blur.
-    const openHero=await heroSize();
+    const openHero=await heroSize('open');
     assert.equal(await auto.getAttribute('aria-pressed'),'true');
     assert.equal(await heroBlur.inputValue(),'12');
     assert.match(await artworkFilter(),/blur\(12px\)/,'automatic preserves the portrait fallback');
@@ -175,7 +215,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     assert.equal(await poster.getAttribute('src'),posterBefore,'focused slider holds the title while adjusting the artwork');
     await auto.click();
     assert.match(await artworkFilter(),/blur\(12px\)/,'Auto restores the default immediately');
-    const adjustedHero=await heroSize();
+    const adjustedHero=await heroSize('adjusted');
     assert.equal(adjustedHero[0],openHero[0],'adjusting blur does not change the open hero width');
     assert.ok(Math.abs(adjustedHero[1]-openHero[1])<=1,'adjusting blur preserves hero height within rounding');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-desktop.png'),animations:'disabled'});
@@ -184,9 +224,10 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     await page.clock.runFor(32);
     await page.waitForFunction(()=>document.activeElement?.classList.contains('tsugi-anime-blur-trigger'));
     assert.equal(await blurTrigger.evaluate(node=>document.activeElement===node),true,'Escape returns keyboard focus to the blur icon');
-    const closedHero=await heroSize();
+    const closedHero=await heroSize('closed');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-closed-desktop.png'),animations:'allow'});
     assert.ok(Math.abs(closedHero[1]-initialHero[1])<=1,'closing the dialog preserves hero height within rounding');
-    assert.ok(Math.abs(closedHero[0]-initialHero[0])<=8,'closing the dialog changes hero width by at most the 8px scrollbar');
+    assert.ok(Math.abs(closedHero[0]-initialHero[0])<=8,'closing the dialog changes hero width by at most the 8px scrollbar: '+JSON.stringify({initialHero,closedHero}));
     assert.match(await hero.locator('.tsugi-anime-hero-controls').textContent(),/1\s*\/\s*15/,'the bounded season feed contributes all 15 confirmed titles, not four');
     const nav=hero.getByRole('group',{name:'Featured titles',exact:true});
     const first=await current();
@@ -379,20 +420,42 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     await page.waitForFunction(()=>[...document.querySelectorAll('.tsugi-anime-editorial-grid img,.tsugi-anime-rank-card img')].every(img=>img.complete&&img.naturalWidth>0));
     assert.ok(await explore.locator('img').evaluateAll(imgs=>imgs.length===3&&imgs.every(img=>img.naturalWidth>400)),'the cards use the larger bundled illustrations, not the earlier geometric fixtures');
     for(const [width,height] of [[2560,1440],[2048,1152],[390,900]]){
+      // Resize starts the shared rail's responsive slide. Sample only after
+      // the actual artwork/card bounds stop moving, with the pointer outside.
+      await page.mouse.move(2,2);
       await page.setViewportSize({width,height});
       await page.evaluate(()=>document.activeElement?.blur());
+      await page.evaluate(()=>document.fonts.ready);
       await card.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+      await card.evaluate(async node=>{
+        let previous='',stable=0;
+        for(let frame=0;frame<120;frame++){
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+          const rect=node.getBoundingClientRect();
+          const current=[rect.x,rect.y,rect.width,rect.height].join(',');
+          stable=current===previous?stable+1:0;
+          if(stable>=3)return;
+          previous=current;
+        }
+        throw new Error('Explore card did not settle after the viewport change');
+      });
       const box=await card.boundingBox(), image=await art.boundingBox();
       assert.ok(box&&image&&box.x>=0&&box.x+box.width<=width&&box.y>=0&&box.y+box.height<=height,'Explore card is fully reachable at '+width);
       for(const fraction of [.16,.8]){
         const x=box.x+box.width*fraction,y=box.y+box.height*.38;
+        // Check the real click target before moving, rather than relying
+        // on a coordinate collected while the sidebar was still animating.
+        assert.ok(await card.locator('.tsugi-discover-feature-hit').evaluate((node,[x,y])=>node.contains(document.elementFromPoint(x,y)),[x,y]),'settled hover point is inside the real card target');
         await page.mouse.move(x,y);
         await page.waitForFunction(([expectedX,expectedY])=>{
           const node=document.querySelector('.tsugi-anime-editorial-grid [data-magic-card]');
           const [x,y]=node.style.getPropertyValue('--magic-card-at').split(' ').map(value=>parseFloat(value));
           const light=node.querySelector('.tsugi-magic-card-light');
           return node.dataset.magicHover==='tracking'&&Math.abs(x-expectedX)<2&&Math.abs(y-expectedY)<2&&Number(getComputedStyle(light).opacity)>.95;
-        },[x-box.x,y-box.y]);
+        },[x-box.x,y-box.y]).catch(async error=>{
+          const state=await card.evaluate((node,{x,y})=>{const rect=node.getBoundingClientRect(),light=node.querySelector('.tsugi-magic-card-light');return {expected:[x-rect.x,y-rect.y],at:node.style.getPropertyValue('--magic-card-at'),tracking:node.dataset.magicHover,opacity:getComputedStyle(light).opacity,hover:node.matches(':hover'),hit:document.elementFromPoint(x,y)?.className};},{x,y});
+          throw new Error('Explore pointer tracking did not settle: '+JSON.stringify(state),{cause:error});
+        });
         assert.equal(await light.evaluate(node=>getComputedStyle(node).pointerEvents),'none','spotlight cannot intercept clicks');
         assert.ok(await card.locator('.tsugi-discover-feature-hit').evaluate((node,[x,y])=>node.contains(document.elementFromPoint(x,y)),[x,y]),'existing detail hit target stays clickable');
         assert.ok(await art.evaluate(node=>new DOMMatrixReadOnly(getComputedStyle(node).transform==='none'?undefined:getComputedStyle(node).transform).isIdentity),'artwork stays stationary');

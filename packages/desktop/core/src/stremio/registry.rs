@@ -91,6 +91,10 @@ pub enum Action {
     ImportCancel { import_id: u32 },
     List,
     Review { url: String },
+    ReviewReplacement { source_id:u32, url:String },
+    ReplaceSource { source_id:u32, review_id:u32 },
+    RefreshSource { source_id:u32 },
+    ConfigureSource { source_id:u32 },
     Install { review_id: u32 },
     CancelReview { review_id: u32 },
     SetEnabled { source_id: u32, enabled: bool },
@@ -182,12 +186,42 @@ impl fmt::Debug for Action {
     }
 }
 
+/// Kai keeps the native profile, editorial metadata and Refract store but not
+/// the direct addon Watch pipeline. Unknown/new registry actions fail closed;
+/// a profile envelope cannot be nested to recover disabled functionality.
+pub fn kai_action_allowed(action: &Action) -> bool {
+    match action {
+        Action::ProfileList | Action::ProfileCreate { .. } | Action::ProfileRename { .. }
+        | Action::ProfileSwitch { .. } | Action::ProfileRemove { .. } => true,
+        Action::ProfileRequest { action, .. } => match action.as_ref() {
+            // Only fixed public metadata is allowed for editorial calendars.
+            Action::BrowseMetadata { source_id: 0, .. } => true,
+            Action::WatchSetupStatus | Action::TmdbSearch { .. } | Action::TmdbPopular { .. }
+            | Action::TmdbProviderCatalog { .. } | Action::TmdbDiscoveryCatalog { .. }
+            | Action::TmdbAsianDrama { .. } | Action::TmdbFilmCatalog { .. }
+            | Action::TmdbTitle { .. } | Action::TmdbReviews { .. } | Action::TraktThemes { .. }
+            | Action::TmdbIdentity { .. } | Action::TmdbSeason { .. }
+            | Action::TmdbWatchProviders { .. } | Action::TmdbCollection { .. }
+            | Action::TmdbConnect { .. } | Action::TmdbDisconnect
+            | Action::WatchRating { .. } | Action::WatchHistory | Action::WatchCollections
+            | Action::RefractStatus | Action::RefractConnect { .. } | Action::RefractEnable { .. }
+            | Action::RefractThreshold { .. } | Action::RefractDisconnect { .. }
+            | Action::RefractSync | Action::RefractServerStatus { .. }
+            | Action::RefractServerLink { .. } | Action::RefractServerRecord { .. }
+            | Action::DiscordWebhook { .. } => true,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 #[derive(Clone)]
 struct Reviewed {
     id: u32,
     endpoint: Endpoint,
     manifest: Manifest,
     created: Instant,
+    replace_id: Option<u32>,
 }
 #[derive(Clone)]
 struct Source {
@@ -325,8 +359,33 @@ impl Registry {
         self.sequence = self.sequence.checked_add(1).ok_or("source-limit")?;
         let id = self.sequence;
         let data = json!({"reviewId":id,"manifest":summary(&manifest)});
-        self.pending = Some(Reviewed { id, endpoint, manifest, created:Instant::now() });
+        self.pending = Some(Reviewed { id, endpoint, manifest, created:Instant::now(), replace_id:None });
         Ok(data)
+    }
+    fn validate_replacement_endpoint(&self, source_id:u32, endpoint:&Endpoint)->Result<usize>{
+        let index=self.source_index(source_id)?;
+        if self.sources[index].endpoint.0.origin()!=endpoint.0.origin(){return Err("replacement-origin");}
+        if self.sources.iter().any(|source|source.id!=source_id&&source.endpoint.0==endpoint.0){return Err("duplicate");}
+        Ok(index)
+    }
+    fn validate_replacement_manifest(&self,index:usize,manifest:&Manifest)->Result<()>{
+        if self.sources[index].manifest.id!=manifest.id{return Err("replacement-identity");}
+        if manifest.behavior_hints.configuration_required{return Err("configuration-required");}
+        Ok(())
+    }
+    fn stage_replacement(&mut self,source_id:u32,endpoint:Endpoint,manifest:Manifest)->Result<Value>{
+        let index=self.validate_replacement_endpoint(source_id,&endpoint)?;
+        self.validate_replacement_manifest(index,&manifest)?;
+        self.sequence=self.sequence.checked_add(1).ok_or("source-limit")?;
+        let id=self.sequence;
+        let data=json!({"reviewId":id,"sourceId":source_id,"manifest":summary(&manifest)});
+        self.pending=Some(Reviewed{id,endpoint,manifest,created:Instant::now(),replace_id:Some(source_id)});
+        Ok(data)
+    }
+    fn configure_source_url(&self,source_id:u32)->Result<url::Url>{
+        let source=&self.sources[self.source_index(source_id)?];
+        if !source.manifest.behavior_hints.configurable&&!source.manifest.behavior_hints.configuration_required{return Err("not-configurable");}
+        source.endpoint.configure_url()
     }
     fn source_index(&self, id: u32) -> Result<usize> {
         self.sources.iter().position(|source| source.id == id).ok_or("unknown-source")
@@ -499,8 +558,8 @@ impl Registry {
         };
         self.expire();
         self.grant=None;
-        if matches!(&action,Action::Install{..}|Action::SetEnabled{..}|Action::Remove{..}|Action::Move{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::Metadata{..}|Action::Catalog{..}) {self.media_review=None;self.stream_reviews.clear();self.stream_query=None;self.progressive=None;}
-        if matches!(&action,Action::Install{..}|Action::SetEnabled{..}|Action::Remove{..}|Action::Move{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::Catalog{..}){self.mal_review=None;}
+        if matches!(&action,Action::Install{..}|Action::ReplaceSource{..}|Action::RefreshSource{..}|Action::SetEnabled{..}|Action::Remove{..}|Action::Move{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::Metadata{..}|Action::Catalog{..}) {self.media_review=None;self.stream_reviews.clear();self.stream_query=None;self.progressive=None;}
+        if matches!(&action,Action::Install{..}|Action::ReplaceSource{..}|Action::RefreshSource{..}|Action::SetEnabled{..}|Action::Remove{..}|Action::Move{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::Catalog{..}){self.mal_review=None;}
         match action {
             Action::List => Ok(self.list()),
             Action::MalAnimeList => Ok(self.mal_anime.list()),
@@ -585,8 +644,33 @@ impl Registry {
                 let manifest = endpoint.manifest()?;
                 self.stage(endpoint,manifest)
             }
+            Action::ReviewReplacement{source_id,url}=>{
+                self.pending=None;
+                let endpoint=Endpoint::parse(&url)?;
+                self.validate_replacement_endpoint(source_id,&endpoint)?;
+                let manifest=endpoint.manifest()?;
+                self.stage_replacement(source_id,endpoint,manifest)
+            }
+            Action::ReplaceSource{source_id,review_id}=>{
+                let pending=self.pending.as_ref().filter(|r|r.id==review_id&&r.replace_id==Some(source_id)).ok_or("expired-review")?;
+                let index=self.validate_replacement_endpoint(source_id,&pending.endpoint)?;
+                self.validate_replacement_manifest(index,&pending.manifest)?;
+                let reviewed=self.pending.take().ok_or("expired-review")?;
+                // Preserve id, position and enabled state, including MAL source assignments.
+                self.sources[index].endpoint=reviewed.endpoint;
+                self.sources[index].manifest=reviewed.manifest;
+                Ok(self.list())
+            }
+            Action::RefreshSource{source_id}=>{
+                self.pending=None;
+                let index=self.source_index(source_id)?;
+                let manifest=self.sources[index].endpoint.manifest()?;
+                self.validate_replacement_manifest(index,&manifest)?;
+                self.sources[index].manifest=manifest;
+                Ok(self.list())
+            }
             Action::Install { review_id } => {
-                let pending = self.pending.as_ref().filter(|r| r.id == review_id).ok_or("expired-review")?;
+                let pending = self.pending.as_ref().filter(|r| r.id == review_id && r.replace_id.is_none()).ok_or("expired-review")?;
                 if pending.manifest.behavior_hints.configuration_required { return Err("configuration-required"); }
                 self.check_endpoint(&pending.endpoint)?;
                 let reviewed = self.pending.take().ok_or("expired-review")?;
@@ -685,7 +769,7 @@ impl Registry {
 pub struct Worker(mpsc::SyncSender<(String,Action,u64)>,Arc<Mutex<GrantSlot>>,mpsc::SyncSender<(String,browse::BrowseRequest)>,mpsc::SyncSender<(String,browse::BrowseRequest)>);
 impl Worker {
     #[cfg(windows)]
-    pub fn start(root: std::path::PathBuf, emit: impl Fn(Outbound) + Send + 'static) -> Self {
+    pub fn start(root: std::path::PathBuf, open_configure:impl Fn(&str)->bool + Send + 'static, emit: impl Fn(Outbound) + Send + 'static) -> Self {
         let (tx,rx) = mpsc::sync_channel::<(String,Action,u64)>(2);
         let (browse_tx,browse_rx)=mpsc::sync_channel(8);
         let (metadata_tx,metadata_rx)=mpsc::sync_channel(8);
@@ -738,6 +822,18 @@ impl Worker {
                         },
                         other=>other,
                     };
+                    // Browser handoff stays native; the renderer never receives the
+                    // protected configured endpoint (including its path/query).
+                    if let Action::ProfileRequest{profile_id,action:inner}=&action && let Action::ConfigureSource{source_id}=inner.as_ref(){
+                        let result=match &opened{
+                            Ok((_,profiles))=>profiles.configure_source_url(*profile_id,*source_id).and_then(|url|{
+                                if open_configure(url.as_str()){Ok(json!({"profileId":profile_id,"opened":true}))}else{Err("configure-open-failed")}
+                            }),
+                            Err(error)=>Err(*error),
+                        };
+                        let (data,error)=match result{Ok(data)=>(Some(data),None),Err(error)=>(None,Some(error.to_owned()))};
+                        emit(Outbound::StremioResult{request,data,error});continue;
+                    }
                     let profile_changed=matches!(&action,Action::ProfileSwitch{..}|Action::ProfileRemove{..});
                     let removed=match &action{Action::ProfileRemove{profile_id,..}=>Some(*profile_id),_=>None};
                     let scope_changed=browse::changes_scope(&action);
@@ -837,7 +933,7 @@ impl Worker {
         // handoff. Mutations, new media reviews and profile changes still do.
         if matches!(&action,Action::ProfileList) ||
             matches!(&action,Action::ProfileRequest{action,..} if matches!(action.as_ref(),
-                Action::List|Action::WatchHistory|Action::WatchCollections|Action::WatchSetupStatus|
+                Action::List|Action::ConfigureSource{..}|Action::WatchHistory|Action::WatchCollections|Action::WatchSetupStatus|
                 Action::MalAnimeList|Action::RefractStatus|Action::MdblistStatus|Action::SimklStatus|Action::SimklLibrary|Action::SimklTitleState{..}|Action::PosterPatternStatus|
                 Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::Nuvio{..}|Action::DiscordWebhook{..})){
             return self.0.try_send((request,action,slot.generation)).is_ok();
@@ -864,6 +960,51 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kai_registry_allows_only_scoped_editorial_and_account_operations() {
+        fn action(value: Value) -> Action { serde_json::from_value(value).unwrap() }
+        fn scoped(value: Value) -> Action {
+            action(json!({"kind":"profile-request", "profileId":1, "action":value}))
+        }
+        assert!(kai_action_allowed(&action(json!({"kind":"profile-list"}))));
+        assert!(kai_action_allowed(&action(json!({"kind":"profile-switch","profileId":1}))));
+        for value in [
+            json!({"kind":"watch-setup-status"}),
+            json!({"kind":"tmdb-asian-drama","originCountry":"KR","page":1}),
+            json!({"kind":"tmdb-title","mediaType":"series","itemId":"tmdb:tv:123"}),
+            json!({"kind":"browse-metadata","sourceId":0,"mediaType":"series","itemId":"tt123"}),
+            json!({"kind":"refract-server-status","scope":"fixture-scope"}),
+            json!({"kind":"refract-server-link","scope":"fixture-scope","enabled":true}),
+            json!({"kind":"refract-connect","key":"fixture-key"}),
+        ] { assert!(kai_action_allowed(&scoped(value))); }
+
+        for value in [
+            json!({"kind":"list"}),
+            json!({"kind":"review","url":"https://example.org/manifest.json"}),
+            json!({"kind":"install","reviewId":1}),
+            json!({"kind":"configure-source","sourceId":1}),
+            json!({"kind":"metadata","sourceId":0,"mediaType":"series","itemId":"tt123"}),
+            json!({"kind":"browse-metadata","sourceId":1,"mediaType":"series","itemId":"tt123"}),
+            json!({"kind":"browse-catalog","sourceId":0,"mediaType":"series","catalogId":"top","extras":{}}),
+            json!({"kind":"all-stream-options","mediaType":"series","videoId":"tt123:1:1"}),
+            json!({"kind":"begin-subtitle-options","mediaType":"series","videoId":"tt123:1:1","sourceIds":[]}),
+            json!({"kind":"poll-stream-options","queryId":1}),
+            json!({"kind":"prepare-media","reviewId":1,"optionIndex":0,"startMs":0}),
+            json!({"kind":"import-connect","provider":"stremio","email":"fixture@example.org","password":"fixture"}),
+            json!({"kind":"watch-complete","mediaType":"series","itemId":"tt123","videoId":"tt123:1:1","updatedAt":1}),
+            json!({"kind":"profile-request","profileId":1,"action":{"kind":"tmdb-search","query":"fixture"}}),
+        ] { assert!(!kai_action_allowed(&scoped(value))); }
+
+        // AIO can still submit a linked server viewing; the retired direct
+        // Watch path cannot turn the same report into a second tracker event.
+        let progress = json!({"mediaType":"series","itemId":"tt123","videoId":"tt123:1:1",
+            "title":"Synthetic episode","episodeTitle":null,"positionMs":1000,"durationMs":2000,"completed":false});
+        assert!(kai_action_allowed(&scoped(json!({"kind":"refract-server-record","scope":"fixture-scope",
+            "bindingId":"fixture-binding","progress":progress.clone(),"viewingId":"fixture-viewing"}))));
+        assert!(!kai_action_allowed(&scoped(json!({"kind":"watch-record","progress":progress}))));
+        assert!(!kai_action_allowed(&action(json!({"kind":"tmdb-search","query":"fixture"}))));
+    }
     fn manifest() -> Manifest {
         Manifest::parse(br#"{"id":"org.fixture","name":"Fixture","version":"1.0.0","types":["movie"],"resources":["catalog","stream","player"],"catalogs":[{"type":"movie","id":"top","name":"Top","extra":[{"name":"skip"}]}]}"#).unwrap()
     }
@@ -872,6 +1013,42 @@ mod tests {
         let result = registry.stage(endpoint,manifest()).unwrap();
         assert!(!result.to_string().contains("private-fixture"));
         result["reviewId"].as_u64().unwrap() as u32
+    }
+    #[test]
+    fn configure_and_replace_preserve_private_endpoint_and_source_identity(){
+        let mut registry=Registry::default();
+        let first=stage(&mut registry,"first");
+        registry.execute(Action::Install{review_id:first}).unwrap();
+        let second=stage(&mut registry,"second");
+        registry.execute(Action::Install{review_id:second}).unwrap();
+        assert_eq!(registry.configure_source_url(first).err(),Some("not-configurable"));
+        registry.sources[0].manifest.behavior_hints.configurable=true;
+        registry.execute(Action::SetEnabled{source_id:first,enabled:false}).unwrap();
+        assert_eq!(registry.configure_source_url(first).unwrap().as_str(),"https://example.org/first/configure?key=private-fixture");
+        let bad=Endpoint::parse("https://other.example.org/manifest.json").unwrap();
+        assert_eq!(registry.validate_replacement_endpoint(first,&bad),Err("replacement-origin"));
+        let duplicate=registry.sources[1].endpoint.clone();
+        assert_eq!(registry.validate_replacement_endpoint(first,&duplicate),Err("duplicate"));
+        let next=Endpoint::parse("https://example.org/new/manifest.json?key=new-private-fixture").unwrap();
+        let mut wrong=manifest();wrong.id="other.fixture".into();
+        assert_eq!(registry.stage_replacement(first,next.clone(),wrong),Err("replacement-identity"));
+        let mut updated=manifest();updated.behavior_hints.configuration_required=true;
+        assert_eq!(registry.stage_replacement(first,next.clone(),updated.clone()),Err("configuration-required"));
+        updated.behavior_hints.configuration_required=false;
+        updated.behavior_hints.configurable=true;
+        updated.version="2.0.0".into();
+        let review=registry.stage_replacement(first,next,updated).unwrap();
+        assert!(!review.to_string().contains("private-fixture"));
+        let review_id=review["reviewId"].as_u64().unwrap() as u32;
+        assert_eq!(registry.execute(Action::Install{review_id}),Err("expired-review"));
+        assert_eq!(registry.execute(Action::ReplaceSource{source_id:second,review_id}),Err("expired-review"));
+        let list=registry.execute(Action::ReplaceSource{source_id:first,review_id}).unwrap();
+        assert!(!list.to_string().contains("private-fixture"));
+        assert_eq!(registry.sources.iter().map(|s|s.id).collect::<Vec<_>>(),vec![first,second]);
+        assert!(!registry.sources[0].enabled);
+        assert_eq!(registry.sources[0].manifest.version,"2.0.0");
+        assert_eq!(registry.configure_source_url(first).unwrap().as_str(),"https://example.org/new/configure?key=new-private-fixture");
+        assert_eq!(registry.execute(Action::ReplaceSource{source_id:first,review_id}),Err("expired-review"));
     }
     #[test]
     fn media_grant_is_exact_one_use_and_not_serialized(){

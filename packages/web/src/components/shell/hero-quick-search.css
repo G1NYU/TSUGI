@@ -1,0 +1,37 @@
+/* Kai opens the shared Spotlight directly; only the hero button lives here. */
+:root[data-edition='kai'][data-host='desktop'] .kai-hero-quick-tools {
+  position:absolute; z-index:4;
+  inset-block-start:calc(var(--tsugi-window-strip,36px) + 18px);
+  inset-inline-end:clamp(16px,2.4vw,48px);
+  margin:0;
+}
+:root[data-edition='kai'] .kai-hero-quick-tools .watch-quick {
+  min-block-size:44px;
+  color:#f3f4f6;
+}
+:root[data-edition='kai'] .kai-hero-quick-tools .watch-quick > button {
+  inline-size:44px; block-size:44px; min-inline-size:44px;
+  padding:0; border-radius:22px; background:transparent!important;
+  border:0!important; box-shadow:none!important; backdrop-filter:none!important;
+  color:inherit!important;
+  text-shadow:0 1px 5px #000;
+}
+:root[data-edition='kai'] .kai-hero-quick-tools .watch-quick > button > svg {
+  filter:drop-shadow(0 1px 3px #000);
+  transition:transform 140ms cubic-bezier(.2,.8,.2,1);
+}
+:root[data-edition='kai'] .kai-hero-quick-tools .watch-quick > button:hover > svg {transform:scale(1.08)}
+:root[data-edition='kai'] .kai-hero-quick-tools .watch-quick > button:active > svg {transform:scale(.88)}
+@media (prefers-reduced-motion:reduce) {
+  :root[data-edition='kai'] .kai-hero-quick-tools .watch-quick > button > svg {transition:none;transform:none!important}
+}
+/* Keep the trigger legible in forced colours. */
+@media (forced-colors:active) {
+  :root[data-edition='kai'] .kai-hero-quick-tools .watch-quick {color:CanvasText}
+}
+
+/* Flat companion to the approved search button; the same native appearance sheet. */
+:root[data-edition='kai'] .kai-hero-quick-tools > [data-ui='kai-home-appearance-trigger'] {inline-size:44px;min-inline-size:44px;block-size:44px;padding:0;border:0!important;background:transparent!important;color:#f3f4f6;box-shadow:none!important;}
+:root[data-edition='kai'] .kai-hero-quick-tools > [data-ui='kai-home-appearance-trigger'] > svg {filter:drop-shadow(0 1px 3px #000);}
+
+@media (forced-colors:active) { :root[data-edition='kai'] .kai-hero-quick-tools > [data-ui='kai-home-appearance-trigger'] {color:CanvasText;} }

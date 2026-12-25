@@ -40,7 +40,7 @@ export function YouIcon() {
   const total = running.reduce((sum, d) => sum + (d.total ?? 0), 0);
   const bytes = running.reduce((sum, d) => sum + d.bytes, 0);
   return (
-    <span className="relative flex">
+    <span data-rail-icon className="relative flex flex-none">
       <SidebarAvatar />
       {running.length > 0 && (
         <svg

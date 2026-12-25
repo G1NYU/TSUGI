@@ -94,6 +94,21 @@ export async function verifyAiringTastePolish({browser,origin,installDesktopFixt
       await timeline.getByRole('button',{pressed:true}).press('End');
       await timeline.getByRole('button',{pressed:true}).evaluate(el=>el.blur());
       await form.scrollIntoViewIfNeeded();
+      if(!baseline && width===2560){
+        const hero=taste.locator('.tsugi-taste-hero[data-taste-bleed]');
+        const box=await hero.boundingBox();
+        assert.ok(box && box.y+box.height>4 && box.y+box.height<1440-4,'hero handoff visible');
+        const clip={x:Math.floor(box.x+box.width-24),y:Math.floor(box.y+box.height-2),width:1,height:5};
+        const strip=await page.screenshot({clip});
+        const pixels=await page.evaluate(async data=>{
+          const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+          const canvas=document.createElement('canvas');canvas.width=1;canvas.height=5;
+          const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+          return [0,4].map(y=>Array.from(ctx.getImageData(0,y,1,1).data));
+        },strip.toString('base64'));
+        assert.ok(pixels[0].every((v,i)=>Math.abs(v-pixels[1][i])<=4),'Taste canvas blends at hero bottom: '+JSON.stringify(pixels));
+        console.log('Taste ambient handoff',JSON.stringify(pixels));
+      }
       await snap('taste-'+width);
       if(!baseline){
         assert.ok(await timeline.locator('[data-available=false]').count()>0,'unknown local activity remains distinguishable from zero');

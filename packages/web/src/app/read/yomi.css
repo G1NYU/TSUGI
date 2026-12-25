@@ -174,8 +174,7 @@
 .yomi-banner::after,.yomi-series-hero::after,.yomi-category-card::after { content:''; position:absolute; z-index:-1; inset:0; pointer-events:none; background:linear-gradient(90deg,rgba(10,16,21,.97),rgba(10,16,21,.78) 40%,rgba(10,16,21,.15)); }
 .yomi-banner-copy { max-width:70%; }
 .yomi-banner .yomi-eyebrow { color:#c4d4c3; font-size:var(--tsugi-meta-size,12px); }
-:root[data-host='desktop'] .yomi-workspace .yomi-banner h2,
-:root[data-host='desktop'] .yomi-setup .yomi-banner h2 {
+:root[data-host='desktop'] .yomi-workspace .yomi-banner h2 {
   font-family:var(--tsugi-feature-font,var(--tsugi-font));
   font-weight:400;
   font-size:clamp(32px,3.3vw,49px);
@@ -543,7 +542,7 @@
 .yomi-book-reader .tsugi-book-preferences { padding:0; display:grid; gap:10px; }
 .yomi-book-reader .tsugi-book-preferences label { display:flex; justify-content:space-between; align-items:center; color:var(--tsugi-muted); font-size:13px; gap:8px; }
 .yomi-book-reader .tsugi-book-preferences label > span:first-child { margin-inline-end:auto; }
-.yomi-book-reader .tsugi-book-preferences input[type='range'] { accent-color:var(--tsugi-accent); width:clamp(65px,34%,95px); }
+.yomi-book-reader .tsugi-book-preferences label > .tsugi-expressive-slider { width:100%;min-width:0; }
 .yomi-book-reader .tsugi-book-preferences .tsugi-book-value { min-width:32px; text-align:end; font-variant-numeric:tabular-nums; }
 .yomi-book-reader .tsugi-book-preferences form { display:flex; justify-content:space-between; align-items:center; gap:8px; }
 .yomi-book-reader .tsugi-book-preferences input[type='number'] { width:80px; }
@@ -560,10 +559,24 @@
 }
 .yomi-book-reader[data-fullscreen='true'] :is(.tsugi-book-toolbar,.tsugi-book-preferences) { flex-shrink:0; }
 .yomi-setup { max-width:none; }
-.yomi-setup > .yomi-banner { width:100%; max-width:1100px; }
-.yomi-setup > section:not(.yomi-banner) { width:100%; max-width:1100px; padding:26px; border-radius:14px; background:var(--tsugi-surface); }
-.yomi-setup .tsugi-read-action { padding:10px 16px; min-height:40px; border:0; border-radius:8px; background:var(--tsugi-panel); font-size:13px; }
-.yomi-setup .tsugi-read-action:first-child { background:var(--tsugi-accent); color:var(--tsugi-on-accent); }
+/* Setup shares the normal reading shell and full-bleed illustration. The
+   instructions are unframed and secondary to the single primary action. */
+.yomi-setup-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(24px,4vw,70px); }
+.yomi-setup-detail { display:flex; align-items:flex-start; gap:16px; min-width:0; }
+.yomi-setup-detail > svg { flex:none; width:24px; height:24px; margin-block-start:2px; color:var(--tsugi-muted); }
+.yomi-setup-detail > div { min-width:0; }
+.yomi-setup-detail h2 { margin:0 0 10px; font-family:var(--tsugi-display); font-size:clamp(19px,1.4vw,25px); font-weight:600; line-height:1.24; }
+.yomi-setup-detail p { max-inline-size:68ch; margin:0; color:var(--tsugi-muted); font-size:14px; line-height:1.7; overflow-wrap:anywhere; }
+.yomi-setup-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-block-start:28px; }
+:root[data-host='desktop'] .yomi-setup :is(.tsugi-read-action,.yomi-setup-back) { min-height:44px; }
+.yomi-setup-actions svg { width:20px; height:20px; flex:none; }
+.yomi-setup-back { display:inline-flex; align-items:center; gap:8px; padding:8px 12px; color:var(--tsugi-muted); }
+.yomi-setup-back:hover:not(:disabled) { color:var(--tsugi-ink); }
+.yomi-setup-feedback { margin-block-start:14px; max-inline-size:60ch; }
+.yomi-setup-feedback:empty { display:none; }
+.yomi-setup-feedback p { color:var(--tsugi-ink); font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+@media (max-width:900px) { .yomi-setup-details { grid-template-columns:minmax(0,1fr); gap:26px; } }
+
 
 /* Manga reader chrome. No changes to page sizing, visibility, or save lifetimes. */
 :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-toolbar { min-height:58px; gap:10px; padding:10px 20px; border:0; background:var(--tsugi-surface); }
@@ -801,7 +814,7 @@
 :root[data-host='desktop'] [data-ui='reader-settings'] .tsugi-reader-setting-toggle { min-height:44px; gap:12px; }
 :root[data-host='desktop'] [data-ui='reader-settings'] .tsugi-reader-setting-toggle input { flex:none; }
 :root[data-host='desktop'] [data-ui='reader-settings'] .tsugi-reader-zoom { gap:8px; min-width:0; }
-:root[data-host='desktop'] [data-ui='reader-settings'] .tsugi-reader-zoom input { flex:1 1 0; min-width:24px; }
+:root[data-host='desktop'] [data-ui='reader-settings'] .tsugi-reader-zoom > .tsugi-expressive-slider { flex:1 1 184px;min-width:min(100%,184px); }
 :root[data-host='desktop'] [data-ui='reader-settings'] .tsugi-reader-zoom strong { flex:none; width:44px; font-variant-numeric:tabular-nums; }
 :root[data-host='desktop'] [data-ui='reader-settings'] .tsugi-reader-layout-options > button {
   min-width:0; overflow-wrap:anywhere;
@@ -1035,34 +1048,7 @@
 :root[data-host='desktop'] .yomi-workspace .tsugi-novel-shelf .reader-novel-shelf-grid { margin-block-start:18px; }
 .yomi-workspace .reader-novel-shelf-grid .tsugi-novel-cover-row h3 { font-size:14px; line-height:1.45; }
 
-/* Center only the Books introduction, not a real edition’s artwork and metadata. */
-:root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration']{
-  container-type:inline-size;
-  align-items:center;
-  justify-content:center;
-}
-:root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration'] > .tsugi-spotlight-backdrop::after{
-  background:radial-gradient(ellipse at 50% 52%,#090a0ccc 0%,#090a0ca8 46%,#090a0c4d 100%),linear-gradient(0deg,#090a0c9c,transparent 58%);
-}
-:root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration'] .tsugi-spotlight-copy{
-  flex:0 1 100%;max-inline-size:none;min-inline-size:0;text-align:center;padding:clamp(22px,4cqi,56px) clamp(6px,3cqi,32px);
-}
-:root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration'] .tsugi-spotlight-copy h2{
-  max-inline-size:none;margin-inline:auto;font-size:clamp(30px,8.2cqi,86px);text-wrap:balance;letter-spacing:0;
-}
-:root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration'] .tsugi-spotlight-copy > p:not(.tsugi-feature-kicker){
-  max-inline-size:45ch;margin-inline:auto;
-}
 @media (max-width:760px){
-  :root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration']{
-    display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:12px;padding-block:18px 12px;
-  }
-  :root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration'] > .tsugi-spotlight-copy{
-    grid-row:1;width:100%;padding-block:20px 2px;
-  }
-  :root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='illustration'] > .tsugi-landscape-credit{
-    grid-row:2;position:static;justify-content:center;max-inline-size:100%;margin:0;
-  }
   :root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-reading-filters > select{
     flex:1 1 43%;min-inline-size:0;
   }
@@ -1087,8 +1073,8 @@
 [data-ui='reader-settings'] .tsugi-reader-filter-range {
   display:grid; grid-template-columns:minmax(0,1fr) 3.25rem; gap:4px 12px; align-items:center;
 }
-[data-ui='reader-settings'] .tsugi-reader-filter-range > input { grid-column:1; min-width:0; width:100%; min-height:24px; }
-[data-ui='reader-settings'] .tsugi-reader-filter-range > output { grid-column:2; justify-self:end; font-variant-numeric:tabular-nums; }
+[data-ui='reader-settings'] .tsugi-reader-filter-range > .tsugi-expressive-slider { grid-column:1/-1;grid-row:2;min-width:0;width:100%; }
+[data-ui='reader-settings'] .tsugi-reader-filter-range > output { grid-column:2;grid-row:1;justify-self:end;font-variant-numeric:tabular-nums; }
 [data-ui='reader-settings'] .tsugi-reader-filter-range + .tsugi-reader-filter-range { margin-top:12px; }
 
 .tsugi-chapter-reader[data-page-rotation='180'] .tsugi-chapter-artwork > img { transform:rotate(180deg); }
@@ -1365,22 +1351,8 @@
   inline-size:auto;
   mask-image:linear-gradient(to bottom,#000 74%,transparent);
 }
-@media (prefers-reduced-transparency:no-preference) and (forced-colors:none) {
-  :root[data-host='desktop'] [data-page='books'][data-read-view='books'] .tsugi-landscape-spotlight[data-artwork-mode='featured'] {
-    overflow:visible;
-    background:transparent;
-    border-color:transparent;
-    border-radius:0;
-  }
-  :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'] > img.book-detail-ambience {
-    inset-inline:calc(-1 * var(--yomi-art-bleed));
-    inline-size:calc(100% + 2 * var(--yomi-art-bleed));
-    max-inline-size:none;
-    mask-image:linear-gradient(to bottom,transparent,#000 22%,#000 72%,transparent);
-  }
-}
 
-/* These two landings compose their existing header and artwork in one hero.
+/* Reader landings compose their existing header and artwork in one hero.
  * Keep the real window controls over the art, and preserve the shelf gutter. */
 :root[data-host='desktop'] .yomi-workspace:has(.tsugi-landscape-spotlight[data-read-hero]) {
   inset-block-start:0;
@@ -1433,6 +1405,21 @@
     linear-gradient(var(--yomi-hero-shade),var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 68%,transparent) 44%,transparent),
     linear-gradient(to top,var(--tsugi-canvas),transparent 53%);
 }
+/* A validated imported Studio palette may be bright, unlike the built-in
+   dark themes. Match its readable foreground to its canvas scrim without
+   changing the approved dark-theme composition or artwork geometry. */
+:root[data-host='desktop'][data-tsugi-eclipse='on'] .yomi-workspace .tsugi-landscape-spotlight[data-read-hero] > .tsugi-spotlight-backdrop {
+  background:var(--tsugi-canvas);
+}
+:root[data-host='desktop'][data-tsugi-eclipse='on'] .yomi-workspace .tsugi-landscape-spotlight[data-read-hero] > .tsugi-spotlight-backdrop::after {
+  background:
+    linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 80%,transparent),transparent 42%),
+    linear-gradient(var(--yomi-hero-shade),var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 90%,transparent) 44%,transparent),
+    linear-gradient(to top,var(--tsugi-canvas),transparent 53%);
+}
+:root[data-host='desktop'][data-tsugi-eclipse='on'] .yomi-workspace .tsugi-landscape-spotlight[data-read-hero] .tsugi-spotlight-copy :is(h2,p) {
+  color:var(--tsugi-ink);
+}
 .tsugi-reading-hero-header {
   grid-area:header;
   align-self:start;
@@ -1454,23 +1441,11 @@
   border-radius:var(--tsugi-radius-control,8px);
 }
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-hero-header .tsugi-novel-destinations button { min-block-size:44px; }
-:root[data-host='desktop'] .yomi-workspace .tsugi-reading-hero-header :is(.tsugi-reading-hero-search-trigger,.tsugi-manga-global-search) {
+:root[data-host='desktop'] .yomi-workspace .tsugi-reading-hero-header .tsugi-manga-global-search {
   inline-size:min(100%,350px);
   max-inline-size:100%;
   min-block-size:48px;
 }
-:root[data-host='desktop'] .tsugi-reading-hero-search-trigger > span:last-child { margin-inline:0; }
-.tsugi-reading-hero-search-close {
-  align-self:stretch;
-  display:grid;
-  place-items:center;
-  flex:0 0 44px;
-  border-radius:50%;
-  color:var(--tsugi-muted);
-}
-.tsugi-reading-hero-search-close:hover { color:var(--tsugi-ink); }
-.tsugi-reading-hero-search-close:focus-visible { outline:2px solid var(--tsugi-focus);outline-offset:-2px; }
-.tsugi-reading-hero-search-close svg { inline-size:16px;block-size:16px; }
 @media (max-width:760px) {
   :root[data-host='desktop'] .yomi-workspace:has(.tsugi-landscape-spotlight[data-read-hero]) .tsugi-reading-content {
     --yomi-reading-gutter:16px;
@@ -1499,7 +1474,7 @@
   :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-read-hero] .tsugi-spotlight-copy h2 {
     font-size:clamp(30px,7vw,52px);
   }
-  :root[data-host='desktop'] .yomi-workspace .tsugi-reading-hero-header :is(.tsugi-reading-hero-search-trigger,.tsugi-manga-global-search) { inline-size:100%; }
+  :root[data-host='desktop'] .yomi-workspace .tsugi-reading-hero-header .tsugi-manga-global-search { inline-size:100%; }
 }
 @media (prefers-reduced-transparency:reduce),(forced-colors:active) {
   :root[data-host='desktop'] .yomi-workspace .tsugi-reading-hero-header .tsugi-novel-destinations { background:var(--tsugi-canvas); }
@@ -1514,4 +1489,10 @@
   :root[data-host='desktop'] .yomi-workspace[data-read-view='downloads'] .yomi-banner > .tsugi-landscape-credit[data-ui='landscape-artwork-controls'] {
     position:static; order:2; max-width:100%; align-self:flex-end;
   }
+}
+
+/* Keep the action row usable at the compact desktop breakpoint. */
+@media (max-width:760px) {
+  .yomi-setup-detail { gap:12px; }
+  .yomi-setup-actions > button { flex:1 1 100%; justify-content:center; }
 }
