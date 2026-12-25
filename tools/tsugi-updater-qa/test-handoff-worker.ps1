@@ -16,7 +16,20 @@ $lockType = $ast.Find({
     $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $node.Value.Contains('public static class TsugiFileLocks')
 }, $true)
 if (-not $lockType) { throw 'The handoff lock checker could not be found.' }
-Add-Type -TypeDefinition ($lockType.Value.Replace('class TsugiFileLocks', 'class TsugiFileLocksCompileCheck'))
+# Compile the production Restart Manager class unchanged, apart from its test
+# type name. Windows Forms/Drawing remain covered by the real Windows PowerShell
+# bootstrap below; pwsh's Add-Type does not automatically reference those UI assemblies.
+$lockClass = [regex]::Match($lockType.Value, '(?ms)^public static class TsugiFileLocks \{.*\}\s*$')
+if (-not $lockClass.Success) { throw 'The handoff lock checker class could not be isolated.' }
+$lockUsings = @'
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+'@
+Add-Type -TypeDefinition ($lockUsings + "`n" + $lockClass.Value.Replace('class TsugiFileLocks', 'class TsugiFileLocksCompileCheck'))
 
 Add-Type -TypeDefinition @'
 using System;
@@ -41,8 +54,9 @@ public static class TsugiFileLocksFixture {
 # Replace only the Windows-only lock scan and process launch.
 $mocks = @'
 function Start-Process($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) {
+    $expectedArgs = @('/CURRENTUSER', ('/DIR="' + (Split-Path -Parent $FilePath) + '"'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1')
     if ((Split-Path -Leaf $FilePath) -cne 'verified setup.exe' -or
-        ($ArgumentList -join ';') -cne '/CURRENTUSER;/NOCLOSEAPPLICATIONS;/TSUGIUPDATER=1' -or
+        ($ArgumentList -join ';') -cne ($expectedArgs -join ';') -or
         -not $Wait -or -not $PassThru) { throw 'Incorrect Setup handoff.' }
     [IO.File]::WriteAllText((Join-Path (Split-Path -Parent $FilePath) 'fixture-setup-started'), 'yes')
     [pscustomobject]@{ ExitCode = 0 }
@@ -58,7 +72,17 @@ function Invoke-Fixture([string]$digest, [string]$expectedError = '') {
     try {
         # The worker must receive its param block first, then the test-only overrides.
         $fixture = $workerText.Insert($worker.ScriptBlock.ParamBlock.Extent.EndOffset - $worker.Extent.StartOffset - 1, "`n$mocks`n").Replace('[TsugiFileLocks]', '[TsugiFileLocksFixture]')
-        [void]$operation.AddScript($fixture).AddArgument($setup).AddArgument($root).AddArgument($digest).AddArgument(@('/CURRENTUSER','/NOCLOSEAPPLICATIONS','/TSUGIUPDATER=1')).AddArgument($phases)
+        $scope = '/CURRENTUSER'
+        # Use the actual production argument expression, so the launch assertion
+        # catches changes to the complete expected silent setup invocation.
+        $setupAssignment = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                $node.Left.Extent.Text -ceq '$setupArguments'
+        }, $true)
+        if (-not $setupAssignment) { throw 'The actual Setup argument assignment could not be found.' }
+        . ([scriptblock]::Create($setupAssignment.Extent.Text))
+        [void]$operation.AddScript($fixture).AddArgument($setup).AddArgument($root).AddArgument($digest).AddArgument($setupArguments).AddArgument($phases)
         $pending = $operation.BeginInvoke()
         $clock = [Diagnostics.Stopwatch]::StartNew()
         $checkedBeforeFinish = $false

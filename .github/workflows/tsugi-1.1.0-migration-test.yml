@@ -69,6 +69,8 @@ jobs:
           $compiler = Join-Path $env:RUNNER_TEMP 'kai-inno'
           ./packages/desktop/scripts/prepare-kai-inno.ps1 -Destination $compiler
           ./packages/desktop/scripts/test-kai-installer-compile.ps1 -Compiler (Join-Path $compiler 'ISCC.exe') -Version $env:TSUGI_VERSION
+      - name: Verify the updater worker's safe handoff contract
+        run: ./tools/tsugi-updater-qa/test-handoff-worker.ps1
 
   web:
     needs: [gate, installer-compile]
@@ -225,8 +227,6 @@ jobs:
           $code = $LASTEXITCODE
           $result | Write-Host
           if ($code -ne 0 -or -not ($result -match 'test result: ok\. 1 passed;')) { throw 'Kotatsu native ownership test failed or ran no tests' }
-      - name: Verify the updater worker's safe handoff contract
-        run: ./tools/tsugi-updater-qa/test-handoff-worker.ps1
       - uses: actions/download-artifact@v5
         with:
           name: kai-media-tools
