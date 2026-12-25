@@ -1,5 +1,7 @@
 # Portable Library collections
 
+**1.1.0 checkpoint (25 December):** see [the current maintenance guide](../MAINTAINER-GUIDE.md) and current verification ledger. The retained UI and data contracts apply where relevant to the AIO-derived original TSUGI edition; any older release/candidate status below is historical. New unset Music defaults are Tape Deck, Matte black and Graphite while explicit choices remain. Frosted material rollout is separately one-time. Protect the approved appearance, native identity and user data; actual release and physical/provider proof must be distinguished.
+
 In **App Settings → Portable backup → Other saved collections**, optionally include Light Novel shelves, saved Anime Music themes, or AMV bookmarks. None is added automatically. AMVs come from the active Watch profile shown next to the checkbox; profile names and IDs are never included in the exported archive.
 
 Light Novel metadata includes edition labels where safe, exact catalogue IDs and manual volume/chapter progress. It does not carry ebook associations, source links, or the online chapter reader’s position. Anime Music entries contain title and credit metadata, not artwork or playable downloads. AMV bookmarks carry canonical video IDs and labels, not URLs, watch history, or sign-ins. Preferences, Music, book progress, and existing optional manga sections keep their original format.

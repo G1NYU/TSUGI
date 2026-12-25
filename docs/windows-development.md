@@ -1,3 +1,26 @@
+# Windows development and acceptance — TSUGI 1.1.0
+
+**Published:** [v1.1.0](https://github.com/G1NYU/TSUGI/releases/tag/v1.1.0). Exact release source: [`0e0252165b8927c0e17d8d8ed48bc1161c103db4`](https://github.com/G1NYU/TSUGI/commit/0e0252165b8927c0e17d8d8ed48bc1161c103db4). See [Windows migration CI 51849832716](https://github.com/G1NYU/TSUGI/actions/runs/51849832716) and the [verification record](tsugi-1.1.0-release-verification.md).
+
+**Current reference:** [the maintenance guide](../MAINTAINER-GUIDE.md#5-build-and-test-the-exact-windows-source) covers the exact source checkout, pinned tools, PowerShell lint/type/native commands, comprehensive CI and future publication. Application `main` is project-facing documentation, not the source tree to build. Use `v1.1.0` or the explicit tested candidate revision, then a normal descendant working branch. Do not build over a live installed/portable directory.
+
+The version-specific [migration test workflow](../.github/workflows/tsugi-1.1.0-migration-test.yml) identifies the actual edition/distribution `kai`/`tsugi`, complete production `build:standalone`, browser verifier selection, pinned media/Reader components, Windows packaging scripts and upgrade/relaunch tests. Do not rerun this version-specific gate after public v1.1.0; adapt a new workflow to a new version while retaining exact ancestry and safe checks. Use original TSUGI executable and installation identity; no direct Stremio client.
+
+## Current validation checklist
+
+- Windows x64, Node 24, pinned pnpm 11.0.8, required Rust MSVC/Visual Studio/MSVC SDK, WebView2, Python 3.12, JDK 21, pinned bundled native assets, Inno Setup preparation. Follow the workflow and package manifest, not an older path.
+- Validate full renderer production build, types, lint, Vitest and dedicated Node runtime; actual browser states at desktop and compact widths including new advisory/synopsis, filters, privacy diagnostics, migration notice, and adjacent route/profile/tracker checks. Controlled bridge/provider fixtures are not real Windows or live provider tests.
+- Native core/app checks, media runtime, local Reader isolation and packages, actual graphical installer, current-user/all-users, v1.0.8 and v1.0.6 upgrade checks, retained data and actual process relaunch, portable CRC/integrity and matching source/digest manifest. Verify the exact public package, do not report an older successful candidate as final.
+- On physical Windows, use disposable profile and representative licensed media for video, subtitle/advisory, local Reader, source auth and actual audio; verify real native GPU/restore/frame timing separately. AIO is the video workspace, not a resurrected direct Watch bridge. Real public OTA discovery and download are separate from CI helper/installer handoff.
+
+See the [release verification ledger](tsugi-1.1.0-release-verification.md), [updater migration](tsugi-updater-migration.md), [support](support.md), [visual standard](tsugi-visual-standard.md) and [release notes](releases/v1.1.0.md).
+
+---
+
+## Historical Windows guide (pre-1.1.0 only)
+
+The original commands and release baselines below are preserved for historical reproducibility. Do not use its old distribution, branch or Direct Watch instructions for current development.
+
 # Windows development and acceptance
 
 **Current stable:** [v0.1.13](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) is a Windows x64 setup EXE plus checksum, not a portable release. Application commit `ce9f2b4`; next evaluation `f150c46` passed [Windows](https://github.com/G1NYU/TSUGI/actions/runs/47618394043) and [browser](https://github.com/G1NYU/TSUGI/actions/runs/47618393954). Portable evaluation artifacts are still used for testing. See [current progress](../PROGRESS.md) and [official Discord notifications](discord-webhooks.md); webhook infrastructure does not alter installer verification.

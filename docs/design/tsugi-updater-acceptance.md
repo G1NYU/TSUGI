@@ -1,5 +1,7 @@
 # TSUGI Windows updater acceptance
 
+**1.1.0 checkpoint (25 December):** see [the current maintenance guide](../../MAINTAINER-GUIDE.md) and current verification ledger. The retained UI and data contracts apply where relevant to the AIO-derived original TSUGI edition; any older release/candidate status below is historical. New unset Music defaults are Tape Deck, Matte black and Graphite while explicit choices remain. Frosted material rollout is separately one-time. Protect the approved appearance, native identity and user data; actual release and physical/provider proof must be distinguished.
+
 ## Evidence and boundaries
 
 - **Source baseline:** public [v0.9.2](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.2), `5393818cc6b5aeb922fbc648c66fb94b61eb830c`. Public Latest is v0.9.2 at audit time, and [GitHub's direct comparison](https://github.com/G1NYU/TSUGI/compare/v0.9.1...v0.9.2) reports three commits ahead, zero behind, with v0.9.1 as the merge base.

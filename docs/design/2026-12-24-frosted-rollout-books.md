@@ -1,5 +1,7 @@
 # December 24 — Frosted Glass rollout and Books hero
 
+**1.1.0 checkpoint (25 December):** see [the current maintenance guide](../../MAINTAINER-GUIDE.md) and current verification ledger. The retained UI and data contracts apply where relevant to the AIO-derived original TSUGI edition; any older release/candidate status below is historical. New unset Music defaults are Tape Deck, Matte black and Graphite while explicit choices remain. Frosted material rollout is separately one-time. Protect the approved appearance, native identity and user data; actual release and physical/provider proof must be distinguished.
+
 Source-only follow-up on public v1.0.8. Build on the clean reviewed add-on, AIO visual, Classic clear glass, final Frosted Glass seam, and Music navigation/playlist patches, excluding the cancelled Spotlight redesign. Do not package until the combined Windows gates pass.
 
 ## Acceptance

@@ -1,5 +1,7 @@
 # Standard Windows resize in Movies & TV
 
+**Scope note — 1.1.0:** this is a historical Direct Watch/reference/acceptance record. The current original TSUGI edition uses the AIOStreams/Jellyfin-compatible video workspace; it does not expose a second direct Stremio client. Retain transferable interaction, accessibility, diagnostic and data-protection lessons where relevant; do not restore obsolete routes or interpret historical pending tasks as shipped. Current architecture, release evidence and maintenance priorities: [MAINTAINER-GUIDE.md](../MAINTAINER-GUIDE.md).
+
 Home and Discover no longer opt into a screenshot cover or request Restore
 previews. Both use the same Maximize and Restore commands as Anime, Music and
 Reader. This does not change catalogue rendering, navigation, or playback.

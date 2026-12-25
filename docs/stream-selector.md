@@ -1,5 +1,11 @@
 # R4 — Theme-aware stream selector
 
+## Current AIO Versions picker
+
+Choose real server-provided versions with search text, resolution and configured quick filters. Server-owned ordering is preserved. If playback fails, open **Other versions** or return to the same title's selector; the active authenticated session remembers the one selected item's filter text/quick/resolution until the item or profile changes. No persistent disk storage or external transmission of the filter. Different title/profile starts clean. Browser regression uses actual native fixture failure and verifies restored filtered rows and unchanged order at desktop/compact widths. For failure reporting use **Copy playback diagnostics** on the player screen; it copies only allowlisted technical facts. The detailed prior design contract below is heritage, not the current AIO route.
+
+**Scope note — 1.1.0:** this is a historical Direct Watch/reference/acceptance record. The current original TSUGI edition uses the AIOStreams/Jellyfin-compatible video workspace; it does not expose a second direct Stremio client. Retain transferable interaction, accessibility, diagnostic and data-protection lessons where relevant; do not restore obsolete routes or interpret historical pending tasks as shipped. Current architecture, release evidence and maintenance priorities: [MAINTAINER-GUIDE.md](../MAINTAINER-GUIDE.md).
+
 Approved direction (2026-12-02): the maintainer approved the interactive Harbor-inspired TSUGI preview, conditional on live user theme inheritance, and approved optional Nuvio-style badge packs.
 
 ## Design contract

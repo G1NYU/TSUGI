@@ -1,5 +1,7 @@
 # Movies & TV Home performance audit — December 18, 2026
 
+**Scope note — 1.1.0:** this is a historical Direct Watch/reference/acceptance record. The current original TSUGI edition uses the AIOStreams/Jellyfin-compatible video workspace; it does not expose a second direct Stremio client. Retain transferable interaction, accessibility, diagnostic and data-protection lessons where relevant; do not restore obsolete routes or interpret historical pending tasks as shipped. Current architecture, release evidence and maintenance priorities: [MAINTAINER-GUIDE.md](../MAINTAINER-GUIDE.md).
+
 This audit is for the running Movies & TV Home surface. It is separate from mascot design. The two reported actions are scroll near the cinematic hero and Windows caption Restore. An extra native frame delay must not be equated with the time it takes React to handle the click.
 
 ## Evidence so far

@@ -1,5 +1,7 @@
 # Workspace interruption and exact recovery state
 
+**Historical archive:** the old execution-environment details and scratch paths are not portable. The current source and release are described in [the maintenance guide](../MAINTAINER-GUIDE.md). Do not treat this dated record as an active handoff or authority to publish changes.
+
 Recorded on 26 November 2026. Repository: G1NYU/TSUGI. Development branch: feature/tsugi-read-runtime.
 
 ## Publication status verified after the interruption
@@ -12,7 +14,7 @@ This documentation checkpoint changes no application source, dependencies, confi
 
 ## Main repair batch, locally verified before interruption
 
-Recovery location: /workspace/scratch/1c8e6dd30104/tsugi, branch work/tsugi-roadmap-continuation. Local commit 638c8aa82066e6878cf42730ad131507b288c7a8, intended tree 9fa538c204e38a9042da78e4b56e75dfdf9cf0c2, parent ae07661555ba7377ca516a53370949c30d8d149f. The recorded diff contains 46 files.
+Recovery location: [historical workspace path omitted], branch work/tsugi-roadmap-continuation. Local commit 638c8aa82066e6878cf42730ad131507b288c7a8, intended tree 9fa538c204e38a9042da78e4b56e75dfdf9cf0c2, parent ae07661555ba7377ca516a53370949c30d8d149f. The recorded diff contains 46 files.
 
 Implemented changes:
 
@@ -35,7 +37,7 @@ Verification completed on the final local source before interruption:
 | Integrated browser checks | 61 passed |
 | Independent source review and resulting screenshots | Reviewed |
 
-The evidence files were recorded under /workspace/scratch/1c8e6dd30104/qa. They cannot currently be reread because execution access is unavailable. These are completed local results, not Windows CI results for a published revision.
+The evidence files were recorded under [historical workspace path omitted] They cannot currently be reread because execution access is unavailable. These are completed local results, not Windows CI results for a published revision.
 
 Provider speed is still open. Actual cold SoundCloud observations included approximately 19.6 seconds to the first incremental search result and 34.9 seconds to the first 128 KiB in one transfer probe. Fixture decoder timings do not establish live-provider startup performance. YouTube access reliability and startup/download latency are not marked fixed.
 
@@ -45,7 +47,7 @@ All three worktrees are based on earlier local review commit 8e5970b7a036895a11a
 
 ### Unread Chapter updates indicator
 
-Worktree: /workspace/scratch/1c8e6dd30104/worktrees/reader-workflow; branch work/reader-workflow.
+Worktree: [historical workspace path omitted]; branch work/reader-workflow.
 
 Six files comprise the Read page/CSS, reader-unread-state.ts, reader-unread.test.ts, reader-unread-browser.mjs and docs/reader-unread-indicator.md. The indicator uses the authoritative full unread count, retains it on error, guards stale replies and reconciles confirmed reading/library mutations. Visiting the view does not clear it. Hidden Read sections and open chapters stop background scheduling; polling follows only a known explicitly started updater.
 
@@ -55,7 +57,7 @@ Integration: add the new unit file to the explicit gate and call verifyReaderUnr
 
 ### Reactive seek bar and custom mascot
 
-Worktree: /workspace/scratch/1c8e6dd30104/worktrees/music-reactivity; branch work/music-reactivity.
+Worktree: [historical workspace path omitted]; branch work/music-reactivity.
 
 The seek ribbon and original optional listening spirit share measured native RMS or the existing Web Audio analyser at up to 24 fps. Custom PNG/WebP/GIF import stores the image and a still poster in a dedicated bounded IndexedDB record. Seek motion defaults on; the mascot defaults off. Paused, loading, hidden/inactive, reduced-motion, stale-meter and direct-only playback states remain still. Existing audio routing and imported Studio layouts are preserved. Opaque non-CORS Eclipse streams remain audible but cannot safely provide Web Audio analysis.
 
@@ -65,7 +67,7 @@ Integration: add music-reactivity.test.ts and verifyMusicReactivityBrowser to th
 
 ### Selective WebView2 cache-preservation fixture
 
-Worktree: /workspace/scratch/1c8e6dd30104/worktrees/webview-cache; branch work/webview-cache.
+Worktree: [historical workspace path omitted]; branch work/webview-cache.
 
 The gated desktop example and PowerShell runner exercise an owned disposable profile, real DISK_CACHE completion, normal browser process exit/restart, preserved ebook bytes/cover/progress and six other protected checks, and a distinct interrupted/unknown outcome. No production cleanup control or profile deletion was added.
 
@@ -78,7 +80,7 @@ Require the cold/warm/clear-restart request counts 1/1/2, preserved data and the
 
 ## Partial updater work: not a completed feature
 
-Worktree: /workspace/scratch/1c8e6dd30104/worktrees/portable-updates; branch work/portable-updates.
+Worktree: [historical workspace path omitted]; branch work/portable-updates.
 
 Only a first portable_update/package.rs archive-validation module and explicit ZIP dependencies were drafted. The module was not registered, compiled, tested or reviewed. No updater UI, apply helper, recovery journal or rollback was implemented. It must not be published as a completed updater.
 
@@ -93,7 +95,7 @@ Known corrections before further implementation: bound hash and BUILD-INFO reads
 5. Review and integrate the three isolated completed changes, including their explicit combined gates, then continue the remaining roadmap.
 6. If the original source cannot be recovered, reconstruct and validate changes from repository evidence in a usable environment. Do not recreate large files from conversation summaries or present a partial upload as the tested tree.
 
-The user authorized continued roadmap implementation and task-related pushes. No additional routine permission is pending. The active blocker is unavailable execution and source access, not approval.
+This was a historical interruption checkpoint, not a current authorization or blocker. Use the current repository/release guide and present instructions for any new work.
 
 ## Remaining roadmap
 

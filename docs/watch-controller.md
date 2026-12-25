@@ -1,5 +1,7 @@
 # Movies & TV controller controls
 
+**Scope note — 1.1.0:** this is a historical Direct Watch/reference/acceptance record. The current original TSUGI edition uses the AIOStreams/Jellyfin-compatible video workspace; it does not expose a second direct Stremio client. Retain transferable interaction, accessibility, diagnostic and data-protection lessons where relevant; do not restore obsolete routes or interpret historical pending tasks as shipped. Current architecture, release evidence and maintenance priorities: [MAINTAINER-GUIDE.md](../MAINTAINER-GUIDE.md).
+
 Open **App settings → Controller → Controller settings** for the Xbox-layout diagram and default mappings. Use an Xbox-compatible controller that Windows/WebView exposes to the standard Gamepad API. Keyboard and mouse are still available without switching modes.
 
 ## Play from the couch

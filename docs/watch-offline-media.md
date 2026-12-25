@@ -1,5 +1,7 @@
 # Watch offline media: provider audit and first Vault slice
 
+**Scope note — 1.1.0:** this is a historical Direct Watch/reference/acceptance record. The current original TSUGI edition uses the AIOStreams/Jellyfin-compatible video workspace; it does not expose a second direct Stremio client. Retain transferable interaction, accessibility, diagnostic and data-protection lessons where relevant; do not restore obsolete routes or interpret historical pending tasks as shipped. Current architecture, release evidence and maintenance priorities: [MAINTAINER-GUIDE.md](../MAINTAINER-GUIDE.md).
+
 Status: follow-up to the frozen #209 UI installer. The work below is not in #209.
 
 ## What can be saved

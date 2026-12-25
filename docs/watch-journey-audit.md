@@ -1,5 +1,7 @@
 > **Superseded acceptance policy:** [Mandatory P0–P5 recovery roadmap](tsugi-recovery-roadmap.md). Prior automated-only checks are historical; sign-in is no longer deferred. Playback/audio confirmed by maintainer; import/selector latency and visual quality remain release blockers.
 
+**Scope note — 1.1.0:** this is a historical Direct Watch/reference/acceptance record. The current original TSUGI edition uses the AIOStreams/Jellyfin-compatible video workspace; it does not expose a second direct Stremio client. Retain transferable interaction, accessibility, diagnostic and data-protection lessons where relevant; do not restore obsolete routes or interpret historical pending tasks as shipped. Current architecture, release evidence and maintenance priorities: [MAINTAINER-GUIDE.md](../MAINTAINER-GUIDE.md).
+
 # Desktop Watch journey audit · 27 November 2026
 
 Audited revision `5d512b1715530a81b95901b01d1b803e228a65ed` on `feature/tsugi-read-runtime`. Findings apply to the standalone Movies & TV and Anime paths. The AIO server path and shared player provide the comparison. This review combines source tracing, the completed web and Windows CI jobs, and credential-free public HTTP requests. Physical Windows, signed-in imports and real media playback still require acceptance.

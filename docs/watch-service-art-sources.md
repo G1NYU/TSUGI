@@ -1,5 +1,7 @@
 # Watch streaming-service marks
 
+**Scope note — 1.1.0:** this is a historical Direct Watch/reference/acceptance record. The current original TSUGI edition uses the AIOStreams/Jellyfin-compatible video workspace; it does not expose a second direct Stremio client. Retain transferable interaction, accessibility, diagnostic and data-protection lessons where relevant; do not restore obsolete routes or interpret historical pending tasks as shipped. Current architecture, release evidence and maintenance priorities: [MAINTAINER-GUIDE.md](../MAINTAINER-GUIDE.md).
+
 Streaming Services cards use standalone brand marks over TSUGI-rendered backgrounds. This avoids enlarging the logos baked into the 500px cards from the original, approved [ImKaptain / Nuvio assets pack](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/nuvio-share-hub/collections/streaming_services.json). None of the originals below is traced or upscaled. The service names and marks identify catalogues; they do not imply affiliation or endorsement and remain the property of their respective owners. The pack's permission is not relied on for the separate sources below.
 
 All assets are local in `packages/web/public/design/watch/collections/services/`. Black wordmarks use light-on-dark presentation variants where needed; changes listed below are limited to paint or fitting the original view box, not logo geometry. Each linked file retains its own attribution, license or public-domain designation, and applicable trademark restrictions.

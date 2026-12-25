@@ -1,5 +1,7 @@
 # Watch recovery — live Windows acceptance
 
+**Scope note — 1.1.0:** this is a historical Direct Watch/reference/acceptance record. The current original TSUGI edition uses the AIOStreams/Jellyfin-compatible video workspace; it does not expose a second direct Stremio client. Retain transferable interaction, accessibility, diagnostic and data-protection lessons where relevant; do not restore obsolete routes or interpret historical pending tasks as shipped. Current architecture, release evidence and maintenance priorities: [MAINTAINER-GUIDE.md](../MAINTAINER-GUIDE.md).
+
 Expand the Movies Home comparison to controlled hero on/off runs and keep browser timing distinct from native window response. See the [post-installer roadmap](tsugi-post-installer-roadmap.md).
 
 ## December 17 — Check motion with the showcase closed

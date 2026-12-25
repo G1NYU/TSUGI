@@ -1,3 +1,23 @@
+# Current maintenance checkpoint — TSUGI 1.1.0 (25 December 2026)
+
+**Published:** [v1.1.0](https://github.com/G1NYU/TSUGI/releases/tag/v1.1.0). Exact release source: [`0e0252165b8927c0e17d8d8ed48bc1161c103db4`](https://github.com/G1NYU/TSUGI/commit/0e0252165b8927c0e17d8d8ed48bc1161c103db4). See [Windows migration CI 51849832716](https://github.com/G1NYU/TSUGI/actions/runs/51849832716) and the [verification record](docs/tsugi-1.1.0-release-verification.md).
+
+Start with [MAINTAINER-GUIDE.md](MAINTAINER-GUIDE.md), [cumulative release notes](docs/releases/v1.1.0.md) and the [verification ledger](docs/tsugi-1.1.0-release-verification.md). This heading supersedes every older status or instruction below that refers to a former current release/candidate or direct Watch. Historical evidence remains dated, including unfinished work and old acceptance gates. Do not infer completion of those items from this version.
+
+- Original TSUGI retains its repo, install ID, executable, data and update channel; independent Kai stays separate.
+- Kai renderer, AIOStreams/Jellyfin-compatible online video only; no direct Stremio Watch navigation, addon installation or direct-play API in this edition. The remaining metadata/profile bridges serve retained editorial features, not a reinstated direct Watch engine.
+- Retain Music, Reader, Vault, your local collections and established preferences; no silent user data or account merge. Video history import is server-side via supported Watch Import, with explicit user setup.
+- Main Home and Up Next use the exact current unlocked AIO account and its actual server progress/next episode state, with local Music/Reader still available and explicit account isolation. Clicks open the existing authenticated version picker; no guessed title, history writes or persisted credentials.
+- Live Refract acceptance was confirmed on an earlier corrected migration candidate; the final build must preserve exact identity, completion and retry regression. Privacy-safe diagnostics, session-scoped filters, genuine optional advisory/synopsis and one-time migration notice are included in final scope.
+
+## Continue safely
+
+Use a normal branch descending from the tested original source; do not modify an immutable release tag, overwrite an existing installation or copy another user's credentials. Check exact source and current public release before a build. Future versions must have their own version-specific release gating; the 1.1.0 migration workflow deliberately refuses to package after public v1.1.0 exists. See the current guide for offline Git backups, pinned build commands, exact release flow, UI checks and remaining physical/live verification. Bounded and reversible changes can proceed within user-authorized work; explicit scope still applies to publication, external communication, destructive actions and payment.
+
+---
+
+## Historical handoff entries (not current directives)
+
 ## December 25 — Original TSUGI v1.1.0 migration (test only)
 
 The maintainer approved moving the exact published Kai v1.0.2 visual/functional source (`ec92f0f399c9309097881ab61a7794a21b3e6396`, tree `7efe20c9dd3957acd3aceebc17dd0fc86240e9a2`) into the canonical `G1NYU/TSUGI` repository. The candidate descends from official v1.0.8 (`2aa60f1be5014e42cf658cfa2841579d3ab57186`); v1.0.6 is a verified ancestor. Preserve original workflows, website, releases, official update identity and local user data. Separate renderer edition (`TSUGI_EDITION=kai`) from distribution (`TSUGI_DISTRIBUTION=tsugi`). See [migration candidate and cumulative release notes](docs/releases/v1.1.0.md). Exact integrated tests and actual Windows upgrade/relaunch evidence are required before public release; do not overwrite or publish a version during testing.

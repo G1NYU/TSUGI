@@ -1,3 +1,9 @@
+## December 25 — Final TSUGI 1.1.0 migration visual acceptance
+
+Current design direction: [maintenance guide](../MAINTAINER-GUIDE.md) and [release ledger](tsugi-1.1.0-release-verification.md), based on approved Kai source without a second Direct Watch destination. The final focused visual pass uses actual production renderer and fixture data at desktop and compact sizes, not generated mockups. Transparent advisory preserves the submitted rating/divider/acronym-tile composition, actual metadata, short one-line rating geometry, reduced motion and timed dismissal. Optional paused synopsis shows only selected genuine metadata with full-screen black idle state and keyboard/pointer recovery. Music's annotated defaults, existing explicit settings, Tape Deck geometry and compact controls are verified. Version filter memory, diagnostics privacy, returning-user notice and adjacent playback/Refract routes have dedicated browser regressions. Main Home and Up Next now display exact AIO resume and next-up state at 2560×1440 and 440×840, using the existing visual layout and preserving local Music/Reader. Use the final exact native CI and visual/desktop proof as recorded in the ledger; keep old audits below historical and preserve design tokens and native controls.
+
+---
+
 ## December 24 — Uniform sidebar widths and navigation baselines
 
 [Shared rail width and icon refinement](design/2026-12-24-shared-rail-width.md) verifies matching rail geometry on hub arrival and preserves the original wordmark and Soft Touch media switcher.

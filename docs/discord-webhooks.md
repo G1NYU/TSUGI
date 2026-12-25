@@ -1,5 +1,7 @@
 # Discord webhooks — TSUGI
 
+**Current release note, 1.1.0:** Standard official sender passed in promotion run 51853353343 on 25 December at 21:53:29 UTC; not a user-activity webhook. Standard official announcements run only after verified publication of the exact tested installer. Secret name `TSUGI_DISCORD_RELEASE_WEBHOOK` remains unchanged; actual URL is never included in the repository or application. For future releases use a new version-specific publication workflow and preserve existing tag/digest guards; old one-off examples are not instructions to repost. See [verification ledger](tsugi-1.1.0-release-verification.md).
+
 The official release sender posted the GitHub-verified [0.9 Beta 1](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.1) announcement. The optional [Discord account link](discord-account-linking.md) is separate; an account link cannot send a webhook or grant server access.
 
 **2026-12-06 / D6 live delivery confirmed; D1 Windows registry CI passed; D2 integrated browser CI passed; D3 implemented, cumulative release gates pending.** Discord incoming webhooks post messages into a configured channel without a bot or persistent Discord connection. They are separate from [local Discord Rich Presence](discord-rich-presence.md). A webhook URL contains a credential; possession permits posting to its channel. Treat the entire URL as secret.

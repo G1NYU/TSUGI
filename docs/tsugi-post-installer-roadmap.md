@@ -1,4 +1,7 @@
 # TSUGI overnight roadmap and brainstorm
+
+**Scope note — 1.1.0:** this is a historical Direct Watch/reference/acceptance record. The current original TSUGI edition uses the AIOStreams/Jellyfin-compatible video workspace; it does not expose a second direct Stremio client. Retain transferable interaction, accessibility, diagnostic and data-protection lessons where relevant; do not restore obsolete routes or interpret historical pending tasks as shipped. Current architecture, release evidence and maintenance priorities: [MAINTAINER-GUIDE.md](../MAINTAINER-GUIDE.md).
+
 Date: 2026-12-18 (Europe/Brussels). Active development follows the verified UI-cleanup installer. None of the follow-up work is in build #209. No public release is authorized.
 The checklist records verified isolated work and diagnostics. The combined follow-up installer is not available until its integrated preflight and Windows gates pass.
 

@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/G1NYU/TSUGI/releases/latest"><strong>Download Windows x64</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/G1NYU/TSUGI/tree/research/tsugi-1.1.0-migration-test">Source</a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/tree/v1.1.0">Source</a> &nbsp;·&nbsp;
   <a href="https://github.com/G1NYU/TSUGI/issues">Issues</a> &nbsp;·&nbsp;
   <a href="LICENSE">AGPL-3.0</a>
 </p>
@@ -15,7 +15,7 @@
 
 **Tsugi** (つぎ) means *next* when written 次; 継ぎ, another spelling, evokes a join or continuation. The name joins two ideas: the next film, the next song, the next chapter — and a continuous experience across them.
 
-**TSUGI v1.1.0 migration candidate** incorporates the approved Kai renderer and uses AIOStreams as its sole online video workspace. The separate Direct Watch/Stremio client is no longer available in this candidate. The existing public TSUGI release remains unchanged until migration acceptance. Music, Reader, Vault, Your Taste, anime, Discover, Asian Drama and the release calendar retain the established TSUGI design and native integrations.
+**TSUGI v1.1.0** incorporates the approved Kai renderer and uses AIOStreams as its sole online video workspace. The separate Direct Watch/Stremio client is no longer available in this edition. Music, Reader, Vault, Your Taste, anime, Discover, Asian Drama and the release calendar retain the established TSUGI design and native integrations. The original installed application identity, profile and update channel are preserved. See [the complete release notes](docs/releases/v1.1.0.md).
 
 Four independent media engines. One visual identity. Your own sources.
 
@@ -95,7 +95,7 @@ The common principle is **bring your own sources**, not one universal plugin for
 
 - Native Windows YouTube Music and Eclipse-compatible addons; discovery, track, album, artist and playlist search.
 - Local audio library, remembered folders, saved tracks, playlists, shuffle, repeat and editable queue.
-- Default, Junction and Nocturne full-window player layouts; imported Eclipse Studio layouts remain supported.
+- Tape Deck, Gallery/Default, Junction and Nocturne full-window player layouts; imported Eclipse Studio layouts remain supported. Fresh unset Music appearance uses Tape Deck, Matte black and Graphite, while explicit user choices stay.
 - Context-sized artwork with same-image fallback, replay reuse and deterministic next-track prefetch.
 - Immersive, Minimal, Dot Wave and Off visualizers; local Web Audio PCM and measured native mpv level telemetry. Native RMS is a level envelope, not reconstructed PCM. Supported local/native audio profiles and EQ; other remote addon streams remain unmodified.
 - Continue listening while browsing manga or reading. Video playback remains exclusive to avoid competing audio.
@@ -136,13 +136,13 @@ Import completed books into Read or open downloaded audio in Music. Files remain
 3. Run setup and choose the desired installation scope. Back up your existing library and application data before updating. Windows may warn about an unsigned executable.
 4. Choose a palette and the media space you want to configure. Manga & Books can be used without a TMDB key or streaming account.
 
-**Migration from TSUGI 1.0.x:** the candidate retains the original Windows app identity, installation scope, local data location and update channel. Set up or select an AIOStreams or compatible Jellyfin server for video. Direct Watch history and addon settings are not deleted or transferred automatically; use the official [Watch Import tracker](https://github.com/Viren070/watch-import) for supported server-side history import. The independent Kai installation remains separate. Back up your local TSUGI data before testing this candidate.
+**Migration from TSUGI 1.0.x:** the edition retains the original Windows app identity, installation scope, local data location and update channel. Set up or select an AIOStreams or compatible Jellyfin server for video. Direct Watch history and addon settings are not deleted or transferred automatically; use the official [Watch Import tracker](https://github.com/Viren070/watch-import) for supported server-side history import. The independent Kai installation remains separate. Back up your local TSUGI data before upgrading. Existing users receive a one-time migration notice on an eligible Home screen. See the [maintainer guide](MAINTAINER-GUIDE.md) for a complete source/offline backup and build walkthrough.
 
 See the [development roadmap](ROADMAP.md) and [progress notes](PROGRESS.md) for upcoming work.
 
 ## Discord integration
 
-Existing [Rich Presence](docs/discord-rich-presence.md) uses local Discord IPC and can be disabled or put in Private mode. The upcoming Windows test build adds the small coral-and-ink TSUGI mark beside active cover art, without replacing the cover. [Official release announcements and personal webhook roadmap](docs/discord-webhooks.md) are separate: the maintainer-only sender is implemented and CI-tested, but live delivery awaits secret configuration. Personal sharing, channel management and weekly recaps are not yet in the installed app. No user activity is routed to an official channel.
+[Rich Presence](docs/discord-rich-presence.md) uses local Discord IPC and can be disabled or put in Private mode. Actual client artwork/animation behavior is a separate live check. [Official release announcements and personal webhook roadmap](docs/discord-webhooks.md) are distinct: official announcements use maintainer-only GitHub Actions infrastructure, never user profile activity. See the [release verification ledger](docs/tsugi-1.1.0-release-verification.md) for actual delivery status.
 
 ## Architecture / development
 
@@ -156,10 +156,10 @@ Existing [Rich Presence](docs/discord-rich-presence.md) uses local Discord IPC a
 | Vault | Rust queue, Aria2 Next, yt-dlp, TorBox WebDL |
 | Validation | Vitest, Playwright, Cargo, GitHub Actions |
 
-The migration test branch is [`research/tsugi-1.1.0-migration-test`](https://github.com/G1NYU/TSUGI/tree/research/tsugi-1.1.0-migration-test). Published tags identify exact application revisions; the existing distribution branch and GitHub Pages site remain unchanged.
+The exact published application source is [`0e0252165b8927c0e17d8d8ed48bc1161c103db4`](https://github.com/G1NYU/TSUGI/commit/0e0252165b8927c0e17d8d8ed48bc1161c103db4). Published tags identify the exact tested source and immutable release assets. Future work uses a normal source descendant branch. Public `main` and GitHub Pages serve documentation and the download site; never treat their trees as the tested application revision.
 
 ```sh
-git clone --branch research/tsugi-1.1.0-migration-test https://github.com/G1NYU/TSUGI.git
+git clone --branch v1.1.0 https://github.com/G1NYU/TSUGI.git
 cd TSUGI
 corepack enable
 pnpm install --frozen-lockfile
@@ -170,11 +170,11 @@ pnpm -F @aiostreams/web prepare:ebooks
 TSUGI_EDITION=kai TSUGI_DISTRIBUTION=tsugi pnpm -F @aiostreams/web build:standalone
 ```
 
-Node.js 24+, pnpm 11+ and Rust are required (pnpm is pinned to 11.0.8). See the [Windows development and acceptance guide](docs/windows-development.md) and the [TSUGI Windows workflows](https://github.com/G1NYU/TSUGI/actions), [reading runtime notes](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/docs/tsugi-read-runtime.md), [roadmap](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/ROADMAP.md) and [development history](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/PROGRESS.md). The migration candidate requires exact-source verification, including an in-place Windows upgrade from v1.0.8. Live source compatibility, tracker authorization, provider transfers, physical performance and visual acceptance remain separate checks.
+Node.js 24+, pnpm 11+ and Rust are required (pnpm is pinned to 11.0.8). See the [Windows development and acceptance guide](docs/windows-development.md) and the [TSUGI Windows workflows](https://github.com/G1NYU/TSUGI/actions), [reading runtime notes](docs/tsugi-read-runtime.md), [roadmap](ROADMAP.md) and [development history](PROGRESS.md). The [verification ledger](docs/tsugi-1.1.0-release-verification.md) distinguishes actual Windows package/upgrade and browser fixtures from separate live source/physical performance acceptance.
 
-## In review: December 13 test-build follow-up
+## Current documentation and support
 
-See the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md) for the current Music controls, Light Novel narration, Emerald accent and Movies window response pass. The follow-up is separate from the downloadable releases.
+Start with [MAINTAINER-GUIDE.md](MAINTAINER-GUIDE.md), including exact release identity, source backup, build commands and remaining acceptance checks. Older dated tests and design reviews are retained as historical evidence, not the current release status.
 
 ## Support and bug reports
 
@@ -190,7 +190,7 @@ With credit to [AIOStreams](https://github.com/Viren070/AIOStreams), [Stremio](h
 
 Tsugi's source is licensed under the **[GNU AGPL-3.0](LICENSE)**, inherited from AIOStreams. It is the Affero variant of GPLv3, not a permissive license or plain GPLv3. You may run, study, modify and redistribute the covered program under its terms. When conveying covered modifications or binaries, retain notices, license the covered work as required and make the complete Corresponding Source available in a permitted manner. Section 13 also requires a modified version that supports remote network interaction to prominently offer its Corresponding Source to users interacting with it remotely. See the [complete license text](https://www.gnu.org/licenses/agpl-3.0.html) for the precise conditions and definitions.
 
-Source for the distributed Tsugi application and build scripts is available at the [matching tag and source references in each release](https://github.com/G1NYU/TSUGI/releases). Separately distributed or incorporated components retain their own licenses and notices: the patched libmpv/FFmpeg playback build is GPL-3.0, Aria2 Next is a separate GPLv2 sidecar with accompanying source, and standalone FFmpeg tools have their own LGPL configuration. Other components are covered by their respective licenses. See [third-party notices and corresponding source references](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/packages/desktop/THIRD-PARTY.md), packaged license files and source archives.
+Source for the distributed Tsugi application and build scripts is available at the [matching tag and source references in each release](https://github.com/G1NYU/TSUGI/releases). Separately distributed or incorporated components retain their own licenses and notices: the patched libmpv/FFmpeg playback build is GPL-3.0, Aria2 Next is a separate GPLv2 sidecar with accompanying source, and standalone FFmpeg tools have their own LGPL configuration. Other components are covered by their respective licenses. See [third-party notices and corresponding source references](packages/desktop/THIRD-PARTY.md), packaged license files and source archives.
 
 The program is provided without warranty, as set out in the license. Tsugi does not host or supply copyrighted media, subscriptions or bundled content sources. Use only sources you are authorized to access and comply with applicable terms and law.
 

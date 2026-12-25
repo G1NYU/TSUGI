@@ -1,5 +1,7 @@
 # Watch saved titles: gallery and screening room
 
+**Scope note — 1.1.0:** this is a historical Direct Watch/reference/acceptance record. The current original TSUGI edition uses the AIOStreams/Jellyfin-compatible video workspace; it does not expose a second direct Stremio client. Retain transferable interaction, accessibility, diagnostic and data-protection lessons where relevant; do not restore obsolete routes or interpret historical pending tasks as shipped. Current architecture, release evidence and maintenance priorities: [MAINTAINER-GUIDE.md](../../MAINTAINER-GUIDE.md).
+
 The approved reference is the offline screening-room prototype (SHA-256 `2ac799515495d19a37b3ba79a0f843b7faf8507abf2150afe21027b041c069ef`). It governs Favorites and Queue, not the shared sidebar, Windows frame, Home, or playback UI.
 
 - Favorites uses an editorial title feature and an aligned, bounded 2:3 collection. Preview selection and filtering do not write to the collection or start playback. The Favorites hero reserves its height at each viewport; long titles and late metadata cannot move the poster grid. Title and synopsis are bounded in the preview; full text is available in title details.

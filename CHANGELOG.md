@@ -1,5 +1,16 @@
 # Changelog
 
+## TSUGI 1.1.0 — official release
+
+- Kai renderer becomes the original TSUGI experience; sole online video workspace is AIOStreams/compatible Jellyfin; original install identity, profile and update channel stay intact. Independent Kai remains separate.
+- Comprehensive animated/transparent Home, rail, search, heroes and profile appearance; retained Anime, Discover, Asian Drama, release calendar, Music, Reader, Vault and Taste. Books carousel, responsive sliders/folders, Live TV workspace and installer/progress improvements.
+- Corrected actual AIO Refract episode completion, exact identity and bounded retries; maintainer's real intended episode delivery independently verified on pre-polish corrected candidate.
+- Optional paused real synopsis; transparent rating/advisory reference with genuine provider metadata and rating-only fallback; new unset Music defaults Tape Deck, Matte black and Graphite, preserving explicit choices.
+- Main Home and Up Next restore exact current authorized AIO continue-watching and genuine next items, with authenticated resume and profile isolation.
+- Session-only same-title filter recovery; privacy-safe copyable playback diagnostics; one-time returning-user migration notice, without interrupting playback or reading.
+
+**Published:** [v1.1.0](https://github.com/G1NYU/TSUGI/releases/tag/v1.1.0). Exact release source: [`0e0252165b8927c0e17d8d8ed48bc1161c103db4`](https://github.com/G1NYU/TSUGI/commit/0e0252165b8927c0e17d8d8ed48bc1161c103db4). See [Windows migration CI 51849832716](https://github.com/G1NYU/TSUGI/actions/runs/51849832716) and the [verification record](docs/tsugi-1.1.0-release-verification.md). See the [complete cumulative notes](docs/releases/v1.1.0.md). Earlier release entries remain historical.
+
 ## TSUGI 1.0.8 candidate
 
 See [complete release notes](docs/releases/v1.0.8.md) for the approved dark Spotlight search, sidebar optimization, compact Reader spacing and shared card-menu performance work.

@@ -1,5 +1,7 @@
 # Custom posters in Watch
 
+**Scope note — 1.1.0:** this is a historical Direct Watch/reference/acceptance record. The current original TSUGI edition uses the AIOStreams/Jellyfin-compatible video workspace; it does not expose a second direct Stremio client. Retain transferable interaction, accessibility, diagnostic and data-protection lessons where relevant; do not restore obsolete routes or interpret historical pending tasks as shipped. Current architecture, release evidence and maintenance priorities: [MAINTAINER-GUIDE.md](../MAINTAINER-GUIDE.md).
+
 Open **Watch → Settings → Artwork** and paste one of these into **Custom poster URL pattern**:
 
 - A configured [Posters+ Trending manifest](https://github.com/UmbraProjects/PostersPlus/blob/dev/URL_REFERENCE.md#trending-lists). TSUGI uses the rendering settings from the link for matching titles, not the manifest’s catalogues.

@@ -1,5 +1,7 @@
 # December 17 Movies Home and sidebar corrections
 
+**Scope note — 1.1.0:** this is a historical Direct Watch/reference/acceptance record. The current original TSUGI edition uses the AIOStreams/Jellyfin-compatible video workspace; it does not expose a second direct Stremio client. Retain transferable interaction, accessibility, diagnostic and data-protection lessons where relevant; do not restore obsolete routes or interpret historical pending tasks as shipped. Current architecture, release evidence and maintenance priorities: [MAINTAINER-GUIDE.md](../MAINTAINER-GUIDE.md).
+
 This checklist follows the eight Windows feedback screenshots from test build #203 and the follow-up about pins. Keep the four media hubs cohesive, preserve existing media and settings, and do not package the corrections before visual review.
 
 | Screenshot | Correction | Acceptance check |
