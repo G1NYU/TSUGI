@@ -1002,7 +1002,7 @@ readerSmoke: try {
     ['verifyEclipseContinuousBrowser', browser => verifyEclipseContinuousBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseHlsBrowser', browser => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicReactivityBrowser', browser => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyUpNextBrowser', browser => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyUpNextBrowser', browser => verifyUpNextBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchPreparedReentryBrowser', browser => verifyWatchPreparedReentryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMediaControlGlideBrowser', browser => verifyMediaControlGlideBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySharedSearchControlsBrowser', browser => verifySharedSearchControlsBrowser({browser,origin,installDesktopFixture,screenshotDir})],

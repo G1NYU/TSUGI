@@ -23,6 +23,8 @@ export type ResumeRow = {
   format?: 'epub' | 'pdf';
   available: boolean;
   current?: boolean;
+  /** The current music player is actually playing, not just loaded. */
+  playing?: boolean;
 };
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -54,7 +56,7 @@ export function resumeKey(target: ResumeTarget): string {
 
 export function orderedResumeRows(rows: ResumeRow[], limit = 12): ResumeRow[] {
   const seen = new Set<string>();
-  return [...rows].sort((a, b) => Number(!!b.current) - Number(!!a.current) || b.at - a.at)
+  return [...rows].sort((a, b) => Number(!!b.playing) - Number(!!a.playing) || b.at - a.at || Number(!!b.current) - Number(!!a.current))
     .filter(row => {
       const key = resumeKey(row.target);
       if (seen.has(key)) return false;
@@ -86,29 +88,26 @@ export function upNextRows(rows: ResumeRow[]) {
   return [...aioResume,...aioNext,...orderedResumeRows([...newest, ...rest]), ...music];
 }
 
-/** Retain the three-slot Home layout and the current player as the first item. */
+/** Preserve the three-slot Home desk without favouring inactive music history. */
 export function homeResumeRows(rows: ResumeRow[]) {
-  const available = rows.filter(row => row.available);
-  const home = orderedResumeRows(available, 3);
-  const video = orderedResumeRows(available.filter(row=>row.target.kind==='aio'&&row.target.resumable),1)[0]
-    ??orderedResumeRows(available.filter(row=>row.target.kind==='aio'),1)[0];
-  if (video) {
-    // Preserve all three media kinds when present instead of letting recent
-    // songs crowd the paused video out of the three-slot Home desk.
-    const current = home.find(row => row.current);
-    const reading = orderedResumeRows(available.filter(isReading), 1)[0];
-    const selected = [current, video, reading].filter((row): row is ResumeRow => !!row);
-    for (const row of orderedResumeRows(available)) {
-      if (selected.length >= 3) break;
-      if (!selected.some(previous => resumeKey(previous.target) === resumeKey(row.target))) selected.push(row);
-    }
-    return orderedResumeRows(selected, 3);
+  const priority = (row: ResumeRow) => row.playing ? 0
+    : row.target.kind === 'music' ? 3
+    : row.target.kind === 'aio' && !row.target.resumable ? 2 : 1;
+  const ranked = orderedResumeRows(rows.filter(row => row.available), rows.length)
+    .sort((a, b) => priority(a) - priority(b));
+  const active = ranked.find(row => row.playing);
+  const video = ranked.find(row => row.target.kind === 'watch' || row.target.kind === 'aio' && row.target.resumable)
+    ?? ranked.find(row => row.target.kind === 'aio');
+  const reading = ranked.find(isReading);
+  const music = ranked.find(row => row.target.kind === 'music');
+  // One shortcut from each available medium, then genuine unfinished work
+  // before additional recent songs. An active player always comes first.
+  const selected = new Set([active, video, reading, music].filter((row): row is ResumeRow => !!row));
+  for (const row of ranked) {
+    if (selected.size >= 3) break;
+    selected.add(row);
   }
-  if (!home.some(isReading)) {
-    const read = orderedResumeRows(available.filter(isReading), 1)[0];
-    if (read) return [...home.slice(0, 2), read];
-  }
-  return home;
+  return ranked.filter(row => selected.has(row)).slice(0, 3);
 }
 
 /** Read-only projection. Never carry file bytes, paths, covers or EPUB CFIs into the hub. */
@@ -146,15 +145,18 @@ export function mangaResumeRows(value: unknown): ResumeRow[] {
   }));
 }
 
-export function musicResumeRows(recent: RecentMusicPlay[], sourceIds: string[], current?: {sourceId:string; track:EclipseTrack}): ResumeRow[] {
+export function musicResumeRows(recent: RecentMusicPlay[], sourceIds: string[], current?: {sourceId:string; track:EclipseTrack; playing:boolean}): ResumeRow[] {
   const connected = new Set(sourceIds);
-  const entries = current ? [{...current, playedAt:0, current:true}, ...recent.map(row => ({...row,current:false}))] :
-    recent.map(row => ({...row,current:false}));
+  const currentAt = current ? Math.max(0, ...recent.filter(row =>
+    row.sourceId === current.sourceId && row.track.id === current.track.id
+  ).map(row => timestamp(row.playedAt))) : 0;
+  const entries = current ? [{...current, playedAt:0, current:true}, ...recent.map(row => ({...row,current:false,playing:false}))] :
+    recent.map(row => ({...row,current:false,playing:false}));
   return orderedResumeRows(entries.slice(0, 17).flatMap((entry): ResumeRow[] => {
     const sourceId = label(entry.sourceId, 256), trackId = label(entry.track?.id, 512);
     const title = label(entry.track?.title);
     if (!sourceId || !trackId || !title) return [];
     return [{target:{kind:'music',sourceId,trackId},title,subtitle:label(entry.track?.artist),
-      at:timestamp(entry.playedAt),available:entry.current || connected.has(sourceId),current:entry.current}];
+      at:entry.current ? currentAt : timestamp(entry.playedAt),available:entry.current || connected.has(sourceId),current:entry.current,playing:entry.playing}];
   }));
 }

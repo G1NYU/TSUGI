@@ -49,10 +49,10 @@ export function UpNext({open,onClose,library}: {open:boolean;onClose:()=>void;li
   const dialog=React.useRef<HTMLDialogElement>(null);
   const refreshButton=React.useRef<HTMLButtonElement>(null);
   const {rows,watchRow,watchProfile,canManga,hiddenCount,refresh,hide,resetHidden,booksStatus,mangaStatus,novelsStatus,aioStatus,artFor}=library;
-  const current=rows.find(row=>row.current);
+  const current=rows.find(row=>row.playing);
   const reading=rows.filter(row=>row.target.kind!=='music'&&!(row.target.kind==='aio'&&!row.target.resumable));
   const nextEpisodes=rows.filter(row=>row.target.kind==='aio'&&!row.target.resumable);
-  const recentMusic=rows.filter(row=>row.target.kind==='music'&&!row.current);
+  const recentMusic=rows.filter(row=>row.target.kind==='music'&&!row.playing);
   const watchArt=open&&watchRow&&watchProfile!==undefined?readWatchArtworkCandidates(watchProfile)(watchRow.progress):[];
   const loading=[booksStatus,mangaStatus,novelsStatus,aioStatus].includes('loading');
   const hasAio=rows.some(row=>row.target.kind==='aio');
@@ -77,10 +77,10 @@ export function UpNext({open,onClose,library}: {open:boolean;onClose:()=>void;li
     const label=openLabel(row);
     const area=row.target.kind==='music'?'music':row.target.kind==='aio'?'video':'read';
     const Icon=row.current?FiArrowUpRight:area==='read'?FiBookOpen:FiPlay;
-    return <article key={resumeKey(row.target)} className="tsugi-up-next-row" data-current={row.current||undefined}>
+    return <article key={resumeKey(row.target)} className="tsugi-up-next-row" data-current={row.playing||undefined}>
       <ResumeThumbnail kind={row.target.kind} art={artFor(row)}/>
       <div className="un-row-copy">
-        {row.current&&<small className="un-current-label"><span/><Trans>Current player</Trans></small>}
+        {row.playing&&<small className="un-current-label"><span/><Trans>Current player</Trans></small>}
         <h3 title={title}>{title}</h3>
         <div className="un-row-meta">
           {area!=='music'&&<small className="un-media-type">{resumeMediaLabel(row)}</small>}

@@ -21,11 +21,14 @@ describe('AIO Main Home resume projection',()=>{
   });
   it('retains the current Music player, paused AIO title and Reader in three Home slots',()=>{
     const [aio]=aioResumeItems(scope,[partial],[]);
-    const row=(id:string,at:number,current=false):ResumeRow=>({target:{kind:'music',sourceId:'music',trackId:id},title:id,subtitle:'',available:true,at,current});
+    const row=(id:string,at:number,current=false):ResumeRow=>({target:{kind:'music',sourceId:'music',trackId:id},title:id,subtitle:'',available:true,at,current,playing:current});
     const read:ResumeRow={target:{kind:'manga',mangaId:1,chapterId:2,title:'Manga',chapter:'Two'},title:'Manga',subtitle:'',at:10,available:true};
     const music=[row('current',0,true),row('recent',Date.now()),row('other',Date.now()-1)];
     const all=upNextRows([...music,aio.row,read]);
     expect(all).toContain(aio.row);
     expect(homeResumeRows(all)).toEqual([music[0],aio.row,read]);
+    const paused={...music[0],playing:false,at:Date.now()+1};
+    const inactive=upNextRows([paused,...music.slice(1),aio.row,read]);
+    expect(homeResumeRows(inactive)).toEqual([aio.row,read,paused]);
   });
 });

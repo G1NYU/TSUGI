@@ -118,10 +118,41 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     await music.getByRole('button',{name:'All media',exact:true}).click();
     await open();
     await row('Resume music fixture').getByText('Current player',{exact:true}).waitFor();
+    assert.equal(await landing.locator('.queue-item').first().getByText('Resume music fixture',{exact:true}).count(),1,'actually playing music owns the first Home shortcut');
     assert.equal(await row('Resume music fixture').count(),1,'the exact current track is pinned and not duplicated in history');
     await row('Resume music fixture').getByRole('button',{name:'Open player',exact:true}).click();
     await page.locator('[data-page="music"]').waitFor();
     assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(message=>message.type==='music-audio-load').length),loadCount,'the current player shortcut does not reload audio');
+    // Pause through the real transport; it must remain resumable, but no
+    // longer be elevated above unfinished media or show the active label.
+    const transport=music.locator('[data-transport-action="toggle"]:visible').first();
+    await transport.click();
+    await music.getByRole('button',{name:'Play',exact:true}).filter({visible:true}).first().waitFor();
+    await music.getByRole('button',{name:'All media',exact:true}).click();
+    await open();
+    const pausedRow=dialog.getByRole('region',{name:'Recently played',exact:true}).locator('article').filter({has:page.getByRole('heading',{name:'Resume music fixture',exact:true})});
+    await pausedRow.waitFor();
+    assert.equal(await pausedRow.getAttribute('data-current'),null);
+    assert.equal(await pausedRow.getByText('Current player',{exact:true}).count(),0);
+    assert.equal(await dialog.locator('article').first().locator('.un-media-type').count(),1,'in-progress media precedes paused music');
+    assert.equal(await landing.locator('.queue-item').first().getByText('Resume music fixture',{exact:true}).count(),0);
+    await pausedRow.getByRole('button',{name:'Open player',exact:true}).waitFor();
+    for(const [width,height] of [[2560,1440],[440,840]]){
+      await page.setViewportSize({width,height});
+      await pausedRow.scrollIntoViewIfNeeded();
+      const bounds=await dialog.evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,width:innerWidth,overflow:el.scrollWidth>el.clientWidth+1}));
+      assert.ok(bounds.left>=0&&bounds.right<=width+1&&!bounds.overflow,JSON.stringify(bounds));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'up-next-paused-music-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:1000});
+    await pausedRow.getByRole('button',{name:'Open player',exact:true}).click();
+    await music.waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(message=>message.type==='music-audio-load').length),loadCount,'opening paused track preserves existing playback session');
+    await music.locator('[data-transport-action="toggle"]:visible').first().click();
+    await music.getByRole('button',{name:'Pause',exact:true}).filter({visible:true}).first().waitFor();
+    await music.getByRole('button',{name:'All media',exact:true}).click();
+    await open();await row('Resume music fixture').getByText('Current player',{exact:true}).waitFor();
+    await dialog.getByRole('button',{name:'Close',exact:true}).click();
     // Reload the desktop and verify a reader-local exact chapter handoff.
     await page.reload({waitUntil:'domcontentloaded'});
     await open();

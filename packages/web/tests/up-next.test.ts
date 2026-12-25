@@ -20,12 +20,23 @@ describe('Cross-media resume projections', () => {
   it('keeps source-scoped music identities, disconnected rows and the current queue shortcut distinct', () => {
     const track={id:'same',title:'Original track',artist:'Original artist',artworkURL:'https://private.test/art',streamURL:'https://private.test/stream'};
     const result=musicResumeRows([{sourceId:'a',track,playedAt:1760000000000},{sourceId:'b',track,playedAt:1760000000001},
-      {sourceId:'a',track,playedAt:1760000000002}],['a'],{sourceId:'a',track});
+      {sourceId:'a',track,playedAt:1760000000002}],['a'],{sourceId:'a',track,playing:true});
     expect(result).toHaveLength(2);
     expect(result[0]).toMatchObject({target:{kind:'music',sourceId:'a',trackId:'same'},current:true,available:true});
     expect(result[1]).toMatchObject({target:{kind:'music',sourceId:'b',trackId:'same'},current:false,available:false});
     expect(JSON.stringify(result)).not.toContain('https://');
     expect(resumeKey({kind:'music',sourceId:'a,b',trackId:'c'})).not.toBe(resumeKey({kind:'music',sourceId:'a',trackId:'b,c'}));
+  });
+  it('keeps a paused loaded player clickable but does not elevate it above actual recency', () => {
+    const track={id:'same',title:'Paused track',artist:'Artist'};
+    const recent=[{sourceId:'a',track,playedAt:1760000000000},{sourceId:'a',track:{...track,id:'newer'},playedAt:1760000000001}];
+    const rows=musicResumeRows(recent,['a'],{sourceId:'a',track,playing:false});
+    expect(rows.map(row=>row.target)).toEqual([
+      {kind:'music',sourceId:'a',trackId:'newer'}, {kind:'music',sourceId:'a',trackId:'same'},
+    ]);
+    expect(rows[1]).toMatchObject({current:true,playing:false,at:1760000000000,available:true});
+    const active=musicResumeRows(recent,['a'],{sourceId:'a',track,playing:true});
+    expect(active[0]).toMatchObject({current:true,playing:true,at:1760000000000});
   });
   it('combines media in recency order, deduplicates and caps shortcuts',()=>{
     const books=bookResumeRows(Array.from({length:30},(_,i)=>({id:i.toString(16).padStart(32,'0'),title:'Book '+i,
@@ -36,7 +47,7 @@ describe('Cross-media resume projections', () => {
   });
   it('keeps manga, light novels and ebooks visible even with a full music history', () => {
     const track=(index:number):ResumeRow=>({target:{kind:'music',sourceId:'a',trackId:String(index)},
-      title:'Music '+index,subtitle:'',available:true,current:index===0,at:400+index});
+      title:'Music '+index,subtitle:'',available:true,current:index===0,playing:index===0,at:400+index});
     const books=Array.from({length:12},(_,i):ResumeRow=>({target:{kind:'book',id:String(i)},
       title:'Book '+i,subtitle:'',available:true,at:100+i}));
     const manga:ResumeRow={target:{kind:'manga',mangaId:1,chapterId:2,title:'Manga',chapter:'Part 1'},
@@ -49,7 +60,7 @@ describe('Cross-media resume projections', () => {
     expect(modal.filter(row=>row.target.kind==='book')).toHaveLength(10);
     expect(modal).toContain(manga);
     expect(modal).toContain(novel);
-    expect(homeResumeRows(modal)).toEqual([music[0],music[15],books[11]]);
+    expect(homeResumeRows(modal)).toEqual([music[0],books[11],books[10]]);
     expect(homeResumeRows(upNextRows([...music,{...novel,available:false}]))).toEqual([music[0],music[15],music[14]]);
     expect(homeResumeRows([novel])).toEqual([novel]);
   });

@@ -115,7 +115,7 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies,still}:{still:bo
           const id=resumeKey(entry.target),active=id===key;
           return <motion.button {...entrance(index,!still)} type="button" className="queue-item" aria-pressed={active} key={id} onClick={()=>setSelected(id)}>
             <span className="thumb" aria-hidden><DeskArt row={entry} art={artFor(entry)} watchArt={watchArt}/></span>
-            <span><strong>{entry.title}</strong><small>{resumeMediaLabel(entry)}{entry.subtitle&&<> · {entry.subtitle}</>}{entry.current&&<> · <Trans>Current player</Trans></>}</small></span>
+            <span><strong>{entry.title}</strong><small>{resumeMediaLabel(entry)}{entry.subtitle&&<> · {entry.subtitle}</>}{entry.playing&&<> · <Trans>Current player</Trans></>}</small></span>
             {active?<FiCheck className="queue-indicator" aria-hidden/>:<FiChevronRight className="queue-indicator" aria-hidden/>}
           </motion.button>;
         })}

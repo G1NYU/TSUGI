@@ -2289,8 +2289,8 @@ export function MusicPage({
     const restored = playbackRequest.current === 0 && resumeOnPlay.current !== null && recent.some(entry=>entry.sourceId===playingSourceId&&entry.track.id===playing?.id);
     const confirmed = confirmedPlayback === playbackRequest.current || restored;
     onResumeRows?.(musicResumeRows(recent, connections.map(source => source.id),
-      confirmed && playing && !broadcast && !resolving && !playError ? {sourceId:playingSourceId, track:playing} : undefined));
-  }, [recent, connections, playing, playingSourceId, broadcast, resolving, playError, confirmedPlayback, onResumeRows]);
+      confirmed && playing && !broadcast && !resolving && !playError ? {sourceId:playingSourceId, track:playing, playing:playbackAllowed && !paused} : undefined));
+  }, [recent, connections, playing, playingSourceId, broadcast, resolving, playError, confirmedPlayback, paused, playbackAllowed, onResumeRows]);
 
   const handledResume = React.useRef<unknown>(null);
   const handledSearch = React.useRef<typeof searchIntent>(null);

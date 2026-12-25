@@ -175,6 +175,7 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
       await entry.waitFor();
       assert.equal(positionTicks,420000000);assert.ok(stops>0);
       assert.equal(await queue.locator('.queue-item').count(),3,'Home retains three-slot layout');
+      assert.equal(await queue.locator('.queue-item').first().getByText('Exact AIO series',{exact:true}).count(),1,'a partially viewed episode outranks inactive songs');
       assert.match(await entry.innerText(),/S01E02 · The paused episode/);
       assert.equal(await queue.getByText('Next in same series',{exact:false}).count(),0);
       await entry.click();
@@ -189,6 +190,7 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
       await row.waitFor();assert.equal(await row.locator('progress').evaluate(el=>el.value),.35);
       assert.equal(await dialog.getByText('Next in same series',{exact:false}).count(),0,'partial episode displaces its duplicate next');
       await dialog.getByRole('region',{name:'Next episodes',exact:true}).getByRole('heading',{name:'Another AIO series',exact:true}).waitFor();
+      await dialog.getByRole('region',{name:'Recently played',exact:true}).getByRole('heading',{name:'Fixture recent music 0',exact:true}).waitFor();
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-up-next-'+width+'.png'),animations:'disabled'});
       await row.getByRole('button',{name:'Continue watching',exact:true}).click();
       await picker.getByRole('button',{name:'Resume from 0:42',exact:true}).waitFor();
