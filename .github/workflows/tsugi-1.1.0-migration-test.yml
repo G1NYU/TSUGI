@@ -327,8 +327,12 @@ jobs:
           # The live GitHub discovery/download cannot be exercised before the public release.
           ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $previous -PreviousVersion '1.0.8' -UpdaterMode
           ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION
-          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -AllUsers
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $previous -PreviousVersion '1.0.8' -AllUsers
           ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $previous -PreviousVersion '1.0.8'
+          $older = Join-Path $env:RUNNER_TEMP 'Tsugi-v1.0.6-setup.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v1.0.6/Tsugi-windows-x64-setup.exe' -OutFile $older
+          if ((Get-FileHash -LiteralPath $older -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'ad78a3433d70d186bda411dedac1838462dd2be3af6cba0381e3229d605e53bf') { throw 'Earlier published installer checksum mismatch' }
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $older -PreviousVersion '1.0.6'
           ./packages/desktop/scripts/test-kai-native-launch.ps1 -PortableZip $zip -Version $env:TSUGI_VERSION -EvidenceDir installer-output/native-launch
           Copy-Item -LiteralPath $zip -Destination installer-output
           $zipHash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
