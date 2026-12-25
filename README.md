@@ -2,9 +2,9 @@
   <img src="branding/readme/hero.svg" width="100%" alt="TSUGI — What comes next. Your media, your sources, one workspace.">
 </p>
 
-# TSUGI — Stremio desktop client, manga & light novel reader, music player and download manager
+# TSUGI — AIOStreams desktop media client, manga & light novel reader, music player and download manager
 
-**One home. Many worlds.** TSUGI is an open-source media app for Windows x64. Watch with your own Stremio-compatible addons, listen to music, read manga and light novels or open local books, and manage downloads without switching apps.
+**One home. Many worlds.** TSUGI is an open-source media app for Windows x64. Watch through your configured AIOStreams-compatible media server, listen to music, read manga and light novels or open local books, and manage downloads without switching apps.
 
 <p align="center">
   <a href="https://github.com/G1NYU/TSUGI/releases/latest"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
@@ -18,57 +18,63 @@
 <table width="100%" aria-label="TSUGI screenshots">
   <tr>
     <td width="50%" valign="top">
-      <a href="branding/readme/screenshots/movies-tv-home.jpg?raw=true"><img src="branding/readme/screenshots/movies-tv-home.jpg" width="100%" alt="TSUGI Movies and TV Home with a featured film and Continue watching shelf"></a><br>
-      <sub><strong>Movies &amp; TV Home</strong></sub>
+      <a href="branding/readme/screenshots/home-v110.webp?raw=true"><img src="branding/readme/screenshots/home-v110.webp" width="100%" alt="TSUGI Main Home with Continue listening, Up next, hub dock and Vault downloads"></a><br>
+      <sub><strong>Main Home</strong></sub>
     </td>
     <td width="50%" valign="top">
-      <a href="branding/readme/screenshots/music-discover-current.jpg?raw=true"><img src="branding/readme/screenshots/music-discover-current.jpg" width="100%" alt="TSUGI Music Discover with featured collections, tracks, and floating playback controls"></a><br>
+      <a href="branding/readme/screenshots/movies-aio-v110.webp?raw=true"><img src="branding/readme/screenshots/movies-aio-v110.webp" width="100%" alt="TSUGI AIOStreams workspace with featured series, Continue watching and catalogue shelves"></a><br>
+      <sub><strong>Movies &amp; TV (AIOStreams)</strong></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="branding/readme/screenshots/music-discover-v110.webp?raw=true"><img src="branding/readme/screenshots/music-discover-v110.webp" width="100%" alt="TSUGI Music Discover with featured collections and floating music playback controls"></a><br>
       <sub><strong>Music Discover</strong></sub>
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
-      <a href="branding/readme/screenshots/manga-library-current.jpg?raw=true"><img src="branding/readme/screenshots/manga-library-current.jpg" width="100%" alt="TSUGI Manga Library with a featured title, reading progress, and a shelf of covers"></a><br>
+      <a href="branding/readme/screenshots/reader-library-v110.webp?raw=true"><img src="branding/readme/screenshots/reader-library-v110.webp" width="100%" alt="TSUGI Manga Library with featured title, reading progress and collection"></a><br>
       <sub><strong>Manga Library</strong></sub>
     </td>
-    <td width="50%" valign="top">
-      <a href="branding/readme/screenshots/expanded-music-player.jpg?raw=true"><img src="branding/readme/screenshots/expanded-music-player.jpg" width="100%" alt="TSUGI Expanded Music player with album artwork, queue preview, and playback controls"></a><br>
-      <sub><strong>Expanded Music Player</strong></sub>
-    </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="branding/readme/screenshots/discover-series.jpg?raw=true"><img src="branding/readme/screenshots/discover-series.jpg" width="100%" alt="TSUGI Series discovery with spotlight artwork, mood filters, and landscape cards"></a><br>
-      <sub><strong>Discover Series</strong></sub>
+      <a href="branding/readme/screenshots/anime-hub-v110.webp?raw=true"><img src="branding/readme/screenshots/anime-hub-v110.webp" width="100%" alt="TSUGI Anime Hub with featured title, airing schedule and Continue watching"></a><br>
+      <sub><strong>Anime Hub</strong></sub>
     </td>
     <td width="50%" valign="top">
-      <a href="branding/readme/screenshots/anime-hub.jpg?raw=true"><img src="branding/readme/screenshots/anime-hub.jpg" width="100%" alt="TSUGI Anime Hub with a featured title, airing schedule, and Continue watching"></a><br>
-      <sub><strong>Anime Hub</strong></sub>
+      <a href="branding/readme/screenshots/release-calendar-v110.webp?raw=true"><img src="branding/readme/screenshots/release-calendar-v110.webp" width="100%" alt="TSUGI release calendar with upcoming saved series and country-based television schedules"></a><br>
+      <sub><strong>Release Calendar</strong></sub>
     </td>
   </tr>
 </table>
-<p><sub>Windows app screenshots. Click any image to view it full size.</sub></p>
+<p><sub>Actual screenshots from an installed v1.1.0 test build (including the owner’s custom appearance and existing privacy mosaic). Some final adjustments appear in the release. Click any image to view it full size.</sub></p>
 
 | [01 / Movies & TV](#01--movies--tv) | [02 / Music](#02--music) | [03 / Read](#03--read) | [04 / Vault](#04--vault) |
 | :--- | :--- | :--- | :--- |
-| Movies, series, anime, Asian dramas and optional AMVs | YouTube Music, SoundCloud, Eclipse, local audio and anime themes | Mihon-compatible and Kotatsu manga sources, light novels, EPUB, PDF and CBZ | Direct HTTPS files, YouTube audio and optional TorBox |
+| Movies, series, anime, Asian dramas and Live TV | YouTube Music, SoundCloud, Eclipse, local audio and anime themes | Mihon-compatible and Kotatsu manga sources, light novels, EPUB, PDF and CBZ | Direct HTTPS files, YouTube audio and optional TorBox |
 
 ## Download & first launch
 
 Open the [latest release](https://github.com/G1NYU/TSUGI/releases/latest), download `Tsugi-windows-x64-setup.exe` under **Assets**, and run it. The setup EXE is all you need. The same page has the release notes and an optional SHA-256 checksum.
 
-Choose a workspace when TSUGI opens. Start with **Manga & Books** if you only want to read; it doesn't require a TMDB key or streaming account. Add your own trusted sources and account connections when you need them.
+Choose a workspace when TSUGI opens. Open **Read** if you only want to read; it doesn't require a TMDB key or streaming account. Add your own trusted sources and account connections when you need them.
+
+### Upgrading from TSUGI v1.0.x
+
+**v1.1.0 replaces the old direct video workspace with AIOStreams.** The original TSUGI Windows installer, executable, data location and update channel remain the same. Keep your existing installation scope; your Music, Reader, Vault and supported preference records remain in their original locations. The former direct Watch data is retained, not automatically converted to server history. Use the [official Watch Import tracker](https://github.com/Viren070/watch-import) if you need to bring supported video history into your configured AIOStreams server. Private credentials are not transferred automatically.
+
+Returning users see a one-time migration notice on an eligible Home landing, with a summary in Updates. Clean installs continue through their usual setup. Separate TSUGI-KAI installations remain independent.
 
 See the [Windows installation guide](https://g1nyu.github.io/TSUGI/download/) for help and [release notes](https://github.com/G1NYU/TSUGI/releases) for changes and build-specific requirements.
 
 ## 01 / Movies & TV
 
-<img src="branding/readme/icons/video.svg" width="23" height="23" alt=""> **Movies, TV series and anime through sources you configure.**
+<img src="branding/readme/icons/video.svg" width="23" height="23" alt=""> **Movies, TV series and anime through the AIOStreams workspace.**
 
-- **Direct Stremio-compatible addons:** add a manifest URL or import configured compatible addons from Stremio or Nuvio. Enable, reorder or remove them by profile. Direct mode doesn't need an AIOStreams server; the optional **AIOStreams / Jellyfin** server route still works separately. Native Nuvio plugins are not supported.
-- **Discovery:** browse movies, series and the seasonal Anime Hub, with TVmaze schedules and TMDB details where configured. **Asian Drama** has its own discovery section. The **AMV** hub is disabled by default; enable it in App Settings to browse and save fan edits separately from official anime themes.
-- **Playback:** progressive streams, native mpv, in-player version changes, subtitle track and timing controls, and local `.ttf` / `.otf` subtitle fonts. The in-player episode picker can browse seasons, search and filter watched episodes without stopping playback. **Next Episode** opens the stream selector by default; opt into staying in the player when there is a clear stream match.
-- **Your Watch profile:** favorites, queue, history, resume, and supported Stremio Continue Watching imports. Personalize posters and rating badges, and connect optional services such as MDBList or Refract with your own account details.
+- **AIOStreams / Jellyfin-compatible server:** configure your own catalogue, metadata, stream and subtitle sources in [AIOStreams](https://aiostreams.org/configuration/setup/), then connect to your compatible media-server endpoint in TSUGI. AIOStreams can aggregate Stremio-compatible addons server-side. TSUGI no longer installs Stremio or Nuvio addons directly; the previous standalone video workspace has been replaced.
+- **Discovery:** browse movies, series and the seasonal Anime Hub, with TVmaze schedules and TMDB details where configured. **Asian Drama** has its own discovery section. Live TV and the release calendar are accessible from the AIOStreams workspace.
+- **Playback:** progressive streams, native mpv, in-player version changes, subtitle track and timing controls, and local `.ttf` / `.otf` subtitle fonts. The in-player episode picker can browse seasons, search and filter watched episodes without stopping playback. In-player episode and version selection depend on the connected server’s available media. Text, resolution and quick filters are remembered for the same title when retrying playback in the same authenticated session; they are not saved to disk or applied to other titles or profiles. Optional paused synopsis and the startup content advisory use available movie/episode metadata; absent advisories are not invented.
+- **Your Watch profile:** favorites, playlists, activity and resume through the connected server. Personalize poster presentation and connect supported optional tracking services using your own account details. Connect Refract explicitly from Account & tracking for supported watch completion; the integration uses canonical identities and duplicate-safe retry.
 
 ## 02 / Music
 
@@ -76,7 +82,7 @@ See the [Windows installation guide](https://g1nyu.github.io/TSUGI/download/) fo
 
 - **Sources:** search supported YouTube Music and SoundCloud catalogues, connect compatible Eclipse addons, or add your own folders and supported audio from Vault. Keep liked tracks, saved albums, playlists, a queue and listening history. Public SoundCloud support does not imply access to private or premium tracks.
 - **Catalogue navigation:** open artists, albums and track details without interrupting playback or replacing the track's provider. Optional MusicBrainz enrichment adds metadata without taking ownership of playback.
-- **Discover and play:** browse Track Radio, moods, genres and mixes. Move between the floating Now Playing controls and expanded player layouts. Customize seek bars, transport controls and visualizer colors without interrupting playback.
+- **Discover and play:** browse Track Radio, moods, genres and mixes. Move between the floating Now Playing controls and expanded player layouts. Customize seek bars, transport controls and visualizer colors without interrupting playback. Fresh unset preferences use Tape Deck, Matte black and Graphite. Previously saved choices remain unchanged.
 - **Lyrics:** optional timed or plain lyrics, manual timing offset, and an optional Unison fallback after [LRCLIB](https://lrclib.net/). Timed scrolling requires a timed result for the recording.
 - **Anime Music and Theme Videos:** browse openings and endings by series, song or artist. Play an available TV cut or look for the full song in Music. Availability depends on the source.
 
@@ -118,7 +124,7 @@ See the [Windows installation guide](https://g1nyu.github.io/TSUGI/download/) fo
 
 - **Source and development:** Find the matching source under [GitHub Releases](https://github.com/G1NYU/TSUGI/releases). See the [Windows development guide](https://github.com/G1NYU/TSUGI/blob/v0.9.0-beta.2/docs/windows-development.md) for tooling and build requirements.
 - **Architecture:** Rust and WebView2 for the Windows shell; React and TypeScript for the interface; mpv for native video; managed source, reading and transfer engines. See [all release notes](https://github.com/G1NYU/TSUGI/releases) for version-by-version changes and validation.
-- **Found a cicada?** Use **App Settings → Report bugs** or [open an issue](https://github.com/G1NYU/TSUGI/issues). Include your build number and reproduction steps. Keep API keys, credentials, private links and sensitive logs out of the report.
+- **Found a cicada?** Use **App Settings → Report bugs** or [open an issue](https://github.com/G1NYU/TSUGI/issues). Include your build number and reproduction steps. The player error screen can copy a privacy-safe diagnostic summary that excludes media titles, stream links and account credentials. Keep API keys, credentials, private links and sensitive logs out of the report.
 - **License:** [GNU AGPL-3.0](LICENSE). Separately packaged components retain their own licenses; see the [third-party notices and corresponding source references](https://github.com/G1NYU/TSUGI/blob/v0.1.21/packages/desktop/THIRD-PARTY.md). TVmaze data is attributed under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/).
 
 Credits include the Stremio, Nuvio, Jellyfin, mpv, FFmpeg, yt-dlp, Deno, Eclipse, Suwayomi, Mihon, LNReader, Readest, Foliate, PDF.js and Aria2 Next projects. See the project website for artwork and screenshots.

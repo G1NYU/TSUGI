@@ -1,5 +1,16 @@
 # Changelog
 
+## [TSUGI v1.1.0](https://github.com/G1NYU/TSUGI/releases/tag/v1.1.0)
+
+- **Migration:** the approved AIOStreams-based Kai renderer becomes TSUGI's sole online video workspace. The original Windows executable, installer/update channel and application data paths remain unchanged; separate Kai installations remain independent. Direct Watch history is retained rather than automatically uploaded or converted. See the [upgrade guide](https://g1nyu.github.io/TSUGI/download/).
+- **Watch:** AIO Home, search, catalogue and history; Anime, Western-focused Series Discover, Asian Drama, release calendar and redesigned Live TV; continuous artwork, shared navigation and responsive version selection. Same-title text, resolution and quick-filter recovery is session-only and isolated from other titles and profiles.
+- **Playback and tracking:** optional paused synopsis, first-frame content advisory using available verified metadata, explicit Refract tracking with canonical identity and duplicate-safe retry (including automatic next-episode completion), and privacy-safe playback diagnostics.
+- **Music, Reader and Vault:** Tape Deck, Matte black and Graphite are the new unset defaults; saved choices remain. Refined Music setup and transport, regular Books 3D carousel, EPUB/PDF controls, reader setup, shared compact settings sliders, and interactive transfer folders.
+- **Desktop polish:** shared transparent navigation, profile chooser and Home dock, high-resolution fallback artwork, cleaner progress stages and the updated Windows installer. Returning users receive an eligible one-time migration notice in Home.
+- Full changes, supported upgrade behavior and package checksums: [TSUGI releases](https://github.com/G1NYU/TSUGI/releases).
+
+### Earlier upstream AIOStreams history
+
 ## [2.38.1](https://github.com/Viren070/AIOStreams/compare/v2.38.0...v2.38.1) (2026-11-14)
 
 
