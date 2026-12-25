@@ -1,0 +1,45 @@
+name: Import verified Kai source (migration staging only)
+on:
+  push:
+    branches: [research/kai-v1.1.0-source-import]
+permissions:
+  contents: read
+jobs:
+  import:
+    if: github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Import verified Kai v1.0.2 source for official TSUGI migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Import the exact audited tree, retaining official CI and ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=2aa60f1be5014e42cf658cfa2841579d3ab57186
+          kai=ec92f0f399c9309097881ab61a7794a21b3e6396
+          destination=refs/heads/research/tsugi-1.1.0-migration-test
+          test "$(git rev-parse HEAD^)" = "$base"
+          set +e
+          git ls-remote --exit-code origin "$destination" >/dev/null
+          status=$?
+          set -e
+          test "$status" -eq 2
+          git -c credential.helper= -c http.https://github.com/.extraheader= fetch --no-tags --depth=1 https://github.com/G1NYU/TSUGI-KAI.git refs/tags/v1.0.2
+          test "$(git rev-parse FETCH_HEAD^{commit})" = "$kai"
+          test "$(git rev-parse FETCH_HEAD^{tree})" = 7efe20c9dd3957acd3aceebc17dd0fc86240e9a2
+          git switch --detach "$base"
+          git read-tree --reset -u "$kai"
+          git restore --source="$base" --staged --worktree .github/workflows
+          test "$(git write-tree)" = 7a159a2412f55e4c44d82aff2750ea48ed5c3ee2
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Import exact TSUGI Kai v1.0.2 renderer and native source for migration (no release)"
+          test "$(git rev-parse HEAD^)" = "$base"
+          git diff --exit-code "$base" HEAD -- .github/workflows
+          git push origin "HEAD:$destination"
+          test "$(git ls-remote origin "$destination" | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "Imported source commit $(git rev-parse HEAD) tree $(git rev-parse HEAD^{tree})"
