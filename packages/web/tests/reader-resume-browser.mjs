@@ -221,8 +221,8 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       const field=hero.getByRole('textbox',{name:'Global manga search',exact:true});
       await field.waitFor();
       assert.equal(await field.count(),1,'Library has a single immediately editable compact search like Books');
-      const matte=await field.evaluate(input=>{const style=getComputedStyle(input.closest('form')),ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return {alpha:ctx.getImageData(0,0,1,1).data[3],blur:style.backdropFilter,image:style.backgroundImage};});
-      if(await page.locator('html').getAttribute('data-edition')==='kai')assert.ok(matte.alpha===255&&matte.blur==='none'&&matte.image.split(',').every(layer=>layer.trim()==='none'),'Manga search remains genuinely matte over artwork: '+JSON.stringify(matte));
+      const glass=await field.evaluate(input=>{const style=getComputedStyle(input.closest('form')),ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return {alpha:ctx.getImageData(0,0,1,1).data[3],blur:style.backdropFilter,image:style.backgroundImage};});
+      if(await page.locator('html').getAttribute('data-edition')==='kai')assert.ok(glass.alpha>=30&&glass.alpha<=32&&glass.blur==='none'&&glass.image.split(',').every(layer=>layer.trim()==='none'),'Manga search shares the 12% static ambient glass tint without blurring the existing artwork wash: '+JSON.stringify(glass));
       const settings=hero.getByRole('button',{name:'Reading settings',exact:true});
       await settings.waitFor();
       const bounds=await field.evaluate(input=>{
