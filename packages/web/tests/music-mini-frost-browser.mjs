@@ -137,12 +137,20 @@ export async function verifyMusicMiniFrost({page,music,nav,screenshotDir}) {
         window.scrollBy(0,cover.getBoundingClientRect().top-bounds.top-18);
         return true;
       });
-      if(artwork)await capture('music-mini-frost-over-artwork-'+width);
+      if(artwork){
+        const chrome=await music.locator('.tsugi-workspace-titlebar[data-kai-chrome]').evaluate(node=>{const style=getComputedStyle(node,'::before');return {blur:style.backdropFilter,mask:style.maskImage,gradient:style.backgroundImage,edge:style.bottom};});
+        assert.match(chrome.blur,/blur\(([1-9]\d+)px\)/,'scrolled content is defocused behind the native title strip');
+        assert.ok(chrome.gradient.startsWith('linear-gradient')&&chrome.mask.startsWith('linear-gradient')&&parseFloat(chrome.edge)<0,'frost feathers out without a hard divider '+JSON.stringify(chrome));
+        await capture('music-mini-frost-over-artwork-'+width);
+      }
       await page.evaluate(()=>window.scrollTo(0,0));
       await assertPaintedFrost(page,player,width+'px');
 
       await preference('reduce','none');
       assert.ok(await page.evaluate(()=>matchMedia('(prefers-reduced-transparency:reduce)').matches));
+      const chromeFallback=await music.locator('.tsugi-workspace-titlebar[data-kai-chrome]').evaluate(node=>{const style=getComputedStyle(node,'::before');return {blur:style.backdropFilter,gradient:style.backgroundImage};});
+      assert.equal(chromeFallback.blur,'none','reduced transparency removes chrome blur');
+      assert.match(chromeFallback.gradient,/^linear-gradient/,'reduced transparency keeps a protective feathered scrim');
       const reduced=await surface();
       assert.equal(reduced.alpha,1);
       assert.equal(reduced.backdrop,'none');

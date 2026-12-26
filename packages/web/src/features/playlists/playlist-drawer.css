@@ -13,6 +13,21 @@
   align-items:center;
   box-sizing:border-box;
 }
+/* Match detail navigation and actions to the index's 44px shared control grid. */
+.tsugi-aio-playlists-drawer [data-ui='playlists-back'],
+.tsugi-aio-playlists-drawer [data-ui='playlist-action'] {
+  flex:none;
+  min-width:var(--playlist-control);
+  height:var(--playlist-control);
+  min-height:var(--playlist-control);
+  box-sizing:border-box;
+}
+.tsugi-aio-playlists-drawer [data-ui='playlists-back'],
+.tsugi-aio-playlists-drawer [data-ui='playlist-action']:not([data-name='play']) {
+  width:var(--playlist-control);
+}
+.tsugi-aio-playlists-drawer [data-ui='playlists-back'] { margin-inline-start:0; }
+.tsugi-aio-playlists-drawer [data-ui='playlist-actions'] > div { flex-wrap:wrap; }
 .tsugi-aio-playlists-drawer .tsugi-playlists-kicker {
   font-size:13px;
   line-height:1.35;

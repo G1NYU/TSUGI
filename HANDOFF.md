@@ -1,5 +1,7 @@
 # Current maintenance checkpoint — TSUGI 1.1.0 (25 December 2026)
 
+**26 December 2026 — proactive cross-workspace visual QA (source-only):** [Audit and evidence](docs/design/2026-12-26-proactive-visual-pass.md). Targeted bright artwork native-caption contrast, shared scrolled titlebar frost/clearance, and AIO playlist control alignment. 11 baseline browser scenarios and five final focused verifiers passed; no new dependencies, package or release. Preserve native identity and normal release gates.
+
 **26 December 2026 — v1.1.2 source-only Music visual feedback:** Starting from the published v1.1.2 source, remove opaque Music Search stripes, remove the expanded Lyrics transport line, and center the cassette Side A/status group. The targeted Playwright renderer checks and screenshots pass at reported and compact widths using synthetic fixtures; no Windows installer or new release. Use the [visual QA loop](docs/tsugi-visual-qa-loop.md) before requesting more screenshots.
 
 **Published:** [v1.1.0](https://github.com/G1NYU/TSUGI/releases/tag/v1.1.0). Exact release source: [`0e0252165b8927c0e17d8d8ed48bc1161c103db4`](https://github.com/G1NYU/TSUGI/commit/0e0252165b8927c0e17d8d8ed48bc1161c103db4). See [Windows migration CI 51849832716](https://github.com/G1NYU/TSUGI/actions/runs/51849832716) and the [verification record](docs/tsugi-1.1.0-release-verification.md).

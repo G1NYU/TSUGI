@@ -31,3 +31,7 @@ On Linux/macOS, use `npm install --prefix /tmp/tsugi-playwright --no-save playwr
 - Tape Deck's `Side A` and playback state share a horizontal centerline. Preserve printed label geometry and transport behavior.
 
 Checks live in `music-search-history-browser.mjs` and `music-player-layout-browser.mjs`: idle transparent rows, hover/focus/playing feedback, current-track translucency, divider width, tape label centerline, viewport fit and playback continuity. Captures include the reported 2048×1124 dimensions and 440×900 compact view. The optional native Windows acceptance remains separate; no installer was produced by this pass.
+
+## Proactive cross-workspace pass
+
+See [26 December audit and regression evidence](design/2026-12-26-proactive-visual-pass.md). For a wide sweep, use the existing retained-hubs, Home, video detail/filter/playlist/handoff, Music Discover/settings, Vault glass, Books carousel and Reader hero verifiers. Inspect representative desktop and compact captures, reproduce suspected defects with measured assertions, then re-run affected and neighboring screens. Treat native Windows rendering and provider-specific artwork as separate evidence.

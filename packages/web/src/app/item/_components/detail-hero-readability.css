@@ -18,6 +18,16 @@
   color:#f7f6f4;
   text-shadow:0 1px 3px #000e,0 0 8px #0009;
 }
+/* Compact AIO routes do not mount the shared desktop titlebar. Reuse its
+   caption wash on the backdrop itself so the native controls stay legible. */
+@media (max-width:1023px) {
+  :root[data-edition='kai'][data-host='desktop'] [data-kai-item-hero] > [data-ui='item-backdrop']::after {
+    content:'';position:absolute;inset:0 0 auto;
+    height:calc(max(40px,var(--tsugi-window-strip,36px)) + 36px);
+    background:var(--tsugi-caption-scrim);
+    pointer-events:none;
+  }
+}
 @media(max-width:767px){
   :root[data-edition='kai'][data-host='desktop'] [data-kai-item-hero] > [data-ui='item-backdrop'] [data-ui='item-backdrop-shade'][data-name='side']{
     background:radial-gradient(ellipse 100% 90% at 50% 75%,var(--detail-shade-ink) 0%,var(--detail-shade-ink) 38%,transparent 100%);

@@ -3688,6 +3688,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 /* Shared desktop chrome — reference Music geometry, with full-bleed heroes
    and full-screen media left untouched. */
 :root[data-host='desktop'] {
+  --tsugi-caption-scrim:linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 92%,transparent),color-mix(in srgb,var(--tsugi-canvas) 84%,transparent) 32%,transparent);
   --tsugi-artwork-chrome-fill:linear-gradient(to bottom,
     color-mix(in srgb,var(--tsugi-canvas) 88%,transparent),
     color-mix(in srgb,var(--tsugi-canvas) 60%,transparent) 65%,transparent);
@@ -3705,12 +3706,23 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   content:''; position:absolute; inset:0 0 0 var(--tsugi-rail-width); z-index:-1;
   background:var(--tsugi-workspace-chrome-fill,var(--tsugi-canvas));
 }
-/* Kai's native controls remain above the artwork; there is no second opaque
-   titlebar material. The gentle top scrim protects control contrast and fades
-   entirely into each workspace's existing surface. */
+/* Keep the real window/shortcut strip legible over bright art and scrolled
+   foreground text. Frost only this narrow surface and feather below the hit area. */
 :root[data-host='desktop'] .tsugi-workspace-titlebar[data-kai-chrome]::before {
   inset-inline:0;
-  background:linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 48%,transparent),transparent);
+  inset-block-end:-40px;
+  background:var(--tsugi-caption-scrim);
+  -webkit-backdrop-filter:blur(12px);
+  backdrop-filter:blur(12px);
+  mask-image:linear-gradient(to bottom,#000 0 32%,transparent);
+}
+@media (prefers-reduced-transparency:reduce) {
+  :root[data-host='desktop'] { --tsugi-caption-scrim:linear-gradient(to bottom,var(--tsugi-canvas) 0 40%,transparent); }
+  :root[data-host='desktop'] .tsugi-workspace-titlebar[data-kai-chrome]::before {
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+    mask-image:none;
+  }
 }
 /* The translucent Kai rail shares the actual current art surface. Music
    already places this fixed layer at y=0; carry it to the leading edge too. */
@@ -3758,6 +3770,8 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 @media (forced-colors:active) {
   :root[data-host='desktop'] .tsugi-workspace-titlebar[data-kai-chrome]::before {
     background:Canvas;
+    -webkit-backdrop-filter:none;backdrop-filter:none;mask-image:none;
+    inset-block-end:0;
   }
 }
 :root[data-host='desktop'][data-platform='macos'] .tsugi-workspace-titlebar { padding-right:12px; padding-left:84px; }

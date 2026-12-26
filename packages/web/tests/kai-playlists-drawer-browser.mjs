@@ -71,6 +71,14 @@ export async function verifyKaiPlaylistDrawerBrowser({browser,origin,installDesk
       await submit.press('Enter');
       await drawer.locator('[data-ui="playlists-header"]').getByText('Fixture watchlist',{exact:true}).waitFor();
       assert.equal(created.length,1);assert.equal(created[0].Name,'Fixture watchlist');assert.equal(created[0].UserId,userId);assert.deepEqual(created[0].Ids,[]);
+      const details=await drawer.evaluate(node=>{
+        const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,height:r.height,cy:r.y+r.height/2};};
+        return {back:bounds(node.querySelector('[data-ui="playlists-back"]')),close:bounds(node.querySelector('.tsugi-playlists-close')),actions:[...node.querySelectorAll('[data-ui="playlist-action"]')].map(el=>({...bounds(el),name:el.dataset.name})),scrollWidth:node.scrollWidth,clientWidth:node.clientWidth};
+      });
+      assert.equal(details.actions.length,5);
+      assert.ok(details.back.width===44&&details.back.height===44&&details.close.height===44&&Math.abs(details.back.cy-details.close.cy)<=1,'detail navigation shares 44px geometry '+JSON.stringify(details));
+      assert.ok(details.actions.every(action=>action.height===44&&(action.name==='play'||action.width===44)&&Math.abs(action.cy-details.actions[0].cy)<=1),'playlist actions share one 44px centerline '+JSON.stringify(details));
+      assert.ok(Math.abs(details.back.left-details.actions[0].left)<=1&&Math.abs(details.close.right-details.actions.at(-1).right)<=1&&details.scrollWidth<=details.clientWidth+1,'detail actions align with header edges '+JSON.stringify(details));
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`kai-playlists-created-${width}.png`)});
       await page.keyboard.press('Escape');
       await drawer.locator('[data-ui="playlists-entry"]').getByText('Fixture watchlist',{exact:true}).waitFor();

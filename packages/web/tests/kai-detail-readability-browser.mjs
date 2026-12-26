@@ -64,9 +64,14 @@ export async function verifyKaiDetailReadability({browser,origin,installDesktopF
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`kai-detail-bright-${width}.png`),animations:'disabled'});
       // Hide just the text in a witness frame; measure actual rendered pixels
       // beneath every visible line, not merely CSS color declarations.
-      const transparent=await page.addStyleTag({content:'[data-ui=item-heading] [data-ui=overview], [data-ui=item-heading] [data-ui=overview] :is(p,button){color:transparent!important;text-shadow:none!important}'});
+      const captions=await page.locator('[data-ui="window-controls"] button:visible, .tsugi-workspace-titlebar .tsugi-workspace-shortcut:visible:not(:disabled)').evaluateAll(buttons=>buttons.map(button=>{
+        const svg=button.querySelector('svg'),r=svg?.getBoundingClientRect();
+        return r&&{name:button.getAttribute('aria-label'),color:getComputedStyle(button).color,x:r.x,y:r.y,right:r.right,bottom:r.bottom};
+      }).filter(Boolean));
+      assert.ok(captions.length>=3,'native controls are visible');
+      const transparent=await page.addStyleTag({content:'[data-ui=item-heading] [data-ui=overview], [data-ui=item-heading] [data-ui=overview] :is(p,button){color:transparent!important;text-shadow:none!important} [data-ui=window-controls] button, .tsugi-workspace-titlebar .tsugi-workspace-shortcut { color:transparent!important; }'});
       const frame=await page.screenshot({animations:'disabled'});
-      const contrast=await page.evaluate(async({data,before})=>{
+      const contrast=await page.evaluate(async({data,before,captions})=>{
         const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
         const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
         const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
@@ -78,10 +83,16 @@ export async function verifyKaiDetailReadability({browser,origin,installDesktopF
           const y0=Math.max(0,Math.ceil(line.y),Math.ceil(before.paragraph.y));const y1=Math.min(canvas.height,Math.floor(line.bottom),Math.floor(before.paragraph.bottom));
           for(let y=y0;y<y1;y+=2)for(let x=x0;x<x1;x+=2){const p=(y*canvas.width+x)*4;const bg=luminance([pixels[p],pixels[p+1],pixels[p+2]]);min=Math.min(min,(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05));count++;}
         }
-        return {min,count};
-      },{data:frame.toString('base64'),before});
+        const controls=captions.map(c=>{
+          const fore=luminance(c.color.match(/\d+/g).slice(0,3).map(Number));let min=Infinity;
+          for(let y=Math.max(0,Math.ceil(c.y));y<Math.min(canvas.height,Math.floor(c.bottom));y++)for(let x=Math.max(0,Math.ceil(c.x));x<Math.min(canvas.width,Math.floor(c.right));x++){const p=(y*canvas.width+x)*4;const bg=luminance([pixels[p],pixels[p+1],pixels[p+2]]);min=Math.min(min,(Math.max(fore,bg)+.05)/(Math.min(fore,bg)+.05));}
+          return {name:c.name,min};
+        });
+        return {min,count,controls};
+      },{data:frame.toString('base64'),before,captions});
       await transparent.evaluate(node=>node.remove());
       assert.ok(contrast.count>100&&contrast.min>=4.5,'actual text contrast '+JSON.stringify(contrast));
+      assert.ok(contrast.controls.every(control=>Number.isFinite(control.min)&&control.min>=3),'native/toolbar icon contrast over bright artwork '+JSON.stringify(contrast.controls));
       const more=synopsis.locator('[data-ui=overview-more]');
       if(await more.count()){await more.click();await page.locator('[data-ui=overview-text]').filter({hasText:overview}).waitFor();await page.keyboard.press('Escape');}
       console.log('PASS Kai detail readability',width,JSON.stringify({contrast,rect:before.rect,hero:before.art,color:before.color}));
