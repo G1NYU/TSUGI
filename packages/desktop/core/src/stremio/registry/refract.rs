@@ -83,6 +83,14 @@ impl Identity{
     }
     fn completed(p:&Progress)->Option<Self>{
         if !p.completed{return None;}
+        // Exact episode-level provider ID from an authenticated AIO Episode DTO.
+        // Unlike a series identity it needs no season/episode numbers.
+        if p.media_type=="series"&&p.item_id==p.video_id{
+            if let Some((provider,id))=p.item_id.split_once(':').filter(|(provider,_)|provider.ends_with("-episode")){
+                let identity=Self{provider:provider.into(),id:id.into(),kind:Kind::Episode,season:None,number:None};
+                return identity.valid().then_some(identity);
+            }
+        }
         if let Some(identity)=Self::anime_episode_video(p){return Some(identity);}
         // Anime entry namespaces number episodes within their own entry, not a
         // TMDB/TVDB season. Preserve that identity until the delivery lookup.
@@ -150,6 +158,10 @@ impl Identity{
         local
     }
     fn valid(&self)->bool{
+        if let Some(provider)=self.provider.strip_suffix("-episode"){
+            let id=match provider{"imdb"=>imdb(&self.id)&&self.id[2..].bytes().any(|b|b!=b'0'),"tmdb"|"tvdb"=>positive(&self.id),_=>false};
+            return id&&self.kind==Kind::Episode&&self.season.is_none()&&self.number.is_none();
+        }
         if anime_field(&self.provider).is_some(){
             return positive(&self.id)&&self.season.is_none()&&match self.kind{
                 Kind::Movie=>self.number.is_none(),
@@ -165,7 +177,8 @@ impl Identity{
     }
     fn lookup(&self)->Result<Url>{
         if !self.valid()||anime_field(&self.provider).is_some(){return Err("refract-unmatched");}
-        let mut url=Url::parse(&format!("{API}/search/{}/{}",self.provider,self.id)).map_err(|_|"refract-request")?;
+        let provider=self.provider.strip_suffix("-episode").unwrap_or(&self.provider);
+        let mut url=Url::parse(&format!("{API}/search/{provider}/{}",self.id)).map_err(|_|"refract-request")?;
         url.query_pairs_mut().append_pair("type",self.kind.name());
         if let (Some(season),Some(number))=(self.season,self.number){
             url.query_pairs_mut().append_pair("season",&season.to_string()).append_pair("number",&number.to_string())
@@ -1010,6 +1023,45 @@ mod tests{
         assert_eq!(c.record_server(&scope,binding,server.clone(),viewing).unwrap()["recorded"],true);
         assert_eq!(c.record_server(&scope,binding,server,viewing).unwrap()["recorded"],true);
         assert_eq!(Connection::restored(c.saved()).unwrap().status()["pending"],2);
+    }
+    #[test]
+    fn exact_episode_provider_id_uses_canonical_lookup_and_durable_server_receipt(){
+        let p=progress("series","tvdb-episode:882","tvdb-episode:882");
+        let identity=Identity::completed(&p).unwrap();
+        assert_eq!(identity.lookup().unwrap().as_str(),"https://getrefract.app/v1/search/tvdb/882?type=episode");
+        for (id,provider,number) in [("imdb-episode:tt123","imdb","tt123"),("tmdb-episode:42","tmdb","42")]{
+            let exact=Identity::completed(&progress("series",id,id)).unwrap();
+            assert_eq!(exact.lookup().unwrap().as_str(),format!("https://getrefract.app/v1/search/{provider}/{number}?type=episode"));
+        }
+        for p in [progress("movie","tvdb-episode:882","tvdb-episode:882"),
+            progress("series","tvdb-episode:882","tvdb-episode:883"),
+            progress("series","tvdb-episode:0","tvdb-episode:0"),
+            progress("series","imdb-episode:tt000","imdb-episode:tt000"),
+            progress("series","kitsu-episode:42","kitsu-episode:42"),
+            progress("series","tvdb-episode:882","tvdb-episode:882:1:2")]{
+            assert!(Identity::completed(&p).is_none());
+        }
+        let mut c=connection();c.enable(true).unwrap();
+        let scope="a".repeat(64);
+        c.saved.as_mut().unwrap().server_links.push(ServerLink{scope:scope.clone(),binding_id:ID.into()});
+        c.set_threshold(Some(70)).unwrap();
+        let viewing="00000000-0000-4000-8000-000000000003";
+        let mut partial=p.clone();partial.completed=false;partial.position_ms=83_000;
+        assert_eq!(c.record_server(&scope,ID,partial.clone(),viewing).unwrap()["recorded"],false);
+        partial.position_ms=84_000;
+        assert_eq!(c.record_server(&scope,ID,partial.clone(),viewing).unwrap()["recorded"],true);
+        let mut c=Connection::restored(c.saved()).unwrap();
+        assert_eq!(c.record_server(&scope,ID,partial,viewing).unwrap()["recorded"],true);
+        assert_eq!(c.status()["pending"],1);
+        let due=c.delivery().unwrap();
+        let found=resolve_candidates(&due.job.identity,vec![due.job.identity.lookup().unwrap()],|_|{
+            Ok(json!({"data":[{"type":"episode","show":{"type":"show","ids":{"refract":ID}},"episode":{"season":2,"number":8}}]}))
+        }).unwrap();
+        assert_eq!((found.season,found.number),(Some(2),Some(8)));
+        send_episode(&due.job,&found,|append,path,body,id|{
+            assert!(append);assert_eq!(path,"/history/rewatches");assert_eq!(body["season"],2);assert_eq!(body["number"],8);
+            assert_eq!(id,Some(viewing));Ok(())
+        }).unwrap();
     }
     #[test]
     fn harbor_http_ack_and_retry_contract(){

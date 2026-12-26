@@ -77,7 +77,7 @@ fn free_port()->Result<u16>{
 }
 struct Engine{child:Child,agent:ureq::Agent,endpoint:String,secret:String}
 impl Engine{
-    fn start(binary:&Path,root:&Path,rate_mib:u32,segmented:bool)->Result<Self>{
+    fn start(binary:&Path,root:&Path,rate_mib:u32,connections:u32)->Result<Self>{
         let port=free_port()?;
         let secret=random::<32>()?;
         let output=root.join("output");
@@ -95,8 +95,8 @@ impl Engine{
                 "--no-netrc=true","--auto-file-renaming=false","--allow-overwrite=false",
                 "--http-accept-gzip=false","--min-split-size=1M",
                 "--state-save-interval=1","--save-session-interval=1","--max-tries=3"])
-            .arg(if segmented{"--split=2"}else{"--split=1"})
-            .arg(if segmented{"--stream-max-connections=2"}else{"--stream-max-connections=1"})
+            .arg(format!("--split={connections}"))
+            .arg(format!("--stream-max-connections={connections}"))
             .arg(format!("--rpc-listen-port={port}"))
             .arg(format!("--rpc-secret={secret}"))
             .arg(format!("--dir={}",output.display()))
@@ -136,13 +136,14 @@ impl Engine{
         if value["id"]!="tsugi-vault"||value.get("error").is_some(){return Err("Engine RPC rejected");}
         value.get("result").cloned().ok_or("Engine result missing")
     }
-    fn status(&self,gid:&str,total:u64)->Result<(String,u64)>{
-        let value=self.rpc("tellStatus",vec![json!(gid),json!(["status","completedLength","totalLength"])])?;
+    fn status(&self,gid:&str,total:u64)->Result<(String,u64,Option<u32>)>{
+        let value=self.rpc("tellStatus",vec![json!(gid),json!(["status","completedLength","totalLength","connections"])])?;
         let status=value["status"].as_str().ok_or("Engine status missing")?;
         let completed=value["completedLength"].as_str().and_then(|n|n.parse::<u64>().ok()).ok_or("Engine length missing")?;
         let reported=value["totalLength"].as_str().and_then(|n|n.parse::<u64>().ok()).ok_or("Engine total missing")?;
         if completed>total||(reported!=0&&reported!=total){return Err("Engine length mismatch");}
-        Ok((status.to_owned(),completed))
+        let connections=value["connections"].as_str().and_then(|n|n.parse::<u32>().ok()).filter(|n|*n<=4);
+        Ok((status.to_owned(),completed,connections))
     }
 }
 impl Drop for Engine{
@@ -157,14 +158,15 @@ impl Drop for Engine{
 /// Safe sidecar entry point. Production calls it only after native job
 /// admission; the fixture flag is not exposed through the webview bridge.
 /// Any incompatibility returns Fallback, never a successful fake transfer.
-pub fn transfer(binary:&Path,url:&str,path:&Path,stop:Arc<AtomicBool>,rate_mib:u32,
-    allowed_mime:impl Fn(&str)->bool,report:impl Fn(u64,Option<u64>),fixture:bool)->Outcome{
+pub fn transfer(binary:&Path,url:&str,path:&Path,stop:Arc<AtomicBool>,rate_mib:u32,connections:u32,
+    allowed_mime:impl Fn(&str)->bool,report:impl Fn(u64,Option<u64>),report_connections:impl Fn(Option<u32>),fixture:bool)->Outcome{
     if stop.load(Ordering::Relaxed){return Outcome::Stopped;}
     if !verify_binary(binary)||path.exists(){return Outcome::Fallback;}
     let result=Source::probe(url,fixture).and_then(|source|{
         if !allowed_mime(&source.mime){return Err("Source MIME not allowed");}
-        transfer_inner(binary,url,source,path,&stop,rate_mib,report)
+        transfer_inner(binary,url,source,path,&stop,rate_mib,connections,report,&report_connections)
     });
+    report_connections(None);
     match result{
         Ok(Outcome::Complete)=>{cleanup(path);Outcome::Complete},
         Ok(Outcome::Stopped)=>Outcome::Stopped,
@@ -184,7 +186,7 @@ pub fn transfer_media(binary:&Path,watch:&str,media_url:&str,headers:Vec<(String
     // ETags are scoped to a representation, not globally unique. A rotated
     // signed URL must restart instead of stitching unrelated responses.
     let key=format!("{watch}#source={}",hex(&Sha256::digest(media_url.as_bytes())));
-    let result=transfer_inner(binary,&key,source,path,&stop,rate_mib,report);
+    let result=transfer_inner(binary,&key,source,path,&stop,rate_mib,2,report,|_|{});
     match result{
         Ok(Outcome::Complete)=>{cleanup(path);Outcome::Complete},
         Ok(Outcome::Stopped)=>{if !resumable{cleanup(path);}Outcome::Stopped},
@@ -192,8 +194,8 @@ pub fn transfer_media(binary:&Path,watch:&str,media_url:&str,headers:Vec<(String
         _=>{cleanup(path);Outcome::Fallback}
     }
 }
-fn transfer_inner(binary:&Path,url:&str,source:Source,path:&Path,stop:&Arc<AtomicBool>,rate_mib:u32,
-    report:impl Fn(u64,Option<u64>))->Result<Outcome>{
+fn transfer_inner(binary:&Path,url:&str,source:Source,path:&Path,stop:&Arc<AtomicBool>,rate_mib:u32,connections:u32,
+    report:impl Fn(u64,Option<u64>),report_connections:impl Fn(Option<u32>))->Result<Outcome>{
     if stop.load(Ordering::Relaxed){return Ok(Outcome::Stopped);}
     let parent=path.parent().ok_or("Vault destination missing")?;
     fs::create_dir_all(parent).map_err(|_|"Vault destination unavailable")?;
@@ -204,7 +206,7 @@ fn transfer_inner(binary:&Path,url:&str,source:Source,path:&Path,stop:&Arc<Atomi
         cleanup(path);previous=None;
     }
     let total=source.total;
-    let segmented=source.segmented();
+    let connections=if source.segmented(){match connections{1|2|4=>connections,_=>2}}else{1};
     let (token,gid,port)=match previous.as_ref(){
         Some(m)=>(m.token.clone(),m.gid.clone(),m.port),
         None=>(random::<32>()?,random::<8>()?,0),
@@ -225,7 +227,7 @@ fn transfer_inner(binary:&Path,url:&str,source:Source,path:&Path,stop:&Arc<Atomi
     fs::write(&input,format!("{}\n gid={}\n out=payload.bin\n",gateway.url(),gid)).map_err(|_|"Engine input unavailable")?;
     let root=normal_windows_path(&root)?;
     let binary=normal_windows_path(binary)?;
-    let mut engine=Engine::start(&binary,&root,rate_mib,segmented)?;
+    let mut engine=Engine::start(&binary,&root,rate_mib,connections)?;
     let mut progress=0;
     let mut last_change=Instant::now();
     let deadline=Instant::now()+Duration::from_secs(900);
@@ -238,7 +240,8 @@ fn transfer_inner(binary:&Path,url:&str,source:Source,path:&Path,stop:&Arc<Atomi
         }
         if engine.child.try_wait().map_err(|_|"Engine status unavailable")?.is_some(){return Err("Engine exited");}
         match engine.status(&gid,total){
-            Ok((state,bytes))=>{
+            Ok((state,bytes,active_connections))=>{
+                report_connections(active_connections.filter(|n|*n<=connections));
                 failures=0;
                 if bytes!=progress{progress=bytes;last_change=Instant::now();}
                 report(bytes,Some(total));

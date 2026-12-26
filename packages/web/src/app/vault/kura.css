@@ -629,3 +629,39 @@
 @media (forced-colors:active) {
   .kura-page .tsugi-vault-form .kura-video-permission input[data-focus='own']:focus-visible { outline-color:Highlight; }
 }
+
+/* Prism-inspired inspector: actual queue telemetry, the shared AIO glass
+   material, and a single bounded scroll surface. Filename opens it without
+   adding another permanent action to crowded transfer rows. */
+.kura-page .kura-transfer-details-trigger {
+  display:block;max-inline-size:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  text-align:start;color:inherit;font:inherit;background:transparent;border:0;padding:0;
+}
+.kura-page .kura-transfer-details-trigger:hover { text-decoration:underline;text-underline-offset:3px; }
+.kura-page .kura-transfer-details-trigger:focus-visible { outline:2px solid var(--tsugi-focus,var(--tsugi-accent));outline-offset:3px;border-radius:4px; }
+.kura-page .kura-transfer-details { width:min(600px,calc(100vw - 32px));overflow:auto; }
+.kura-page .kura-transfer-details > header p {overflow-wrap:anywhere;color:var(--tsugi-muted);}
+.kura-page .kura-transfer-details .kura-import-facts {
+  background:var(--tsugi-settings-panel);border:1px solid var(--tsugi-settings-rim);
+  border-radius:var(--tsugi-settings-radius);padding:14px;
+}
+
+.kura-page .kura-transfer-speed,.kura-page .kura-integrity {
+  display:grid;gap:12px;padding:14px;border:1px solid var(--tsugi-settings-rim);
+  border-radius:var(--tsugi-settings-radius);background:var(--tsugi-settings-panel);
+}
+.kura-page .kura-transfer-speed > header {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.kura-page .kura-transfer-speed h3,.kura-page .kura-integrity h3 {font-weight:650;font-size:15px;margin:0;}
+.kura-page .kura-integrity label {display:grid;min-inline-size:0;gap:5px;font-size:12px;color:var(--tsugi-muted);}
+.kura-page .kura-integrity input {width:100%;min-width:0;background:var(--tsugi-settings-control);border:1px solid var(--tsugi-settings-rim);min-height:44px;}
+.kura-page .kura-checksum-digest {font-family:ui-monospace,monospace;font-size:12px;}
+.kura-page .kura-integrity button {justify-self:start;}
+.kura-page .kura-integrity [data-checksum-result='match'] {color:var(--tsugi-success,#58c99a);}
+.kura-page .kura-integrity [data-checksum-result='mismatch'] {color:var(--tsugi-danger,#e78b8b);}
+@media (prefers-reduced-transparency:no-preference) and (forced-colors:none) {
+  :root[data-host='desktop'][data-edition='kai'] .kura-page .kura-transfer-details {
+    background:color-mix(in srgb,var(--tsugi-canvas) 58%,transparent);backdrop-filter:blur(24px);
+    border:1px solid var(--tsugi-settings-rim);
+  }
+  :root[data-host='desktop'][data-edition='kai'] .kura-page .kura-transfer-details::backdrop {background:color-mix(in srgb,var(--tsugi-canvas) 18%,transparent);}
+}

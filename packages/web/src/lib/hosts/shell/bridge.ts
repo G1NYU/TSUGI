@@ -222,6 +222,7 @@ export type ShellMessage =
       type: 'download-state';
       folder: string;
       vault_rate_mib?: number;
+      vault_connections?: number;
       aria2_available?: boolean;
       persistence_error?: 'read' | 'write';
       jobs: Extract<HostEvent, { type: 'state' }>['jobs'];
@@ -239,12 +240,14 @@ export type ShellMessage =
   | { type: 'open-community-result'; request: string; opened: boolean }
   | { type: 'media-planner-result'; request: string; data: unknown; error: string | null }
   | { type: 'vault-prioritize-result'; request: string; outcome: 'prioritized' | 'changed' | 'unavailable' }
+  | { type: 'vault-checksum-result'; request: string; digest: string | null }
   | {
       type: 'download-progress';
       id: string;
       bytes: number;
       total: number | null;
       speed: number;
+      vault_active_connections?: number;
     };
 
 /** A press on the system's media controls; positions and offsets are milliseconds. */

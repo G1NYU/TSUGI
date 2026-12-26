@@ -21,3 +21,16 @@ describe('Vault completion draw identity',()=>{
     expect(second.completion).not.toBe(first.completion);
   });
 });
+
+
+describe('Vault live engine telemetry',()=>{
+  it('keeps only current downloading samples, clearing them on pause and restart',()=>{
+    const active:VaultQueueRow={...pending,speed:512,activeConnections:3};
+    const [snapshot]=reconcileVaultRows([active],[pending]);
+    expect(snapshot.activeConnections).toBe(3);
+    const [paused]=reconcileVaultRows([snapshot],[{...pending,state:'paused'}]);
+    expect(paused.activeConnections).toBeUndefined();
+    expect(paused.speed).toBe(0);
+    expect(reconcileVaultRows([paused],[pending])[0].activeConnections).toBeUndefined();
+  });
+});

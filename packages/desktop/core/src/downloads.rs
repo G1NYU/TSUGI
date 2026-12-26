@@ -37,6 +37,12 @@ const VAULT_EXTENSIONS: &[&str] = &["pdf", "epub", "cbz", "mp3", "flac", "m4a", 
 const VAULT_LIMIT: u64 = 256 * 1024 * 1024;
 const MIB: u64 = 1024 * 1024;
 const VAULT_RATES: &[u32] = &[0, 1, 2, 4, 8, 16];
+const VAULT_CONNECTIONS: &[u32] = &[1, 2, 4];
+
+fn vault_connection_limit(value: u32) -> u32 {
+    if VAULT_CONNECTIONS.contains(&value) { value } else { 2 }
+}
+
 
 fn vault_rate(value: u32) -> u32 {
     if VAULT_RATES.contains(&value) { value } else { 0 }
@@ -89,6 +95,8 @@ struct Saved {
     concurrent: Option<u32>,
     #[serde(default)]
     vault_rate_mib: u32,
+    #[serde(default)]
+    vault_connections: u32,
     jobs: Vec<Job>,
 }
 
@@ -141,11 +149,13 @@ pub enum Command {
     Retry(String),
     VaultRetry { request: String, id: String, review: Option<String> },
     VaultPrioritize { request: String, id: String },
+    VaultChecksum { request: String, id: String },
     Remove { id: String, files: bool },
     List,
     SetFolder(PathBuf),
     SetConcurrent(u32),
     SetVaultRate(u32),
+    SetVaultConnections(u32),
 }
 
 enum Failure {
@@ -161,10 +171,12 @@ enum Event {
         bytes: u64,
         total: Option<u64>,
     },
+    VaultActiveConnections { id: String, count: Option<u32> },
     Finished {
         id: String,
         result: Result<(), Failure>,
     },
+    VaultChecksumFinished { request: String, id: String, digest: Option<String> },
 }
 
 /// What playback and the file manager need, readable without the queue's thread.
@@ -219,11 +231,14 @@ impl Downloads {
             folder: saved.folder.unwrap_or(default_folder),
             concurrent: saved.concurrent.unwrap_or(2).clamp(1, MAX_CONCURRENT),
             vault_rate_mib: vault_rate(saved.vault_rate_mib),
+            vault_connections: vault_connection_limit(saved.vault_connections),
             aria2_available,
+            checksum_pending: false,
             jobs: saved.jobs,
             running: HashMap::new(),
             removing: HashMap::new(),
             speeds: HashMap::new(),
+            active_vault_connections: HashMap::new(),
             events: events.clone(),
             emit: Box::new(emit),
             state_file,
@@ -377,12 +392,15 @@ struct Queue {
     folder: PathBuf,
     concurrent: u32,
     vault_rate_mib: u32,
+    vault_connections: u32,
     aria2_available: bool,
+    checksum_pending: bool,
     jobs: Vec<Job>,
     running: HashMap<String, Arc<AtomicBool>>,
     /// Removed while running: its files go once its thread lets go of them.
     removing: HashMap<String, Job>,
     speeds: HashMap<String, Speed>,
+    active_vault_connections: HashMap<String, u32>,
     events: Sender<Event>,
     emit: Box<dyn Fn(Outbound) + Send>,
     state_file: PathBuf,
@@ -408,7 +426,17 @@ impl Queue {
                         job.total = if bytes == 0 { total } else { total.or(job.total) };
                     }
                 }
+                Ok(Event::VaultActiveConnections { id, count }) => {
+                    if let Some(count) = count.filter(|_| self.jobs.iter().any(|job| job.spec.id == id && job.state == State::Downloading)) {
+                        self.active_vault_connections.insert(id, count);
+                    } else { self.active_vault_connections.remove(&id); }
+                }
                 Ok(Event::Finished { id, result }) => self.finished(&id, result),
+                Ok(Event::VaultChecksumFinished { request, id, digest }) => {
+                    self.checksum_pending = false;
+                    let digest = digest.filter(|_| self.jobs.iter().any(|job| job.spec.id == id && job.state == State::Done && local_vault(&job.spec)));
+                    (self.emit)(Outbound::VaultChecksumResult { request, digest });
+                },
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -422,7 +450,7 @@ impl Queue {
     fn lock_for_update(&mut self, lease: Weak<()>) -> bool {
         if lease.strong_count() == 0 || self.update_lease.strong_count() != 0
             || self.read_blocked || self.persistence_error.is_some()
-            || !self.running.is_empty() || !self.removing.is_empty()
+            || !self.running.is_empty() || !self.removing.is_empty() || self.checksum_pending
             || self.jobs.iter().any(|job| matches!(job.state, State::Queued | State::Downloading))
         {
             return false;
@@ -438,6 +466,7 @@ impl Queue {
     fn command(&mut self, command: Command) {
         if self.update_lease.strong_count() != 0 {
             match command {
+                Command::VaultChecksum { request, .. } => (self.emit)(Outbound::VaultChecksumResult { request, digest: None }),
                 Command::List => self.publish_state(self.persistence_error),
                 Command::VaultRetry { request, .. } => (self.emit)(Outbound::VaultRetryResult {
                     request, outcome: "unavailable", review: None, destination: None, bytes: 0,
@@ -458,6 +487,10 @@ impl Queue {
             }
             Command::VaultPrioritize { request, id } => {
                 self.vault_prioritize(request, &id);
+                return;
+            }
+            Command::VaultChecksum { request, id } => {
+                self.vault_checksum(request, id);
                 return;
             }
             command => command,
@@ -494,6 +527,7 @@ impl Queue {
                 }
             }
             Command::Pause(id) => {
+                self.active_vault_connections.remove(&id);
                 if let Some(stop) = self.running.get(&id) {
                     stop.store(true, Ordering::Relaxed);
                 }
@@ -506,7 +540,7 @@ impl Queue {
                     self.set_state(&id, |s| s == State::Failed, State::Queued);
                 }
             }
-            Command::VaultRetry { .. } | Command::VaultPrioritize { .. } => unreachable!(),
+            Command::VaultRetry { .. } | Command::VaultPrioritize { .. } | Command::VaultChecksum { .. } => unreachable!(),
             Command::Remove { id, files } => {
                 let Some(at) = self.jobs.iter().position(|j| j.spec.id == id) else {
                     return;
@@ -540,8 +574,32 @@ impl Queue {
             }
             Command::SetConcurrent(n) => self.concurrent = n.clamp(1, MAX_CONCURRENT),
             Command::SetVaultRate(n) => { if VAULT_RATES.contains(&n) { self.vault_rate_mib = n; } },
+            Command::SetVaultConnections(n) => { if VAULT_CONNECTIONS.contains(&n) { self.vault_connections = n; } },
         }
         self.changed();
+    }
+
+    /// One bounded, read-only integrity task at a time; hash only the exact
+    /// completed job, never a path submitted by the renderer.
+    fn vault_checksum(&mut self, request: String, id: String) {
+        let target = if !self.checksum_pending && !self.read_blocked && request.len() <= 128 {
+            self.jobs.iter().find(|job| job.spec.id == id && job.state == State::Done && local_vault(&job.spec))
+                .and_then(|job| self.placed(job).vault.map(|path| (path, job.bytes)))
+        } else { None };
+        let Some((path, expected_bytes)) = target else {
+            (self.emit)(Outbound::VaultChecksumResult { request, digest: None });
+            return;
+        };
+        let events = self.events.clone();
+        let reply = request.clone();
+        self.checksum_pending = true;
+        if thread::Builder::new().name("vault-checksum".into()).spawn(move || {
+            let digest = completed_vault_checksum(&path, &id, expected_bytes);
+            let _ = events.send(Event::VaultChecksumFinished { request: reply, id, digest });
+        }).is_err() {
+            self.checksum_pending = false;
+            (self.emit)(Outbound::VaultChecksumResult { request, digest: None });
+        }
     }
 
     fn vault_retry(&mut self, request: String, id: &str, review: Option<String>) {
@@ -623,6 +681,7 @@ impl Queue {
     }
 
     fn finished(&mut self, id: &str, result: Result<(), Failure>) {
+        self.active_vault_connections.remove(id);
         let cancelled = self.running.remove(id).is_some_and(|stop| stop.load(Ordering::Relaxed));
         self.speeds.remove(id);
         if let Some(job) = self.removing.remove(id) {
@@ -693,10 +752,11 @@ impl Queue {
                 self.agent.clone(),
             );
             let vault_rate_mib = self.vault_rate_mib;
+            let vault_connections = self.vault_connections;
             let reviewed_retry = job.reviewed_retry.clone();
             if thread::Builder::new()
                 .name("download".into())
-                .spawn(move || work(spec, folder, agent, stop, events, vault_rate_mib, reviewed_retry)).is_err() {
+                .spawn(move || work(spec, folder, agent, stop, events, vault_rate_mib, vault_connections, reviewed_retry)).is_err() {
                 self.running.remove(&job.spec.id);
                 job.state = State::Failed;
                 job.error = Some("Could not start download worker".into());
@@ -721,6 +781,7 @@ impl Queue {
         (self.emit)(Outbound::DownloadState {
             folder: self.folder.to_string_lossy().into_owned(),
             vault_rate_mib: self.vault_rate_mib,
+            vault_connections: self.vault_connections,
             aria2_available: self.aria2_available,
             persistence_error: error,
             jobs: self
@@ -747,6 +808,7 @@ impl Queue {
                         vault_title: j.spec.files.iter().any(|f| f.kind == FileKind::Vault).then(|| j.spec.title.clone()),
                         vault_path: placed.vault.map(|p| p.to_string_lossy().into_owned()),
                         vault_direct: local_vault(&j.spec).then(|| direct_vault(&j.spec)),
+                        vault_destination: local_vault(&j.spec).then(|| j.folder.to_string_lossy().into_owned()),
                     }
                 })
                 .collect(),
@@ -773,6 +835,7 @@ impl Queue {
                 bytes: job.bytes,
                 total: job.total,
                 speed: speed.value,
+                vault_active_connections: self.active_vault_connections.get(&job.spec.id).copied(),
             });
         }
     }
@@ -783,6 +846,7 @@ impl Queue {
             folder: Some(self.folder.clone()),
             concurrent: Some(self.concurrent),
             vault_rate_mib: self.vault_rate_mib,
+            vault_connections: self.vault_connections,
             jobs: self.jobs.clone(),
         })
     }
@@ -997,6 +1061,7 @@ fn work(
     stop: Arc<AtomicBool>,
     events: Sender<Event>,
     vault_rate_mib: u32,
+    vault_connections: u32,
     reviewed_retry: Option<String>,
 ) {
     let result = (|| {
@@ -1040,7 +1105,8 @@ fn work(
                 if reviewed_retry.is_some() {
                     fetch_vault_with_policy(&agent, &file.url, &path, &stop, report, vault_rate_mib, true)
                 } else {
-                    fetch_vault_backend(&agent, &file.url, &path, &stop, report, vault_rate_mib)
+                    fetch_vault_backend(&agent, &file.url, &path, &stop, report, vault_rate_mib, vault_connections,
+                        |count| { let _ = events.send(Event::VaultActiveConnections { id: spec.id.clone(), count }); })
                 }
             } else {
                 fetch(&agent, &file.url, &file.headers, &path, &stop, report)
@@ -1243,6 +1309,49 @@ fn ordinary_vault_video_directories(path: &Path) -> bool {
     let Some(download_folder) = vault_folder.parent() else { return false; };
     [download_folder, vault_folder, job_folder].iter().all(|directory|
         fs::symlink_metadata(directory).is_ok_and(|meta| meta.is_dir() && ordinary_path(&meta)))
+}
+
+fn completed_vault_checksum(path: &Path, id: &str, expected_bytes: u64) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    if !path.is_absolute() || !id.starts_with("vault-") || id.len() <= 6 || id.len() > 64 ||
+        !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') ||
+        path.parent()?.file_name()?.to_str()? != id ||
+        path.parent()?.parent()?.file_name()?.to_str()? != "Vault" ||
+        !VAULT_EXTENSIONS.contains(&path.extension()?.to_str()?.to_ascii_lowercase().as_str()) ||
+        !path.parent()?.ancestors().filter(|dir| dir.has_root()).all(|dir|
+            fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_dir() && ordinary_path(&meta))) {
+        return None;
+    }
+    let before = fs::symlink_metadata(path).ok()?;
+    if !before.is_file() || !ordinary_path(&before) || !(1..=VAULT_LIMIT).contains(&before.len()) ||
+        expected_bytes != 0 && before.len() != expected_bytes { return None; }
+    let fingerprint = (before.len(), before.modified().ok()?);
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Refuse a file reparse point even if replaced between metadata and open.
+        options.custom_flags(0x00200000);
+    }
+    let mut file = options.open(path).ok()?;
+    let opened = file.metadata().ok()?;
+    if !opened.is_file() || !ordinary_path(&opened) || (opened.len(), opened.modified().ok()?) != fingerprint { return None; }
+    let mut digest = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    let mut count = 0u64;
+    loop {
+        let n = file.read(&mut buf).ok()?;
+        if n == 0 { break; }
+        count += n as u64;
+        if count > fingerprint.0 { return None; }
+        digest.update(&buf[..n]);
+    }
+    let after = fs::symlink_metadata(path).ok()?;
+    if count != fingerprint.0 || !after.is_file() || !ordinary_path(&after) ||
+        (after.len(), after.modified().ok()?) != fingerprint ||
+        (file.metadata().ok()?.len(), file.metadata().ok()?.modified().ok()?) != fingerprint { return None; }
+    Some(format!("{:x}", digest.finalize()))
 }
 
 fn playable_vault_mp4(path: &Path) -> bool {
@@ -1492,7 +1601,7 @@ fn pace_vault_chunk(started: Instant, bytes: usize, rate_mib: u32, stop: &Atomic
 
 fn fetch_vault_backend(
     agent: &ureq::Agent, url: &str, path: &Path, stop: &Arc<AtomicBool>,
-    report: impl Fn(u64, Option<u64>), rate_mib: u32,
+    report: impl Fn(u64, Option<u64>), rate_mib: u32, connections: u32, report_connections: impl Fn(Option<u32>),
 ) -> Result<(), Failure> {
     #[cfg(windows)]
     {
@@ -1500,8 +1609,8 @@ fn fetch_vault_backend(
         if read_vault_checkpoint(path, url).is_none() {
             if let Some(binary) = crate::vault_engine::installed_binary() {
                 let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-                match crate::vault_engine::transfer(&binary, url, path, stop.clone(), rate_mib,
-                    |mime| vault_mime_allowed(&ext,mime), &report, false) {
+                match crate::vault_engine::transfer(&binary, url, path, stop.clone(), rate_mib, connections,
+                    |mime| vault_mime_allowed(&ext,mime), &report, &report_connections, false) {
                     crate::vault_engine::Outcome::Complete => return Ok(()),
                     crate::vault_engine::Outcome::Stopped => return Err(Failure::Stopped),
                     crate::vault_engine::Outcome::Fallback => {},
@@ -1512,6 +1621,8 @@ fn fetch_vault_backend(
         // Engine stage is never interpreted as a native partial.
         crate::vault_engine::cleanup(path);
     }
+    #[cfg(not(windows))]
+    let _ = (connections, report_connections);
     fetch_vault(agent,url,path,stop,report,rate_mib)
 }
 
@@ -1953,9 +2064,9 @@ mod vault_tests {
     fn persistence_fixture(path: PathBuf, folder: PathBuf, read_blocked: bool) -> Queue {
         let (events, _) = mpsc::channel();
         Queue {
-            folder, concurrent: 2, vault_rate_mib: 0, aria2_available: false,
+            folder, concurrent: 2, vault_rate_mib: 0, vault_connections: 2, aria2_available: false, checksum_pending: false,
             jobs: Vec::new(), running: HashMap::new(), removing: HashMap::new(),
-            speeds: HashMap::new(), events, emit: Box::new(|_| {}),
+            speeds: HashMap::new(), active_vault_connections: HashMap::new(), events, emit: Box::new(|_| {}),
             state_file: path, read_blocked, persistence_error: None,
             update_lease: Weak::new(),
             shared: Arc::new(Mutex::new(Shared::default())), agent: agent(),
@@ -2165,8 +2276,8 @@ mod vault_tests {
             jobs.push(Job { spec, folder: dir.clone(), state: State::Queued, bytes: 0, total: None, error: None, reviewed_retry: None });
         }
         let mut queue = Queue {
-            folder: dir.clone(), concurrent: 2, vault_rate_mib: 0, aria2_available:false, jobs, running: HashMap::new(),
-            removing: HashMap::new(), speeds: HashMap::new(), events,
+            folder: dir.clone(), concurrent: 2, vault_rate_mib: 0, vault_connections: 2, aria2_available:false, checksum_pending:false, jobs, running: HashMap::new(),
+            removing: HashMap::new(), speeds: HashMap::new(), active_vault_connections: HashMap::new(), events,
             emit: Box::new(|_| {}), state_file: dir.join("queue.json"),
             read_blocked: false, persistence_error: None,
             update_lease: Weak::new(),
@@ -2192,7 +2303,7 @@ mod vault_tests {
                         queue.finished(&id, result);
                         return id;
                     }
-                    Event::Command(_) | Event::PrepareUpdate { .. } => panic!("unexpected command"),
+                    Event::Command(_) | Event::PrepareUpdate { .. } | Event::VaultActiveConnections { .. } | Event::VaultChecksumFinished { .. } => panic!("unexpected command"),
                 }
             }
         };
@@ -2671,12 +2782,50 @@ mod vault_tests {
         server.join().unwrap();
         let saved: Saved = serde_json::from_str(r#"{"jobs":[]}"#).unwrap();
         assert_eq!(saved.vault_rate_mib, 0);
+        assert_eq!(vault_connection_limit(saved.vault_connections), 2);
+        assert_eq!(vault_connection_limit(4), 4);
+        assert_eq!(vault_connection_limit(32), 2);
         let legacy: Saved = serde_json::from_str(r#"{"jobs":[],"aria2_enabled":false}"#).unwrap();
         assert!(legacy.jobs.is_empty());
         assert_eq!(vault_rate(3), 0);
         let stopped = AtomicBool::new(true);
         assert!(matches!(pace_vault_chunk(Instant::now(), 1024, 1, &stopped), Err(Failure::Stopped)));
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn checksum_uses_only_the_exact_completed_vault_file() {
+        let root = vault_reconnect_dir().canonicalize().unwrap();
+        let dir = root.join("Vault/vault-hash");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("fixture.pdf");
+        fs::write(&path, b"abc").unwrap();
+        assert_eq!(completed_vault_checksum(&path, "vault-hash", 3).as_deref(),
+            Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+        assert!(completed_vault_checksum(&path, "vault-other", 3).is_none());
+        assert!(completed_vault_checksum(&path, "vault-hash", 4).is_none());
+        let outside = root.join("outside.pdf");
+        fs::write(&outside, b"abc").unwrap();
+        assert!(completed_vault_checksum(&outside, "vault-hash", 3).is_none());
+        #[cfg(unix)]
+        {
+            let link = dir.join("link.pdf");
+            std::os::unix::fs::symlink(&outside, &link).unwrap();
+            assert!(completed_vault_checksum(&link, "vault-hash", 3).is_none());
+        }
+        fs::remove_dir_all(&root).unwrap();
+    }
+    #[test]
+    fn vault_connection_preference_is_bounded_and_persistent() {
+        let root = vault_reconnect_dir();
+        let state = root.join("downloads.json");
+        let mut queue = persistence_fixture(state.clone(), root.clone(), false);
+        queue.command(Command::SetVaultConnections(4));
+        assert_eq!(load_saved(&state).unwrap().vault_connections, 4);
+        queue.command(Command::SetVaultConnections(32));
+        assert_eq!(load_saved(&state).unwrap().vault_connections, 4);
+        queue.command(Command::SetVaultConnections(1));
+        assert_eq!(load_saved(&state).unwrap().vault_connections, 1);
+        fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn validates_vault_mime_types() {

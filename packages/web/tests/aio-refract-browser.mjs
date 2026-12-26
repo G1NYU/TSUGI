@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
-export async function verifyAioRefractBrowser({ browser, origin, installDesktopFixture, screenshotDir, autoNext = false }) {
+export async function verifyAioRefractBrowser({ browser, origin, installDesktopFixture, screenshotDir, autoNext = false, anime = null }) {
   const page = await browser.newPage({ viewport: { width: 2048, height: 1124 }, locale: 'en-GB', reducedMotion: 'reduce' });
   page.setDefaultTimeout(22000);
   const base = origin + '/__aio_refract';
@@ -16,8 +16,16 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
   const packed = (kind, provider, media, id, season=65535, episode=65535) => `a1${kind}${provider}0${media}${id.toString(16).padStart(12,'0')}${season.toString(16).padStart(4,'0')}${episode.toString(16).padStart(4,'0')}000000`;
   const sharedEpisode = 'b2'+'1'.repeat(30);
   const episode = {Id: sharedEpisode, Type:'Episode', Name:'Original mapped episode', MediaType:'Video', SeriesId:autoNext?'b2'+'2'.repeat(30):packed(2,2,2,42), SeriesName:'Original series', ParentIndexNumber:3, IndexNumber:9, RunTimeTicks:1200000000, aiostreams:{sharedId:packed(4,1,2,1234567,1,2)}, ImageTags:{}, UserData:{Played:false,PlaybackPositionTicks:0}};
+  if (anime === 'entry') Object.assign(episode, {
+    Id:packed(4,6,3,42,65535,4), SeriesId:packed(2,6,3,42), aiostreams:undefined,
+  });
+  if (anime === 'hashed') Object.assign(episode, {
+    SeriesId:packed(2,5,3,42), aiostreams:undefined, ProviderIds:{Tvdb:'882',Imdb:'tt9876543'},
+  });
+  const expectedItemId=anime==='entry'?'anilist:42':anime==='hashed'?'tvdb-episode:882':'tt1234567';
+  const expectedVideoId=anime==='entry'?'anilist:42:4':anime==='hashed'?'tvdb-episode:882':'tt1234567:1:2';
   const parent={Id:episode.SeriesId,Type:'Series',Name:episode.SeriesName,ProviderIds:{Imdb:'tt1234567'},ImageTags:{}};
-  const nextEpisode={...episode,Id:packed(4,2,2,42,3,10),Name:'Following episode',IndexNumber:10,aiostreams:undefined};
+  const nextEpisode={...episode,Id:anime==='hashed'?packed(4,5,3,42,3,10):packed(4,2,2,42,3,10),Name:'Following episode',IndexNumber:10,aiostreams:undefined,ProviderIds:undefined};
   const user = {Id:userId,Name:'Fixture viewer',Configuration:{},Policy:{EnableUserPreferenceAccess:true}};
   const list = Items => ({Items,TotalRecordCount:Items.length,StartIndex:0});
   const errors = [], requests=[];
@@ -172,8 +180,8 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
     assert.ok(evidence.diagnostics.includes('Refract: queued locally; remote delivery pending'),'diagnostic distinguishes queued from delivered');
     assert.deepEqual(evidence.records[0],evidence.records[1],'retry uses identical scope, binding and viewing id');
     assert.equal(evidence.receipts.length,1);
-    assert.equal(evidence.records[0].progress.itemId,'tt1234567');
-    assert.equal(evidence.records[0].progress.videoId,'tt1234567:1:2');
+    assert.equal(evidence.records[0].progress.itemId,expectedItemId);
+    assert.equal(evidence.records[0].progress.videoId,expectedVideoId);
     assert.equal(evidence.records[0].scope,expectedScope);
     assert.equal(evidence.records[0].bindingId,bindingId);
     assert.equal(evidence.records[0].progress.positionMs,autoNext?120000:90000);
@@ -182,11 +190,11 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
     assert.ok(evidence.loads.length>=1,'real AIO player requested local fixture playback');
     assert.deepEqual(errors,[]);
     if(screenshotDir)await writeFile(join(screenshotDir,autoNext?'aio-refract-auto-next-fixture.json':'aio-refract-native-fixture.json'),JSON.stringify(evidence,null,2));
-    console.log('PASS: AIO explicit account link, hashed alternate-provider episode, single native receipt across transient status and record retries. Synthetic player/bridge only; no provider credentials or real media.');
+    console.log(`PASS: AIO explicit account link, ${anime?'anime '+anime:'hashed alternate-provider'} episode, single native receipt across transient status and record retries. Synthetic player/bridge only; no provider credentials or real media.`);
     if(autoNext){
-      assert.ok(requests.some(r=>r.path==='/Items/'+episode.SeriesId||(r.path==='/Items'&&r.search.includes(episode.SeriesId))),'exact opaque parent DTO was fetched');
+      if(!anime) assert.ok(requests.some(r=>r.path==='/Items/'+episode.SeriesId||(r.path==='/Items'&&r.search.includes(episode.SeriesId))),'exact opaque parent DTO was fetched');
       console.log('PASS completion-only Refract records the original episode when countdown opens the next episode, not partial progress.');return;}
-    if(await page.evaluate(()=>document.documentElement.dataset.edition==='kai')){
+    if(!anime&&await page.evaluate(()=>document.documentElement.dataset.edition==='kai')){
       supportsHistory=false;
       await page.goto(origin+'/#/');await page.reload();
       await account.click();

@@ -188,18 +188,19 @@ mod windows {
         let source=format!("{}crash.bin",url.as_str());
         let stop=Arc::new(AtomicBool::new(false));
         let signal=stop.clone();
-        let first=transfer(&binary,&source,&target,stop,2,|m|m=="application/octet-stream",move|bytes,_|{
+        let first=transfer(&binary,&source,&target,stop,2,4,|m|m=="application/octet-stream",move|bytes,_|{
             if bytes>=5*1024*1024{signal.store(true,Ordering::Relaxed);}
-        },true);
+        },|_|{},true);
         if first!=Outcome::Stopped||target.exists()||!destination.join(".tsugi-aria2/manifest.json").is_file(){
             return Err("Runtime adapter did not preserve interrupted stage");
         }
         let first_report=std::cell::Cell::new(None);
-        let result=transfer(&binary,&source,&target,Arc::new(AtomicBool::new(false)),2,|m|m=="application/octet-stream",|bytes,_|{
+        let active_peak=std::cell::Cell::new(None);
+        let result=transfer(&binary,&source,&target,Arc::new(AtomicBool::new(false)),2,4,|m|m=="application/octet-stream",|bytes,_|{
             if first_report.get().is_none(){first_report.set(Some(bytes));}
-        },true);
+        },|connections|if let Some(count)=connections{active_peak.set(Some(active_peak.get().unwrap_or(0u32).max(count)));},true);
         if result!=Outcome::Complete||destination.join(".tsugi-aria2").exists(){return Err("Runtime adapter recovery failed");}
-        println!("PASS: Runtime adapter resumed validated stage; first observed progress {:?}",first_report.get());
+        println!("PASS: four-connection Runtime adapter resumed validated stage; first observed progress {:?}, reported peak {:?}",first_report.get(),active_peak.get());
         use aiostreams_desktop_core::vault_engine::transfer_media;
         let watch="https://www.youtube.com/watch?v=abcdefghijk";
         for (name,validated) in [("media",true),("single",false)]{

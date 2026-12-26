@@ -62,6 +62,7 @@ export type HostEvent =
       type: 'state';
       folder: string;
       vault_rate_mib?: number;
+      vault_connections?: number;
       aria2_available?: boolean;
       persistence_error?: 'read' | 'write';
       jobs: {
@@ -75,6 +76,7 @@ export type HostEvent =
         vault_title?: string;
         vault_path?: string;
         vault_direct?: boolean;
+        vault_destination?: string;
       }[];
     }
   | {
@@ -83,6 +85,7 @@ export type HostEvent =
       bytes: number;
       total: number | null;
       speed: number;
+      vault_active_connections?: number;
     };
 
 /** An app that fetches files for the page and keeps them on the device. */

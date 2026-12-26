@@ -73,13 +73,37 @@ export function serverWatchIdentity(item: ServerMedia, exactParent?: ServerMedia
   const shared = !own && item.Type === 'Episode' && guidHex(item.Id)?.startsWith('b2')
     ? packed(item.aiostreams?.sharedId) : null;
   const p = own ?? shared;
-  if (!p) return null;
+  if (!p) {
+    // Anime providers encode alternate-entry videos without a season; older
+    // AIO sharedEpisodeId implementations omit a shared ID for such videos.
+    // The exact selected Episode DTO's own provider IDs may still be available.
+    // Keep them distinctly typed: never confuse them with a series ID or
+    // substitute the displayed numbering for an unknown entry.
+    const parent = packed(item.SeriesId);
+    if (item.Type === 'Episode' && hex?.startsWith('b2') && !item.aiostreams?.sharedId &&
+        parent?.kind === 2 && parent.media === 3 && parent.season === 0xffff && parent.episode === 0xffff) {
+      const ids = item.ProviderIds;
+      const validNumber = (n: unknown): n is string => typeof n === 'string' && /^[1-9][0-9]{0,9}$/.test(n) && Number(n) <= 0xffffffff;
+      const imdb = ids?.Imdb;
+      const id = validNumber(ids?.Tvdb) ? `tvdb-episode:${ids.Tvdb}`
+        : typeof imdb === 'string' && /^tt[0-9]{1,12}$/.test(imdb) && Number(imdb.slice(2)) > 0 ? `imdb-episode:${imdb}`
+        : validNumber(ids?.Tmdb) ? `tmdb-episode:${ids.Tmdb}` : null;
+      const title = cleanTitle(item.SeriesName);
+      return id && title ? { mediaType: 'series', itemId: id, videoId: id, title, episodeTitle: cleanTitle(item.Name) || null } : null;
+    }
+    return null;
+  }
   if (item.Type === 'Movie' && p.kind === 1 && (p.media === 1 || p.media === 3) && p.season === 0xffff && p.episode === 0xffff) {
     const id = externalId(p, true) ?? movieProviderId(item.ProviderIds), title = cleanTitle(item.Name);
     return id && title ? { mediaType: 'movie', itemId: id, videoId: id, title, episodeTitle: null } : null;
   }
-  if (item.Type !== 'Episode' || p.kind !== 4 || (p.media !== 2 && p.media !== 3) || p.season === 0xffff || p.episode === 0xffff || p.episode < 1) return null;
-  if (!shared && (p.season !== item.ParentIndexNumber || p.episode !== item.IndexNumber)) return null;
+  // AIO's unpack/entryEpisode contract explicitly accepts 0xffff as the
+  // no-season sentinel for entry-relative episode IDs. The displayed DTO
+  // coordinates may have been remapped through watch-state matching.
+  const entryRelative = p.season === 0xffff && p.provider >= 4 && p.provider <= 7;
+  if (item.Type !== 'Episode' || p.kind !== 4 || (p.media !== 2 && p.media !== 3) ||
+      (p.season === 0xffff && !entryRelative) || p.episode === 0xffff || p.episode < 1) return null;
+  if (!shared && !entryRelative && (p.season !== item.ParentIndexNumber || p.episode !== item.IndexNumber)) return null;
   const parent = packed(item.SeriesId);
   const id = externalId(p, false);
   if (!id) return null;

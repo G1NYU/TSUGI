@@ -103,7 +103,7 @@ jobs:
           export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
           export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/kai-browser/node_modules/playwright/index.mjs"
           export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/kai-release-previews"
-          export TSUGI_BROWSER_VERIFIERS=verifyMainDistributionMigrationBrowser,verifyKaiEdition,verifyKaiImportedWatchRows,verifyKaiAioCohesionBrowser,verifyKaiRetainedHubs,verifyKaiEditorialCalendar,verifyAioRefractBrowser,verifyAioRefractAutoNextBrowser,verifyAioPauseSynopsisBrowser,verifyAioContentAdvisoryBrowser,verifyMusicDefaultsBrowser,verifyTsugiWhatsNewBrowser,verifyAioVersionFilterMemoryBrowser,verifyAioPlaybackDiagnosticsBrowser,verifyAioHomeResumeBrowser,verifyUpNextBrowser,verifyMusicPlayerLayoutBrowser,verifyReaderHeroBrowser,verifyReaderDownloadsBrowser,verifyMusicSettingsDrawerDensityBrowser,verifyReaderSetupBrowser,verifyKaiAioWorkspaceHandoff,verifyKaiHeroVisualBrowser,verifyKaiVersionSelectorAio,verifyKaiVersionSelectorStock,verifyKaiItemActionsMenu,verifyKaiEpisodeBadgesBrowser,verifyKaiVaultGlassSearch,verifyKaiDockedScroll,verifyTsugiUpdaterBrowser,verifyBooksHeroBrowser,verifyBooksReaderDeskBrowser,verifyMusicDiscoverEntryBrowser,verifyReaderGlobalSearchBrowser,verifyBooksCarouselBrowser,verifyExpressiveSettingsSlidersBrowser,verifyKaiDownloadFoldersBrowser,verifyKaiVaultFolderBrowser,verifyLiveTvWorkspaceBrowser,verifyKaiDetailReadability,verifyKaiPageFiltersBrowser,verifyKaiPlaylistDrawerBrowser,verifyKaiProfileGlassDock,verifyHomeHubDockBrowser,verifyHomePointerGlowBrowser,verifyHomeBackgroundBrowser,verifySleepTimerBrowser,verifyWorkspaceMemoryBrowser,verifySharedPalette,verifyQueuePlaylistBrowser,verifyMusicTrackInformationBrowser,verifyMusicPlaybackFallbackBrowser,verifyNativeMusicOutputBrowser,verifyReaderDisplayBrowser,verifyMusicSearchHistoryBrowser,verifyMusicLibraryLayoutBrowser,verifyMusicDiscoverLowerBrowser,verifyWorkspaceSettingsSearchBrowser,verifyAppearancePickerBrowser,verifyVaultSharedMenuBrowser
+          export TSUGI_BROWSER_VERIFIERS=verifyMainDistributionMigrationBrowser,verifyKaiEdition,verifyKaiImportedWatchRows,verifyKaiAioCohesionBrowser,verifyKaiRetainedHubs,verifyKaiEditorialCalendar,verifyAioRefractBrowser,verifyAioRefractAutoNextBrowser,verifyAioRefractAnimeEntryBrowser,verifyAioRefractAnimeHashedBrowser,verifyAioPauseSynopsisBrowser,verifyAioContentAdvisoryBrowser,verifyMusicDefaultsBrowser,verifyTsugiWhatsNewBrowser,verifyAioVersionFilterMemoryBrowser,verifyAioPlaybackDiagnosticsBrowser,verifyAioHomeResumeBrowser,verifyUpNextBrowser,verifyMusicPlayerLayoutBrowser,verifyReaderHeroBrowser,verifyReaderDownloadsBrowser,verifyMusicSettingsDrawerDensityBrowser,verifyReaderSetupBrowser,verifyKaiAioWorkspaceHandoff,verifyKaiHeroVisualBrowser,verifyKaiVersionSelectorAio,verifyKaiVersionSelectorStock,verifyKaiItemActionsMenu,verifyKaiEpisodeBadgesBrowser,verifyKaiVaultGlassSearch,verifyKaiDockedScroll,verifyTsugiUpdaterBrowser,verifyBooksHeroBrowser,verifyBooksReaderDeskBrowser,verifyMusicDiscoverEntryBrowser,verifyReaderGlobalSearchBrowser,verifyBooksCarouselBrowser,verifyExpressiveSettingsSlidersBrowser,verifyKaiDownloadFoldersBrowser,verifyKaiVaultFolderBrowser,verifyLiveTvWorkspaceBrowser,verifyKaiDetailReadability,verifyKaiPageFiltersBrowser,verifyKaiPlaylistDrawerBrowser,verifyKaiProfileGlassDock,verifyHomeHubDockBrowser,verifyHomePointerGlowBrowser,verifyHomeBackgroundBrowser,verifySleepTimerBrowser,verifyWorkspaceMemoryBrowser,verifySharedPalette,verifyQueuePlaylistBrowser,verifyMusicTrackInformationBrowser,verifyMusicPlaybackFallbackBrowser,verifyNativeMusicOutputBrowser,verifyReaderDisplayBrowser,verifyMusicSearchHistoryBrowser,verifyMusicLibraryLayoutBrowser,verifyMusicDiscoverLowerBrowser,verifyWorkspaceSettingsSearchBrowser,verifyAppearancePickerBrowser,verifyVaultSharedMenuBrowser
           node packages/web/tests/reader-browser-smoke.mjs
       - uses: actions/upload-artifact@v7
         with:
@@ -270,6 +270,19 @@ jobs:
           $redo = Join-Path $env:RUNNER_TEMP 'kai-redo-source'
           Copy-Item -LiteralPath "$redo/reader-redo", "$redo/reader-redo-source" -Destination $current -Recurse
           Copy-Item LICENSE $stage
+      - name: Verify the packaged Vault engine using localhost integrity and connection fixtures
+        run: |
+          $binary = (Resolve-Path 'stage/current/vault-tools/aria2-next.exe').Path
+          Push-Location packages/desktop
+          try {
+            $messages = cargo build --locked -p aiostreams-desktop-core --example vault_engine_probe --message-format=json
+            if ($LASTEXITCODE -ne 0) { throw 'Vault production adapter fixture compilation failed' }
+            $probe = $messages | ForEach-Object { try { $_ | ConvertFrom-Json -ErrorAction Stop } catch {} } |
+              Where-Object { $_.reason -eq 'compiler-artifact' -and $_.executable -and $_.target.name -eq 'vault_engine_probe' } | Select-Object -Last 1
+            if (-not $probe -or -not (Test-Path -LiteralPath $probe.executable -PathType Leaf)) { throw 'Vault probe executable missing' }
+          } finally { Pop-Location }
+          python tools/vault-evaluation/aria2_probe.py "$binary" "$($probe.executable)"
+          if ($LASTEXITCODE -ne 0) { throw 'Vault packaged engine connection and integrity fixtures failed' }
       - uses: actions/upload-artifact@v7
         with:
           name: kai-native-stage

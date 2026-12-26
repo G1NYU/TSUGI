@@ -1253,6 +1253,7 @@ pub fn handle(
         Inbound::VaultPrioritize { request, id } => {
             downloads.send(downloads::Command::VaultPrioritize { request, id })
         }
+        Inbound::VaultChecksum { request, id } => downloads.send(downloads::Command::VaultChecksum { request, id }),
         Inbound::VaultVideoOpen { request, .. } => {
             // Unsupported shells acknowledge the request without changing the player.
             if let Some(reply) = vault_video_open_reply(request, || false, || {}) {
@@ -1275,6 +1276,7 @@ pub fn handle(
             downloads.send(downloads::Command::SetConcurrent(concurrent))
         }
         Inbound::VaultRate { mib } => downloads.send(downloads::Command::SetVaultRate(mib)),
+        Inbound::VaultConnections { count } => downloads.send(downloads::Command::SetVaultConnections(count)),
         Inbound::WebError { message } => log::error!(target: "web", "{}", page_text(&message)),
         Inbound::Log { level, message } => {
             log::log!(target: "web", log::Level::from(level), "{}", page_text(&message))
