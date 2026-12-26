@@ -24,6 +24,7 @@ AIOStreams Desktop is licensed under the AGPL-3.0. It ships with:
   [Deno v2.9.8](https://github.com/denoland/deno/releases/tag/v2.9.8) (MIT).
   Pinned downloads, licenses and source references are in
   `music-tools`, prepared by `scripts/fetch-music-tools.ps1`.
+  The exact upstream notices are also vendored and checksum-pinned in [scripts/licenses](scripts/licenses/MUSIC-NOTICES.md), so staging does not require separate raw-CDN license downloads.
 - **Rust crates** built into the app, under MIT, Apache-2.0 and other permissive licences.
   `third-party-licenses.html` lists each crate with its licence text.
 - **JavaScript libraries** built into the web app in `web` (`Contents/Resources/web` on macOS).
