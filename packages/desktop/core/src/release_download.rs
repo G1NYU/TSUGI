@@ -34,6 +34,8 @@ pub struct VerifiedInstaller {
     path: PathBuf,
     size: u64,
     digest: String,
+    // On Windows this denies writes and deletion from verification to handoff.
+    pinned: Option<File>,
 }
 
 impl VerifiedInstaller {
@@ -50,7 +52,21 @@ impl VerifiedInstaller {
         }
     }
 
-    pub fn reverify(&self) -> Result<()> {
+    fn pin_verified(mut self) -> Result<Self> {
+        self.pinned = Some(self.open_verified()?);
+        Ok(self)
+    }
+
+    #[cfg(windows)]
+    pub fn file_identity(&self) -> Result<String> {
+        let file = self.pinned.as_ref().ok_or(VERIFY)?;
+        let info = windows_file_info(file)?;
+        if file.metadata().map_err(|_| STORAGE)?.len() != self.size { return Err(VERIFY); }
+        Ok(format!("{:08X}:{:08X}:{:08X}", info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow))
+    }
+
+    #[cfg(test)]
+    fn reverify(&self) -> Result<()> {
         self.open_verified().map(drop)
     }
 }
@@ -197,12 +213,7 @@ fn check_file(file: &File) -> Result<fs::Metadata> {
     if !ordinary(&meta) || !meta.is_file() { return Err(STORAGE); }
     #[cfg(windows)]
     {
-        use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
-        let mut info = BY_HANDLE_FILE_INFORMATION::default();
-        if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 || info.nNumberOfLinks != 1 {
-            return Err(STORAGE);
-        }
+        windows_file_info(file)?;
     }
     #[cfg(unix)]
     {
@@ -210,6 +221,18 @@ fn check_file(file: &File) -> Result<fs::Metadata> {
         if meta.nlink() != 1 { return Err(STORAGE); }
     }
     Ok(meta)
+}
+
+#[cfg(windows)]
+fn windows_file_info(file: &File) -> Result<windows_sys::Win32::Storage::FileSystem::BY_HANDLE_FILE_INFORMATION> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0
+        || info.nNumberOfLinks != 1 || info.dwFileAttributes & 0x410 != 0 {
+        return Err(STORAGE);
+    }
+    Ok(info)
 }
 
 fn no_follow(options: &mut OpenOptions) {
@@ -266,12 +289,16 @@ fn read_file(path: &Path) -> Result<File> {
 fn verified_file(path: &Path, size: u64, digest: &str) -> Result<File> {
     let mut file = read_file(path)?;
     if file.metadata().map_err(|_| STORAGE)?.len() != size { return Err(VERIFY); }
+    let started = Instant::now();
     let mut hash = Sha256::new();
-    if io::copy(&mut (&mut file).take(size + 1), &mut hash).map_err(|_| STORAGE)? != size
+    let mut reader = io::BufReader::with_capacity(256 * 1024, &mut file).take(size + 1);
+    if io::copy(&mut reader, &mut hash).map_err(|_| STORAGE)? != size
         || format!("{:x}", hash.finalize()) != digest
     {
         return Err(VERIFY);
     }
+    drop(reader);
+    log::info!("TSUGI updater: verified {size} installer bytes in {}ms", started.elapsed().as_millis());
     Ok(file)
 }
 
@@ -309,8 +336,7 @@ fn promote(part: &Path, marker: &Path, ready: VerifiedInstaller) -> Result<Verif
     fs::rename(part, &ready.path).map_err(|_| STORAGE)?;
     discard(marker)?;
     // Hash the final path once, before admitting it as a verified installer.
-    ready.reverify()?;
-    Ok(ready)
+    ready.pin_verified()
 }
 
 fn download_with(
@@ -355,11 +381,11 @@ fn download_with(
         path: folder.join(INSTALLER),
         size: package.size,
         digest: package.digest.to_owned(),
+        pinned: None,
     };
     if verify_shape(&ready.path)?.is_some() {
         report(&mut progress, "verifying", ready.size, ready.size, 0);
-        ready.reverify()?;
-        return Ok(ready);
+        return ready.pin_verified();
     }
     verify_shape(&marker)?;
     if verify_shape(&part)?.is_some_and(|meta| meta.len() == ready.size) {
@@ -617,6 +643,14 @@ mod tests {
         assert!(phases.contains(&("downloading", split as u64)));
         assert_eq!(phases.last(), Some(&("verifying", PAYLOAD.len() as u64)));
         assert!(installer.reverify().is_ok());
+        let mut installer = installer;
+        #[cfg(windows)]
+        {
+            assert!(installer.file_identity().is_ok());
+            assert!(fs::write(installer.path(), vec![b'x'; PAYLOAD.len()]).is_err());
+            assert!(fs::remove_file(installer.path()).is_err());
+        }
+        drop(installer.pinned.take());
         fs::write(installer.path(), vec![b'x'; PAYLOAD.len()]).unwrap();
         assert_eq!(installer.reverify(), Err(VERIFY));
         assert!(!installer.path().exists());

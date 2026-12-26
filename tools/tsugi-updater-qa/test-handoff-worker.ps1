@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $file = Join-Path $PSScriptRoot '../../packages/desktop/app/src/tsugi_update_handoff.ps1'
+if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($file)).Length -gt 32766) { throw 'Embedded helper exceeds Windows environment value limits.' }
 $tokens = $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw ($errors -join "`n") }
@@ -20,6 +21,9 @@ if (-not $lockType) { throw 'The handoff lock checker could not be found.' }
 # type name. Windows Forms/Drawing remain covered by the real Windows PowerShell
 # bootstrap below; pwsh's Add-Type does not automatically reference those UI assemblies.
 $lockClass = [regex]::Match($lockType.Value, '(?ms)^public static class TsugiFileLocks \{.*\}\s*$')
+$pinClass = [regex]::Match($lockType.Value, '(?ms)^public static class TsugiInstallerPin \{.*?(?=^public static class TsugiFileLocks)')
+if (-not $pinClass.Success) { throw 'The handoff file pin could not be isolated.' }
+Add-Type -TypeDefinition ("using System; using System.IO; using System.Runtime.InteropServices;`n" + $pinClass.Value)
 if (-not $lockClass.Success) { throw 'The handoff lock checker class could not be isolated.' }
 $lockUsings = @'
 using System;
@@ -63,7 +67,7 @@ function Start-Process($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThr
 }
 '@
 
-function Invoke-Fixture([string]$digest, [string]$expectedError = '') {
+function Invoke-Fixture([string]$identity, [string]$expectedError = '') {
     $gate = Join-Path $root 'fixture-go'
     $started = Join-Path $root 'fixture-setup-started'
     Remove-Item -LiteralPath $gate, $started -Force -ErrorAction SilentlyContinue
@@ -82,7 +86,7 @@ function Invoke-Fixture([string]$digest, [string]$expectedError = '') {
         }, $true)
         if (-not $setupAssignment) { throw 'The actual Setup argument assignment could not be found.' }
         . ([scriptblock]::Create($setupAssignment.Extent.Text))
-        [void]$operation.AddScript($fixture).AddArgument($setup).AddArgument($root).AddArgument($digest).AddArgument($setupArguments).AddArgument($phases)
+        [void]$operation.AddScript($fixture).AddArgument($setup).AddArgument($root).AddArgument($identity).AddArgument($setupArguments).AddArgument($phases)
         $pending = $operation.BeginInvoke()
         $clock = [Diagnostics.Stopwatch]::StartNew()
         $checkedBeforeFinish = $false
@@ -104,8 +108,8 @@ function Invoke-Fixture([string]$digest, [string]$expectedError = '') {
         } elseif ($operation.HadErrors -or $result.Count -ne 1 -or $result[0] -ne 0 -or -not (Test-Path -LiteralPath $started)) {
             throw 'Unexpected Setup result.'
         }
-        if ($expectedError -like '*checksum*') {
-            if ($phases.Count -ne 0) { throw 'The worker continued after failing checksum verification.' }
+        if ($expectedError -like '*identity*') {
+            if ($phases.Count -ne 0) { throw 'The worker continued after failing file identity verification.' }
         } elseif (-not $checkedBeforeFinish -or $phases.Count -ne $(if ($expectedError) { 1 } else { 2 })) {
             throw 'Lock checking must report progress before Setup, and blocked files must prevent launch.'
         }
@@ -152,10 +156,24 @@ try {
         }
     }
     [IO.File]::WriteAllText($setup, 'fixture installer')
-    $digest = (Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant()
-    Invoke-Fixture $digest
-    Invoke-Fixture ('0' * 64) 'no longer matches its checksum'
-    New-Item -ItemType File -Path (Join-Path $current 'locked') | Out-Null
-    Invoke-Fixture $digest 'still in use'
-    Write-Host 'PASS: installer verifies its checksum and reports progress without bypassing the lock gate.'
+    $parentPin = [IO.File]::Open($setup, 'Open', 'Read', 'Read')
+    try {
+        $identity = [TsugiInstallerPin]::Identity($parentPin)
+        $helperPin = [TsugiInstallerPin]::Open($setup, $identity)
+        try {
+            # Parent can exit once the helper has acquired the exact same pin.
+            $parentPin.Dispose()
+            $blocked = $false
+            try { [IO.File]::WriteAllText($setup, 'tampered') } catch { $blocked = $true }
+            if (-not $blocked) { throw 'The helper failed to retain the deny-write pin.' }
+            $blocked = $false
+            try { [IO.File]::Delete($setup) } catch { $blocked = $true }
+            if (-not $blocked) { throw 'The helper failed to retain the deny-delete pin.' }
+            Invoke-Fixture $identity
+            Invoke-Fixture '00000000:00000000:00000000' 'identity changed'
+            New-Item -ItemType File -Path (Join-Path $current 'locked') | Out-Null
+            Invoke-Fixture $identity 'still in use'
+        } finally { $helperPin.Dispose() }
+    } finally { $parentPin.Dispose() }
+    Write-Host 'PASS: continuous verified file pin, wrong-identity rejection, lock progress and blocked Setup.'
 } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
