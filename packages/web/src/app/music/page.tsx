@@ -3301,7 +3301,7 @@ export function MusicPage({
               <button type="button" aria-pressed={sourcePane==='player'} onClick={()=>setSourcePane('player')}><Trans>Player settings</Trans></button>
               <SelectionGlide kind="pill" selection={sourcePane} keyboard/>
             </div>
-            {sourcePane==='player' ? <div ref={setPlayerSettingsHost} className="oto-workspace-player-settings tsugi-source-player-host"/> : sourcePane==='playback' ? <div className="tsugi-music-settings-content">
+            {sourcePane==='player' ? <div ref={setPlayerSettingsHost} className="oto-workspace-player-settings tsugi-source-player-host"/> : <div key={sourcePane} className="tsugi-source-body">{sourcePane==='playback' ? <div className="tsugi-music-settings-content">
               <BrowserMusicOutputSettings value={outputId} onChange={selectBrowserOutput}/>
               {appBridge()?.nativeMusicAudio && <section className="tsugi-source-section" aria-label={t`Native audio playback`}>
                 <h3 className="tsugi-settings-section-header"><Trans>Native audio playback</Trans></h3>
@@ -3377,6 +3377,7 @@ export function MusicPage({
                     </button>
                   </form>
                 </div>
+                <p className="text-xs text-[--tsugi-muted]"><Trans>Installing a manifest does not authorize supporter-only addons. Eclipse-only sources require the signed-in Eclipse app; TSUGI cannot link that account yet.</Trans>{' '}<a href="https://eclipsemusic.app/account" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2"><Trans>Manage Eclipse account</Trans></a></p>
                 {connectError && <p role="alert" className="text-sm text-red-300">{connectError}</p>}
                 <label className="flex items-start gap-3 text-xs text-[--tsugi-muted]">
                   <input type="checkbox" checked={rememberSources} onChange={event => setRememberSources(event.target.checked)} className="tsugi-settings-switch" />
@@ -3436,7 +3437,7 @@ export function MusicPage({
                     : addon.setupUrl ? <a href={addon.setupUrl} target="_blank" rel="noopener noreferrer" className="tsugi-library-action self-start"><Trans>Set up addon</Trans></a> : null}
                 </article>)}
               </div>
-            </section>}
+            </section>}</div>}
           </aside>
         </div>
       )}

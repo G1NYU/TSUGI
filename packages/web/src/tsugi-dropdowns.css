@@ -41,6 +41,14 @@
   }
 }
 
+/* Selected values inside a Kai settings combobox remain glass, not opaque
+   badges. Leave actual popup options, text, controls and interaction intact. */
+@media (forced-colors:none) and (prefers-reduced-transparency:no-preference) {
+  :root[data-host='desktop'][data-edition='kai'] .tsugi-settings-surface .UI-Combobox__inputValuesContainer > .UI-Combobox__item {
+    background:var(--tsugi-settings-glass,var(--tsugi-glass-control-fill))!important;
+  }
+}
+
 /* Inherit the nearest direction, also honoring explicitly LTR content inside an RTL shell. */
 :root[data-host='desktop'][dir='rtl'], :root[data-host='desktop'] [dir='rtl'] {
   --tsugi-select-dot-position:left 13px center;

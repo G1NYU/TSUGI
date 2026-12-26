@@ -58,6 +58,7 @@ function holdsText(layer: Layer | null, holds: Holds, locked?: boolean) {
 export function SettingsCard({
   name,
   title,
+  leading,
   description,
   holds,
   locked,
@@ -67,6 +68,7 @@ export function SettingsCard({
   /** `data-name`, which custom CSS matches, so it stays in English. */
   name?: string;
   title?: string;
+  leading?: React.ReactNode;
   description?: React.ReactNode;
   holds?: Holds;
   /** The server keeps the profile from changing what it holds. */
@@ -115,8 +117,8 @@ export function SettingsCard({
       {(title || description) && (
         <div>
           {title && (
-            <p data-ui="settings-card-title" className="font-semibold">
-              {title}
+            <p data-ui="settings-card-title" className={cn('font-semibold', leading && 'flex items-center gap-2')}>
+              {leading}{title}
             </p>
           )}
           {description && (

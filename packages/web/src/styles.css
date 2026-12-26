@@ -1631,7 +1631,7 @@ body:has(.tsugi-chapter-reader) .tsugi-reading-music-open { display:none; }
 .tsugi-reading-music button svg { width:17px; height:17px; }
 body:has(.tsugi-chapter-reader) .tsugi-reading-music { bottom:74px; }
 body:has(.tsugi-chapter-reader[data-focus='hidden']) .tsugi-reading-music { display:none; }
-:root[data-host='desktop'] .tsugi-music-root :is(input:not([type='range'],[type='checkbox'],[type='radio'],[type='color'],[type='file'],[type='hidden']),select,textarea) { border-radius:var(--tsugi-radius-control); border-color:var(--tsugi-line); background:var(--tsugi-surface); color:var(--tsugi-ink); }
+:root[data-host='desktop'] .tsugi-music-root :is(input:not([type='range'],[type='checkbox'],[type='radio'],[type='color'],[type='file'],[type='hidden']),select,textarea):not(:where(.tsugi-oto :is(.tsugi-read-input,.tsugi-library-input,.tsugi-menu-select))) { border-radius:var(--tsugi-radius-control); border-color:var(--tsugi-line); background:var(--tsugi-surface); color:var(--tsugi-ink); }
 :root[data-host='desktop'] .tsugi-music-root :is(input,select,textarea):focus-visible { outline-color:var(--tsugi-focus); }
 :root[data-host='desktop'] .tsugi-music-root button[type='submit'],:root[data-host='desktop'] .tsugi-settings-sheet :is(button,a).rounded-lg { border-radius:var(--tsugi-radius-control); }
 :root[data-host='desktop'] .tsugi-settings-sheet .text-violet-200 { color:var(--tsugi-accent); }
@@ -3311,14 +3311,14 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 
 /* Data rows share the same palette in Music, Reader, Vault and Movies.
    Reader chapter bands own their stripe, including the action cells.
-   Music Search uses transparent rows over its artwork canvas (oto.css). */
+   Music owns transparent row states over its artwork canvas (oto.css). */
 :root[data-host='desktop'] :is(
   .tsugi-read-row:not(:where(.tsugi-series-chapters :is(.tsugi-chapter-list-item,.tsugi-novel-chapter-item) > .tsugi-chapter-row)),
   .tsugi-chapter-list-item,.tsugi-chapter-versions,
   .tsugi-reader-setting-toggle,.tsugi-reading-resume-card,
-  [data-ui='music-track-row']:not(:where(.tsugi-search-track-line > [data-ui='music-track-row'])),.tsugi-collection-row,
+  [data-ui='music-track-row']:not(:where(.tsugi-oto *)),.tsugi-collection-row:not(:where(.tsugi-oto *)),
   .tsugi-entry-list > button,
-  .tsugi-music-chart-row,.tsugi-library-tracks > li,.tsugi-queue-list > li,
+  .tsugi-music-chart-row:not(:where(.tsugi-oto *)),.tsugi-library-tracks > li:not(:where(.tsugi-oto *)),.tsugi-queue-list > li:not(:where(.tsugi-oto *,.oto-player *,.oto-mini-player *)),
   .tsugi-source-row,.tsugi-source-addon,
   .tsugi-dashboard-list .tsugi-dashboard-transfer:not(:where(.kura-page *)),.tsugi-vault-task:not(:where(.kura-page *)),
   .tsugi-vault-service,.tsugi-dashboard-service,.tsugi-hub-details > div,

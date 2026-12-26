@@ -45,29 +45,61 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
     await manage.waitFor();
     const savedListCount=library.getByRole('button',{name:'Library geometry 13',exact:true}).locator('[data-count-badge]');
     await savedListCount.waitFor();
-    for(const width of [2048,480]){
-      await page.setViewportSize({width,height:width===2048?1124:900});
-      const badge=await savedListCount.evaluate(el=>{
-        // The row may still be easing after hover/focus. Measure the badge's
-        // actual layout box, independent of the enclosing button's scale.
-        const {offsetHeight:height,offsetWidth:width}=el;
-        const style=getComputedStyle(el);
-        const contents = new Range();
-        contents.selectNodeContents(el);
-        const outer = el.getBoundingClientRect(), ink = contents.getBoundingClientRect();
-        // Font metrics are not ink boundaries; the 1px inward bias centers the numeral ink.
-        return {height,width,round:style.borderRadius,number:el.textContent,
-          horizontalBias:Math.abs(ink.left+ink.width/2-(outer.left+outer.width/2)),
-          verticalBias:ink.top+ink.height/2-(outer.top+outer.height/2),
-          leadingInset:style.paddingBlockStart};
+    // Actual numeral ink, not a compensating CSS padding assumption.
+    await page.evaluate(()=>document.fonts.ready);
+    for (const width of [1861,480]) {
+      await page.setViewportSize({width,height:width===1861?1096:900});
+      const badges=library.locator('.oto-library-tabs [data-count-badge]');
+      const geometry=await badges.evaluateAll(nodes=>{
+        // Stress the exact live badge style with the maintainer's three-digit count too.
+        const large=nodes[0].cloneNode();large.textContent='180';large.style.position='absolute';nodes[0].parentElement.append(large);
+        try{return [...nodes,large].map(el=>{
+          const style=getComputedStyle(el), outer=el.getBoundingClientRect();const range=document.createRange();range.selectNodeContents(el);const text=range.getBoundingClientRect();
+          const ctx=document.createElement('canvas').getContext('2d');ctx.font=`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;const m=ctx.measureText(el.textContent);
+          return {value:el.textContent,width:outer.width,height:outer.height,
+            horizontal:Math.abs(text.left+text.width/2-outer.left-outer.width/2),
+            vertical:text.top-outer.top+m.fontBoundingBoxAscent+(m.actualBoundingBoxDescent-m.actualBoundingBoxAscent)/2-outer.height/2};
+        });} finally{large.remove();}
       });
-      const { horizontalBias, verticalBias, ...geometry } = badge;
-      assert.deepEqual(geometry,{height:22,width:22,round:'11px',number:'13',leadingInset:'2px'},
-        'Saved playlist keeps the shared compact count outline and numeral inset at '+width);
-      assert.ok(horizontalBias<0.6 && verticalBias>0 && verticalBias<2,
-        'Count stays horizontally centred, with its numeral baseline optically corrected at '+width);
-
+      assert.ok(geometry.length>=4&&geometry.every(g=>g.height>=21.8&&g.width>=g.height-.2&&g.horizontal<=.75&&Math.abs(g.vertical)<=.75),
+        'Actual tab numeral ink stays centered at '+width+': '+JSON.stringify(geometry));
+      assert.equal(await savedListCount.evaluate(el=>getComputedStyle(el).paddingBlockStart),'0px','No asymmetric badge padding');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-library-counts-'+width+'.png'),animations:'disabled'});
     }
+    await library.getByRole('button',{name:'Library geometry 13',exact:true}).click();
+    await library.locator('[data-library-view="layout-collection"]').waitFor();
+    const tableRow=library.locator('.tsugi-collection-row').first();await tableRow.waitFor();
+    const sort=library.getByRole('combobox',{name:'Sort tracks'});
+    const alpha=locator=>locator.evaluate(el=>{const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');ctx.fillStyle=getComputedStyle(el).backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3];});
+    for(const width of [1861,480]){
+      await page.setViewportSize({width,height:width===1861?1096:900});
+      await page.mouse.move(1,1);await sort.focus();
+      assert.equal(await alpha(tableRow),0,'Idle library rows reveal the artwork canvas');
+      assert.ok(await alpha(sort)>0&&await alpha(sort)<100,'Native sort surface is translucent');
+      const edit=library.getByRole('button',{name:'Edit playlist details',exact:true});
+      assert.ok(await alpha(edit)>0&&await alpha(edit)<100,'Neutral playlist actions use the same translucent material');
+      await sort.selectOption('title');await sort.selectOption('original');
+      await tableRow.hover();
+      assert.ok(await alpha(tableRow)>0&&await alpha(tableRow)<=38,'Hover matches the translucent search row');
+      const play=tableRow.getByRole('button',{name:'Geometry track',exact:true});await play.focus();await page.mouse.move(1,1);
+      assert.ok(await alpha(tableRow)>0&&await alpha(tableRow)<=38,'Keyboard focus matches hover without opaque fill');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-library-detail-focus-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1861,height:1096});
+    await tableRow.getByRole('button',{name:'Geometry track',exact:true}).click();
+    await tableRow.locator('[aria-current=true]').first().waitFor();
+    await sort.focus();await page.mouse.move(1,1);
+    assert.ok(await alpha(tableRow)>0&&await alpha(tableRow)<=38,'Current library track uses the same subtle tint as search');
+    const backdrop=music.locator('[data-ui="music-workspace-backdrop"] img');
+    await backdrop.waitFor();await backdrop.evaluate(img=>img.decode());
+    const opener=music.getByRole('button',{name:'Music sources',exact:true});await opener.click();
+    const drawer=music.getByRole('dialog',{name:'Music sources',exact:true});await drawer.waitFor();
+    assert.ok(await alpha(drawer)<190&&await alpha(drawer.locator('..'))<75,'Artwork stays visible beneath the source sheet and scrim');
+    const account=drawer.getByRole('link',{name:'Manage Eclipse account',exact:true});await account.waitFor();
+    assert.equal(await account.getAttribute('href'),'https://eclipsemusic.app/account');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-library-artwork-drawer-1861.png'),animations:'disabled'});
+    await drawer.getByRole('button',{name:'Close',exact:true}).click();await drawer.waitFor({state:'hidden'});
+    await library.getByRole('button',{name:'Overview',exact:true}).click();
     await page.setViewportSize({width:1440,height:900});
     assert.equal(await library.getByRole('textbox',{name:'Find tracks',exact:true}).count(),0,'Overview must not duplicate global search');
     const searchTrigger=library.getByRole('button',{name:'Search library',exact:true});

@@ -256,7 +256,7 @@ export async function verifyMusicSettingsDrawerDensityBrowser({ browser, origin,
       return {width:panel.width,top:panel.top,right:innerWidth-panel.right,gutter:nav.left-panel.left,closeGutter:panel.right-close.right,
         closeHeight:close.height,titleGap:nav.top-title.bottom,titleLeft:title.left-panel.left,titleInset:title.top-panel.top,
         tabHeights:[...tabs.querySelectorAll(':scope>button')].map(button=>box(button).height),
-        scrollRoom:sheet.scrollHeight-sheet.clientHeight,horizontalOverflow:sheet.scrollWidth-sheet.clientWidth,sections};
+        scrollRoom:sheet.querySelector('.tsugi-source-body').scrollHeight-sheet.querySelector('.tsugi-source-body').clientHeight,horizontalOverflow:sheet.querySelector('.tsugi-source-body').scrollWidth-sheet.querySelector('.tsugi-source-body').clientWidth,sections};
     });
     for(const [width,height] of sizes){
       await page.setViewportSize({width,height});
@@ -268,6 +268,17 @@ export async function verifyMusicSettingsDrawerDensityBrowser({ browser, origin,
       assert.ok(await tab('Installed sources').evaluate(node=>document.activeElement===node),'keyboard reaches installed sources from Close');
       await assertNestedSelectionRail(dialog.getByRole('group',{name:'Music source views',exact:true}),{exactCenter:true});
       const installed=await measure();
+      const material=await dialog.evaluate(sheet=>{
+        const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');
+        const alpha=node=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=getComputedStyle(node).backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3];};
+        const badge=sheet.querySelector('[data-count-badge]'), r=badge.getBoundingClientRect(), range=document.createRange();range.selectNodeContents(badge);const text=range.getBoundingClientRect(), style=getComputedStyle(badge);
+        ctx.font=`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;const m=ctx.measureText(badge.textContent);
+        return {panel:alpha(sheet),scrim:alpha(sheet.parentElement),header:alpha(sheet.querySelector('.tsugi-source-title')),action:alpha(sheet.querySelector('.tsugi-source-provider-actions button')),blur:getComputedStyle(sheet).backdropFilter,
+          countY:text.top-r.top+m.fontBoundingBoxAscent+(m.actualBoundingBoxDescent-m.actualBoundingBoxAscent)/2-r.height/2};
+      });
+      assert.ok(material.panel>0&&material.panel<190&&material.scrim<75&&material.header===0&&material.action>0&&material.action<100&&material.blur.includes('blur(')&&Math.abs(material.countY)<=.75,
+        'Source drawer is frosted, background is still recognizable and count ink is centered: '+JSON.stringify(material));
+      if(screenshotDir)await page.screenshot({path:screenshotDir+'/music-settings-installed-'+width+'.png',animations:'disabled'});
       await tab('Addon store').press('Enter');
       await dialog.getByRole('heading',{name:'Community Music',exact:true}).waitFor();
       await page.evaluate(()=>document.fonts.ready);
@@ -315,7 +326,7 @@ export async function verifyMusicSettingsDrawerDensityBrowser({ browser, origin,
       await fade.press('Space');
       assert.notEqual(await fade.isChecked(),original,'keyboard setting remains operable');
       await checkSwitchMaterial(!original);
-      await dialog.evaluate(node=>{node.scrollTop=0;});
+      await dialog.locator('.tsugi-source-body').evaluate(node=>{node.scrollTop=0;});
       await tab('Installed sources').press('Enter');
       await dialog.getByRole('region',{name:'Connected music sources',exact:true}).waitFor();
       await tab('Playback & desktop').press('Enter');

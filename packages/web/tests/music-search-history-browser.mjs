@@ -118,14 +118,19 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     await page.mouse.move(1,1);
     const idle=await verifyBands();
     assert.ok(idle.every(row=>row.row==='rgba(0, 0, 0, 0)'), 'idle search rows reveal the artwork canvas: '+JSON.stringify(idle));
-    const countPaint=await count.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,
-      radius:getComputedStyle(el).borderRadius,background:getComputedStyle(el).backgroundColor}));
+    const countPaint=await count.evaluate(el=>{
+      const outer=el.getBoundingClientRect(), style=getComputedStyle(el), range=document.createRange();range.selectNodeContents(el);const text=range.getBoundingClientRect();
+      const ctx=document.createElement('canvas').getContext('2d');ctx.font=`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;const m=ctx.measureText(el.textContent);
+      return {width:outer.width,height:outer.height,radius:style.borderRadius,background:style.backgroundColor,
+        inkY:text.top-outer.top+m.fontBoundingBoxAscent+(m.actualBoundingBoxDescent-m.actualBoundingBoxAscent)/2-outer.height/2};
+    });
     assert.equal(await count.textContent(),'3');
     assert.equal(countPaint.radius,'50%','the track count is a circle');
     assert.ok(countPaint.width>=34&&Math.abs(countPaint.width-countPaint.height)<1&&countPaint.background!=='rgba(0, 0, 0, 0)');
+    assert.ok(Math.abs(countPaint.inkY)<=.75,'Heading numeral ink is centered: '+JSON.stringify(countPaint));
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-transparent-2048.png'),animations:'disabled'});
     await bands.nth(1).locator('[data-ui="music-track-row"]').hover();
-    assert.notEqual((await verifyBands())[1].row,idle[1].row,'hover colors the entire row');
+    assert.ok((await verifyBands())[1].alpha>0&&(await verifyBands())[1].alpha<=38,'hover colors the entire row without an opaque band');
     await bands.nth(1).locator('[data-ui="music-track-row"]').focus();
     await page.keyboard.press('Tab');
     assert.ok(await bands.nth(1).getByRole('button',{name:'Queue actions'}).evaluate(el=>el===document.activeElement),'keyboard reaches the independent row action');

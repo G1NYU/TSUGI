@@ -54,5 +54,26 @@
 :root[data-host=desktop] .tsugi-global-appearance .tsugi-color-apply {display:flex;align-items:center;justify-content:center;gap:5px;min-height:42px;padding:6px 10px;border:1px solid var(--tsugi-line);border-radius:11px;background:var(--tsugi-accent-solid)!important;background-image:none!important;color:var(--tsugi-on-accent-solid)!important;box-shadow:none!important;font-size:12px;font-weight:600;}
 .tsugi-accent-studio-inner p {margin:0;color:var(--tsugi-ink);font-size:12px;}
 @container tsugi-appearance (max-width:330px){:root[data-host=desktop] .tsugi-global-appearance .tsugi-global-palettes {grid-template-columns:repeat(3,minmax(0,1fr));}:root[data-host=desktop] .tsugi-global-appearance .tsugi-accent-options {grid-template-columns:repeat(4,minmax(0,1fr));}.tsugi-color-field {flex-wrap:wrap;}:root[data-host=desktop] .tsugi-global-appearance .tsugi-color-apply {flex-basis:100%;}}
+/* Keep the palette samples themselves literal; only the surrounding controls
+   should transmit the active artwork, as in the other Kai settings surfaces. */
+@media (forced-colors:none) and (prefers-reduced-transparency:no-preference) {
+  :root[data-host=desktop][data-edition=kai] .tsugi-global-appearance {
+    --tsugi-appearance-selection:var(--tsugi-settings-glass,var(--tsugi-glass-control-fill));
+    --tsugi-appearance-hover:var(--tsugi-settings-glass-idle-hover,color-mix(in srgb,var(--tsugi-ink) 6%,transparent));
+  }
+  :root[data-host=desktop][data-edition=kai] .tsugi-appearance-tray {
+    background:var(--tsugi-settings-panel);border-color:var(--tsugi-settings-rim);box-shadow:none;
+  }
+  :root[data-host=desktop][data-edition=kai] .tsugi-global-appearance .tsugi-appearance-tray :is(.tsugi-global-palettes,.tsugi-accent-options)>button[aria-pressed=true] {
+    background:var(--tsugi-appearance-selection)!important;border-color:color-mix(in srgb,var(--tsugi-ink) 30%,transparent)!important;
+  }
+  :root[data-host=desktop][data-edition=kai] .tsugi-global-appearance .tsugi-appearance-tray :is(.tsugi-global-palettes,.tsugi-accent-options)>button:hover:not([aria-pressed=true]),
+  :root[data-host=desktop][data-edition=kai] .tsugi-global-appearance :is(.tsugi-appearance-tray-trigger,.tsugi-accent-studio-trigger):hover {
+    background:var(--tsugi-appearance-hover)!important;
+  }
+  :root[data-host=desktop][data-edition=kai] .tsugi-global-appearance :is(.tsugi-appearance-chevron,.tsugi-color-field label) {
+    background:var(--tsugi-appearance-selection);border-color:var(--tsugi-settings-rim);
+  }
+}
 @media (prefers-reduced-motion:reduce){.tsugi-appearance-tray *{transition:none!important;animation:none!important;}}
 @media (forced-colors:active){.tsugi-appearance-tray{border-color:ButtonText}.tsugi-global-swatch,.tsugi-global-swatch i,.tsugi-appearance-preview,.tsugi-accent-options button i,.tsugi-color-preview,.tsugi-color-area,.tsugi-color-hue > .tsugi-expressive-slider{forced-color-adjust:none;}.tsugi-appearance-tray [aria-pressed=true]{outline:2px solid Highlight!important;}}
