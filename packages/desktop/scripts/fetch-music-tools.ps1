@@ -51,13 +51,26 @@ try {
         }
         Copy-Item -LiteralPath $entry.FullName -Destination $payload -Recurse -Force
     }
-    Invoke-WebRequest 'https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.06/LICENSE' -OutFile (Join-Path $payload 'yt-dlp-LICENSE.txt')
+    # Verbatim pinned upstream notices: see licenses/MUSIC-NOTICES.md for source blobs.
+    # They are source-controlled so a raw.githubusercontent.com outage cannot
+    # invalidate a fresh stage after downloading the exact checked executables.
+    $noticePins = [ordered]@{
+        'yt-dlp-LICENSE.txt' = '7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c'
+        'yt-dlp-THIRD_PARTY_LICENSES.txt' = '510233b06ab5222b087d3384ac82ee3f369fde9991fb71e08175d88b72383584'
+        'deno-LICENSE.md' = 'f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588'
+    }
+    foreach ($name in $noticePins.Keys) {
+        $notice = Join-Path $PSScriptRoot "licenses/$name"
+        if (-not (Test-Path -LiteralPath $notice -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $notice -Algorithm SHA256).Hash.ToLowerInvariant() -cne $noticePins[$name]) {
+            throw "Missing or mismatched pinned music tool notice: $name"
+        }
+        Copy-Item -LiteralPath $notice -Destination (Join-Path $payload $name)
+    }
     # Verbatim GPL v3 text, vendored from GCC COPYING3 (94a9ed024d3859793618152ea559a168bbcbb5e2).
     $licenseSource = Join-Path $PSScriptRoot 'licenses/GPL-3.0.txt'
     if (-not (Test-Path -LiteralPath $licenseSource -PathType Leaf)) { throw 'Vendored GPL-3.0 license missing' }
     Copy-Item -LiteralPath $licenseSource -Destination (Join-Path $payload 'GPL-3.0.txt')
-    Invoke-WebRequest 'https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.06/THIRD_PARTY_LICENSES.txt' -OutFile (Join-Path $payload 'yt-dlp-THIRD_PARTY_LICENSES.txt')
-    Invoke-WebRequest 'https://raw.githubusercontent.com/denoland/deno/v2.9.8/LICENSE.md' -OutFile (Join-Path $payload 'deno-LICENSE.md')
     @'
 Separate upstream executable tools; see ../THIRD-PARTY.md.
 yt-dlp Windows unpackaged executable and companion files: GPL-3.0-or-later.

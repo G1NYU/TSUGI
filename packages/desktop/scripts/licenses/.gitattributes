@@ -1,0 +1,4 @@
+# Keep upstream notice bytes exact for reproducible SHA-256 checks.
+yt-dlp-LICENSE.txt -text
+yt-dlp-THIRD_PARTY_LICENSES.txt -text
+deno-LICENSE.md -text
