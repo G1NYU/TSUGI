@@ -82,6 +82,14 @@ export async function verifyWorkspaceSettingsSearchBrowser({ browser, origin, in
       await focusedAfter('Connect a music source');
       assert.ok(await musicSettings.getByLabel('Eclipse addon manifest URL', { exact: true }).isVisible());
       await take('music-destination', musicSettings);
+      const tabPaint = await musicSettings.locator('.tsugi-source-tabs').evaluate(nav => {
+        const selected = nav.querySelector('button[aria-pressed="true"]');
+        const ink = nav.closest('.tsugi-source-sheet').querySelector('.tsugi-source-title h2');
+        const marker = nav.querySelector('.tsugi-selection-glide');
+        return { label: getComputedStyle(selected).color, ink: getComputedStyle(ink).color,
+          fill: getComputedStyle(marker).backgroundImage, height: selected.getBoundingClientRect().height };
+      });
+      assert.equal(tabPaint.label,tabPaint.ink,'selected Music source tab retains readable ink on its raised selection rim: '+JSON.stringify(tabPaint));
       await page.keyboard.press('Escape');
       await musicSettings.waitFor({ state: 'hidden' });
       assert.ok(await focus(music.getByRole('button', { name: 'Music sources', exact: true })), 'closing the real Music surface restores its rail trigger');

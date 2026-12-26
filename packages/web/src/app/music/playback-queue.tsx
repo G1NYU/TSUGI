@@ -113,6 +113,8 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
     { label: t`Up next`, start: Math.max(0, p.index + 1), end: p.queue.length },
   ] : [];
   const removedTitle=p.queueRemoval?.title;
+  const sleepMinutes=p.sleepTimer?.minutesLeft ?? null;
+  const sleepLabel=sleepMinutes===null ? t`Sleep timer` : t`Sleep timer · ${sleepMinutes} min`;
   return <>
     <div className="tsugi-queue-heading" ref={heading} tabIndex={-1}>
       <div><h2 className={compact ? "sr-only" : undefined}><Trans>Playback queue</Trans></h2><small className="text-[--tsugi-muted]">{p.queue.length} <Trans>tracks</Trans></small></div>
@@ -132,8 +134,8 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
         </button>}
         {p.track && p.sleepTimer && <SleepTimerMenu timer={p.sleepTimer} trigger={
           <button type="button" className="tsugi-queue-clear" data-surface-finish="glass-pill"
-            aria-label={p.sleepTimer.minutesLeft === null ? t`Sleep timer` : t`Sleep timer · ${p.sleepTimer.minutesLeft} min`}>
-            {p.sleepTimer.minutesLeft === null ? t`Sleep timer` : t`Sleep timer · ${p.sleepTimer.minutesLeft} min`}
+            aria-label={sleepLabel}>
+            {sleepLabel}
           </button>
         }/>}
         <ClearUpcoming p={p} />

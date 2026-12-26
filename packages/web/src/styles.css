@@ -3724,6 +3724,14 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
     mask-image:none;
   }
 }
+/* AIO settings already use a softened art wash. Keep the caption legible
+   without the stronger hero scrim producing a separate horizontal strip. */
+@media (prefers-reduced-transparency:no-preference) and (forced-colors:none) {
+  :root[data-edition='kai'][data-host='desktop']:has([data-page='settings']:not([inert])) .tsugi-video-shell .tsugi-workspace-titlebar[data-kai-chrome]::before {
+    background:linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 65%,transparent),color-mix(in srgb,var(--tsugi-canvas) 36%,transparent) 55%,transparent);
+    mask-image:linear-gradient(to bottom,#000 0 64%,transparent);
+  }
+}
 /* The translucent Kai rail shares the actual current art surface. Music
    already places this fixed layer at y=0; carry it to the leading edge too. */
 :root[data-host='desktop'][data-edition='kai'] .oto-workspace-backdrop {

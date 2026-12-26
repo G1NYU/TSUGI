@@ -250,6 +250,7 @@ export function PlayerControls({
     latest.current.setPaused(true);
     showNotice(t`Sleep timer ended. Playback paused.`);
   }, !inParty && !tv, item.Id);
+  const sleepMinutes = sleepTimer.minutesLeft;
 
   const numbers = useNumberEntry(channel?.toNumber, showNotice);
   const syncOutcome = player.autoSync?.outcome;
@@ -784,7 +785,7 @@ export function PlayerControls({
           </div>
           {!touch && !tv && <Volume player={player} />}
           {!inParty && !tv && <SleepTimerMenu timer={sleepTimer} video onOpenChange={onMenu} trigger={
-            <ControlButton name="sleep-timer" label={sleepTimer.minutesLeft === null ? t`Sleep timer` : t`Sleep timer · ${sleepTimer.minutesLeft} min`}>
+            <ControlButton name="sleep-timer" label={sleepMinutes === null ? t`Sleep timer` : t`Sleep timer · ${sleepMinutes} min`}>
               <LuTimer className={sleepTimer.minutesLeft !== null ? 'text-[--tsugi-accent]' : undefined} />
             </ControlButton>
           }/>}

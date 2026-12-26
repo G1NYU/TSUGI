@@ -172,6 +172,28 @@ export async function collectAppPerformance({ page, width, height, browserVersio
       longTaskSupported, reducedMotion: await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches),
       loadToVerifiedAioReadyMs: round(startupMs), revision: process.env.TSUGI_APP_PERF_REVISION ?? null });
 
+    // Isolate two idle bandwidth refresh intervals from navigation/scroll,
+    // with the exact same populated native transfer fixture.
+    if (process.env.TSUGI_APP_PERF_VAULT_IDLE === '1') {
+      await measureSwitch(page, cdp, 'video', 'music');
+      await page.locator(readyContent.music).first().waitFor({state:'visible', timeout:15000});
+      await page.waitForTimeout(600);
+      await measureSwitch(page,cdp,'music','read');
+      await page.locator(readyContent.read).first().waitFor({state:'visible', timeout:15000});
+      const vaultSwitch = await measureSwitch(page,cdp,'read','vault');
+      await page.locator(readyContent.vault).first().waitFor({state:'visible',timeout:15000});
+      await page.waitForTimeout(850);
+      const idleBefore=await browserMetrics(cdp);
+      const idleStart=await page.evaluate(()=>performance.now());
+      const initialRows=await page.locator('[data-vault-job-id^="vault-performance-download-"]').count();
+      const mountedMenus=await page.locator('[data-page="vault"] [data-ui="watch-catalogue-menu-host"]').count();
+      await page.waitForTimeout(4400);
+      const idleEnd=await page.evaluate(()=>performance.now());
+      const idleTasks=await page.evaluate(({start,end})=>window.__tsugiPerfAudit.tasks.filter(t=>t.startTime>=start&&t.startTime<=end).map(t=>t.duration),{start:idleStart,end:idleEnd});
+      const chart=await page.locator('.tsugi-dashboard-sparkline path').getAttribute('d');
+      line('APP_PERF_VAULT_IDLE',{width,vaultSwitch,initialRows,mountedMenus,chart,sampledMs:round(idleEnd-idleStart),cdp:delta(idleBefore,await browserMetrics(cdp)),longTasksMs:idleTasks});
+      return;
+    }
     const loops = [1, 2, 3, 4], transitions = [], memory = [];
     const routes = ['video', 'music', 'read', 'vault', 'video'];
     for (const loop of loops) {

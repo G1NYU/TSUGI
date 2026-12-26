@@ -58,10 +58,11 @@ export function SleepTimerMenu({ timer, trigger, onOpenChange, video = false }: 
   onOpenChange?(open: boolean): void;
   video?: boolean;
 }) {
+  const minutesLeft = timer.minutesLeft;
   return <DropdownMenu trigger={trigger} side="top" align="end" sideOffset={8}
     onOpenChange={onOpenChange} data-name="sleep-timer"
     className={video ? 'bg-gray-950/95 min-w-[12rem]' : 'min-w-[12rem]'}>
-    <DropdownMenuLabel>{timer.minutesLeft === null ? (video ? t`Pause this video after` : t`Pause playback after`) : t`Pause in ${timer.minutesLeft} min`}</DropdownMenuLabel>
+    <DropdownMenuLabel>{minutesLeft === null ? (video ? t`Pause this video after` : t`Pause playback after`) : t`Pause in ${minutesLeft} min`}</DropdownMenuLabel>
     {[15, 30, 45, 60, 90].map(minutes =>
       <DropdownMenuItem key={minutes} onSelect={() => timer.start(minutes)}>{t`${minutes} minutes`}</DropdownMenuItem>
     )}

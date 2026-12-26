@@ -1,5 +1,7 @@
 # Current maintenance checkpoint — TSUGI 1.1.0 (25 December 2026)
 
+**26 December 2026 — final pre-candidate stabilization:** [Measured performance and high-traffic visual audit](docs/design/2026-12-26-stabilization.md). Scope frozen to correctness and polish; retain approved Music frost, fix Vault repeated chart work and selected Music source contrast. Only a separately gated Windows test artifact is authorized; published v1.1.2 remains immutable.
+
 **26 December 2026 — QoL and reader visual follow-up (source only):** [Integrated acceptance and measured responsiveness](docs/design/2026-12-26-qol-pass.md). Five scoped QoL improvements, compact manga settings repair, eight focused browser verifiers and the Kai performance harness passed; native Windows, remaining visual states, extended Undo/episode-end semantics and release gates are still open. No installer or public release.
 
 **26 December 2026 — proactive cross-workspace visual QA (source-only):** [Audit and evidence](docs/design/2026-12-26-proactive-visual-pass.md). Targeted bright artwork native-caption contrast, shared scrolled titlebar frost/clearance, and AIO playlist control alignment. 11 baseline browser scenarios and five final focused verifiers passed; no new dependencies, package or release. Preserve native identity and normal release gates.

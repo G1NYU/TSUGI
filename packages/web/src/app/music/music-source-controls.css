@@ -146,7 +146,9 @@
   flex:none;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-tabs > button[aria-pressed='true'] {
-  color:var(--tsugi-ink);
+  /* This raised settings selection needs readable ink, including Graphite.
+     Override the flat navigation's shared accent-label rule. */
+  color:var(--tsugi-ink)!important;
   font-weight:650;
 }
 .tsugi-source-tabs > .tsugi-selection-glide {background:var(--tsugi-settings-control);box-shadow:var(--tsugi-settings-lip);}

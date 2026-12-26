@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertContextMenuDesign } from './context-menu-design-browser.mjs';
+import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 function installVaultControlsFixture(){
   if(window.top!==window)return;
@@ -741,5 +742,47 @@ export async function verifyVaultFolderBrowser({browser,origin,installDesktopFix
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`kai-vault-folders-failure-${width}.png`)});
       throw error;
     }finally{await page.close();}
+  }
+}
+
+
+// The same native queue presents the completed media context actions via one
+// reusable menu host. The periodic bandwidth chart must remain live without
+// moving keyboard focus or requiring a provider account.
+export async function verifyVaultSharedMenuBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  for (const width of [2048,440]) {
+    const page=await browser.newPage({viewport:{width,height:width===2048?1124:900},locale:'en-GB',reducedMotion:'reduce'});
+    try {
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')(false);('+installVaultControlsFixture.toString()+')();'});
+      await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const vault=page.locator('[data-page="vault"]:visible');
+      const book=vault.locator('[data-vault-job-id="vault-book-done"]');
+      const active=vault.locator('[data-vault-job-id="vault-audio-running"]');
+      await book.waitFor();
+      assert.equal(await vault.locator('[data-ui="watch-catalogue-menu-host"]').count(),1,'one host for the populated native transfer list');
+      assert.equal(await book.getAttribute('data-watch-shared-menu-trigger'),'true');
+      assert.equal(await active.getAttribute('data-watch-shared-menu-trigger'),null,'rows without actions do not gain menu triggers');
+      const menu=page.getByRole('menu',{name:'Actions for Completed media'});
+      const opener=book.getByRole('button',{name:'Remove from list',exact:true});
+      await opener.focus();await opener.press('Shift+F10');
+      await menu.getByRole('menuitem',{name:'Share to Discord'}).waitFor();
+      await page.keyboard.press('Escape');
+      await menu.waitFor({state:'hidden'});
+      assert.ok(await opener.evaluate(el=>document.activeElement===el),'keyboard menu restores focus to its actual row action');
+      await book.locator('.tsugi-vault-task-main').click({button:'right'});
+      await menu.getByRole('menuitem',{name:'Share to Discord'}).waitFor();
+      await page.keyboard.press('Escape');
+      await menu.waitFor({state:'hidden'});
+      const sparkline=vault.locator('.tsugi-dashboard-sparkline path');
+      await sparkline.waitFor({state:'attached'});
+      const initial=await sparkline.getAttribute('d');
+      await page.waitForFunction(old=>{const path=document.querySelector('.tsugi-dashboard-sparkline path');return path&&path.getAttribute('d')!==old;},initial);
+      assert.equal(await vault.locator('[data-ui="watch-catalogue-menu-host"]').count(),1);
+      assert.ok(await book.isVisible(),'chart tick leaves completed row intact');
+      assert.equal(await page.evaluate(()=>window.__vaultControlsFixture.commands.length),0,'opening and dismissing menus makes no download changes');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'vault-shared-menu-'+width+'.png')});
+      console.log('PASS Vault shared context host and independent live bandwidth',width);
+    } finally { await page.close(); }
   }
 }

@@ -37,7 +37,8 @@ try {
   process.once('SIGTERM', stop);
   console.log(`Visual QA screenshots: ${screenshots}`);
   runner = spawn(process.execPath, [join(root, 'packages/web/tests/reader-browser-smoke.mjs')], {
-    cwd: root, stdio: 'inherit', env: { ...process.env, TSUGI_READER_ORIGIN: `http://127.0.0.1:${port}`,
+    cwd: root, stdio: 'inherit', env: { ...process.env, TSUGI_EDITION: process.env.TSUGI_EDITION ?? 'kai',
+      TSUGI_DISTRIBUTION: process.env.TSUGI_DISTRIBUTION ?? 'tsugi', TSUGI_READER_ORIGIN: `http://127.0.0.1:${port}`,
       TSUGI_READER_PLAYWRIGHT: resolve(playwright), TSUGI_DESIGN_SCREENSHOTS: screenshots,
       TSUGI_BROWSER_VERIFIERS: verifiers, ...(!requested.length ? { TSUGI_TAPE_ONLY: '1' } : {}) },
   });

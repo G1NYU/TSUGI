@@ -31952,7 +31952,7 @@ msgstr ""
 
 #. placeholder {0}: timer.minutesLeft
 #: src/features/player/sleep-timer.tsx
-msgid "Pause in {0} min"
+msgid "Pause in {minutesLeft} min"
 msgstr ""
 
 #: src/app.tsx
@@ -32001,7 +32001,7 @@ msgstr ""
 #. placeholder {0}: sleepTimer.minutesLeft
 #: src/app/music/playback-queue.tsx
 #: src/features/player/controls.tsx
-msgid "Sleep timer · {0} min"
+msgid "Sleep timer · {sleepMinutes} min"
 msgstr ""
 
 #: src/app/music/page.tsx

@@ -87,7 +87,7 @@ import { verifyReadingNotebookBrowser } from './reading-notebook-browser.mjs';
 import { verifySmartPlaylistsBrowser } from './smart-playlists-browser.mjs';
 import { verifyVaultQueueControlBrowser } from './vault-queue-control-browser.mjs';
 import { verifyKaiDownloadFoldersBrowser } from './kai-download-folders-browser.mjs';
-import { verifyVaultVisibleControlsBrowser, verifyVaultFolderBrowser } from './vault-visible-controls-browser.mjs';
+import { verifyVaultVisibleControlsBrowser, verifyVaultFolderBrowser, verifyVaultSharedMenuBrowser } from './vault-visible-controls-browser.mjs';
 import { verifyVaultVideoBrowser } from './vault-offline-video-browser.mjs';
 import { verifyReaderCategoryCardBrowser } from './reader-category-card-browser.mjs';
 import { verifyVaultYouTubePlaylistBrowser } from './vault-youtube-playlist-browser.mjs';
@@ -1017,6 +1017,7 @@ readerSmoke: try {
     ['verifyReadingNotebookBrowser', browser => verifyReadingNotebookBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySmartPlaylistsBrowser', browser => verifySmartPlaylistsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyVaultQueueControlBrowser', browser => verifyVaultQueueControlBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyVaultSharedMenuBrowser', browser => verifyVaultSharedMenuBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyVaultVisibleControlsBrowser', browser => verifyVaultVisibleControlsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyKaiDownloadFoldersBrowser',browser=>verifyKaiDownloadFoldersBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiVaultFolderBrowser',browser=>verifyVaultFolderBrowser({browser,origin,installDesktopFixture,screenshotDir})],
@@ -1229,7 +1230,7 @@ readerSmoke: try {
     for (const [width, height] of viewports) {
       await verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, performanceViewport: { width, height } });
     }
-    console.log('PASS: cross-hub browser performance samples collected; no timing thresholds or native Windows claims.');
+    console.log(process.env.TSUGI_APP_PERF_VAULT_IDLE === '1' ? 'PASS: Vault idle bandwidth browser samples collected; no timing thresholds or native Windows claims.' : 'PASS: cross-hub browser performance samples collected; no timing thresholds or native Windows claims.');
     break readerSmoke;
   }
   if (process.env.TSUGI_AIO_SIDEBAR_ONLY === '1') {

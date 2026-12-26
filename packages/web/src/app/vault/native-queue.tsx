@@ -10,7 +10,7 @@ import { ActionMorph } from '@/components/action-morph';
 import { WatchIcon } from '@/components/shell/watch-icons';
 import emptyFileRoom from '@/assets/design/resume/vault-empty-file-room.webp';
 import vaultGradient from '@/assets/design/resume/vault-gradient.webp';
-import { CardContextMenu } from '@/components/media/card-context-menu';
+import { CardContextMenu, CardContextMenuHost } from '@/components/media/card-context-menu';
 import { discordShareActions } from '@/components/media/discord-share';
 import { FaDiscord } from 'react-icons/fa';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
@@ -208,6 +208,20 @@ function VaultCompletionCheck({completion,claim}:{completion?:VaultQueueCompleti
   </svg>;
 }
 
+/** Bandwidth refreshes independently: an idle chart tick must not re-render
+ * all transfer rows, their progress controls and their context triggers. */
+function VaultBandwidthHistory({speed}:{speed:number}) {
+  const [samples,setSamples]=useState<number[]>([]);
+  const currentSpeed=useRef(speed);
+  currentSpeed.current=speed;
+  useEffect(()=>{
+    const timer=window.setInterval(()=>setSamples(old=>[...old.slice(-29),currentSpeed.current]),2000);
+    return()=>window.clearInterval(timer);
+  },[]);
+  const maximum=Math.max(1,...samples);
+  return samples.length>1?<svg viewBox="0 0 280 76" role="img" aria-label={t`Recent local transfer speed`} className="tsugi-dashboard-sparkline"><path d={samples.map((n,i)=>(i?'L':'M')+(i/(samples.length-1)*280).toFixed(1)+' '+(72-n/maximum*68).toFixed(1)).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>:<p className="tsugi-vault-hint"><Trans>Waiting for transfer samples</Trans></p>;
+}
+
 export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationDisabled=false,visible:workspaceVisible=true,onPlayVideo}:{track?:{id:string;title:string}|null;captureRef?:RefObject<HTMLElement|null>;transfersRef?:RefObject<HTMLElement|null>;navigationDisabled?:boolean;visible?:boolean;onPlayVideo?:(file:{id:string;name:string},trigger:HTMLButtonElement)=>void}) {
   const localCapture=useRef<HTMLElement|null>(null);
   const capturePanel=captureRef||localCapture;
@@ -316,7 +330,6 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   const [filter,setFilter] = useBrowseChoice('vault-filter', 'all');
   const [destination,setDestination]=useState<'local'|'torbox'>('local');
   const [torboxConnected,setTorboxConnected]=useState<boolean|null>(null);
-  const [samples,setSamples]=useState<number[]>([]);
   const [kind,setKind]=useBrowseChoice('vault-kind', 'all');
   useWorkspaceScrollMemory('vault', ready && workspaceVisible, documentScrollPort);
   useEffect(()=>{let alive=true;if(supportsNativeTorBox())void nativeTorBox('status').then(result=>{if(alive)setTorboxConnected(result.connected);}).catch(()=>{});return()=>{alive=false;};},[]);
@@ -513,8 +526,6 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   const failed=rows.filter(row=>row.state==='failed');
   const done=rows.filter(row=>row.state==='done');
   const speed=active.reduce((sum,row)=>sum+(row.speed||0),0);
-  const currentSpeed=useRef(speed);currentSpeed.current=speed;
-  useEffect(()=>{const timer=window.setInterval(()=>setSamples(old=>[...old.slice(-29),currentSpeed.current]),2000);return()=>window.clearInterval(timer);},[]);
   const search=downloadSearch.trim().normalize('NFC').toLocaleLowerCase();
   const scopedRows=useMemo(()=>rows.filter(row=>(kind==='all'||(readingFile(row.vault_title||'')?kind==='books':!isVaultVideo(row.vault_title)&&kind==='audio'))
     &&(!search||(row.vault_title||'').normalize('NFC').toLocaleLowerCase().includes(search))),[rows,kind,search]);
@@ -579,7 +590,6 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     action:!controlsDisabled&&supported?{label:t`Add download link`,icon:<BrushPlus aria-hidden/>,run:focusCapture}:undefined});
 
   const completedBytes=done.reduce((sum,row)=>sum+row.bytes,0);
-  const maximum=Math.max(1,...samples);
   const tabs:{id:Filter;label:string;count?:number}[]=[
     {id:'all',label:t`All downloads`,count:rows.length},{id:'active',label:t`Active`,count:active.length},
     {id:'queued',label:t`Pending & failed`,count:queued.length+paused.length+failed.length},{id:'done',label:t`Completed`,count:done.length}
@@ -730,7 +740,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
             }}>{search?<Trans>Clear search</Trans>:<Trans>Show all downloads</Trans>}</button></>}
         </div>}
 
-        {([{id:'active',title:t`Active downloads`,items:visible.filter(row=>row.state==='downloading')},{id:'queued',title:t`Queued`,items:visible.filter(row=>row.state==='queued')},{id:'paused',title:t`Paused`,items:visible.filter(row=>row.state==='paused')},{id:'failed',title:t`Failed`,items:visible.filter(row=>row.state==='failed')},{id:'done',title:t`Completed`,items:completedMatches}]).filter(section=>section.items.length>0).map(section=><section key={section.id} className="tsugi-dashboard-list">
+        <CardContextMenuHost>{([{id:'active',title:t`Active downloads`,items:visible.filter(row=>row.state==='downloading')},{id:'queued',title:t`Queued`,items:visible.filter(row=>row.state==='queued')},{id:'paused',title:t`Paused`,items:visible.filter(row=>row.state==='paused')},{id:'failed',title:t`Failed`,items:visible.filter(row=>row.state==='failed')},{id:'done',title:t`Completed`,items:completedMatches}]).filter(section=>section.items.length>0).map(section=><section key={section.id} className="tsugi-dashboard-list">
           <header><h3>{section.title}</h3><span data-count-badge="compact">{section.items.length}</span></header>
           {section.id==='done'&&<div id="kura-completed-downloads" hidden={!archiveOpen} className="kura-archive-page">
             {archiveOpen&&archivePageCount>1&&<div className="kura-archive-pagination" role="group" aria-label={t`Completed download pages`}>
@@ -743,7 +753,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
             {archiveOpen&&<div className="kura-archive-rows">{section.items.slice(archiveStart,archiveEnd).map(renderTransfer)}</div>}
           </div>}
           {section.id!=='done'&&section.items.map(renderTransfer)}
-        </section>)}
+        </section>)}</CardContextMenuHost>
 
         {showHelp&&<section className="tsugi-vault-onboarding" aria-label={t`Getting started with Vault`}>
           <div><p className="tsugi-vault-overline"><Trans>Get started</Trans></p><h2><Trans>From a link to your library</Trans></h2><p><Trans>Paste an authorized media or file link, choose where it goes, and start the download. You can also use Download on the music player.</Trans></p></div>
@@ -798,7 +808,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
 
         <section className="tsugi-dashboard-panel kura-bandwidth-panel"><header><h3><Trans>Bandwidth</Trans></h3><small><span className="kura-connection-dot" data-connected={ready} aria-hidden="true"/><Trans>Local</Trans></small></header>
           <strong className="tsugi-dashboard-rate">{ready?vaultTransferRate(speed):'—'}</strong>
-          {samples.length>1?<svg viewBox="0 0 280 76" role="img" aria-label={t`Recent local transfer speed`} className="tsugi-dashboard-sparkline"><path d={samples.map((n,i)=>(i?'L':'M')+(i/(samples.length-1)*280).toFixed(1)+' '+(72-n/maximum*68).toFixed(1)).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>:<p className="tsugi-vault-hint"><Trans>Waiting for transfer samples</Trans></p>}
+          <VaultBandwidthHistory speed={speed}/>
           <div className="kura-bandwidth-caption"><span><Trans>Recent transfer speed</Trans></span><span><Trans>Now</Trans></span></div>
           <details ref={transferSettings} className="tsugi-vault-transfer-settings tsugi-settings-surface tsugi-hub-settings"><summary data-focus="own"><BrushSliders aria-hidden/><Trans>Transfer settings</Trans></summary><div className="tsugi-vault-queue-tools">
             <label><span><Trans>Simultaneous local downloads</Trans></span><select className="tsugi-read-input tsugi-menu-select" value={Math.min(4,Math.max(1,concurrent))} onChange={event=>{const value=Number(event.target.value);setConcurrent(value);shellDownloads.configure({concurrent:value,wifiOnly});}}>{[1,2,3,4].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
