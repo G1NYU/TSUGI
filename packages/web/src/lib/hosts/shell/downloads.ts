@@ -18,7 +18,7 @@ export const shellDownloads: DownloadsHost = {
   subscribe: (listener) =>
     appBridge()?.subscribe((m) => {
       if (m.type === 'download-state')
-        listener({ type: 'state', folder: m.folder, jobs: m.jobs, vault_rate_mib: m.vault_rate_mib, aria2_available: m.aria2_available, persistence_error: m.persistence_error });
+        listener({ type: 'state', folder: m.folder, jobs: m.jobs, vault_rate_mib: m.vault_rate_mib, vault_connections: m.vault_connections, aria2_available: m.aria2_available, persistence_error: m.persistence_error });
       else if (m.type === 'download-progress')
         listener({
           type: 'progress',
@@ -26,6 +26,7 @@ export const shellDownloads: DownloadsHost = {
           bytes: m.bytes,
           total: m.total,
           speed: m.speed,
+          vault_active_connections: m.vault_active_connections,
         });
     }) ?? (() => {}),
 };

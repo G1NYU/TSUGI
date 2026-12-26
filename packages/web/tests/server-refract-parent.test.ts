@@ -28,6 +28,27 @@ describe('AIO Refract opaque parent exact identity', () => {
     expect(serverWatchIdentity({...episode, aiostreams:{sharedId: packed(4, 5, 3, 42, 1, 4)}},
       {...parent, ProviderIds:{MyAnimeList:'42'}})?.videoId).toBe('mal:42:4');
   });
+  it('preserves entry-relative packed anime IDs even with different displayed coordinates', () => {
+    for (const [provider, namespace] of [[4, 'kitsu'], [5, 'mal'], [6, 'anilist'], [7, 'anidb']] as const) {
+      const entry = {...episode, Id:packed(4, provider, 3, 42, 65535, 4), SeriesId:packed(2, provider, 3, 42), aiostreams:undefined};
+      expect(serverWatchIdentity(entry)?.videoId).toBe(`${namespace}:42:4`);
+      expect(serverWatchIdentity({...entry, SeriesId:packed(2, provider, 3, 99)})).toBeNull();
+      expect(serverWatchIdentity({...entry, Id:packed(4, provider, 3, 42, 65535, 0)})).toBeNull();
+    }
+  });
+  it('uses exact typed episode provider identities for hashed anime entries without a shared video ID', () => {
+    const entry = {...episode, SeriesId:packed(2, 5, 3, 42), aiostreams:undefined, ProviderIds:{Tvdb:'882', Imdb:'tt9876543'}};
+    expect(serverWatchIdentity(entry)).toEqual({mediaType:'series', itemId:'tvdb-episode:882', videoId:'tvdb-episode:882', title:'Series title', episodeTitle:'Episode title'});
+    expect(serverWatchIdentity({...entry, ProviderIds:{Imdb:'tt9876543'}})?.videoId).toBe('imdb-episode:tt9876543');
+    expect(serverWatchIdentity({...entry, ProviderIds:{Tmdb:'42'}})?.videoId).toBe('tmdb-episode:42');
+    expect(serverWatchIdentity({...entry, ProviderIds:{Imdb:'tt0000000'}})).toBeNull();
+    expect(serverWatchIdentity({...entry, ProviderIds:{Tvdb:'0'}})).toBeNull();
+    expect(serverWatchIdentity({...entry, ProviderIds:{Tvdb:'4294967296'}})).toBeNull();
+    expect(serverWatchIdentity({...entry, SeriesId:packed(2, 2, 2, 42)})).toBeNull();
+    expect(serverWatchIdentity({...entry, SeriesId:packed(1, 5, 3, 42)})).toBeNull();
+    expect(serverWatchIdentity({...entry, aiostreams:{sharedId:'invalid'}})).toBeNull();
+    expect(serverWatchIdentity({...entry, Id:'opaque'})).toBeNull();
+  });
   it('rejects mismatched parent id/type/alias, missing alias, absent shared ID and wrong shared kind', () => {
     for (const bad of [{...parent, Id:'b2'+'3'.repeat(30)}, {...parent, Type:'Episode'}, {...parent, ProviderIds:{Imdb:'tt9876543'}}, {...parent, ProviderIds:{}}])
       expect(serverWatchIdentity(episode, bad)).toBeNull();

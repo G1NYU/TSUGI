@@ -836,6 +836,7 @@ pub enum Inbound {
     },
     VaultRetry { request: String, id: String, review: Option<String> },
     VaultPrioritize { request: String, id: String },
+    VaultChecksum { request: String, id: String },
     VaultVideoOpen { request: String, id: String, start_ms: u32 },
     /// Forgets a download, and with `files` deletes what it saved.
     DownloadRemove {
@@ -856,6 +857,7 @@ pub enum Inbound {
     VaultRate {
         mib: u32,
     },
+    VaultConnections { count: u32 },
 }
 
 static REFUSED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -968,6 +970,8 @@ pub struct DownloadStatus {
     pub vault_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vault_direct: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vault_destination: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1204,6 +1208,7 @@ pub enum Outbound {
     DownloadState {
         folder: String,
         vault_rate_mib: u32,
+        vault_connections: u32,
         aria2_available: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         persistence_error: Option<&'static str>,
@@ -1217,6 +1222,7 @@ pub enum Outbound {
         bytes: u64,
     },
     VaultPrioritizeResult { request: String, outcome: &'static str },
+    VaultChecksumResult { request: String, digest: Option<String> },
     VaultVideoOpened { request: String, accepted: bool },
     /// The running download's video; `speed` in bytes a second.
     DownloadProgress {
@@ -1224,6 +1230,8 @@ pub enum Outbound {
         bytes: u64,
         total: Option<u64>,
         speed: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        vault_active_connections: Option<u32>,
     },
 }
 

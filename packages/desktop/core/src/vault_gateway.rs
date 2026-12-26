@@ -536,5 +536,11 @@ mod tests {
             assert!(sent.contains("if-match: \"fixture\""));
             assert!(sent.contains("range: bytes=1-2"));
         }
+        let (url,server)=crate::test_http::response_with_headers(200,"application/pdf",vec![9;10],
+            "ETag: \"fixture\"\r\n".into(),||{});
+        assert!(Source{url,..source}.range(1,2,&AtomicBool::new(false),&AtomicBool::new(false)).is_err(),
+            "a server ignoring the requested range must never contribute bytes to a managed partial");
+        let sent=server.join().unwrap().to_ascii_lowercase();
+        assert!(sent.contains("range: bytes=1-2"));
     }
 }

@@ -24,6 +24,8 @@ AUDIO = b"\x00\x00\x00\x18ftypM4A " + PAYLOAD[12:]
 AUDIO_DIGEST = hashlib.sha256(AUDIO).hexdigest()
 REQUESTS = []
 LOCK = threading.Lock()
+ACTIVE_RANGES = {}
+PEAK_RANGES = {}
 
 class Fixture(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -65,12 +67,18 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
         self.end_headers()
         if body:
+            with LOCK:
+                ACTIVE_RANGES[self.path] = ACTIVE_RANGES.get(self.path, 0) + 1
+                PEAK_RANGES[self.path] = max(PEAK_RANGES.get(self.path, 0), ACTIVE_RANGES[self.path])
             try:
                 for pos in range(start, end + 1, 65536):
                     self.wfile.write(payload[pos:min(pos + 65536, end + 1)])
                     time.sleep(.012)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
+            finally:
+                with LOCK:
+                    ACTIVE_RANGES[self.path] -= 1
     def do_GET(self):
         self.respond(True)
     def do_HEAD(self):
@@ -201,6 +209,8 @@ def main():
             engine.stop()
             if len(sys.argv) == 3:
                 native_root = pathlib.Path(temporary) / "rust"
+                with LOCK:
+                    PEAK_RANGES.pop("/crash.bin", None)
                 try:
                     subprocess.run([sys.argv[2], str(executable), origin, str(native_root)], check=True, timeout=260)
                 except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
@@ -212,6 +222,10 @@ def main():
                 assert hashlib.sha256((native_root / "output" / "one.bin").read_bytes()).hexdigest() == DIGEST
                 assert hashlib.sha256((native_root / "output" / "gateway.bin").read_bytes()).hexdigest() == DIGEST
                 assert hashlib.sha256((native_root / "runtime" / "restored.bin").read_bytes()).hexdigest() == DIGEST
+                with LOCK:
+                    peak = PEAK_RANGES.get("/crash.bin", 0)
+                assert 3 <= peak <= 4, f"Expected bounded four-connection native profile, observed peak {peak}"
+                print(f"PASS: four-connection direct profile observed {peak} concurrent fixture responses")
                 assert hashlib.sha256((native_root / "media" / "audio.m4a").read_bytes()).hexdigest() == AUDIO_DIGEST
                 assert not (native_root / "single" / "audio.m4a").exists()
                 assert not (native_root / "single" / ".tsugi-aria2").exists()

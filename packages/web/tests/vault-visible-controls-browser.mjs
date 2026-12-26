@@ -11,7 +11,7 @@ function installVaultControlsFixture(){
   localStorage.setItem('tsugi.vault.intro','seen');
   localStorage.setItem('tsugi.landscape.local-only','true');
   const app=window.aiostreamsApp,native=window.__readerFixture;
-  const fixture=window.__vaultControlsFixture={clipboard:'',reads:0,clipboardDenied:false,clipboardHold:false,commands:[]};
+  const fixture=window.__vaultControlsFixture={clipboard:'',reads:0,clipboardDenied:false,clipboardHold:false,commands:[],connections:2};
   Object.defineProperty(navigator,'clipboard',{value:{readText:async()=>{
     fixture.reads++;
     if(fixture.clipboardHold) await new Promise(resolve=>{fixture.releaseClipboard=resolve;});
@@ -20,7 +20,7 @@ function installVaultControlsFixture(){
   }},configurable:true});
   native.vaultJobs=[
     {id:'vault-book-done',vault_title:'Quiet Archive.epub',vault_direct:true,state:'done',bytes:12345,total:12345},
-    {id:'vault-audio-running',vault_title:'Night Signal.m4a',vault_direct:false,state:'downloading',bytes:2048,total:46000},
+    {id:'vault-audio-running',vault_title:'Night Signal.m4a',vault_direct:false,state:'downloading',bytes:2048,total:46000,vault_destination:'Original downloads'},
     {id:'vault-audio-waiting',vault_title:'Morning Signal.m4a',vault_direct:false,state:'queued',bytes:0,total:null},
     {id:'vault-audio-paused',vault_title:'Field Recording.flac',vault_direct:true,state:'paused',bytes:9072,total:12000},
   ];
@@ -31,7 +31,7 @@ function installVaultControlsFixture(){
     return ()=>{listeners.delete(listener);stop();};
   };
   const emit=()=>queueMicrotask(()=>{
-    const state={type:'download-state',folder:'Test downloads',jobs:native.vaultJobs.map(row=>({...row})),vault_rate_mib:0,aria2_available:true};
+    const state={type:'download-state',folder:'Test downloads',jobs:native.vaultJobs.map(row=>({...row})),vault_rate_mib:0,vault_connections:fixture.connections,aria2_available:true};
     for(const listener of listeners)listener(state);
   });
   fixture.complete=id=>{
@@ -39,6 +39,12 @@ function installVaultControlsFixture(){
     if(row){row.state='done';row.bytes=row.total??4096;row.total=row.bytes;emit();}
   };
   fixture.emit=emit;
+  fixture.progress=(id,bytes,speed,connections)=>{
+    const row=native.vaultJobs.find(job=>job.id===id);
+    if(!row)return;
+    row.bytes=bytes;
+    for(const listener of listeners)listener({type:'download-progress',id,bytes,total:row.total,speed,vault_active_connections:connections});
+  };
   native.emptyVaultFixture=()=>{native.vaultJobs=[];emit();};
   native.setVaultArchiveCount=count=>{
     native.vaultJobs=native.vaultJobs.filter(row=>!row.id.startsWith('vault-archive-'));
@@ -48,6 +54,15 @@ function installVaultControlsFixture(){
     emit();
   };
   app.send=message=>{
+    if(message.type==='vault-connections'){
+      fixture.commands.push(message);fixture.connections=message.count;native.vaultConnections=message.count;emit();return;
+    }
+    if(message.type==='vault-checksum'){
+      fixture.commands.push(message);
+      const row=native.vaultJobs.find(job=>job.id===message.id&&job.state==='done');
+      queueMicrotask(()=>{for(const listener of listeners)listener({type:'vault-checksum-result',request:message.request,digest:row?'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad':null});});
+      return;
+    }
     if(message.type==='download-control'){
       fixture.commands.push(message);
       const row=native.vaultJobs.find(row=>row.id===message.id);
@@ -99,11 +114,59 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
         assert.equal(await vault.locator('[data-vault-job-id="vault-book-done"]').count(),0);
         const running=vault.locator('[data-vault-job-id="vault-audio-running"]');
         await checkTransfer(running);
+        const detailsTrigger=running.getByRole('button',{name:'Details for Night Signal.m4a',exact:true});
+        await detailsTrigger.click();
+        const inspector=vault.getByRole('dialog',{name:'Download details',exact:true});await inspector.waitFor();
+        await page.evaluate(()=>window.__vaultControlsFixture.progress('vault-audio-running',4096,2048));
+        await inspector.getByText('2.0 KiB/s',{exact:true}).waitFor();
+        assert.ok(await inspector.getByText('Original downloads',{exact:true}).isVisible(),'inspector shows the original destination rather than current settings');
+        assert.equal(await inspector.getByText('Active engine connections',{exact:true}).count(),0,'no invented connections for managed media');
+        await inspector.getByRole('region',{name:'Transfer speed history'}).getByRole('img').waitFor();
+        assert.equal(await inspector.getByRole('button',{name:'Calculate SHA-256'}).count(),0,'only completed files can be hashed');
+        assert.ok(await inspector.evaluate(node=>node.scrollWidth<=node.clientWidth+1&&node.getBoundingClientRect().right<=innerWidth),'details fit the viewport');
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,`vault-transfer-details-${width}.png`),animations:'disabled'});
+        await page.keyboard.press('Escape');await inspector.waitFor({state:'detached'});
+        assert.ok(await detailsTrigger.evaluate(el=>document.activeElement===el),'closing details restores focus');
         if(screenshotDir)await page.screenshot({path:join(screenshotDir,`kai-vault-glass-search-${width}.png`),animations:'disabled'});
         if(screenshotDir){await running.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,`kai-vault-transfer-${width}.png`),animations:'disabled'});}
         await search.fill('no matching download');await vault.getByText('No downloads match your search in this view.',{exact:true}).waitFor();
         await vault.getByRole('button',{name:'Clear search',exact:true}).click();assert.equal(await search.inputValue(),'');assert.ok(await search.evaluate(node=>document.activeElement===node));
-        console.log('Kai Vault actual filter glass and focus',JSON.stringify({width,material}));
+        const completed=vault.locator('[data-vault-job-id="vault-book-done"]');
+        await completed.getByRole('button',{name:'Details for Quiet Archive.epub',exact:true}).click();
+        const integrity=vault.getByRole('dialog',{name:'Download details',exact:true});
+        await integrity.getByLabel('Expected SHA-256 (optional)',{exact:true}).fill('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+        await integrity.getByRole('button',{name:'Calculate SHA-256',exact:true}).click();
+        await integrity.locator('[data-checksum-result="match"]').waitFor();
+        await integrity.getByLabel('Expected SHA-256 (optional)',{exact:true}).fill('f'.repeat(64));
+        await integrity.locator('[data-checksum-result="mismatch"]').waitFor();
+        await integrity.getByLabel('Expected SHA-256 (optional)',{exact:true}).fill('');
+        await integrity.locator('[data-checksum-result="calculated"]').waitFor();
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,`vault-transfer-integrity-${width}.png`),animations:'disabled'});
+        await integrity.getByRole('button',{name:'Close',exact:true}).click();await integrity.waitFor({state:'detached'});
+        const transferSettings=vault.locator('.tsugi-vault-transfer-settings');
+        if(await transferSettings.getAttribute('open')===null)await transferSettings.locator('summary').click();
+        const setting=transferSettings.locator('select[aria-describedby="tsugi-vault-connections-scope"]');
+        assert.equal(await setting.getAttribute('aria-label'),'Connections per direct file');
+        await setting.selectOption(width===2048?'4':'1');
+        await page.waitForFunction(expected=>document.querySelector('[aria-describedby="tsugi-vault-connections-scope"]')?.value===expected,width===2048?'4':'1');
+        assert.equal(await setting.inputValue(),width===2048?'4':'1');
+        assert.ok(await page.evaluate(()=>window.__vaultControlsFixture.commands.some(m=>m.type==='vault-connections')));
+        await vault.locator('.tsugi-vault-transfer-settings summary').click();
+        await page.evaluate(()=>{
+          const row=window.__readerFixture.vaultJobs.find(job=>job.id==='vault-audio-paused');
+          row.state='downloading';window.__vaultControlsFixture.emit();
+        });
+        const direct=vault.locator('[data-vault-job-id="vault-audio-paused"]');
+        await direct.getByRole('button',{name:'Details for Field Recording.flac',exact:true}).click();
+        const activeEngine=vault.getByRole('dialog',{name:'Download details',exact:true});
+        await page.evaluate(()=>window.__vaultControlsFixture.progress('vault-audio-paused',10000,500,2));
+        await activeEngine.getByText('Active engine connections',{exact:true}).waitFor();
+        assert.equal(await activeEngine.locator('dt').filter({hasText:'Active engine connections'}).evaluate(el=>el.nextElementSibling.textContent),'2');
+        await page.evaluate(()=>window.__vaultControlsFixture.progress('vault-audio-paused',10000,0,undefined));
+        await activeEngine.getByText('Active engine connections',{exact:true}).waitFor({state:'detached'});
+        await activeEngine.getByRole('button',{name:'Close',exact:true}).click();
+        await page.evaluate(()=>{window.__readerFixture.vaultJobs.find(job=>job.id==='vault-audio-paused').state='paused';window.__vaultControlsFixture.emit();});
+        console.log('Kai Vault actual filter glass, transfer details, integrity and connection limits',JSON.stringify({width,material}));
       }
       return;
     }

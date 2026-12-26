@@ -39,6 +39,7 @@ import { VaultAudioImportReview, type AudioImportReview } from './audio-import-r
 import { listVaultAudio, prepareVaultAudio, commitVaultAudio, vaultAudioImportPlan, vaultAudioType, VAULT_AUDIO_CHANGED, type VaultAudioEntry } from '@/lib/music/vault-audio';
 import { VaultBookImportReview, type BookImportReview } from './book-import-review';
 import { YouTubeDownloadSessionDialog } from './youtube-download-session';
+import { VaultTransferDetails } from './transfer-details';
 
 type Filter = 'all'|'active'|'queued'|'done';
 const ARCHIVE_COLLAPSE_COUNT = 50;
@@ -277,6 +278,8 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     capturePanel.current?.querySelector<HTMLInputElement>('input[type="url"]')?.focus({preventScroll:true});
   }
   const [rows,setRows] = useState<Row[]>([]);
+  const [detailsId,setDetailsId]=useState<string|null>(null);
+  const detailsRow=rows.find(row=>row.id===detailsId);
   const drawnCompletions=useRef(new WeakSet<VaultQueueCompletion>());
   const claimCompletionDraw=useCallback((completion:VaultQueueCompletion)=>{
     if(drawnCompletions.current.has(completion))return false;
@@ -337,6 +340,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   function dismissHelp(){setShowHelp(false);try{localStorage.setItem('tsugi.vault.intro','seen');}catch{/* session only */}}
   const [concurrent,setConcurrent] = useSetting(settings.downloads.concurrent);
   const [rate,setRate] = useState<number|undefined>();
+  const [connections,setConnections]=useState<number|undefined>();
   const [engineAvailable,setEngineAvailable] = useState<boolean|undefined>();
   const [wifiOnly] = useSetting(settings.downloads.wifiOnly);
   const pendingCount=pending.length;
@@ -349,8 +353,8 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           const observedAt=performance.now();
           setRows(old=>reconcileVaultRows(old,event.jobs.filter(job=>job.id.startsWith('vault-') && typeof job.vault_title==='string'),observedAt));
         }
-        setFolder(event.folder);setRate(event.vault_rate_mib);setEngineAvailable(event.aria2_available);setReady(true);
-      } else if(event.id.startsWith('vault-')) setRows(old=>old.map(row=>row.id===event.id?{...row,bytes:event.bytes,total:event.total,speed:row.state==='downloading'?event.speed:0}:row));
+        setFolder(event.folder);setRate(event.vault_rate_mib);setConnections(event.vault_connections);setEngineAvailable(event.aria2_available);setReady(true);
+      } else if(event.id.startsWith('vault-')) setRows(old=>old.map(row=>row.id===event.id?{...row,bytes:event.bytes,total:event.total,speed:row.state==='downloading'?event.speed:0,activeConnections:row.state==='downloading'?event.vault_active_connections:undefined}:row));
     });
     shellDownloads.list();
     return stop;
@@ -603,6 +607,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     const showTotal = !localOnly&&totalBytes>0;
     const showProgress = !localOnly && (row.state==='downloading'||totalBytes>0);
     const title = row.vault_title;
+    const detailsTitle = title || t`download`;
     const byteText = (bytes: number) => {
       if (bytes < 1024) return t`${bytes} B`;
       if (bytes < 1048576) {
@@ -613,7 +618,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       return t`${mib} MiB`;
     };
     return <CardContextMenu key={row.id} title={t`Completed media`} actions={shareActions}><motion.div {...entrance(index,!localOnly&&filter==='all'&&kind==='all'&&!search)} className="tsugi-vault-file-row tsugi-vault-task tsugi-dashboard-transfer" tabIndex={-1} data-vault-job-id={row.id} data-state={row.state} data-transfer-kind={videoFile?'video':undefined}>
-      <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={videoFile?'video':readingFile(row.vault_title||'')?'book':'audio'}>{videoFile?<WatchIcon name="Clapperboard"/>:readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta">{!showProgress&&<span className="tsugi-vault-task-state" data-state={row.state}>{localOnly&&<VaultCompletionCheck completion={row.completion} claim={claimCompletionDraw}/>}<span>{status(row)}</span></span>}{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
+      <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={videoFile?'video':readingFile(row.vault_title||'')?'book':'audio'}>{videoFile?<WatchIcon name="Clapperboard"/>:readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}><button type="button" className="kura-transfer-details-trigger" aria-label={t`Details for ${detailsTitle}`} onClick={event=>{reviewTrigger.current=event.currentTarget;setDetailsId(row.id);}}>{row.vault_title}</button></strong><p className="kura-task-meta">{!showProgress&&<span className="tsugi-vault-task-state" data-state={row.state}>{localOnly&&<VaultCompletionCheck completion={row.completion} claim={claimCompletionDraw}/>}<span>{status(row)}</span></span>}{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
         {row.error&&<p role="alert">{youtubeAccessIssue(row)&&/^YouTube (?:requires|still requires) verification\b/u.test(row.error)
           ?<Trans>YouTube asked for verification. No file was saved.</Trans>:row.error}</p>}
         {youtubeAvailable&&youtubeAccessIssue(row)&&<button type="button" className="tsugi-read-action" onClick={event=>{reviewTrigger.current=event.currentTarget;setYoutubeSessionOpen(true);}}><Trans>YouTube download session</Trans></button>}
@@ -813,6 +818,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           <details ref={transferSettings} className="tsugi-vault-transfer-settings tsugi-settings-surface tsugi-hub-settings"><summary data-focus="own"><BrushSliders aria-hidden/><Trans>Transfer settings</Trans></summary><div className="tsugi-vault-queue-tools">
             <label><span><Trans>Simultaneous local downloads</Trans></span><select className="tsugi-read-input tsugi-menu-select" value={Math.min(4,Math.max(1,concurrent))} onChange={event=>{const value=Number(event.target.value);setConcurrent(value);shellDownloads.configure({concurrent:value,wifiOnly});}}>{[1,2,3,4].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
             {rate!==undefined&&<label><span><Trans>Local transfer speed limit (MiB/s)</Trans></span><select aria-describedby="tsugi-vault-rate-scope" className="tsugi-read-input tsugi-menu-select" value={rate} onChange={event=>appBridge()?.send({type:'vault-rate',mib:Number(event.target.value)})}><option value={0}><Trans>Unlimited</Trans></option>{[1,2,4,8,16].map(n=><option value={n} key={n}>{n}</option>)}</select><small id="tsugi-vault-rate-scope"><Trans>Applies to direct files and managed music transfers.</Trans></small></label>}
+            {engineAvailable&&connections!==undefined&&<label><span><Trans>Connections per direct file</Trans></span><select aria-label={t`Connections per direct file`} aria-describedby="tsugi-vault-connections-scope" className="tsugi-read-input tsugi-menu-select" value={connections} onChange={event=>appBridge()?.send({type:'vault-connections',count:Number(event.target.value)})}>{[1,2,4].map(n=><option key={n} value={n}>{n}</option>)}</select><small id="tsugi-vault-connections-scope"><Trans>Maximum for eligible direct HTTPS files on the managed engine. The next transfer uses this limit; unsupported servers use the existing fallback.</Trans></small></label>}
           </div>{engineAvailable!==undefined&&<p className="tsugi-vault-hint">{engineAvailable?<Trans>Managed engine ready</Trans>:<Trans>Built-in fallback active</Trans>}</p>}</details>
         </section>
 
@@ -823,6 +829,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           {supportsNativeTorBox()&&<button type="button" className="tsugi-dashboard-service" data-ready={torboxConnected===true} onClick={()=>{cancelClipboard();setPreviewId('');setDestination('torbox');capturePanel.current?.scrollIntoView({block:'start'});capturePanel.current?.focus({preventScroll:true});}}><span>TorBox</span><small>{torboxConnected===true?<Trans>Connected</Trans>:torboxConnected===false?<Trans>Connect</Trans>:<Trans>Unknown</Trans>}</small></button>}
         </section>
       </aside>
+      {detailsId&&detailsRow&&<VaultTransferDetails key={detailsRow.id} row={detailsRow} stateLabel={status(detailsRow)} connectionLimit={engineAvailable?connections:undefined} onClose={()=>{setDetailsId(null);restoreReviewFocus();}}/>}
       {clearIds&&<ClearCompletedDialog count={clearIds.length} onClose={()=>{setClearIds(null);restoreReviewFocus();}} onConfirm={()=>{
         if(!controlsDisabled){
           const complete=new Set(done.map(row=>row.id));
