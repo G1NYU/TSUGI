@@ -16,6 +16,7 @@ $updaterSourceCommits = @{
     '1.0.8' = '2aa60f1be5014e42cf658cfa2841579d3ab57186'
     '1.1.0' = '0e0252165b8927c0e17d8d8ed48bc1161c103db4'
     '1.1.1' = '43bd31c632f579edc1273b7506b0c4cec220fc6b'
+    '1.1.2' = '70189916bf9c84bac5a7a57d099d4999bcd25bdf'
 }
 if ($UpdaterMode -and (-not $PreviousVersion -or -not $PreviousInstaller -or $AllUsers -or -not $updaterSourceCommits.ContainsKey($PreviousVersion))) { throw 'Exact old-helper rehearsal requires a pinned official predecessor installer and current-user scope' }
 $previousSetup = if ($PreviousInstaller) { (Resolve-Path -LiteralPath $PreviousInstaller).Path } else { $null }
