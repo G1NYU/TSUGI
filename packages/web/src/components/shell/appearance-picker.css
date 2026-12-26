@@ -56,7 +56,7 @@
 @container tsugi-appearance (max-width:330px){:root[data-host=desktop] .tsugi-global-appearance .tsugi-global-palettes {grid-template-columns:repeat(3,minmax(0,1fr));}:root[data-host=desktop] .tsugi-global-appearance .tsugi-accent-options {grid-template-columns:repeat(4,minmax(0,1fr));}.tsugi-color-field {flex-wrap:wrap;}:root[data-host=desktop] .tsugi-global-appearance .tsugi-color-apply {flex-basis:100%;}}
 /* Keep the palette samples themselves literal; only the surrounding controls
    should transmit the active artwork, as in the other Kai settings surfaces. */
-@media (forced-colors:none) and (prefers-reduced-transparency:no-preference) {
+@media (forced-colors:none) {
   :root[data-host=desktop][data-edition=kai] .tsugi-global-appearance {
     --tsugi-appearance-selection:var(--tsugi-settings-glass,var(--tsugi-glass-control-fill));
     --tsugi-appearance-hover:var(--tsugi-settings-glass-idle-hover,color-mix(in srgb,var(--tsugi-ink) 6%,transparent));

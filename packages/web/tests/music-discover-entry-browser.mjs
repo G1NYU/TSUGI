@@ -139,7 +139,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
       assert.ok(Math.abs(libraryChrome.artTop)<=1,'the active album wash continues to the top outside Discover');
       assert.match(libraryChrome.fill,/linear-gradient/);
     } else if(libraryChrome.kaiChrome) {
-      assert.match(libraryChrome.fill,/linear-gradient.*(?:0\.92|92%).*rgba\(0, 0, 0, 0\)/,'Kai’s protective titlebar is still translucent and feathered even without artwork');
+      assert.match(libraryChrome.fill,/linear-gradient.*(?:0\.12|12%).*rgba\(0, 0, 0, 0\)/,'Kai’s caption is feathered without a dark band, even without artwork');
     } else assert.equal(libraryChrome.fill,'none','regular TSUGI uses ordinary solid chrome without art');
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-library-saved-no-shortcut.png'),animations:'disabled'});
     await nav.getByRole('button',{name:'Discover',exact:true}).press('Enter');

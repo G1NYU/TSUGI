@@ -193,20 +193,25 @@
 }
 @media (prefers-reduced-transparency:reduce) {
   :root[data-edition='kai'] [data-tsugi-search] {--tsugi-search-fill:var(--tsugi-panel);}
+  :root[data-edition='kai'][data-host='desktop'] .kura-search-downloads [data-tsugi-search] {--tsugi-search-fill:var(--aio-version-fill);}
+}
+/* Music's inline search sits on the existing softened album wash, not on
+   foreground content. Match the rest of the neutral static glass controls. */
+@media (forced-colors:none) {
+  :root[data-edition='kai'][data-host='desktop'] :is(
+    .tsugi-oto .oto-catalog-search-pill[data-tsugi-search],
+    .yomi-workspace .tsugi-books-header-tools [data-tsugi-search='compact'],
+    .yomi-workspace .tsugi-reading-header > .tsugi-manga-global-search[data-tsugi-search]
+  ) {
+    --tsugi-search-fill:var(--tsugi-glass-control-fill);
+    --tsugi-search-disc:var(--tsugi-glass-control-hover);
+    --tsugi-search-border:var(--tsugi-settings-rim);
+  }
 }
 @media (forced-colors:active) {
   :root[data-edition='kai'] [data-tsugi-search] {--tsugi-search-fill:Canvas;--tsugi-search-border:ButtonText;}
 }
 
-/* Library headers reference the Books matte search, not the AIO glass field.
-   Keep the shared size/focus geometry and opaque material over hero artwork. */
-:root[data-edition='kai'] [data-read-hero] .tsugi-books-header-tools [data-tsugi-search='compact'] {
-  --tsugi-search-fill:color-mix(in srgb,var(--tsugi-panel) 64%,var(--tsugi-canvas));
-  --tsugi-search-border:var(--tsugi-line);
-  --tsugi-search-disc:color-mix(in srgb,var(--tsugi-panel) 84%,var(--tsugi-ink));
-  --tsugi-pill-finish:none;
-  backdrop-filter:none;
-}
 @media (forced-colors:active) {
   :root[data-edition='kai'] [data-read-hero] .tsugi-books-header-tools [data-tsugi-search='compact'] {
     --tsugi-search-fill:Canvas;

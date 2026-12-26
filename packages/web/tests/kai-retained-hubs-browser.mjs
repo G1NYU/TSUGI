@@ -49,10 +49,17 @@ export async function verifyKaiRetainedHubs({browser,origin,installDesktopFixtur
           const rail=node.querySelector('[data-ui="tsugi-desktop-rail"]')?.getBoundingClientRect();
           const content=node.querySelector('.tsugi-reading-content')?.getBoundingClientRect();
           const art=node.querySelector('.kura-hero-art,.oto-workspace-backdrop,.oto-discover-editorial[data-artwork=true] > .oto-discover-hero-art,.tsugi-landscape-spotlight[data-read-hero] > .tsugi-spotlight-backdrop')?.getBoundingClientRect();
-          return {rootY:root.top,rootRight:root.right,railY:rail?.top,railRight:rail?.right,nativeY:native?.top,contentY:content?.top,artTop:art?.top,artLeft:art?.left,artRight:art?.right,shade:bar?getComputedStyle(bar,'::before').backgroundImage:null};
+          const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
+          const ctx=canvas.getContext('2d',{willReadFrequently:true});
+          const controls=[...node.querySelectorAll('.tsugi-books-header-tools [data-tsugi-search],.tsugi-books-header-tools > button,.tsugi-reading-filters .tsugi-read-input,.kura-library-links button,.kura-search-downloads [data-tsugi-search],.tsugi-vault-destinations button')].filter(el=>el.getBoundingClientRect().width>0).map(el=>{
+            ctx.clearRect(0,0,1,1);ctx.fillStyle=getComputedStyle(el).backgroundColor;ctx.fillRect(0,0,1,1);
+            return {name:el.getAttribute('aria-label')||el.textContent||el.className,alpha:ctx.getImageData(0,0,1,1).data[3]/255};
+          });
+          return {rootY:root.top,rootRight:root.right,railY:rail?.top,railRight:rail?.right,nativeY:native?.top,contentY:content?.top,artTop:art?.top,artLeft:art?.left,artRight:art?.right,shade:bar?getComputedStyle(bar,'::before').backgroundImage:null,controls};
         });
         assert.ok(Math.abs(chrome.rootY)<=1&&chrome.nativeY===0&&chrome.railY===0&&Math.abs(chrome.rootRight-width)<=1,label+': '+JSON.stringify(chrome));
-        if(chrome.shade!==null)assert.ok(chrome.shade.includes('linear-gradient'),label+': native strip must not be a solid background');
+        if(chrome.shade!==null)assert.match(chrome.shade,/linear-gradient.*\/ 0\.12\)/,label+': only a low-opacity caption feather, even with reduced transparency');
+        assert.ok(chrome.controls.every(control=>control.alpha<.24),label+': static fields and actions do not revert to matte grey in Windows mode '+JSON.stringify(chrome.controls));
         if(label==='Reader settings')assert.ok(chrome.contentY>=36&&chrome.contentY<=37,label+': foreground scroll layout stays below native controls');
         if(chrome.artTop!==undefined)assert.ok(Math.abs(chrome.artTop)<=2&&Math.abs(chrome.artRight-width)<=2,label+': artwork extends to edges '+JSON.stringify(chrome));
         if(['Read','Books','Vault'].includes(label)&&chrome.artLeft!==undefined)assert.ok(Math.abs(chrome.artLeft)<=2,label+' hero extends under the rail '+JSON.stringify(chrome));

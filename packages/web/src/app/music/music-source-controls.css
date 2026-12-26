@@ -202,10 +202,23 @@
   color:var(--tsugi-ink);
 }
 @media (prefers-reduced-transparency:reduce),(forced-colors:active) {
-  :root[data-host='desktop'] .tsugi-oto > .tsugi-source-backdrop {background:rgb(0 0 0 / 48%);}
   :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface {
     background:var(--tsugi-settings-canvas);backdrop-filter:none;
   }
+}
+@media (prefers-reduced-transparency:reduce) {
+  :root[data-host='desktop']:not([data-edition='kai']) .tsugi-oto > .tsugi-source-backdrop {background:rgb(0 0 0 / 48%);}
+}
+/* With reduction, the sheet cannot frost the detailed content beneath it.
+   Tint the opaque fallback from the already-sampled cover instead of adding
+   a black curtain or duplicating a backdrop image/filter. */
+@media (prefers-reduced-transparency:reduce) and (forced-colors:none) {
+  :root[data-host='desktop'][data-edition='kai'] .tsugi-oto:has(> .oto-workspace-backdrop) .tsugi-source-sheet.tsugi-settings-surface {
+    background:color-mix(in srgb,var(--tsugi-settings-canvas) 78%,var(--oto-player-cover-accent));
+  }
+}
+@media (forced-colors:active) {
+  :root[data-host='desktop'] .tsugi-oto > .tsugi-source-backdrop {background:rgb(0 0 0 / 48%);}
 }
 .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-store-grid .tsugi-settings-skeleton {
   grid-column:1/-1;

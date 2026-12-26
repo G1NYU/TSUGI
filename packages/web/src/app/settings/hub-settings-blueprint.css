@@ -384,7 +384,9 @@
 }
 
 /* Ordinary Kai settings controls share the glass of their surrounding cards,
-   even with the optional unboxed Settings mode disabled. Keep status, primary,
+   even with the optional unboxed Settings mode disabled. These static tints
+   sit on the already-softened page wash, like existing selects and cards;
+   reduced transparency does not need a charcoal plate here. Keep status, primary,
    icon-only and text/link actions in their existing roles. */
 @media (forced-colors:none) {
   :root[data-host='desktop'][data-edition='kai'] :is(.tsugi-hub-settings,.tsugi-settings-transparent) {
@@ -416,13 +418,6 @@
   :root[data-host='desktop'][data-edition='kai'] :is(.tsugi-hub-settings,.tsugi-settings-transparent) .UI-Button__root:is([data-intent='gray'],[data-intent='gray-outline'],[data-intent='gray-subtle'],[data-intent='white-outline'],[data-intent='white-subtle']):not(.UI-IconButton__root,[role='switch'],[role='tab']):hover:not(:disabled,[aria-disabled='true']) {
     background:var(--tsugi-settings-glass-hover)!important;
     border-color:color-mix(in srgb,var(--tsugi-ink) 24%,transparent)!important;
-  }
-}
-@media (forced-colors:none) and (prefers-reduced-transparency:reduce) {
-  :root[data-host='desktop'][data-edition='kai'] .tsugi-hub-settings:not(.tsugi-settings-transparent) {
-    --tsugi-settings-glass:var(--tsugi-panel);
-    --tsugi-settings-glass-hover:var(--tsugi-row-hover);
-    --tsugi-settings-glass-idle-hover:var(--tsugi-row-hover);
   }
 }
 

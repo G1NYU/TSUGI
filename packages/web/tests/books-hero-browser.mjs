@@ -118,7 +118,7 @@ export async function verifyBooksHeroBrowser({browser,origin,installDesktopFixtu
       assert.ok(target.search&&target.settings,'Manga must expose the same actual header controls');
       assert.ok(Math.abs(current.search.width-target.search.width)<=1&&Math.abs(current.search.height-target.search.height)<=1&&
         Math.abs(current.settings.height-target.settings.height)<=1,'Manga and Books use the same search and button geometry');
-      assert.deepEqual(current.searchMaterial,target.searchMaterial,'Manga and Books use the same matte search material');
+      assert.deepEqual(current.searchMaterial,target.searchMaterial,'Manga and Books use the same ambient glass search material');
       assert.ok(current.action.height>=44&&Math.abs(current.action.left-current.leftEdge)<1,'Books import aligns with the hero copy edge');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'books-hero-empty-'+width+'.png'),animations:'disabled'});
     }

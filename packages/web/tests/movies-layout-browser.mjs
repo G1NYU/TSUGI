@@ -1085,14 +1085,28 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
             assert.ok(hoverMaterial.alpha>defaultEditMaterial.alpha&&hoverMaterial.alpha<.24&&hoverMaterial.image==='none',JSON.stringify(hoverMaterial));
             await page.mouse.move(0,0);
           }
-          if(screenshotDir){
+          {
             await page.setViewportSize(width>=1024?{width:1861,height:1096}:originalViewport);
             const background=page.locator('[data-ui="page-background"]').first(),existingStyle=await background.getAttribute('style');
             await background.evaluate(el=>el.style.setProperty('background-image','radial-gradient(ellipse at 60% 24%, #584121 0%, #312018 60%, #140f0b 100%)','important'));
             await baselineCard.scrollIntoViewIfNeeded();
-            await page.screenshot({path:join(screenshotDir,`kai-settings-glass-playback-${page.viewportSize().width}.png`),animations:'disabled'});
+            if(screenshotDir)await page.screenshot({path:join(screenshotDir,`kai-settings-glass-playback-${page.viewportSize().width}.png`),animations:'disabled'});
             await goSettings('account');await settingsPage().locator('[data-name="refract-server"] [data-provider-mark="refract"]').waitFor();
-            await page.screenshot({path:join(screenshotDir,`kai-settings-glass-account-${page.viewportSize().width}.png`),animations:'disabled'});
+            if(screenshotDir)await page.screenshot({path:join(screenshotDir,`kai-settings-glass-account-${page.viewportSize().width}.png`),animations:'disabled'});
+            const os=await page.context().newCDPSession(page);
+            await os.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'},{name:'prefers-reduced-transparency',value:'reduce'}]});
+            const reducedAccountAction=settingsPage().getByRole('button',{name:'Sign out',exact:true});
+            assert.deepEqual(await materialAlpha(reducedAccountAction),defaultEditMaterial,'Windows reduced-transparency does not create an opaque plate on ambient settings');
+            if(width>=1024){
+              assert.deepEqual(await materialAlpha(settingsPage().locator('[data-ui="settings-tab"][data-name="account"]')),defaultEditMaterial);
+              assert.deepEqual(await materialAlpha(settingsPage().locator('[data-tsugi-search]:has(> [data-ui="settings-search"])')),defaultEditMaterial);
+              const caption=await page.locator('.tsugi-video-shell .tsugi-workspace-titlebar[data-kai-chrome]').evaluate(el=>({shade:getComputedStyle(el,'::before').backgroundImage,blur:getComputedStyle(el,'::before').backdropFilter}));
+              assert.match(caption.shade,/\/ 0\.12\)/,'no black strip over the settings artwork');
+              assert.equal(caption.blur,'none');
+            }
+            if(screenshotDir)await page.screenshot({path:join(screenshotDir,`kai-settings-ambient-reduced-${page.viewportSize().width}.png`),animations:'disabled'});
+            await os.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await os.detach();
+
             await background.evaluate((el,style)=>style===null?el.removeAttribute('style'):el.setAttribute('style',style),existingStyle);
             if(width>=1024)await page.setViewportSize({width:1280,height:760});
             await goSettings('playback');await page.waitForTimeout(300);
