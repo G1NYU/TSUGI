@@ -156,8 +156,11 @@ impl Handoff {
         let started = Instant::now();
         let installer = ready.file.path().to_str().ok_or("update-setup-unavailable")?;
         let install_root = root.to_str().ok_or("update-setup-unavailable")?;
+        // The native download holds the exact hashed file open. The helper must
+        // acquire its own read-only pin to that Windows file identity before READY.
+        let identity = ready.file.file_identity().map_err(|_| "update-integrity")?;
         let payload = json!({"parent":std::process::id(),"installer":installer,
-            "root":install_root,"sha256":ready.sha256,"commit":ready.commit,"tag":ready.tag});
+            "root":install_root,"fileIdentity":identity,"commit":ready.commit,"tag":ready.tag});
         let payload = STANDARD.encode(payload.to_string());
         let warm = ready.helper.lock().map_err(|_| "update-setup-unavailable")?.take();
         let (mut child, prewarmed) = match warm {
@@ -169,11 +172,10 @@ impl Handoff {
         };
         let mut permit = child.stdin.take().ok_or("update-setup-unavailable")?;
         writeln!(permit, "{payload}").map_err(|_| "update-setup-unavailable")?;
+        // READY proves that the helper holds the same file while our pin is live.
         // Closing the pipe on failure leaves the helper without the permit byte.
-        ready.file.reverify().map_err(|_| "update-integrity")?;
-        let verified_ms = started.elapsed().as_millis();
-        if !await_ready(&mut child) { return Err("update-setup-unavailable"); }
-        log::info!("TSUGI updater handoff: helper_prewarmed={prewarmed} verified_ms={verified_ms} ready_ms={}", started.elapsed().as_millis());
+        await_ready(&mut child)?;
+        log::info!("TSUGI updater handoff: helper_prewarmed={prewarmed} ready_ms={}", started.elapsed().as_millis());
         Ok(Self { permit })
     }
 
@@ -182,16 +184,21 @@ impl Handoff {
     }
 }
 
-fn await_ready(child: &mut Child) -> bool {
-    let Some(stdout) = child.stdout.take() else { return false };
+fn await_ready(child: &mut Child) -> Result<(), &'static str> {
+    let stdout = child.stdout.take().ok_or("update-setup-unavailable")?;
     let (send, receive) = std::sync::mpsc::channel();
     if std::thread::Builder::new().name("tsugi-setup-ready".into()).spawn(move || {
         use std::io::Read;
         let mut line = Vec::new();
         let _ = BufReader::new(stdout).take(16).read_until(b'\n', &mut line);
-        let _ = send.send(matches!(line.as_slice(), b"READY\r\n" | b"READY\n"));
-    }).is_err() { return false; }
-    receive.recv_timeout(Duration::from_secs(8)) == Ok(true)
+        let outcome = match line.as_slice() {
+            b"READY\r\n" | b"READY\n" => Ok(()),
+            b"INTEGRITY\r\n" | b"INTEGRITY\n" => Err("update-integrity"),
+            _ => Err("update-setup-unavailable"),
+        };
+        let _ = send.send(outcome);
+    }).is_err() { return Err("update-setup-unavailable"); }
+    receive.recv_timeout(Duration::from_secs(8)).map_err(|_| "update-setup-unavailable")?
 }
 
 fn powershell() -> Option<PathBuf> {

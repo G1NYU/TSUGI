@@ -345,6 +345,8 @@ jobs:
           if ((Get-FileHash -LiteralPath $previous -Algorithm SHA256).Hash.ToLowerInvariant() -cne $asset[0].digest.Substring(7)) { throw 'Previous published installer checksum mismatch' }
           # The live GitHub discovery/download cannot be exercised before the public release.
           ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $previous -PreviousVersion '1.1.2' -UpdaterMode
+          # Rehearse the new pinned-file handoff separately: same installer, old app and profile.
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $previous -PreviousVersion '1.1.2' -UpdaterMode -CurrentHelper
           ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION
           ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $previous -PreviousVersion '1.1.2' -AllUsers
           ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $previous -PreviousVersion '1.1.2'

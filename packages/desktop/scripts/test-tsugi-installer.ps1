@@ -6,7 +6,8 @@ param(
     [switch]$AllUsers,
     [string]$PreviousInstaller,
     [string]$PreviousVersion,
-    [switch]$UpdaterMode
+    [switch]$UpdaterMode,
+    [switch]$CurrentHelper
 )
 $ErrorActionPreference = 'Stop'
 $setup = (Resolve-Path -LiteralPath $Installer).Path
@@ -19,6 +20,7 @@ $updaterSourceCommits = @{
     '1.1.2' = '70189916bf9c84bac5a7a57d099d4999bcd25bdf'
 }
 if ($UpdaterMode -and (-not $PreviousVersion -or -not $PreviousInstaller -or $AllUsers -or -not $updaterSourceCommits.ContainsKey($PreviousVersion))) { throw 'Exact old-helper rehearsal requires a pinned official predecessor installer and current-user scope' }
+if ($CurrentHelper -and -not $UpdaterMode) { throw 'Current helper requires the updater rehearsal.' }
 $previousSetup = if ($PreviousInstaller) { (Resolve-Path -LiteralPath $PreviousInstaller).Path } else { $null }
 $zip = (Resolve-Path -LiteralPath $PortableZip).Path
 $id = [Guid]::NewGuid().ToString('N')
@@ -106,12 +108,13 @@ function Test-OldUpdaterHandoff {
     $oldInfo = Get-Content -LiteralPath (Join-Path $target 'BUILD-INFO.json') -Raw | ConvertFrom-Json
     $nextInfo = Get-Content -LiteralPath (Join-Path $expected 'BUILD-INFO.json') -Raw | ConvertFrom-Json
     if ($oldInfo.repository -cne 'G1NYU/TSUGI' -or $oldInfo.commit -cne $oldCommit -or $nextInfo.repository -cne 'G1NYU/TSUGI' -or $nextInfo.commit -cne $env:GITHUB_SHA) { throw 'Unexpected source identity for exact old helper rehearsal' }
-    $helperBytes = Read-GitBlob "${oldCommit}:packages/desktop/app/src/tsugi_update_handoff.ps1"
-    $bootstrapBytes = Read-GitBlob "${oldCommit}:packages/desktop/app/src/tsugi_update_bootstrap.ps1"
+    $helperCommit = if ($CurrentHelper) { $env:GITHUB_SHA } else { $oldCommit }
+    $helperBytes = Read-GitBlob "${helperCommit}:packages/desktop/app/src/tsugi_update_handoff.ps1"
+    $bootstrapBytes = Read-GitBlob "${helperCommit}:packages/desktop/app/src/tsugi_update_bootstrap.ps1"
     $exe = Join-Path $target 'current/Tsugi.exe'
     $profileDir = Join-Path $data 'WebView2'
     $profileSentinel = Join-Path $profileDir "migration-$id.txt"
-    $old = $null; $helper = $null; $reopened = $null
+    $old = $null; $helper = $null; $reopened = $null; $parentPin = $null
     try {
         $old = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -PassThru
         Wait-VisibleApp $old 45000
@@ -137,14 +140,28 @@ function Test-OldUpdaterHandoff {
         $errors = $helper.StandardError.ReadToEndAsync()
         $payload = [ordered]@{
             parent = $old.Id; installer = $setup; root = $target
-            sha256 = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
             commit = $nextInfo.commit; tag = "v$Version"
-        } | ConvertTo-Json -Compress
+        }
+        if ($CurrentHelper) {
+            . (Join-Path $PSScriptRoot '../../../tools/tsugi-updater-qa/pin-test-installer.ps1')
+            $expectedHash = (Get-Content -LiteralPath (Join-Path (Split-Path -Parent $setup) 'INSTALLER-INFO.json') -Raw | ConvertFrom-Json).installer_sha256
+            $parentPin = Open-TestVerifiedInstaller $setup $expectedHash ([Text.Encoding]::UTF8.GetString($helperBytes))
+            $payload['fileIdentity'] = [TsugiInstallerPin]::Identity($parentPin)
+        } else { $payload['sha256'] = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant() }
+        $payload = $payload | ConvertTo-Json -Compress
         $wire = [Text.Encoding]::ASCII.GetBytes([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($payload)) + "`n")
         $pipe = $helper.StandardInput.BaseStream
+        $readyClock = [Diagnostics.Stopwatch]::StartNew()
         $pipe.Write($wire, 0, $wire.Length); $pipe.Flush()
         $ready = $helper.StandardOutput.ReadLineAsync()
         if (-not $ready.Wait(30000) -or $ready.Result -cne 'READY') { throw 'Old helper did not issue READY for the real installed app' }
+        if ($CurrentHelper) {
+            $parentPin.Dispose(); $parentPin = $null
+            $blocked = $false
+            try { $write = [IO.File]::Open($setup, 'Open', 'Write', 'ReadWrite'); $write.Dispose() } catch { $blocked = $true }
+            if (-not $blocked) { throw 'READY did not retain the verified installer after releasing the native pin' }
+            Write-Host "PASS: candidate READY kept installer pinned; ready_ms=$($readyClock.ElapsedMilliseconds)."
+        }
         $remainingOutput = $helper.StandardOutput.ReadToEndAsync()
         $clock = [Diagnostics.Stopwatch]::StartNew()
         $pipe.WriteByte(1); $pipe.Flush(); $helper.StandardInput.Close()
@@ -158,9 +175,11 @@ function Test-OldUpdaterHandoff {
         $after = Get-Content -LiteralPath (Join-Path $target 'BUILD-INFO.json') -Raw | ConvertFrom-Json
         if ($after.commit -cne $nextInfo.commit -or $after.releaseVersion -cne $Version -or $after.distribution -cne 'tsugi') { throw 'Reopened application has the wrong installed build identity' }
         if ((Get-Content -LiteralPath $profileSentinel -Raw) -cne $id) { throw 'Existing native WebView2 profile directory was replaced' }
-        Write-Host "PASS: exact official v$PreviousVersion helper READY/permit, old PID $($old.Id) exited, verified candidate Setup, new PID $($reopened.Id) visible at same path, profile sentinel preserved, elapsed $($clock.ElapsedMilliseconds)ms. Local candidate only; live OTA not exercised."
+        $lane = if ($CurrentHelper) { 'candidate pinned-file' } else { "exact official v$PreviousVersion" }
+        Write-Host "PASS: $lane helper READY/permit, old PID $($old.Id) exited, verified candidate Setup, new PID $($reopened.Id) visible at same path, profile sentinel preserved, elapsed $($clock.ElapsedMilliseconds)ms. Local candidate only; live OTA not exercised."
         Stop-OwnedApp $reopened
     } finally {
+        if ($parentPin) { $parentPin.Dispose() }
         if ($helper -and -not $helper.HasExited) {
             # Never race uninstall against a still-running Setup process.
             # The runner is disposable; leave it to timeout rather than kill Setup.

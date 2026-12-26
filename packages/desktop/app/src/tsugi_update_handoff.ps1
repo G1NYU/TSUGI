@@ -78,7 +78,7 @@ public sealed class TsugiStageTrack : Control {
     public Color CompletedColor { get; set; }
     public Color ErrorColor { get; set; }
     public Color ErrorInk { get; set; }
-    static readonly string[] Labels = { "CLOSE", "VERIFY", "CHECK", "INSTALL", "REOPEN" };
+    static readonly string[] Labels = { "CLOSE", "CHECK", "INSTALL", "REOPEN" };
     public TsugiStageTrack() {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -131,6 +131,30 @@ public sealed class TsugiStageTrack : Control {
             using (var brush = new SolidBrush(Stopped ? ErrorInk : PillInk))
                 e.Graphics.DrawString(StageLabel, Font, brush, x + (pillWidth-size.Width)/2, (pillHeight-size.Height)/2);
         }
+    }
+}
+public static class TsugiInstallerPin {
+    [StructLayout(LayoutKind.Sequential)]
+    struct FileInfo {
+        public uint Attributes, CreationLow, CreationHigh, AccessLow, AccessHigh,
+            WriteLow, WriteHigh, Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+    }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle handle, out FileInfo info);
+    public static string Identity(FileStream file) {
+        FileInfo info;
+        if (!GetFileInformationByHandle(file.SafeFileHandle, out info) || info.Links != 1 || (info.Attributes & 0x410) != 0)
+            throw new IOException("Installer is not an ordinary, single-link file.");
+        return String.Format("{0:X8}:{1:X8}:{2:X8}", info.Volume, info.IndexHigh, info.IndexLow);
+    }
+    public static FileStream Open(string path, string expected) {
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Installer is a reparse point.");
+        var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try {
+            if (Identity(stream) != expected) throw new IOException("The downloaded installer identity changed.");
+            return stream;
+        } catch { stream.Dispose(); throw; }
     }
 }
 public static class TsugiFileLocks {
@@ -281,15 +305,14 @@ function InstalledScope {
 }
 
 function Set-UpdatePhase([string]$phase) {
-    $phasesInOrder = @('closing', 'verifying', 'checking-locks', 'installing', 'reopening')
+    $phasesInOrder = @('closing', 'checking-locks', 'installing', 'reopening')
     $bar.Stage = [Array]::IndexOf($phasesInOrder, $phase)
     $stage.Text = 'Step ' + ($bar.Stage + 1) + ' of ' + $phasesInOrder.Count
-    $bar.StageLabel = @('Closing', 'Verifying', 'Checking', 'Installing', 'Reopening')[$bar.Stage]
+    $bar.StageLabel = @('Closing', 'Checking', 'Installing', 'Reopening')[$bar.Stage]
     $bar.AccessibleDescription = $stage.Text + ': ' + $bar.StageLabel
     $bar.Invalidate()
     switch ($phase) {
         'closing' { $message.Text = 'Closing TSUGI'; $detail.Text = 'Finishing up safely before Setup starts.' }
-        'verifying' { $message.Text = 'Checking the installer'; $detail.Text = 'Verifying the downloaded update before opening it.' }
         'checking-locks' { $message.Text = 'Getting Windows ready'; $detail.Text = 'Making sure no TSUGI files are still in use.' }
         'installing' { $message.Text = 'Installing the update'; $detail.Text = 'Leave this window open. TSUGI will reopen on its own.' }
         'reopening' { $message.Text = 'Reopening TSUGI'; $detail.Text = 'The update is installed. Starting TSUGI again.' }
@@ -298,6 +321,7 @@ function Set-UpdatePhase([string]$phase) {
 
 $bodyFace = $null
 $headingFace = $null
+$installerPin = $null
 $payload = [Console]::In.ReadLine()
 if ([string]::IsNullOrEmpty($payload)) { $progress.Dispose(); exit 0 }
 try {
@@ -308,6 +332,10 @@ try {
     $root = [IO.Path]::GetFullPath([string]$config.root).TrimEnd('\')
     $currentExe = Join-Path $root 'current\Tsugi.exe'
     $installer = [string]$config.installer
+    # The parent has already SHA-256 verified and pinned the file. Acquire our
+    # own deny-write/delete handle to the same identity before acknowledging READY.
+    try { $installerPin = [TsugiInstallerPin]::Open($installer, [string]$config.fileIdentity) }
+    catch { [Console]::WriteLine('INTEGRITY'); [Console]::Out.Flush(); throw }
     $key = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
     $scope = InstalledScope
     $before = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
@@ -351,8 +379,8 @@ try {
     [Console]::Out.Flush()
     $permission = [TsugiHandoffWindow]::ReadPermit()
     while (-not $permission.Wait(30)) { [Windows.Forms.Application]::DoEvents() }
-    if ($permission.Result -ne 1) { $progress.Dispose(); exit 0 }
-} catch { $progress.Dispose(); exit 1 }
+    if ($permission.Result -ne 1) { $installerPin.Dispose(); $progress.Dispose(); exit 0 }
+} catch { if ($installerPin) { $installerPin.Dispose() }; $progress.Dispose(); exit 1 }
 $originalExited = $false
 $installed = $false
 try {
@@ -366,31 +394,30 @@ try {
     if ((InstalledScope) -ne $scope) { throw 'The installation scope changed.' }
     $setupArguments = @($scope, ('/DIR="' + $root + '"'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1')
     $phases = [Collections.Concurrent.ConcurrentQueue[string]]::new()
-    Set-UpdatePhase 'verifying'
+    Set-UpdatePhase 'checking-locks'
     [Windows.Forms.Application]::DoEvents()
     $operation = [PowerShell]::Create()
     try {
-        # Keep the progress form responsive during checksum, lock checks and Setup.
+        # Keep the progress form responsive during lock checks and Setup.
         [void]$operation.AddScript({
-            param($installer, $root, $expectedHash, $setupArgs, $phases)
+            param($installer, $root, $identity, $setupArgs, $phases)
             $ErrorActionPreference = 'Stop'
-            # Keep the verified file open without write or delete sharing through Setup.
-            $handle = [IO.File]::Open($installer, 'Open', 'Read', 'Read')
+            # Confirm the launch path still points to the pinned file. No second hash.
+            $handle = [TsugiInstallerPin]::Open($installer, $identity)
             try {
-                $sha = [Security.Cryptography.SHA256]::Create()
-                try { $actual = ([BitConverter]::ToString($sha.ComputeHash($handle))).Replace('-', '').ToLowerInvariant() }
-                finally { $sha.Dispose() }
-                if ($actual -cne $expectedHash) { throw 'The downloaded installer no longer matches its checksum.' }
                 $phases.Enqueue('checking-locks')
                 $files = @([IO.Directory]::EnumerateFiles((Join-Path $root 'current'), '*', 'AllDirectories'))
                 $files += @('BUILD-INFO.json','.tsugi-installed','README-INSTALL.txt','LICENSE') | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
                 if (-not [TsugiFileLocks]::WaitUntilClear([string[]]$files)) {
                     throw 'A TSUGI file is still in use. Close the other window or player and try again.'
                 }
-                $phases.Enqueue('installing')
-                (Start-Process -FilePath $installer -ArgumentList $setupArgs -Wait -PassThru).ExitCode
+                $launchPin = [TsugiInstallerPin]::Open($installer, $identity)
+                try {
+                    $phases.Enqueue('installing')
+                    (Start-Process -FilePath $installer -ArgumentList $setupArgs -Wait -PassThru).ExitCode
+                } finally { $launchPin.Dispose() }
             } finally { $handle.Dispose() }
-        }.ToString()).AddArgument($installer).AddArgument($root).AddArgument([string]$config.sha256).AddArgument($setupArguments).AddArgument($phases)
+        }.ToString()).AddArgument($installer).AddArgument($root).AddArgument([string]$config.fileIdentity).AddArgument($setupArguments).AddArgument($phases)
         $pending = $operation.BeginInvoke()
         [string]$phase = ''
         while (-not $pending.AsyncWaitHandle.WaitOne(30)) {
@@ -433,6 +460,7 @@ try {
         Start-Process -FilePath $currentExe -WorkingDirectory (Split-Path -Parent $currentExe)
     }
 } finally {
+    $installerPin.Dispose()
     $pulse.Dispose()
     if ($art.Image) { $art.Image.Dispose() }
     $brandFont.Dispose()

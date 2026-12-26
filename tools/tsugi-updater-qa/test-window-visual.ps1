@@ -164,8 +164,11 @@ function Save-NativeWindow($window, [string]$name) {
         $bitmap.Save((Join-Path $out "$name.png"), [Drawing.Imaging.ImageFormat]::Png)
     } finally { $graphics.Dispose(); $bitmap.Dispose() }
 }
+$parentPin = $null
 try {
-    $config = @{ root=$root; parent=$app.Id; installer=$setup; sha256=$sha; tag=$tag; commit=$commit } | ConvertTo-Json -Compress
+    . (Join-Path $PSScriptRoot 'pin-test-installer.ps1')
+    $parentPin = Open-TestVerifiedInstaller $setup $sha $helperSource
+    $config = @{ root=$root; parent=$app.Id; installer=$setup; fileIdentity=[TsugiInstallerPin]::Identity($parentPin); tag=$tag; commit=$commit } | ConvertTo-Json -Compress
     $pipe = $preview.StandardInput.BaseStream
     $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($config))
     $request = [Text.Encoding]::ASCII.GetBytes($encoded + "`n")
@@ -179,6 +182,7 @@ try {
     if ($ready.Result -cne 'READY') {
         throw "Expected READY, read [$($ready.Result)]."
     }
+    $parentPin.Dispose(); $parentPin = $null
     $preview.Refresh()
     $window = [Windows.Automation.AutomationElement]::FromHandle($preview.MainWindowHandle)
     if ($window.Current.Name -cne 'Updating TSUGI' -or $window.Current.IsOffscreen -or $app.HasExited) {
@@ -207,7 +211,7 @@ try {
         if ($app.HasExited -and (Find-Label $window 'Installing the update')) {
             if ($window.Current.IsOffscreen) { throw 'Progress disappeared during Setup.' }
             $bounds = $window.Current.BoundingRectangle
-            foreach ($label in @($tag, 'Installing the update', 'Leave this window open. TSUGI will reopen on its own.', 'Step 4 of 5')) {
+            foreach ($label in @($tag, 'Installing the update', 'Leave this window open. TSUGI will reopen on its own.', 'Step 3 of 4')) {
                 $control = Find-Label $window $label
                 if (-not $control -or $control.Current.IsOffscreen -or -not $bounds.Contains($control.Current.BoundingRectangle)) {
                     throw "Installer label is invisible or clipped: $label"
@@ -262,6 +266,7 @@ try {
     }
     if (-not $preview.WaitForExit(10000) -or $preview.ExitCode -ne 0) { throw 'The update window did not finish normally.' }
 } finally {
+    if ($parentPin) { $parentPin.Dispose() }
     try { $preview.StandardInput.Close() } catch { }
     if (-not $preview.HasExited) { $preview.Kill() }
     $preview.Dispose()
