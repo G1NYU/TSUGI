@@ -120,19 +120,21 @@ jobs:
           Windows installer, native launch, previous and current updater handoff, data-preserving upgrades, web tests and synthetic native transfer/identity fixtures passed. Actual network speed, third-party account behavior and physical Windows setups can vary.
           NOTES
           printf '\n- [Exact verified CI run](https://github.com/G1NYU/TSUGI/actions/runs/%s)\n- Source: \x60%s\x60\n- Artifact ID: %s\n' "$CANDIDATE_RUN" "$CANDIDATE_SHA" "$(jq -er .id "$RUNNER_TEMP/artifact.json")" >> "$RUNNER_TEMP/notes.md"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -es --arg tag "$TAG" '[.[][]|select(.tag_name==$tag)] | if length<=1 then . else error("Ambiguous releases") end' > "$RUNNER_TEMP/matching.json"
+          # GitHub can assign an untagged-* placeholder to a draft until publication.
+          # Recover only the uniquely identified draft for this same tested run and artifact.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -es --arg tag "$TAG" --arg sha "$CANDIDATE_SHA" --arg run "$CANDIDATE_RUN" --arg id "$EXACT_ARTIFACT_ID" '[.[][]|select(.tag_name==$tag or (.draft and .target_commitish==$sha and .name==("TSUGI "+$tag) and ((.body//"")|contains("/actions/runs/"+$run)) and ((.body//"")|contains("Artifact ID: "+$id))))] | if length<=1 then . else error("Ambiguous releases") end' > "$RUNNER_TEMP/matching.json"
           count=$(jq length "$RUNNER_TEMP/matching.json")
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           if test "$count" = 0; then
             test "$latest" = v1.1.2
             gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" | jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref!=$ref)' >/dev/null
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$CANDIDATE_SHA" --title "TSUGI $TAG" --draft --notes-file "$RUNNER_TEMP/notes.md"
-            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -es --arg tag "$TAG" '[.[][]|select(.tag_name==$tag)]|if length==1 then .[0] else error("Missing unique draft") end' > "$RUNNER_TEMP/release.json"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f target_commitish="$CANDIDATE_SHA" -f name="TSUGI $TAG" -F draft=true -F prerelease=false -f "body=$(cat "$RUNNER_TEMP/notes.md")" > "$RUNNER_TEMP/release.json"
           else
             jq -e '.[0]' "$RUNNER_TEMP/matching.json" > "$RUNNER_TEMP/release.json"
           fi
           release_id=$(jq -er .id "$RUNNER_TEMP/release.json")
-          jq -e --arg sha "$CANDIDATE_SHA" --arg run "$CANDIDATE_RUN" --arg id "$(jq -r .id "$RUNNER_TEMP/artifact.json")" '.target_commitish==$sha and (.prerelease|not) and (.body|contains("/actions/runs/"+$run)) and (.body|contains("Artifact ID: "+$id))' "$RUNNER_TEMP/release.json" >/dev/null
+          jq -e --arg sha "$CANDIDATE_SHA" --arg run "$CANDIDATE_RUN" --arg id "$(jq -r .id "$RUNNER_TEMP/artifact.json")" '.target_commitish==$sha and (.prerelease|not) and ((.body//"")|contains("/actions/runs/"+$run)) and ((.body//"")|contains("Artifact ID: "+$id))' "$RUNNER_TEMP/release.json" >/dev/null
           if jq -e .draft "$RUNNER_TEMP/release.json" >/dev/null; then
             test "$latest" = v1.1.2
             # Resume only this exact draft. Never replace a mismatched uploaded asset.
@@ -147,7 +149,8 @@ jobs:
           PYTHON
             while IFS= read -r asset; do
               if ! jq -e --arg asset "$asset" 'any(.assets[]; .name==$asset)' "$RUNNER_TEMP/release.json" >/dev/null; then
-                gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$(jq -er --arg asset "$asset" '.[$asset].path' "$RUNNER_TEMP/assets.json")"
+                # Upload against the immutable release ID, not GitHub's temporary draft tag.
+                curl --fail-with-body --silent --show-error --proto '=https' --request POST -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --data-binary "@$(jq -er --arg asset "$asset" '.[$asset].path' "$RUNNER_TEMP/assets.json")" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$release_id/assets?name=$asset" > "$RUNNER_TEMP/upload-$asset.json"
               fi
             done < <(jq -r 'keys[]' "$RUNNER_TEMP/assets.json")
           fi
@@ -170,7 +173,15 @@ jobs:
           if jq -e .draft "$RUNNER_TEMP/release.json" >/dev/null; then
             test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/research/tsugi-1.1.3-test" --jq .object.sha)" = "$CANDIDATE_SHA"
             test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v1.1.2
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+            # Pin the lightweight source tag only after every draft asset is verified.
+            refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG")
+            existing=$(jq -r --arg ref "refs/tags/$TAG" '[.[]|select(.ref==$ref)]|length' <<< "$refs")
+            if test "$existing" = 0; then
+              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$CANDIDATE_SHA" >/dev/null
+            else
+              jq -e --arg ref "refs/tags/$TAG" --arg sha "$CANDIDATE_SHA" '[.[]|select(.ref==$ref and .object.type=="commit" and .object.sha==$sha)]|length==1' <<< "$refs" >/dev/null
+            fi
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" -f tag_name="$TAG" -f target_commitish="$CANDIDATE_SHA" -F draft=false -F prerelease=false -f make_latest=true >/dev/null
           fi
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" | jq -e --arg sha "$CANDIDATE_SHA" --arg ref "refs/tags/$TAG" '.ref==$ref and .object.type=="commit" and .object.sha==$sha' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/latest.json"
