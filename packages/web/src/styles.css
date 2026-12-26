@@ -3310,13 +3310,13 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] :is(.tsugi-hub-columns,.tsugi-hub-remote-columns) { border-bottom-width:0!important; }
 
 /* Data rows share the same palette in Music, Reader, Vault and Movies.
-   Reader chapter and Music Search bands own their stripe, including the
-   action cells. Their nested open/play buttons are not independent rows. */
+   Reader chapter bands own their stripe, including the action cells.
+   Music Search uses transparent rows over its artwork canvas (oto.css). */
 :root[data-host='desktop'] :is(
   .tsugi-read-row:not(:where(.tsugi-series-chapters :is(.tsugi-chapter-list-item,.tsugi-novel-chapter-item) > .tsugi-chapter-row)),
   .tsugi-chapter-list-item,.tsugi-chapter-versions,
   .tsugi-reader-setting-toggle,.tsugi-reading-resume-card,
-  .tsugi-search-track-line,[data-ui='music-track-row']:not(:where(.tsugi-search-track-line > [data-ui='music-track-row'])),.tsugi-collection-row,
+  [data-ui='music-track-row']:not(:where(.tsugi-search-track-line > [data-ui='music-track-row'])),.tsugi-collection-row,
   .tsugi-entry-list > button,
   .tsugi-music-chart-row,.tsugi-library-tracks > li,.tsugi-queue-list > li,
   .tsugi-source-row,.tsugi-source-addon,

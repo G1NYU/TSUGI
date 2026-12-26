@@ -136,9 +136,6 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-results-heading > span { color:var(--tsugi-muted); font-size:11px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-list { display:grid; gap:4px; padding:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line { border:0; border-radius:var(--tsugi-radius-control,8px); padding-inline-end:8px; overflow:visible; background:transparent; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line:nth-child(even) { background:transparent; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line:hover { background:var(--tsugi-row-hover); }
-:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line[data-active='true'] { background:var(--tsugi-row-active); }
 :root[data-host='desktop'] .tsugi-oto [data-ui='music-track-row'] { min-height:72px; gap:12px; padding:12px; background:transparent; border:0; }
 :root[data-host='desktop'] .tsugi-oto [data-ui='music-track-row'] > .oto-row-art { width:44px; height:44px; border-radius:var(--tsugi-radius-small,6px); }
 :root[data-host='desktop'] .tsugi-oto [data-ui='music-track-row'] .font-medium { font:var(--tsugi-type-main-compact); }
@@ -1246,8 +1243,12 @@
 :root[data-host='desktop'] .tsugi-oto :is(.tsugi-search-track-line,.tsugi-hub-collection .tsugi-music-detail-track,.tsugi-music-hub .tsugi-collection-row) {
   border-radius:0;
 }
-:root[data-host='desktop'] .tsugi-oto :is(.tsugi-search-track-line,.tsugi-hub-collection .tsugi-music-detail-track,.tsugi-music-hub .tsugi-collection-row)[data-active='true'] {
+:root[data-host='desktop'] .tsugi-oto :is(.tsugi-hub-collection .tsugi-music-detail-track,.tsugi-music-hub .tsugi-collection-row)[data-active='true'] {
   background:transparent;color:var(--tsugi-accent);
+}
+/* The current search track remains recognizable without hiding the artwork. */
+:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line[data-active='true'] {
+  background:color-mix(in srgb,var(--tsugi-accent) 4%,transparent);color:var(--tsugi-accent);
 }
 :root[data-host='desktop'] .tsugi-oto :is(.tsugi-search-track-line,.tsugi-hub-collection .tsugi-music-detail-track,.tsugi-music-hub .tsugi-collection-row)[data-active='true'] :is(.font-medium,.tsugi-collection-title strong) {
   color:var(--tsugi-accent);

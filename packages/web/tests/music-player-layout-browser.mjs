@@ -286,6 +286,14 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await deck.waitFor();
       const label = deck.locator('.oto-tape-cartridge-label');
       const reelWindow = deck.locator('[data-ui="tape-reels"]');
+      const assertSideAlignment = async () => {
+        const alignment=await label.locator('.oto-tape-side').evaluate(side=>{
+          const box=el=>el.getBoundingClientRect();
+          const a=box(side.querySelector('strong')), b=box(side.querySelector('span')), label=box(side.closest('.oto-tape-cartridge-label'));
+          return {delta:Math.abs(a.x+a.width/2-b.x-b.width/2), contained:a.right<=label.right&&b.right<=label.right};
+        });
+        assert.ok(alignment.delta<=1&&alignment.contained,'Side A and playback status share a centerline: '+JSON.stringify(alignment));
+      };
       const artwork=deck.locator('.oto-tape-source .oto-reference-art');
       assert.equal(await deck.locator('.oto-tape-fastener').count(),4);
       assert.equal(await deck.locator('.oto-tape-reel').count(),2);
@@ -321,6 +329,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await page.waitForFunction(()=>document.querySelector('[data-ui="tape-deck"]')?.dataset.playing==='false');
       assert.equal(await reel.evaluate(node=>getComputedStyle(node).animationPlayState),'paused');
       assert.equal(await play.locator('svg').getAttribute('data-prototype-glyph'),'play');
+      await assertSideAlignment();
       await seek.press('Home');
       await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime<.5);
       await seek.press('ArrowRight');
@@ -340,7 +349,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       assert.ok(await play.evaluate(node=>node.matches(':hover')));
       await play.click();
       await page.waitForFunction(()=>document.querySelector('[data-ui="tape-deck"]')?.dataset.playing==='true');
-      for (const [width,height] of [[2560,1440],[2048,1152],[440,900]]) {
+      for (const [width,height] of [[2560,1440],[2048,1124],[440,900]]) {
         await page.setViewportSize({width,height});
         await page.mouse.move(2,2);
         const geometry = await deck.evaluate(node=>{
@@ -361,6 +370,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         assert.ok(await label.getByRole('heading').evaluate(node=>parseFloat(getComputedStyle(node).fontSize)<=25));
         assert.equal(await play.locator('svg').evaluate(node=>node.getBoundingClientRect().width),18);
         assert.equal(await label.getByText('Side A',{exact:true}).count(),1);
+        await assertSideAlignment();
         assert.ok(await play.evaluate(node=>node.getBoundingClientRect().height>=44));
         await capture('tape-deck-'+width+'x'+height);
       }
@@ -373,6 +383,13 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await queue.getByRole('button',{name:'Close queue',exact:true}).click();
       assert.ok(await deck.getByRole('button',{name:'Queue',exact:true}).evaluate(node=>document.activeElement===node));
       await deck.getByRole('button',{name:'Lyrics',exact:true}).click();
+      const lyricDock=dialog.locator('[data-ui="native-listening-dock"]');
+      await lyricDock.waitFor();
+      for(const [width,height] of [[2048,1124],[440,900]]) {
+        await page.setViewportSize({width,height});
+        assert.equal(await lyricDock.evaluate(node=>getComputedStyle(node).borderTopWidth),'0px','lyrics transport has no divider');
+        await capture('tape-lyrics-no-divider-'+width+'x'+height);
+      }
       await dialog.getByRole('button',{name:'Close lyrics',exact:true}).click();
       await deck.waitFor();
       assert.ok(await deck.getByRole('button',{name:'Lyrics',exact:true}).evaluate(node=>document.activeElement===node));

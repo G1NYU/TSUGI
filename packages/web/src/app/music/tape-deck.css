@@ -34,7 +34,7 @@
 .oto-tape-stamp,.oto-tape-side{
   font:700 11px/1.35 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.11em
 }
-.oto-tape-side{display:grid;justify-items:end;flex:none;gap:5px;text-align:end;color:#4b4a45;font-size:10px}
+.oto-tape-side{display:grid;justify-items:center;flex:none;max-inline-size:45%;gap:5px;text-align:center;overflow-wrap:anywhere;color:#4b4a45;font-size:10px}
 .oto-tape-side strong{background:#242423;color:#fff;border-radius:50px;padding:4px 8px;white-space:nowrap}
 :root[data-host="desktop"] .oto-player[data-stage="tape"] .oto-reference-stage .oto-tape-track .tsugi-track-title{
   font-size:clamp(19px,4.6vw,25px);font-weight:750;line-height:1.17;margin:4px 0;color:var(--tsugi-ink);text-align:start

@@ -104,41 +104,46 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     const verifyBands = async () => {
       const paint=await bands.evaluateAll(rows=>rows.map(row=>{
         const bg=node=>getComputedStyle(node).backgroundColor;
-        return {row:bg(row),open:bg(row.querySelector('[data-ui="music-track-row"]')),
+        const pixel=document.createElement('canvas');pixel.width=1;pixel.height=1;
+        const ctx=pixel.getContext('2d');ctx.fillStyle=bg(row);ctx.fillRect(0,0,1,1);
+        return {row:bg(row),alpha:ctx.getImageData(0,0,1,1).data[3],open:bg(row.querySelector('[data-ui="music-track-row"]')),
           actions:[...row.querySelectorAll(':scope > .tsugi-icon-action')].map(bg),
           divider:getComputedStyle(row,'::after').content,right:row.getBoundingClientRect().right};
       }));
       assert.equal(paint.length,3,'all three provider track rows render');
       assert.ok(paint.every(r=>r.open==='rgba(0, 0, 0, 0)'&&r.actions.every(c=>c==='rgba(0, 0, 0, 0)')&&r.divider==='none'&&r.right<=page.viewportSize().width),
-        'the row alone paints the stripe through the action cells: '+JSON.stringify(paint));
+        'the row alone paints interaction feedback through the action cells: '+JSON.stringify(paint));
       return paint;
     };
     await page.mouse.move(1,1);
-    const stripes=await verifyBands();
-    assert.notEqual(stripes[0].row,stripes[1].row,'adjacent search rows use alternating tones');
-    assert.equal(stripes[0].row,stripes[2].row);
+    const idle=await verifyBands();
+    assert.ok(idle.every(row=>row.row==='rgba(0, 0, 0, 0)'), 'idle search rows reveal the artwork canvas: '+JSON.stringify(idle));
     const countPaint=await count.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,
       radius:getComputedStyle(el).borderRadius,background:getComputedStyle(el).backgroundColor}));
     assert.equal(await count.textContent(),'3');
     assert.equal(countPaint.radius,'50%','the track count is a circle');
     assert.ok(countPaint.width>=34&&Math.abs(countPaint.width-countPaint.height)<1&&countPaint.background!=='rgba(0, 0, 0, 0)');
-    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-chapter-bands-2048.png'),animations:'disabled'});
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-transparent-2048.png'),animations:'disabled'});
     await bands.nth(1).locator('[data-ui="music-track-row"]').hover();
-    assert.notEqual((await verifyBands())[1].row,stripes[1].row,'hover colors the entire alternate band');
+    assert.notEqual((await verifyBands())[1].row,idle[1].row,'hover colors the entire row');
     await bands.nth(1).locator('[data-ui="music-track-row"]').focus();
     await page.keyboard.press('Tab');
     assert.ok(await bands.nth(1).getByRole('button',{name:'Queue actions'}).evaluate(el=>el===document.activeElement),'keyboard reaches the independent row action');
     await page.mouse.move(1,1);
-    assert.notEqual((await verifyBands())[1].row,stripes[1].row,'keyboard focus colors the entire alternate band');
+    assert.notEqual((await verifyBands())[1].row,idle[1].row,'keyboard focus colors the entire row');
     await music.locator('[data-ui="music-track-row"]').filter({hasText:'Alpha fixture song'}).first().click();
     await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(message => message.type === 'music-audio-load'));
     await bands.first().locator('[aria-current=true]').waitFor();
-    assert.notEqual((await verifyBands())[0].row,stripes[0].row,'active playback colors the whole track band');
+    const active=(await verifyBands())[0];
+    assert.ok(active.alpha>0&&active.alpha<=38,'current-track tint stays translucent: '+JSON.stringify(active));
+    await input.focus();
+    await page.mouse.move(1,1);
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-playing-2048.png'),animations:'disabled'});
     await page.setViewportSize({width:440,height:900});
     await assertToolbarSpacing();
-    await verifyBands();
+    assert.ok((await verifyBands()).slice(1).every(row=>row.row==='rgba(0, 0, 0, 0)'), 'compact idle tracks remain transparent');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),'Music Search fits the compact viewport');
-    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-chapter-bands-440.png'),animations:'disabled'});
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-transparent-440.png'),animations:'disabled'});
     await page.setViewportSize({width:1440,height:900});
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await assertSingleSearch();
