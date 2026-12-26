@@ -64,7 +64,7 @@ import type { ResumeRow, ResumeTarget } from './lib/up-next';
 import type { AioResumeTarget } from './lib/aio-resume';
 import type { LibrarySearchRecord, LibraryTarget } from './lib/local-library-search';
 import { savedWatchRecord } from './lib/local-library-read';
-import { LocalLibrarySearch } from './components/shell/local-library-search';
+import { LocalLibrarySearch, type SpotlightAction } from './components/shell/local-library-search';
 import { normalizeSeriesIntent, type AnimeSeriesIntent } from './lib/anime-series-links';
 import { DesktopLandingPage } from './app/desktop-landing/page';
 import { canOpenAioResume } from './app/desktop-landing/home-aio-resume';
@@ -236,10 +236,11 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const [libraryScope,setLibraryScope] = React.useState<LibraryTarget['kind']>();
   const [libraryProvider,setLibraryProvider] = React.useState<'music'|'read'|null>(null);
   const [libraryThemeSearch,setLibraryThemeSearch] = React.useState(false);
-  const closeLibrarySearch = React.useCallback(()=>{setLibraryQuery(null);setLibraryScope(undefined);setLibraryProvider(null);setLibraryThemeSearch(false);},[]);
+  const [libraryActionsMode,setLibraryActionsMode] = React.useState(false);
+  const closeLibrarySearch = React.useCallback(()=>{setLibraryQuery(null);setLibraryScope(undefined);setLibraryProvider(null);setLibraryThemeSearch(false);setLibraryActionsMode(false);},[]);
   const [libraryTarget,setLibraryTarget] = React.useState<LibraryTarget|null>(null);
   const consumeLibraryTarget = React.useCallback((target: LibraryTarget)=>setLibraryTarget(value=>value===target?null:value),[]);
-  const openLibrarySearch = React.useCallback((query = '', scope?: LibraryTarget['kind'])=>{setLibraryProvider(null);setLibraryThemeSearch(false);setLibraryQuery(query.slice(0,200));setLibraryScope(scope);},[]);
+  const openLibrarySearch = React.useCallback((query = '', scope?: LibraryTarget['kind'])=>{setLibraryProvider(null);setLibraryThemeSearch(false);setLibraryActionsMode(false);setLibraryQuery(query.slice(0,200));setLibraryScope(scope);},[]);
   const [globalSettings, setGlobalSettings] = React.useState(false);
   const [returningInstallation] = React.useState(hasCompletedIntroduction);
   const [settingsTarget, setSettingsTarget] = React.useState<WorkspaceSettingTarget | null>(null);
@@ -260,23 +261,36 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   // workspace search, without sending the local palette's text to providers.
   function visibleSearchTrigger(selector:string) {
     return Array.from(document.querySelectorAll<HTMLButtonElement>(selector))
-      .find(node=>!node.disabled&&node.getClientRects().length&&!node.closest('[hidden],[inert]'));
+      .find(node=>!node.disabled&&node.getClientRects().length&&!node.closest('[hidden],[inert],[aria-hidden="true"]')&&getComputedStyle(node).visibility==='visible');
   }
   function providerSearchTrigger(provider:'music'|'read') {
     return visibleSearchTrigger(`[data-page="${provider}"] [data-rail-primary="search"]`);
+  }
+  function transportTrigger(action:'toggle'|'previous'|'next') {
+    return visibleSearchTrigger(`[data-page="music"] button[data-transport-action="${action}"], [data-ui="reading-music-controls"] button[data-transport-action="${action}"]`);
+  }
+  // Active readers and players own focus and playback. Never open commands over
+  // them or navigate away from their session without their own close action.
+  function activeMediaSurface() {
+    return Array.from(document.querySelectorAll('[data-page="player"], .tsugi-chapter-reader[data-active="true"], [data-ui="tsugi-book-reader"], .tsugi-lnreader-reading, [data-ui="ink-video-content"][data-playing="true"]'))
+      .some(node=>node.getClientRects().length&&!node.closest('[hidden],[inert],[aria-hidden="true"]')&&getComputedStyle(node).visibility==='visible');
   }
   function animeThemeSearchTrigger() {
     return visibleSearchTrigger('[data-page="music"] [data-ui="anime-music"] button[data-anime-theme-search]');
   }
   React.useEffect(()=>{
     const provider=area==='music'?'music':area==='read'&&readPane==='manga'&&readerReady?'read':null;
-    if(!desktop||!provider||globalSettings||libraryQuery!==null)return;
+    if(!desktop||globalSettings||libraryQuery!==null)return;
     function shortcut(event:KeyboardEvent){
-      if(!provider||event.defaultPrevented||event.isComposing||event.repeat||!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||event.key.toLowerCase()!=='k')return;
+      if(event.defaultPrevented||event.isComposing||event.repeat||!(event.ctrlKey||event.metaKey)||event.altKey||event.key.toLowerCase()!=='k')return;
       if(Array.from(document.querySelectorAll('dialog[open],[role="dialog"][aria-modal="true"]')).some(node=>node.getClientRects().length&&!node.closest('[hidden],[inert],[aria-hidden="true"]')&&getComputedStyle(node).visibility==='visible'))return;
-      if(!providerSearchTrigger(provider))return;
+      if(event.shiftKey){
+        if(activeMediaSurface())return;
+        event.preventDefault();setLibraryProvider(provider&&providerSearchTrigger(provider)?provider:null);setLibraryThemeSearch(provider==='music'&&!!animeThemeSearchTrigger());setLibraryActionsMode(true);setLibraryQuery('');return;
+      }
+      if(!provider||!providerSearchTrigger(provider))return;
       event.preventDefault();
-      setLibraryProvider(provider);setLibraryThemeSearch(provider==='music'&&!!animeThemeSearchTrigger());setLibraryQuery('');
+      setLibraryActionsMode(false);setLibraryProvider(provider);setLibraryThemeSearch(provider==='music'&&!!animeThemeSearchTrigger());setLibraryQuery('');
     }
     window.addEventListener('keydown',shortcut,true);
     return ()=>window.removeEventListener('keydown',shortcut,true);
@@ -427,6 +441,9 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   },[area,base,openPreferredServer,openWatchPane,watchResumePane,streamingDestination,initialWatchProfile]);
   const openServerSearch=React.useCallback((title:string)=>{openVideo();navigate(to.search(title));},[openVideo]);
   const openWelcome = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setArea('welcome'); }, []);
+  const [upNextRequested,setUpNextRequested]=React.useState(false);
+  const consumeUpNextRequest=React.useCallback(()=>setUpNextRequested(false),[]);
+  const openUpNext=()=>{openWelcome();setUpNextRequested(true);};
   const openVideoDownloads = React.useCallback(() => { openVideo(); navigate(to.downloads); }, [openVideo]);
   const openResume = React.useCallback((target: ResumeTarget) => {
     if(target.kind==='aio'){
@@ -483,6 +500,29 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     const destination=libraryTarget.kind==='watch'?'watch':libraryTarget.kind==='playlist'?'music':libraryTarget.kind==='vault'?'vault':'read';
     if(area!==destination)consumeLibraryTarget(libraryTarget);
   },[area,libraryTarget,consumeLibraryTarget]);
+  // The same handlers used by the rail, settings, and Up Next own these
+  // commands. No provider search or media resolution happens from typing.
+  const currentMusic=musicResumeRows.find(row=>row.current&&row.available);
+  const allowMusicCommands=allowsMusicPlayback(area,watchPlaying)&&!(area==='read'&&readPane==='stories');
+  const spotlightActions:SpotlightAction[]=libraryQuery!==null&&!activeMediaSurface()?[
+    {id:'home',label:t`Open Home`,icon:'home',open:openWelcome},
+    {id:'video',label:kaiEdition?t`Open AIOStreams`:t`Open Movies & TV`,icon:'video',open:openMovies},
+    {id:'music',label:t`Open Music`,icon:'music',open:openMusic},
+    ...(reading||books?[{id:'read',label:t`Open Read`,icon:'book' as const,open:openRead}]:[]),
+    {id:'vault',label:t`Open Vault`,icon:'vault',open:openVault},
+    {id:'up-next',label:t`Open Up next`,detail:t`Resume media`,icon:'history',open:openUpNext},
+    {id:'settings',label:t`Open app settings`,icon:'settings',open:openSettings},
+    {id:'updates',label:t`Open update settings`,icon:'refresh',open:openUpdates},
+    ...(workspaceSettings['reader-repositories']?[{id:'reader-sources',label:t`Open Reader repositories`,icon:'plug' as const,open:()=>openWorkspaceSetting('reader-repositories')}]:[]),
+    ...(workspaceSettings['music-connect-source']?[{id:'music-sources',label:t`Open Music sources`,icon:'plug' as const,open:()=>openWorkspaceSetting('music-connect-source')}]:[]),
+    ...(currentMusic&&allowMusicCommands?[{id:'now-playing',label:t`Open current music`,detail:currentMusic.title,icon:'disc' as const,open:()=>openResume(currentMusic.target)}]:[]),
+    ...(currentMusic&&allowMusicCommands&&transportTrigger('toggle')?[{
+      id:'music-toggle',label:currentMusic.playing?t`Pause music`:t`Resume music`,detail:currentMusic.title,icon:currentMusic.playing?'pause' as const:'play' as const,
+      open:()=>{const control=transportTrigger('toggle');if(control?.getAttribute('aria-label')===(currentMusic.playing?t`Pause`:t`Play`))control.click();},
+    }]:[]),
+    ...(currentMusic&&allowMusicCommands&&transportTrigger('previous')?[{id:'music-previous',label:t`Previous track`,icon:'previous' as const,open:()=>transportTrigger('previous')?.click()}]:[]),
+    ...(currentMusic&&allowMusicCommands&&transportTrigger('next')?[{id:'music-next',label:t`Next track`,icon:'next' as const,open:()=>transportTrigger('next')?.click()}]:[]),
+  ]:[];
   const areaActions = React.useMemo(
     () => ({ moviesEntering, openWelcome, openMusic, openVideo, openMovies, openMusicSearch, openMusicMix, openMoodMix, openServerSearch, openAnimeMusicFor, openNovelSeriesSearch: books ? openNovelSeriesSearch : undefined, openMangaSeriesSearch: reading && readerReady ? openMangaSeriesSearch : undefined, openAnimeSearch: kaiEdition || appBridge()?.stremioAddons ? openAnimeSearch : undefined, openWatchPane: !kaiEdition && appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openLightNovels: books ? openLightNovels : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
     [moviesEntering, openWelcome, openMusic, openVideo, openMovies, openMusicSearch, openMusicMix, openMoodMix, openServerSearch, openAnimeSearch, openAnimeMusicFor, openMangaSeriesSearch, openNovelSeriesSearch, openWatchPane, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openLightNovels, openManga, openVaultComic, storiesEnabled, openStories]
@@ -588,11 +628,11 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
       {desktop && <TsugiWhatsNew returning={returningInstallation} landing={!globalSettings && libraryQuery === null && area === 'welcome'}
         aioLanding={!globalSettings && libraryQuery === null && area === 'video'} onReadNotes={openUpdates}/>}
       {desktop && <><RichPresenceSession /><GlobalAppearance /><DiscordShareHost /><GlobalSettingsDialog open={globalSettings} initialSection={settingsSection} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} workspaceSettings={workspaceSettings} onOpenWorkspaceSetting={openWorkspaceSetting} /></>}
-      {desktop && libraryQuery !== null && <LocalLibrarySearch initialQuery={libraryQuery} initialScope={libraryScope} books={books} readerReady={readerReady} sourceActions={librarySourceActions} onClose={closeLibrarySearch} onOpen={openLibraryResult} />}
+      {desktop && libraryQuery !== null && <LocalLibrarySearch initialQuery={libraryQuery} initialScope={libraryScope} books={books} readerReady={readerReady} sourceActions={librarySourceActions} actions={spotlightActions} initialActions={libraryActionsMode} onClose={closeLibrarySearch} onOpen={openLibraryResult} />}
       <WorkspaceSwitch desktop={desktop} workspaceKey={desktop && area !== 'video' ? area : (picking && base ? 'picker' : (base ?? 'servers'))}>
           {desktop && area === 'welcome' ? (
             <ServerInfoProvider value={NO_SERVER_INFO}>
-              <DesktopLandingPage openVideo={openVideo} openWatch={!kaiEdition && appBridge()?.stremioAddons?openMovies:undefined} openMusic={openMusic} openRead={reading || books ? openRead : undefined} openVault={openVault} />
+              <DesktopLandingPage openVideo={openVideo} openWatch={!kaiEdition && appBridge()?.stremioAddons?openMovies:undefined} openMusic={openMusic} openRead={reading || books ? openRead : undefined} openVault={openVault} upNextRequested={upNextRequested} onUpNextOpened={consumeUpNextRequest} />
               <SplashEnd />
             </ServerInfoProvider>
           ) : desktop && !kaiEdition && area === 'watch' ? (
@@ -632,7 +672,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
       </WorkspaceSwitch>
       {desktop && reading && readerReady && (area === 'read' || readVisited) && (
         <ServerInfoProvider value={NO_SERVER_INFO}>
-          <div hidden={area !== 'read' || readPane !== 'manga'} inert={area !== 'read' || readPane !== 'manga'}><ReadPage visible={area === 'read' && readPane === 'manga'} releaseChapter={area === 'video' || area === 'watch'} seriesSearch={mangaSeriesSearch} onSeriesSearchOpened={consumeMangaSeriesSearch} settingsTarget={globalSettings ? null : settingsTarget} onSettingsTargetOpened={consumeSettingsTarget} onSettingsNavigationBlocked={globalSettings ? setReaderSettingsBlocked : undefined} /></div>
+          <div hidden={area !== 'read' || readPane !== 'manga'} inert={area !== 'read' || readPane !== 'manga'}><ReadPage visible={area === 'read' && readPane === 'manga'} releaseChapter={area === 'video' || area === 'watch'} seriesSearch={mangaSeriesSearch} onSeriesSearchOpened={consumeMangaSeriesSearch} settingsTarget={globalSettings ? null : settingsTarget} onSettingsTargetOpened={consumeSettingsTarget} onSettingsNavigationBlocked={globalSettings || libraryQuery!==null ? setReaderSettingsBlocked : undefined} /></div>
         </ServerInfoProvider>
       )}
       {desktop && (
@@ -649,7 +689,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
             libraryRequest={musicLibraryRequest}
             settingsTarget={globalSettings ? null : settingsTarget}
             onSettingsTargetOpened={consumeSettingsTarget}
-            onSettingsNavigationBlocked={globalSettings ? setMusicSettingsBlocked : undefined}
+            onSettingsNavigationBlocked={globalSettings || libraryQuery!==null ? setMusicSettingsBlocked : undefined}
             seriesIntent={animeMusicIntent}
             onSeriesIntentOpened={consumeAnimeMusicIntent}
             vaultAudio={openedAudio?.file ?? null}

@@ -117,6 +117,28 @@ export function sameMusicCollection(a: SavedCollectionIdentity | undefined, b: S
   return !!a && !!identity && a.sourceId === identity.sourceId && a.id === identity.id && a.type === identity.type;
 }
 
+/** A removal records the exact ordered occurrences, including duplicates. */
+export type MusicPlaylistRemoval = { before: MusicPlaylist; after: MusicPlaylist };
+
+export function planMusicPlaylistRemoval(
+  lists: MusicPlaylist[],
+  listId: string,
+  entries: readonly { position: number; track: SavedMusicTrack }[],
+): MusicPlaylistRemoval | null {
+  const before = lists.find(list => list.id === listId);
+  if (!before || !entries.length || entries.some(({ position, track }) => before.tracks[position] !== track)) return null;
+  const positions = new Set(entries.map(({ position }) => position));
+  if (positions.size !== entries.length) return null;
+  return { before, after: { ...before, tracks: before.tracks.filter((_, position) => !positions.has(position)) } };
+}
+
+/** Other playlists may have changed; never overwrite a later edit or restore of
+ * the affected playlist. Reference identity is the in-session edit witness. */
+export function undoMusicPlaylistRemoval(lists: MusicPlaylist[], removal: MusicPlaylistRemoval): MusicPlaylist[] | null {
+  if (lists.find(list => list.id === removal.after.id) !== removal.after) return null;
+  return lists.map(list => list === removal.after ? removal.before : list);
+}
+
 export function readMusicLibrary(): MusicPlaylist[] {
   const raw = storage.get<unknown>(KEY);
   if (!Array.isArray(raw)) return [];

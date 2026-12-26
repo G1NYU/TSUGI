@@ -10,7 +10,7 @@ import {
   createMusicPlaylist, addToMusicPlaylist, importMusicPlaylist,
   exportMusicPlaylist, saveMusicLibrary, readMusicLibrary, savedTrack,
   findLocalPlaylistMatch, saveMusicCollection, saveMusicTracks, sameMusicCollection,
-  findMusicPlaylistMemberships, editMusicPlaylistDetails, musicPlaylistCoverArt, musicPlaylistCoverChoices, recentlyAddedMusicCollections,
+  findMusicPlaylistMemberships, planMusicPlaylistRemoval, undoMusicPlaylistRemoval, editMusicPlaylistDetails, musicPlaylistCoverArt, musicPlaylistCoverChoices, recentlyAddedMusicCollections,
   importMusicPlaylists, importSpotifyPlaylists, spotifyTrackUrl, findImportedTrackMatch, isTransferredTrack,
 } from '../src/lib/music/library';
 
@@ -32,6 +32,30 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('independent Tsugi playlists', () => {
+  it('restores exact removed occurrences and preserves unrelated edits', () => {
+    const first = { id: 'song', title: 'Same title', artist: 'Artist', sourceId: YOUTUBE_MUSIC_ID };
+    const repeated = { ...first };
+    const otherOwner = { ...first, sourceId: '11111111-2222-4333-8444-555555555555' };
+    const list = { ...createMusicPlaylist('A'), tracks: [first, repeated, otherOwner] };
+    const unrelated = { ...createMusicPlaylist('B'), id: 'unrelated' };
+    expect(planMusicPlaylistRemoval([list], list.id, [{ position: 1, track: first }])).toBeNull();
+    expect(planMusicPlaylistRemoval([list], list.id, [{ position: 1, track: repeated }, { position: 1, track: repeated }])).toBeNull();
+    const removal = planMusicPlaylistRemoval([list, unrelated], list.id, [
+      { position: 1, track: repeated }, { position: 2, track: otherOwner },
+    ])!;
+    expect(removal.after.tracks).toEqual([first]);
+    expect(removal.after.tracks[0]).toBe(first);
+    const changed = { ...unrelated, tracks: [otherOwner] };
+    const restored = undoMusicPlaylistRemoval([changed, removal.after], removal)!;
+    expect(restored[0]).toBe(changed);
+    expect(restored[1]).toBe(list);
+    expect(restored[1].tracks[1]).toBe(repeated);
+    expect(restored[1].tracks[2]).toBe(otherOwner);
+    expect(undoMusicPlaylistRemoval([{ ...removal.after, name: 'Renamed' }, changed], removal)).toBeNull();
+    expect(undoMusicPlaylistRemoval([changed], removal)).toBeNull();
+    expect(undoMusicPlaylistRemoval(restored, removal)).toBeNull();
+  });
+
   it('round-trips optional playlist presentation on-device and through individual exports', () => {
     const original = createMusicPlaylist('Evening');
     const changed = editMusicPlaylistDetails(original, '  Late nights  ', { description: 'First line\r\nSecond line', folder: 'Listening' });

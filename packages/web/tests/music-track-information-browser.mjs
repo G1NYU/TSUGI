@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 
-export async function verifyMusicTrackInformationBrowser({ browser, origin, installDesktopFixture }) {
+export async function verifyMusicTrackInformationBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 440, height: 900 }, locale: 'en-GB' });
   page.setDefaultTimeout(20_000);
   const yt = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
@@ -97,6 +98,22 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     }));
     assert.equal(afterRemoval.tracks.length, 1, 'removes only the selected duplicate occurrence');
     assert.equal(afterRemoval.queue.length, 2, 'playlist removal does not mutate live queue');
+    const bulkUndo = page.locator('[data-sonner-toast]').filter({ hasText: 'Track removed from playlist.' })
+      .getByRole('button', { name: 'Undo', exact: true });
+    await bulkUndo.waitFor();
+    assert.ok(await bulkUndo.evaluate(button => {
+      const bounds = button.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth && bounds.width > 0;
+    }), 'Undo stays within the compact window');
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'music-library-selection-undo-440.png'),animations:'disabled'});
+    await bulkUndo.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1'))
+      .find(list => list.id === 'exact-containment').tracks.length === 2);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1'))
+      .find(list => list.id === 'exact-containment')), persisted, 'Undo restores the exact duplicate and playlist presentation');
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue),
+      afterRemoval.queue, 'multi-select Undo preserves the live queue');
 
 
     await music.getByRole('navigation', { name: 'Music location' }).getByRole('button', { name: 'Previous music view', exact: true }).click();

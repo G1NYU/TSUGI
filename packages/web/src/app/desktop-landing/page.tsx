@@ -38,8 +38,9 @@ function readPreferences(): Preferences {
 }
 
 /** Distinct first launch, optional personalization, and returning home. */
-export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, openVault }: {
+export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, openVault, upNextRequested, onUpNextOpened }: {
   openVideo(): void; openWatch?: (profileId?: number) => void; openMusic(): void; openRead?: () => void; openVault?: () => void;
+  upNextRequested?: boolean; onUpNextOpened?: () => void;
 }) {
   const desktopArea = useDesktopArea();
   const compact = useMediaQuery('(max-width: 780px)');
@@ -61,6 +62,9 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
   const desk=React.useRef<HTMLElement>(null);
   const library=useHomeResumeLibrary(!welcome||upNextOpen,introProfile);
   const openUpNext=()=>{library.refresh();setUpNextOpen(true);};
+  React.useEffect(()=>{
+    if(upNextRequested){library.refresh();setUpNextOpen(true);onUpNextOpened?.();}
+  },[upNextRequested,onUpNextOpened,library.refresh]);
   React.useEffect(()=>{
     if(welcome||!openVault)return;
     const unsubscribe=shellDownloads.subscribe(event=>{

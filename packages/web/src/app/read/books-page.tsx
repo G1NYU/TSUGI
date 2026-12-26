@@ -17,6 +17,7 @@ import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { BrushBook, BrushPlus, BrushUpload, BrushSearch, BrushRefresh, BrushGrid, BrushRight, BrushSliders, BrushClose } from '@/components/tsugi-icons';
 import { LandscapeSpotlight } from '@/components/landscape-spotlight';
 import { useDesktopArea } from '@/lib/desktop-area';
+import { useBrowseChoice, useWorkspaceScrollMemory } from '@/lib/workspace-session-memory';
 import { getBookFile, importBook, listBooks, removeBook, setCustomBookCover, type BookEntry } from './book-library';
 import { BookReader } from './book-reader';
 import { BookReaderSettings } from './book-reader-settings';
@@ -78,14 +79,14 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
   const [books, setBooks] = useState<BookEntry[]>([]);
   const [active, setActive] = useState<{entry: BookEntry; file: File} | null>(null);
   const [details, setDetails] = useState<BookEntry | null>(null);
-  const [novelView,setNovelView]=useState<NovelView>('shelf');
+  const [novelView,setNovelView]=useBrowseChoice('novel-view', 'shelf');
   useEffect(() => {
     if (shelf === 'novels' && seriesSearch && !active) setNovelView('catalogue');
   }, [shelf, seriesSearch, active]);
   const novelExtensions=supportsNovelSources();
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'reading'>('all');
-  const [format, setFormat] = useState<'all' | 'epub' | 'pdf'>('all');
+  const [query, setQuery] = useBrowseChoice('books-query', '');
+  const [filter, setFilter] = useBrowseChoice('books-filter', 'all');
+  const [format, setFormat] = useBrowseChoice('books-format', 'all');
   const [showBookSettings, setShowBookSettings] = useState(false);
   const [settingsFormat, setSettingsFormat] = useState<'epub' | 'pdf'>('epub');
   const [bookPreferences, setBookPreferences] = useState(readBookReaderPreferences);
@@ -93,7 +94,7 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
   const openBookSettings = useRef<HTMLButtonElement>(null);
   const hideBookSettings = () => { setShowBookSettings(false); requestAnimationFrame(()=>openBookSettings.current?.focus()); };
   useEffect(() => { if (showBookSettings) bookSettingsTitle.current?.focus(); }, [showBookSettings]);
-  const [sort, setSort] = useState<'recent' | 'title'>('recent');
+  const [sort, setSort] = useBrowseChoice('books-sort', 'recent');
   const [shelfLayout,setShelfLayout]=useState<'carousel'|'grid'>(()=>{try{return localStorage.getItem(CAROUSEL_LAYOUT_KEY)==='grid'?'grid':'carousel';}catch{return 'carousel';}});
   function chooseLayout(layout:'carousel'|'grid'){
     setShelfLayout(layout);try{localStorage.setItem(CAROUSEL_LAYOUT_KEY,layout);}catch{/* Session selection still works. */}
@@ -104,6 +105,8 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const bookScrollPort = useCallback(() => content.current, []);
+  useWorkspaceScrollMemory('books', shelf === 'books' && loaded && !loading && !active && !details && !showBookSettings, bookScrollPort);
   const refresh = useCallback(async () => {
     setLoading(true);
     try { setBooks(await listBooks()); setLoaded(true); }

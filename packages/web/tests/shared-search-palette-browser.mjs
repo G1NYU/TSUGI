@@ -30,7 +30,7 @@ export async function verifySharedPalette({browser,origin,installDesktopFixture,
     await page.setViewportSize({width:2560,height:1440});
     const fieldGeometry=await modal.evaluate(node=>{
       const row=node.querySelector('.tsugi-library-search-controls');
-      const field=row.querySelector('label').getBoundingClientRect();
+      const field=row.querySelector('.tsugi-spotlight-field').getBoundingClientRect();
       const close=row.querySelector('button').getBoundingClientRect();
       return {field:field.width,row:row.clientWidth,gap:close.left-field.right,centerDiff:Math.abs(close.top+close.height/2-field.top-field.height/2)};
     });
@@ -67,7 +67,61 @@ export async function verifySharedPalette({browser,origin,installDesktopFixture,
     const mangaInput=read.getByRole('textbox',{name:'Global manga search',exact:true});
     await mangaInput.waitFor();assert.equal(await mangaInput.evaluate(node=>document.activeElement===node),true,'fallback action opens original manga query with focus');
     assert.ok(!external.some(url=>/Shared(?:%20|\+)Fixture|Tsugi(?:%20|\+)Original/i.test(url)),'saved palette queries never go to a provider');
-    console.log('PASS: shared Music/Manga Cmd/Ctrl+K, exact provider handoff, saved searches and focus restoration.');
+    // Actions reuse the same dialog, but never send typed commands to providers.
+    const actions=page.getByRole('dialog',{name:'Actions',exact:true});
+    const actionInput=actions.getByRole('searchbox',{name:'Search actions',exact:true});
+    const actionRows=actions.getByRole('list',{name:'Available actions'});
+    await page.keyboard.press('Control+Shift+k');await actions.waitFor();
+    assert.equal(await actionInput.evaluate(node=>document.activeElement===node),true);
+    assert.ok(await actions.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'actions fit the compact dialog');
+    assert.equal(await actionRows.locator('[data-spotlight-action="music-toggle"]').count(),0,'no playback command before a track is confirmed');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'spotlight-actions-390.png'),animations:'disabled'});
+    await actionInput.fill('open vault');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await actionRows.getByRole('button',{name:'Open Vault',exact:true}).evaluate(node=>document.activeElement===node),true);
+    await page.keyboard.press('Enter');await actions.waitFor({state:'hidden'});
+    await page.locator('[data-page="vault"]').waitFor();
+    await page.keyboard.press('Control+Shift+k');await actions.waitFor();
+    await actionInput.fill('app settings');await page.keyboard.press('Enter');
+    const settings=page.getByRole('dialog',{name:'App settings',exact:true});await settings.waitFor();
+    await page.keyboard.press('Control+Shift+k');
+    assert.equal(await actions.isVisible(),false,'actions cannot open behind another modal');
+    await page.keyboard.press('Escape');await settings.waitFor({state:'hidden'});
+    await page.setViewportSize({width:2048,height:1124});
+    await page.keyboard.press('Meta+Shift+k');await actions.waitFor();
+    await actionInput.fill('up next');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'spotlight-actions-2048.png'),animations:'disabled'});
+    await page.keyboard.press('Enter');
+    const upNext=page.getByRole('dialog',{name:'Up next',exact:true});await upNext.waitFor();
+    await page.keyboard.press('Escape');await upNext.waitFor({state:'hidden'});
+    await page.keyboard.press('Control+Shift+k');await actions.waitFor();
+    await actionInput.fill('open music');await page.keyboard.press('ArrowDown');
+    assert.equal(await actionRows.getByRole('button',{name:'Open Music',exact:true}).evaluate(node=>document.activeElement===node),true);
+    await page.keyboard.press('Enter');await music.waitFor();
+    await search.focus();await page.keyboard.press('Control+k');await modal.waitFor();
+    await modal.getByRole('button',{name:'Actions',exact:true}).click();await actions.waitFor();
+    await actions.getByRole('button',{name:'My Library',exact:true}).click();await modal.waitFor();
+    await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'});
+    assert.equal(await search.evaluate(node=>document.activeElement===node),true,'switching modes and Escape preserves the original opener');
+    assert.ok(!external.some(url=>/open(?:%20|\+)vault|up(?:%20|\+)next|app(?:%20|\+)settings/i.test(url)),'action text never goes to providers');
+
+    // The existing native audio fixture confirms that the command operates on
+    // the current transport request rather than creating a second player.
+    await search.click();
+    const musicQuery=music.getByRole('textbox',{name:'Search music',exact:true});
+    await musicQuery.fill('Original fixture');await musicQuery.press('Enter');
+    await music.locator('[data-ui="music-track-row"]').filter({hasText:'Native fixture track'}).first().click();
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(message=>message.type==='music-audio-load'));
+    const loads=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(message=>message.type==='music-audio-load').length);
+    await page.keyboard.press('Control+Shift+k');await actions.waitFor();
+    await actionRows.locator('[data-spotlight-action="music-toggle"]').waitFor();
+    await actionInput.fill('pause music');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(message=>message.type==='music-audio-control'&&message.action==='pause'&&message.value===1));
+    await page.keyboard.press('Control+Shift+k');await actions.waitFor();
+    await actionInput.fill('resume music');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(message=>message.type==='music-audio-control'&&message.action==='pause'&&message.value===0));
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(message=>message.type==='music-audio-load').length),loads,'transport actions preserve the existing playback source and queue');
+    console.log('PASS: local/provider search, Spotlight actions and current transport, desktop/compact keyboard navigation and focus restoration.');
   }catch(error){
     console.log('fixture visible text', (await page.locator('body').innerText()).slice(0,800));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'shared-search-debug.png'),animations:'disabled'});

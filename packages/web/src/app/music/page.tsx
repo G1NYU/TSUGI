@@ -1,4 +1,5 @@
 import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
+import { useWorkspaceScrollMemory } from '@/lib/workspace-session-memory';
 import type { WorkspaceSettingTarget } from '@/lib/workspace-settings-search';
 import { WatchIcon } from '@/components/shell/watch-icons';
 import { SearchAction } from '@/components/shell/search-controls';
@@ -65,6 +66,7 @@ import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
 import { decoderAudioBadges, providerAudioBadges, type AudioBadge } from '@/lib/music/audio-format';
 import { activeAudioBadgePack, readAudioBadgePreferences, saveAudioBadgePreferences, type AudioBadgePreferences } from '@/lib/music/audio-badge-pack';
 import { MusicPlayer, type RepeatMode } from './player';
+import { useSleepTimer } from '@/features/player/sleep-timer';
 import { AddToPlaylistDialog, type PlaylistDestination, type PlaylistPick } from './add-to-playlist-dialog';
 import { TrackInformation, type TrackInformationState } from './track-information';
 import type { CardContextAction } from '@/components/media/card-context-menu';
@@ -94,7 +96,7 @@ import {
 import {
   findLocalPlaylistMatch, findImportedTrackMatch, isTransferredTrack,
   readMusicLibrary, saveMusicLibrary, saveMusicCollection, saveMusicTracks, sameMusicCollection, isSavedMusicTrack,
-  findMusicPlaylistMemberships, createMusicPlaylist, addToMusicPlaylist,
+  findMusicPlaylistMemberships, createMusicPlaylist, addToMusicPlaylist, planMusicPlaylistRemoval, undoMusicPlaylistRemoval,
   savedTrack, type MusicPlaylist, type SavedMusicTrack,
 } from '@/lib/music/library';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
@@ -279,6 +281,7 @@ export function MusicPage({
     }
     return document.scrollingElement;
   }, []);
+  useWorkspaceScrollMemory('music', visible, rootScrollPort);
   const captureVisit = React.useCallback((submitting = false): MusicVisit => {
     const current = navigationRef.current.visits[navigationRef.current.cursor];
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -383,6 +386,8 @@ export function MusicPage({
     return () => cancelAnimationFrame(frame);
   },[navigation,visible,rootScrollPort]);
   const [playlists, setPlaylists] = React.useState(readMusicLibrary);
+  const latestPlaylists = React.useRef(playlists);
+  const libraryActive = React.useRef(true);
   const [railAlbums, setRailAlbums] = React.useState<'preview' | 'all' | 'closed'>('preview');
   const railAlbumsId = React.useId();
   React.useEffect(()=>{
@@ -393,9 +398,16 @@ export function MusicPage({
   },[desktopArea,visible,playlists,setTab]);
   const [followedArtists, setFollowedArtists] = React.useState(readFollowedArtists);
   React.useEffect(()=>{
-    const refresh=()=>setPlaylists(readMusicLibrary());
+    libraryActive.current = true;
+    const refresh = () => {
+      latestPlaylists.current = readMusicLibrary();
+      setPlaylists(latestPlaylists.current);
+    };
     window.addEventListener('tsugi-music-library-restored',refresh);
-    return ()=>window.removeEventListener('tsugi-music-library-restored',refresh);
+    return () => {
+      libraryActive.current = false;
+      window.removeEventListener('tsugi-music-library-restored',refresh);
+    };
   },[]);
   const [libraryError, setLibraryError] = React.useState('');
   const [playlistPick,setPlaylistPick] = React.useState<PlaylistPick|null>(null);
@@ -1134,7 +1146,34 @@ export function MusicPage({
       return false;
     }
     setLibraryError('');
+    latestPlaylists.current = next;
     setPlaylists(next);
+    return true;
+  }
+
+  function removeLibraryTracks(listId: string, entries: readonly { position: number; track: SavedMusicTrack }[]): boolean {
+    const current = latestPlaylists.current;
+    const removal = planMusicPlaylistRemoval(current, listId, entries);
+    if (!removal || !persistLibrary(current.map(list => list === removal.before ? removal.after : list))) return false;
+    const favorite = listId === SAVED_PLAYLIST_ID;
+    const message = favorite ? t`Removed from saved tracks.` : entries.length === 1
+      ? t`Track removed from playlist.` : t`Selected tracks removed from this playlist.`;
+    toast(message, {
+      id: 'music-playlist-removal:' + listId,
+      duration: 8000,
+      action: { label: t`Undo`, onClick: () => {
+        if (!libraryActive.current) return;
+        const next = undoMusicPlaylistRemoval(latestPlaylists.current, removal);
+        if (!next) {
+          toast.info(t`This playlist has changed. Undo is no longer available.`);
+          return;
+        }
+        if (persistLibrary(next)) {
+          setSaveNotice('');
+          toast.success(t`Restored to your library.`);
+        } else toast.error(t`Could not restore the tracks. Check available storage.`);
+      } },
+    });
     return true;
   }
 
@@ -1624,7 +1663,7 @@ export function MusicPage({
   }
 
   async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt?: number,
-    fade?: { from: string; epoch: number }, preparedStream?: EclipseStream, eclipseOnly = false) {
+    fade?: { from: string; epoch: number }, preparedStream?: EclipseStream, eclipseOnly = false, retrySameSource = false) {
     eclipseOnly ||= fromQueue && queueRef.current[at]?.eclipseOnly === true;
     resumeAt ??= isNetworkMusicSource(source.id) ? 0 : trackResume.positionFor(source.id,track.id,track.duration);
     resumeOnPlay.current = null;
@@ -1671,7 +1710,7 @@ export function MusicPage({
         stream = preparedStream ?? await resolveMusicStream(source, track, controller.signal);
       } catch (reason) {
         if (controller.signal.aborted || request !== playbackRequest.current || !playbackAllowedRef.current ||
-          !fallbackEnabled || isNetworkMusicSource(source.id) || !eclipseSource(source) || !isEclipseTrackUnavailable(reason)) throw reason;
+          retrySameSource || !fallbackEnabled || isNetworkMusicSource(source.id) || !eclipseSource(source) || !isEclipseTrackUnavailable(reason)) throw reason;
         const alternate = await findAlternateRecording(source, track, controller.signal, eclipseOnly);
         if (!alternate) {
           if (eclipseOnly) throw reason;
@@ -1730,7 +1769,7 @@ export function MusicPage({
       if (request === playbackRequest.current && !controller.signal.aborted) {
         // A missing recording in an automatic batch should not end the mix or
         // switch to YouTube audio. Advance only through computed Eclipse picks.
-        if (eclipseOnly && isEclipseTrackUnavailable(error) &&
+        if (!retrySameSource && eclipseOnly && isEclipseTrackUnavailable(error) &&
           queueRef.current[at]?.autoMix && queueRef.current[at]?.id === track.id &&
           queueRef.current[at + 1]?.autoMix) {
           playQueueAt(at + 1);
@@ -1914,17 +1953,18 @@ export function MusicPage({
   const isCollectionSaved = (source: MusicConnection, item: EclipseCatalogItem) => item.type !== 'track' &&
     playlists.some(list => sameMusicCollection(list.collection, { sourceId: source.id, id: item.id, type: item.type as 'album' | 'artist' | 'playlist' }));
   function saveTracksInLibrary(sourceId: string, tracks: EclipseTrack[]): boolean {
-    const next = saveMusicTracks(playlists, SAVED_PLAYLIST_ID, t`Saved tracks`, tracks, sourceId);
+    const next = saveMusicTracks(latestPlaylists.current, SAVED_PLAYLIST_ID, t`Saved tracks`, tracks, sourceId);
     if (!next) { setSaveNotice(t`Library limit reached or invalid track metadata. No changes were made.`); return false; }
     if (!persistLibrary(next)) return false;
     setSaveNotice(t`Saved to your library.`);
     return true;
   }
   function toggleTrackInLibrary(sourceId: string, track: EclipseTrack): boolean {
-    if (isSavedMusicTrack(favorites, track, sourceId)) {
-      if (!persistLibrary(playlists.map(list => list.id !== SAVED_PLAYLIST_ID ? list : {
-        ...list, tracks: list.tracks.filter(entry => entry.id !== track.id || entry.sourceId !== sourceId),
-      }))) return false;
+    const saved = latestPlaylists.current.find(list => list.id === SAVED_PLAYLIST_ID);
+    const entries = saved?.tracks.flatMap((entry, position) =>
+      entry.id === track.id && entry.sourceId === sourceId ? [{ position, track: entry }] : []) ?? [];
+    if (entries.length) {
+      if (!removeLibraryTracks(SAVED_PLAYLIST_ID, entries)) return false;
       setSaveNotice(t`Removed from saved tracks.`);
       return true;
     }
@@ -2257,16 +2297,26 @@ export function MusicPage({
     }
     if (resolving) return;
     setRadioEnd(null);
+    // An explicit retry is not a new queue selection. In particular, a verified
+    // alternate recording can be playing while the original queue owner stays
+    // unchanged. Resolve a fresh stream for the current recording and keep its place.
+    if (playing && playError) {
+      const checkpoint = resumeOnPlay.current ?? position;
+      if (playingSourceId === LOCAL_SOURCE) {
+        void playLocalTrack(playing, queueIndex, true, checkpoint);
+        return;
+      }
+      const owner = networkSourceFor(playingSourceId) ?? connections.find(item => item.id === playingSourceId);
+      if (owner) void play(playing, queueIndex, owner, true, checkpoint, undefined, undefined, false, true);
+      else toast.error(t`Connect the original music source to play this track.`);
+      return;
+    }
     if (resumeOnPlay.current !== null && playing && queueIndex >= 0) { playQueueAt(queueIndex); return; }
     if (nativeAudio.current) {
       if (!resolving) nativeControl(nativeFade ? 'pause-fade' : 'pause', paused ? 0 : 1);
       return;
     }
     const source = networkSourceFor(playingSourceId)??connections.find(item => item.id === playingSourceId);
-    if (playing && source && playError && isHlsAudioMode(browserSession.current?.mode)) {
-      void play(playing, queueIndex, source, true, position);
-      return;
-    }
     if (playing && source && (isNetworkMusicSource(source.id) || nativeMusicKind(source.kind)) && !resolving) {
       void play(playing,queueIndex,source,true);
       return;
@@ -2283,6 +2333,29 @@ export function MusicPage({
       audio.pause();
     }
   }
+
+  const sleepTimer = useSleepTimer(() => {
+    if (!playbackAllowedRef.current || !playing) return;
+    if (broadcast) { stopBroadcast(); return; }
+    radioProbe.current?.controller.abort();
+    setRadioEnd(null);
+    // A pending load must not start audio after the deadline.
+    if (resolving) {
+      const resumeAt = position;
+      advancePlaybackRequest();
+      stopNativeAudio();
+      clearBrowserAudio();
+      resumeOnPlay.current = resumeAt;
+      setResolving(false);
+      setPaused(true);
+    } else {
+      if (nativeAudio.current) nativeControl(nativeFade ? 'pause-fade' : 'pause', 1);
+      if (browserSession.current) browserSession.current.shouldPlay = false;
+      audioRef.current?.pause();
+      setPaused(true);
+    }
+    toast.info(t`Sleep timer ended. Playback paused.`);
+  }, playbackAllowed && !!playing);
 
   // Report metadata only; the playback queue and URLs remain in this mounted player.
   React.useEffect(() => {
@@ -2640,6 +2713,12 @@ export function MusicPage({
       return;
     }
     if (message.status === 'error') {
+      // A load failure may report zero before a resumed stream has sought.
+      // Keep that pending seek, or the latest confirmed position.
+      const checkpoint = current.resumeAt ?? (Number.isFinite(message.position) && message.position > 0
+        ? message.position : queuePosition.current);
+      resumeOnPlay.current = checkpoint;
+      setPosition(checkpoint);
       importedMatches.forgetTrack(current.sourceId, current.track.id);
       setAudioBadges([]);
       nativeAudio.current = null;
@@ -3040,7 +3119,7 @@ export function MusicPage({
           <>
             {libraryError && <p role="alert" className="mb-6 text-sm text-amber-200">{libraryError}</p>}
             {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Finding a playable track: {importMatchDone} / {importMatchTotal}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
-            <MusicLibrary playlists={playlists} smartTracks={smartTracks} smartActivity={smartActivity} rememberHistory={rememberSources} onChange={persistLibrary} recent={recent} localRequest={localLibraryRequest}
+            <MusicLibrary playlists={playlists} smartTracks={smartTracks} smartActivity={smartActivity} rememberHistory={rememberSources} onChange={persistLibrary} onRemoveTracks={removeLibraryTracks} recent={recent} localRequest={localLibraryRequest}
               view={libraryView} onViewChange={setLibraryView} historyState={selectedCollection ? undefined : libraryHistoryState} historyCapture={libraryHistoryCapture} catalogueActions={savedCatalogueActions} catalogueOpener={catalogueOpener}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
               followedArtists={followedArtists}
@@ -3411,7 +3490,7 @@ export function MusicPage({
         canDownload: playingSourceId === YOUTUBE_MUSIC_ID && appBridge()?.platform === 'windows',
         onFavorite: togglePlayingFavorite,
         onAudioProfile: setAudioProfile, onEqEnabled: setEqEnabled,
-        onExpanded: setExpanded, onToggle: toggle, onNext: next, stopAfterCurrent, onStopAfter: setStopAfter, onStop: stopPlayback,
+        onExpanded: setExpanded, onToggle: toggle, onNext: next, sleepTimer, stopAfterCurrent, onStopAfter: setStopAfter, onStop: stopPlayback,
         onPrevious: previous, onSeek: seek, onVolume: changeVolume,
         crossfadeSeconds, crossfadeAvailable: !broadcast && crossfadeAvailable, onCrossfadeSeconds: changeCrossfade,
         onShuffle: value => { if (!broadcast) { revokeNativeTransition(); setShuffle(value); } }, onRepeat: value => { if (!broadcast) { revokeNativeTransition(); setRepeat(value); if(value!=='off'){setRadioEnd(null);setQueue(items=>withoutUpcomingAutoMix(items,queueIndex));} } }, automix:automixControl,
@@ -3553,6 +3632,8 @@ export function MusicPage({
               setPlayError(t`The addon HLS stream could not be played. Check its availability and desktop compatibility.`);
               return;
             }
+            setResolving(false);
+            setPaused(true);
             setPlayError(t`The browser audio engine could not play this stream.`);
           }} />
       )}

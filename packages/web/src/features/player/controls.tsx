@@ -1,3 +1,6 @@
+import { useSleepTimer, SleepTimerMenu } from './sleep-timer';
+import { useParty } from '@/lib/party/party';
+import { LuTimer } from 'react-icons/lu';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
@@ -242,6 +245,12 @@ export function PlayerControls({
   const [flash, showFlash] = useToggleFlash();
   const [seekFlash, showSeekFlash] = useSeekFlash();
   const [notice, showNotice] = useNotice();
+  const inParty = !!useParty();
+  const sleepTimer = useSleepTimer(() => {
+    latest.current.setPaused(true);
+    showNotice(t`Sleep timer ended. Playback paused.`);
+  }, !inParty && !tv, item.Id);
+
   const numbers = useNumberEntry(channel?.toNumber, showNotice);
   const syncOutcome = player.autoSync?.outcome;
   React.useEffect(() => {
@@ -774,6 +783,11 @@ export function PlayerControls({
             {barButton(buttons.next)}
           </div>
           {!touch && !tv && <Volume player={player} />}
+          {!inParty && !tv && <SleepTimerMenu timer={sleepTimer} video onOpenChange={onMenu} trigger={
+            <ControlButton name="sleep-timer" label={sleepTimer.minutesLeft === null ? t`Sleep timer` : t`Sleep timer · ${sleepTimer.minutesLeft} min`}>
+              <LuTimer className={sleepTimer.minutesLeft !== null ? 'text-[--tsugi-accent]' : undefined} />
+            </ControlButton>
+          }/>}
           <OptionButtons
             player={player}
             onMenu={onMenu}

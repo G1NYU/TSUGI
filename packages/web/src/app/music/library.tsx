@@ -74,7 +74,7 @@ function ArtistGrid({ count, children }: { count: number; children: React.ReactN
 }
 
 export function MusicLibrary({
-  playlists, smartTracks, smartActivity, rememberHistory, onChange, onPlay, playing, localTracks, onImportLocal, onPlayLocal,
+  playlists, smartTracks, smartActivity, rememberHistory, onChange, onRemoveTracks, onPlay, playing, localTracks, onImportLocal, onPlayLocal,
   folder, folderTracks, explorerOriginal, onRemoveVaultAudio, onChooseFolder, onRescanFolder, onForgetFolder, recent, onPlayRecent, activeTrackId, activeSourceId, navigation, onPlayLocalCollection, localRequest=0, sources=[], onManageSources, onDiscover, onSearch, onPlaySavedCollection, view, onViewChange, historyState, historyCapture, followedArtists = [], onUnfollowArtist, onFollowedReleases, onQueueTrack, onQueueSavedCollection, catalogueActions, catalogueOpener,
 }: {
   view?: string;
@@ -102,6 +102,7 @@ export function MusicLibrary({
   activeSourceId?: string;
   onPlayRecent(entry: RecentMusicPlay): void;
   onChange(next: MusicPlaylist[]): boolean;
+  onRemoveTracks(listId: string, entries: readonly PlaylistOccurrence[]): boolean;
   onPlay(track: SavedMusicTrack): void;
   onQueueTrack?(track:SavedMusicTrack,mode:QueueMode):void;
   onQueueSavedCollection?(tracks:SavedMusicTrack[],mode:QueueMode):void;
@@ -300,13 +301,7 @@ export function MusicLibrary({
   }
 
   function removeTrack(listId: string, position: number, track: SavedMusicTrack) {
-    const latest = latestLibrary.current;
-    const list = latest.playlists.find(item => item.id === listId);
-    // If something changed since the user opened the menu, do not delete
-    // another occurrence with the same title or provider identity.
-    if (list?.tracks[position] !== track) return;
-    const next = { ...list, tracks: list.tracks.filter((_, at) => at !== position) };
-    latest.onChange(latest.playlists.map(item => item.id === list.id ? next : item));
+    onRemoveTracks(listId, [{ position, track }]);
   }
 
   function movePlaylistTrack(listId: string, position: number, track: SavedMusicTrack, delta: -1 | 1) {
@@ -424,12 +419,7 @@ export function MusicLibrary({
       return true;
     }
     if (mode) return false;
-    const positions = new Set(entries.map(row => row.position));
-    if (positions.size !== entries.length) return false;
-    const changed = { ...list, tracks: list.tracks.filter((_, position) => !positions.has(position)) };
-    if (!latest.onChange(latest.playlists.map(item => item.id === list.id ? changed : item))) return false;
-    setNotice(t`Selected tracks removed from this playlist.`);
-    return true;
+    return onRemoveTracks(list.id, entries);
   }
   const navItems=[{id:'overview',label:t`Overview`,icon:BrushMusicLibrary,count:undefined},{id:'local',label:t`Local music`,icon:FiDisc,count:allLocal.length},{id:'songs',label:t`Songs`,icon:BrushMusicLibrary,count:allLocal.length+saved.filter(track=>!isLocalTrack(track)).length},{id:'albums',label:t`Albums`,icon:FiDisc,count:undefined},{id:'playlists',label:t`Playlists`,icon:FiList,count:undefined},{id:'artists',label:t`Artists`,icon:FiList,count:undefined},{id:'recent',label:t`Recently played`,icon:FiClock,count:recent.length},{id:'smart',label:t`Smart playlists`,icon:FiList,count:undefined}];
   return <section data-ui="tsugi-library" className="tsugi-library tsugi-collection tsugi-library-v2 tsugi-music-hub">

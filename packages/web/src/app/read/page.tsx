@@ -1,3 +1,4 @@
+import { useWorkspaceScrollMemory } from '@/lib/workspace-session-memory';
 import { localGradientArtwork } from '@/components/local-gradient-art';
 import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
 import { DetailBackButton } from '@/components/detail-back-button';
@@ -286,6 +287,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const redoActive = tab === 'browse' && browseTab === 'redo' && !details && !reader && !previewManga && !importedEntry;
   const redoSettings = tab === 'settings' && settingsPage === 'repositories';
   const redo = useRedoWorkspace({ probe: visible && (tab === 'browse' || redoSettings), active: redoActive || redoSettings, inventoryActive: redoActive, visible, busy, releaseChapter, request: serializedRequest });
+  const mangaScrollPort = React.useCallback(() => content.current, []);
+  useWorkspaceScrollMemory('manga', visible && !reader && !(redoActive && redo.open && redo.details), mangaScrollPort);
   const downloads = useReaderDownloads(visible && tab === 'downloads' && !details && !reader, serializedRequest);
   const localImport = useLocalComicImport(serializedRequest);
   const handledVaultComic = React.useRef<unknown>(null);

@@ -1,3 +1,4 @@
+import type { SleepTimer } from '@/features/player/sleep-timer';
 import { kaiEdition } from '@/lib/edition';
 import { useSeekTilt } from '@/components/interaction-motion';
 import { inkStation } from '@/lib/music/ink';
@@ -118,6 +119,7 @@ export type MusicPlayerProps = {
   onMoveQueue(index: number, direction: -1 | 1): void;
   onRemoveQueue(index: number, entry: QueueEntry<EclipseTrack>): boolean;
   queueRemoval?: { title?: string; replaced?: boolean; undo(): boolean };
+  sleepTimer?: SleepTimer;
   stopAfterCurrent: boolean;
   onStopAfter(value: boolean): void;
   onStop?(): void;

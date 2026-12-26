@@ -48,6 +48,7 @@ export async function verifyNativeMusicOutputBrowser({ browser, origin, installD
         send(message);
       };
       fixture.position=(request,position)=>emit({type:'music-audio-state',request,status:'playing',position,duration:180,error:null});
+      fixture.fail=(request,position)=>emit({type:'music-audio-state',request,status:'error',position,duration:180,error:'Synthetic decoder failure'});
       fixture.transition=(request,epoch)=>emit({type:'music-audio-gapless-transition',request,epoch});
       fixture.unplug=()=>{
         const request=window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').at(-1)?.request;
@@ -103,12 +104,23 @@ export async function verifyNativeMusicOutputBrowser({ browser, origin, installD
     const second=(await loads()).at(-1);
     assert.deepEqual(second.output,{mode:'default'});
     await page.waitForFunction(request=>window.__exactMusic.controls.some(m=>m.request===request&&m.action==='seek'&&m.value===34),second.request);
+    await page.evaluate(request=>window.__exactMusic.position(request,47),second.request);
+    await page.evaluate(request=>{
+      // Reuse the synthetic bridge's error event, not real native audio.
+      window.__exactMusic.fail(request,47);
+    },second.request);
+    await music.getByText('Synthetic decoder failure', {exact:true}).first().waitFor();
+    await transport.click();
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length===3);
+    const retried=(await loads()).at(-1);
+    assert.equal(retried.url,second.url);
+    await page.waitForFunction(request=>window.__exactMusic.controls.some(m=>m.request===request&&m.action==='seek'&&m.value===47),retried.request);
     const queue=music.locator('[data-ui="mini-queue"]');
     await queue.locator('summary').click();
     await queue.getByRole('button',{name:'Stop playback',exact:true}).click();
-    await page.waitForFunction(request=>window.__exactMusic.controls.some(m=>m.request===request&&m.action==='stop-fade'),second.request);
+    await page.waitForFunction(request=>window.__exactMusic.controls.some(m=>m.request===request&&m.action==='stop-fade'),retried.request);
     await music.getByRole('button',{name:'Play',exact:true}).first().waitFor();
-    assert.equal((await loads()).length,2,'Stop does not auto-advance');
+    assert.equal((await loads()).length,3,'Stop does not auto-advance');
     await queue.locator('summary').click();
     await open();
     await native.getByRole('checkbox',{name:'Gapless native playback',exact:true}).check();
@@ -116,7 +128,7 @@ export async function verifyNativeMusicOutputBrowser({ browser, origin, installD
     await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
     await music.locator('.tsugi-library-overview').getByRole('button',{name:/Compatible recordings/}).first().click();
     await music.getByRole('button',{name:'Play all',exact:true}).click();
-    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length===3);
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length===4);
     const gapless=(await loads()).at(-1).request;
     await page.evaluate(request=>window.__exactMusic.position(request,5),gapless);
     await page.waitForFunction(request=>window.__exactMusic.prefetch.some(m=>m.request===request&&m.gaplessEpoch>0),gapless);
@@ -124,8 +136,8 @@ export async function verifyNativeMusicOutputBrowser({ browser, origin, installD
     assert.ok(offer.url.endsWith('v=lmnopqrstuv'));
     await page.evaluate(({request,gaplessEpoch})=>window.__exactMusic.transition(request,gaplessEpoch),offer);
     await music.locator('.tsugi-mini-title').filter({hasText:'Gapless next track'}).waitFor();
-    assert.equal((await loads()).length,3,'a gapless handoff never loads a second decoder from the renderer');
+    assert.equal((await loads()).length,4,'a gapless handoff never loads a second decoder from the renderer');
     console.log('PASS: the accepted gapless epoch advances the real queue without a second renderer load.');
-    console.log('PASS: exact WASAPI bridge routing, fail-closed output loss, explicit resume at 34 seconds, and Stop without auto-advance.');
+    console.log('PASS: exact WASAPI bridge routing, fail-closed output loss, explicit resume at 34 seconds, decoder retry at 47 seconds, and Stop without auto-advance.');
   } finally { await page.close(); }
 }

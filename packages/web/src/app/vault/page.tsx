@@ -84,7 +84,7 @@ export function VaultPage({ track = null }: { track?: { id: string; title: strin
       </section>
     </div>
 
-    <NativeVaultQueue track={track} captureRef={capture} transfersRef={transfers} navigationDisabled={busy}
+    <NativeVaultQueue track={track} captureRef={capture} transfersRef={transfers} navigationDisabled={busy} visible={!video}
       onPlayVideo={(file, trigger) => { videoTrigger.current = trigger; setVideo(file); }}/>
 
     <details className="tsugi-vault-advanced kura-manual-save">

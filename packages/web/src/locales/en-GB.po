@@ -31887,3 +31887,133 @@ msgstr "Show Upcoming row"
 #: src/app/settings/browsing.tsx
 msgid "Show future episodes on Home. The release calendar remains available."
 msgstr "Show future episodes on Home. The release calendar remains available."
+
+#: src/components/shell/local-library-search.tsx
+msgid "Actions (Ctrl Shift K)"
+msgstr "Actions (Ctrl Shift K)"
+
+#: src/components/shell/local-library-search.tsx
+msgid "Available actions"
+msgstr "Available actions"
+
+#: src/features/player/sleep-timer.tsx
+msgid "Cancel sleep timer"
+msgstr "Cancel sleep timer"
+
+#: src/app/music/page.tsx
+msgid "Could not restore the tracks. Check available storage."
+msgstr "Could not restore the tracks. Check available storage."
+
+#: src/components/shell/local-library-search.tsx
+msgid "Find an action"
+msgstr "Find an action"
+
+#: src/components/shell/local-library-search.tsx
+msgid "No matching actions."
+msgstr "No matching actions."
+
+#: src/app.tsx
+msgid "Open AIOStreams"
+msgstr "Open AIOStreams"
+
+#: src/app.tsx
+msgid "Open Home"
+msgstr "Open Home"
+
+#: src/app.tsx
+msgid "Open Music"
+msgstr "Open Music"
+
+#: src/app.tsx
+msgid "Open Music sources"
+msgstr "Open Music sources"
+
+#: src/app.tsx
+msgid "Open Read"
+msgstr "Open Read"
+
+#: src/app.tsx
+msgid "Open Reader repositories"
+msgstr "Open Reader repositories"
+
+#: src/app.tsx
+msgid "Open Vault"
+msgstr "Open Vault"
+
+#: src/components/shell/local-library-search.tsx
+msgid "Open a workspace, setting or playback action."
+msgstr "Open a workspace, setting or playback action."
+
+#: src/app.tsx
+msgid "Open current music"
+msgstr "Open current music"
+
+#: src/app.tsx
+msgid "Open update settings"
+msgstr "Open update settings"
+
+#. placeholder {0}: timer.minutesLeft
+#: src/features/player/sleep-timer.tsx
+msgid "Pause in {0} min"
+msgstr "Pause in {0} min"
+
+#: src/app.tsx
+msgid "Pause music"
+msgstr "Pause music"
+
+#: src/features/player/sleep-timer.tsx
+msgid "Pause playback after"
+msgstr "Pause playback after"
+
+#: src/features/player/sleep-timer.tsx
+msgid "Pause this video after"
+msgstr "Pause this video after"
+
+#: src/app/music/page.tsx
+msgid "Restored to your library."
+msgstr "Restored to your library."
+
+#: src/app.tsx
+msgid "Resume media"
+msgstr "Resume media"
+
+#: src/app.tsx
+msgid "Resume music"
+msgstr "Resume music"
+
+#: src/components/shell/local-library-search.tsx
+msgid "Return to My Library"
+msgstr "Return to My Library"
+
+#: src/components/shell/local-library-search.tsx
+msgid "Search actions"
+msgstr "Search actions"
+
+#: src/app/music/playback-queue.tsx
+#: src/features/player/controls.tsx
+msgid "Sleep timer"
+msgstr "Sleep timer"
+
+#: src/app/music/page.tsx
+#: src/features/player/controls.tsx
+msgid "Sleep timer ended. Playback paused."
+msgstr "Sleep timer ended. Playback paused."
+
+#. placeholder {0}: p.sleepTimer.minutesLeft
+#. placeholder {0}: sleepTimer.minutesLeft
+#: src/app/music/playback-queue.tsx
+#: src/features/player/controls.tsx
+msgid "Sleep timer · {0} min"
+msgstr "Sleep timer · {0} min"
+
+#: src/app/music/page.tsx
+msgid "This playlist has changed. Undo is no longer available."
+msgstr "This playlist has changed. Undo is no longer available."
+
+#: src/app/music/page.tsx
+msgid "Track removed from playlist."
+msgstr "Track removed from playlist."
+
+#: src/features/player/sleep-timer.tsx
+msgid "{minutes} minutes"
+msgstr "{minutes} minutes"

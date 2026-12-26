@@ -38,6 +38,23 @@ export async function verifyReaderDisplayBrowser({ browser, origin, installDeskt
       const design=await group.evaluate(node=>({material:getComputedStyle(node).backgroundImage,overflow:node.scrollWidth-node.clientWidth}));
       assert.ok(design.material.startsWith('linear-gradient')&&design.overflow<=1,JSON.stringify(design));
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`reader-chapter-settings-${width}.png`),animations:'disabled'});
+      const panel = await settings.locator('..').evaluate(el => {
+        const box = el.getBoundingClientRect(), selected = el.querySelector('.tsugi-read-subnav [aria-current="page"]');
+        return { left: box.left, right: box.right, width: box.width, viewport: innerWidth, height: box.height,
+          color: getComputedStyle(selected).color, buttonHeight: selected.getBoundingClientRect().height,
+          ink: getComputedStyle(el.querySelector('h3')).color,
+          rows: [...el.querySelectorAll('.tsugi-read-subnav button')].map(button=>{
+            const range=document.createRange();range.selectNodeContents(button);
+            return [...range.getClientRects()].filter(r=>r.width>0).length;
+          }),
+          panelWidth: getComputedStyle(el).width, maxWidth: getComputedStyle(el).maxWidth };
+      });
+      console.log('Reader settings drawer: '+JSON.stringify(panel));
+      if (width <= 680) assert.ok(panel.left <= 1 && panel.right >= width - 1,
+        'the compact bottom drawer spans both window edges: '+JSON.stringify(panel));
+      assert.ok(panel.buttonHeight >= 44 && panel.rows.every(lines=>lines === 1),
+        'reading settings tabs preserve complete labels and full-height targets: '+JSON.stringify(panel));
+      assert.equal(panel.color,panel.ink,'selected tab label uses readable ink while its accent rim remains');
     }
     await page.setViewportSize({width:1200,height:900});
     await settings.getByRole('checkbox', { name: 'Use settings for this title', exact: true }).check();

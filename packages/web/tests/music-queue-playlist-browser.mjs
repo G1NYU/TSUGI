@@ -72,6 +72,23 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     // Edit the live queue, not the saved copy: two equivalent duplicate tracks
     // are distinguishable by the next-priority field on the removed occurrence.
     await page.setViewportSize({width:2048,height:1124});
+    const favorite = searchTrack.getByRole('button', { name: 'Save track to library', exact: true });
+    const readFavorites = () => page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1'))
+      .find(list => list.id === 'tsugi-saved-tracks'));
+    await queue.locator('summary').click();
+    await favorite.click();
+    assert.equal(await favorite.getAttribute('aria-pressed'), 'true');
+    const savedFavorite = await readFavorites();
+    await favorite.click();
+    assert.equal(await favorite.getAttribute('aria-pressed'), 'false');
+    const favoriteUndo = page.locator('[data-sonner-toast]').filter({ hasText: 'Removed from saved tracks.' })
+      .getByRole('button', { name: 'Undo', exact: true });
+    await favoriteUndo.waitFor();
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'music-favorite-removal-undo-2048.png'),animations:'disabled'});
+    await favoriteUndo.click();
+    assert.equal(await favorite.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await readFavorites(), savedFavorite, 'favorite Undo restores exact source identity and metadata');
+    await queue.locator('summary').click();
     await page.evaluate(()=>{
       const animate=Element.prototype.animate;
       window.__musicQueueCollapses=0;
@@ -175,6 +192,8 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     await music.getByRole('region', { name: 'Recently added collections', exact: true })
       .getByRole('button', { name: /Three queue occurrences/ }).click();
     const library = music.locator('[data-ui="tsugi-library"]');
+    const playlistBeforeRemoval = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1'))
+      .find(list => list.name === 'Three queue occurrences'));
     const removeOccurrence = library.getByRole('button', { name: 'Remove track from playlist', exact: true });
     assert.equal(await removeOccurrence.count(), 3);
     await library.getByRole('combobox', { name: 'Sort tracks', exact: true }).selectOption('title');
@@ -183,6 +202,15 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
       .find(list => list.name === 'Three queue occurrences').tracks.length === 2);
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue), before,
       'removing one saved occurrence does not remove another duplicate or change the live queue');
+    const removalToast = page.locator('[data-sonner-toast]').filter({ hasText: 'Track removed from playlist.' });
+    await removalToast.getByRole('button', { name: 'Undo', exact: true }).waitFor();
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'music-library-removal-undo-900.png'),animations:'disabled'});
+    await removalToast.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1'))
+      .find(list => list.name === 'Three queue occurrences').tracks.length === 3);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1'))
+      .find(list => list.name === 'Three queue occurrences')), playlistBeforeRemoval, 'Undo restores all stored occurrences in original order');
+    assert.deepEqual(await readQueue(), before, 'playlist Undo leaves live playback queue unchanged');
     await music.getByRole('button', { name: 'Open saved collection: Two providers', exact: true }).click();
     await music.getByRole('button', { name: 'Play all', exact: true }).click();
     await page.waitForFunction(() => window.__readerFixture.nativeMessages.filter(message =>

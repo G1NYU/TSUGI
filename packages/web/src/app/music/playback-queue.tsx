@@ -1,3 +1,4 @@
+import { SleepTimerMenu } from '@/features/player/sleep-timer';
 import { BrushBookmark, BrushClose, BrushDisc } from '@/components/tsugi-icons';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -129,6 +130,12 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
           data-surface-finish="glass-pill" disabled={p.loading} onClick={()=>p.onStopAfter(!p.stopAfterCurrent)}>
           <Trans>Stop after this track</Trans>
         </button>}
+        {p.track && p.sleepTimer && <SleepTimerMenu timer={p.sleepTimer} trigger={
+          <button type="button" className="tsugi-queue-clear" data-surface-finish="glass-pill"
+            aria-label={p.sleepTimer.minutesLeft === null ? t`Sleep timer` : t`Sleep timer · ${p.sleepTimer.minutesLeft} min`}>
+            {p.sleepTimer.minutesLeft === null ? t`Sleep timer` : t`Sleep timer · ${p.sleepTimer.minutesLeft} min`}
+          </button>
+        }/>}
         <ClearUpcoming p={p} />
         {!!p.queue.length && p.onSaveQueue && !p.live && <button type="button" ref={saveButton}
           className="tsugi-icon-action size-8" aria-expanded={saveOpen} aria-controls={saveOpen ? saveFormId : undefined}

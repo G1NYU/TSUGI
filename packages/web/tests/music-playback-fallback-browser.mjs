@@ -17,6 +17,7 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
   const rows = [seed, protectedTrack];
   const calls = [];
   let primaryHasTheme = false;
+  let protectedStatus = 403;
   const wav = Buffer.alloc(44 + 8000 * 24);
   wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
   wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24);
@@ -36,7 +37,11 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
       if (url.pathname === '/manifest.json') return route.fulfill({ headers, json: sources[['a', 'b', 'c'].indexOf(key)].manifest });
       if (url.pathname === '/search') {
         const query = url.searchParams.get('q');
-        calls.push([key, 'search', query]);
+        // Post-play recommendations independently search the active source by
+        // artist alone. Exclude only the recovered source's known enrichment;
+        // record every other source/query, including any cross-source lookup.
+        if (!(key === 'a' && protectedStatus === 200 && query === seed.artist))
+          calls.push([key, 'search', query]);
         const wantsTheme = query === `${metadata.artist} ${metadata.title}`;
         const tracks = key === 'a' ? query === 'show tracks' ? rows : wantsTheme && primaryHasTheme ? [{ ...metadata, id: 'theme-from-a' }] : []
           : key === 'b' ? [{ ...seed, id: 'b-remix', isrc: undefined, title: 'Relay Song (Live)' }]
@@ -46,13 +51,16 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
       if (url.pathname.startsWith('/stream/')) {
         const id = url.pathname.slice('/stream/'.length);
         calls.push([key, 'stream', id]);
-        if (key === 'a') return route.fulfill({ status: id === protectedTrack.id ? 403 : 404, headers });
+        if (key === 'a' && id === protectedTrack.id && protectedStatus === 200) return route.fulfill({
+          headers, json: { url: `https://${domain('a')}/${id}.wav`, format: 'wav' },
+        });
+        if (key === 'a') return route.fulfill({ status: id === protectedTrack.id ? protectedStatus : 404, headers });
         if (key === 'c' && [exact.id, metadata.id].includes(id)) return route.fulfill({
           headers, json: { url: `https://${domain('c')}/${id}.wav`, format: 'wav' },
         });
         return route.fulfill({ status: 404, headers });
       }
-      if (key === 'c' && url.pathname.endsWith('.wav')) return route.fulfill({ headers, contentType: 'audio/wav', body: wav });
+      if ((key === 'a' || key === 'c') && url.pathname.endsWith('.wav')) return route.fulfill({ headers, contentType: 'audio/wav', body: wav });
       return route.abort();
     });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
@@ -94,6 +102,26 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
     await choose(protectedTrack.title);
     await music.getByText('Request failed (HTTP 403).', { exact: true }).first().waitFor();
     assert.deepEqual(calls.slice(priorCalls), [['a', 'stream', protectedTrack.id]], 'a 403 is not a catalogue miss');
+    const player = music.getByRole('region', { name: 'Music player', exact: true });
+    const retry = player.getByRole('button', { name: 'Play', exact: true });
+    const failedQueue = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')));
+    protectedStatus = 404;
+    await retry.click();
+    await player.getByText('Request failed (HTTP 404).', { exact: true }).waitFor();
+    assert.deepEqual(calls.slice(priorCalls), [
+      ['a', 'stream', protectedTrack.id], ['a', 'stream', protectedTrack.id],
+    ], 'explicit retry resolves the same owner even when automatic fallback is enabled');
+    protectedStatus = 200;
+    await retry.click();
+    await page.waitForFunction(([expectedSource, expectedId]) =>
+      JSON.parse(localStorage.getItem('tsugi-recent-music-v1') ?? '[]').some(row => row.sourceId === expectedSource && row.track.id === expectedId),
+      [a.id, protectedTrack.id]);
+    assert.deepEqual(calls.slice(priorCalls), [
+      ['a', 'stream', protectedTrack.id], ['a', 'stream', protectedTrack.id], ['a', 'stream', protectedTrack.id],
+    ], 'a recovered source plays after retry without an alternate recording lookup');
+    const recoveredQueue = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')));
+    assert.deepEqual(recoveredQueue.queue, failedQueue.queue, 'retry leaves queue ownership and order untouched');
+    assert.equal(recoveredQueue.index, failedQueue.index);
     const selectTheme = async () => {
       await sections.getByRole('button', { name: 'Anime Music', exact: true }).click();
       const ledger = music.getByRole('list', { name: 'Theme songs', exact: true });

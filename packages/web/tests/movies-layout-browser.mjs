@@ -189,7 +189,8 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await home().locator('[data-row="view:original-movies"]').getByText(movies[2].Name, { exact: true }).waitFor();
     assert.ok(requests.has('/Users/Me') && requests.has('/Items'), 'Home uses the real signed-in session and catalog query');
     const nativeSetup=await page.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.action.kind==='watch-setup-status'));
-    if(kaiAioCohesion||kaiVersionSelector)assert.equal(nativeSetup,false,'Kai must not reopen the legacy Watch setup gate on an existing AIO account');
+    const kaiPerformance = !!performanceViewport && await page.locator('html').getAttribute('data-edition') === 'kai';
+    if(kaiAioCohesion||kaiVersionSelector||kaiPerformance)assert.equal(nativeSetup,false,'Kai must not reopen the legacy Watch setup gate on an existing AIO account');
     else assert.ok(nativeSetup,'existing server startup still verifies mandatory native setup');
     const sharedRail=sidebar().locator('[data-ui="tsugi-desktop-rail"][data-area="video"]');
     await sharedRail.waitFor({state:'visible'});

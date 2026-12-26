@@ -31885,3 +31885,133 @@ msgstr ""
 #: src/app/settings/browsing.tsx
 msgid "Show future episodes on Home. The release calendar remains available."
 msgstr ""
+
+#: src/components/shell/local-library-search.tsx
+msgid "Actions (Ctrl Shift K)"
+msgstr ""
+
+#: src/components/shell/local-library-search.tsx
+msgid "Available actions"
+msgstr ""
+
+#: src/features/player/sleep-timer.tsx
+msgid "Cancel sleep timer"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Could not restore the tracks. Check available storage."
+msgstr ""
+
+#: src/components/shell/local-library-search.tsx
+msgid "Find an action"
+msgstr ""
+
+#: src/components/shell/local-library-search.tsx
+msgid "No matching actions."
+msgstr ""
+
+#: src/app.tsx
+msgid "Open AIOStreams"
+msgstr ""
+
+#: src/app.tsx
+msgid "Open Home"
+msgstr ""
+
+#: src/app.tsx
+msgid "Open Music"
+msgstr ""
+
+#: src/app.tsx
+msgid "Open Music sources"
+msgstr ""
+
+#: src/app.tsx
+msgid "Open Read"
+msgstr ""
+
+#: src/app.tsx
+msgid "Open Reader repositories"
+msgstr ""
+
+#: src/app.tsx
+msgid "Open Vault"
+msgstr ""
+
+#: src/components/shell/local-library-search.tsx
+msgid "Open a workspace, setting or playback action."
+msgstr ""
+
+#: src/app.tsx
+msgid "Open current music"
+msgstr ""
+
+#: src/app.tsx
+msgid "Open update settings"
+msgstr ""
+
+#. placeholder {0}: timer.minutesLeft
+#: src/features/player/sleep-timer.tsx
+msgid "Pause in {0} min"
+msgstr ""
+
+#: src/app.tsx
+msgid "Pause music"
+msgstr ""
+
+#: src/features/player/sleep-timer.tsx
+msgid "Pause playback after"
+msgstr ""
+
+#: src/features/player/sleep-timer.tsx
+msgid "Pause this video after"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Restored to your library."
+msgstr ""
+
+#: src/app.tsx
+msgid "Resume media"
+msgstr ""
+
+#: src/app.tsx
+msgid "Resume music"
+msgstr ""
+
+#: src/components/shell/local-library-search.tsx
+msgid "Return to My Library"
+msgstr ""
+
+#: src/components/shell/local-library-search.tsx
+msgid "Search actions"
+msgstr ""
+
+#: src/app/music/playback-queue.tsx
+#: src/features/player/controls.tsx
+msgid "Sleep timer"
+msgstr ""
+
+#: src/app/music/page.tsx
+#: src/features/player/controls.tsx
+msgid "Sleep timer ended. Playback paused."
+msgstr ""
+
+#. placeholder {0}: p.sleepTimer.minutesLeft
+#. placeholder {0}: sleepTimer.minutesLeft
+#: src/app/music/playback-queue.tsx
+#: src/features/player/controls.tsx
+msgid "Sleep timer · {0} min"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "This playlist has changed. Undo is no longer available."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Track removed from playlist."
+msgstr ""
+
+#: src/features/player/sleep-timer.tsx
+msgid "{minutes} minutes"
+msgstr ""

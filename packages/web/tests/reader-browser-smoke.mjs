@@ -1,3 +1,5 @@
+import { verifySleepTimerBrowser } from './sleep-timer-browser.mjs';
+import { verifyWorkspaceMemoryBrowser } from './workspace-memory-browser.mjs';
 import { verifyKaiProfileGlassDock } from './kai-profile-glass-dock-browser.mjs';
 import { verifyKaiDetailReadability } from './kai-detail-readability-browser.mjs';
 import { verifyKaiPageFiltersBrowser } from './aio-page-filters-browser.mjs';
@@ -871,6 +873,7 @@ readerSmoke: try {
     ['verifyKaiItemActionsMenu', browser => verifyKaiItemActionsMenu({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiDockedScroll', browser => verifyKaiDockedScroll({browser})],
     ['verifyMainDistributionMigrationBrowser', browser => verifyMainDistributionMigrationBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyWorkspaceMemoryBrowser', browser => verifyWorkspaceMemoryBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiRetainedHubs', browser => verifyKaiRetainedHubs({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifySilkControlsBrowser', browser => verifySilkControlsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyTypographyBrowser', browser => verifyTypographyBrowser({browser,origin,installDesktopFixture,screenshotDir})],
@@ -880,6 +883,7 @@ readerSmoke: try {
     ['verifyAiringTastePolish', browser => verifyAiringTastePolish({browser,origin,installDesktopFixture,screenshotDir,baseline:process.env.TSUGI_AIRING_TASTE_BASELINE==='1'})],
     ["verifyDiscoverToolbar", browser => verifyDiscoverToolbar({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWatchAutoplayBrowser', browser => verifyWatchAutoplayBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifySleepTimerBrowser', browser => verifySleepTimerBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchPauseSynopsisBrowser', browser => verifyWatchPauseSynopsisBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAioPauseSynopsisBrowser', browser => verifyAioPauseSynopsisBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAioContentAdvisoryBrowser', browser => verifyAioContentAdvisoryBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
@@ -914,7 +918,7 @@ readerSmoke: try {
     ['verifyMusicArtistRadioBrowser', browser => verifyMusicArtistRadioBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicMoodBrowser', browser => verifyMusicMoodBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicAlbumDiscsBrowser', browser => verifyMusicAlbumDiscsBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyMusicTrackInformationBrowser', browser => verifyMusicTrackInformationBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicTrackInformationBrowser', browser => verifyMusicTrackInformationBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderSourceWebviewBrowser', browser => verifyReaderSourceWebviewBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderSetupBrowser', browser => verifyReaderSetupBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyReaderHeroBrowser', browser => verifyReaderHeroBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -994,6 +998,7 @@ readerSmoke: try {
     ['verifyMusicWebDavBrowser', browser => verifyMusicWebDavBrowser({browser,origin,installDesktopFixture})],
     ['verifyWindowsMusicSettingsBrowser', browser => verifyWindowsMusicSettingsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyNativeMusicOutputBrowser', browser => verifyNativeMusicOutputBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyMusicPlaybackFallbackBrowser', browser => verifyMusicPlaybackFallbackBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyDlnaMusicSettingsBrowser', browser => verifyDlnaMusicSettingsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyClassicTransportGlassBrowser', browser => verifyClassicTransportGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyFrostedPlayerBrowser', browser => verifyFrostedPlayerBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

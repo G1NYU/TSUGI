@@ -1,7 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { TsugiIcon } from '@/components/tsugi-icons';
+import { TsugiIcon, type TsugiIconName } from '@/components/tsugi-icons';
 import { SpotlightField } from './search-controls';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { searchLocalLibrary, type LibrarySearchRecord } from '@/lib/local-library-search';
@@ -9,18 +9,23 @@ import { readLocalLibrary, type LibrarySnapshot } from '@/lib/local-library-read
 import './local-library-search.css';
 import './apple-spotlight.css';
 
-export function LocalLibrarySearch({ initialQuery, initialScope='all', books, readerReady, sourceActions, onClose, onOpen }: {
+export type SpotlightAction = {id:string;label:string;icon:TsugiIconName;detail?:string;open():void};
+
+export function LocalLibrarySearch({ initialQuery, initialScope='all', books, readerReady, sourceActions, actions=[], initialActions=false, onClose, onOpen }: {
   initialQuery: string;
   initialScope?: LibrarySearchRecord['target']['kind']|'all';
   books: boolean;
   readerReady: boolean;
   sourceActions?: {id:string;label:string;open():void}[];
+  actions?: SpotlightAction[];
+  initialActions?: boolean;
   onClose(): void;
   onOpen(record:LibrarySearchRecord, signal:AbortSignal): Promise<boolean>;
 }) {
   type Scope = LibrarySearchRecord['target']['kind']|'all';
   const dialog=React.useRef<HTMLDialogElement>(null), input=React.useRef<HTMLInputElement>(null);
-  const palette=!!sourceActions?.length;
+  const palette=!!sourceActions?.length||initialActions;
+  const [actionMode,setActionMode]=React.useState(initialActions);
   function navigates(event:KeyboardEvent){
     if(event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return false;
     if(event.target===input.current)return event.key==='ArrowDown'||event.key==='ArrowUp';
@@ -33,7 +38,7 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
   const [query,setQuery]=React.useState(initialQuery);
   const [shortcutHint,setShortcutHint]=React.useState('');
   const previewShortcut=(label:string)=>{if(!query.trim())setShortcutHint(label);};
-  const prompt=(!query.trim()&&shortcutHint)||t`Title or name`;
+  const prompt=actionMode?t`Find an action`:(!query.trim()&&shortcutHint)||t`Title or name`;
   const [snapshot,setSnapshot]=React.useState<LibrarySnapshot|null>(null);
   const [scope,setScope]=React.useState<Scope>(initialScope);
   const [opening,setOpening]=React.useState(false),[error,setError]=React.useState(false);
@@ -45,6 +50,7 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
     return ()=>{openRequest.current?.abort();node?.close();if(previous?.isConnected && previous.getClientRects().length) previous.focus({preventScroll:true});};
   },[]);
   React.useEffect(()=>{
+    if(actionMode)return;
     const task=new AbortController();
     void readLocalLibrary(task.signal,{books,readerReady}).then(result=>{
       if(!task.signal.aborted)setSnapshot(result);
@@ -52,11 +58,20 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
       if(!task.signal.aborted)setSnapshot({records:[],incomplete:true});
     });
     return ()=>task.abort();
-  },[books,readerReady]);
+  },[books,readerReady,actionMode]);
   const labels={
     all:t`All media`,watch:t`Watch`,manga:t`Manga`,novel:t`Light Novels`,book:t`Books`,playlist:t`Music playlists`,vault:t`Vault downloads`,
   };
   const results=React.useMemo(()=>snapshot?searchLocalLibrary(snapshot.records,query,snapshot.watchProfile,scope==='all'?undefined:scope):[],[snapshot,query,scope]);
+  const words=query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const matchingActions=actions.filter(action=>words.every(word=>
+    (action.label+' '+(action.detail??'')).toLocaleLowerCase().includes(word)));
+  function invokeAction(action:SpotlightAction){
+    if(openRequest.current)return;
+    onClose();
+    // Let the native dialog restore focus before opening a destination or settings.
+    requestAnimationFrame(()=>action.open());
+  }
   async function open(record:LibrarySearchRecord){
     if(openRequest.current)return;
     const controller=new AbortController();
@@ -68,7 +83,7 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
     } catch { if(!controller.signal.aborted)setError(true); }
     finally {if(openRequest.current===controller){openRequest.current=null;if(!controller.signal.aborted)setOpening(false);}}
   }
-  return <dialog ref={dialog} className="tsugi-global-settings tsugi-library-search" data-command-palette={palette||undefined} data-spotlight="" data-spotlight-idle={!query.trim()||undefined} aria-labelledby={title}
+  return <dialog ref={dialog} className="tsugi-global-settings tsugi-library-search" data-command-palette={palette||actionMode||undefined} data-spotlight="" data-spotlight-idle={!query.trim()||undefined} aria-labelledby={title}
     onKeyDown={e=>{
       if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();onClose();return;}
       if(!navigates(e.nativeEvent))return;
@@ -81,21 +96,30 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
       e.preventDefault();e.stopPropagation();target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',inline:'nearest'});
     }} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}}>
     <div className="tsugi-spotlight-library-head tsugi-spotlight-entry">
-    <header className="tsugi-library-search-heading"><div><h2 id={title}><Trans>My Library</Trans></h2>
-      <p><Trans>Find saved titles and local downloads without searching providers.</Trans></p></div>
+    <header className="tsugi-library-search-heading"><div><h2 id={title}>{actionMode?<Trans>Actions</Trans>:<Trans>My Library</Trans>}</h2>
+      <p>{actionMode?<Trans>Open a workspace, setting or playback action.</Trans>:<Trans>Find saved titles and local downloads without searching providers.</Trans>}</p></div>
     </header>
     <div className="tsugi-library-search-controls">
-      <SpotlightField ref={input} maxLength={200} value={query} aria-label={t`Search My Library`}
+      <SpotlightField ref={input} maxLength={200} value={query} aria-label={actionMode?t`Search actions`:t`Search My Library`}
+        onKeyDown={event=>{if(actionMode&&query.trim()&&matchingActions.length===1&&event.key==='Enter'&&!event.nativeEvent.isComposing){event.preventDefault();invokeAction(matchingActions[0]);}}}
         placeholder={prompt} onChange={event=>{setQuery(event.target.value);setError(false);}} onClear={()=>{setQuery('');setError(false);input.current?.focus({preventScroll:true});}}/>
       <button className="tsugi-library-palette-close tsugi-spotlight-close" type="button" aria-label={t`Close`} aria-keyshortcuts="Escape" onClick={onClose}><TsugiIcon name="close"/></button>
     </div>
     <div className="tsugi-spotlight-library-options">
-      <select className="tsugi-menu-select" aria-label={t`Library section`} value={scope} onChange={event=>setScope(event.target.value as Scope)}>
+      {!actionMode&&<select className="tsugi-menu-select" aria-label={t`Library section`} value={scope} onChange={event=>setScope(event.target.value as Scope)}>
         {(Object.keys(labels) as Scope[]).map(kind=><option key={kind} value={kind}>{labels[kind]}</option>)}
-      </select>
+      </select>}
+      {!!actions.length&&<button type="button" data-spotlight-shortcut aria-keyshortcuts={actionMode?undefined:"Control+Shift+K Meta+Shift+K"} title={actionMode?t`Return to My Library`:t`Actions (Ctrl Shift K)`} disabled={opening} onClick={()=>{setActionMode(mode=>!mode);setQuery('');setError(false);setShortcutHint('');input.current?.focus({preventScroll:true});}}><TsugiIcon name={actionMode?"bookmark":"grid"}/>{actionMode?<Trans>My Library</Trans>:<Trans>Actions</Trans>}</button>}
     </div>
     </div>
     <div className="tsugi-spotlight-results">
+    {actionMode?<>{matchingActions.length===0&&<p role="status"><Trans>No matching actions.</Trans></p>}
+      {!!matchingActions.length&&<ul className="tsugi-library-search-results" aria-label={t`Available actions`}>
+        {matchingActions.map(action=><li key={action.id}><button type="button" className="tsugi-read-row tsugi-library-search-result" data-library-navigation data-spotlight-action={action.id} onClick={()=>invokeAction(action)}>
+          <TsugiIcon name={action.icon}/><span><strong>{action.label}</strong>{action.detail&&<small>{action.detail}</small>}</span><TsugiIcon name="right" className="tsugi-spotlight-result-cue"/>
+        </button></li>)}
+      </ul>}
+    </>:<>
     {!snapshot && <p role="status"><Trans>Loading your saved items…</Trans></p>}
     {snapshot?.incomplete && <p role="status"><Trans>Some local libraries could not be read. Showing the items that are available.</Trans></p>}
     {error && <p role="alert"><Trans>This saved item is no longer available in the active library.</Trans></p>}
@@ -107,13 +131,14 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
         </button>
       </li>)}
     </ul>}
+    </>}
     </div>
     <div className="tsugi-library-palette-command">
-      {palette&&<div className="tsugi-spotlight-library-actions">
+      {!actionMode&&sourceActions?.length?<div className="tsugi-spotlight-library-actions">
       {sourceActions?.map(sourceAction=><button key={sourceAction.id} type="button" data-library-navigation data-spotlight-shortcut="" className="tsugi-read-row" title={sourceAction.label} disabled={opening} onPointerEnter={()=>previewShortcut(sourceAction.label)} onPointerLeave={()=>setShortcutHint('')} onFocus={()=>previewShortcut(sourceAction.label)} onBlur={()=>setShortcutHint('')} onClick={sourceAction.open}>
         <TsugiIcon name={sourceAction.id==='music'?'music':sourceAction.id==='read'?'book':'video'}/><span>{sourceAction.label}</span><TsugiIcon name="right" className="tsugi-spotlight-result-cue"/>
       </button>)}
-      </div>}
+      </div>:null}
       <div className="tsugi-search-palette-keys" aria-hidden="true">
         <span><kbd>↑</kbd><kbd>↓</kbd><Trans>Navigate</Trans></span>
         <span><kbd><Trans>Enter</Trans></kbd><Trans>Open selected</Trans></span>

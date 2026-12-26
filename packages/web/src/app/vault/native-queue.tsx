@@ -1,3 +1,4 @@
+import { useBrowseChoice, useWorkspaceScrollMemory, documentScrollPort } from '@/lib/workspace-session-memory';
 import { GlassFolderDeck, type GlassFolderGroup } from '@/components/shell/glass-folder';
 import { kaiEdition } from '@/lib/edition';
 import { TaskProgress } from '@/components/shell/staged-progress';
@@ -207,7 +208,7 @@ function VaultCompletionCheck({completion,claim}:{completion?:VaultQueueCompleti
   </svg>;
 }
 
-export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationDisabled=false,onPlayVideo}:{track?:{id:string;title:string}|null;captureRef?:RefObject<HTMLElement|null>;transfersRef?:RefObject<HTMLElement|null>;navigationDisabled?:boolean;onPlayVideo?:(file:{id:string;name:string},trigger:HTMLButtonElement)=>void}) {
+export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationDisabled=false,visible:workspaceVisible=true,onPlayVideo}:{track?:{id:string;title:string}|null;captureRef?:RefObject<HTMLElement|null>;transfersRef?:RefObject<HTMLElement|null>;navigationDisabled?:boolean;visible?:boolean;onPlayVideo?:(file:{id:string;name:string},trigger:HTMLButtonElement)=>void}) {
   const localCapture=useRef<HTMLElement|null>(null);
   const capturePanel=captureRef||localCapture;
   function focusCapture(){
@@ -238,12 +239,12 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   const [intakeError,setIntakeError] = useState('');
   const [clipboardBusy,setClipboardBusy]=useState(false);
   const clipboardIntent=useRef(0);
-  const [downloadSearch,setDownloadSearch]=useState('');
+  const [downloadSearch,setDownloadSearch]=useBrowseChoice('vault-query', '');
   const [openFolder,setOpenFolder]=useState<string|null>(null);
   const [folderTarget,setFolderTarget]=useState<string|null>(null);
   const queueHeading=useRef<HTMLElement|null>(null);
   const headingRef=transfersRef||queueHeading;
-  const [archiveView,setArchiveView]=useState<{scope:string;open:boolean;page:number}|null>(null);
+  const [archiveView,setArchiveView]=useBrowseChoice('vault-archive', null);
   const searchInput=useRef<HTMLInputElement>(null);
   const reviewTrigger=useRef<HTMLElement|null>(null);
   function restoreReviewFocus(){
@@ -312,11 +313,12 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     try{videoInput=vaultTarget(input,true).extension==='mp4';}catch{/* Unrecognized inputs get the normal validation error on submit. */}
   }
   const videoAllowed=videoInput&&input===allowedVideoLink;
-  const [filter,setFilter] = useState<Filter>('all');
+  const [filter,setFilter] = useBrowseChoice('vault-filter', 'all');
   const [destination,setDestination]=useState<'local'|'torbox'>('local');
   const [torboxConnected,setTorboxConnected]=useState<boolean|null>(null);
   const [samples,setSamples]=useState<number[]>([]);
-  const [kind,setKind]=useState<'all'|'audio'|'books'>('all');
+  const [kind,setKind]=useBrowseChoice('vault-kind', 'all');
+  useWorkspaceScrollMemory('vault', ready && workspaceVisible, documentScrollPort);
   useEffect(()=>{let alive=true;if(supportsNativeTorBox())void nativeTorBox('status').then(result=>{if(alive)setTorboxConnected(result.connected);}).catch(()=>{});return()=>{alive=false;};},[]);
   const [showHelp,setShowHelp]=useState(()=>{try{return localStorage.getItem('tsugi.vault.intro')!=='seen';}catch{return true;}});
   function dismissHelp(){setShowHelp(false);try{localStorage.setItem('tsugi.vault.intro','seen');}catch{/* session only */}}
