@@ -11,9 +11,9 @@
   min-block-size:var(--tsugi-count-size);
   aspect-ratio:1;
   padding-inline:5px;
-  /* Compensate for the numeral ink sitting above the line box centre.
-     Fixed outer dimensions, rim and horizontal alignment stay unchanged. */
-  padding-block-start:1px;
+  /* Onest’s numeral ink already centers in its natural line box.
+     Keep symmetric insets, even for compact and multi-digit counts. */
+  padding-block:0;
   vertical-align:middle;
   white-space:nowrap;
   border-radius:50%;
@@ -31,5 +31,4 @@
   aspect-ratio:auto;
   border-radius:calc(var(--tsugi-count-size) / 2);
   padding-inline:3px;
-  padding-block-start:2px;
 }

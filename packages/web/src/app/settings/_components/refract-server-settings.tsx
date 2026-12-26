@@ -10,6 +10,7 @@ import { AddonError, listAddonProfiles, refractServerStatus, refractServerLink, 
 import { serverRefractScope } from '@/lib/playback/server-refract-identity';
 import { SettingsCard, SettingsRow } from './settings-card';
 import { RefractSettings } from '@/components/shell/refract-settings';
+import { ProviderMark } from '@/components/provider-mark';
 
 type LinkState={profileId:number;profileName:string;scope:string;status:RefractServerStatus};
 function feedback(error:unknown):string{
@@ -72,22 +73,23 @@ export function RefractServerSettings(){
     }catch(e){if(revision.current===request)setError(feedback(e));}
     finally{if(revision.current===request)setBusy(false);}
   }
-  if(!available)return kaiEdition ? <SettingsCard name="refract-server" title={t`Refract tracking`} holds="local">
+  if(!available)return kaiEdition ? <SettingsCard name="refract-server" title={t`Refract tracking`} leading={<ProviderMark provider="refract"/>} holds="local">
     <p role="status" className="text-sm text-[--muted]">{nativeAvailable?<Trans>This connected server does not advertise playback-history support. Refract tracking needs that capability; no link or watch events will be sent.</Trans>:<Trans>Refract tracking requires the native Windows integration. It is not available in this environment.</Trans>}</p>
   </SettingsCard> : null;
   const profileName=link?.profileName, username=link?.status.username;
-  return <SettingsCard name="refract-server" title={t`Refract tracking`} holds="local"
+  const button='w-full rounded-full sm:w-auto';
+  return <SettingsCard name="refract-server" title={t`Refract tracking`} leading={<ProviderMark provider="refract"/>} holds="local"
     description={t`Connect Refract to your local profile. Only verified movies and episodes played in this app are tracked.`}>
     {link&&<SettingsRow label={<Trans>Local profile: {profileName}</Trans>}
       help={link.status.connected?<Trans>Refract account: {username}</Trans>:<Trans>Connect a personal Refract key for this local profile.</Trans>}>
-      {link.status.connected?<Button intent="gray-outline" disabled={busy} onClick={()=>void toggle()}>
+      {link.status.connected?<Button intent="gray-outline" className={button} disabled={busy} onClick={()=>void toggle()}>
         {link.status.bindingId?<Trans>Unlink server account</Trans>:<Trans>Link this server account</Trans>}
-      </Button>:<Button intent="gray-outline" disabled={busy} aria-expanded={manage} onClick={()=>setManage(value=>!value)}>
+      </Button>:<Button intent="gray-outline" className={button} disabled={busy} aria-expanded={manage} onClick={()=>setManage(value=>!value)}>
         {manage?<Trans>Hide connection setup</Trans>:<Trans>Connect Refract</Trans>}
       </Button>}
     </SettingsRow>}
     {link?.status.connected&&<SettingsRow label={<Trans>Connection and tracking preferences</Trans>} help={<Trans>Manage the personal key, completion threshold and delivery status.</Trans>}>
-      <Button intent="gray-outline" disabled={busy} aria-expanded={manage} onClick={()=>setManage(value=>!value)}>
+      <Button intent="gray-outline" className={button} disabled={busy} aria-expanded={manage} onClick={()=>setManage(value=>!value)}>
         {manage?<Trans>Hide connection settings</Trans>:<Trans>Manage Refract</Trans>}
       </Button>
     </SettingsRow>}

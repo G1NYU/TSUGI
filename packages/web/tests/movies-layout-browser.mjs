@@ -984,7 +984,10 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
           }
           const settings=settingsPage();
           await settings.locator(width>=1024?'[data-ui="settings-layout"]':'[data-ui="settings-tabs"]').waitFor();
+          const materialAlpha=locator=>locator.evaluate(el=>{const style=getComputedStyle(el);const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d');ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return {alpha:ctx.getImageData(0,0,1,1).data[3]/255,image:style.backgroundImage};});
           const search=settings.getByRole('searchbox',{name:'Search settings'});
+          const normalSearchMaterial=await materialAlpha(settings.locator('[data-tsugi-search]:has(> [data-ui="settings-search"])'));
+          assert.ok(normalSearchMaterial.alpha>.08&&normalSearchMaterial.alpha<.16&&normalSearchMaterial.image==='none',JSON.stringify(normalSearchMaterial));
           await search.waitFor();
           // Measure the settled rendered header, rather than a font/layout
           // exchange during the route's existing entrance handoff.
@@ -1030,6 +1033,10 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
           const account=settingsPage().locator('[data-ui="settings-panel"][data-name="account"]:visible');
           const refract=account.locator('[data-name="refract-server"]');
           await refract.getByRole('button',{name:'Connect Refract',exact:true}).waitFor();
+          if(width<1024)assert.ok(await refract.getByRole('button',{name:'Connect Refract',exact:true}).evaluate(button=>Math.abs(button.getBoundingClientRect().width-button.parentElement.getBoundingClientRect().width)<1),'compact Refract action fills the row like other Account actions');
+          const refractMark=refract.locator('[data-ui="settings-card-title"] [data-provider-mark="refract"] img');
+          await refractMark.waitFor();
+          assert.ok(await refractMark.evaluate(async img=>{await img.decode();return img.complete&&img.naturalWidth>0&&img.getAttribute('src')==='/design/providers/refract.png';}),'Account uses the existing official Refract mark');
           await refract.getByRole('button',{name:'Connect Refract',exact:true}).click();
           const keyField=refract.getByLabel('Refract API key',{exact:true});
           await keyField.waitFor();
@@ -1039,6 +1046,9 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
           await refract.getByRole('button',{name:'Hide connection setup',exact:true}).click();
           await noHorizontalOverflow(`Kai Refract account ${width}`);
           assert.ok(await account.getByText('Refract tracking',{exact:true}).isVisible());
+          await page.mouse.move(0,0);
+          const accountAction=await materialAlpha(account.getByRole('button',{name:'Sign out',exact:true}));
+          assert.deepEqual(accountAction,normalSearchMaterial,'Account actions use the same glass as settings search');
           const legacyCalls=await page.evaluate(()=>window.__stremioFixture.calls.filter(call=>['catalog','stream','watch-history','watch-setup-status'].includes(call.kind)||['catalog','stream','watch-history','watch-setup-status'].includes(call.action?.kind)));
           assert.deepEqual(legacyCalls,[],'AIO primary flow cannot invoke retired standalone native Watch catalogue/history/playback/setup');
           // Theme option is explicit, device-local and reversible. Recreate
@@ -1057,7 +1067,36 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
           await page.waitForTimeout(300);
           const baselineBox=await baselineCard.boundingBox();
           const baselinePaint=await measurePaint(baselineCard);assert.ok(baselinePaint.fill!=='rgba(0, 0, 0, 0)'||baselinePaint.image!=='none','default retains normal panel material');
-          const materialAlpha=locator=>locator.evaluate(el=>{const style=getComputedStyle(el);const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d');ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return {alpha:ctx.getImageData(0,0,1,1).data[3]/255,image:style.backgroundImage};});
+          // The normal rimmed cards must not make their controls opaque. The
+          // selected tab, actions and search use one neutral translucent material.
+          const defaultEdit=baselineCard.getByRole('button',{name:'Edit',exact:true}).first();
+          await page.mouse.move(0,0);
+          const defaultEditMaterial=await materialAlpha(defaultEdit);
+          assert.ok(defaultEditMaterial.alpha>.08&&defaultEditMaterial.alpha<.16&&defaultEditMaterial.image==='none',JSON.stringify(defaultEditMaterial));
+          assert.deepEqual(defaultEditMaterial,normalSearchMaterial,'settings search and actions share one material');
+          if(width>=1024){
+            const defaultNav=settingsPage().locator('[data-ui="settings-tab"][data-name="playback"]');
+            assert.deepEqual(await materialAlpha(defaultNav),defaultEditMaterial,'selected nav shares neutral action glass');
+            assert.equal(await defaultNav.evaluate(node=>getComputedStyle(node).color),await defaultEdit.evaluate(node=>getComputedStyle(node).color),'selected navigation uses readable foreground ink');
+            await defaultNav.hover();
+            assert.deepEqual(await materialAlpha(defaultNav),defaultEditMaterial,'hover preserves the selected category');
+            await defaultEdit.hover();await page.waitForTimeout(200);
+            const hoverMaterial=await materialAlpha(defaultEdit);
+            assert.ok(hoverMaterial.alpha>defaultEditMaterial.alpha&&hoverMaterial.alpha<.24&&hoverMaterial.image==='none',JSON.stringify(hoverMaterial));
+            await page.mouse.move(0,0);
+          }
+          if(screenshotDir){
+            await page.setViewportSize(width>=1024?{width:1861,height:1096}:originalViewport);
+            const background=page.locator('[data-ui="page-background"]').first(),existingStyle=await background.getAttribute('style');
+            await background.evaluate(el=>el.style.setProperty('background-image','radial-gradient(ellipse at 60% 24%, #584121 0%, #312018 60%, #140f0b 100%)','important'));
+            await baselineCard.scrollIntoViewIfNeeded();
+            await page.screenshot({path:join(screenshotDir,`kai-settings-glass-playback-${page.viewportSize().width}.png`),animations:'disabled'});
+            await goSettings('account');await settingsPage().locator('[data-name="refract-server"] [data-provider-mark="refract"]').waitFor();
+            await page.screenshot({path:join(screenshotDir,`kai-settings-glass-account-${page.viewportSize().width}.png`),animations:'disabled'});
+            await background.evaluate((el,style)=>style===null?el.removeAttribute('style'):el.setAttribute('style',style),existingStyle);
+            if(width>=1024)await page.setViewportSize({width:1280,height:760});
+            await goSettings('playback');await page.waitForTimeout(300);
+          }
           const defaultSwitch=baselineCard.getByRole('switch',{name:'Auto-play the first version',exact:true});
           const defaultOff=await materialAlpha(defaultSwitch);
           assert.ok(defaultOff.alpha>.04&&defaultOff.alpha<.12&&defaultOff.image==='none',JSON.stringify(defaultOff));
@@ -1067,6 +1106,30 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
           assert.ok(defaultOn.alpha>.19&&defaultOn.alpha<.25&&defaultOn.image==='none',JSON.stringify(defaultOn));
           await page.keyboard.press('Space');await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-checked')==='false');
           await goSettings('theme');
+          // The nested Appearance trays and selected multi-value fields are
+          // settings chrome too. Their actual palette/accent artwork stays literal.
+          const appearance=settingsPage().locator('.tsugi-global-appearance');await appearance.waitFor();
+          assert.equal(await appearance.locator('.tsugi-appearance-tray').count(),2);
+          for(const tray of await appearance.locator('.tsugi-appearance-tray').all()){
+            const material=await materialAlpha(tray);
+            assert.ok(material.alpha===0&&material.image.includes('linear-gradient'),JSON.stringify(material));
+            const chosen=tray.locator('button[aria-pressed="true"]').first();
+            assert.deepEqual(await materialAlpha(chosen),defaultEditMaterial,'selected swatch plate shares neutral controls');
+          }
+          const swatch=appearance.locator('.tsugi-global-swatch').first();
+          assert.equal((await materialAlpha(swatch)).alpha,1,'palette sample retains its actual opaque color');
+          const accentSwatch=appearance.locator('.tsugi-accent-options button i').first();
+          assert.equal((await materialAlpha(accentSwatch)).alpha,1,'accent sample remains the actual opaque color');
+          const selectedChips=settingsPage().locator('.UI-Combobox__inputValuesContainer > .UI-Combobox__item');
+          assert.ok(await selectedChips.count()>0,'fixture has selected background artwork options');
+          for(const chip of await selectedChips.all())assert.deepEqual(await materialAlpha(chip),defaultEditMaterial,'selected artwork option shares neutral glass');
+          if(screenshotDir){
+            const bg=page.locator('[data-ui="page-background"]').first(),previous=await bg.getAttribute('style');
+            await bg.evaluate(el=>el.style.setProperty('background-image','radial-gradient(ellipse at 60% 24%, #584121 0%, #312018 60%, #140f0b 100%)','important'));
+            await appearance.scrollIntoViewIfNeeded();
+            await page.screenshot({path:join(screenshotDir,`kai-settings-glass-theme-${page.viewportSize().width}.png`),animations:'disabled'});
+            await bg.evaluate((el,style)=>style===null?el.removeAttribute('style'):el.setAttribute('style',style),previous);
+          }
           const transparent=settingsPage().getByRole('switch',{name:'Transparent settings',exact:true});
           try{await transparent.waitFor();}catch(e){console.error('TRANSPARENT SETTING DIAGNOSTIC',await settingsPage().innerText(),await page.evaluate(()=>location.hash));throw e;}assert.equal(await transparent.getAttribute('aria-checked'),'false');
           await transparent.click();await settingsPage().locator('.tsugi-settings-transparent').waitFor();
@@ -1096,7 +1159,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
           assert.equal(await offSwitch.getAttribute('aria-checked'),'false');
           const offMaterial=await materialAlpha(offSwitch),editMaterial=await materialAlpha(editButton);
           assert.deepEqual(offMaterial,defaultOff,'surface transparency preference must not change switch material');
-          assert.ok(editMaterial.alpha>0&&editMaterial.alpha<.25&&editMaterial.image==='none',JSON.stringify(editMaterial));
+          assert.deepEqual(editMaterial,defaultEditMaterial,'unboxing panels does not change neutral control material');
           await offSwitch.focus();await page.keyboard.press('Space');
           await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-checked')==='true');
           await page.waitForTimeout(220);

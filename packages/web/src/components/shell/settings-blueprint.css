@@ -2,6 +2,8 @@
    used in a page column, an inspector or a modal without changing their layout. */
 :root {
   --tsugi-settings-canvas:var(--tsugi-canvas);
+  --tsugi-glass-control-fill:color-mix(in srgb,var(--tsugi-ink) 12%,transparent);
+  --tsugi-glass-control-hover:color-mix(in srgb,var(--tsugi-ink) 18%,transparent);
   --tsugi-settings-panel:linear-gradient(145deg,color-mix(in srgb,var(--tsugi-ink) 8%,transparent),color-mix(in srgb,var(--tsugi-ink) 4%,transparent));
   --tsugi-settings-rim:color-mix(in srgb,var(--tsugi-ink) 11%,transparent);
   --tsugi-settings-lip:inset 0 1px 0 color-mix(in srgb,var(--tsugi-ink) 5%,transparent);
