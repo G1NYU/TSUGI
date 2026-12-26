@@ -325,6 +325,17 @@
   --tsugi-action-bg:color-mix(in srgb,var(--tsugi-surface) 82%,transparent);
   --tsugi-action-hover:var(--tsugi-row-hover,var(--tsugi-panel));
 }
+/* Kai's ordinary encased actions should reveal the ambient page material.
+   Primary, status, text-only and locally authored treatments still own paint. */
+@media (forced-colors:none) {
+  :root[data-host='desktop'][data-edition='kai'] {
+    --tsugi-action-bg:var(--tsugi-glass-control-fill);
+    --tsugi-action-hover:var(--tsugi-glass-control-hover);
+  }
+  :root[data-host='desktop'][data-edition='kai'] :is(.tsugi-oto,.yomi-workspace,.kura-page) {
+    --tsugi-silk-selection:var(--tsugi-glass-control-fill);
+  }
+}
 :root[data-host='desktop'] :is(
   button.tsugi-read-action:not([aria-pressed],[aria-current],[role='tab'],[role='switch'],[role='checkbox'],.tsugi-icon-action),
   button.UI-Button__root:not(.UI-IconButton__root,.UI-Modal__close,.UI-Drawer__close,.UI-CloseButton__root,[role='tab'],[role='switch'],[role='checkbox'],[aria-pressed],[aria-current],[data-intent$='-link'],[data-intent$='-basic']),

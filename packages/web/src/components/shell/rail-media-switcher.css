@@ -10,6 +10,13 @@
   background:var(--tsugi-media-dock-skin);
   box-shadow:inset 2px 3px 5px #0007,inset -2px -2px 5px #ffffff07,0 1px 0 #ffffff08;
 }
+@media (forced-colors:none) {
+  :root[data-host='desktop'][data-edition='kai'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] {
+    --tsugi-media-dock-skin:color-mix(in srgb,var(--tsugi-ink) 5%,transparent);
+    --tsugi-media-dock-selection:var(--tsugi-glass-control-fill);
+    box-shadow:inset 0 0 0 1px var(--tsugi-settings-rim);
+  }
+}
 :root[data-host='desktop'] .tsugi-desktop-rail[data-expanded='true'] .tsugi-rail-media[data-selection-glide='pill'] {
   border-radius:18px;
 }

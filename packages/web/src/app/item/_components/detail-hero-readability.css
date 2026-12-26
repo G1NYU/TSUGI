@@ -24,7 +24,7 @@
   :root[data-edition='kai'][data-host='desktop'] [data-kai-item-hero] > [data-ui='item-backdrop']::after {
     content:'';position:absolute;inset:0 0 auto;
     height:calc(max(40px,var(--tsugi-window-strip,36px)) + 36px);
-    background:var(--tsugi-caption-scrim);
+    background:var(--tsugi-caption-scrim),var(--tsugi-caption-icon-shade);
     pointer-events:none;
   }
 }

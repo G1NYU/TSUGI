@@ -31,7 +31,12 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
   const source = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
   try {
     await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installSearchHistoryFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${source}',kind:'youtube-music',url:'https://music.youtube.com/'}]));localStorage.setItem('tsugi-global-accent-v1',JSON.stringify('mint'));localStorage.setItem('tsugi-player-visuals-v1',JSON.stringify({seekTheme:'glass',seekMotion:false}));` });
-    await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+    await page.route('**/*', route => {
+      const url=new URL(route.request().url());
+      if(url.origin===origin)return route.continue();
+      if(url.hostname==='lh3.googleusercontent.com'&&url.pathname.startsWith('/tsugi-fixture'))return route.fulfill({contentType:'image/svg+xml',headers:{'access-control-allow-origin':'*'},body:'<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><defs><linearGradient id="wash" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#aa8060"/><stop offset="1" stop-color="#6199c4"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#wash)"/></svg>'});
+      return route.abort();
+    });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
     const shortcut = music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Search', exact: true });
@@ -144,6 +149,33 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     await input.focus();
     await page.mouse.move(1,1);
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-playing-2048.png'),animations:'disabled'});
+    // Windows reports reduced transparency independently of its app theme.
+    // These controls sit on the pre-softened artwork, so the static tint must
+    // survive that preference. The actual caption blur still turns off.
+    const originalViewport=page.viewportSize();
+    const cdpGlass=await page.context().newCDPSession(page);
+    for(const viewport of [{width:1861,height:1096},{width:440,height:900}]){
+      await page.setViewportSize(viewport);
+      for(const mode of ['no-preference','reduce']){
+        await cdpGlass.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'},{name:'prefers-reduced-transparency',value:mode}]});
+        await page.mouse.move(1,1);
+        const material=await page.evaluate(()=>{
+          const cv=document.createElement('canvas');cv.width=cv.height=1;
+          const ctx=cv.getContext('2d',{willReadFrequently:true});
+          const paint=el=>{const style=getComputedStyle(el);ctx.clearRect(0,0,1,1);ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3]/255;};
+          const visible=selector=>[...document.querySelectorAll(selector)].filter(el=>el.getBoundingClientRect().width);
+          const controls=visible('.oto-catalog-search-pill,.tsugi-search-source-filter button,.tsugi-search-results-heading button.tsugi-read-action,.oto-topbar button.tsugi-read-action,.tsugi-rail-media');
+          const caption=getComputedStyle(document.querySelector('.oto-workspace-titlebar'),'::before');
+          return {controls:controls.map(el=>({label:el.ariaLabel||el.textContent||el.className,alpha:paint(el)})),shade:caption.backgroundImage,blur:caption.backdropFilter};
+        });
+        assert.ok(material.controls.length>=4&&material.controls.every(c=>c.alpha>0&&c.alpha<.24),JSON.stringify({mode,viewport,material}));
+        assert.match(material.shade,/\/ 0\.12\)/,'ambient artwork caption must not darken into a black strip');
+        if(mode==='reduce')assert.equal(material.blur,'none');
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-ambient-glass-'+mode+'-'+viewport.width+'.png'),animations:'disabled'});
+      }
+    }
+    await cdpGlass.send('Emulation.setEmulatedMedia',{features:[]});await cdpGlass.detach();
+    await page.setViewportSize(originalViewport);
     await page.setViewportSize({width:440,height:900});
     await assertToolbarSpacing();
     assert.ok((await verifyBands()).slice(1).every(row=>row.row==='rgba(0, 0, 0, 0)'), 'compact idle tracks remain transparent');

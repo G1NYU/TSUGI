@@ -43,7 +43,10 @@
 :root[data-host='desktop'] .tsugi-oto :is(.tsugi-read-action,.tsugi-library-action) { background:var(--tsugi-action-bg); border:1px solid var(--tsugi-settings-rim); color:var(--tsugi-ink); }
 :root[data-host='desktop'] .tsugi-oto :is(.tsugi-read-action,.tsugi-library-action):not(:disabled,[aria-disabled='true']):hover { background:var(--tsugi-action-hover); }
 @media (prefers-reduced-transparency:reduce),(forced-colors:active) {
-  :root[data-host='desktop'] .tsugi-oto[data-page='music'] {--tsugi-action-bg:var(--tsugi-panel);--tsugi-action-hover:var(--tsugi-row-hover);}
+  :root[data-host='desktop']:not([data-edition='kai']) .tsugi-oto[data-page='music'] {--tsugi-action-bg:var(--tsugi-panel);--tsugi-action-hover:var(--tsugi-row-hover);}
+}
+@media (forced-colors:active) {
+  :root[data-host='desktop'][data-edition='kai'] .tsugi-oto[data-page='music'] {--tsugi-action-bg:Canvas;--tsugi-action-hover:Highlight;}
 }
 :root[data-host='desktop'] .tsugi-oto :is(.oto-primary,.tsugi-collection-primary,.tsugi-empty-primary,.tsugi-music-detail-play) { background:var(--tsugi-accent); color:var(--tsugi-on-accent); }
 :root[data-host='desktop'] .tsugi-oto :is(.oto-primary,.tsugi-collection-primary,.tsugi-empty-primary,.tsugi-music-detail-play):not(:disabled):hover { background:color-mix(in srgb,var(--tsugi-accent) 88%,var(--tsugi-ink)); }
@@ -53,7 +56,10 @@
 .tsugi-oto .oto-text-action:hover { color:var(--tsugi-ink); }
 :root[data-host='desktop'] .tsugi-oto :is(.tsugi-read-input,.tsugi-library-input,.tsugi-menu-select) { border:1px solid var(--tsugi-settings-rim); border-radius:8px; background:color-mix(in srgb,var(--tsugi-ink) 8%,transparent); color:var(--tsugi-ink); min-height:38px; font-size:12px; }
 @media (prefers-reduced-transparency:reduce),(forced-colors:active) {
-  :root[data-host='desktop'] .tsugi-oto :is(.tsugi-read-input,.tsugi-library-input,.tsugi-menu-select) {background:var(--tsugi-panel);}
+  :root[data-host='desktop']:not([data-edition='kai']) .tsugi-oto :is(.tsugi-read-input,.tsugi-library-input,.tsugi-menu-select) {background:var(--tsugi-panel);}
+}
+@media (forced-colors:active) {
+  :root[data-host='desktop'][data-edition='kai'] .tsugi-oto :is(.tsugi-read-input,.tsugi-library-input,.tsugi-menu-select) {background:Canvas;}
 }
 :root[data-host='desktop'] .tsugi-oto input::placeholder { color:var(--tsugi-muted); opacity:1; }
 .tsugi-oto .oto-overline { font-size:9px; font-weight:500; letter-spacing:.23em; line-height:1.5; text-transform:uppercase; }

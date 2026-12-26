@@ -178,6 +178,15 @@
 .kura-page .tsugi-dashboard-panel .tsugi-vault-destinations { grid-template-columns:minmax(0,1fr); gap:8px; }
 .kura-page .tsugi-dashboard-panel .tsugi-vault-destinations > button { display:flex; justify-content:flex-start; gap:10px; min-height:64px; padding:12px; border:0; border-radius:8px; background:var(--tsugi-raised,var(--tsugi-panel)); }
 .kura-page .tsugi-dashboard-panel .tsugi-vault-destinations > button[aria-pressed='true'] { background:color-mix(in srgb,var(--tsugi-accent) 13%,var(--tsugi-panel)); }
+@media (forced-colors:none) {
+  :root[data-host='desktop'][data-edition='kai'] .kura-page .tsugi-vault-destinations > button {
+    background-color:color-mix(in srgb,var(--tsugi-ink) 5%,transparent);
+  }
+  :root[data-host='desktop'][data-edition='kai'] .kura-page .tsugi-vault-destinations > button[aria-pressed='true'] {
+    background-color:var(--tsugi-glass-control-fill);
+  }
+}
+
 .kura-page .tsugi-dashboard-panel .tsugi-vault-destinations > button svg { display:block; width:19px; height:19px; color:var(--tsugi-muted); }
 .kura-page .tsugi-dashboard-panel .tsugi-vault-destinations > button[aria-pressed='true'] > svg { color:var(--tsugi-accent); }
 .kura-page .tsugi-dashboard-panel .tsugi-vault-destinations > button > svg:last-child:not(:first-child) { width:14px; height:14px; margin-inline-start:auto; }

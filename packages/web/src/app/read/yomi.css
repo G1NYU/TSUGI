@@ -88,6 +88,17 @@
   background:var(--tsugi-surface);
   color:var(--tsugi-ink);
 }
+/* Header and library fields are static controls on the softened hero wash,
+   not the reader's overlay toolbar or a popup over readable pages. */
+@media (forced-colors:none) {
+  :root[data-host='desktop'][data-edition='kai'] .yomi-workspace :is(.tsugi-books-header-tools,.tsugi-reading-filters) :is(.tsugi-read-action,.tsugi-read-input) {
+    background-color:var(--tsugi-glass-control-fill);
+    border:1px solid var(--tsugi-settings-rim);
+  }
+  :root[data-host='desktop'][data-edition='kai'] .yomi-workspace :is(.tsugi-books-header-tools,.tsugi-reading-filters) .tsugi-read-action:hover:not(:disabled) {
+    background-color:var(--tsugi-glass-control-hover);
+  }
+}
 .yomi-workspace input::placeholder { color:var(--tsugi-muted); }
 :root[data-host='desktop'] .yomi-workspace :is(.tsugi-series-primary,.tsugi-empty-primary) {
   background:var(--tsugi-accent);

@@ -43,7 +43,7 @@
 
 /* Selected values inside a Kai settings combobox remain glass, not opaque
    badges. Leave actual popup options, text, controls and interaction intact. */
-@media (forced-colors:none) and (prefers-reduced-transparency:no-preference) {
+@media (forced-colors:none) {
   :root[data-host='desktop'][data-edition='kai'] .tsugi-settings-surface .UI-Combobox__inputValuesContainer > .UI-Combobox__item {
     background:var(--tsugi-settings-glass,var(--tsugi-glass-control-fill))!important;
   }

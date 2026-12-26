@@ -3689,6 +3689,8 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
    and full-screen media left untouched. */
 :root[data-host='desktop'] {
   --tsugi-caption-scrim:linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 92%,transparent),color-mix(in srgb,var(--tsugi-canvas) 84%,transparent) 32%,transparent);
+  --tsugi-ambient-caption:linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 12%,transparent),color-mix(in srgb,var(--tsugi-canvas) 6%,transparent) 50%,transparent);
+  --tsugi-caption-icon-shade:radial-gradient(ellipse 218px 72px at calc(100% - 80px) 0px,color-mix(in srgb,var(--tsugi-canvas) 64%,transparent) 0 58%,transparent 100%);
   --tsugi-artwork-chrome-fill:linear-gradient(to bottom,
     color-mix(in srgb,var(--tsugi-canvas) 88%,transparent),
     color-mix(in srgb,var(--tsugi-canvas) 60%,transparent) 65%,transparent);
@@ -3724,12 +3726,16 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
     mask-image:none;
   }
 }
-/* AIO settings already use a softened art wash. Keep the caption legible
-   without the stronger hero scrim producing a separate horizontal strip. */
-@media (prefers-reduced-transparency:no-preference) and (forced-colors:none) {
-  :root[data-edition='kai'][data-host='desktop']:has([data-page='settings']:not([inert])) .tsugi-video-shell .tsugi-workspace-titlebar[data-kai-chrome]::before {
-    background:linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 65%,transparent),color-mix(in srgb,var(--tsugi-canvas) 36%,transparent) 55%,transparent);
-    mask-image:linear-gradient(to bottom,#000 0 64%,transparent);
+/* Kai keeps one continuous artwork field across every workspace, even with
+   OS reduction. A narrow lens defocuses scrolled content (when permitted);
+   bright detail art alone needs a soft local shade behind the caption icons,
+   never a dark band across the full window. */
+@media (forced-colors:none) {
+  :root[data-edition='kai'][data-host='desktop'] {
+    --tsugi-caption-scrim:var(--tsugi-ambient-caption);
+  }
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-video-shell:has([data-kai-item-hero]:not([inert] *,[hidden] *)) .tsugi-workspace-titlebar[data-kai-chrome]::before {
+    background:var(--tsugi-caption-scrim),var(--tsugi-caption-icon-shade);
   }
 }
 /* The translucent Kai rail shares the actual current art surface. Music
@@ -3794,6 +3800,11 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   border:0; border-radius:6px; background:transparent; color:var(--tsugi-muted);
 }
 :root[data-host='desktop'] .tsugi-workspace-shortcut > svg { width:16px; height:16px; }
+/* Use full foreground ink on bare detail art rather than darkening the whole
+   caption band just to make a muted settings glyph readable. */
+:root[data-edition='kai'][data-host='desktop'] .tsugi-video-shell:has([data-kai-item-hero]:not([inert] *,[hidden] *)) .tsugi-workspace-titlebar[data-kai-chrome] .tsugi-workspace-shortcut:not(:disabled) {
+  color:var(--tsugi-ink);
+}
 :root[data-host='desktop'] .tsugi-workspace-titlebar .tsugi-workspace-shortcut:is([aria-pressed='true'],[aria-expanded='true']) {
   color:var(--tsugi-accent);
 }

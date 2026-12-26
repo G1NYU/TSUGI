@@ -96,7 +96,7 @@
 :is(.tsugi-player-preferences,.tsugi-music-settings-content,.tsugi-library-source-filter,.tsugi-search-source-filter) button.tsugi-player-choice-trigger{
   min-block-size:44px;min-inline-size:0;gap:8px;padding:8px 12px;padding-inline-end:var(--tsugi-choice-inline-end,12px);
   color:var(--tsugi-ink);
-  background:var(--tsugi-pill-finish),color-mix(in srgb,var(--tsugi-ink) 6%,transparent);
+  background:var(--tsugi-pill-finish),var(--tsugi-glass-control-fill);
   border:1px solid var(--player-sheet-rim,var(--tsugi-line));box-shadow:inset 0 1px 0 color-mix(in srgb,var(--tsugi-ink) 5%,transparent);
   border-radius:999px;text-align:start;font:500 13px/1.4 var(--tsugi-font);
   transition:background-color 140ms var(--tsugi-feedback-ease),border-color 140ms var(--tsugi-feedback-ease),color 140ms var(--tsugi-feedback-ease);
@@ -109,7 +109,7 @@
 }
 :is(.tsugi-player-preferences,.tsugi-music-settings-content,.tsugi-library-source-filter,.tsugi-search-source-filter) button.tsugi-player-choice-trigger:is(:hover,[data-state='open']):enabled{
   border-color:color-mix(in srgb,var(--tsugi-ink) 25%,var(--tsugi-line));
-  background:var(--tsugi-pill-finish),color-mix(in srgb,var(--tsugi-panel) 92%,var(--tsugi-ink));
+  background:var(--tsugi-pill-finish),var(--tsugi-glass-control-hover);
 }
 :root .tsugi-player-choice-popup.UI-Select__content[role='listbox'][data-state='open']{
   z-index:220;inline-size:var(--radix-select-trigger-width);max-inline-size:calc(100vw - 16px);

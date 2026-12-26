@@ -98,6 +98,20 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
     const account=drawer.getByRole('link',{name:'Manage Eclipse account',exact:true});await account.waitFor();
     assert.equal(await account.getAttribute('href'),'https://eclipsemusic.app/account');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-library-artwork-drawer-1861.png'),animations:'disabled'});
+    const osGlass=await page.context().newCDPSession(page);
+    await osGlass.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
+    assert.ok(await alpha(drawer)===255&&await alpha(drawer.locator('..'))<75,'reduced transparency keeps a readable opaque sheet, not a black curtain');
+    const reducedSheet=await drawer.evaluate(el=>{
+      const style=getComputedStyle(el),c=document.createElement('canvas');c.width=c.height=1;
+      const ctx=c.getContext('2d',{willReadFrequently:true});
+      const rgb=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data.slice(0,3)];};
+      return {fill:rgb(style.backgroundColor),blur:style.backdropFilter,canvas:rgb(style.getPropertyValue('--tsugi-settings-canvas').trim())};
+    });
+    assert.equal(reducedSheet.blur,'none');
+    assert.notDeepEqual(reducedSheet.fill,reducedSheet.canvas,'the sheet reflects the current cover tint when blur is reduced');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-library-artwork-drawer-reduced-1861.png'),animations:'disabled'});
+    await osGlass.send('Emulation.setEmulatedMedia',{features:[]});await osGlass.detach();
+
     await drawer.getByRole('button',{name:'Close',exact:true}).click();await drawer.waitFor({state:'hidden'});
     await library.getByRole('button',{name:'Overview',exact:true}).click();
     await page.setViewportSize({width:1440,height:900});
