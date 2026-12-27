@@ -44,6 +44,7 @@ import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';
 import './frosted-player.css';
 import { VolumeControl } from './volume-control';
+import { MusicOutputPicker, type QuickMusicOutput } from './music-output-picker';
 import { useFloatingMusic } from './use-floating-music';
 import { storage } from '@/lib/storage';
 import type { AudioProfile } from '@/lib/music/audio-profiles';
@@ -79,6 +80,7 @@ export type MusicPlayerProps = {
   /** Decoder duration; zero while only the catalog display estimate is known. */
   mediaDuration: number;
   volume: number;
+  quickOutput?: QuickMusicOutput;
   quality: string;
   audioBadges?: AudioBadge[];
   expanded: boolean;
@@ -466,6 +468,8 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   const cataloguePlayer={...p,catalogueOpener:openCatalogue};
   const openCurrent=p.live?undefined:openCatalogue(p.sourceId);
   const liveStation=p.live?inkStation(track?.id):undefined;
+  const outputPicker=p.quickOutput&&<MusicOutputPicker output={p.quickOutput} paused={p.paused} loading={p.loading}
+    identity={JSON.stringify([p.sourceId,track?.id])} onResume={p.onToggle} className={buttonClass} />;
   if (!track) return <>{workspaceToolbar}{p.visible !== false && !suppressTransport && p.queue.length > 0 && <section aria-label={t`Music player`} data-player-material="glass" className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
     <div className="tsugi-idle-queue">
       <button type="button" className="tsugi-read-action" onClick={()=>p.onQueue(0)}><BiPlay aria-hidden/><Trans>Play queue</Trans></button>
@@ -525,6 +529,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
             <div className="tsugi-mini-volume">
               <VolumeControl compact value={p.volume} onChange={p.onVolume} />
             </div>
+            {outputPicker}
             <button type="button" className={`${buttonClass} oto-mini-settings`} aria-label={t`Player settings`} title={t`Player settings`} data-player-expand-origin="mini-settings" onClick={() => { changeExpanded(true, 'mini-settings'); setSettingsOpen(true); }}><TsugiWorkspaceSettingsIcon aria-hidden /></button>
             <button type="button" data-player-expand-origin="mini-expand" onClick={() => changeExpanded(true, 'mini-expand')}
               aria-haspopup="dialog" title={t`Expand player`} aria-label={t`Expand player`} className="oto-mini-expand" data-no-liquid-glass>
@@ -574,6 +579,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
         </div>
         {dockNow && <footer className="tsugi-dock-tools" data-ui="music-dock-footer">
           <VolumeControl compact value={p.volume} onChange={p.onVolume} />
+          {outputPicker}
           {p.canDownload && <button type="button" className={buttonClass} aria-label={t`Download track`} onClick={() => setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden /></button>}
           <button type="button" className={buttonClass} aria-label={t`Expand player`} data-player-expand-origin="dock-expand" onClick={() => changeExpanded(true, 'dock-expand')}><FiMaximize2 aria-hidden /></button>
           <button type="button" className={buttonClass} aria-label={t`Player settings`} data-player-expand-origin="dock-settings" onClick={() => { changeExpanded(true, 'dock-settings'); setSettingsOpen(true); }}><TsugiWorkspaceSettingsIcon aria-hidden /></button>
@@ -592,6 +598,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
                 {p.automix && <AutoMixControl state={p.automix} variant="header" />}
                 {p.canDownload && <button type="button" className={buttonClass} aria-label={t`Download track`} title={t`Download track`} onClick={() => setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden /></button>}
                 <button ref={findTrigger} type="button" className="oto-offcut-find-toggle" aria-label={t`Find track`} aria-expanded={findOpen} aria-controls="oto-offcut-find" onClick={() => findOpen ? closeFind() : setFindOpen(true)}><BrushSearch aria-hidden /><span><Trans>Find track</Trans></span></button>
+                {outputPicker}
                 <button ref={expandedSettingsTrigger} type="button" className={buttonClass} aria-label={t`Player settings`} onClick={() => setSettingsOpen(true)}><TsugiWorkspaceSettingsIcon aria-hidden /></button>
               </div>
             </header> : p.live || stageId !== 'imported' ? <header className="tsugi-player-hud oto-reference-hud relative z-40">
@@ -602,6 +609,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
               </div>
               <div className="oto-reference-hud-right">
                 {p.canDownload && <button type="button" className={buttonClass} aria-label={t`Download track`} title={t`Download track`} onClick={() => setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden className="text-xl" /></button>}
+                {outputPicker}
                 <button ref={expandedSettingsTrigger} type="button" className={buttonClass} aria-label={t`Player settings`} onClick={() => setSettingsOpen(true)}><TsugiWorkspaceSettingsIcon aria-hidden className="text-xl" /></button>
               </div>
             </header> : <header className="tsugi-player-hud relative z-40 flex min-h-12 items-center justify-between gap-6">
@@ -618,6 +626,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
                 </div>
               )}
               <div className="flex items-center gap-2">{p.canDownload&&<button type="button" className={buttonClass} aria-label={t`Download track`} title={t`Download track`} onClick={()=>setDownloadTrack({id:track.id,title:track.title})}><BrushDownload aria-hidden className="text-xl"/></button>}
+              {outputPicker}
               <button type="button" className={buttonClass}
                 ref={expandedSettingsTrigger} aria-label={t`Player settings`} onClick={() => setSettingsOpen(true)}>
                 <TsugiWorkspaceSettingsIcon aria-hidden className="text-xl" />
