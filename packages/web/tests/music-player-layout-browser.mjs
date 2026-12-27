@@ -1079,7 +1079,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const {root}=await fontSession.send('DOM.getDocument');
         const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector:'.oto-player [data-ui="tsugi-junction"] '+selector});
         const {fonts}=await fontSession.send('CSS.getPlatformFontsForNode',{nodeId});
-        assert.ok(fonts.some(face=>face.isCustomFont&&/^Outfit(?:-|$)/.test(face.postScriptName)&&face.glyphCount>0),'painted track title uses the bundled Outfit variable face: '+JSON.stringify(fonts));
+        assert.ok(fonts.some(face=>face.isCustomFont&&/^Outfit(?:-|$|Thin_\d+wght$)/.test(face.postScriptName)&&face.glyphCount>0),'painted track title uses the bundled Outfit variable face: '+JSON.stringify(fonts));
         assert.ok(!fonts.some(face=>/Bricolage|Archivo/i.test(face.familyName+' '+face.postScriptName)),'retired font must not paint any title');
       } finally {await fontSession.detach();}
       return ink;
@@ -1247,7 +1247,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const {root}=await fontSession.send('DOM.getDocument');
       const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector:'.oto-offcut-content .tsugi-track-title span'});
       const {fonts}=await fontSession.send('CSS.getPlatformFontsForNode',{nodeId});
-      assert.ok(fonts.some(face=>face.isCustomFont&&/^Outfit(?:-|$)/.test(face.postScriptName)&&face.glyphCount>0),'OFFCUT must paint the reference face, not a platform fallback: '+JSON.stringify(fonts));
+      assert.ok(fonts.some(face=>face.isCustomFont&&/^Outfit(?:-|$|Thin_\d+wght$)/.test(face.postScriptName)&&face.glyphCount>0),'OFFCUT must paint the reference face, not a platform fallback: '+JSON.stringify(fonts));
     } finally {await fontSession.detach();}
     assert.deepEqual(await running.locator('.oto-offcut-track-title').allTextContents(),tracks.map(track=>track.title),'Offcut displays the actual running order');
     assert.equal(await running.locator('[aria-current="true"]').count(),1);

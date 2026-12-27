@@ -7,8 +7,9 @@ export async function verifyNativeMusicOutputBrowser({ browser, origin, installD
   page.setDefaultTimeout(15_000);
   const title='Native fixture track';
   const exactOutput='wasapi/{12345678-9abc-4def-8123-456789abcdef}';
+  const bluetoothOutput='wasapi/{87654321-cba9-fed4-8231-fedcba987654}';
   try {
-    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${function setup(output) {
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${function setup(output,bluetooth) {
       localStorage.setItem('tsugi-startup-area-v1','"music"');
       localStorage.setItem('tsugi-onboarding-complete-v1','true');
       localStorage.setItem('aiostreams-desktop-music-remember-v1','true');
@@ -33,10 +34,10 @@ export async function verifyNativeMusicOutputBrowser({ browser, origin, installD
         return ()=>{listeners.delete(listener);stop();};
       };
       const emit=message=>queueMicrotask(()=>listeners.forEach(listener=>listener(message)));
-      const fixture=window.__exactMusic={controls:[],prefetch:[]};
+      const fixture=window.__exactMusic={controls:[],prefetch:[],outputQueries:0,devices:[{id:output,label:'Fixture USB Audio'},{id:bluetooth,label:'Fixture Bluetooth headset'}]};
       bridge.send=message=>{
         if(message.type==='music-audio-outputs') {
-          return emit({type:message.type,request:message.request,devices:[{id:output,label:'Fixture USB Audio'}],error:null});
+          fixture.outputQueries++;return emit({type:message.type,request:message.request,devices:fixture.devices,error:null});
         }
         if(message.type==='music-audio-prefetch') fixture.prefetch.push(message);
         if(message.type==='music-audio-control') {
@@ -54,7 +55,7 @@ export async function verifyNativeMusicOutputBrowser({ browser, origin, installD
         const request=window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').at(-1)?.request;
         emit({type:'music-audio-state',request,status:'output-unavailable',position:34,duration:180,error:null});
       };
-    }.toString()})(${JSON.stringify(exactOutput)});`});
+    }.toString()})(${JSON.stringify(exactOutput)},${JSON.stringify(bluetoothOutput)});`});
     await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const music=page.locator('[data-page="music"]');
@@ -137,6 +138,74 @@ export async function verifyNativeMusicOutputBrowser({ browser, origin, installD
     await page.evaluate(({request,gaplessEpoch})=>window.__exactMusic.transition(request,gaplessEpoch),offer);
     await music.locator('.tsugi-mini-title').filter({hasText:'Gapless next track'}).waitFor();
     assert.equal((await loads()).length,4,'a gapless handoff never loads a second decoder from the renderer');
+    // The full-size settings and quick picker share the exact same device IDs.
+    // Opening the menu cannot itself change playback or enumerate the other engine.
+    await page.evaluate(request=>window.__exactMusic.position(request,42),gapless);
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length===4);
+    const player=music.getByRole('region',{name:'Music player',exact:true});
+    const picker=player.getByRole('button',{name:'Audio output',exact:true});
+    const outputPanel=page.getByRole('dialog',{name:'Audio output',exact:true});
+    for(const [width,height] of [[1861,1096],[768,610],[440,850],[320,520]]){
+      await page.setViewportSize({width,height});
+      const before=await page.evaluate(()=>window.__exactMusic.outputQueries);
+      await picker.click();
+      await outputPanel.getByRole('button',{name:'Fixture Bluetooth headset',exact:true}).waitFor();
+      assert.equal(await outputPanel.getByRole('button',{name:'System default',exact:true}).getAttribute('aria-pressed'),'true');
+      assert.equal(await page.evaluate(()=>window.__exactMusic.outputQueries),before+1,'only opening the picker queries Windows inventory');
+      const bounds=await outputPanel.boundingBox();
+      const trigger=await picker.boundingBox();
+      assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=width+.5&&bounds.y+bounds.height<=height+.5&&trigger.x>=0&&trigger.x+trigger.width<=width+.5,JSON.stringify({bounds,trigger,width,height}));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'quick-music-output-'+width+'.png'),animations:'disabled'});
+      await page.keyboard.press('Escape');
+      await outputPanel.waitFor({state:'hidden'});
+      assert.ok(await picker.evaluate(el=>document.activeElement===el),'Escape restores focus to the device icon');
+    }
+    await page.setViewportSize({width:1861,height:1096});
+    await picker.click();
+    await outputPanel.getByRole('button',{name:'Fixture Bluetooth headset',exact:true}).click();
+    assert.equal((await loads()).length,4,'selecting a device pauses without surprising playback');
+    assert.equal(await outputPanel.getByRole('button',{name:'Fixture Bluetooth headset',exact:true}).getAttribute('aria-pressed'),'true');
+    await outputPanel.getByRole('button',{name:'Resume playback',exact:true}).click();
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length===5);
+    const bluetoothLoad=(await loads()).at(-1);
+    assert.deepEqual(bluetoothLoad.output,{mode:'wasapi-shared',device:bluetoothOutput},'Bluetooth uses the exact selected shared Windows endpoint');
+    await page.waitForFunction(request=>window.__exactMusic.controls.some(m=>m.request===request&&m.action==='seek'&&m.value===42),bluetoothLoad.request);
+    await music.locator('.tsugi-mini-title').filter({hasText:'Gapless next track'}).waitFor();
+    await page.evaluate(()=>{window.__exactMusic.devices=window.__exactMusic.devices.slice(0,1);window.__exactMusic.unplug();});
+    await music.getByText('Windows couldn’t use the selected output. Reconnect it or choose another device, then press Play.',{exact:true}).first().waitFor();
+    await picker.click();
+    await outputPanel.getByRole('button',{name:'Selected device unavailable',exact:true}).waitFor();
+    assert.equal(await outputPanel.getByRole('button',{name:'Selected device unavailable',exact:true}).isEnabled(),false);
+    await outputPanel.getByRole('button',{name:'System default',exact:true}).click();
+    assert.equal((await loads()).length,5,'lost Bluetooth output never auto-resumes to speakers');
+    assert.equal(await outputPanel.getByRole('button',{name:'Resume playback',exact:true}).count(),0,'already-paused playback does not offer a surprise restart');
+    await page.keyboard.press('Escape');
+    await outputPanel.waitFor({state:'hidden'});
+    const dockToggle=player.getByRole('button',{name:'Open listening panel',exact:true});
+    await dockToggle.click();
+    const dock=music.getByRole('complementary',{name:'Listening panel',exact:true});
+    await dock.getByRole('button',{name:'Audio output',exact:true}).click();
+    await outputPanel.waitFor();
+    await page.keyboard.press('Escape');
+    await outputPanel.waitFor({state:'hidden'});
+    assert.ok(await dock.isVisible(),'closing output popover never closes the listening panel');
+    await dock.getByRole('button',{name:'Close listening panel',exact:true}).click();
+    await player.getByRole('button',{name:'Expand player',exact:true}).click();
+    const expanded=music.getByRole('dialog',{name:'Now playing',exact:true});
+    const expandedPicker=expanded.getByRole('button',{name:'Audio output',exact:true});
+    for(const [width,height] of [[1861,1096],[440,850]]){
+      await page.setViewportSize({width,height});
+      await expandedPicker.click();
+      await outputPanel.waitFor();
+      const bounds=await outputPanel.boundingBox();
+      assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=width+.5&&bounds.y+bounds.height<=height+.5,JSON.stringify(bounds));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'quick-music-output-expanded-'+width+'.png'),animations:'disabled'});
+      await page.keyboard.press('Escape');
+      await outputPanel.waitFor({state:'hidden'});
+      assert.ok(await expanded.isVisible(),'closing output popover never minimizes the expanded player');
+      assert.ok(await expandedPicker.evaluate(el=>document.activeElement===el),'expanded popover restores focus');
+    }
+    console.log('PASS: quick Bluetooth output picker, same queue/position, explicit resume, unplug safety, compact placement and expanded keyboard focus.');
     console.log('PASS: the accepted gapless epoch advances the real queue without a second renderer load.');
     console.log('PASS: exact WASAPI bridge routing, fail-closed output loss, explicit resume at 34 seconds, decoder retry at 47 seconds, and Stop without auto-advance.');
   } finally { await page.close(); }

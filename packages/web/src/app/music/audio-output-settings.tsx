@@ -4,24 +4,32 @@ import { t } from '@lingui/core/macro';
 import { PlayerSettingChoice } from './player-setting-choice';
 import { supportsBrowserMusicOutput } from '@/lib/music/browser-output';
 
-export function BrowserMusicOutputSettings({ value, onChange }: { value: string; onChange(deviceId: string): void }) {
+export function useBrowserMusicOutputs(enabled = true) {
   const [devices,setDevices] = React.useState<MediaDeviceInfo[]>([]);
   const [error,setError] = React.useState(false);
+  const [running,setRunning] = React.useState(true);
+  const [version,reload] = React.useReducer(n=>n+1,0);
   const supported = supportsBrowserMusicOutput();
   React.useEffect(() => {
-    if (!supported) return;
+    if (!supported || !enabled) return;
     let active=true;
     const refresh = () => {
+      setRunning(true);
       void navigator.mediaDevices.enumerateDevices().then(items => {
         if (!active) return;
         setDevices(items.filter(item => item.kind === 'audiooutput' && item.deviceId && item.deviceId !== 'default' && item.deviceId !== 'communications'));
         setError(false);
-      }, () => { if (active) setError(true); });
+      }, () => { if (active) {setDevices([]);setError(true);} }).finally(()=>{if(active)setRunning(false);});
     };
     refresh();
     navigator.mediaDevices.addEventListener('devicechange',refresh);
     return () => {active=false;navigator.mediaDevices.removeEventListener('devicechange',refresh);};
-  }, [supported]);
+  }, [supported,enabled,version]);
+  return {supported,devices,error,running:enabled&&supported&&running,reload};
+}
+
+export function BrowserMusicOutputSettings({ value, onChange }: { value: string; onChange(deviceId: string): void }) {
+  const {supported,devices,error}=useBrowserMusicOutputs();
   if (!supported) return null;
   return <section className="tsugi-source-section" aria-label={t`Browser audio output`}>
     <h3 className="tsugi-settings-section-header"><Trans>Browser audio output</Trans></h3>

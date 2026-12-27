@@ -994,6 +994,24 @@ export function MusicPage({
     setPlayError('');
   }
 
+  // The quick picker follows the real playback engine and shares the existing
+  // pause/checkpoint/explicit-resume path. Device identifiers never cross engines.
+  const quickNativeOutput = !broadcast && (nativeMusicSourceId(playingSourceId) ||
+    nativeMusicKind(playingSource?.kind) || isNetworkMusicSource(playingSourceId));
+  const quickOutputSelected = quickNativeOutput
+    ? nativeOutput.mode==='default' ? outputId ? null : 'system' : nativeOutput.device
+    : outputId || (nativeOutput.mode==='default' ? 'system' : null);
+  function selectQuickOutput(device:string) {
+    if (device===quickOutputSelected) return;
+    if (device==='system') {
+      if (selectedOutput.current) selectBrowserOutput('');
+      else selectNativeOutput(DEFAULT_NATIVE_OUTPUT);
+    } else if (quickNativeOutput) {
+      // The quick route always opens newly selected devices in shared mode.
+      selectNativeOutput({mode:'wasapi-shared',device});
+    } else selectBrowserOutput(device);
+  }
+
   const outputChanged = React.useRef(pauseForOutputChange);
   outputChanged.current=pauseForOutputChange;
   React.useEffect(() => {
@@ -3685,7 +3703,7 @@ export function MusicPage({
                 ? { label: t`Reconnect source`, run: () => { setExpanded(false); openSourceSettings(); } }
                 : undefined
         ) : undefined,
-        position, duration, mediaDuration, volume, quality, audioBadges, expanded, shuffle: !broadcast && shuffle, repeat: broadcast ? 'off' : repeat,
+        position, duration, mediaDuration, volume, quality, audioBadges, expanded, quickOutput:{engine:quickNativeOutput?'native':'browser',selected:quickOutputSelected,select:selectQuickOutput}, shuffle: !broadcast && shuffle, repeat: broadcast ? 'off' : repeat,
         audioProfile, eqEnabled, eqAvailable: (playingSourceId === LOCAL_SOURCE && !outputId && browserPlayback?.mode !== 'direct') || (nativeMusicSourceId(playingSourceId) && appBridge()?.platform === 'windows' && !!appBridge()?.nativeMusicAudio), eqError,
         analyser: eqGraph.current?.element === audioRef.current ? matrixAnalyser : null,
         visualizerUnavailable: browserFallback && !browserMeterSupported,

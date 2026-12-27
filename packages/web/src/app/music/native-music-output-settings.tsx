@@ -8,16 +8,14 @@ import { PlayerSettingChoice } from './player-setting-choice';
 type OutputInventory = ShellAnswer<'music-audio-outputs'>;
 const EMPTY: OutputInventory['devices'] = [];
 
-export function NativeMusicOutputSettings({ value, onChange }: {
-  value: NativeMusicOutput;
-  onChange(next: NativeMusicOutput): void;
-}) {
+/** Query Windows only while the owning settings view or quick picker is open. */
+export function useNativeMusicOutputs(enabled = true) {
   const available = !!appBridge()?.nativeMusicOutputs;
   const [inventory, setInventory] = React.useState<OutputInventory>();
   const [running, setRunning] = React.useState(false);
   const [version, reload] = React.useReducer(n => n + 1, 0);
   React.useEffect(() => {
-    if (!available) return;
+    if (!available || !enabled) return;
     let active = true;
     const request = crypto.randomUUID();
     setRunning(true);
@@ -29,9 +27,16 @@ export function NativeMusicOutputSettings({ value, onChange }: {
       if (active) setInventory({ type:'music-audio-outputs', request, devices:[], error:t`Windows audio devices could not be listed.` });
     }).finally(() => { if (active) setRunning(false); });
     return () => { active = false; };
-  },[available, version]);
+  },[available, enabled, version]);
+  return {available, devices:inventory?.devices ?? EMPTY, running: enabled && available && (running || !inventory), error:inventory?.error, reload};
+}
+
+export function NativeMusicOutputSettings({ value, onChange }: {
+  value: NativeMusicOutput;
+  onChange(next: NativeMusicOutput): void;
+}) {
+  const {available, devices, running, error, reload}=useNativeMusicOutputs();
   if (!available) return null;
-  const devices = inventory?.devices ?? EMPTY;
   const selected = value.mode === 'default' ? '' : value.device;
   const unavailable = !!selected && !devices.some(device => device.id === selected);
   const system = 'system';
@@ -59,6 +64,6 @@ export function NativeMusicOutputSettings({ value, onChange }: {
       <button type="button" className="tsugi-library-action min-h-11" disabled={running} onClick={reload}><Trans>Refresh devices</Trans></button>
       {running && <span role="status"><Trans>Checking audio devices…</Trans></span>}
     </div>
-    {!running && inventory?.error && <p role="status"><Trans>Windows audio devices could not be listed.</Trans></p>}
+    {!running && error && <p role="status"><Trans>Windows audio devices could not be listed.</Trans></p>}
   </>;
 }

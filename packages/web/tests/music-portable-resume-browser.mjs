@@ -133,6 +133,24 @@ export async function verifyMusicPortableResumeBrowser({ browser, origin, instal
     assert.ok(!(await media.count()) || await media.evaluate(audio=>audio.paused),'choosing system default requires explicit Play');
     await transport.click();
     await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused);
+    // A quick picker on a browser/local recording must bind the browser sink,
+    // never select a native WASAPI route for that recording.
+    const quick=music.getByRole('region',{name:'Music player',exact:true}).getByRole('button',{name:'Audio output',exact:true});
+    const panel=page.getByRole('dialog',{name:'Audio output',exact:true});
+    await page.evaluate(()=>{window.__sinkLost=false;window.__sinkChanges=[];});
+    const quickCheckpoint=await state();
+    await quick.click();
+    await panel.getByRole('button',{name:'Fixture headphones',exact:true}).click();
+    assert.ok(!(await media.count())||await media.evaluate(a=>a.paused),'quick output selection never surprise-plays');
+    assert.deepEqual(await page.evaluate(()=>window.__sinkChanges),[],'sink is not opened until explicitly resumed');
+    await panel.getByRole('button',{name:'Resume playback',exact:true}).click();
+    await waitForPlayback(quickCheckpoint.position-1,quickCheckpoint.position+10,quickCheckpoint.request);
+    assert.deepEqual(await page.evaluate(()=>window.__sinkChanges),['fixture-headphones']);
+    await quick.click();
+    assert.equal(await panel.getByRole('button',{name:'Fixture headphones',exact:true}).getAttribute('aria-pressed'),'true');
+    await panel.getByRole('button',{name:'System default',exact:true}).click();
+    await panel.getByRole('button',{name:'Resume playback',exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused);
     const priorDrop=await state();
     await music.evaluate(async target=>{
       const root=await navigator.storage.getDirectory();
@@ -149,6 +167,6 @@ export async function verifyMusicPortableResumeBrowser({ browser, origin, instal
     await mini.getByText('Dropped queue track',{exact:true}).first().waitFor();
     assert.equal(await mini.getByText('Ignored',{exact:true}).count(),0);
     assert.equal((await state()).request,priorDrop.request,'dropping audio does not restart the playing track');
-    console.log('PASS: relative playlist round trip, local WAV resume, explicit output binding/loss/recovery, taskbar progress, and drop audio into Up Next.');
+    console.log('PASS: relative playlist round trip, local WAV resume, explicit settings and quick output binding/loss/recovery, taskbar progress, and drop audio into Up Next.');
   } finally { await page.close(); }
 }
