@@ -16,9 +16,10 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
     const alternateMovie={Id:'a11101000000123458ffffffff000000',Type:'Movie',Name:'Alternate profile film',RunTimeTicks:1000000000,MediaType:'Video',ImageTags:{Primary:'art'},UserData:{Played:false,PlaybackPositionTicks:270000000,LastPlayedDate:'2026-12-25T18:00:00Z'}};
     const series={Id:episode.SeriesId,Type:'Series',Name:episode.SeriesName,Overview:'A synthetic series profile for the exact saved episode.',ImageTags:{Primary:'series-art'},UserData:{Played:false}};
     const season={Id:episode.SeasonId,Type:'Season',Name:'Season 1',SeriesId:series.Id,IndexNumber:1,UserData:{Played:false}};
-    const mediaSources=[{Id:'fixture-native',Name:'AIO fixture stream',Type:'Default',Path:base+'/fixture.mp4',Protocol:'Http',SupportsDirectPlay:true,MediaStreams:[],RunTimeTicks:1200000000}];
+    let mediaSources=[{Id:'fixture-native',Name:'AIO fixture stream',Type:'Default',Path:base+'/fixture.mp4',Protocol:'Http',SupportsDirectPlay:true,MediaStreams:[],RunTimeTicks:1200000000}];
     const list=Items=>({Items,TotalRecordCount:Items.length,StartIndex:0});
     const requests=[],errors=[];
+    let userChecks=0, testConnectionFailure=false;
     let prefs={saved:'1'};
     let positionTicks=0,stops=0,paused=0,loaded=false;
     const viewed=()=>({...episode,UserData:{Played:false,PlaybackPositionTicks:positionTicks,LastPlayedDate:positionTicks?new Date().toISOString():undefined}});
@@ -32,6 +33,7 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
         put('jellyfin_credentials',{Servers:[{Id:'resume-fixture',ManualAddress:base,AccessToken:'fixture-primary-only',UserId:userId,DateLastAccessed:1,LastConnectionMode:2}]});
         put('aiostreams-web-picked-user:'+base,userId);put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');
         put('tsugi-streaming-destination-v1','server');put('aiostreams-web-interface-desktop-navigation','sidebar');
+        put('tsugi-watch-first-version-mode','on');
         const sourceId='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
         put('aiostreams-desktop-music-remember-v1',true);put('aiostreams-desktop-music-sources-v1',[{id:sourceId,kind:'youtube-music',url:'https://music.youtube.com/'}]);
         put('tsugi-recent-music-v1',Array.from({length:5},(_,i)=>({sourceId,playedAt:Date.now()+1000-i,track:{id:'music'+i,title:'Fixture recent music '+i,artist:'Fixture artist'}})));
@@ -59,7 +61,11 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
           assert.equal(url.searchParams.get('userId'),account,'query belongs to authenticated profile');
         }
         let json;
-        if(path==='/Users/Me')json={Id:account,Name:'Fixture viewer',Configuration:{},Policy:{EnableUserPreferenceAccess:true}};
+        if(path==='/Users/Me'){
+          userChecks++;
+          if(testConnectionFailure)return route.fulfill({status:401,body:'Fixture login required'});
+          json={Id:account,Name:'Fixture viewer',Configuration:{},Policy:{EnableUserPreferenceAccess:true}};
+        }
         else if(path==='/System/Info/Public')json={Id:'resume-fixture',ServerName:'AIO Home resume fixture',aiostreams:{features:{versions:1,history:1}}};
         else if(path==='/UserViews')json=list([{Id:'fixture-view',Name:'Cinema',CollectionType:'tvshows'}]);
         else if(path==='/UserItems/Resume')json=list(account===alternate?[alternateMovie]:positionTicks?[viewed()]:[]);
@@ -119,6 +125,27 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
       const nextRow=aioHome.locator('[data-row="next-up"]');
       await upcomingRow.waitFor();await nextRow.waitFor();
       await upcomingRow.getByText('Upcoming first episode',{exact:false}).first().waitFor();
+      if(width>=600){
+        const openSettings=page.locator('[data-ui="tsugi-desktop-rail"][data-area="video"]').getByRole('button',{name:'App settings',exact:true});
+        await openSettings.click();
+        const appSettings=page.getByRole('dialog',{name:'App settings',exact:true});
+        await appSettings.waitFor();
+        const checkBefore=userChecks;
+        await appSettings.getByRole('button',{name:'Source Health',exact:true}).click();
+        const health=appSettings.locator('[data-ui="aio-connection-check"]');
+        await health.getByText('Not checked in this panel.',{exact:true}).waitFor();
+        assert.equal(userChecks,checkBefore,'opening source health never tests the provider');
+        await health.getByRole('button',{name:'Test connection',exact:true}).click();
+        await health.getByText('Connected. Your profile was verified.',{exact:true}).waitFor();
+        assert.equal(userChecks,checkBefore+1,'explicit test checks exactly one active account');
+        testConnectionFailure=true;
+        await health.getByRole('button',{name:'Test connection',exact:true}).click();
+        await health.getByText('Sign in again or unlock the correct profile.',{exact:true}).waitFor();
+        testConnectionFailure=false;
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-app-settings-source-health-'+width+'.png'),animations:'disabled'});
+        await appSettings.getByRole('button',{name:'Close',exact:true}).click();
+        await appSettings.waitFor({state:'hidden'});
+      }
       const settingsHome=page.locator('[data-ui="settings-panel"][data-name="browsing"]:visible [data-name="home"]');
       const upcomingToggle=settingsHome.getByRole('switch',{name:'Show Upcoming row',exact:true});
       const nextToggle=settingsHome.getByRole('switch',{name:'Show separate Next up row',exact:true});
@@ -176,6 +203,11 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
       assert.equal(positionTicks,420000000);assert.ok(stops>0);
       assert.equal(await queue.locator('.queue-item').count(),3,'Home retains three-slot layout');
       assert.equal(await queue.locator('.queue-item').first().getByText('Exact AIO series',{exact:true}).count(),1,'a partially viewed episode outranks inactive songs');
+      const priority=home.getByRole('combobox',{name:'Prioritize on Home',exact:true});
+      await priority.selectOption('music');
+      await queue.locator('.queue-item').first().getByText('Fixture recent music 0',{exact:true}).waitFor();
+      await priority.selectOption('automatic');
+      await queue.locator('.queue-item').first().getByText('Exact AIO series',{exact:true}).waitFor();
       assert.match(await entry.innerText(),/S01E02 · The paused episode/);
       assert.equal(await queue.getByText('Next in same series',{exact:false}).count(),0);
       await entry.click();
@@ -193,19 +225,42 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
       await dialog.getByRole('region',{name:'Recently played',exact:true}).getByRole('heading',{name:'Fixture recent music 0',exact:true}).waitFor();
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-up-next-'+width+'.png'),animations:'disabled'});
       await row.getByRole('button',{name:'Continue watching',exact:true}).click();
-      await picker.getByRole('button',{name:'Resume from 0:42',exact:true}).waitFor();
-      assert.match(await page.evaluate(()=>location.hash),new RegExp(episode.SeriesId));
-      assert.match(await page.evaluate(()=>location.hash),new RegExp('episode='+episode.Id));
-      await page.keyboard.press('Escape');await picker.waitFor({state:'hidden'});
-      await openHome();await entry.waitFor();
-      await entry.click();await featured.getByRole('button',{name:'Resume episode',exact:true}).click();
-      await picker.getByRole('button',{name:'Resume from 0:42',exact:true}).waitFor();
-      // The selected version's native handoff receives the actual saved seek.
-      await picker.locator('[data-ui="version-play"]').first().click();
+      // No picker for an exact, previously started source; the native bridge receives the fresh position.
       await page.waitForFunction(()=>window.__stremioFixture.resumeLoads.length>1);
       const handoff=await page.evaluate(()=>window.__stremioFixture.resumeLoads.at(-1));
       assert.equal(handoff.startMs,42000,'actual native launch receives the saved seek');
+      assert.equal(await picker.count(),0,'exact resume skips version picker');
       await controls.waitFor();await page.mouse.move(width/2,height/2);
+      const loadsBeforeFallback=await page.evaluate(()=>window.__stremioFixture.resumeLoads.length);
+      await controls.getByRole('button',{name:'Back',exact:true}).click();
+      await player.waitFor({state:'detached'});
+      // When the exact source disappears, even an automatic-play preference must not substitute a different version.
+      mediaSources=[{...mediaSources[0],Id:'fixture-replacement',Name:'Different fixture stream'}];
+      await openHome();await entry.waitFor();
+      await entry.click();await featured.getByRole('button',{name:'Resume episode',exact:true}).click();
+      await picker.getByRole('button',{name:'Resume from 0:42',exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>window.__stremioFixture.resumeLoads.length),loadsBeforeFallback,'missing version opens picker, never silently plays replacement');
+      await picker.locator('[data-ui="version-play"]').first().click();
+      await page.waitForFunction(n=>window.__stremioFixture.resumeLoads.length>n,loadsBeforeFallback);
+      await controls.waitFor();await page.mouse.move(width/2,height/2);
+      const sleep=controls.getByRole('button',{name:'Sleep timer',exact:true});
+      await sleep.click();
+      await page.getByRole('menuitem',{name:'Stop after this episode',exact:true}).click();
+      await controls.getByRole('button',{name:'Sleep timer · End of episode',exact:true}).waitFor();
+      await controls.getByRole('button',{name:'Sleep timer · End of episode',exact:true}).click();
+      await page.getByRole('menuitem',{name:'Cancel sleep timer',exact:true}).click();
+      await sleep.click();
+      await page.getByRole('menuitem',{name:'Stop after this episode',exact:true}).click();
+      const loadsBeforeEnd=await page.evaluate(()=>window.__stremioFixture.resumeLoads.length);
+      await page.evaluate(()=>window.__stremioFixture.emitPlayer({type:'player-state',positionMs:119000,durationMs:120000,paused:false,volume:1,maxVolume:1,speed:1}));
+      await page.waitForTimeout(200);
+      await page.evaluate(()=>window.__stremioFixture.emitPlayer({type:'player-ended',reason:'eof',error:null}));
+      await player.waitFor({state:'detached'});
+      assert.equal(await page.evaluate(()=>window.__stremioFixture.resumeLoads.length),loadsBeforeEnd,'armed episode ends without loading next episode');
+      // Open the episode again and verify this session has no inherited timer.
+      await page.evaluate(id=>location.hash='#/play/'+id+'?source=fixture-replacement',episode.Id);
+      await controls.waitFor();await page.mouse.move(width/2,height/2);
+      await controls.getByRole('button',{name:'Sleep timer',exact:true}).waitFor();
       await controls.getByRole('button',{name:'Back',exact:true}).click();await player.waitFor({state:'detached'});
       await page.evaluate(()=>location.hash='#/');
       await page.locator('[data-page="home"]:visible').waitFor();

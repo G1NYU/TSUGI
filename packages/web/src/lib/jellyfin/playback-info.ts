@@ -174,6 +174,7 @@ export function usePlaybackInfo(
   itemId: string,
   opts: {
     listing?: boolean;
+    fresh?: boolean;
     listingStarted?: boolean;
     /** The list takes one asked for in the last `PRELOADED_MS`. */
     preloaded?: boolean;
@@ -185,14 +186,16 @@ export function usePlaybackInfo(
 ) {
   const options = usePlaybackInfoOptions();
   const request = usePlaybackInfoRequest();
+  const query = options(itemId, opts.sourceId, { purpose: opts.purpose, abortList: opts.listing });
   return useQuery({
-    ...options(itemId, opts.sourceId, { purpose: opts.purpose, abortList: opts.listing }),
+    ...query,
+    ...(opts.fresh && { queryKey: [...query.queryKey, 'exact-resume'], gcTime: 0 }),
     ...(opts.kept && {
       queryFn: () => request(itemId, { kept: true }),
       staleTime: Infinity,
     }),
     ...(opts.listingStarted && { retryOnMount: false }),
-    refetchOnMount: opts.listingStarted ? false : opts.listing
+    refetchOnMount: opts.fresh ? 'always' : opts.listingStarted ? false : opts.listing
       ? (query) =>
           opts.preloaded &&
           Date.now() - query.state.dataUpdatedAt < PRELOADED_MS

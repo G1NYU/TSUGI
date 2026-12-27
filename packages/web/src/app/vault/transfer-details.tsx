@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { ask } from '@/lib/hosts/shell/bridge';
-import { shellDownloads } from '@/lib/hosts/shell/downloads';
+import { revealCompletedVaultFile } from './completed-file';
 import { TaskProgress } from '@/components/shell/staged-progress';
 import { vaultEta, vaultTransferRate, type VaultQueueRow } from './queue-model';
 import { isVaultVideo } from './transfer';
@@ -31,10 +31,12 @@ function TransferSpeed({speed,active}:{speed:number;active:boolean}) {
   </section>;
 }
 
-export function VaultTransferDetails({row,stateLabel,connectionLimit,onClose}:{row:VaultQueueRow;stateLabel:string;connectionLimit?:number;onClose:()=>void}) {
+export function VaultTransferDetails({row,stateLabel,connectionLimit,completedActions,onClose}:{row:VaultQueueRow;stateLabel:string;connectionLimit?:number;completedActions?:ReactNode;onClose:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const mounted=useRef(false);
   const [busy,setBusy]=useState(false);
+  const [revealBusy,setRevealBusy]=useState(false);
+  const [revealError,setRevealError]=useState(false);
   const [digest,setDigest]=useState('');
   const [expected,setExpected]=useState('');
   const [problem,setProblem]=useState(false);
@@ -71,6 +73,11 @@ export function VaultTransferDetails({row,stateLabel,connectionLimit,onClose}:{r
     {row.state!=='done'&&<TaskProgress label={t`Download progress`} stage={stateLabel} value={row.total?Math.min(row.bytes,row.total):undefined} max={row.total||undefined} state={row.state==='failed'?'error':row.state==='downloading'?'running':row.state}/>}
     {row.state!=='done'&&<TransferSpeed speed={row.speed||0} active={row.state==='downloading'}/>}
     {row.error&&<p role="alert" className="kura-import-description">{row.error}</p>}
+    {row.state==='done'&&<section className="kura-integrity" aria-label={t`Completed file`}>
+      <h3><Trans>Completed file</Trans></h3>
+      <div className="flex flex-wrap gap-3">{completedActions}<button type="button" className="tsugi-read-action" disabled={revealBusy} onClick={async()=>{setRevealBusy(true);setRevealError(false);const revealed=await revealCompletedVaultFile(row.id);if(mounted.current){setRevealBusy(false);setRevealError(!revealed);}}}><Trans>Show in folder</Trans></button></div>
+      {revealError&&<p role="alert"><Trans>The original file could not be located or opened. Reconnect its drive or restore the file to its original path.</Trans></p>}
+    </section>}
     {row.state==='done'&&<section className="kura-integrity" aria-label={t`File integrity`}>
       <h3><Trans>File integrity</Trans></h3>
       <p className="tsugi-vault-hint"><Trans>Calculate SHA-256 for the completed local file. Compare it with the checksum published by the file's distributor, if you have one.</Trans></p>
@@ -80,7 +87,7 @@ export function VaultTransferDetails({row,stateLabel,connectionLimit,onClose}:{r
       {digest&&<><label><span><Trans>Calculated SHA-256</Trans></span><input readOnly className="tsugi-read-input kura-checksum-digest" value={digest} onFocus={event=>event.currentTarget.select()}/></label>
         <p role="status" className="tsugi-vault-hint" data-checksum-result={validExpected?(digest===compare?'match':'mismatch'):'calculated'}>{!validExpected?<Trans>Calculated, not compared with an expected checksum.</Trans>:digest===compare?<Trans>Checksum matches.</Trans>:<Trans>Checksum does not match.</Trans>}</p></>}
       {problem&&<p role="alert" className="tsugi-vault-hint"><Trans>The file could not be checked. It may have moved, changed, or another check may be running.</Trans></p>}
-      {shellDownloads.folder?.open&&<button type="button" className="tsugi-read-action" onClick={()=>shellDownloads.folder?.open?.(row.id)}><Trans>Show in folder</Trans></button>}
+
     </section>}
   </dialog>;
 }

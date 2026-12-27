@@ -28,6 +28,7 @@ import { useRefreshAll } from '@/lib/jellyfin/watch-state';
 import {
   findVersion,
   lastVersionOf,
+  confirmedVersions,
   lastVersions,
   playableSources,
 } from '@/lib/playback/sources';
@@ -164,6 +165,7 @@ interface PlayerProps {
   /** The playlist it was started from. */
   playlist?: string;
   onQuality?(bitrate: number, positionMs: number): void;
+  episodeEnd: { active: boolean; set(active: boolean): void };
 }
 
 /**
@@ -201,6 +203,7 @@ function pageEngines(
 export function PlayerPage({
   itemId,
   sourceId,
+  exact = false,
   startMs,
   playlist,
   mini,
@@ -208,15 +211,17 @@ export function PlayerPage({
 }: {
   itemId: string;
   sourceId: string;
+  exact?: boolean;
   startMs: number;
   playlist?: string;
   mini: boolean;
   viewingId?: string;
 }) {
+  const { client, user } = useSession();
   const download = useDownloadOf(itemId);
   // A finished download plays its own file, with or without the server.
   const local =
-    download?.state === 'done' &&
+    !exact && download?.state === 'done' &&
     download.local &&
     download.source &&
     (!sourceId || sourceId === download.source.Id)
@@ -231,6 +236,7 @@ export function PlayerPage({
     instead || sourceId || playableSources(listed.data)[0]?.Id || undefined;
   const info = usePlaybackInfo(itemId, {
     sourceId: named,
+    fresh: exact,
     enabled: !local && !!named,
   });
   const playback = usePlaybackPrefs();
@@ -242,8 +248,9 @@ export function PlayerPage({
   // Pinned once found: a refreshed version list must not restart playback.
   const [playing, setPlaying] = React.useState<Omit<
     PlayerProps,
-    'startMs' | 'onCovered' | 'playlist' | 'mini' | 'onQuality'
+    'startMs' | 'onCovered' | 'playlist' | 'mini' | 'onQuality' | 'episodeEnd'
   > | null>(null);
+  const [stopAfter, setStopAfter] = React.useState(false);
   const [restart, setRestart] = React.useState<{ at: number; n: number }>();
   const changeQuality = React.useCallback((bitrate: number, at: number) => {
     settings.player.quality.write(bitrate);
@@ -251,17 +258,18 @@ export function PlayerPage({
     setPlaying(null);
   }, []);
   const [covered, setCovered] = React.useState(true);
-  const sources = local ? [local.source!] : playableSources(info.data);
+  const verified = !exact || (info.isFetchedAfterMount && !info.isFetching);
+  const sources = local ? [local.source!] : verified && !info.isError ? playableSources(info.data) : [];
   const source = named ? sources.find((s) => s.Id === named) : sources[0];
   const channel = item.data?.Type === 'TvChannel';
   const gone =
     !playing &&
     !!item.data &&
-    (info.data ? !source : !sourceId && !!listed.error);
+    (exact ? verified && (info.isError || !!info.data && !source) : info.data ? !source : !sourceId && !!listed.error);
   // A named version that is gone: its release from another addon, else the
   // first where the setting skips the list.
   let standIn: SourceInfo | undefined;
-  if (gone && info.data && !instead && !channel) {
+  if (!exact && gone && info.data && !instead && !channel) {
     const last = lastVersions.get(itemId);
     standIn =
       findVersion(sources, last?.id === named ? last : undefined) ??
@@ -276,7 +284,8 @@ export function PlayerPage({
   miniNow.current = mini;
   React.useEffect(() => {
     if (!missing || !item.data) return;
-    lastVersions.set(itemId, undefined);
+    if (exact && !info.isError) confirmedVersions.set(client.base, user.Id, item.data);
+    else if (!exact) lastVersions.set(itemId, undefined);
     // In the mini player, a title moved on to has no page to list its versions on.
     if (miniNow.current) {
       closePlayback();
@@ -284,7 +293,7 @@ export function PlayerPage({
     }
     // A channel stays in the player, which zaps on from it.
     else if (!channel)
-      navigate(versionsPath(item.data, playlist), { replace: true });
+      navigate(versionsPath(item.data, playlist, false, exact ? startMs : undefined), { replace: true });
   }, [missing, item.data, itemId, playlist, channel]);
   React.useEffect(() => {
     if (playing) noteLastPlayed(playing.item, playing.source);
@@ -312,7 +321,7 @@ export function PlayerPage({
   const loading =
     (!item.data && item.isLoading) ||
     listed.isLoading ||
-    info.isLoading ||
+    info.isLoading || (exact && !verified) ||
     playback.isLoading ||
     picks.isLoading ||
     youTube.isLoading ||
@@ -356,6 +365,7 @@ export function PlayerPage({
             onCovered={setCovered}
             mini={mini}
             onQuality={changeQuality}
+            episodeEnd={{ active: stopAfter, set: setStopAfter }}
           />
         </VersionPickerProvider>
       ) : loading ? null : (
@@ -446,7 +456,8 @@ function useReporting(
     item,
     source,
     playSessionId,
-  }: Pick<PlayerProps, 'item' | 'source' | 'playSessionId'>
+  }: Pick<PlayerProps, 'item' | 'source' | 'playSessionId'>,
+  remember = true
 ) {
   const { client, user } = useSession();
   const state = React.useRef(player.state);
@@ -472,7 +483,7 @@ function useReporting(
   const refreshAll = useRefreshAll();
   const refresh = React.useRef(refreshAll);
   refresh.current = refreshAll;
-  const { started, paused, stream } = player.state;
+  const { started, paused, stream, loaded, error } = player.state;
   const session = stream ? stream.playSessionId : playSessionId;
   const liveStreamId = stream?.liveStreamId;
   const transcoded = !!stream;
@@ -482,6 +493,10 @@ function useReporting(
   React.useEffect(() => {
     if (started && lasting) lastVersions.set(item.Id!, lastVersionOf(source));
   }, [started, lasting, item.Id, source]);
+  React.useEffect(() => {
+    if (remember && started && loaded && !error && lasting && !source.IsInfiniteStream && source.Id)
+      confirmedVersions.set(client.base, user.Id, item, source.Id);
+  }, [remember, started, loaded, error, lasting, client.base, user.Id, item, source]);
   React.useEffect(() => {
     if (started && item.Type === 'TvChannel')
       noteChannelPlayed(user.Id!, item.Id!);
@@ -824,6 +839,7 @@ function Player({
   playlist,
   mini,
   onQuality,
+  episodeEnd,
 }: PlayerProps) {
   const { client, user } = useSession();
   const video = React.useRef<HTMLVideoElement>(null);
@@ -855,6 +871,7 @@ function Player({
   // What the party plays opens paused, until the party starts it.
   const [startPaused] = React.useState(() => !!playlistItemId);
   const inParty = !!useParty();
+  React.useEffect(() => { if (inParty) episodeEnd.set(false); }, [inParty, episodeEnd.set]);
   const playForParty = usePlayForParty();
   const queued = usePartyNeighbours(playlistItemId);
   const stopEnded = ended.stop;
@@ -982,6 +999,7 @@ function Player({
     segments,
     onBack: stop,
     onAutoAdvance: completeAutoAdvance,
+    stopAfter: episodeEnd.active && !inParty,
     group,
     playlist,
   });
@@ -1014,8 +1032,9 @@ function Player({
     player: controls,
     offeringNext: !!next.element,
   });
-  refractComplete.current = useServerRefract(player,item,viewingId,!source.IsInfiniteStream&&!launched);
-  useReporting(player, { item, source, playSessionId });
+  const refract=useServerRefract(player,item,viewingId,!source.IsInfiniteStream&&!launched);
+  refractComplete.current=refract.complete;
+  useReporting(player, { item, source, playSessionId }, !local && !launched);
   const act = useNowPlaying(item, player, {
     onStop: stop,
     onNext: next.next ? next.playNext : undefined,
@@ -1214,10 +1233,12 @@ function Player({
                 <PlayerControls
                   item={item}
                   player={shownControls}
+                  refractReceipt={refract.receipt}
                   skipping={skipping}
                   onBack={back}
                   onMinimise={minimise}
                   offeringNext={!!next.element}
+                  episodeEnd={item.Type === 'Episode' && !source.IsInfiniteStream ? episodeEnd : undefined}
                   onVersions={switchVersion}
                   onPrevious={next.previous ? next.playPrevious : undefined}
                   onNext={next.next ? next.playNext : undefined}

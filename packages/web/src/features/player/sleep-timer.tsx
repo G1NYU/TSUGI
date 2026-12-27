@@ -52,20 +52,22 @@ export function useSleepTimer(onExpire: () => void, enabled = true, scope?: stri
   };
 }
 
-export function SleepTimerMenu({ timer, trigger, onOpenChange, video = false }: {
+export function SleepTimerMenu({ timer, trigger, onOpenChange, video = false, episodeEnd }: {
   timer: SleepTimer;
   trigger: React.ReactNode;
   onOpenChange?(open: boolean): void;
   video?: boolean;
+  episodeEnd?: { active: boolean; set(active: boolean): void };
 }) {
   const minutesLeft = timer.minutesLeft;
   return <DropdownMenu trigger={trigger} side="top" align="end" sideOffset={8}
     onOpenChange={onOpenChange} data-name="sleep-timer"
     className={video ? 'bg-gray-950/95 min-w-[12rem]' : 'min-w-[12rem]'}>
-    <DropdownMenuLabel>{minutesLeft === null ? (video ? t`Pause this video after` : t`Pause playback after`) : t`Pause in ${minutesLeft} min`}</DropdownMenuLabel>
+    <DropdownMenuLabel>{episodeEnd?.active ? t`Stop at end of episode` : minutesLeft === null ? (video ? t`Pause this video after` : t`Pause playback after`) : t`Pause in ${minutesLeft} min`}</DropdownMenuLabel>
     {[15, 30, 45, 60, 90].map(minutes =>
-      <DropdownMenuItem key={minutes} onSelect={() => timer.start(minutes)}>{t`${minutes} minutes`}</DropdownMenuItem>
+      <DropdownMenuItem key={minutes} onSelect={() => { episodeEnd?.set(false); timer.start(minutes); }}>{t`${minutes} minutes`}</DropdownMenuItem>
     )}
-    {timer.minutesLeft !== null && <DropdownMenuItem onSelect={timer.cancel}>{t`Cancel sleep timer`}</DropdownMenuItem>}
+    {episodeEnd && !episodeEnd.active && <DropdownMenuItem onSelect={() => { timer.cancel(); episodeEnd.set(true); }}>{t`Stop after this episode`}</DropdownMenuItem>}
+    {(timer.minutesLeft !== null || episodeEnd?.active) && <DropdownMenuItem onSelect={() => { timer.cancel(); episodeEnd?.set(false); }}>{t`Cancel sleep timer`}</DropdownMenuItem>}
   </DropdownMenu>;
 }

@@ -497,7 +497,7 @@ export function useFetchItem() {
   return (itemId: string) => queryClient.fetchQuery(options(itemId));
 }
 
-export function useItem(itemId: string, opts: { page?: boolean } = {}) {
+export function useItem(itemId: string, opts: { page?: boolean; fresh?: boolean } = {}) {
   const { client, user } = useSession();
   const queryClient = useQueryClient();
   const listed = React.useMemo(
@@ -510,7 +510,11 @@ export function useItem(itemId: string, opts: { page?: boolean } = {}) {
   const options = useItemOptions()(itemId);
   if (opts.page && itemId && !queryClient.getQueryState(options.queryKey))
     void queryClient.prefetchQuery(options);
-  return useQuery({ ...options, placeholderData: listed, enabled: !!itemId });
+  return useQuery({ ...options, ...(opts.fresh ? {
+    queryKey: [...options.queryKey, 'resume-confirmation'],
+    gcTime: 0,
+    refetchOnMount: 'always' as const,
+  } : {}), placeholderData: listed, enabled: !!itemId });
 }
 
 function useShowOptions() {

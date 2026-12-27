@@ -528,10 +528,18 @@ mod reading_metadata_tests {
 #[serde(tag="kind",rename_all="kebab-case",deny_unknown_fields)]
 pub enum BackupAction {
     List,
+    RevealFolder,
     Storage { #[serde(default)] detailed: bool },
     Save { archive: String },
     SaveScheduled { archive: String, keep: usize },
     Open { name: String },
+}
+
+#[cfg(test)]
+#[test]
+fn managed_backup_reveal_has_no_path_argument() {
+    assert!(matches!(serde_json::from_value::<BackupAction>(serde_json::json!({"kind":"reveal-folder"})).unwrap(),BackupAction::RevealFolder));
+    assert!(serde_json::from_value::<BackupAction>(serde_json::json!({"kind":"reveal-folder","path":"C:/outside"})).is_err());
 }
 
 /// Bounded, content-free reason labels for disposable Restore timing runs.
@@ -837,6 +845,7 @@ pub enum Inbound {
     VaultRetry { request: String, id: String, review: Option<String> },
     VaultPrioritize { request: String, id: String },
     VaultChecksum { request: String, id: String },
+    VaultReveal { request: String, id: String },
     VaultVideoOpen { request: String, id: String, start_ms: u32 },
     /// Forgets a download, and with `files` deletes what it saved.
     DownloadRemove {
@@ -1223,6 +1232,7 @@ pub enum Outbound {
     },
     VaultPrioritizeResult { request: String, outcome: &'static str },
     VaultChecksumResult { request: String, digest: Option<String> },
+    VaultRevealResult { request: String, revealed: bool },
     VaultVideoOpened { request: String, accepted: bool },
     /// The running download's video; `speed` in bytes a second.
     DownloadProgress {

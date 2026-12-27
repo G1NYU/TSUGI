@@ -8,7 +8,7 @@ import { listAddonProfiles } from '@/lib/hosts/shell/stremio';
 import { applyLightNovelShelfImport,reviewLightNovelShelfImport } from '@/app/read/light-novel-transfer';
 import { LIGHT_NOVEL_STORAGE } from '@/app/read/light-novel-library';
 import { reviewAnimeMusicPortable,applyAnimeMusicPortable,reviewAmvPortable,applyAmvPortable } from '@/lib/backup/portable-catalogues';
-import { supportsManagedBackups,listManagedBackups,saveManagedArchive,openManagedArchive,type ManagedBackupList,type ManagedBackup } from '@/lib/backup/managed-archive';
+import { supportsManagedBackups,listManagedBackups,revealManagedBackupFolder,saveManagedArchive,openManagedArchive,type ManagedBackupList,type ManagedBackup } from '@/lib/backup/managed-archive';
 import { BACKUP_SCHEDULE_EVENT,configureSchedule,readBackupSchedule,writeBackupSchedule,type ScheduleOptions,type Cadence,type Retention } from '@/lib/backup/schedule';
 import { reviewRestoreSection,runRestoreSection,RESTORE_SESSION_EVENT,RESTORE_SESSION_KEY,finishRestoreSession,prepareRestoreSession,readRestoreSessionState,resumeRestoreSession,reviewRestoreRecovery,restoreSessionBusy,restoreSessionMatches,type RestoreStep } from '@/lib/backup/restore-session';
 import { reviewMalManga, persist as persistMalManga, load as loadCatalogue } from '@/lib/backup/mal-manga';
@@ -318,7 +318,8 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
       {schedule.lastAttemptMs!==null&&<p><Trans>Last attempt</Trans>: {new Date(schedule.lastAttemptMs).toLocaleString()} · {schedule.result==='saved'?t`Verified`:schedule.result==='retention-warning'?t`Verified; retention incomplete`:schedule.result==='failed'?t`Failed; retry scheduled`:schedule.result==='running'?t`In progress or interrupted`:t`Not yet verified`}</p>}
       <h4><Trans>Managed backup history</Trans></h4>
       <p><Trans>Managed copies are written into the app's backup folder and reopened for verification before success is reported. Export a separate copy to another drive for protection against disk loss.</Trans></p>
-      <button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>void refreshManaged()}><Trans>Refresh managed backups</Trans></button>
+      <div className="flex flex-wrap gap-2"><button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>void refreshManaged()}><Trans>Refresh managed backups</Trans></button>
+      <button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>{setBusy(true);setError('');setNotice('');void revealManagedBackupFolder().catch(()=>setError(t`Could not open the managed backup folder. Refresh managed backups and try again.`)).finally(()=>setBusy(false));}}><Trans>Open backup folder</Trans></button></div>
       {managed&&<><p className="break-all text-xs"><Trans>Folder</Trans>: {managed.folder}</p>
         <p><Trans>Saved copies</Trans> <span data-count-badge="compact">{managed.backups.length}</span> · {(managed.backups.reduce((sum,row)=>sum+row.bytes,0)/1048576).toFixed(2)} MiB</p>
         {!managed.backups.length&&<p><Trans>No managed backups saved yet.</Trans></p>}
@@ -333,9 +334,11 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
       {restoreState.kind==='empty'&&<><p><Trans>Preparing saves and verifies the incoming archive and a portable snapshot of your current metadata before any restore is allowed. Both copies remain in managed backup history.</Trans></p><button className="tsugi-read-action" type="button" disabled={operationBusy||!nativeAvailable} onClick={()=>void prepareRestore()}><Trans>Prepare restore checkpoint</Trans></button>{!nativeAvailable&&<p><Trans>Archived section restore requires the Windows managed backup store. Standalone section files remain available in other hosts.</Trans></p>}</>}
       {session&&!matchingSession&&<p><Trans>This open archive does not match the restore checkpoint. Resume the saved restore, or finish its record before preparing another archive.</Trans></p>}
       {matchingSession&&<p><Trans>This archive matches the saved checkpoint. Review a section immediately before applying it.</Trans></p>}
+      <h4><Trans>What will be restored</Trans></h4>
       <dl className="grid grid-cols-2 gap-2 text-sm">
         {counts.map(({entry,items,secondary})=><React.Fragment key={entry.kind}><dt>{label(entry.kind)}</dt><dd>{items}{secondary!==undefined?(entry.kind==='music'?t` collections / ${secondary} tracks`:t` titles / ${secondary} chapters`):''} · {Math.ceil(entry.bytes/1024)} KiB</dd></React.Fragment>)}
       </dl>
+      <p><Trans>Preferences apply only when you confirm their section. The backup does not reconnect accounts or replace your media folders. Review each section before applying it.</Trans></p>
       {(bookFiles>0||readerSources>0||musicMatches>0)&&<div className="space-y-2">
         <h4><Trans id="Restoring on another device">Restoring on another device</Trans></h4>
         {bookFiles>0&&<p><Trans id="Original book files to reimport: {bookFiles}. Progress is matched by file contents.">Original book files to reimport: {bookFiles}. Progress is matched by file contents.</Trans></p>}

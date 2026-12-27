@@ -1,3 +1,8 @@
+export const STORAGE_CHANGED = 'tsugi-storage-changed';
+function notifyWorkspaceChange(key:string) {
+  if(['tsugi-startup-area-v1','jellyfin_credentials','aiostreams-web-server','aiostreams-web-servers','aiostreams-web-account-ask-who','aiostreams-web-ask-who'].includes(key) ||
+    /^aiostreams-web-(left-user|picked-user|signed-out):/.test(key))window.dispatchEvent(new Event(STORAGE_CHANGED));
+}
 /** localStorage that tolerates private windows and blocked site data. */
 export const storage = {
   get<T>(key: string): T | null {
@@ -10,12 +15,17 @@ export const storage = {
   },
   set(key: string, value: unknown): void {
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      const serialized = JSON.stringify(value);
+      if(localStorage.getItem(key)===serialized)return;
+      localStorage.setItem(key, serialized);
+      notifyWorkspaceChange(key);
     } catch {}
   },
   remove(key: string): void {
     try {
+      if(localStorage.getItem(key)===null)return;
       localStorage.removeItem(key);
+      notifyWorkspaceChange(key);
     } catch {}
   },
 };

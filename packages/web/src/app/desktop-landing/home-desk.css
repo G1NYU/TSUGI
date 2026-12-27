@@ -204,3 +204,8 @@
   --desk-ocean-size:cover;
   --desk-ocean-title-scrim:linear-gradient(to bottom,color-mix(in srgb,var(--bg) 78%,transparent),color-mix(in srgb,var(--bg) 69%,transparent) 25%,color-mix(in srgb,var(--bg) 25%,transparent) 55%);
 }
+
+/* Home ordering changes only the existing mixed-media shortcuts. */
+.tsugi-home-desk .queue-footer{flex-wrap:wrap}
+.tsugi-home-desk .home-priority{min-width:0;max-width:100%;margin-inline-start:auto}
+.tsugi-home-desk .home-priority select{min-height:38px;max-width:100%;background-color:var(--tsugi-glass-control-fill);border:1px solid var(--tsugi-line);border-radius:8px;color:var(--tsugi-ink);font:inherit;padding-inline-start:10px}

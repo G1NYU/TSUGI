@@ -1,3 +1,4 @@
+import type { RefractReceiptState } from '@/lib/hosts/shell/stremio';
 import { useSleepTimer, SleepTimerMenu } from './sleep-timer';
 import { useParty } from '@/lib/party/party';
 import { LuTimer } from 'react-icons/lu';
@@ -110,12 +111,14 @@ export function PlayerControls({
   offeringNext = false,
   displayTitle,
   caption,
+  refractReceipt,
   steps,
   playlist,
   onParty,
   quality,
   live = false,
   showAtOpen = false,
+  episodeEnd,
 }: {
   item: BaseItemDto;
   player: PlayerController;
@@ -134,6 +137,7 @@ export function PlayerControls({
   displayTitle?: string;
   /** Under the title, in place of an episode's own line. */
   caption?: string;
+  refractReceipt?: RefractReceiptState | null;
   /** What previous and next move between, where it isn't the show's episodes. */
   steps?: 'episode' | 'trailer' | 'playlist';
   playlist?: { id: string; onPlay(entry: BaseItemDto, playlist: string): void };
@@ -142,6 +146,7 @@ export function PlayerControls({
   /** A channel: the programme in place of the seek bar, and zapping. */
   live?: boolean;
   showAtOpen?: boolean;
+  episodeEnd?: { active: boolean; set(active: boolean): void };
 }) {
   const { state } = player;
   const session=useOptionalSession();
@@ -581,6 +586,17 @@ export function PlayerControls({
               {subtitle}
             </p>
           )}
+          {refractReceipt&&refractReceipt.state!=='unknown'&&(
+            <p data-ui="refract-viewing-status" role="status" className="truncate text-xs font-medium text-gray-300">
+              {refractReceipt.state==='sent'
+                ? t`Refract: Sent`
+                : refractReceipt.state==='queued'
+                  ? (refractReceipt.reason ? t`Refract: Queued · retry pending` : t`Refract: Queued`)
+                  : ['refract-auth','refract-scope'].includes(refractReceipt.reason??'')
+                    ? t`Refract: Needs attention · check key`
+                    : t`Refract: Needs attention · watch not sent`}
+            </p>
+          )}
         </div>
         <div
           data-ui="player-top-end"
@@ -784,9 +800,9 @@ export function PlayerControls({
             {barButton(buttons.next)}
           </div>
           {!touch && !tv && <Volume player={player} />}
-          {!inParty && !tv && <SleepTimerMenu timer={sleepTimer} video onOpenChange={onMenu} trigger={
-            <ControlButton name="sleep-timer" label={sleepMinutes === null ? t`Sleep timer` : t`Sleep timer · ${sleepMinutes} min`}>
-              <LuTimer className={sleepTimer.minutesLeft !== null ? 'text-[--tsugi-accent]' : undefined} />
+          {!inParty && !tv && <SleepTimerMenu timer={sleepTimer} episodeEnd={episodeEnd} video onOpenChange={onMenu} trigger={
+            <ControlButton name="sleep-timer" label={episodeEnd?.active ? t`Sleep timer · End of episode` : sleepMinutes === null ? t`Sleep timer` : t`Sleep timer · ${sleepMinutes} min`}>
+              <LuTimer className={sleepTimer.minutesLeft !== null || episodeEnd?.active ? 'text-[--tsugi-accent]' : undefined} />
             </ControlButton>
           }/>}
           <OptionButtons

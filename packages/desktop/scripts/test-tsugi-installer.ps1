@@ -18,6 +18,7 @@ $updaterSourceCommits = @{
     '1.1.0' = '0e0252165b8927c0e17d8d8ed48bc1161c103db4'
     '1.1.1' = '43bd31c632f579edc1273b7506b0c4cec220fc6b'
     '1.1.2' = '70189916bf9c84bac5a7a57d099d4999bcd25bdf'
+    '1.1.3' = '348a02280d5bf6484a33b18ebe34d821671bdcc7'
 }
 if ($UpdaterMode -and (-not $PreviousVersion -or -not $PreviousInstaller -or $AllUsers -or -not $updaterSourceCommits.ContainsKey($PreviousVersion))) { throw 'Exact old-helper rehearsal requires a pinned official predecessor installer and current-user scope' }
 if ($CurrentHelper -and -not $UpdaterMode) { throw 'Current helper requires the updater rehearsal.' }
@@ -109,6 +110,7 @@ function Test-OldUpdaterHandoff {
     $nextInfo = Get-Content -LiteralPath (Join-Path $expected 'BUILD-INFO.json') -Raw | ConvertFrom-Json
     if ($oldInfo.repository -cne 'G1NYU/TSUGI' -or $oldInfo.commit -cne $oldCommit -or $nextInfo.repository -cne 'G1NYU/TSUGI' -or $nextInfo.commit -cne $env:GITHUB_SHA) { throw 'Unexpected source identity for exact old helper rehearsal' }
     $helperCommit = if ($CurrentHelper) { $env:GITHUB_SHA } else { $oldCommit }
+    $pinnedHelper = $CurrentHelper -or $PreviousVersion -eq '1.1.3'
     $helperBytes = Read-GitBlob "${helperCommit}:packages/desktop/app/src/tsugi_update_handoff.ps1"
     $bootstrapBytes = Read-GitBlob "${helperCommit}:packages/desktop/app/src/tsugi_update_bootstrap.ps1"
     $exe = Join-Path $target 'current/Tsugi.exe'
@@ -142,7 +144,7 @@ function Test-OldUpdaterHandoff {
             parent = $old.Id; installer = $setup; root = $target
             commit = $nextInfo.commit; tag = "v$Version"
         }
-        if ($CurrentHelper) {
+        if ($pinnedHelper) {
             . (Join-Path $PSScriptRoot '../../../tools/tsugi-updater-qa/pin-test-installer.ps1')
             $expectedHash = (Get-Content -LiteralPath (Join-Path (Split-Path -Parent $setup) 'INSTALLER-INFO.json') -Raw | ConvertFrom-Json).installer_sha256
             $parentPin = Open-TestVerifiedInstaller $setup $expectedHash ([Text.Encoding]::UTF8.GetString($helperBytes))
@@ -155,12 +157,12 @@ function Test-OldUpdaterHandoff {
         $pipe.Write($wire, 0, $wire.Length); $pipe.Flush()
         $ready = $helper.StandardOutput.ReadLineAsync()
         if (-not $ready.Wait(30000) -or $ready.Result -cne 'READY') { throw 'Old helper did not issue READY for the real installed app' }
-        if ($CurrentHelper) {
+        if ($pinnedHelper) {
             $parentPin.Dispose(); $parentPin = $null
             $blocked = $false
             try { $write = [IO.File]::Open($setup, 'Open', 'Write', 'ReadWrite'); $write.Dispose() } catch { $blocked = $true }
             if (-not $blocked) { throw 'READY did not retain the verified installer after releasing the native pin' }
-            Write-Host "PASS: candidate READY kept installer pinned; ready_ms=$($readyClock.ElapsedMilliseconds)."
+            Write-Host "PASS: pinned helper READY kept installer pinned; ready_ms=$($readyClock.ElapsedMilliseconds)."
         }
         $remainingOutput = $helper.StandardOutput.ReadToEndAsync()
         $clock = [Diagnostics.Stopwatch]::StartNew()

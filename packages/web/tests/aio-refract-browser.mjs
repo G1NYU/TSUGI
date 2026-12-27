@@ -44,7 +44,7 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
       put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');put('tsugi-streaming-destination-v1','server');put('aiostreams-web-interface-desktop-navigation','sidebar');
       const host=window.aiostreamsApp, f=window.__stremioFixture, send=host.send.bind(host);
       host.miniPlayer=true;
-      f.refractProof={link:null,status:[],records:[],loads:[],failStatus:false,failProfile:false,profileRetries:0,failRecord:true,receipts:[],diagnostics:[]};
+      f.refractProof={link:null,status:[],records:[],loads:[],failStatus:false,failProfile:false,profileRetries:0,failRecord:true,receipts:[],outcomes:{},diagnostics:[]};
       f.profiles[0].refract={connected:baseline,username:baseline?'Original fixture':null,enabled:baseline,threshold:baseline?70:null,pending:0,sent:0,skipped:0,retryAt:0,lastError:null};
       host.send=message=>{
         const p=f.refractProof;
@@ -72,11 +72,18 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
           p.status.push({profileId:profile.profileId,scope:action.scope});
           if(p.failStatus){p.failStatus=false;return reply(null,'busy');}
         }
+        if(action.kind==='refract-server-receipt'){
+          if(p.link?.scope!==action.scope||p.link?.bindingId!==action.bindingId)return reply(null,'refract-conflict');
+          return reply({profileId:profile.profileId,...(p.outcomes[action.viewingId]??{state:'unknown',reason:null})});
+        }
         if(action.kind==='refract-server-record'){
           p.records.push(structuredClone(action));
           if(p.link?.scope!==action.scope||p.link?.bindingId!==action.bindingId)return reply(null,'refract-conflict');
           // Simulate a lost first acknowledgement AFTER the native receipt.
-          if(!p.receipts.includes(action.viewingId))p.receipts.push(action.viewingId);
+          if(!p.receipts.includes(action.viewingId)){
+            p.receipts.push(action.viewingId);
+            p.outcomes[action.viewingId]={state:'queued',reason:null};
+          }
           if(p.failRecord){p.failRecord=false;return reply(null,'network');}
           return reply({profileId:profile.profileId,recorded:true});
         }
@@ -165,7 +172,7 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
       await page.waitForFunction(()=>window.__stremioFixture.refractProof.loads.length===2);
       assert.equal(await page.evaluate(()=>location.hash.includes('/play/')),true);
     }
-    await page.waitForFunction(()=>{const proof=window.__stremioFixture.refractProof;return proof.records.length===2&&proof.diagnostics.includes('Refract: queued locally; remote delivery pending');});
+    await page.waitForFunction(()=>{const proof=window.__stremioFixture.refractProof;return proof.records.length===2&&proof.diagnostics.includes('Refract: local receipt confirmed; remote delivery not assumed');});
     if(!autoNext&&await page.evaluate(()=>document.documentElement.dataset.edition==='kai')){
       await page.mouse.move(400,200);
       const title=page.locator('[data-ui="player-title"]').first();await title.waitFor();
@@ -174,10 +181,26 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
       assert.equal(await title.evaluate(el=>getComputedStyle(el).fontSize),'40px');
       console.log('PASS Kai appearance player title size and episode-first order');
     }
+    if(!autoNext){
+      await page.mouse.move(401,201);
+      const status=page.locator('[data-ui="refract-viewing-status"]');
+      await status.getByText('Refract: Queued',{exact:true}).waitFor();
+      const outcome=async(state,reason)=>page.evaluate(({state,reason})=>{
+        const f=window.__stremioFixture,p=f.refractProof;
+        p.outcomes[p.receipts[0]]={state,reason};
+        f.emitPlayer({type:'refract-status-changed',profileId:f.active,data:f.profiles[0].refract,error:null});
+      },{state,reason});
+      await outcome('queued','refract-network');
+      await status.getByText('Refract: Queued · retry pending',{exact:true}).waitFor();
+      await outcome('needs-attention','refract-auth');
+      await status.getByText('Refract: Needs attention · check key',{exact:true}).waitFor();
+      await outcome('sent',null);
+      await status.getByText('Refract: Sent',{exact:true}).waitFor();
+    }
     const evidence = await page.evaluate(()=>window.__stremioFixture.refractProof);
     assert.equal(evidence.records.length,2);
     assert.equal(evidence.profileRetries,1,'transient initial profile-list error is retried once before account binding');
-    assert.ok(evidence.diagnostics.includes('Refract: queued locally; remote delivery pending'),'diagnostic distinguishes queued from delivered');
+    assert.ok(evidence.diagnostics.includes('Refract: local receipt confirmed; remote delivery not assumed'),'diagnostic distinguishes queued from delivered');
     assert.deepEqual(evidence.records[0],evidence.records[1],'retry uses identical scope, binding and viewing id');
     assert.equal(evidence.receipts.length,1);
     assert.equal(evidence.records[0].progress.itemId,expectedItemId);

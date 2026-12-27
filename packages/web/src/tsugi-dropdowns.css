@@ -90,6 +90,7 @@
    semantics and data. Reference: dqnamo's compact searchable model selector. */
 :root[data-host='desktop'] {
   --tsugi-picker-surface:var(--tsugi-panel);
+  --tsugi-picker-filter:none;
   --tsugi-picker-ink:var(--tsugi-ink);
   --tsugi-picker-line:var(--tsugi-line);
   --tsugi-picker-radius:12px;
@@ -101,6 +102,26 @@
   --tsugi-picker-shadow:0 12px 32px rgb(0 0 0 / 32%);
   --tsugi-picker-row:color-mix(in srgb,var(--tsugi-picker-ink) 8%,transparent);
   --tsugi-picker-selected:color-mix(in srgb,var(--tsugi-accent) 15%,transparent);
+}
+@media (forced-colors:none) {
+  :root[data-host='desktop'][data-edition='kai'] {
+    --tsugi-picker-surface:color-mix(in srgb,var(--tsugi-canvas) 56%,transparent);
+    --tsugi-picker-line:var(--tsugi-settings-rim);
+    --tsugi-picker-filter:blur(24px) saturate(1.35);
+  }
+  :root[data-host='desktop'][data-edition='kai'] :is(.UI-Select__content,.UI-Combobox__popover,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent) {
+    outline:none !important;
+  }
+  :root[data-host='desktop'][data-edition='kai']:not([data-pointer-focus]) :is(.UI-Select__content,.UI-Combobox__popover,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent):focus-visible {
+    outline:1px solid var(--tsugi-field-focus,var(--tsugi-accent)) !important;
+    outline-offset:1px;
+  }
+}
+@media (prefers-reduced-transparency:reduce) and (forced-colors:none) {
+  :root[data-host='desktop'][data-edition='kai'] {
+    --tsugi-picker-surface:color-mix(in srgb,var(--tsugi-canvas) 72%,transparent);
+    --tsugi-picker-filter:none;
+  }
 }
 @media (pointer:coarse) {
   :root[data-host='desktop'] { --tsugi-picker-row-height:44px; }
@@ -116,7 +137,8 @@
   }
 }
 :root[data-host='desktop'] :is(.UI-Select__content,.UI-Combobox__popover,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent,
-  .tsugi-stream-provider-popover,.watch-hero-menu,.yomi-chapter-reader .tsugi-reader-chapter-menu) {
+  .tsugi-stream-provider-popover,.watch-hero-menu,.yomi-chapter-reader .tsugi-reader-chapter-menu),
+:root[data-host='desktop'][data-edition='kai'] :is(.UI-Select__content,.UI-Combobox__popover,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent,.tsugi-stream-provider-popover,.watch-hero-menu,.yomi-chapter-reader .tsugi-reader-chapter-menu) {
   background:var(--tsugi-picker-surface);
   color:var(--tsugi-picker-ink);
   border:1px solid var(--tsugi-picker-line);
@@ -124,7 +146,7 @@
   box-shadow:var(--tsugi-picker-shadow);
   padding:var(--tsugi-picker-gutter);
   font:var(--tsugi-picker-type);
-  backdrop-filter:none;
+  backdrop-filter:var(--tsugi-picker-filter);
 }
 :root[data-host='desktop'] :is(.UI-Select__viewport,.UI-Combobox__popover [cmdk-group]) { padding:0; }
 :root[data-host='desktop'] :is(.UI-Select__item,.UI-Combobox__popover [cmdk-item],.UI-DropdownMenu__item,.UI-DropdownMenu__subTrigger,
@@ -235,6 +257,7 @@
       background:var(--tsugi-picker-surface);
       color:var(--tsugi-picker-ink);
       box-shadow:var(--tsugi-picker-shadow);
+      backdrop-filter:var(--tsugi-picker-filter);
       font:var(--tsugi-picker-type);
     }
     :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])) option {

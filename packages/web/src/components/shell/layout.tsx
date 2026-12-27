@@ -523,6 +523,7 @@ export function WebLayout() {
           key={`${playback.itemId}|${playback.sourceId}|${playback.playlist ?? ''}`}
           itemId={playback.itemId}
           sourceId={playback.sourceId}
+          exact={playback.exact}
           startMs={playback.startMs}
           playlist={playback.playlist}
           mini={playback.mini}

@@ -38,6 +38,9 @@ export async function verifyWorkspaceSettingsSearchBrowser({ browser, origin, in
         m.type === 'music-audio-control' && (m.action === 'pause' || m.action === 'stop' || m.action === 'seek')).length);
       const played = await playbackChanges();
       await openSettings(music);
+      await search.fill('Default visualizer');
+      await settings.getByRole('button', { name: 'Default visualizer Music playback preferences', exact: true }).press('Enter');
+      assert.ok(await focus(settings.locator('select[data-settings-jump-target]')), 'specific settings search lands on the actual visualizer control');
       await search.fill('Portable backup');
       await settings.getByRole('button', { name: 'Portable backup', exact: true }).press('Enter');
       assert.ok(await focus(settings.getByRole('heading', { name: 'Portable backup', exact: true })), 'existing local settings jump retains focus');
@@ -96,7 +99,14 @@ export async function verifyWorkspaceSettingsSearchBrowser({ browser, origin, in
       assert.equal(await playbackChanges(), played, 'Music source focus does not change current audio');
       assert.deepEqual(errors, []);
       await page.goto(origin + '/?readerSetup', { waitUntil: 'domcontentloaded' });
-      await openSettings(music);
+      await music.waitFor();
+      await frames();
+      try { await openSettings(music); }
+      catch(error){
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'workspace-settings-reload-failure-'+width+'.png')});
+        console.log('Settings reload state',await page.evaluate(()=>({page:location.search,dialogs:[...document.querySelectorAll('dialog[open]')].map(n=>n.className),active:document.activeElement?.outerHTML.slice(0,200)})));
+        throw error;
+      }
       await search.fill('Mihon repo');
       await settings.getByText('No matching app settings', { exact: true }).waitFor();
       assert.equal(await readerResult.count(), 0, 'unprepared Reader is not offered as a verified destination');

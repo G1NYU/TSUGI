@@ -211,3 +211,5 @@
     text-align:start;
   }
 }
+
+.reader-catch-up { background:var(--tsugi-surface); border:1px solid var(--tsugi-border); }

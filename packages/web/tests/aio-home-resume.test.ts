@@ -27,6 +27,8 @@ describe('AIO Main Home resume projection',()=>{
     const all=upNextRows([...music,aio.row,read]);
     expect(all).toContain(aio.row);
     expect(homeResumeRows(all)).toEqual([music[0],aio.row,read]);
+    expect(homeResumeRows(all,'read')).toEqual([read,music[0],aio.row]);
+    expect(homeResumeRows(all,'video')).toEqual([aio.row,music[0],read]);
     const paused={...music[0],playing:false,at:Date.now()+1};
     const inactive=upNextRows([paused,...music.slice(1),aio.row,read]);
     expect(homeResumeRows(inactive)).toEqual([aio.row,read,paused]);

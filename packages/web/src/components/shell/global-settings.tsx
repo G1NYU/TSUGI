@@ -248,7 +248,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
   type GroupKey = typeof groups[number]['key'];
   const [activeGroup,setActiveGroup]=React.useState<GroupKey>('preferences');
   const [settingsQuery,setSettingsQuery]=React.useState('');
-  const [settingsMatches,setSettingsMatches]=React.useState<{label:string;section:HTMLElement}[]>([]);
+  const [settingsMatches,setSettingsMatches]=React.useState<{label:string;section:HTMLElement;controls:{label:string;node:HTMLElement}[]}[]>([]);
   const workspaceMatches=open&&!addonManager?findWorkspaceSettings(settingsQuery,workspaceSettings):[];
   const matchingSectionCount=settingsMatches.length+workspaceMatches.length;
   React.useLayoutEffect(()=>{
@@ -259,20 +259,30 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       const labelledBy=section.getAttribute('aria-labelledby');
       const label=section.getAttribute('aria-label')||(labelledBy&&document.getElementById(labelledBy)?.textContent?.trim())||section.querySelector('h3')?.textContent?.trim();
       const names=Array.from(section.querySelectorAll('h3,h4,label,button,option,summary,a')).map(node=>node.getAttribute('aria-label')||node.textContent||'').join(' ').toLocaleLowerCase();
-      return label&&words.every(word=>(label.toLocaleLowerCase()+' '+names).includes(word))?[{label,section}]:[];
+      if(!label||!words.every(word=>(label.toLocaleLowerCase()+' '+names).includes(word)))return [];
+      const controls=Array.from(section.querySelectorAll<HTMLElement>('label,input[aria-label],select[aria-label],button:not(:disabled)')).flatMap(item=>{
+        const node=item instanceof HTMLLabelElement?item.control:item;
+        if(!node||node.matches(':disabled,[aria-disabled="true"],input[type="hidden"]'))return [];
+        const copy=item.cloneNode(true) as HTMLElement;copy.querySelectorAll('select,input,textarea,button,small,svg').forEach(child=>child.remove());
+        const name=(node.getAttribute('aria-label')||copy.textContent||'').trim().replace(/\s+/g,' ');
+        return name&&name!==label&&words.every(word=>name.toLocaleLowerCase().includes(word))?[{node,label:name}]:[];
+      }).filter((row,index,all)=>all.findIndex(other=>other.node===row.node)===index).slice(0,5);
+      return [{label,section,controls}];
     }));
   },[open,addonManager,controllerGuide,settingsQuery,i18n.locale]);
-  function jumpToSetting(section:HTMLElement,anchor=section){
-    if(!section.isConnected)return;
-    let marker:Element|null=anchor;
+  function jumpToSetting(section:HTMLElement,anchor=section,control?:HTMLElement){
+    if(!section.isConnected||!anchor.isConnected)return;
+    let marker:Element|null=section;
     while(marker&&!marker.hasAttribute('data-settings-group'))marker=marker.previousElementSibling;
     if(marker instanceof HTMLElement)setActiveGroup(marker.dataset.settingsGroup as GroupKey);
-    const heading=section.querySelector<HTMLElement>('h3')??section;
-    heading.tabIndex=-1;
-    heading.dataset.focus='own';
-    heading.dataset.settingsJumpTarget='';
-    heading.focus({preventScroll:true});
-    anchor.scrollIntoView({block:'start'});
+    const focusTarget=control??section.querySelector<HTMLElement>('h3')??section;
+    if(control){for(let parent=control.closest('details');parent;parent=parent.parentElement?.closest('details')??null)parent.open=true;}
+    else focusTarget.tabIndex=-1;
+    focusTarget.dataset.focus='own';
+    focusTarget.dataset.settingsJumpTarget='';
+    focusTarget.addEventListener('blur',()=>delete focusTarget.dataset.settingsJumpTarget,{once:true});
+    focusTarget.focus({preventScroll:true});
+    anchor.scrollIntoView({block:control?'center':'start'});
   }
   function groupHeading(key:typeof groups[number]['key']){
     const group=groups.find(entry=>entry.key===key);
@@ -337,7 +347,9 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       <CompactSearch type="search" className="tsugi-read-input" aria-label={t`Search app settings`} placeholder={t`Search app settings`} maxLength={120} value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/>
       {settingsQuery.trim() && <>
         <p role="status" className="text-sm text-[--tsugi-muted]">{matchingSectionCount?<Plural value={matchingSectionCount} one="# matching section" other="# matching sections"/>:<Trans>No matching app settings</Trans>}</p>
-        {matchingSectionCount>0&&<div className="tsugi-app-settings-matches">{settingsMatches.map(({label,section},index)=><button type="button" key={index} onClick={()=>jumpToSetting(section)}>{label}</button>)}
+        {matchingSectionCount>0&&<div className="tsugi-app-settings-matches">{settingsMatches.map(({label,section,controls},index)=><React.Fragment key={index}><button type="button" onClick={()=>jumpToSetting(section)}>{label}</button>
+          {controls.map(({label:controlLabel,node},i)=><button className="tsugi-app-settings-workspace-result" type="button" key={i} onClick={()=>jumpToSetting(section,node,node)}><span>{controlLabel}</span><small>{label}<FiChevronRight aria-hidden size={14}/></small></button>)}
+          </React.Fragment>)}
           {workspaceMatches.map(({target,label,workspace})=><button type="button" className="tsugi-app-settings-workspace-result" key={target} onClick={()=>onOpenWorkspaceSetting(target)}>
             <span>{label}</span><small>{workspace}<FiChevronRight aria-hidden size={14}/></small>
           </button>)}</div>}
@@ -371,14 +383,15 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
           setStartup(value);
         }}>
           <option value="auto">{t`Automatic (recommended)`}</option>
-          <option value="welcome">{t`Media index`}</option>
+          <option value="welcome">{t`Home (media index)`}</option>
+          <option value="last">{t`Resume last workspace`}</option>
           <option value="video">{t`Movies & TV`}</option>
           <option value="music">{t`Music`}</option>
           {hasReadSection && <option value="read">{t`Read`}</option>}
           <option value="vault">{t`Vault`}</option>
         </select>
       </label>
-      <p><Trans>Applies the next time Tsugi opens.</Trans></p>
+      <p>{startup==='last'?<Trans>Return to your last safe workspace and local browsing choices. Playback and private provider searches never resume automatically.</Trans>:<Trans>Applies the next time Tsugi opens.</Trans>}</p>
     </section>
     {!kaiEdition&&bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch playback preferences`}><h3><FiPlayCircle aria-hidden/><Trans>Playback</Trans></h3><FirstVersionSwitch/></section>}
     <section className="tsugi-app-general" aria-label={t`Controller settings`}>
@@ -421,11 +434,11 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     <GlobalAppearanceSettings />
     {desktop&&open&&<HomeBackgroundSetting />}
     {groupHeading('connections')}
-    {open && <SourceHealthSettings actions={{
+    {open && <SourceHealthSettings onManageAio={kaiEdition&&desktop?()=>{onClose();desktop.openVideo();}:undefined} actions={{
       manga: desktop?.openManga ? () => { onClose(); desktop.openManga?.(); } : undefined,
       novel: desktop?.openLightNovels ? () => { onClose(); desktop.openLightNovels?.(); } : undefined,
       watch: !kaiEdition && bridge?.stremioAddons ? () => setAddonManager(true) : undefined,
-      music: desktop ? () => { onClose(); desktop.openMusic(); } : undefined,
+      music: desktop ? () => { if(workspaceSettings['music-connect-source'])onOpenWorkspaceSetting('music-connect-source');else{onClose();desktop.openMusic();} } : undefined,
     }} />}
     {open && <DiscordAccountSettings />}
     {open && bridge?.platform==='windows' && <GithubConnectionSettings />}

@@ -363,7 +363,7 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     assert.ok(await accentButton.evaluate(node=>{const swatch=node.querySelector('i');return getComputedStyle(swatch).borderRadius==='50%'&&swatch.getBoundingClientRect().width>=32&&swatch.textContent==='✓';}),theme+': colored circular Avara swatch and check');
     const actual = await settings.evaluate(node => {
       const root = getComputedStyle(document.documentElement), dialog = getComputedStyle(node);
-      return { canvas: root.getPropertyValue('--tsugi-canvas').trim().toLowerCase(), accent: root.getPropertyValue('--tsugi-accent').trim().toLowerCase(), fill: root.getPropertyValue('--tsugi-accent-solid').trim().toLowerCase(), background: dialog.backgroundColor, family: dialog.fontFamily };
+      return { canvas: root.getPropertyValue('--tsugi-canvas').trim().toLowerCase(), accent: root.getPropertyValue('--tsugi-accent').trim().toLowerCase(), fill: root.getPropertyValue('--tsugi-accent-solid').trim().toLowerCase(), background: dialog.backgroundColor, expectedBackground: (()=>{const el=document.createElement('span');el.style.backgroundColor=document.documentElement.dataset.edition==='kai'?'var(--tsugi-overlay-face)':'var(--tsugi-canvas)';document.body.append(el);const bg=getComputedStyle(el).backgroundColor;el.remove();return bg;})(), blur:dialog.backdropFilter, kai:document.documentElement.dataset.edition==='kai', family: dialog.fontFamily };
     });
     assert.equal(actual.canvas, canvas, theme + ': root canvas');
     assert.equal(actual.fill, accentColor, theme + ': root accent fill');
@@ -390,7 +390,11 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     } else assert.equal(actual.accent, accentColor, theme + ': root accent');
     const period=await page.locator('.tsugi-rail-signature .tsugi-brand-wordmark').first().evaluate(node=>getComputedStyle(node,'::before').backgroundImage);
     assert.ok(period.includes(rgbPaletteColor(actual.accent)),theme+': shared wordmark period uses the active accent');
-    assert.equal(actual.background, rgbPaletteColor(canvas), theme + ': actual settings material');
+    assert.equal(actual.background, actual.expectedBackground, theme + ': actual settings material');
+    if(actual.kai) {
+      assert.match(actual.background,/\/ 0\.(62|76)\)|rgba\(.*0\.(62|76)\)/,theme+': translucent settings');
+      assert.match(actual.blur,/^(none|blur\(24px\) saturate\(1.35\))$/,theme+': single frost');
+    }
     const railPaint = await rail.evaluate(node=>{
       const root=getComputedStyle(document.documentElement);
       const style=getComputedStyle(node);

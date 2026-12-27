@@ -1,3 +1,5 @@
+import { useWorkspaceScope, rememberChoice, useRememberStartup } from '@/lib/workspace-navigation-memory';
+import { safeChoice } from '@/lib/workspace-navigation-state';
 import { BeuiNavigation } from '@/components/beui/navigation';
 import cassetteArt from '@/assets/design/resume/music-orange-blue-cassette.webp';
 import { discordShareActions } from '@/components/media/discord-share';
@@ -132,6 +134,13 @@ export function MusicLibrary({
   const [removeAudio,setRemoveAudio]=React.useState<SavedMusicTrack|null>(null);
   const [group,setGroup]=React.useState<string|null>(historyState?.group ?? null);
   React.useEffect(()=>{if(localRequest && view === undefined){setSelected('local');setFilter('');setGroup(null);}},[localRequest,view]);
+  const memoryScope=useWorkspaceScope(),rememberStartup=useRememberStartup();
+  const originalScope=React.useRef(memoryScope);
+  React.useEffect(()=>{
+    if(!rememberStartup||memoryScope!==originalScope.current||group||sourceFilter!=='all'||!safeChoice('music-view',selected))return;
+    rememberChoice('music-filter',filter,memoryScope);
+    rememberChoice('music-sort',sort,memoryScope);
+  },[rememberStartup,memoryScope,selected,filter,sort,group,sourceFilter]);
   const appliedVisit = React.useRef({ view, historyState });
   React.useLayoutEffect(() => {
     if (appliedVisit.current.view === view && appliedVisit.current.historyState === historyState) return;
@@ -199,7 +208,7 @@ export function MusicLibrary({
   const isLocalTrack = (track: SavedMusicTrack) => (!track.sourceId || track.sourceId === LOCAL_QUEUE_SOURCE) && allLocal.some(local => local.id === track.id);
   const isActiveTrack = (track: SavedMusicTrack) => !!activeSourceId && activeTrackId === track.id &&
     activeSourceId === (track.sourceId || (isLocalTrack(track) ? LOCAL_QUEUE_SOURCE : undefined));
-  const sourceName=(track:SavedMusicTrack)=>isLocalTrack(track)?t`Local`:spotifyTrackUrl(track)?t`Spotify import`:isTransferredTrack(track)?t`Playlist import`:sources.find(source=>source.id===track.sourceId)?.name||t`Unknown source`;
+  const sourceName=(track:SavedMusicTrack)=>isLocalTrack(track)?t`Local`:(!track.sourceId || track.sourceId === LOCAL_QUEUE_SOURCE) && track.id.startsWith('folder:') ? t`Local file unavailable`:spotifyTrackUrl(track)?t`Spotify import`:isTransferredTrack(track)?t`Playlist import`:sources.find(source=>source.id===track.sourceId)?.name||t`Unknown source`;
   const matches = (track: SavedMusicTrack) => (sourceFilter==='all'||(sourceFilter==='local'?isLocalTrack(track):sourceFilter===track.sourceId))&&[track.title, track.artist, track.album].join(' ').toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase());
   const ordered = <T extends SavedMusicTrack,>(tracks: T[]) => {
     const result = tracks.filter(matches);
@@ -461,7 +470,7 @@ export function MusicLibrary({
               <BrushFolder aria-hidden/>
               <div><h3><Trans>Music folder</Trans></h3><p title={folder.handle?.name}>{folder.handle?.name||t`No folder selected`}</p></div>
             </div>
-            {folder.supported&&<button type="button" className="tsugi-library-inline-action" disabled={folder.busy} onClick={onChooseFolder}><FiFolderPlus aria-hidden/>{folder.handle?<Trans>Change folder</Trans>:<Trans>Remember music folder</Trans>}</button>}
+            {folder.supported&&<button type="button" className="tsugi-library-inline-action" disabled={folder.busy} onClick={onChooseFolder}><FiFolderPlus aria-hidden/>{folder.handle?<Trans>Locate folder</Trans>:<Trans>Remember music folder</Trans>}</button>}
           </div>
           {folder.handle&&<div className="tsugi-collection-actions"><button type="button" className="tsugi-icon-action" aria-label={t`Rescan folder`} title={t`Rescan folder`} disabled={folder.busy} onClick={onRescanFolder}><FiRefreshCw aria-hidden/></button><button type="button" className="tsugi-icon-action" aria-label={t`Forget folder`} title={t`Forget folder`} disabled={folder.busy} onClick={onForgetFolder}><FiTrash2 aria-hidden/></button></div>}
           {folder.busy&&<p role="status"><Trans>Scanning music folder…</Trans></p>}{!folder.busy&&folder.status==='permission'&&<p role="status"><Trans>Rescan to reconnect folder access.</Trans></p>}{!folder.busy&&folder.status==='error'&&<p role="alert"><Trans>Could not access the remembered music folder.</Trans></p>}{folder.truncated&&<p><Trans>Folder scan limited to 1,000 tracks or 20,000 entries.</Trans></p>}
@@ -484,7 +493,7 @@ export function MusicLibrary({
         </div>}
         {smartView ? <SmartPlaylists tracks={smartTracks} activity={smartActivity} rememberHistory={rememberHistory} sources={sources}
           onPlay={onPlaySavedCollection} onQueue={onQueueSavedCollection ? tracks => onQueueSavedCollection(tracks, 'append') : undefined}/> : overview?<div className="tsugi-library-overview">
-          {!playlistView&&<div className="tsugi-library-intro"><div><h2><Trans>Collection overview</Trans></h2><p><Trans>Browse your files, saved collections and listening history.</Trans></p><div className="tsugi-collection-actions"><button type="button" className="tsugi-collection-primary" onClick={()=>choose('local')}><FiDisc aria-hidden/><Trans>Browse local music</Trans></button>{folder.supported&&<button type="button" className="tsugi-library-inline-action" disabled={folder.busy} onClick={onChooseFolder}><FiFolderPlus aria-hidden/><Trans>Choose folder</Trans></button>}</div></div><div className="tsugi-library-metrics"><span><strong>{allLocal.length}</strong><Trans>Local tracks</Trans></span><span><strong>{playlists.length}</strong><Trans>Playlists</Trans></span><span><strong>{recent.length}</strong><Trans>Recent tracks</Trans></span></div></div>}
+          {!playlistView&&<div className="tsugi-library-intro"><div><h2><Trans>Collection overview</Trans></h2><p><Trans>Browse your files, saved collections and listening history.</Trans></p><div className="tsugi-collection-actions"><button type="button" className="tsugi-collection-primary" onClick={()=>choose('local')}><FiDisc aria-hidden/><Trans>Browse local music</Trans></button>{folder.supported&&<button type="button" className="tsugi-library-inline-action" disabled={folder.busy} onClick={onChooseFolder}><FiFolderPlus aria-hidden/>{folder.handle?<Trans>Locate folder</Trans>:<Trans>Choose folder</Trans>}</button>}</div></div><div className="tsugi-library-metrics"><span><strong>{allLocal.length}</strong><Trans>Local tracks</Trans></span><span><strong>{playlists.length}</strong><Trans>Playlists</Trans></span><span><strong>{recent.length}</strong><Trans>Recent tracks</Trans></span></div></div>}
           <section><div className="tsugi-library-section-head"><h3><Trans>Playlists</Trans></h3><button type="button" className="tsugi-library-inline-action" onClick={()=>document.getElementById('tsugi-new-playlist')?.focus()}><Trans>Create playlist</Trans></button></div>
           {displayLists.length ? <>
             <div className="tsugi-library-card-grid">{displayLists.filter(list => !list.folder || !!list.collection).map(list => playlistCard(list))}</div>
@@ -546,7 +555,11 @@ export function MusicLibrary({
           {current?.description && <p className="whitespace-pre-wrap break-words">{current.description}</p>}<p>{plural(trackCount, { one: '# track', other: '# tracks' })}</p>
           <div className="tsugi-collection-actions">
             {localView && rows.length > 0 && <button type="button" className="tsugi-collection-primary" onClick={() => onPlayLocalCollection(rows)}><FiPlay aria-hidden/><Trans>Play all</Trans></button>}
-            {localView && folder.supported && <button type="button" className="tsugi-read-action" onClick={onChooseFolder} disabled={folder.busy}><FiFolderPlus aria-hidden/><Trans>Choose folder</Trans></button>}
+            {localView && folder.folderError && !folder.preview && <p role="alert" className="text-sm text-amber-200"><Trans>Could not open or save the selected folder. The previous folder was kept.</Trans></p>}
+            {localView && folder.status==='permission' && <p role="status"><Trans>Rescan to reconnect folder access.</Trans></p>}
+            {localView && folder.status==='error' && <p role="alert"><Trans>Could not access the remembered music folder.</Trans></p>}
+            {localView && folder.supported && <button type="button" className="tsugi-read-action" onClick={onChooseFolder} disabled={folder.busy}><FiFolderPlus aria-hidden/>{folder.handle?<Trans>Locate folder</Trans>:<Trans>Choose folder</Trans>}</button>}
+            {localView && folder.handle && <button type="button" className="tsugi-read-action" onClick={onRescanFolder} disabled={folder.busy}><Trans>Rescan folder</Trans></button>}
             {!localView && !visibleRecent && rows.length > 0 && onPlaySavedCollection &&
               <button type="button" className="tsugi-collection-primary" onClick={() => onPlaySavedCollection(rows)}><FiPlay aria-hidden/><Trans>Play all</Trans></button>}
             {(current || (!localView && !visibleRecent && rows.length > 0 && onPlaySavedCollection)) &&

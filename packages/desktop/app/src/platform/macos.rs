@@ -1027,6 +1027,11 @@ pub fn keep_awake(on: bool) {
     }
 }
 
+/// Open a validated, app-owned managed directory without shell interpolation.
+pub fn open_managed_directory(path: &std::path::Path) -> bool {
+    std::process::Command::new("open").arg(path).spawn().is_ok()
+}
+
 pub fn open_external(url: &str) {
     if let Err(e) = std::process::Command::new("open").arg(url).spawn() {
         log::warn!("open {url}: {e}");

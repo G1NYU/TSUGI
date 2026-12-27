@@ -9,6 +9,7 @@ import { chosenPlayer } from './player-choice';
 export interface Playback {
   itemId: string;
   sourceId: string;
+  exact?: boolean;
   startMs: number;
   playlist?: string;
 }
@@ -113,8 +114,8 @@ export function closePlayback(): void {
 
 export function expandPlayback(): void {
   if (!current) return;
-  const { itemId, sourceId, startMs, playlist } = current;
-  navigate(to.play(itemId, sourceId, startMs, playlist));
+  const { itemId, sourceId, startMs, playlist, exact } = current;
+  navigate(to.play(itemId, sourceId, startMs, playlist, exact));
 }
 
 /** A title the player moves on to lists its versions on its page; in the mini player, it stops. */

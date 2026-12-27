@@ -35,7 +35,10 @@ function feedback(code:string){
 }
 type CommonProps={profileId:number;busy:boolean;run(work:()=>Promise<void>):Promise<void>};
 
-export function RefractSettings({profileId,busy,run,embedded=false}:CommonProps&{embedded?:boolean}){
+export function RefractSettings(props:CommonProps&{embedded?:boolean}){
+  return <RefractProfileSettings key={props.profileId} {...props}/>;
+}
+function RefractProfileSettings({profileId,busy,run,embedded=false}:CommonProps&{embedded?:boolean}){
   const [status,setStatus]=React.useState<RefractStatus|null>(null);
   const [key,setKey]=React.useState('');
   const [error,setError]=React.useState('');
@@ -61,6 +64,7 @@ export function RefractSettings({profileId,busy,run,embedded=false}:CommonProps&
     const timer=setTimeout(()=>void perform(()=>refractStatus(profileId)),0);
     return ()=>{mounted.current=false;clearTimeout(timer);unsubscribe?.();};
   },[profileId]);
+  const blocked=status?.lastError==='refract-auth'||status?.lastError==='refract-scope';
   function connect(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();
     const candidate=key.trim();setKey('');
@@ -85,14 +89,19 @@ export function RefractSettings({profileId,busy,run,embedded=false}:CommonProps&
       <p><Trans>Early logging keeps your local resume position.</Trans></p>
       <p className="tsugi-settings-note"><Trans>Anime tracking uses exact public AniZip mappings and Refract's episode numbering. Your Refract key is never shared with AniZip. If a watch is skipped, its latest recorded reason appears below; your local Watch history is preserved.</Trans></p>
       <p><Trans>Completed movies and individual episodes are queued with their original time. Completing one episode does not mark the entire series as watched. While TSUGI is open, queued watches for the active Watch profile sync automatically and retry after temporary failures. Older local history is not uploaded automatically. New playback viewings can log first watches and rewatches; Refract deduplicates repeat reports within 30 minutes. Avoid enabling another tracker that sends the same watches.</Trans></p>
-      <div className="flex flex-wrap gap-4" aria-live="polite">
-        <span><Trans>Pending:</Trans> {status.pending}</span><span><Trans>Sent:</Trans> {status.sent}</span><span><Trans>Skipped:</Trans> {status.skipped}</span>
+      <div data-ui="refract-delivery-summary" className="space-y-2" aria-live="polite">
+        <h5 className="font-semibold"><Trans>Delivery for this profile</Trans></h5>
+        <div className="flex flex-wrap gap-4 tabular-nums">
+          <span><Trans>Queued:</Trans> {status.pending}</span><span><Trans>Sent:</Trans> {status.sent}</span><span><Trans>Skipped:</Trans> {status.skipped}</span>
+        </div>
+        <p className="tsugi-settings-note"><Trans>Includes watches and watchlist changes.</Trans></p>
+        {blocked?<p><Trans>Needs attention: verify a replacement key for the same account above.</Trans></p>:status.skipped>0?<p><Trans>Needs attention: review the last skipped watch below.</Trans></p>:status.pending>0&&!status.enabled?<p><Trans>Tracking is paused. Enable it to resume queued watches.</Trans></p>:null}
       </div>
       {status.lastError&&status.lastError!==status.lastSkippedError&&<p role="alert">{feedback(status.lastError)}</p>}
       {status.skipped>0&&<p data-ui="refract-last-skipped" role={status.lastSkippedError===status.lastError?'alert':undefined}><strong><Trans>Last skipped watch:</Trans></strong>{' '}{status.lastSkippedError?feedback(status.lastSkippedError):<Trans>The reason for earlier skips was not retained.</Trans>}</p>}
-      {status.retryAt>0&&<p><Trans>Retry time:</Trans> {new Date(status.retryAt).toLocaleString()}</p>}
+      {status.retryAt>0&&<p><Trans>Retry time:</Trans> {new Date(status.retryAt).toLocaleString()} <Trans>Sync respects the scheduled retry.</Trans></p>}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="tsugi-read-action" disabled={busy||!status.enabled||!status.pending} onClick={()=>void perform(()=>refractSync(profileId))}><Trans>Sync next watch</Trans></button>
+        <button type="button" className="tsugi-read-action" disabled={busy||!status.enabled||!status.pending||blocked} onClick={()=>void perform(()=>refractSync(profileId))}><Trans>Sync next watch</Trans></button>
         {!confirm&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setConfirm(true)}><Trans>Disconnect</Trans></button>}
       </div>
       {confirm&&<div className="space-y-2">

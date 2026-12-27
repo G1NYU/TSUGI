@@ -1,5 +1,5 @@
 import { storedMap } from '@/lib/storage';
-import type { PlaybackInfoResponse, SourceInfo } from '@/lib/jellyfin/types';
+import type { BaseItemDto, PlaybackInfoResponse, SourceInfo } from '@/lib/jellyfin/types';
 
 export interface LastVersion {
   id: string;
@@ -20,6 +20,26 @@ export const lastVersions = {
   },
   set: (itemId: string, last: LastVersion | undefined) =>
     stored.set(itemId, last),
+};
+
+const confirmed = storedMap<string>('tsugi-confirmed-resume-versions', 500);
+const scope = (base: string, userId: string, itemId: string) => JSON.stringify([base, userId, itemId]);
+export const isResumeVideo = (item: BaseItemDto) => item.Type === 'Movie' || item.Type === 'Episode';
+export function confirmedResumeMs(item: BaseItemDto): number {
+  const ticks = item.UserData?.PlaybackPositionTicks;
+  return isResumeVideo(item) && !item.UserData?.Played && typeof ticks === 'number' &&
+    Number.isSafeInteger(ticks) && ticks > 0 && (!item.RunTimeTicks || ticks < item.RunTimeTicks)
+    ? Math.floor(ticks / 10000) : 0;
+}
+const safeVersionId = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,256}$/.test(id);
+export const confirmedVersions = {
+  get(base: string, userId: string | undefined, item: BaseItemDto) {
+    const id = base && userId && item.Id && isResumeVideo(item) ? confirmed.get(scope(base, userId, item.Id)) : undefined;
+    return safeVersionId(id) ? id : undefined;
+  },
+  set(base: string, userId: string | undefined, item: BaseItemDto, sourceId?: string) {
+    if (base && userId && item.Id && isResumeVideo(item) && (sourceId === undefined || safeVersionId(sourceId))) confirmed.set(scope(base, userId, item.Id), sourceId);
+  },
 };
 
 export const lastVersionOf = (source: SourceInfo): LastVersion => ({

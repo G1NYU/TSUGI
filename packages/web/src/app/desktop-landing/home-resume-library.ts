@@ -18,7 +18,11 @@ import { floatingArtwork } from '@/lib/music/floating-player';
 import { readRecentPlays } from '@/lib/music/history';
 import { bookResumeRows, homeResumeRows, mangaResumeRows, musicResumeRows, orderedResumeRows, resumeKey, upNextRows, type ResumeRow } from '@/lib/up-next';
 import { useWatchResume } from './home-continue-watching';
-import { useHomeAioResume } from './home-aio-resume';
+import { currentAioResumeAccount, useHomeAioResume } from './home-aio-resume';
+import { kaiAppearanceProfile } from '@/components/shell/watch-preferences';
+import { normalizeHomeResumePriority, type HomeResumePriority } from '@/lib/up-next';
+import { storedMap } from '@/lib/storage';
+const homePriorities=storedMap<HomeResumePriority>('tsugi-home-priorities-v1',20);
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
 type MediaArt = {url?:string;cover?:Blob;load?:(signal:AbortSignal)=>Promise<Blob>};
@@ -99,7 +103,19 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
     title:progress.title,subtitle:progress.episodeTitle??'',at:watchRow.updatedAt,available:true,
     progress:(watchResumePresentation(progress).percent??0)/100,
   }:undefined;
-  const home=homeResumeRows([...rows,...(watchEntry?[watchEntry]:[])]);
+  // Only persist a local default or a confirmed unlocked account's preference.
+  // The key is a digest, never the server URL, profile name or token.
+  const account=currentAioResumeAccount();
+  const scope=account?kaiAppearanceProfile(account.base,account.userId):watchProfile!==undefined?'watch:'+watchProfile:!currentServer()?'local':null;
+  const [priorityChoice,setPriorityChoice]=React.useState<{scope:string;value:HomeResumePriority}>();
+  const priority=scope?(priorityChoice?.scope===scope?priorityChoice.value:normalizeHomeResumePriority(homePriorities.get(scope))):'automatic';
+  const setPriority=(value:HomeResumePriority)=>{
+    if(!scope)return;
+    const next=normalizeHomeResumePriority(value);
+    homePriorities.set(scope,next==='automatic'?undefined:next);
+    setPriorityChoice({scope,value:next});
+  };
+  const home=homeResumeRows([...rows,...(watchEntry?[watchEntry]:[])],priority);
   const artFor=(row:ResumeRow):MediaArt|undefined=>{
     if(row.target.kind==='aio')return aio.art.get(resumeKey(row.target));
     if(row.target.kind==='music'){
@@ -114,7 +130,7 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
     const key=resumeKey(row.target);
     return books.art?.get(key)??novels.art?.get(key);
   };
-  return {rows,home,watchRow,watchProfile,canManga,artFor,booksStatus:books.status,mangaStatus:manga.status,novelsStatus:novels.status,aioStatus:aio.status,hiddenCount:hidden.size,
+  return {rows,home,priority,setPriority,priorityAvailable:scope!==null,watchRow,watchProfile,canManga,artFor,booksStatus:books.status,mangaStatus:manga.status,novelsStatus:novels.status,aioStatus:aio.status,hiddenCount:hidden.size,
     refresh:()=>setRevision(value=>value+1),
     hide:(row:ResumeRow)=>{
       const key=resumeKey(row.target);

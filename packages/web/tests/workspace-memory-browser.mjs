@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 function installMemoryFixture() {
-  localStorage.setItem('tsugi-startup-area-v1', JSON.stringify('read'));
+  if(!localStorage.getItem('tsugi-startup-area-v1'))localStorage.setItem('tsugi-startup-area-v1', JSON.stringify('read'));
   localStorage.setItem('tsugi-onboarding-complete-v1', 'true');
   localStorage.setItem('tsugi.landscape.local-only', 'true');
   localStorage.setItem('tsugi.vault.intro', 'seen');
@@ -119,7 +120,79 @@ export async function verifyWorkspaceMemoryBrowser({browser,origin,installDeskto
       assert.equal(await input.inputValue(),'Fixture');
       assert.ok(Math.abs((await page.evaluate(()=>scrollY))-scrollMusic)<=1,'Music scroll restored');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'session-music-'+width+'.png')});
+      // Opt in using the actual settings select; search history is never replayed.
+      await page.keyboard.press('Control+Shift+k');
+      const actions=page.getByRole('dialog',{name:'Actions',exact:true});
+      await actions.getByRole('button',{name:'Open app settings',exact:true}).click();
+      const settings=page.getByRole('dialog',{name:'App settings',exact:true});
+      await settings.getByRole('combobox',{name:'Open on startup'}).selectOption('last');
+      await page.keyboard.press('Escape');
+      await hub('vault');
+      await vault.getByRole('searchbox',{name:'Search downloads'}).fill('Fixture transfer');
+      await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-workspace-navigation-v1')??'{}').local?.workspace?.area==='vault');
+      await page.reload({waitUntil:'domcontentloaded'});
+      await vault.getByRole('searchbox',{name:'Search downloads'}).waitFor();
+      assert.equal(await vault.getByRole('searchbox',{name:'Search downloads'}).inputValue(),'Fixture transfer');
+      assert.equal(await vault.getByRole('button',{name:'Completed',exact:true}).getAttribute('aria-pressed'),'true');
+      assert.equal(await vault.getByRole('group',{name:'Download type'}).getByRole('button',{name:'Music',exact:true}).getAttribute('aria-pressed'),'true');
+      const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-workspace-navigation-v1')).local);
+      assert.equal(saved.workspace.area,'vault');
+      assert.equal(saved.choices?.['music-view'],'overview','provider search falls back to safe local music library');
+      assert.ok(!JSON.stringify(saved).includes('youtube.com'),'no provider URL in durable workspace');
       console.log('PASS workspace browse memory',width,{scrollBook,scrollVault,scrollMusic});
+    }finally{await page.close();}
+  }
+  // The actual startup gate must verify the saved AIO account before showing
+  // a private workspace snapshot. Locked or mismatched profiles see Home.
+  const base=origin+'/__workspace_identity_fixture';
+  const userId='11111111111111111111111111111111';
+  const profile='profile-'+createHash('sha256').update(JSON.stringify([base,userId])).digest('hex');
+  for(const mode of ['verified','expired','locked','different']){
+    const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
+    try{
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installMemoryFixture.toString()+')();'});
+      await page.addInitScript(({base,userId,profile,mode})=>{
+        const put=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
+        const activeId=mode==='different'?'22222222222222222222222222222222':userId;
+        put('tsugi-startup-area-v1','last');
+        put('aiostreams-web-servers',[{base,name:'Workspace identity fixture',logo:null,lastUsed:1}]);
+        put('aiostreams-web-server',base);
+        put('jellyfin_credentials',{Servers:[{Id:'fixture',ManualAddress:base,AccessToken:'fixture-token',UserId:activeId,DateLastAccessed:1,LastConnectionMode:2}]});
+        if(mode==='locked')put('aiostreams-web-left-user:'+base,activeId);
+        else put('aiostreams-web-picked-user:'+base,activeId);
+        put('tsugi-workspace-navigation-v1',{[profile]:{workspace:{area:'vault'},choices:{'vault-query':'Fixture transfer'},pinned:['vault']}});
+      },{base,userId,profile,mode});
+      let identityChecks=0;
+      await page.route('**/*',route=>{
+        const url=new URL(route.request().url());
+        if(url.href.startsWith(base+'/')){
+          if(url.pathname.endsWith('/Users/Me')){
+            identityChecks++;
+            return mode==='expired'?route.fulfill({status:401,body:'expired'}):route.fulfill({json:{Id:userId,Name:'Fixture viewer'}});
+          }
+          return route.fulfill({json:{Items:[],TotalRecordCount:0}});
+        }
+        return url.origin===origin?route.continue():route.abort();
+      });
+      await page.goto(origin+'/#/play/do-not-replay?source=private',{waitUntil:'domcontentloaded'});
+      if(mode==='verified'){
+        const vault=page.locator('[data-page="vault"]:visible');
+        const search=vault.getByRole('searchbox',{name:'Search downloads'});
+        await search.waitFor();
+        assert.equal(await search.inputValue(),'Fixture transfer');
+        assert.ok(identityChecks>0);
+      }else{
+        await page.locator('[data-page="desktop-landing"]:visible').waitFor();
+        assert.equal(await page.locator('[data-page="vault"]:visible').count(),0);
+      }
+      assert.equal(await page.evaluate(()=>location.hash),'#/');
+      assert.equal(await page.locator('[data-page="player"]:visible').count(),0);
+      await page.keyboard.press('Control+Shift+k');
+      const actions=page.getByRole('dialog',{name:'Actions',exact:true});
+      await actions.waitFor();
+      assert.equal(await actions.getByRole('button',{name:'Unpin Open Vault',exact:true}).count(),mode==='verified'?1:0);
+      if(mode==='expired')assert.equal(await page.evaluate(profile=>JSON.parse(localStorage.getItem('tsugi-workspace-navigation-v1'))[profile].workspace.area,profile),'vault','temporarily unavailable identity must not erase the saved workspace');
+      console.log('PASS scoped workspace startup',mode);
     }finally{await page.close();}
   }
 }

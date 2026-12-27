@@ -1,5 +1,6 @@
 import { CompactSearch } from '@/components/shell/search-controls';
 import { BrushHeart, BrushList, BrushLyrics, BrushDisc, BrushClose, BrushBookmark } from '@/components/tsugi-icons';
+import { PlaybackRecoveryActions } from './playback-recovery-actions';
 import React from 'react';
 import { FiChevronDown } from 'react-icons/fi';
 import { t } from '@lingui/core/macro';
@@ -161,7 +162,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
     quality={p.quality} ui={pane === 'lyrics' ? 'lyric-audio-badges' : 'audio-badges'}
     lightSurface={isLightAudioBadgeSurface(palette.canvas)}/>;
   const quality = <div className="oto-reference-quality">{audioBadges}</div>;
-  const status = (p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="oto-reference-status">{p.error || <Trans>Resolving audio…</Trans>}</p>;
+  const status = (p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="oto-reference-status"><span>{p.error || <Trans>Resolving audio…</Trans>}</span>{p.error && <PlaybackRecoveryActions p={p} />}</p>;
   const lyricPanel = <LyricsPanel state={lyrics} position={p.position} duration={p.duration} onSeek={p.onSeek} focusMode controlsTarget={lyricControlsTarget} />;
   const queuePanel = <section className="oto-reference-queue" {...queueViewport} aria-label={t`Playback queue`}>
     {layout === 'offcut' && <div className="oto-offcut-mode-actions">

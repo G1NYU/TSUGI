@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isEclipseTrackUnavailable, resolveTrack, type EclipseStream, type EclipseTrack } from '../src/lib/music/eclipse';
 import type { MusicConnection, MusicProviderKind } from '../src/lib/music/connections';
-import { recordingSearchQuery, resolveEclipseFallback } from '../src/lib/music/playback-fallback';
+import { recordingSearchQuery, resolveEclipseFallback, terminalAudioFailure } from '../src/lib/music/playback-fallback';
 
 function source(id: string, kind: MusicProviderKind = 'eclipse'): MusicConnection {
   return { id, kind, url: `https://${id}.example/manifest.json`, manifest: { id, name: id, version: '1', resources: ['search', 'stream'] } };
@@ -97,5 +97,35 @@ describe('Eclipse stream miss classification', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(value)));
     const err = await resolveTrack(original.url, track).catch(error => error);
     expect(isEclipseTrackUnavailable(err)).toBe(miss);
+  });
+});
+
+
+describe('definite audio decoder failure classification', () => {
+  it.each([
+    [{ code: 3, message: 'PIPELINE_ERROR_DECODE' }, true],
+    [{ code: 4, message: 'DEMUXER_ERROR_NO_SUPPORTED_STREAMS' }, true],
+    [{ code: 4, message: 'No audio tracks' }, true],
+    [{ code: 4, message: 'MEDIA_ERR_SRC_NOT_SUPPORTED' }, false],
+    [{ code: 4, message: 'HTTP 403 Forbidden' }, false],
+    [{ code: 3, message: 'DRM license failed' }, false],
+    [{ code: 3, message: 'Network timed out' }, false],
+    [{ code: 2, message: 'network error' }, false],
+    [{ code: 1, message: 'aborted' }, false],
+    [null, false],
+  ] as const)('only recovers terminal decode / no audio errors: %j', (error, expected) => {
+    expect(terminalAudioFailure(error)).toBe(expected);
+  });
+
+  it('carries already attempted sources across a chain of decoder failures without loops', async () => {
+    const tried = new Set([original.id]);
+    const alternatives = [original, one, two, three];
+    const search = vi.fn(async (candidate: MusicConnection) => result([{ ...track, id: candidate.id + '-own-id' }]));
+    const resolve = vi.fn().mockResolvedValue(stream);
+    const options = { source: original, alternatives, track, attempted: tried, deadline: Date.now()+60_000,
+      signal: new AbortController().signal, isAvailable: () => true, search, resolve };
+    for (const candidate of [one, two, three]) expect((await resolveEclipseFallback(options))?.source.id).toBe(candidate.id);
+    expect(await resolveEclipseFallback(options)).toBeNull();
+    expect(search.mock.calls.map(([candidate]) => candidate.id)).toEqual([one.id, two.id, three.id]);
   });
 });

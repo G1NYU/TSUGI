@@ -59,10 +59,10 @@ export function useDesktopArea(): DesktopAreaActions | null {
   return React.useContext(DesktopAreaContext);
 }
 
-export type StartupArea = Exclude<DesktopArea,'watch'> | 'auto';
+export type StartupArea = Exclude<DesktopArea,'watch'> | 'auto' | 'last';
 const STARTUP_KEY = 'tsugi-startup-area-v1';
 export function isStartupArea(value: unknown): value is StartupArea {
-  return typeof value === 'string' && ['auto','welcome','video','music','read','vault'].includes(value);
+  return typeof value === 'string' && ['auto','last','welcome','video','music','read','vault'].includes(value);
 }
 export function readStartupArea(): StartupArea {
   const value = storage.get<unknown>(STARTUP_KEY);
@@ -112,6 +112,7 @@ export function initialDesktopArea(
   supportsAddons=false,
 ): DesktopArea {
   if (!isDesktop) return 'video';
+  if(preference==='last')return 'welcome';
   if(kaiEdition && (preference === 'auto' || preference === 'video')) return 'video';
   if(preference==='video')return moviesEntryArea(hasSavedServer,supportsAddons,destination);
   if (preference !== 'auto' && isStartupArea(preference) && (preference !== 'read' || hasReadSection)) return preference;

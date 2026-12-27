@@ -134,7 +134,13 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await catalogue.getByRole('button',{name:'More results',exact:true}).click();
     await catalogue.getByRole('button',{name:'More results',exact:true}).waitFor({state:'detached'});
     await catalogue.getByRole('textbox',{name:'Search manga',exact:true}).fill('Original');
+    await page.evaluate(()=>{window.__readerFixture.redoFixture.failCatalogue=true;});
     await catalogue.getByRole('button',{name:'Search',exact:true}).click();
+    await workspace.getByRole('alert').filter({hasText:'Fixture catalogue failure'}).waitFor();
+    await card.waitFor();
+    await catalogue.getByText('Showing the last successful results. Retry to refresh them.',{exact:true}).waitFor();
+    await page.evaluate(()=>{window.__readerFixture.redoFixture.failCatalogue=false;});
+    await catalogue.getByRole('button',{name:'Retry',exact:true}).click();
     await catalogue.getByRole('button',{name:'More results',exact:true}).waitFor();
     await card.locator('img').waitFor();
     assert.ok(await card.locator('img').evaluate(img=>img.complete&&img.naturalWidth>0));
@@ -178,7 +184,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await workspace.getByRole('button',{name:'History',exact:true}).click();
     const saved=workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:'Original Redo title'});
     await saved.click();
-    await chapter.click();
+    await details.getByRole('button',{name:'Resume · Original Redo chapter · 2/2',exact:true}).click();
     await reader.waitFor();
     await page.waitForFunction(()=>{const img=document.querySelector('[data-reader-page="1"] img');return img?.complete&&img.naturalWidth>0;});
     assert.notEqual(await page.evaluate(()=>window.__readerFixture.redoFixture.active),firstSession);

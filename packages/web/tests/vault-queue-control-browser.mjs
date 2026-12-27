@@ -8,7 +8,7 @@ function installVaultQueueFixture() {
   const native=window.__readerFixture;
   native.installed=true;
   const row=(id,state,bytes=0)=>({id:'vault-'+id,state,bytes,total:4096,error:state==='failed'?'Fixture interrupted':null,vault_title:id+'.epub',vault_direct:true});
-  native.vaultJobs=[row('active','downloading',1024),row('first','queued'),row('priority','queued'),row('resume','failed',2048),row('missing','failed')];
+  native.vaultJobs=[row('active','downloading',1024),row('first','queued'),row('priority','queued'),row('resume','failed',2048),row('missing','failed'),row('bulk-fresh','failed'),{...row('managed','failed'),vault_direct:false,vault_title:'managed.m4a'},row('present','done',4096),row('moved','done',4096)];
   const fixture=window.__vaultQueueFixture={requests:[],stale:false};
   const host=window.aiostreamsApp, send=host.send.bind(host), subscribe=host.subscribe.bind(host);
   const listeners=new Set();
@@ -25,7 +25,7 @@ function installVaultQueueFixture() {
       const job=native.vaultJobs.find(job=>job.id===message.id);
       const answer={type:'vault-retry-result',request:message.request,destination:'D:/Original downloads',review:null,bytes:0};
       if(message.id==='vault-missing'){emit({...answer,outcome:'missing-destination'});return;}
-      if(!message.review){emit({...answer,outcome:'resume',review:'native-review-token',bytes:job.bytes});return;}
+      if(!message.review){emit({...answer,outcome:job.vault_direct===false?'managed':job.bytes?'resume':'fresh',review:'native-review-token',bytes:job.bytes});return;}
       if(fixture.stale){emit({...answer,outcome:'changed'});return;}
       job.state='queued';job.error=null;
       update();
@@ -40,7 +40,12 @@ function installVaultQueueFixture() {
       emit({type:'vault-prioritize-result',request:message.request,outcome:'prioritized'});
       return;
     }
-    if(message.type==='download-control')fixture.requests.push(message);
+    if(message.type==='vault-reveal'){
+      fixture.requests.push(message);
+      emit({type:'vault-reveal-result',request:message.request,revealed:message.id==='vault-present'});
+      return;
+    }
+    if(message.type==='download-open'||message.type==='download-control')fixture.requests.push(message);
     return send(message);
   };
 }
@@ -92,6 +97,35 @@ export async function verifyVaultQueueControlBrowser({browser,origin,installDesk
     assert.equal(await row('active').getAttribute('data-state'),'downloading');
     assert.equal((await requests()).filter(message=>message.type==='download-control').length,0);
     assert.equal((await requests()).filter(message=>message.review==='native-review-token').length,2);
+    await page.setViewportSize({width:1440,height:950});
+    await row('missing').getByRole('checkbox').check();
+    await row('bulk-fresh').getByRole('checkbox').check();
+    await row('managed').getByRole('checkbox').check();
+    await page.getByText('3 selected',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Review selected retries',exact:true}).click();
+    const batch=page.getByRole('dialog',{name:'Review selected retries'});
+    await batch.getByText(/original download folder is unavailable/i).waitFor();
+    await batch.getByText('Restart managed transfer',{exact:true}).waitFor();
+    await batch.getByRole('button',{name:'Queue 2 reviewed retries',exact:true}).click();
+    await batch.getByRole('button',{name:'Done',exact:true}).click();
+    assert.equal(await row('bulk-fresh').getAttribute('data-state'),'queued');
+    assert.equal(await row('managed').getAttribute('data-state'),'queued');
+    assert.equal(await row('missing').getAttribute('data-state'),'failed');
+    assert.deepEqual((await requests()).filter(message=>message.review).map(message=>message.id),['vault-resume','vault-resume','vault-bulk-fresh','vault-managed']);
+    await row('present').getByRole('button',{name:'Show in folder',exact:true}).click();
+    await row('moved').getByRole('button',{name:'Details for moved.epub',exact:true}).click();
+    const inspector=page.getByRole('dialog',{name:'Download details'});
+    await inspector.getByRole('button',{name:'Show in folder',exact:true}).click();
+    await inspector.getByRole('alert').getByText(/original file could not be located/i).waitFor();
+    assert.deepEqual((await requests()).filter(message=>message.type==='vault-reveal').map(message=>message.id),['vault-present','vault-moved']);
+    assert.equal((await requests()).filter(message=>message.type==='download-open').length,0);
+    await inspector.getByRole('button',{name:'Import into Books',exact:true}).waitFor();
+    await inspector.getByRole('button',{name:'Close',exact:true}).click();
+    await row('present').getByRole('button',{name:'Remove from list',exact:true}).click();
+    const clear=page.getByRole('dialog',{name:'Clear completed downloads?'});
+    await clear.getByText('Your downloaded files will stay on this PC.').waitFor();
+    await clear.getByRole('button',{name:'Keep entries',exact:true}).click();
+    assert.equal(await row('present').getAttribute('data-state'),'done');
     assert.deepEqual(errors,[]);
   } finally {await page.close();}
 }

@@ -265,6 +265,12 @@ fn valid_scope(scope:&str)->bool{
 #[derive(Clone,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ServerLink{scope:String,binding_id:String}
+#[derive(Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
+#[serde(rename_all="snake_case")]
+enum ReceiptState{Queued,Sent,Skipped}
+#[derive(Clone,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ServerReceipt{viewing_id:String,scope:String,binding_id:String,identity:Identity,state:ReceiptState,error:Option<String>}
 #[derive(Clone,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Saved{
@@ -278,6 +284,10 @@ pub(super) struct Saved{
     server_links:Vec<ServerLink>,
     #[serde(default,skip_serializing_if="Vec::is_empty")]
     server_receipts:Vec<String>,
+    // Legacy receipt UUIDs only prove acceptance, not delivery. Keep bounded
+    // outcome evidence for new viewings without inventing a historical result.
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    server_delivery:Vec<ServerReceipt>,
 }
 fn known_error(code:&str)->bool{
     matches!(code,"refract-auth"|"refract-scope"|"refract-rate"|"refract-network"|"refract-request"|"refract-response"|"refract-rejected"|
@@ -294,9 +304,17 @@ impl Saved{
         let mut scopes=BTreeSet::new();
         let mut bindings=BTreeSet::new();
         let mut receipts=BTreeSet::new();
+        let mut outcomes=BTreeSet::new();
         self.server_links.len()<=SERVER_LINK_LIMIT&&
         self.server_links.iter().all(|link|valid_scope(&link.scope)&&uuid(&link.binding_id)&&scopes.insert(&link.scope)&&bindings.insert(&link.binding_id))&&
         self.server_receipts.len()<=SERVER_RECEIPT_LIMIT&&self.server_receipts.iter().all(|id|uuid(id)&&receipts.insert(id))&&
+        self.server_delivery.len()<=SERVER_RECEIPT_LIMIT&&self.server_delivery.iter().all(|row|
+            self.server_receipts.contains(&row.viewing_id)&&outcomes.insert(&row.viewing_id)&&valid_scope(&row.scope)&&uuid(&row.binding_id)&&
+            row.identity.valid()&&row.error.as_deref().is_none_or(known_error)&&match row.state{
+                ReceiptState::Queued=>self.jobs.iter().any(|job|job.request_id==row.viewing_id&&job.identity==row.identity&&job.watchlist.is_none()),
+                ReceiptState::Sent=>row.error.is_none(),
+                ReceiptState::Skipped=>row.error.is_some(),
+            })&&
         self.threshold.is_none_or(|n|matches!(n,50|70|80|90))&&valid_key(&self.key)&&safe_provider_id(&self.member_id)&&safe_name(&self.username)&&self.jobs.len()<=QUEUE_LIMIT&&
         self.retry_at<=MAX_MS&&self.last_error.as_deref().is_none_or(known_error)&&
         self.last_skipped_error.as_deref().is_none_or(|code|self.skipped>0&&known_error(code))&&
@@ -631,6 +649,21 @@ impl Connection{
         status["bindingId"]=json!(self.saved.as_ref().and_then(|s|s.server_links.iter().find(|link|link.scope==scope)).map(|link|link.binding_id.as_str()));
         Ok(status)
     }
+    pub(super) fn server_receipt(&self,scope:&str,binding_id:&str,viewing_id:&str)->Result<Value>{
+        if !valid_scope(scope)||!uuid(binding_id)||!uuid(viewing_id){return Err("refract-request");}
+        let saved=self.saved.as_ref().ok_or("refract-disconnected")?;
+        if !saved.server_links.iter().any(|link|link.scope==scope&&link.binding_id==binding_id){return Err("refract-conflict");}
+        let Some(row)=saved.server_delivery.iter().find(|row|row.viewing_id==viewing_id&&row.scope==scope&&row.binding_id==binding_id)else{
+            return Ok(json!({"state":"unknown","reason":null}));
+        };
+        let state=match row.state{
+            ReceiptState::Queued if matches!(row.error.as_deref(),Some("refract-auth"|"refract-scope"))=>"needs-attention",
+            ReceiptState::Queued=>"queued",
+            ReceiptState::Sent=>"sent",
+            ReceiptState::Skipped=>"needs-attention",
+        };
+        Ok(json!({"state":state,"reason":row.error}))
+    }
     pub(super) fn set_server_link(&mut self,scope:String,enabled:bool)->Result<Value>{
         if !valid_scope(&scope){return Err("refract-request");}
         let saved=self.saved.as_mut().ok_or("refract-disconnected")?;
@@ -649,7 +682,13 @@ impl Connection{
         if !valid_scope(scope)||!uuid(binding_id)||!uuid(viewing_id)||!progress.valid(){return Err("invalid-watch-progress");}
         let saved=self.saved.as_ref().ok_or("refract-disconnected")?;
         if !saved.server_links.iter().any(|link|link.scope==scope&&link.binding_id==binding_id){return Err("refract-conflict");}
-        if saved.server_receipts.iter().any(|id|id==viewing_id){return Ok(json!({"recorded":true}));}
+        if saved.server_receipts.iter().any(|id|id==viewing_id){
+            if let Some(row)=saved.server_delivery.iter().find(|row|row.viewing_id==viewing_id){
+                progress.completed=true;progress.position_ms=progress.duration_ms;
+                if row.scope!=scope||row.binding_id!=binding_id||Identity::completed(&progress).as_ref()!=Some(&row.identity){return Err("refract-conflict");}
+            }
+            return Ok(json!({"recorded":true}));
+        }
         if !self.qualifies(&progress,Some(viewing_id)){return Ok(json!({"recorded":false}));}
         progress.completed=true;
         progress.position_ms=progress.duration_ms;
@@ -664,7 +703,11 @@ impl Connection{
             return Err("refract-request");
         }
         saved.server_receipts.push(viewing_id.into());
-        if saved.server_receipts.len()>SERVER_RECEIPT_LIMIT{saved.server_receipts.remove(0);}
+        saved.server_delivery.push(ServerReceipt{viewing_id:viewing_id.into(),scope:scope.into(),binding_id:binding_id.into(),identity,state:ReceiptState::Queued,error:None});
+        if saved.server_receipts.len()>SERVER_RECEIPT_LIMIT{
+            let removed=saved.server_receipts.remove(0);
+            saved.server_delivery.retain(|row|row.viewing_id!=removed);
+        }
         Ok(json!({"recorded":true}))
     }
     pub(super) fn connect(&mut self,key:String)->Result<Value>{
@@ -674,9 +717,12 @@ impl Connection{
             saved.key=key;saved.username=username;
             if matches!(saved.last_error.as_deref(),Some("refract-auth"|"refract-scope")){
                 saved.retry_at=0;saved.last_error=None;
+                for row in &mut saved.server_delivery{
+                    if row.state==ReceiptState::Queued&&matches!(row.error.as_deref(),Some("refract-auth"|"refract-scope")){row.error=None;}
+                }
             }
         }else{
-            self.saved=Some(Saved{key,member_id,username,enabled:false,threshold:None,jobs:Vec::new(),sent:0,skipped:0,retry_at:0,last_error:None,last_skipped_error:None,server_links:Vec::new(),server_receipts:Vec::new()});
+            self.saved=Some(Saved{key,member_id,username,enabled:false,threshold:None,jobs:Vec::new(),sent:0,skipped:0,retry_at:0,last_error:None,last_skipped_error:None,server_links:Vec::new(),server_receipts:Vec::new(),server_delivery:Vec::new()});
         }
         Ok(self.status())
     }
@@ -754,6 +800,16 @@ impl Connection{
         if (!saved.enabled&&delivery.job.watchlist.is_none())||saved.key!=delivery.key||saved.member_id!=delivery.member_id{return Ok(false);}
         let Some(index)=saved.jobs.iter().position(|job|job==&delivery.job)else{return Ok(false);};
         let now=now_ms()?;
+        // Persist per-viewing evidence in the same actor transaction as the
+        // actual remote result. No response means no successful delivery.
+        if let Some(row)=saved.server_delivery.iter_mut().find(|row|row.viewing_id==delivery.job.request_id&&row.identity==delivery.job.identity&&row.state==ReceiptState::Queued&&delivery.job.watchlist.is_none()){
+            match outcome{
+                Ok(())=>{row.state=ReceiptState::Sent;row.error=None;},
+                Err(error)=>{row.error=Some(error.code.into());
+                    if matches!(error.code,"refract-unmatched"|"refract-identity"|"refract-anime-mapping"|"refract-catalogue"|"refract-rejected"|"refract-protected"){row.state=ReceiptState::Skipped;}
+                }
+            }
+        }
         match outcome{
             Ok(())=>{saved.jobs.remove(index);saved.sent=saved.sent.saturating_add(1);
                 if saved.last_error.as_deref()!=Some("refract-queue-full"){saved.last_error=None;}
@@ -799,7 +855,7 @@ mod tests{
     }
     fn connection()->Connection{
         Connection::restored(Some(Saved{key:"rfk_fixture-only".into(),member_id:ID.into(),username:"Fixture".into(),
-            enabled:false,threshold:None,jobs:Vec::new(),sent:0,skipped:0,retry_at:0,last_error:None,last_skipped_error:None,server_links:Vec::new(),server_receipts:Vec::new()})).unwrap()
+            enabled:false,threshold:None,jobs:Vec::new(),sent:0,skipped:0,retry_at:0,last_error:None,last_skipped_error:None,server_links:Vec::new(),server_receipts:Vec::new(),server_delivery:Vec::new()})).unwrap()
     }
     #[cfg(windows)]
     #[test]
@@ -822,13 +878,35 @@ mod tests{
         assert_eq!(c.record_server(&other,&binding,partial.clone(),viewing),Err("refract-conflict"));
         assert_eq!(c.record_server(&scope,&binding,partial,viewing).unwrap()["recorded"],true);
         assert_eq!(c.status()["pending"],1);
+        assert_eq!(c.server_receipt(&scope,&binding,viewing).unwrap(),json!({"state":"queued","reason":null}));
+        assert_eq!(c.server_receipt(&scope,&binding,rewatch).unwrap()["state"],"unknown");
+        assert_eq!(c.server_receipt(&other,&binding,viewing),Err("refract-conflict"));
+        assert_eq!(c.record_server(&scope,&binding,progress("movie","tt456","tt456"),viewing),Err("refract-conflict"));
+        let due=c.delivery().unwrap();
+        c.finish_delivery(&due,&DeliveryResult(Some(Err(Failure::new("refract-network"))))).unwrap();
+        assert_eq!(c.server_receipt(&scope,&binding,viewing).unwrap(),json!({"state":"queued","reason":"refract-network"}));
+        c.saved.as_mut().unwrap().retry_at=0;
+        let due=c.delivery().unwrap();
+        c.finish_delivery(&due,&DeliveryResult(Some(Err(Failure::new("refract-auth"))))).unwrap();
+        assert_eq!(c.server_receipt(&scope,&binding,viewing).unwrap(),json!({"state":"needs-attention","reason":"refract-auth"}));
+        c.saved.as_mut().unwrap().retry_at=0;
         let due=c.delivery().unwrap();
         c.finish_delivery(&due,&DeliveryResult(Some(Ok(())))).unwrap();
         let mut c=Connection::restored(c.saved()).unwrap();
+        assert_eq!(c.server_receipt(&scope,&binding,viewing).unwrap(),json!({"state":"sent","reason":null}));
         assert_eq!(c.record_server(&scope,&binding,p.clone(),viewing).unwrap()["recorded"],true);
         assert_eq!(c.status()["pending"],0);
         assert_eq!(c.record_server(&scope,&binding,p.clone(),rewatch).unwrap()["recorded"],true);
         assert_eq!(c.status()["pending"],1);
+        let due=c.delivery().unwrap();
+        c.finish_delivery(&due,&DeliveryResult(Some(Err(Failure::new("refract-catalogue"))))).unwrap();
+        let mut c=Connection::restored(c.saved()).unwrap();
+        assert_eq!(c.server_receipt(&scope,&binding,rewatch).unwrap(),json!({"state":"needs-attention","reason":"refract-catalogue"}));
+        // A previous release only saved receipt UUIDs. No success is invented.
+        c.saved.as_mut().unwrap().server_delivery.retain(|row|row.viewing_id!=viewing);
+        assert_eq!(c.server_receipt(&scope,&binding,viewing).unwrap()["state"],"unknown");
+        assert_eq!(c.record_server(&scope,&binding,p.clone(),viewing).unwrap()["recorded"],true);
+        assert_eq!(c.status()["pending"],0);
         c.set_server_link(scope.clone(),false).unwrap();
         assert_eq!(c.record_server(&scope,&binding,p.clone(),viewing),Err("refract-conflict"));
         let next=c.set_server_link(scope.clone(),true).unwrap();

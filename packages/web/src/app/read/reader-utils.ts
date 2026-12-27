@@ -16,10 +16,10 @@ export type ReadingChapter = {
   pageCount: number;
 };
 
-export function chapterGroups(chapters: ReadingChapter[]) {
+export function chapterGroups<T extends ReadingChapter>(chapters: T[]) {
   // Same chapter number can have multiple translations. Keep each version
   // independently selectable rather than deleting records or their progress.
-  const groups = new Map<string, ReadingChapter[]>();
+  const groups = new Map<string, T[]>();
   for (const chapter of chapters) {
     const number = chapter.chapterNumber;
     const key = typeof number === 'number' && Number.isFinite(number) && number >= 0
@@ -40,6 +40,38 @@ export function neighboringChapter(chapters: ReadingChapter[], current: ReadingC
   const position = groups.findIndex((group) => group.some((chapter) => chapter.id === current.id));
   const group = position >= 0 ? groups[position + delta] : undefined;
   return group?.find((chapter) => current.scanlator && chapter.scanlator === current.scanlator) || group?.[0];
+}
+
+/** Catch-up follows verified numeric chapter groups, never title parsing. A
+ * read version satisfies that logical group; an ambiguous unread release is
+ * exposed for explicit selection, not automatically opened. */
+export function nextUnreadChapter<T extends ReadingChapter>(chapters: T[], lastChapterId?: number): { chapter?: T; choices: number[] } {
+  const groups = chapterGroups(chapters);
+  const unread = groups.filter(group => group.every(chapter => !chapter.isRead));
+  if (!unread.length) return { choices: [] };
+  if (!chapters.every(chapter => typeof chapter.chapterNumber === 'number' && Number.isFinite(chapter.chapterNumber) && chapter.chapterNumber >= 0))
+    return { choices: unread.flat().map(chapter => chapter.id) };
+  const group = unread[0];
+  const saved = chapters.find(chapter => chapter.id === lastChapterId);
+  const same = saved?.scanlator ? group.filter(chapter => chapter.scanlator === saved.scanlator) : [];
+  const target = group.find(chapter => chapter.id === lastChapterId) ?? (same.length === 1 ? same[0] : group.length === 1 ? group[0] : undefined);
+  return { chapter: target, choices: group.map(chapter => chapter.id) };
+}
+
+/** Only known earlier chapter numbers in the selected release family are
+ * eligible. Unknown numbering, equal-number alternate versions and duplicate
+ * release-family rows are deliberately left for individual selection. */
+export function previousUnreadChapters<T extends ReadingChapter>(chapters: T[], anchorId: number): T[] {
+  const anchor = chapters.find(chapter => chapter.id === anchorId);
+  if (!anchor || typeof anchor.chapterNumber !== 'number' || !Number.isFinite(anchor.chapterNumber) || anchor.chapterNumber <= 0) return [];
+  const groups = chapterGroups(chapters);
+  return groups.flatMap(group => {
+    const matching = group.filter(chapter => chapter.scanlator === anchor.scanlator);
+    if (matching.length !== 1 || (!anchor.scanlator && group.length !== 1)) return [];
+    const candidate = matching[0];
+    return !candidate.isRead && typeof candidate.chapterNumber === 'number' && Number.isFinite(candidate.chapterNumber) && candidate.chapterNumber >= 0 && candidate.chapterNumber < anchor.chapterNumber!
+      ? [candidate] : [];
+  });
 }
 
 /** Resume the exact recorded edition before consulting other progress.

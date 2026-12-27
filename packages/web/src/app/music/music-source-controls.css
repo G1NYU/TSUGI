@@ -116,7 +116,7 @@
   position:relative;
   flex:none;
   background:transparent;
-  border-color:var(--tsugi-settings-rim);
+  border-bottom:0;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface > .tsugi-source-title h2 {
   font-size:22px;

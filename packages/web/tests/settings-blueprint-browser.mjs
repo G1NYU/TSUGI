@@ -41,6 +41,28 @@ export async function verifySettingsBlueprintBrowser({browser,origin,installDesk
       const primary=app.locator('[data-ui="app-settings-content"]');
       const general=app.getByRole('region',{name:'General preferences',exact:true});
       await general.waitFor();
+      const glass = await app.evaluate(node=>{
+        const css=getComputedStyle(node), head=getComputedStyle(node.querySelector('.tsugi-intro-masthead')), body=getComputedStyle(node.querySelector('.tsugi-intro-content'));
+        return {kai:document.documentElement.dataset.edition==='kai',face:css.backgroundColor,blur:css.backdropFilter,
+          header:head.backgroundColor,body:body.backgroundColor,headerImage:head.backgroundImage,bodyImage:body.backgroundImage,
+          scrim:getComputedStyle(node,'::backdrop').backgroundColor};
+      });
+      if(glass.kai){
+        assert.match(glass.face,/\/ 0\.(62|76)\)|rgba\(.*0\.(62|76)\)/,JSON.stringify(glass));
+        assert.equal(glass.header,'rgba(0, 0, 0, 0)',JSON.stringify(glass));
+        assert.equal(glass.body,'rgba(0, 0, 0, 0)',JSON.stringify(glass));
+        assert.equal(glass.headerImage,'none');assert.equal(glass.bodyImage,'none');
+        assert.equal(glass.scrim,'rgba(0, 0, 0, 0.18)');
+        // Put a controlled, luminous warm/cool scene behind the actual native
+        // dialog. This is a material experiment, not a mock of the UI.
+        const scene=await page.evaluateHandle(()=>{
+          const scene=document.createElement('div');
+          scene.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483640;background:linear-gradient(115deg,#c67435 0%,#723820 36%,#233c66 65%,#327181 100%)';
+          document.body.append(scene);return scene;
+        });
+        if(screenshotDir)await capture('app-settings-glass-coloured-scene');
+        await scene.evaluate(node=>node.remove());
+      }
       const measuredClose=async()=>app.evaluate(section=>{
         const head=section.querySelector('.tsugi-intro-masthead');
         const button=head.querySelector('button').getBoundingClientRect();
@@ -90,10 +112,13 @@ export async function verifySettingsBlueprintBrowser({browser,origin,installDesk
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-startup-area-v1'))),'welcome');
       await choose.selectOption('music');
       const switcher=app.getByRole('switch',{name:'Auto-play the first version'});
-      const before=await switcher.getAttribute('aria-checked');
-      await switcher.press('Space');
-      assert.notEqual(await switcher.getAttribute('aria-checked'),before,'keyboard changes the existing device setting');
-      await switcher.press('Space');
+      if(glass.kai) assert.equal(await switcher.count(),0,'Kai playback lives in the AIO workspace settings');
+      else {
+        const before=await switcher.getAttribute('aria-checked');
+        await switcher.press('Space');
+        assert.notEqual(await switcher.getAttribute('aria-checked'),before,'keyboard changes the existing device setting');
+        await switcher.press('Space');
+      }
       await primary.evaluate(node=>node.scrollTo({top:0}));
       await capture('app-settings-preferences');
       const nav=app.getByRole('navigation',{name:'App settings sections'});

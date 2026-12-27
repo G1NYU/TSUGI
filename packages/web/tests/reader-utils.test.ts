@@ -1,6 +1,6 @@
 import { DEFAULT_READER_SHORTCUTS, assignReaderShortcut, normalizeReaderShortcuts, availableReaderShortcutKeys } from '../src/app/read/reader-shortcuts';
 import { describe, expect, it, vi } from 'vitest';
-import { chapterGroups, neighboringChapter, readerResumeChapter, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, readerPageBoundary, initialReaderCoverage, readerClickCommand, readerGroupTurn, readerDisplayedPages, readerViewportColumns, type ReadingChapter } from '../src/app/read/reader-utils';
+import { chapterGroups, neighboringChapter, readerResumeChapter, nextUnreadChapter, previousUnreadChapters, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, readerPageBoundary, initialReaderCoverage, readerClickCommand, readerGroupTurn, readerDisplayedPages, readerViewportColumns, type ReadingChapter } from '../src/app/read/reader-utils';
 import { normalizeReaderPreferences, normalizeReaderScroll, portableReaderPreferences, readerArtworkFilter, parseTitleReaderPreferences, DEFAULT_READER_SCROLL, READER_DEFAULTS } from '../src/app/read/reader-preferences';
 import { readFileSync } from 'node:fs';
 import { mangaBakaTransferRows, exportMalMangaXml } from '../src/app/read/reader-transfer-format';
@@ -27,6 +27,26 @@ describe('exact reader resume', () => {
     expect(readerResumeChapter([other, next, exact], 4)).toBe(next);
     expect(readerResumeChapter([other, ending, exact], 2)).toBe(ending);
     expect(readerResumeChapter([], 2)).toBeUndefined();
+  });
+});
+
+describe('reader catch-up', () => {
+  it('chooses the exact edition, skips completed groups, and exposes ambiguous choices', () => {
+    const original = chapter(1, 1, 'A'), alternate = chapter(2, 1, 'B'), next = chapter(3, 3.5, 'B');
+    expect(nextUnreadChapter([next, original, alternate], 2).chapter).toBe(alternate);
+    expect(nextUnreadChapter([next, original, alternate])).toEqual({ chapter: undefined, choices: [1, 2] });
+    expect(nextUnreadChapter([next, { ...original, isRead: true }, alternate], 2).chapter).toBe(next);
+    expect(nextUnreadChapter([{ ...next, isRead: true }]).choices).toEqual([]);
+    expect(nextUnreadChapter([{ ...original, chapterNumber: undefined }, next]).chapter).toBeUndefined();
+  });
+  it('only previews exact unambiguous earlier numbers in the same scanlator', () => {
+    const anchor = chapter(9, 6, 'A');
+    const before = { ...chapter(1, 1.5, 'A'), lastPageRead: 4 };
+    const chapters = [anchor, chapter(2, 1.5, 'B'), before, chapter(3, 6, 'A'), chapter(4, 7, 'A'),
+      chapter(5, 2, 'A'), chapter(6, 2, 'A'), { ...chapter(7, 3, 'A'), isRead: true },
+      { ...chapter(8, 4, 'A'), chapterNumber: undefined }];
+    expect(previousUnreadChapters(chapters, anchor.id)).toEqual([before]);
+    expect(previousUnreadChapters(chapters, 8)).toEqual([]);
   });
 });
 

@@ -18,6 +18,7 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
   const calls = [];
   let primaryHasTheme = false;
   let protectedStatus = 403;
+  let primaryPlayable = false, middleExact = false;
   const wav = Buffer.alloc(44 + 8000 * 24);
   wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
   wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24);
@@ -44,7 +45,7 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
           calls.push([key, 'search', query]);
         const wantsTheme = query === `${metadata.artist} ${metadata.title}`;
         const tracks = key === 'a' ? query === 'show tracks' ? rows : wantsTheme && primaryHasTheme ? [{ ...metadata, id: 'theme-from-a' }] : []
-          : key === 'b' ? [{ ...seed, id: 'b-remix', isrc: undefined, title: 'Relay Song (Live)' }]
+          : key === 'b' ? middleExact ? [{ ...seed, id: 'b-exact' }] : [{ ...seed, id: 'b-remix', isrc: undefined, title: 'Relay Song (Live)' }]
             : wantsTheme ? [metadata] : [exact];
         return route.fulfill({ headers, json: { tracks } });
       }
@@ -54,13 +55,14 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
         if (key === 'a' && id === protectedTrack.id && protectedStatus === 200) return route.fulfill({
           headers, json: { url: `https://${domain('a')}/${id}.wav`, format: 'wav' },
         });
+        if (key === 'a' && id === seed.id && primaryPlayable || key === 'b' && id === 'b-exact' && middleExact) return route.fulfill({ headers, json: { url: `https://${domain(key)}/${id}.wav`, format: 'wav' } });
         if (key === 'a') return route.fulfill({ status: id === protectedTrack.id ? protectedStatus : 404, headers });
         if (key === 'c' && [exact.id, metadata.id].includes(id)) return route.fulfill({
           headers, json: { url: `https://${domain('c')}/${id}.wav`, format: 'wav' },
         });
         return route.fulfill({ status: 404, headers });
       }
-      if ((key === 'a' || key === 'c') && url.pathname.endsWith('.wav')) return route.fulfill({ headers, contentType: 'audio/wav', body: wav });
+      if (url.pathname.endsWith('.wav')) return route.fulfill({ headers, contentType: 'audio/wav', body: wav });
       return route.abort();
     });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
@@ -103,7 +105,8 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
     await music.getByText('Request failed (HTTP 403).', { exact: true }).first().waitFor();
     assert.deepEqual(calls.slice(priorCalls), [['a', 'stream', protectedTrack.id]], 'a 403 is not a catalogue miss');
     const player = music.getByRole('region', { name: 'Music player', exact: true });
-    const retry = player.getByRole('button', { name: 'Play', exact: true });
+    assert.equal(await player.getByRole('button', { name: 'Try another source', exact: true }).count(), 0, 'authorization failures have no alternate-source action');
+    const retry = player.getByRole('button', { name: 'Retry', exact: true });
     const failedQueue = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')));
     protectedStatus = 404;
     await retry.click();
@@ -166,7 +169,7 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
     assert.deepEqual(calls.slice(beforeVideoLookup), [['a', 'search', 'Anime Fixture Theme Relay']], 'a video fallback opens the chosen source results without starting another recording');
 
     await music.getByRole('button', { name: 'Music sources', exact: true }).click();
-    const relayToggle = sourceDialog.getByRole('checkbox', { name: 'Try other connected sources when Eclipse can’t find a song.' });
+    const relayToggle = sourceDialog.getByRole('checkbox', { name: 'Try other connected sources when Eclipse can’t find or play a song.' });
     await relayToggle.uncheck();
     await page.keyboard.press('Escape');
     await sourceDialog.waitFor({ state: 'hidden' });
@@ -176,6 +179,147 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
     await music.getByText('Request failed (HTTP 404).', { exact: true }).first().waitFor();
     assert.deepEqual(calls.slice(beforeOptOut), [['a', 'stream', seed.id]], 'the disabled preference leaves a miss with the chosen addon');
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-eclipse-playback-fallback-v1'))), false);
+    const optOutQueue = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')));
+    await player.getByRole('button', { name: 'Try another source', exact: true }).click();
+    await player.getByText('Relay C', { exact: false }).first().waitFor();
+    assert.deepEqual(calls.slice(beforeOptOut, beforeOptOut+4), [
+      ['a', 'stream', seed.id], ['b', 'search', 'Fixture Artist Relay Song'], ['c', 'search', 'Fixture Artist Relay Song'], ['c', 'stream', exact.id],
+    ], 'explicit alternate resolves only an exact recording even when automatic fallback is disabled');
+    const alternateQueue = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')));
+    assert.deepEqual(alternateQueue.queue, optOutQueue.queue);
+    assert.equal(alternateQueue.index, optOutQueue.index);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-eclipse-playback-fallback-v1'))), false);
+    await choose(seed.title);
+    await player.getByText('Request failed (HTTP 404).', { exact: true }).waitFor();
+    await player.getByRole('button', {name:'Skip track',exact:true}).click();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')??'{}').index === 1);
+    // Synthetic terminal MediaError with a locally generated silent WAV; no external recording.
+    const terminalDecode = async () => {
+      for (const mode of ['cors', 'direct']) {
+        const audio = page.locator(`audio[data-ui="tsugi-audio-engine"][data-audio-mode="${mode}"]`);
+        await audio.waitFor({state:'attached'});
+        await audio.evaluate(element => {
+          Object.defineProperty(element,'error',{configurable:true,value:{code:3,message:'PIPELINE_ERROR_DECODE'}});
+          element.dispatchEvent(new Event('error'));
+        });
+      }
+    };
+    primaryPlayable = true;
+    middleExact = true;
+    await choose(seed.title);
+    const manualDecodeStart = calls.length;
+    await terminalDecode();
+    await player.getByText('This source has no playable audio for this recording.', {exact:true}).waitFor();
+    assert.equal(calls.slice(manualDecodeStart).filter(call=>call[1]==='stream' && call[0]!=='a').length,0,'opt-out prevents automatic switching on decoder failure');
+    await music.getByRole('button', { name: 'Music sources', exact: true }).click();
+    await relayToggle.check();
+    await page.keyboard.press('Escape');
+    await sourceDialog.waitFor({state:'hidden'});
+    const decodeStart=calls.length;
+    await choose(seed.title);
+    const originalQueue=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')));
+    await terminalDecode();
+    await player.getByText('Relay B', {exact:false}).first().waitFor();
+    await terminalDecode();
+    await player.getByText('Relay C', {exact:false}).first().waitFor();
+    const recoveredDecodeQueue=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')));
+    assert.deepEqual(recoveredDecodeQueue.queue,originalQueue.queue,'decoder recovery preserves the original queue');
+    assert.equal(recoveredDecodeQueue.index,originalQueue.index);
+    await terminalDecode();
+    await player.getByText('No connected source could play this recording. Retry or skip this track.',{exact:true}).waitFor();
+    assert.deepEqual(calls.slice(decodeStart).filter(call=>call[1]==='stream'),[
+      ['a','stream',seed.id],['b','stream','b-exact'],['c','stream',exact.id],
+    ], 'decoder recovery visits each exact connected source once, then stops');
+    await player.getByRole('button',{name:'Retry',exact:true}).waitFor();
     console.log('PASS: confirmed Eclipse stream and known-song misses fall back in order; no provider ID reuse, queue edits, or fallback on HTTP 403.');
   } finally { await page.close(); }
+}
+
+/** OPFS supplies real structured-cloneable directory handles and File stat
+ * witnesses. Only the native chooser is substituted; no personal files. */
+export async function verifyMusicFolderRecoveryBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  const page = await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB'});
+  page.setDefaultTimeout(20_000);
+  const bundledOrigin = 'http://aiostreams.localhost';
+  try {
+    await page.route('**/*',async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== bundledOrigin) return route.abort();
+      const target = new URL(url.pathname + url.search,origin);
+      const headers = {...route.request().headers(),host:target.host};
+      const response = await route.fetch({url:target.href,headers});
+      await route.fulfill({response});
+    });
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();
+      localStorage.setItem('tsugi-startup-area-v1','"music"');
+      localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      localStorage.setItem('tsugi.landscape.local-only','true');
+      window.__folderFixtureTarget='old';
+      window.showDirectoryPicker=async ()=>(await navigator.storage.getDirectory()).getDirectoryHandle(window.__folderFixtureTarget);
+      window.__folderFixtureInventory=async()=>{const db=await new Promise((resolve,reject)=>{const request=indexedDB.open('tsugi-local-music-v1',1);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});try {return await new Promise((resolve,reject)=>{const request=db.transaction('directories','readonly').objectStore('directories').get('music');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});} finally {db.close();}};`});
+    await page.goto(bundledOrigin,{waitUntil:'domcontentloaded'});
+    // Valid silent mono PCM with no copyrighted audio or metadata.
+    await page.evaluate(async () => {
+      const root=await navigator.storage.getDirectory();
+      const old=await root.getDirectoryHandle('old',{create:true});
+      await root.getDirectoryHandle('new',{create:true});
+      const wav=(seconds)=>{const array=new Uint8Array(44+8000*2*seconds),view=new DataView(array.buffer);array.set(new TextEncoder().encode('RIFF'),0);view.setUint32(4,array.length-8,true);array.set(new TextEncoder().encode('WAVEfmt '),8);view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,8000,true);view.setUint32(28,16000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);array.set(new TextEncoder().encode('data'),36);view.setUint32(40,array.length-44,true);return array;};
+      const write=async(dir,name,seconds)=>{const file=await dir.getFileHandle(name,{create:true}),writer=await file.createWritable();await writer.write(wav(seconds));await writer.close();};
+      window.__folderFixtureWrite=write;
+      for(const path of ['match.wav','changed.wav','missing.wav'])await write(old,path,120);
+    });
+    const music=page.locator('[data-page="music"]');
+    const library=music.locator('[data-ui="tsugi-library"]');
+    const enterLibrary=()=>music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
+    await enterLibrary();
+    await library.getByRole('button',{name:'Choose folder',exact:true}).first().click();
+    await page.waitForFunction(async()=>!!(await window.__folderFixtureInventory())?.inventory?.active?.length);
+    const original=await page.evaluate(async()=>{
+      const stored=await window.__folderFixtureInventory();
+      const tracks=stored.inventory.files.map(row=>({id:row.id,title:row.path.replace('.wav',''),artist:'Fixture'}));
+      localStorage.setItem('tsugi-independent-playlists-v1',JSON.stringify([{id:'folder-fixture',name:'Moved folder playlist',tracks}]));
+      return stored.inventory;
+    });
+    // Restart proves that the real persisted directory handle and inventory
+    // survive reload, and the fixture playlist references stored IDs only.
+    await page.reload({waitUntil:'domcontentloaded'});
+    await enterLibrary();
+    await library.getByRole('button',{name:'Browse local music',exact:true}).click();
+    await library.getByRole('heading',{name:'Local music',exact:true}).waitFor();
+    const player=music.getByRole('region',{name:'Music player',exact:true});
+    await library.getByRole('button',{name:'match',exact:true}).click();
+    await player.locator('[data-player-expand-origin="mini-track"]').filter({hasText:'match'}).waitFor();
+    await page.evaluate(async()=>{
+      const root=await navigator.storage.getDirectory(),old=await root.getDirectoryHandle('old'),next=await root.getDirectoryHandle('new');
+      await (await old.getFileHandle('match.wav')).move(next,'match.wav');
+      const writer=await (await next.getFileHandle('changed.wav',{create:true})).createWritable();await writer.write(new Uint8Array([0,1,2]));await writer.close();
+      window.__folderFixtureTarget='new';
+    });
+    const locate=library.getByRole('button',{name:'Locate folder',exact:true}).first();
+    await locate.click();
+    const modal=page.getByRole('dialog',{name:'Locate music folder',exact:true});
+    await modal.waitFor();
+    await modal.getByText('Matched paths',{exact:true}).click();
+    await modal.getByText('match.wav',{exact:true}).waitFor();
+    assert.equal(await modal.getByText('changed.wav',{exact:true}).count(),0);
+    if(screenshotDir) await page.screenshot({path:screenshotDir+'/music-folder-relocation-preview.png',animations:'disabled'});
+    await modal.getByRole('button',{name:'Cancel',exact:true}).click();
+    await modal.waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(async()=>(await window.__folderFixtureInventory()).handle.name),'old');
+    await player.locator('[data-player-expand-origin="mini-track"]').filter({hasText:'match'}).waitFor();
+    await locate.click();
+    await modal.getByRole('button',{name:'Relink matched tracks',exact:true}).click();
+    await modal.waitFor({state:'hidden'});
+    const newInventory=await page.evaluate(async()=>{const stored=await window.__folderFixtureInventory();return {handle:stored.handle.name,inventory:stored.inventory,lists:JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1'))};});
+    assert.equal(newInventory.handle,'new');
+    const matchId=original.files.find(row=>row.path==='match.wav').id;
+    assert.ok(newInventory.inventory.active.includes(matchId));
+    assert.ok(!newInventory.inventory.active.includes(original.files.find(row=>row.path==='changed.wav').id));
+    assert.deepEqual(newInventory.lists[0].tracks.map(row=>row.id),original.files.map(row=>row.id),'relink never rewrites playlist occurrences');
+    await music.getByRole('button',{name:'Open saved collection: Moved folder playlist',exact:true}).click();
+    await library.getByRole('button',{name:'match',exact:true}).click();
+    await page.locator('audio[data-ui="tsugi-audio-engine"]').waitFor({state:'attached'});
+    await player.locator('[data-player-expand-origin="mini-track"]').filter({hasText:'match'}).waitFor();
+    console.log('PASS: moved OPFS directory relinks only witnessed file stats, picker cancellation retains queue and prior directory, saved playlist IDs survive.');
+  } finally {await page.close();}
 }

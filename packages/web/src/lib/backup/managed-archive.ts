@@ -2,7 +2,7 @@ import { appBridge,ask } from '../hosts/shell/bridge';
 import { parsePortableArchive,PORTABLE_ARCHIVE_LIMIT,type PortableArchive } from './archive';
 export type ManagedBackup={name:string;createdMs:number;bytes:number;readable:boolean};
 export type ManagedBackupList={folder:string;backups:ManagedBackup[]};
-type Action={kind:'storage';detailed:true}|{kind:'list'}|{kind:'save';archive:string}|{kind:'save-scheduled';archive:string;keep:number}|{kind:'open';name:string};
+type Action={kind:'storage';detailed:true}|{kind:'list'}|{kind:'reveal-folder'}|{kind:'save';archive:string}|{kind:'save-scheduled';archive:string;keep:number}|{kind:'open';name:string};
 const NAME=/^tsugi-(?:auto-)?backup-(\d{13})-[a-f\d]{32}\.json$/;
 function object(value:unknown):Record<string,unknown>{
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('backup-response');
@@ -38,6 +38,10 @@ async function request(action:Action):Promise<unknown>{
 }
 export async function listManagedBackups():Promise<ManagedBackupList>{
   return parseManagedBackupList(await request({kind:'list'}));
+}
+export async function revealManagedBackupFolder():Promise<void>{
+  const row=object(await request({kind:'reveal-folder'}));exact(row,['opened']);
+  if(row.opened!==true)throw Error('backup-reveal-unconfirmed');
 }
 export async function saveManagedArchive(archive:PortableArchive):Promise<ManagedBackup>{
   const text=JSON.stringify(archive);

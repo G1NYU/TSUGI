@@ -60,7 +60,23 @@ export async function verifyReaderResumeBrowser({ browser, origin, installDeskto
     await assertAligned(1440);
     await nestedInput.dispose();
     await ordinaryInput.dispose();
-    await read.getByRole('button', { name: 'Start or resume reading', exact: true }).click();
+    const selection = read.locator('.tsugi-chapter-list-item').filter({ hasText: 'Chapter 2' }).getByRole('checkbox');
+    await selection.check();
+    await read.getByRole('button', { name: 'Mark previous chapters read', exact: true }).click();
+    const preview = read.locator('[data-ui="reader-catch-up"]');
+    await preview.waitFor();
+    assert.deepEqual(await preview.locator('li').allTextContents(), ['Chapter 1 · Original']);
+    assert.equal(await page.evaluate(() => window.__readerFixture.requests.filter(a=>a.kind==='chapter-flags').length),0);
+    if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-catch-up-preview.png',animations:'disabled'});
+    await preview.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await preview.waitFor({state:'hidden'});
+    await read.getByRole('button', {name:'Mark previous chapters read',exact:true}).click();
+    await page.evaluate(()=>window.__readerFixture.changeCatchUpProgress());
+    await preview.getByRole('button',{name:'Confirm mark previous read',exact:true}).click();
+    await read.getByRole('alert').filter({hasText:'Chapter progress changed. Review the refreshed selection again.'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='chapter-flags').length),0);
+    await selection.uncheck();
+    await read.getByRole('button', { name: 'Next unread', exact: true }).click();
     const reader = page.locator('.tsugi-chapter-reader');
     await reader.getByText('Chapter 1 · Alternate', { exact: true }).waitFor();
     await reader.locator('[data-reader-page="2"] img').waitFor();
@@ -75,7 +91,35 @@ export async function verifyReaderResumeBrowser({ browser, origin, installDeskto
     await reader.getByText('Chapter 1 · Alternate', { exact: true }).waitFor();
     await reader.locator('[data-reader-page="2"] img').waitFor();
     assert.equal(await page.evaluate(() => window.__readerFixture.activeChapter.id), 13);
+    await reader.getByRole('button',{name:'Chapters',exact:true}).click();
+    await read.getByRole('button',{name:'Start or resume reading',exact:true}).click();
+    await reader.getByText('Chapter 1 · Alternate', { exact: true }).waitFor();
+    await reader.locator('[data-reader-page="2"] img').waitFor();
+    await reader.getByRole('button',{name:'Chapters',exact:true}).click();
+    await selection.check();
+    await read.getByRole('button', {name:'Mark previous chapters read',exact:true}).click();
+    await preview.getByRole('button',{name:'Confirm mark previous read',exact:true}).click();
+    await preview.waitFor({ state:'hidden' });
+    const flags=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='chapter-flags'));
+    assert.equal(flags.length,1);
+    assert.deepEqual(flags[0].ids,[11]);
+    assert.equal(flags[0].read,true);
+    // Marking unread cannot safely restore partial progress; only the
+    // previously unbookmarked chapter is eligible for Undo.
+    if (!await versions.evaluate(node=>node.open)) await disclosure.click();
+    await versions.locator('.tsugi-chapter-list-item').filter({hasText:'Original'}).getByRole('checkbox').check();
+    await selection.check();
+    await read.getByRole('button',{name:'Bookmark',exact:true}).click();
+    await read.getByRole('button',{name:'Undo',exact:true}).click();
+    await page.waitForFunction(()=>window.__readerFixture.requests.filter(a=>a.kind==='chapter-flags').length===3);
+    const bookmarkFlags=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='chapter-flags').slice(1));
+    assert.deepEqual(bookmarkFlags.map(a=>[a.ids,a.bookmarked]),[[[11,12],true],[[11],false]]);
+    assert.ok(await ordinary.getByRole('button',{name:'Remove bookmark',exact:true}).isVisible());
+    await read.getByRole('button',{name:'Next unread',exact:true}).click();
+    await reader.getByText('Chapter 2 · Original',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.id),12);
     assert.deepEqual(errors, []);
+    console.log('PASS: explicit catch-up preview preserves alternate releases, sends exact chapter ID, next unread advances.');
     console.log('PASS: series resume uses the exact scanlation and page; a failed next chapter releases both sessions and returns to a keyboard-operable retry row.');
   } catch (error) {
     const active = await page.evaluate(() => ({

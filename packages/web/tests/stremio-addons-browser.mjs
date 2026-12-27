@@ -4897,7 +4897,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await simkl.getByText('SIMKL fixture member',{exact:true}).waitFor();
     await watchSetting('Refract');
     await refract.getByText('Fixture member',{exact:true}).waitFor();
-    await refract.getByText('Pending: 1',{exact:true}).waitFor();
+    await refract.getByText('Queued: 1',{exact:true}).waitFor();
     // Native delivery attempts and retries update the settings without
     // a user clicking Sync or a status request invalidating a media grant.
     const syncRequests=await firstLaunch.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.kind==='profile-request'&&a.action.kind==='refract-sync').length);
@@ -4905,13 +4905,13 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await refract.getByText('Refract could not be reached. Local Watch history is preserved.',{exact:true}).waitFor();
     assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.tickRefract()),false);
     await refract.getByRole('button',{name:'Sync next watch',exact:true}).click();
-    await refract.getByText('Pending: 1',{exact:true}).waitFor();
+    await refract.getByText('Queued: 1',{exact:true}).waitFor();
     assert.equal(await firstLaunch.evaluate(()=>{
       const f=window.__stremioFixture;f.profiles.find(p=>p.profileId===1).refract.retryAt=0;return f.tickRefract();
     }),true);
     await refract.getByText('Sent: 1',{exact:true}).waitFor();
     assert.equal(await firstLaunch.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.kind==='profile-request'&&a.action.kind==='refract-sync').length),syncRequests+1);
-    await refract.getByText('Pending: 0',{exact:true}).waitFor();
+    await refract.getByText('Queued: 0',{exact:true}).waitFor();
     await refract.getByRole('button',{name:'Disconnect',exact:true}).click();
     await refract.getByRole('button',{name:'Confirm disconnect',exact:true}).click();
     await refractConnect.waitFor();

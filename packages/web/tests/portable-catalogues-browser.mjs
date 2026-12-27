@@ -17,6 +17,8 @@ export async function verifyPortableCataloguesBrowser({browser,origin,installDes
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     await page.locator('[data-page="desktop-landing"] .tsugi-world-toolbar').getByRole('button',{name:'App settings',exact:true}).click();
     const settings=page.getByRole('region',{name:'Portable backup',exact:true});
+    await settings.getByRole('button',{name:'Open backup folder',exact:true}).click();
+    await page.waitForFunction(()=>window.__readerFixture.backupReveals?.some(action=>action.kind==='reveal-folder'&&Object.keys(action).length===1));
     const manga=settings.getByRole('checkbox',{name:'Include manga progress',exact:true});
     if(await manga.count()) await manga.uncheck();
     await settings.getByText('Other saved collections',{exact:true}).click();

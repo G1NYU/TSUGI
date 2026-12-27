@@ -5,6 +5,7 @@ import { BrushDown, BrushRefresh } from '@/components/tsugi-icons';
 import { evidenceState, operationResult, OPERATIONS, sourceHealth, type HealthSource, type HealthState, type SourceKind, type SourceOperation } from '@/lib/source-health';
 import { extensionHealth } from '@/lib/extension-health';
 import './source-health.css';
+import { AioConnectionCheck } from './aio-connection-check';
 
 const stateLabels: Record<HealthState, React.ReactNode> = {
   online: <Trans>Online</Trans>,
@@ -92,7 +93,7 @@ const PAGE = 12;
 const KINDS: readonly SourceKind[] = ['manga', 'novel', 'watch', 'music'];
 type SourceHealthActions = Partial<Record<SourceKind, () => void>>;
 
-export function SourceHealthSettings({ actions = {} }: { actions?: SourceHealthActions }) {
+export function SourceHealthSettings({ actions = {},onManageAio }: { actions?: SourceHealthActions;onManageAio?:()=>void }) {
   const [expanded, setExpanded] = React.useState(false);
   const title = React.useId();
   const panel = React.useId();
@@ -105,7 +106,7 @@ export function SourceHealthSettings({ actions = {} }: { actions?: SourceHealthA
       </button>
     </h3>
     <div id={panel} className="tsugi-source-health-panel" hidden={!expanded}>
-      {expanded && <SourceHealthReport actions={actions} />}
+      {expanded && <><SourceHealthReport actions={actions} />{onManageAio&&<AioConnectionCheck onManage={onManageAio}/>}</>}
     </div>
   </section>;
 }

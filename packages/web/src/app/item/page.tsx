@@ -35,6 +35,8 @@ export function ItemPage({
   seasonId,
   episodeId,
   pickId,
+  quickResume,
+  resumeAt,
   playlistId,
 }: {
   itemId: string;
@@ -42,6 +44,8 @@ export function ItemPage({
   episodeId?: string;
   /** Opens this item's version list as the page arrives. */
   pickId?: string;
+  quickResume?: boolean;
+  resumeAt?: number;
   /** The playlist a version picked from that list plays on through. */
   playlistId?: string;
 }) {
@@ -106,7 +110,7 @@ export function ItemPage({
       data-favourite={data?.UserData?.IsFavorite || undefined}
       className="relative"
     >
-      {pickId && <PickOnArrival itemId={pickId} playlist={playlistId} />}
+      {pickId && <PickOnArrival key={`${pickId}|${!!quickResume}`} itemId={pickId} playlist={playlistId} quick={quickResume} resumeAt={resumeAt} />}
       <Backdrop
         images={art}
         poster={

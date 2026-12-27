@@ -57,7 +57,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
   const background = useHomeBackground(!welcome);
   const [preferences,setPreferences]=React.useState(readPreferences);
   const [startup,setStartup]=React.useState(readStartupArea);
-  const [downloadCount,setDownloadCount]=React.useState<number>();
+  const [downloadCounts,setDownloadCounts]=React.useState<{saved:number;active:number;failed:number}>();
   const hubsNav=React.useRef<HTMLElement>(null);
   const desk=React.useRef<HTMLElement>(null);
   const library=useHomeResumeLibrary(!welcome||upNextOpen,introProfile);
@@ -68,7 +68,12 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
   React.useEffect(()=>{
     if(welcome||!openVault)return;
     const unsubscribe=shellDownloads.subscribe(event=>{
-      if(event.type==='state')setDownloadCount(event.persistence_error===undefined?event.jobs.filter(row=>row.state==='done'&&!!row.vault_title).length:undefined);
+      if(event.type==='state'){
+        const vault=event.jobs.filter(row=>!!row.vault_title);
+        setDownloadCounts(event.persistence_error===undefined?{saved:vault.filter(row=>row.state==='done').length,
+          active:vault.filter(row=>row.state==='downloading'||row.state==='queued').length,
+          failed:vault.filter(row=>row.state==='failed').length}:undefined);
+      }
     });
     shellDownloads.list();
     return unsubscribe;
@@ -141,7 +146,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
       {(welcome||!compact)&&dock}
       {!welcome&&openVault&&<section className="vault tsugi-world-discovery" style={{'--vault':`url('${localGradientArtwork('/design/launch/vault-archive.webp')}')`} as React.CSSProperties} aria-labelledby="home-vault-title">
         <div className="vault-copy"><span className="hub-icon"><TsugiMediaIcon area="vault" aria-hidden/></span><div><h2 id="home-vault-title"><Trans>Vault downloads</Trans></h2>
-          <p>{downloadCount?<Plural value={downloadCount} one="# file saved locally. Open your download queue." other="# files saved locally. Open your download queue."/>:<Trans>Open your download queue and local files.</Trans>}</p></div></div>
+          <p>{downloadCounts&&(downloadCounts.active>0||downloadCounts.failed>0)?<><Plural value={downloadCounts.active} one="# active transfer" other="# active transfers"/>{downloadCounts.failed>0&&<> · <Plural value={downloadCounts.failed} one="# needs attention" other="# need attention"/></>}</>:downloadCounts?.saved?<Plural value={downloadCounts.saved} one="# file saved locally. Open your download queue." other="# files saved locally. Open your download queue."/>:<Trans>Open your download queue and local files.</Trans>}</p></div></div>
         <button type="button" className="secondary" data-surface-finish="glass-pill" onClick={()=>enter(openVault)}><Trans>Manage downloads</Trans><FiArrowRight aria-hidden/></button>
       </section>}
     </div>

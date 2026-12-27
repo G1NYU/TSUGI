@@ -182,6 +182,8 @@ const itemRoute = createRoute({
     season: search.season == null ? undefined : String(search.season),
     episode: search.episode == null ? undefined : String(search.episode),
     pick: search.pick == null ? undefined : String(search.pick),
+    quick: search.quick === true || String(search.quick) === '1' || String(search.quick) === 'true',
+    resumeAt: Number(search.resumeAt) || undefined,
     playlist: search.playlist == null ? undefined : String(search.playlist),
   }),
   staticData: {
@@ -191,6 +193,8 @@ const itemRoute = createRoute({
         seasonId={search.season}
         episodeId={search.episode}
         pickId={search.pick}
+        quickResume={String(search.quick) === 'true' || String(search.quick) === '1'}
+        resumeAt={Number(search.resumeAt) || undefined}
         playlistId={search.playlist}
       />
     ),
@@ -210,6 +214,7 @@ const playRoute = createRoute({
   path: '/play/$itemId',
   validateSearch: (search: Record<string, unknown>) => ({
     source: search.source == null ? '' : String(search.source),
+    exact: search.exact === true || String(search.exact) === '1' || String(search.exact) === 'true',
     start: Number(search.start) || 0,
     playlist: search.playlist == null ? undefined : String(search.playlist),
   }),
@@ -238,10 +243,10 @@ function TrailerRouteView(): React.ReactElement {
 /** The layout draws the player, which plays on in the mini player after its page closes. */
 function PlayRouteView(): null {
   const { itemId } = playRoute.useParams();
-  const { source, start, playlist } = playRoute.useSearch();
+  const { source, start, playlist, exact } = playRoute.useSearch();
   React.useLayoutEffect(() => {
-    openPlayback({ itemId, sourceId: source, startMs: start, playlist });
-  }, [itemId, source, start, playlist]);
+    openPlayback({ itemId, sourceId: source, startMs: start, playlist, exact });
+  }, [itemId, source, start, playlist, exact]);
   return null;
 }
 

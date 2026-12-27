@@ -95,12 +95,12 @@ export async function verifyEclipseHlsBrowser({browser,origin,installDesktopFixt
     await play('HLS second fixture');
     assert.ok(requests.includes('/two.m3u8')&&requests.includes('/two.ts'));
     await row('HLS unsafe fixture').click();
-    await music.getByText('The addon HLS stream could not be played. Check its availability and desktop compatibility.',{exact:true}).first().waitFor();
+    await music.getByText('Could not play audio from this source. Retry or skip this track.',{exact:true}).first().waitFor();
     assert.equal(requests.includes('outside'),false,'a foreign segment is not requested');
     const deniedRequest=page.waitForRequest(request=>request.url()===media+'/denied.m3u8');
     await row('HLS denied fixture').click();
     await deniedRequest;
-    await music.getByText('The addon HLS stream could not be played. Check its availability and desktop compatibility.',{exact:true}).first().waitFor();
+    await music.getByText('Could not play audio from this source. Retry or skip this track.',{exact:true}).first().waitFor();
     assert.equal(requests.filter(path=>path==='/denied.m3u8').length,1,'provider refusal is not automatically retried');
     const observed=await page.evaluate(()=>window.__eclipseHlsFixture);
     assert.ok(observed.length>=4&&observed.every(r=>r.credentials==='omit'&&r.redirect==='error'&&r.referrerPolicy==='no-referrer'));

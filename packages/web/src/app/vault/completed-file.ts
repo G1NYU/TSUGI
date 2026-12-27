@@ -1,3 +1,15 @@
+import { ask } from '@/lib/hosts/shell/bridge';
+
+export async function revealCompletedVaultFile(id: string): Promise<boolean> {
+  const request = crypto.randomUUID();
+  try {
+    const answer = await ask({ type: 'vault-reveal', request, id }, 'vault-reveal-result', {
+      matches: message => message.request === request, timeoutMs: 8000, errors: false,
+    });
+    return answer.revealed === true;
+  } catch { return false; }
+}
+
 /** Same-origin import of a completed native Vault job; no arbitrary file paths. */
 export async function readCompletedVaultFile(id: string, name: string, signal: AbortSignal): Promise<File> {
   if (!/^vault-[A-Za-z0-9_-]{1,58}$/.test(id) || !/\.(pdf|epub|m4a|mp3|flac|wav|ogg|opus|aac)$/i.test(name))

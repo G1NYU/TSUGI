@@ -719,7 +719,12 @@ pub fn run(app: App) {
                             let worker_proxy = proxy.clone();
                             let worker_request = request.clone();
                             let started = std::thread::Builder::new().name("tsugi-backup".into()).spawn(move || {
-                                let result = aiostreams_desktop_core::backup_store::execute(&root, action);
+                                let result = match action {
+                                    bridge::BackupAction::RevealFolder => aiostreams_desktop_core::backup_store::directory(&root)
+                                        .and_then(|path| crate::platform::open_managed_directory(&path)
+                                            .then_some(serde_json::json!({"opened":true})).ok_or("Could not open managed backup folder.")),
+                                    action => aiostreams_desktop_core::backup_store::execute(&root, action),
+                                };
                                 let message = match result {
                                     Ok(data) => Outbound::BackupResult { request: worker_request, data: Some(data), error: None },
                                     Err(error) => Outbound::BackupResult { request: worker_request, data: None, error: Some(error.into()) },

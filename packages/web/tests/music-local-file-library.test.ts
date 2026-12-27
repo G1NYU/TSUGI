@@ -141,3 +141,32 @@ describe('remembered music folders', () => {
     expect(disconnect).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('locating moved music folders', () => {
+  it('preserves legacy playlist IDs only for witnessed paths and file stats and keeps missing identities', async () => {
+    const { recoverMusicFolder, storedFolderInventory } = await import('../src/lib/music/folder-recovery');
+    const original = await scanMusicFolder(folder('Old Music', folder('Disc A', fileHandle(track('match.mp3')), fileHandle(track('changed.mp3'))), fileHandle(track('missing.mp3'))));
+    const old = await recoverMusicFolder(original.entries, undefined, 'legacy');
+    const unchanged = new Map(old.entries.map(entry => [entry.path, entry.id]));
+    const moved = await scanMusicFolder(folder('New drive', folder('Disc A', fileHandle(track('match.mp3')), fileHandle(track('changed.mp3', 'Thunder Road', 40))), folder('Different disc', fileHandle(track('missing.mp3')))));
+    const preview = await recoverMusicFolder(moved.entries, storedFolderInventory(old.inventory), 'locate');
+    expect(preview).toMatchObject({ matched: 1, missing: 2, unmatched: 2, matchedPaths: ['Disc A/match.mp3'] });
+    expect(preview.entries.find(row => row.path === 'Disc A/match.mp3')?.id).toBe(unchanged.get('Disc A/match.mp3'));
+    expect(preview.entries.find(row => row.path === 'Disc A/changed.mp3')?.id).not.toBe(unchanged.get('Disc A/changed.mp3'));
+    expect(preview.entries.find(row => row.path === 'Different disc/missing.mp3')?.id).not.toBe(unchanged.get('missing.mp3'));
+    expect(old.inventory.active).toEqual(original.entries.map(row => row.id)); // Preview/cancel does not mutate prior data.
+    const restored = await recoverMusicFolder(original.entries, preview.inventory, 'locate');
+    expect(restored.entries.map(row => row.id)).toEqual(original.entries.map(row => row.id));
+    expect(storedFolderInventory(preview.inventory)).toEqual(preview.inventory);
+  });
+
+  it('allocates fresh IDs when the original folder was never inventoried; validates persisted records', async () => {
+    const { recoverMusicFolder, storedFolderInventory } = await import('../src/lib/music/folder-recovery');
+    const selected = await scanMusicFolder(folder('New', fileHandle(track('sample.mp3'))));
+    const preview = await recoverMusicFolder(selected.entries, undefined, 'locate');
+    expect(preview.entries[0].id).not.toEqual('folder:sample.mp3');
+    const repeat = await recoverMusicFolder(selected.entries, preview.inventory, 'same');
+    expect(repeat.entries[0].id).toEqual(preview.entries[0].id);
+    expect(storedFolderInventory({ active: ['folder:missing'], files: [] })).toBeUndefined();
+  });
+});

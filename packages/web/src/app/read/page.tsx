@@ -1,4 +1,4 @@
-import { useWorkspaceScrollMemory } from '@/lib/workspace-session-memory';
+import { useWorkspaceScrollMemory, useBrowseChoice } from '@/lib/workspace-session-memory';
 import { localGradientArtwork } from '@/components/local-gradient-art';
 import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
 import { DetailBackButton } from '@/components/detail-back-button';
@@ -56,7 +56,7 @@ import { isWebsiteWarning, useExtensionWebsiteStatus } from './use-extension-web
 import { MangaTracking, type Tracker } from './tracking';
 import { AutomaticTrackerAccounts } from './auto-tracking';
 import { readEffectiveReaderPreferences, readReaderPreferences, saveReaderPreferences, isReaderIdentity } from './reader-preferences';
-import { chapterGroups, neighboringChapter, readerResumeChapter, cleanSynopsis, type ReadingChapter } from './reader-utils';
+import { chapterGroups, neighboringChapter, readerResumeChapter, nextUnreadChapter, previousUnreadChapters, cleanSynopsis, type ReadingChapter } from './reader-utils';
 import { YomiBanner } from './yomi-banner';
 import { BrushHeading } from '@/components/brush-heading';
 import './yomi.css';
@@ -93,6 +93,9 @@ type Manga = { id: number | string; sourceId?: string; readerIdentity?: string; 
 type Chapter = ReadingChapter & { isDownloaded?: boolean };
 const mangaDownloadLocked = (chapter: Chapter) => /^🔒\s*/u.test(chapter.name);
 type Details = { manga: Manga; chapters: Chapter[]; refreshWarning?: string };
+function sameReaderTitle(a: Manga, b: Manga) {
+  return String(a.id) === String(b.id) && a.sourceId === b.sourceId && a.readerIdentity === b.readerIdentity;
+}
 type Catalogue = { mangas: Manga[]; hasNextPage: boolean };
 type Reader = { chapter: Chapter; count: number; index: number; session: string; identity?: string };
 type Tab = 'library' | 'history' | 'updates' | 'downloads' | 'categories' | 'migrate' | 'batch' | 'browse' | 'settings';
@@ -192,9 +195,9 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [sourcesLoaded, setSourcesLoaded] = React.useState(false);
   const [sourceRefreshFailed, setSourceRefreshFailed] = React.useState(false);
   const [sourceSettings, setSourceSettings] = React.useState<Source | null>(null);
-  const [libraryFilter, setLibraryFilter] = React.useState('');
-  const [librarySort, setLibrarySort] = React.useState<'title' | 'recent'>('title');
-  const [libraryView, setLibraryView] = React.useState<'all' | 'reading' | 'mal' | 'anilist'>('all');
+  const [libraryFilter, setLibraryFilter] = useBrowseChoice('manga-query','');
+  const [librarySort, setLibrarySort] = useBrowseChoice('manga-sort','title');
+  const [libraryView, setLibraryView] = useBrowseChoice('manga-view','all');
   const [libraryPage,setLibraryPage]=React.useState(0);
   const [malCollection,setMalCollection]=React.useState(safeLoadMalCollection);
   const [importedTitleKey,setImportedTitleKey]=React.useState<string|null>(null);
@@ -262,6 +265,11 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [chapterOrder, setChapterOrder] = React.useState<'asc' | 'desc'>('asc');
   const [chapterState, setChapterState] = React.useState<'all' | 'unread' | 'read' | 'bookmarked'>('all');
   const [selectedChapters, setSelectedChapters] = React.useState<number[]>([]);
+  const [bookmarkUndo, setBookmarkUndo] = React.useState<{ manga: Manga; ids: number[] } | null>(null);
+  const [catchUp, setCatchUp] = React.useState<{ manga: Manga; anchor: Chapter; chapters: Chapter[] } | null>(null);
+  const catchUpTrigger = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => { setCatchUp(null); }, [selectedChapters, details?.manga]);
+  React.useEffect(() => { setBookmarkUndo(null); }, [details?.manga]);
   const [downloadSelectionAttempted, setDownloadSelectionAttempted] = React.useState(false);
   const [localImportOpen, setLocalImportOpen] = React.useState(false);
   const [vaultImportId, setVaultImportId] = React.useState<string | undefined>();
@@ -288,7 +296,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const redoSettings = tab === 'settings' && settingsPage === 'repositories';
   const redo = useRedoWorkspace({ probe: visible && (tab === 'browse' || redoSettings), active: redoActive || redoSettings, inventoryActive: redoActive, visible, busy, releaseChapter, request: serializedRequest });
   const mangaScrollPort = React.useCallback(() => content.current, []);
-  useWorkspaceScrollMemory('manga', visible && !reader && !(redoActive && redo.open && redo.details), mangaScrollPort);
+  useWorkspaceScrollMemory('manga', visible && !reader && (tab!=='library'||library!==null) && !(redoActive && redo.open && redo.details), mangaScrollPort, tab==='library'&&(libraryView==='all'||libraryView==='reading'));
   const downloads = useReaderDownloads(visible && tab === 'downloads' && !details && !reader, serializedRequest);
   const localImport = useLocalComicImport(serializedRequest);
   const handledVaultComic = React.useRef<unknown>(null);
@@ -678,6 +686,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     setChapterFilter('');
     setChapterState('all');
     setSelectedChapters([]);
+    setCatchUp(null);
     setDownloadSelectionAttempted(false);
     const owner = cached ? undefined : sources.find(item => item.id === manga.sourceId);
     const current = () => active.current && (previewToken === undefined || previewGeneration.current === previewToken);
@@ -810,12 +819,78 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     const index = chapter.isRead || !readEffectiveReaderPreferences(identity).resume ? 0 : Math.max(0, Math.min(chapter.lastPageRead || 0, result.pageCount - 1));
     setReader({ chapter, count: result.pageCount, index, session: result.session, identity });
   }
+  function showNextUnread() {
+    if (!details) return;
+    const next = nextUnreadChapter(details.chapters, details.manga.lastReadChapter?.id);
+    const chapter = next.chapter;
+    if (chapter) { void run(() => openChapter(chapter, details.manga)); return; }
+    if (!next.choices.length) return;
+    setChapterFilter(''); setChapterState('unread'); setChapterOrder('asc');
+    toast.info(t({ id: 'Choose the exact unread chapter or release from the list.', message: 'Choose the exact unread chapter or release from the list.' }));
+    // Unknown order or several eligible versions: let the reader choose the exact row.
+    requestAnimationFrame(() => {
+      const row = content.current?.querySelector<HTMLButtonElement>(`[data-reader-chapter-id="${next.choices[0]}"]`);
+      if (!row) return;
+      const versions = row.closest('details');
+      if (versions) versions.open = true;
+      row.scrollIntoView({ block: 'center' }); row.focus({ preventScroll: true });
+    });
+  }
+  function closeCatchUp() {
+    setCatchUp(null);
+    requestAnimationFrame(() => catchUpTrigger.current?.focus({ preventScroll: true }));
+  }
+  async function confirmCatchUp() {
+    const preview = catchUp;
+    if (!preview || !details || preview.manga !== details.manga) return;
+    const fresh = await readRequest<Details>({ kind: 'cached-manga', id: Number(preview.manga.id) });
+    if (!active.current) return;
+    const anchor = fresh.chapters.find(chapter => chapter.id === preview.anchor.id);
+    const next = previousUnreadChapters(fresh.chapters, preview.anchor.id);
+    const sameChapter = (a: Chapter | undefined, b: Chapter) => !!a && a.id === b.id && a.name === b.name && a.chapterNumber === b.chapterNumber && a.scanlator === b.scanlator && a.isRead === b.isRead && a.lastPageRead === b.lastPageRead;
+    if (!sameReaderTitle(fresh.manga, preview.manga) || !sameChapter(anchor, preview.anchor) || next.length !== preview.chapters.length || !preview.chapters.every(chapter => sameChapter(next.find(row => row.id === chapter.id), chapter))) {
+      closeCatchUp();
+      if (sameReaderTitle(fresh.manga, preview.manga)) {
+        setDetails(old => old && sameReaderTitle(old.manga, fresh.manga) ? { ...old, chapters: fresh.chapters } : old);
+        throw Error(t({ id: 'Chapter progress changed. Review the refreshed selection again.', message: 'Chapter progress changed. Review the refreshed selection again.' }));
+      }
+      throw Error(t({ id: 'The saved title changed. Reopen it and try again.', message: 'The saved title changed. Reopen it and try again.' }));
+    }
+    await changeChapters(preview.chapters.map(chapter => chapter.id), { read: true });
+    setCatchUp(null);
+    requestAnimationFrame(() => content.current?.querySelector<HTMLButtonElement>(`[data-reader-chapter-id="${preview.anchor.id}"]`)?.focus());
+  }
+  async function undoBookmarks() {
+    const undo = bookmarkUndo;
+    if (!undo || undo.manga !== details?.manga) return;
+    const fresh = await readRequest<Details>({ kind: 'cached-manga', id: Number(undo.manga.id) });
+    if (!active.current) return;
+    if (!sameReaderTitle(fresh.manga, undo.manga) ||
+        !undo.ids.every(id => fresh.chapters.some(chapter => chapter.id === id && chapter.isBookmarked === true))) {
+      setBookmarkUndo(null);
+      if (sameReaderTitle(fresh.manga, undo.manga))
+        setDetails(old => old && sameReaderTitle(old.manga, fresh.manga) ? { ...old, chapters: fresh.chapters } : old);
+      throw Error(t({ id: 'Bookmarks changed. Review the title before trying again.', message: 'Bookmarks changed. Review the title before trying again.' }));
+    }
+    await changeChapters(undo.ids, { bookmarked: false });
+  }
   async function changeChapters(ids: number[], patch: { read?: boolean; bookmarked?: boolean }) {
     if (!ids.length) return;
     if (ids.length > 2000) throw new Error(t({ id: "Select at most 2000 chapters.", message: "Select at most 2000 chapters." }));
+    setBookmarkUndo(null);
+    const previous = patch.bookmarked === true && details && !details.refreshWarning
+      ? await readRequest<Details>({ kind: 'cached-manga', id: Number(details.manga.id) }).catch(() => undefined) : undefined;
+    if (!active.current) return;
     const response = await readRequest<{ chapters: Pick<Chapter, 'id' | 'isRead' | 'isBookmarked' | 'lastPageRead'>[] }>({ kind: 'chapter-flags', ids, ...patch });
-    const updated = new Map(response.chapters.map((chapter) => [chapter.id, chapter]));
+    const updated = new Map(response.chapters.filter(chapter => ids.includes(chapter.id)).map((chapter) => [chapter.id, chapter]));
+    if (ids.some(id => !updated.has(id) || (patch.read !== undefined && updated.get(id)?.isRead !== patch.read) || (patch.bookmarked !== undefined && updated.get(id)?.isBookmarked !== patch.bookmarked)))
+      throw Error(t({ id: 'Chapter changes could not be confirmed. Refresh the title to check progress.', message: 'Chapter changes could not be confirmed. Refresh the title to check progress.' }));
+    if (!active.current) return;
     setDetails((old) => old ? { ...old, chapters: old.chapters.map((chapter) => ({ ...chapter, ...updated.get(chapter.id) })) } : old);
+    if (previous && details && sameReaderTitle(previous.manga, details.manga)) {
+      const changed = previous.chapters.filter(chapter => chapter.isBookmarked === false && updated.has(chapter.id)).map(chapter => chapter.id);
+      if (changed.length) setBookmarkUndo({ manga: details.manga, ids: changed });
+    }
     setSelectedChapters([]);
   }
   async function refreshChapterDownloads(id: number) {
@@ -1094,6 +1169,9 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   if (chapterOrder === 'desc') chapterRows.reverse();
   const visibleChapters = chapterRows.flat();
   const selectedChapterIds = new Set(selectedChapters);
+  const catchUpAnchor = selectedChapters.length === 1 ? details?.chapters.find(chapter => chapter.id === selectedChapters[0]) : undefined;
+  const catchUpCandidates = details && catchUpAnchor ? previousUnreadChapters(details.chapters, catchUpAnchor.id) : [];
+  const nextUnread = details ? nextUnreadChapter(details.chapters, details.manga.lastReadChapter?.id) : { choices: [] };
   const selectedVisibleChapterCount = visibleChapters.filter(chapter=>selectedChapterIds.has(chapter.id)).length;
   const mangaSelectedDownloadCount = mangaDownloadIds(selectedChapters).length;
   const knownMangaDownloadQueue = new Set(downloads.snapshot.stale ? [] : downloads.snapshot.status?.queue.filter(row =>
@@ -1286,6 +1364,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {details.manga.genre?.length ? <div className="my-3 flex flex-wrap gap-2 text-xs text-[--tsugi-muted]">{details.manga.genre.map((genre) => <span className="tsugi-manga-genre" key={genre}>{genre}</span>)}</div> : null}
           <div className="tsugi-series-actions">
             {details.chapters.length > 0 && <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void run(async () => { const target = readerResumeChapter(details.chapters, details.manga.lastReadChapter?.id); if (target) await openChapter(target, details.manga); })}><FiBookOpen aria-hidden /><span><Trans id="Start or resume reading">Start or resume reading</Trans></span></button>}
+            {!!nextUnread.choices.length && <button type="button" className="tsugi-read-action" disabled={busy} onClick={showNextUnread} title={nextUnread.chapter?.name}><Trans id="Next unread">Next unread</Trans></button>}
             <button type="button" className="tsugi-read-action reader-manga-tracking" aria-expanded={trackingOpen} disabled={busy} onClick={() => setTrackingOpen(!trackingOpen)}><Trans id="Tracking">Tracking</Trans></button>
             {(!details.manga.inLibrary||!detailCoverKeys.length)&&detailLibraryAction}
           </div>
@@ -1306,11 +1385,20 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           checked={selectedVisibleChapterCount===visibleChapters.length} disabled={busy || visibleChapters.length>2000}
           onChange={event=>setSelectedChapters(event.target.checked?visibleChapters.map(chapter=>chapter.id):[])} /></span><Trans id="Select visible chapters">Select visible chapters</Trans></label>
         {!!selectedChapters.length && <><span>{selectedChapters.length} <Trans id="selected">selected</Trans></span>{details.manga.sourceId!=='0'&&<button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy || (downloads.snapshot.notice === 'uncertain' && downloads.snapshot.error) || mangaSelectedDownloadCount > MAX_DOWNLOAD_SELECTION || !mangaSelectedDownloadCount} onClick={() => void downloadSelected()}><BrushDownload aria-hidden /><Trans id="Download selected">Download selected</Trans></button>}<button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => changeChapters(selectedChapters, { read: true }))}><Trans id="Mark read">Mark read</Trans></button><button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => changeChapters(selectedChapters, { read: false }))}><Trans id="Mark unread">Mark unread</Trans></button><button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => changeChapters(selectedChapters, { bookmarked: true }))}><Trans id="Bookmark">Bookmark</Trans></button><button className="tsugi-read-action" onClick={() => setSelectedChapters([])}><Trans id="Clear selection">Clear selection</Trans></button></>}
+        {!!selectedChapters.length && <button ref={catchUpTrigger} type="button" className="tsugi-read-action" disabled={busy || !catchUpAnchor || !catchUpCandidates.length || catchUpCandidates.length > 2000 || !!details.refreshWarning} onClick={() => { if (catchUpAnchor && details) setCatchUp({ manga: details.manga, anchor: catchUpAnchor, chapters: catchUpCandidates }); }}><Trans id="Mark previous chapters read">Mark previous chapters read</Trans></button>}
+        {!!selectedChapters.length && !catchUpCandidates.length && <span className="text-[--tsugi-muted]"><Trans id="Select one chapter with earlier unread chapters in its release group.">Select one chapter with earlier unread chapters in its release group.</Trans></span>}
         {mangaSelectedDownloadCount > MAX_DOWNLOAD_SELECTION && <span className="text-sm text-[--tsugi-muted]"><Trans id="Select at most 100 chapters to download at once.">Select at most 100 chapters to download at once.</Trans></span>}
         {details.chapters.some(chapter => selectedChapters.includes(chapter.id) && chapter.isDownloaded === true) && <span className="text-sm text-[--tsugi-muted]"><Trans id="Already downloaded chapters are skipped.">Already downloaded chapters are skipped.</Trans></span>}
         {selectedChapters.some(id=>knownMangaDownloadQueue.has(id))&&<span className="text-sm text-[--tsugi-muted]"><Trans id="Chapters already in Downloads are skipped.">Chapters already in Downloads are skipped.</Trans></span>}
         {details.chapters.some(chapter=>selectedChapters.includes(chapter.id)&&mangaDownloadLocked(chapter))&&<span className="text-sm text-[--tsugi-muted]"><Trans id="Locked chapters are skipped.">Locked chapters are skipped.</Trans></span>}
       </div>}
+      {bookmarkUndo && bookmarkUndo.manga === details.manga && <div role="status" className="mb-3 flex flex-wrap items-center gap-2 text-sm"><span><Trans id="Bookmarks added">Bookmarks added</Trans> · {bookmarkUndo.ids.length}</span><button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(undoBookmarks)}><Trans id="Undo">Undo</Trans></button><button type="button" className="tsugi-read-action" onClick={() => setBookmarkUndo(null)}><Trans id="Dismiss">Dismiss</Trans></button></div>}
+      {catchUp && catchUp.manga === details.manga && <section data-ui="reader-catch-up" className="reader-catch-up mb-4 rounded-lg p-4" aria-label={t({ id: 'Review previous chapters', message: 'Review previous chapters' })}>
+        <h4 className="font-semibold"><Trans id="Review previous chapters">Review previous chapters</Trans> · {catchUp.chapters.length}</h4>
+        <p className="mt-1 text-sm text-[--tsugi-muted]"><Trans id="Only these earlier unread chapters will be marked read. The selected chapter and alternate releases stay unchanged.">Only these earlier unread chapters will be marked read. The selected chapter and alternate releases stay unchanged.</Trans></p>
+        <ul className="my-3 max-h-48 overflow-auto text-sm">{catchUp.chapters.map(chapter => <li className="py-1" key={chapter.id}>{chapter.name}{chapter.scanlator ? ` · ${chapter.scanlator}` : ''}</li>)}</ul>
+        <div className="flex flex-wrap gap-2"><button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void run(confirmCatchUp)}><Trans id="Confirm mark previous read">Confirm mark previous read</Trans></button><button type="button" className="tsugi-read-action" disabled={busy} onClick={closeCatchUp}><Trans id="Cancel">Cancel</Trans></button></div>
+      </section>}
       {chapterRows.map((group) => {
         const first = group[0];
         const chapterRow = (chapter: Chapter) => <div className="tsugi-chapter-list-item" key={chapter.id} data-read-state={chapter.isRead ? 'read' : chapter.lastPageRead > 0 ? 'resume' : 'unread'}>
@@ -1644,7 +1732,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
               <Trans id="Retry">Retry</Trans>
             </button>
           </div>}
-          {activeCatalogueIssue?.mode === 'search' && browse?.mode !== 'search' && rows.length > 0 && <p className="mb-3 text-sm text-[--tsugi-muted]"><Trans id="Showing the previous catalogue, not search results.">Showing the previous catalogue, not search results.</Trans></p>}
+          {activeCatalogueIssue && rows.length > 0 && <p className="mb-3 text-sm text-[--tsugi-muted]">{activeCatalogueIssue.mode === 'search' && browse?.mode !== 'search' ? <Trans id="Showing the previous catalogue, not search results.">Showing the previous catalogue, not search results.</Trans> : <Trans id="Showing the last successful results. Retry to refresh them.">Showing the last successful results. Retry to refresh them.</Trans>}</p>}
           {mangaGrid(rows)}
           {browse && !activeCatalogueIssue && !rows.length && !busy && <p className="py-6 text-[--tsugi-muted]"><Trans id="No manga found.">No manga found.</Trans></p>}
           {browse && <div className="mt-4 flex items-center justify-between"><button className="tsugi-read-action" disabled={busy || browse.page === 1} onClick={() => void run(() => catalogue(browse.mode, browse.page - 1, browse.source, browse.query))}><Trans id="Previous">Previous</Trans></button><span>{browse.page}</span><button className="tsugi-read-action" disabled={busy || !browse.result.hasNextPage} onClick={() => void run(() => catalogue(browse.mode, browse.page + 1, browse.source, browse.query))}><Trans id="Next">Next</Trans></button></div>}

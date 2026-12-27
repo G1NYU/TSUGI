@@ -1,3 +1,4 @@
+import { storedFolderInventory, type FolderInventory } from './folder-recovery';
 import type { LocalFolderMetadata } from './local-audio-metadata';
 
 /** Read-only directory handles, persisted via IndexedDB, never raw filesystem paths.
@@ -60,7 +61,7 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 async function folderTransaction(
-  mode: IDBTransactionMode, update: boolean, handle?: MusicFolderHandle,
+  mode: IDBTransactionMode, update: boolean, handle?: RememberedMusicFolder,
 ): Promise<unknown> {
   const db = await openDatabase();
   try {
@@ -79,15 +80,19 @@ async function folderTransaction(
   }
 }
 
-export async function readMusicFolder(): Promise<MusicFolderHandle | null> {
-  const handle = await folderTransaction('readonly', false) as Partial<MusicFolderHandle> | undefined;
+export type RememberedMusicFolder = { handle: MusicFolderHandle; inventory?: FolderInventory };
+
+export async function readMusicFolder(): Promise<RememberedMusicFolder | null> {
+  const raw = await folderTransaction('readonly', false) as Partial<RememberedMusicFolder & MusicFolderHandle> | undefined;
+  // Earlier versions stored only the structured-cloned directory handle.
+  const handle = raw?.handle ?? raw;
   return handle?.kind === 'directory' && typeof handle.name === 'string' &&
     typeof handle.values === 'function' && typeof handle.queryPermission === 'function' &&
-    typeof handle.requestPermission === 'function' ? handle as MusicFolderHandle : null;
+    typeof handle.requestPermission === 'function' ? { handle: handle as MusicFolderHandle, inventory: storedFolderInventory(raw?.inventory) } : null;
 }
 
-export async function rememberMusicFolder(handle: MusicFolderHandle | null): Promise<void> {
-  await folderTransaction('readwrite', true, handle ?? undefined);
+export async function rememberMusicFolder(folder: RememberedMusicFolder | null): Promise<void> {
+  await folderTransaction('readwrite', true, folder ?? undefined);
 }
 
 /** Bound both traversal and rendered rows; ignore non-audio entries. */

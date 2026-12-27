@@ -189,6 +189,7 @@ struct Shared {
 #[derive(Default)]
 struct Placed {
     done: bool,
+    bytes: u64,
     video: Option<PathBuf>,
     subtitles: Vec<PathBuf>,
     vault: Option<PathBuf>,
@@ -301,16 +302,26 @@ impl Downloads {
             .any(|p| p.video.as_deref() == Some(path) || p.subtitles.iter().any(|s| s == path))
     }
 
-    /// Read only a completed Vault job, never a caller-supplied path.
-    pub fn vault_file(&self, id: &str) -> Option<(&'static str, Vec<u8>)> {
-        if !id.starts_with("vault-") || id.len() > 64 ||
-            !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') { return None; }
-        let path = {
+    /// Resolve only the exact existing completed local file. Never fall back to
+    /// the current destination or recreate a missing directory for a completed job.
+    fn completed_vault_path(&self, id: &str) -> Option<(PathBuf, u64)> {
+        let (path, expected_bytes) = {
             let shared = self.shared.lock().ok()?;
             let job = shared.jobs.get(id)?;
             if !job.done { return None; }
-            job.vault.clone()?
+            (job.vault.clone()?, job.bytes)
         };
+        let metadata = completed_vault_metadata(&path, id, expected_bytes)?;
+        Some((path, metadata.len()))
+    }
+
+    pub fn vault_reveal_folder(&self, id: &str) -> Option<PathBuf> {
+        self.completed_vault_path(id)?.0.parent().map(Path::to_path_buf)
+    }
+
+    /// Read only a completed Vault job, never a caller-supplied path.
+    pub fn vault_file(&self, id: &str) -> Option<(&'static str, Vec<u8>)> {
+        let (path, expected_bytes) = self.completed_vault_path(id)?;
         let mime = match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
             "epub" => "application/epub+zip", "pdf" => "application/pdf",
             "m4a" => "audio/mp4", "mp3" => "audio/mpeg", "flac" => "audio/flac",
@@ -321,9 +332,20 @@ impl Downloads {
         let meta = fs::symlink_metadata(&path).ok()?;
         if !meta.file_type().is_file() || meta.len() == 0 || meta.len() > IMPORT_LIMIT { return None; }
         let mut data = Vec::new();
-        let file = fs::File::open(path).ok()?;
+        let mut options = fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.custom_flags(0x00200000);
+        }
+        let file = options.open(&path).ok()?;
+        let opened = file.metadata().ok()?;
+        if !ordinary_path(&opened) || !opened.is_file() || opened.len() != expected_bytes { return None; }
+        let modified = opened.modified().ok()?;
         file.take(IMPORT_LIMIT + 1).read_to_end(&mut data).ok()?;
-        if data.is_empty() || data.len() as u64 > IMPORT_LIMIT { return None; }
+        let after = completed_vault_metadata(&path, id, expected_bytes)?;
+        if data.len() as u64 != expected_bytes || after.modified().ok()? != modified { return None; }
         Some((mime, data))
     }
 
@@ -606,9 +628,10 @@ impl Queue {
         let result = (|| {
             if self.read_blocked || self.persistence_error == Some("write") { return Err("unavailable"); }
             let at = self.jobs.iter().position(|j| j.spec.id == id && j.state == State::Failed
-                && direct_vault(&j.spec) && !self.running.contains_key(id)).ok_or("changed")?;
+                && local_vault(&j.spec) && !self.running.contains_key(id)).ok_or("changed")?;
             let job = &self.jobs[at];
             let destination = job.folder.to_string_lossy().into_owned();
+            let managed = !direct_vault(&job.spec);
             let state = match retry_snapshot(&job.spec, &job.folder) {
                 Ok(snapshot) => snapshot,
                 Err(error) => return Ok((error, None, destination, 0)),
@@ -629,7 +652,7 @@ impl Queue {
                 self.changed();
                 Ok(("queued", None, destination, state.bytes))
             } else {
-                Ok((if state.bytes == 0 { "fresh" } else { "resume" }, Some(state.token), destination, state.bytes))
+                Ok((if managed { "managed" } else if state.bytes == 0 { "fresh" } else { "resume" }, Some(state.token), destination, state.bytes))
             }
         })();
         let (outcome, review, destination, bytes) = match result {
@@ -861,6 +884,7 @@ impl Queue {
         };
         Placed {
             done: job.state == State::Done,
+            bytes: job.bytes,
             video: of(FileKind::Video).next(),
             subtitles: of(FileKind::Subtitle).collect(),
             vault: of(FileKind::Vault).next(),
@@ -1095,7 +1119,7 @@ fn work(
                 }
             };
             let result = if file.kind == FileKind::Vault && music_resolver::is_target(&file.url) {
-                fetch_vault_music(&file.url, &path, &stop, report, vault_rate_mib)
+                fetch_vault_music(&file.url, &path, &stop, report, vault_rate_mib, reviewed_retry.is_some())
             } else if file.kind == FileKind::Vault && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("mp4")) {
                 // Videos use the public-only resolver and the bounded single-file downloader.
                 let restricted = vault_video_download_agent(&file.url)
@@ -1311,8 +1335,7 @@ fn ordinary_vault_video_directories(path: &Path) -> bool {
         fs::symlink_metadata(directory).is_ok_and(|meta| meta.is_dir() && ordinary_path(&meta)))
 }
 
-fn completed_vault_checksum(path: &Path, id: &str, expected_bytes: u64) -> Option<String> {
-    use sha2::{Digest, Sha256};
+fn completed_vault_metadata(path: &Path, id: &str, expected_bytes: u64) -> Option<fs::Metadata> {
     if !path.is_absolute() || !id.starts_with("vault-") || id.len() <= 6 || id.len() > 64 ||
         !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') ||
         path.parent()?.file_name()?.to_str()? != id ||
@@ -1325,6 +1348,12 @@ fn completed_vault_checksum(path: &Path, id: &str, expected_bytes: u64) -> Optio
     let before = fs::symlink_metadata(path).ok()?;
     if !before.is_file() || !ordinary_path(&before) || !(1..=VAULT_LIMIT).contains(&before.len()) ||
         expected_bytes != 0 && before.len() != expected_bytes { return None; }
+    Some(before)
+}
+
+fn completed_vault_checksum(path: &Path, id: &str, expected_bytes: u64) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let before = completed_vault_metadata(path, id, expected_bytes)?;
     let fingerprint = (before.len(), before.modified().ok()?);
     let mut options = fs::OpenOptions::new();
     options.read(true);
@@ -1389,9 +1418,9 @@ fn vault_mime_allowed(ext: &str, content_type: &str) -> bool {
 // in-memory song. Ordinary direct-file downloads still use the managed engine.
 fn fetch_vault_music(
     url: &str, path: &Path, stop: &Arc<AtomicBool>,
-    report: impl Fn(u64, Option<u64>), rate_mib:u32,
+    report: impl Fn(u64, Option<u64>), rate_mib:u32, reviewed:bool,
 ) -> Result<(), Failure> {
-    fetch_vault_music_native(url,path,stop,report,rate_mib)
+    fetch_vault_music_native(url,path,stop,report,rate_mib,reviewed)
 }
 
 fn finalize_media_part(part:&Path,path:&Path,stop:&AtomicBool,report:impl Fn(u64,Option<u64>))->Result<(),Failure>{
@@ -1428,12 +1457,12 @@ fn validate_music_output(path:&Path,stop:&AtomicBool)->Result<(),Failure>{
 // a freshly resolved URL. Pause/retry restarts this non-resumable transfer.
 fn fetch_vault_music_native(
     url: &str, path: &Path, stop: &AtomicBool,
-    report: impl Fn(u64, Option<u64>), rate_mib: u32,
+    report: impl Fn(u64, Option<u64>), rate_mib: u32, reviewed:bool,
 ) -> Result<(), Failure> {
     let error = |message: &str| Failure::Error(message.to_owned());
     if stop.load(Ordering::Relaxed) { return Err(Failure::Stopped); }
     if path.exists() { return Err(error("A file already exists at the Vault destination")); }
-    let (part, file) = prepare_music_part(path)?;
+    let (part, file) = prepare_music_part(path, reviewed)?;
     report(0, None);
     let result = (|| {
         let mut transfer = music_resolver::Transfer::start_export_to(url, file, rate_mib).map_err(error)?;
@@ -1478,13 +1507,14 @@ fn publish_music_part(part: &Path, path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn prepare_music_part(path: &Path) -> Result<(PathBuf, fs::File), Failure> {
+fn prepare_music_part(path: &Path, reviewed:bool) -> Result<(PathBuf, fs::File), Failure> {
     let error = |message: &str| Failure::Error(message.to_owned());
     if path.exists() { return Err(error("A file already exists at the Vault destination")); }
     let parent = path.parent().ok_or_else(|| error("Invalid Vault destination"))?;
     fs::create_dir_all(parent).map_err(|_| error("Could not create Vault folder"))?;
     let part = part_of(path);
     match fs::symlink_metadata(&part) {
+        Ok(_) if reviewed => return Err(error("A partial file appeared after review. No files were replaced.")),
         Ok(metadata) if metadata.file_type().is_file() => {
             fs::remove_file(&part).map_err(|_| error("Could not clear incomplete Vault music file"))?;
         },
@@ -1552,7 +1582,7 @@ fn retry_snapshot(spec: &DownloadJob, folder: &Path) -> Result<RetrySnapshot, &'
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err("unsafe-destination"),
     };
-    if !direct_vault(spec) || check(spec).is_err() { return Err("changed"); }
+    if !local_vault(spec) || check(spec).is_err() { return Err("changed"); }
     let root = optional(folder)?.ok_or("missing-destination")?;
     if !root.is_dir() || !ordinary_path(&root) { return Err("unsafe-destination"); }
     let file = &spec.files[0];
@@ -1568,6 +1598,12 @@ fn retry_snapshot(spec: &DownloadJob, folder: &Path) -> Result<RetrySnapshot, &'
     let checkpoint = optional(&vault_checkpoint_path(&path))?;
     let mut stamp = DefaultHasher::new();
     (&spec.id, &file.url, &path, root.created().ok()).hash(&mut stamp);
+    // Managed transfers do not share the direct HTTP checkpoint contract.
+    // Retry only when no partial/final file exists, never claim a resume.
+    if !direct_vault(spec) {
+        if part.is_some() || checkpoint.is_some() { return Err("unverified-partial"); }
+        return Ok(RetrySnapshot { token: format!("{:016x}", stamp.finish()), bytes: 0, total: None });
+    }
     let (bytes, total) = match (part, checkpoint) {
         (None, None) => (0, None),
         (Some(part), Some(marker)) if ordinary_path(&part) && ordinary_path(&marker) => {
@@ -1929,18 +1965,30 @@ mod vault_tests {
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
         ));
         fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("fixture.pdf");
+        let dir = dir.canonicalize().unwrap();
+        let path = dir.join("Vault/vault-done/fixture.pdf");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, b"%PDF-fixture").unwrap();
         let (events, _receiver) = mpsc::channel();
         let mut jobs = HashMap::new();
-        jobs.insert("vault-done".into(), Placed { done: true, vault: Some(path.clone()), ..Default::default() });
+        jobs.insert("vault-done".into(), Placed { done: true, bytes: 12, vault: Some(path.clone()), ..Default::default() });
+        jobs.insert("vault-other".into(), Placed { done: true, vault: Some(path.clone()), ..Default::default() });
         jobs.insert("vault-pending".into(), Placed { done: false, vault: Some(path.clone()), ..Default::default() });
         jobs.insert("video-done".into(), Placed { done: true, video: Some(path.clone()), ..Default::default() });
         let downloads = Downloads { events, shared: Arc::new(Mutex::new(Shared { folder: dir.clone(), jobs })) };
         assert_eq!(downloads.vault_file("vault-done"), Some(("application/pdf", b"%PDF-fixture".to_vec())));
-        for id in ["vault-pending", "video-done", "vault-unknown", "vault-../fixture.pdf"] {
+        assert_eq!(downloads.vault_reveal_folder("vault-done"), path.parent().map(Path::to_path_buf));
+        for id in ["vault-other", "vault-pending", "video-done", "vault-unknown", "vault-../fixture.pdf"] {
             assert!(downloads.vault_file(id).is_none());
+            assert!(downloads.vault_reveal_folder(id).is_none());
         }
+        // A changed file is unavailable, rather than silently opened from a new destination.
+        fs::write(&path, b"abc").unwrap();
+        assert!(downloads.vault_reveal_folder("vault-done").is_none());
+        assert!(downloads.vault_file("vault-done").is_none());
+        fs::remove_file(&path).unwrap();
+        assert!(downloads.vault_reveal_folder("vault-done").is_none());
+        assert!(!path.exists());
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
@@ -2443,6 +2491,26 @@ mod vault_tests {
     }
 
     #[test]
+    fn managed_vault_retry_requires_exact_original_folder_and_empty_destination() {
+        let dir = vault_reconnect_dir();
+        let mut job = spec("https://www.youtube.com/watch?v=abcdefghijk", "Vault/vault-test/fixture.m4a");
+        job.title = "fixture.m4a".into();
+        let file = place(&dir, &job.files[0].path).unwrap();
+        assert!(!direct_vault(&job));
+        let fresh = retry_snapshot(&job, &dir).unwrap();
+        assert_eq!((fresh.bytes, fresh.total), (0, None));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(part_of(&file), b"keep partial").unwrap();
+        assert!(matches!(retry_snapshot(&job, &dir), Err("unverified-partial")));
+        assert!(prepare_music_part(&file, true).is_err());
+        assert_eq!(fs::read(part_of(&file)).unwrap(), b"keep partial");
+        fs::remove_file(part_of(&file)).unwrap();
+        fs::write(&file, b"existing").unwrap();
+        assert!(matches!(retry_snapshot(&job, &dir), Err("existing-file")));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn vault_priority_rotates_only_waiting_vault_slots_and_persists_without_pausing() {
         let dir = vault_reconnect_dir();
         let mut queue = persistence_fixture(dir.join("queue.json"), dir.clone(), false);
@@ -2688,20 +2756,20 @@ mod vault_tests {
         let dir = std::env::temp_dir().join(format!("tsugi-music-part-{}-{}", std::process::id(),
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         let path = dir.join("track.m4a");
-        let (part, mut file) = prepare_music_part(&path).unwrap_or_else(|_| panic!("prepare export"));
+        let (part, mut file) = prepare_music_part(&path, false).unwrap_or_else(|_| panic!("prepare export"));
         file.write_all(b"incomplete prior transfer").unwrap();
         drop(file);
-        let (again, file) = prepare_music_part(&path).unwrap_or_else(|_| panic!("restart export"));
+        let (again, file) = prepare_music_part(&path, false).unwrap_or_else(|_| panic!("restart export"));
         assert_eq!(again, part);
         assert_eq!(file.metadata().unwrap().len(), 0);
         drop(file);
         fs::write(&path, b"keep existing destination").unwrap();
-        assert!(prepare_music_part(&path).is_err());
+        assert!(prepare_music_part(&path, false).is_err());
         assert_eq!(fs::read(&path).unwrap(), b"keep existing destination");
         fs::remove_file(&path).unwrap();
         fs::remove_file(&part).unwrap();
         fs::create_dir(&part).unwrap();
-        assert!(prepare_music_part(&path).is_err());
+        assert!(prepare_music_part(&path, false).is_err());
         assert!(part.is_dir());
         fs::remove_dir_all(dir).unwrap();
     }
@@ -2716,7 +2784,7 @@ mod vault_tests {
         let target = dir.join("keep.txt");
         fs::write(&target, b"preserved").unwrap();
         std::os::unix::fs::symlink(&target, part_of(&path)).unwrap();
-        assert!(prepare_music_part(&path).is_err());
+        assert!(prepare_music_part(&path, false).is_err());
         assert_eq!(fs::read(&target).unwrap(), b"preserved");
         fs::remove_dir_all(dir).unwrap();
     }
@@ -2751,7 +2819,7 @@ mod vault_tests {
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("big-buck-bunny.m4a");
         let stop = AtomicBool::new(false);
-        let result = fetch_vault_music("https://www.youtube.com/watch?v=YE7VzlLtp-4",&path,&Arc::new(stop),|_,_|{},0);
+        let result = fetch_vault_music("https://www.youtube.com/watch?v=YE7VzlLtp-4",&path,&Arc::new(stop),|_,_|{},0,false);
         let checked = match result {
             Ok(()) => {
                 let data = fs::read(&path).unwrap();

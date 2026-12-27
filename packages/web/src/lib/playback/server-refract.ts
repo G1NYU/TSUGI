@@ -4,7 +4,7 @@ import { useSession } from '@/lib/jellyfin/session';
 import { useItem } from '@/lib/jellyfin/queries';
 import { useFeature } from '@/lib/jellyfin/server-info';
 import { appBridge, appLog } from '@/lib/hosts/shell/bridge';
-import { AddonError, listAddonProfiles, refractServerStatus, recordRefractServer, type WatchProgress } from '@/lib/hosts/shell/stremio';
+import { AddonError, listAddonProfiles, refractServerStatus, refractServerReceipt, recordRefractServer, subscribeAddonProfileScope, type RefractReceiptState, type WatchProgress } from '@/lib/hosts/shell/stremio';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 import type { PlayerController } from './controller';
 import { serverRefractScope, serverWatchIdentity, serverWatchProgress, type ServerMedia } from './server-refract-identity';
@@ -15,7 +15,7 @@ const isTransient = (error: unknown) => error instanceof AddonError && ['network
 
 type Binding = { profileId: number; scope: string; bindingId: string; threshold: number | null };
 type Viewing = {
-  base: string; userId: string; binding: Promise<Binding | null>;
+  base: string; userId: string; media: string; listeners: Set<() => void>; attempted: boolean; binding: Promise<Binding | null>;
   recorded: boolean; busy: boolean; pending?: WatchProgress; reportedIssue?: string;
 };
 const viewings = new Map<string, Viewing>();
@@ -34,11 +34,11 @@ async function captureBinding(base: string, userId: string): Promise<Binding | n
   return { profileId, scope, bindingId: status.bindingId, threshold: status.threshold };
 }
 
-function viewingFor(id: string, base: string, userId: string): Viewing | null {
+function viewingFor(id: string, base: string, userId: string, media: string): Viewing | null {
   const existing = viewings.get(id);
-  if (existing) return existing.base === base && existing.userId === userId ? existing : null;
+  if (existing) return existing.base === base && existing.userId === userId && existing.media === media ? existing : null;
   const next: Viewing = {
-    base, userId, binding: captureBinding(base, userId).catch(() => { appLog('warn', 'Refract: could not read local tracking binding'); return null; }), recorded: false, busy: false,
+    base, userId, media, listeners:new Set(), attempted:false, binding: captureBinding(base, userId).catch(() => { appLog('warn', 'Refract: could not read local tracking binding'); return null; }), recorded: false, busy: false,
   };
   viewings.set(id, next);
   if (viewings.size > 64) {
@@ -62,9 +62,10 @@ function submit(viewing: Viewing, id: string, progress: WatchProgress) {
       const current = viewing.pending;
       viewing.pending = undefined;
       if (!current.completed && (binding.threshold === null || current.positionMs * 100 < current.durationMs * binding.threshold)) continue;
+      viewing.attempted=true;
       try {
         viewing.recorded = await retryServerRefract(() => recordRefractServer(binding.profileId, binding.scope, binding.bindingId, current, id), isTransient);
-        if (viewing.recorded) appLog('info', 'Refract: queued locally; remote delivery pending');
+        if (viewing.recorded) appLog('info', 'Refract: local receipt confirmed; remote delivery not assumed');
         else if (viewing.reportedIssue !== 'not-queued') {
           viewing.reportedIssue = 'not-queued';
           appLog('warn', 'Refract: native queue declined watch');
@@ -77,6 +78,8 @@ function submit(viewing: Viewing, id: string, progress: WatchProgress) {
         }
         // The native actor rejects stale profiles, revoked bindings and full queues.
         // Never switch accounts or claim success on a failed write.
+      } finally {
+        viewing.listeners.forEach(notify => notify());
       }
     }
   })().finally(() => { viewing.busy = false; });
@@ -97,9 +100,12 @@ export function useServerRefract(player: PlayerController, item: BaseItemDto, vi
   const parent = parentQuery.data;
   const identity = React.useMemo(() => directIdentity ?? (needsParent && parent ? serverWatchIdentity(item, parent) : null),
     [directIdentity, needsParent, item, parent]);
+  const media=identity?JSON.stringify([identity.mediaType,identity.itemId,identity.videoId]):null;
+  const receiptKey=enabled&&viewingId&&media?JSON.stringify([viewingId,client.base,user.Id,media]):null;
+  const [delivery,setDelivery]=React.useState<{key:string;receipt:RefractReceiptState}|null>(null);
   const active = React.useRef<{ viewing: Viewing; id: string; sample: () => void; complete: () => void } | null>(null);
-  const latest = React.useRef({ player, viewingId, base: client.base, userId: user.Id });
-  latest.current = { player, viewingId, base: client.base, userId: user.Id };
+  const latest = React.useRef({ player, viewingId, base: client.base, userId: user.Id, media });
+  latest.current = { player, viewingId, base: client.base, userId: user.Id, media };
   const started = player.state.started && player.state.loaded;
   const diagnosed = React.useRef<string>(undefined);
   React.useEffect(() => {
@@ -109,13 +115,37 @@ export function useServerRefract(player: PlayerController, item: BaseItemDto, vi
     appLog('warn', 'Refract: unsupported exact playback identity');
   }, [enabled, started, viewingId, identity, item.Type, needsParent, parentQuery.isPending]);
   React.useEffect(() => {
-    if (!enabled || !identity || !viewingId || !user.Id || !started) return;
-    const viewing = viewingFor(viewingId, client.base, user.Id);
+    if (!enabled || !identity || !viewingId || !user.Id || !started || !media || !receiptKey) return;
+    const viewing = viewingFor(viewingId, client.base, user.Id, media);
     if (!viewing) return;
+    let live=true, revision=0;
+    const refresh=async()=>{
+      if(!viewing.attempted)return;
+      const request=++revision;
+      try{
+        const binding=await viewing.binding;
+        if(!binding||!live||request!==revision)return;
+        const receipt=await refractServerReceipt(binding.profileId,binding.scope,binding.bindingId,viewingId);
+        if(live&&request===revision)setDelivery({key:receiptKey,receipt});
+      }catch{
+        if(live&&request===revision)setDelivery(null);
+      }
+    };
+    const notify=()=>{void refresh();};
+    viewing.listeners.add(notify);
+    const stop=appBridge()?.subscribe(message=>{
+      if(message.type==='refract-status-changed')void viewing.binding.then(binding=>{
+        if(live&&binding?.profileId===message.profileId)notify();
+      });
+    });
+    const stopProfile=subscribeAddonProfileScope(()=>{
+      ++revision;
+      setDelivery(null);
+    });
     let last: WatchProgress | null = null;
     const update = (complete: boolean) => {
       const snapshot = latest.current;
-      if (snapshot.viewingId !== viewingId || snapshot.base !== client.base || snapshot.userId !== user.Id) return;
+      if (snapshot.viewingId !== viewingId || snapshot.base !== client.base || snapshot.userId !== user.Id || snapshot.media!==media) return;
       const current = snapshot.player;
       if (current.state.started && current.state.loaded && !current.state.error) {
         const sample = serverWatchProgress(identity, current.playhead.positionMs, current.state.durationMs, complete);
@@ -129,9 +159,11 @@ export function useServerRefract(player: PlayerController, item: BaseItemDto, vi
     const observer = { viewing, id: viewingId, sample: () => update(false), complete: () => update(true) };
     active.current = observer;
     observer.sample();
-    const timer = setInterval(observer.sample, 10_000);
+    notify();
+    const timer = setInterval(()=>{observer.sample();notify();}, 10_000);
     window.addEventListener('pagehide', observer.sample);
     return () => {
+      live=false;viewing.listeners.delete(notify);stop?.();stopProfile();
       clearInterval(timer);
       window.removeEventListener('pagehide', observer.sample);
       // The final sample is only safe if the controller still represents this
@@ -142,8 +174,9 @@ export function useServerRefract(player: PlayerController, item: BaseItemDto, vi
         active.current = null;
       }
     };
-  }, [enabled, identity, viewingId, user.Id, client.base, started]);
-  return React.useCallback(() => active.current?.complete(), []);
+  }, [enabled, identity, viewingId, user.Id, client.base, started, media, receiptKey]);
+  const complete=React.useCallback(() => active.current?.complete(), []);
+  return {complete,receipt:started&&delivery?.key===receiptKey?delivery?.receipt:null};
 }
 
 function useFeatureGate() {

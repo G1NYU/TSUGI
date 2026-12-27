@@ -230,7 +230,7 @@ export type ShellMessage =
   | {
       type: 'vault-retry-result';
       request: string;
-      outcome: 'resume' | 'fresh' | 'queued' | 'changed' | 'unavailable' | 'missing-destination' | 'unsafe-destination' | 'existing-file' | 'unverified-partial';
+      outcome: 'resume' | 'fresh' | 'managed' | 'queued' | 'changed' | 'unavailable' | 'missing-destination' | 'unsafe-destination' | 'existing-file' | 'unverified-partial';
       destination: string | null;
       review: string | null;
       bytes: number;
@@ -241,6 +241,7 @@ export type ShellMessage =
   | { type: 'media-planner-result'; request: string; data: unknown; error: string | null }
   | { type: 'vault-prioritize-result'; request: string; outcome: 'prioritized' | 'changed' | 'unavailable' }
   | { type: 'vault-checksum-result'; request: string; digest: string | null }
+  | { type: 'vault-reveal-result'; request: string; revealed: boolean }
   | {
       type: 'download-progress';
       id: string;

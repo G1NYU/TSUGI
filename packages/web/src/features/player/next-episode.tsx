@@ -156,6 +156,7 @@ export function useUpNextPrompt({
   segments,
   onBack,
   onAutoAdvance,
+  stopAfter = false,
   group,
   playlist,
 }: {
@@ -166,6 +167,7 @@ export function useUpNextPrompt({
   onBack: () => void;
   /** A verified countdown actually moves to the next item before EOF. */
   onAutoAdvance?: () => void;
+  stopAfter?: boolean;
   /** Moves a watch party on instead, for everyone. */
   group?: {
     queued: PartyNeighbours | undefined;
@@ -190,7 +192,8 @@ export function useUpNextPrompt({
   const [fallbackFirst] = useSetting(settings.next.fallbackFirst);
   const [stillWatching] = useSetting(settings.next.stillWatching);
   const { prefs } = usePlaybackPrefs();
-  const autoplay = prefs.EnableNextEpisodeAutoPlay !== false;
+  const autoplay = prefs.EnableNextEpisodeAutoPlay !== false && !stopAfter;
+  const latestStop = useLatest(stopAfter);
   const { durationMs, paused } = player.state;
 
   const outro = segments?.find((s) => String(s.Type) === 'Outro');
@@ -216,7 +219,7 @@ export function useUpNextPrompt({
   // Seeking back before the prompt brings it back next time.
   if (!due && dismissed) setDismissed(false);
   const [asking, setAsking] = React.useState(false);
-  const shown = due && !dismissed && !asking;
+  const shown = due && !dismissed && !asking && !stopAfter;
 
   const leaving = React.useRef(false);
   // The latest press wins; a lookup it overtook is dropped when it lands.
@@ -224,8 +227,8 @@ export function useUpNextPrompt({
   /** `previous`, `next`, or the id of a title picked from a list. */
   const [loading, setLoading] = React.useState<string | null>(null);
   const playOne = React.useCallback(
-    async (key: string, target: BaseItemDto | null, playlist?: string, onMove?: () => void) => {
-      if (!target || leaving.current) return false;
+    async (key: string, target: BaseItemDto | null, playlist?: string, onMove?: () => void, auto = false) => {
+      if (!target || leaving.current || (auto && latestStop.current)) return false;
       if (group) {
         if (key === 'next' || key === 'previous') group.step(key);
         else group.play(target, playlist);
@@ -258,6 +261,7 @@ export function useUpNextPrompt({
       try {
         const info = await queryClient.fetchQuery(infoOptions(target.Id!));
         if (wanted.current !== key) return true;
+        if (auto && latestStop.current) return false;
         leaving.current = true;
         const version = carryOn(playableSources(info), source, fallbackFirst);
         if (version) go(version.Id!);
@@ -279,7 +283,7 @@ export function useUpNextPrompt({
         }
       }
     },
-    [queryClient, infoOptions, source, fallbackFirst, group, downloaded]
+    [queryClient, infoOptions, source, fallbackFirst, group, downloaded, latestStop]
   );
   React.useEffect(() => dismissNotice, []);
   const playNext = React.useCallback(
@@ -304,7 +308,7 @@ export function useUpNextPrompt({
   const latestPlayer = useLatest(player);
   const playOn = React.useCallback(
     ({ pause = false } = {}) => {
-      if (!next) return Promise.resolve(false);
+      if (!next || latestStop.current) return Promise.resolve(false);
       if (!group && asksFirst(stillWatching)) {
         const { state, togglePlay } = latestPlayer.current;
         if (pause && !state.paused) togglePlay();
@@ -317,9 +321,9 @@ export function useUpNextPrompt({
         if (current.state.started && current.state.loaded && !current.state.error && current.playhead.positionMs >= at)
           onAutoAdvance();
       } : undefined;
-      return playOne('next', next, upNext.playlist, complete);
+      return playOne('next', next, upNext.playlist, complete, true);
     },
-    [next, stillWatching, playOne, upNext.playlist, latestPlayer, group, onAutoAdvance, at]
+    [next, stillWatching, playOne, upNext.playlist, latestPlayer, group, onAutoAdvance, at, latestStop]
   );
 
   // A player in its own window takes input there; its pauses are what the page sees of it.
@@ -331,7 +335,7 @@ export function useUpNextPrompt({
   }, [external, paused]);
 
   const listDue =
-    !!next &&
+    !stopAfter && !!next &&
     durationMs >= MIN_DURATION_MS &&
     (at !== null || autoplay) &&
     pastList;

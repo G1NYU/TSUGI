@@ -88,8 +88,16 @@ export function upNextRows(rows: ResumeRow[]) {
   return [...aioResume,...aioNext,...orderedResumeRows([...newest, ...rest]), ...music];
 }
 
+export type HomeResumePriority = 'automatic' | 'video' | 'read' | 'music';
+export function normalizeHomeResumePriority(value:unknown):HomeResumePriority {
+  return value==='video'||value==='read'||value==='music'?value:'automatic';
+}
+function resumeMedium(row:ResumeRow):Exclude<HomeResumePriority,'automatic'>{
+  return row.target.kind==='watch'||row.target.kind==='aio'?'video':row.target.kind==='music'?'music':'read';
+}
+
 /** Preserve the three-slot Home desk without favouring inactive music history. */
-export function homeResumeRows(rows: ResumeRow[]) {
+export function homeResumeRows(rows: ResumeRow[],preferred:HomeResumePriority='automatic') {
   const priority = (row: ResumeRow) => row.playing ? 0
     : row.target.kind === 'music' ? 3
     : row.target.kind === 'aio' && !row.target.resumable ? 2 : 1;
@@ -107,7 +115,8 @@ export function homeResumeRows(rows: ResumeRow[]) {
     if (selected.size >= 3) break;
     selected.add(row);
   }
-  return ranked.filter(row => selected.has(row)).slice(0, 3);
+  const slots=ranked.filter(row=>selected.has(row)).slice(0,3);
+  return preferred==='automatic'?slots:slots.sort((a,b)=>Number(resumeMedium(b)===preferred)-Number(resumeMedium(a)===preferred));
 }
 
 /** Read-only projection. Never carry file bytes, paths, covers or EPUB CFIs into the hub. */

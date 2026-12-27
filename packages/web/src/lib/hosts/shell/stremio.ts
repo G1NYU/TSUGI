@@ -54,7 +54,7 @@ export type WatchCollection='favorites'|'queue';
 export type WatchCollections=Record<WatchCollection,WatchCollectionItem[]>;
 type WatchCollectionAction={kind:'watch-collections'}|{kind:'watch-collection-set';collection:WatchCollection;item:WatchCollectionItem;enabled:boolean;position?:number};
 type WatchHistoryAction={kind:'watch-history'}|{kind:'watch-record';progress:WatchProgress;viewingId?:string;refractHint?:RefractWatchHint}|({kind:'watch-remove'}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>);
-type RefractAction={kind:'refract-server-status';scope:string}|{kind:'refract-server-link';scope:string;enabled:boolean}|{kind:'refract-server-record';scope:string;bindingId:string;progress:WatchProgress;viewingId:string}|{kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
+type RefractAction={kind:'refract-server-receipt';scope:string;bindingId:string;viewingId:string}|{kind:'refract-server-status';scope:string}|{kind:'refract-server-link';scope:string;enabled:boolean}|{kind:'refract-server-record';scope:string;bindingId:string;progress:WatchProgress;viewingId:string}|{kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
 type MalAnimeAction={kind:'mal-anime-list'}|{kind:'mal-anime-import';entries:MalEntry[]}|{kind:'mal-anime-remove';malId:number}|{kind:'mal-anime-match';malId:number;sourceId:number;mediaType:string;itemId:string}|{kind:'mal-anime-unmatch';malId:number};
 type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-discovery-catalog';mediaType:'movie'|'series';collection:HomeDiscovery}|{kind:'tmdb-provider-catalog';mediaType:'movie'|'series';provider:HomeProvider;region:string}|{kind:'tmdb-asian-drama';originCountry:AsianDramaRegion;page:number;featured?:true}|{kind:'tmdb-film-catalog';genre?:number;originCountry?:string}|{kind:'tmdb-title'|'tmdb-identity'|'tmdb-reviews'|'trakt-themes';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
 type SetupAction={kind:'watch-setup-status'}|{kind:'tmdb-connect';key:string}|{kind:'tmdb-disconnect'}|{kind:'poster-pattern-status'}|{kind:'poster-pattern-save';pattern:string|null};
@@ -130,7 +130,7 @@ const codes=new Set(['replacement-origin','replacement-identity','not-configurab
 async function request(action: NativeAction): Promise<unknown> {
   if(!appBridge()?.stremioAddons)throw new AddonError('unsupported');
   const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-  const reply=await ask({type:'stremio-request',request:id,action},'stremio-result',{timeoutMs:action.kind==='profile-request'&&['import-review','import-retry','all-stream-options'].includes(action.action.kind)?360_000:action.kind==='profile-request'&&(action.action.kind.startsWith('watch-')||action.action.kind==='refract-server-record')?12_000:85_000,matches:m=>m.request===id})
+  const reply=await ask({type:'stremio-request',request:id,action},'stremio-result',{timeoutMs:action.kind==='profile-request'&&['import-review','import-retry','all-stream-options'].includes(action.action.kind)?360_000:action.kind==='profile-request'&&(action.action.kind.startsWith('watch-')||['refract-server-record','refract-server-receipt'].includes(action.action.kind))?12_000:85_000,matches:m=>m.request===id})
     .catch(()=>{throw new AddonError('network');});
   if(reply.error!==null)throw new AddonError(codes.has(reply.error)?reply.error:'request');
   return reply.data;
@@ -145,11 +145,18 @@ function profileState(v:unknown):ProfileState{
   return {activeProfileId,profiles};
 }
 export async function listAddonProfiles(){return profileState(await request({kind:'profile-list'}));}
+const profileScopeListeners=new Set<()=>void>();
+export function subscribeAddonProfileScope(listener:()=>void){
+  profileScopeListeners.add(listener);
+  return ()=>{profileScopeListeners.delete(listener);};
+}
+function notifyAddonProfileScope(){profileScopeListeners.forEach(listener=>listener());}
+
 export async function mutateAddonProfile(action:ProfileMutation){
   const changesScope=action.kind==='profile-switch'||action.kind==='profile-remove';
-  if(changesScope)clearTmdbReads();
+  if(changesScope){clearTmdbReads();notifyAddonProfileScope();}
   try{return profileState(await request(action));}
-  finally{if(changesScope)clearTmdbReads();}
+  finally{if(changesScope){clearTmdbReads();notifyAddonProfileScope();}}
 }
 async function scoped(profileId:number,action:Action){
   const v=obj(await request({kind:'profile-request',profileId,action}));
@@ -947,6 +954,14 @@ function refractServerState(data:unknown):RefractServerStatus{
   return {...status,bindingId};
 }
 export async function refractServerStatus(profileId:number,scope:string){return refractServerState(await scoped(profileId,{kind:'refract-server-status',scope}));}
+export type RefractReceiptState={state:'unknown'|'queued'|'sent'|'needs-attention';reason:string|null};
+export async function refractServerReceipt(profileId:number,scope:string,bindingId:string,viewingId:string):Promise<RefractReceiptState>{
+  const row=await scoped(profileId,{kind:'refract-server-receipt',scope,bindingId,viewingId});
+  const state=str(row.state,32) as RefractReceiptState['state'];
+  const reason=row.reason===null?null:str(row.reason,64);
+  if(!['unknown','queued','sent','needs-attention'].includes(state)||(reason!==null&&!refractErrors.has(reason))||((state==='unknown'||state==='sent')&&reason!==null)||(state==='needs-attention'&&reason===null))return fail();
+  return {state,reason};
+}
 export async function refractServerLink(profileId:number,scope:string,enabled:boolean){return refractServerState(await scoped(profileId,{kind:'refract-server-link',scope,enabled}));}
 export async function recordRefractServer(profileId:number,scope:string,bindingId:string,progress:WatchProgress,viewingId:string){
   return bool((await scoped(profileId,{kind:'refract-server-record',scope,bindingId,progress,viewingId})).recorded);

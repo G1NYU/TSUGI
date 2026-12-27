@@ -1,5 +1,8 @@
+import { FolderRecoveryDialog } from './folder-recovery-dialog';
 import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
 import { useWorkspaceScrollMemory } from '@/lib/workspace-session-memory';
+import { readRememberedChoice, rememberChoice, useRememberStartup, useWorkspaceScope } from '@/lib/workspace-navigation-memory';
+import { safeChoice } from '@/lib/workspace-navigation-state';
 import type { WorkspaceSettingTarget } from '@/lib/workspace-settings-search';
 import { WatchIcon } from '@/components/shell/watch-icons';
 import { SearchAction } from '@/components/shell/search-controls';
@@ -111,7 +114,7 @@ import { soundtrackContext } from '@/lib/music/soundtrack-context';
 import { recommendationArtistName, resolveRecommendationArtist, recommendationAlbumName, resolveRecommendationAlbum } from '@/lib/music/recommendation-artist';
 import { rememberMusicSearch, suggestMusicSearches, type RecentMusicSearches } from '@/lib/music/search-recent';
 import { exactDiscoveryTrack } from '@/lib/music/metadata-discovery';
-import { eclipseSource, recordingSearchQuery, resolveEclipseFallback } from '@/lib/music/playback-fallback';
+import { eclipseSource, recordingSearchQuery, resolveEclipseFallback, terminalAudioFailure } from '@/lib/music/playback-fallback';
 import { musicResumeRows, type ResumeRow } from '@/lib/up-next';
 import { clearSmartPlayHistory, readSmartActivity, smartLibraryTracks, storeSmartActivity, updateSmartActivity } from '@/lib/music/smart-playlists';
 import { makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays, type RecentMusicPlay } from '@/lib/music/history';
@@ -122,7 +125,8 @@ type BrowserAudioMode = 'local' | 'cors' | 'direct' | 'hls' | 'hls-direct';
 const isHlsAudioMode = (mode?: BrowserAudioMode) => mode === 'hls' || mode === 'hls-direct';
 const bypassBrowserGraph = (mode?: BrowserAudioMode) => mode === 'direct' || mode === 'hls-direct';
 type BrowserPlayback = { request: number; mode: BrowserAudioMode; ready: boolean; autoPlay: boolean };
-type BrowserSession = { request: number; mode: BrowserAudioMode; shouldPlay: boolean; resumeAt: number | null; history?: { sourceId: string; track: EclipseTrack; recorded: boolean } };
+type RecordingRecovery = { source: MusicConnection; track: EclipseTrack; attempted: Set<string>; deadline?: number };
+type BrowserSession = { recovery?: RecordingRecovery; request: number; mode: BrowserAudioMode; shouldPlay: boolean; resumeAt: number | null; history?: { sourceId: string; track: EclipseTrack; recorded: boolean } };
 
 /** Music lives outside the AIOStreams/Jellyfin session. */
 export function MusicPage({
@@ -178,6 +182,8 @@ export function MusicPage({
   const [manifestInput, setManifestInput] = React.useState('');
   const [connections, setConnections] = React.useState<MusicConnection[]>(readMusicSources);
   const [fallbackEnabled, setFallbackEnabled] = React.useState(() => storage.get<boolean>('tsugi-eclipse-playback-fallback-v1') !== false);
+  const fallbackEnabledRef = React.useRef(fallbackEnabled);
+  fallbackEnabledRef.current = fallbackEnabled;
   const connectedSources = React.useRef(connections);
   connectedSources.current = connections;
   const [checkingSource, setCheckingSource] = React.useState<string>();
@@ -258,7 +264,13 @@ export function MusicPage({
   const lastSearchKey = React.useRef<string | undefined>(undefined);
   const catalogueSearch = React.useRef<AbortController | null>(null);
   const musicRoot = React.useRef<HTMLElement>(null);
-  const [navigation, setNavigation] = React.useState(initialMusicNavigation);
+  const [navigation, setNavigation] = React.useState(()=>{
+    const view=readRememberedChoice('music-view');
+    if(!view)return initialMusicNavigation();
+    const nav=initialMusicNavigation({tab:'library',libraryView:view,collection:null,metadata:false});
+    nav.visits[0].library={filter:readRememberedChoice('music-filter')??'',sourceFilter:'all',sort:(readRememberedChoice('music-sort')??'original') as MusicLibraryVisit['sort'],group:null};
+    return nav;
+  });
   const navigationRef = React.useRef(navigation);
   const restoreVisit = React.useRef<MusicVisit | null>(null);
   const libraryHistoryCapture = React.useRef<MusicLibraryVisit | undefined>(undefined);
@@ -266,6 +278,14 @@ export function MusicPage({
   const collectionHistoryState = navigation.visits[navigation.cursor].collection;
   const libraryHistoryState = navigation.visits[navigation.cursor].library;
   const {tab,libraryView,collection:selectedCollection,metadata:collectionMetadata,collectionSourceId,collectionFocus} = navigation.visits[navigation.cursor].route;
+  const memoryScope=useWorkspaceScope(),rememberStartup=useRememberStartup();
+  const originalScope=React.useRef(memoryScope);
+  React.useEffect(()=>{
+    if(!visible||!rememberStartup||memoryScope!==originalScope.current)return;
+    const library=tab==='library'&&!selectedCollection&&!!safeChoice('music-view',libraryView);
+    rememberChoice('music-view',library?libraryView:'overview',memoryScope);
+    if(!library){rememberChoice('music-filter',undefined,memoryScope);rememberChoice('music-sort',undefined,memoryScope);}
+  },[visible,rememberStartup,memoryScope,tab,selectedCollection,libraryView]);
   const collectionSource=collectionSourceId?connections.find(source=>source.id===collectionSourceId):activeSource;
   const discoveryPlaybackIntent = React.useRef<number | null>(null);
   React.useEffect(() => {
@@ -281,7 +301,7 @@ export function MusicPage({
     }
     return document.scrollingElement;
   }, []);
-  useWorkspaceScrollMemory('music', visible, rootScrollPort);
+  useWorkspaceScrollMemory('music', visible, rootScrollPort, tab==='library'&&!selectedCollection&&!!safeChoice('music-view',libraryView));
   const captureVisit = React.useCallback((submitting = false): MusicVisit => {
     const current = navigationRef.current.visits[navigationRef.current.cursor];
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -303,6 +323,13 @@ export function MusicPage({
     restoreVisit.current = next.visits[next.cursor];
     setNavigation(next);
   }, []);
+  React.useEffect(()=>{
+    if(memoryScope===originalScope.current)return;
+    originalScope.current=memoryScope;
+    // Keep the device-owned transport intact, but never carry the previous
+    // profile's persisted browse filter or visit stack across the lock.
+    commitNavigation(initialMusicNavigation({tab:'library',libraryView:'overview',collection:null,metadata:false}));
+  },[memoryScope,commitNavigation]);
   const setTab = React.useCallback((next:MusicTab, view?:string) => {
     discoveryPlaybackIntent.current = null;
     const state = navigationRef.current, current = state.visits[state.cursor].route;
@@ -512,6 +539,7 @@ export function MusicPage({
     ? (lyricFile && sidecar?.file===lyricFile ? sidecar.lyrics : null) : undefined;
   const [streamUrl, setStreamUrl] = React.useState('');
   const [playError, setPlayError] = React.useState('');
+  const [alternateRequest, setAlternateRequest] = React.useState<number | null>(null);
   const [resolving, setResolving] = React.useState(false);
   const [queue, setQueueState] = React.useState<QueueEntry<EclipseTrack>[]>(restoredQueue.queue);
   // Keep the exact current queue available to async matching, including edits
@@ -659,6 +687,7 @@ export function MusicPage({
   function advancePlaybackRequest() {
     streamResolution.current?.abort();
     streamResolution.current = null;
+    setAlternateRequest(null);
     if (stopAfterRequest.current !== null) setStopAfter(false);
     nativeStopRequest.current = null;
     return ++playbackRequest.current;
@@ -814,14 +843,14 @@ export function MusicPage({
     setStreamUrl('');
   }
 
-  function startBrowserAudio(url: string, request: number, mode: 'local' | 'cors' | 'hls', resumeAt = 0, history?: { sourceId: string; track: EclipseTrack }) {
+  function startBrowserAudio(url: string, request: number, mode: 'local' | 'cors' | 'hls', resumeAt = 0, history?: { sourceId: string; track: EclipseTrack }, recovery?: RecordingRecovery) {
     if (selectedNativeOutput.current.mode !== 'default') {
       setPlayError(t`This source uses browser audio. Choose System default under Windows output to play it.`);
       setResolving(false);
       return;
     }
     browserSession.current = { request, mode, shouldPlay: true, resumeAt: resumeAt > 0 ? resumeAt : null,
-      ...(history ? { history: { ...history, recorded: false } } : {}) };
+      ...(history ? { history: { ...history, recorded: false } } : {}), ...(recovery ? { recovery } : {}) };
     setBrowserPlayback({ request, mode, ready: false, autoPlay: true });
     setStreamUrl(url);
   }
@@ -936,6 +965,32 @@ export function MusicPage({
     return ()=>navigator.mediaDevices?.removeEventListener('devicechange', change);
   },[outputId]);
 
+  function settleBrowserFailure(audio: HTMLAudioElement, codecFailure = false, blocked = false) {
+    const session = currentBrowserSession(audio);
+    if (!session || !playbackAllowedRef.current || !session.shouldPlay) return;
+    if (broadcast) { stopBroadcast(t`The radio station is unavailable or uses an unsupported format.`); return; }
+    const checkpoint = session.resumeAt ?? (Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : queuePosition.current);
+    const recovery = session.recovery;
+    const canRecover = codecFailure && !!recovery && eclipseSource(recovery.source) && connectedSources.current.some(source => source.id === recovery.source.id);
+    session.shouldPlay = false;
+    audio.pause();
+    stopBrowserHls();
+    if (canRecover && fallbackEnabledRef.current) {
+      toast.info(t`This source has no playable audio. Looking for the same recording on another connected source.`);
+      void play(recovery.track, queueIndex, recovery.source, true, checkpoint, undefined, undefined, false, false, true, recovery);
+      return;
+    }
+    resumeOnPlay.current = checkpoint;
+    setPosition(checkpoint);
+    setResolving(false);
+    setPaused(true);
+    if (canRecover) setAlternateRequest(session.request);
+    setPlayError(blocked ? t`Playback was blocked by the browser. Press Retry to start audio.` : codecFailure
+      ? t`This source has no playable audio for this recording.`
+      : session.mode === 'local' ? t`This file could not be played. Check that the file is available and supported.`
+        : t`Could not play audio from this source. Retry or skip this track.`);
+  }
+
   async function beginBrowserPlayback(audio: HTMLAudioElement) {
     const session=currentBrowserSession(audio);
     if (!session?.shouldPlay || !playbackAllowedRef.current) return;
@@ -955,9 +1010,11 @@ export function MusicPage({
     }
     if (!playbackAllowedRef.current) return;
     try { await audio.play(); }
-    catch {
-      if (currentBrowserSession(audio)===session)
-        setPlayError(t`The browser audio engine could not play this stream.`);
+    catch (error) {
+      if (currentBrowserSession(audio)===session) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        settleBrowserFailure(audio, terminalAudioFailure(audio.error), error instanceof DOMException && error.name === 'NotAllowedError');
+      }
     }
   }
 
@@ -1199,12 +1256,8 @@ export function MusicPage({
   React.useEffect(() => {
     const element = audioRef.current;
     if (!element || !streamUrl || !isHlsAudioMode(browserMode) || !currentBrowserSession(element)) return;
-    const stop = mountAddonHls(streamUrl, element, () => {
-      if (!currentBrowserSession(element)) return;
-      element.pause();
-      setResolving(false);
-      setPaused(true);
-      setPlayError(t`The addon HLS stream could not be played. Check its availability and desktop compatibility.`);
+    const stop = mountAddonHls(streamUrl, element, codecFailure => {
+      settleBrowserFailure(element, codecFailure);
     });
     hlsCleanup.current = stop;
     return () => {
@@ -1536,9 +1589,10 @@ export function MusicPage({
     return providerFor(source).resolve(track, signal);
   }
 
-  function findAlternateRecording(source: MusicConnection, track: EclipseTrack, signal: AbortSignal, eclipseOnly = false) {
+  function findAlternateRecording(source: MusicConnection, track: EclipseTrack, signal: AbortSignal, eclipseOnly = false, recovery?: RecordingRecovery) {
+    if (recovery) recovery.deadline ??= Date.now() + 60_000;
     return resolveEclipseFallback({
-      source, track, signal, alternatives: eclipseOnly ? connectedSources.current.filter(eclipseSource) : connectedSources.current,
+      source, track, signal, attempted: recovery?.attempted, deadline: recovery?.deadline, alternatives: eclipseOnly ? connectedSources.current.filter(eclipseSource) : connectedSources.current,
       isAvailable: candidate => playbackAllowedRef.current &&
         connectedSources.current.some(item => item.id === candidate.id) &&
         (candidate.kind !== 'youtube-music' || supportsYouTubeMusic()) &&
@@ -1663,8 +1717,10 @@ export function MusicPage({
   }
 
   async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt?: number,
-    fade?: { from: string; epoch: number }, preparedStream?: EclipseStream, eclipseOnly = false, retrySameSource = false) {
+    fade?: { from: string; epoch: number }, preparedStream?: EclipseStream, eclipseOnly = false, retrySameSource = false, explicitAlternate = false, previousRecovery?: RecordingRecovery) {
     eclipseOnly ||= fromQueue && queueRef.current[at]?.eclipseOnly === true;
+    const recovery = previousRecovery ?? (eclipseSource(source) && !isNetworkMusicSource(source.id)
+      ? { source, track, attempted: new Set([source.id]) } : undefined);
     resumeAt ??= isNetworkMusicSource(source.id) ? 0 : trackResume.positionFor(source.id,track.id,track.duration);
     resumeOnPlay.current = null;
     const request = advancePlaybackRequest();
@@ -1706,23 +1762,40 @@ export function MusicPage({
     setResolving(true);
     try {
       let playbackSource = source, playbackTrack = track, stream: EclipseStream;
-      try {
-        stream = preparedStream ?? await resolveMusicStream(source, track, controller.signal);
-      } catch (reason) {
-        if (controller.signal.aborted || request !== playbackRequest.current || !playbackAllowedRef.current ||
-          retrySameSource || !fallbackEnabled || isNetworkMusicSource(source.id) || !eclipseSource(source) || !isEclipseTrackUnavailable(reason)) throw reason;
-        const alternate = await findAlternateRecording(source, track, controller.signal, eclipseOnly);
+      let alternate: Awaited<ReturnType<typeof findAlternateRecording>> = null;
+      if (explicitAlternate) {
+        alternate = await findAlternateRecording(source, track, controller.signal, eclipseOnly, recovery);
         if (!alternate) {
-          if (eclipseOnly) throw reason;
-          throw new Error(t`No matching recording was found in your connected music sources.`);
+          if (request === playbackRequest.current && !controller.signal.aborted) setAlternateRequest(request);
+          throw new Error(previousRecovery ? t`No connected source could play this recording. Retry or skip this track.` : t`No matching recording was found in your connected music sources.`);
         }
+        stream = alternate.stream;
+      } else {
+        try {
+          stream = preparedStream ?? await resolveMusicStream(source, track, controller.signal);
+        } catch (reason) {
+          if (controller.signal.aborted || request !== playbackRequest.current || !playbackAllowedRef.current ||
+            isNetworkMusicSource(source.id) || !eclipseSource(source) || !isEclipseTrackUnavailable(reason)) throw reason;
+          setAlternateRequest(request);
+          if (retrySameSource || !fallbackEnabled) throw reason;
+          alternate = await findAlternateRecording(source, track, controller.signal, eclipseOnly, recovery);
+          if (!alternate) {
+            if (eclipseOnly) throw reason;
+            throw new Error(t`No matching recording was found in your connected music sources.`);
+          }
+          stream = alternate.stream;
+        }
+      }
+      if (alternate) {
+        const matched = alternate;
         if (request !== playbackRequest.current || controller.signal.aborted) return;
+        setAlternateRequest(null);
         ({ source: playbackSource, track: playbackTrack, stream } = alternate);
-        if (eclipseOnly) {
+        if (eclipseOnly && !explicitAlternate) {
           setQueue(items => items.map((item, index) => index === at && (item.autoMix || item.eclipseOnly) && item.id === track.id
-            ? { ...alternate.track, queueSourceId: alternate.source.id, ...(item.autoMix ? { autoMix: true } : { eclipseOnly: true }) }
+            ? { ...matched.track, queueSourceId: matched.source.id, ...(item.autoMix ? { autoMix: true } : { eclipseOnly: true }) }
             : item));
-          if (queueRef.current[at]?.autoMix) setAutoMixSource(current => current === source.id ? alternate.source.id : current);
+          if (queueRef.current[at]?.autoMix) setAutoMixSource(current => current === source.id ? matched.source.id : current);
         }
         setPlaying(playbackTrack);
         setPlayingSourceId(playbackSource.id);
@@ -1763,13 +1836,13 @@ export function MusicPage({
         const mode = stream.manifest === 'hls' ? 'hls' : 'cors';
         // Resolving a URL does not prove that the media is playable. Record
         // only after the current browser session emits playing.
-        startBrowserAudio(stream.url, request, mode, resumeAt, { sourceId: playbackSource.id, track: playbackTrack });
+        startBrowserAudio(stream.url, request, mode, resumeAt, { sourceId: playbackSource.id, track: playbackTrack }, recovery);
       }
     } catch (error) {
       if (request === playbackRequest.current && !controller.signal.aborted) {
         // A missing recording in an automatic batch should not end the mix or
         // switch to YouTube audio. Advance only through computed Eclipse picks.
-        if (!retrySameSource && eclipseOnly && isEclipseTrackUnavailable(error) &&
+        if (!retrySameSource && !explicitAlternate && eclipseOnly && isEclipseTrackUnavailable(error) &&
           queueRef.current[at]?.autoMix && queueRef.current[at]?.id === track.id &&
           queueRef.current[at + 1]?.autoMix) {
           playQueueAt(at + 1);
@@ -1778,7 +1851,7 @@ export function MusicPage({
         importedMatches.forgetTrack(source.id, track.id);
         stopNativeAudio();
         if (adopt && fade) appBridge()?.send({ type: 'music-audio-control', request: fade.from, action: 'stop', value: 0 });
-        setPlayError(error instanceof Error ? error.message : t`The browser audio engine could not play this stream.`);
+        setPlayError(error instanceof Error ? error.message : t`Could not play audio from this source. Retry or skip this track.`);
       }
     } finally {
       if (streamResolution.current === controller) streamResolution.current = null;
@@ -1878,19 +1951,25 @@ export function MusicPage({
     folderURL.current = null;
   }
 
-  function stopFolderPlayback() {
-    if (playingSourceId !== LOCAL_SOURCE || !playing?.id.startsWith('folder:')) return;
+  // Keep the selected occurrence in place even when its source or file is
+  // unavailable. Retry and Skip use the same queue, rather than starting over.
+  function holdUnavailableQueueEntry(track: EclipseTrack, at: number, sourceId: string, error: string) {
     advancePlaybackRequest();
+    resumeOnPlay.current = null;
+    stopNativeAudio();
     clearBrowserAudio();
     releaseFolderURL();
-    setPlaying(null);
-    setPlayingSourceId('');
+    setQueueIndex(at);
+    setPlaying(track);
+    setPlayingSourceId(sourceId);
     setStreamUrl('');
-    setQueue([]);
-    setQueueIndex(-1);
+    setPosition(0);
+    setDuration(track.duration ?? 0);
+    setQuality('');
+    setAudioBadges([]);
+    setPaused(true);
     setResolving(false);
-    setPlayError('');
-    setExpanded(false);
+    setPlayError(error);
   }
 
   async function playLocalTrack(track: EclipseTrack, at: number, fromQueue = false, resumeAt?: number) {
@@ -1900,7 +1979,9 @@ export function MusicPage({
     const saved=savedAudio.find(entry=>entry.id===track.id);
     if (file && folder.busy) return;
     if (!sessionUrl && !file && !saved) {
-      setLibraryError(t`This local file is no longer available. Reopen it from your device.`);
+      const error = t`This local file is no longer available. Reopen it from your device.`;
+      if (fromQueue) holdUnavailableQueueEntry(track, at, LOCAL_SOURCE, error);
+      else setLibraryError(error);
       return;
     }
     resumeOnPlay.current = null;
@@ -2171,13 +2252,17 @@ export function MusicPage({
     delete track.eclipseOnly;
     const resumeAt = at === queueIndex && playing?.id === entry.id && playingSourceId === queueSourceId ? resumeOnPlay.current ?? undefined : undefined;
     if(queueSourceId===LOCAL_SOURCE){
-      if(!localTracks.some(item=>item.id===track.id)||(folder.busy&&folderFiles.has(track.id))){toast.error(t`This local file is no longer available. Reopen it from your device.`);return;}
+      if(folder.busy&&folderFiles.has(track.id)) return;
       setQueue(items=>consumeQueuePriority(items,at));
       void playLocalTrack(track,at,true,resumeAt);
       return;
     }
     const source=networkSourceFor(queueSourceId)??connections.find(item=>item.id===queueSourceId);
-    if(!source || (entry.eclipseOnly && !eclipseSource(source))){toast.error(t`Connect the original music source to play this track.`);return;}
+    if(!source || (entry.eclipseOnly && !eclipseSource(source))){
+      setQueue(items=>consumeQueuePriority(items,at));
+      holdUnavailableQueueEntry(track, at, queueSourceId, t`Connect the original music source to play this track.`);
+      return;
+    }
     setQueue(items=>consumeQueuePriority(items,at));
     void play(track,at,source,true,resumeAt,fade,undefined,entry.autoMix===true);
   }
@@ -2215,7 +2300,7 @@ export function MusicPage({
       return;
     }
     const localTrack = localTracks.find(track => track.id === entry.id)
-      ?? (!entry.sourceId ? findLocalPlaylistMatch(entry, localTracks) : null);
+      ?? (!entry.sourceId && !/^(?:folder:|local:|vault-audio:)/.test(entry.id) ? findLocalPlaylistMatch(entry, localTracks) : null);
     if (localTrack) {
       const at = localTracks.findIndex(track => track.id === localTrack.id);
       void playLocalTrack(localTrack, Math.max(0,at), false);
@@ -2916,6 +3001,8 @@ export function MusicPage({
       actions.push({id:'open-discography',label:t`Open discography`,run:()=>void navigate('artist','discography')});
     }
     if(connected&&album&&!known.albumLink)actions.push({id:'open-album:lookup',label:t`Open album`,run:()=>void navigate('album')});
+    if (track.id.startsWith('folder:') && (!sourceId || sourceId === LOCAL_SOURCE) && !folderFiles.has(track.id) && folder.supported)
+      actions.push({id:'locate-folder',label:t`Locate folder`,run:()=>void folder.choose()});
     const add=playlistAction(track,sourceId);
     if(add)actions.push(add);
     actions.push(trackInformationAction(track,sourceId));
@@ -3119,7 +3206,7 @@ export function MusicPage({
           <>
             {libraryError && <p role="alert" className="mb-6 text-sm text-amber-200">{libraryError}</p>}
             {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Finding a playable track: {importMatchDone} / {importMatchTotal}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
-            <MusicLibrary playlists={playlists} smartTracks={smartTracks} smartActivity={smartActivity} rememberHistory={rememberSources} onChange={persistLibrary} onRemoveTracks={removeLibraryTracks} recent={recent} localRequest={localLibraryRequest}
+            <MusicLibrary key={memoryScope??'locked'} playlists={playlists} smartTracks={smartTracks} smartActivity={smartActivity} rememberHistory={rememberSources} onChange={persistLibrary} onRemoveTracks={removeLibraryTracks} recent={recent} localRequest={localLibraryRequest}
               view={libraryView} onViewChange={setLibraryView} historyState={selectedCollection ? undefined : libraryHistoryState} historyCapture={libraryHistoryCapture} catalogueActions={savedCatalogueActions} catalogueOpener={catalogueOpener}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
               followedArtists={followedArtists}
@@ -3165,9 +3252,9 @@ export function MusicPage({
               onRemoveVaultAudio={async id=>{if(playing?.id===id)return false;try{await removeVaultAudio(id);setLibraryError('');return true;}catch{setLibraryError(t`Could not remove the saved audio copy.`);return false;}}}
               folderTracks={folderTracks}
               folder={folder}
-              onChooseFolder={() => { stopFolderPlayback(); void folder.choose(); }}
+              onChooseFolder={() => { void folder.choose(); }}
               onRescanFolder={() => { void folder.rescan(); }}
-              onForgetFolder={() => { stopFolderPlayback(); void folder.forget(); }}
+              onForgetFolder={() => { void folder.forget(); }}
               onImportLocal={importLocalFiles}
               onPlayLocal={(track) => { void playLocalTrack(track, 0); }}
               onPlayLocalCollection={(entries) => {
@@ -3337,7 +3424,8 @@ export function MusicPage({
               {folder.supported && <section className="tsugi-source-section">
                 <h3 className="tsugi-settings-section-header"><Trans>Music folder or mapped NAS share</Trans></h3>
                 <p className="text-sm text-[--tsugi-muted]"><Trans>Mount an SMB or NAS share in Windows, then choose its Music folder. TSUGI uses your existing access and never asks for your network password.</Trans></p>
-                <button type="button" className="tsugi-read-action" disabled={folder.busy} onClick={()=>void folder.choose()}><Trans>Choose Music folder</Trans></button>
+                <button type="button" className="tsugi-read-action" disabled={folder.busy} onClick={()=>void folder.choose()}>{folder.handle?<Trans>Locate folder</Trans>:<Trans>Choose Music folder</Trans>}</button>
+                {folder.folderError && !folder.preview && <p role="alert" className="text-sm text-amber-200"><Trans>Could not open or save the selected folder. The previous folder was kept.</Trans></p>}
               </section>}
             </div> : sourcePane === 'connected' ? <>
               <section aria-label={t`Connected music sources`} className="tsugi-source-section tsugi-source-section-installed">
@@ -3388,10 +3476,11 @@ export function MusicPage({
                   <input type="checkbox" checked={fallbackEnabled} className="tsugi-settings-switch"
                     onChange={event => {
                       const next = event.target.checked;
+                      fallbackEnabledRef.current = next;
                       setFallbackEnabled(next);
                       storage.set('tsugi-eclipse-playback-fallback-v1', next);
                     }}/>
-                  <span><Trans>Try other connected sources when Eclipse can’t find a song.</Trans></span>
+                  <span><Trans>Try other connected sources when Eclipse can’t find or play a song.</Trans></span>
                 </label>
               </section>
               {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && <YouTubeSessionSettings
@@ -3459,6 +3548,7 @@ export function MusicPage({
           setTrackInformation(null);
           if (playlists.some(list => list.id === id)) setTab('library', id);
         }} />}
+      {folder.preview && <FolderRecoveryDialog folder={folder} />}
       <MusicPlayer settingsHost={playerSettingsHost} onCloseWorkspaceSettings={closeMusicSettings} badgePreferences={badgePreferences} onBadgePreferences={changeBadgePreferences} suppressTransport={visible && (tab==='anime-music'||tab==='ink') && themeVideoActive} browseRoute={navigation.visits[navigation.cursor].route} onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
         visible: visible && playbackAllowed,
         playbackAllowed, playbackEpoch: playbackRequest.current,
@@ -3477,6 +3567,15 @@ export function MusicPage({
         sourceName: broadcast ? t`Live radio` : playingSourceId === LOCAL_SOURCE ? t`Local audio` : networkSourceFor(playingSourceId)?.manifest.name ??
           connections.find((item) => item.id === playingSourceId)?.manifest.name ?? '',
         queue, queueSourceName:id=>id===LOCAL_SOURCE?t`Local audio`:connections.find(source=>source.id===id)?.manifest.name??t`Disconnected source`, index: queueIndex, paused, loading: resolving, error: playError,
+        recoveryAction: playError && playing && !broadcast ? (
+          alternateRequest === playbackRequest.current && playingSource && eclipseSource(playingSource)
+            ? { label: t`Try another source`, run: () => void play(playing, queueIndex, playingSource, true, resumeOnPlay.current ?? position, undefined, undefined, false, false, true) }
+            : playingSourceId === LOCAL_SOURCE && playing.id.startsWith('folder:') && folder.supported
+              ? { label: t`Locate folder`, run: () => void folder.choose() }
+              : playingSourceId !== LOCAL_SOURCE && !networkSourceFor(playingSourceId) && !playingSource
+                ? { label: t`Reconnect source`, run: () => { setExpanded(false); openSourceSettings(); } }
+                : undefined
+        ) : undefined,
         position, duration, mediaDuration, volume, quality, audioBadges, expanded, shuffle: !broadcast && shuffle, repeat: broadcast ? 'off' : repeat,
         audioProfile, eqEnabled, eqAvailable: (playingSourceId === LOCAL_SOURCE && !outputId && browserPlayback?.mode !== 'direct') || (nativeMusicSourceId(playingSourceId) && appBridge()?.platform === 'windows' && !!appBridge()?.nativeMusicAudio), eqError,
         analyser: eqGraph.current?.element === audioRef.current ? matrixAnalyser : null,
@@ -3625,17 +3724,7 @@ export function MusicPage({
             const session = currentBrowserSession(audio);
             if (!session) return;
             if (session.mode === 'cors' && fallbackBrowserAudio(audio)) return;
-            if (broadcast) { stopBroadcast(t`The radio station is unavailable or uses an unsupported format.`); return; }
-            if (isHlsAudioMode(session.mode)) {
-              stopBrowserHls();
-              setResolving(false);
-              setPaused(true);
-              setPlayError(t`The addon HLS stream could not be played. Check its availability and desktop compatibility.`);
-              return;
-            }
-            setResolving(false);
-            setPaused(true);
-            setPlayError(t`The browser audio engine could not play this stream.`);
+            settleBrowserFailure(audio, terminalAudioFailure(audio.error));
           }} />
       )}
     </>

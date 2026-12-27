@@ -663,6 +663,17 @@ pub fn open_external_checked(url:&str)->bool {
     unsafe { (ShellExecuteW(std::ptr::null_mut(),op.as_ptr(),file.as_ptr(),std::ptr::null(),std::ptr::null(),SW_SHOWNORMAL) as isize)>32 }
 }
 
+/// Only native app-owned, validated directories reach this helper.
+pub fn open_managed_directory(path: &std::path::Path) -> bool {
+    let Some(text)=path.to_str() else { return false; };
+    // ShellExecute prefers the normal Win32 spelling. Confirm it still resolves
+    // to the very same canonical directory before passing it to the shell.
+    let candidate=text.strip_prefix(r"\\?\").filter(|short|
+        std::path::Path::new(short).canonicalize().is_ok_and(|ordinary| ordinary==path))
+        .unwrap_or(text);
+    open_external_checked(candidate)
+}
+
 pub fn choose_program(window: &Window, title: &str) -> Option<PathBuf> {
     let (filter, title) = (wide("Programs\0*.exe\0"), wide(title));
     let mut file = vec![0u16; 1024];

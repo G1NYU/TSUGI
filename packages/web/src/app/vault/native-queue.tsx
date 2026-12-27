@@ -32,7 +32,7 @@ import { nativeTorBox, supportsNativeTorBox } from './native-torbox';
 import { vaultTransferRate, vaultEta, reconcileVaultRows, type VaultQueueCompletion, type VaultQueueRow as Row } from './queue-model';
 import { importBook, listBooks, type BookEntry } from '@/app/read/book-library';
 import { useDesktopArea } from '@/lib/desktop-area';
-import { readCompletedVaultFile } from './completed-file';
+import { readCompletedVaultFile, revealCompletedVaultFile } from './completed-file';
 import { isVaultVideo, vaultTarget } from './transfer';
 import { vaultVideoResume } from './local-video-progress';
 import { VaultAudioImportReview, type AudioImportReview } from './audio-import-review';
@@ -42,6 +42,7 @@ import { YouTubeDownloadSessionDialog } from './youtube-download-session';
 import { VaultTransferDetails } from './transfer-details';
 
 type Filter = 'all'|'active'|'queued'|'done';
+const MAX_RETRY_SELECTION = 20;
 const ARCHIVE_COLLAPSE_COUNT = 50;
 const ARCHIVE_PAGE_SIZE = 30;
 type BookImportResult = 'imported'|'existing'|'failed';
@@ -131,7 +132,7 @@ function RetryTransferDialog({row,onClose,onQueued}:{row:Row;onClose:()=>void;on
   },[row.id]);
   const originalFolder = result?.destination;
   const keptBytes = new Intl.NumberFormat(undefined,{notation:'compact'}).format(result?.bytes??0);
-  const canRetry = !!result?.review && (result.outcome==='resume'||result.outcome==='fresh') && !problem && !busy;
+  const canRetry = !!result?.review && (result.outcome==='resume'||result.outcome==='fresh'||result.outcome==='managed') && !problem && !busy;
   async function confirm(){
     if(!canRetry || !result?.review)return;
     setBusy(true);
@@ -148,12 +149,64 @@ function RetryTransferDialog({row,onClose,onQueued}:{row:Row;onClose:()=>void;on
     {originalFolder&&<p className="kura-import-description break-words"><Trans>Original folder: {originalFolder}</Trans></p>}
     {problem?<p role="alert">{problem}</p>:!result?<p role="status"><Trans>Checking the original folder and partial file…</Trans></p>
       :result.outcome==='resume'?<p className="kura-import-description"><Trans>Continue from {keptBytes} bytes using the verified checkpoint. If the server file changed, TSUGI will stop rather than replace the partial file.</Trans></p>
+      :result.outcome==='managed'?<p className="kura-import-description"><Trans>Start the managed transfer again in its original folder. No partial file was found.</Trans></p>
       :result.outcome==='fresh'?<p className="kura-import-description"><Trans>No partial file was found. This will start the download from the beginning in its original folder.</Trans></p>
       :<p role="alert">{retryProblem(result.outcome)}</p>}
     <div className="flex flex-wrap gap-3">
       <button type="button" className="tsugi-read-action" onClick={onClose} disabled={busy}><Trans>Close</Trans></button>
       {canRetry||busy?<button type="button" className="tsugi-read-action" onClick={()=>void confirm()} disabled={!canRetry}>
         {busy?<Trans>Adding to queue…</Trans>:result?.outcome==='resume'?<Trans>Queue resume</Trans>:<Trans>Queue retry</Trans>}</button>:null}
+    </div>
+  </dialog>;
+}
+
+function BatchRetryDialog({rows,onClose,onQueued}:{rows:Row[];onClose:()=>void;onQueued:(count:number)=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [results,setResults]=useState<Record<string,RetryResult|undefined>>({});
+  const [loading,setLoading]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [confirmed,setConfirmed]=useState(false);
+  useEffect(()=>{
+    const node=dialog.current;if(node&&!node.open)node.showModal();
+    let live=true;
+    void (async()=>{
+      for(const row of rows){
+        if(!live)return;
+        let answer:RetryResult;
+        try{answer=await retryTransfer(row.id);}
+        catch{answer={type:'vault-retry-result',request:'',outcome:'unavailable',review:null,destination:null,bytes:0};}
+        if(live)setResults(old=>({...old,[row.id]:answer}));
+      }
+      if(live)setLoading(false);
+    })();
+    return()=>{live=false;if(node?.open)node.close();};
+  },[rows]);
+  const eligible=rows.filter(row=>{const result=results[row.id];return !!result?.review&&['fresh','resume','managed'].includes(result.outcome);});
+  async function confirm(){
+    if(loading||busy||confirmed||!eligible.length)return;
+    setBusy(true);let count=0;
+    for(const row of eligible){
+      let answer:RetryResult;
+      try{answer=await retryTransfer(row.id,results[row.id]!.review!);}
+      catch{answer={type:'vault-retry-result',request:'',outcome:'unavailable',review:null,destination:null,bytes:0};}
+      if(answer.outcome==='queued')count++;
+      setResults(old=>({...old,[row.id]:answer}));
+    }
+    setBusy(false);setConfirmed(true);onQueued(count);
+  }
+  return <dialog ref={dialog} className="tsugi-global-settings kura-import-review" aria-label={t`Review selected retries`} onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
+    <header><div><h2><Trans>Review selected retries</Trans></h2><p><Plural value={rows.length} one="# selected transfer" other="# selected transfers"/></p></div></header>
+    <p className="kura-import-description"><Trans>Only eligible transfers will be queued in their original folders. Files that cannot safely be retried will be left untouched.</Trans></p>
+    <div className="kura-batch-retry-results">{rows.map(row=>{
+      const result=results[row.id];
+      return <section key={row.id}><strong className="break-all">{row.vault_title}</strong>
+        {result?.destination&&<p className="break-all">{result.destination}</p>}
+        <p role="status">{!result?<Trans>Checking…</Trans>:result.outcome==='queued'?<Trans>Queued</Trans>:result.outcome==='resume'?<Trans>Resume from {result.bytes} verified bytes</Trans>:result.outcome==='fresh'?<Trans>Start again</Trans>:result.outcome==='managed'?<Trans>Restart managed transfer</Trans>:retryProblem(result.outcome)}</p>
+      </section>;
+    })}</div>
+    <div className="flex flex-wrap gap-3">
+      <button type="button" className="tsugi-read-action" disabled={busy} onClick={onClose}>{confirmed?<Trans>Done</Trans>:<Trans>Close</Trans>}</button>
+      {!confirmed&&<button type="button" className="tsugi-read-action" disabled={loading||busy||!eligible.length} onClick={()=>void confirm()}>{busy?<Trans>Adding to queue…</Trans>:<Plural value={eligible.length} one="Queue # reviewed retry" other="Queue # reviewed retries"/>}</button>}
     </div>
   </dialog>;
 }
@@ -278,6 +331,9 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     capturePanel.current?.querySelector<HTMLInputElement>('input[type="url"]')?.focus({preventScroll:true});
   }
   const [rows,setRows] = useState<Row[]>([]);
+  const [selectedFailed,setSelectedFailed]=useState<string[]>([]);
+  const [batchRetryRows,setBatchRetryRows]=useState<Row[]|null>(null);
+  const [revealing,setRevealing]=useState('');
   const [detailsId,setDetailsId]=useState<string|null>(null);
   const detailsRow=rows.find(row=>row.id===detailsId);
   const drawnCompletions=useRef(new WeakSet<VaultQueueCompletion>());
@@ -446,7 +502,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     finally {setPrioritizing('');}
   }
   async function openCompleted(row:Row,trigger:HTMLElement) {
-    if(activeImport.current||row.state!=='done'||!row.vault_title)return;
+    if(activeImport.current||row.state!=='done'||!row.vault_title||(!bookFile(row.vault_title)&&!vaultAudioType(row.vault_title)))return;
     const controller=new AbortController();activeImport.current=controller;setImporting(row.id);setError('');
     try {
       if(bookFile(row.vault_title)){
@@ -456,6 +512,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         return;
       }
       const file=await readCompletedVaultFile(row.id,row.vault_title,controller.signal);
+      if(row.bytes>0&&file.size!==row.bytes)throw Error('vault-file-size-changed');
       controller.signal.throwIfAborted();
       actions?.openLocalAudio?.(file);
     }catch{if(!controller.signal.aborted){
@@ -511,6 +568,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         setBookReview({...review,duplicates});setAnotherBookCopy(false);return;
       }
       const file=await readCompletedVaultFile(row.id,review.name,controller.signal);
+      if(row.bytes>0&&file.size!==row.bytes)throw Error('vault-file-size-changed');
       controller.signal.throwIfAborted();
       bookWriting.current=true;setSavingBook(true);
       const entry=await importBook(file,row.id);controller.signal.throwIfAborted();
@@ -534,6 +592,10 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   const scopedRows=useMemo(()=>rows.filter(row=>(kind==='all'||(readingFile(row.vault_title||'')?kind==='books':!isVaultVideo(row.vault_title)&&kind==='audio'))
     &&(!search||(row.vault_title||'').normalize('NFC').toLocaleLowerCase().includes(search))),[rows,kind,search]);
   const visible=useMemo(()=>scopedRows.filter(row=>filter==='all'||(filter==='active'&&row.state==='downloading')||(filter==='queued'&&['queued','paused','failed'].includes(row.state))||(filter==='done'&&row.state==='done')),[scopedRows,filter]);
+  const visibleFailed=visible.filter(row=>row.state==='failed'&&row.vault_direct!==undefined);
+  const selectedRows=visibleFailed.filter(row=>selectedFailed.includes(row.id));
+  const selectedCount=selectedRows.length;
+  useEffect(()=>{setSelectedFailed([]);},[filter,kind,search,destination,navigationDisabled]);
   const completedMatches=useMemo(()=>visible.filter(row=>row.state==='done'),[visible]);
   const archiveScope=JSON.stringify([filter,kind,search]);
   const archiveChoice=archiveView?.scope===archiveScope?archiveView:null;
@@ -599,6 +661,25 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     {id:'queued',label:t`Pending & failed`,count:queued.length+paused.length+failed.length},{id:'done',label:t`Completed`,count:done.length}
   ];
   const entrance=useAnimatedList();
+  function renderHandoffs(row:Row,fromInspector=false){
+    if(row.state!=='done')return null;
+    const videoFile=isVaultVideo(row.vault_title);
+    function closeInspector(){if(fromInspector)setDetailsId(null);}
+    function handoffTrigger(trigger:HTMLButtonElement){
+      const target=fromInspector&&reviewTrigger.current instanceof HTMLButtonElement?reviewTrigger.current:trigger;
+      closeInspector();
+      return target;
+    }
+    return <>
+        {videoFile&&row.vault_title&&videoAvailable&&onPlayVideo&&<button type="button" className="tsugi-read-action kura-handoff-action"
+          disabled={navigationDisabled} onClick={event=>onPlayVideo({id:row.id,name:row.vault_title!},handoffTrigger(event.currentTarget))}>
+          <BrushPlay aria-hidden/>{vaultVideoResume(row.id)>0?<Trans>Resume offline</Trans>:<Trans>Play offline</Trans>}
+        </button>}
+        {row.vault_title&&comicFile(row.vault_title)&&<button type="button" className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openVaultComic} onClick={()=>{closeInspector();actions?.openVaultComic?.(row.id);}}><Trans>Import into Read</Trans></button>}
+        {row.vault_title&&(bookFile(row.vault_title)||vaultAudioType(row.vault_title))&&(bookFile(row.vault_title)&&importedBookIds.has(row.id)?<button className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openBooks} onClick={()=>{closeInspector();actions?.openBooks?.();}}><Trans>Open Books</Trans></button>:<button className="tsugi-read-action kura-handoff-action" disabled={!!importing||(bookFile(row.vault_title)?!actions?.openBooks:!actions?.openLocalAudio)} onClick={event=>void openCompleted(row,handoffTrigger(event.currentTarget))}>{bookFile(row.vault_title)?bookImports[row.id]==='failed'?<Trans>Retry import</Trans>:<Trans>Import into Books</Trans>:<Trans>Open in Music</Trans>}</button>)}
+        {vaultAudioType(row.vault_title)&&<button type="button" className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openLocalMusic} onClick={event=>savedAudioJobs.has(row.id)?(closeInspector(),actions?.openLocalMusic?.()):void reviewAudioImport(row,handoffTrigger(event.currentTarget))}>{savedAudioJobs.has(row.id)?<Trans>Open saved Music</Trans>:audioImports[row.id]==='failed'?<Trans>Retry audio import</Trans>:<Trans>Import into Music</Trans>}</button>}
+    </>;
+  }
   function renderTransfer(row:Row,index:number){
     const shareActions=row.state==='done'&&row.vault_title&&(readingFile(row.vault_title)||vaultAudioType(row.vault_title))?discordShareActions({kind:'vault',title:''}):[];
     const localOnly = row.state==='done';
@@ -618,7 +699,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       return t`${mib} MiB`;
     };
     return <CardContextMenu key={row.id} title={t`Completed media`} actions={shareActions}><motion.div {...entrance(index,!localOnly&&filter==='all'&&kind==='all'&&!search)} className="tsugi-vault-file-row tsugi-vault-task tsugi-dashboard-transfer" tabIndex={-1} data-vault-job-id={row.id} data-state={row.state} data-transfer-kind={videoFile?'video':undefined}>
-      <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={videoFile?'video':readingFile(row.vault_title||'')?'book':'audio'}>{videoFile?<WatchIcon name="Clapperboard"/>:readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}><button type="button" className="kura-transfer-details-trigger" aria-label={t`Details for ${detailsTitle}`} onClick={event=>{reviewTrigger.current=event.currentTarget;setDetailsId(row.id);}}>{row.vault_title}</button></strong><p className="kura-task-meta">{!showProgress&&<span className="tsugi-vault-task-state" data-state={row.state}>{localOnly&&<VaultCompletionCheck completion={row.completion} claim={claimCompletionDraw}/>}<span>{status(row)}</span></span>}{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
+      <div className="tsugi-vault-task-main">{row.state==='failed'&&row.vault_direct!==undefined&&<input type="checkbox" className="kura-retry-checkbox" aria-label={t`Select ${detailsTitle}`} checked={selectedRows.some(item=>item.id===row.id)} disabled={controlsDisabled||(!selectedRows.some(item=>item.id===row.id)&&selectedCount>=MAX_RETRY_SELECTION)} onChange={event=>setSelectedFailed(event.target.checked?[...selectedRows.map(item=>item.id),row.id]:selectedRows.filter(item=>item.id!==row.id).map(item=>item.id))}/>}<div className="kura-file-icon" data-kind={videoFile?'video':readingFile(row.vault_title||'')?'book':'audio'}>{videoFile?<WatchIcon name="Clapperboard"/>:readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}><button type="button" className="kura-transfer-details-trigger" aria-label={t`Details for ${detailsTitle}`} onClick={event=>{reviewTrigger.current=event.currentTarget;setDetailsId(row.id);}}>{row.vault_title}</button></strong><p className="kura-task-meta">{!showProgress&&<span className="tsugi-vault-task-state" data-state={row.state}>{localOnly&&<VaultCompletionCheck completion={row.completion} claim={claimCompletionDraw}/>}<span>{status(row)}</span></span>}{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
         {row.error&&<p role="alert">{youtubeAccessIssue(row)&&/^YouTube (?:requires|still requires) verification\b/u.test(row.error)
           ?<Trans>YouTube asked for verification. No file was saved.</Trans>:row.error}</p>}
         {youtubeAvailable&&youtubeAccessIssue(row)&&<button type="button" className="tsugi-read-action" onClick={event=>{reviewTrigger.current=event.currentTarget;setYoutubeSessionOpen(true);}}><Trans>YouTube download session</Trans></button>}
@@ -638,16 +719,10 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         {row.state==='failed'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={row.vault_direct===true?t`Review retry`:t`Retry`} title={row.vault_direct===true?t`Review retry`:t`Retry`} disabled={!!persistenceError}
           onClick={event=>{setQueueNotice('');if(row.vault_direct===true){reviewTrigger.current=event.currentTarget;setRetryRow(row);}else shellDownloads.control(row.id,'retry');}}><BrushRefresh aria-hidden/></button>}
         {row.state!=='done'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Discard download`} title={t`Discard download and files`} onClick={event=>{reviewTrigger.current=event.currentTarget;setDiscardId(row.id);}}><BrushTrash aria-hidden/></button>}
-        {localOnly&&videoFile&&row.vault_title&&videoAvailable&&onPlayVideo&&<button type="button" className="tsugi-read-action kura-handoff-action"
-          disabled={navigationDisabled} onClick={event=>onPlayVideo({id:row.id,name:row.vault_title!},event.currentTarget)}>
-          <BrushPlay aria-hidden/>{vaultVideoResume(row.id)>0?<Trans>Resume offline</Trans>:<Trans>Play offline</Trans>}
-        </button>}
-        {localOnly&&!videoFile&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} onClick={()=>shellDownloads.remove(row.id,false)}><BrushTrash aria-hidden/></button>}
-        {row.state==='done'&&row.vault_title&&comicFile(row.vault_title)&&<button type="button" className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openVaultComic} onClick={()=>actions?.openVaultComic?.(row.id)}><Trans>Import into Read</Trans></button>}
-        {row.state==='done'&&row.vault_title&&!videoFile&&!comicFile(row.vault_title)&&(bookFile(row.vault_title)&&importedBookIds.has(row.id)?<button className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openBooks} onClick={()=>actions?.openBooks?.()}><Trans>Open Books</Trans></button>:<button className="tsugi-read-action kura-handoff-action" disabled={!!importing||(bookFile(row.vault_title)?!actions?.openBooks:!actions?.openLocalAudio)} onClick={event=>void openCompleted(row,event.currentTarget)}>{bookFile(row.vault_title)?bookImports[row.id]==='failed'?<Trans>Retry import</Trans>:<Trans>Import into Books</Trans>:<Trans>Open in Music</Trans>}</button>)}
-        {row.state==='done'&&vaultAudioType(row.vault_title)&&<button type="button" className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openLocalMusic} onClick={event=>savedAudioJobs.has(row.id)?actions?.openLocalMusic?.():void reviewAudioImport(row,event.currentTarget)}>{savedAudioJobs.has(row.id)?<Trans>Open saved Music</Trans>:audioImports[row.id]==='failed'?<Trans>Retry audio import</Trans>:<Trans>Import into Music</Trans>}</button>}
+        {localOnly&&renderHandoffs(row)}
+        {localOnly&&!videoFile&&<button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} disabled={controlsDisabled} onClick={event=>{reviewTrigger.current=event.currentTarget;setClearIds([row.id]);}}><TsugiIcon name="close" aria-hidden/></button>}
         {shareActions.map(action=><button type="button" className="tsugi-read-action tsugi-vault-icon-action" key={action.id} aria-label={action.label} title={action.label} onClick={action.run}><FaDiscord aria-hidden/></button>)}
-        {row.state==='done'&&shellDownloads.folder?.open&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Show in folder`} title={t`Show in folder`} onClick={()=>shellDownloads.folder?.open?.(row.id)}><BrushFolder aria-hidden/></button>}
+        {row.state==='done'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Show in folder`} title={t`Show in folder`} disabled={!!revealing} onClick={async()=>{setRevealing(row.id);setError('');if(!await revealCompletedVaultFile(row.id))setError(t`The original file could not be located or opened. Reconnect its drive or restore the file to its original path.`);setRevealing('');}}><BrushFolder aria-hidden/></button>}
         {localOnly&&videoFile&&videoAvailable&&<button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} disabled={controlsDisabled} onClick={event=>{reviewTrigger.current=event.currentTarget;setClearIds([row.id]);}}><TsugiIcon name="close" aria-hidden/></button>}
       </div>
     </motion.div></CardContextMenu>;
@@ -747,6 +822,11 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
 
         <CardContextMenuHost>{([{id:'active',title:t`Active downloads`,items:visible.filter(row=>row.state==='downloading')},{id:'queued',title:t`Queued`,items:visible.filter(row=>row.state==='queued')},{id:'paused',title:t`Paused`,items:visible.filter(row=>row.state==='paused')},{id:'failed',title:t`Failed`,items:visible.filter(row=>row.state==='failed')},{id:'done',title:t`Completed`,items:completedMatches}]).filter(section=>section.items.length>0).map(section=><section key={section.id} className="tsugi-dashboard-list">
           <header><h3>{section.title}</h3><span data-count-badge="compact">{section.items.length}</span></header>
+          {section.id==='failed'&&visibleFailed.length>0&&<div className="kura-retry-selection">
+            <span role="status"><Plural value={selectedCount} one="# selected" other="# selected"/></span>
+            <button type="button" className="tsugi-read-action" disabled={controlsDisabled} onClick={()=>setSelectedFailed(selectedCount?[]:visibleFailed.slice(0,MAX_RETRY_SELECTION).map(row=>row.id))}>{selectedCount?<Trans>Clear selection</Trans>:visibleFailed.length>MAX_RETRY_SELECTION?<Trans>Select first 20</Trans>:<Trans>Select all failed</Trans>}</button>
+            <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!selectedCount} onClick={event=>{reviewTrigger.current=event.currentTarget;setBatchRetryRows(selectedRows);}}><Trans>Review selected retries</Trans></button>
+          </div>}
           {section.id==='done'&&<div id="kura-completed-downloads" hidden={!archiveOpen} className="kura-archive-page">
             {archiveOpen&&archivePageCount>1&&<div className="kura-archive-pagination" role="group" aria-label={t`Completed download pages`}>
               <p role="status"><Trans>{archiveFirst}–{archiveEnd} of {archiveTotal} completed</Trans></p>
@@ -829,7 +909,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           {supportsNativeTorBox()&&<button type="button" className="tsugi-dashboard-service" data-ready={torboxConnected===true} onClick={()=>{cancelClipboard();setPreviewId('');setDestination('torbox');capturePanel.current?.scrollIntoView({block:'start'});capturePanel.current?.focus({preventScroll:true});}}><span>TorBox</span><small>{torboxConnected===true?<Trans>Connected</Trans>:torboxConnected===false?<Trans>Connect</Trans>:<Trans>Unknown</Trans>}</small></button>}
         </section>
       </aside>
-      {detailsId&&detailsRow&&<VaultTransferDetails key={detailsRow.id} row={detailsRow} stateLabel={status(detailsRow)} connectionLimit={engineAvailable?connections:undefined} onClose={()=>{setDetailsId(null);restoreReviewFocus();}}/>}
+      {detailsId&&detailsRow&&<VaultTransferDetails key={detailsRow.id} row={detailsRow} stateLabel={status(detailsRow)} connectionLimit={engineAvailable?connections:undefined} completedActions={renderHandoffs(detailsRow,true)} onClose={()=>{setDetailsId(null);restoreReviewFocus();}}/>}
       {clearIds&&<ClearCompletedDialog count={clearIds.length} onClose={()=>{setClearIds(null);restoreReviewFocus();}} onConfirm={()=>{
         if(!controlsDisabled){
           const complete=new Set(done.map(row=>row.id));
@@ -838,6 +918,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         setClearIds(null);
         reviewTrigger.current=null;requestAnimationFrame(()=>searchInput.current?.focus({preventScroll:true}));
       }}/>}
+      {batchRetryRows&&<BatchRetryDialog rows={batchRetryRows} onClose={()=>{setBatchRetryRows(null);restoreReviewFocus();}} onQueued={count=>{setSelectedFailed([]);setQueueNotice(plural(count,{one:'# download retry added to the local queue.',other:'# download retries added to the local queue.'}));}}/>}
       {retryRow&&<RetryTransferDialog row={retryRow} onClose={()=>{setRetryRow(null);restoreReviewFocus();}} onQueued={()=>{setRetryRow(null);restoreReviewFocus();setQueueNotice(t`Download retry added to the local queue.`);}}/>}
       {youtubeSessionOpen&&<YouTubeDownloadSessionDialog onClose={()=>{setYoutubeSessionOpen(false);restoreReviewFocus();}}/>}
       {discardRow&&<DiscardTransferDialog row={discardRow} onClose={()=>{setDiscardId(null);restoreReviewFocus();}} onConfirm={()=>{if(discardRow.state!=='done')shellDownloads.remove(discardRow.id,true);setDiscardId(null);restoreReviewFocus();}}/>}

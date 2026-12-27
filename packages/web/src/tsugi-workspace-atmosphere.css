@@ -145,3 +145,68 @@
     background:linear-gradient(to bottom,var(--tsugi-canvas) 72%,transparent);
   }
 }
+
+/* The AIO artwork remains the scene when a desktop utility opens. A single
+ * frost belongs to the outer dialog; nested sections only tint that surface.
+ * Do not turn the entire workspace into a second opaque black sheet. */
+:root[data-edition='kai'][data-host='desktop'] {
+  --tsugi-overlay-face:color-mix(in srgb,var(--tsugi-canvas) 62%,transparent);
+  --tsugi-overlay-scrim:rgb(0 0 0 / 18%);
+  --tsugi-overlay-filter:blur(24px) saturate(1.35);
+}
+@media (prefers-reduced-transparency:reduce) {
+  :root[data-edition='kai'][data-host='desktop'] {
+    --tsugi-overlay-face:color-mix(in srgb,var(--tsugi-canvas) 76%,transparent);
+    --tsugi-overlay-filter:none;
+  }
+}
+@media (forced-colors:none) {
+  :root[data-edition='kai'][data-host='desktop'] dialog.tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog[open],
+  :root[data-edition='kai'][data-host='desktop'] dialog:is(.tsugi-global-settings:not([data-spotlight]),.tsugi-novel-settings-dialog,.tsugi-update-dialog,.tsugi-reading-notebook,.tsugi-novel-reading-tools-dialog)[open] {
+    background:var(--tsugi-overlay-face);
+    backdrop-filter:var(--tsugi-overlay-filter);
+    border-color:var(--tsugi-settings-rim);
+    color:var(--tsugi-ink);
+    --tsugi-muted:color-mix(in srgb,var(--tsugi-ink) 87%,var(--tsugi-canvas));
+  }
+  :root[data-edition='kai'][data-host='desktop'] dialog:is(.tsugi-global-settings,.tsugi-novel-settings-dialog,.tsugi-update-dialog,.tsugi-reading-notebook,.tsugi-novel-reading-tools-dialog)::backdrop {
+    background:var(--tsugi-overlay-scrim);
+    backdrop-filter:none;
+  }
+  /* The split illustration is intentionally sharp; the working pane and
+   * masthead are continuous with the frosted root rather than charcoal caps. */
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-content,
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-masthead {
+    background:transparent;
+  }
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-global-settings.tsugi-up-next[data-ui='tsugi-up-next'] > .un-header {
+    background:var(--tsugi-settings-panel);
+  }
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-up-next[data-ui] :is(.un-notices,.tsugi-up-next-empty) {
+    background:var(--tsugi-glass-control-fill);
+  }
+  /* Transfer inspector already had a local glass rule. Keep the same single
+   * material for its siblings and the reduced-transparency case. */
+  :root[data-edition='kai'][data-host='desktop'] .kura-page dialog.kura-import-review[open] {
+    background:var(--tsugi-overlay-face);
+    backdrop-filter:var(--tsugi-overlay-filter);
+  }
+  :root[data-edition='kai'][data-host='desktop'] .kura-page dialog.kura-import-review::backdrop {
+    background:var(--tsugi-overlay-scrim);
+  }
+}
+@media (forced-colors:active) {
+  :root[data-edition='kai'][data-host='desktop'] dialog.tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog[open],
+  :root[data-edition='kai'][data-host='desktop'] dialog:is(.tsugi-global-settings:not([data-spotlight]),.tsugi-novel-settings-dialog,.tsugi-update-dialog,.tsugi-reading-notebook,.tsugi-novel-reading-tools-dialog)[open] {
+    color:CanvasText;background:Canvas;border:1px solid CanvasText;backdrop-filter:none;
+  }
+}
+
+/* A settings-search jump identifies the actual control until focus moves. */
+:root[data-host='desktop'] dialog.tsugi-global-settings [data-settings-jump-target]:focus {
+  outline:2px solid var(--tsugi-field-focus,var(--tsugi-accent)) !important;
+  outline-offset:3px;
+}
+@media (forced-colors:active) {
+  :root[data-host='desktop'] dialog.tsugi-global-settings [data-settings-jump-target]:focus {outline-color:Highlight !important;}
+}

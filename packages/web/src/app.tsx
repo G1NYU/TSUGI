@@ -60,6 +60,7 @@ import { CrashReportDialog } from './components/shell/crash-report';
 import { SplashEnd } from './lib/splash';
 import { kaiEdition, kaiDistribution } from './lib/edition';
 import { DesktopAreaContext, initialDesktopArea, moviesEntryArea, readStartupArea, readReaderFirst, saveReaderFirst, allowsMusicPlayback, readStreamingDestination, saveStreamingDestination, readRememberedWatchProfile, saveRememberedWatchProfile, rememberedHub, validWatchProfile, type StreamingDestination, type DesktopArea, type WatchEntryPane, type MusicWorkspaceIntent } from './lib/desktop-area';
+import { restoreStartupWorkspace, useWorkspaceScope, useRememberStartup, safeWorkspace, writeMemory, type Workspace } from './lib/workspace-navigation-memory';
 import type { ResumeRow, ResumeTarget } from './lib/up-next';
 import type { AioResumeTarget } from './lib/aio-resume';
 import type { LibrarySearchRecord, LibraryTarget } from './lib/local-library-search';
@@ -171,13 +172,27 @@ function Standalone(){
   const requiresSetup=!kaiEdition&&desktop&&appBridge()?.stremioAddons===true;
   const [ready,setReady]=React.useState(()=>!requiresSetup||(canRead&&readReaderFirst()));
   const [readerEntry,setReaderEntry]=React.useState(false);
+  const [restored,setRestored]=React.useState<{workspace?:Workspace}|null>(()=>desktop&&readStartupArea()==='last'?null:{});
+  React.useEffect(()=>{
+    if(restored||!ready)return;
+    const controller=new AbortController();
+    void restoreStartupWorkspace(controller.signal).then(workspace=>{
+      if(controller.signal.aborted)return;
+      // A restart never replays an old item, provider query or playback route.
+      webRouter.history.replace(to.home);webRouter.history.flush();
+      setRestored({workspace});
+    });
+    return ()=>controller.abort();
+  },[restored,ready]);
   if(requiresSetup&&!ready)return <ServerInfoProvider value={NO_SERVER_INFO}>
     <PageBackground router={webRouter} serverActive={false}/>
     <GlobalAppearance/><WatchSetupGate onReady={()=>setReady(true)} onReaderEntry={canRead?()=>{
       saveReaderFirst();completeIntroduction();setReaderEntry(true);setReady(true);
     }:undefined}/><SplashEnd/>
   </ServerInfoProvider>;
-  return <StandaloneContent initialArea={readerEntry?'read':undefined}/>;
+  if(!restored)return <LoadingOverlay/>;
+  const workspace=restored.workspace;
+  return <StandaloneContent initialArea={readerEntry?'read':workspace?.area} initialReadPane={workspace?.pane}/>;
 }
 /** Exiting motion trees remain mounted until their fade completes. Do not
  * let a retained workspace start or retain page-owned native previews. */
@@ -197,7 +212,7 @@ function WorkspaceSwitch({desktop, workspaceKey, children}: {desktop:boolean;wor
   </AnimatePresence>;
 }
 
-function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
+function StandaloneContent({initialArea,initialReadPane}:{initialArea?:DesktopArea;initialReadPane?:Workspace['pane']}) {
   const queryClient = useQueryClient();
   const [base, setBase] = React.useState(currentServer);
   const desktop = currentHost().name === 'desktop';
@@ -207,7 +222,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const [readerReady, setReaderReady] = React.useState(supportsReading);
   const [streamingDestination,setStreamingDestination]=React.useState<StreamingDestination|undefined>(()=>desktop?readStreamingDestination():undefined);
   const [area, setAreaState] = React.useState<DesktopArea>(() =>
-    initialArea??(!kaiEdition&&desktop&&appBridge()?.stremioAddons&&!hasCompletedIntroduction()&&!(books&&readReaderFirst())?'welcome':
+    (initialArea==='read'&&!reading&&!books?'welcome':initialArea)??(!kaiEdition&&desktop&&appBridge()?.stremioAddons&&!hasCompletedIntroduction()&&!(books&&readReaderFirst())?'welcome':
       initialDesktopArea(desktop, !!currentServer(), reading || books, desktop ? readStartupArea() : 'auto',streamingDestination,desktop&&!!appBridge()?.stremioAddons))
   );
   const [aioResumeIntent,setAioResumeIntent]=React.useState<AioResumeTarget|null>(null);
@@ -253,9 +268,19 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const openSettings = React.useCallback(() => {setSettingsSection(undefined);setGlobalSettings(true);}, []);
   const openUpdates = React.useCallback(() => {setSettingsSection('updates');setGlobalSettings(true);}, []);
   const storiesEnabled = useStoriesEnabled();
-  const [readMode, setReadMode] = React.useState<'manga' | 'books' | 'novels' | 'stories'>(reading ? 'manga' : 'books');
+  const [readMode, setReadMode] = React.useState<'manga' | 'books' | 'novels' | 'stories'>(()=>
+    initialReadPane && (initialReadPane==='manga'?reading:books) ? initialReadPane : reading?'manga':'books');
   const readPane = readMode === 'stories' && !storiesEnabled ? (books ? 'books' : 'manga') : readMode;
   React.useEffect(() => { if (readMode !== readPane) setReadMode(readPane); }, [readMode, readPane]);
+  const workspaceScope=useWorkspaceScope(),rememberStartup=useRememberStartup();
+  const previousScope=React.useRef(workspaceScope);
+  React.useEffect(()=>{
+    const changed=previousScope.current!==workspaceScope;
+    previousScope.current=workspaceScope;
+    if(!desktop||!rememberStartup||changed||!workspaceScope)return;
+    const workspace=safeWorkspace({area:area==='watch'?'welcome':area,pane:readPane});
+    writeMemory(workspaceScope,{workspace});
+  },[desktop,rememberStartup,workspaceScope,area,readPane]);
   // Surface saved cross-media search from the keyboard in Music and Manga.
   // The rail's click and the explicit provider command still run the exact
   // workspace search, without sending the local palette's text to providers.
@@ -506,7 +531,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const allowMusicCommands=allowsMusicPlayback(area,watchPlaying)&&!(area==='read'&&readPane==='stories');
   const spotlightActions:SpotlightAction[]=libraryQuery!==null&&!activeMediaSurface()?[
     {id:'home',label:t`Open Home`,icon:'home',open:openWelcome},
-    {id:'video',label:kaiEdition?t`Open AIOStreams`:t`Open Movies & TV`,icon:'video',open:openMovies},
+    {id:'video',label:kaiEdition?t`Open AIOStreams`:t`Open Movies & TV`,icon:'video',open:openMovies,rememberable:kaiEdition},
     {id:'music',label:t`Open Music`,icon:'music',open:openMusic},
     ...(reading||books?[{id:'read',label:t`Open Read`,icon:'book' as const,open:openRead}]:[]),
     {id:'vault',label:t`Open Vault`,icon:'vault',open:openVault},
@@ -795,7 +820,7 @@ function Session({
       queryClient.removeQueries({queryKey:['jf',target.base,target.userId,'item',target.itemId],exact:true});
       // Commit immediately after the final scope check, rather than queueing
       // a view-transition callback that could outlive this account intent.
-      webRouter.history.push(versionsPath({Id:target.itemId,Type:target.mediaType,SeriesId:target.seriesId,SeasonId:target.seasonId}));
+      webRouter.history.push(versionsPath({Id:target.itemId,Type:target.mediaType,SeriesId:target.seriesId,SeasonId:target.seasonId}, undefined, target.resumable));
       webRouter.history.flush();
       onResumeIntent(target);
     }).catch(()=>{

@@ -6,6 +6,7 @@ import { SelectionGlide } from '@/components/shell/selection-glide';
 import { BrushDisc as BiDisc, BrushPlay as BiPlay, BrushDown as FiChevronDown, BrushHeart as FiHeart, BrushList as FiList, BrushExpand as FiMaximize2 } from '@/components/tsugi-icons';
 import { Transport } from './transport';
 import { usePresentationMotion } from './presentation-motion';
+import { PlaybackRecoveryActions } from './playback-recovery-actions';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '@lingui/core/macro';
@@ -72,6 +73,7 @@ export type MusicPlayerProps = {
   paused: boolean;
   loading: boolean;
   error: string;
+  recoveryAction?: { label: string; run(): void };
   position: number;
   duration: number;
   /** Decoder duration; zero while only the catalog display estimate is known. */
@@ -532,7 +534,8 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
         </div>
         {(p.loading || p.error) && (
           <p role={p.error ? 'alert' : 'status'} className="mt-2 text-center text-xs text-amber-200">
-            {p.error || <Trans>Resolving audio…</Trans>}
+            <span>{p.error || <Trans>Resolving audio…</Trans>}</span>
+            {p.error && <PlaybackRecoveryActions p={p} />}
           </p>
         )}
       </section>}
@@ -561,7 +564,8 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
             <Timeline p={p} palette={palette} showDuration />
             <Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} visualColors={activeVisualColors} />
             <p className="tsugi-dock-source"><CatalogueByline track={track} kind="album" open={openCurrent}/>{track.album&&(p.sourceName||p.quality)?' · ':''}{[p.sourceName,p.quality].filter(Boolean).join(' · ')}</p>
-            {(p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="text-sm text-amber-200">{p.error || <Trans>Resolving audio…</Trans>}</p>}
+            {(p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="text-sm text-amber-200"><span>{p.error || <Trans>Resolving audio…</Trans>}</span>
+            {p.error && <PlaybackRecoveryActions p={p} />}</p>}
           </>}
           {dockMode === 'queue' ? <PlaybackQueue p={cataloguePlayer} grouped compact /> : !p.live && <section className="tsugi-dock-lyrics" aria-label={t`Track lyrics`}>
             {dockMode === 'lyrics' && <div className="tsugi-dock-lyric-track"><Artwork track={track} /><div className="min-w-0"><h2>{track.title}</h2><p><CatalogueByline track={track} kind="artist" open={openCurrent}/></p></div></div>}
@@ -634,7 +638,8 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
                 {standaloneSource}
                 {(p.loading || p.error) && (
                   <p role={p.error ? 'alert' : 'status'} className="mt-3 text-sm text-amber-200">
-                    {p.error || <Trans>Resolving audio…</Trans>}
+                    <span>{p.error || <Trans>Resolving audio…</Trans>}</span>
+            {p.error && <PlaybackRecoveryActions p={p} />}
                   </p>
                 )}
               </div>

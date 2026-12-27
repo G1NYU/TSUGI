@@ -1254,6 +1254,14 @@ pub fn handle(
             downloads.send(downloads::Command::VaultPrioritize { request, id })
         }
         Inbound::VaultChecksum { request, id } => downloads.send(downloads::Command::VaultChecksum { request, id }),
+        Inbound::VaultReveal { request, id } => {
+            #[cfg(windows)]
+            let revealed = request.len() <= 128 && downloads.vault_reveal_folder(&id)
+                .is_some_and(|folder| platform::open_external_checked(&folder.to_string_lossy()));
+            #[cfg(not(windows))]
+            let revealed = { let _ = id; false };
+            emit(Outbound::VaultRevealResult { request, revealed });
+        }
         Inbound::VaultVideoOpen { request, .. } => {
             // Unsupported shells acknowledge the request without changing the player.
             if let Some(reply) = vault_video_open_reply(request, || false, || {}) {

@@ -316,7 +316,8 @@ function EpisodeRow({
             <WideCard
               onClick={() => {
                 const startMs = ticksToMs(item.UserData?.PlaybackPositionTicks);
-                if (straight(item, startMs)) picker.play(item, { startMs });
+                if (kaiEdition && startMs > 0) navigate(versionsPath(item, undefined, true));
+                else if (straight(item, startMs)) picker.play(item, { startMs });
                 else navigate(versionsPath(item));
               }}
               image={(width) =>

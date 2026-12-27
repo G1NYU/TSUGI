@@ -1510,7 +1510,7 @@
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet > .tsugi-source-title {
   position:sticky;top:0;z-index:3;min-height:56px;padding-block:8px;
-  background:var(--tsugi-canvas);border-bottom:1px solid var(--oto-editorial-rule);
+  background:var(--tsugi-canvas);border-bottom:0;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet > .tsugi-source-title > button {width:40px;height:40px;flex:none;}
 :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet .tsugi-source-tabs {

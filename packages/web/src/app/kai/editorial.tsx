@@ -43,7 +43,7 @@ function KaiAnimeResume(){
     {items.length?<div className="tsugi-anime-resume-list">{items.map(item=>{
       const progress=progressOf(item),subtitle=itemSubtitle(item),minutesLeft=Math.ceil(remainingMs(item)/60000);
       const artwork=(width:number)=>landscapeUrls(client,item,{maxWidth:width});
-      return <button key={item.Id} type="button" className="tsugi-anime-resume-row" onClick={()=>navigate(versionsPath(item))}>
+      return <button key={item.Id} type="button" className="tsugi-anime-resume-row" onClick={()=>navigate(versionsPath(item, undefined, true))}>
         <span className="tsugi-anime-resume-art"><Artwork src={artwork} alt=""/><span className="tsugi-anime-play-float"><MovieGlyph name="tv"/></span></span>
         <span className="tsugi-anime-row-copy"><strong>{itemTitle(item)}</strong>{subtitle&&<small>{subtitle}</small>}
           {progress!==null&&<progress aria-label={t`Playback progress`} max={100} value={progress}/>}</span>

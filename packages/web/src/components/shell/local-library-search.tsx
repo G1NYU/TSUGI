@@ -6,10 +6,11 @@ import { SpotlightField } from './search-controls';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { searchLocalLibrary, type LibrarySearchRecord } from '@/lib/local-library-search';
 import { readLocalLibrary, type LibrarySnapshot } from '@/lib/local-library-read';
+import { useWorkspaceScope, workspaceScope, readMemory, rememberAction, toggleActionPin, canRememberAction, orderedActions } from '@/lib/workspace-navigation-memory';
 import './local-library-search.css';
 import './apple-spotlight.css';
 
-export type SpotlightAction = {id:string;label:string;icon:TsugiIconName;detail?:string;open():void};
+export type SpotlightAction = {id:string;label:string;icon:TsugiIconName;detail?:string;rememberable?:boolean;open():void};
 
 export function LocalLibrarySearch({ initialQuery, initialScope='all', books, readerReady, sourceActions, actions=[], initialActions=false, onClose, onOpen }: {
   initialQuery: string;
@@ -64,13 +65,19 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
   };
   const results=React.useMemo(()=>snapshot?searchLocalLibrary(snapshot.records,query,snapshot.watchProfile,scope==='all'?undefined:scope):[],[snapshot,query,scope]);
   const words=query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const matchingActions=actions.filter(action=>words.every(word=>
+  const profile=useWorkspaceScope();
+  const [,refreshActions]=React.useReducer(n=>n+1,0);
+  const savedMemory=readMemory(profile);
+  const disallowed = new Set(actions.filter(action=>action.rememberable===false).map(action=>action.id));
+  const memory={...savedMemory,pinned:savedMemory.pinned?.filter(id=>!disallowed.has(id)),recent:savedMemory.recent?.filter(id=>!disallowed.has(id))};
+  const matchingActions=orderedActions(actions,memory).filter(action=>words.every(word=>
     (action.label+' '+(action.detail??'')).toLocaleLowerCase().includes(word)));
+  const actionGroup=(id:string)=>memory.pinned?.includes(id)?'pinned':memory.recent?.includes(id)?'recent':'available';
   function invokeAction(action:SpotlightAction){
     if(openRequest.current)return;
     onClose();
     // Let the native dialog restore focus before opening a destination or settings.
-    requestAnimationFrame(()=>action.open());
+    requestAnimationFrame(()=>{if(workspaceScope()!==profile)return; action.open(); if(action.rememberable!==false)rememberAction(action.id,profile);});
   }
   async function open(record:LibrarySearchRecord){
     if(openRequest.current)return;
@@ -115,9 +122,11 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
     <div className="tsugi-spotlight-results">
     {actionMode?<>{matchingActions.length===0&&<p role="status"><Trans>No matching actions.</Trans></p>}
       {!!matchingActions.length&&<ul className="tsugi-library-search-results" aria-label={t`Available actions`}>
-        {matchingActions.map(action=><li key={action.id}><button type="button" className="tsugi-read-row tsugi-library-search-result" data-library-navigation data-spotlight-action={action.id} onClick={()=>invokeAction(action)}>
+        {matchingActions.map((action,index)=><React.Fragment key={action.id}>
+          {!query.trim()&&(index===0||actionGroup(matchingActions[index-1].id)!==actionGroup(action.id))&&actionGroup(action.id)!=='available'&&<li className="tsugi-spotlight-action-group">{actionGroup(action.id)==='pinned'?<Trans>Pinned</Trans>:<Trans>Recent actions</Trans>}</li>}
+          <li className="tsugi-spotlight-action-row" data-spotlight-group={actionGroup(action.id)}><button type="button" className="tsugi-read-row tsugi-library-search-result" data-library-navigation data-spotlight-action={action.id} onClick={()=>invokeAction(action)}>
           <TsugiIcon name={action.icon}/><span><strong>{action.label}</strong>{action.detail&&<small>{action.detail}</small>}</span><TsugiIcon name="right" className="tsugi-spotlight-result-cue"/>
-        </button></li>)}
+        </button>{profile&&action.rememberable!==false&&canRememberAction(action.id)&&<button type="button" className="tsugi-spotlight-pin" aria-label={memory.pinned?.includes(action.id)?t`Unpin ${action.label}`:t`Pin ${action.label}`} aria-pressed={memory.pinned?.includes(action.id)??false} title={memory.pinned?.includes(action.id)?t`Unpin action`:t`Pin action`} onClick={event=>{const pin=event.currentTarget;const focused=document.activeElement===pin;toggleActionPin(action.id,profile);refreshActions();if(focused)requestAnimationFrame(()=>{if(pin.isConnected)pin.focus({preventScroll:true});});}}><TsugiIcon name="bookmark"/></button>}</li></React.Fragment>)}
       </ul>}
     </>:<>
     {!snapshot && <p role="status"><Trans>Loading your saved items…</Trans></p>}

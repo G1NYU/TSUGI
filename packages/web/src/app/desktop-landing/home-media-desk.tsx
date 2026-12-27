@@ -6,7 +6,7 @@ import { Plural, Trans } from '@lingui/react/macro';
 import { FiArrowRight, FiCheck, FiChevronRight, FiX } from 'react-icons/fi';
 import { Artwork, type ArtworkSource } from '@/components/media/cards';
 import { TsugiMediaIcon } from '@/components/tsugi-brand';
-import { resumeKey, type ResumeRow, type ResumeTarget } from '@/lib/up-next';
+import { resumeKey, type ResumeRow, type ResumeTarget, normalizeHomeResumePriority } from '@/lib/up-next';
 import { useResumeArtwork } from '@/lib/hosts/shell/watch-artwork';
 import { readImage } from '@/lib/hosts/shell/reading';
 import { watchResumePresentation } from '@/lib/hosts/shell/watch-presentation';
@@ -121,7 +121,11 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies,still}:{still:bo
         })}
         {!home.length&&<p className="queue-empty" role="status">{loading?<Trans>Checking your libraries…</Trans>:<Trans>No recent media yet.</Trans>}</p>}
       </div>
-      <div className="queue-footer"><button type="button" className="textbtn" data-surface-finish="glass-pill" onClick={onUpNext}><Trans>Open Up next</Trans><FiArrowRight aria-hidden/></button></div>
+      <div className="queue-footer"><button type="button" className="textbtn" data-surface-finish="glass-pill" onClick={onUpNext}><Trans>Open Up next</Trans><FiArrowRight aria-hidden/></button>
+        {library.priorityAvailable&&<label className="home-priority"><span className="sr-only"><Trans>Prioritize on Home</Trans></span><select className="tsugi-menu-select" aria-label={t`Prioritize on Home`} value={library.priority} onChange={event=>{setSelected(undefined);library.setPriority(normalizeHomeResumePriority(event.currentTarget.value));}}>
+          <option value="automatic">{t`Automatic`}</option><option value="video">{t`Watching first`}</option><option value="read">{t`Reading first`}</option><option value="music">{t`Listening first`}</option>
+        </select></label>}
+      </div>
     </aside>
     <dialog ref={detail} className="home-detail" aria-labelledby="home-detail-title" onClose={()=>detailsOpener.current?.focus()}>
       {row&&<><div className="sheet-head"><div><span className="kicker">{resumeMediaLabel(row)}</span><h2 id="home-detail-title" ref={detailTitle} tabIndex={-1}>{row.title}</h2></div>

@@ -22,6 +22,7 @@ import { streamsItself } from '@/lib/playback/stream';
 import { useSession } from '@/lib/jellyfin/session';
 import { party } from '@/lib/party/party';
 import {
+  confirmedResumeMs, confirmedVersions, isResumeVideo,
   findVersion,
   lastVersions,
   playableSources,
@@ -30,7 +31,7 @@ import { usePlay } from '@/features/player/use-play';
 import { currentHost } from '@/lib/hosts';
 import { useRestoreFocus } from '@/lib/input';
 import { airsLater, itemSubtitle, itemTitle, ticksToMs } from '@/lib/format';
-import { itemPath, navigate, to } from '@/lib/paths';
+import { itemPath, navigate, to, versionsPath } from '@/lib/paths';
 import { settings, useSetting } from '@/lib/settings';
 import type { BaseItemDto, PlaybackInfoResponse } from '@/lib/jellyfin/types';
 import { type Request, Versions, focusSelf } from './version-list';
@@ -94,33 +95,46 @@ export function useStraightPlay(): (
   startMs: number
 ) => boolean {
   const [autoPlay] = useSetting(settings.playback.autoPlayFirst);
+  const {client, user} = useSession();
   return React.useCallback(
     (item, startMs) =>
-      autoPlay || isLive(item) || !!rememberedVersion(item, startMs),
-    [autoPlay]
+      autoPlay || isLive(item) || (kaiEdition && isResumeVideo(item)
+        ? startMs > 0 && !!confirmedVersions.get(client.base, user.Id, item)
+        : !!rememberedVersion(item, startMs)),
+    [autoPlay, client.base, user.Id]
   );
 }
 
 /** Opens the picker once, then drops `pick` from the address. */
 export function PickOnArrival({
   itemId,
-  playlist,
+  playlist, quick = false, resumeAt,
 }: {
   itemId: string;
   playlist?: string;
+  quick?: boolean;
+  resumeAt?: number;
 }) {
-  const item = useItem(itemId);
+  const item = useItem(itemId, { fresh: quick });
+  const {client, user} = useSession();
   const picker = useVersionPicker();
   const opened = React.useRef(false);
   React.useEffect(() => {
-    if (!item.data || opened.current) return;
+    if (!item.data || opened.current || (quick && item.isFetching)) return;
+    if (quick && !item.isError && !item.isFetchedAfterMount) return;
     opened.current = true;
+    const startMs = quick ? (item.isError ? 0 : confirmedResumeMs(item.data)) : resumeAt && Number.isFinite(resumeAt) && resumeAt > 0 ? resumeAt : ticksToMs(item.data.UserData?.PlaybackPositionTicks);
+    const exact = quick && item.data.Id === itemId && startMs > 0 && confirmedVersions.get(client.base, user.Id, item.data);
+    if (exact && chosenPlayer().kind === 'app' && !currentHost().play && party.state()?.status !== 'live') {
+      navigate(to.play(itemId, exact, startMs, playlist, true), { replace: true });
+      return;
+    }
     picker.open(item.data, {
-      startMs: ticksToMs(item.data.UserData?.PlaybackPositionTicks),
+      startMs,
       playlist,
     });
     navigate(itemPath(item.data), { replace: true });
-  }, [item.data, picker, playlist]);
+  }, [item.data, item.isFetching, item.isError, item.isFetchedAfterMount, picker, playlist, quick, resumeAt, client.base, user.Id, itemId]);
   return null;
 }
 
@@ -209,7 +223,7 @@ export function VersionPickerProvider({
       const { replace, playlist } = opts;
       const last = opts.version
         ? { id: opts.version }
-        : rememberedVersion(item, startMs);
+        : kaiEdition && isResumeVideo(item) ? undefined : rememberedVersion(item, startMs);
       // The player page finds the version itself, and lists them if it is gone.
       if (
         !currentHost().play &&
@@ -301,6 +315,10 @@ export function VersionPickerProvider({
         const version = opts?.version;
         const replace = opts?.replace;
         const playlist = opts?.playlist;
+        if (kaiEdition && isResumeVideo(item) && startMs > 0 && !version && !opts?.held) {
+          askIfUnaired([item], () => navigate(versionsPath(item, playlist, true), { replace }));
+          return;
+        }
         // Holding still lists the versions.
         const local = !opts?.held && latest.current.downloaded(item);
         if (

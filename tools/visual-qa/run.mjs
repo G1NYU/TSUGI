@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const dist = join(root, 'packages/web/dist-standalone');
+const dist = process.env.TSUGI_DESIGN_DIST ? resolve(process.env.TSUGI_DESIGN_DIST) : join(root, 'packages/web/dist-standalone');
 const playwright = process.env.TSUGI_READER_PLAYWRIGHT;
 if (!playwright) throw new Error('Set TSUGI_READER_PLAYWRIGHT to the absolute path of the Playwright index.mjs installed for QA.');
 await access(resolve(playwright));

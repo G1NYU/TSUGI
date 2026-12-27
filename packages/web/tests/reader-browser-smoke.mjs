@@ -148,7 +148,7 @@ import { verifyAnimeTvVersionBrowser, verifyAnimeThemeDiscoveryBrowser } from '.
 import { verifyWatchWindowChromeBrowser } from './watch-window-chrome-browser.mjs';
 import { verifyAccountAvatarsBrowser } from './account-avatars-browser.mjs';
 import { verifyWatchCustomPosterBrowser } from './watch-custom-poster-browser.mjs';
-import { verifyMusicPlaybackFallbackBrowser } from './music-playback-fallback-browser.mjs';
+import { verifyMusicPlaybackFallbackBrowser, verifyMusicFolderRecoveryBrowser } from './music-playback-fallback-browser.mjs';
 import { verifyPortableCataloguesBrowser } from './portable-catalogues-browser.mjs';
 import { verifyAsianDramaBrowser } from './watch-asian-drama-browser.mjs';
 import { verifyWatchAmvArchiveBrowser } from './watch-amv-archive-browser.mjs';
@@ -264,7 +264,11 @@ readerSmoke: try {
         chapters.push({ ...chapters[0], id: 100 + at, chapterNumber: at, name: 'Chapter ' + at });
     };
     state.enableExactResumeFixture = () => {
+      state.exactResumeFixture = true;
       chapters[0].lastPageRead = 1;
+      chapters[0].isBookmarked = false;
+      chapters[1].isBookmarked = true;
+      state.changeCatchUpProgress = () => { chapters[0] = { ...chapters[0], lastPageRead: chapters[0].lastPageRead + 1 }; };
       const alternate = { ...chapters[0], id: 13, scanlator: 'Alternate', lastPageRead: 2 };
       chapters.push(alternate);
       manga.lastReadChapter = alternate;
@@ -324,6 +328,7 @@ readerSmoke: try {
             backups.push({row,archive:a.archive});data=a.kind==='save-scheduled'?{backup:row,removed:0,retentionIncomplete:false}:row;
           }else if(a.kind==='storage')data={rows:['backups','reader','webview','logs','downloads','other',...(a.detailed?['readerChapters','readerCache','webCache']:[])].map((kind,i)=>({kind,bytes:1024*(i+1),files:1,skipped:i===2?1:0,complete:i!==2}))};
           else if(a.kind==='list')data={folder:'C:/Fixture/data/backups',backups:backups.map(item=>item.row)};
+          else if(a.kind==='reveal-folder'){(state.backupReveals??=[]).push(a);data={opened:true};}
           else if(a.kind==='open'){
             const item=backups.find(item=>item.row.name===a.name);
             if(item)data={archive:item.archive};else error='missing';
@@ -617,7 +622,7 @@ readerSmoke: try {
                 .map(([id,name,lang]) => ({ identity:identity('source',id), name,lang,displayName:null,supportsLatest:null,isConfigurable:null,contentWarning:null,contentType:'MANGA',upstreamBroken:false, ...(f.sourceId ? {desktopReadable:id===sourceId,supportsSearch:id===sourceId} : {}) }));
               data = { engine,nodes,totalCount:nodes.length,complete:true };
             } else if (q.kind === 'catalogue' && same(q.source,'source',sourceId) && [1,2].includes(q.page)) {
-              data = { engine,source:q.source,items:q.page===1?[title]:[],nextPage:q.page===1?2:null };
+              if(f.failCatalogue)error='Fixture catalogue failure';else data = { engine,source:q.source,items:q.page===1?[title]:[],nextPage:q.page===1?2:null };
             } else if (q.kind === 'manga' && same(q.manga,'manga',mangaId)) {
               data = { title,description:'Original deterministic fixture.',saved:f.saved,chapters:[{identity:identity('chapter',chapterId),title:'Original Redo chapter',number:1,volume:1,branch:'English',scanlator:'Fixture'}, {identity:identity('chapter',mangaId+':72'),title:'Original next chapter',number:2,volume:1,branch:'English',scanlator:'Fixture'}] };
             } else if (q.kind === 'set-library' && same(q.manga,'manga',mangaId)) {
@@ -698,7 +703,7 @@ readerSmoke: try {
             if(change.page!==undefined)state.backupPage=change.page;
             data={confirmed:1,total:1,complete:true};break;
           }
-          case 'cached-manga': data = a.id === 3 ? { manga: state.titleSettingsFixture?{...replacement,title:'Second reader fixture',inLibrary:true}:replacement, chapters: replacementChapters } : a.id === 4 ? { manga: batchTitle, chapters: [] } : { manga, chapters: state.titleSettingsFixture ? [{...chapters[0],lastPageRead:2,isRead:false},chapters[1]] : chapters }; break;
+          case 'cached-manga': data = a.id === 3 ? { manga: state.titleSettingsFixture?{...replacement,title:'Second reader fixture',inLibrary:true}:replacement, chapters: replacementChapters } : a.id === 4 ? { manga: batchTitle, chapters: [] } : { manga, chapters: state.titleSettingsFixture ? [{...chapters[0],lastPageRead:2,isRead:false},chapters[1]] : chapters }; if (state.exactResumeFixture) data = structuredClone(data); break;
           case 'start-library-update': state.updateChecks++; data = { jobsInfo: { isRunning: true, totalJobs: 1, finishedJobs: 0, skippedCategoriesCount: 0, skippedMangasCount: 0 } }; break;
           case 'library-update-status': data = { jobsInfo: { isRunning: false, totalJobs: state.updateChecks ? 1 : 0, finishedJobs: state.updateChecks ? 1 : 0, skippedCategoriesCount: 0, skippedMangasCount: 0 } }; break;
           case 'trackers': data = nodes([{ id: 1, name: 'MyAnimeList', isLoggedIn: !!state.trackerConnected, supportsReadingDates: true, supportsPrivateTracking: false }]); break;
@@ -892,6 +897,8 @@ readerSmoke: try {
     ['verifyTsugiWhatsNewBrowser', browser => verifyTsugiWhatsNewBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAioVersionFilterMemoryBrowser', browser => verifyAioVersionFilterMemoryBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAioPlaybackDiagnosticsBrowser', browser => verifyAioPlaybackDiagnosticsBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyPortableCataloguesBrowser', browser => verifyPortableCataloguesBrowser({browser,origin,installDesktopFixture})],
+    ['verifySourceHealthBrowser', browser => verifySourceHealthBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyAioHomeResumeBrowser', browser => verifyAioHomeResumeBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchOpeningBrowser', browser => verifyWatchOpeningBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchAutoplayNextBrowser', browser => verifyWatchAutoplayNextBrowser({ browser,origin,installDesktopFixture })],
@@ -1002,6 +1009,7 @@ readerSmoke: try {
     ['verifyWindowsMusicSettingsBrowser', browser => verifyWindowsMusicSettingsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyNativeMusicOutputBrowser', browser => verifyNativeMusicOutputBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyMusicPlaybackFallbackBrowser', browser => verifyMusicPlaybackFallbackBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyMusicFolderRecoveryBrowser', browser => verifyMusicFolderRecoveryBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyDlnaMusicSettingsBrowser', browser => verifyDlnaMusicSettingsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyClassicTransportGlassBrowser', browser => verifyClassicTransportGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyFrostedPlayerBrowser', browser => verifyFrostedPlayerBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

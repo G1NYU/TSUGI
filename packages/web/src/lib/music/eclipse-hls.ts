@@ -21,7 +21,7 @@ export function addonHlsRequest(manifestUrl: string, target: string, init: Reque
 
 /** Use the existing browser MSE engine, not a native unrestricted URL loader.
  * The cleanup also invalidates a delayed dynamic import on a replaced track. */
-export function mountAddonHls(url: string, audio: HTMLAudioElement, onFatal: () => void): () => void {
+export function mountAddonHls(url: string, audio: HTMLAudioElement, onFatal: (codecFailure: boolean) => void): () => void {
   let stopped = false;
   let engine: Hls | null = null;
   const ready = () => clearTimeout(timer);
@@ -33,12 +33,12 @@ export function mountAddonHls(url: string, audio: HTMLAudioElement, onFatal: () 
     engine?.destroy();
     engine = null;
   };
-  const fail = () => {
+  const fail = (codecFailure = false) => {
     if (stopped) return;
     dispose();
-    onFatal();
+    onFatal(codecFailure);
   };
-  const timer = setTimeout(fail, 30_000);
+  const timer = setTimeout(() => fail(), 30_000);
   audio.addEventListener('loadeddata', ready, { once: true });
   void (async () => {
     addonHlsRequest(url, url);
@@ -56,9 +56,10 @@ export function mountAddonHls(url: string, audio: HTMLAudioElement, onFatal: () 
       // Fail closed if this browser cannot use the fetch loader.
       xhrSetup: async () => { throw new Error('Addon HLS requires credential-free fetch.'); },
     });
-    engine.on(HlsEngine.Events.ERROR, (_event, data) => { if (data.fatal) fail(); });
+    engine.on(HlsEngine.Events.ERROR, (_event, data) => { if (data.fatal) fail(data.type === HlsEngine.ErrorTypes.MEDIA_ERROR &&
+      ['manifestIncompatibleCodecsError', 'bufferIncompatibleCodecsError'].includes(data.details)); });
     engine.attachMedia(audio);
     engine.loadSource(url);
-  })().catch(fail);
+  })().catch(() => fail());
   return dispose;
 }

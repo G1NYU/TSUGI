@@ -273,10 +273,10 @@ export async function verifyMusicSettingsDrawerDensityBrowser({ browser, origin,
         const alpha=node=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=getComputedStyle(node).backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3];};
         const badge=sheet.querySelector('[data-count-badge]'), r=badge.getBoundingClientRect(), range=document.createRange();range.selectNodeContents(badge);const text=range.getBoundingClientRect(), style=getComputedStyle(badge);
         ctx.font=`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;const m=ctx.measureText(badge.textContent);
-        return {panel:alpha(sheet),scrim:alpha(sheet.parentElement),header:alpha(sheet.querySelector('.tsugi-source-title')),action:alpha(sheet.querySelector('.tsugi-source-provider-actions button')),blur:getComputedStyle(sheet).backdropFilter,
+        return {panel:alpha(sheet),scrim:alpha(sheet.parentElement),header:alpha(sheet.querySelector('.tsugi-source-title')),headerRule:getComputedStyle(sheet.querySelector('.tsugi-source-title')).borderBottomWidth,action:alpha(sheet.querySelector('.tsugi-source-provider-actions button')),blur:getComputedStyle(sheet).backdropFilter,
           countY:text.top-r.top+m.fontBoundingBoxAscent+(m.actualBoundingBoxDescent-m.actualBoundingBoxAscent)/2-r.height/2};
       });
-      assert.ok(material.panel>0&&material.panel<190&&material.scrim<75&&material.header===0&&material.action>0&&material.action<100&&material.blur.includes('blur(')&&Math.abs(material.countY)<=.75,
+      assert.ok(material.panel>0&&material.panel<190&&material.scrim<75&&material.header===0&&material.headerRule==='0px'&&material.action>0&&material.action<100&&material.blur.includes('blur(')&&Math.abs(material.countY)<=.75,
         'Source drawer is frosted, background is still recognizable and count ink is centered: '+JSON.stringify(material));
       if(screenshotDir)await page.screenshot({path:screenshotDir+'/music-settings-installed-'+width+'.png',animations:'disabled'});
       await tab('Addon store').press('Enter');

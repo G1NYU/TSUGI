@@ -665,3 +665,9 @@
   }
   :root[data-host='desktop'][data-edition='kai'] .kura-page .kura-transfer-details::backdrop {background:color-mix(in srgb,var(--tsugi-canvas) 18%,transparent);}
 }
+
+.kura-retry-selection { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:4px 2px 8px; color:var(--tsugi-muted); font-size:12px; }
+.kura-retry-checkbox { flex:none; width:18px; height:18px; margin:10px 0; accent-color:currentColor; cursor:pointer; }
+.kura-batch-retry-results { display:grid; gap:10px; max-height:40vh; overflow:auto; }
+.kura-batch-retry-results section { padding:8px 0; border-bottom:1px solid var(--tsugi-line); }
+.kura-batch-retry-results p { color:var(--tsugi-muted); margin:4px 0; }

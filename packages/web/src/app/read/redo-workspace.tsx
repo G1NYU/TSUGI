@@ -52,9 +52,11 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
   const [view, setView] = React.useState<View>('repositories');
   const [source, setSource] = React.useState<EngineSource | null>(null);
   const [catalogue, setCatalogue] = React.useState<Catalogue | null>(null);
+  const [catalogueRetry, setCatalogueRetry] = React.useState<{ source: EngineSource; mode: Mode; query: string; next: boolean } | null>(null);
   const [saved, setSaved] = React.useState<EngineSaved | null>(null);
   const [details, setDetails] = React.useState<EngineDetails | null>(null);
   const [open, setOpen] = React.useState<EngineOpenChapter | null>(null);
+  const [lastOpened, setLastOpened] = React.useState<string>();
   const [progress, setProgress] = React.useState<Record<string, EngineProgress>>({});
   const [readerKey, setReaderKey] = React.useState<string>();
   const [chapterCommentId, setChapterCommentId] = React.useState<string>();
@@ -72,8 +74,8 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
     if (!active) {
       revision.current++;
       attempted.current = false;
-      setOpen(null); setDetails(null); setSource(null); setCatalogue(null); setSaved(null); setRepositories(null);
-      setView('repositories'); setProgress({}); setError('');
+      setOpen(null); setDetails(null); setSource(null); setCatalogue(null); setCatalogueRetry(null); setSaved(null); setRepositories(null);
+      setView('repositories'); setProgress({}); setLastOpened(undefined); setError('');
     }
   }, [active]);
   React.useLayoutEffect(() => {
@@ -155,7 +157,8 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
       !sameIdentity(catalogue.result.source, item.identity)))) return Promise.resolve();
     return run(async current => {
       setSource(item); setView('catalogue');
-      if (!next) setCatalogue(null);
+      if (!catalogue || !sameIdentity(catalogue.result.source, item.identity)) setCatalogue(null);
+      setCatalogueRetry({ source: item, mode, query: term, next });
       const result = await send<EngineCatalogue>({ kind: 'catalogue', source: item.identity, page, mode, ...(term ? { query: term } : {}) });
       if (!current()) return;
       if (result?.engine !== ENGINE || !result.source || !sameIdentity(result.source, item.identity) ||
@@ -163,6 +166,7 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
           (result.nextPage !== null && result.nextPage !== page + 1)) throw invalid();
       const items = next && catalogue ? [...catalogue.result.items, ...result.items] : result.items;
       setCatalogue({ mode, query: term, page, result: { ...result, items: [...new Map(items.map(row => [row.identity.id, row])).values()] } });
+      setCatalogueRetry(null);
     });
   }
   function showSaved(kind: 'library' | 'history') {
@@ -183,6 +187,7 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
           result.chapters.some(chapter => chapter.identity?.engine !== ENGINE || chapter.identity.kind !== 'chapter' ||
             !chapter.identity.id.startsWith(manga.id + ':')) || typeof result.saved !== 'boolean') throw invalid();
       returnView.current = view;
+      setLastOpened(previous?.lastChapter?.id);
       setProgress(previous?.lastChapter && previous.progress ? { [previous.lastChapter.id]: previous.progress } : {});
       setDetails(result); setView('details');
     });
@@ -220,6 +225,7 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
       if (!current()) { await closeChapter(result).catch(() => {}); return; }
       setReaderKey(key);
       setChapterCommentId(commentId);
+      setLastOpened(chapter.identity.id);
       setProgress(previous => ({ ...previous, [chapter.identity.id]: result.resume }));
       setOpen(result);
     });
@@ -228,9 +234,9 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
     if (!open) return;
     setProgress(previous => ({ ...previous, [open.identity.id]: { index, pageCount: open.pageCount, finished: finished || !!previous[open.identity.id]?.finished } }));
   }
-  return { capability, inventory, view, source, catalogue, saved, details, open, progress, readerKey, chapterCommentId, error,
+  return { capability, inventory, view, source, catalogue, saved, details, open, progress, lastOpened, readerKey, chapterCommentId, error,
     busy: busy || working, reviewed, loadSources, browse, showSaved, showDetails, back, toggleLibrary, openChapter,
-    repositories, repositoryAction, showCatalogueOrigin,
+    repositories, repositoryAction, showCatalogueOrigin, catalogueRetry,
     savedProgress, closeReader: () => setOpen(null) };
 }
 type Workspace = ReturnType<typeof useRedoWorkspace>;
@@ -373,6 +379,7 @@ export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages 
   const rows = w.inventory?.nodes ?? [];
   const detailsSourceId = w.details?.title.identity.id.split(':')[0];
   const detailsSource = detailsSourceId && rows.find(row => row.identity.id === detailsSourceId)?.name;
+  const resume = w.details?.chapters.find(chapter => chapter.identity.id === w.lastOpened && w.progress[chapter.identity.id] && !w.progress[chapter.identity.id].finished);
   const card = (row: {identity: ReaderIdentity<'manga'>; title: string}, saved?: SavedRow) =>
     <button type="button" className="tsugi-manga-card" key={row.identity.id} disabled={w.busy} onClick={() => void w.showDetails(row.identity,saved)}>
       <EngineCover identity={row.identity} title={row.title} visible={visible}/><span className="tsugi-manga-title">{row.title}</span>
@@ -404,6 +411,7 @@ export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages 
         <CompactSearch fieldClass="grow" maxLength={200} value={query} onChange={event => setQuery(event.target.value)} aria-label={t({ id: 'Search manga', message: 'Search manga' })} placeholder={t({ id: 'Search manga', message: 'Search manga' })}/>
         <button className="tsugi-read-action" disabled={w.busy || !query.trim()}><Trans id="Search">Search</Trans></button>
       </form>}
+      {w.error && w.catalogueRetry && sameIdentity(w.catalogueRetry.source.identity, w.source.identity) && <div className="mb-3 flex flex-wrap items-center gap-2">{!!w.catalogue?.result.items.length && <span className="text-sm text-[--tsugi-muted]"><Trans id="Showing the last successful results. Retry to refresh them.">Showing the last successful results. Retry to refresh them.</Trans></span>}<button type="button" className="tsugi-read-action" disabled={w.busy} onClick={() => { const failed = w.catalogueRetry; if (failed) void w.browse(failed.source, failed.mode, failed.query, failed.next); }}><Trans id="Retry">Retry</Trans></button></div>}
       <div className="tsugi-manga-grid">{w.catalogue?.result.items.map(row => card(row))}</div>
       {w.catalogue && !w.catalogue.result.items.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No manga found.">No manga found.</Trans></p>}
       {w.catalogue?.result.nextPage && <button className="tsugi-read-action mt-4" disabled={w.busy} onClick={() => void w.browse(w.source!,w.catalogue!.mode,w.catalogue!.query,true)}><Trans id="More results">More results</Trans></button>}
@@ -413,6 +421,7 @@ export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages 
         <div className="min-w-0 flex-1"><p className="mb-2 text-sm text-[--tsugi-muted]"><Trans id="Kotatsu Redo">Kotatsu Redo</Trans>{detailsSourceId && <> · {detailsSource || detailsSourceId}</>}</p><h3 className="mb-2 text-2xl font-semibold break-words">{w.details.title.title}</h3>
           <p className="mb-4 text-sm text-[--tsugi-muted]">{w.details.title.authors.join(' · ')}</p>
           <button className="tsugi-read-action tsugi-series-primary" disabled={w.busy} onClick={() => void w.toggleLibrary()}>{w.details.saved ? <Trans id="Remove from library">Remove from library</Trans> : <Trans id="Add to library">Add to library</Trans>}</button>
+          {resume && <button type="button" className="tsugi-read-action ml-2" disabled={w.busy} onClick={() => void w.openChapter(resume)}><Trans id="Resume">Resume</Trans> · {chapterName(resume,w.details.chapters.indexOf(resume))} · {w.progress[resume.identity.id].index + 1}/{w.progress[resume.identity.id].pageCount}</button>}
           {w.details.description && <p className="mt-4 whitespace-pre-wrap break-words">{w.details.description}</p>}
         </div></div>
       <h3 className="reader-chapter-heading mb-3"><Trans id="Chapters">Chapters</Trans> <span className="reader-chapter-count" data-count-badge="heading">{w.details.chapters.length}</span></h3>
