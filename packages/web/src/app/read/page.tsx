@@ -1175,9 +1175,22 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   function renderSourceRow(item: Source, groupKey: string, languageCount: number, extensionName?: string) {
     const multiple = languageCount > 1;
 
-    return <div key={groupKey} data-ui="installed-source-row" className="tsugi-read-row flex-wrap gap-3"><button data-source-id={item.id} className="flex min-w-0 basis-52 flex-1 items-center gap-3 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[--tsugi-accent]" disabled={busy} onClick={() => browseInstalledSource(item)}>
-            <SourceIcon extension={item.extension} /><span className="min-w-0 flex-1 text-left"><span className="block break-words font-medium">{multiple ? extensionName || item.name : item.displayName || item.name}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{multiple ? <Trans id="{languageCount} languages">{languageCount} languages</Trans> : languageLabel(item.lang)}</span><span>{contentWarningLabel(item.contentWarning)}</span>{!multiple && item.supportsLatest && <span><Trans id="Latest supported">Latest supported</Trans></span>}{!multiple && item.isConfigurable && <span><Trans id="Configurable source">Configurable source</Trans></span>}</span>{item.extension && <><span className="block break-words text-xs text-[--tsugi-muted]">{item.extension.name} · {versionLabel(item.extension.versionName, item.extension.isInstalled)}</span><span className="block break-all text-xs text-[--tsugi-muted]">{item.extension.pkgName}</span><ReaderRepositoryOrigin index={item.extension.storeIndexUrl} name={stores.find(store => store.indexUrl === item.extension?.storeIndexUrl)?.name}/>{item.extension.isObsolete ? <span className="text-xs text-[--tsugi-muted]"><Trans id="Obsolete extension">Obsolete extension</Trans></span> : item.extension.hasUpdate && <span className="text-xs text-[--tsugi-accent]"><Trans id="Extension update available">Extension update available</Trans></span>}</>}</span><FiChevronRight className="shrink-0" aria-hidden />
-          </button><SourceHealthBadge source={mangaHealth(item)} announce /><SourceHealthCheck source={mangaHealth(item)} disabled={busy || globalSearching} onCheck={() => void run(() => checkMangaSource(item))} />{item.isConfigurable && <button className="tsugi-read-action" aria-label={sourceSettingsLabel(item.displayName || item.name)} disabled={busy} onClick={() => setSourceSettings(item)}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button>}</div>;
+    return <div key={groupKey} data-ui="installed-source-row" className="tsugi-read-row yomi-source-directory-row">
+      <button data-source-id={item.id} className="yomi-source-directory-main rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[--tsugi-accent]" disabled={busy} onClick={() => browseInstalledSource(item)}>
+        <SourceIcon extension={item.extension} />
+        <span className="min-w-0 flex-1 text-left">
+          <span className="yomi-source-directory-name">{multiple ? extensionName || item.name : item.displayName || item.name}</span>
+          <span className="yomi-source-directory-meta"><span>{multiple ? <Trans id="{languageCount} languages">{languageCount} languages</Trans> : languageLabel(item.lang)}</span><span>{contentWarningLabel(item.contentWarning)}</span>{!multiple && item.supportsLatest && <span><Trans id="Latest supported">Latest supported</Trans></span>}{!multiple && item.isConfigurable && <span><Trans id="Configurable source">Configurable source</Trans></span>}</span>
+          {item.extension && <>
+            <span className="yomi-source-directory-meta"><span>{item.extension.name !== (multiple ? extensionName || item.name : item.displayName || item.name) && <>{item.extension.name} · </>}{versionLabel(item.extension.versionName, item.extension.isInstalled)}</span><span className="break-all">{item.extension.pkgName}</span>{item.extension.isObsolete ? <span><Trans id="Obsolete extension">Obsolete extension</Trans></span> : item.extension.hasUpdate && <span className="text-[--tsugi-accent]"><Trans id="Extension update available">Extension update available</Trans></span>}</span>
+            <ReaderRepositoryOrigin index={item.extension.storeIndexUrl} name={stores.find(store => store.indexUrl === item.extension?.storeIndexUrl)?.name}/>
+          </>}
+        </span><FiChevronRight className="shrink-0" aria-hidden />
+      </button>
+      <SourceHealthBadge source={mangaHealth(item)} announce />
+      <SourceHealthCheck source={mangaHealth(item)} disabled={busy || globalSearching} onCheck={() => void run(() => checkMangaSource(item))} />
+      {item.isConfigurable && <button className="tsugi-read-action yomi-source-directory-settings" aria-label={sourceSettingsLabel(item.displayName || item.name)} disabled={busy} onClick={() => setSourceSettings(item)}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button>}
+    </div>;
   }
 
   const selectedSource = sources.find(item => item.id === source) ?? globalResults.find(group => group.source.id === source)?.source;
@@ -1370,7 +1383,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
 
   const libraryHero=visible&&!details&&!previewManga&&!importedEntry&&!reader&&tab==='library';
   const readingHeader=<header className="tsugi-reading-header">
-        <div><p className="yomi-eyebrow"><Trans id="Your reading space">Your reading space</Trans></p><h1 tabIndex={-1}>{details || previewManga || importedEntry ? t({ id: "Series", message: "Series" }) : tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
+        <div>{tab !== 'browse' && <p className="yomi-eyebrow"><Trans id="Your reading space">Your reading space</Trans></p>}<h1 tabIndex={-1}>{details || previewManga || importedEntry ? t({ id: "Series", message: "Series" }) : tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
           {!details && tab === 'settings' && settingsPage === null && <p className="yomi-settings-summary"><Trans id="Set up your sources, reading layout and connected trackers.">Set up your sources, reading layout and connected trackers.</Trans></p>}
           {!details && !importedEntry && tab === 'library' && (library || collectionItems.length>0) && <p className="tsugi-library-summary"><Trans id="Saved titles">Saved titles</Trans> <strong data-count-badge="compact">{collectionItems.length}</strong><span aria-hidden="true"> · </span><Trans id="Unread chapters">Unread chapters</Trans> <strong data-count-badge="compact">{allLibrary.reduce((sum, manga) => sum + (manga.unreadCount || 0), 0)}</strong></p>}
         </div>
@@ -1425,17 +1438,17 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     </TsugiRail>
     <div className="tsugi-reading-content" ref={content}>
       {!libraryHero&&readingHeader}
-    {(libraryHero || (visible&&!details&&!previewManga&&!importedEntry&&!reader&&tab==='browse'&&browseTab==='sources')) && <LandscapeSpotlight
-      readingHeader={libraryHero?{area:'library',content:readingHeader}:undefined}
-      designArea="read" localArtwork={tab === 'browse' ? '/design/shared/hero-neon.webp' : '/design/yomi/hero-torii.webp'}
-      title={featured?.title || (tab === 'browse' ? t({ id: 'Find your next story.', message: 'Find your next story.' }) : t({ id: 'A world between pages.', message: 'A world between pages.' }))}
+    {libraryHero && <LandscapeSpotlight
+      readingHeader={{area:'library',content:readingHeader}}
+      designArea="read" localArtwork="/design/yomi/hero-torii.webp"
+      title={featured?.title || t({ id: 'A world between pages.', message: 'A world between pages.' })}
       eyebrow={featured ? t({ id: 'Continue reading', message: 'Continue reading' }) : t({ id: 'Reading room', message: 'Reading room' })}
       description={featured?.lastReadChapter?.name || t({ id: 'Find your next story or return to your collection.', message: 'Find your next story or return to your collection.' })}
-      actionLabel={featured ? t({ id: 'Resume reading', message: 'Resume reading' }) : tab === 'browse' ? t({ id: 'Search manga', message: 'Search manga' }) : t({ id: 'Explore sources', message: 'Explore sources' })}
+      actionLabel={featured ? t({ id: 'Resume reading', message: 'Resume reading' }) : t({ id: 'Explore sources', message: 'Explore sources' })}
       featuredKey={featured ? String(featured.id) : undefined}
       featuredPresentation={featured ? <SeriesArtwork key={String(featured.id)} manga={featured} imported={catalogueEntry(featured)} featured visible={visible} fallbackEnabled={visible && coverFallback} /> : undefined}
       onNextFeatured={featured && continuing.length>1 ? ()=>setSpotlightChoice({anchor:spotlightAnchor,id:String(continuing[(continuing.indexOf(featured)+1)%continuing.length].id)}) : undefined}
-      onAction={() => { if (featured) void run(() => resumeManga(featured)); else switchBrowse(tab === 'library' ? 'sources' : 'search'); }} disabled={busy} />}
+      onAction={() => { if (featured) void run(() => resumeManga(featured)); else switchBrowse('sources'); }} disabled={busy} />}
     {!details && (tab === 'history' || tab === 'updates') && <YomiBanner eyebrow={tab === 'history' ? t({ id: 'The path so far', message: 'The path so far' }) : t({ id: 'Back on the shelf', message: 'Back on the shelf' })} title={tab === 'history' ? t({ id: 'Your reading journal.', message: 'Your reading journal.' }) : t({ id: 'One chapter becomes another.', message: 'One chapter becomes another.' })} description={tab === 'history' ? t({ id: 'Return to the exact chapter you opened.', message: 'Return to the exact chapter you opened.' }) : t({ id: 'Newly discovered unread chapters from your library.', message: 'Newly discovered unread chapters from your library.' })} />}
     {!details && tab === 'categories' && <YomiBanner eyebrow={t({ id: 'Collected by you', message: 'Collected by you' })} title={t({ id: 'A home for every story.', message: 'A home for every story.' })} description={t({ id: 'Create shelves for the stories you want to keep together.', message: 'Create shelves for the stories you want to keep together.' })} artwork="/design/shared/hero-train.webp" />}
     {!details && tab === 'downloads' && <YomiBanner eyebrow={t({ id: 'Stories to take with you', message: 'Stories to take with you' })} title={t({ id: 'Ready for the next chapter.', message: 'Ready for the next chapter.' })} description={t({ id: 'Manage your chapter queue and check the latest download status.', message: 'Manage your chapter queue and check the latest download status.' })} artwork="/design/shared/hero-train.webp" />}
@@ -1694,7 +1707,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       </section>
     ) : tab === 'browse' ? (
       <section>
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <nav className="tsugi-read-subnav" data-selection-glide="border" aria-label={t({ id: "Browse sections", message: "Browse sections" })}>
           {[{ id: 'sources' as const, label: t({ id: "Sources", message: "Sources" }), Icon: FiCompass }, { id: 'feed' as const, label: t({ id: "Feed", message: "Feed" }), Icon: FiCompass }, { id: 'extensions' as const, label: t({ id: "Extensions", message: "Extensions" }), Icon: FiGrid }, { id: 'search' as const, label: t({ id: "Global search", message: "Global search" }), Icon: FiSearch }].map(({ id, label, Icon }) =>
             <button key={id} disabled={busy} aria-current={browseTab === id || (id === 'sources' && browseTab === 'redo') ? 'page' : undefined} onClick={() => switchBrowse(id)}><Icon aria-hidden />{label}</button>)}
@@ -1703,7 +1716,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         {(!source || browseTab === 'extensions' || browseTab === 'redo') && browseTab !== 'feed' && browseTab !== 'search' &&
           <ReaderLanguageToggle languages={extensionLanguages} enabled={readerLanguages} label={languageLabel} busy={busy} onApply={applyReaderLanguages} />}
         </div>
-        {redo.capability?.inventory && (browseTab === 'sources' || browseTab === 'redo') && !source && <div className="tsugi-hub-source-filters mb-5 flex flex-wrap gap-2" role="group" aria-label={t({id:'Sources by engine',message:'Sources by engine'})}>
+        {redo.capability?.inventory && (browseTab === 'sources' || browseTab === 'redo') && !source && <div className="tsugi-hub-source-filters mb-4 flex flex-wrap gap-2" role="group" aria-label={t({id:'Sources by engine',message:'Sources by engine'})}>
           <button type="button" aria-pressed={browseTab === 'sources'} disabled={busy} onClick={() => switchBrowse('sources')}><Trans id="Installed extensions">Installed extensions</Trans></button>
           <button type="button" aria-pressed={browseTab === 'redo'} disabled={busy} onClick={() => switchBrowse('redo')}><Trans id="Kotatsu sources">Kotatsu sources</Trans></button>
         </div>}
@@ -1803,14 +1816,13 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
               }} />,
           )}
         </section> : !source ? <section data-ui="source-browser">
-          <div className="tsugi-reading-list-header flex-wrap gap-3"><h2 className="mr-auto text-xl font-semibold"><Trans id="Installed sources">Installed sources</Trans></h2><button className="tsugi-read-action" disabled={busy} onClick={() => void run(loadSources)}><Trans id="Reload installed sources">Reload installed sources</Trans></button></div>
+          <div className="tsugi-reading-list-header flex-wrap gap-3"><div className="flex min-w-0 flex-wrap items-baseline gap-2 mr-auto"><h2 className="text-xl font-semibold"><Trans id="Installed sources">Installed sources</Trans></h2>{sourcesLoaded && <span className="text-xs tabular-nums text-[--tsugi-muted]" role="status">{sourceRefreshFailed ? <Trans id="Showing the last verified source list.">Showing the last verified source list.</Trans> : <>{visibleSourceGroups.length} / {installedSourceGroups.length} <Trans id="sources shown">sources shown</Trans></>}</span>}</div><button className="tsugi-read-action yomi-source-directory-reload" aria-label={t({id:"Reload installed sources",message:"Reload installed sources"})} title={t({id:"Reload installed sources",message:"Reload installed sources"})} disabled={busy} onClick={() => void run(loadSources)}><FiRefreshCw aria-hidden/><span><Trans id="Reload installed sources">Reload installed sources</Trans></span></button></div>
           <div className="tsugi-reading-filters mb-3">
             <CompactSearch fieldClass="grow" maxLength={200} placeholder={t({ id: "Filter installed sources", message: "Filter installed sources" })} aria-label={t({ id: "Filter installed sources", message: "Filter installed sources" })} value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)} />
             {!readerLanguages.length && <select className="tsugi-read-input" aria-label={t({ id: 'Source language', message: 'Source language' })} value={sourceLanguage} onChange={event => setSourceLanguage(event.target.value)}><option value=""><Trans id="All languages">All languages</Trans></option>{sourceLanguages([...availableSources, { lang: sourceLanguage }]).map(lang => <option key={lang} value={lang}>{languageLabel(lang)}</option>)}</select>}
             <select className="tsugi-read-input" aria-label={t({ id: 'Source content', message: 'Source content' })} value={sourceContent} onChange={event => setSourceContent(event.target.value as ContentFilter)}><ContentFilterOptions /></select>
           </div>
           <p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Content labels come from extensions. Not flagged does not guarantee suitability.">Content labels come from extensions. Not flagged does not guarantee suitability.</Trans></p>
-          {sourcesLoaded && <p className="mb-3 text-sm text-[--tsugi-muted]" role="status">{sourceRefreshFailed ? <Trans id="Showing the last verified source list.">Showing the last verified source list.</Trans> : <>{visibleSourceGroups.length} / {installedSourceGroups.length} <Trans id="sources shown">sources shown</Trans></>}</p>}
           {sourcesLoaded && !sourceRefreshFailed && !sources.length && !busy && <div className="py-6"><p className="mb-3 text-[--tsugi-muted]"><Trans id="No installed sources. Install an extension to start browsing.">No installed sources. Install an extension to start browsing.</Trans></p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Browse extensions">Browse extensions</Trans></button></div>}
           {sourcesLoaded && sources.length > 0 && !matchingSources.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No sources match these filters.">No sources match these filters.</Trans></p>}
           {visibleSourceGroups.map(group => renderSourceRow(preferredSourceMember(group, preferredSourceLanguages), group.key, uniqueSourceLanguages(group.members).length, group.extension?.name))}

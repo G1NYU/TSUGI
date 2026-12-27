@@ -84,7 +84,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     const countCards=async(scope,count)=>{await page.waitForFunction(({ui,count})=>document.querySelectorAll('[data-ui="'+ui+'"] [data-ui="story-result"]').length===count,{ui:await scope.getAttribute('data-ui'),count});};
     const assertContained=async()=>{
       assert.ok(await stories.locator('.tsugi-reading-content').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'hub must not horizontally overflow');
-      assert.ok(await stories.locator('[data-ui="story-result"],.tsugi-story-hero,.tsugi-story-moods > button,.tsugi-story-resume-card').evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)),'story surfaces must stay contained');
+      assert.ok(await stories.locator('[data-ui="story-result"],.tsugi-story-overview-actions,.tsugi-story-moods > button,.tsugi-story-resume-card').evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)),'story surfaces must stay contained');
     };
     await manga.waitFor({state:'visible'});
     assert.equal(await entry(manga).count(),0);
@@ -154,38 +154,28 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     }
     await page.setViewportSize(initialSize);
     assert.equal(await searchCount(),0,'opening the enabled hub and expanding search do not perform a request');
-    const overviewHero=stories.locator('[data-ui="story-overview-hero"]');
-    await overviewHero.waitFor();
-    const heroArt=await overviewHero.evaluate(async stage=>{
-      const background=getComputedStyle(stage,'::before').backgroundImage;
-      const kai=document.documentElement.dataset.edition==='kai';
-      const image=new Image();image.src=kai?'/design/gradients/stories.webp':'/design/stories/night-train.webp';await image.decode();
-      return {background,width:image.naturalWidth,height:image.naturalHeight,kai};
-    });
-    assert.ok(heroArt.background.includes(heroArt.kai?'/design/gradients/stories.webp':'/design/stories/night-train.webp'),'the full-bleed hero keeps its edition-specific local artwork');
-    assert.deepEqual([heroArt.width,heroArt.height],heroArt.kai?[3072,1024]:[2172,724],'the replacement panoramic story art decodes at its full bundled resolution');
-    const savedShortcut=overviewHero.locator('[data-ui="story-saved-shortcut"]');
-    const assertHeroLayout=async()=>{
-      const geometry=await overviewHero.evaluate(stage=>{
-        const content=stage.closest('.tsugi-reading-content');
-        content.scrollTop=0;
-        const art=getComputedStyle(stage,'::before'),frame=stage.getBoundingClientRect();
-        const surface=content.getBoundingClientRect();
-        const title=stage.querySelector('h1').getBoundingClientRect(),nav=stage.querySelector('.tsugi-story-tabs').getBoundingClientRect();
+    const overviewTop=stories.locator('[data-ui="story-overview-top"]');
+    await overviewTop.waitFor();
+    const savedShortcut=overviewTop.locator('[data-ui="story-saved-shortcut"]');
+    const assertOverviewLayout=async()=>{
+      const geometry=await overviewTop.evaluate(stage=>{
+        const content=stage.closest('.tsugi-reading-content'); content.scrollTop=0;
+        const header=stage.querySelector('header').getBoundingClientRect();
+        const actions=stage.querySelector('.tsugi-story-overview-actions').getBoundingClientRect();
+        const resume=stage.parentElement.querySelector('[data-ui="story-continue"]').getBoundingClientRect();
         const close=document.querySelector('[data-ui="window-controls"] button[data-name="close"]');
         const native=close.getBoundingClientRect();
-        const copy=stage.querySelector('.tsugi-story-hero-copy').getBoundingClientRect();
-        const book=stage.querySelector('[data-ui="story-saved-shortcut"]').getBoundingClientRect();
-        return {top:frame.top+parseFloat(art.top),left:frame.left+parseFloat(art.left),right:frame.right-parseFloat(art.right),
-          surface:surface.left,width:innerWidth,titleTop:title.top,navTop:nav.top,nativeBottom:native.bottom,
+        const saved=stage.querySelector('[data-ui="story-saved-shortcut"]').getBoundingClientRect();
+        return {height:stage.getBoundingClientRect().height, headerTop:header.top, nativeBottom:native.bottom,
           closeHit:close.contains(document.elementFromPoint(native.x+native.width/2,native.y+native.height/2)),
-          titleToHero:copy.top-Math.max(title.bottom,nav.bottom),savedHeight:book.height};
+          gap:resume.top-actions.bottom,savedHeight:saved.height,desktop:innerWidth>=1200,
+          artwork:getComputedStyle(stage,'::before').backgroundImage};
       });
-      assert.ok(Math.abs(geometry.top)<=1&&Math.abs(geometry.left-geometry.surface)<=1&&Math.abs(geometry.right-geometry.width)<=1,'story artwork reaches the top, right and rail edge '+JSON.stringify(geometry));
-      assert.ok(geometry.closeHit&&Math.min(geometry.titleTop,geometry.navTop)>=geometry.nativeBottom&&geometry.titleToHero>=0,'toolbar, hero and native Close remain usable '+JSON.stringify(geometry));
-      assert.ok(geometry.savedHeight>=44,'Saved Stories is a compact, actionable hero button');
+      assert.ok(geometry.closeHit && geometry.headerTop>=geometry.nativeBottom && geometry.gap>=0 && geometry.gap<=40, 'compact overview and native Close remain usable '+JSON.stringify(geometry));
+      assert.ok(geometry.savedHeight>=44 && geometry.artwork==='none', 'overview has actionable shortcuts without a decorative hero '+JSON.stringify(geometry));
+      if(geometry.desktop)assert.ok(geometry.height<190,'desktop overview prioritizes actual content '+JSON.stringify(geometry));
     };
-    await assertHeroLayout();
+    await assertOverviewLayout();
     const tiles=stories.locator('[data-ui="story-theme-tiles"]');
     const artSet=await tiles.locator('button').evaluateAll(async buttons=>Promise.all(buttons.map(async button=>{
       const image=button.querySelector('.tsugi-story-mood-art');
@@ -240,7 +230,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
         return {extraStart:h.left-w.left-parseFloat(style.paddingLeft),extraEnd:w.left+el.clientWidth-h.right-parseFloat(style.paddingRight)};
       });
       assert.ok(Math.abs(bounds.extraStart)<2&&Math.abs(bounds.extraEnd)<2,'Stories fills the desktop shell without a second gutter');
-      await assertHeroLayout();
+      await assertOverviewLayout();
       await assertContained();
     }
     if(screenshotDir){
@@ -402,7 +392,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.deepEqual(JSON.parse(await library()).rows,[]);
     await tab('Discover');await countCards(discover,6);
     await save.click();
-    await tab('Overview');await stories.locator('[data-ui="story-overview-hero"]').waitFor();
+    await tab('Overview');await stories.locator('[data-ui="story-overview-top"]').waitFor();
     assert.equal(await savedShortcut.locator('[data-count-badge]').innerText(),'1');
     await assertContained();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-populated.png'),animations:'disabled'});
@@ -438,7 +428,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
         await assertContained();
       }
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-'+width+'.png'),animations:'disabled'});
-      await tab('Overview');await assertContained();await assertHeroLayout();
+      await tab('Overview');await assertContained();await assertOverviewLayout();
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`reader-stories-overview-${width}.png`),animations:'disabled'});
       if(width===440){
         const decoded=await tiles.locator('img').evaluateAll(async art=>Promise.all(art.map(async image=>{

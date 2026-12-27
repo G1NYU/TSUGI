@@ -3313,7 +3313,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
    Reader chapter bands own their stripe, including the action cells.
    Music owns transparent row states over its artwork canvas (oto.css). */
 :root[data-host='desktop'] :is(
-  .tsugi-read-row:not(:where(.tsugi-series-chapters :is(.tsugi-chapter-list-item,.tsugi-novel-chapter-item) > .tsugi-chapter-row)),
+  .tsugi-read-row:not(:where(.tsugi-series-chapters :is(.tsugi-chapter-list-item,.tsugi-novel-chapter-item) > .tsugi-chapter-row,.yomi-source-directory-row)),
   .tsugi-chapter-list-item,.tsugi-chapter-versions,
   .tsugi-reader-setting-toggle,.tsugi-reading-resume-card,
   [data-ui='music-track-row']:not(:where(.tsugi-oto *)),.tsugi-collection-row:not(:where(.tsugi-oto *)),

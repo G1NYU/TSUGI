@@ -108,7 +108,7 @@ export function ReaderLanguageToggle({ languages, enabled, label, busy, onApply 
     <button type="button" className="tsugi-read-action yomi-source-language-chip" aria-haspopup="dialog"
       aria-label={t`Reader languages`} disabled={busy} onClick={open}>
       {enabled.length === 1 && <SourceLanguageMark language={enabled[0]} />}
-      <span>{enabled.length === 1 ? label(enabled[0]) : enabled.length ? t`${enabledCount} languages` : t`All languages`}</span><FiMoreHorizontal aria-hidden />
+      <span>{enabled.length === 1 ? label(enabled[0]) : enabled.length ? t`${enabledCount} languages` : t`Reader languages`}</span><FiMoreHorizontal aria-hidden />
     </button>
     <dialog ref={dialog} className="tsugi-global-settings yomi-source-language-settings tsugi-settings-surface tsugi-reader-preferences-modal" aria-label={t`Reader languages`} data-ui="reader-language-preferences"
       onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); dialog.current?.close(); } }}>

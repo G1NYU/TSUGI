@@ -165,6 +165,9 @@ async function verifyLandscapeRotation({ browser, origin, installDesktopFixture 
     const read = page.locator('[data-page="read"]');
     const rail = read.locator('[data-ui="tsugi-desktop-rail"]');
     await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+    await read.locator('[data-ui="source-browser"]').waitFor();
+    assert.equal(await read.locator('[data-ui="landscape-spotlight"]').count(), 0, 'source directory does not have a decorative hero');
+    await rail.getByRole('button', { name: 'Library', exact: true }).click();
     const hero = read.locator('[data-ui="landscape-spotlight"]');
     const decoded = async () => {
       await hero.locator('[data-artwork-provider]').evaluate(image => new Promise((resolve, reject) => {
@@ -185,7 +188,7 @@ async function verifyLandscapeRotation({ browser, origin, installDesktopFixture 
     assert.notEqual(second, first, 'manual rotation leaves the first cover');
     await page.clock.runFor(12_100);
     const third = await decoded();
-    assert.notEqual(third, second, 'visible source-browse artwork advances after twelve seconds');
+    assert.notEqual(third, second, 'visible library artwork advances after twelve seconds');
     assert.equal(requests.filter(value => value === 'candidates').length, 1, 'rotating does not refetch the catalogue');
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -207,7 +210,7 @@ async function verifyLandscapeRotation({ browser, origin, installDesktopFixture 
     assert.deepEqual(requests, localRequests, 'opting out stops external artwork rotation and requests');
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
-  console.log('PASS: Reader Browse rotates every twelve visible seconds, shares a non-repeating candidate pool across heroes, respects reduced motion and keeps the shared local-artwork opt-out.');
+  console.log('PASS: Reader Library rotates every twelve visible seconds, shares a non-repeating candidate pool across heroes, respects reduced motion and keeps the shared local-artwork opt-out.');
 }
 
 function installMusicContextFixture(connected) {

@@ -43,39 +43,12 @@
 .tsugi-story-tabs>button,.tsugi-story-themes>button,.tsugi-story-layout>button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:38px; padding:9px 14px; border:0; border-radius:var(--tsugi-radius-control,8px); background:transparent; color:var(--tsugi-muted); font-size:13px; font-weight:600; }
 .tsugi-story-tabs>button[aria-current='page'],.tsugi-story-themes>button[aria-current='page'],.tsugi-story-layout>button[aria-pressed='true'] { background:var(--tsugi-row-active); color:var(--tsugi-accent); }
 .tsugi-story-tabs>button:hover:not(:disabled),.tsugi-story-themes>button:hover:not(:disabled),.tsugi-story-layout>button:hover:not(:disabled) { background:var(--tsugi-row-hover); color:var(--tsugi-ink); }
-.tsugi-story-stage[data-ui='story-overview-hero'] {position:relative;isolation:isolate}
-.tsugi-story-stage[data-ui='story-overview-hero']::before {
-  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:
-    linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 66%,transparent),transparent 30%),
-    linear-gradient(var(--story-art-shade,90deg),color-mix(in srgb,var(--tsugi-canvas) 91%,transparent),color-mix(in srgb,var(--tsugi-canvas) 42%,transparent) 45%,transparent 90%),
-    linear-gradient(0deg,var(--tsugi-canvas),transparent 44%),
-    var(--story-overview-art) center 49% / cover no-repeat;
-  mask-image:linear-gradient(to bottom,#000 79%,transparent);
-}
-.tsugi-story-stage:dir(rtl) {--story-art-shade:270deg}
-:root[data-host='desktop'] .yomi-workspace[data-page='stories']:has(.tsugi-stories-hub[data-story-view='overview']) {
-  inset-block-start:0;--tsugi-workspace-chrome-fill:var(--tsugi-artwork-chrome-fill);
-  --stories-chrome-inset:calc(var(--tsugi-window-strip,36px) + 10px);
-}
-:root[data-host='desktop'] .yomi-workspace[data-page='stories']:has(.tsugi-stories-hub[data-story-view='overview']) > .tsugi-reading-content {
-  padding-block-start:var(--stories-chrome-inset);
-}
-:root[data-host='desktop'] .tsugi-story-stage[data-ui='story-overview-hero']::before {
-  inset-block-start:calc(-1 * var(--stories-chrome-inset));
-  inset-inline:calc(-1 * var(--yomi-reading-gutter));
-}
-.tsugi-story-hero {display:grid;align-items:end;min-height:clamp(310px,39vh,470px);padding-block:26px 36px;color:#f1eee8}
-.tsugi-story-hero-copy {max-width:min(100%,560px)}
-.tsugi-story-art-kicker {color:#ead3b9;font-size:var(--tsugi-meta-size,12px);font-weight:500;line-height:1.5}
-.tsugi-story-hero h2 {margin:10px 0;font-size:clamp(38px,4.2vw,64px);font-weight:700;line-height:1.1;letter-spacing:-.045em;max-width:9em;overflow-wrap:anywhere}
-.tsugi-story-hero p {color:#ded8d3;font-size:13px;line-height:1.55;margin:10px 0 18px;max-width:390px}
+/* Keep the overview's actual content above the fold, without a decorative gradient stage. */
+.tsugi-story-overview-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 20px; margin-block:18px 0; }
+.tsugi-story-overview-actions > p { color:var(--tsugi-muted); font-size:13px; line-height:1.5; margin:0; max-width:64ch; }
+.tsugi-stories-hub[data-story-view='overview'] [data-ui='story-continue'] { margin-top:24px; }
 .tsugi-story-moods>button {position:relative;min-width:0;overflow:hidden;isolation:isolate;border-radius:11px;color:#f1eee8}
 .tsugi-story-moods>button::before {content:'';position:absolute;inset:0;z-index:-1;pointer-events:none}
-@media(max-width:650px){
-  .tsugi-story-stage[data-ui='story-overview-hero']::before {background-position:center,center,center,73% center}
-  .tsugi-story-hero {min-height:270px;padding-block:22px 24px}
-}
 .tsugi-story-section { min-width:0; margin-top:32px; }
 .tsugi-story-section>header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:15px; }
 .tsugi-story-section>header h2 { font-size:clamp(20px,2vw,25px); font-weight:650; line-height:1.2; letter-spacing:-.025em; margin:0; }
@@ -88,7 +61,8 @@
 @media (901px <= width <= 1150px) {
   .tsugi-story-resume-grid > :nth-child(3):last-child { grid-column:1/-1; }
 }
-.tsugi-story-resume-card { display:flex; align-items:center; gap:12px; min-width:0; background:var(--tsugi-surface); padding:11px; border-radius:9px; }
+.tsugi-story-resume-card { display:flex; align-items:center; gap:12px; min-width:0; background:transparent; padding:11px; border-radius:9px; }
+.tsugi-story-resume-card:is(:hover,:focus-within) { background:var(--tsugi-row-hover); }
 .tsugi-story-resume-poster { position:relative; flex:0 0 min(35%,176px); min-inline-size:0; border-radius:6px; }
 .tsugi-story-resume-poster .tsugi-story-poster-play { border-radius:inherit; }
 @media (max-width:900px) { .tsugi-story-resume-poster { flex-basis:min(30%,145px); } }
@@ -143,7 +117,7 @@
   .tsugi-story-moods>button {
     background-image:none!important; border:1px solid CanvasText;
   }
-  .tsugi-story-stage[data-ui='story-overview-hero']::before,.tsugi-story-moods>button::before,.tsugi-story-moods>button::after,
+  .tsugi-story-moods>button::before,.tsugi-story-moods>button::after,
   .tsugi-story-mood-art { display:none; }
   .tsugi-story-moods>button:focus-visible,.tsugi-story-save:focus-visible { outline-color:Highlight; }
 }
@@ -208,6 +182,7 @@
 .tsugi-story-layout svg { width:15px; height:15px; }
 .tsugi-story-layout>button { background:var(--tsugi-panel); }
 .tsugi-story-empty,.tsugi-story-notice { margin:0 0 16px; padding:16px; background:var(--tsugi-surface); border-radius:8px; color:var(--tsugi-muted); font-size:13px; overflow-wrap:anywhere; }
+.tsugi-stories-hub[data-story-view='overview'] [data-ui='story-continue'] > .tsugi-story-empty { padding:4px 0; background:transparent; border-radius:0; }
 .tsugi-story-notice { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
 .tsugi-stories-hub button:disabled { opacity:.5; cursor:not-allowed; }
 @media(max-width:1150px) { .tsugi-story-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .tsugi-story-grid[data-layout='compact'] { grid-template-columns:repeat(4,minmax(0,1fr)); } .tsugi-story-resume-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }

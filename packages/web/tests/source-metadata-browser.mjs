@@ -165,6 +165,23 @@ export async function verifySourceMetadataBrowser({ browser, origin, installDesk
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await openSources();
     await sourceRow('12345').waitFor();
+    assert.equal(await read.locator('[data-ui="landscape-spotlight"]').count(), 0, 'source directory starts with actual sources, not a decorative hero');
+    for (const width of [2048,1440,440]) {
+      await page.setViewportSize({width,height:1000}); await page.mouse.move(2,2); await frames();
+      const geometry=await sources.evaluate(node=>{
+        const rows=[...node.querySelectorAll('[data-ui="installed-source-row"]')];
+        return {top:rows[0].getBoundingClientRect().top,height:rows[0].getBoundingClientRect().height,
+          overflow:rows.some(row=>row.scrollWidth>row.clientWidth+1),
+          checks:rows.map(row=>row.querySelector('.tsugi-source-health-check').getBoundingClientRect().x),
+          rowsOpen:rows.every(row=>getComputedStyle(row).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(row).borderBottomWidth==='0px'),
+          pageOverflow:document.documentElement.scrollWidth>innerWidth+1};
+      });
+      assert.ok(!geometry.overflow&&!geometry.pageOverflow,'source controls fit each viewport '+JSON.stringify(geometry));
+      assert.ok(geometry.rowsOpen,'directory rows do not paint opaque stripes or separators '+JSON.stringify(geometry));
+      if(width>=1440){assert.ok(geometry.top<360&&geometry.height<130,'sources take precedence over decorative space '+JSON.stringify(geometry));assert.ok(Math.max(...geometry.checks)-Math.min(...geometry.checks)<2,'check-source actions share a column '+JSON.stringify(geometry));}
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-source-directory-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:1000});
     assert.deepEqual(await sourceIds(), ['12345', '9007199254740993', '-9', '42', '43']);
     assert.equal(await sourceContent().inputValue(), '');
     assert.equal(await sourceLanguage().inputValue(), '');

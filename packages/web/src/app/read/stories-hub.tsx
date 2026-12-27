@@ -1,4 +1,3 @@
-import { localGradientArtwork } from '@/components/local-gradient-art';
 import { ActionMorph } from '@/components/action-morph';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { discordShareActions } from '@/components/media/discord-share';
@@ -167,7 +166,7 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
   return <div className="tsugi-stories-hub" data-story-view={view}>
     {parts&&<StoryPartsDialog key={parts.id} story={parts} loaded={[...state.rows,...saved,...history]}
       onClose={()=>setParts(null)} onPlay={onPlay} onPlayUpload={play}/>}
-    <div className="tsugi-story-stage" data-ui={view==='overview'?'story-overview-hero':undefined} style={view==='overview'?{'--story-overview-art':`url(${localGradientArtwork('/design/stories/night-train.webp')})`} as React.CSSProperties:undefined}>
+    <div className="tsugi-story-stage" data-ui={view==='overview'?'story-overview-top':undefined}>
     <header className="tsugi-reading-header tsugi-story-top">
       <div className="tsugi-story-heading"><h1><Trans id="AI Slop Stories">AI Slop Stories</Trans></h1></div>
       <nav className="tsugi-story-tabs" data-selection-glide="border" aria-label={t({ id: 'Story sections', message: 'Story sections' })}>{tabs.map(tab=><button type="button" key={tab.id} aria-current={view===tab.id?'page':undefined} disabled={disabled} onClick={()=>navigate(tab.id)}>{tab.label}</button>)}<button type="button" data-glide-action="" disabled={disabled} onClick={onOpenSettings}><Trans id="Settings">Settings</Trans></button><SelectionGlide kind="border" selection={view} keyboard/></nav>
@@ -190,17 +189,13 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
     {libraryFailed && <p role="alert" className="tsugi-read-error"><Trans id="Story library could not be confirmed. Try again.">Story library could not be confirmed. Try again.</Trans></p>}
     {pending && <div className="tsugi-story-notice" role="status"><Trans id="Opening story…">Opening story…</Trans> <strong>{pending.title}</strong><button type="button" className="tsugi-read-action" onClick={onCancelPlayback}><Trans id="Cancel">Cancel</Trans></button></div>}
     {failed && <div className="tsugi-story-notice" role="alert"><p><Trans id="A playable video with picture and sound was not available.">A playable video with picture and sound was not available.</Trans> {failed.title}</p><button type="button" className="tsugi-read-action" onClick={()=>window.open('https://www.youtube.com/watch?v='+failed.id,'_blank','noopener')}><Trans id="Open on YouTube">Open on YouTube</Trans></button></div>}
-    {view==='overview'&&<section className="tsugi-story-hero">
-      <div className="tsugi-story-hero-copy">
-        <span className="tsugi-story-art-kicker"><Trans id="The story collection">The story collection</Trans></span>
-        <h2><Trans id="One more chapter.">One more chapter.</Trans></h2>
+    {view==='overview'&&<section className="tsugi-story-overview-actions">
         <p><Trans id="Long-form illustrated stories, recaps and animated adventures from YouTube.">Long-form illustrated stories, recaps and animated adventures from YouTube.</Trans></p>
         <div className="tsugi-story-actions">
           {resumes[0]&&<button type="button" className="tsugi-read-action tsugi-series-primary" disabled={disabled} onClick={()=>play(resumes[0])}><BrushPlay aria-hidden/><Trans id="Resume story">Resume story</Trans></button>}
           <button type="button" className={'tsugi-read-action'+(!resumes.length?' tsugi-series-primary':'')} disabled={disabled} onClick={()=>navigate('discover')}><Trans id="Explore stories">Explore stories</Trans></button>
           <button type="button" className="tsugi-read-action" data-ui="story-saved-shortcut" disabled={disabled} onClick={()=>navigate('library')}><BrushBookmark aria-hidden/><Trans id="Saved stories">Saved stories</Trans><span data-count-badge="compact" aria-hidden="true">{saved.length}</span></button>
         </div>
-      </div>
     </section>}
     </div>
     {view==='overview' ? <>
