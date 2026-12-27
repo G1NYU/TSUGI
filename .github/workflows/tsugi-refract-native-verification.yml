@@ -1,0 +1,39 @@
+name: TSUGI Refract native verification
+on:
+  push:
+    branches: [research/refract-anime-native-qa]
+permissions:
+  contents: read
+concurrency:
+  group: refract-native-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  refract:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Confirm exact source and test-only delta
+        run: |
+          if ((git rev-parse HEAD^).Trim() -ne 'adc01b2c4079e777c240747df5af11763b23dc39') { throw 'Unexpected source revision' }
+          $paths = @(git diff --name-only HEAD^ HEAD)
+          if ($paths.Count -ne 1 -or $paths[0] -ne '.github/workflows/tsugi-refract-native-verification.yml') { throw 'Unexpected code delta' }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Test native Refract mapping, receipts and delivery invariants
+        working-directory: packages/desktop
+        run: |
+          $result = cargo test --locked -p aiostreams-desktop-core --lib stremio::registry::refract:: -- --nocapture
+          $code = $LASTEXITCODE
+          $result | Write-Host
+          if ($code -ne 0 -or -not ($result -match 'test result: ok\. (1[2-9]|[2-9][0-9]+) passed;')) { throw 'Native Refract gate failed or expected tests did not run' }
