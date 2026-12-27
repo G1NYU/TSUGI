@@ -1105,6 +1105,7 @@ export function MusicDiscover({
     providerLabel={source&&(featuredRow?.metadata?<Trans>YouTube Music metadata · Playback: {sourceName}</Trans>:sourceName)}
     slides={slides} current={editorialIndex} onSelect={setSpotlight} hasPlayback={!!nowPlaying} onPlaying={()=>setSpotlight(-1)}
     badgePack={badgePack} automix={automix}
+    badgePlayback={nowPlaying?{artwork:nowPlaying.track.artworkURL,badges:nowPlaying.badges,quality:nowPlaying.quality,providerLabel:nowPlaying.sourceName}:undefined}
     playback={contextualTrack&&nowPlaying?{
       title:contextualTrack.title,byline:[contextualTrack.artist,contextualTrack.album].filter(Boolean).join(' · '),
       providerLabel:nowPlaying.sourceName,badges:nowPlaying.badges,quality:nowPlaying.quality,artwork:contextualTrack.artworkURL,paused:nowPlaying.paused,

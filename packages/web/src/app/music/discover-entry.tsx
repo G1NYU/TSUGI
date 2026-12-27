@@ -18,11 +18,11 @@ export type LiveDiscoverPick={key:string;item:EclipseCatalogItem;open:()=>void;a
 type DiscoverPlaybackFeature={title:string;byline?:string;providerLabel?:string;artwork?:string;paused:boolean;badges:readonly AudioBadge[];quality:string;
   action:'album'|'artist'|'player';actionLabel?:string;open:()=>void;actions?:CardContextAction[]};
 
-export function DiscoverEditorialHero({featured,byline,providerLabel,slides,current,onSelect,hasPlayback,playback,onPlaying,hasSource,loading,findAndPlay,onOpen,onLibrary,onConfigure,onBuildMix,more,badgePack,automix}:{
+export function DiscoverEditorialHero({featured,byline,providerLabel,slides,current,onSelect,hasPlayback,playback,badgePlayback,onPlaying,hasSource,loading,findAndPlay,onOpen,onLibrary,onConfigure,onBuildMix,more,badgePack,automix}:{
   badgePack:AudioBadgePack;
   automix?:AutoMixState;
   featured?:EclipseCatalogItem;byline?:string;providerLabel?:React.ReactNode;slides:readonly {key:string;title:string}[];
-  current:number;onSelect:(index:number)=>void;hasPlayback:boolean;playback?:DiscoverPlaybackFeature;onPlaying:()=>void;
+  current:number;onSelect:(index:number)=>void;hasPlayback:boolean;playback?:DiscoverPlaybackFeature;badgePlayback?:Pick<DiscoverPlaybackFeature,'artwork'|'badges'|'quality'|'providerLabel'>;onPlaying:()=>void;
   hasSource:boolean;loading:boolean;findAndPlay:boolean;onOpen:()=>void;onLibrary:()=>void;onConfigure:()=>void;onBuildMix?:()=>void;more?:React.ReactNode;
 }) {
   const dots=useCinematicDirections<HTMLDivElement>();
@@ -100,9 +100,9 @@ export function DiscoverEditorialHero({featured,byline,providerLabel,slides,curr
     {playbackArt&&<div className="oto-discover-playing-cover" aria-hidden="true">
       <MusicArtwork source={playbackArt} target={768} className="size-full object-contain"/>
     </div>}
-    {playbackArt&&playback&&(playback.badges.length>0||playback.quality&&playback.quality!==playback.providerLabel)&&
-      <div className="oto-discover-playing-badges">
-        <AudioBadgeRow pack={badgePack} badges={playback.badges} quality={playback.quality} ui="discover-audio-badges"/>
+    {badgePlayback?.artwork&&badgePlayback.artwork!==unavailablePlaybackArt&&(badgePlayback.badges.length>0||badgePlayback.quality&&badgePlayback.quality!==badgePlayback.providerLabel)&&
+      <div className="oto-discover-playing-badges" data-reserved={!playbackArt||undefined} aria-hidden={!playbackArt||undefined}>
+        <AudioBadgeRow pack={badgePack} badges={badgePlayback.badges} quality={badgePlayback.quality} ui="discover-audio-badges" preview={!playbackArt}/>
       </div>}
     {(slides.length>1||(hasPlayback&&slides.length>0))&&<div ref={dots} className="oto-discover-feature-dots" role="group" aria-label={t`Featured music slides`} onKeyDown={moveCinematicCarousel}>
       {hasPlayback&&<button type="button" data-focus="own" aria-label={t`Now playing slide`} aria-pressed={!!playback} onClick={onPlaying}><i aria-hidden/></button>}

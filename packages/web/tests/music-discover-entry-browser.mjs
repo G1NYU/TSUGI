@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { assertMusicRailPlayerSeam } from './music-player-seam.mjs';
 import { verifyMusicMiniFrost } from './music-mini-frost-browser.mjs';
 
@@ -68,6 +69,17 @@ async function verifyDisconnectedDiscover({browser,origin,installDesktopFixture,
   } finally {await page.close();}
 }
 
+// Exercise the real native audio-format message and persisted imported JSON
+// pack, not a decorative or empty badge placeholder.
+function installDiscoverBadgeFixture(pack) {
+  localStorage.setItem('tsugi-audio-badge-packs-v1',JSON.stringify({active:pack.id,custom:[pack]}));
+  const bridge=window.aiostreamsApp,subscribe=bridge.subscribe.bind(bridge),listeners=new Set();
+  bridge.subscribe=listener=>{listeners.add(listener);const remove=subscribe(listener);return()=>{listeners.delete(listener);remove()};};
+  window.__discoverBadgeFormat=()=>{
+    for(const listener of listeners)listener({type:'music-audio-format',request:window.__readerFixture.nativeRequest,codec:'pcm_s24le',sampleRate:192000,bitrate:9216000,channels:2});
+  };
+}
+
 export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   await verifyDisconnectedDiscover({browser,origin,installDesktopFixture,screenshotDir});
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
@@ -75,8 +87,10 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
   const yt='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
   const artRequests=[];
   const trackTitle='大きく長いタイトル — A very long song title · Live from the end of the world';
+  const stock=JSON.parse(await readFile(new URL('../src/lib/music/audio-badge-packs.json',import.meta.url),'utf8'));
+  const pack={...stock.find(p=>p.id==='alloy'),id:'discover-imported-fixture',name:'Imported fixture'};
   try {
-    await page.addInitScript({content:`(${installDesktopFixture.toString()})(false,${JSON.stringify(trackTitle)},true);localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})(false,${JSON.stringify(trackTitle)},true);(${installDiscoverBadgeFixture.toString()})(${JSON.stringify(pack)});localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
       if(url.origin===origin)return route.continue();
@@ -185,13 +199,18 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         const right=selector=>node.querySelector(selector).getBoundingClientRect().right;
         return {area:[area.left,area.right],railRight:rail.right,hero:[hero.left,hero.right],
           kaiArt:document.documentElement.dataset.edition==='kai'&&node.querySelector('.oto-discover-editorial').dataset.artwork==='true',
-          left:['.oto-breadcrumb',innerWidth>520?'.oto-discover-playing-cover':'.oto-discover-hero-copy','.oto-discover-row-head h3',
+          cover:node.querySelector('.oto-discover-playing-cover')?.getBoundingClientRect().toJSON(),
+          left:['.oto-breadcrumb','.oto-discover-hero-copy','.oto-discover-row-head h3',
             '.oto-discover-pick-grid','.oto-source-status > span'].map(left),
           right:['.oto-topbar[data-discover-available]','.oto-discover-pick-grid','.oto-source-status'].map(right),
           divider:getComputedStyle(source).borderBlockEndWidth};
       });
       assert.ok(edges.left.every(x=>Math.abs(x-edges.area[0])<1)&&edges.right.every(x=>Math.abs(x-edges.area[1])<1),
         'hero, collections and source use the same content gutter as the lower shelves: '+JSON.stringify(edges));
+      if(page.viewportSize().width>1100){
+        const center=(edges.cover.left+edges.cover.right)/2, fraction=(center-edges.area[0])/(edges.area[1]-edges.area[0]);
+        assert.ok(fraction>=.64&&fraction<=.84,'the clear sleeve balances the title without hugging the far edge: '+JSON.stringify(edges));
+      }
       assert.equal(edges.divider,'0px','no divider separates Browsing from the next shelf');
       assert.ok(Math.abs(edges.area[0]-edges.railRight-gutter)<1&&Math.abs(edges.hero[1]-edges.area[1]-gutter)<1,
         'the content frame gives the rail and far edge equal space: '+JSON.stringify(edges));
@@ -227,6 +246,12 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await feature.evaluate(node=>{window.__initialDiscoverHero=node;});
     await feature.getByRole('button',{name:'Play',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[aria-label="Featured music"]')?.dataset.spotlight==='playing');
+    await page.evaluate(()=>window.__discoverBadgeFormat());
+    const liveBadges=feature.locator('[data-ui="discover-audio-badges"]');
+    await liveBadges.locator('[data-kind]').nth(5).waitFor();
+    assert.equal(await liveBadges.getAttribute('data-audio-pack'),pack.id);
+    assert.deepEqual(await liveBadges.locator('[data-kind]').allTextContents(),['PCM','Hi-Res','24-bit','192 kHz','9216 kbps','Stereo']);
+
     const assertFrame=async(label,selection)=>{
       assert.equal(await feature.getAttribute('data-spotlight'),selection,label);
       assert.ok(await feature.evaluate(node=>node===window.__initialDiscoverHero),'playing/pausing keeps the actual redesigned hero mounted');
@@ -289,14 +314,23 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         const cover=hero.querySelector('.oto-discover-playing-cover')?.getBoundingClientRect();
         const actions=[...hero.querySelectorAll('.oto-discover-hero-actions button')].map(button=>button.getBoundingClientRect());
         const dots=[...hero.querySelectorAll('.oto-discover-feature-dots button')].map(button=>button.getBoundingClientRect());
+        const badgeGroup=hero.querySelector('.oto-discover-playing-badges');
+        const badge=badgeGroup?.getBoundingClientRect();
+        const badgeLabels=[...hero.querySelectorAll('[data-ui="discover-audio-badges"] [data-kind]')].map(el=>el.getBoundingClientRect());
+        const shelf=hero.parentElement.querySelector('.oto-discover-entry')?.getBoundingClientRect();
+        const badgeFit=!!cover&&!!badge&&badgeLabels.length===6&&badgeLabels.every(b=>within(b,frame)&&within(b,badge))&&badge.top>=cover.bottom-.5&&
+          [...actions,...dots].every(box=>!overlaps(box,badge))&&(!shelf||badge.bottom<=shelf.top-8)&&
+          (innerWidth<=1100||Math.abs((badge.left+badge.right-cover.left-cover.right)/2)<1)&&
+          (innerWidth<521||innerWidth>1100||badge.height<=62);
+
         const viewport=document.documentElement.clientWidth;
         const player=hero.closest('[data-page="music"]').querySelector('.oto-mini-player')?.getBoundingClientRect();
         const abovePlayer=!checkAbovePlayer||(!!player&&[cover,...actions,...dots].every(box=>box&&box.bottom<=player.top+.5));
-        return {viewport,left:frame.left,right:frame.right,hasControls:actions.length>0&&dots.length>0,
+        return {viewport,left:frame.left,right:frame.right,hasControls:actions.length>0&&dots.length>0,badgeFit,
           abovePlayer,withinFrame:!!cover&&[cover,...actions,...dots].every(box=>within(box,frame)),
           separate:!!cover&&[...actions,...dots].every(box=>!overlaps(box,cover))&&actions.every(action=>dots.every(dot=>!overlaps(action,dot)))};
       },width===768);
-      assert.ok(geometry.abovePlayer&&geometry.left>=-.5&&geometry.right<=geometry.viewport+.5&&geometry.hasControls&&geometry.withinFrame&&geometry.separate,
+      assert.ok(geometry.badgeFit&&geometry.abovePlayer&&geometry.left>=-.5&&geometry.right<=geometry.viewport+.5&&geometry.hasControls&&geometry.withinFrame&&geometry.separate,
         label+' has a full-width hero and separate usable controls: '+JSON.stringify(geometry));
     };
     await assertPlayingLayout(390,900,'compact-playing');
@@ -312,6 +346,8 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await feature.getByRole('heading',{name:'Fixture playlist',exact:true}).waitFor();
     await feature.getByRole('button',{name:'Now playing slide',exact:true}).click();
     await assertPlayingLayout(2560,1440,'wide-resumed');
+    await assertPlayingLayout(1861,1096,'reported-width-imported-badges');
+    await assertPlayingLayout(1440,940,'desktop-imported-badges');
     await page.setViewportSize({width:1440,height:940});
     await firstLane.getByRole('button',{name:trackTitle}).click({button:'right'});
     await trackMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).waitFor();
@@ -449,6 +485,8 @@ async function verifyDiscoverPagination({page,feature,trackTitle,screenshotDir})
 
     await short.press('Enter');
     await feature.getByRole('heading',{name:'Mix',exact:true}).waitFor();
+    await feature.locator('.oto-discover-playing-badges[data-reserved=true][aria-hidden=true]').waitFor({state:'hidden'});
+    assert.equal(await feature.locator('.oto-discover-playing-badges[data-reserved=true]').count(),1,'editorial slide keeps the exact live pack space, but hides its technical labels');
     await resetScroll();
     const featuredShort=await geometry();
     await long.press('Enter');

@@ -118,7 +118,7 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     for(const [width,height] of [[2560,1440],[2048,1124],[480,940],[440,900],[390,940]]) {
       await page.setViewportSize({width,height});
       const [copyBox,...sections]=await Promise.all([
-        hero.locator(width>520?'.oto-discover-playing-cover':'.oto-discover-hero-copy').boundingBox(),
+        hero.locator('.oto-discover-hero-copy').boundingBox(),
         mood.boundingBox(),recentSection.boundingBox(),mixes.boundingBox(),easy.boundingBox(),
       ]);
       assert.ok(copyBox&&sections.every(box=>box&&Math.abs(box.x-copyBox.x)<1),
