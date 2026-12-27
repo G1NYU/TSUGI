@@ -8,6 +8,9 @@ use serde_json::{json,Value};
 use std::{collections::BTreeSet,sync::{Arc,Mutex},time::{Duration,SystemTime,UNIX_EPOCH}};
 use url::Url;
 
+#[path = "refract_anime_fallback.rs"]
+mod anime_fallback;
+
 const API:&str="https://getrefract.app/v1";
 const LIMIT:usize=512*1024;
 const ANIME_MAPPING_LIMIT:usize=4*1024*1024;
@@ -478,7 +481,7 @@ fn fetch_anime_mapping(identity:&Identity)->Remote<Value>{
         .call().map_err(|_|Failure::new("refract-network"))?;
     let status=response.status().as_u16();
     log::info!("AniZip HTTP {}",status);
-    if status==404{return Err(Failure::new("refract-anime-mapping"));}
+    if status==404{return Err(Failure::new("refract-anime-missing"));}
     if !(200..300).contains(&status){
         let retry_ms=response.headers().get("Retry-After").and_then(|v|v.to_str().ok())
             .and_then(|v|v.parse::<u64>().ok()).unwrap_or(60).clamp(1,86400)*1000;
@@ -514,22 +517,45 @@ fn resolve_candidates(identity:&Identity,urls:Vec<Url>,mut lookup:impl FnMut(&Ur
     }
     Err(Failure::new("refract-catalogue"))
 }
+// A missing row is different from contradictory or ambiguous provider data.
+// Only the former permits an independent verified mapping source.
+fn anime_episode_missing(identity:&Identity,data:&Value)->bool{
+    let mappings=&data["mappings"];
+    identity.valid()&&identity.kind==Kind::Episode&&
+        mappings["type"].as_str().is_some_and(|kind|kind.eq_ignore_ascii_case("TV"))&&
+        anime_field(&identity.provider).is_some_and(|field|mapping_number(&mappings[field])==identity.id.parse::<u32>().ok())&&
+        // This alternate source may fill a missing mapping, never override
+        // a known (or malformed) canonical title provider claim from AniZip.
+        ["thetvdb_id","themoviedb_id","imdb_id"].iter().all(|field|mappings[*field].is_null())&&
+        (mappings["anidb_id"].is_null()||mapping_number(&mappings["anidb_id"]).is_some())&&
+        identity.number.is_some_and(|number|data["episodes"].as_object()
+            .is_some_and(|episodes|!episodes.contains_key(&number.to_string())&&
+                episodes.values().all(Value::is_object)))
+}
 fn resolve(key:&str,identity:&Identity)->Remote<Match>{
     let urls=if anime_field(&identity.provider).is_some(){
-        mapped_anime_urls(identity,&fetch_anime_mapping(identity)?).map_err(Failure::new)?
+        match fetch_anime_mapping(identity){
+            Ok(data) if anime_episode_missing(identity,&data)=>anime_fallback::urls(identity,mapping_number(&data["mappings"]["anidb_id"]))?,
+            Ok(data)=>mapped_anime_urls(identity,&data).map_err(Failure::new)?,
+            Err(error) if error.code=="refract-anime-missing"&&identity.kind==Kind::Episode=>anime_fallback::urls(identity,None)?,
+            Err(error)=>return Err(error),
+        }
     }else{vec![identity.lookup().map_err(Failure::new)?]};
     resolve_candidates(identity,urls,|url|get(key,url.as_str()))
 }
-// Only an empty catalogue lookup permits a second independently verified
-// identity. Ambiguous results, network/auth errors, and writes never do.
+// An empty catalogue lookup or genuinely absent mapping permits a second
+// independently verified playback identity. Ambiguous results, malformed
+// mappings, network/auth errors, and writes never do.
 fn resolve_job_with(job:&Job,mut lookup:impl FnMut(&Identity)->Remote<Match>)->Remote<Match>{
-    match lookup(&job.identity){
-        Err(error) if error.code=="refract-catalogue"&&job.fallback_identity.is_some()=>{
-            log::info!("primary lookup empty; trying retained exact identity");
+    let result=match lookup(&job.identity){
+        Err(error) if matches!(error.code,"refract-catalogue"|"refract-anime-missing")&&job.fallback_identity.is_some()=>{
+            log::info!("primary lookup absent; trying retained exact identity");
             lookup(job.fallback_identity.as_ref().unwrap())
         }
         result=>result,
-    }
+    };
+    // Missing is an internal eligibility signal, not a new persisted code.
+    result.map_err(|error|if error.code=="refract-anime-missing"{Failure::new("refract-anime-mapping")}else{error})
 }
 // First watches are state-setting; subsequent real viewings are append-only.
 // Refract's documented not_watched conflict is the only safe fallback.
@@ -1065,6 +1091,17 @@ mod tests{
         }).unwrap();
         assert_eq!(calls,vec!["kitsu","imdb"]);
         assert_eq!((matched.season,matched.number),(Some(1),Some(2)));
+        let mut calls=Vec::new();
+        let matched=resolve_job_with(&restored,|identity|{
+            calls.push(identity.provider.clone());
+            if identity.provider=="kitsu"{Err(Failure::new("refract-anime-missing"))}
+            else{Ok(Match{id:RemoteId::Text(ID.into()),season:Some(1),number:Some(2)})}
+        }).unwrap();
+        assert_eq!(calls,vec!["kitsu","imdb"]);
+        assert_eq!((matched.season,matched.number),(Some(1),Some(2)));
+        let mut without_hint=restored.clone();without_hint.fallback_identity=None;
+        assert_eq!(resolve_job_with(&without_hint,|_|Err(Failure::new("refract-anime-missing"))).err().unwrap().code,
+            "refract-anime-mapping","internal absence is normalized before durable storage");
         for code in ["refract-unmatched","refract-response","refract-auth","refract-network","refract-anime-mapping"]{
             let mut count=0;
             assert_eq!(resolve_job_with(&restored,|_|{count+=1;Err(Failure::new(code))}).err().unwrap().code,code);
