@@ -1,5 +1,7 @@
 # Music Discover artwork cohesion
 
+> Superseded design exploration: the approved current composition is the one-artwork Movies & TV hero documented in [Visual QA loop](../tsugi-visual-qa-loop.md). The separate sleeve proposals below are historical, not implementation guidance.
+
 Approved direction: an intact cover beside the title and controls, a restrained colour wash from the same artwork, and square featured collection thumbnails with labels outside. Catalogue, playback, queue, identity, source selection, and main player remain unchanged. Actual now-playing sleeve uses the same desktop alignment; compact windows retain an independent small sleeve and reachable actions.
 
 Verification: typed and built the standalone Kai renderer; inspected desktop, intermediate and compact fixture captures. Browser assertions cover intact square artwork and no mask, exact artwork identity, consistent gutters, safe long-title wrapping, stable slide pagination at 2048/768/390, playback/pause without reload, and seven-slide cases at 320/390/480/1920/2560 (including unavailable artwork and touch). Landscape decoration and Stories floating glass verifiers passed.

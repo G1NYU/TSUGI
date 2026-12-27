@@ -193,13 +193,13 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
       // The playlist-focus step above can leave the scrolling workspace in
       // motion. Measure all boxes in one frame, after responsive layout has
       // settled, so differences in protocol-call timing aren't geometry bugs.
-      const nodes=await Promise.all([panels.nth(0),panels.nth(1),manage,remember,folderHead,library].map(locator=>locator.elementHandle()));
-      const [left,rightPanel,button,folder,folderBox,libraryBox]=await page.evaluate(async elements=>{
+      const nodes=await Promise.all([panels.nth(0),panels.nth(1),manage,remember,folderHead,library,panels.nth(1).locator('h3'),folderHead.locator('h3')].map(locator=>locator.elementHandle()));
+      const [left,rightPanel,button,folder,folderBox,libraryBox,sourceHeading,folderLabel]=await page.evaluate(async elements=>{
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
         return elements.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
       },nodes);
       await Promise.all(nodes.map(node=>node.dispose()));
-      assert.ok([left,rightPanel,button,folder,folderBox,libraryBox].every(Boolean));
+      assert.ok([left,rightPanel,button,folder,folderBox,libraryBox,sourceHeading,folderLabel].every(Boolean));
       assert.ok(inside(button,rightPanel),'Manage stays inside heading/panel '+width);
       assert.ok(inside(folder,folderBox),'Folder stays inside heading '+width);
       assert.ok(inside(left,libraryBox)&&inside(rightPanel,libraryBox),'Panel overflows Library '+width+': '+JSON.stringify({left,rightPanel,libraryBox}));
@@ -207,9 +207,8 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
       assert.ok(rightPanel.x>=right(left)-1 || rightPanel.y>=left.y+left.height-1,'Panels overlap '+width);
       if(width===1440) {
         assert.ok(near(left.y,rightPanel.y)&&near(left.width,rightPanel.width)&&rightPanel.x>right(left),'Even two-column panels required');
-        const [sourceHeading,folderLabel] = await Promise.all([panels.nth(1).locator('h3').boundingBox(),folderHead.locator('h3').boundingBox()]);
-        assert.ok(Math.abs(centerY(sourceHeading)-centerY(button))<=3,'Source action should remain inline');
-        assert.ok(Math.abs(centerY(folderLabel)-centerY(folder))<=14,'Folder action should remain inline');
+        assert.ok(Math.abs(centerY(sourceHeading)-centerY(button))<=3,'Source action should remain inline: '+JSON.stringify({sourceHeading,button}));
+        assert.ok(Math.abs(centerY(folderLabel)-centerY(folder))<=14,'Folder action should remain inline: '+JSON.stringify({folderLabel,folder}));
         await inspector.scrollIntoViewIfNeeded();
         if (screenshotDir) await page.screenshot({path:join(screenshotDir,'library-tools-desktop.png')});
       }
