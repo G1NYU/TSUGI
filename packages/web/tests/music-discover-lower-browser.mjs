@@ -118,7 +118,7 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     for(const [width,height] of [[2560,1440],[2048,1124],[480,940],[440,900],[390,940]]) {
       await page.setViewportSize({width,height});
       const [copyBox,...sections]=await Promise.all([
-        hero.locator('.oto-discover-hero-copy').boundingBox(),
+        hero.locator(width>520?'.oto-discover-playing-cover':'.oto-discover-hero-copy').boundingBox(),
         mood.boundingBox(),recentSection.boundingBox(),mixes.boundingBox(),easy.boundingBox(),
       ]);
       assert.ok(copyBox&&sections.every(box=>box&&Math.abs(box.x-copyBox.x)<1),
@@ -140,8 +140,8 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
         await dialog.getByRole('button',{name:'Close',exact:true}).click();
         await dialog.waitFor({state:'hidden'});
       }
-      const featuredCover=await music.locator('.oto-discover-pick-target').first().boundingBox();
-      assert.ok(featuredCover&&featuredCover.height>=(width===2048?180:106),'Featured collection artwork is taller at '+width);
+      const featuredCover=await music.locator('.oto-discover-pick-art').first().evaluate(img=>{const r=img.getBoundingClientRect();return {width:r.width,height:r.height,fit:getComputedStyle(img).objectFit};});
+      assert.ok(featuredCover.width>=(width>=2048?140:82)&&Math.abs(featuredCover.width-featuredCover.height)<1&&featuredCover.fit==='contain','Featured collection preserves the complete square cover at '+width);
       const minCover=width===2048?256:144;
       for(const row of [mixes,easy]) {
         const cover=await row.locator('.oto-discover-tile-cover').first().boundingBox();

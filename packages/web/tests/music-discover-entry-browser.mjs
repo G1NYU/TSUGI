@@ -185,7 +185,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         const right=selector=>node.querySelector(selector).getBoundingClientRect().right;
         return {area:[area.left,area.right],railRight:rail.right,hero:[hero.left,hero.right],
           kaiArt:document.documentElement.dataset.edition==='kai'&&node.querySelector('.oto-discover-editorial').dataset.artwork==='true',
-          left:['.oto-breadcrumb','.oto-discover-hero-copy','.oto-discover-row-head h3',
+          left:['.oto-breadcrumb',innerWidth>520?'.oto-discover-playing-cover':'.oto-discover-hero-copy','.oto-discover-row-head h3',
             '.oto-discover-pick-grid','.oto-source-status > span'].map(left),
           right:['.oto-topbar[data-discover-available]','.oto-discover-pick-grid','.oto-source-status'].map(right),
           divider:getComputedStyle(source).borderBlockEndWidth};
@@ -202,6 +202,10 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
       await assertDiscoverEdges(gutter);
     }
     await page.setViewportSize({width:1440,height:940});
+    const squareCover=feature.locator('img.oto-discover-banner-img');
+    const sleeve=await squareCover.evaluate(async img=>{await img.decode();const r=img.getBoundingClientRect(),s=getComputedStyle(img);return {width:r.width,height:r.height,fit:s.objectFit,filter:s.filter,mask:s.maskImage};});
+    assert.ok(sleeve.width>=120&&Math.abs(sleeve.width-sleeve.height)<1&&sleeve.fit==='contain'&&sleeve.filter==='none'&&sleeve.mask==='none','the complete clear release cover is square and unmasked');
+    assert.match(await feature.locator('.oto-discover-catalogue-art').evaluate(img=>getComputedStyle(img).filter),/blur\(75px\)/,'only the background is blurred');
     const featuredCollection=entry.locator('.oto-discover-pick-target').first();
     assert.equal(await featuredCollection.locator('.oto-discover-pick-copy small').textContent(),'Playlist');
     assert.equal(await entry.locator('.oto-discover-pick-target .oto-discover-pick-arrow, .oto-discover-pick-target > svg').count(),0,
@@ -509,8 +513,8 @@ export async function verifyFullDiscoverCarousel({browser,origin,installDesktopF
           tiles[0].getBoundingClientRect().width,tiles[2].getBoundingClientRect().width,
           tiles[0].parentElement.getBoundingClientRect().width,
         ]);
-        assert.ok(dimensions[0]<dimensions[2]&&Math.abs(dimensions[1]-dimensions[2])<1,
-          'the third collection fills the second row in the two-column layout');
+        assert.ok(dimensions.slice(0,2).every(w=>Math.abs(w-dimensions[2])<1),
+          'compact featured collections use full-width rows with room for their names');
       }
       assert.equal(await dots.getByRole('button').count(),6);
       await hero.getByRole('button',{name:'Play',exact:true}).click();

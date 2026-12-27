@@ -51,8 +51,7 @@ export function DiscoverEditorialHero({featured,byline,providerLabel,slides,curr
         onUnavailable={()=>setUnavailablePlaybackArt(playbackArt)}/>
     </div>}
     {!playback&&showArt&&heroArt&&<div className="oto-discover-hero-art" aria-hidden="true">
-      <MusicArtwork source={heroArt} responsive target={1280} className="oto-discover-banner-img"
-        onUnavailable={()=>{if(heroArt!==art)setPreferOriginal(art);else setUnavailable(art);}}/>
+      <MusicArtwork source={heroArt} target={768} className="oto-discover-catalogue-art"/>
     </div>}
     <div className="oto-discover-hero-copy">
       <p className="oto-discover-kicker">{playback?<Trans>Now playing</Trans>:featured?.type==='album'?<Trans>Featured album</Trans>:featured?<Trans>Featured music</Trans>:<Trans>Music discovery</Trans>}</p>
@@ -94,8 +93,12 @@ export function DiscoverEditorialHero({featured,byline,providerLabel,slides,curr
         </button>)}
       </div>}
     </div>
+    {!playback&&showArt&&heroArt&&<div className="oto-discover-playing-cover" aria-hidden="true">
+      <MusicArtwork source={heroArt} responsive target={768} className="oto-discover-banner-img"
+        onUnavailable={()=>{if(heroArt!==art)setPreferOriginal(art);else setUnavailable(art);}}/>
+    </div>}
     {playbackArt&&<div className="oto-discover-playing-cover" aria-hidden="true">
-      <MusicArtwork source={playbackArt} target={768} className="size-full object-cover"/>
+      <MusicArtwork source={playbackArt} target={768} className="size-full object-contain"/>
     </div>}
     {playbackArt&&playback&&(playback.badges.length>0||playback.quality&&playback.quality!==playback.providerLabel)&&
       <div className="oto-discover-playing-badges">
