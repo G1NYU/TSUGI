@@ -130,7 +130,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         const selector=editorial?'[data-ui="discover-editorial-hero"] h2':destination==='Library'?'.tsugi-collection-header h1':'.tsugi-music-section-header h1';
         const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector});
         const {fonts}=await fontSession.send('CSS.getPlatformFontsForNode',{nodeId});
-        assert.ok(fonts.some(face=>face.isCustomFont&&/^Outfit(?:-|$|Thin_\d+wght$)/.test(face.postScriptName)&&face.glyphCount>0),label+' must paint the exact approved face: '+JSON.stringify(fonts));
+        assert.ok(fonts.some(face=>face.isCustomFont&&/^Outfit(?:-|$)/.test(face.postScriptName)&&face.glyphCount>0),label+' must paint the exact approved face: '+JSON.stringify(fonts));
         if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-offcut-heading-'+destination.toLowerCase()+'.png'),animations:'disabled'});
       }
     } finally {await fontSession.detach();}

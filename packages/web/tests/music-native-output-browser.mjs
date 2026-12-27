@@ -145,6 +145,28 @@ export async function verifyNativeMusicOutputBrowser({ browser, origin, installD
     const player=music.getByRole('region',{name:'Music player',exact:true});
     const picker=player.getByRole('button',{name:'Audio output',exact:true});
     const outputPanel=page.getByRole('dialog',{name:'Audio output',exact:true});
+    // A migrated profile defaults to Inkline; fresh installations use Frosted
+    // Glass, and many existing installations retain Classic. The output picker
+    // must be independent of that choice, including the original flat slider.
+    assert.equal(await player.locator('.oto-transport').getAttribute('data-transport-theme'),'inkline');
+    for (const theme of ['classic','frosted']) {
+      await page.setViewportSize({width:1861,height:1096});
+      await player.getByRole('button',{name:'Expand player',exact:true}).click();
+      const stage=music.getByRole('dialog',{name:'Now playing',exact:true});
+      await stage.getByRole('button',{name:'Player settings',exact:true}).click();
+      const playerSettings=stage.getByRole('dialog',{name:'Player settings',exact:true});
+      await choosePlayerSetting(playerSettings.getByRole('combobox',{name:'Transport theme',exact:true}),theme);
+      await choosePlayerSetting(playerSettings.getByRole('combobox',{name:'Seek bar theme',exact:true}),theme==='classic'?'regular':'frosted');
+      await playerSettings.getByRole('button',{name:'Close',exact:true}).click();
+      await stage.getByRole('button',{name:'Minimise player',exact:true}).click();
+      assert.equal(await player.locator('.oto-transport').getAttribute('data-transport-theme'),theme);
+      await picker.click();
+      await outputPanel.getByRole('button',{name:'Fixture Bluetooth headset',exact:true}).waitFor();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'quick-music-output-'+theme+'.png'),animations:'disabled'});
+      await page.keyboard.press('Escape');
+      await outputPanel.waitFor({state:'hidden'});
+      assert.equal((await loads()).length,4,'transport preference and device menu never reload playback');
+    }
     for(const [width,height] of [[1861,1096],[768,610],[440,850],[320,520]]){
       await page.setViewportSize({width,height});
       const before=await page.evaluate(()=>window.__exactMusic.outputQueries);
