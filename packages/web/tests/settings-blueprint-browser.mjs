@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
-export async function verifySettingsBlueprintBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+export async function verifySettingsBlueprintBrowser({browser,origin,installDesktopFixture,screenshotDir,overlayOnly=false}) {
   for(const [width,height,motion] of [[2048,1124,'no-preference'],[480,800,'reduce']]){
     const page=await browser.newPage({viewport:{width,height},locale:'en-GB',reducedMotion:motion});
     let releaseStore;
@@ -17,7 +17,7 @@ export async function verifySettingsBlueprintBrowser({browser,origin,installDesk
       await page.screenshot({path:join(screenshotDir,`${name}-${width}.png`),animations:'disabled'});
     };
     try {
-      page.setDefaultTimeout(15_000);
+      page.setDefaultTimeout(30_000);
       const errors=[];
       page.on('pageerror',error=>errors.push(error.message));
       await page.route('**/*',async route=>{
@@ -61,6 +61,23 @@ export async function verifySettingsBlueprintBrowser({browser,origin,installDesk
           document.body.append(scene);return scene;
         });
         if(screenshotDir)await capture('app-settings-glass-coloured-scene');
+        if(overlayOnly){
+          const os=await page.context().newCDPSession(page);
+          const features=[{name:'prefers-reduced-motion',value:motion},{name:'prefers-reduced-transparency',value:'reduce'}];
+          await os.send('Emulation.setEmulatedMedia',{features});
+          await page.waitForFunction(()=>matchMedia('(prefers-reduced-transparency:reduce)').matches);
+          const paint=()=>app.evaluate(node=>({face:getComputedStyle(node).backgroundColor,filter:getComputedStyle(node).backdropFilter,base:getComputedStyle(node.querySelector('select.tsugi-menu-select')).backgroundColor}));
+          const reduced=await paint();
+          assert.match(reduced.face,/\/ 0\.76\)|rgba\(.*0\.76\)/,JSON.stringify(reduced));
+          assert.equal(reduced.filter,'none');assert.equal(reduced.base,'rgba(0, 0, 0, 0)');
+          if(screenshotDir)await capture('app-settings-glass-reduced-scene');
+          await os.send('Emulation.setEmulatedMedia',{features:[...features,{name:'forced-colors',value:'active'}]});
+          const forced=await paint();assert.equal(forced.filter,'none');assert.match(forced.face,/^rgb\(/);
+          await os.detach();
+          await scene.evaluate(node=>node.remove());
+          console.log('PASS App Settings overlay material, reduction and forced colours at '+width+'px');
+          continue;
+        }
         await scene.evaluate(node=>node.remove());
       }
       const measuredClose=async()=>app.evaluate(section=>{

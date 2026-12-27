@@ -122,11 +122,11 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
     <div className="tsugi-spotlight-results">
     {actionMode?<>{matchingActions.length===0&&<p role="status"><Trans>No matching actions.</Trans></p>}
       {!!matchingActions.length&&<ul className="tsugi-library-search-results" aria-label={t`Available actions`}>
-        {matchingActions.map((action,index)=><React.Fragment key={action.id}>
+        {matchingActions.map((action,index)=>{const label=action.label;return <React.Fragment key={action.id}>
           {!query.trim()&&(index===0||actionGroup(matchingActions[index-1].id)!==actionGroup(action.id))&&actionGroup(action.id)!=='available'&&<li className="tsugi-spotlight-action-group">{actionGroup(action.id)==='pinned'?<Trans>Pinned</Trans>:<Trans>Recent actions</Trans>}</li>}
           <li className="tsugi-spotlight-action-row" data-spotlight-group={actionGroup(action.id)}><button type="button" className="tsugi-read-row tsugi-library-search-result" data-library-navigation data-spotlight-action={action.id} onClick={()=>invokeAction(action)}>
           <TsugiIcon name={action.icon}/><span><strong>{action.label}</strong>{action.detail&&<small>{action.detail}</small>}</span><TsugiIcon name="right" className="tsugi-spotlight-result-cue"/>
-        </button>{profile&&action.rememberable!==false&&canRememberAction(action.id)&&<button type="button" className="tsugi-spotlight-pin" aria-label={memory.pinned?.includes(action.id)?t`Unpin ${action.label}`:t`Pin ${action.label}`} aria-pressed={memory.pinned?.includes(action.id)??false} title={memory.pinned?.includes(action.id)?t`Unpin action`:t`Pin action`} onClick={event=>{const pin=event.currentTarget;const focused=document.activeElement===pin;toggleActionPin(action.id,profile);refreshActions();if(focused)requestAnimationFrame(()=>{if(pin.isConnected)pin.focus({preventScroll:true});});}}><TsugiIcon name="bookmark"/></button>}</li></React.Fragment>)}
+        </button>{profile&&action.rememberable!==false&&canRememberAction(action.id)&&<button type="button" className="tsugi-spotlight-pin" aria-label={memory.pinned?.includes(action.id)?t`Unpin ${label}`:t`Pin ${label}`} aria-pressed={memory.pinned?.includes(action.id)??false} title={memory.pinned?.includes(action.id)?t`Unpin action`:t`Pin action`} onClick={event=>{const pin=event.currentTarget;const focused=document.activeElement===pin;toggleActionPin(action.id,profile);refreshActions();if(focused)requestAnimationFrame(()=>{if(pin.isConnected)pin.focus({preventScroll:true});});}}><TsugiIcon name="bookmark"/></button>}</li></React.Fragment>;})}
       </ul>}
     </>:<>
     {!snapshot && <p role="status"><Trans>Loading your saved items…</Trans></p>}

@@ -991,6 +991,7 @@ readerSmoke: try {
     ['verifyMusicAudioBrowser', browser => verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchMusicContinuityBrowser', browser => verifyWatchMusicContinuityBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyProviderBadgeLayoutsBrowser', browser => verifyProviderBadgeLayoutsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyAppSettingsGlassBrowser', browser => verifySettingsBlueprintBrowser({browser,origin,installDesktopFixture,screenshotDir,overlayOnly:true})],
     ['verifySettingsBlueprintBrowser', browser => verifySettingsBlueprintBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLiquidGlassBrowser', browser => verifyLiquidGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyHubSettingsBlueprintBrowser', browser => verifyHubSettingsBlueprintBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

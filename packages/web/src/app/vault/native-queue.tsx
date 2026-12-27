@@ -199,9 +199,10 @@ function BatchRetryDialog({rows,onClose,onQueued}:{rows:Row[];onClose:()=>void;o
     <p className="kura-import-description"><Trans>Only eligible transfers will be queued in their original folders. Files that cannot safely be retried will be left untouched.</Trans></p>
     <div className="kura-batch-retry-results">{rows.map(row=>{
       const result=results[row.id];
+      const verifiedBytes=result?.bytes??0;
       return <section key={row.id}><strong className="break-all">{row.vault_title}</strong>
         {result?.destination&&<p className="break-all">{result.destination}</p>}
-        <p role="status">{!result?<Trans>Checking…</Trans>:result.outcome==='queued'?<Trans>Queued</Trans>:result.outcome==='resume'?<Trans>Resume from {result.bytes} verified bytes</Trans>:result.outcome==='fresh'?<Trans>Start again</Trans>:result.outcome==='managed'?<Trans>Restart managed transfer</Trans>:retryProblem(result.outcome)}</p>
+        <p role="status">{!result?<Trans>Checking…</Trans>:result.outcome==='queued'?<Trans>Queued</Trans>:result.outcome==='resume'?<Trans>Resume from {verifiedBytes} verified bytes</Trans>:result.outcome==='fresh'?<Trans>Start again</Trans>:result.outcome==='managed'?<Trans>Restart managed transfer</Trans>:retryProblem(result.outcome)}</p>
       </section>;
     })}</div>
     <div className="flex flex-wrap gap-3">

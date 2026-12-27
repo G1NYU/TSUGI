@@ -109,7 +109,8 @@ export function homeResumeRows(rows: ResumeRow[],preferred:HomeResumePriority='a
   const reading = ranked.find(isReading);
   const music = ranked.find(row => row.target.kind === 'music');
   // One shortcut from each available medium, then genuine unfinished work
-  // before additional recent songs. An active player always comes first.
+  // before additional recent songs. Automatic puts an active player first;
+  // an explicit preference can reorder those slots without dropping it.
   const selected = new Set([active, video, reading, music].filter((row): row is ResumeRow => !!row));
   for (const row of ranked) {
     if (selected.size >= 3) break;
