@@ -467,13 +467,21 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
     await activeFeature.getByRole('button',{name:'Open artist',exact:true}).waitFor();
     const artistHeading=suggestions.getByRole('heading',{name:'More from this artist',exact:true});
     await artistHeading.waitFor();
-    const [artistBox,featureBox,sourceBox,workspaceBox]=await Promise.all([
-      artistHeading.boundingBox(), activeFeature.locator('.oto-discover-hero-copy').boundingBox(),
-      music.locator('.tsugi-discovery-workspace .oto-source-status').boundingBox(),
-      music.locator('.tsugi-discovery-workspace').boundingBox(),
-    ]);
-    assert.ok(artistBox&&featureBox&&sourceBox&&workspaceBox&&Math.abs(artistBox.x-featureBox.x)<1&&Math.abs(sourceBox.x+sourceBox.width-workspaceBox.x-workspaceBox.width)<1,
-      'Now Playing and the suggestions share the AIO leading edge; Browsing actions share its trailing edge');
+    // Discover changes the Music gutter while the shared rail transition is
+    // running. Four independent protocol round trips can measure different
+    // animation frames even though the edges are aligned in every frame.
+    // Read the same four bounds in one renderer task, without relaxing the
+    // original subpixel tolerance or waiting for the geometry to pass.
+    const edges=await activeFeature.evaluate(hero=>{
+      const workspace=hero.closest('.tsugi-discovery-workspace');
+      const bounds=element=>element?.getBoundingClientRect().toJSON()??null;
+      return {artist:bounds(workspace?.querySelector('[data-ui="music-suggestions"] h3')),
+        feature:bounds(hero.querySelector('.oto-discover-hero-copy')),
+        source:bounds(workspace?.querySelector('.oto-source-status')),workspace:bounds(workspace)};
+    });
+    const {artist,feature,source:sourceStatus,workspace}=edges;
+    assert.ok(artist&&feature&&sourceStatus&&workspace&&Math.abs(artist.left-feature.left)<1&&Math.abs(sourceStatus.right-workspace.right)<1,
+      'Now Playing and the suggestions share the AIO leading edge; Browsing actions share its trailing edge: '+JSON.stringify(edges));
     await suggestions.getByText('Direct audio fixture',{exact:true}).waitFor();
     assert.equal(await suggestions.getByText('CORS audio fixture',{exact:true}).count(),0,'artist suggestions exclude the current track');
     assert.equal(await activeFeature.getByRole('button',{name:'Automix',exact:true}).getAttribute('aria-pressed'),'false','cross-provider metadata and automatic continuation are explicit opt-in');
