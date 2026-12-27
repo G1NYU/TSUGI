@@ -179,6 +179,17 @@
   :root[data-edition='kai'][data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-masthead {
     background:transparent;
   }
+  /* Keep the established three-dot indicator and its translucent gradient.
+   * The old solid surface color below it was masking the scene. */
+  :root[data-edition='kai'][data-host='desktop'] dialog.tsugi-global-settings.tsugi-settings-surface select.tsugi-menu-select {
+    background-color:transparent;
+  }
+  :root[data-edition='kai'][data-host='desktop'] dialog.tsugi-app-settings-dialog .tsugi-app-general > button.tsugi-read-action:not([data-intent='danger'],[data-intent='primary']) {
+    background:var(--tsugi-settings-control);
+  }
+  :root[data-edition='kai'][data-host='desktop'] dialog.tsugi-app-settings-dialog .tsugi-app-general > button.tsugi-read-action:not([data-intent='danger'],[data-intent='primary']):hover:enabled {
+    background:var(--tsugi-glass-control-hover);
+  }
   :root[data-edition='kai'][data-host='desktop'] .tsugi-global-settings.tsugi-up-next[data-ui='tsugi-up-next'] > .un-header {
     background:var(--tsugi-settings-panel);
   }
@@ -203,10 +214,10 @@
 }
 
 /* A settings-search jump identifies the actual control until focus moves. */
-:root[data-host='desktop'] dialog.tsugi-global-settings [data-settings-jump-target]:focus {
+:root[data-host='desktop'] dialog.tsugi-global-settings :is(input,select,textarea,button,a,[role='button'])[data-settings-jump-target]:focus {
   outline:2px solid var(--tsugi-field-focus,var(--tsugi-accent)) !important;
   outline-offset:3px;
 }
 @media (forced-colors:active) {
-  :root[data-host='desktop'] dialog.tsugi-global-settings [data-settings-jump-target]:focus {outline-color:Highlight !important;}
+  :root[data-host='desktop'] dialog.tsugi-global-settings :is(input,select,textarea,button,a,[role='button'])[data-settings-jump-target]:focus {outline-color:Highlight !important;}
 }

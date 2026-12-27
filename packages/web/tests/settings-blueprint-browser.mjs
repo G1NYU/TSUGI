@@ -87,9 +87,10 @@ export async function verifySettingsBlueprintBrowser({browser,origin,installDesk
       const closeAtStart=await assertMastheadClose();
       const styles=await general.evaluate(section=>{
         const s=getComputedStyle(section),control=getComputedStyle(section.querySelector('select'));
-        return {panel:s.backgroundImage,radius:s.borderRadius,control:control.backgroundImage,border:s.borderTopWidth,borderStyle:s.borderTopStyle,rim:s.getPropertyValue('--tsugi-settings-rim'),color:s.borderTopColor};
+        return {panel:s.backgroundImage,radius:s.borderRadius,control:control.backgroundImage,controlFace:control.backgroundColor,border:s.borderTopWidth,borderStyle:s.borderTopStyle,rim:s.getPropertyValue('--tsugi-settings-rim'),color:s.borderTopColor};
       });
       assert.match(styles.panel,/linear-gradient/);
+      if(glass.kai)assert.equal(styles.controlFace,'rgba(0, 0, 0, 0)','no opaque select base masks the glass');
       assert.equal(styles.radius,'17px');
       assert.equal(styles.border,'1px',JSON.stringify(styles));
       assert.equal((styles.control.match(/radial-gradient/g)??[]).length,3,'native keyboard/select behavior with real three-dot affordance');
