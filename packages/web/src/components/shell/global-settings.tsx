@@ -338,9 +338,9 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     }
     content?.scrollTo({top:0});
   },[open,addonManager,initialSection,sectionsId]);
-  return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-chrome tsugi-world-setup tsugi-app-settings-dialog tsugi-settings-surface" data-addon-manager={addonManager||undefined} onCancel={(event) => { event.preventDefault(); if(controllerGuide)setControllerGuide(false);else onClose(); }} aria-labelledby="tsugi-app-settings-title">
+  return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-chrome tsugi-world-setup tsugi-app-settings-dialog tsugi-settings-surface" data-addon-manager={addonManager||undefined} data-controller-guide={controllerGuide||undefined} onCancel={(event) => { event.preventDefault(); if(controllerGuide)setControllerGuide(false);else onClose(); }} aria-labelledby="tsugi-app-settings-title">
     <IllustratedSettingsMasthead onClose={onClose}/>
-    <IllustratedSettingsArtwork showCopy={false}/>
+    {!controllerGuide&&<IllustratedSettingsArtwork showCopy={false}/>}
     <div className="tsugi-intro-content" ref={settingsContent} data-ui="app-settings-content">
     <header className={controllerGuide?"tsugi-controller-guide-header":undefined}>
       {controllerGuide&&<button ref={controllerBack} type="button" className="tsugi-read-action tsugi-controller-back" data-focus="own" aria-label={t`Back to app settings`} onClick={()=>setControllerGuide(false)}><LuArrowLeft aria-hidden className="rtl:-scale-x-100"/><Trans>Back</Trans></button>}

@@ -366,7 +366,9 @@ function onKey(e: KeyboardEvent, early: boolean): void {
     }
     return;
   }
-  if (early && takesHold(e, input)) return;
+  // Gamepad directions are dispatched as keydown only. Their own poller
+  // handles repeats, so the keyboard hold path would never receive keyup.
+  if (early && e.isTrusted && takesHold(e, input)) return;
   if (recorder) {
     if (!early) return;
     e.preventDefault();

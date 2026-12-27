@@ -199,6 +199,25 @@
   :root[data-edition='kai'][data-host='desktop'] .rd-book-host dialog.rd-book-details::backdrop {
     background:var(--tsugi-overlay-scrim);
   }
+  /* A dense settings form needs deeper frost than a small floating utility:
+   * channel logos and catalogue text must not compete with settings labels.
+   * Keep one continuous tinted glass plane, rather than a second panel.
+   * The dense tint also protects contrast if the compositor drops the blur. */
+  :root[data-edition='kai'][data-host='desktop'] dialog.tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog[open] {
+    background:color-mix(in srgb,var(--tsugi-surface) 95%,transparent);
+    backdrop-filter:blur(36px) saturate(1.2);
+  }
+  @media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
+    :root[data-edition='kai'][data-host='desktop'] dialog.tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog[open] {
+      background:var(--tsugi-surface);
+      backdrop-filter:none;
+    }
+  }
+  @supports not (backdrop-filter:blur(1px)) {
+    :root[data-edition='kai'][data-host='desktop'] dialog.tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog[open] {
+      background:var(--tsugi-surface);
+    }
+  }
   /* The split illustration is intentionally sharp; the working pane and
    * masthead are continuous with the frosted root rather than charcoal caps. */
   :root[data-edition='kai'][data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-intro-content,

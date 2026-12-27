@@ -3,18 +3,22 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
-function installPad() {
+export function installPad() {
   const pad=()=>({mapping:'standard',connected:true,index:0,id:'Synthetic Xbox layout',axes:[0,0,0,0],buttons:Array.from({length:16},()=>({pressed:false,value:0,touched:false}))});
   const first=pad(), second={...pad(),index:1};
   const slots=[first,second];
-  Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>slots});
+  let observePoll;
+  Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>{const signal=observePoll;observePoll=undefined;signal?.();return slots;}});
+  const polled=()=>new Promise(resolve=>{observePoll=resolve;});
   const frames=(n=3)=>new Promise(resolve=>{
     const tick=()=>n--<=0?resolve():requestAnimationFrame(tick);
     tick();
   });
   const button=(index,pressed)=>Object.assign(first.buttons[index],{pressed,value:Number(pressed),touched:pressed});
   window.__testPads={
-    async press(index){button(index,true);await frames();button(index,false);await frames();},
+    // A tap releases as soon as the real poller has seen the down state.
+    // Arbitrary frame counts can accidentally turn a tap into a 500ms hold on slow CI.
+    async press(index){button(index,true);await polled();button(index,false);await polled();await frames(1);},
     async stick(x,y){first.axes[0]=x;first.axes[1]=y;await frames();first.axes[0]=0;first.axes[1]=0;await frames();},
     async holdFor(index,duration){button(index,true);await new Promise(resolve=>setTimeout(resolve,duration));button(index,false);await frames();},
     async blurWhileHeld(index){
@@ -78,7 +82,16 @@ export async function verifyWatchControllerBrowser({browser,origin,installDeskto
       await pad(0);
       const guide=page.getByRole('dialog',{name:'Controller settings',exact:true});
       await guide.getByRole('heading',{name:'Xbox-layout controller',exact:true}).waitFor();
-      assert.ok(await guide.locator('.tsugi-controller-figure').evaluate(el=>el.getBoundingClientRect().width>0));
+      const diagram=guide.locator('.tsugi-controller-figure img');
+      await diagram.waitFor();
+      await diagram.evaluate(img=>img.decode());
+      assert.equal(await diagram.evaluate(img=>img.naturalWidth),760,'supplied front-view image');
+      assert.equal(await diagram.evaluate(img=>img.naturalHeight),543);
+      const binding=input=>guide.locator(`[data-controller-binding="${input}"] dd`);
+      assert.match(await binding('GamepadA').innerText(),/Select/);
+      assert.match(await binding('GamepadA').innerText(),/Hold: Options/);
+      assert.match(await binding('GamepadX').innerText(),/Play or pause/);
+      assert.match(await binding('GamepadLT').innerText(),/Not assigned/);
       assert.ok(await guide.locator('[data-ui="controller-settings"]').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'mapping list contains its content');
       await guide.evaluate(dialog=>Promise.all(dialog.getAnimations({subtree:true}).filter(animation=>Number.isFinite(animation.effect?.getTiming().iterations)).map(animation=>animation.finished.catch(()=>{}))));
       const guideBack=await guide.getByRole('button',{name:'Back to app settings',exact:true}).boundingBox();
@@ -86,8 +99,10 @@ export async function verifyWatchControllerBrowser({browser,origin,installDeskto
       const headerGap=guideBack&&guideTitle?guideTitle.x-guideBack.x-guideBack.width:NaN;
       assert.ok(guideBack&&guideBack.height>=44&&guideBack.height<=52,'Back is a single-line 44px target without stealing the compact header');
       assert.ok(headerGap>=10&&headerGap<=24,`Back and title share a deliberate gap: ${headerGap}px`);
-      const mappingAxes=await guide.locator('dd').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().left));
-      assert.ok(Math.max(...mappingAxes)-Math.min(...mappingAxes)<=1,'every action shares the same text axis');
+      for(const group of await guide.locator('.tsugi-controller-mapping').all()){
+        const mappingAxes=await group.locator('dd').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().left));
+        assert.ok(Math.max(...mappingAxes)-Math.min(...mappingAxes)<=1,'each mapping group shares a text axis');
+      }
       await guide.locator('[data-ui="app-settings-content"]').evaluate(el=>el.scrollTo({top:0}));
       await capture('controller-settings');
       await pad(1);
@@ -238,6 +253,7 @@ export async function verifyWatchControllerBrowser({browser,origin,installDeskto
       assert.equal(await keyboard.count(),0,'mouse search does not show the controller keyboard');
       await page.keyboard.press('Escape');
       await dialog.waitFor({state:'hidden'});
+      assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-gamepad-input')),false,'real keyboard relinquishes gamepad focus modality');
 
       assert.deepEqual(errors,[]);
       console.log(`PASS: ${width}px real Watch controller keyboard, D-pad and stick, menu, reconnect, submission, focus return and controller guide; ${JSON.stringify(measured)}`);

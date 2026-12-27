@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
+import { installPad } from './watch-controller-browser.mjs';
 
 export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
   if(process.env.TSUGI_EDITION!=='kai')return;
@@ -25,7 +26,7 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
     const viewed=()=>({...episode,UserData:{Played:false,PlaybackPositionTicks:positionTicks,LastPlayedDate:positionTicks?new Date().toISOString():undefined}});
     page.on('pageerror',error=>errors.push(error.message));
     try {
-      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')(false);'});
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')(false);('+installPad.toString()+')();'});
       await page.addInitScript(({base,userId})=>{
         if(window.top!==window)return;
         const put=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
@@ -77,7 +78,8 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
           if(exactSourceFailure&&route.request().postDataJSON()?.MediaSourceId==='fixture-native')return route.fulfill({status:408,json:{Message:'private-provider-fixture'}});
           loaded=true;json={MediaSources:mediaSources,PlaySessionId:'fixture-session'};
         }
-        else if(path==='/Items'&&url.searchParams.get('SearchTerm')==='Fixture query'){
+        else if(path==='/Items'&&['Fixture query','AB'].includes(url.searchParams.get('SearchTerm'))){
+          if(url.searchParams.get('SearchTerm')==='AB')requests.push({path:'/controller-search',account});
           if(searchFailure)return route.fulfill({status:503,json:{Message:'private-provider-fixture'}});
           json=list(url.searchParams.get('IncludeItemTypes')==='Person'?[]:[alternateMovie]);
         }
@@ -128,16 +130,76 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
         await home.waitFor();
       };
       await page.goto(origin+'/#/');
+      await page.bringToFront();
+      const pad=index=>page.evaluate(index=>window.__testPads.press(index),index);
       const aioHome=page.locator('[data-page="home"]:visible');
       const upcomingRow=aioHome.locator('[data-row="upcoming"]');
       const nextRow=aioHome.locator('[data-row="next-up"]');
       await upcomingRow.waitFor();await nextRow.waitFor();
       await upcomingRow.getByText('Upcoming first episode',{exact:false}).first().waitFor();
       if(width>=600){
+        // Record a real synthetic-Gamepad API direction instead of a keyboard event.
+        await page.evaluate(()=>location.hash='/settings?tab=shortcuts');
+        const shortcuts=page.locator('[data-ui="settings-panel"][data-name="shortcuts"]:visible');
+        const upRow=shortcuts.locator('[data-ui="settings-card-item"]').filter({has:page.getByRole('button',{name:'Add a key for Up',exact:true})});
+        await upRow.getByRole('button',{name:'Remove ↑',exact:true}).click();
+        await shortcuts.getByRole('button',{name:'Add a key for Home',exact:true}).click();
+        await shortcuts.getByRole('button',{name:'Press a key',exact:true}).waitFor();
+        await pad(12);
+        await shortcuts.getByRole('button',{name:'Press a key',exact:true}).waitFor({state:'hidden',timeout:3000});
+        assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('aiostreams-web-controls-shortcuts'))['home'].includes('ArrowUp')),'D-pad Up records its actual shared key');
+        await shortcuts.getByRole('button',{name:'Reset all',exact:true}).click();
+        console.log('PASS AIO gamepad direction captured by shortcut recorder and reset');
+        const remap=shortcuts.getByRole('button',{name:'Add a key for Open controller search in Movies & TV',exact:true});
+        await remap.click();await shortcuts.getByRole('button',{name:'Press a key',exact:true}).waitFor();await pad(6);
+        await shortcuts.getByRole('button',{name:'Remove Pad LT',exact:true}).waitFor();
+        await shortcuts.getByRole('button',{name:'Remove Pad Menu',exact:true}).click();
+        await page.evaluate(()=>location.hash='/');await aioHome.waitFor();
+
         const openSettings=page.locator('[data-ui="tsugi-desktop-rail"][data-area="video"]').getByRole('button',{name:'App settings',exact:true});
-        await openSettings.click();
         const appSettings=page.getByRole('dialog',{name:'App settings',exact:true});
-        await appSettings.waitFor();
+        const guide=page.getByRole('dialog',{name:'Controller settings',exact:true});
+        const guideTrigger=appSettings.getByRole('button',{name:'Controller settings',exact:true});
+        const binding=input=>guide.locator(`[data-controller-binding="${input}"] dd`);
+        await openSettings.focus();await pad(0);await appSettings.waitFor();
+        await guideTrigger.focus();await pad(0);await guide.waitFor();
+        const diagram=guide.locator('.tsugi-controller-figure img');
+        await diagram.evaluate(img=>img.decode());
+        assert.equal(await diagram.evaluate(img=>img.naturalWidth),760);
+        assert.equal(await diagram.evaluate(img=>img.naturalHeight),543);
+        await binding('GamepadA').getByText(/Select/).waitFor();
+        assert.match(await binding('GamepadA').innerText(),/Hold: Options/);
+        assert.match(await binding('GamepadMenu').innerText(),/Not assigned/);
+        assert.match(await binding('GamepadLT').innerText(),/Open controller search in Movies & TV/);
+        await guide.locator('[data-controller-callout="GamepadMenu"]').getByText('Not assigned',{exact:true}).waitFor();
+        await guide.locator('[data-controller-shoulder="GamepadLT"]').getByText('Open controller search in Movies & TV',{exact:true}).waitFor();
+        assert.ok(await guide.locator('[data-controller-shoulder="GamepadLT"] kbd').evaluate(el=>getComputedStyle(el).whiteSpace==='nowrap'&&el.getBoundingClientRect().height<=34),'trigger capsule never wraps its letters');
+        await pad(6);assert.equal(await page.locator('dialog[data-aio-search][open]').count(),0,'search binding cannot navigate behind unrelated controller settings dialog');
+        assert.equal(await guide.evaluate(el=>el.open),true);
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-controller-remapped-wide.png'),animations:'disabled'});
+        await page.setViewportSize({width:440,height:840});
+        await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-controller-callout="GamepadMenu"]')).display==='none');
+        assert.ok(await guide.locator('[data-ui="controller-settings"]').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'mapping list fits compact width');
+        assert.match(await binding('GamepadLT').innerText(),/Open controller search in Movies & TV/);
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-controller-remapped-compact.png'),animations:'disabled'});
+        await page.setViewportSize({width,height});
+        await pad(1);await appSettings.waitFor();
+        await page.waitForFunction(el=>document.activeElement===el,await guideTrigger.elementHandle());
+        await pad(1);await appSettings.waitFor({state:'hidden'});
+        await pad(9);assert.equal(await page.locator('dialog[data-aio-search][open]').count(),0,'old Menu binding no longer opens Spotlight');
+        await pad(6);await page.locator('dialog[data-aio-search][open] [data-ui="watch-controller-keyboard"]').waitFor();
+        await pad(1);await page.locator('[data-ui="watch-controller-keyboard"]').waitFor({state:'hidden'});
+        await pad(1);await page.locator('dialog[data-aio-search][open]').waitFor({state:'hidden'});
+        await page.evaluate(()=>location.hash='/settings?tab=shortcuts');
+        await shortcuts.getByRole('button',{name:'Reset all',exact:true}).click();
+        await page.evaluate(()=>location.hash='/');await aioHome.waitFor();
+        await openSettings.click();await appSettings.waitFor();
+        await guideTrigger.click();await guide.waitFor();
+        assert.match(await binding('GamepadMenu').innerText(),/Open controller search in Movies & TV/);
+        assert.match(await binding('GamepadLT').innerText(),/Not assigned/);
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-controller-default-wide.png'),animations:'disabled'});
+        await guide.getByRole('button',{name:'Back to app settings',exact:true}).click();await appSettings.waitFor();
+        console.log('PASS AIO live shortcut mapping, precise visual callout, compact legend, actual remapped button and reset');
         const checkBefore=userChecks;
         await appSettings.getByRole('button',{name:'Source Health',exact:true}).click();
         const health=appSettings.locator('[data-ui="aio-connection-check"]');
@@ -154,11 +216,51 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
         await appSettings.getByRole('button',{name:'Close',exact:true}).click();
         await appSettings.waitFor({state:'hidden'});
       }
+      // Actual AIO Spotlight accepts both gamepad and a physical keyboard,
+      // and the on-screen draft must not fetch before Done.
+      const controllerDialog=page.locator('dialog[data-aio-search][open]');
+      const keyboard=controllerDialog.locator('[data-ui="watch-controller-keyboard"]');
+      const keyboardField=controllerDialog.locator('[data-ui="search-input"]');
+      const key=value=>keyboard.locator(`[data-controller-key="${value}"]`);
+      const searchRequestsBefore=requests.filter(r=>r.path==='/controller-search').length;
+      await pad(9);await keyboard.waitFor();
+      await pad(9);await keyboard.waitFor({state:'hidden'});
+      await pad(9);await keyboard.waitFor();
+      await page.waitForFunction(el=>document.activeElement===el,await key('A').elementHandle());
+      await pad(15);assert.equal(await key('B').evaluate(el=>document.activeElement===el),true);
+      await page.evaluate(()=>window.__testPads.stick(-0.9,0));
+      assert.equal(await key('A').evaluate(el=>document.activeElement===el),true);
+      await page.evaluate(()=>window.__testPads.disconnectWhileHeld(0));
+      await page.evaluate(()=>window.__testPads.blurWhileHeld(0));
+      assert.equal(await keyboardField.inputValue(),'','held A disconnect and blur do not submit');
+      await pad(0);await pad(15);await pad(0);
+      assert.equal(await keyboardField.inputValue(),'AB');
+      await page.waitForTimeout(500);
+      assert.equal(requests.filter(r=>r.path==='/controller-search').length,searchRequestsBefore,'unsubmitted draft performs no search');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-controller-keyboard-'+width+'.png'),animations:'disabled'});
+      await pad(1);await keyboard.waitFor({state:'hidden'});
+      assert.equal(await keyboardField.inputValue(),'','B drops only the draft');
+      await pad(1);await controllerDialog.waitFor({state:'hidden'});
+      const railSearch=page.locator('[data-rail-primary="search"]:visible,[data-ui="mobile-nav-item"][data-name="search"]:visible').first();
+      await railSearch.focus();await pad(0);await keyboard.waitFor();
+      await keyboardField.focus();await page.keyboard.type('AB'); // keyboard input remains available in controller mode.
+      await keyboard.getByRole('button',{name:'Done',exact:true}).focus();await pad(0);
+      await keyboard.waitFor({state:'hidden'});
+      await controllerDialog.getByText('Alternate profile film',{exact:true}).first().waitFor();
+      assert.equal(await keyboardField.inputValue(),'AB');
+      await pad(13);
+      const first=controllerDialog.locator('[data-aio-result]').first();
+      assert.equal(await first.evaluate(el=>document.activeElement===el),true,'D-pad enters actual AIO results');
+      await page.keyboard.press('Escape');
+      await controllerDialog.waitFor({state:'hidden'});
+      assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-gamepad-input')),false,'real keyboard relinquishes gamepad focus modality');
+      console.log('PASS AIO Spotlight: controller draft, B, disconnect/blur, confirm, results and keyboard coexistence',width);
       // An unavailable search is not an empty success. The exact search term
       // remains intact and only failed query kinds are retried.
       searchFailure=true;
       await page.evaluate(()=>location.hash='/search?q=Fixture%20query');
       const searchDialog=page.locator('dialog[data-aio-search][open]');
+      assert.equal(await searchDialog.locator('[data-ui="watch-controller-keyboard"]').count(),0,'existing pointer/keyboard search behavior stays unchanged');
       const searchRecovery=searchDialog.locator('[data-ui="aio-recovery"]');
       await searchRecovery.getByText('Some search results could not load',{exact:true}).waitFor();
       assert.equal(await searchDialog.getByText(/Nothing found/).count(),0);
@@ -212,13 +314,17 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
       await page.evaluate(()=>location.hash='/');await upcomingRow.waitFor();await nextRow.waitFor();
       await page.evaluate(id=>location.hash='#/play/'+id+'?source=fixture-native',episode.Id);
       await controls.waitFor();await page.mouse.move(width/2,height/2);
-      await controls.getByRole('button',{name:'Pause',exact:true}).filter({visible:true}).first().click();
+      const seekCount=await page.evaluate(()=>window.__stremioFixture.mediaCalls.length);
+      await pad(5);await page.waitForFunction(begin=>window.__stremioFixture.mediaCalls.slice(begin).some(call=>call.type==='player-seek'&&call.positionMs===52000),seekCount);
+      await pad(4);await page.waitForFunction(begin=>window.__stremioFixture.mediaCalls.slice(begin).some(call=>call.type==='player-seek'&&call.positionMs===42000),seekCount);
+      await pad(2); // X toggles pause through the actual AIO player dispatcher.
+
       await controls.and(page.locator('[data-paused="true"]')).waitFor();
       await page.waitForTimeout(300);
       assert.ok(paused>0&&loaded,'actual native pause reached AIO, no test-seeded partial state');
       // Stop's server write deliberately lags navigation; shared key invalidation
       // must still refresh the independent desktop Home.
-      await controls.getByRole('button',{name:'Back',exact:true}).click();
+      await pad(1);
       await player.waitFor({state:'detached'});
       await page.locator('[data-page="home"]:visible').waitFor();
       await openHome();
@@ -243,11 +349,13 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
       const geometry=await featured.evaluate(el=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,feature:el.getBoundingClientRect().toJSON()}));
       assert.ok(geometry.scrollWidth<=width+1&&geometry.feature.left>=0&&geometry.feature.right<=width+1);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-home-resume-'+width+'.png'),animations:'disabled'});
-      await featured.getByRole('button',{name:'Details',exact:true}).click();
+      const detailsTrigger=featured.getByRole('button',{name:'Details',exact:true});
+      await detailsTrigger.focus();await pad(0);
       const homeDetails=home.locator('dialog.home-detail[open]');await homeDetails.waitFor();
       const paint=await homeDetails.evaluate(node=>{const style=getComputedStyle(node);const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return {alpha:ctx.getImageData(0,0,1,1).data[3]/255,filter:style.backdropFilter};});
       assert.ok(Math.abs(paint.alpha-.62)<.025&&paint.filter==='blur(24px) saturate(1.35)','Home details share the overlay frost: '+JSON.stringify(paint));
-      await homeDetails.getByRole('button',{name:'Close',exact:true}).click();await homeDetails.waitFor({state:'hidden'});
+      await pad(1);await homeDetails.waitFor({state:'hidden'});
+      assert.equal(await detailsTrigger.evaluate(el=>document.activeElement===el),true,'B closes Home details and restores its opener');
       resumeHistoryFailure=true;
       await home.getByRole('button',{name:'Open Up next',exact:true}).click();await dialog.waitFor();
       await dialog.getByText('AIOStreams watch history could not be loaded. Refresh to try again.',{exact:true}).waitFor();

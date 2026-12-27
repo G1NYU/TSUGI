@@ -40,3 +40,7 @@
 .aio-spotlight-keys kbd{border:1px solid #ffffff20;border-radius:4px;padding:1px 5px}
 .aio-spotlight-keys kbd:not(:first-child):not(:nth-child(2)){margin-inline-start:8px}
 @media(max-width:600px){.aio-spotlight-best{padding:14px 12px;min-height:122px}.aio-spotlight-keys{font-size:11px}}
+
+/* The controller keyboard shares the floating Spotlight, not a second search. */
+.aio-spotlight-controller-scroll { min-height:0; overflow:auto; overscroll-behavior:contain; }
+:root dialog.aio-spotlight[data-controller-keyboard] { inset-block-start:clamp(12px,12dvh,120px); max-height:calc(100dvh - clamp(24px,16dvh,140px)); }

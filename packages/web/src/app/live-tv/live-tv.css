@@ -424,7 +424,23 @@
 .tsugi-live-count{align-self:center}
 .tsugi-live-count i,.tsugi-live-stage-label i{width:7px;height:7px;background:#fa526f;border-radius:50%;box-shadow:0 0 0 3px rgb(250 82 111 / 15%)}
 .tsugi-live-search{width:320px;max-width:100%;min-width:0;flex:0 0 320px}
-.tsugi-live-tv[data-kai-directory] .tsugi-live-search .tsugi-spotlight-field{width:100%;min-height:44px;background:rgb(255 255 255 / 7%);border:1px solid var(--live-line);border-radius:15px}
+/* The header field sits on the warm scene, not the opaque global panel.
+   Override the shared search material at its token boundary. */
+.tsugi-live-tv[data-kai-directory] .tsugi-live-search .tsugi-spotlight-field{width:100%;min-height:44px}
+@media(forced-colors:none){
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-live-tv[data-kai-directory] .tsugi-live-search [data-tsugi-search]{
+    --tsugi-search-fill:color-mix(in srgb,var(--live-ink) 13%,transparent);
+    --tsugi-search-disc:color-mix(in srgb,var(--live-ink) 18%,transparent);
+    --tsugi-search-border:color-mix(in srgb,var(--live-ink) 18%,transparent);
+    backdrop-filter:blur(16px) saturate(1.15);
+  }
+  @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+    :root[data-edition='kai'][data-host='desktop'] .tsugi-live-tv[data-kai-directory] .tsugi-live-search [data-tsugi-search]{
+      --tsugi-search-fill:color-mix(in srgb,var(--live-ink) 13%,#302721);
+      backdrop-filter:none;
+    }
+  }
+}
 .tsugi-live-tv[data-kai-directory] .tsugi-live-controls{flex-wrap:wrap;flex-direction:row;align-items:center;justify-content:space-between}
 .tsugi-live-tv[data-kai-directory] .tsugi-live-stage{gap:16px}
 .tsugi-live-tv[data-kai-directory] .tsugi-live-preview{
@@ -449,16 +465,19 @@
 .tsugi-live-equalizer>b{display:block;width:3px;height:50%;background:currentColor;border-radius:3px}
 @media(prefers-reduced-motion:no-preference){.tsugi-live-equalizer>b{animation:tsugi-live-bars 1.1s ease-in-out infinite alternate}.tsugi-live-equalizer>b:nth-child(2){animation-delay:.18s}.tsugi-live-equalizer>b:nth-child(3){animation-delay:.36s}.tsugi-live-equalizer>b:nth-child(4){animation-delay:.12s}}
 @keyframes tsugi-live-bars{from{height:28%}to{height:100%}}
-.tsugi-live-tv[data-kai-directory] [data-ui=channel-details]{padding:clamp(14px,1.3vw,24px);background:var(--live-surface);border:1px solid var(--live-line);border-radius:var(--live-radius);box-shadow:none}
+/* Let the selected channel's actual content determine its height. An absent
+   schedule must not create an empty second card below the viewing surface. */
+.tsugi-live-tv[data-kai-directory] [data-ui=channel-details]{flex:0 0 auto;padding:4px 4px 12px;gap:12px;background:transparent;border:0;box-shadow:none}
+.tsugi-live-tv[data-kai-directory] .tsugi-live-upcoming{border-block-start:0;padding-block-start:0}
 .tsugi-live-tv[data-kai-directory] .tsugi-live-details-title{font-size:clamp(20px,1.65vw,27px);line-height:1.3}
 .tsugi-live-tv[data-kai-directory] .tsugi-live-details-actions [data-ui=live-watch]{min-height:44px}
-.tsugi-live-tv[data-kai-directory] .tsugi-live-directory{background:var(--live-surface);border:1px solid var(--live-line);border-radius:var(--live-radius);box-shadow:none;overflow:hidden}
-.tsugi-live-tv[data-kai-directory] .tsugi-live-directory-header{padding:16px 20px;align-items:center;justify-content:space-between;gap:8px;flex:none;border-bottom:0}
+.tsugi-live-tv[data-kai-directory] .tsugi-live-directory{background:transparent;border:0;box-shadow:none;overflow:hidden}
+.tsugi-live-tv[data-kai-directory] .tsugi-live-directory-header{padding:0 12px 10px;align-items:center;justify-content:space-between;gap:8px;flex:none;border-bottom:0}
 .tsugi-live-directory-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.tsugi-live-layout-toggle{display:flex;align-items:center;gap:4px;padding:3px;background:rgb(255 255 255 / 5%);border:1px solid var(--live-line);border-radius:12px}
-.tsugi-live-layout-toggle button{display:grid;place-items:center;width:44px;height:44px;border-radius:8px;color:var(--live-muted)}
-.tsugi-live-layout-toggle button[aria-pressed=true]{background:rgb(255 255 255 / 15%);color:white}
-.tsugi-live-layout-toggle button:hover{color:white;background:rgb(255 255 255 / 10%)}
+.tsugi-live-layout-toggle{display:flex;align-items:center;gap:4px}
+.tsugi-live-layout-toggle button{display:grid;place-items:center;width:44px;height:44px;border:1px solid transparent;border-radius:12px;color:var(--live-muted)}
+.tsugi-live-layout-toggle button[aria-pressed=true]{background:rgb(255 255 255 / 15%);border-color:rgb(255 255 255 / 18%);color:white}
+.tsugi-live-layout-toggle button:not([aria-pressed=true]):hover{color:white;background:rgb(255 255 255 / 10%)}
 .tsugi-live-layout-toggle button svg{width:18px;height:18px}
 .tsugi-live-tv[data-kai-directory] .tsugi-live-column-labels{display:none}
 .tsugi-live-tv[data-kai-directory] [data-ui=channel-row]{padding:3px 12px}
@@ -478,12 +497,12 @@
 .tsugi-live-tv[data-kai-directory] [data-ui=channel-row][data-active] .tsugi-live-station-body{box-shadow:inset 0 1px 0 rgb(255 255 255 / 7%)}
 @media(min-width:1024px){
   .tsugi-live-tv[data-kai-directory]{padding-inline:clamp(16px,1.6vw,32px)}
-  .tsugi-live-tv[data-kai-directory] .tsugi-live-workspace{grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-areas:'stage directory';align-items:stretch}
+  /* Artwork/video gets its natural 16:9 canvas on taller displays. The
+     directory retains a generous independent virtual scrollport and the
+     stage can scroll on a short window when real programme notes overflow. */
+  .tsugi-live-tv[data-kai-directory] .tsugi-live-workspace{grid-template-columns:minmax(0,1fr) minmax(300px,34%);grid-template-rows:minmax(0,1fr);grid-template-areas:'stage directory';align-items:stretch}
   .tsugi-live-tv[data-kai-directory] .tsugi-live-stage{height:100%;min-height:0}
-  /* Fill the same desktop grid row as the directory, but allow long programme
-     notes to scroll on short windows rather than clipping the actions. */
-  .tsugi-live-tv[data-kai-directory] .tsugi-live-stage>[data-ui=channel-details]{flex:1 0 auto}
-  .tsugi-live-tv[data-kai-directory] .tsugi-live-preview:not(.tsugi-live-guide-preview){max-height:clamp(200px,56dvh,650px)}
+  .tsugi-live-tv[data-kai-directory] .tsugi-live-preview:not(.tsugi-live-guide-preview){max-height:max(180px,calc(100dvh - 16rem))}
 }
 @media(max-width:1023px){
   .tsugi-live-tv[data-kai-directory] .tsugi-live-search{width:100%;flex:1 1 100%}
@@ -527,6 +546,8 @@
 }
 @media(forced-colors:active){
   .tsugi-live-tv[data-kai-directory]::before{display:none}
+  .tsugi-live-tv[data-kai-directory] .tsugi-live-layout-toggle button[aria-pressed=true]{color:HighlightText;background:Highlight;border-color:Highlight}
+  .tsugi-live-tv[data-kai-directory] .tsugi-live-layout-toggle button:not([aria-pressed=true]){color:ButtonText;background:ButtonFace;border-color:ButtonText}
   :root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv[data-kai-directory] .tsugi-live-controls [data-ui='pill-tabs']>button{color:ButtonText!important;background:ButtonFace!important;border-color:ButtonText!important}
   :root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv[data-kai-directory] .tsugi-live-controls [data-ui='pill-tabs']>button[aria-selected=true]{color:HighlightText!important;background:Highlight!important}
 }

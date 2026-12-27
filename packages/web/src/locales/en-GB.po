@@ -32790,3 +32790,43 @@ msgstr "{label} · Actions (Ctrl Shift K)"
 #: src/app/vault/native-queue.tsx
 msgid "{selectedCount, plural, one {# selected} other {# selected}}"
 msgstr "{selectedCount, plural, one {# selected} other {# selected}}"
+
+#: src/components/shell/controller-ui.tsx
+msgid "Centre buttons"
+msgstr "Centre buttons"
+
+#: src/components/shell/controller-ui.tsx
+msgid "Change bindings in Movies & TV settings, under Shortcuts."
+msgstr "Change bindings in Movies & TV settings, under Shortcuts."
+
+#: src/components/shell/controller-ui.tsx
+msgid "Connect a compatible controller and press a button to begin. These are your current shortcut bindings on this device. Actions depend on the screen you are using."
+msgstr "Connect a compatible controller and press a button to begin. These are your current shortcut bindings on this device. Actions depend on the screen you are using."
+
+#: src/components/shell/controller-ui.tsx
+msgid "Face buttons"
+msgstr "Face buttons"
+
+#: src/components/shell/controller-ui.tsx
+msgid "Hold:"
+msgstr "Hold:"
+
+#: src/components/shell/controller-ui.tsx
+msgid "Hold: {label}"
+msgstr "Hold: {label}"
+
+#: src/components/shell/controller-ui.tsx
+msgid "LS click"
+msgstr "LS click"
+
+#: src/components/shell/controller-ui.tsx
+msgid "Not assigned"
+msgstr "Not assigned"
+
+#: src/components/shell/controller-ui.tsx
+msgid "RS click"
+msgstr "RS click"
+
+#: src/components/shell/controller-ui.tsx
+msgid "Shoulders & triggers"
+msgstr "Shoulders & triggers"

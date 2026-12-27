@@ -55,6 +55,7 @@ import { playsWithWebGpu } from '@/lib/playback/player-choice';
 import { warmWebGpu } from '@/lib/playback/webgpu';
 import { settings, useSetting } from '@/lib/settings';
 import { useAction } from '@/lib/input';
+import { activeNativeDialog, overlayOpen } from '@/lib/input/focus';
 import { VersionPickerProvider } from '@/features/versions/version-picker';
 import { RemoteTarget } from '@/features/remote/remote-target';
 import { RemoteSheet } from '@/features/remote/remote-sheet';
@@ -584,6 +585,10 @@ function PagesWork({
   usePendingStops();
   useWebGpuWarmUp();
   useAction('search', () => navigate(to.search(), { keepScroll: currentHost().name === 'desktop' }));
+  useAction('nav.controllerSearch', () => {
+    if(currentHost().name!=='desktop'||pathname==='/search'||activeNativeDialog()||overlayOpen())return false;
+    navigate(to.search(), {keepScroll:true});
+  });
   useAction('home', () => navigate(to.home));
   return (
     <>

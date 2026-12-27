@@ -751,9 +751,10 @@ function DockedPlayer({
       {error ? (
         <p
           data-name="error"
-          className="rounded-full bg-black/70 px-3 py-1 text-sm text-red-300"
+          role="status"
+          className="mx-3 max-w-sm rounded-xl bg-black/70 px-3 py-2 text-center text-sm text-red-300"
         >
-          {t`Playback failed`}
+          {t`Preview unavailable. Choose another channel or close the preview.`}
         </p>
       ) : (
         loading && <LoadingSpinner className="size-8" />

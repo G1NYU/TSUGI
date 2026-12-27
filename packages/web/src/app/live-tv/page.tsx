@@ -33,12 +33,15 @@ import {
 import { currentHost } from '@/lib/hosts';
 import { kaiEdition } from '@/lib/edition';
 import { SpotlightField } from '@/components/shell/search-controls';
-import { BiListUl, BiGridAlt } from 'react-icons/bi';
+import { BiListUl, BiGridAlt, BiX } from 'react-icons/bi';
+import { Button } from '@aiostreams/ui/button';
 import { airTime, dayLabel } from '@/lib/format';
 import { toast } from 'sonner';
 import { lastVersions } from '@/lib/playback/sources';
 import {
   canPreview,
+  closePlayback,
+  playbackNow,
   expandPlayback,
   playDocked,
   usePlayback,
@@ -230,8 +233,19 @@ export function LiveTvPage({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only a jump or another view moves the keys
   const focusFrom = React.useMemo(() => ({ row: active, at }), [jumps, guide]);
   const follow = (row: number, time = at) => {
-    rememberChannel(channels[row]?.Id);
+    const channel = channels[row];
+    rememberChannel(channel?.Id);
+    // The desktop directory selects without autoplay. Do not leave an old
+    // channel's video (or error) covering the newly selected artwork.
+    const preview = playbackNow();
     clearTimeout(following.current);
+    if (kai && !guide && channel && preview?.mini && preview.docked && preview.itemId !== channel.Id) {
+      closePlayback();
+      pendingFocus.current = null;
+      setActive(row);
+      setAt(time);
+      return;
+    }
     pendingFocus.current = { row, at: time };
     following.current = setTimeout(() => {
       pendingFocus.current = null;
@@ -262,6 +276,13 @@ export function LiveTvPage({
     const grid = channelsBox();
     if (grid) focusOn(grid);
   };
+  const closePreview = () => {
+    if (!playbackNow()?.mini) return false;
+    closePlayback();
+    focusChannels();
+    return true;
+  };
+  useAction('back', () => isTextField(document.activeElement) ? false : closePreview(), docked);
   // Back from the player, the page opens on the channel it was left on, loading
   // on to it; another group looks among what it has, unless a number sent it there.
   const placed = React.useRef<string | null>(null);
@@ -484,8 +505,13 @@ export function LiveTvPage({
         title={<Trans>Live TV</Trans>}
         beside={kai&&!guide&&!loading&&!pages.isError&&!search&&<span className="tsugi-live-count"><i aria-hidden/>{plural(total,{one:'# channel available',other:'# channels available'})}</span>}
         actions={
-          (picked || guide || kai) && (
+          (picked || guide || kai || docked) && (
             <>
+              {docked && (
+                <Button data-ui="live-close-preview" intent="gray-subtle" className="rounded-full min-h-11" leftIcon={<BiX />} onClick={closePreview}>
+                  <Trans>Close preview</Trans>
+                </Button>
+              )}
               {kai&&!guide&&<div className="tsugi-live-search"><SpotlightField aria-label={t`Search all channels`} value={query} placeholder={t`Search all channels or numbers…`} onChange={event=>setQuery(event.target.value)} onClear={clearSearch}/></div>}
               {picked && (
                 <Combobox
@@ -596,7 +622,7 @@ export function LiveTvPage({
             channel={shown}
             programme={programme}
             playing={docked}
-            onPress={() => (docked ? expandPlayback() : shown && watch(shown))}
+            onPress={() => (shown ? watch(shown) : docked && expandPlayback())}
             className="tsugi-live-guide-preview"
           />
         </div>
@@ -687,7 +713,7 @@ export function LiveTvPage({
             channel={shown}
             programme={currentProgramme}
             playing={docked}
-            onPress={() => (docked ? expandPlayback() : shown && watch(shown))}
+            onPress={() => (shown ? watch(shown) : docked && expandPlayback())}
           />
           {shown ? (
             <ChannelDetails

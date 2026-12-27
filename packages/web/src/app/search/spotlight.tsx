@@ -7,7 +7,9 @@ import { consumeHeroSearchInvoker } from '@/components/shell/hero-quick-search';
 import { TsugiIcon } from '@/components/tsugi-icons';
 import { usePageShown } from '@/lib/page-shown';
 import { goBackInApp, href, itemPath, navigate, to } from '@/lib/paths';
-import { ownDirectionalKeys } from '@/lib/input/dispatch';
+import { ownDirectionalKeys, useAction, usingGamepad } from '@/lib/input/dispatch';
+import { activeNativeDialog, overlayOpen } from '@/lib/input/focus';
+import { ControllerSearchKeyboard } from '@/components/shell/controller-ui';
 import { useSession } from '@/lib/jellyfin/session';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 import { cardImages, cardShape, landscapeUrl } from '@/lib/artwork/urls';
@@ -50,7 +52,18 @@ export function AioSpotlight({
   const dismissing = React.useRef(false);
   const [scope,setScope] = React.useState<Scope>('all');
   const [hint,setHint] = React.useState('');
-  const idle = !term.trim();
+  const [keyboardDraft,setKeyboardDraft]=React.useState<string|null>(()=>usingGamepad()?term:null);
+  const keyboardOpen=keyboardDraft!==null;
+  const idle = !term.trim()&&!keyboardOpen;
+  function finishKeyboard(submit:boolean){
+    if(submit&&keyboardDraft!==null)onChoose(keyboardDraft);
+    setKeyboardDraft(null);
+  }
+  useAction('nav.controllerSearch',()=>{
+    if(!dialog.current?.open||activeNativeDialog()!==dialog.current||overlayOpen())return false;
+    if(keyboardOpen)finishKeyboard(false);
+    else setKeyboardDraft(term);
+  },shown);
   const { client } = useSession();
   const picker = useVersionPicker();
   const close = () => {
@@ -97,17 +110,23 @@ export function AioSpotlight({
       }
     };
   },[shown]);
+  React.useEffect(()=>{
+    if(!shown||!dialog.current?.open)return;
+    if(keyboardOpen)dialog.current.querySelector<HTMLButtonElement>('[data-controller-key]')?.focus({preventScroll:true});
+    else input.current?.focus({preventScroll:true});
+  },[shown,keyboardOpen]);
   const directions = React.useCallback((e:KeyboardEvent|React.KeyboardEvent) => {
+    if(keyboardOpen)return false;
     if(e.target === input.current) return ['ArrowDown','ArrowUp'].includes(e.key);
     return e.target instanceof Element && e.target.matches('[data-aio-result]') && ['ArrowDown','ArrowUp','Home','End'].includes(e.key);
-  },[]);
+  },[keyboardOpen]);
   React.useEffect(()=>ownDirectionalKeys(e=>!!dialog.current?.open && e.target instanceof Node && dialog.current.contains(e.target) && directions(e),{insideOverlay:true}),[directions]);
   const navigation=(e:React.KeyboardEvent<HTMLDialogElement>)=>{
     // Same as Watch Spotlight: native search inputs may swallow Escape before
     // the dialog's cancel event. Context menus and IME own their keys first.
     if(e.key==='Escape'&&!e.nativeEvent.isComposing){
       if(e.defaultPrevented||e.target instanceof Element&&e.target.closest('[role="menu"]'))return;
-      e.preventDefault();e.stopPropagation();close();return;
+      e.preventDefault();e.stopPropagation();if(keyboardOpen)finishKeyboard(false);else close();return;
     }
     if(!directions(e))return;
     const elements=[...e.currentTarget.querySelectorAll<HTMLElement>('[data-aio-result]')];
@@ -149,27 +168,29 @@ export function AioSpotlight({
       </ItemMenu>;
     })}
   </section>);
-  return <dialog ref={setDialog} data-aio-search="" data-spotlight="" data-spotlight-idle={idle||undefined}
+  return <dialog ref={setDialog} data-aio-search="" data-spotlight="" data-spotlight-idle={idle||undefined} data-controller-keyboard={keyboardOpen||undefined}
     className="aio-spotlight" aria-label={t`Search connected server`} onKeyDown={navigation}
-    onCancel={event=>{event.preventDefault();if(!event.currentTarget.querySelector('[role="menu"][data-state="open"]'))close();}} onClick={event=>{if(event.target===event.currentTarget)close();}}>
+    onCancel={event=>{event.preventDefault();if(!event.currentTarget.querySelector('[role="menu"][data-state="open"]')){if(keyboardOpen)finishKeyboard(false);else close();}}} onClick={event=>{if(event.target===event.currentTarget)close();}}>
     <ItemMenuHost portalContainer={container}>
       <div className="aio-spotlight-inner" onClick={event=>event.stopPropagation()}>
         <header className="aio-spotlight-header tsugi-spotlight-entry">
           <div className="aio-spotlight-bar">
-            <SpotlightField ref={input} value={term} onChange={event=>onTerm(event.currentTarget.value)}
-              onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();onChoose(term);}}} aria-label={t`Search`} data-ui="search-input"
-              autoComplete="off" enterKeyHint="search" placeholder={listening?t`Listening…`:idle&&hint?hint:t`Search`} onClear={()=>{onChoose('');input.current?.focus({preventScroll:true});}}/>
-            {voice}
+            <SpotlightField ref={input} value={keyboardDraft??term} maxLength={512} onChange={event=>keyboardOpen?setKeyboardDraft(event.currentTarget.value):onTerm(event.currentTarget.value)}
+              onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();if(keyboardOpen)finishKeyboard(true);else onChoose(term);}}} aria-label={t`Search`} data-ui="search-input"
+              autoComplete="off" enterKeyHint="search" placeholder={listening?t`Listening…`:idle&&hint?hint:t`Search`} onClear={()=>{if(keyboardOpen)setKeyboardDraft('');else onChoose('');input.current?.focus({preventScroll:true});}}/>
+            {!keyboardOpen&&voice}
             <button type="button" className="tsugi-spotlight-close" aria-label={t`Close search`} onClick={close}><TsugiIcon name="close"/></button>
           </div>
-          <div className="aio-spotlight-pods tsugi-spotlight-pods" aria-label={t`Search categories`}>
+          {!keyboardOpen&&<div className="aio-spotlight-pods tsugi-spotlight-pods" aria-label={t`Search categories`}>
             {filters.map(({id,label,icon:Icon})=><button type="button" key={id} data-spotlight-shortcut aria-pressed={scope===id}
               title={label} onPointerEnter={()=>setHint(label)} onPointerLeave={()=>setHint('')} onFocus={()=>setHint(label)} onBlur={()=>setHint('')}
               onClick={()=>{setScope(id);input.current?.focus({preventScroll:true});}}><Icon aria-hidden/><span>{label}</span></button>)}
             <button type="button" data-spotlight-shortcut title={t`Favourites`} onPointerEnter={()=>setHint(t`Favourites`)} onPointerLeave={()=>setHint('')}
               onClick={()=>navigate(to.favourites())}><FiBookmark aria-hidden/><span><Trans>Favourites</Trans></span></button>
-          </div>
+          </div>}
         </header>
+        {keyboardOpen&&<p className="sr-only" role="status" aria-atomic="true">{keyboardDraft}</p>}
+        {keyboardOpen?<div className="aio-spotlight-controller-scroll"><ControllerSearchKeyboard onKey={key=>setKeyboardDraft(draft=>draft===null?null:key==='Backspace'?[...draft].slice(0,-1).join(''):(draft+key).slice(0,512))} onCancel={()=>finishKeyboard(false)} onDone={()=>finishKeyboard(true)}/></div>:<>
         <div className="tsugi-spotlight-results aio-spotlight-results" data-ui="search-results">
           {idle?history(container):suggestions}
           {!idle && query.trim().length>=2 && (query!==term.trim()||loading)&&<p className="aio-spotlight-status" role="status"><Trans>Searching…</Trans></p>}
@@ -191,7 +212,7 @@ export function AioSpotlight({
             {query.length>=2&&!loading&&!ordered.length&&!recovery&&<p className="aio-spotlight-status" role="status"><Trans>Nothing found for “{query}”.</Trans></p>}
           </>}
         </div>
-        {!idle&&<footer className="aio-spotlight-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd><Trans>Navigate</Trans><kbd>{t`Enter`}</kbd><Trans>Open selected</Trans><kbd>{t`Esc`}</kbd><Trans>Close</Trans></footer>}
+        {!idle&&<footer className="aio-spotlight-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd><Trans>Navigate</Trans><kbd>{t`Enter`}</kbd><Trans>Open selected</Trans><kbd>{t`Esc`}</kbd><Trans>Close</Trans></footer>}</>}
       </div>
     </ItemMenuHost>
   </dialog>;

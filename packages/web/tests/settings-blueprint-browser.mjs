@@ -48,7 +48,8 @@ export async function verifySettingsBlueprintBrowser({browser,origin,installDesk
           scrim:getComputedStyle(node,'::backdrop').backgroundColor};
       });
       if(glass.kai){
-        assert.match(glass.face,/\/ 0\.(62|76)\)|rgba\(.*0\.(62|76)\)/,JSON.stringify(glass));
+        assert.match(glass.face,/\/ 0\.95\)|rgba\(.*0\.95\)/,JSON.stringify(glass));
+        assert.match(glass.blur,/blur\(36px\)/);
         assert.equal(glass.header,'rgba(0, 0, 0, 0)',JSON.stringify(glass));
         assert.equal(glass.body,'rgba(0, 0, 0, 0)',JSON.stringify(glass));
         assert.equal(glass.headerImage,'none');assert.equal(glass.bodyImage,'none');
@@ -64,13 +65,53 @@ export async function verifySettingsBlueprintBrowser({browser,origin,installDesk
         if(overlayOnly){
           const os=await page.context().newCDPSession(page);
           const features=[{name:'prefers-reduced-motion',value:motion},{name:'prefers-reduced-transparency',value:'reduce'}];
+          // A busy broadcast-guide-like backdrop is the real regression:
+          // white labels, hard-edged logo blocks, and bright channel rows.
+          await scene.evaluate(node=>{
+            node.style.background='repeating-linear-gradient(0deg,#f8f8f8 0 8px,#151515 8px 16px)';
+            node.style.display='grid';
+            node.style.gridTemplateColumns='repeat(4,1fr)';
+            node.style.alignContent='space-around';
+            for(let i=0;i<32;i++){
+              const label=document.createElement('span');
+              label.style.cssText='font-size:38px;font-weight:800;color:white;background:#235c97;padding:12px;width:max-content';
+              label.textContent='LOCAL TV '+(i+1);
+              node.append(label);
+            }
+          });
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+          // Sample the empty padding of the real dialog, not mocked CSS:
+          // no alternating high-frequency channel detail should survive here.
+          const clip=await primary.evaluate(node=>{
+            const r=node.getBoundingClientRect();
+            return {x:Math.floor(r.left+8),y:Math.floor(r.top+40),width:4,height:96};
+          });
+          const shot=await page.screenshot({clip,animations:'disabled'});
+          const contrast=await page.evaluate(async encoded=>{
+            const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))],{type:'image/png'}));
+            const canvas=new OffscreenCanvas(bitmap.width,bitmap.height),ctx=canvas.getContext('2d');
+            ctx.drawImage(bitmap,0,0);
+            const {data}=ctx.getImageData(0,0,bitmap.width,bitmap.height);
+            let maxDelta=0;
+            for(let y=8;y<bitmap.height;y++){
+              const a=y*bitmap.width*4,b=(y-8)*bitmap.width*4;
+              for(let c=0;c<3;c++)maxDelta=Math.max(maxDelta,Math.abs(data[a+c]-data[b+c]));
+            }
+            return maxDelta;
+          },shot.toString('base64'));
+          assert.ok(contrast<=12,'busy backdrop detail should be frosted behind the settings copy, got '+contrast);
+          if(screenshotDir)await capture('app-settings-glass-busy-scene');
           await os.send('Emulation.setEmulatedMedia',{features});
           await page.waitForFunction(()=>matchMedia('(prefers-reduced-transparency:reduce)').matches);
           const paint=()=>app.evaluate(node=>({face:getComputedStyle(node).backgroundColor,filter:getComputedStyle(node).backdropFilter,base:getComputedStyle(node.querySelector('select.tsugi-menu-select')).backgroundColor}));
           const reduced=await paint();
-          assert.match(reduced.face,/\/ 0\.76\)|rgba\(.*0\.76\)/,JSON.stringify(reduced));
+          assert.match(reduced.face,/^rgb\(/,JSON.stringify(reduced));
           assert.equal(reduced.filter,'none');assert.equal(reduced.base,'rgba(0, 0, 0, 0)');
           if(screenshotDir)await capture('app-settings-glass-reduced-scene');
+          await os.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-contrast',value:'more'}]});
+          const highContrast=await paint();
+          assert.match(highContrast.face,/^rgb\(/,JSON.stringify(highContrast));
+          assert.equal(highContrast.filter,'none');
           await os.send('Emulation.setEmulatedMedia',{features:[...features,{name:'forced-colors',value:'active'}]});
           const forced=await paint();assert.equal(forced.filter,'none');assert.match(forced.face,/^rgb\(/);
           await os.detach();
