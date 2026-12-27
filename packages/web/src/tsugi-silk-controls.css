@@ -14,7 +14,7 @@
     button.UI-Button__root[data-intent='primary'],
     button.tsugi-series-primary,button.tsugi-vault-capture-primary,button.tsugi-update-primary,
     button.tsugi-collection-primary,button.tsugi-empty-primary,button.oto-primary,
-    button.oto-discover-primary,button.oto-listen-primary,button.tsugi-discover-primary,
+    .oto-discover-editorial[data-start-state=true] button.oto-discover-primary,button.oto-listen-primary,button.tsugi-discover-primary,
     button.tsugi-drama-primary,button.tsugi-home-hero-primary,button.tsugi-notebook-primary,
     button.tsugi-subtitle-apply,button.rd-primary,button.tsugi-search-submit,
     button.tsugi-watch-chooser-continue,

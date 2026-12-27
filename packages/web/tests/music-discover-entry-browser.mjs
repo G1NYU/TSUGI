@@ -94,7 +94,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
       if(url.origin===origin)return route.continue();
-      if(url.hostname.endsWith('.ytimg.com')||url.hostname.endsWith('.googleusercontent.com')){artRequests.push(url.href);return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><defs><linearGradient id="a"><stop stop-color="#24174f"/><stop offset="1" stop-color="#a66750"/></linearGradient></defs><rect width="640" height="640" fill="url(#a)"/><circle cx="406" cy="275" r="155" fill="#cca17b"/><path d="M0 640V510L640 262V640Z" fill="#231c42"/></svg>'});}
+      if(url.hostname.endsWith('.ytimg.com')||url.hostname.endsWith('.googleusercontent.com')){artRequests.push(url.href);return route.fulfill({contentType:'image/svg+xml',headers:{'access-control-allow-origin':'*'},body:'<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><defs><linearGradient id="a"><stop stop-color="#24174f"/><stop offset="1" stop-color="#a66750"/></linearGradient></defs><rect width="640" height="640" fill="url(#a)"/><circle cx="406" cy="275" r="155" fill="#cca17b"/><path d="M0 640V510L640 262V640Z" fill="#231c42"/></svg>'});}
       return route.abort();
     });
     await page.goto(origin,{waitUntil:'domcontentloaded'});
@@ -107,6 +107,9 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     const entry=music.locator('.oto-discover-entry');
     const banner=feature.locator('img.oto-discover-banner-img');
     await banner.evaluate(img=>img.decode());
+    await page.waitForFunction(()=>document.querySelector('.tsugi-oto').style.getPropertyValue('--oto-discover-wash').startsWith('url('));
+    assert.match(await music.evaluate(node=>getComputedStyle(node).backgroundImage),/^url\(/,'actual AIO wash is painted beneath the artwork');
+    assert.equal(await music.evaluate(node=>getComputedStyle(node).backgroundSize),'cover','the wash covers the entire working surface, not a 320px tile');
     assert.match(await banner.getAttribute('src'),/lh3\.googleusercontent\.com\/tsugi-fixture=/,'the hero uses the actual catalogue response art, not a local sample');
     assert.ok(artRequests.some(url=>url.includes('tsugi-fixture')),'the catalogue artwork reached the image loader');
     assert.ok(await page.evaluate(()=>window.__readerFixture.musicMetadataRequests.some(message=>message.operation==='home')),'the connected provider was called for Home');
@@ -189,7 +192,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     if(screenshotDir) {
       await feature.evaluate(node=>window.scrollTo(0,0));await page.screenshot({path:join(screenshotDir,'TSUGI Music Discover in app.png'),animations:'disabled'});
     }
-    const assertDiscoverEdges=async(gutter)=>{
+    const assertDiscoverEdges=async(gutter,endGutter=gutter)=>{
       const edges=await music.evaluate(node=>{
         const area=node.querySelector('.tsugi-discovery-workspace').getBoundingClientRect();
         const rail=node.querySelector('.tsugi-desktop-rail').getBoundingClientRect();
@@ -198,33 +201,32 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         const left=selector=>node.querySelector(selector).getBoundingClientRect().left;
         const right=selector=>node.querySelector(selector).getBoundingClientRect().right;
         return {area:[area.left,area.right],railRight:rail.right,hero:[hero.left,hero.right],
-          kaiArt:document.documentElement.dataset.edition==='kai'&&node.querySelector('.oto-discover-editorial').dataset.artwork==='true',
-          cover:node.querySelector('.oto-discover-playing-cover')?.getBoundingClientRect().toJSON(),
           left:['.oto-breadcrumb','.oto-discover-hero-copy','.oto-discover-row-head h3',
-            '.oto-discover-pick-grid','.oto-source-status > span'].map(left),
+            '.oto-discover-pick-grid','.oto-discover-pick-art'].map(left),
           right:['.oto-topbar[data-discover-available]','.oto-discover-pick-grid','.oto-source-status'].map(right),
           divider:getComputedStyle(source).borderBlockEndWidth};
       });
       assert.ok(edges.left.every(x=>Math.abs(x-edges.area[0])<1)&&edges.right.every(x=>Math.abs(x-edges.area[1])<1),
-        'hero, collections and source use the same content gutter as the lower shelves: '+JSON.stringify(edges));
-      if(page.viewportSize().width>1100){
-        const center=(edges.cover.left+edges.cover.right)/2, fraction=(center-edges.area[0])/(edges.area[1]-edges.area[0]);
-        assert.ok(fraction>=.64&&fraction<=.84,'the clear sleeve balances the title without hugging the far edge: '+JSON.stringify(edges));
-      }
+        'hero, collections and source use the AIO content keylines: '+JSON.stringify(edges));
       assert.equal(edges.divider,'0px','no divider separates Browsing from the next shelf');
-      assert.ok(Math.abs(edges.area[0]-edges.railRight-gutter)<1&&Math.abs(edges.hero[1]-edges.area[1]-gutter)<1,
-        'the content frame gives the rail and far edge equal space: '+JSON.stringify(edges));
-      assert.ok(Math.abs(edges.hero[0]-(edges.kaiArt?0:edges.railRight))<1,edges.kaiArt?'Kai hero art reaches through the translucent rail to the window edge':'regular hero art still reaches the rail');
+      assert.ok(Math.abs(edges.area[0]-edges.railRight-gutter)<1&&Math.abs(edges.hero[1]-edges.area[1]-endGutter)<1,
+        'the content frame uses the AIO insets: '+JSON.stringify(edges));
+      assert.ok(Math.abs(edges.hero[0])<1,'hero reaches through the translucent rail to the window edge');
     };
-    for(const [width,gutter] of [[2048,40],[1600,40],[1599,32]]){
+    for(const width of [2048,1600,1599]){
       await page.setViewportSize({width,height:1124});
-      await assertDiscoverEdges(gutter);
+      await assertDiscoverEdges(Math.min(72,Math.max(48,width*.038)),32);
     }
     await page.setViewportSize({width:1440,height:940});
-    const squareCover=feature.locator('img.oto-discover-banner-img');
-    const sleeve=await squareCover.evaluate(async img=>{await img.decode();const r=img.getBoundingClientRect(),s=getComputedStyle(img);return {width:r.width,height:r.height,fit:s.objectFit,filter:s.filter,mask:s.maskImage};});
-    assert.ok(sleeve.width>=120&&Math.abs(sleeve.width-sleeve.height)<1&&sleeve.fit==='contain'&&sleeve.filter==='none'&&sleeve.mask==='none','the complete clear release cover is square and unmasked');
-    assert.match(await feature.locator('.oto-discover-catalogue-art').evaluate(img=>getComputedStyle(img).filter),/blur\(75px\)/,'only the background is blurred');
+    const artwork=feature.locator('img.oto-discover-banner-img');
+    const scene=await artwork.evaluate(async img=>{
+      await img.decode();const r=img.getBoundingClientRect(),s=getComputedStyle(img),hero=img.closest('.oto-discover-editorial').getBoundingClientRect();
+      return {width:r.width,height:r.height,fit:s.objectFit,filter:s.filter,mask:s.maskImage,hero:hero.height,right:r.right,frameRight:hero.right};
+    });
+    assert.ok(scene.width>scene.height&&scene.fit==='cover'&&scene.filter==='none'&&scene.mask.includes('linear-gradient')&&
+      Math.abs(scene.height-scene.hero)<1&&Math.abs(scene.right-scene.frameRight)<1,'AIO-style single sharp artwork fills the right of the hero: '+JSON.stringify(scene));
+    assert.equal(await feature.locator('.oto-discover-hero-art img').count(),1,'one sharp artwork, no duplicated cover');
+    assert.equal(await feature.locator('.oto-discover-playing-cover,.oto-discover-catalogue-art').count(),0);
     const featuredCollection=entry.locator('.oto-discover-pick-target').first();
     assert.equal(await featuredCollection.locator('.oto-discover-pick-copy small').textContent(),'Playlist');
     assert.equal(await entry.locator('.oto-discover-pick-target .oto-discover-pick-arrow, .oto-discover-pick-target > svg').count(),0,
@@ -267,6 +269,26 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
       assert.ok(state.full,label+' fits the workspace');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`discover-${label}-${page.viewportSize().width}.png`),animations:'disabled'});
     };
+    const icons=feature.locator('.oto-discover-hero-actions .oto-discover-icon');
+    const iconGeometry=await icons.evaluateAll(nodes=>nodes.map(node=>{
+      const s=getComputedStyle(node),r=node.getBoundingClientRect(),g=node.querySelector('svg').getBoundingClientRect();
+      return {label:node.getAttribute('aria-label'),title:node.title,width:r.width,height:r.height,
+        centered:Math.abs(r.x+r.width/2-g.x-g.width/2)<1&&Math.abs(r.y+r.height/2-g.y-g.height/2)<1,
+        bg:s.backgroundColor,image:s.backgroundImage,border:s.borderTopWidth,shadow:s.boxShadow};
+    }));
+    assert.deepEqual(iconGeometry.map(g=>g.label),['Open library','Add to playlist','Open discography']);
+    assert.ok(iconGeometry.every(g=>g.label===g.title&&g.width>=43.99&&g.height>=43.99&&g.centered&&g.bg==='rgba(0, 0, 0, 0)'&&g.image==='none'&&g.border==='0px'&&g.shadow==='none'),JSON.stringify(iconGeometry));
+    await page.keyboard.press('Tab');await icons.first().focus();
+    assert.ok(await icons.first().evaluate(node=>node.matches(':focus-visible')&&getComputedStyle(node).outlineWidth==='2px'),'unboxed actions retain visible keyboard focus');
+    const playlistIcon=feature.getByRole('button',{name:'Add to playlist',exact:true});
+    const beforeIconAction=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
+    await playlistIcon.press('Enter');
+    const playlistDialog=page.getByRole('dialog',{name:'Add to playlist',exact:true});
+    await playlistDialog.waitFor();
+    await playlistDialog.getByRole('button',{name:'Cancel',exact:true}).click();
+    await playlistDialog.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Add to playlist');
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length),beforeIconAction,'an icon opens the real existing playlist action without changing playback');
     await verifyDiscoverPagination({page,feature,trackTitle,screenshotDir});
     await page.setViewportSize({width:1440,height:940});
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -275,9 +297,8 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await verifyRailSlideDuringPlayback({page,music,screenshotDir});
     const original=await feature.locator('.oto-discover-playing-art').evaluate(node=>getComputedStyle(node).filter);
     const projected=music.locator('.oto-workspace-backdrop .oto-workspace-art');
-    await projected.waitFor();
-    assert.match(original,/blur\(40px\)/,'the existing playing hero blur is unchanged');
-    assert.match(await projected.evaluate(node=>getComputedStyle(node).filter),/blur\(44px\)/,'the expanded album-art projection is unchanged');
+    assert.equal(original,'none','Now Playing uses the same sharp AIO-style scene');
+    assert.equal(await projected.count(),0,'Discover does not decode a second background projection');
     const player=music.getByRole('region',{name:'Music player',exact:true});
     const pause=()=>player.getByRole('button',{name:'Pause',exact:true}).click();
     const resume=()=>player.getByRole('button',{name:'Play',exact:true}).click();
@@ -298,7 +319,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await feature.getByRole('button',{name:'Now playing slide',exact:true}).click();
     assert.equal(await feature.getAttribute('data-spotlight'),'playing');
     assert.equal(await feature.locator('.oto-discover-playing-art').evaluate(node=>getComputedStyle(node).filter),original);
-    assert.ok(await feature.locator('.oto-discover-playing-cover img').count(),'the playing hero retains its separate sharp album sleeve');
+    assert.equal(await feature.locator('.oto-discover-hero-art img').count(),1,'the playing hero retains exactly one sharp lead image');
     const assertPlayingLayout=async(width,height,label)=>{
       await page.setViewportSize({width,height});
       await feature.evaluate(node=>{
@@ -311,24 +332,24 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         const within=(a,b)=>a.left>=b.left-.5&&a.right<=b.right+.5&&a.top>=b.top-.5&&a.bottom<=b.bottom+.5;
         const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
         const frame=hero.getBoundingClientRect();
-        const cover=hero.querySelector('.oto-discover-playing-cover')?.getBoundingClientRect();
+        const meta=hero.querySelector('.oto-discover-byline')?.getBoundingClientRect();
+        const art=hero.querySelector('.oto-discover-hero-art')?.getBoundingClientRect();
         const actions=[...hero.querySelectorAll('.oto-discover-hero-actions button')].map(button=>button.getBoundingClientRect());
         const dots=[...hero.querySelectorAll('.oto-discover-feature-dots button')].map(button=>button.getBoundingClientRect());
         const badgeGroup=hero.querySelector('.oto-discover-playing-badges');
         const badge=badgeGroup?.getBoundingClientRect();
         const badgeLabels=[...hero.querySelectorAll('[data-ui="discover-audio-badges"] [data-kind]')].map(el=>el.getBoundingClientRect());
         const shelf=hero.parentElement.querySelector('.oto-discover-entry')?.getBoundingClientRect();
-        const badgeFit=!!cover&&!!badge&&badgeLabels.length===6&&badgeLabels.every(b=>within(b,frame)&&within(b,badge))&&badge.top>=cover.bottom-.5&&
+        const badgeFit=!!meta&&!!badge&&badgeLabels.length===6&&badgeLabels.every(b=>within(b,frame)&&within(b,badge))&&badge.top>=meta.bottom-.5&&
           [...actions,...dots].every(box=>!overlaps(box,badge))&&(!shelf||badge.bottom<=shelf.top-8)&&
-          (innerWidth<=1100||Math.abs((badge.left+badge.right-cover.left-cover.right)/2)<1)&&
-          (innerWidth<521||innerWidth>1100||badge.height<=62);
+          Math.abs(badge.left-meta.left)<1&&actions.every(box=>box.top>=badge.bottom-.5)&&badge.height<=86;
 
         const viewport=document.documentElement.clientWidth;
         const player=hero.closest('[data-page="music"]').querySelector('.oto-mini-player')?.getBoundingClientRect();
-        const abovePlayer=!checkAbovePlayer||(!!player&&[cover,...actions,...dots].every(box=>box&&box.bottom<=player.top+.5));
+        const abovePlayer=!checkAbovePlayer||(!!player&&[badge,...actions,...dots].every(box=>box&&box.bottom<=player.top+.5));
         return {viewport,left:frame.left,right:frame.right,hasControls:actions.length>0&&dots.length>0,badgeFit,
-          abovePlayer,withinFrame:!!cover&&[cover,...actions,...dots].every(box=>within(box,frame)),
-          separate:!!cover&&[...actions,...dots].every(box=>!overlaps(box,cover))&&actions.every(action=>dots.every(dot=>!overlaps(action,dot)))};
+          abovePlayer,withinFrame:!!art&&Math.abs(art.left-frame.left)<1&&Math.abs(art.right-frame.right)<1&&[badge,...actions,...dots].every(box=>box&&within(box,frame)),
+          separate:actions.every(action=>dots.every(dot=>!overlaps(action,dot)))};
       },width===768);
       assert.ok(geometry.badgeFit&&geometry.abovePlayer&&geometry.left>=-.5&&geometry.right<=geometry.viewport+.5&&geometry.hasControls&&geometry.withinFrame&&geometry.separate,
         label+' has a full-width hero and separate usable controls: '+JSON.stringify(geometry));
@@ -443,11 +464,11 @@ async function verifyDiscoverPagination({page,feature,trackTitle,screenshotDir})
     const hits=controls.map(box=>document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)?.closest('button'));
     const actionOverlap=obstacles.some(box=>controls.some(hit=>hit.left<box.right&&hit.right>box.left&&hit.top<box.bottom&&hit.bottom>box.top));
     const text=rect(head),style=getComputedStyle(head),line=Number.parseFloat(style.lineHeight),descent=Number.parseFloat(style.paddingBottom);
-    return {centerDelta:(dots.left+dots.right-content.left-content.right)/2,
+    return {centerDelta:(dots.left+dots.right-content.left-content.right)/2,rightGap:frame.right-dots.right,
       baseline:dots.bottom-frame.top,shelfGap:content.top-dots.bottom,frame:frame.height,grid:getComputedStyle(hero).gridTemplateRows,
       titleLines:Math.round((text.height-descent)/line),
       inside:controls.every(box=>box.left>=content.left-.5&&box.right<=content.right+.5&&box.bottom<=frame.bottom+.5),
-      hitAreas:controls.every(box=>box.width>=43.99&&box.height>=43.99),
+      hitAreas:controls.every(box=>box.width>=(matchMedia('(pointer:coarse)').matches?43.99:31.99)&&box.height>=(matchMedia('(pointer:coarse)').matches?43.99:31.99)),
       collision:actionOverlap, hittable:hits.every(button=>button&&nav.contains(button)),
       noMotion:letterStyle.transitionDuration.split(',').every(duration=>Number.parseFloat(duration)===0)};
   });
@@ -466,7 +487,7 @@ async function verifyDiscoverPagination({page,feature,trackTitle,screenshotDir})
       await Promise.all(animations.filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})));
     });
     await now.press('Enter');
-    await feature.locator('.oto-discover-playing-cover img').evaluate(img=>img.decode());
+    await feature.locator('.oto-discover-playing-art').evaluate(img=>img.decode());
     await resetScroll();
     const playing=await geometry();
     if(width===768) {
@@ -494,8 +515,8 @@ async function verifyDiscoverPagination({page,feature,trackTitle,screenshotDir})
     await resetScroll();
     const featuredLong=await geometry();
     for(const state of [playing,featuredShort,featuredLong]){
-      assert.ok(Math.abs(state.centerDelta)<=.5&&state.shelfGap>=10&&state.inside&&state.hitAreas&&!state.collision,
-        `${width}px centered unobstructed slide selector above collections: ${JSON.stringify(state)}`);
+      assert.ok((width>=1024?state.rightGap>=24&&state.rightGap<=50:Math.abs(state.centerDelta)<=.5)&&state.shelfGap>=10&&state.inside&&state.hitAreas&&!state.collision,
+        `${width}px AIO-aligned unobstructed slide selector above collections: ${JSON.stringify(state)}`);
       assert.equal(state.noMotion,reduce,'only the existing selector artwork moves under normal motion');
       assert.ok(Math.abs(state.baseline-playing.baseline)<=.5,`${width}px stable selector baseline: ${JSON.stringify({playing,featuredShort,featuredLong})}`);
     }
@@ -568,16 +589,16 @@ export async function verifyFullDiscoverCarousel({browser,origin,installDesktopF
           const frame=node.getBoundingClientRect();
           const controls=[...node.querySelectorAll('.oto-discover-feature-dots button')].map(button=>button.getBoundingClientRect());
           const actions=[...node.querySelectorAll('.oto-discover-hero-actions button')].map(button=>button.getBoundingClientRect());
-          const cover=node.querySelector('.oto-discover-playing-cover')?.getBoundingClientRect();
-          const areas=[...controls,...actions,...(cover?[cover]:[])];
+          const art=node.querySelector('.oto-discover-hero-art')?.getBoundingClientRect();
+          const areas=[...controls,...actions];
           const within=areas.every(box=>box.left>=frame.left-.5&&box.right<=frame.right+.5&&box.top>=frame.top-.5&&box.bottom<=frame.bottom+.5);
           const collision=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
           const workspace=node.closest('[data-page="music"]');
           const headerBottom=workspace.querySelector('.oto-topbar[data-discover-available]').getBoundingClientRect().bottom;
           return {buttons:controls.length,viewport:frame.left>=-.5&&frame.right<=document.documentElement.clientWidth+.5,
             within,separate:areas.every((box,i)=>areas.slice(i+1).every(other=>!collision(box,other))),
-            headerClear:!wide||!cover||cover.top>=headerBottom+18,
-            tilesClear:!wide||workspace.querySelector('.oto-discover-entry').getBoundingClientRect().top>=frame.bottom+11.5};
+            headerClear:!wide||actions.every(box=>box.top>=headerBottom+18)&&(!art||Math.abs(art.top-frame.top)<1),
+            tilesClear:!wide||workspace.querySelector('.oto-discover-entry').getBoundingClientRect().top>=frame.bottom+7.5};
         },wide);
         assert.deepEqual(geometry,{buttons:7,viewport:true,within:true,separate:true,headerClear:true,tilesClear:true},label);
       };
@@ -651,8 +672,8 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
             label:getComputedStyle(node.querySelector('strong')).color,icon:icon.color,iconFill:icon.backgroundColor,
             iconBorder:icon.borderInlineStartWidth,divider:surface.borderInlineStartWidth,caption:getComputedStyle(node.querySelector('small')).color};
         }),
-        shortcuts:anime?[]:[...root.querySelectorAll('.oto-discover-top-actions button,.oto-discover-hero-actions .oto-discover-secondary')]
-          .map(node=>finish(getComputedStyle(node))),
+        shortcuts:anime?[]:[...root.querySelectorAll('.oto-discover-hero-actions .oto-discover-icon')].map(node=>finish(getComputedStyle(node))),
+        sourceMaterial:anime?null:finish(get('.oto-source-status .tsugi-read-action')),
         ink:resolve('color','var(--tsugi-ink)'),muted:resolve('color','var(--tsugi-muted)'),
         panel:resolve('background-color','var(--tsugi-panel)'),
         glass:resolve('background-color','color-mix(in srgb,var(--tsugi-panel) 84%,transparent)'),
@@ -691,13 +712,13 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
     }
     if(!anime){
       assert.equal(state.shortcuts.length,1);
-      for(const finish of state.shortcuts)assert.deepEqual(finish,reference,'the secondary hero action matches the Home pill');
+      for(const finish of state.shortcuts){assert.equal(finish[0],'none');assert.equal(finish[1],'rgba(0, 0, 0, 0)');assert.equal(finish[3],'none');assert.equal(finish[4],'none');}
     }
     if(anime)assert.equal(state.actualGlass,state.glass,`${mode}: sliding pill uses palette glass`);
-    assert.equal(state.primary,state.accentSolid,`${mode}: hero action uses the approved theme-accent Silk fill`);
-    assert.equal(state.primaryText,state.onAccent,`${mode}: hero action uses the matching readable foreground`);
-    assert.match(state.primaryGradient,/linear-gradient/);
-    assert.equal(state.primaryRadius,'11px',`${mode}: hero action uses the shared Silk radius`);
+    assert.equal(state.primary,anime?state.accentSolid:'rgb(255, 255, 255)',`${mode}: Discover follows the AIO primary; Anime keeps theme Silk`);
+    assert.equal(state.primaryText,anime?state.onAccent:'rgb(17, 17, 17)');
+    if(anime)assert.match(state.primaryGradient,/linear-gradient/);else assert.equal(state.primaryGradient,'none');
+    assert.equal(state.primaryRadius,anime?'11px':'10px');
     if(anime){
       assert.equal(state.desk,state.panel,'Anime Music Listening Desk uses the active panel, not prototype brown');
       assert.ok(state.gutters.every(gutter=>gutter>=14&&gutter<=61),'Anime Music spans the workspace with only the normal inset, including at 2560px');
@@ -707,7 +728,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
     }
     if(anime)await animeSearch.getByRole('searchbox').press('Escape');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-${mode}-${palette}-${(page.viewportSize()).width}.png`),animations:'disabled'});
-    return anime?state.tiles[0].material:JSON.stringify(state.shortcuts[0]);
+    return anime?state.tiles[0].material:JSON.stringify(state.sourceMaterial);
   };
   const initial=await check('discover','default',await homePill('default'));
   let animeMaterial;

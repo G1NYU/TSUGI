@@ -89,7 +89,7 @@
 :root[data-host='desktop'] .tsugi-oto .oto-source-status strong { color:var(--tsugi-sage,#afc4ac); font-weight:500; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-catalog-lane { padding:0; margin:0; border:0; background:transparent; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-catalog-lane:nth-child(even) { background:transparent; }
-:root[data-host='desktop'] .tsugi-oto :is(.tsugi-catalog-lane > div:first-child,.tsugi-discovery-workspace > section > div:first-child:not(.oto-feature-copy)) { margin-bottom:14px; }
+:root[data-host='desktop'] .tsugi-oto :is(.tsugi-catalog-lane > div:first-child,.tsugi-discovery-workspace > section > div:first-child:not(.oto-feature-copy,.oto-discover-hero-art,.oto-discover-hero-copy)) { margin-bottom:14px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-discovery-workspace h3 { font-family:var(--tsugi-display-font); font-size:clamp(20px,1.8vw,28px); line-height:1.30; letter-spacing:var(--tsugi-tracking-header); font-weight:650; font-synthesis:none; overflow-wrap:anywhere; }
 .tsugi-oto .oto-shelf-heading { display:flex; align-items:baseline; justify-content:space-between; gap:16px; min-width:0; }
 .tsugi-oto .oto-shelf-origin { font-size:12px; line-height:1.4; margin-top:4px; color:var(--tsugi-muted); overflow-wrap:anywhere; }

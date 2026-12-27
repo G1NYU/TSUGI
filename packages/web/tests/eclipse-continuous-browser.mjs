@@ -232,16 +232,16 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       const material=node=>{const style=getComputedStyle(node);return {background:style.backgroundColor,radius:style.borderRadius};};
       const activeMaterial=await heroMix.evaluate(material);
       const neutralMaterial=await library.evaluate(material);
-      assert.equal(activeMaterial.radius,neutralMaterial.radius,'AutoMix retains the same pill shape');
+      assert.equal(neutralMaterial.background,'rgba(0, 0, 0, 0)','Library is an unboxed icon, not another pill');
       assert.notEqual(activeMaterial.background,neutralMaterial.background,'On colors the whole pill, not just its label');
-      if(width===2048) assert.ok(mixPill.x>libraryPill.x+libraryPill.width&&mixPill.y===libraryPill.y,'AutoMix sits beside the Library action');
+      if(width===2048) assert.ok(libraryPill.x>mixPill.x+mixPill.width&&Math.abs(mixPill.y-libraryPill.y)<1,'AutoMix precedes the compact library icon');
       const currentRequest=await audio.getAttribute('data-audio-request');
       await heroMix.press('Tab');
       await heroMix.focus();
       assert.ok(await heroMix.evaluate(node=>node.matches(':focus-visible')));
       await heroMix.press('Space');
       assert.equal(await heroMix.getAttribute('aria-pressed'),'false');
-      await page.waitForFunction(([selector,background])=>getComputedStyle(document.querySelector(selector)).backgroundColor===background,['.oto-discover-automix',neutralMaterial.background]);
+      await page.waitForFunction(([selector,background])=>getComputedStyle(document.querySelector(selector)).backgroundColor!==background,['.oto-discover-automix',activeMaterial.background]);
       await heroMix.press('Space');
       assert.equal(await heroMix.getAttribute('aria-pressed'),'true');
       assert.equal(await audio.getAttribute('data-audio-request'),currentRequest,'moving or toggling AutoMix never reloads the track');
@@ -252,32 +252,28 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       assert.equal(await badge.locator('.oto-audio-origin').count(),0,'no visible provider note under the Discover badges');
       assert.equal(await badge.getByText('Provider-reported',{exact:true}).count(),0);
       assert.equal(await badge.getAttribute('aria-label'),'Contains provider-reported audio details');
-      await hero.locator('.oto-discover-playing-cover img').evaluate(image=>image.decode());
+      await hero.locator('.oto-discover-playing-art').evaluate(image=>image.decode());
       const measureHero=()=>hero.evaluate(node=>{
         const box=s=>node.querySelector(s)?.getBoundingClientRect();
-        const art=box('.oto-discover-playing-cover'), copy=box('.oto-discover-hero-copy');
-        const badge=box('[data-ui="discover-audio-badges"]'),dots=box('.oto-discover-feature-dots');
+        const art=box('.oto-discover-hero-art'),copy=box('.oto-discover-hero-copy'),meta=box('.oto-discover-byline');
+        const badge=box('[data-ui="discover-audio-badges"]'),dots=box('.oto-discover-feature-dots'),actions=box('.oto-discover-hero-actions');
         const bounds=node.getBoundingClientRect();
-        return {artBottom:art.bottom,copyBottom:copy.bottom,artWidth:art.width,artHeight:art.height,
-          badgeTop:badge.top,badgeBottom:badge.bottom,
-          right:Math.max(art.right,copy.right,badge.right,dots?.right??0),bottom:bounds.bottom,heroRight:bounds.right,
-          dotsOffset:dots?Math.abs((dots.left+dots.right-bounds.left-bounds.right)/2):null,
-          dotsClear:!dots||dots.bottom<=badge.top||badge.bottom<=dots.top||dots.right<=badge.left||badge.right<=dots.left};
+        return {artFull:Math.abs(art.left-bounds.left)<1&&Math.abs(art.right-bounds.right)<1&&Math.abs(art.top-bounds.top)<1,
+          aligned:Math.abs(badge.left-meta.left)<1,metaClear:badge.top>=meta.bottom-.5,actionClear:actions.top>=badge.bottom-.5,
+          right:Math.max(copy.right,badge.right,dots?.right??0),bottom:bounds.bottom,heroRight:bounds.right,badgeBottom:badge.bottom,
+          dotsOffset:dots?Math.abs((dots.left+dots.right-copy.left-bounds.right+parseFloat(getComputedStyle(node).paddingInlineEnd))/2):null,
+          dotsClear:!dots||dots.bottom<=badge.top||badge.bottom<=dots.top||dots.right<=badge.left||badge.right<=dots.left,
+          dotsRight:dots?bounds.right-dots.right:null};
       });
-      const geometry=await measureHero();
-      assert.ok(Math.abs(geometry.artWidth-geometry.artHeight)<1 && Math.abs(geometry.artBottom-geometry.copyBottom)<1,JSON.stringify(geometry));
-      assert.ok(geometry.badgeTop-geometry.artBottom>=(width===2048?17.5:11.5) && geometry.right<=geometry.heroRight+1 && geometry.badgeBottom<=geometry.bottom && geometry.dotsClear,JSON.stringify(geometry));
-      if(width===2048) assert.ok(geometry.artWidth>286 && (geometry.dotsOffset===null||geometry.dotsOffset<1),JSON.stringify(geometry));
+      const assertHero=(g,w)=>assert.ok(g.artFull&&g.aligned&&g.metaClear&&g.actionClear&&g.right<=g.heroRight+1&&g.badgeBottom<=g.bottom&&g.dotsClear&&
+        (g.dotsRight===null||(w>=1024?g.dotsRight>=24&&g.dotsRight<=50:Math.abs(g.dotsOffset)<1.5)),w+': '+JSON.stringify(g));
+      const geometry=await measureHero();assertHero(geometry,width);
       if(screenshotDir) await page.screenshot({path:join(screenshotDir,`discover-real-audio-badges-${width}.png`),animations:'disabled'});
       if(width===2048){
-        assert.ok(geometry.dotsOffset!==null,'the playing fixture must include carousel controls');
+        assert.ok(geometry.dotsRight!==null,'the playing fixture must include carousel controls');
         for(const narrow of [1440,1024,520,360]){
           await page.setViewportSize({width:narrow,height:920});
-          const geometry=await measureHero();
-          assert.ok(Math.abs(geometry.artWidth-geometry.artHeight)<1 && geometry.dotsOffset<1 &&
-            geometry.dotsClear && geometry.badgeTop-geometry.artBottom>=(narrow>520?17.5:11.5) &&
-            geometry.right<=geometry.heroRight+1 && geometry.badgeBottom<=geometry.bottom,
-            narrow+': '+JSON.stringify(geometry));
+          assertHero(await measureHero(),narrow);
         }
         await page.setViewportSize({width,height:1124});
         const request=await audio.getAttribute('data-audio-request');
@@ -293,7 +289,7 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         await dots.getByRole('button',{name:'Now playing slide'}).focus();
         await page.keyboard.press('ArrowRight');
         assert.equal(await hero.getAttribute('data-spotlight'),'editorial','moving the dots preserves keyboard slide selection');
-        assert.equal(await badge.count(),0,'editorial slides do not display the playing track badge');
+        assert.equal(await badge.isVisible(),false,'editorial slides reserve the real badge geometry but never display playing-track details');
         assert.equal(await audio.getAttribute('data-audio-request'),request,'changing slides does not reload audio');
       }
 

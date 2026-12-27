@@ -464,15 +464,16 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
     assert.equal(await activeFeature.getAttribute('data-spotlight'),'playing');
     assert.equal(await activeFeature.getAttribute('data-artwork'),listenOnly?'true':'false','show the active fixture’s actual artwork or no artwork, never borrowed art');
     await activeFeature.getByText('Tsugi audio fixture',{exact:true}).waitFor();
-    await activeFeature.getByRole('button',{name:'Open player',exact:true}).waitFor();
+    await activeFeature.getByRole('button',{name:'Open artist',exact:true}).waitFor();
     const artistHeading=suggestions.getByRole('heading',{name:'More from this artist',exact:true});
     await artistHeading.waitFor();
-    const [artistBox,featureBox,sourceBox]=await Promise.all([
+    const [artistBox,featureBox,sourceBox,workspaceBox]=await Promise.all([
       artistHeading.boundingBox(), activeFeature.locator('.oto-discover-hero-copy').boundingBox(),
       music.locator('.tsugi-discovery-workspace .oto-source-status').boundingBox(),
+      music.locator('.tsugi-discovery-workspace').boundingBox(),
     ]);
-    assert.ok(artistBox&&featureBox&&sourceBox&&Math.abs(artistBox.x-featureBox.x)<1&&Math.abs(artistBox.x-sourceBox.x)<1,
-      'Now Playing and Browsing share the actual More from this artist edge');
+    assert.ok(artistBox&&featureBox&&sourceBox&&workspaceBox&&Math.abs(artistBox.x-featureBox.x)<1&&Math.abs(sourceBox.x+sourceBox.width-workspaceBox.x-workspaceBox.width)<1,
+      'Now Playing and the suggestions share the AIO leading edge; Browsing actions share its trailing edge');
     await suggestions.getByText('Direct audio fixture',{exact:true}).waitFor();
     assert.equal(await suggestions.getByText('CORS audio fixture',{exact:true}).count(),0,'artist suggestions exclude the current track');
     assert.equal(await activeFeature.getByRole('button',{name:'Automix',exact:true}).getAttribute('aria-pressed'),'false','cross-provider metadata and automatic continuation are explicit opt-in');
@@ -662,6 +663,13 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
     }
     await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
     await expand();
+    const playerSettings = expanded.getByRole('dialog', { name: 'Player settings', exact: true });
+    // The app now defaults to Tape Deck. This part explicitly exercises
+    // Gallery's reactive matrix, HUD and transport rather than its old default.
+    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+    await choosePlayerSetting(playerSettings.getByRole('group',{name:'Player layout',exact:true}),'default');
+    await playerSettings.getByRole('button',{name:'Close',exact:true}).click();
+    await playerSettings.waitFor({state:'hidden'});
     await expanded.getByText('Audio-reactive dot wave', { exact: true }).waitFor();
     await signal();
     const headerAutomix=expanded.locator('.oto-reference-hud').getByRole('button',{name:'Automix',exact:true});
@@ -723,7 +731,6 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
     await page.keyboard.press('ArrowRight');
     await page.waitForFunction(() => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime - 12.1) < .05);
     await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
-    const playerSettings = expanded.getByRole('dialog', { name: 'Player settings', exact: true });
     const shortcuts = playerSettings.locator('details.tsugi-player-keyboard');
     await shortcuts.locator(':scope > summary').waitFor();
     assert.equal(await shortcuts.evaluate(node=>node.open),false,'keyboard help is collapsed by default');
@@ -1490,7 +1497,7 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
     assert.equal(await metadataShelves.getByRole('button', { name: 'Queue actions', exact: true }).count(), 0);
     const metadataFeature=music.getByRole('region',{name:'Featured music',exact:true});
     await metadataFeature.getByRole('heading',{name:'New radio fixture',exact:true}).waitFor();
-    const activeCover=metadataFeature.locator('.oto-discover-playing-cover img');
+    const activeCover=metadataFeature.locator('.oto-discover-playing-art');
     await activeCover.waitFor();
     await activeCover.evaluate(image=>image.decode());
     assert.equal(await activeCover.getAttribute('src'),relatedCover,'the hero uses the actual song artwork');

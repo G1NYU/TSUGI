@@ -3226,7 +3226,7 @@ export function MusicPage({
       onMouseUp={event=>{if(!navigationAvailable())return;if(event.button===3){event.preventDefault();musicBack();}else if(event.button===4){event.preventDefault();musicForward();}}}>
       <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={openSourceSettings}><WatchIcon name="Plug"/><span><Trans>Music sources</Trans></span></button>
         <button type="button" title={t`Music settings`} onClick={event=>{openSourceSettings(event);setSourcePane('playback');}}><WatchIcon name="SlidersHorizontal" rail="settings" data-settings-scope="workspace"/><span><Trans>Music settings</Trans></span></button></nav>}>{musicNavigation}</TsugiRail>
-      {visible && playbackAllowed && !expanded && tab!=='anime-music' && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
+      {visible && playbackAllowed && !expanded && tab!=='anime-music' && (tab!=='discover'||!!selectedCollection) && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
         <PlayingArtwork source={playing.artworkURL} target={544} projection readable={artworkAppearance.readable} className="oto-workspace-art" />
       </div>}
       <div className="tsugi-music-workspace w-full" hidden={!!collectionSource && !!selectedCollection}>
@@ -3271,7 +3271,6 @@ export function MusicPage({
             void play(entry.track, 0, source, true);
           }}
           onConfigure={openSourceSettings} onLibrary={() => setTab('library','overview')} onSearch={openMusicSearch}
-          recommendationsFirst={discoverSuggestions?.kind==='radio'}
           recommendations={suggestionSource&&suggestionSeed&&discoverSuggestions&&<MusicRecommendations key={JSON.stringify([suggestionSource.id,suggestionSeed.id])} collapsibleRadio source={suggestionSource} seed={suggestionSeed} state={discoverSuggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}
             onFindMetadataTrack={track=>{void findMetadataTrack(track,track,suggestionSource);}}/>}/>}
 

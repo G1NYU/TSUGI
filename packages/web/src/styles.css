@@ -3748,10 +3748,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'][data-edition='kai'] .tsugi-vault-root .kura-masthead .kura-hero-art {
   inset-inline-start:calc(-1 * (var(--kura-side-space) + var(--tsugi-rail-width)));
 }
-:root[data-host='desktop'][data-edition='kai'] .tsugi-oto .tsugi-discovery-workspace > .oto-discover-editorial[data-artwork=true] {
-  margin-inline-start:calc(-1 * (var(--oto-gap,32px) + var(--tsugi-rail-width)));
-  padding-inline-start:calc(var(--oto-gap,32px) + var(--tsugi-rail-width));
-}
+
 @media(min-width:1024px) {
   :root[data-host='desktop'][data-edition='kai'] .tsugi-video-shell[data-navigation='sidebar'] [data-kai-item-hero] > [data-ui='item-backdrop'] {
     inset-inline-start:calc(-1 * var(--tsugi-rail-width));

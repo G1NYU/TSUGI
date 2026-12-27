@@ -880,7 +880,7 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,o
 
 export function MusicDiscover({
   source, onPlay, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations, onOpenCollection, catalogueActionsFor, collectionActionsFor,
-  metadataAvailable, onFindMetadataTrack, nowPlaying, onOpenPlayer, recommendationsFirst,
+  metadataAvailable, onFindMetadataTrack, nowPlaying, onOpenPlayer,
   collectionPlayAvailable, captureCollectionPlay, badgePack, automix, onBuildMix,
 }: {
   source: MusicConnection | undefined;
@@ -903,7 +903,6 @@ export function MusicDiscover({
   onLibrary(): void;
   onSearch(): void;
   recommendations?: React.ReactNode;
-  recommendationsFirst?: boolean;
   onBuildMix?(): void;
 }) {
   const [shelves, setShelves] = React.useState<Shelf[]>([]);
@@ -1139,13 +1138,9 @@ export function MusicDiscover({
     <section ref={discoverRoot} aria-label={t`Music discovery`} className="tsugi-hub tsugi-discovery-workspace" data-discover-style="cinematic">
       {editorialHero}
       <CardContextMenuHost>
-      {recommendationsFirst&&recommendations}
-      {entry}
       {browsingStatus}
       {loading && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Loading music…</Trans></p>}
       {error && <div className="tsugi-collection-actions"><p role="alert" className="text-sm text-amber-200">{error}</p><button type="button" className="tsugi-read-action" disabled={loading} onClick={() => { refreshHome.current = source; setHomeRevision(value => value + 1); }}><Trans>Retry music catalogs</Trans></button><button type="button" className="tsugi-read-action" onClick={onConfigure}><Trans>Open source settings</Trans></button></div>}
-
-      {!recommendationsFirst&&recommendations}
 
       {recentFromSource.length > 0 && (
         <section aria-label={t`Recently played`} className="oto-discover-recent">
@@ -1167,6 +1162,9 @@ export function MusicDiscover({
           </div>
         </section>
       )}
+
+      {entry}
+      {recommendations}
 
       {!loading && !error && !hasCatalog && (
         <div className="tsugi-discovery-note">
