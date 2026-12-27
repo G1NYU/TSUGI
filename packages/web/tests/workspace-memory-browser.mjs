@@ -147,12 +147,24 @@ export async function verifyWorkspaceMemoryBrowser({browser,origin,installDeskto
       await libraryFilter.fill('Fixture saved song');
       await music.getByRole('combobox',{name:'Sort tracks'}).selectOption('title');
       await music.getByRole('button',{name:'Fixture saved song 30',exact:true}).waitFor();
+      // A fast runner can enter Songs during the Vault restart's fading splash:
+      // #root is still fixed/clipped even after the controls accept input.
+      // Measure the actual populated scrollport only after that handoff.
+      await page.waitForFunction(()=>{
+        const port=document.scrollingElement;
+        return !document.getElementById('splash')&&!document.querySelector('#root[data-arriving]')&&
+          document.querySelectorAll('[data-page="music"] [data-library-view="songs"] .tsugi-collection-row').length===48&&
+          !!port&&port.scrollHeight-port.clientHeight>=660;
+      });
       const durableMusicScroll=await page.evaluate(async()=>{
-        window.scrollTo(0,660);
+        // Allow the library navigation's frame-based focus/scroll restoration
+        // to complete before the one deliberate fixture scroll.
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        window.scrollTo({top:660,behavior:'instant'});
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
         return scrollY;
       });
-      assert.ok(durableMusicScroll>200,'test requires scrolled saved Songs list');
+      assert.equal(durableMusicScroll,660,'test requires scrolled saved Songs list');
       await page.waitForFunction(y=>JSON.parse(localStorage.getItem('tsugi-workspace-navigation-v1')??'{}').local?.scroll?.music===y,durableMusicScroll);
       await page.reload({waitUntil:'domcontentloaded'});
       await libraryFilter.waitFor();

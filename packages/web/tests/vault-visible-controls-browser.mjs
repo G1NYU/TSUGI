@@ -835,11 +835,21 @@ export async function verifyVaultSharedMenuBrowser({browser,origin,installDeskto
       assert.equal(await active.getAttribute('data-watch-shared-menu-trigger'),null,'rows without actions do not gain menu triggers');
       const menu=page.getByRole('menu',{name:'Actions for Completed media'});
       const opener=book.getByRole('button',{name:'Remove from list',exact:true});
+      const originalOpener=await opener.elementHandle();
+      assert.ok(originalOpener);
       await opener.focus();await opener.press('Shift+F10');
       await menu.getByRole('menuitem',{name:'Share to Discord'}).waitFor();
       await page.keyboard.press('Escape');
       await menu.waitFor({state:'hidden'});
-      assert.ok(await opener.evaluate(el=>document.activeElement===el),'keyboard menu restores focus to its actual row action');
+      // Radix FocusScope dispatches its unmount-autofocus event on a timer.
+      // Presence can hide the menu before that event runs. Wait for the
+      // identical original DOM button, not any matching replacement or a
+      // test-driven focus() that would conceal a broken restoration.
+      const immediate=await originalOpener.evaluate(el=>({focused:document.activeElement===el,active:document.activeElement?.tagName}));
+      await page.waitForFunction(button=>document.activeElement===button,originalOpener,{timeout:5000});
+      assert.ok(await originalOpener.evaluate(el=>el.isConnected&&document.activeElement===el),'keyboard menu restores focus to its actual row action');
+      console.log('Vault keyboard focus restored',width,immediate);
+      await originalOpener.dispose();
       await book.locator('.tsugi-vault-task-main').click({button:'right'});
       await menu.getByRole('menuitem',{name:'Share to Discord'}).waitFor();
       await page.keyboard.press('Escape');

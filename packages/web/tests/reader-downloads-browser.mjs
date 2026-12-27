@@ -8,7 +8,7 @@ function installReaderDownloadsFixture() {
   localStorage.setItem('tsugi-onboarding-complete-v1', 'true');
   localStorage.setItem('tsugi-startup-area-v1', JSON.stringify('read'));
   const host = window.aiostreamsApp, base = window.__readerFixture;
-  const manga = { id: 1, sourceId: '12345', title: 'Tsugi Original Fixture', author: 'Tsugi', inLibrary: true, categories: { nodes: [] } };
+  const manga = { id: 1, sourceId: '12345', readerIdentity: '1'.padStart(64,'0'), title: 'Tsugi Original Fixture', author: 'Tsugi', inLibrary: true, categories: { nodes: [] } };
   const chapters = Array.from({ length: 103 }, (_, index) => ({ id: index + 11, name: (index === 5 ? '🔒 ' : '') + 'Chapter ' + (index + 1), chapterNumber: index + 1,
     isRead: index === 2, isBookmarked: index === 0, lastPageRead: index === 0 ? 2 : 0, pageCount: 4, isDownloaded: index === 1 }));
   const row = (id, state = 'QUEUED') => ({ id, mangaId: 1, mangaTitle: manga.title, chapterName: chapters.find(chapter => chapter.id === id)?.name || 'Original queue chapter ' + id,

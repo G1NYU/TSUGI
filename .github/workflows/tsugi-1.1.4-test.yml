@@ -36,6 +36,14 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 2
           git diff --exit-code HEAD^ HEAD
+          # Catch mismatched Windows resource metadata before compiling the native shell.
+          IFS=. read -r major minor patch <<< "$TSUGI_VERSION"
+          numeric="$(printf '0x%04x%04x%04x0000' "$major" "$minor" "$patch")"
+          resource=packages/desktop/app/build.rs
+          grep -Fq ".set(\"FileVersion\", \"$TSUGI_VERSION\")" "$resource"
+          grep -Fq ".set(\"ProductVersion\", \"$TSUGI_VERSION\")" "$resource"
+          grep -Fq ".set_version_info(winresource::VersionInfo::FILEVERSION, $numeric)" "$resource"
+          grep -Fq ".set_version_info(winresource::VersionInfo::PRODUCTVERSION, $numeric)" "$resource"
           # Preserve the exact published source, stabilized ancestry and every historical workflow.
           baseline=348a02280d5bf6484a33b18ebe34d821671bdcc7
           stabilized=8b4d980f2da156a150f0aae9cbeae022781a48ab

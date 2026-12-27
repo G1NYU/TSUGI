@@ -165,6 +165,7 @@ export async function verifyLiveTvWorkspaceBrowser({ browser, origin, installDes
     await page.routeWebSocket(u => u.pathname.startsWith(pathPrefix + '/'), () => {});
     await page.clock.setFixedTime(anchor);
     let releaseChannels;
+    let offlineGroupUnavailable = true;
     const channelGate = new Promise(resolve => { releaseChannels = resolve; });
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
@@ -186,7 +187,7 @@ export async function verifyLiveTvWorkspaceBrowser({ browser, origin, installDes
       else if (path === '/Genres') json = list(groups);
       else if (path === '/LiveTv/Channels') {
         const id = query.get('GenreIds');
-        if (id === 'error-live') return route.fulfill({ status: 500, json: { Error: 'Original fixture unavailable' } });
+        if (id === 'error-live' && offlineGroupUnavailable) return route.fulfill({ status: 500, json: { Error: 'Original fixture unavailable' } });
         const source = query.get('IsFavorite') === 'true'
           ? items.filter(channel => channel.UserData.IsFavorite)
           : id === 'empty-live' ? [] : id ? items.slice(0, 4) : items;
@@ -312,8 +313,14 @@ export async function verifyLiveTvWorkspaceBrowser({ browser, origin, installDes
     await workspace().getByRole('tab', { name: 'Unavailable', exact: true }).click();
     await workspace().getByText('No channels in this group.', { exact: true }).waitFor();
     await workspace().getByRole('tab', { name: 'Offline source', exact: true }).click();
-    await workspace().getByRole('alert').getByText('Could not load channels', { exact: true }).waitFor();
-    await workspace().getByRole('button', { name: 'Try again', exact: true }).waitFor();
+    const channelRecovery = workspace().locator('[data-ui="aio-recovery"]').and(workspace().getByRole('status'));
+    await channelRecovery.getByText('Could not load channels', { exact: true }).waitFor();
+    await channelRecovery.getByText('The server could not complete this request. Try again.', { exact: true }).waitFor();
+    offlineGroupUnavailable = false;
+    await channelRecovery.getByRole('button', { name: 'Try again', exact: true }).click();
+    await workspace().getByText('4 channels', { exact: true }).waitFor();
+    await channelRecovery.waitFor({ state: 'hidden' });
+    assert.equal(await workspace().getByRole('tab', { name: 'Offline source', exact: true }).getAttribute('aria-selected'), 'true', 'retry recovers the original selected group');
     await workspace().getByRole('tab', { name: 'Recent', exact: true }).click();
     await workspace().getByText('1 channel', { exact: true }).waitFor();
     await workspace().getByRole('heading', { name: items[1].Name }).waitFor();
