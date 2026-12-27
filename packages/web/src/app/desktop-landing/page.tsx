@@ -106,7 +106,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
       const value = event.target.value;
       if (isStartupArea(value)) { saveStartupArea(value); setStartup(value); }
     }}>
-      <option value="auto"><Trans>Automatic</Trans></option><option value="welcome"><Trans>Home hub</Trans></option>
+      <option value="auto"><Trans>Automatic</Trans></option><option value="welcome"><Trans>Home hub</Trans></option><option value="last"><Trans>Resume last workspace</Trans></option>
       {sections.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
     </select>
     <label className="tsugi-world-motion"><input type="checkbox" checked={preferences.stillArtwork} onChange={event => update({ ...preferences, stillArtwork: event.target.checked })}/><Trans>Keep welcome artwork still</Trans></label>
@@ -117,6 +117,11 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
         <HubDock still={preferences.stillArtwork} destinations={worlds.map(world => ({...world, open: () => enter(world.open)}))}/>
       </nav>;
   const enterMovies=()=>enter(()=>openWatch?openWatch(introProfile):openVideo());
+  const vaultActivity=!welcome&&openVault&&<section className="vault tsugi-world-discovery" style={{'--vault':`url('${localGradientArtwork('/design/launch/vault-archive.webp')}')`} as React.CSSProperties} aria-labelledby="home-vault-title">
+        <div className="vault-copy"><span className="hub-icon"><TsugiMediaIcon area="vault" aria-hidden/></span><div><h2 id="home-vault-title"><Trans>Vault downloads</Trans></h2>
+          <p>{downloadCounts&&(downloadCounts.active>0||downloadCounts.failed>0)?<><Plural value={downloadCounts.active} one="# active transfer" other="# active transfers"/>{downloadCounts.failed>0&&<> · <Plural value={downloadCounts.failed} one="# needs attention" other="# need attention"/></>}</>:downloadCounts?.saved?<Plural value={downloadCounts.saved} one="# file saved locally. Open your download queue." other="# files saved locally. Open your download queue."/>:<Trans>Open your download queue and local files.</Trans>}</p></div></div>
+        <button type="button" className="secondary" data-surface-finish="glass-pill" onClick={()=>enter(openVault)}><Trans>Manage downloads</Trans><FiArrowRight aria-hidden/></button>
+      </section>;
   return <main ref={desk} data-page="desktop-landing" data-view={welcome?'welcome':'home'} data-motion={preferences.stillArtwork?'still':undefined} className="tsugi-home-desk tsugi-ocean-desk"
     data-desk-wallpaper={welcome?undefined:background?'custom':'ocean'}
     style={welcome?undefined:background?{'--home-ocean-art':`url("${background}")`} as React.CSSProperties:deskOceanStyle}>
@@ -136,19 +141,16 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
       <div className="titlebar"><div><h1><Trans>Home</Trans><span className="dot" aria-hidden>.</span></h1>
         <p>{welcome?<Trans>Start with the media you came for.</Trans>:displayName?<Trans>Welcome back, {displayName}.</Trans>:<Trans>Your library, right where you left it.</Trans>}</p></div></div>
       {!welcome&&compact&&dock}
+      {library.priority==='vault'&&vaultActivity}
       {welcome?<section className="firstrun tsugi-world-hero" data-ui="tsugi-world-hero" aria-labelledby="home-welcome-title">
         <img src={deskOceanArt} alt="" decoding="async" className="home-welcome-art"/>
         <div><span className="kicker"><Trans>Welcome to Tsugi.</Trans></span><h2 id="home-welcome-title"><VideoText scene="welcome" still={preferences.stillArtwork}><Trans>Make yourself at home.</Trans></VideoText></h2>
           <p><Trans>Start in Movies &amp; TV, Music, Read or Vault. What you play or open will appear here next time.</Trans></p>
           <div className="actions"><button type="button" className="primary" onClick={personalize}><Trans>Make it yours</Trans><FiArrowRight aria-hidden/></button>
             <button type="button" className="secondary" onClick={()=>{explore();requestAnimationFrame(()=>hubsNav.current?.querySelector('button')?.focus());}}><Trans>Explore first</Trans></button></div></div>
-      </section>:<HomeMediaDesk still={preferences.stillArtwork} library={library} onMovies={enterMovies} onOpen={desktopArea?.openResume} onUpNext={openUpNext}/>}
+      </section>:<HomeMediaDesk hasVault={!!openVault} still={preferences.stillArtwork} library={library} onMovies={enterMovies} onOpen={desktopArea?.openResume} onUpNext={openUpNext}/>}
       {(welcome||!compact)&&dock}
-      {!welcome&&openVault&&<section className="vault tsugi-world-discovery" style={{'--vault':`url('${localGradientArtwork('/design/launch/vault-archive.webp')}')`} as React.CSSProperties} aria-labelledby="home-vault-title">
-        <div className="vault-copy"><span className="hub-icon"><TsugiMediaIcon area="vault" aria-hidden/></span><div><h2 id="home-vault-title"><Trans>Vault downloads</Trans></h2>
-          <p>{downloadCounts&&(downloadCounts.active>0||downloadCounts.failed>0)?<><Plural value={downloadCounts.active} one="# active transfer" other="# active transfers"/>{downloadCounts.failed>0&&<> · <Plural value={downloadCounts.failed} one="# needs attention" other="# need attention"/></>}</>:downloadCounts?.saved?<Plural value={downloadCounts.saved} one="# file saved locally. Open your download queue." other="# files saved locally. Open your download queue."/>:<Trans>Open your download queue and local files.</Trans>}</p></div></div>
-        <button type="button" className="secondary" data-surface-finish="glass-pill" onClick={()=>enter(openVault)}><Trans>Manage downloads</Trans><FiArrowRight aria-hidden/></button>
-      </section>}
+      {library.priority!=='vault'&&vaultActivity}
     </div>
   </main>;
 }

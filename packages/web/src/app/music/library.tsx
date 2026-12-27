@@ -30,7 +30,7 @@ import { SelectPlaylistTracks, type PlaylistOccurrence } from './select-playlist
 import { exportRelativePlaylist } from '@/lib/music/relative-playlist';
 import { LOCAL_QUEUE_SOURCE } from '@/lib/music/queue-persistence';
 import { QueueTrackMenu, CatalogueByline, type CatalogueOpener } from './queue-track-menu';
-import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
+import { CardContextMenu, CardContextMenuHost, type CardContextAction } from '@/components/media/card-context-menu';
 import type { MusicPlaylist, PlaylistCoverTrack, SavedMusicTrack } from '@/lib/music/library';
 import type { useRememberedMusicFolder } from './use-remembered-folder';
 import {
@@ -77,7 +77,7 @@ function ArtistGrid({ count, children }: { count: number; children: React.ReactN
 
 export function MusicLibrary({
   playlists, smartTracks, smartActivity, rememberHistory, onChange, onRemoveTracks, onPlay, playing, localTracks, onImportLocal, onPlayLocal,
-  folder, folderTracks, explorerOriginal, onRemoveVaultAudio, onChooseFolder, onRescanFolder, onForgetFolder, recent, onPlayRecent, activeTrackId, activeSourceId, navigation, onPlayLocalCollection, localRequest=0, sources=[], onManageSources, onDiscover, onSearch, onPlaySavedCollection, view, onViewChange, historyState, historyCapture, followedArtists = [], onUnfollowArtist, onFollowedReleases, onQueueTrack, onQueueSavedCollection, catalogueActions, catalogueOpener,
+  folder, folderTracks, explorerOriginal, onRemoveVaultAudio, onChooseFolder, onRescanFolder, onForgetFolder, recent, onRemoveRecent, onPlayRecent, activeTrackId, activeSourceId, navigation, onPlayLocalCollection, localRequest=0, sources=[], onManageSources, onDiscover, onSearch, onPlaySavedCollection, view, onViewChange, historyState, historyCapture, followedArtists = [], onUnfollowArtist, onFollowedReleases, onQueueTrack, onQueueSavedCollection, catalogueActions, catalogueOpener,
 }: {
   view?: string;
   onViewChange?(view: string): void;
@@ -97,6 +97,7 @@ export function MusicLibrary({
   localRequest?: number;
   playlists: MusicPlaylist[];
   recent: RecentMusicPlay[];
+  onRemoveRecent(entries: readonly RecentMusicPlay[]): boolean;
   smartTracks: SmartTrack[];
   smartActivity: SmartActivity;
   rememberHistory: boolean;
@@ -107,7 +108,7 @@ export function MusicLibrary({
   onRemoveTracks(listId: string, entries: readonly PlaylistOccurrence[]): boolean;
   onPlay(track: SavedMusicTrack): void;
   onQueueTrack?(track:SavedMusicTrack,mode:QueueMode):void;
-  onQueueSavedCollection?(tracks:SavedMusicTrack[],mode:QueueMode):void;
+  onQueueSavedCollection?(tracks:SavedMusicTrack[],mode:QueueMode):boolean;
   playing: SavedMusicTrack | null;
   localTracks: SavedMusicTrack[];
   explorerOriginal?: (id: string) => string | undefined;
@@ -131,6 +132,7 @@ export function MusicLibrary({
   const removeConfirmationId = React.useId();
   const [editingPlaylist, setEditingPlaylist] = React.useState<MusicPlaylist | null>(null);
   const [selectingPlaylist, setSelectingPlaylist] = React.useState<{ list: MusicPlaylist; rows: PlaylistOccurrence[] } | null>(null);
+  const [selectingRecent, setSelectingRecent] = React.useState<RecentMusicPlay[] | null>(null);
   const [removeAudio,setRemoveAudio]=React.useState<SavedMusicTrack|null>(null);
   const [group,setGroup]=React.useState<string|null>(historyState?.group ?? null);
   React.useEffect(()=>{if(localRequest && view === undefined){setSelected('local');setFilter('');setGroup(null);}},[localRequest,view]);
@@ -205,7 +207,9 @@ export function MusicLibrary({
   const smartView = selected === 'smart';
   const allLocal = [...folderTracks, ...localTracks];
   const localLibraryEmpty = localView && allLocal.length === 0 && !filter.trim();
-  const isLocalTrack = (track: SavedMusicTrack) => (!track.sourceId || track.sourceId === LOCAL_QUEUE_SOURCE) && allLocal.some(local => local.id === track.id);
+  const localIds = new Set(allLocal.map(track=>track.id));
+  const folderIds = new Set(folderTracks.map(track=>track.id));
+  const isLocalTrack = (track: SavedMusicTrack) => (!track.sourceId || track.sourceId === LOCAL_QUEUE_SOURCE) && localIds.has(track.id);
   const isActiveTrack = (track: SavedMusicTrack) => !!activeSourceId && activeTrackId === track.id &&
     activeSourceId === (track.sourceId || (isLocalTrack(track) ? LOCAL_QUEUE_SOURCE : undefined));
   const sourceName=(track:SavedMusicTrack)=>isLocalTrack(track)?t`Local`:(!track.sourceId || track.sourceId === LOCAL_QUEUE_SOURCE) && track.id.startsWith('folder:') ? t`Local file unavailable`:spotifyTrackUrl(track)?t`Spotify import`:isTransferredTrack(track)?t`Playlist import`:sources.find(source=>source.id===track.sourceId)?.name||t`Unknown source`;
@@ -377,23 +381,25 @@ export function MusicLibrary({
   function trackRow(track: SavedMusicTrack, key: string, play: () => void, remove?: () => void, disabled = false, index=0, moveEarlier?: () => void, moveLater?: () => void) {
     const spotify=spotifyTrackUrl(track);
     const original = localView && !disabled ? explorerOriginal?.(track.id) : undefined;
-    return <li key={key} className="tsugi-collection-row" data-active={isActiveTrack(track) ? 'true' : 'false'}>
-      <CardContextMenu title={track.title} disabled={disabled} actions={trackActions(track,play,remove,moveEarlier,moveLater)}>
-      <div className="tsugi-collection-play tsugi-track-link-row" data-disabled={disabled} aria-current={isActiveTrack(track) ? 'true' : undefined}>
-        <button type="button" className="tsugi-track-play-target" data-music-nav-key={'library-row:' + key} aria-label={track.title} aria-current={isActiveTrack(track) ? 'true' : undefined} onClick={play} disabled={disabled} />
-        <span className="tsugi-hub-track-number">{isActiveTrack(track)?<FiPlay aria-hidden/>:index+1}</span>
+    const active=isActiveTrack(track);
+    const opener=!disabled?catalogueOpener?.(track.sourceId):undefined;
+    return <li key={key} className="tsugi-collection-row" data-active={active ? 'true' : 'false'}>
+      <CardContextMenu title={track.title} disabled={disabled} actions={()=>trackActions(track,play,remove,moveEarlier,moveLater)}>
+      <div className="tsugi-collection-play tsugi-track-link-row" data-disabled={disabled} aria-current={active ? 'true' : undefined}>
+        <button type="button" className="tsugi-track-play-target" data-music-nav-key={'library-row:' + key} aria-label={track.title} aria-current={active ? 'true' : undefined} onClick={play} disabled={disabled} />
+        <span className="tsugi-hub-track-number">{active?<FiPlay aria-hidden/>:index+1}</span>
         <span className="tsugi-collection-title oto-track-identity">
           {track.artworkURL ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="oto-row-art" /> : <span className="oto-row-art oto-row-placeholder"><FiDisc aria-hidden /></span>}
-          <span><strong>{track.title}</strong><small><CatalogueByline track={track} kind="artist" navKey={'library-artist:' + key} open={disabled?undefined:catalogueOpener?.(track.sourceId)} /></small></span>
+          <span><strong>{track.title}</strong><small><CatalogueByline track={track} kind="artist" navKey={'library-artist:' + key} open={opener} /></small></span>
         </span>
-        <CatalogueByline track={track} kind="album" navKey={'library-album:' + key} open={disabled?undefined:catalogueOpener?.(track.sourceId)} className="tsugi-collection-album" fallback="—" />
+        <CatalogueByline track={track} kind="album" navKey={'library-album:' + key} open={opener} className="tsugi-collection-album" fallback="—" />
         <span className="tsugi-hub-source"><span>{sourceName(track)}</span></span>
         <span className="tsugi-track-duration">{typeof track.duration === 'number' ? Math.floor(track.duration / 60) + ':' + String(Math.floor(track.duration % 60)).padStart(2, '0') : '—'}</span>
         <FiPlay aria-hidden className="tsugi-collection-play-icon" />
       </div></CardContextMenu>
       {spotify&&<a href={spotify} target="_blank" rel="noopener noreferrer" className="tsugi-icon-action oto-library-spotify" title={t`Open original track on Spotify`} aria-label={t`Open original track on Spotify`}><ProviderMark provider="spotify"/></a>}
       {original && <ExplorerOriginal token={original} />}
-      {onQueueTrack&&<QueueTrackMenu navigation={catalogueActions?.(track)} share={shareTrack(track)} className="oto-library-queue" disabled={disabled} onQueue={mode=>onQueueTrack(track,mode)}/>}
+      {onQueueTrack&&<QueueTrackMenu shared navigation={()=>catalogueActions?.(track)??[]} share={()=>shareTrack(track)} className="oto-library-queue" disabled={disabled} onQueue={mode=>onQueueTrack(track,mode)}/>}
       {!remove&&localView&&track.id.startsWith('vault-audio:')&&onRemoveVaultAudio&&<button type="button" className="tsugi-icon-action oto-library-remove" aria-label={t`Remove saved audio copy`} title={t`Remove saved audio copy`} disabled={activeTrackId===track.id||busy} onClick={()=>{setRemoveError(false);setRemoveAudio(track);}}><FiTrash2 aria-hidden/></button>}
       {remove && <button type="button" className="tsugi-icon-action oto-library-remove" onClick={remove} aria-label={t`Remove track from playlist`}><FiTrash2 aria-hidden /></button>}
     </li>;
@@ -412,7 +418,7 @@ export function MusicLibrary({
     </span>;
   }
   function playlistCard(list: MusicPlaylist, navPrefix = 'playlist') {
-    return <CardContextMenu key={list.id} title={list.name} actions={collectionActions(list.tracks, () => choose(list.id), list)}>
+    return <CardContextMenu key={list.id} title={list.name} actions={()=>collectionActions(list.tracks, () => choose(list.id), list)}>
       <button type="button" className="tsugi-library-card" data-music-nav-key={navPrefix + ':' + list.id} onClick={() => choose(list.id)}>
         {cover(list.tracks, <BrushHeart aria-hidden />, list.coverTrack)}<strong>{list.name}</strong><small>{plural(list.tracks.length, { one: '# track', other: '# tracks' })}</small>
       </button>
@@ -424,8 +430,7 @@ export function MusicLibrary({
     if (!list || latest.playlists.find(item => item.id === list.id) !== list ||
         !entries.length || entries.some(({ position, track }) => list.tracks[position] !== track)) return false;
     if (mode && onQueueSavedCollection) {
-      onQueueSavedCollection(entries.map(row => row.track), mode);
-      return true;
+      return onQueueSavedCollection(entries.map(row => row.track), mode);
     }
     if (mode) return false;
     return onRemoveTracks(list.id, entries);
@@ -440,6 +445,8 @@ export function MusicLibrary({
     {selectingPlaylist && <SelectPlaylistTracks key={selectingPlaylist.list.id} rows={selectingPlaylist.rows}
       onClose={() => setSelectingPlaylist(null)} onQueue={onQueueSavedCollection ? applySelection : undefined}
       onRemove={entries => applySelection(entries)} />}
+    {selectingRecent && <SelectPlaylistTracks history rows={selectingRecent.map((entry,position)=>({position,track:{...entry.track,sourceId:entry.sourceId}}))}
+      onClose={()=>setSelectingRecent(null)} onRemove={entries=>onRemoveRecent(entries.map(row=>selectingRecent[row.position]))}/>}
     {editingPlaylist && <EditPlaylistDetails key={editingPlaylist.id} playlist={editingPlaylist} onClose={() => setEditingPlaylist(null)}
       onSave={changed => {
         const latest = latestLibrary.current;
@@ -459,10 +466,10 @@ export function MusicLibrary({
     {error&&<p role="alert" className="text-sm text-amber-200">{error}</p>}{notice&&<p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     <nav className="oto-library-tabs" aria-label={t`Music collection`}><BeuiNavigation label={t`Music collection`} value={selected} onChange={choose}
       choices={navItems.map(item=>({value:item.id,label:item.label,icon:<item.icon aria-hidden/>,suffix:item.count!==undefined?<small data-count-badge="compact">{item.count}</small>:undefined}))}/></nav>
-    <div className="tsugi-library-shell">
+    <CardContextMenuHost><div className="tsugi-library-shell">
       <aside className="tsugi-library-sidebar">
         <div className="tsugi-library-sidebar-head"><h2><Trans>Playlists</Trans></h2><button type="button" className="tsugi-icon-action" title={t`New playlist`} aria-label={t`New playlist`} onClick={()=>document.getElementById('tsugi-new-playlist')?.focus()}><FiPlus aria-hidden/></button></div>
-        <nav aria-label={t`Playlists`}>{playlists.map(list=><CardContextMenu key={list.id} title={list.name} actions={collectionActions(list.tracks,()=>choose(list.id),list)}><button type="button" className="tsugi-library-nav tsugi-library-playlist-nav" aria-current={current?.id===list.id?'page':undefined} onClick={()=>choose(list.id)}>{cover(list.tracks,<BrushHeart aria-hidden/>,list.coverTrack)}<span>{list.name}</span><small data-count-badge="compact">{list.tracks.length}</small></button></CardContextMenu>)}</nav>
+        <nav aria-label={t`Playlists`}>{playlists.map(list=><CardContextMenu key={list.id} title={list.name} actions={()=>collectionActions(list.tracks,()=>choose(list.id),list)}><button type="button" className="tsugi-library-nav tsugi-library-playlist-nav" aria-current={current?.id===list.id?'page':undefined} onClick={()=>choose(list.id)}>{cover(list.tracks,<BrushHeart aria-hidden/>,list.coverTrack)}<span>{list.name}</span><small data-count-badge="compact">{list.tracks.length}</small></button></CardContextMenu>)}</nav>
         <form onSubmit={create} className="tsugi-collection-create"><input id="tsugi-new-playlist" value={newName} maxLength={80} onChange={event=>setNewName(event.target.value)} placeholder={t`New playlist`} aria-label={t`Playlist name`} className="tsugi-library-input"/><button type="submit" className="tsugi-icon-action" disabled={!newName.trim()} aria-label={t`Create playlist`}><FiPlus aria-hidden/></button></form>
         <section className="tsugi-library-folder">
           <div className="tsugi-library-utility-head tsugi-library-folder-header">
@@ -506,7 +513,7 @@ export function MusicLibrary({
             <div className="tsugi-library-section-head"><h3><Trans>Recently added</Trans></h3></div>
             <div className="tsugi-library-card-grid">{recentlyAdded.map(list => playlistCard(list, 'recently-added'))}</div>
           </section>}
-          {!playlistView&&<section><div className="tsugi-library-section-head"><h3><Trans>Recently played</Trans></h3><button type="button" className="tsugi-library-inline-action" onClick={()=>choose('recent')}><Trans>View history</Trans></button></div>{recent.length?<div className="tsugi-library-card-grid">{recent.slice(0,8).map((entry,i)=><CardContextMenu key={entry.sourceId+':'+entry.track.id+':'+i} title={entry.track.title} actions={trackActions({...entry.track,sourceId:entry.sourceId},()=>onPlayRecent(entry))}><button type="button" className="tsugi-library-card" onClick={()=>onPlayRecent(entry)}>{cover([entry.track])}<strong>{entry.track.title}</strong><small>{entry.track.artist}</small></button></CardContextMenu>)}</div>:<p className="tsugi-library-muted"><Trans>Play something to build your listening history.</Trans></p>}</section>}
+          {!playlistView&&<section><div className="tsugi-library-section-head"><h3><Trans>Recently played</Trans></h3><button type="button" className="tsugi-library-inline-action" onClick={()=>choose('recent')}><Trans>View history</Trans></button></div>{recent.length?<div className="tsugi-library-card-grid">{recent.slice(0,8).map((entry,i)=><CardContextMenu key={entry.sourceId+':'+entry.track.id+':'+i} title={entry.track.title} actions={()=>trackActions({...entry.track,sourceId:entry.sourceId},()=>onPlayRecent(entry))}><button type="button" className="tsugi-library-card" onClick={()=>onPlayRecent(entry)}>{cover([entry.track])}<strong>{entry.track.title}</strong><small>{entry.track.artist}</small></button></CardContextMenu>)}</div>:<p className="tsugi-library-muted"><Trans>Play something to build your listening history.</Trans></p>}</section>}
         </div>:grouping&&!group?<>{selected === 'artists' && followedArtists.length > 0 && <section aria-label={t`Followed artists`} className="mb-6">
           <div className="tsugi-library-section-head"><h2><Trans>Following</Trans></h2></div>
           {!visibleFollowing.length && <p className="tsugi-library-muted"><Trans>No followed artists match these filters.</Trans></p>}
@@ -535,7 +542,7 @@ export function MusicLibrary({
             const artist = selected === 'artists';
             const cards = visibleGroups.map(([name,tracks])=>{
               const open = () => { setGroup(name); setFilter(''); };
-              return <CardContextMenu key={name} title={name} actions={collectionActions(tracks, open)}>
+              return <CardContextMenu key={name} title={name} actions={()=>collectionActions(tracks, open)}>
                 <button type="button" className={artist ? 'tsugi-library-card tsugi-library-artist-card' : 'tsugi-library-card'}
                   data-music-nav-key={'library-group:' + name} onClick={open}>
                   {artist ? artistAvatar(name, tracks) : cover(tracks)}<strong>{name}</strong><small>{plural(tracks.length, { one: '# track', other: '# tracks' })}</small>
@@ -584,10 +591,11 @@ export function MusicLibrary({
                 </>}
               </div>}
             {canEditCurrent && current && <button type="button" className="tsugi-read-action" onClick={() => setEditingPlaylist(current)}><Trans>Edit playlist details</Trans></button>}
-            {canEditCurrent && current && rows.length > 0 && <button type="button" className="tsugi-read-action" onClick={() => {
+            {current && !current.collection && rows.length > 0 && <button type="button" className="tsugi-read-action" onClick={() => {
               const occurrences = rows.flatMap((track, at) => rowPositions[at] === undefined ? [] : [{ track, position: rowPositions[at] }]);
               if (occurrences.length) setSelectingPlaylist({ list: current, rows: occurrences });
             }}><Trans>Select tracks</Trans></button>}
+            {visibleRecent && recentRows.length > 0 && <button type="button" className="tsugi-read-action" onClick={()=>setSelectingRecent(recentRows)}><Trans>Select history entries</Trans></button>}
           </div>
           {confirmDelete && current && <div id={removeConfirmationId} className="tsugi-collection-actions">
             <span>{current.collection ? t`Remove this saved collection?` : t`Remove this playlist?`}</span>
@@ -595,7 +603,7 @@ export function MusicLibrary({
             <button type="button" className="tsugi-read-action" onClick={() => setConfirmDelete(false)}><Trans>Cancel</Trans></button>
           </div>}</div></div>
           {!localLibraryEmpty && <div className="tsugi-collection-filter"><select data-music-nav-key="library-sort" aria-label={t`Sort tracks`} className="tsugi-read-input" value={sort} onChange={event=>setSort(event.target.value as typeof sort)}><option value="original"><Trans>Original order</Trans></option><option value="title"><Trans>Title</Trans></option><option value="artist"><Trans>Artist</Trans></option></select></div>}
-          {(visibleRecent?recentRows.length:rows.length)>0?<div className="oto-library-track-table"><div className="tsugi-collection-columns tsugi-hub-columns"><span>#</span><span><Trans>Title</Trans></span><span><Trans>Album</Trans></span><span><Trans>Source</Trans></span><span><Trans>Time</Trans></span><span/></div><ol className="tsugi-collection-tracks">{visibleRecent?recentRows.map((entry,index)=>trackRow({...entry.track,sourceId:entry.sourceId},entry.sourceId+':'+entry.track.id,()=>onPlayRecent(entry),undefined,false,index)):rows.map((track,index)=>{
+          {(visibleRecent?recentRows.length:rows.length)>0?<div className="oto-library-track-table"><div className="tsugi-collection-columns tsugi-hub-columns"><span>#</span><span><Trans>Title</Trans></span><span><Trans>Album</Trans></span><span><Trans>Source</Trans></span><span><Trans>Time</Trans></span><span/></div><ol className="tsugi-collection-tracks" data-long-tracks={(visibleRecent?recentRows.length:rows.length)>100||undefined}>{visibleRecent?recentRows.map((entry,index)=>trackRow({...entry.track,sourceId:entry.sourceId},entry.sourceId+':'+entry.track.id,()=>onPlayRecent(entry),undefined,false,index)):rows.map((track,index)=>{
             const original = rowPositions[index], listId = current?.id;
             const canReorder = !!listId && !current?.collection && sort === 'original' && !filter.trim() && sourceFilter === 'all';
             const moveEarlier = canReorder && listId && original !== undefined && original > 0
@@ -605,7 +613,7 @@ export function MusicLibrary({
             return trackRow(track,(track.sourceId||LOCAL_QUEUE_SOURCE)+':'+track.id+':'+(original ?? index),
               ()=>isLocalTrack(track)?onPlayLocal(track):onPlay(track),
               listId && original !== undefined ? () => removeTrack(listId, original, track) : undefined,
-              localView && folder.busy && folderTracks.some(item=>item.id===track.id), index, moveEarlier, moveLater);
+              localView && folder.busy && folderIds.has(track.id), index, moveEarlier, moveLater);
           })}</ol></div>:<div className="tsugi-library-empty"><FiDisc aria-hidden/><h3>{filter.trim()?t`No matching tracks`:localView?t`Add your music`:visibleRecent?t`No recent tracks`:t`This playlist is empty`}</h3><p>{filter.trim()?t`Try another search.`:localView?t`Open files or choose a music folder. Your files stay on your device.`:t`Save tracks from search to build your collection.`}</p>{localView&&!filter.trim()&&<button type="button" className="tsugi-collection-primary tsugi-file-action" onClick={()=>localInputRef.current?.click()}><FiFolderPlus aria-hidden/><Trans>Open files</Trans></button>}</div>}
         </>}
       </div>
@@ -631,7 +639,7 @@ export function MusicLibrary({
           </div>}
         </section>
       </aside>
-    </div>
+    </div></CardContextMenuHost>
     <dialog ref={importDialog} className="tsugi-global-settings" aria-label={t`Import playlist`}>
       <header><h2><Trans>Import playlist</Trans></h2></header>
       <p className="text-sm text-[--tsugi-muted]"><Trans>Import TSUGI JSON, M3U/M3U8, Spotify Playlist JSON or playlist CSV and converted JSON. TSUGI never opens addresses from a playlist.</Trans></p>

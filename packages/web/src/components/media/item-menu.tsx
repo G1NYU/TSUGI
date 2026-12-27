@@ -1,3 +1,4 @@
+import { useRefractItemReceipt } from '@/features/player/refract-item-receipt';
 import { canDiscordShare,openDiscordShare } from '@/components/media/discord-share';
 import { watchShare } from '@/lib/discord-share-model';
 import { FaDiscord } from 'react-icons/fa';
@@ -282,6 +283,7 @@ function ItemMenuContent({ item, onPage, onDetails, onHideHome, portalContainer 
   const played = !!item.UserData?.Played;
   const favorite = !!item.UserData?.IsFavorite;
   const resumeMs = ticksToMs(item.UserData?.PlaybackPositionTicks);
+  const checkRefract=useRefractItemReceipt(item);
 
   return (
     <ContextMenuContent
@@ -327,6 +329,8 @@ function ItemMenuContent({ item, onPage, onDetails, onHideHome, portalContainer 
       )}
       {canDiscordShare()&&['Movie','Series','Episode'].includes(item.Type??'')&&<ContextMenuItem data-name="discord-share" onSelect={()=>openDiscordShare(watchShare({mediaType:item.Type==='Movie'?'movie':'series',id:'',name:itemTitle(item),imdbId:item.Type==='Episode'?undefined:(item.ProviderIds?.Imdb??undefined)}))}><FaDiscord aria-hidden/><Trans>Share to Discord</Trans></ContextMenuItem>}
       <DownloadEntry item={item} playable={playable && !channel} />
+      {checkRefract&&<ContextMenuItem data-name="refract-receipt" onSelect={checkRefract}><BiInfoCircle/><Trans>Refract delivery status</Trans></ContextMenuItem>}
+
       {!onPage && !channel && (
         <ContextMenuItem
           data-name="open"

@@ -5,7 +5,7 @@ import { t } from '@lingui/core/macro';
 import type { QueueMode } from '@/lib/music/queue';
 import type React from 'react';
 import { safeCatalogueLinks, type EclipseTrack, type EclipseCatalogItem, type EclipseCatalogueScope } from '@/lib/music/eclipse';
-import { CardContextMenu, CardActionDropdown, type CardContextAction } from '@/components/media/card-context-menu';
+import { CardContextMenu, CardActionDropdown, CardMenuButton, type CardContextAction } from '@/components/media/card-context-menu';
 
 /** Only verified catalogue links are offered; playback source ownership is unchanged. */
 export type OpenCatalogue = ((item: EclipseCatalogItem) => void) & { readonly catalogueScope?: EclipseCatalogueScope };
@@ -22,13 +22,24 @@ export function catalogueNavigationActions(track: EclipseTrack, open: OpenCatalo
       run: () => open({ id: link.id, type: link.kind, title }) };
   });
 }
-export function QueueTrackMenu({onQueue,disabled=false,className='',share,navigation=[],cinematic}:{onQueue:(mode:QueueMode)=>void;disabled?:boolean;className?:string;share?:DiscordShareMedia;navigation?:CardContextAction[];cinematic?:boolean}){
-  return <CardActionDropdown cinematic={cinematic} title={t`Queue actions`} ui="music-queue-menu" align="end" disabled={disabled} trigger={<button type="button" className={'tsugi-icon-action shrink-0 '+className} disabled={disabled} title={t`Queue actions`} aria-label={t`Queue actions`}><BrushList aria-hidden/></button>} actions={[
-    {id:'next',label:t`Play next`,icon:'next',run:()=>onQueue('next')},
-    {id:'queue',label:t`Add to queue`,icon:'list',run:()=>onQueue('append')},
-    ...navigation,
-    ...(share?discordShareActions(share):[]),
-  ]}/>;
+export function QueueTrackMenu({onQueue,disabled=false,className='',share,navigation=[],cinematic,shared=false}:{
+  onQueue:(mode:QueueMode)=>void;disabled?:boolean;className?:string;
+  share?:DiscordShareMedia|(()=>DiscordShareMedia);navigation?:CardContextAction[]|(()=>CardContextAction[]);cinematic?:boolean;shared?:boolean;
+}){
+  const actions=():CardContextAction[]=>{
+    const media=typeof share==='function'?share():share;
+    return [
+      {id:'next',label:t`Play next`,icon:'next',run:()=>onQueue('next')},
+      {id:'queue',label:t`Add to queue`,icon:'list',run:()=>onQueue('append')},
+      ...(typeof navigation==='function'?navigation():navigation),
+      ...(media?discordShareActions(media):[]),
+    ];
+  };
+  const button=<button type="button" className={'tsugi-icon-action shrink-0 '+className} disabled={disabled} title={t`Queue actions`} aria-label={t`Queue actions`}><BrushList aria-hidden/></button>;
+  const title=t`Queue actions`;
+  return shared
+    ? <CardMenuButton cinematic={cinematic} title={title} ui="music-queue-menu" disabled={disabled} trigger={button} actions={actions}/>
+    : <CardActionDropdown cinematic={cinematic} title={title} ui="music-queue-menu" align="end" disabled={disabled} trigger={button} actions={actions()}/>;
 }
 
 /** Same source-owned actions as the visible dropdown; native row remains the trigger. */

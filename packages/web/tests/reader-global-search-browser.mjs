@@ -74,6 +74,23 @@ export async function verifyReaderGlobalSearchBrowser({ browser, origin, install
     await read.getByRole('button', { name: 'Next', exact: true }).click();
     await page.waitForFunction(() => window.__readerFixture.requests.some(action =>
       action.kind === 'catalogue' && action.source === '23456' && action.mode === 'search' && action.query === 'Current search' && action.page === 2));
+    await read.locator('.tsugi-manga-card').first().waitFor();
+    const sourceField = read.getByRole('textbox', { name: 'Search manga', exact: true });
+    const errorCases = ['Source extension reported access denied.', 'Source extension reported a network failure.', 'Source extension reported missing issue data.'];
+    for (const reason of errorCases) {
+      await page.evaluate(reason => { window.__readerFixture.catalogueFailure = reason; }, reason);
+      await sourceField.fill('Retry original request');
+      await sourceField.press('Enter');
+      await read.getByRole('alert').filter({ hasText: reason }).waitFor();
+      await read.getByText('Showing the last successful results. Retry to refresh them.', {exact:true}).waitFor();
+      assert.equal(await read.getByText('No manga found.',{exact:true}).count(),0);
+      assert.ok(await read.locator('.tsugi-manga-card').first().isVisible());
+      await page.evaluate(() => { delete window.__readerFixture.catalogueFailure; });
+      await read.getByRole('button',{name:'Retry',exact:true}).click();
+      await read.getByRole('alert').filter({hasText:reason}).waitFor({state:'detached'});
+      await page.waitForFunction(()=>window.__readerFixture.requests.some(action=>action.kind==='catalogue'&&action.source==='23456'&&action.mode==='search'&&action.query==='Retry original request'));
+    }
+    assert.equal(await page.evaluate(()=>window.__readerFixture.requests.some(action=>['tracker-sync','auto-tracker-bind','chapter-flags'].includes(action.kind))),false,'browsing/recovery cannot write tracking or chapter flags');
     assert.deepEqual(errors, [], 'partial results never break the Reader page');
     console.log('PASS: Reader global search shows healthy sources during a stall, ignores stale replies and preserves source order and pagination.');
   } finally { await page.close(); }

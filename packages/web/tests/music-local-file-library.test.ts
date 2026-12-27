@@ -160,6 +160,21 @@ describe('locating moved music folders', () => {
     expect(storedFolderInventory(preview.inventory)).toEqual(preview.inventory);
   });
 
+  it('does not silently reuse a changed same-path occurrence; playback also rejects a new stat', async () => {
+    const { recoverMusicFolder, folderFileMatches } = await import('../src/lib/music/folder-recovery');
+    const before = await scanMusicFolder(folder('Music',fileHandle(track('same.mp3'))));
+    const first = await recoverMusicFolder(before.entries,undefined,'legacy');
+    const changed = await scanMusicFolder(folder('Music',fileHandle(track('same.mp3','New recording',40))));
+    const replacement = await recoverMusicFolder(changed.entries,first.inventory,'same');
+    expect(replacement.entries[0].id).not.toBe(first.entries[0].id);
+    expect(replacement).toMatchObject({matched:0,missing:1,unmatched:1});
+    expect(folderFileMatches(first.entries[0],await changed.entries[0].file.getFile())).toBe(false);
+    expect(folderFileMatches(replacement.entries[0],await changed.entries[0].file.getFile())).toBe(true);
+    const restored = await recoverMusicFolder(before.entries,replacement.inventory,'locate');
+    expect(restored.entries[0].id).toBe(first.entries[0].id);
+    const same = await recoverMusicFolder(before.entries,replacement.inventory,'same');
+    expect(same.entries[0].id).not.toBe(first.entries[0].id);
+  });
   it('allocates fresh IDs when the original folder was never inventoried; validates persisted records', async () => {
     const { recoverMusicFolder, storedFolderInventory } = await import('../src/lib/music/folder-recovery');
     const selected = await scanMusicFolder(folder('New', fileHandle(track('sample.mp3'))));

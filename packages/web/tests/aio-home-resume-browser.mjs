@@ -19,7 +19,7 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
     let mediaSources=[{Id:'fixture-native',Name:'AIO fixture stream',Type:'Default',Path:base+'/fixture.mp4',Protocol:'Http',SupportsDirectPlay:true,MediaStreams:[],RunTimeTicks:1200000000}];
     const list=Items=>({Items,TotalRecordCount:Items.length,StartIndex:0});
     const requests=[],errors=[];
-    let userChecks=0, testConnectionFailure=false;
+    let userChecks=0, testConnectionFailure=false, resumeHistoryFailure=false, exactSourceFailure=false, searchFailure=false;
     let prefs={saved:'1'};
     let positionTicks=0,stops=0,paused=0,loaded=false;
     const viewed=()=>({...episode,UserData:{Played:false,PlaybackPositionTicks:positionTicks,LastPlayedDate:positionTicks?new Date().toISOString():undefined}});
@@ -59,6 +59,7 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
         if(path==='/UserItems/Resume'||path==='/Shows/NextUp'){
           requests.push({path,account,query:userId===url.searchParams.get('userId')?userId:alternate});
           assert.equal(url.searchParams.get('userId'),account,'query belongs to authenticated profile');
+          if(resumeHistoryFailure)return route.fulfill({status:503,json:{Message:'private-provider-fixture'}});
         }
         let json;
         if(path==='/Users/Me'){
@@ -72,7 +73,14 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
         else if(path==='/Shows/NextUp')json=list(account===alternate?[]:[next,unrelated]);
         else if(path==='/Shows/Upcoming')json=list(account===alternate?[]:[{...unrelated,PremiereDate:'2027-01-15T00:00:00Z'}]);
         else if(path.includes('/Images/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="563"><defs><linearGradient id="a"><stop stop-color="#183a65"/><stop offset="1" stop-color="#825b38"/></linearGradient></defs><rect width="1000" height="563" fill="url(#a)"/><circle cx="690" cy="170" r="115" fill="#b9a286" opacity=".4"/></svg>'});
-        else if(path.endsWith('/PlaybackInfo')){loaded=true;json={MediaSources:mediaSources,PlaySessionId:'fixture-session'};}
+        else if(path.endsWith('/PlaybackInfo')){
+          if(exactSourceFailure&&route.request().postDataJSON()?.MediaSourceId==='fixture-native')return route.fulfill({status:408,json:{Message:'private-provider-fixture'}});
+          loaded=true;json={MediaSources:mediaSources,PlaySessionId:'fixture-session'};
+        }
+        else if(path==='/Items'&&url.searchParams.get('SearchTerm')==='Fixture query'){
+          if(searchFailure)return route.fulfill({status:503,json:{Message:'private-provider-fixture'}});
+          json=list(url.searchParams.get('IncludeItemTypes')==='Person'?[]:[alternateMovie]);
+        }
         else if(path==='/Sessions/Playing/Progress'){
           const body=route.request().postDataJSON();
           if(body?.EventName==='Pause'&&body?.ItemId===episode.Id&&body.PositionTicks>0){paused++;assert.equal(body.PositionTicks,420000000);}
@@ -146,6 +154,22 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
         await appSettings.getByRole('button',{name:'Close',exact:true}).click();
         await appSettings.waitFor({state:'hidden'});
       }
+      // An unavailable search is not an empty success. The exact search term
+      // remains intact and only failed query kinds are retried.
+      searchFailure=true;
+      await page.evaluate(()=>location.hash='/search?q=Fixture%20query');
+      const searchDialog=page.locator('dialog[data-aio-search][open]');
+      const searchRecovery=searchDialog.locator('[data-ui="aio-recovery"]');
+      await searchRecovery.getByText('Some search results could not load',{exact:true}).waitFor();
+      assert.equal(await searchDialog.getByText(/Nothing found/).count(),0);
+      assert.equal(await searchDialog.getByText('private-provider-fixture').count(),0,'provider bodies are never exposed');
+      searchFailure=false;
+      await searchRecovery.getByRole('button',{name:'Try again',exact:true}).click();
+      await searchDialog.getByText('Alternate profile film',{exact:true}).first().waitFor();
+      await searchRecovery.waitFor({state:'detached'});
+      assert.equal(await searchDialog.locator('[data-ui="search-input"]').inputValue(),'Fixture query');
+      await searchDialog.getByRole('button',{name:'Close search',exact:true}).click();
+      await searchDialog.waitFor({state:'hidden'});
       const settingsHome=page.locator('[data-ui="settings-panel"][data-name="browsing"]:visible [data-name="home"]');
       const upcomingToggle=settingsHome.getByRole('switch',{name:'Show Upcoming row',exact:true});
       const nextToggle=settingsHome.getByRole('switch',{name:'Show separate Next up row',exact:true});
@@ -206,6 +230,8 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
       const priority=home.getByRole('combobox',{name:'Prioritize on Home',exact:true});
       await priority.selectOption('music');
       await queue.locator('.queue-item').first().getByText('Fixture recent music 0',{exact:true}).waitFor();
+      await priority.selectOption('vault');
+      await page.waitForFunction(()=>{const vault=document.querySelector('#home-vault-title'),desk=document.querySelector('[data-ui="home-continue-watching"]');return vault&&desk&&vault.getBoundingClientRect().top<desk.getBoundingClientRect().top;});
       await priority.selectOption('automatic');
       await queue.locator('.queue-item').first().getByText('Exact AIO series',{exact:true}).waitFor();
       assert.match(await entry.innerText(),/S01E02 · The paused episode/);
@@ -217,14 +243,38 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
       const geometry=await featured.evaluate(el=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,feature:el.getBoundingClientRect().toJSON()}));
       assert.ok(geometry.scrollWidth<=width+1&&geometry.feature.left>=0&&geometry.feature.right<=width+1);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-home-resume-'+width+'.png'),animations:'disabled'});
+      await featured.getByRole('button',{name:'Details',exact:true}).click();
+      const homeDetails=home.locator('dialog.home-detail[open]');await homeDetails.waitFor();
+      const paint=await homeDetails.evaluate(node=>{const style=getComputedStyle(node);const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return {alpha:ctx.getImageData(0,0,1,1).data[3]/255,filter:style.backdropFilter};});
+      assert.ok(Math.abs(paint.alpha-.62)<.025&&paint.filter==='blur(24px) saturate(1.35)','Home details share the overlay frost: '+JSON.stringify(paint));
+      await homeDetails.getByRole('button',{name:'Close',exact:true}).click();await homeDetails.waitFor({state:'hidden'});
+      resumeHistoryFailure=true;
       await home.getByRole('button',{name:'Open Up next',exact:true}).click();await dialog.waitFor();
+      await dialog.getByText('AIOStreams watch history could not be loaded. Refresh to try again.',{exact:true}).waitFor();
+      await dialog.getByRole('heading',{name:'Exact AIO series',exact:true}).waitFor();
+      assert.equal(await dialog.getByText('private-provider-fixture',{exact:true}).count(),0);
+      await dialog.getByRole('button',{name:'Close',exact:true}).click();await dialog.waitFor({state:'hidden'});
+      const retry=home.getByRole('button',{name:'Retry',exact:true});await retry.waitFor();
+      await entry.waitFor();
+      resumeHistoryFailure=false;
+      await retry.click();
+      await home.getByRole('button',{name:'Open Up next',exact:true}).click();await dialog.waitFor();
+      await dialog.getByText('AIOStreams watch history could not be loaded. Refresh to try again.',{exact:true}).waitFor({state:'hidden'});
       const row=dialog.locator('article').filter({has:page.getByRole('heading',{name:'Exact AIO series',exact:true})});
       await row.waitFor();assert.equal(await row.locator('progress').evaluate(el=>el.value),.35);
       assert.equal(await dialog.getByText('Next in same series',{exact:false}).count(),0,'partial episode displaces its duplicate next');
       await dialog.getByRole('region',{name:'Next episodes',exact:true}).getByRole('heading',{name:'Another AIO series',exact:true}).waitFor();
       await dialog.getByRole('region',{name:'Recently played',exact:true}).getByRole('heading',{name:'Fixture recent music 0',exact:true}).waitFor();
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-up-next-'+width+'.png'),animations:'disabled'});
+      exactSourceFailure=true;
       await row.getByRole('button',{name:'Continue watching',exact:true}).click();
+      const resumeFailure=page.locator('[data-ui="player-error"]');
+      await resumeFailure.getByText('The server took too long to respond. Try again.',{exact:true}).waitFor();
+      assert.equal(await picker.count(),0,'a transient timeout is not a missing version');
+      assert.equal(await page.evaluate(()=>window.__stremioFixture.resumeLoads.length),1,'no playback before the retry');
+      assert.equal(await resumeFailure.getByText('private-provider-fixture').count(),0);
+      exactSourceFailure=false;
+      await resumeFailure.getByRole('button',{name:'Retry this version',exact:true}).click();
       // No picker for an exact, previously started source; the native bridge receives the fresh position.
       await page.waitForFunction(()=>window.__stremioFixture.resumeLoads.length>1);
       const handoff=await page.evaluate(()=>window.__stremioFixture.resumeLoads.at(-1));
@@ -260,6 +310,15 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
       // Open the episode again and verify this session has no inherited timer.
       await page.evaluate(id=>location.hash='#/play/'+id+'?source=fixture-replacement',episode.Id);
       await controls.waitFor();await page.mouse.move(width/2,height/2);
+      await controls.getByRole('button',{name:'Sleep timer',exact:true}).click();
+      await page.getByRole('menuitem',{name:'Stop after this episode',exact:true}).click();
+      const nextBefore=await page.evaluate(()=>window.__stremioFixture.resumeLoads.length);
+      await controls.getByRole('button',{name:'Next episode',exact:true}).filter({visible:true}).first().click();
+      await page.waitForFunction(n=>window.__stremioFixture.resumeLoads.length>n,nextBefore);
+      await player.getByText('S01E03 · Next in same series',{exact:true}).waitFor();
+      // A new native playback hides controls until actual pointer input. Wake
+      // the new controller before interacting with the now-reset sleep menu.
+      await page.mouse.move(width/2+12,height/2+12);
       await controls.getByRole('button',{name:'Sleep timer',exact:true}).waitFor();
       await controls.getByRole('button',{name:'Back',exact:true}).click();await player.waitFor({state:'detached'});
       await page.evaluate(()=>location.hash='#/');

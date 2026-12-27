@@ -1,3 +1,4 @@
+import { AioRecovery } from '@/components/aio-recovery';
 import React from 'react';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -103,6 +104,8 @@ export function Seasons({
 
   return (
     <Section name="episodes" title={ownPosters ? undefined : t`Episodes`}>
+      {seasons.isError&&<AioRecovery title={t`Could not load seasons`} error={seasons.error} retry={()=>void seasons.refetch()} busy={seasons.isFetching}/>}
+      {episodes.isError&&<AioRecovery title={t`Could not load episodes`} error={episodes.error} retry={()=>void episodes.refetch()} busy={episodes.isFetching}/>}
       {ownPosters ? (
         <SeasonPosters seasons={list} selected={seasonId} onSelect={pick} />
       ) : (

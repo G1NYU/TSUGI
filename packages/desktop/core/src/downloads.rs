@@ -1,7 +1,7 @@
 //! Downloads the page hands over. Each runs on its own thread, resumes from
 //! what is already on disk, and the queue outlives the app.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{Read, Write};
@@ -150,6 +150,8 @@ pub enum Command {
     VaultRetry { request: String, id: String, review: Option<String> },
     VaultPrioritize { request: String, id: String },
     VaultChecksum { request: String, id: String },
+    VaultHistoryRemove { request: String, ids: Vec<String> },
+    VaultHistoryUndo { request: String, undo: String },
     Remove { id: String, files: bool },
     List,
     SetFolder(PathBuf),
@@ -235,6 +237,7 @@ impl Downloads {
             vault_connections: vault_connection_limit(saved.vault_connections),
             aria2_available,
             checksum_pending: false,
+            history_undo: None,
             jobs: saved.jobs,
             running: HashMap::new(),
             removing: HashMap::new(),
@@ -410,6 +413,13 @@ struct Speed {
     value: u64,
 }
 
+/// Only the latest confirmed history removal can be undone during this process.
+struct VaultHistoryUndo {
+    token: String,
+    order: Vec<String>,
+    removed: Vec<(usize, Job)>,
+}
+
 struct Queue {
     folder: PathBuf,
     concurrent: u32,
@@ -417,6 +427,7 @@ struct Queue {
     vault_connections: u32,
     aria2_available: bool,
     checksum_pending: bool,
+    history_undo: Option<VaultHistoryUndo>,
     jobs: Vec<Job>,
     running: HashMap<String, Arc<AtomicBool>>,
     /// Removed while running: its files go once its thread lets go of them.
@@ -493,6 +504,8 @@ impl Queue {
                 Command::VaultRetry { request, .. } => (self.emit)(Outbound::VaultRetryResult {
                     request, outcome: "unavailable", review: None, destination: None, bytes: 0,
                 }),
+                Command::VaultHistoryRemove { request, .. } | Command::VaultHistoryUndo { request, .. } =>
+                    self.history_result(request, "unavailable", 0, None),
                 Command::VaultPrioritize { request, .. } => (self.emit)(Outbound::VaultPrioritizeResult {
                     request, outcome: "unavailable",
                 }),
@@ -513,6 +526,14 @@ impl Queue {
             }
             Command::VaultChecksum { request, id } => {
                 self.vault_checksum(request, id);
+                return;
+            }
+            Command::VaultHistoryRemove { request, ids } => {
+                self.vault_history_remove(request, ids);
+                return;
+            }
+            Command::VaultHistoryUndo { request, undo } => {
+                self.vault_history_undo(request, undo);
                 return;
             }
             command => command,
@@ -536,6 +557,9 @@ impl Queue {
                         });
                         continue;
                     }
+                    if self.history_undo.as_ref().is_some_and(|undo| undo.removed.iter().any(|(_, job)| job.spec.id == spec.id)) {
+                        self.history_undo = None;
+                    }
                     log::info!("download added id={} title={}", spec.id, spec.title);
                     self.jobs.push(Job {
                         spec,
@@ -553,23 +577,24 @@ impl Queue {
                 if let Some(stop) = self.running.get(&id) {
                     stop.store(true, Ordering::Relaxed);
                 }
-                let direct = self.jobs.iter().any(|j| j.spec.id == id && direct_vault(&j.spec));
-                self.set_state(&id, |s| s != State::Done && (!direct || s != State::Failed), State::Paused);
+                let vault = self.jobs.iter().any(|j| j.spec.id == id && local_vault(&j.spec));
+                self.set_state(&id, |s| s != State::Done && (!vault || s != State::Failed), State::Paused);
             }
             Command::Resume(id) => self.set_state(&id, |s| s == State::Paused, State::Queued),
             Command::Retry(id) => {
-                if !self.jobs.iter().any(|j| j.spec.id == id && direct_vault(&j.spec)) {
+                if !self.jobs.iter().any(|j| j.spec.id == id && local_vault(&j.spec)) {
                     self.set_state(&id, |s| s == State::Failed, State::Queued);
                 }
             }
-            Command::VaultRetry { .. } | Command::VaultPrioritize { .. } | Command::VaultChecksum { .. } => unreachable!(),
+            Command::VaultRetry { .. } | Command::VaultPrioritize { .. } | Command::VaultChecksum { .. }
+                | Command::VaultHistoryRemove { .. } | Command::VaultHistoryUndo { .. } => unreachable!(),
             Command::Remove { id, files } => {
                 let Some(at) = self.jobs.iter().position(|j| j.spec.id == id) else {
                     return;
                 };
-                if files && self.jobs[at].state == State::Done && vault_video_job(&self.jobs[at].spec) {
+                if files && self.jobs[at].state == State::Done && local_vault(&self.jobs[at].spec) {
                     (self.emit)(Outbound::Error {
-                        message: "Vault keeps completed MP4 files. Use Show in folder to manage the file.".into(),
+                        message: "Vault keeps completed files. Use Show in folder to manage the file.".into(),
                     });
                     return;
                 }
@@ -599,6 +624,107 @@ impl Queue {
             Command::SetVaultConnections(n) => { if VAULT_CONNECTIONS.contains(&n) { self.vault_connections = n; } },
         }
         self.changed();
+    }
+
+    fn history_result(&self, request: String, outcome: &'static str, count: usize, undo: Option<String>) {
+        (self.emit)(Outbound::VaultHistoryResult { request, outcome, count, undo });
+    }
+
+    /// Remove exactly the reviewed completed Vault jobs atomically, retaining
+    /// their original native records for Undo. Never touch files or workers.
+    fn vault_history_remove(&mut self, request: String, ids: Vec<String>) {
+        if self.read_blocked || self.persistence_error.is_some() {
+            self.history_result(request, "unavailable", 0, None);
+            return;
+        }
+        let selected: HashSet<_> = ids.iter().map(String::as_str).collect();
+        if request.is_empty() || request.len() > 128 || ids.is_empty() || selected.len() != ids.len()
+            || self.jobs.iter().filter(|job| selected.contains(job.spec.id.as_str())
+                && job.state == State::Done && local_vault(&job.spec)
+                && !self.running.contains_key(&job.spec.id) && !self.removing.contains_key(&job.spec.id)).count() != ids.len()
+        {
+            self.history_result(request, "changed", 0, None);
+            return;
+        }
+        let mut entropy = [0u8; 16];
+        if getrandom::fill(&mut entropy).is_err() {
+            self.history_result(request, "unavailable", 0, None);
+            return;
+        }
+        let token = entropy.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        let original = self.jobs.clone();
+        let order = original.iter().map(|job| job.spec.id.clone()).collect();
+        let removed = original.iter().enumerate().filter(|(_, job)| selected.contains(job.spec.id.as_str()))
+            .map(|(index, job)| (index, job.clone())).collect();
+        self.jobs.retain(|job| !selected.contains(job.spec.id.as_str()));
+        if self.save().is_err() {
+            self.jobs = original;
+            self.publish_state(Some("write"));
+            self.history_result(request, "unavailable", 0, None);
+            return;
+        }
+        self.history_undo = Some(VaultHistoryUndo { token: token.clone(), order, removed });
+        self.publish_state(None);
+        self.history_result(request, "removed", ids.len(), Some(token));
+    }
+
+    fn vault_history_undo(&mut self, request: String, token: String) {
+        if self.read_blocked || self.persistence_error.is_some() {
+            self.history_result(request, "unavailable", 0, None);
+            return;
+        }
+        let Some(undo) = self.history_undo.as_ref().filter(|undo| undo.token == token) else {
+            self.history_result(request, "changed", 0, None);
+            return;
+        };
+        let current: HashSet<_> = self.jobs.iter().map(|job| job.spec.id.as_str()).collect();
+        if request.is_empty() || request.len() > 128 || undo.removed.iter().any(|(_, removed)|
+            current.contains(removed.spec.id.as_str()) || self.running.contains_key(&removed.spec.id)
+            || self.removing.contains_key(&removed.spec.id)) {
+            self.history_result(request, "changed", 0, None);
+            return;
+        }
+        let original = self.jobs.clone();
+        let count = undo.removed.len();
+        // Use surviving original positions as anchors, rather than replaying
+        // a stale queue snapshot. If active work was reprioritized, anchor to
+        // completed entries only so the archive still keeps its original order.
+        // This is linear even when undoing an entire large completed archive.
+        let positions: HashMap<_, _> = original.iter().enumerate().map(|(i, job)| (job.spec.id.as_str(), i)).collect();
+        let same_order = undo.order.iter().filter_map(|id| positions.get(id.as_str())).is_sorted();
+        let anchor = |id: &str| positions.get(id).is_some_and(|&index|
+            same_order || original[index].state == State::Done && local_vault(&original[index].spec));
+        let last = undo.order.iter().rev().find(|id| anchor(id));
+        let mut next = None;
+        let mut next_at = vec![None; undo.order.len()];
+        for (index, id) in undo.order.iter().enumerate().rev() {
+            next_at[index] = next;
+            if anchor(id) { next = Some(id.as_str()); }
+        }
+        let mut before: HashMap<&str, Vec<Job>> = HashMap::new();
+        let mut tail = Vec::new();
+        for (index, job) in &undo.removed {
+            if let Some(id) = next_at[*index] { before.entry(id).or_default().push(job.clone()); }
+            else { tail.push(job.clone()); }
+        }
+        let mut restored = Vec::with_capacity(original.len() + count);
+        if last.is_none() { restored.append(&mut tail); }
+        for job in self.jobs.drain(..) {
+            if let Some(mut rows) = before.remove(job.spec.id.as_str()) { restored.append(&mut rows); }
+            let is_last = last.is_some_and(|id| *id == job.spec.id);
+            restored.push(job);
+            if is_last { restored.append(&mut tail); }
+        }
+        self.jobs = restored;
+        if self.save().is_err() {
+            self.jobs = original;
+            self.publish_state(Some("write"));
+            self.history_result(request, "unavailable", 0, None);
+            return;
+        }
+        self.history_undo = None;
+        self.publish_state(None);
+        self.history_result(request, "restored", count, None);
     }
 
     /// One bounded, read-only integrity task at a time; hash only the exact
@@ -2112,13 +2238,90 @@ mod vault_tests {
     fn persistence_fixture(path: PathBuf, folder: PathBuf, read_blocked: bool) -> Queue {
         let (events, _) = mpsc::channel();
         Queue {
-            folder, concurrent: 2, vault_rate_mib: 0, vault_connections: 2, aria2_available: false, checksum_pending: false,
+            folder, concurrent: 2, vault_rate_mib: 0, vault_connections: 2, aria2_available: false, checksum_pending: false, history_undo: None,
             jobs: Vec::new(), running: HashMap::new(), removing: HashMap::new(),
             speeds: HashMap::new(), active_vault_connections: HashMap::new(), events, emit: Box::new(|_| {}),
             state_file: path, read_blocked, persistence_error: None,
             update_lease: Weak::new(),
             shared: Arc::new(Mutex::new(Shared::default())), agent: agent(),
         }
+    }
+
+    #[test]
+    fn completed_history_undo_is_exact_atomic_and_never_touches_files() {
+        let dir = vault_reconnect_dir();
+        let state = dir.join("queue.json");
+        let mut queue = persistence_fixture(state.clone(), dir.clone(), false);
+        let make = |name: &str, state: State| {
+            let id = format!("vault-{name}");
+            let relative = format!("Vault/{id}/same.epub");
+            let mut download = spec("https://example.org/book.epub", &relative);
+            download.id = id;
+            let file = dir.join(relative);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, b"book").unwrap();
+            Job { spec: download, folder: dir.clone(), state, bytes: 4, total: Some(4), error: None, reviewed_retry: None }
+        };
+        queue.jobs = vec![make("one", State::Done), make("two", State::Done), make("other", State::Paused), make("three", State::Done)];
+        let ids = |queue: &Queue| queue.jobs.iter().map(|job| job.spec.id.clone()).collect::<Vec<_>>();
+        let original = ids(&queue);
+        queue.save().unwrap();
+        queue.command(Command::VaultHistoryRemove { request: "invalid".into(), ids: vec!["vault-one".into(), "vault-other".into()] });
+        assert_eq!(ids(&queue), original, "a stale/mixed removal is atomic");
+        queue.command(Command::VaultHistoryRemove { request: "remove".into(), ids: vec!["vault-one".into(), "vault-three".into()] });
+        assert_eq!(ids(&queue), ["vault-two", "vault-other"]);
+        assert_eq!(load_saved(&state).unwrap().jobs.len(), 2);
+        let undo_token = queue.history_undo.as_ref().unwrap().token.clone();
+        for id in ["one", "three"] { assert!(dir.join(format!("Vault/vault-{id}/same.epub")).is_file()); }
+        queue.jobs.push(make("later", State::Done));
+        queue.jobs[1].bytes = 9;
+        queue.save().unwrap();
+        queue.command(Command::VaultHistoryUndo { request: "stale".into(), undo: "invalid".into() });
+        assert_eq!(ids(&queue), ["vault-two", "vault-other", "vault-later"]);
+        // Failed durable write rolls back both the queue and the available Undo.
+        fs::remove_file(&state).unwrap();
+        fs::create_dir(&state).unwrap();
+        queue.command(Command::VaultHistoryUndo { request: "failed".into(), undo: undo_token.clone() });
+        assert_eq!(ids(&queue), ["vault-two", "vault-other", "vault-later"]);
+        assert!(queue.history_undo.is_some());
+        fs::remove_dir(&state).unwrap();
+        queue.command(Command::List);
+        queue.command(Command::VaultHistoryUndo { request: "restore".into(), undo: undo_token });
+        assert_eq!(ids(&queue), ["vault-one", "vault-two", "vault-other", "vault-three", "vault-later"]);
+        assert_eq!(queue.jobs[2].bytes, 9);
+        assert!(queue.history_undo.is_none());
+        assert_eq!(load_saved(&state).unwrap().jobs.len(), 5);
+        // A stale discard after completion never deletes the file, even for
+        // EPUB/audio rather than only the original MP4 case.
+        queue.command(Command::Remove { id: "vault-one".into(), files: true });
+        assert_eq!(ids(&queue).len(), 5);
+        assert!(dir.join("Vault/vault-one/same.epub").is_file());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn managed_vault_failure_cannot_bypass_original_folder_review() {
+        let dir = vault_reconnect_dir();
+        let original = dir.join("original");
+        fs::create_dir(&original).unwrap();
+        let mut download = spec("https://www.youtube.com/watch?v=abcdefghijk", "Vault/vault-test/track.m4a");
+        download.title = "track.m4a".into();
+        let mut queue = persistence_fixture(dir.join("queue.json"), dir.clone(), false);
+        queue.jobs.push(Job { spec: download.clone(), folder: original.clone(), state: State::Failed, bytes: 0,
+            total: None, error: Some("fixture interrupted".into()), reviewed_retry: None });
+        for id in ["one", "two"] { queue.running.insert(id.into(), Arc::new(AtomicBool::new(false))); }
+        queue.command(Command::Retry("vault-test".into()));
+        queue.command(Command::Pause("vault-test".into()));
+        queue.command(Command::Resume("vault-test".into()));
+        assert_eq!(queue.jobs[0].state, State::Failed);
+        let token = retry_snapshot(&download, &original).unwrap().token;
+        let file = place(&original, &download.files[0].path).unwrap();
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, b"existing").unwrap();
+        queue.vault_retry("confirm".into(), "vault-test", Some(token));
+        assert_eq!(queue.jobs[0].state, State::Failed);
+        assert_eq!(fs::read(&file).unwrap(), b"existing");
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -2324,7 +2527,7 @@ mod vault_tests {
             jobs.push(Job { spec, folder: dir.clone(), state: State::Queued, bytes: 0, total: None, error: None, reviewed_retry: None });
         }
         let mut queue = Queue {
-            folder: dir.clone(), concurrent: 2, vault_rate_mib: 0, vault_connections: 2, aria2_available:false, checksum_pending:false, jobs, running: HashMap::new(),
+            folder: dir.clone(), concurrent: 2, vault_rate_mib: 0, vault_connections: 2, aria2_available:false, checksum_pending:false, history_undo:None, jobs, running: HashMap::new(),
             removing: HashMap::new(), speeds: HashMap::new(), active_vault_connections: HashMap::new(), events,
             emit: Box::new(|_| {}), state_file: dir.join("queue.json"),
             read_blocked: false, persistence_error: None,

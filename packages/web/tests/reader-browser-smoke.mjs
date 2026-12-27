@@ -176,6 +176,8 @@ import { verifyReaderHeroBrowser, verifyReaderResumeBrowser, verifyReaderReturnS
 import { verifyQueuePlaylistBrowser } from './music-queue-playlist-browser.mjs';
 import { verifyMusicLibraryHistoryBrowser } from './music-library-history-browser.mjs';
 import { verifyMusicLibraryLayoutBrowser } from './music-library-layout-browser.mjs';
+import { verifyMusicPerformanceBrowser } from './music-performance-browser.mjs';
+import { performanceViewports } from './app-performance-browser.mjs';
 import { verifyMusicLibraryDetailToolsBrowser } from './music-library-detail-tools-browser.mjs';
 import { verifyMusicSavedOwnerBrowser } from './music-saved-owner-browser.mjs';
 import { verifyDiscoverSuggestionFallbackBrowser, verifyEclipseCatalogueBrowser, verifyMusicPlaylistNavigationBrowser } from './music-eclipse-catalogue-browser.mjs';
@@ -250,7 +252,7 @@ readerSmoke: try {
     }
     const listeners = new Set();
     const manga = { id: '1', title: 'Tsugi Original Fixture', author: 'Tsugi', thumbnailUrl: '/api/v1/manga/1/thumbnail', inLibrary: true, unreadCount: 2, description: '**Original fixture** for reader tests.', genre: ['Adventure'] };
-    const chapters = [{ id: 11, name: 'Chapter 1', chapterNumber: 1, scanlator: 'Original', isRead: false, lastPageRead: 0, pageCount: 4 }, { id: 12, name: 'Chapter 2', chapterNumber: 2, scanlator: 'Original', isRead: false, lastPageRead: 0, pageCount: 4 }];
+    const chapters = [{ id: 11, name: 'Chapter 1', chapterNumber: 1, scanlator: 'Original', isRead: false, isBookmarked: false, lastPageRead: 0, pageCount: 4 }, { id: 12, name: 'Chapter 2', chapterNumber: 2, scanlator: 'Original', isRead: false, isBookmarked: false, lastPageRead: 0, pageCount: 4 }];
     manga.categories = { nodes: [] };
     manga.sourceId = '12345';
     manga.readerIdentity = '1'.padStart(64,'0');
@@ -258,6 +260,8 @@ readerSmoke: try {
     const replacementChapters = [{ id: 31, name: 'Chapter 1', chapterNumber: 1, isRead: false, isBookmarked: false, lastPageRead: 0, pageCount: 4 }];
     const batchTitle = { id: '4', sourceId: '67890', title: 'Batch Fixture', author: 'Tsugi', inLibrary: false, categories: { nodes: [] } };
     const state = window.__readerFixture = { requests: [], lastPath: '', serial: 0, installed: false, stores: [], progress: [], nativeMessages: [], nativeRequest: null, musicMetadataRequests: [], vaultJobs: [], vaultRequests: [], categories: [], categorySequence: 0, updateChecks: 0 };
+    state.enableCategoryBulkFixture = () => { replacement.inLibrary = true; replacement.title = 'Bulk Other Fixture'; };
+    state.changeExactBookmark = (id, value) => { const chapter = chapters.find(row => row.id === id); if (chapter) chapter.isBookmarked = value; };
     state.enableMangaRefreshFixture = () => { manga.sourceId = '12345'; state.mangaRefreshFailure = true; };
     state.enableScrollReturnFixture = () => {
       for (let at = 3; at <= 64; at++)
@@ -624,6 +628,7 @@ readerSmoke: try {
             } else if (q.kind === 'catalogue' && same(q.source,'source',sourceId) && [1,2].includes(q.page)) {
               if(f.failCatalogue)error='Fixture catalogue failure';else data = { engine,source:q.source,items:q.page===1?[title]:[],nextPage:q.page===1?2:null };
             } else if (q.kind === 'manga' && same(q.manga,'manga',mangaId)) {
+              if(f.failDetails){error='Fixture details unavailable';break;}
               data = { title,description:'Original deterministic fixture.',saved:f.saved,chapters:[{identity:identity('chapter',chapterId),title:'Original Redo chapter',number:1,volume:1,branch:'English',scanlator:'Fixture'}, {identity:identity('chapter',mangaId+':72'),title:'Original next chapter',number:2,volume:1,branch:'English',scanlator:'Fixture'}] };
             } else if (q.kind === 'set-library' && same(q.manga,'manga',mangaId)) {
               f.saved=q.inLibrary; data={identity:q.manga,inLibrary:f.saved};
@@ -632,6 +637,7 @@ readerSmoke: try {
             } else if (q.kind === 'cover' && same(q.manga,'manga',mangaId)) {
               data={path:image(),mangaId};
             } else if (q.kind === 'chapter' && same(q.chapter,'chapter',chapterId)) {
+              if(f.failChapter){error='Fixture chapter unavailable';break;}
               f.active='redo-'+(++state.serial).toString(16).padStart(32,'0');
               data={identity:q.chapter,session:f.active,pageCount:2,resume:f.progress??{index:0,pageCount:2,finished:false}};
             } else if (q.kind === 'session-page' && session() && [0,1].includes(q.index)) {
@@ -808,13 +814,21 @@ readerSmoke: try {
             }
             // Fall through to the same catalogue data as an ordinary source search.
           case 'catalogue':
-            if (a.source === '45678') error = 'Fixture source unavailable';
+            if (a.kind === 'catalogue' && state.catalogueFailure) error = state.catalogueFailure;
+            else if (a.source === '45678') error = 'Fixture source unavailable';
             else data = { mangas: a.source === '34567' ? [] : a.source === '67890' ? a.query === 'Batch Fixture' ? [batchTitle] : [replacement] : [manga], hasNextPage: false };
             break;
           case 'manga': data = a.id === 3 ? { manga: state.titleSettingsFixture?{...replacement,title:'Second reader fixture',inLibrary:true}:replacement, chapters: replacementChapters } : { manga, chapters, ...(state.mangaRefreshFailure ? {refreshWarning: 'Source extension reported missing issue data.'} : {}) }; break;
           case 'chapter':
             state.activeChapter = { id: a.id, session: 'chapter-' + ++state.serial };
-            data = { ...state.activeChapter, pageCount: state.invalidChapterPages ? 0 : 4 };
+            {
+              const chapter = [...chapters, ...replacementChapters].find(row => row.id === a.id);
+              const mangaId = replacementChapters.some(row => row.id === a.id) ? 3 : 1;
+              const progress = [...state.progress].reverse().find(row => row.chapterId === a.id);
+              data = { ...state.activeChapter, mangaId, pageCount: state.invalidChapterPages ? 0 : 4,
+                lastPageRead: state.titleSettingsFixture && a.id === chapters[0].id ? 2 : progress?.index ?? chapter?.lastPageRead ?? 0,
+                isRead: state.titleSettingsFixture && a.id === chapters[0].id ? false : !!(chapter?.isRead || progress?.finished) };
+            }
             if (state.deferChapterReply) {
               const opened = data;
               state.completeChapterOpen = () => emit({ type: 'read-result', request: message.request, data: opened, error: null });
@@ -852,7 +866,7 @@ readerSmoke: try {
               return;
             }
             state.progress.push(a);
-            if (state.spreadProgressFixture) {
+            if (state.spreadProgressFixture || state.exactResumeFixture) {
               const chapter = chapters.find(chapter => chapter.id === a.chapterId);
               if (chapter) Object.assign(chapter, { lastPageRead: a.index, isRead: a.finished });
             }
@@ -935,6 +949,10 @@ readerSmoke: try {
     ['verifyQueuePlaylistBrowser', browser => verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicLibraryHistoryBrowser', browser => verifyMusicLibraryHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicLibraryLayoutBrowser', browser => verifyMusicLibraryLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicPerformanceBrowser', browser => verifyMusicPerformanceBrowser({browser,origin,installDesktopFixture})],
+    ['verifyAppPerformanceBrowser', async browser => {
+      for(const performanceViewport of performanceViewports()) await verifyMoviesLayoutBrowser({browser,origin,installDesktopFixture,performanceViewport});
+    }],
     ['verifyMusicLibraryDetailToolsBrowser', browser => verifyMusicLibraryDetailToolsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicSavedOwnerBrowser', browser => verifyMusicSavedOwnerBrowser({ browser, origin, installDesktopFixture })],
     ['verifyEclipseCatalogueBrowser', browser => verifyEclipseCatalogueBrowser({ browser, origin, installDesktopFixture })],
@@ -1237,10 +1255,8 @@ readerSmoke: try {
     break readerSmoke;
   }
   if (process.env.TSUGI_APP_PERF_ONLY === '1') {
-    const viewports = [[2048, 1124], [1100, 620]];
-    if (process.env.TSUGI_APP_PERF_ORDER === 'narrow-first') viewports.reverse();
-    for (const [width, height] of viewports) {
-      await verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, performanceViewport: { width, height } });
+    for (const performanceViewport of performanceViewports()) {
+      await verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, performanceViewport });
     }
     console.log(process.env.TSUGI_APP_PERF_VAULT_IDLE === '1' ? 'PASS: Vault idle bandwidth browser samples collected; no timing thresholds or native Windows claims.' : 'PASS: cross-hub browser performance samples collected; no timing thresholds or native Windows claims.');
     break readerSmoke;

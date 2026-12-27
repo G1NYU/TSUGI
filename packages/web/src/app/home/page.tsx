@@ -1,3 +1,4 @@
+import { AioRecovery, aioAuthRequired } from '@/components/aio-recovery';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -109,12 +110,12 @@ export function HomePage() {
   const [showUpcomingRow] = useSetting(settings.interface.showUpcomingRow);
   const continueItems = React.useMemo(
     () =>
-      mergeRows(resume.data?.Items, mergeNextUp ? nextUp.data?.Items : null),
-    [resume.data, nextUp.data, mergeNextUp]
+      mergeRows(aioAuthRequired(resume.error)?undefined:resume.data?.Items, mergeNextUp&&!aioAuthRequired(nextUp.error) ? nextUp.data?.Items : null),
+    [resume.data,resume.error,nextUp.data,nextUp.error,mergeNextUp]
   );
   const continueLoading = resume.isLoading || (mergeNextUp && nextUp.isLoading);
 
-  const all = views.data?.Items ?? [];
+  const all = aioAuthRequired(views.error)?[]:views.data?.Items ?? [];
   const noCatalogs = views.isSuccess && !all.length;
   const genreRequired = useFeature('genreRequired');
   const onHome = genreRequired ? all.filter((v) => !needsGenre(v)) : all;
@@ -140,8 +141,8 @@ export function HomePage() {
       s === 'resume'
         ? continueItems.slice(0, HERO_ITEMS)
         : s === 'next-up'
-          ? (nextUp.data?.Items ?? []).slice(0, HERO_ITEMS)
-          : (headOf.get(s.slice(5))?.data?.Items ?? [])
+          ? (aioAuthRequired(nextUp.error)?[]:nextUp.data?.Items ?? []).slice(0, HERO_ITEMS)
+          : (aioAuthRequired(headOf.get(s.slice(5))?.error)?[]:headOf.get(s.slice(5))?.data?.Items ?? [])
     ),
     HERO_MAX
   );
@@ -158,8 +159,10 @@ export function HomePage() {
   const canFollow = pointer || !!currentHost().tv;
   const follow = heroMode !== 'rotate' && canFollow;
 
+  const failedHomeQueries=[views,resume,nextUp,...heads].filter(query=>query.isError);
   const rows = (
     <>
+      {!!failedHomeQueries.length&&<AioRecovery title={t`Could not refresh Home`} error={failedHomeQueries[0].error} busy={failedHomeQueries.some(query=>query.isFetching)} retry={()=>failedHomeQueries.forEach(query=>void query.refetch())}/>}
       <EpisodeRow
         id="resume"
         title={t`Continue watching`}
@@ -181,7 +184,7 @@ export function HomePage() {
         <EpisodeRow
           id="next-up"
           title={t`Next up`}
-          items={nextUp.data?.Items}
+          items={aioAuthRequired(nextUp.error)?undefined:nextUp.data?.Items}
           loading={nextUp.isLoading}
         />
       )}
@@ -346,6 +349,8 @@ function UpcomingRow() {
   const { client } = useSession();
   const upcoming = useUpcoming();
   return (
+    <>
+    {upcoming.isError&&<AioRecovery title={t`Could not load upcoming releases`} error={upcoming.error} busy={upcoming.isFetching} retry={()=>void upcoming.refetch()}/>}
     <MediaRow
       id="upcoming"
       title={t`Upcoming`}
@@ -363,7 +368,7 @@ function UpcomingRow() {
         </Button>
       }
     >
-      {upcoming.data?.Items?.map((item) => (
+      {!aioAuthRequired(upcoming.error)&&upcoming.data?.Items?.map((item) => (
         <ItemMenu key={item.Id} item={item}>
           <WideCard
             href={href(itemPath(item))}
@@ -383,6 +388,7 @@ function UpcomingRow() {
         </ItemMenu>
       ))}
     </MediaRow>
+    </>
   );
 }
 

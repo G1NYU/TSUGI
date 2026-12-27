@@ -6,7 +6,7 @@ import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import { Button, IconButton } from '@aiostreams/ui/button';
 import { Modal } from '@aiostreams/ui/modal';
 import { LoadingSpinner, Spinner } from '@aiostreams/ui/loading-spinner';
-import { LuffyError } from '@/components/desktop-error';
+import { AioRecovery, aioAuthRequired } from '@/components/aio-recovery';
 import { cn } from '@aiostreams/ui/core/styling';
 import { formatLocale } from '@/lib/i18n';
 import { useSession } from '@/lib/jellyfin/session';
@@ -538,11 +538,10 @@ export function CalendarPage({ month }: { month?: string }) {
           )}
         </div>
 
+        {calendar.isError&&<AioRecovery title={t`Could not load the calendar`} error={calendar.error} retry={()=>void calendar.refetch()} busy={calendar.isFetching}/>}
         {kaiEdition && !monthView ? (
-          <KaiPersonalReleaseShelf items={personalItems} month={monthKey(first)} loading={calendar.isLoading} error={calendar.isError} retry={() => void calendar.refetch()} />
-        ) : calendar.isError ? (
-          <LuffyError title={t`Could not load the calendar`} />
-        ) : (
+          calendar.isError&&(!calendar.data||aioAuthRequired(calendar.error)) ? null : <KaiPersonalReleaseShelf items={personalItems} month={monthKey(first)} loading={calendar.isLoading} error={false} retry={() => void calendar.refetch()} />
+        ) : calendar.isError&&(!calendar.data||aioAuthRequired(calendar.error)) ? null : (
           <>
             <div className="hidden md:block">
               <MonthGrid

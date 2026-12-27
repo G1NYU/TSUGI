@@ -78,7 +78,7 @@ function DiscardTransferDialog({row,onClose,onConfirm}:{row:Row;onClose:()=>void
     </div>
   </dialog>;
 }
-function ClearCompletedDialog({count,onClose,onConfirm}:{count:number;onClose:()=>void;onConfirm:()=>void}){
+function ClearCompletedDialog({count,busy,onClose,onConfirm}:{count:number;busy:boolean;onClose:()=>void;onConfirm:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
     const node=dialog.current;
@@ -86,15 +86,15 @@ function ClearCompletedDialog({count,onClose,onConfirm}:{count:number;onClose:()
     return ()=>{if(node?.open)node.close();};
   },[]);
   return <dialog ref={dialog} className="tsugi-global-settings kura-import-review" aria-labelledby="kura-clear-completed-title"
-    onCancel={event=>{event.preventDefault();onClose();}}>
+    onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
     <header><div><h2 id="kura-clear-completed-title"><Trans>Clear completed downloads?</Trans></h2></div></header>
     <p className="kura-import-description">
       <Plural value={count} one="Remove # completed entry from this list." other="Remove # completed entries from this list."/>
       {' '}<Trans>Your downloaded files will stay on this PC.</Trans>
     </p>
     <div className="flex flex-wrap gap-3">
-      <button type="button" className="tsugi-read-action" onClick={onClose}><Trans>Keep entries</Trans></button>
-      <button type="button" className="tsugi-read-action" onClick={onConfirm}><Trans>Remove entries</Trans></button>
+      <button type="button" className="tsugi-read-action" disabled={busy} onClick={onClose}><Trans>Keep entries</Trans></button>
+      <button type="button" className="tsugi-read-action" disabled={busy} onClick={onConfirm}>{busy?<Trans>Removing…</Trans>:<Trans>Remove entries</Trans>}</button>
     </div>
   </dialog>;
 }
@@ -295,6 +295,13 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   const playlistsAvailable = appBridge()?.vaultYouTubePlaylists === true;
   const [youtubeSessionOpen,setYoutubeSessionOpen] = useState(false);
   const [ready,setReady] = useState(false);
+  const [queueLoadAttempt,setQueueLoadAttempt]=useState(0);
+  const [queueLoadFailed,setQueueLoadFailed]=useState(false);
+  useEffect(()=>{
+    if(ready||!supported)return;
+    const timeout=window.setTimeout(()=>setQueueLoadFailed(true),8000);
+    return()=>window.clearTimeout(timeout);
+  },[ready,supported,queueLoadAttempt]);
   const [persistenceError,setPersistenceError] = useState<'read'|'write'|undefined>();
   const [input,setInput] = useState(()=>{
     if(!track)return '';
@@ -325,6 +332,8 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     });
   }
   const [clearIds,setClearIds]=useState<string[]|null>(null);
+  const [historyUndo,setHistoryUndo]=useState<{token:string;count:number}|null>(null);
+  const [historyBusy,setHistoryBusy]=useState(false);
   const transferSettings=useRef<HTMLDetailsElement>(null);
   useEffect(()=>()=>{clipboardIntent.current++;},[]);
   function closePlaylist() {
@@ -347,6 +356,28 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   const [retryRow,setRetryRow]=useState<Row|null>(null);
   const [prioritizing,setPrioritizing]=useState('');
   const [queueNotice,setQueueNotice]=useState('');
+  async function changeHistory(ids?:string[]){
+    if(historyBusy||!ready||persistenceError||navigationDisabled||(!ids&&!historyUndo))return;
+    setHistoryBusy(true);setError('');setQueueNotice('');
+    const request=newId();
+    try{
+      const answer=await ask(ids?{type:'vault-history-remove',request,ids}:{type:'vault-history-undo',request,undo:historyUndo!.token},'vault-history-result',{matches:reply=>reply.request===request,timeoutMs:8000});
+      if(answer.outcome==='removed'&&answer.undo){
+        setHistoryUndo({token:answer.undo,count:answer.count});
+      }else if(answer.outcome==='restored'){
+        setHistoryUndo(null);
+        const count=answer.count;
+        setQueueNotice(plural(count,{one:'Restored # completed entry.',other:'Restored # completed entries.'}));
+      }else if(answer.outcome==='changed'){
+        if(!ids)setHistoryUndo(null);
+        setError(ids?t`The selected history entries changed. Check the queue before removing them again.`:t`This history removal can no longer be undone. Your downloaded files were not deleted.`);
+      }else setError(t`TSUGI could not confirm the history change. Refresh the queue before trying again.`);
+    }catch{setError(t`TSUGI could not confirm the history change. Refresh the queue before trying again.`);shellDownloads.list();}
+    finally{
+      setHistoryBusy(false);setClearIds(null);reviewTrigger.current=null;
+      requestAnimationFrame(()=>searchInput.current?.focus({preventScroll:true}));
+    }
+  }
   const discardRow=rows.find(row=>row.id===discardId);
   const [bookEntries,setBookEntries] = useState<BookEntry[]>([]);
   const importedBookIds=useMemo(()=>new Set(bookEntries.flatMap(book=>book.vaultJobId?[book.vaultJobId]:[])),[bookEntries]);
@@ -408,7 +439,14 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         setPersistenceError(event.persistence_error);
         if(event.persistence_error!=='read'){
           const observedAt=performance.now();
-          setRows(old=>reconcileVaultRows(old,event.jobs.filter(job=>job.id.startsWith('vault-') && typeof job.vault_title==='string'),observedAt));
+          const next=event.jobs.filter(job=>job.id.startsWith('vault-') && typeof job.vault_title==='string');
+          setRows(old=>reconcileVaultRows(old,next,observedAt));
+          // Prune per native snapshot, even when React batches a queued→failed
+          // round trip into one render. Never revive an old selection.
+          setSelectedFailed(old=>{
+            const retained=old.filter(id=>next.some(job=>job.id===id&&job.state==='failed'&&job.vault_direct!==undefined));
+            return retained.length===old.length?old:retained;
+          });
         }
         setFolder(event.folder);setRate(event.vault_rate_mib);setConnections(event.vault_connections);setEngineAvailable(event.aria2_available);setReady(true);
       } else if(event.id.startsWith('vault-')) setRows(old=>old.map(row=>row.id===event.id?{...row,bytes:event.bytes,total:event.total,speed:row.state==='downloading'?event.speed:0,activeConnections:row.state==='downloading'?event.vault_active_connections:undefined}:row));
@@ -518,7 +556,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       actions?.openLocalAudio?.(file);
     }catch{if(!controller.signal.aborted){
       if(bookFile(row.vault_title))setBookImports(old=>({...old,[row.id]:'failed'}));
-      else setError(t`Could not import the completed file. It may have been moved, removed or exceeded 128 MiB.`);
+      else setError(t`Could not open this completed audio file. Reconnect its drive or restore it to its original location, then try Open in Music again. Files over 128 MiB cannot be opened this way.`);
     }}
     finally{activeImport.current=null;setImporting('');}
   }
@@ -704,7 +742,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         {row.error&&<p role="alert">{youtubeAccessIssue(row)&&/^YouTube (?:requires|still requires) verification\b/u.test(row.error)
           ?<Trans>YouTube asked for verification. No file was saved.</Trans>:row.error}</p>}
         {youtubeAvailable&&youtubeAccessIssue(row)&&<button type="button" className="tsugi-read-action" onClick={event=>{reviewTrigger.current=event.currentTarget;setYoutubeSessionOpen(true);}}><Trans>YouTube download session</Trans></button>}
-        {row.state==='done'&&bookFile(row.vault_title||'')&&(importedBookIds.has(row.id)?<p role="status" data-vault-import-state={bookImports[row.id]==='imported'?'imported':'existing'}>{bookImports[row.id]==='imported'?<Trans>Imported</Trans>:<Trans>Already in Books</Trans>}</p>:bookImports[row.id]==='failed'&&<p role="alert" data-vault-import-state="failed"><Trans>Import failed. Check that the file is a valid EPUB or PDF of at most 128 MiB and that Books storage is available. Retry import does not restart the download.</Trans></p>)}
+        {row.state==='done'&&bookFile(row.vault_title||'')&&(importedBookIds.has(row.id)?<p role="status" data-vault-import-state={bookImports[row.id]==='imported'?'imported':'existing'}>{bookImports[row.id]==='imported'?<Trans>Imported</Trans>:<Trans>Already in Books</Trans>}</p>:bookImports[row.id]==='failed'&&<p role="alert" data-vault-import-state="failed"><Trans>Import failed. Restore the original file if it moved or was removed, and check that it is a valid EPUB or PDF of at most 128 MiB with available Books storage. Retry import does not restart the download.</Trans></p>)}
         {row.state==='done'&&vaultAudioType(row.vault_title)&&(savedAudioJobs.has(row.id)?<p role="status" data-vault-audio-import-state={audioImports[row.id]==='imported'?'imported':'existing'}>{audioImports[row.id]==='imported'?<Trans>Audio saved</Trans>:<Trans>Already in Music</Trans>}</p>:audioImports[row.id]==='failed'&&<p role="alert" data-vault-audio-import-state="failed"><Trans>Audio import failed. Check the completed file, local audio support and available storage. Retry import does not restart the download.</Trans></p>)}
       </div></div>
       {row.state!=='done'&&<div className="tsugi-dashboard-progress">
@@ -717,14 +755,14 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         {row.state==='paused'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Resume`} title={t`Resume`} disabled={!!persistenceError} onClick={()=>shellDownloads.control(row.id,'resume')}><BrushPlay aria-hidden/></button>}
         {row.state==='queued'&&row.vault_direct!==undefined&&rows.find(job=>job.state==='queued'&&job.vault_direct!==undefined)?.id!==row.id&&
           <button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Move to front of queue`} title={t`Move to front of queue`} disabled={!!persistenceError||!!prioritizing} onClick={()=>void prioritize(row)}><TsugiIcon name="up" aria-hidden/></button>}
-        {row.state==='failed'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={row.vault_direct===true?t`Review retry`:t`Retry`} title={row.vault_direct===true?t`Review retry`:t`Retry`} disabled={!!persistenceError}
-          onClick={event=>{setQueueNotice('');if(row.vault_direct===true){reviewTrigger.current=event.currentTarget;setRetryRow(row);}else shellDownloads.control(row.id,'retry');}}><BrushRefresh aria-hidden/></button>}
+        {row.state==='failed'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={row.vault_direct!==undefined?t`Review retry`:t`Retry`} title={row.vault_direct!==undefined?t`Review retry`:t`Retry`} disabled={!!persistenceError}
+          onClick={event=>{setQueueNotice('');if(row.vault_direct!==undefined){reviewTrigger.current=event.currentTarget;setRetryRow(row);}else shellDownloads.control(row.id,'retry');}}><BrushRefresh aria-hidden/></button>}
         {row.state!=='done'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Discard download`} title={t`Discard download and files`} onClick={event=>{reviewTrigger.current=event.currentTarget;setDiscardId(row.id);}}><BrushTrash aria-hidden/></button>}
         {localOnly&&renderHandoffs(row)}
-        {localOnly&&!videoFile&&<button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} disabled={controlsDisabled} onClick={event=>{reviewTrigger.current=event.currentTarget;setClearIds([row.id]);}}><TsugiIcon name="close" aria-hidden/></button>}
+        {localOnly&&!videoFile&&<button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} disabled={controlsDisabled||historyBusy} onClick={event=>{reviewTrigger.current=event.currentTarget;setClearIds([row.id]);}}><TsugiIcon name="close" aria-hidden/></button>}
         {shareActions.map(action=><button type="button" className="tsugi-read-action tsugi-vault-icon-action" key={action.id} aria-label={action.label} title={action.label} onClick={action.run}><FaDiscord aria-hidden/></button>)}
         {row.state==='done'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Show in folder`} title={t`Show in folder`} disabled={!!revealing} onClick={async()=>{setRevealing(row.id);setError('');if(!await revealCompletedVaultFile(row.id))setError(t`The original file could not be located or opened. Reconnect its drive or restore the file to its original path.`);setRevealing('');}}><BrushFolder aria-hidden/></button>}
-        {localOnly&&videoFile&&videoAvailable&&<button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} disabled={controlsDisabled} onClick={event=>{reviewTrigger.current=event.currentTarget;setClearIds([row.id]);}}><TsugiIcon name="close" aria-hidden/></button>}
+        {localOnly&&videoFile&&videoAvailable&&<button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} disabled={controlsDisabled||historyBusy} onClick={event=>{reviewTrigger.current=event.currentTarget;setClearIds([row.id]);}}><TsugiIcon name="close" aria-hidden/></button>}
       </div>
     </motion.div></CardContextMenu>;
   }
@@ -755,7 +793,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         <div className="kura-control-group kura-queue-controls" role="group" aria-label={t`Local download queue`}>
           <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!paused.length} onClick={()=>paused.forEach(row=>shellDownloads.control(row.id,'resume'))}><BrushPlay aria-hidden/><Trans>Resume all</Trans></button>
           <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!active.length&&!queued.length} onClick={()=>[...active,...queued].forEach(row=>shellDownloads.control(row.id,'pause'))}><BrushPause aria-hidden/><Trans>Pause all</Trans></button>
-          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!done.length} onClick={event=>{reviewTrigger.current=event.currentTarget;setClearIds(done.map(row=>row.id));}}><BrushTrash aria-hidden/><Trans>Clear completed</Trans></button>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||historyBusy||!done.length} onClick={event=>{reviewTrigger.current=event.currentTarget;setClearIds(done.map(row=>row.id));}}><BrushTrash aria-hidden/><Trans>Clear completed</Trans></button>
           <button type="button" className="tsugi-read-action" aria-label={t`Open transfer settings`} onClick={openTransferSettings}><BrushSliders aria-hidden/><Trans>Settings</Trans></button>
         </div>
       </div>
@@ -795,7 +833,10 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
             </div>
         </section>
 
-        {!ready&&<p role="status" className="kura-notice"><Trans>Waiting for the desktop download manager.</Trans></p>}
+        {!ready&&<div role={queueLoadFailed?'alert':'status'} className="kura-notice">
+          <p>{queueLoadFailed?<Trans>The desktop download manager did not answer. Your existing queue has not been reset.</Trans>:<Trans>Waiting for the desktop download manager.</Trans>}</p>
+          {queueLoadFailed&&<button type="button" className="tsugi-read-action" onClick={()=>{setQueueLoadFailed(false);setQueueLoadAttempt(value=>value+1);shellDownloads.list();}}><Trans>Retry queue connection</Trans></button>}
+        </div>}
         {persistenceError&&<div role="alert" className="kura-notice" data-ui="vault-persistence-error">
           <p>{persistenceError==='read'?<Trans>The saved download queue could not be read. Existing data was preserved. Restore access and restart TSUGI before adding downloads.</Trans>:<Trans>Download queue changes are not confirmed saved. Refresh to retry before restarting TSUGI.</Trans>}</p>
           {persistenceError==='write'&&<button type="button" className="tsugi-read-action" onClick={()=>shellDownloads.list()}><Trans>Retry saving queue</Trans></button>}
@@ -803,6 +844,10 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         {!!pendingCount&&!persistenceError&&<p role="status" className="kura-notice"><Trans>Adding download…</Trans></p>}
         {importing&&<p role="status" className="kura-notice"><Trans>Importing completed file…</Trans></p>}
         {queueNotice&&<p role="status" className="kura-notice">{queueNotice}</p>}
+        {historyUndo&&<div className="kura-notice kura-retry-selection" data-ui="vault-history-undo">
+          <span role="status"><Plural value={historyUndo.count} one="# completed entry removed." other="# completed entries removed."/> <Trans>Your files are unchanged. Undo is available until the next removal or app restart.</Trans></span>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||historyBusy} onClick={()=>void changeHistory()}><Trans>Undo</Trans></button>
+        </div>}
         {error&&<p role="alert" className="kura-notice">{error}</p>}
         {kaiEdition&&!!folderGroups.length&&<GlassFolderDeck groups={folderGroups} open={openFolder} onOpen={setOpenFolder} onEntry={(id,group)=>{
           if(group==='active'||group==='queued'||group==='done'){setFilter(group);setFolderTarget(id);}
@@ -911,14 +956,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         </section>
       </aside>
       {detailsId&&detailsRow&&<VaultTransferDetails key={detailsRow.id} row={detailsRow} stateLabel={status(detailsRow)} connectionLimit={engineAvailable?connections:undefined} completedActions={renderHandoffs(detailsRow,true)} onClose={()=>{setDetailsId(null);restoreReviewFocus();}}/>}
-      {clearIds&&<ClearCompletedDialog count={clearIds.length} onClose={()=>{setClearIds(null);restoreReviewFocus();}} onConfirm={()=>{
-        if(!controlsDisabled){
-          const complete=new Set(done.map(row=>row.id));
-          clearIds.filter(id=>complete.has(id)).forEach(id=>shellDownloads.remove(id,false));
-        }
-        setClearIds(null);
-        reviewTrigger.current=null;requestAnimationFrame(()=>searchInput.current?.focus({preventScroll:true}));
-      }}/>}
+      {clearIds&&<ClearCompletedDialog count={clearIds.length} busy={historyBusy} onClose={()=>{setClearIds(null);restoreReviewFocus();}} onConfirm={()=>void changeHistory(clearIds)}/>}
       {batchRetryRows&&<BatchRetryDialog rows={batchRetryRows} onClose={()=>{setBatchRetryRows(null);restoreReviewFocus();}} onQueued={count=>{setSelectedFailed([]);setQueueNotice(plural(count,{one:'# download retry added to the local queue.',other:'# download retries added to the local queue.'}));}}/>}
       {retryRow&&<RetryTransferDialog row={retryRow} onClose={()=>{setRetryRow(null);restoreReviewFocus();}} onQueued={()=>{setRetryRow(null);restoreReviewFocus();setQueueNotice(t`Download retry added to the local queue.`);}}/>}
       {youtubeSessionOpen&&<YouTubeDownloadSessionDialog onClose={()=>{setYoutubeSessionOpen(false);restoreReviewFocus();}}/>}

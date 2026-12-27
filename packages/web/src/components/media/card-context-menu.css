@@ -93,6 +93,17 @@
 @keyframes tsugi-action-menu-out {from{opacity:1}to{opacity:0}}
 /* Keep repeatable history actions immediate, especially when navigating by key. */
 :root[data-host='desktop'] .tsugi-card-menu:is([data-ui='watch-history-actions-menu'],[data-ui='watch-history-remove-menu'])[data-state]{animation:none}
+/* Both right-click and overflow menus share the same picker material. */
+@media (forced-colors:none) {
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-card-menu[data-card-menu] {
+    background:var(--tsugi-picker-surface);
+    border-color:var(--tsugi-picker-line);
+    backdrop-filter:var(--tsugi-picker-filter);
+  }
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-card-menu [role='menuitem']:is([data-highlighted],:focus) {
+    background:var(--tsugi-picker-row);
+  }
+}
 @media (forced-colors:active) {
   .tsugi-card-menu {background:Canvas;color:CanvasText;border-color:ButtonText;box-shadow:none}
   .tsugi-card-menu [role='menuitem']:is(:focus,[data-highlighted]) {

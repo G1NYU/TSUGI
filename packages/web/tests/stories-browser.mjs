@@ -565,6 +565,10 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await exampleCard.getByRole('button',{name:'Parts',exact:true}).click();
     const parts=page.getByRole('dialog',{name:'Parts & chapters',exact:true});
     await parts.waitFor();
+    if(await parts.evaluate(()=>document.documentElement.dataset.edition==='kai')){
+      const paint=await parts.evaluate(node=>{const style=getComputedStyle(node);const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return {alpha:ctx.getImageData(0,0,1,1).data[3]/255,filter:style.backdropFilter};});
+      assert.ok(Math.abs(paint.alpha-.62)<.025&&paint.filter==='blur(24px) saturate(1.35)','parts dialog shares the overlay frost: '+JSON.stringify(paint));
+    }
     assert.ok(await exampleCard.getByText('13:52:06',{exact:true}).count());
     await parts.getByRole('button',{name:'Find other uploads',exact:true}).click();
     await page.waitForFunction(query=>window.__storyFixture.searches.at(-1)?.category==='search:'+query,example.title);

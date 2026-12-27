@@ -1368,6 +1368,39 @@
   :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-row{--oto-track-rule-start:56px}
 }
 
+/* Large, actual library tables can defer off-screen row layout/paint without
+ * removing rows from the DOM or the browser's focus/find order. Reserve the
+ * current breakpoint's existing 64px track line; compact action buttons
+ * add their existing 40px second line. Don't remember a height from a
+ * different table width (e.g. after opening the listening dock). */
+/* Constrain the column independently of remembered off-screen inline sizes.
+ * Chromium must not retain a previous wide grid auto-track after resize. */
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-tracks[data-long-tracks] {
+  grid-template-columns:minmax(0,1fr);
+  min-inline-size:0;
+  inline-size:100%;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-tracks[data-long-tracks] > .tsugi-collection-row {
+  content-visibility:auto;
+  contain-intrinsic-block-size:64px;
+  contain-intrinsic-inline-size:0px;
+  min-inline-size:0;
+  inline-size:100%;
+}
+@container oto-library-tracks (max-width:440px) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-tracks[data-long-tracks] > .tsugi-collection-row:has(> .tsugi-icon-action) {
+    contain-intrinsic-block-size:104px;
+  }
+}
+/* Focus/hover are always laid out and painted, including their real outlines.
+ * An existing divider must sit inside the paint containment, not 2px outside. */
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-tracks[data-long-tracks] > .tsugi-collection-row:is(:hover,:focus-within) {
+  content-visibility:visible;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-tracks[data-long-tracks] > .tsugi-collection-row:not(:last-child)::after {
+  inset-block-end:0;
+}
+
 /* P3b — Search uses the same flat control language as Discover and Library.
  * Actual workspace width (including an open listening dock) governs reflow. */
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-search:has(> .oto-catalog-search) {container:oto-catalog-search / inline-size}

@@ -128,3 +128,5 @@
 .tsugi-spotlight-pin[aria-pressed=true] svg{fill:currentColor;}
 
 .tsugi-spotlight-action-group {padding:8px 10px 4px;color:var(--tsugi-muted);font-size:12px;font-weight:600;}
+
+.tsugi-spotlight-action-key {flex:none;font:500 11px/1.35 var(--tsugi-font,system-ui);color:var(--tsugi-muted);white-space:nowrap;}

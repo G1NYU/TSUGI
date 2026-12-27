@@ -15,6 +15,12 @@ describe('durable workspace navigation',()=>{
     expect(safeChoice('music-filter','https://private.example/path')).toBeUndefined();
     expect(safeChoice('manga-query','a'.repeat(32))).toBeUndefined();
     expect(safeChoice('manga-view','mal')).toBeUndefined();
+    expect(safeChoice('manga-category',7)).toBe('7');
+    expect(safeChoice('manga-category','7')).toBe('7');
+    expect(safeChoice('manga-category','007')).toBeUndefined();
+    expect(safeChoice('manga-category',0)).toBe('0');
+    expect(safeChoice('manga-category',-1)).toBeUndefined();
+    expect(safeChoice('manga-category',1.5)).toBeUndefined();
     expect(safeChoice('books-query','École des héros')).toBe('École des héros');
     const safe=sanitizeMemory({choices:{'books-sort':'title','provider-url':'http://secret','vault-kind':'music'},scroll:{books:300,vault:-1,manga:Infinity,secret:1},token:'secret'});
     expect(safe.choices).toEqual({'books-sort':'title'});

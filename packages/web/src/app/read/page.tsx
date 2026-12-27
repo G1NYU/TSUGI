@@ -96,6 +96,10 @@ type Details = { manga: Manga; chapters: Chapter[]; refreshWarning?: string };
 function sameReaderTitle(a: Manga, b: Manga) {
   return String(a.id) === String(b.id) && a.sourceId === b.sourceId && a.readerIdentity === b.readerIdentity;
 }
+function sameChapterSnapshot(a: Chapter | undefined, b: Chapter | undefined) {
+  return !!a && !!b && a.id === b.id && a.name === b.name && a.chapterNumber === b.chapterNumber && a.scanlator === b.scanlator &&
+    a.isRead === b.isRead && a.isBookmarked === b.isBookmarked && a.lastPageRead === b.lastPageRead && a.pageCount === b.pageCount;
+}
 type Catalogue = { mangas: Manga[]; hasNextPage: boolean };
 type Reader = { chapter: Chapter; count: number; index: number; session: string; identity?: string };
 type Tab = 'library' | 'history' | 'updates' | 'downloads' | 'categories' | 'migrate' | 'batch' | 'browse' | 'settings';
@@ -140,6 +144,22 @@ async function requestMangaCatalogue(action: Extract<ReadAction, { kind: 'catalo
   }
 }
 
+function readerRecoveryHint(message: string) {
+  switch (message) {
+    case 'Source extension reported access denied.':
+      return t({ id: 'Check the source’s access or sign-in requirements, then retry. No automatic sign-in or source switch was attempted.', message: 'Check the source’s access or sign-in requirements, then retry. No automatic sign-in or source switch was attempted.' });
+    case 'Source extension reported a network failure.':
+    case 'Reading server did not respond.':
+      return t({ id: 'Check your connection and retry the same request.', message: 'Check your connection and retry the same request.' });
+    case 'Reading server failed authentication checks.':
+      return t({ id: 'The local reading engine could not verify its session. Reopen Reader or restart the app before retrying.', message: 'The local reading engine could not verify its session. Reopen Reader or restart the app before retrying.' });
+    case 'Source extension reported a rate limit.':
+      return t({ id: 'Wait a moment before retrying this source.', message: 'Wait a moment before retrying this source.' });
+    case 'Source extension reported missing issue data.':
+      return t({ id: 'This source did not return the chapter data. Retry the refresh or choose an available chapter.', message: 'This source did not return the chapter data. Retry the refresh or choose an available chapter.' });
+    default: return '';
+  }
+}
 export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeriesSearchOpened, settingsTarget, onSettingsTargetOpened, onSettingsNavigationBlocked }: {
   visible: boolean;
   releaseChapter?: boolean;
@@ -234,13 +254,18 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [error, setError] = React.useState('');
   const [library, setLibrary] = React.useState<Nodes<Manga> | null>(null);
   const [categories, setCategories] = React.useState<Category[]>([]);
-  const [categoryFilter, setCategoryFilter] = React.useState(0);
+  const [categoryFilter, setCategoryFilter] = useBrowseChoice('manga-category',0);
   React.useEffect(()=>setLibraryPage(0),[libraryView,libraryFilter,librarySort,categoryFilter]);
   const [categoryId, setCategoryId] = React.useState(0);
   const [categoryName, setCategoryName] = React.useState('');
   const [renameCategory, setRenameCategory] = React.useState('');
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [categorySearch, setCategorySearch] = React.useState('');
+  const [categorySelection, setCategorySelection] = React.useState<Manga[] | null>(null);
+  const [categoryUndo, setCategoryUndo] = React.useState<{ category: Category; titles: Manga[]; assigned: boolean } | null>(null);
+  const categorySelectionTrigger = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => { setCategorySelection(null); setCategoryUndo(null); }, [tab, categoryId, visible]);
+
   const [deferredCategoryPage,setDeferredCategoryPage]=React.useState(0);
   React.useEffect(()=>setDeferredCategoryPage(0),[categorySearch,categoryId]);
   const [history, setHistory] = React.useState<Nodes<Activity> | null>(null);
@@ -265,11 +290,14 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [chapterOrder, setChapterOrder] = React.useState<'asc' | 'desc'>('asc');
   const [chapterState, setChapterState] = React.useState<'all' | 'unread' | 'read' | 'bookmarked'>('all');
   const [selectedChapters, setSelectedChapters] = React.useState<number[]>([]);
-  const [bookmarkUndo, setBookmarkUndo] = React.useState<{ manga: Manga; ids: number[] } | null>(null);
+  const [bookmarkUndo, setBookmarkUndo] = React.useState<{ manga: Manga; chapters: Chapter[]; assigned: boolean; focusId?: number } | null>(null);
+  const [chapterRetry, setChapterRetry] = React.useState<{ manga: Manga; chapter: Chapter } | null>(null);
   const [catchUp, setCatchUp] = React.useState<{ manga: Manga; anchor: Chapter; chapters: Chapter[] } | null>(null);
   const catchUpTrigger = React.useRef<HTMLButtonElement>(null);
   React.useEffect(() => { setCatchUp(null); }, [selectedChapters, details?.manga]);
   React.useEffect(() => { setBookmarkUndo(null); }, [details?.manga]);
+  React.useEffect(() => { setChapterRetry(null); }, [details?.manga.id, details?.manga.sourceId, details?.manga.readerIdentity]);
+  React.useEffect(() => { if (!visible || releaseChapter) { setBookmarkUndo(null); setCatchUp(null); setChapterRetry(null); } }, [visible, releaseChapter]);
   const [downloadSelectionAttempted, setDownloadSelectionAttempted] = React.useState(false);
   const [localImportOpen, setLocalImportOpen] = React.useState(false);
   const [vaultImportId, setVaultImportId] = React.useState<string | undefined>();
@@ -351,6 +379,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     if (!status.jobsInfo.isRunning) setUpdates(await readRequest<Nodes<Activity>>({ kind: 'updates' }));
   }
   async function saveCategory(id: number | undefined, name: string) {
+    setCategoryUndo(null); setCategorySelection(null);
     const previous=categories.find(row=>row.id===id)?.name;
     const result = await readRequest<{ category: Category }>({ kind: 'save-category', id, name: name.trim() });
     if(previous&&previous!==result.category.name)renameImportedShelf(previous,result.category.name);
@@ -679,21 +708,18 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     catch { /* The same source row shows the checked outcome. */ }
   }
   async function showManga(manga: Manga, cached = false, previewToken?:number) {
-    setTrackingOpen(false);
     const id = Number(manga.id);
     if (!Number.isSafeInteger(id) || id < 1) throw new Error(t({ id: "Invalid manga identifier.", message: "Invalid manga identifier." }));
-    setExpandedSynopsis(false);
-    setChapterFilter('');
-    setChapterState('all');
-    setSelectedChapters([]);
-    setCatchUp(null);
-    setDownloadSelectionAttempted(false);
     const owner = cached ? undefined : sources.find(item => item.id === manga.sourceId);
     const current = () => active.current && (previewToken === undefined || previewGeneration.current === previewToken);
     const end = owner ? sourceHealth.start(mangaHealth(owner), 'chapters') : undefined;
     let data: Details;
     try {
       data = await readRequest<Details>({ kind: cached ? 'cached-manga' : 'manga', id });
+      if (String(data.manga.id) !== String(manga.id) ||
+          (manga.sourceId !== undefined && data.manga.sourceId !== manga.sourceId) ||
+          (manga.readerIdentity !== undefined && data.manga.readerIdentity !== manga.readerIdentity))
+        throw Error(t({ id: 'The saved title changed. Reopen it and try again.', message: 'The saved title changed. Reopen it and try again.' }));
       const hasChapters = !data.refreshWarning && Array.isArray(data.chapters) && data.chapters.length > 0;
       if (current() && hasChapters) recordExtensionHealth(owner, 'chapters', true);
       end?.(current() ? (hasChapters ? 'online' : 'limited') : undefined);
@@ -703,8 +729,14 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       throw reason;
     }
     if (!active.current || (previewToken!==undefined && previewGeneration.current!==previewToken)) return data;
-    setImportedTitleKey(null);setDetails(data);
-    content.current?.scrollTo(0, 0);
+    const same = details && sameReaderTitle(details.manga, data.manga);
+    if (!same) {
+      setTrackingOpen(false); setExpandedSynopsis(false); setChapterFilter(''); setChapterState('all');
+      setSelectedChapters([]); setDownloadSelectionAttempted(false);
+      content.current?.scrollTo(0, 0);
+    }
+    if (details && same) setSelectedChapters(ids => ids.filter(id => sameChapterSnapshot(data.chapters.find(row => row.id === id), details.chapters.find(row => row.id === id))));
+    setCatchUp(null); setImportedTitleKey(null); setDetails(data);
     return data;
   }
   async function openActivity(entry: Activity) {
@@ -769,6 +801,18 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     const data = await showManga(manga);
     const target = readerResumeChapter(data.chapters, data.manga.lastReadChapter?.id ?? manga.lastReadChapter?.id);
     if (target) await openChapter(target, data.manga);
+    else chooseReaderChapter(data.chapters);
+  }
+  function chooseReaderChapter(chapters: Chapter[]) {
+    toast.info(t({ id: 'Choose an exact chapter or release from the list; the saved chapter is missing or ambiguous.', message: 'Choose an exact chapter or release from the list; the saved chapter is missing or ambiguous.' }));
+    setChapterFilter(''); setChapterState('all'); setChapterOrder('asc');
+    const first = chapters.find(chapter => !chapter.isRead) ?? chapters[0];
+    if (first) requestAnimationFrame(() => {
+      const row = content.current?.querySelector<HTMLButtonElement>('[data-reader-chapter-id="' + first.id + '"]');
+      if (!row) return;
+      const group = row.closest('details'); if (group) group.open = true;
+      row.scrollIntoView({ block: 'center' }); row.focus({ preventScroll: true });
+    });
   }
   function returnToChapterList(chapter: Chapter, manga: Manga) {
     const mangaId = String(manga.id), sourceId = String(manga.sourceId ?? '');
@@ -805,19 +849,26 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       } else chapterOrigin.current = null;
     }
     const generation = ++openGeneration.current;
-    const result = await readRequest<{ pageCount: number; session: string }>({ kind: 'chapter', id: chapter.id });
+    setChapterRetry(null); setBookmarkUndo(null);
+    let result: { id: number; mangaId: number; pageCount: number; session: string; lastPageRead: number; isRead: boolean };
+    try { result = await readRequest<typeof result>({ kind: 'chapter', id: chapter.id }); }
+    catch (error) { if (active.current && generation === openGeneration.current) setChapterRetry({ manga, chapter }); throw error; }
     const validSession = typeof result.session === 'string' && /^chapter-[1-9]\d{0,19}$/.test(result.session);
     const validPages = Number.isSafeInteger(result.pageCount) && result.pageCount >= 1 && result.pageCount <= 2000;
+    const validIdentity = result.id === chapter.id && result.mangaId === Number(manga.id);
+    const validProgress = Number.isSafeInteger(result.lastPageRead) && result.lastPageRead >= 0 && typeof result.isRead === 'boolean';
     // A native deep link may unmount Read while the chapter opens. No
     // ChapterReader will exist to release that late capability in this case.
-    if (!active.current || generation !== openGeneration.current || !validSession || !validPages) {
-      if (validSession) await closeReadingChapter(chapter.id, result.session);
+    if (!active.current || generation !== openGeneration.current || !validSession || !validPages || !validIdentity || !validProgress) {
+      if (validSession && Number.isSafeInteger(result.id) && result.id > 0) await closeReadingChapter(result.id, result.session);
       if (!active.current || generation !== openGeneration.current) return;
+      setChapterRetry({ manga, chapter });
+      if (!validIdentity || !validProgress) throw new Error(t({ id: 'Could not verify the saved chapter or reading progress. Retry or select the exact chapter again.', message: 'Could not verify the saved chapter or reading progress. Retry or select the exact chapter again.' }));
       throw new Error(t({ id: "This chapter has no supported pages.", message: "This chapter has no supported pages." }));
     }
     const identity = isReaderIdentity(manga.readerIdentity) ? manga.readerIdentity : undefined;
-    const index = chapter.isRead || !readEffectiveReaderPreferences(identity).resume ? 0 : Math.max(0, Math.min(chapter.lastPageRead || 0, result.pageCount - 1));
-    setReader({ chapter, count: result.pageCount, index, session: result.session, identity });
+    const index = result.isRead || !readEffectiveReaderPreferences(identity).resume ? 0 : Math.max(0, Math.min(result.lastPageRead, result.pageCount - 1));
+    setReader({ chapter: { ...chapter, lastPageRead: result.lastPageRead, isRead: result.isRead }, count: result.pageCount, index, session: result.session, identity });
   }
   function showNextUnread() {
     if (!details) return;
@@ -847,8 +898,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     if (!active.current) return;
     const anchor = fresh.chapters.find(chapter => chapter.id === preview.anchor.id);
     const next = previousUnreadChapters(fresh.chapters, preview.anchor.id);
-    const sameChapter = (a: Chapter | undefined, b: Chapter) => !!a && a.id === b.id && a.name === b.name && a.chapterNumber === b.chapterNumber && a.scanlator === b.scanlator && a.isRead === b.isRead && a.lastPageRead === b.lastPageRead;
-    if (!sameReaderTitle(fresh.manga, preview.manga) || !sameChapter(anchor, preview.anchor) || next.length !== preview.chapters.length || !preview.chapters.every(chapter => sameChapter(next.find(row => row.id === chapter.id), chapter))) {
+
+    if (!sameReaderTitle(fresh.manga, preview.manga) || !sameChapterSnapshot(anchor, preview.anchor) || next.length !== preview.chapters.length || !preview.chapters.every(chapter => sameChapterSnapshot(next.find(row => row.id === chapter.id), chapter))) {
       closeCatchUp();
       if (sameReaderTitle(fresh.manga, preview.manga)) {
         setDetails(old => old && sameReaderTitle(old.manga, fresh.manga) ? { ...old, chapters: fresh.chapters } : old);
@@ -866,30 +917,42 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     const fresh = await readRequest<Details>({ kind: 'cached-manga', id: Number(undo.manga.id) });
     if (!active.current) return;
     if (!sameReaderTitle(fresh.manga, undo.manga) ||
-        !undo.ids.every(id => fresh.chapters.some(chapter => chapter.id === id && chapter.isBookmarked === true))) {
+        !undo.chapters.every(chapter => sameChapterSnapshot(fresh.chapters.find(row => row.id === chapter.id), chapter))) {
       setBookmarkUndo(null);
       if (sameReaderTitle(fresh.manga, undo.manga))
         setDetails(old => old && sameReaderTitle(old.manga, fresh.manga) ? { ...old, chapters: fresh.chapters } : old);
       throw Error(t({ id: 'Bookmarks changed. Review the title before trying again.', message: 'Bookmarks changed. Review the title before trying again.' }));
     }
-    await changeChapters(undo.ids, { bookmarked: false });
+    await changeChapters(undo.chapters.map(row => row.id), { bookmarked: !undo.assigned }, false);
+    requestAnimationFrame(() => {
+      const row = content.current?.querySelector<HTMLElement>('[data-reader-chapter-id="' + (undo.focusId ?? undo.chapters[0]?.id) + '"]');
+      const group = row?.closest('details'); if (group) group.open = true;
+      row?.focus();
+    });
   }
-  async function changeChapters(ids: number[], patch: { read?: boolean; bookmarked?: boolean }) {
-    if (!ids.length) return;
+  async function changeChapters(ids: number[], patch: { read?: boolean; bookmarked?: boolean }, offerUndo = true) {
+    if (!ids.length || !details) return;
     if (ids.length > 2000) throw new Error(t({ id: "Select at most 2000 chapters.", message: "Select at most 2000 chapters." }));
     setBookmarkUndo(null);
-    const previous = patch.bookmarked === true && details && !details.refreshWarning
-      ? await readRequest<Details>({ kind: 'cached-manga', id: Number(details.manga.id) }).catch(() => undefined) : undefined;
+    const fresh = await readRequest<Details>({ kind: 'cached-manga', id: Number(details.manga.id) });
     if (!active.current) return;
+    if (!sameReaderTitle(fresh.manga, details.manga) || !ids.every(id =>
+      sameChapterSnapshot(fresh.chapters.find(row => row.id === id), details.chapters.find(row => row.id === id)))) {
+      if (sameReaderTitle(fresh.manga, details.manga))
+        setDetails(old => old && sameReaderTitle(old.manga, fresh.manga) ? { ...old, chapters: fresh.chapters } : old);
+      throw Error(t({ id: 'Chapter progress changed. Review the refreshed selection again.', message: 'Chapter progress changed. Review the refreshed selection again.' }));
+    }
+    const focused = document.activeElement?.closest('.tsugi-chapter-list-item')?.querySelector<HTMLElement>('[data-reader-chapter-id]');
+    const focusId = focused?.dataset.readerChapterId ? Number(focused.dataset.readerChapterId) : ids[0];
     const response = await readRequest<{ chapters: Pick<Chapter, 'id' | 'isRead' | 'isBookmarked' | 'lastPageRead'>[] }>({ kind: 'chapter-flags', ids, ...patch });
-    const updated = new Map(response.chapters.filter(chapter => ids.includes(chapter.id)).map((chapter) => [chapter.id, chapter]));
+    const updated = new Map(response.chapters.filter(chapter => ids.includes(chapter.id)).map(chapter => [chapter.id, chapter]));
     if (ids.some(id => !updated.has(id) || (patch.read !== undefined && updated.get(id)?.isRead !== patch.read) || (patch.bookmarked !== undefined && updated.get(id)?.isBookmarked !== patch.bookmarked)))
       throw Error(t({ id: 'Chapter changes could not be confirmed. Refresh the title to check progress.', message: 'Chapter changes could not be confirmed. Refresh the title to check progress.' }));
     if (!active.current) return;
-    setDetails((old) => old ? { ...old, chapters: old.chapters.map((chapter) => ({ ...chapter, ...updated.get(chapter.id) })) } : old);
-    if (previous && details && sameReaderTitle(previous.manga, details.manga)) {
-      const changed = previous.chapters.filter(chapter => chapter.isBookmarked === false && updated.has(chapter.id)).map(chapter => chapter.id);
-      if (changed.length) setBookmarkUndo({ manga: details.manga, ids: changed });
+    setDetails(old => old && sameReaderTitle(old.manga, details.manga) ? { ...old, chapters: old.chapters.map(chapter => ({ ...chapter, ...updated.get(chapter.id) })) } : old);
+    if (offerUndo && patch.bookmarked !== undefined) {
+      const changed = fresh.chapters.filter(chapter => chapter.isBookmarked === !patch.bookmarked && updated.has(chapter.id)).map(chapter => ({ ...chapter, ...updated.get(chapter.id) }));
+      if (changed.length) setBookmarkUndo({ manga: details.manga, chapters: changed, assigned: patch.bookmarked, focusId });
     }
     setSelectedChapters([]);
   }
@@ -1069,6 +1132,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const featured = tab === 'library' && libraryView !== 'mal' && libraryView !== 'anilist' ? (spotlightChoice?.anchor === spotlightAnchor ? continuing.find(manga=>String(manga.id)===spotlightChoice.id) : undefined) ?? continuing[0] : undefined;
   const categoryContains = (manga: Manga, id: number) => !!manga.categories?.nodes.some(item => item.id === id);
   const selectedCategory = categories.find(item => item.id === categoryId);
+  const categoryTitles = allLibrary.filter(manga => manga.title.toLowerCase().includes(categorySearch.trim().toLowerCase()));
+  const bulkCategoryTitles = categoryTitles.filter(manga => manga.inLibrary && manga.sourceId !== undefined && !!manga.categories && Number.isSafeInteger(Number(manga.id)) && Number(manga.id) > 0);
   const deferredCategoryRows=libraryWindow(collectionItems.filter(item=>item.kind==='imported'&&item.title.toLowerCase().includes(categorySearch.trim().toLowerCase())),deferredCategoryPage,true);
   const rows = browse?.result.mangas || [];
   const activeCatalogueIssue = catalogueIssue?.source === source ? catalogueIssue : null;
@@ -1184,6 +1249,42 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       (manga.readerIdentity!==undefined&&fresh.manga.readerIdentity!==manga.readerIdentity))
       throw Error(t({id:"This saved title has changed. Refresh your library and try again.",message:"This saved title has changed. Refresh your library and try again."}));
     return fresh;
+  }
+  async function applyShelfSelection(category: Category, selection: Manga[], assigned: boolean, undo = false) {
+    if (!selection.length || selection.length > 100) return;
+    setCategoryUndo(null);
+    const freshCategories = await readRequest<Nodes<Category>>({ kind: 'categories' });
+    if (!freshCategories.nodes.some(row => row.id === category.id && row.name === category.name))
+      throw Error(t({ id: 'This shelf changed. Refresh your library and try again.', message: 'This shelf changed. Refresh your library and try again.' }));
+    const intended = selection.filter(manga => categoryContains(manga, category.id) !== assigned);
+    const changed: Manga[] = [];
+    // Preflight every exact title before changing any membership. Existing
+    // memberships are excluded; equal names never substitute for native IDs.
+    for (const manga of intended) {
+      if (!active.current) return;
+      const fresh = await verifiedLibraryTitle(manga);
+      if (!fresh.manga.categories || categoryContains(fresh.manga, category.id) === assigned) {
+        await loadLibrary();
+        throw Error(t({ id: 'Shelf membership changed. Review the refreshed titles.', message: 'Shelf membership changed. Review the refreshed titles.' }));
+      }
+    }
+    try {
+      for (const manga of intended) {
+        if (!active.current) return;
+        const result = await readRequest<{ manga: Manga }>({ kind: 'assign-category', mangaId: Number(manga.id), categoryId: category.id, assigned });
+        if (String(result.manga?.id) !== String(manga.id) || !result.manga.categories || categoryContains(result.manga, category.id) !== assigned)
+          throw Error(t({ id: 'Shelf update could not be confirmed. Refresh and review membership.', message: 'Shelf update could not be confirmed. Refresh and review membership.' }));
+        // Keep the original verified source identity and all other memberships.
+        changed.push({ ...manga, categories: result.manga.categories });
+      }
+    } finally {
+      if (active.current) {
+        await loadLibrary();
+        setCategorySelection(null);
+        if (!undo && changed.length) setCategoryUndo({ category, titles: changed, assigned });
+        requestAnimationFrame(() => categorySelectionTrigger.current?.focus({ preventScroll: true }));
+      }
+    }
   }
   function mangaMenu(manga:Manga,snapshot=catalogueEntry(manga)):CardContextAction[]{
     const open=async()=>{if(snapshot){try{await showManga(manga,true);}catch{openImportedManga(snapshot);}}else await showManga(manga,true);};
@@ -1339,7 +1440,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     {!details && tab === 'categories' && <YomiBanner eyebrow={t({ id: 'Collected by you', message: 'Collected by you' })} title={t({ id: 'A home for every story.', message: 'A home for every story.' })} description={t({ id: 'Create shelves for the stories you want to keep together.', message: 'Create shelves for the stories you want to keep together.' })} artwork="/design/shared/hero-train.webp" />}
     {!details && tab === 'downloads' && <YomiBanner eyebrow={t({ id: 'Stories to take with you', message: 'Stories to take with you' })} title={t({ id: 'Ready for the next chapter.', message: 'Ready for the next chapter.' })} description={t({ id: 'Manage your chapter queue and check the latest download status.', message: 'Manage your chapter queue and check the latest download status.' })} artwork="/design/shared/hero-train.webp" />}
     {busy && <p className="mb-4 text-sm text-[--tsugi-muted]" role="status"><Trans id="Working…">Working…</Trans></p>}
-    {error && <div role="alert" className="tsugi-read-error mb-4">{error}</div>}
+    {error && <div role="alert" className="tsugi-read-error mb-4 flex flex-wrap items-center gap-2"><span className="grow">{error}{readerRecoveryHint(error) && <small className="block">{readerRecoveryHint(error)}</small>}</span>{chapterRetry && details && sameReaderTitle(chapterRetry.manga, details.manga) && details.chapters.some(chapter => chapter.id === chapterRetry.chapter.id) && <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { const exact = details.chapters.find(chapter => chapter.id === chapterRetry.chapter.id); if (exact) await openChapter(exact, details.manga); })}><Trans id="Retry chapter">Retry chapter</Trans> · {chapterRetry.chapter.name}</button>}</div>}
     {importedEntry ? <ImportedMangaDetail key={importedEntry.key} entry={importedEntry} collection={malCollection} categories={categories} onShelves={async names=>{saveImportedShelves(importedTitleKeys(importedEntry),names);}} visible={visible} busy={busy} run={run} onBack={closeImportedManga} onRemove={()=>removeImportedManga(importedEntry)} onOpen={async manga=>{await loadLibrary();await showManga(manga,true);}} openExtensions={()=>switchBrowse('extensions')}/> : previewManga ? <section aria-label={t({id:"Opening manga",message:"Opening manga"})}>
       <DetailBackButton className="mb-6" label={t({id:"Back",message:"Back"})} onClick={()=>{clearPreview();setError('');}}/>
       <div className="tsugi-manga-detail yomi-series-hero">
@@ -1352,7 +1453,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     </section> : details ? <section>
       <DetailBackButton className="mb-6" label={t({id:"Back",message:"Back"})} disabled={busy} onClick={() => { setDetails(null); setError(''); if (tab === 'library') void run(loadLibrary); else if (tab === 'history') void run(loadHistory); else if (tab === 'updates') void run(loadUpdates); content.current?.scrollTo(0, 0); }}/>
       {details.refreshWarning && <div className="tsugi-read-error mb-4 flex flex-wrap items-center justify-between gap-3" role="status" data-ui="reader-refresh-warning">
-        <div><p>{details.refreshWarning}</p><p className="text-xs"><Trans id="Showing saved title details. The issue list may be incomplete.">Showing saved title details. The issue list may be incomplete.</Trans></p></div>
+        <div><p>{details.refreshWarning}</p>{readerRecoveryHint(details.refreshWarning) && <p className="text-xs">{readerRecoveryHint(details.refreshWarning)}</p>}<p className="text-xs"><Trans id="Showing saved title details. The issue list may be incomplete.">Showing saved title details. The issue list may be incomplete.</Trans></p></div>
         <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await showManga(details.manga); })}><FiRefreshCw aria-hidden/><Trans id="Retry refresh">Retry refresh</Trans></button>
       </div>}
       <div className="tsugi-series-layout reader-manga-edition">
@@ -1363,7 +1464,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {details.manga.author && <p className="mt-2 text-[--tsugi-muted]">{details.manga.author}</p>}
           {details.manga.genre?.length ? <div className="my-3 flex flex-wrap gap-2 text-xs text-[--tsugi-muted]">{details.manga.genre.map((genre) => <span className="tsugi-manga-genre" key={genre}>{genre}</span>)}</div> : null}
           <div className="tsugi-series-actions">
-            {details.chapters.length > 0 && <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void run(async () => { const target = readerResumeChapter(details.chapters, details.manga.lastReadChapter?.id); if (target) await openChapter(target, details.manga); })}><FiBookOpen aria-hidden /><span><Trans id="Start or resume reading">Start or resume reading</Trans></span></button>}
+            {details.chapters.length > 0 && <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void run(async () => { const target = readerResumeChapter(details.chapters, details.manga.lastReadChapter?.id); if (target) await openChapter(target, details.manga); else chooseReaderChapter(details.chapters); })}><FiBookOpen aria-hidden /><span><Trans id="Start or resume reading">Start or resume reading</Trans></span></button>}
             {!!nextUnread.choices.length && <button type="button" className="tsugi-read-action" disabled={busy} onClick={showNextUnread} title={nextUnread.chapter?.name}><Trans id="Next unread">Next unread</Trans></button>}
             <button type="button" className="tsugi-read-action reader-manga-tracking" aria-expanded={trackingOpen} disabled={busy} onClick={() => setTrackingOpen(!trackingOpen)}><Trans id="Tracking">Tracking</Trans></button>
             {(!details.manga.inLibrary||!detailCoverKeys.length)&&detailLibraryAction}
@@ -1392,7 +1493,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         {selectedChapters.some(id=>knownMangaDownloadQueue.has(id))&&<span className="text-sm text-[--tsugi-muted]"><Trans id="Chapters already in Downloads are skipped.">Chapters already in Downloads are skipped.</Trans></span>}
         {details.chapters.some(chapter=>selectedChapters.includes(chapter.id)&&mangaDownloadLocked(chapter))&&<span className="text-sm text-[--tsugi-muted]"><Trans id="Locked chapters are skipped.">Locked chapters are skipped.</Trans></span>}
       </div>}
-      {bookmarkUndo && bookmarkUndo.manga === details.manga && <div role="status" className="mb-3 flex flex-wrap items-center gap-2 text-sm"><span><Trans id="Bookmarks added">Bookmarks added</Trans> · {bookmarkUndo.ids.length}</span><button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(undoBookmarks)}><Trans id="Undo">Undo</Trans></button><button type="button" className="tsugi-read-action" onClick={() => setBookmarkUndo(null)}><Trans id="Dismiss">Dismiss</Trans></button></div>}
+      {bookmarkUndo && bookmarkUndo.manga === details.manga && <div role="status" className="mb-3 flex flex-wrap items-center gap-2 text-sm"><span>{bookmarkUndo.assigned ? <Trans id="Bookmarks added">Bookmarks added</Trans> : <Trans id="Bookmarks removed">Bookmarks removed</Trans>} · {bookmarkUndo.chapters.length}</span><button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(undoBookmarks)}><Trans id="Undo">Undo</Trans></button><button type="button" className="tsugi-read-action" onClick={() => setBookmarkUndo(null)}><Trans id="Dismiss">Dismiss</Trans></button></div>}
       {catchUp && catchUp.manga === details.manga && <section data-ui="reader-catch-up" className="reader-catch-up mb-4 rounded-lg p-4" aria-label={t({ id: 'Review previous chapters', message: 'Review previous chapters' })}>
         <h4 className="font-semibold"><Trans id="Review previous chapters">Review previous chapters</Trans> · {catchUp.chapters.length}</h4>
         <p className="mt-1 text-sm text-[--tsugi-muted]"><Trans id="Only these earlier unread chapters will be marked read. The selected chapter and alternate releases stay unchanged.">Only these earlier unread chapters will be marked read. The selected chapter and alternate releases stay unchanged.</Trans></p>
@@ -1561,15 +1662,31 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => setConfirmDelete(value => !value)}><Trans id="Delete category">Delete category</Trans></button>
           </form>
           {confirmDelete && <div className="tsugi-reader-category-confirm"><p><Trans id="Remove this category? Your manga and reading progress will stay in the library.">Remove this category? Your manga and reading progress will stay in the library.</Trans></p><HoldConfirm key={categoryId} label={t({ id: 'Confirm category deletion', message: 'Confirm category deletion' })} disabled={busy} onConfirm={() => void run(async () => { await readRequest({ kind: 'delete-category', id: categoryId }); renameImportedShelf(selectedCategory.name);setCategoryId(0); setConfirmDelete(false); await loadLibrary(); })}/><button className="tsugi-read-action" onClick={() => setConfirmDelete(false)}><Trans id="Cancel">Cancel</Trans></button></div>}
-          <CompactSearch fieldClass="my-4 w-full" value={categorySearch} onChange={event => setCategorySearch(event.target.value)} placeholder={t({ id: "Filter titles", message: "Filter titles" })} aria-label={t({ id: "Filter category titles", message: "Filter category titles" })} />
+          <CompactSearch fieldClass="my-4 w-full" value={categorySearch} onChange={event => { setCategorySearch(event.target.value); setCategorySelection(rows => rows === null ? null : []); }} placeholder={t({ id: "Filter titles", message: "Filter titles" })} aria-label={t({ id: "Filter category titles", message: "Filter category titles" })} />
           <p className="mb-2 text-sm text-[--tsugi-muted]"><Trans id="Select titles to include on this shelf. A title can belong to several categories.">Select titles to include on this shelf. A title can belong to several categories.</Trans></p>
-          {allLibrary.filter(manga => manga.title.toLowerCase().includes(categorySearch.trim().toLowerCase())).map(manga => <label key={manga.id} className="tsugi-read-row tsugi-reader-category-title">
+          {!!bulkCategoryTitles.length && <div className="mb-3 flex flex-wrap items-center gap-2">
+            <button type="button" ref={categorySelectionTrigger} className="tsugi-read-action" aria-pressed={categorySelection !== null} disabled={busy} onClick={() => setCategorySelection(categorySelection === null ? [] : null)}>{categorySelection === null ? <Trans id="Select titles">Select titles</Trans> : <Trans id="Cancel selection">Cancel selection</Trans>}</button>
+            {categorySelection && <><span role="status">{categorySelection.length} <Trans id="selected">selected</Trans></span>
+              <button type="button" className="tsugi-read-action" disabled={busy || bulkCategoryTitles.length > 100} onClick={() => setCategorySelection(bulkCategoryTitles)}><Trans id="Select matching titles">Select matching titles</Trans></button>
+              <button type="button" className="tsugi-read-action" disabled={busy || !categorySelection.some(manga => !categoryContains(manga, categoryId))} onClick={() => void run(() => applyShelfSelection(selectedCategory, categorySelection, true))}><Trans id="Add selected to shelf">Add selected to shelf</Trans></button>
+              <button type="button" className="tsugi-read-action" disabled={busy || !categorySelection.some(manga => categoryContains(manga, categoryId))} onClick={() => void run(() => applyShelfSelection(selectedCategory, categorySelection, false))}><Trans id="Remove selected from shelf">Remove selected from shelf</Trans></button>
+              <small className="text-[--tsugi-muted]"><Trans id="Select up to 100 saved source titles. Imported titles can be assigned individually.">Select up to 100 saved source titles. Imported titles can be assigned individually.</Trans></small>
+            </>}
+            {categoryUndo && categoryUndo.category.id === categoryId && categoryUndo.category.name === selectedCategory.name && <div role="status" className="flex flex-wrap items-center gap-2"><span>{categoryUndo.titles.length} <Trans id="shelf memberships changed">shelf memberships changed</Trans></span><button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(() => applyShelfSelection(categoryUndo.category, categoryUndo.titles, !categoryUndo.assigned, true))}><Trans id="Undo">Undo</Trans></button><button type="button" className="tsugi-read-action" onClick={() => setCategoryUndo(null)}><Trans id="Dismiss">Dismiss</Trans></button></div>}
+          </div>}
+
+          {categoryTitles.map(manga => <label key={manga.id} className="tsugi-read-row tsugi-reader-category-title">
             <MangaCover manga={manga} imported={catalogueEntry(manga)} visible={visible} fallbackEnabled={visible && coverFallback} />
             <span className="min-w-0 grow truncate">{manga.title}</span>
             {categoryContains(manga, categoryId) && <FiCheck aria-hidden />}
-            <input type="checkbox" checked={categoryContains(manga, categoryId)} disabled={busy} onChange={event => { const assigned = event.target.checked; void run(async () => { await readRequest({ kind: 'assign-category', mangaId: Number(manga.id), categoryId, assigned }); await loadLibrary(); }); }} />
+            <input type="checkbox" aria-label={manga.title} checked={categorySelection ? categorySelection.some(row => String(row.id) === String(manga.id)) : categoryContains(manga, categoryId)} disabled={busy || (categorySelection !== null && (!bulkCategoryTitles.includes(manga) || (categorySelection.length >= 100 && !categorySelection.some(row => String(row.id) === String(manga.id)))))} onChange={event => {
+              const assigned = event.target.checked;
+              if (categorySelection) { setCategorySelection(rows => rows && (assigned ? [...rows, manga] : rows.filter(row => String(row.id) !== String(manga.id)))); return; }
+              setCategoryUndo(null);
+              void run(async () => { await readRequest({ kind: 'assign-category', mangaId: Number(manga.id), categoryId, assigned }); await loadLibrary(); });
+            }} />
           </label>)}
-          {deferredCategoryRows.rows.map(item=><label key={item.key} className="tsugi-read-row tsugi-reader-category-title"><ImportedMangaCover entry={item.imported!} active={visible}/><span className="min-w-0 grow truncate">{item.title}</span><input type="checkbox" checked={!!item.imported?.categoryNames?.includes(selectedCategory.name)} disabled={busy} onChange={event=>{const entry=item.imported!,names=entry.categoryNames??[],assigned=event.target.checked;void run(async()=>{saveImportedShelves(importedTitleKeys(entry),assigned?[...names,selectedCategory.name]:names.filter(name=>name!==selectedCategory.name));});}}/></label>)}
+          {deferredCategoryRows.rows.map(item=><label key={item.key} className="tsugi-read-row tsugi-reader-category-title"><ImportedMangaCover entry={item.imported!} active={visible}/><span className="min-w-0 grow truncate">{item.title}</span><input type="checkbox" checked={!!item.imported?.categoryNames?.includes(selectedCategory.name)} disabled={busy || categorySelection !== null} onChange={event=>{const entry=item.imported!,names=entry.categoryNames??[],assigned=event.target.checked;void run(async()=>{saveImportedShelves(importedTitleKeys(entry),assigned?[...names,selectedCategory.name]:names.filter(name=>name!==selectedCategory.name));});}}/></label>)}
           {deferredCategoryRows.pages>1&&<div className="flex items-center gap-2"><button className="tsugi-read-action" disabled={busy||deferredCategoryRows.current===0} onClick={()=>setDeferredCategoryPage(deferredCategoryRows.current-1)}><Trans id="Previous">Previous</Trans></button><span>{deferredCategoryRows.current+1} / {deferredCategoryRows.pages}</span><button className="tsugi-read-action" disabled={busy||deferredCategoryRows.current+1>=deferredCategoryRows.pages} onClick={()=>setDeferredCategoryPage(deferredCategoryRows.current+1)}><Trans id="Next">Next</Trans></button></div>}
           {!collectionItems.length && <p className="text-sm text-[--tsugi-muted]"><Trans id="Save manga to your library before assigning categories.">Save manga to your library before assigning categories.</Trans></p>}
           {library && library.totalCount > library.nodes.length && <p className="mt-3 text-sm text-[--tsugi-muted]"><Trans id="Some library entries could not be loaded.">Some library entries could not be loaded.</Trans></p>}
@@ -1725,7 +1842,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {activeCatalogueIssue && <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div role="alert" className="tsugi-read-error min-w-0 grow">
               <strong className="block"><Trans id="Could not load this source">Could not load this source</Trans></strong>
-              <span>{activeCatalogueIssue.message}</span>
+              <span>{activeCatalogueIssue.message}</span>{readerRecoveryHint(activeCatalogueIssue.message) && <small className="block">{readerRecoveryHint(activeCatalogueIssue.message)}</small>}
             </div>
             <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(() =>
               catalogue(activeCatalogueIssue.mode, activeCatalogueIssue.page, activeCatalogueIssue.source, activeCatalogueIssue.query))}>

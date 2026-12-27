@@ -42,11 +42,14 @@ function installVaultYouTubeFixture() {
         error:fixture.allowPublic?null:'YouTube requires verification. Open Music sources and choose a YouTube session, then retry this track.'});
       update();return;
     }
-    if(message.type==='download-control'&&message.action==='retry'){
+    if(message.type==='vault-retry'){
+      const answer={type:'vault-retry-result',request:message.request,destination:'Fixture downloads',review:null,bytes:0};
+      if(!message.review){emit({...answer,outcome:'managed',review:'native-reviewed-managed'});return;}
       fixture.writes.push(message);
       const row=native.vaultJobs.find(job=>job.id===message.id);
-      if(row&&effective()==='firefox'){row.state='queued';row.error=null;}
-      update();return;
+      const eligible=row&&row.state==='failed'&&effective()==='firefox'&&message.review==='native-reviewed-managed';
+      if(eligible){row.state='queued';row.error=null;}
+      update();emit({...answer,outcome:eligible?'queued':'changed'});return;
     }
     return send(message);
   };
@@ -121,9 +124,13 @@ export async function verifyVaultYouTubeSessionBrowser({browser,origin,installDe
     assert.equal(await audio.getAttribute('data-audio-request'),before);
     assert.equal(await audio.evaluate(el=>el.paused),false);
     await dialog.getByRole('button',{name:'Close',exact:true}).click();
-    await row.getByRole('button',{name:'Retry',exact:true}).click();
+    await row.getByRole('button',{name:'Review retry',exact:true}).click();
+    const retry=page.getByRole('dialog',{name:'Review download retry'});
+    await retry.getByText('Original folder: Fixture downloads').waitFor();
+    assert.equal((await state()).writes.length,2,'review does not start the managed transfer');
+    await retry.getByRole('button',{name:'Queue retry',exact:true}).click();
     await vault.locator('[data-vault-job-id][data-state="queued"]').waitFor();
-    assert.deepEqual((await state()).writes.map(item=>item.type),['download-add','download-add','download-control']);
+    assert.deepEqual((await state()).writes.map(item=>item.type),['download-add','download-add','vault-retry']);
     assert.deepEqual((await state()).requests.filter(item=>item.value!=='status'),[
       {operation:'vault-auth',value:'firefox'},
     ]);

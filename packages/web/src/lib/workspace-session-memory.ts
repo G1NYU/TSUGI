@@ -14,6 +14,7 @@ interface BrowseChoices {
   'vault-filter': 'all' | 'active' | 'queued' | 'done';
   'vault-kind': 'all' | 'audio' | 'books';
   'manga-query': string;
+  'manga-category': number;
   'manga-sort': 'title'|'recent';
   'manga-view': 'all'|'reading'|'mal'|'anilist';
   'vault-archive': { scope: string; open: boolean; page: number } | null;
@@ -27,7 +28,11 @@ function session(scope:string|null){
 }
 export function useBrowseChoice<K extends keyof BrowseChoices>(key: K, initial: BrowseChoices[K]) {
   const scope=useWorkspaceScope(),remember=useRememberStartup();
-  const read=()=> (session(scope).choices[key]??readRememberedChoice(key,scope)??initial) as BrowseChoices[K];
+  const read=useCallback(()=>{
+    const persisted=readRememberedChoice(key,scope);
+    const remembered=key==='manga-category'&&persisted!==undefined?Number(persisted):persisted;
+    return (session(scope).choices[key]??remembered??initial) as BrowseChoices[K];
+  },[key,scope,initial]);
   const [state,setState]=useState(()=>({scope,value:read()}));
   const value=state.scope===scope?state.value:read();
   useLayoutEffect(()=>{
@@ -36,8 +41,8 @@ export function useBrowseChoice<K extends keyof BrowseChoices>(key: K, initial: 
     if(remember)rememberChoice(key,value,scope);
   },[key,value,scope,state.scope,remember]);
   const setValue=useCallback((next:SetStateAction<BrowseChoices[K]>)=>setState(current=>({
-    scope,value:typeof next==='function'?(next as (value:BrowseChoices[K])=>BrowseChoices[K])(current.scope===scope?current.value:(session(scope).choices[key]??readRememberedChoice(key,scope)??initial) as BrowseChoices[K]):next,
-  })),[scope,key,initial]);
+    scope,value:typeof next==='function'?(next as (value:BrowseChoices[K])=>BrowseChoices[K])(current.scope===scope?current.value:read()):next,
+  })),[scope,read]);
   return [value,setValue] as const;
 }
 
@@ -60,7 +65,43 @@ export function useWorkspaceScrollMemory(
     if (!port) return;
     const target = port === document.scrollingElement ? window : port;
     const scroll=session(scope).scroll;
-    port.scrollTo({ top: scroll.get(key) ?? (rememberStartup&&durableRef.current?readMemory(scope).scroll?.[key]:undefined) ?? 0, behavior: 'instant' });
+    const saved=scroll.get(key) ?? (rememberStartup&&durableRef.current?readMemory(scope).scroll?.[key]:undefined) ?? 0;
+    // The startup splash temporarily fixes and clips #root. A scroll can
+    // succeed here and then clamp back to zero when its arrival animation
+    // starts, before the real scroll port is usable.
+    const splashActive=()=>!!document.getElementById('splash');
+    if(!splashActive()||saved===0)port.scrollTo({top:saved,behavior:'instant'});
+    let restoring=saved>0&&(splashActive()||port.scrollTop+1<saved);
+    let restoreFrame:number|undefined,restoreTimer:number|undefined;
+    let observer:MutationObserver|undefined,resizer:ResizeObserver|undefined;
+    const stopRestore=()=>{
+      restoring=false;observer?.disconnect();resizer?.disconnect();
+      if(restoreFrame!==undefined)cancelAnimationFrame(restoreFrame);
+      window.clearTimeout(restoreTimer);restoreFrame=undefined;
+    };
+    const tryRestore=()=>{
+      if(!restoring||restoreFrame!==undefined)return;
+      restoreFrame=requestAnimationFrame(()=>{
+        restoreFrame=undefined;
+        if(!restoring||splashActive())return;
+        port.scrollTo({top:saved,behavior:'instant'});
+        if(port.scrollTop+1>=saved)stopRestore();
+      });
+    };
+    if(restoring){
+      // A folder/index or a native list can populate after the first commit.
+      // Retry the bounded initial offset only until rows are ready or the
+      // person starts interacting; never fight their deliberate scrolling.
+      observer=new MutationObserver(tryRestore);
+      observer.observe(port,{subtree:true,childList:true});
+      if(splashActive()&&port!==document.scrollingElement)observer.observe(document.body,{childList:true});
+      if(typeof ResizeObserver!=='undefined'){
+        resizer=new ResizeObserver(tryRestore);
+        resizer.observe(port);
+        if(port===document.scrollingElement)resizer.observe(document.body);
+      }
+      restoreTimer=window.setTimeout(stopRestore,5000);
+    }
     let pending:number|undefined,timer:number|undefined;
     const flush=()=>{
       window.clearTimeout(timer);timer=undefined;
@@ -69,6 +110,7 @@ export function useWorkspaceScrollMemory(
       pending=undefined;
     };
     const remember = () => {
+      if(restoring)return;
       const top=port.scrollTop;
       scroll.set(key,top);
       if(rememberStartup&&durableRef.current){
@@ -78,9 +120,18 @@ export function useWorkspaceScrollMemory(
     };
     // Capture actual scroll changes, not a late cleanup after DOM removal.
     target.addEventListener('scroll', remember, { passive: true });
+    target.addEventListener('wheel',stopRestore,{passive:true});
+    target.addEventListener('pointerdown',stopRestore,{passive:true});
+    target.addEventListener('touchstart',stopRestore,{passive:true});
+    target.addEventListener('keydown',stopRestore);
     window.addEventListener('pagehide',flush);
     return () => {
       target.removeEventListener('scroll', remember);
+      target.removeEventListener('wheel',stopRestore);
+      target.removeEventListener('pointerdown',stopRestore);
+      target.removeEventListener('touchstart',stopRestore);
+      target.removeEventListener('keydown',stopRestore);
+      stopRestore();
       window.removeEventListener('pagehide',flush);
       flush();
     };

@@ -16,7 +16,9 @@ describe('exact reader resume', () => {
     const other = { ...chapter(1, 7, 'Other'), lastPageRead: 6 };
     const exact = { ...chapter(2, 7, 'Original'), lastPageRead: 0 };
     expect(readerResumeChapter([other, exact], 2)).toBe(exact);
-    expect(readerResumeChapter([other, exact], 999)).toBe(other);
+    expect(readerResumeChapter([other, exact], 999)).toBeUndefined();
+    expect(readerResumeChapter([other, {...exact, lastPageRead: 2}])).toBeUndefined();
+    expect(readerResumeChapter([other, exact])).toBe(other);
   });
 
   it('advances to the next decimal chapter in the same scanlation and never rotates editions at the end', () => {
@@ -25,6 +27,7 @@ describe('exact reader resume', () => {
     const ending = { ...next, isRead: true };
     const other = chapter(1, 7.5, 'Other');
     expect(readerResumeChapter([other, next, exact], 4)).toBe(next);
+    expect(readerResumeChapter([other, exact], 4)).toBeUndefined();
     expect(readerResumeChapter([other, ending, exact], 2)).toBe(ending);
     expect(readerResumeChapter([], 2)).toBeUndefined();
   });

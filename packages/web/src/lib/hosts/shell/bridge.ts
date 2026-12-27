@@ -242,6 +242,7 @@ export type ShellMessage =
   | { type: 'vault-prioritize-result'; request: string; outcome: 'prioritized' | 'changed' | 'unavailable' }
   | { type: 'vault-checksum-result'; request: string; digest: string | null }
   | { type: 'vault-reveal-result'; request: string; revealed: boolean }
+  | { type: 'vault-history-result'; request: string; outcome: 'removed' | 'restored' | 'changed' | 'unavailable'; count: number; undo: string | null }
   | {
       type: 'download-progress';
       id: string;

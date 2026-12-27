@@ -82,7 +82,7 @@ fn name_valid(name: &str) -> bool {
 }
 fn source_action(action: &Action) -> bool {
     matches!(action,Action::DiscordWebhook{..}|Action::List|Action::Review{..}|Action::ReviewReplacement{..}|Action::Install{..}|Action::CancelReview{..}|Action::ReplaceSource{..}|Action::RefreshSource{..}|
-        Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::Catalog{..}|Action::Metadata{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::AllSubtitleOptions{..}|Action::InspectSubtitle{..}|Action::BeginStreamOptions{..}|Action::BeginSubtitleOptions{..}|Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::RetryStreamOptions{..}|Action::PrepareMedia{..}|Action::MalAnimeList|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollections|Action::WatchHistory|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractStatus|Action::RefractServerStatus{..}|Action::RefractServerReceipt{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractSync|Action::RefractWatchlist{..}|Action::WatchSetupStatus|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternStatus|Action::PosterPatternSave{..}|Action::SimklStatus|Action::SimklAutoEnable{..}|Action::SimklAutoClearReview|Action::SimklPinStart{..}|Action::SimklPinPoll|Action::SimklPinCancel|Action::SimklDisconnect|Action::SimklListSet{..}|Action::SimklCompletion{..}|Action::SimklLibrary|Action::SimklLibraryReview|Action::SimklLibraryApply{..}|Action::SimklLibraryCancel{..}|Action::SimklTitleState{..}|Action::MdblistStatus|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MdblistLists|Action::MdblistPage{..}|
+        Action::SetEnabled{..}|Action::Move{..}|Action::Remove{..}|Action::Catalog{..}|Action::Metadata{..}|Action::ItemOptions{..}|Action::AllStreamOptions{..}|Action::AllSubtitleOptions{..}|Action::InspectSubtitle{..}|Action::BeginStreamOptions{..}|Action::BeginSubtitleOptions{..}|Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::RetryStreamOptions{..}|Action::PrepareMedia{..}|Action::MalAnimeList|Action::MalAnimeImport{..}|Action::MalAnimeRemove{..}|Action::MalAnimeMatch{..}|Action::MalAnimeUnmatch{..}|Action::WatchCollections|Action::WatchHistory|Action::WatchCollectionSet{..}|Action::WatchRecord{..}|Action::WatchComplete{..}|Action::WatchRemove{..}|Action::RefractStatus|Action::RefractServerStatus{..}|Action::RefractServerReceipt{..}|Action::RefractServerItemReceipt{..}|Action::RefractServerLink{..}|Action::RefractServerRecord{..}|Action::RefractConnect{..}|Action::RefractThreshold{..}|Action::RefractEnable{..}|Action::RefractDisconnect{..}|Action::RefractSync|Action::RefractWatchlist{..}|Action::WatchSetupStatus|Action::TmdbConnect{..}|Action::TmdbDisconnect|Action::PosterPatternStatus|Action::PosterPatternSave{..}|Action::SimklStatus|Action::SimklAutoEnable{..}|Action::SimklAutoClearReview|Action::SimklPinStart{..}|Action::SimklPinPoll|Action::SimklPinCancel|Action::SimklDisconnect|Action::SimklListSet{..}|Action::SimklCompletion{..}|Action::SimklLibrary|Action::SimklLibraryReview|Action::SimklLibraryApply{..}|Action::SimklLibraryCancel{..}|Action::SimklTitleState{..}|Action::MdblistStatus|Action::MdblistConnect{..}|Action::MdblistDisconnect|Action::MdblistLists|Action::MdblistPage{..}|
         Action::ImportConnect{..}|Action::ImportNuvioProfile{..}|Action::ImportReview{..}|Action::ImportApply{..}|Action::ImportRetry{..}|Action::ImportCancel{..})
 }
 pub(super) fn is_mutation(action: &Action) -> bool {
@@ -578,12 +578,19 @@ mod tests {
         assert_eq!(p.execute(scoped(1,record)).unwrap()["recorded"],true);
         let result=p.execute(action()).unwrap();
         assert_eq!(result,json!({"profileId":1,"state":"queued","reason":null}));
+        let item_action=|item:&str|scoped(1,Action::RefractServerItemReceipt{scope:scope.clone(),binding_id:binding.into(),media_type:"movie".into(),item_id:item.into(),video_id:item.into()});
+        assert!(!is_mutation(&item_action("tt123")));
+        assert_eq!(p.execute(item_action("tt123")).unwrap(),result);
+        assert_eq!(p.execute(item_action("tt456")).unwrap()["state"],"unknown");
+
         let encoded=p.encode().unwrap();
         let mut restored=Profiles::decode(&encoded).unwrap();
         assert_eq!(restored.execute(action()).unwrap(),result);
+        assert_eq!(restored.execute(item_action("tt123")).unwrap(),result);
         let second=restored.execute(Action::ProfileCreate{name:"Second".into()}).unwrap()["profiles"][1]["profileId"].as_u64().unwrap() as u32;
         restored.execute(Action::ProfileSwitch{profile_id:second}).unwrap();
         assert_eq!(restored.execute(action()),Err("profile-changed"));
+        assert_eq!(restored.execute(item_action("tt123")),Err("profile-changed"));
     }
     #[cfg(windows)]
     #[test]

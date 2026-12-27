@@ -5,6 +5,7 @@ import { cn } from '@aiostreams/ui/core/styling';
 import { useMediaQuery } from '@aiostreams/ui/hooks/media-query';
 import { Skeleton } from '@aiostreams/ui/skeleton';
 import { LuffyError } from '@/components/desktop-error';
+import { AioRecovery, aioAuthRequired } from '@/components/aio-recovery';
 import { useLiveTvView } from '@/lib/jellyfin/queries';
 import {
   ALL,
@@ -429,13 +430,13 @@ export function LiveTvPage({
     else if (caughtUp(programme)) fromStart(programme);
   };
 
-  if (view.isError)
+  if (view.isError&&(!view.data||aioAuthRequired(view.error)))
     return (
       <PageMessage>
-        <LuffyError title={t`Could not load Live TV`} />
+        <AioRecovery title={t`Could not load Live TV`} error={view.error} retry={()=>void view.refetch()} busy={view.isFetching}/>
       </PageMessage>
     );
-  if (!view.isLoading && !view.data)
+  if (!view.isError && !view.isLoading && !view.data)
     return (
       <PageMessage>
         <LuffyError title={t`No live TV here`} className="mt-0">
@@ -472,20 +473,8 @@ export function LiveTvPage({
       {search ? <><Trans>No matching channels found.</Trans> <button className="tsugi-live-retry" type="button" onClick={clearSearch}><Trans>Clear search</Trans></button></> : <Trans>No channels in this group.</Trans>}
     </p>
   );
-  const channelFailure = (
-    <div role="alert" className="tsugi-live-message">
-      <p>
-        <Trans>Could not load channels</Trans>
-      </p>
-      <button
-        type="button"
-        className="tsugi-live-retry"
-        onClick={() => void pages.refetch()}
-      >
-        <Trans>Try again</Trans>
-      </button>
-    </div>
-  );
+  const channelFailure = <div className="tsugi-live-message"><AioRecovery title={t`Could not load channels`} error={pages.error} busy={pages.isFetching} retry={()=>void pages.refetch()}/></div>;
+  const viewFailure = view.isError&&<AioRecovery title={t`Could not refresh Live TV`} error={view.error} busy={view.isFetching} retry={()=>void view.refetch()}/>;
   const numberShown = numbers.typed && (
     <NumberEntry typed={numbers.typed} className="fixed z-50" />
   );
@@ -585,6 +574,8 @@ export function LiveTvPage({
       >
         {numberShown}
         {header}
+        {viewFailure}
+        {pages.isError&&!!channels.length&&channelFailure}
         <div data-ui="live-top" className="tsugi-live-guide-top">
           {shown ? (
             <ProgrammeDetails
@@ -683,6 +674,8 @@ export function LiveTvPage({
     >
       {numberShown}
       {header}
+      {viewFailure}
+      {pages.isError&&!!channels.length&&channelFailure}
       <div className="tsugi-live-workspace" data-ui="live-workspace">
         <section
           className="tsugi-live-stage"

@@ -76,10 +76,11 @@ export async function verifyKaiItemActionsMenu({browser,origin,installDesktopFix
         assert.equal(await menu.getByRole('link',{name:'AniList'}).getAttribute('href'),item.Type==='Series'?'https://example.invalid/season-anilist':'https://example.invalid/anilist');
         await menu.getByText('External links',{exact:true}).waitFor();
         await menu.evaluate(async node=>{await Promise.allSettled(node.getAnimations().map(animation=>animation.finished));});
-        const geometry=await menu.evaluate(node=>{const r=node.getBoundingClientRect();const s=getComputedStyle(node);const rows=[...node.querySelectorAll('.tsugi-item-menu-row')].filter(button=>button.getClientRects().length).map(button=>{const b=button.getBoundingClientRect();return {x:b.x,width:b.width,height:b.height};});return {x:r.x,y:r.y,width:r.width,height:r.height,scrollHeight:node.scrollHeight,clientHeight:node.clientHeight,background:s.backgroundColor,rows};});
+        const geometry=await menu.evaluate(node=>{const r=node.getBoundingClientRect();const s=getComputedStyle(node);const rows=[...node.querySelectorAll('.tsugi-item-menu-row')].filter(button=>button.getClientRects().length).map(button=>{const b=button.getBoundingClientRect();return {x:b.x,width:b.width,height:b.height};});const canvas=document.createElement("canvas");canvas.width=canvas.height=1;const ctx=canvas.getContext("2d");ctx.fillStyle=s.backgroundColor;ctx.fillRect(0,0,1,1);const alpha=ctx.getImageData(0,0,1,1).data[3]/255;return {x:r.x,y:r.y,width:r.width,height:r.height,scrollHeight:node.scrollHeight,clientHeight:node.clientHeight,background:s.backgroundColor,alpha,filter:s.backdropFilter,rows};});
         assert.ok(geometry.x>=0&&geometry.y>=0&&geometry.x+geometry.width<=width+1&&geometry.y+geometry.height<=height+1,'anchored sheet stays inside viewport');
         assert.ok(geometry.rows.every(r=>r.height>=35&&r.x>=geometry.x&&r.x+r.width<=geometry.x+geometry.width),'aligned full-width action rows '+JSON.stringify(geometry));
-        assert.ok(/^rgb\(/.test(geometry.background),'opaque menu surface over backdrop');
+        assert.ok(geometry.alpha>=0.54&&geometry.alpha<=0.58,'shared translucent picker tint over backdrop '+JSON.stringify(geometry));
+        assert.match(geometry.filter,/blur\(24px\) saturate\(1.35\)/,'shared picker frost');
         if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,`kai-detail-menu-${item.Type.toLowerCase()}-${width}.png`)});}
         await page.keyboard.press('Escape');await menu.waitFor({state:'detached'});
         assert.equal(await more.evaluate(el=>document.activeElement===el),true,'Escape returns focus to trigger');

@@ -144,7 +144,12 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await catalogue.getByRole('button',{name:'More results',exact:true}).waitFor();
     await card.locator('img').waitFor();
     assert.ok(await card.locator('img').evaluate(img=>img.complete&&img.naturalWidth>0));
+    await page.evaluate(()=>{window.__readerFixture.redoFixture.failDetails=true;});
     await card.click();
+    await workspace.getByRole('alert').filter({hasText:'Fixture details unavailable'}).waitFor();
+    await card.waitFor();
+    await page.evaluate(()=>{window.__readerFixture.redoFixture.failDetails=false;});
+    await workspace.getByRole('button',{name:'Retry opening title',exact:true}).click();
     const details=workspace.locator('[data-ui="redo-details"]');
     await details.getByRole('button',{name:'Add to library',exact:true}).click();
     await details.getByRole('button',{name:'Remove from library',exact:true}).waitFor();
@@ -160,7 +165,12 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.equal(await page.locator(':focus-visible').count(),1);
     await page.mouse.move(1,1);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`redo-details-${width}.png`),animations:'disabled'});
+    await page.evaluate(()=>{window.__readerFixture.redoFixture.failChapter=true;});
     await chapter.click();
+    await workspace.getByRole('alert').filter({hasText:'Fixture chapter unavailable'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.redoFixture.active),null);
+    await page.evaluate(()=>{window.__readerFixture.redoFixture.failChapter=false;});
+    await workspace.getByRole('button',{name:'Retry chapter',exact:true}).click();
     const reader=page.locator('.tsugi-chapter-reader');
     await reader.waitFor();
     assert.equal(await reader.getAttribute('data-mode'),'single');

@@ -288,7 +288,7 @@ pub fn execute(root:&Path,action:BackupAction)->Result<Value,&'static str>{
     let dir=directory(root)?;
     match action {
         BackupAction::Storage { .. }=>unreachable!("storage handled before backup directory creation"),
-        BackupAction::RevealFolder=>Err("Managed folder reveal requires the native shell."),
+        BackupAction::RevealFolder {}=>Err("Managed folder reveal requires the native shell."),
         BackupAction::List=>Ok(json!({"folder":dir.to_string_lossy(),"backups":list(&dir)?})),
         BackupAction::Save{archive}=>save(&dir,&archive,false),
         BackupAction::SaveScheduled{archive,keep}=>save_scheduled(&dir,&archive,keep),

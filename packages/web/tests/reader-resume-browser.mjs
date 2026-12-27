@@ -84,6 +84,7 @@ export async function verifyReaderResumeBrowser({ browser, origin, installDeskto
     await page.evaluate(() => { window.__readerFixture.invalidChapterPages = true; });
     await reader.getByRole('button', { name: 'Next chapter', exact: true }).click();
     await read.getByRole('alert').filter({ hasText: 'This chapter has no supported pages.' }).waitFor();
+    await read.getByRole('button',{name:/^Retry chapter/}).waitFor();
     await page.waitForFunction(() => document.activeElement?.dataset.readerChapterId === '13');
     assert.equal(await page.evaluate(() => window.__readerFixture.activeChapter), null, 'neither native session survives the failed switch');
     await page.evaluate(() => { window.__readerFixture.invalidChapterPages = false; });
@@ -115,6 +116,18 @@ export async function verifyReaderResumeBrowser({ browser, origin, installDeskto
     const bookmarkFlags=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='chapter-flags').slice(1));
     assert.deepEqual(bookmarkFlags.map(a=>[a.ids,a.bookmarked]),[[[11,12],true],[[11],false]]);
     assert.ok(await ordinary.getByRole('button',{name:'Remove bookmark',exact:true}).isVisible());
+    await ordinary.getByRole('button',{name:'Remove bookmark',exact:true}).click();
+    await read.getByRole('button',{name:'Undo',exact:true}).click();
+    await ordinary.getByRole('button',{name:'Remove bookmark',exact:true}).waitFor();
+    let reversed = await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='chapter-flags').slice(3));
+    assert.deepEqual(reversed.map(a=>[a.ids,a.bookmarked]),[[[12],false],[[12],true]]);
+    await ordinary.getByRole('button',{name:'Remove bookmark',exact:true}).click();
+    await read.getByRole('button',{name:'Undo',exact:true}).waitFor();
+    await page.evaluate(()=>window.__readerFixture.changeExactBookmark(12,true));
+    await read.getByRole('button',{name:'Undo',exact:true}).click();
+    await read.getByRole('alert').filter({hasText:'Bookmarks changed. Review the title before trying again.'}).waitFor();
+    reversed = await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='chapter-flags').slice(3));
+    assert.deepEqual(reversed.map(a=>[a.ids,a.bookmarked]),[[[12],false],[[12],true],[[12],false]]);
     await read.getByRole('button',{name:'Next unread',exact:true}).click();
     await reader.getByText('Chapter 2 · Original',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.id),12);

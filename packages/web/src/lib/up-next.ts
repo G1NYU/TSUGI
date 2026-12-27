@@ -88,11 +88,11 @@ export function upNextRows(rows: ResumeRow[]) {
   return [...aioResume,...aioNext,...orderedResumeRows([...newest, ...rest]), ...music];
 }
 
-export type HomeResumePriority = 'automatic' | 'video' | 'read' | 'music';
+export type HomeResumePriority = 'automatic' | 'video' | 'read' | 'music' | 'vault';
 export function normalizeHomeResumePriority(value:unknown):HomeResumePriority {
-  return value==='video'||value==='read'||value==='music'?value:'automatic';
+  return value==='video'||value==='read'||value==='music'||value==='vault'?value:'automatic';
 }
-function resumeMedium(row:ResumeRow):Exclude<HomeResumePriority,'automatic'>{
+function resumeMedium(row:ResumeRow):Exclude<HomeResumePriority,'automatic'|'vault'>{
   return row.target.kind==='watch'||row.target.kind==='aio'?'video':row.target.kind==='music'?'music':'read';
 }
 
@@ -117,7 +117,7 @@ export function homeResumeRows(rows: ResumeRow[],preferred:HomeResumePriority='a
     selected.add(row);
   }
   const slots=ranked.filter(row=>selected.has(row)).slice(0,3);
-  return preferred==='automatic'?slots:slots.sort((a,b)=>Number(resumeMedium(b)===preferred)-Number(resumeMedium(a)===preferred));
+  return preferred==='automatic'||preferred==='vault'?slots:slots.sort((a,b)=>Number(resumeMedium(b)===preferred)-Number(resumeMedium(a)===preferred));
 }
 
 /** Read-only projection. Never carry file bytes, paths, covers or EPUB CFIs into the hub. */

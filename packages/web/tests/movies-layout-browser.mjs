@@ -13,7 +13,9 @@ import { collectAppPerformance, installAppPerformanceFixture } from './app-perfo
 import { installLowerDiscoverFixture } from './music-discover-lower-browser.mjs';
 
 export async function verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, sidebarOnly = false, settingsGallery = false, aioVisualCorrections = false, baseline = false, performanceViewport, aioSearchSpotlight = false, kaiAioCohesion = false, kaiHeroBackdrop = false, kaiVersionSelector = false }) {
-  const page = await browser.newPage({ viewport: performanceViewport ?? (aioVisualCorrections ? { width: 2048, height: 1124 } : { width: 1600, height: 1000 }), locale: 'en-GB', reducedMotion: performanceViewport || aioSearchSpotlight ? 'no-preference' : 'reduce' });
+  const page = await browser.newPage({ viewport: performanceViewport ? {width:performanceViewport.width,height:performanceViewport.height} : (aioVisualCorrections ? { width: 2048, height: 1124 } : { width: 1600, height: 1000 }),
+    ...(performanceViewport ? {deviceScaleFactor:performanceViewport.deviceScaleFactor ?? 1} : {}), locale:'en-GB',
+    reducedMotion: performanceViewport || aioSearchSpotlight ? 'no-preference' : 'reduce' });
   page.setDefaultTimeout(20_000);
   const failures = [];
   const unexpected = new Set();
@@ -85,6 +87,13 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.ok(dimensions.scroll <= dimensions.width + 1, `${label}: no horizontal document overflow (${JSON.stringify(dimensions)})`);
   };
   try {
+    if (performanceViewport && process.env.TSUGI_APP_PERF_MEDIA === 'reduce') {
+      const emulation = await page.context().newCDPSession(page);
+      await emulation.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'},{name:'prefers-reduced-transparency',value:'reduce'}]});
+      assert.ok(await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches&&matchMedia('(prefers-reduced-transparency: reduce)').matches));
+      // Detaching a CDP session may clear its settings, so this session is kept
+      // until the page closes.
+    }
     await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);if(window.top===window)window.aiostreamsApp.miniPlayer=true;${performanceViewport ? `if(window.top===window){(${installLowerDiscoverFixture.toString()})();(${installAppPerformanceFixture.toString()})();}` : ''}`});
     await page.addInitScript(({ base, userId, sidebarOnly, aioVisualCorrections, kaiAioCohesion, kaiVersionSelector }) => {
       const put = (key, value) => localStorage.setItem(key, JSON.stringify(value));

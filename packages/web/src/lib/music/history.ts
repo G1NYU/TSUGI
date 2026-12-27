@@ -48,10 +48,28 @@ export function readRecentPlays(): RecentMusicPlay[] {
   return Array.isArray(saved) ? saved.filter(valid).slice(0, MAX).map(item => makeRecentPlay(item.sourceId, item.track, item.playedAt, item.albumCover)) : [];
 }
 
-export function storeRecentPlays(items: RecentMusicPlay[], allowStorage: boolean): void {
+export function storeRecentPlays(items: RecentMusicPlay[], allowStorage: boolean): boolean {
   if (!allowStorage) {
     storage.remove(KEY);
-    return;
+    return storage.get(KEY) === null;
   }
-  storage.set(KEY, items.slice(0, MAX).map((item) => makeRecentPlay(item.sourceId, item.track, item.playedAt, item.albumCover)));
+  const safe = items.slice(0, MAX).map((item) => makeRecentPlay(item.sourceId, item.track, item.playedAt, item.albumCover));
+  storage.set(KEY, safe);
+  return JSON.stringify(storage.get(KEY)) === JSON.stringify(safe);
+}
+
+/** Exact provider/id/play occurrence only. A replay after selection invalidates it. */
+export function planRecentMusicRemoval(current: RecentMusicPlay[], picked: readonly RecentMusicPlay[]) {
+  if (!picked.length) return null;
+  const rows = new Set<number>();
+  for (const entry of picked) {
+    const index = current.findIndex(row => row.sourceId === entry.sourceId && row.track.id === entry.track.id && row.playedAt === entry.playedAt);
+    if (index < 0 || rows.has(index)) return null;
+    rows.add(index);
+  }
+  return { before: current, after: current.filter((_, index) => !rows.has(index)) };
+}
+export function undoRecentMusicRemoval(current: RecentMusicPlay[], removal: NonNullable<ReturnType<typeof planRecentMusicRemoval>>) {
+  // A later playback/history edit wins; never resurrect a removed source.
+  return current === removal.after ? removal.before : null;
 }

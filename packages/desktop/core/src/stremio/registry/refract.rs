@@ -656,13 +656,31 @@ impl Connection{
         let Some(row)=saved.server_delivery.iter().find(|row|row.viewing_id==viewing_id&&row.scope==scope&&row.binding_id==binding_id)else{
             return Ok(json!({"state":"unknown","reason":null}));
         };
+        Ok(Self::receipt_value(row))
+    }
+    // A renderer action may read the last local receipt of exactly one media
+    // identity. Never search remote metadata, infer a series completion or
+    // reveal receipts from another binding.
+    pub(super) fn server_item_receipt(&self,scope:&str,binding_id:&str,media_type:String,item_id:String,video_id:String)->Result<Value>{
+        if !valid_scope(scope)||!uuid(binding_id){return Err("refract-request");}
+        let saved=self.saved.as_ref().ok_or("refract-disconnected")?;
+        if !saved.server_links.iter().any(|link|link.scope==scope&&link.binding_id==binding_id){return Err("refract-conflict");}
+        // Identity uses only the validated external coordinates, never title
+        // or duration. These inert values are not recorded or sent.
+        let progress=Progress{media_type,item_id,video_id,title:"Receipt".into(),episode_title:None,position_ms:1,duration_ms:1,completed:true};
+        if !progress.valid(){return Err("refract-request");}
+        let identity=Identity::completed(&progress).ok_or("refract-unmatched")?;
+        Ok(saved.server_delivery.iter().rev().find(|row|row.scope==scope&&row.binding_id==binding_id&&row.identity==identity)
+            .map(Self::receipt_value).unwrap_or_else(||json!({"state":"unknown","reason":null})))
+    }
+    fn receipt_value(row:&ServerReceipt)->Value{
         let state=match row.state{
             ReceiptState::Queued if matches!(row.error.as_deref(),Some("refract-auth"|"refract-scope"))=>"needs-attention",
             ReceiptState::Queued=>"queued",
             ReceiptState::Sent=>"sent",
             ReceiptState::Skipped=>"needs-attention",
         };
-        Ok(json!({"state":state,"reason":row.error}))
+        json!({"state":state,"reason":row.error})
     }
     pub(super) fn set_server_link(&mut self,scope:String,enabled:bool)->Result<Value>{
         if !valid_scope(&scope){return Err("refract-request");}

@@ -74,6 +74,11 @@ function installVaultControlsFixture(){
       native.vaultJobs=native.vaultJobs.filter(row=>row.id!==message.id);
       emit();return;
     }
+    if(message.type==='vault-history-remove'){
+      fixture.commands.push(message);fixture.undoRows=native.vaultJobs.slice();
+      native.vaultJobs=native.vaultJobs.filter(row=>!message.ids.includes(row.id));
+      emit();queueMicrotask(()=>{for(const listener of listeners)listener({type:'vault-history-result',request:message.request,outcome:'removed',count:message.ids.length,undo:message.request});});return;
+    }
     if(message.type==='download-add')fixture.commands.push(message);
     return send(message);
   };
@@ -580,7 +585,9 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     await clear.click();
     await dialog.getByRole('button',{name:'Remove entries'}).click();
     await row('vault-book-done').waitFor({state:'detached'});
-    assert.deepEqual((await counts()).commands.at(-1),{type:'download-remove',id:'vault-book-done',files:false});
+    const historyRemoval=(await counts()).commands.at(-1);
+    assert.deepEqual({type:historyRemoval.type,ids:historyRemoval.ids},{type:'vault-history-remove',ids:['vault-book-done']});
+    assert.equal('files' in historyRemoval,false);
     assert.equal(await row('vault-audio-running').count(),1);
     for(const width of [2048,1440,900,760,390]){
       await page.setViewportSize({width,height:900});

@@ -80,6 +80,7 @@ export async function verifySharedPalette({browser,origin,installDesktopFixture,
     assert.equal(await actionRows.locator('[data-spotlight-action]').first().getAttribute('data-spotlight-action'),'music');
     assert.equal(await actionRows.getByRole('button',{name:'Unpin Open Music',exact:true}).getAttribute('aria-pressed'),'true');
     await actionInput.fill('open vault');
+    assert.equal(await actionRows.getByRole('button',{name:'Open Vault',exact:true}).getAttribute('aria-keyshortcuts'),'Alt+1');
     await page.keyboard.press('ArrowDown');
     assert.equal(await actionRows.getByRole('button',{name:'Open Vault',exact:true}).evaluate(node=>document.activeElement===node),true);
     await page.keyboard.press('Enter');await actions.waitFor({state:'hidden'});
@@ -89,7 +90,7 @@ export async function verifySharedPalette({browser,origin,installDesktopFixture,
     assert.equal(await actionRows.locator('[data-spotlight-action]').nth(1).getAttribute('data-spotlight-action'),'vault');
     await actionRows.getByRole('button',{name:'Unpin Open Music',exact:true}).click();
     assert.equal(await actionRows.locator('[data-spotlight-action]').first().getAttribute('data-spotlight-action'),'vault');
-    await actionInput.fill('app settings');await page.keyboard.press('Enter');
+    await actionInput.fill('app settings');await page.keyboard.press('Alt+1');
     const settings=page.getByRole('dialog',{name:'App settings',exact:true});await settings.waitFor();
     await page.keyboard.press('Control+Shift+k');
     assert.equal(await actions.isVisible(),false,'actions cannot open behind another modal');

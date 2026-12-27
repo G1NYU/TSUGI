@@ -36,11 +36,11 @@ function railSearchOpener() {
 
 export function AioSpotlight({
   term, query, loading, groups, peopleFirst, voice, listening, onTerm, onChoose,
-  onResult, suggestions, history,
+  onResult, suggestions, history,recovery,
 }: {
   term: string; query: string; loading: boolean; groups: SpotlightGroup[]; peopleFirst: boolean;
   voice?: React.ReactNode; listening: boolean; onTerm(value: string): void; onChoose(value: string): void;
-  onResult(): void; suggestions: React.ReactNode; history(container: HTMLElement | null): React.ReactNode;
+  onResult(): void; suggestions: React.ReactNode; recovery?:React.ReactNode; history(container: HTMLElement | null): React.ReactNode;
 }) {
   const shown = usePageShown();
   const dialog = React.useRef<HTMLDialogElement>(null);
@@ -174,6 +174,7 @@ export function AioSpotlight({
           {idle?history(container):suggestions}
           {!idle && query.trim().length>=2 && (query!==term.trim()||loading)&&<p className="aio-spotlight-status" role="status"><Trans>Searching…</Trans></p>}
           {!idle && query===term.trim() && <>
+            {recovery}
             {top&&<section className="aio-spotlight-best-section">
               <h2><Trans>Search results</Trans><span data-count-badge="compact">{matches.length}<span className="sr-only"> <Trans>titles</Trans></span></span></h2>
               <button type="button" className="aio-spotlight-best" data-aio-result onClick={()=>open(top)}>
@@ -187,7 +188,7 @@ export function AioSpotlight({
               </button>
             </section>}
             {resultRows}
-            {query.length>=2&&!loading&&!ordered.length&&<p className="aio-spotlight-status" role="status"><Trans>Nothing found for “{query}”.</Trans></p>}
+            {query.length>=2&&!loading&&!ordered.length&&!recovery&&<p className="aio-spotlight-status" role="status"><Trans>Nothing found for “{query}”.</Trans></p>}
           </>}
         </div>
         {!idle&&<footer className="aio-spotlight-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd><Trans>Navigate</Trans><kbd>{t`Enter`}</kbd><Trans>Open selected</Trans><kbd>{t`Esc`}</kbd><Trans>Close</Trans></footer>}

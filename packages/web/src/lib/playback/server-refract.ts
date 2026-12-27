@@ -16,7 +16,7 @@ const isTransient = (error: unknown) => error instanceof AddonError && ['network
 type Binding = { profileId: number; scope: string; bindingId: string; threshold: number | null };
 type Viewing = {
   base: string; userId: string; media: string; listeners: Set<() => void>; attempted: boolean; binding: Promise<Binding | null>;
-  recorded: boolean; busy: boolean; pending?: WatchProgress; reportedIssue?: string;
+  recorded: boolean; busy: boolean; revoked?: boolean; pending?: WatchProgress; reportedIssue?: string; localFailure?: string;
 };
 const viewings = new Map<string, Viewing>();
 
@@ -51,20 +51,24 @@ function viewingFor(id: string, base: string, userId: string, media: string): Vi
 /** Serialize samples, retain a pending completion during an in-flight call,
  * and let the native queue's durable viewing receipt settle retries. */
 function submit(viewing: Viewing, id: string, progress: WatchProgress) {
-  if (viewing.recorded) return;
+  if (viewing.recorded || viewing.revoked) return;
   if (!viewing.pending?.completed || progress.completed) viewing.pending = progress;
   if (viewing.busy) return;
   viewing.busy = true;
   void (async () => {
     const binding = await viewing.binding;
-    if (!binding) { viewing.pending = undefined; return; }
-    while (viewing.pending && !viewing.recorded) {
+    if (!binding || viewing.revoked) { viewing.pending = undefined; return; }
+    while (viewing.pending && !viewing.recorded && !viewing.revoked) {
       const current = viewing.pending;
       viewing.pending = undefined;
       if (!current.completed && (binding.threshold === null || current.positionMs * 100 < current.durationMs * binding.threshold)) continue;
       viewing.attempted=true;
       try {
-        viewing.recorded = await retryServerRefract(() => recordRefractServer(binding.profileId, binding.scope, binding.bindingId, current, id), isTransient);
+        viewing.recorded = await retryServerRefract(() => {
+          if (viewing.revoked) throw new AddonError('profile-changed');
+          return recordRefractServer(binding.profileId, binding.scope, binding.bindingId, current, id);
+        }, isTransient);
+        viewing.localFailure = viewing.recorded ? undefined : 'not-queued';
         if (viewing.recorded) appLog('info', 'Refract: local receipt confirmed; remote delivery not assumed');
         else if (viewing.reportedIssue !== 'not-queued') {
           viewing.reportedIssue = 'not-queued';
@@ -72,6 +76,7 @@ function submit(viewing: Viewing, id: string, progress: WatchProgress) {
         }
       } catch (error) {
         const reason = error instanceof AddonError && ['network', 'busy', 'profile-changed', 'refract-conflict', 'refract-queue-full', 'invalid-watch-progress', 'refract-unmatched', 'refract-disconnected'].includes(error.code) ? error.code : 'request';
+        viewing.localFailure = reason;
         if (viewing.reportedIssue !== reason) {
           viewing.reportedIssue = reason;
           appLog('warn', `Refract: native queue error (${reason})`);
@@ -120,15 +125,15 @@ export function useServerRefract(player: PlayerController, item: BaseItemDto, vi
     if (!viewing) return;
     let live=true, revision=0;
     const refresh=async()=>{
-      if(!viewing.attempted)return;
+      if(!viewing.attempted||viewing.revoked)return;
       const request=++revision;
       try{
         const binding=await viewing.binding;
         if(!binding||!live||request!==revision)return;
         const receipt=await refractServerReceipt(binding.profileId,binding.scope,binding.bindingId,viewingId);
-        if(live&&request===revision)setDelivery({key:receiptKey,receipt});
+        if(live&&!viewing.revoked&&request===revision)setDelivery({key:receiptKey,receipt:receipt.state==='unknown'&&viewing.localFailure?{state:'needs-attention',reason:viewing.localFailure}:receipt});
       }catch{
-        if(live&&request===revision)setDelivery(null);
+        if(live&&!viewing.revoked&&request===revision)setDelivery(viewing.localFailure?{key:receiptKey,receipt:{state:'needs-attention',reason:viewing.localFailure}}:null);
       }
     };
     const notify=()=>{void refresh();};
@@ -139,11 +144,17 @@ export function useServerRefract(player: PlayerController, item: BaseItemDto, vi
       });
     });
     const stopProfile=subscribeAddonProfileScope(()=>{
+      // A viewing is bound to the profile that started it, even if a switch
+      // fails or the user later returns to that profile. Do not retry under a
+      // different or newly reconnected identity.
+      viewing.revoked=true;
+      viewing.pending=undefined;
       ++revision;
       setDelivery(null);
     });
     let last: WatchProgress | null = null;
     const update = (complete: boolean) => {
+      if(viewing.revoked)return;
       const snapshot = latest.current;
       if (snapshot.viewingId !== viewingId || snapshot.base !== client.base || snapshot.userId !== user.Id || snapshot.media!==media) return;
       const current = snapshot.player;

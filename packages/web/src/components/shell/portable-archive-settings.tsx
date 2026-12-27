@@ -338,7 +338,7 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
       <dl className="grid grid-cols-2 gap-2 text-sm">
         {counts.map(({entry,items,secondary})=><React.Fragment key={entry.kind}><dt>{label(entry.kind)}</dt><dd>{items}{secondary!==undefined?(entry.kind==='music'?t` collections / ${secondary} tracks`:t` titles / ${secondary} chapters`):''} · {Math.ceil(entry.bytes/1024)} KiB</dd></React.Fragment>)}
       </dl>
-      <p><Trans>Preferences apply only when you confirm their section. The backup does not reconnect accounts or replace your media folders. Review each section before applying it.</Trans></p>
+      <p><Trans>Preferences apply only when you confirm their section. The backup does not include credentials or media folder access. Sign in to the correct accounts and choose your original folders in Music or Reader again; reconnect trusted sources before matching saved entries. Review each section before applying it.</Trans></p>
       {(bookFiles>0||readerSources>0||musicMatches>0)&&<div className="space-y-2">
         <h4><Trans id="Restoring on another device">Restoring on another device</Trans></h4>
         {bookFiles>0&&<p><Trans id="Original book files to reimport: {bookFiles}. Progress is matched by file contents.">Original book files to reimport: {bookFiles}. Progress is matched by file contents.</Trans></p>}

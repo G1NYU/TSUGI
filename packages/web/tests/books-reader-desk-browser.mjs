@@ -56,6 +56,14 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     const chapterTwo=()=>reader.locator('[data-ui=book-chapter]').getByText('Chapter two',{exact:true}).waitFor();
     await nav.getByRole('button',{name:'Chapter one',exact:true}).waitFor();
     assert.equal(await desk.getAttribute('data-nav'),'true');
+    await nav.getByRole('button',{name:'Book details',exact:true}).click();
+    const details=reader.getByRole('dialog',{name:'Book details',exact:true});await details.waitFor();
+    if(await details.evaluate(()=>document.documentElement.dataset.edition==='kai')){
+      const paint=await details.evaluate(node=>{const style=getComputedStyle(node);const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return {alpha:ctx.getImageData(0,0,1,1).data[3]/255,filter:style.backdropFilter};});
+      assert.ok(Math.abs(paint.alpha-.62)<.025&&paint.filter==='blur(24px) saturate(1.35)','book details share the overlay frost: '+JSON.stringify(paint));
+    }
+    await details.getByRole('button',{name:'Done',exact:true}).click();await details.waitFor({state:'hidden'});
+
     assert.deepEqual(await desk.evaluate(node=>['.rd-topbar','.rd-sidebar','.rd-inspector'].map(selector=>{
       const css=getComputedStyle(node.querySelector(selector));
       return [css.borderBlockEndWidth,css.borderInlineStartWidth,css.borderInlineEndWidth];

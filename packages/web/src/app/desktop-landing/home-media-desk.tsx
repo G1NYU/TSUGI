@@ -62,7 +62,7 @@ function DeskArt({row,art,watchArt,hero=false}:{row:ResumeRow;art?:{url?:string;
   return src?<img src={src} alt="" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed({key:signature,index:index+1})}/>:standIn;
 }
 
-export function HomeMediaDesk({library,onOpen,onUpNext,onMovies,still}:{still:boolean;library:Library;onOpen?(target:ResumeTarget):void;onUpNext():void;onMovies():void}){
+export function HomeMediaDesk({library,onOpen,onUpNext,onMovies,still,hasVault}:{still:boolean;hasVault:boolean;library:Library;onOpen?(target:ResumeTarget):void;onUpNext():void;onMovies():void}){
   const {home,watchRow,watchProfile,artFor}=library;
   const entrance=useAnimatedList();
   const [selected,setSelected]=React.useState<string>();
@@ -86,7 +86,8 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies,still}:{still:bo
     if(!row){onMovies();return;}
     detail.current?.close();onOpen?.(row.target);
   }
-  const loading=[library.booksStatus,library.mangaStatus,library.novelsStatus,library.aioStatus].includes('loading');
+  const statuses=[library.booksStatus,library.mangaStatus,library.novelsStatus,library.aioStatus];
+  const loading=statuses.includes('loading'),failed=statuses.includes('error');
   return <section className="scene" aria-label={t`Continue your media`} data-ui="home-media-desk">
     <article className="feature tsugi-desk-glass" data-kind={row?.target.kind} data-ui="home-continue-watching" aria-labelledby="home-feature-title">
       {row&&<div className="art-layer" key={key} data-kind={row.target.kind}><DeskArt row={row} art={artFor(row)} watchArt={watchArt} hero/></div>}
@@ -119,11 +120,12 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies,still}:{still:bo
             {active?<FiCheck className="queue-indicator" aria-hidden/>:<FiChevronRight className="queue-indicator" aria-hidden/>}
           </motion.button>;
         })}
-        {!home.length&&<p className="queue-empty" role="status">{loading?<Trans>Checking your libraries…</Trans>:<Trans>No recent media yet.</Trans>}</p>}
+        {!home.length&&<p className="queue-empty" role="status">{loading?<Trans>Checking your libraries…</Trans>:failed?<Trans>Could not load recent media.</Trans>:<Trans>No recent media yet.</Trans>}</p>}
       </div>
+      {failed&&<div className="home-status home-queue-recovery" role="status"><span>{home.length>0?<Trans>Some libraries could not refresh.</Trans>:<Trans>Check your connection or library settings.</Trans>}</span><button type="button" className="textbtn" onClick={library.refresh}><Trans>Retry</Trans></button></div>}
       <div className="queue-footer"><button type="button" className="textbtn" data-surface-finish="glass-pill" onClick={onUpNext}><Trans>Open Up next</Trans><FiArrowRight aria-hidden/></button>
-        {library.priorityAvailable&&<label className="home-priority"><span className="sr-only"><Trans>Prioritize on Home</Trans></span><select className="tsugi-menu-select" aria-label={t`Prioritize on Home`} value={library.priority} onChange={event=>{setSelected(undefined);library.setPriority(normalizeHomeResumePriority(event.currentTarget.value));}}>
-          <option value="automatic">{t`Automatic`}</option><option value="video">{t`Watching first`}</option><option value="read">{t`Reading first`}</option><option value="music">{t`Listening first`}</option>
+        {library.priorityAvailable&&<label className="home-priority"><span className="sr-only"><Trans>Prioritize on Home</Trans></span><select className="tsugi-menu-select" aria-label={t`Prioritize on Home`} value={library.priority==='vault'&&!hasVault?'automatic':library.priority} onChange={event=>{setSelected(undefined);library.setPriority(normalizeHomeResumePriority(event.currentTarget.value));}}>
+          <option value="automatic">{t`Automatic`}</option><option value="video">{t`Watching first`}</option><option value="read">{t`Reading first`}</option><option value="music">{t`Listening first`}</option>{hasVault&&<option value="vault">{t`Downloads first`}</option>}
         </select></label>}
       </div>
     </aside>

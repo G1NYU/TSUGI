@@ -1,4 +1,6 @@
 import { t } from '@lingui/core/macro';
+import { AioRecovery } from '@/components/aio-recovery';
+import { JellyfinError } from '@/lib/jellyfin/client';
 import { kaiEdition } from '@/lib/edition';
 import React from 'react';
 import { toast } from 'sonner';
@@ -120,10 +122,10 @@ export function PickOnArrival({
   const picker = useVersionPicker();
   const opened = React.useRef(false);
   React.useEffect(() => {
-    if (!item.data || opened.current || (quick && item.isFetching)) return;
-    if (quick && !item.isError && !item.isFetchedAfterMount) return;
+    if (!item.data || opened.current || item.isError || (quick && item.isFetching)) return;
+    if (quick && (!item.isFetchedAfterMount || item.data.Id !== itemId)) return;
     opened.current = true;
-    const startMs = quick ? (item.isError ? 0 : confirmedResumeMs(item.data)) : resumeAt && Number.isFinite(resumeAt) && resumeAt > 0 ? resumeAt : ticksToMs(item.data.UserData?.PlaybackPositionTicks);
+    const startMs = quick ? confirmedResumeMs(item.data) : resumeAt && Number.isFinite(resumeAt) && resumeAt > 0 ? resumeAt : ticksToMs(item.data.UserData?.PlaybackPositionTicks);
     const exact = quick && item.data.Id === itemId && startMs > 0 && confirmedVersions.get(client.base, user.Id, item.data);
     if (exact && chosenPlayer().kind === 'app' && !currentHost().play && party.state()?.status !== 'live') {
       navigate(to.play(itemId, exact, startMs, playlist, true), { replace: true });
@@ -135,7 +137,9 @@ export function PickOnArrival({
     });
     navigate(itemPath(item.data), { replace: true });
   }, [item.data, item.isFetching, item.isError, item.isFetchedAfterMount, picker, playlist, quick, resumeAt, client.base, user.Id, itemId]);
-  return null;
+  const mismatch=quick&&item.data&&item.data.Id!==itemId;
+  const recovery=item.error??(mismatch?new JellyfinError(404,t`The server returned a different title`):null);
+  return recovery ? <div className="relative z-[2] px-4 pt-3"><AioRecovery title={t`Could not verify this title`} error={recovery} busy={item.isFetching} retry={()=>void item.refetch()} /></div> : null;
 }
 
 /** With the setting on, asks for the item's versions before Play does. */
@@ -315,10 +319,6 @@ export function VersionPickerProvider({
         const version = opts?.version;
         const replace = opts?.replace;
         const playlist = opts?.playlist;
-        if (kaiEdition && isResumeVideo(item) && startMs > 0 && !version && !opts?.held) {
-          askIfUnaired([item], () => navigate(versionsPath(item, playlist, true), { replace }));
-          return;
-        }
         // Holding still lists the versions.
         const local = !opts?.held && latest.current.downloaded(item);
         if (
@@ -329,6 +329,10 @@ export function VersionPickerProvider({
           navigate(to.play(item.Id!, local.source!.Id!, startMs, playlist), {
             replace,
           });
+          return;
+        }
+        if (kaiEdition && isResumeVideo(item) && startMs > 0 && !version && !opts?.held) {
+          askIfUnaired([item], () => navigate(versionsPath(item, playlist, true), { replace }));
           return;
         }
         askIfUnaired([item], () => {

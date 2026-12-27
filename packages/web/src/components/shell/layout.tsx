@@ -159,7 +159,7 @@ function useWebGpuWarmUp() {
 const WARM_UP_AFTER_MS = 10_000;
 
 export function WebLayout() {
-  const { switchUser, user } = useSession();
+  const { switchUser, user, client } = useSession();
   const desktopArea = useDesktopArea();
   const { stock } = useServerInfo();
   const several = useCanSwitch();
@@ -170,10 +170,18 @@ export function WebLayout() {
   });
   useServerEvents(playing);
   const playback = usePlayback();
+  // The viewing ID survives a version/quality switch, but never a different
+  // episode or a new viewing. Keep the one-shot timer here, not in the
+  // source-keyed player page which remounts on a version switch.
+  const viewing=playback?JSON.stringify([client.base,user.Id,playback.viewingId??playback.itemId]):null;
+  const [stopAfterViewing,setStopAfterViewing]=React.useState<string|null>(null);
+  const setStopAfter=React.useCallback((active:boolean)=>setStopAfterViewing(active?viewing:null),[viewing]);
+  React.useEffect(()=>{setStopAfterViewing(old=>old===viewing?old:null);},[viewing]);
+
   const trailerCovers = useTrailerCovers();
   usePlayerLeaving();
   // Another user, or signing out, takes what played with the pages.
-  React.useEffect(() => closePlayback, [user.Id]);
+  React.useEffect(() => closePlayback, [client.base,user.Id]);
   const activity: SidebarItem = {
     id: 'activity',
     name: t`Activity`,
@@ -528,6 +536,7 @@ export function WebLayout() {
           playlist={playback.playlist}
           mini={playback.mini}
           viewingId={playback.viewingId}
+          episodeEnd={{active:!!viewing&&stopAfterViewing===viewing,set:setStopAfter}}
         />
       )}
       <PartyHost />

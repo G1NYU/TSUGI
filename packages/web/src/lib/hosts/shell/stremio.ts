@@ -54,7 +54,7 @@ export type WatchCollection='favorites'|'queue';
 export type WatchCollections=Record<WatchCollection,WatchCollectionItem[]>;
 type WatchCollectionAction={kind:'watch-collections'}|{kind:'watch-collection-set';collection:WatchCollection;item:WatchCollectionItem;enabled:boolean;position?:number};
 type WatchHistoryAction={kind:'watch-history'}|{kind:'watch-record';progress:WatchProgress;viewingId?:string;refractHint?:RefractWatchHint}|({kind:'watch-remove'}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>);
-type RefractAction={kind:'refract-server-receipt';scope:string;bindingId:string;viewingId:string}|{kind:'refract-server-status';scope:string}|{kind:'refract-server-link';scope:string;enabled:boolean}|{kind:'refract-server-record';scope:string;bindingId:string;progress:WatchProgress;viewingId:string}|{kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
+type RefractAction=({kind:'refract-server-item-receipt';scope:string;bindingId:string}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>)|{kind:'refract-server-receipt';scope:string;bindingId:string;viewingId:string}|{kind:'refract-server-status';scope:string}|{kind:'refract-server-link';scope:string;enabled:boolean}|{kind:'refract-server-record';scope:string;bindingId:string;progress:WatchProgress;viewingId:string}|{kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
 type MalAnimeAction={kind:'mal-anime-list'}|{kind:'mal-anime-import';entries:MalEntry[]}|{kind:'mal-anime-remove';malId:number}|{kind:'mal-anime-match';malId:number;sourceId:number;mediaType:string;itemId:string}|{kind:'mal-anime-unmatch';malId:number};
 type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-discovery-catalog';mediaType:'movie'|'series';collection:HomeDiscovery}|{kind:'tmdb-provider-catalog';mediaType:'movie'|'series';provider:HomeProvider;region:string}|{kind:'tmdb-asian-drama';originCountry:AsianDramaRegion;page:number;featured?:true}|{kind:'tmdb-film-catalog';genre?:number;originCountry?:string}|{kind:'tmdb-title'|'tmdb-identity'|'tmdb-reviews'|'trakt-themes';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
 type SetupAction={kind:'watch-setup-status'}|{kind:'tmdb-connect';key:string}|{kind:'tmdb-disconnect'}|{kind:'poster-pattern-status'}|{kind:'poster-pattern-save';pattern:string|null};
@@ -130,7 +130,7 @@ const codes=new Set(['replacement-origin','replacement-identity','not-configurab
 async function request(action: NativeAction): Promise<unknown> {
   if(!appBridge()?.stremioAddons)throw new AddonError('unsupported');
   const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-  const reply=await ask({type:'stremio-request',request:id,action},'stremio-result',{timeoutMs:action.kind==='profile-request'&&['import-review','import-retry','all-stream-options'].includes(action.action.kind)?360_000:action.kind==='profile-request'&&(action.action.kind.startsWith('watch-')||['refract-server-record','refract-server-receipt'].includes(action.action.kind))?12_000:85_000,matches:m=>m.request===id})
+  const reply=await ask({type:'stremio-request',request:id,action},'stremio-result',{timeoutMs:action.kind==='profile-request'&&['import-review','import-retry','all-stream-options'].includes(action.action.kind)?360_000:action.kind==='profile-request'&&(action.action.kind.startsWith('watch-')||['refract-server-record','refract-server-receipt','refract-server-item-receipt'].includes(action.action.kind))?12_000:85_000,matches:m=>m.request===id})
     .catch(()=>{throw new AddonError('network');});
   if(reply.error!==null)throw new AddonError(codes.has(reply.error)?reply.error:'request');
   return reply.data;
@@ -956,7 +956,12 @@ function refractServerState(data:unknown):RefractServerStatus{
 export async function refractServerStatus(profileId:number,scope:string){return refractServerState(await scoped(profileId,{kind:'refract-server-status',scope}));}
 export type RefractReceiptState={state:'unknown'|'queued'|'sent'|'needs-attention';reason:string|null};
 export async function refractServerReceipt(profileId:number,scope:string,bindingId:string,viewingId:string):Promise<RefractReceiptState>{
-  const row=await scoped(profileId,{kind:'refract-server-receipt',scope,bindingId,viewingId});
+  return receiptState(await scoped(profileId,{kind:'refract-server-receipt',scope,bindingId,viewingId}));
+}
+export async function refractServerItemReceipt(profileId:number,scope:string,bindingId:string,identity:Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>):Promise<RefractReceiptState>{
+  return receiptState(await scoped(profileId,{kind:'refract-server-item-receipt',scope,bindingId,mediaType:identity.mediaType,itemId:identity.itemId,videoId:identity.videoId}));
+}
+function receiptState(row:Record<string,unknown>):RefractReceiptState{
   const state=str(row.state,32) as RefractReceiptState['state'];
   const reason=row.reason===null?null:str(row.reason,64);
   if(!['unknown','queued','sent','needs-attention'].includes(state)||(reason!==null&&!refractErrors.has(reason))||((state==='unknown'||state==='sent')&&reason!==null)||(state==='needs-attention'&&reason===null))return fail();

@@ -226,6 +226,9 @@ struct Reply {
 // Provider error text can contain private URLs or response bodies. Return only
 // fixed diagnostic messages for the three source-facing operations.
 fn source_graphql_rejection(key: &str, reply: &Reply) -> &'static str {
+    if reply.challenge || matches!(reply.status, 401 | 403) {
+        return "Reading server failed authentication checks.";
+    }
     let fallback = match key {
         "fetchSourceManga" => "Source catalogue request was rejected.",
         "fetchMangaAndChapters" => "Source title or issue list could not be refreshed.",
@@ -1168,11 +1171,15 @@ pub struct PageImage {
 pub struct ChapterPages {
     chapter_id: i32,
     manga_id: i32,
+    last_page_read: usize,
+    is_read: bool,
     paths: Vec<PagePath>,
 }
 
 impl ChapterPages {
     pub fn manga_id(&self) -> i32 { self.manga_id }
+    pub fn last_page_read(&self) -> usize { self.last_page_read }
+    pub fn is_read(&self) -> bool { self.is_read }
 
     pub fn len(&self) -> usize {
         self.paths.len()
@@ -2324,7 +2331,7 @@ impl ReadRuntime {
         }
         let client = self.client.slow();
         let reply = client.send_document(
-            "mutation TsugiManga($input: FetchMangaAndChaptersInput!) { fetchMangaAndChapters(input: $input) { manga { id sourceId url title author artist description genre thumbnailUrl inLibrary } chapters { id name mangaId chapterNumber sourceOrder scanlator pageCount isRead isBookmarked lastPageRead isDownloaded realUrl } } }",
+            "mutation TsugiManga($input: FetchMangaAndChaptersInput!) { fetchMangaAndChapters(input: $input) { manga { id sourceId url title author artist description genre thumbnailUrl inLibrary lastReadChapter { id name lastPageRead pageCount isRead lastReadAt } } chapters { id name mangaId chapterNumber sourceOrder scanlator pageCount isRead isBookmarked lastPageRead isDownloaded realUrl } } }",
             json!({ "input": { "id": id, "fetchManga": true, "fetchChapters": true } }),
             Some(&client.authorization),
         )?;
@@ -2346,7 +2353,7 @@ impl ReadRuntime {
     pub fn cached_manga(&self, id: i32) -> Result<Value, &'static str> {
         if id <= 0 { return Err("Invalid manga identifier."); }
         let mut manga = self.client.document(
-            "query TsugiCachedManga($id: Int!) { manga(id: $id) { id sourceId url title author artist description genre thumbnailUrl inLibrary categories { nodes { id } } chapters { nodes { id name mangaId chapterNumber sourceOrder scanlator pageCount isRead isBookmarked lastPageRead isDownloaded realUrl } } } }",
+            "query TsugiCachedManga($id: Int!) { manga(id: $id) { id sourceId url title author artist description genre thumbnailUrl inLibrary categories { nodes { id } } lastReadChapter { id name lastPageRead pageCount isRead lastReadAt } chapters { nodes { id name mangaId chapterNumber sourceOrder scanlator pageCount isRead isBookmarked lastPageRead isDownloaded realUrl } } } }",
             "manga", json!({"id": id}))?;
         let mut chapters = manga.as_object_mut().and_then(|value| value.remove("chapters"))
             .and_then(|value| value.get("nodes").cloned())
@@ -2487,7 +2494,10 @@ impl ReadRuntime {
         let paths = pages.iter().enumerate().map(|(index, value)| {
             PagePath::parse(value.as_str().ok_or("Invalid reading page path.")?, manga_id, index)
         }).collect::<Result<Vec<_>, _>>()?;
-        Ok(ChapterPages { chapter_id: id, manga_id, paths })
+        let last_page_read = chapter["lastPageRead"].as_u64().and_then(|page| usize::try_from(page).ok())
+            .ok_or("Invalid reading chapter progress.")?;
+        let is_read = chapter["isRead"].as_bool().ok_or("Invalid reading chapter progress.")?;
+        Ok(ChapterPages { chapter_id: id, manga_id, last_page_read, is_read, paths })
     }
 
     /// Fetch only the fixed, authenticated upstream manga-thumbnail endpoint.
@@ -3357,7 +3367,7 @@ mod tests {
         json!({
             "data": {"fetchMangaAndChapters": {
                 "manga": {"id": 7, "sourceId": "7422099479605463706", "url": "/private-fixture",
-                    "title": "Original comic fixture", "inLibrary": true},
+                    "title": "Original comic fixture", "inLibrary": true, "lastReadChapter": {"id": 9, "name": "Issue 1", "lastPageRead": 2, "pageCount": 20, "isRead": false, "lastReadAt": "10"}},
                 "chapters": [{"id": 9, "mangaId": 7, "name": "Issue 1", "chapterNumber": 1.0,
                     "sourceOrder": 0, "pageCount": 20, "lastPageRead": 2, "isRead": false,
                     "isBookmarked": false, "isDownloaded": false}]
@@ -3373,6 +3383,8 @@ mod tests {
         assert_eq!(value["refreshWarning"], "Source extension reported missing issue data.");
         assert_eq!(value["manga"]["sourceId"], "7422099479605463706");
         assert_eq!(value["chapters"][0]["lastPageRead"], 2);
+        assert_eq!(value["manga"]["lastReadChapter"]["id"], 9);
+        assert_eq!(value["manga"]["lastReadChapter"]["lastPageRead"], 2);
         assert!(value["manga"].get("url").is_none());
         assert!(value["manga"]["readerIdentity"].is_string());
         assert!(!value.to_string().contains("private-token"));

@@ -33,7 +33,11 @@ export async function verifyPortableCataloguesBrowser({browser,origin,installDes
     assert.deepEqual(copied.entries.map(row=>row.kind).slice(-3),['novels','animeMusic','amvs']);
     assert.ok(!JSON.stringify(copied.entries.slice(-3)).includes('profile-1'));
     await page.evaluate(()=>{for(const key of window.__portableFixtureKeys)localStorage.removeItem(key);});
+    await page.evaluate(()=>localStorage.setItem('portable-unrelated-fixture','untouched'));
+    const beforePreview=await page.evaluate(()=>({metadata:window.__portableFixtureKeys.map(key=>localStorage.getItem(key)),copies:window.__readerFixture.managedBackups.length,checkpoint:localStorage.getItem('tsugi-portable-restore-session-v1')}));
     await settings.getByRole('button',{name:'Open and verify',exact:true}).first().click();
+    await settings.getByText('What will be restored',{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>({metadata:window.__portableFixtureKeys.map(key=>localStorage.getItem(key)),copies:window.__readerFixture.managedBackups.length,checkpoint:localStorage.getItem('tsugi-portable-restore-session-v1')})),beforePreview,'opening preview writes neither restored metadata nor checkpoint/backup copies');
     await settings.getByRole('button',{name:'Prepare restore checkpoint',exact:true}).click();
     assert.deepEqual(await page.evaluate(()=>window.__portableFixtureKeys.map(key=>localStorage.getItem(key))),[null,null,null]);
     await settings.getByRole('button',{name:'Review Light Novel shelves',exact:true}).click();
@@ -61,6 +65,7 @@ export async function verifyPortableCataloguesBrowser({browser,origin,installDes
       await settings.getByText('Reviewed items added. Existing items were kept.',{exact:true}).waitFor();
     }
     assert.deepEqual(await page.evaluate(()=>window.__portableFixtureKeys.map(key=>JSON.parse(localStorage.getItem(key)))),restored);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('portable-unrelated-fixture')),'untouched');
     console.log('PASS: selected collections restore independently, can be reapplied without duplication, and cannot cross Watch profiles.');
   }finally{await page.close();}
 }

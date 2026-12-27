@@ -199,7 +199,7 @@ export async function assertKaiRailLabel(page,rail,screenshotPath) {
   const name=await button.getAttribute('aria-label');
   await button.hover();
   await tip.waitFor();
-  assert.equal(await tip.innerText(),name);
+  assert.equal(await tip.innerText(),await button.getAttribute('data-rail-primary')==='search'?name+' · Actions (Ctrl Shift K)':name);
   const pill=await tip.boundingBox(),control=await button.boundingBox();
   assert.ok(pill&&control&&pill.x>=control.x+control.width&&Math.abs(pill.y+pill.height/2-control.y-control.height/2)<=2);
   assert.equal(await tip.evaluate(node=>getComputedStyle(node).borderRadius),'999px');
@@ -209,10 +209,10 @@ export async function assertKaiRailLabel(page,rail,screenshotPath) {
   // Tabbing to the next visible destination uses the normal focus path.
   await button.focus();
   await page.keyboard.press('Tab');
-  const focus=await page.evaluate(()=>({rail:!!document.activeElement?.closest('[data-kai-rail]'),label:document.activeElement?.getAttribute('aria-label')||document.activeElement?.getAttribute('title')||document.activeElement?.textContent?.trim(),visible:!!document.activeElement?.matches(':focus-visible')}));
+  const focus=await page.evaluate(()=>({rail:!!document.activeElement?.closest('[data-kai-rail]'),label:document.activeElement?.getAttribute('aria-label')||document.activeElement?.getAttribute('title')||document.activeElement?.textContent?.trim(),visible:!!document.activeElement?.matches(':focus-visible'),search:document.activeElement?.matches('[data-rail-primary="search"]')}));
   if(focus.rail&&focus.label) {
     await tip.waitFor();
-    assert.equal(await tip.innerText(),focus.label);
+    assert.equal(await tip.innerText(),focus.search?focus.label+' · Actions (Ctrl Shift K)':focus.label);
     assert.ok(focus.visible,'keyboard focus is visible');
   }
   await page.evaluate(()=>document.activeElement?.blur());

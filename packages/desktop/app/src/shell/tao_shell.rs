@@ -720,7 +720,7 @@ pub fn run(app: App) {
                             let worker_request = request.clone();
                             let started = std::thread::Builder::new().name("tsugi-backup".into()).spawn(move || {
                                 let result = match action {
-                                    bridge::BackupAction::RevealFolder => aiostreams_desktop_core::backup_store::directory(&root)
+                                    bridge::BackupAction::RevealFolder {} => aiostreams_desktop_core::backup_store::directory(&root)
                                         .and_then(|path| crate::platform::open_managed_directory(&path)
                                             .then_some(serde_json::json!({"opened":true})).ok_or("Could not open managed backup folder.")),
                                     action => aiostreams_desktop_core::backup_store::execute(&root, action),

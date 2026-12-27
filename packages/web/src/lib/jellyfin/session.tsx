@@ -464,11 +464,14 @@ export function useSessionPhase(base: string, askAll?: () => void, revealCached 
       if (
         event.type === 'updated' &&
         event.action.type === 'error' &&
+        event.query.queryKey[0] === 'jf' &&
+        event.query.queryKey[1] === phase.client.base &&
+        event.query.queryKey[2] === phase.user.Id &&
         isUnauthorized(event.action.error)
       )
         signOut();
     });
-  }, [phase.kind, queryClient, signOut]);
+  }, [phase, queryClient, signOut]);
 
   return {
     base,

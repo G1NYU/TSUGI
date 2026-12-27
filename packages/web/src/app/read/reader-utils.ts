@@ -49,6 +49,7 @@ export function nextUnreadChapter<T extends ReadingChapter>(chapters: T[], lastC
   const groups = chapterGroups(chapters);
   const unread = groups.filter(group => group.every(chapter => !chapter.isRead));
   if (!unread.length) return { choices: [] };
+  if (unread.length === 1 && unread[0].length === 1) return { chapter: unread[0][0], choices: [unread[0][0].id] };
   if (!chapters.every(chapter => typeof chapter.chapterNumber === 'number' && Number.isFinite(chapter.chapterNumber) && chapter.chapterNumber >= 0))
     return { choices: unread.flat().map(chapter => chapter.id) };
   const group = unread[0];
@@ -79,16 +80,22 @@ export function previousUnreadChapters<T extends ReadingChapter>(chapters: T[], 
  * History-entry navigation uses its exact entry separately. */
 export function readerResumeChapter<T extends ReadingChapter>(chapters: T[], lastChapterId?: number): T | undefined {
   const saved = chapters.find(chapter => chapter.id === lastChapterId);
+  if (lastChapterId !== undefined && !saved) return undefined;
   if (saved) {
     if (!saved.isRead) return saved;
-    const next = neighboringChapter(chapters, saved, 1);
-    return chapters.find(chapter => chapter.id === next?.id) ?? saved;
+    const groups = chapterGroups(chapters);
+    const position = groups.findIndex(group => group.some(chapter => chapter.id === saved.id));
+    const next = groups[position + 1];
+    if (!next) return saved;
+    const matching = next.filter(chapter => chapter.scanlator === saved.scanlator);
+    return matching.length === 1 && (saved.scanlator || next.length === 1) ? matching[0] : undefined;
   }
-  const groups = chapterGroups(chapters);
-  const started = chapters.find(chapter => !chapter.isRead && chapter.lastPageRead > 0);
-  const firstUnread = groups.find(group => group.some(chapter => !chapter.isRead))?.find(chapter => !chapter.isRead);
-  const fallbackId = started?.id ?? firstUnread?.id ?? groups[0]?.[0].id;
-  return chapters.find(chapter => chapter.id === fallbackId);
+  const started = chapters.filter(chapter => !chapter.isRead && chapter.lastPageRead > 0);
+  if (started.length) return started.length === 1 ? started[0] : undefined;
+  const unread = nextUnreadChapter(chapters);
+  if (unread.choices.length) return unread.chapter;
+  const first = chapterGroups(chapters)[0];
+  return first?.length === 1 ? first[0] : undefined;
 }
 
 export type ReaderColumns = 1 | 2 | 3;

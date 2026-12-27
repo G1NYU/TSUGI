@@ -380,6 +380,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await deck.getByRole('button',{name:'Queue',exact:true}).click();
       const queue=dialog.getByRole('region',{name:'Queue controls',exact:true});
       await queue.waitFor();
+      if(await queue.evaluate(node=>document.documentElement.dataset.edition==='kai')){
+        const paint=await queue.evaluate(node=>{const style=getComputedStyle(node);const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return {alpha:ctx.getImageData(0,0,1,1).data[3]/255,filter:style.backdropFilter};});
+        assert.ok(Math.abs(paint.alpha-.62)<.025&&paint.filter==='blur(24px) saturate(1.35)','queue has the shared floating glass, not a solid canvas: '+JSON.stringify(paint));
+      }
       await queue.getByRole('button',{name:'Close queue',exact:true}).click();
       assert.ok(await deck.getByRole('button',{name:'Queue',exact:true}).evaluate(node=>document.activeElement===node));
       await deck.getByRole('button',{name:'Lyrics',exact:true}).click();

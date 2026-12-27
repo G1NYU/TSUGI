@@ -70,7 +70,7 @@ export async function restoreStartupWorkspace(signal:AbortSignal):Promise<Worksp
   const timeout=window.setTimeout(cancel,5000);
   try{
     const me=await new JellyfinClient(base,credentials.token).get<{Id?:string}>('/Users/Me',undefined,request.signal);
-    if(!request.signal.aborted&&me.Id===credentials.userId&&workspaceScope()===scope)return workspace;
+    if(!request.signal.aborted&&me.Id===credentials.userId&&workspaceScope()===scope&&readCredentials(base)?.token===credentials.token)return workspace;
   }catch{}finally{window.clearTimeout(timeout);signal.removeEventListener('abort',cancel);}
   // A slow or unreachable server should not erase saved pins or preferences.
   // Hide this profile's memory for this launch, retry on a subsequent launch

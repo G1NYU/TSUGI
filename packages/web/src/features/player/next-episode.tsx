@@ -1,3 +1,4 @@
+import { aioErrorMessage } from '@/components/aio-recovery';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
@@ -223,7 +224,7 @@ export function useUpNextPrompt({
 
   const leaving = React.useRef(false);
   // The latest press wins; a lookup it overtook is dropped when it lands.
-  const wanted = React.useRef<string | null>(null);
+  const wanted = React.useRef<{key:string;auto:boolean} | null>(null);
   /** `previous`, `next`, or the id of a title picked from a list. */
   const [loading, setLoading] = React.useState<string | null>(null);
   const playOne = React.useCallback(
@@ -234,8 +235,9 @@ export function useUpNextPrompt({
         else group.play(target, playlist);
         return true;
       }
-      if (wanted.current === key) return true;
-      wanted.current = key;
+      if (wanted.current?.key===key&&(!wanted.current.auto||auto)) return true;
+      const intent={key,auto};
+      wanted.current = intent;
       const go = (sourceId: string) => {
         onMove?.();
         moveOn({
@@ -260,23 +262,21 @@ export function useUpNextPrompt({
       });
       try {
         const info = await queryClient.fetchQuery(infoOptions(target.Id!));
-        if (wanted.current !== key) return true;
+        if (wanted.current !== intent) return true;
         if (auto && latestStop.current) return false;
         leaving.current = true;
         const version = carryOn(playableSources(info), source, fallbackFirst);
         if (version) go(version.Id!);
         else listVersionsFromPlayer(versionsPath(target, playlist));
         return true;
-      } catch {
-        if (wanted.current !== key) return true;
-        toast.error(
-          playlist
-            ? t`Could not find versions of that title`
-            : t`Could not find versions of that episode`
-        );
+      } catch (error) {
+        if (wanted.current !== intent) return true;
+        toast.error(aioErrorMessage(error),{
+          description:playlist?t`Could not find versions of that title`:t`Could not find versions of that episode`,
+        });
         return false;
       } finally {
-        if (wanted.current === key) {
+        if (wanted.current === intent) {
           wanted.current = null;
           setLoading(null);
           dismissNotice();

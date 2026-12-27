@@ -278,11 +278,18 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     const focusTarget=control??section.querySelector<HTMLElement>('h3')??section;
     if(control){for(let parent=control.closest('details');parent;parent=parent.parentElement?.closest('details')??null)parent.open=true;}
     else focusTarget.tabIndex=-1;
-    focusTarget.dataset.focus='own';
-    focusTarget.dataset.settingsJumpTarget='';
-    focusTarget.addEventListener('blur',()=>delete focusTarget.dataset.settingsJumpTarget,{once:true});
-    focusTarget.focus({preventScroll:true});
-    anchor.scrollIntoView({block:control?'center':'start'});
+    const focus=()=>{
+      if(!focusTarget.isConnected||!anchor.isConnected||!focusTarget.getClientRects().length)return;
+      focusTarget.dataset.focus='own';
+      focusTarget.dataset.settingsJumpTarget='';
+      focusTarget.addEventListener('blur',()=>delete focusTarget.dataset.settingsJumpTarget,{once:true});
+      focusTarget.focus({preventScroll:true});
+      anchor.scrollIntoView({block:control?'center':'start'});
+    };
+    const hiddenPanel=control?.closest<HTMLElement>('[hidden][id]');
+    const disclosure=hiddenPanel&&Array.from(section.querySelectorAll<HTMLButtonElement>('button[aria-controls]')).find(button=>button.getAttribute('aria-controls')===hiddenPanel.id&&button.getAttribute('aria-expanded')==='false');
+    if(disclosure){disclosure.click();requestAnimationFrame(focus);}
+    else focus();
   }
   function groupHeading(key:typeof groups[number]['key']){
     const group=groups.find(entry=>entry.key===key);

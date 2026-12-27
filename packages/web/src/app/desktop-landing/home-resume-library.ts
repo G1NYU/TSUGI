@@ -22,6 +22,7 @@ import { currentAioResumeAccount, useHomeAioResume } from './home-aio-resume';
 import { kaiAppearanceProfile } from '@/components/shell/watch-preferences';
 import { normalizeHomeResumePriority, type HomeResumePriority } from '@/lib/up-next';
 import { storedMap } from '@/lib/storage';
+import { useWorkspaceScope } from '@/lib/workspace-navigation-memory';
 const homePriorities=storedMap<HomeResumePriority>('tsugi-home-priorities-v1',20);
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
@@ -49,6 +50,7 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
   const [manga,setManga]=React.useState<Result>(empty);
   const [novels,setNovels]=React.useState<Result>(empty);
   const [revision,setRevision]=React.useState(0);
+  const browseScope=useWorkspaceScope(),previousScope=React.useRef(browseScope);
   const [hidden,setHidden]=React.useState(()=>new Set(dismissed));
   const destination=readStreamingDestination();
   const watchPreferred=moviesEntryArea(!!currentServer(),!!actions?.openWatchPane,destination)==='watch';
@@ -61,7 +63,11 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
   React.useEffect(()=>{
     if(!enabled)return;
     let active=true;
-    setBooks(initial(canBooks));setManga(initial(canManga));setNovels(initial(canNovels));
+    const retain=browseScope!==null&&browseScope===previousScope.current;
+    previousScope.current=browseScope;
+    const loading=(old:Result,available:boolean):Result=>retain&&available?{...old,status:'loading'}:initial(available);
+    const failed=(old:Result):Result=>retain?{...old,status:'error'}:{status:'error',rows:[]};
+    setBooks(old=>loading(old,canBooks));setManga(old=>loading(old,canManga));setNovels(old=>loading(old,canNovels));
     if(canBooks)void listBooks().then(value=>{
       if(!active)return;
       const rows=bookResumeRows(value),art=new Map<string,MediaArt>();
@@ -71,10 +77,10 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
         if(book)art.set(resumeKey(row.target),book.customCover instanceof Blob?{cover:book.customCover}:{url:bookCoverUrl(book.metadata),cover:book.cover instanceof Blob?book.cover:undefined});
       }
       setBooks({status:'ready',rows,art});
-    }).catch(()=>{if(active)setBooks({status:'error',rows:[]});});
+    }).catch(()=>{if(active)setBooks(failed);});
     if(canManga)void readRequest<unknown>({kind:'history'}).then(value=>{
       if(active)setManga({status:'ready',rows:mangaResumeRows(value)});
-    }).catch(()=>{if(active)setManga({status:'error',rows:[]});});
+    }).catch(()=>{if(active)setManga(failed);});
     if(canNovels)void (async()=>{
       const entries=loadLightNovels(localStorage).entries,links=readNovelSourceLinks();
       if(!entries.some(entry=>exactNovelResume(entry,links.get(entry.id)))){if(active)setNovels({status:'ready',rows:[]});return;}
@@ -93,9 +99,9 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
         return [row];
       });
       if(active)setNovels({status:'ready',rows,art});
-    })().catch(()=>{if(active)setNovels({status:'error',rows:[]});});
+    })().catch(()=>{if(active)setNovels(failed);});
     return()=>{active=false;};
-  },[enabled,revision,canBooks,canManga,canNovels]);
+  },[enabled,revision,canBooks,canManga,canNovels,browseScope]);
   const rows=upNextRows([...aio.rows,...books.rows,...manga.rows,...novels.rows,...musicRows].filter(row=>!hidden.has(resumeKey(row.target))));
   const progress=watchRow?.progress;
   const watchEntry:ResumeRow|undefined=watchRow&&progress&&watchProfile!==undefined?{
@@ -106,11 +112,12 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
   // Only persist a local default or a confirmed unlocked account's preference.
   // The key is a digest, never the server URL, profile name or token.
   const account=currentAioResumeAccount();
-  const scope=account?kaiAppearanceProfile(account.base,account.userId):watchProfile!==undefined?'watch:'+watchProfile:!currentServer()?'local':null;
+  const scope=account&&aio.accountVerified?kaiAppearanceProfile(account.base,account.userId):watchProfile!==undefined?'watch:'+watchProfile:!currentServer()?'local':null;
   const [priorityChoice,setPriorityChoice]=React.useState<{scope:string;value:HomeResumePriority}>();
   const priority=scope?(priorityChoice?.scope===scope?priorityChoice.value:normalizeHomeResumePriority(homePriorities.get(scope))):'automatic';
   const setPriority=(value:HomeResumePriority)=>{
-    if(!scope)return;
+    const current=currentAioResumeAccount();
+    if(!scope||account&&(current?.base!==account.base||current.userId!==account.userId||current.token!==account.token))return;
     const next=normalizeHomeResumePriority(value);
     homePriorities.set(scope,next==='automatic'?undefined:next);
     setPriorityChoice({scope,value:next});

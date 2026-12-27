@@ -4,7 +4,7 @@ import React from 'react';
 import { BiShuffle } from 'react-icons/bi';
 import { Button } from '@aiostreams/ui/button';
 import { Skeleton } from '@aiostreams/ui/skeleton';
-import { LuffyError } from '@/components/desktop-error';
+import { AioRecovery, aioAuthRequired } from '@/components/aio-recovery';
 import { useSession } from '@/lib/jellyfin/session';
 import { useItemPages } from '@/lib/jellyfin/queries';
 import {
@@ -122,11 +122,10 @@ export function FavouritesPage({ kind }: { kind?: string }) {
             setKind(next === KINDS[0].value ? undefined : next)
           }
         />
+        {!channels&&pages.isError&&<AioRecovery error={pages.error} title={t`Could not load your favourites`} busy={pages.isFetching} retry={()=>void pages.refetch()} />}
         {channels ? (
           <FavouriteChannels />
-        ) : pages.isError ? (
-          <LuffyError title={t`Could not load your favourites`} />
-        ) : (
+        ) : !pages.isError || pages.data&&!aioAuthRequired(pages.error) ? (
           <>
             <div data-nav-start>
               <MixedGrid
@@ -135,13 +134,13 @@ export function FavouritesPage({ kind }: { kind?: string }) {
                 loading={pages.isLoading}
               />
             </div>
-            {!pages.isLoading && !items.length && (
+            {!pages.isError && !pages.isLoading && !items.length && (
               <p className="text-[--muted]">
                 <Trans>Nothing marked as a favourite yet.</Trans>
               </p>
             )}
           </>
-        )}
+        ) : null}
         {pages.isFetchingNextPage && (
           <Skeleton className="h-40 w-full rounded-xl" />
         )}
@@ -173,10 +172,11 @@ function FavouriteChannels() {
     '800px',
     [channels.length]
   );
-  if (pages.isError)
-    return <LuffyError title={t`Could not load your favourites`} />;
+  if (pages.isError&&(!pages.data||aioAuthRequired(pages.error)))
+    return <AioRecovery error={pages.error} title={t`Could not load your favourites`} busy={pages.isFetching} retry={()=>void pages.refetch()} />;
   return (
     <>
+      {pages.isError&&<AioRecovery error={pages.error} title={t`Could not load your favourites`} busy={pages.isFetching} retry={()=>void pages.refetch()} />}
       <div data-nav-start>
         <CardGrid shape="wide">
           {channels.map((channel) => (
@@ -189,7 +189,7 @@ function FavouriteChannels() {
           ))}
         </CardGrid>
       </div>
-      {!pages.isLoading && !channels.length && (
+      {!pages.isError && !pages.isLoading && !channels.length && (
         <p className="text-[--muted]">
           <Trans>No favourite channels yet.</Trans>
         </p>

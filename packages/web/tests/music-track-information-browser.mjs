@@ -122,6 +122,113 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     await dialog.waitFor({ state: 'detached' });
     await music.locator('[data-ui="music-collection-workspace"]').getByRole('heading', { name: 'Navigation fixture artist', exact: true }).waitFor();
     assert.equal(await page.evaluate(() => window.__readerFixture.nativeMessages.filter(message => message.type === 'music-audio-load').length), 1);
-    console.log('PASS: compact Track details, exact playlist membership and multi-selection, and navigation without restarting audio.');
+    // Remove only the local history entry; its playlist and queue remain.
+    await page.keyboard.press('Escape');
+    await music.locator('[data-ui="music-collection-workspace"]').waitFor({state:'hidden'});
+    await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Recently played',exact:true}).click();
+    const library=music.locator('[data-ui="tsugi-library"]');
+    await library.getByRole('button',{name:'Select history entries',exact:true}).click();
+    const recent=page.getByRole('dialog',{name:'Select recently played tracks',exact:true});
+    await recent.getByRole('checkbox',{name:'Select all shown tracks',exact:true}).check();
+    await recent.getByRole('button',{name:'Review removal',exact:true}).click();
+    await recent.getByRole('button',{name:'Remove selected from history',exact:true}).click();
+    await recent.waitFor({state:'detached'});
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-recent-music-v1')??'[]').length===0);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1')).find(list=>list.id==='exact-containment')),persisted);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue),afterRemoval.queue);
+    await page.locator('[data-sonner-toast]').filter({hasText:'Removed from recently played.'}).getByRole('button',{name:'Undo',exact:true}).click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-recent-music-v1')??'[]').some(row=>row.track.id==='abcdefghijk'));
+    // Exercise the populated, compact library with all 1,000 actual rows.
+    // These are synthetic metadata; opening either kind of menu must not
+    // resolve a stream or duplicate one menu tree per row.
+    await page.evaluate(sourceId=>{
+      const key='tsugi-independent-playlists-v1',lists=JSON.parse(localStorage.getItem(key)??'[]');
+      lists.push({id:'large-fixture',name:'Large fixture collection',tracks:Array.from({length:1000},(_,at)=>({
+        id:String(at+1).padStart(11,'0'),title:'Large fixture track '+String(at+1).padStart(4,'0'),artist:'Fixture artist',sourceId,
+      }))});
+      localStorage.setItem(key,JSON.stringify(lists));
+      window.dispatchEvent(new Event('tsugi-music-library-restored'));
+    },yt);
+    await library.locator('.oto-library-tabs').getByRole('button',{name:'Overview',exact:true}).click();
+    await library.locator('[data-music-nav-key="playlist:large-fixture"]').click();
+    const large=library.locator('[data-library-view="large-fixture"]');
+    await large.locator('button.tsugi-track-play-target[aria-label="Large fixture track 0001"]').waitFor();
+    assert.equal(await large.locator('.tsugi-collection-row').count(),1000);
+    assert.equal(await library.locator('[data-ui="watch-catalogue-menu-host"]').count(),1,'one shared menu host, independent of collection size');
+    assert.equal(await large.locator('.tsugi-collection-play[data-watch-shared-menu-trigger="true"]').count(),1000);
+    assert.equal(await large.locator('button.oto-library-queue[aria-expanded="false"]').count(),1000,'lightweight closed menu buttons for all rows');
+    const rows=large.locator('.tsugi-collection-row');
+    const first=rows.first(),last=rows.last(),middle=rows.nth(500);
+    const table=large.locator('.oto-library-track-table');
+    assert.equal(await table.locator('.tsugi-collection-tracks').getAttribute('data-long-tracks'),'true');
+    const geometry=target=>target.evaluate(element=>{
+      const box=node=>node?.getBoundingClientRect().toJSON();
+      const table=element.closest('.oto-library-track-table'),header=table.querySelector('.tsugi-collection-columns');
+      return {tableWidth:table.clientWidth,tableOverflow:table.scrollWidth>table.clientWidth+1,
+        row:box(element),play:box(element.querySelector('.tsugi-collection-play')),time:box(element.querySelector('.tsugi-track-duration')),
+        queue:box(element.querySelector('.oto-library-queue')),remove:box(element.querySelector('.oto-library-remove')),
+        header:getComputedStyle(header).display==='none'?null:box(header.children[4]),overflow:element.scrollWidth>element.clientWidth+1};
+    });
+    for(const width of [2048,900,440]){
+      await page.setViewportSize({width,height:900});
+      // No descendant geometry on the far-away row; verify its reserved
+      // block size and auto containment without forcing a full layout.
+      await first.scrollIntoViewIfNeeded();
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const a=await geometry(first);
+      const expected=a.tableWidth<=440?104:64;
+      const deferred=await middle.evaluate(element=>({mode:getComputedStyle(element).contentVisibility,
+        intrinsic:getComputedStyle(element).containIntrinsicBlockSize,height:element.getBoundingClientRect().height}));
+      assert.equal(deferred.mode,'auto','unfocused distant row uses content visibility');
+      assert.equal(deferred.intrinsic.split(/\s+/).at(-1),expected+'px','reserve the current actual table breakpoint (Chromium may serialize auto)');
+      assert.ok(Math.abs(deferred.height-expected)<=1,'unseen row still occupies its full expected block: '+JSON.stringify(deferred));
+      await last.scrollIntoViewIfNeeded();
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const z=await geometry(last);
+      assert.ok(!a.tableOverflow&&!z.tableOverflow&&!a.overflow&&!z.overflow,'no horizontal overflow: '+JSON.stringify({a,z}));
+      assert.ok(Math.abs(a.row.height-expected)<=1&&Math.abs(z.row.height-expected)<=1,'first and final row keep the reserved heights: '+JSON.stringify({a,z}));
+      assert.ok(Math.abs(a.time.right-z.time.right)<=1&&Math.abs(a.queue.left-z.queue.left)<=1&&Math.abs(a.remove.left-z.remove.left)<=1,
+        'duration, queue and remove columns align at opposite ends of long list: '+JSON.stringify({a,z}));
+      if(a.header)assert.ok(Math.abs(a.header.right-a.time.right)<=1&&Math.abs(z.header.right-z.time.right)<=1,'visible header aligns with duration column');
+      if(expected===104)assert.ok(!a.header&&!z.header&&a.queue.top>=a.play.bottom-1&&z.queue.top>=z.play.bottom-1&&
+        a.remove.top>=a.play.bottom-1&&z.remove.top>=z.play.bottom-1,'compact action buttons remain on the actual second line');
+      assert.ok(z.row.bottom>0&&z.row.top<900,'last row actually scrolled into the viewport');
+      assert.equal(await rows.count(),1000,'no virtualized-away rows');
+    }
+    const row=last.locator('button.tsugi-track-play-target[aria-label="Large fixture track 1000"]');
+    // The modal menu intentionally aria-hides its background. Keep the
+    // actual owner button addressable for expanded-state assertions while open.
+    const queueButton=last.locator('button.oto-library-queue[aria-label="Queue actions"]');
+    const beforeLarge=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue);
+    // A real Tab from the preceding occurrence must focus the last row,
+    // not skip it at an off-screen containment boundary.
+    const previousRemove=rows.nth(998).locator('button.oto-library-remove[aria-label="Remove track from playlist"]');
+    await previousRemove.scrollIntoViewIfNeeded();await previousRemove.focus();
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Large fixture track 1000');
+    assert.equal(await last.evaluate(element=>getComputedStyle(element).contentVisibility),'visible','keyboard focus immediately paints the entire actual row');
+    await row.press('Shift+F10');
+    const rowMenu=page.getByRole('menu',{name:'Actions for Large fixture track 1000',exact:true});
+    await rowMenu.getByRole('menuitem',{name:'Track details',exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await rowMenu.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Large fixture track 1000');
+    await queueButton.focus();await queueButton.press('Enter');
+    const queueMenu=page.locator('[data-ui="music-queue-menu"][role="menu"]');
+    await queueMenu.getByRole('menuitem',{name:'Play next',exact:true}).waitFor();
+    assert.equal(await queueButton.getAttribute('aria-expanded'),'true');
+    await page.keyboard.press('Escape');
+    await queueMenu.waitFor({state:'hidden'});
+    assert.equal(await queueButton.getAttribute('aria-expanded'),'false');
+    assert.ok(await queueButton.evaluate(button=>document.activeElement===button),'shared explicit menu restores focus to its actual visible button');
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue),beforeLarge,'open/dismiss does not alter queue');
+    await queueButton.click();
+    await queueMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
+    await page.waitForFunction(sourceId=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.some(track=>track.id==='00000001000'&&track.queueSourceId===sourceId),yt);
+    const afterLarge=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue);
+    assert.deepEqual(afterLarge.slice(0,beforeLarge.length),beforeLarge,'same source and exact selected occurrence appended, existing order preserved');
+    assert.equal(afterLarge.length,beforeLarge.length+1);
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(message=>message.type==='music-audio-load').length),1,'queue actions never restart playback');
+    console.log('PASS: compact Track details, exact playlist/history Undo, 1,000 library rows with stable deferred layout, aligned columns, one shared menu host and actual keyboard/pointer queue actions.');
   } finally { await page.close(); }
 }

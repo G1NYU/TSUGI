@@ -1,4 +1,6 @@
 import { t } from '@lingui/core/macro';
+import { aioErrorMessage, aioAuthRequired } from '@/components/aio-recovery';
+import { JellyfinError } from '@/lib/jellyfin/client';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
 import { createPortal } from 'react-dom';
@@ -208,6 +210,7 @@ export function PlayerPage({
   playlist,
   mini,
   viewingId,
+  episodeEnd,
 }: {
   itemId: string;
   sourceId: string;
@@ -216,6 +219,7 @@ export function PlayerPage({
   playlist?: string;
   mini: boolean;
   viewingId?: string;
+  episodeEnd: PlayerProps['episodeEnd'];
 }) {
   const { client, user } = useSession();
   const download = useDownloadOf(itemId);
@@ -250,7 +254,6 @@ export function PlayerPage({
     PlayerProps,
     'startMs' | 'onCovered' | 'playlist' | 'mini' | 'onQuality' | 'episodeEnd'
   > | null>(null);
-  const [stopAfter, setStopAfter] = React.useState(false);
   const [restart, setRestart] = React.useState<{ at: number; n: number }>();
   const changeQuality = React.useCallback((bitrate: number, at: number) => {
     settings.player.quality.write(bitrate);
@@ -265,7 +268,7 @@ export function PlayerPage({
   const gone =
     !playing &&
     !!item.data &&
-    (exact ? verified && (info.isError || !!info.data && !source) : info.data ? !source : !sourceId && !!listed.error);
+    (exact ? verified && (info.error instanceof JellyfinError && info.error.status===404 || !info.isError && !!info.data && !source) : !info.isError && !!info.data && !source);
   // A named version that is gone: its release from another addon, else the
   // first where the setting skips the list.
   let standIn: SourceInfo | undefined;
@@ -284,7 +287,7 @@ export function PlayerPage({
   miniNow.current = mini;
   React.useEffect(() => {
     if (!missing || !item.data) return;
-    if (exact && !info.isError) confirmedVersions.set(client.base, user.Id, item.data);
+    if (exact) confirmedVersions.set(client.base, user.Id, item.data);
     else if (!exact) lastVersions.set(itemId, undefined);
     // In the mini player, a title moved on to has no page to list its versions on.
     if (miniNow.current) {
@@ -320,8 +323,8 @@ export function PlayerPage({
 
   const loading =
     (!item.data && item.isLoading) ||
-    listed.isLoading ||
-    info.isLoading || (exact && !verified) ||
+    listed.isLoading || (!playing&&listed.isError&&listed.isFetching) ||
+    info.isLoading || (!playing&&info.isError&&info.isFetching) || (!playing&&fetched.isError&&fetched.isFetching) || (exact && !!named && !verified) ||
     playback.isLoading ||
     picks.isLoading ||
     youTube.isLoading ||
@@ -336,7 +339,18 @@ export function PlayerPage({
     },
     []
   );
-  const failed = missing
+  // A transient error is not proof the named version has disappeared. Keep
+  // the exact ID and confirmed seek on this route until retry or an explicit
+  // version choice; a successful missing response still opens the picker.
+  const failedQuery = local ? null : fetched.isError && !fetched.data ? fetched : info.isError ? info : listed.isError ? listed : null;
+  const retryQuery=failedQuery ? {
+    label:aioAuthRequired(failedQuery.error)?t`Account settings`:t`Retry this version`,
+    run:()=>{if(aioAuthRequired(failedQuery.error))navigate(to.settings('account'));else void failedQuery.refetch();},
+  } : undefined;
+  const chooseVersion=!!item.data&&!channel&&!aioAuthRequired(failedQuery?.error)
+    ? () => navigate(versionsPath(item.data!,playlist,false,startMs),{replace:true})
+    : undefined;
+  const failed = failedQuery ? aioErrorMessage(failedQuery.error) : missing
     ? t`Nothing plays on this channel right now.`
     : youTubeId && !youTube.data
       ? t`This video didn't load.`
@@ -365,13 +379,13 @@ export function PlayerPage({
             onCovered={setCovered}
             mini={mini}
             onQuality={changeQuality}
-            episodeEnd={{ active: stopAfter, set: setStopAfter }}
+            episodeEnd={episodeEnd}
           />
         </VersionPickerProvider>
       ) : loading ? null : (
-        <Failure itemId={itemId} message={failed} zap={zap} diagnostic={{
-          category: missing ? 'channel-unavailable' : youTubeId && !youTube.data ? 'online-video-unavailable' : 'version-unavailable',
-          engine:'not-started',source:'not-selected',
+        <Failure itemId={itemId} message={failed} retry={retryQuery} onVersions={chooseVersion} zap={zap} diagnostic={{
+          category: failedQuery ? 'server-request-failed' : missing ? 'channel-unavailable' : youTubeId && !youTube.data ? 'online-video-unavailable' : 'version-unavailable',
+          engine:'not-started',source:'not-selected',retryAvailable:!!retryQuery,
         }} />
       )}
     </>
@@ -951,6 +965,7 @@ function Player({
     onEnded,
     onClosed: stop,
     onAdvance: (next) => {
+      if (episodeEnd.active&&!inParty) { stop(); return; }
       countPlayedOn();
       playOn({
         itemId: next.itemId,

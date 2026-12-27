@@ -77,7 +77,7 @@ function contextOpener(event:React.MouseEvent|React.KeyboardEvent):HTMLElement|u
 type CardMenuProps={title:string;actions?:CardContextAction[];disabled?:boolean;cinematic?:boolean};
 export type CardContextActions=CardContextAction[]|(()=>CardContextAction[]);
 type CardTriggerProps=Omit<CardMenuProps,'actions'>&{actions?:CardContextActions;children:React.ReactElement};
-type SharedTarget={read:()=>CardMenuProps;opener:HTMLElement;keyboard:boolean};
+type SharedTarget={read:()=>CardMenuProps;opener:HTMLElement;keyboard:boolean;ui?:string;onOpenChange?:(open:boolean)=>void};
 const OpenCardMenu=React.createContext<((target:SharedTarget,at:{clientX:number;clientY:number})=>void)|null>(null);
 
 function CardMenuEntries({title,actions=[],disabled,confirmation,select}:{title:string;actions?:CardContextAction[];disabled?:boolean;confirmation:ReturnType<typeof useActionConfirmation>;select:(action:CardContextAction,event:Event)=>void}){
@@ -111,7 +111,7 @@ function SharedCardMenuHost({children}:{children:React.ReactNode}){
   const title=target?.menu.title??'';
   return <OpenCardMenu.Provider value={open}>
     {children}
-    <ContextMenu modal={!portalContainer} onOpenChange={confirmation.reset}>
+    <ContextMenu modal={!portalContainer} onOpenChange={opened=>{confirmation.reset(opened);target?.source.onOpenChange?.(opened);}}>
       <ContextMenuTrigger ref={trigger} className="hidden" data-ui="watch-catalogue-menu-host"/>
       {target&&<ContextMenuContent portalContainer={portalContainer}
         onCloseAutoFocus={event=>{
@@ -124,7 +124,7 @@ function SharedCardMenuHost({children}:{children:React.ReactNode}){
           if(target.source.keyboard&&event.target===event.currentTarget)
             event.currentTarget.querySelector<HTMLElement>('[role="menuitem"]:not([data-disabled])')?.focus({preventScroll:true});
         }}
-        data-ui="watch-card-menu"
+        data-ui={target.source.ui??"watch-card-menu"}
         data-focus-handoff={confirmation.handoff||undefined} data-cinematic-motion={target.menu.cinematic||undefined} aria-label={t`Actions for ${title}`}>
         <CardMenuEntries {...target.menu} confirmation={confirmation} select={(action,event)=>{
           // A profile/collection can change while a menu is open. Never run
@@ -194,6 +194,40 @@ export function CardContextMenu(props:CardTriggerProps){
   const open=React.useContext(OpenCardMenu);
   if(!props.actions||(Array.isArray(props.actions)&&!props.actions.length))return props.children;
   return open?<SharedCardMenuTrigger props={props} open={open}/>:<LocalCardContextMenu {...resolveMenu(props)}>{props.children}</LocalCardContextMenu>;
+}
+
+/** Large lists also share the explicit action button's menu. It opens the
+ * same collision-aware host from the button's lower edge; no idle Radix
+ * dropdown instance or action list is mounted for each off-screen row. */
+type CardMenuButtonProps=Omit<CardMenuProps,'actions'>&{
+  actions:()=>CardContextAction[];
+  ui:string;
+  trigger:React.ReactElement<React.ButtonHTMLAttributes<HTMLButtonElement>>;
+};
+export function CardMenuButton(props:CardMenuButtonProps){
+  const open=React.useContext(OpenCardMenu);
+  return open?<SharedCardMenuButton {...props} open={open}/>:<CardActionDropdown title={props.title} actions={props.actions()} disabled={props.disabled} trigger={props.trigger} align="end" ui={props.ui} cinematic={props.cinematic}/>;
+}
+function SharedCardMenuButton({open,...props}:CardMenuButtonProps&{open:NonNullable<React.ContextType<typeof OpenCardMenu>>}){
+  const latest=React.useRef(props);latest.current=props;
+  const [expanded,setExpanded]=React.useState(false);
+  const show=(opener:HTMLButtonElement)=>{
+    if(props.disabled||opener.disabled)return;
+    const rect=opener.getBoundingClientRect();
+    open({opener,keyboard:true,ui:props.ui,onOpenChange:setExpanded,read:()=>{
+      const next=latest.current;
+      return {title:next.title,disabled:next.disabled,cinematic:next.cinematic,actions:next.actions()};
+    }},{clientX:rect.right,clientY:rect.bottom});
+  };
+  return React.cloneElement(props.trigger,{
+    'aria-haspopup':'menu','aria-expanded':expanded,
+    onClick:event=>{props.trigger.props.onClick?.(event);if(!event.defaultPrevented)show(event.currentTarget);},
+    onKeyDown:event=>{
+      props.trigger.props.onKeyDown?.(event);
+      if(event.defaultPrevented||!['ArrowDown','ArrowUp'].includes(event.key))return;
+      event.preventDefault();show(event.currentTarget);
+    },
+  });
 }
 
 function LocalCardContextMenu({title,actions,disabled,children,cinematic}:CardMenuProps&{children:React.ReactElement}){

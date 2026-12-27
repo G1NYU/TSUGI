@@ -1,7 +1,7 @@
 import { recordingAlbumCover } from '../src/lib/music/youtube-music';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays,
+  makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays, planRecentMusicRemoval, undoRecentMusicRemoval,
 } from '../src/lib/music/history';
 
 const saved = new Map<string, string>();
@@ -21,6 +21,20 @@ describe('Tsugi recent listening', () => {
     const first = makeRecentPlay('one', { id: 'song', title: 'One', artist: 'A' });
     const another = makeRecentPlay('two', { id: 'song', title: 'One', artist: 'A' });
     expect(mergeRecentPlays(mergeRecentPlays([first], another), first)).toEqual([first, another]);
+  });
+  it('removes exact source-bound occurrences, preserves order and refuses stale history undo', () => {
+    const track = { id:'same', title:'Song', artist:'Artist' };
+    const first = makeRecentPlay('one',track,1760000000000);
+    const second = makeRecentPlay('two',track,1760000000001);
+    const third = makeRecentPlay('one',{...track,id:'other'},1760000000002);
+    const rows = [first,second,third];
+    const removal = planRecentMusicRemoval(rows,[first,third])!;
+    expect(removal.after).toEqual([second]);
+    expect(undoRecentMusicRemoval(removal.after,removal)).toBe(rows);
+    expect(planRecentMusicRemoval(rows,[first,first])).toBeNull();
+    const replay = mergeRecentPlays(rows,makeRecentPlay('one',track,1760000000003));
+    expect(planRecentMusicRemoval(replay,[first])).toBeNull();
+    expect(undoRecentMusicRemoval(mergeRecentPlays(removal.after, first),removal)).toBeNull();
   });
   it('never persists a resolved stream URL', () => {
     const item = makeRecentPlay('one', {

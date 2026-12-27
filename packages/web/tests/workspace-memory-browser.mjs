@@ -9,6 +9,7 @@ function installMemoryFixture() {
   localStorage.setItem('tsugi.vault.intro', 'seen');
   localStorage.setItem('tsugi-book-shelf-layout-v1', 'grid');
   localStorage.setItem('aiostreams-desktop-music-remember-v1','true');
+  if(!localStorage.getItem('tsugi-independent-playlists-v1'))localStorage.setItem('tsugi-independent-playlists-v1',JSON.stringify([{id:'11111111-2222-4333-8444-555555555555',name:'Fixture songs',tracks:Array.from({length:48},(_,i)=>({id:'memory'+String(i).padStart(5,'0'),title:'Fixture saved song '+String(i).padStart(2,'0'),artist:'Fixture artist',sourceId:'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9'}))}]));
   localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9',kind:'youtube-music',url:'https://music.youtube.com/'}]));
   const fixture = window.__readerFixture;
   fixture.installed = true;
@@ -139,7 +140,42 @@ export async function verifyWorkspaceMemoryBrowser({browser,origin,installDeskto
       assert.equal(saved.workspace.area,'vault');
       assert.equal(saved.choices?.['music-view'],'overview','provider search falls back to safe local music library');
       assert.ok(!JSON.stringify(saved).includes('youtube.com'),'no provider URL in durable workspace');
-      console.log('PASS workspace browse memory',width,{scrollBook,scrollVault,scrollMusic});
+      await hub('music');
+      await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
+      await music.getByRole('group',{name:'Music collection'}).getByRole('button',{name:'Songs',exact:true}).click();
+      const libraryFilter=music.getByRole('textbox',{name:'Find tracks'});
+      await libraryFilter.fill('Fixture saved song');
+      await music.getByRole('combobox',{name:'Sort tracks'}).selectOption('title');
+      await music.getByRole('button',{name:'Fixture saved song 30',exact:true}).waitFor();
+      const durableMusicScroll=await page.evaluate(async()=>{
+        window.scrollTo(0,660);
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        return scrollY;
+      });
+      assert.ok(durableMusicScroll>200,'test requires scrolled saved Songs list');
+      await page.waitForFunction(y=>JSON.parse(localStorage.getItem('tsugi-workspace-navigation-v1')??'{}').local?.scroll?.music===y,durableMusicScroll);
+      await page.reload({waitUntil:'domcontentloaded'});
+      await libraryFilter.waitFor();
+      assert.equal(await libraryFilter.inputValue(),'Fixture saved song');
+      assert.equal(await music.getByRole('combobox',{name:'Sort tracks'}).inputValue(),'title');
+      await page.waitForFunction(y=>!document.getElementById('splash')&&Math.abs(window.scrollY-y)<=1,durableMusicScroll);
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-workspace-navigation-v1')??'{}').local?.scroll?.music),durableMusicScroll,'startup animation must not replace the saved scroll with zero');
+      assert.equal(await music.locator('[data-library-view="songs"]').count(),1);
+      await hub('read');
+      const reader=page.locator('.tsugi-read-root[data-page="read"]:visible');
+      const mangaSwitch=page.locator('[data-page="books"]:visible').getByRole('button',{name:'Manga',exact:true});
+      if(await mangaSwitch.count())await mangaSwitch.click();
+      const mangaFilter=reader.getByRole('textbox',{name:'Find in library'});
+      await mangaFilter.fill('Tsugi');
+      await reader.getByRole('combobox',{name:'Library sort'}).selectOption('recent');
+      await reader.getByRole('navigation',{name:'Library view'}).getByRole('button',{name:'In progress',exact:true}).click();
+      await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-workspace-navigation-v1')??'{}').local?.workspace?.pane==='manga');
+      await page.reload({waitUntil:'domcontentloaded'});
+      await mangaFilter.waitFor();
+      assert.equal(await mangaFilter.inputValue(),'Tsugi');
+      assert.equal(await reader.getByRole('combobox',{name:'Library sort'}).inputValue(),'recent');
+      assert.equal(await reader.getByRole('navigation',{name:'Library view'}).getByRole('button',{name:'In progress',exact:true}).getAttribute('aria-current'),'page');
+      console.log('PASS workspace browse memory',width,{scrollBook,scrollVault,scrollMusic,durableMusicScroll});
     }finally{await page.close();}
   }
   // The actual startup gate must verify the saved AIO account before showing

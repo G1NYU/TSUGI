@@ -1,10 +1,10 @@
+import { AioRecovery, aioAuthRequired } from '@/components/aio-recovery';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
 import { Button } from '@aiostreams/ui/button';
 import { Combobox } from '@aiostreams/ui/combobox';
 import { Skeleton } from '@aiostreams/ui/skeleton';
-import { LuffyError } from '@/components/desktop-error';
 import { useSession } from '@/lib/jellyfin/session';
 import {
   defaultGenre,
@@ -428,9 +428,8 @@ export function DiscoverPage({
           />
         </div>
 
-        {pages.isError ? (
-          <LuffyError title={t`Could not load this catalog`} />
-        ) : (
+        {pages.isError&&<AioRecovery error={pages.error} title={t`Could not load this catalog`} busy={pages.isFetching} retry={()=>void pages.refetch()} />}
+        {pages.isError&&(!pages.data||aioAuthRequired(pages.error)) ? null : (
           <>
             <div data-nav-start>
               <MixedGrid
@@ -439,7 +438,7 @@ export function DiscoverPage({
                 loading={pages.isLoading}
               />
             </div>
-            {!pages.isLoading && !items.length && (
+            {!pages.isError && !pages.isLoading && !items.length && (
               <p className="text-[--muted]">
                 <Trans>Nothing here.</Trans>
               </p>
@@ -462,13 +461,13 @@ export function DiscoverIndex({ lastViewId }: { lastViewId: string | null }) {
   const target = all.find((v) => v.Id === lastViewId) ?? all[0];
 
   React.useEffect(() => {
-    if (target?.Id) navigate(to.discover(target.Id), { replace: true });
-  }, [target?.Id]);
+    if (target?.Id&&!aioAuthRequired(views.error)) navigate(to.discover(target.Id), { replace: true });
+  }, [target?.Id,views.error]);
 
-  if (views.isError) {
+  if (views.isError&&(!views.data||aioAuthRequired(views.error))) {
     return (
       <PageMessage>
-        <LuffyError title={t`Could not load your catalogs`} className="mt-0" />
+        <AioRecovery title={t`Could not load your catalogs`} error={views.error} busy={views.isFetching} retry={()=>void views.refetch()}/>
       </PageMessage>
     );
   }

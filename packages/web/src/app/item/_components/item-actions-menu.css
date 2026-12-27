@@ -3,7 +3,7 @@
    rating, party and download dialogs rather than acting as simple choices. */
 :root[data-edition='kai'][data-host='desktop'] .UI-Popover__root.tsugi-item-actions-menu {
   background:var(--tsugi-picker-surface,var(--tsugi-panel));
-  backdrop-filter:none;
+  backdrop-filter:var(--tsugi-picker-filter,none);
   color:var(--tsugi-picker-ink,var(--tsugi-ink));
   border:1px solid var(--tsugi-picker-line,var(--tsugi-line));
   border-radius:var(--tsugi-picker-radius,12px);

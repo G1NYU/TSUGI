@@ -73,6 +73,7 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
   const matchingActions=orderedActions(actions,memory).filter(action=>words.every(word=>
     (action.label+' '+(action.detail??'')).toLocaleLowerCase().includes(word)));
   const actionGroup=(id:string)=>memory.pinned?.includes(id)?'pinned':memory.recent?.includes(id)?'recent':'available';
+  const quickActions=matchingActions.filter(action=>action.rememberable!==false&&canRememberAction(action.id)).slice(0,9);
   function invokeAction(action:SpotlightAction){
     if(openRequest.current)return;
     onClose();
@@ -93,6 +94,11 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
   return <dialog ref={dialog} className="tsugi-global-settings tsugi-library-search" data-command-palette={palette||actionMode||undefined} data-spotlight="" data-spotlight-idle={!query.trim()||undefined} aria-labelledby={title}
     onKeyDown={e=>{
       if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();onClose();return;}
+      if(actionMode&&!e.defaultPrevented&&e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.nativeEvent.isComposing&&!e.repeat){
+        const digit=/^Digit([1-9])$/.exec(e.code);
+        const action=digit&&quickActions[Number(digit[1])-1];
+        if(action){e.preventDefault();e.stopPropagation();invokeAction(action);return;}
+      }
       if(!navigates(e.nativeEvent))return;
       const rows=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[data-library-navigation]:not(:disabled)'));
       if(!rows.length)return;
@@ -124,8 +130,8 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
       {!!matchingActions.length&&<ul className="tsugi-library-search-results" aria-label={t`Available actions`}>
         {matchingActions.map((action,index)=>{const label=action.label;return <React.Fragment key={action.id}>
           {!query.trim()&&(index===0||actionGroup(matchingActions[index-1].id)!==actionGroup(action.id))&&actionGroup(action.id)!=='available'&&<li className="tsugi-spotlight-action-group">{actionGroup(action.id)==='pinned'?<Trans>Pinned</Trans>:<Trans>Recent actions</Trans>}</li>}
-          <li className="tsugi-spotlight-action-row" data-spotlight-group={actionGroup(action.id)}><button type="button" className="tsugi-read-row tsugi-library-search-result" data-library-navigation data-spotlight-action={action.id} onClick={()=>invokeAction(action)}>
-          <TsugiIcon name={action.icon}/><span><strong>{action.label}</strong>{action.detail&&<small>{action.detail}</small>}</span><TsugiIcon name="right" className="tsugi-spotlight-result-cue"/>
+          <li className="tsugi-spotlight-action-row" data-spotlight-group={actionGroup(action.id)}><button type="button" className="tsugi-read-row tsugi-library-search-result" data-library-navigation data-spotlight-action={action.id} aria-keyshortcuts={quickActions.includes(action)?'Alt+'+(quickActions.indexOf(action)+1):undefined} onClick={()=>invokeAction(action)}>
+          <TsugiIcon name={action.icon}/><span><strong>{action.label}</strong>{action.detail&&<small>{action.detail}</small>}</span>{quickActions.includes(action)?<kbd aria-hidden="true" className="tsugi-spotlight-action-key"><Trans>Alt</Trans> {quickActions.indexOf(action)+1}</kbd>:<TsugiIcon name="right" className="tsugi-spotlight-result-cue"/>}
         </button>{profile&&action.rememberable!==false&&canRememberAction(action.id)&&<button type="button" className="tsugi-spotlight-pin" aria-label={memory.pinned?.includes(action.id)?t`Unpin ${label}`:t`Pin ${label}`} aria-pressed={memory.pinned?.includes(action.id)??false} title={memory.pinned?.includes(action.id)?t`Unpin action`:t`Pin action`} onClick={event=>{const pin=event.currentTarget;const focused=document.activeElement===pin;toggleActionPin(action.id,profile);refreshActions();if(focused)requestAnimationFrame(()=>{if(pin.isConnected)pin.focus({preventScroll:true});});}}><TsugiIcon name="bookmark"/></button>}</li></React.Fragment>;})}
       </ul>}
     </>:<>

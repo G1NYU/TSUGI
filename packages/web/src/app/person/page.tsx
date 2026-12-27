@@ -1,7 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { Skeleton } from '@aiostreams/ui/skeleton';
-import { LuffyError } from '@/components/desktop-error';
+import { AioRecovery, aioAuthRequired } from '@/components/aio-recovery';
 import { useSession } from '@/lib/jellyfin/session';
 import { useItem, usePersonItems } from '@/lib/jellyfin/queries';
 import { posterUrl } from '@/lib/artwork/urls';
@@ -133,12 +133,11 @@ function Filmography({ personId }: { personId: string }) {
         </h2>
         <KindTabs types={types} onChange={setTypes} />
       </div>
-      {pages.isError ? (
-        <LuffyError title={t`Could not load their work`} />
-      ) : (
+      {pages.isError&&<AioRecovery error={pages.error} title={t`Could not load their work`} busy={pages.isFetching} retry={()=>void pages.refetch()} />}
+      {pages.isError&&(!pages.data||aioAuthRequired(pages.error)) ? null : (
         <>
           <MixedGrid items={items} client={client} loading={pages.isLoading} />
-          {!pages.isLoading && !items.length && (
+          {!pages.isError && !pages.isLoading && !items.length && (
             <p className="text-[--muted]">
               <Trans>Nothing found.</Trans>
             </p>
@@ -156,15 +155,16 @@ function Filmography({ personId }: { personId: string }) {
 /** A person's details and their work, found through TMDB when set up. */
 export function PersonPage({ personId }: { personId: string }) {
   const person = useItem(personId);
-  if (person.isError) {
+  if (person.isError&&(!person.data||aioAuthRequired(person.error))) {
     return (
       <PageMessage>
-        <LuffyError title={t`Could not load this person`} className="mt-0" />
+        <AioRecovery title={t`Could not load this person`} error={person.error} retry={()=>void person.refetch()} busy={person.isFetching}/>
       </PageMessage>
     );
   }
   return (
     <PageBody>
+      {person.isError&&<AioRecovery title={t`Could not refresh this person`} error={person.error} busy={person.isFetching} retry={()=>void person.refetch()}/>}
       {person.data ? (
         <Header person={person.data} />
       ) : (

@@ -528,7 +528,7 @@ mod reading_metadata_tests {
 #[serde(tag="kind",rename_all="kebab-case",deny_unknown_fields)]
 pub enum BackupAction {
     List,
-    RevealFolder,
+    RevealFolder {},
     Storage { #[serde(default)] detailed: bool },
     Save { archive: String },
     SaveScheduled { archive: String, keep: usize },
@@ -538,7 +538,7 @@ pub enum BackupAction {
 #[cfg(test)]
 #[test]
 fn managed_backup_reveal_has_no_path_argument() {
-    assert!(matches!(serde_json::from_value::<BackupAction>(serde_json::json!({"kind":"reveal-folder"})).unwrap(),BackupAction::RevealFolder));
+    assert!(matches!(serde_json::from_value::<BackupAction>(serde_json::json!({"kind":"reveal-folder"})).unwrap(),BackupAction::RevealFolder {}));
     assert!(serde_json::from_value::<BackupAction>(serde_json::json!({"kind":"reveal-folder","path":"C:/outside"})).is_err());
 }
 
@@ -846,6 +846,8 @@ pub enum Inbound {
     VaultPrioritize { request: String, id: String },
     VaultChecksum { request: String, id: String },
     VaultReveal { request: String, id: String },
+    VaultHistoryRemove { request: String, ids: Vec<String> },
+    VaultHistoryUndo { request: String, undo: String },
     VaultVideoOpen { request: String, id: String, start_ms: u32 },
     /// Forgets a download, and with `files` deletes what it saved.
     DownloadRemove {
@@ -1233,6 +1235,7 @@ pub enum Outbound {
     VaultPrioritizeResult { request: String, outcome: &'static str },
     VaultChecksumResult { request: String, digest: Option<String> },
     VaultRevealResult { request: String, revealed: bool },
+    VaultHistoryResult { request: String, outcome: &'static str, count: usize, undo: Option<String> },
     VaultVideoOpened { request: String, accepted: bool },
     /// The running download's video; `speed` in bytes a second.
     DownloadProgress {

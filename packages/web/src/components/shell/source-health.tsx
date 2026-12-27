@@ -106,7 +106,7 @@ export function SourceHealthSettings({ actions = {},onManageAio }: { actions?: S
       </button>
     </h3>
     <div id={panel} className="tsugi-source-health-panel" hidden={!expanded}>
-      {expanded && <><SourceHealthReport actions={actions} />{onManageAio&&<AioConnectionCheck onManage={onManageAio}/>}</>}
+      {expanded && <SourceHealthReport actions={actions} />}{onManageAio&&<AioConnectionCheck onManage={onManageAio} visible={expanded}/>}
     </div>
   </section>;
 }

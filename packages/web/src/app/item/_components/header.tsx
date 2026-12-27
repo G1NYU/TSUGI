@@ -1,8 +1,9 @@
+import { useRefractItemReceipt } from '@/features/player/refract-item-receipt';
 import { magneticAction } from '@/components/interaction-motion';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { BiCalendarAlt, BiDotsHorizontalRounded } from 'react-icons/bi';
+import { BiCalendarAlt, BiDotsHorizontalRounded, BiInfoCircle } from 'react-icons/bi';
 import { IoPlay } from 'react-icons/io5';
 import { LuRotateCcw } from 'react-icons/lu';
 import { Badge } from '@aiostreams/ui/badge';
@@ -149,6 +150,7 @@ export function Header({
 }) {
   const { client } = useSession();
   const picker = useVersionPicker();
+  const checkRefract=useRefractItemReceipt(item);
   const nextUp = useNextUpFor(item.Id!, item.Type === 'Series');
   const fetchNextUp = useFetchNextUp();
   // Play holds its place, and focus, while a show's next episode is on its way.
@@ -389,6 +391,7 @@ export function Header({
                 <ItemActionMenuContext.Provider value={true}>
                   <div className="tsugi-item-menu-group">
                     <SecondaryActions item={item} season={season} target={target} resumeMs={resumeMs} trailer={false} />
+                    {checkRefract&&<button type="button" className="tsugi-item-menu-row" onClick={checkRefract}><BiInfoCircle aria-hidden/><span><Trans>Refract delivery status</Trans></span></button>}
                   </div>
                   {!!links?.some(link => link.Name && link.Url) && (
                     <div className="tsugi-item-menu-links">

@@ -2,7 +2,9 @@ import type { FolderAudio } from './remembered-folder';
 
 // A folder can be moved without changing the playlists that refer to its files.
 // Compare the user-selected relative path and exact file stat; never use tags,
-// title similarity or a basename alone. This is not a content checksum.
+// title similarity or a basename alone. This is not a content checksum; the
+// Locate preview makes the stat witness explicit rather than hashing thousands
+// of files on every startup.
 export type FolderFileIdentity = { id: string; path: string; size: number; modified: number };
 export type FolderInventory = { active: string[]; files: FolderFileIdentity[] };
 export type FolderRecovery = {
@@ -45,12 +47,14 @@ export async function recoverMusicFolder(entries: readonly FolderAudio[], previo
       try { file = await entry.file.getFile(); } catch { return; }
       if (!Number.isSafeInteger(file.size) || file.size < 0 || !Number.isSafeInteger(file.lastModified)) return;
       const samePath = old.filter(row => row.path === entry.path && !witnessed.has(row.id));
-      const current = mode === 'same' ? samePath.filter(row => active.has(row.id)) : [];
-      const exact = samePath.filter(row => row.size === file.size && row.modified === file.lastModified);
-      const reused = current.length === 1 ? current[0] : exact.length === 1 ? exact[0] : undefined;
+      // A routine rescan may only keep the current active witness. Reattaching
+      // an older missing occurrence requires a deliberate Locate review.
+      const candidates = mode === 'same' ? samePath.filter(row => active.has(row.id)) : samePath;
+      const exact = candidates.filter(row => row.size === file.size && row.modified === file.lastModified);
+      const reused = exact.length === 1 ? exact[0] : undefined;
       const id = reused?.id ?? (mode === 'legacy' && validId(entry.id) ? entry.id : 'folder:' + crypto.randomUUID());
       if (reused) witnessed.add(reused.id);
-      return { entry: { ...entry, id }, identity: { id, path: entry.path, size: file.size, modified: file.lastModified } };
+      return { entry: { ...entry, id, witness:{size:file.size,modified:file.lastModified} }, identity: { id, path: entry.path, size: file.size, modified: file.lastModified } };
     }));
     for (const item of batch) if (item) { prepared.push(item.entry); files.push(item.identity); }
   }
@@ -61,4 +65,10 @@ export async function recoverMusicFolder(entries: readonly FolderAudio[], previo
     matched: witnessed.size, matchedPaths: files.filter(row => witnessed.has(row.id)).map(row => row.path), missing: [...active].filter(id => !found.has(id)).length,
     unmatched: prepared.length - witnessed.size,
   };
+}
+
+/** Verify fresh file stats at playback as well as scan time. A file can be
+ * replaced while the directory observer or explicit scan is still pending. */
+export function folderFileMatches(entry: FolderAudio, file: File): boolean {
+  return !!entry.witness && entry.witness.size === file.size && entry.witness.modified === file.lastModified;
 }

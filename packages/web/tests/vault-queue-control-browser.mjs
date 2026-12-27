@@ -9,7 +9,7 @@ function installVaultQueueFixture() {
   native.installed=true;
   const row=(id,state,bytes=0)=>({id:'vault-'+id,state,bytes,total:4096,error:state==='failed'?'Fixture interrupted':null,vault_title:id+'.epub',vault_direct:true});
   native.vaultJobs=[row('active','downloading',1024),row('first','queued'),row('priority','queued'),row('resume','failed',2048),row('missing','failed'),row('bulk-fresh','failed'),{...row('managed','failed'),vault_direct:false,vault_title:'managed.m4a'},row('present','done',4096),row('moved','done',4096)];
-  const fixture=window.__vaultQueueFixture={requests:[],stale:false};
+  const fixture=window.__vaultQueueFixture={requests:[],stale:false,undo:null};
   const host=window.aiostreamsApp, send=host.send.bind(host), subscribe=host.subscribe.bind(host);
   const listeners=new Set();
   host.subscribe=listener=>{
@@ -19,7 +19,24 @@ function installVaultQueueFixture() {
   };
   const emit=message=>queueMicrotask(()=>{for(const listener of listeners)listener(message);});
   const update=()=>emit({type:'download-state',folder:'Fixture downloads',jobs:native.vaultJobs.map(job=>({...job}))});
+  fixture.changeState=(id,state)=>{const job=native.vaultJobs.find(job=>job.id===id);job.state=state;update();};
   host.send=message=>{
+    if(message.type==='vault-history-remove'){
+      fixture.requests.push(message);
+      const before=native.vaultJobs.map(row=>({...row}));
+      fixture.undo={token:message.request,before,ids:message.ids};
+      native.vaultJobs=native.vaultJobs.filter(row=>!message.ids.includes(row.id));
+      update();emit({type:'vault-history-result',request:message.request,outcome:'removed',count:message.ids.length,undo:message.request});return;
+    }
+    if(message.type==='vault-history-undo'){
+      fixture.requests.push(message);
+      const undo=fixture.undo;
+      if(!undo||undo.token!==message.undo){emit({type:'vault-history-result',request:message.request,outcome:'changed',count:0,undo:null});return;}
+      const current=new Map(native.vaultJobs.map(row=>[row.id,row]));
+      native.vaultJobs=undo.before.flatMap(row=>current.get(row.id)||undo.ids.includes(row.id)?[current.get(row.id)||row]:[]);
+      fixture.undo=null;
+      update();emit({type:'vault-history-result',request:message.request,outcome:'restored',count:undo.ids.length,undo:null});return;
+    }
     if(message.type==='vault-retry'){
       fixture.requests.push(message);
       const job=native.vaultJobs.find(job=>job.id===message.id);
@@ -45,7 +62,7 @@ function installVaultQueueFixture() {
       emit({type:'vault-reveal-result',request:message.request,revealed:message.id==='vault-present'});
       return;
     }
-    if(message.type==='download-open'||message.type==='download-control')fixture.requests.push(message);
+    if(message.type==='download-open'||message.type==='download-control'||message.type==='download-remove')fixture.requests.push(message);
     return send(message);
   };
 }
@@ -99,6 +116,12 @@ export async function verifyVaultQueueControlBrowser({browser,origin,installDesk
     assert.equal((await requests()).filter(message=>message.review==='native-review-token').length,2);
     await page.setViewportSize({width:1440,height:950});
     await row('missing').getByRole('checkbox').check();
+    await page.evaluate(()=>window.__vaultQueueFixture.changeState('vault-missing','queued'));
+    await row('missing').getByRole('checkbox').waitFor({state:'detached'});
+    await page.evaluate(()=>window.__vaultQueueFixture.changeState('vault-missing','failed'));
+    await row('missing').getByRole('checkbox').waitFor();
+    assert.equal(await row('missing').getByRole('checkbox').isChecked(),false,'a transfer that leaves Failed does not revive stale selection');
+    await row('missing').getByRole('checkbox').check();
     await row('bulk-fresh').getByRole('checkbox').check();
     await row('managed').getByRole('checkbox').check();
     await page.getByText('3 selected',{exact:true}).waitFor();
@@ -126,6 +149,18 @@ export async function verifyVaultQueueControlBrowser({browser,origin,installDesk
     await clear.getByText('Your downloaded files will stay on this PC.').waitFor();
     await clear.getByRole('button',{name:'Keep entries',exact:true}).click();
     assert.equal(await row('present').getAttribute('data-state'),'done');
+    await row('present').getByRole('button',{name:'Remove from list',exact:true}).click();
+    await clear.getByRole('button',{name:'Remove entries',exact:true}).click();
+    await row('present').waitFor({state:'detached'});
+    const undo=page.locator('[data-ui="vault-history-undo"]');
+    await undo.getByText('1 completed entry removed.',{exact:false}).waitFor();
+    await page.evaluate(()=>window.__vaultQueueFixture.changeState('vault-active','paused'));
+    await undo.getByRole('button',{name:'Undo',exact:true}).click();
+    await row('present').waitFor();
+    await page.getByText('Restored 1 completed entry.',{exact:true}).waitFor();
+    assert.equal(await row('active').getAttribute('data-state'),'paused','undo preserves later unrelated edits');
+    assert.deepEqual((await requests()).filter(message=>message.type==='vault-history-remove').map(message=>message.ids),[['vault-present']]);
+    assert.equal((await requests()).filter(message=>message.type==='download-remove').length,0,'history never asks native to delete files');
     assert.deepEqual(errors,[]);
   } finally {await page.close();}
 }

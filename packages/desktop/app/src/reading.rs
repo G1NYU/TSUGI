@@ -996,11 +996,14 @@ fn execute(
         ReadAction::Chapter { id } => {
             let pages = reader.chapter(id)?;
             let count = pages.len();
+            let manga_id = pages.manga_id();
+            let last_page_read = pages.last_page_read();
+            let is_read = pages.is_read();
             *serial = serial.checked_add(1).ok_or("Reading session counter exhausted.")?;
             let session = format!("chapter-{}", *serial);
             *chapter = Some((id, session.clone(), pages));
             if let Ok(mut cache) = cache.lock() { *cache = None; }
-            Ok(json!({"id": id, "pageCount": count, "session": session}))
+            Ok(json!({"id": id, "mangaId": manga_id, "pageCount": count, "session": session, "lastPageRead": last_page_read, "isRead": is_read}))
         }
         ReadAction::CloseChapter { chapter_id, session } => {
             if chapter_id <= 0 || session.len() > 28 || !session.starts_with("chapter-") {

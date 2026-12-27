@@ -1,4 +1,5 @@
 import React from 'react';
+import { AioRecovery, aioAuthRequired } from '@/components/aio-recovery';
 import { BiChevronRight } from 'react-icons/bi';
 import { useSession } from '@/lib/jellyfin/session';
 import { useItemPages, type ItemPagesOptions } from '@/lib/jellyfin/queries';
@@ -48,8 +49,8 @@ export function ItemsRow({
     enabled: near,
   });
   const items = React.useMemo(
-    () => pages.data?.pages.flatMap((p) => p.Items ?? []) ?? [],
-    [pages.data]
+    () => aioAuthRequired(pages.error)?[]:pages.data?.pages.flatMap((p) => p.Items ?? []) ?? [],
+    [pages.data,pages.error]
   );
   const tv=appearance?.tv,quality=appearance?.quality;
   const landscape = !!tv || (items.length > 0 &&
@@ -91,6 +92,8 @@ export function ItemsRow({
 
   // Shown loading until fetched: the row itself must mount to come into view.
   return (
+    <>
+    {pages.isError&&<AioRecovery title={title} error={pages.error} busy={pages.isFetching} retry={()=>void pages.refetch()}/>}
     <MediaRow
       rowRef={ref}
       id={id}
@@ -114,5 +117,6 @@ export function ItemsRow({
     >
       {cards}
     </MediaRow>
+    </>
   );
 }

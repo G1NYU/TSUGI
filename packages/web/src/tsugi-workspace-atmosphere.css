@@ -150,28 +150,54 @@
  * frost belongs to the outer dialog; nested sections only tint that surface.
  * Do not turn the entire workspace into a second opaque black sheet. */
 :root[data-edition='kai'][data-host='desktop'] {
-  --tsugi-overlay-face:color-mix(in srgb,var(--tsugi-canvas) 62%,transparent);
+  --tsugi-overlay-strength:62%;
+  --tsugi-overlay-face:color-mix(in srgb,var(--tsugi-canvas) var(--tsugi-overlay-strength),transparent);
   --tsugi-overlay-scrim:rgb(0 0 0 / 18%);
   --tsugi-overlay-filter:blur(24px) saturate(1.35);
 }
 @media (prefers-reduced-transparency:reduce) {
   :root[data-edition='kai'][data-host='desktop'] {
-    --tsugi-overlay-face:color-mix(in srgb,var(--tsugi-canvas) 76%,transparent);
+    --tsugi-overlay-strength:76%;
     --tsugi-overlay-filter:none;
   }
 }
 @media (forced-colors:none) {
   :root[data-edition='kai'][data-host='desktop'] dialog.tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog[open],
-  :root[data-edition='kai'][data-host='desktop'] dialog:is(.tsugi-global-settings:not([data-spotlight]),.tsugi-novel-settings-dialog,.tsugi-update-dialog,.tsugi-reading-notebook,.tsugi-novel-reading-tools-dialog)[open] {
+  :root[data-edition='kai'][data-host='desktop'] dialog:is(.tsugi-global-settings:not([data-spotlight]),.tsugi-novel-settings-dialog,.tsugi-update-dialog,.tsugi-reading-notebook,.tsugi-novel-reading-tools-dialog,.tsugi-story-parts-dialog,.tsugi-home-desk .home-detail)[open] {
     background:var(--tsugi-overlay-face);
     backdrop-filter:var(--tsugi-overlay-filter);
     border-color:var(--tsugi-settings-rim);
     color:var(--tsugi-ink);
     --tsugi-muted:color-mix(in srgb,var(--tsugi-ink) 87%,var(--tsugi-canvas));
   }
-  :root[data-edition='kai'][data-host='desktop'] dialog:is(.tsugi-global-settings,.tsugi-novel-settings-dialog,.tsugi-update-dialog,.tsugi-reading-notebook,.tsugi-novel-reading-tools-dialog)::backdrop {
+  :root[data-edition='kai'][data-host='desktop'] dialog:is(.tsugi-global-settings,.tsugi-novel-settings-dialog,.tsugi-update-dialog,.tsugi-reading-notebook,.tsugi-novel-reading-tools-dialog,.tsugi-story-parts-dialog,.tsugi-home-desk .home-detail)::backdrop {
     background:var(--tsugi-overlay-scrim);
     backdrop-filter:none;
+  }
+  /* Player drawers and Reader's book details are also floating utilities.
+   * Keep the book's own palette and the player artwork underneath. */
+  :root[data-edition='kai'][data-host='desktop'] .oto-reference-stage[data-layout] .oto-reference-drawer,
+  :root[data-edition='kai'][data-host='desktop'] :is(.oto-mini-player .tsugi-mini-queue-panel,.oto-player .tsugi-stage-queue,.oto-player .tsugi-player-preferences,.oto-workspace-player-settings .tsugi-player-preferences) {
+    background:var(--tsugi-overlay-face);
+    backdrop-filter:var(--tsugi-overlay-filter);
+  }
+  :root[data-edition='kai'][data-host='desktop'] :is(.tsugi-mini-queue-panel,.tsugi-stage-queue) .tsugi-queue-heading {
+    position:static;
+    background:transparent;
+  }
+  /* The generic desktop popover was the remaining solid fallback. Reuse
+   * the picker material without changing placement or control geometry. */
+  :root[data-edition='kai'][data-host='desktop']:not(.playing) .UI-Popover__root:not(.UI-Combobox__popover) {
+    background:var(--tsugi-picker-surface);
+    border-color:var(--tsugi-picker-line);
+    backdrop-filter:var(--tsugi-picker-filter);
+  }
+  :root[data-edition='kai'][data-host='desktop'] .rd-book-host dialog.rd-book-details[open] {
+    background:color-mix(in srgb,var(--panel) var(--tsugi-overlay-strength),transparent);
+    backdrop-filter:var(--tsugi-overlay-filter);
+  }
+  :root[data-edition='kai'][data-host='desktop'] .rd-book-host dialog.rd-book-details::backdrop {
+    background:var(--tsugi-overlay-scrim);
   }
   /* The split illustration is intentionally sharp; the working pane and
    * masthead are continuous with the frosted root rather than charcoal caps. */
@@ -208,7 +234,7 @@
 }
 @media (forced-colors:active) {
   :root[data-edition='kai'][data-host='desktop'] dialog.tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog[open],
-  :root[data-edition='kai'][data-host='desktop'] dialog:is(.tsugi-global-settings:not([data-spotlight]),.tsugi-novel-settings-dialog,.tsugi-update-dialog,.tsugi-reading-notebook,.tsugi-novel-reading-tools-dialog)[open] {
+  :root[data-edition='kai'][data-host='desktop'] dialog:is(.tsugi-global-settings:not([data-spotlight]),.tsugi-novel-settings-dialog,.tsugi-update-dialog,.tsugi-reading-notebook,.tsugi-novel-reading-tools-dialog,.tsugi-story-parts-dialog,.tsugi-home-desk .home-detail)[open] {
     color:CanvasText;background:Canvas;border:1px solid CanvasText;backdrop-filter:none;
   }
 }

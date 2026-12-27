@@ -24,6 +24,10 @@ export function record(value: unknown): Record<string,unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)?value as Record<string,unknown>:{};
 }
 export function safeChoice(key: string, value: unknown): string|undefined {
+  if(key==='manga-category'){
+    const id=typeof value==='number'?value:typeof value==='string'&&/^(0|[1-9]\d{0,9})$/.test(value)?Number(value):NaN;
+    return Number.isSafeInteger(id)&&id>=0&&id<=0xffffffff?String(id):undefined;
+  }
   if(typeof value!=='string')return;
   if(Object.hasOwn(selections,key))return (selections[key as keyof typeof selections] as readonly string[]).includes(value)?value:undefined;
   // Library text is local. Reject URL/path/credential-shaped input.

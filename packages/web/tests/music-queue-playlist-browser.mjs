@@ -33,6 +33,11 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     }
     const queue = music.locator('[data-ui="mini-queue"]');
     await queue.locator('summary').click();
+    const miniPanel=queue.locator('.tsugi-mini-queue-panel');
+    if(await miniPanel.evaluate(()=>document.documentElement.dataset.edition==='kai')){
+      const paint=await miniPanel.evaluate(node=>{const style=getComputedStyle(node);const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');ctx.fillStyle=style.backgroundColor;ctx.fillRect(0,0,1,1);return {alpha:ctx.getImageData(0,0,1,1).data[3]/255,filter:style.backdropFilter,heading:getComputedStyle(node.querySelector('.tsugi-queue-heading')).backgroundColor};});
+      assert.ok(Math.abs(paint.alpha-.62)<.025&&paint.filter==='blur(24px) saturate(1.35)'&&paint.heading==='rgba(0, 0, 0, 0)','mini queue shares glass, without a dark header: '+JSON.stringify(paint));
+    }
     const save = queue.getByRole('button', { name: 'Save queue as playlist', exact: true });
     await save.click();
     const name = queue.getByRole('textbox', { name: 'Playlist name', exact: true });

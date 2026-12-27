@@ -129,6 +129,7 @@ pub enum Action {
     RefractStatus,
     RefractServerStatus { scope:String },
     RefractServerReceipt { scope:String,binding_id:String,viewing_id:String },
+    RefractServerItemReceipt { scope:String,binding_id:String,media_type:String,item_id:String,video_id:String },
     RefractServerLink { scope:String,enabled:bool },
     RefractServerRecord { scope:String,binding_id:String,progress:WatchProgress,viewing_id:String },
     RefractConnect { key: String },
@@ -207,7 +208,7 @@ pub fn kai_action_allowed(action: &Action) -> bool {
             | Action::WatchRating { .. } | Action::WatchHistory | Action::WatchCollections
             | Action::RefractStatus | Action::RefractConnect { .. } | Action::RefractEnable { .. }
             | Action::RefractThreshold { .. } | Action::RefractDisconnect { .. }
-            | Action::RefractSync | Action::RefractServerStatus { .. } | Action::RefractServerReceipt { .. }
+            | Action::RefractSync | Action::RefractServerStatus { .. } | Action::RefractServerReceipt { .. } | Action::RefractServerItemReceipt { .. }
             | Action::RefractServerLink { .. } | Action::RefractServerRecord { .. }
             | Action::DiscordWebhook { .. } => true,
             _ => false,
@@ -587,6 +588,7 @@ impl Registry {
             Action::RefractStatus=>Ok(self.refract.status()),
             Action::RefractServerStatus{scope}=>self.refract.server_status(&scope),
             Action::RefractServerReceipt{scope,binding_id,viewing_id}=> self.refract.server_receipt(&scope,&binding_id,&viewing_id),
+            Action::RefractServerItemReceipt{scope,binding_id,media_type,item_id,video_id}=> self.refract.server_item_receipt(&scope,&binding_id,media_type,item_id,video_id),
             Action::RefractServerLink{scope,enabled}=>self.refract.set_server_link(scope,enabled),
             Action::RefractServerRecord{scope,binding_id,progress,viewing_id}=>self.refract.record_server(&scope,&binding_id,progress,&viewing_id),
             Action::RefractConnect{key}=>self.refract.connect(key),
@@ -936,7 +938,7 @@ impl Worker {
         if matches!(&action,Action::ProfileList) ||
             matches!(&action,Action::ProfileRequest{action,..} if matches!(action.as_ref(),
                 Action::List|Action::ConfigureSource{..}|Action::WatchHistory|Action::WatchCollections|Action::WatchSetupStatus|
-                Action::MalAnimeList|Action::RefractStatus|Action::RefractServerReceipt{..}|Action::MdblistStatus|Action::SimklStatus|Action::SimklLibrary|Action::SimklTitleState{..}|Action::PosterPatternStatus|
+                Action::MalAnimeList|Action::RefractStatus|Action::RefractServerStatus{..}|Action::RefractServerReceipt{..}|Action::RefractServerItemReceipt{..}|Action::MdblistStatus|Action::SimklStatus|Action::SimklLibrary|Action::SimklTitleState{..}|Action::PosterPatternStatus|
                 Action::PollStreamOptions{..}|Action::CancelStreamOptions{..}|Action::Nuvio{..}|Action::DiscordWebhook{..})){
             return self.0.try_send((request,action,slot.generation)).is_ok();
         }
@@ -978,6 +980,7 @@ mod tests {
             json!({"kind":"browse-metadata","sourceId":0,"mediaType":"series","itemId":"tt123"}),
             json!({"kind":"refract-server-status","scope":"fixture-scope"}),
             json!({"kind":"refract-server-receipt","scope":"fixture-scope","bindingId":"fixture-binding","viewingId":"fixture-viewing"}),
+            json!({"kind":"refract-server-item-receipt","scope":"fixture-scope","bindingId":"fixture-binding","mediaType":"series","itemId":"tt123","videoId":"tt123:1:2"}),
             json!({"kind":"refract-server-link","scope":"fixture-scope","enabled":true}),
             json!({"kind":"refract-connect","key":"fixture-key"}),
         ] { assert!(kai_action_allowed(&scoped(value))); }

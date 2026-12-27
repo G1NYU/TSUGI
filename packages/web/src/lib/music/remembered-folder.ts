@@ -19,6 +19,7 @@ export type FolderAudio = {
   id: string;
   path: string;
   file: MusicFileHandle;
+  witness?: {size:number;modified:number};
   cover?: MusicFileHandle;
   lyrics?: MusicFileHandle;
   metadata?: LocalFolderMetadata;

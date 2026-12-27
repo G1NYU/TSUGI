@@ -2,7 +2,7 @@ import React from 'react';
 import './_components/detail-hero-readability.css';
 import { kaiEdition } from '@/lib/edition';
 import { t } from '@lingui/core/macro';
-import { LuffyError } from '@/components/desktop-error';
+import { AioRecovery, aioAuthRequired } from '@/components/aio-recovery';
 import { useSession } from '@/lib/jellyfin/session';
 import { useItem, useShowAhead } from '@/lib/jellyfin/queries';
 import { cn } from '@aiostreams/ui/core/styling';
@@ -82,10 +82,10 @@ export function ItemPage({
     }
   }, [data]);
 
-  if (item.isError) {
+  if (item.isError && (!data || aioAuthRequired(item.error))) {
     return (
       <PageMessage>
-        <LuffyError title={t`Could not load this title`} className="mt-0" />
+        <AioRecovery title={t`Could not load this title`} error={item.error} busy={item.isFetching} retry={()=>void item.refetch()} />
       </PageMessage>
     );
   }
@@ -110,6 +110,7 @@ export function ItemPage({
       data-favourite={data?.UserData?.IsFavorite || undefined}
       className="relative"
     >
+      {item.isError&&!pickId&&<div className="relative z-[2] px-4 pt-3"><AioRecovery title={t`Could not refresh this title`} error={item.error} busy={item.isFetching} retry={()=>void item.refetch()} /></div>}
       {pickId && <PickOnArrival key={`${pickId}|${!!quickResume}`} itemId={pickId} playlist={playlistId} quick={quickResume} resumeAt={resumeAt} />}
       <Backdrop
         images={art}

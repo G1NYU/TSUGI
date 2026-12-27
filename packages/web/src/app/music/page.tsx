@@ -1,3 +1,6 @@
+import { folderFileMatches } from '@/lib/music/folder-recovery';
+import { musicLoadError } from './load-error';
+import { musicLoadFailure } from '@/lib/music/load-failure';
 import { FolderRecoveryDialog } from './folder-recovery-dialog';
 import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
 import { useWorkspaceScrollMemory } from '@/lib/workspace-session-memory';
@@ -29,7 +32,7 @@ import { Trans } from '@lingui/react/macro';
 
 import {
   loadAddon, loadStore, desktopStoreSuggestions, manifestUrlFor, safeCatalogueLinks, isEclipseTrackUnavailable,
-  type EclipseCatalogItem, type EclipseStoreEntry, type EclipseTrack, type EclipseSearchResults, type EclipseStream,
+  type EclipseCatalogItem, type EclipseDetail, type EclipseStoreEntry, type EclipseTrack, type EclipseSearchResults, type EclipseStream,
 } from '@/lib/music/eclipse';
 import {
   readMusicSources, remembersMusicSources, saveMusicSources, youtubeMusicConnection, YOUTUBE_MUSIC_ID,
@@ -38,7 +41,7 @@ import {
 } from '@/lib/music/connections';
 import { SourceHealthBadge, SourceHealthCheck } from '@/components/shell/source-health';
 import { healthSource, readHealthFailure, sourceHealth } from '@/lib/source-health';
-import { providerFor, clearYouTubeMusicMetadata } from '@/lib/music/providers';
+import { providerFor, clearYouTubeMusicMetadata, type MusicPageSession } from '@/lib/music/providers';
 import { mountAddonHls } from '@/lib/music/eclipse-hls';
 import { storage } from '@/lib/storage';
 import { LOCAL_QUEUE_SOURCE, MUSIC_QUEUE_KEY, musicQueueSnapshot, playlistFromMusicQueue } from '@/lib/music/queue-persistence';
@@ -72,7 +75,7 @@ import { MusicPlayer, type RepeatMode } from './player';
 import { useSleepTimer } from '@/features/player/sleep-timer';
 import { AddToPlaylistDialog, type PlaylistDestination, type PlaylistPick } from './add-to-playlist-dialog';
 import { TrackInformation, type TrackInformationState } from './track-information';
-import type { CardContextAction } from '@/components/media/card-context-menu';
+import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { ListeningDesk } from './listening-desk';
 import { InkVideoSearch, InkWorkspace } from './ink-workspace';
 import { INK_RADIO_SOURCE, inkStation, inkStationTrack, type InkStation } from '@/lib/music/ink';
@@ -117,7 +120,7 @@ import { exactDiscoveryTrack } from '@/lib/music/metadata-discovery';
 import { eclipseSource, recordingSearchQuery, resolveEclipseFallback, terminalAudioFailure } from '@/lib/music/playback-fallback';
 import { musicResumeRows, type ResumeRow } from '@/lib/up-next';
 import { clearSmartPlayHistory, readSmartActivity, smartLibraryTracks, storeSmartActivity, updateSmartActivity } from '@/lib/music/smart-playlists';
-import { makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays, type RecentMusicPlay } from '@/lib/music/history';
+import { makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays, planRecentMusicRemoval, undoRecentMusicRemoval, type RecentMusicPlay } from '@/lib/music/history';
 
 const SAVED_PLAYLIST_ID = 'tsugi-saved-tracks';
 const RAIL_ALBUM_PREVIEW_COUNT = 3;
@@ -264,13 +267,19 @@ export function MusicPage({
   const lastSearchKey = React.useRef<string | undefined>(undefined);
   const catalogueSearch = React.useRef<AbortController | null>(null);
   const musicRoot = React.useRef<HTMLElement>(null);
-  const [navigation, setNavigation] = React.useState(()=>{
-    const view=readRememberedChoice('music-view');
-    if(!view)return initialMusicNavigation();
-    const nav=initialMusicNavigation({tab:'library',libraryView:view,collection:null,metadata:false});
-    nav.visits[0].library={filter:readRememberedChoice('music-filter')??'',sourceFilter:'all',sort:(readRememberedChoice('music-sort')??'original') as MusicLibraryVisit['sort'],group:null};
+  const memoryScope=useWorkspaceScope(),rememberStartup=useRememberStartup();
+  const originalScope=React.useRef(memoryScope);
+  const rememberedNavigation = (scope:string|null, changed=false) => {
+    const view=readRememberedChoice('music-view',scope);
+    if(!view&&!changed)return initialMusicNavigation();
+    const nav=initialMusicNavigation({tab:'library',libraryView:view??'overview',collection:null,metadata:false});
+    nav.visits[0].library={filter:readRememberedChoice('music-filter',scope)??'',sourceFilter:'all',sort:(readRememberedChoice('music-sort',scope)??'original') as MusicLibraryVisit['sort'],group:null};
     return nav;
-  });
+  };
+  const [scopedNavigation, setScopedNavigation] = React.useState(()=>({scope:memoryScope, navigation:rememberedNavigation(memoryScope)}));
+  // Render the new profile's safe destination immediately, not one paint of
+  // the old visit/filter followed by an effect that may persist those values.
+  const navigation = scopedNavigation.scope===memoryScope?scopedNavigation.navigation:rememberedNavigation(memoryScope,true);
   const navigationRef = React.useRef(navigation);
   const restoreVisit = React.useRef<MusicVisit | null>(null);
   const libraryHistoryCapture = React.useRef<MusicLibraryVisit | undefined>(undefined);
@@ -278,8 +287,6 @@ export function MusicPage({
   const collectionHistoryState = navigation.visits[navigation.cursor].collection;
   const libraryHistoryState = navigation.visits[navigation.cursor].library;
   const {tab,libraryView,collection:selectedCollection,metadata:collectionMetadata,collectionSourceId,collectionFocus} = navigation.visits[navigation.cursor].route;
-  const memoryScope=useWorkspaceScope(),rememberStartup=useRememberStartup();
-  const originalScope=React.useRef(memoryScope);
   React.useEffect(()=>{
     if(!visible||!rememberStartup||memoryScope!==originalScope.current)return;
     const library=tab==='library'&&!selectedCollection&&!!safeChoice('music-view',libraryView);
@@ -321,15 +328,23 @@ export function MusicPage({
     discoveryPlaybackIntent.current = null;
     navigationRef.current = next;
     restoreVisit.current = next.visits[next.cursor];
-    setNavigation(next);
-  }, []);
-  React.useEffect(()=>{
+    setScopedNavigation({scope:memoryScope,navigation:next});
+  }, [memoryScope]);
+  React.useLayoutEffect(()=>{
     if(memoryScope===originalScope.current)return;
     originalScope.current=memoryScope;
-    // Keep the device-owned transport intact, but never carry the previous
-    // profile's persisted browse filter or visit stack across the lock.
-    commitNavigation(initialMusicNavigation({tab:'library',libraryView:'overview',collection:null,metadata:false}));
-  },[memoryScope,commitNavigation]);
+    // Keep the device-owned transport intact, but cancel old-profile browse
+    // requests and clear private query/results/history before returning to Search.
+    ++generation.current; cancelSearch(); catalogueSearch.current=null;
+    artistLookup.current?.abort();
+    lastSearchKey.current=undefined; confirmedSearchSource.current=undefined;
+    pendingSearchSource.current=null; setSourceChoiceNeeded(false); setSearchSourceOpen(false);
+    setQuery('');setSearchedQuery('');setSearchFilter('all');setSearchSourceId(undefined);setTracks([]);setCollections([]);
+    setTopResult(undefined);setSearchError('');setSearching(false);setRecentSearches(new Map());
+    setConnecting(false);setPlaylistPick(null);setTrackInformation(null);
+    commitNavigation(navigation);
+    restoreVisit.current=null; // workspace scroll memory owns scope restoration
+  },[memoryScope,navigation,commitNavigation]);
   const setTab = React.useCallback((next:MusicTab, view?:string) => {
     discoveryPlaybackIntent.current = null;
     const state = navigationRef.current, current = state.visits[state.cursor].route;
@@ -454,7 +469,7 @@ export function MusicPage({
     artworkURL: entry.metadata?.artworkURL,
   })), [folder.entries, folder.handle]);
   const folderFiles = React.useMemo(() =>
-    new Map(folder.entries.map(entry => [entry.id, entry.file])), [folder.entries]);
+    new Map(folder.entries.map(entry => [entry.id, entry])), [folder.entries]);
   const [savedAudio,setSavedAudio]=React.useState<VaultAudioEntry[]>([]);
   React.useEffect(()=>{
     if(appBridge()?.platform!=='windows')return;
@@ -489,7 +504,30 @@ export function MusicPage({
   const [storeRevision, setStoreRevision] = React.useState(0);
   React.useEffect(() => { if (libraryRequest) { setTab('library','local'); setSettingsOpen(false);setLocalLibraryRequest(v=>v+1); } }, [libraryRequest]);
 
-  const [history, setRecent] = React.useState<RecentMusicPlay[]>(readRecentPlays);
+  const [history, setHistory] = React.useState<RecentMusicPlay[]>(readRecentPlays);
+  const recentRef = React.useRef(history);
+  function setRecent(update: (previous: RecentMusicPlay[]) => RecentMusicPlay[]) {
+    const previous=recentRef.current, next=update(previous);
+    if (previous.length===next.length&&previous.every((entry,index)=>entry===next[index])) return;
+    recentRef.current = next;
+    setHistory(next);
+  }
+  function removeRecentMusic(entries: readonly RecentMusicPlay[]) {
+    const removal = planRecentMusicRemoval(recentRef.current, entries);
+    if (!removal) return false;
+    if (rememberSources && !storeRecentPlays(removal.after,true)) {toast.error(t`Could not update listening history. Check available storage.`);return false;}
+    setRecent(() => removal.after);
+    const scope = originalScope.current;
+    toast(t`Removed from recently played.`, { id:'music-history-removal',duration:8000,action:{label:t`Undo`,onClick:()=>{
+      if (!libraryActive.current || scope !== originalScope.current) return;
+      const next = undoRecentMusicRemoval(recentRef.current, removal);
+      if (!next) { toast.info(t`Listening history changed. Undo is no longer available.`); return; }
+      if (remembersMusicSources() && !storeRecentPlays(next,true)) {toast.error(t`Could not update listening history. Check available storage.`);return;}
+      setRecent(() => next);
+      toast.success(t`Restored to recently played.`);
+    }}});
+    return true;
+  }
   const smartTracks = React.useMemo(() => smartLibraryTracks(playlists, localTracks, new Set(connections.map(source => source.id)))
     .map(entry => folder.busy && entry.local && entry.track.id.startsWith('folder:') ? { ...entry, available: false } : entry),
   [playlists, localTracks, connections, folder.busy]);
@@ -1215,11 +1253,12 @@ export function MusicPage({
     const favorite = listId === SAVED_PLAYLIST_ID;
     const message = favorite ? t`Removed from saved tracks.` : entries.length === 1
       ? t`Track removed from playlist.` : t`Selected tracks removed from this playlist.`;
+    const scope = originalScope.current;
     toast(message, {
       id: 'music-playlist-removal:' + listId,
       duration: 8000,
       action: { label: t`Undo`, onClick: () => {
-        if (!libraryActive.current) return;
+        if (!libraryActive.current || scope !== originalScope.current) return;
         const next = undoMusicPlaylistRemoval(latestPlaylists.current, removal);
         if (!next) {
           toast.info(t`This playlist has changed. Undo is no longer available.`);
@@ -1501,6 +1540,10 @@ export function MusicPage({
     const term = value.trim();
     if (remember) setRecentSearches(previous => rememberMusicSearch(previous, lookupSource.id, term));
     const effectiveFilter = lookupSource.kind === 'youtube-music' ? filter : 'all';
+    // Only keep results for the same submitted query and provider. Never
+    // display results from an obsolete source as if they belonged to this one.
+    const previous = currentSearch.current;
+    const retaining = previous.sourceId === lookupSource.id && previous.searchedQuery === term && previous.filter === effectiveFilter;
     submitSearchVisit(lookupSource.id, term, effectiveFilter);
     setSearchSourceId(lookupSource.id);
     setSearchedQuery(term);
@@ -1509,14 +1552,16 @@ export function MusicPage({
     setSearching(true);
     setConnecting(false);
     setSearchError('');
-    setTracks([]);
-    setCollections([]);
-    setTopResult(undefined);
+    if (!retaining) { setTracks([]); setCollections([]); setTopResult(undefined); }
+    const timeout = AbortSignal.timeout(lookupSource.kind === 'soundcloud' ? 80_000 : 30_000);
+    const signal = AbortSignal.any([controller.signal, timeout]);
     const finish = sourceHealth.start(musicSourceHealth(lookupSource), 'catalogue');
     try {
-      const result = await providerFor(lookupSource).search(term, controller.signal, partial => {
-        if (request === generation.current && !controller.signal.aborted) setTracks(partial.tracks);
+      const result = await providerFor(lookupSource).search(term, signal, partial => {
+        // Refreshes replace known-good results only after a complete response.
+        if (!retaining && request === generation.current && !signal.aborted) setTracks(partial.tracks);
       }, refresh, effectiveFilter);
+      signal.throwIfAborted();
       finish(request === generation.current && !controller.signal.aborted ? 'online' : undefined);
       if (request === generation.current && !controller.signal.aborted) {
         setTracks(result.tracks);
@@ -1524,8 +1569,10 @@ export function MusicPage({
         setTopResult(result.topResult);
       }
     } catch (error) {
-      finish(request === generation.current && !controller.signal.aborted ? readHealthFailure('music', error) : undefined);
-      if (request === generation.current && !controller.signal.aborted) setSearchError((error as Error).message);
+      const classified = musicLoadFailure(error, navigator.onLine === false);
+      finish(request === generation.current && !controller.signal.aborted
+        ? classified === 'offline' ? 'offline' : readHealthFailure('music', error) : undefined);
+      if (request === generation.current && !controller.signal.aborted) setSearchError(musicLoadError(error, timeout.aborted));
     } finally {
       if (searchAbort.current === controller) searchAbort.current = null;
       if (catalogueSearch.current === controller) {
@@ -1656,7 +1703,7 @@ export function MusicPage({
       }
     } catch (reason) {
       if (request === generation.current && !controller.signal.aborted)
-        setSearchError(reason instanceof Error ? reason.message : t`Search failed.`);
+        setSearchError(musicLoadError(reason));
     } finally {
       if (discoveryPlaybackIntent.current === request) discoveryPlaybackIntent.current = null;
       if (searchAbort.current === controller) searchAbort.current = null;
@@ -1953,9 +2000,9 @@ export function MusicPage({
 
   // Keep the selected occurrence in place even when its source or file is
   // unavailable. Retry and Skip use the same queue, rather than starting over.
-  function holdUnavailableQueueEntry(track: EclipseTrack, at: number, sourceId: string, error: string) {
+  function holdUnavailableQueueEntry(track: EclipseTrack, at: number, sourceId: string, error: string, checkpoint=0) {
     advancePlaybackRequest();
-    resumeOnPlay.current = null;
+    resumeOnPlay.current = checkpoint;
     stopNativeAudio();
     clearBrowserAudio();
     releaseFolderURL();
@@ -1963,7 +2010,7 @@ export function MusicPage({
     setPlaying(track);
     setPlayingSourceId(sourceId);
     setStreamUrl('');
-    setPosition(0);
+    setPosition(checkpoint);
     setDuration(track.duration ?? 0);
     setQuality('');
     setAudioBadges([]);
@@ -1977,10 +2024,15 @@ export function MusicPage({
     const sessionUrl = localURLs.current.get(track.id);
     const file = folderFiles.get(track.id);
     const saved=savedAudio.find(entry=>entry.id===track.id);
-    if (file && folder.busy) return;
+    if (file && folder.busy) {
+      const error = t`This folder is being scanned. Retry when it finishes.`;
+      if (fromQueue) holdUnavailableQueueEntry(track,at,LOCAL_SOURCE,error,resumeAt);
+      else setLibraryError(error);
+      return;
+    }
     if (!sessionUrl && !file && !saved) {
       const error = t`This local file is no longer available. Reopen it from your device.`;
-      if (fromQueue) holdUnavailableQueueEntry(track, at, LOCAL_SOURCE, error);
+      if (fromQueue) holdUnavailableQueueEntry(track, at, LOCAL_SOURCE, error,resumeAt);
       else setLibraryError(error);
       return;
     }
@@ -2009,13 +2061,17 @@ export function MusicPage({
     setAudioBadges([]);
     try {
       if (file||saved) {
-        const selected = saved ? await getVaultAudioFile(saved) : await file!.getFile();
+        const selected = saved ? await getVaultAudioFile(saved) : await file!.file.getFile();
         if (request !== playbackRequest.current) return;
         if (!playbackAllowedRef.current) {
           setPlaying(null);
           setPlayingSourceId('');
           setQueue([]);
           setQueueIndex(-1);
+          return;
+        }
+        if (file && !folderFileMatches(file,selected)) {
+          setPlayError(t`This local file changed since it was scanned. Locate the original file or rescan the folder.`);
           return;
         }
         folderURL.current = URL.createObjectURL(selected);
@@ -2053,15 +2109,56 @@ export function MusicPage({
   }
   function saveCollectionInLibrary(source: MusicConnection, item: EclipseCatalogItem, title: string, tracks: EclipseTrack[]): boolean {
     if (item.type === 'track') return false;
-    const next = saveMusicCollection(playlists, { sourceId: source.id, id: item.id, type: item.type }, title, tracks);
+    const next = saveMusicCollection(latestPlaylists.current, { sourceId: source.id, id: item.id, type: item.type }, title, tracks);
     if (!next) { setSaveNotice(t`Collection exceeds library limits or contains invalid tracks. No changes were made.`); return false; }
     if (!persistLibrary(next)) return false;
     setSaveNotice(t`Collection saved to your library.`);
     return true;
   }
+  const collectionAction = React.useRef<AbortController|null>(null);
+  React.useEffect(() => () => collectionAction.current?.abort(), [navigation,visible,memoryScope,connections]);
+  function collectionContextActions(source: MusicConnection, item: EclipseCatalogItem): CardContextAction[] {
+    const open = () => openCollection(item,false,source.id);
+    const actions:CardContextAction[] = [{id:'open-collection',label:t`Open collection`,run:open}];
+    if (item.type !== 'album' && item.type !== 'playlist') return actions;
+    const run = async (mode:QueueMode|'save') => {
+      collectionAction.current?.abort();
+      const controller = new AbortController();
+      collectionAction.current = controller;
+      const visit = navigationRef.current, playback = playbackRequest.current;
+      const current = () => !controller.signal.aborted && collectionAction.current === controller &&
+        navigationRef.current===visit && playbackAllowedRef.current && connectedSources.current.includes(source) &&
+        playback===playbackRequest.current;
+      let session: MusicPageSession<EclipseDetail>|undefined;
+      const timeout = AbortSignal.timeout(30_000);
+      const signal = AbortSignal.any([controller.signal, timeout]);
+      try {
+        const provider = providerFor(source);
+        if (item.type==='playlist' && provider.openCollection) session=await provider.openCollection(item,signal);
+        const detail=session?.first ?? await provider.detail(item,signal);
+        signal.throwIfAborted();
+        if (!current()) return;
+        if (detail.id!==item.id || !detail.tracks.length) {toast.info(t`No tracks are available from this collection. Open it or try again.`);return;}
+        // Never label a first-page result as a complete playlist/album.
+        if (session?.more || detail.songsPreview) {open();toast.info(t`Open the collection to review the available tracks before adding them.`);return;}
+        if (mode==='save') saveCollectionInLibrary(source,item,detail.title||item.title,detail.tracks);
+        else queueMusic(source.id,detail.tracks,mode);
+      } catch(reason) {
+        if (current()) toast.error(musicLoadError(reason,timeout.aborted));
+      } finally {
+        session?.close();
+        if (collectionAction.current===controller) collectionAction.current=null;
+      }
+    };
+    const saved = isCollectionSaved(source,item);
+    actions.push({id:'next',label:t`Play next`,run:()=>void run('next')},
+      {id:'queue',label:t`Add to queue`,run:()=>void run('append')},
+      {id:'save-collection',label:saved?t`Saved to library`:t`Save collection to library`,selected:saved,disabled:saved,run:()=>void run('save')});
+    return actions;
+  }
   function queueMusic(sourceId:string,items:EclipseTrack[],mode:QueueMode) {
     if(!items.length||!playbackAllowedRef.current)return;
-    if(queue.length+items.length>1000){toast.error(t`The playback queue is full.`);return;}
+    if(queueRef.current.length+items.length>1000){toast.error(t`The playback queue is full.`);return;}
     if(sourceId!==LOCAL_SOURCE&&!connections.some(source=>source.id===sourceId)){toast.error(t`Connect the original music source to queue this track.`);return;}
     revokeNativeTransition();
     setQueue(current=>enqueueTracks(current,queueIndex,queueTracks(sourceId,items),mode));
@@ -2145,23 +2242,29 @@ export function MusicPage({
     return { entries } as const;
   }
 
-  function queueSavedCollection(tracks:SavedMusicTrack[],mode:QueueMode){
-    if(!tracks.length||!playbackAllowedRef.current)return;
-    if(queue.length+tracks.length>1000){toast.error(t`The playback queue is full.`);return;}
+  function queueSavedCollection(tracks:SavedMusicTrack[],mode:QueueMode):boolean{
+    if(!tracks.length||!playbackAllowedRef.current)return false;
+    if(queueRef.current.length+tracks.length>1000){toast.error(t`The playback queue is full.`);return false;}
     const resolved = resolveSavedQueue(tracks);
     if (!resolved.entries) {
       if (resolved.problem === 'local' && tracks.every(isTransferredTrack) && activeSource) {
-        void matchTransferredTracks(tracks, mode);
-        return;
+        const pending = pendingImportedQueue(activeSource.id, tracks);
+        if (!pending.length || pending.length !== tracks.length) return false;
+        setLibraryError('');
+        revokeNativeTransition();
+        setQueue(current => enqueueTracks(current, queueIndex, pending, mode));
+        toast.success(mode==='next'?t`Added to play next.`:t`Added to playback queue.`);
+        return true;
       }
       toast.error(resolved.problem === 'source' ? t`Connect the original music source to queue this collection.`
         : t`Find playable matches before queuing this collection.`);
-      return;
+      return false;
     }
     const { entries } = resolved;
     revokeNativeTransition();
     setQueue(current=>enqueueTracks(current,queueIndex,entries,mode));
     toast.success(mode==='next'?t`Added to play next.`:t`Added to playback queue.`);
+    return true;
   }
 
   async function matchTransferredTracks(entries:SavedMusicTrack[],mode:QueueMode|'play'){
@@ -2252,7 +2355,6 @@ export function MusicPage({
     delete track.eclipseOnly;
     const resumeAt = at === queueIndex && playing?.id === entry.id && playingSourceId === queueSourceId ? resumeOnPlay.current ?? undefined : undefined;
     if(queueSourceId===LOCAL_SOURCE){
-      if(folder.busy&&folderFiles.has(track.id)) return;
       setQueue(items=>consumeQueuePriority(items,at));
       void playLocalTrack(track,at,true,resumeAt);
       return;
@@ -2260,7 +2362,7 @@ export function MusicPage({
     const source=networkSourceFor(queueSourceId)??connections.find(item=>item.id===queueSourceId);
     if(!source || (entry.eclipseOnly && !eclipseSource(source))){
       setQueue(items=>consumeQueuePriority(items,at));
-      holdUnavailableQueueEntry(track, at, queueSourceId, t`Connect the original music source to play this track.`);
+      holdUnavailableQueueEntry(track, at, queueSourceId, t`Connect the original music source to play this track.`, resumeAt ?? trackResume.positionFor(queueSourceId,track.id,track.duration));
       return;
     }
     setQueue(items=>consumeQueuePriority(items,at));
@@ -2881,7 +2983,8 @@ export function MusicPage({
                 </li>
   );
   const renderSearchCollection = (item: EclipseCatalogItem) => (
-                    <button key={item.type + ':' + item.id} type="button"
+                    <CardContextMenu key={item.type + ':' + item.id} title={item.title} actions={searchSource?collectionContextActions(searchSource,item):[]}>
+                    <button type="button"
                       onClick={() => openCollection(item, false, searchSource?.id)}
                       className="tsugi-search-collection flex shrink-0 flex-col items-stretch self-start text-start">
                       {item.artworkURL
@@ -2893,7 +2996,7 @@ export function MusicPage({
                       <span className="mt-2 block truncate text-sm font-medium">{item.title}</span>
                       <span className="block truncate text-xs text-[--tsugi-muted]">{item.artist ?? item.type}</span>
                       {searchSource && isCollectionSaved(searchSource,item) && <span className="text-xs text-[--tsugi-accent]"><Trans>Saved</Trans></span>}
-                    </button>
+                    </button></CardContextMenu>
   );
 
   // This is the cross-workspace control surface, not a second audio player.
@@ -3001,6 +3104,10 @@ export function MusicPage({
       actions.push({id:'open-discography',label:t`Open discography`,run:()=>void navigate('artist','discography')});
     }
     if(connected&&album&&!known.albumLink)actions.push({id:'open-album:lookup',label:t`Open album`,run:()=>void navigate('album')});
+    if (connected) {
+      const saved = isTrackSaved(connected, track);
+      actions.push({id:'save-track',label:saved?t`Remove from saved tracks`:t`Save track to library`,icon:'heart',selected:saved,run:()=>toggleTrackInLibrary(connected.id,track)});
+    }
     if (track.id.startsWith('folder:') && (!sourceId || sourceId === LOCAL_SOURCE) && !folderFiles.has(track.id) && folder.supported)
       actions.push({id:'locate-folder',label:t`Locate folder`,run:()=>void folder.choose()});
     const add=playlistAction(track,sourceId);
@@ -3142,7 +3249,7 @@ export function MusicPage({
         {visible && playbackAllowed && tab === 'discover' && !selectedCollection && mixDraft &&
           <MusicMixBuilder library={mixDraft.rows} initialPrompt={mixDraft.prompt} sources={connections} onAppend={queueMixPicks} onClose={() => setMixDraft(null)} />}
 
-        {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection} catalogueActionsFor={catalogueActionsFor}
+        {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection} catalogueActionsFor={catalogueActionsFor} collectionActionsFor={collectionContextActions}
           badgePack={badgePack} automix={automixControl}
           onBuildMix={playbackAllowed ? () => setMixDraft({rows:mixLibraryTracks()}) : undefined}
           collectionPlayAvailable={visible && playbackAllowed && !selectedCollection && !expanded && !settingsOpen}
@@ -3206,7 +3313,7 @@ export function MusicPage({
           <>
             {libraryError && <p role="alert" className="mb-6 text-sm text-amber-200">{libraryError}</p>}
             {importMatchProgress&&<div className="tsugi-collection-actions"><span role="status"><Trans>Finding a playable track: {importMatchDone} / {importMatchTotal}</Trans></span><button type="button" className="tsugi-read-action" onClick={cancelSearch}><Trans>Cancel</Trans></button></div>}
-            <MusicLibrary key={memoryScope??'locked'} playlists={playlists} smartTracks={smartTracks} smartActivity={smartActivity} rememberHistory={rememberSources} onChange={persistLibrary} onRemoveTracks={removeLibraryTracks} recent={recent} localRequest={localLibraryRequest}
+            <MusicLibrary key={memoryScope??'locked'} playlists={playlists} smartTracks={smartTracks} smartActivity={smartActivity} rememberHistory={rememberSources} onChange={persistLibrary} onRemoveTracks={removeLibraryTracks} recent={recent} onRemoveRecent={removeRecentMusic} localRequest={localLibraryRequest}
               view={libraryView} onViewChange={setLibraryView} historyState={selectedCollection ? undefined : libraryHistoryState} historyCapture={libraryHistoryCapture} catalogueActions={savedCatalogueActions} catalogueOpener={catalogueOpener}
               sources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
               followedArtists={followedArtists}
@@ -3328,7 +3435,10 @@ export function MusicPage({
               </ul>
             </section>}
             <p role="status" className="sr-only">{searching ? t`Searching ${searchSourceName}…` : searchedQuery && !searchError ? t`Found ${resultTrackCount} tracks and ${resultCollectionCount} collections on ${searchSourceName}` : ''}</p>
-            {searchError && <p role="alert" className="text-sm text-red-300">{searchError}</p>}
+            {searchError && <div className="tsugi-collection-actions"><p role="alert" className="text-sm text-amber-200">{searchError}</p>
+              {searchSource && searchedQuery && <button type="button" className="tsugi-read-action" disabled={searching} onClick={() => void runCatalogueSearch(searchedQuery, true, searchFilter)}><Trans>Retry search</Trans></button>}
+              <button type="button" className="tsugi-read-action" onClick={openSourceSettings}><Trans>Open source settings</Trans></button>
+            </div>}
             {saveNotice && <p role="status" className="text-sm text-[--tsugi-muted]">{saveNotice}</p>}
             {(topTrackIndex >= 0 || topCollection) && <section aria-label={t`Top result`} data-ui="music-top-result" className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -3540,7 +3650,7 @@ export function MusicPage({
             const playback = playbackRequest.current, request = generation.current;
             return () => playbackAllowedRef.current && playback === playbackRequest.current && request === generation.current;
           }}
-          visible={visible && !expanded && !settingsOpen} backRef={collectionBack} forwardRef={collectionForward} rootCanForward={rootCanForward} onRootForward={()=>navigateHistory(1)} onClose={closeCollection} onPlay={playCollection} saving={collectionSaving} />
+          visible={visible && !expanded && !settingsOpen} backRef={collectionBack} forwardRef={collectionForward} rootCanForward={rootCanForward} onRootForward={()=>navigateHistory(1)} onClose={closeCollection} onConfigure={openSourceSettings} onPlay={playCollection} saving={collectionSaving} />
       )}
       {playlistPick && <AddToPlaylistDialog pick={playlistPick} lists={playlists} onSave={savePlaylistPick} onClose={()=>setPlaylistPick(null)} />}
       {trackInformation && <TrackInformation state={trackInformation} onClose={() => setTrackInformation(null)}
@@ -3572,7 +3682,7 @@ export function MusicPage({
             ? { label: t`Try another source`, run: () => void play(playing, queueIndex, playingSource, true, resumeOnPlay.current ?? position, undefined, undefined, false, false, true) }
             : playingSourceId === LOCAL_SOURCE && playing.id.startsWith('folder:') && folder.supported
               ? { label: t`Locate folder`, run: () => void folder.choose() }
-              : playingSourceId !== LOCAL_SOURCE && !networkSourceFor(playingSourceId) && !playingSource
+              : playingSourceId !== LOCAL_SOURCE && !networkSourceFor(playingSourceId) && (!playingSource || musicLoadFailure(new Error(playError)) === 'authorization')
                 ? { label: t`Reconnect source`, run: () => { setExpanded(false); openSourceSettings(); } }
                 : undefined
         ) : undefined,

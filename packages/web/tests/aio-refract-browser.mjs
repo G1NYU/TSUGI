@@ -25,6 +25,8 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
   const expectedItemId=anime==='entry'?'anilist:42':anime==='hashed'?'tvdb-episode:882':'tt1234567';
   const expectedVideoId=anime==='entry'?'anilist:42:4':anime==='hashed'?'tvdb-episode:882':'tt1234567:1:2';
   const parent={Id:episode.SeriesId,Type:'Series',Name:episode.SeriesName,ProviderIds:{Imdb:'tt1234567'},ImageTags:{}};
+  const season={Id:'fixture-season',Type:'Season',Name:'Season 3',SeriesId:episode.SeriesId,IndexNumber:3,UserData:{}};
+  episode.SeasonId=season.Id;
   const nextEpisode={...episode,Id:anime==='hashed'?packed(4,5,3,42,3,10):packed(4,2,2,42,3,10),Name:'Following episode',IndexNumber:10,aiostreams:undefined,ProviderIds:undefined};
   const user = {Id:userId,Name:'Fixture viewer',Configuration:{},Policy:{EnableUserPreferenceAccess:true}};
   const list = Items => ({Items,TotalRecordCount:Items.length,StartIndex:0});
@@ -44,7 +46,7 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
       put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');put('tsugi-streaming-destination-v1','server');put('aiostreams-web-interface-desktop-navigation','sidebar');
       const host=window.aiostreamsApp, f=window.__stremioFixture, send=host.send.bind(host);
       host.miniPlayer=true;
-      f.refractProof={link:null,status:[],records:[],loads:[],failStatus:false,failProfile:false,profileRetries:0,failRecord:true,receipts:[],outcomes:{},diagnostics:[]};
+      f.refractProof={link:null,status:[],records:[],loads:[],failStatus:false,failProfile:false,profileRetries:0,failRecord:true,receipts:[],outcomes:{},itemReceipts:[],diagnostics:[]};
       f.profiles[0].refract={connected:baseline,username:baseline?'Original fixture':null,enabled:baseline,threshold:baseline?70:null,pending:0,sent:0,skipped:0,retryAt:0,lastError:null};
       host.send=message=>{
         const p=f.refractProof;
@@ -71,6 +73,12 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
         if(action.kind==='refract-server-status'){
           p.status.push({profileId:profile.profileId,scope:action.scope});
           if(p.failStatus){p.failStatus=false;return reply(null,'busy');}
+        }
+        if(action.kind==='refract-server-item-receipt'){
+          if(p.link?.scope!==action.scope||p.link?.bindingId!==action.bindingId)return reply(null,'refract-conflict');
+          p.itemReceipts.push(structuredClone(action));
+          const row=p.records.findLast(record=>record.progress.mediaType===action.mediaType&&record.progress.itemId===action.itemId&&record.progress.videoId===action.videoId);
+          return reply({profileId:profile.profileId,...(p.outcomes[row?.viewingId]??{state:'unknown',reason:null})});
         }
         if(action.kind==='refract-server-receipt'){
           if(p.link?.scope!==action.scope||p.link?.bindingId!==action.bindingId)return reply(null,'refract-conflict');
@@ -100,9 +108,10 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
       if(path==='/Users/Me')json=user;
       else if(path==='/System/Info/Public')json={Id:'refract-fixture',ServerName:'AIO Refract fixture',aiostreams:{features:supportsHistory?{history:1}:{}}};
       else if(path==='/UserViews')json=list([{Id:'fixture-view',Name:'Original series',CollectionType:'tvshows'}]);
-      else if(autoNext&&path===`/Shows/${episode.SeriesId}/Episodes`)json=list([episode,nextEpisode]);
-      else if(autoNext&&path==='/Items/'+episode.SeriesId)json=parent;
-      else if(autoNext&&path==='/Items'&&url.searchParams.get('Ids')===episode.SeriesId)json=list([parent]);
+      else if(path===`/Shows/${episode.SeriesId}/Episodes`)json=list([episode,nextEpisode]);
+      else if(path==='/Items/'+episode.SeriesId)json=parent;
+      else if(path==='/Items'&&url.searchParams.get('Ids')===episode.SeriesId)json=list([parent]);
+      else if(path===`/Shows/${episode.SeriesId}/Seasons`)json=list([season]);
       else if(path==='/Items'&&url.searchParams.get('Ids')===nextEpisode.Id)json=list([nextEpisode]);
       else if(path==='/Items/'+nextEpisode.Id)json=nextEpisode;
       else if(path==='/Items'&&url.searchParams.get('Ids')===episode.Id)json=list([episode]);
@@ -218,6 +227,22 @@ export async function verifyAioRefractBrowser({ browser, origin, installDesktopF
       if(!anime) assert.ok(requests.some(r=>r.path==='/Items/'+episode.SeriesId||(r.path==='/Items'&&r.search.includes(episode.SeriesId))),'exact opaque parent DTO was fetched');
       console.log('PASS completion-only Refract records the original episode when countdown opens the next episode, not partial progress.');return;}
     if(!anime&&await page.evaluate(()=>document.documentElement.dataset.edition==='kai')){
+      // Closing playback cannot lose the recorded delivery status. An explicit
+      // request on the exact episode (not the whole series) reveals it without
+      // sending another watch or performing a provider request.
+      await page.mouse.move(400,200);
+      await page.locator('[data-ui="player-controls"]').getByRole('button',{name:'Back',exact:true}).click();
+      await page.locator('[data-page="player"]:visible').waitFor({state:'detached'});
+      await page.evaluate(id=>location.hash='/item/'+id,episode.SeriesId);
+      const episodeCard=page.locator('[data-page="item"]:not([inert])').locator('[data-ui="episode-card"],[data-ui="episode-list-item"]').filter({hasText:episode.Name});
+      await episodeCard.first().click({button:'right'});
+      const receiptMenu=page.getByRole('menuitem',{name:'Refract delivery status',exact:true});
+      await receiptMenu.click();
+      await page.getByText('Refract: Sent. The latest local viewing receipt confirms delivery.',{exact:true}).waitFor();
+      const afterReceipt=await page.evaluate(()=>window.__stremioFixture.refractProof);
+      assert.equal(afterReceipt.records.length,2,'reading an episode receipt never records another viewing');
+      assert.equal(afterReceipt.itemReceipts.length,1);
+      assert.deepEqual(afterReceipt.itemReceipts[0],{kind:'refract-server-item-receipt',scope:expectedScope,bindingId,mediaType:'series',itemId:expectedItemId,videoId:expectedVideoId});
       supportsHistory=false;
       await page.goto(origin+'/#/');await page.reload();
       await account.click();

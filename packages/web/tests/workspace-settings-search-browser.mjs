@@ -32,6 +32,11 @@ export async function verifyWorkspaceSettingsSearchBrowser({ browser, origin, in
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
 
       const play = music.getByRole('button', { name: 'Play', exact: true }).first();
+      // The software-rendered cold launch and splash may consume most of a
+      // click timeout before input is even dispatched. Wait for readiness
+      // separately; still require the real click and native transport load.
+      await play.waitFor({timeout:60_000});
+      await page.waitForFunction(()=>!document.getElementById('splash'),undefined,{timeout:60_000});
       await play.click();
       await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(m => m.type === 'music-audio-load'));
       const playbackChanges = () => page.evaluate(() => window.__readerFixture.nativeMessages.filter(m => m.type === 'music-audio-load' ||
@@ -44,6 +49,14 @@ export async function verifyWorkspaceSettingsSearchBrowser({ browser, origin, in
       await search.fill('Portable backup');
       await settings.getByRole('button', { name: 'Portable backup', exact: true }).press('Enter');
       assert.ok(await focus(settings.getByRole('heading', { name: 'Portable backup', exact: true })), 'existing local settings jump retains focus');
+      if(await page.evaluate(()=>document.documentElement.dataset.edition==='kai')){
+        await search.fill('Open AIOStreams');
+        await settings.getByRole('button',{name:'Open AIOStreams Source Health',exact:true}).press('Enter');
+        const connectionControl=settings.locator('[data-ui="aio-connection-check"]').getByRole('button',{name:'Open AIOStreams',exact:true});
+        await connectionControl.waitFor();
+        await page.waitForFunction(()=>document.activeElement?.matches('[data-ui="aio-connection-check"] [data-settings-jump-target]'));
+        assert.ok(await focus(connectionControl),'search reveals collapsed source health and focuses the exact provider action');
+      }
       await page.keyboard.press('Escape');
       await settings.waitFor({ state: 'hidden' });
       await openSettings(music);

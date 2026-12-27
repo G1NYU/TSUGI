@@ -47,6 +47,12 @@ function installVaultVideoFixture() {
       if (!state.blockRemoval) state.jobs = state.jobs.filter(job => job.id !== message.id);
       publish(); return;
     }
+    if (message.type === 'vault-history-remove') {
+      if (!state.blockRemoval) state.jobs = state.jobs.filter(job => !message.ids.includes(job.id));
+      publish();
+      emit({type:'vault-history-result',request:message.request,outcome:state.blockRemoval?'unavailable':'removed',count:state.blockRemoval?0:message.ids.length,undo:state.blockRemoval?null:message.request});
+      return;
+    }
     if (message.type === 'vault-video-open') {
       const accepted = !state.refuse && state.jobs.some(job => job.id === message.id && job.state === 'done');
       emit({type:'vault-video-opened', request:message.request, accepted});
@@ -178,7 +184,7 @@ export async function verifyVaultVideoBrowser({ browser, origin, installDesktopF
       await screenshot('remove-review',dialog);
       await dialog.getByRole('button',{name:'Keep entries'}).click();
       await dialog.waitFor({state:'hidden'});
-      assert.equal((await readMessages('download-remove')).length,0);
+      assert.equal((await readMessages('vault-history-remove')).length,0);
       await page.evaluate(()=>window.__vaultVideoFixture.blockRemoval=true);
       await remove.click();
       await dialog.getByRole('button',{name:'Remove entries',exact:true}).click();
@@ -190,7 +196,8 @@ export async function verifyVaultVideoBrowser({ browser, origin, installDesktopF
       await remove.click();
       await dialog.getByRole('button',{name:'Remove entries',exact:true}).click();
       await row.waitFor({state:'detached'});
-      assert.deepEqual(await readMessages('download-remove'),Array.from({length:2},()=>({type:'download-remove',id:job.id,files:false})));
+      assert.deepEqual((await readMessages('vault-history-remove')).map(({type,ids})=>({type,ids})),Array.from({length:2},()=>({type:'vault-history-remove',ids:[job.id]})));
+      assert.equal((await readMessages('download-remove')).length,0);
       assert.equal(await position(),22_500,'removing only the row does not erase the file checkpoint');
       assert.deepEqual(mediaRequests,[],'the renderer never contacts the download origin for a local file');
       assert.deepEqual(errors,[]);

@@ -12,6 +12,8 @@ export async function verifyMusicSearchSourceBrowser({ browser, origin, installD
   const addon = (id, host, name) => ({ id, kind: 'eclipse', url: `https://${host}/manifest.json`,
     manifest: { id: `fixture.${id}`, name, version: '1', resources: ['search', 'stream'] } });
   const requests = [];
+  let sourceAStatus=200;
+  const collectionRequests=[];
   let releaseLate;
   const late = new Promise(resolve => { releaseLate = resolve; });
   let markLateSettled;
@@ -30,11 +32,17 @@ export async function verifyMusicSearchSourceBrowser({ browser, origin, installD
       if (url.pathname === '/search' && ['fixture-a.test', 'fixture-b.test'].includes(url.hostname)) {
         requests.push({ host: url.hostname, query: url.searchParams.get('q') });
         if (url.hostname === 'fixture-b.test') await late;
+        if (url.hostname === 'fixture-a.test' && sourceAStatus!==200) return route.fulfill({status:sourceAStatus,headers:{'access-control-allow-origin':'*'}});
         const title = url.hostname === 'fixture-a.test' ? 'Track from source A' : 'Late track from source B';
-        await route.fulfill({ json: { tracks: [{ id: 'same-id', title, artist: 'Fixture artist' }] },
+        await route.fulfill({ json: { tracks: [{ id: 'same-id', title, artist: 'Fixture artist' }],
+          ...(url.hostname==='fixture-a.test'?{albums:[{id:'owner-album',title:'Fixture album',artist:'Fixture artist'}]}:{}) },
           headers: { 'access-control-allow-origin': '*' } }).catch(() => {});
         if (url.hostname === 'fixture-b.test') markLateSettled();
         return;
+      }
+      if (url.pathname==='/album/owner-album' && url.hostname==='fixture-a.test') {
+        collectionRequests.push(url.hostname);
+        return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{id:'owner-album',title:'Fixture album',artist:'Fixture artist',tracks:[{id:'album-track',title:'Album fixture track',artist:'Fixture artist'}]}});
       }
       return route.abort();
     });
@@ -129,9 +137,29 @@ export async function verifyMusicSearchSourceBrowser({ browser, origin, installD
     assert.equal(await search.inputValue(), term, 'switching keeps the submitted query');
     assert.equal(await music.getByText('Late track from source B', { exact: true }).count(), 0, 'retired replies never become the new catalogue');
     assert.deepEqual(await playback(), original, 'source switching preserves the playing request and queue');
-    await ownRow.getByRole('button', { name: 'Save track to library', exact: true }).click();
+    await ownRow.locator('[data-ui="music-track-row"]').click({button:'right'});
+    await page.getByRole('menuitem',{name:'Save track to library',exact:true}).click();
     await page.waitForFunction(expected => JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1') ?? '[]')
       .some(list => list.tracks?.some(track => track.id === 'same-id' && track.sourceId === expected)), ownerA);
+    await ownRow.locator('button[aria-label="Save track to library"][aria-pressed="true"]').waitFor();
+    await music.getByRole('button',{name:/Fixture album/}).first().click({button:'right'});
+    assert.deepEqual(collectionRequests,[],'opening an artwork menu makes no detail request');
+    await page.getByRole('menuitem',{name:'Save collection to library',exact:true}).click();
+    await page.waitForFunction(sourceId=>JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1')??'[]')
+      .some(list=>list.collection?.id==='owner-album'&&list.collection.sourceId===sourceId&&list.tracks.some(track=>track.id==='album-track'&&track.sourceId===sourceId)),ownerA);
+    assert.deepEqual(collectionRequests,['fixture-a.test'],'only the selected collection owner is queried');
+    // Retry an exact submitted query: keep confirmed rows and the live queue
+    // through authorization failure, then replace only on complete success.
+    sourceAStatus=403;
+    await search.press('Enter');
+    await music.getByText('This music source denied access. Check your connection or sign in with the provider before retrying.',{exact:true}).waitFor();
+    assert.ok(await ownRow.isVisible());
+    assert.ok(await music.getByRole('button',{name:'Open source settings',exact:true}).isVisible());
+    sourceAStatus=200;
+    await music.getByRole('button',{name:'Retry search',exact:true}).click();
+    await music.getByRole('button',{name:'Retry search',exact:true}).waitFor({state:'hidden'});
+    await ownRow.waitFor();
+    assert.deepEqual(await playback(),original,'retry never restarts the player');
     await capture('music-search-source-after-2048');
 
     await page.setViewportSize({ width: 440, height: 900 });

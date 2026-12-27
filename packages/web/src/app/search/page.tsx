@@ -1,3 +1,4 @@
+import { AioRecovery, aioAuthRequired } from '@/components/aio-recovery';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
@@ -74,10 +75,10 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
   const { stock } = useServerInfo();
   const collections = useSearch(query, 'BoxSet', stock);
   const episodes = useSearch(query, 'Episode', stock);
-  const collectionItems = collections.isPlaceholderData
+  const collectionItems = (collections.isPlaceholderData||aioAuthRequired(collections.error))
     ? []
     : (collections.data?.Items ?? []);
-  const episodeItems = episodes.isPlaceholderData
+  const episodeItems = (episodes.isPlaceholderData||aioAuthRequired(episodes.error))
     ? []
     : (episodes.data?.Items ?? []);
   const suggesting = typed !== chosen;
@@ -112,13 +113,13 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
   useKeyboardCompletions(hints.map((h) => h.Name ?? '').filter(Boolean));
   const searching = query.length >= 2;
   // The kinds answer at different speeds, so a row never shows the last term.
-  const movieItems = movies.isPlaceholderData ? [] : (movies.data?.Items ?? []);
-  const showItems = shows.isPlaceholderData ? [] : (shows.data?.Items ?? []);
+  const movieItems = (movies.isPlaceholderData||aioAuthRequired(movies.error)) ? [] : (movies.data?.Items ?? []);
+  const showItems = (shows.isPlaceholderData||aioAuthRequired(shows.error)) ? [] : (shows.data?.Items ?? []);
   const moviesLoading = movies.isLoading || movies.isPlaceholderData;
   const showsLoading = shows.isLoading || shows.isPlaceholderData;
   // Only people the term names; a search also matches aliases and near spellings.
   const queryWords = nameWords(query);
-  const named = (people.isPlaceholderData ? [] : (people.data?.Items ?? []))
+  const named = ((people.isPlaceholderData||aioAuthRequired(people.error)) ? [] : (people.data?.Items ?? []))
     .map((person) => ({ person, words: nameWords(person.Name ?? '') }))
     .filter(({ words }) =>
       queryWords.every((q) => words.some((w) => w.startsWith(q)))
@@ -139,7 +140,7 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
       }))}
     />
   );
-  const channelItems = channels.isPlaceholderData
+  const channelItems = (channels.isPlaceholderData||aioAuthRequired(channels.error))
     ? []
     : (channels.data?.Items ?? []);
   const loading =
@@ -149,12 +150,14 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
     (stock && (collections.isLoading || collections.isPlaceholderData || episodes.isLoading || episodes.isPlaceholderData));
   const found =
     (combine
-      ? !!mixed.data?.Items?.length || !!named.length
+      ? (!aioAuthRequired(mixed.error)&&!!mixed.data?.Items?.length) || !!named.length
       : !!movieItems.length || !!showItems.length || !!named.length) ||
     !!channelItems.length ||
     !!collectionItems.length ||
     !!episodeItems.length;
 
+  const failedQueries=[...(combine?[mixed]:[movies,shows]),people,...(live?[channels]:[]),...(stock?[collections,episodes]:[])].filter(result=>result.isError);
+  const recovery=failedQueries.length>0&&<AioRecovery title={t`Some search results could not load`} error={failedQueries[0].error} busy={failedQueries.some(result=>result.isFetching)} retry={()=>failedQueries.forEach(result=>void result.refetch())}/>;
   const suggestionRows = hints.length > 0 && (
         <ul data-ui="search-suggestions" className="-mx-2 max-w-xl">
           {hints.map((hint) => (
@@ -227,7 +230,7 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
       );
 
   if (desktop) {
-    const mixedItems = mixed.isPlaceholderData ? [] : (mixed.data?.Items ?? []);
+    const mixedItems = (mixed.isPlaceholderData||aioAuthRequired(mixed.error)) ? [] : (mixed.data?.Items ?? []);
     const groups: SpotlightGroup[] = [
       ...(combine ? [{ id: 'mixed' as const, label: t`Movies and shows`, items: mixedItems }] : [
         { id: 'movies' as const, label: t`Movies`, items: movieItems },
@@ -242,7 +245,7 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
       term={term} query={query} loading={loading}
       groups={groups} peopleFirst={peopleFirst} voice={voice?.button} listening={!!voice?.hearing}
       onTerm={setTerm} onChoose={choose} onResult={()=>history.add(query)}
-      suggestions={suggestionRows} history={historyRows}
+      suggestions={suggestionRows} history={historyRows} recovery={recovery}
     />;
   }
 
@@ -283,11 +286,12 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
             if ((e.target as HTMLElement).closest('a')) history.add(query);
           }}
         >
+          {recovery}
           <CardPreviewHost>
             {peopleFirst && peopleRow}
             {combine ? (
               <MixedGrid
-                items={mixed.data?.Items ?? []}
+                items={mixed.isPlaceholderData||aioAuthRequired(mixed.error)?[]:mixed.data?.Items ?? []}
                 client={client}
                 loading={mixed.isLoading}
               />
@@ -337,7 +341,7 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
           </CardPreviewHost>
         </div>
       )}
-      {searching && !loading && !found && (
+      {searching && !loading && !found && !failedQueries.length && (
         <p className="text-[--muted]">
           <Trans>Nothing found for “{query}”.</Trans>
         </p>

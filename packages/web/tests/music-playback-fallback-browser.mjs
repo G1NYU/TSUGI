@@ -129,6 +129,10 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
       await sections.getByRole('button', { name: 'Anime Music', exact: true }).click();
       const ledger = music.getByRole('list', { name: 'Theme songs', exact: true });
       const row = ledger.getByRole('listitem').filter({ has: page.getByText(metadata.title, { exact: true }) });
+      // Initial catalogue resolution has its own bounded provider deadlines.
+      // Wait for that actual row, not just the immediately drawn starter picks;
+      // keep the normal action timeout for interacting with the result.
+      await row.waitFor({ state: 'visible', timeout: 45_000 });
       await row.getByRole('button', { name: /Theme Relay Fixture series/ }).click();
       const desk = music.getByRole('complementary', { name: 'Listening desk', exact: true });
       await desk.getByRole('heading', { name: metadata.title, exact: true }).waitFor();

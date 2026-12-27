@@ -7,7 +7,8 @@ import type { QueueMode } from '@/lib/music/queue';
 
 export type PlaylistOccurrence = { position: number; track: SavedMusicTrack };
 
-export function SelectPlaylistTracks({ rows, onClose, onQueue, onRemove }: {
+export function SelectPlaylistTracks({ rows, onClose, onQueue, onRemove, history = false }: {
+  history?: boolean;
   rows: PlaylistOccurrence[];
   onClose(): void;
   onQueue?(entries: PlaylistOccurrence[], mode: QueueMode): boolean;
@@ -21,7 +22,8 @@ export function SelectPlaylistTracks({ rows, onClose, onQueue, onRemove }: {
   const [failed, setFailed] = React.useState(false);
   const selected = rows.filter(row => picked.has(row.position));
   const selectedCount = selected.length, shownCount = rows.length;
-  useNativeMusicDialog(dialog);
+  const fallback = React.useCallback(() => document.querySelector<HTMLElement>('[data-ui="tsugi-library"] nav [aria-current="page"]'), []);
+  useNativeMusicDialog(dialog, undefined, fallback);
   React.useLayoutEffect(() => { if (confirm) back.current?.focus(); }, [confirm]);
   const update = (position: number, checked: boolean) => {
     setFailed(false);
@@ -41,9 +43,9 @@ export function SelectPlaylistTracks({ rows, onClose, onQueue, onRemove }: {
     if (onQueue?.(selected, mode)) onClose();
     else setFailed(true);
   };
-  return <dialog ref={dialog} className="tsugi-global-settings tsugi-track-download" aria-label={t`Select playlist tracks`}
+  return <dialog ref={dialog} className="tsugi-global-settings tsugi-track-download" aria-label={history?t`Select recently played tracks`:t`Select playlist tracks`}
     onCancel={event => { event.preventDefault(); if (confirm) cancelReview(); else onClose(); }}>
-    <header><h2><Trans>Select playlist tracks</Trans></h2><button type="button" className="tsugi-read-action" onClick={onClose}><Trans>Close</Trans></button></header>
+    <header><h2>{history?<Trans>Select recently played tracks</Trans>:<Trans>Select playlist tracks</Trans>}</h2><button type="button" className="tsugi-read-action" onClick={onClose}><Trans>Close</Trans></button></header>
     <p role="status" className="oto-reference-collection-meta">
       {t`${selectedCount} of ${shownCount} shown tracks selected`}
     </p>
@@ -52,7 +54,7 @@ export function SelectPlaylistTracks({ rows, onClose, onQueue, onRemove }: {
         setFailed(false);
         setPicked(new Set(event.target.checked ? rows.map(row => row.position) : []));
       }} /><Trans>Select all shown tracks</Trans></label>
-      <ul className="my-3 max-h-[34vh] overflow-y-auto" aria-label={t`Shown playlist tracks`}>
+      <ul className="my-3 max-h-[34vh] overflow-y-auto" aria-label={history?t`Shown history entries`:t`Shown playlist tracks`}>
         {rows.map(({ position, track }) => {
           const ordinal = position + 1;
           return <li key={position} className="border-b border-[--tsugi-line]">
@@ -60,7 +62,7 @@ export function SelectPlaylistTracks({ rows, onClose, onQueue, onRemove }: {
             <input type="checkbox" checked={picked.has(position)} onChange={event => update(position, event.target.checked)} />
             <span className="tabular-nums text-[--tsugi-muted]" aria-hidden="true">{position + 1}</span>
             <span className="min-w-0 break-words"><span className="block">{track.title}</span><small className="text-[--tsugi-muted]">{track.artist}</small></span>
-            <span className="sr-only">{t`Playlist position ${ordinal}`}</span>
+            <span className="sr-only">{history?t`History position ${ordinal}`:t`Playlist position ${ordinal}`}</span>
           </label>
         </li>;
         })}
@@ -70,8 +72,8 @@ export function SelectPlaylistTracks({ rows, onClose, onQueue, onRemove }: {
           <button type="button" className="tsugi-read-action" disabled={!selected.length} onClick={() => queue('next')}><Trans>Play selected next</Trans></button></>}
         <button ref={review} type="button" className="tsugi-read-action" disabled={!selected.length} onClick={() => { setFailed(false); setConfirm(true); }}><Trans>Review removal</Trans></button>
       </div>
-    </> : <section aria-label={t`Confirm playlist track removal`} className="space-y-2">
-      <p><Trans>Remove these tracks from this playlist? Other playlists and the playback queue won’t change.</Trans></p>
+    </> : <section aria-label={history?t`Confirm history removal`:t`Confirm playlist track removal`} className="space-y-2">
+      <p>{history?<Trans>Remove these entries from recently played? Your library, actual files and playback queue won’t change.</Trans>:<Trans>Remove these tracks from this playlist? Other playlists and the playback queue won’t change.</Trans>}</p>
       <ul className="max-h-[34vh] overflow-y-auto">
         {selected.map(({ position, track }) => <li key={position} className="break-words">{position + 1}. {track.title}</li>)}
       </ul>
@@ -80,9 +82,9 @@ export function SelectPlaylistTracks({ rows, onClose, onQueue, onRemove }: {
         <button type="button" className="tsugi-read-action" onClick={() => {
           if (selected.length && onRemove(selected)) onClose();
           else setFailed(true);
-        }}><Trans>Remove selected from playlist</Trans></button>
+        }}>{history?<Trans>Remove selected from history</Trans>:<Trans>Remove selected from playlist</Trans>}</button>
       </div>
     </section>}
-    {failed && <p role="alert" className="oto-reference-collection-meta"><Trans>The playlist changed or couldn’t be updated. Close this selection and try again.</Trans></p>}
+    {failed && <p role="alert" className="oto-reference-collection-meta">{history?<Trans>Listening history changed or couldn’t be updated. Close this selection and try again.</Trans>:<Trans>The selection changed or the action couldn’t be completed. Close this selection and try again.</Trans>}</p>}
   </dialog>;
 }

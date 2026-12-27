@@ -2,7 +2,7 @@ import { buildSupportSummary } from '../support-summary';
 
 export type PlaybackDiagnosticCategory =
   | 'channel-unavailable' | 'online-video-unavailable' | 'version-unavailable'
-  | 'before-load' | 'before-first-frame' | 'during-playback';
+  | 'server-request-failed' | 'before-load' | 'before-first-frame' | 'during-playback';
 export type PlaybackDiagnosticEngine = 'not-started' | 'mpv' | 'external-mpv' | 'native' | 'browser';
 export type PlaybackDiagnosticSource = 'not-selected' | 'server' | 'local-file' | 'online-video' | 'live';
 export type PlaybackDiagnosticFacts = {
@@ -17,7 +17,7 @@ export type PlaybackDiagnosticFacts = {
   directPlaySupported?: boolean;
   conversionSupported?: boolean;
 };
-const categories: readonly PlaybackDiagnosticCategory[] = ['channel-unavailable','online-video-unavailable','version-unavailable','before-load','before-first-frame','during-playback'];
+const categories: readonly PlaybackDiagnosticCategory[] = ['channel-unavailable','online-video-unavailable','version-unavailable','server-request-failed','before-load','before-first-frame','during-playback'];
 const engines: readonly PlaybackDiagnosticEngine[] = ['not-started','mpv','external-mpv','native','browser'];
 const sources: readonly PlaybackDiagnosticSource[] = ['not-selected','server','local-file','online-video','live'];
 const known = <T extends string>(value: T, allowed: readonly T[]): T | null => allowed.includes(value) ? value : null;

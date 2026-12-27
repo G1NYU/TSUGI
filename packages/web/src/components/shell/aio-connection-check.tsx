@@ -4,20 +4,34 @@ import { currentAioResumeAccount } from '@/app/desktop-landing/home-aio-resume';
 import { currentServer } from '@/lib/jellyfin/servers';
 import { JellyfinClient, JellyfinError } from '@/lib/jellyfin/client';
 import type { UserDto } from '@/lib/jellyfin/types';
+import { STORAGE_CHANGED } from '@/lib/storage';
 
 type Result = 'checking'|'connected'|'login'|'unavailable';
 
 /** A check of the existing unlocked account only. Never sign in, switch users,
  * expose the server URL/token, or send a request before the user clicks. */
-export function AioConnectionCheck({onManage}:{onManage:()=>void}) {
+export function AioConnectionCheck({onManage,visible}:{onManage:()=>void;visible:boolean}) {
+  const [,refreshAccount]=React.useReducer(value=>value+1,0);
+  React.useEffect(()=>{
+    const refresh=()=>refreshAccount();
+    window.addEventListener(STORAGE_CHANGED,refresh);window.addEventListener('storage',refresh);
+    return()=>{window.removeEventListener(STORAGE_CHANGED,refresh);window.removeEventListener('storage',refresh);};
+  },[]);
   const account=currentAioResumeAccount();
   const [result,setResult]=React.useState<{account:NonNullable<typeof account>;status:Result}>();
   const controller=React.useRef<AbortController|null>(null);
-  React.useEffect(()=>()=>{const running=controller.current;controller.current=null;running?.abort();},[]);
+  const cancel=React.useCallback(()=>{
+    const running=controller.current;controller.current=null;running?.abort();
+  },[]);
+  React.useEffect(()=>{setResult(undefined);return cancel;},[cancel,account?.base,account?.userId,account?.token]);
+  React.useEffect(()=>{
+    if(visible)return;
+    cancel();setResult(undefined);
+  },[visible,cancel]);
   const same=!!account&&result?.account.base===account.base&&result.account.userId===account.userId&&result.account.token===account.token;
   const status=same?result!.status:undefined;
   async function check(){
-    if(!account||status==='checking')return;
+    if(!visible||!account||status==='checking')return;
     controller.current?.abort();
     const running=new AbortController();controller.current=running;
     const timer=window.setTimeout(()=>running.abort(),8000);

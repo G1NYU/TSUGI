@@ -9,7 +9,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import type { JellyfinClient } from './client';
+import { JellyfinError, type JellyfinClient } from './client';
 import { useSession } from './session';
 import { useFeature, useServerInfo } from './server-info';
 import { settings, useSetting } from '@/lib/settings';
@@ -442,7 +442,7 @@ export async function requestItem(
     signal
   );
   const item = Items?.[0];
-  if (!item) throw new Error(t`This item was not found`);
+  if (!item) throw new JellyfinError(404,t`This item was not found`);
   return item;
 }
 
@@ -512,6 +512,8 @@ export function useItem(itemId: string, opts: { page?: boolean; fresh?: boolean 
     void queryClient.prefetchQuery(options);
   return useQuery({ ...options, ...(opts.fresh ? {
     queryKey: [...options.queryKey, 'resume-confirmation'],
+    // Never let an offline persistent cache satisfy exact confirmation.
+    meta: {},
     gcTime: 0,
     refetchOnMount: 'always' as const,
   } : {}), placeholderData: listed, enabled: !!itemId });

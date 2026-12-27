@@ -1,3 +1,4 @@
+import { AioRecovery, aioAuthRequired } from '@/components/aio-recovery';
 import React from 'react';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -16,7 +17,6 @@ import { Button, IconButton } from '@aiostreams/ui/button';
 import { Checkbox } from '@aiostreams/ui/checkbox';
 import { DropdownMenu, DropdownMenuItem } from '@aiostreams/ui/dropdown-menu';
 import { Skeleton } from '@aiostreams/ui/skeleton';
-import { LuffyError } from '@/components/desktop-error';
 import {
   ConfirmationDialog,
   useConfirmationDialog,
@@ -151,9 +151,8 @@ export function HistoryPage() {
         />
       )}
 
-      {history.isError ? (
-        <LuffyError title={t`Could not load the history`} />
-      ) : history.isLoading ? (
+      {history.isError&&<AioRecovery error={history.error} title={t`Could not load the history`} busy={history.isFetching} retry={()=>void history.refetch()} />}
+      {history.isError&&(!history.data||aioAuthRequired(history.error)) ? null : history.isLoading ? (
         <div className="space-y-3">
           {Array.from({ length: 4 }, (_, i) => (
             <Skeleton key={i} className="h-24 w-full rounded-xl" />

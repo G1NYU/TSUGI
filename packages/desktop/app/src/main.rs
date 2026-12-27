@@ -1254,10 +1254,12 @@ pub fn handle(
             downloads.send(downloads::Command::VaultPrioritize { request, id })
         }
         Inbound::VaultChecksum { request, id } => downloads.send(downloads::Command::VaultChecksum { request, id }),
+        Inbound::VaultHistoryRemove { request, ids } => downloads.send(downloads::Command::VaultHistoryRemove { request, ids }),
+        Inbound::VaultHistoryUndo { request, undo } => downloads.send(downloads::Command::VaultHistoryUndo { request, undo }),
         Inbound::VaultReveal { request, id } => {
             #[cfg(windows)]
             let revealed = request.len() <= 128 && downloads.vault_reveal_folder(&id)
-                .is_some_and(|folder| platform::open_external_checked(&folder.to_string_lossy()));
+                .is_some_and(|folder| platform::open_managed_directory(&folder));
             #[cfg(not(windows))]
             let revealed = { let _ = id; false };
             emit(Outbound::VaultRevealResult { request, revealed });

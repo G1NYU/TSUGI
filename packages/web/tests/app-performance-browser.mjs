@@ -8,7 +8,7 @@ const areas = {
   vault: '[data-page="vault"]',
 };
 const readyContent = {
-  video: '[data-slide="0"][data-details] [data-ui="hero-title"]',
+  video: '[data-page="home"]:not([inert]) [data-slide="0"][data-details] [data-ui="hero-title"]',
   music: '[data-page="music"] .tsugi-catalog-lane',
   read: '[data-page="read"] .tsugi-manga-card',
   vault: '[data-page="vault"] [data-vault-job-id^="vault-performance-download-"]',
@@ -38,6 +38,33 @@ function delta(before, after) {
       : [key, round(value - before[key])]));
 }
 const line = (kind, data) => console.log(kind, JSON.stringify(data));
+
+// Keep the historical 2048/1100 CSS viewport pair available, with an explicit
+// DPR/DPI proxy matrix for the Windows screenshot dimensions. DPR emulation is
+// deliberately not represented as a native Windows DPI test.
+export function performanceViewports() {
+  const dpi = process.env.TSUGI_APP_PERF_DPI;
+  if (dpi !== undefined) assert.ok(['96', '120', '144'].includes(dpi), 'TSUGI_APP_PERF_DPI must be 96, 120 or 144');
+  const scale = dpi ? Number(dpi) / 96 : 1;
+  const sizes = dpi ? [[Math.round(1861 / scale), Math.round(1096 / scale)], [1100, 620]] : [[2048, 1124], [1100, 620]];
+  if (process.env.TSUGI_APP_PERF_ORDER === 'narrow-first') sizes.reverse();
+  return (process.env.TSUGI_APP_PERF_QUICK === '1' ? sizes.slice(0,1) : sizes).map(([width, height]) => ({
+    width, height,
+    deviceScaleFactor: scale,
+  }));
+}
+
+const twoFrames = page => page.evaluate(() => new Promise(resolve =>
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now())))));
+async function artworkReady(page) {
+  // Wait for the real first-slide, decoded image layer, not a title or a
+  // generic placeholder. No artificial wait / layout changes in the app.
+  const image = '[data-page="home"]:not([inert]) [data-slide="0"] [data-ui="hero-backdrop"]';
+  await page.waitForFunction(selector => [...document.querySelectorAll(selector)].some(node =>
+    node.complete && node.naturalWidth > 300 && node.getClientRects().length &&
+    Number(getComputedStyle(node).opacity) > 0), image, { timeout: 15_000 });
+  return twoFrames(page);
+}
 
 async function setupObserver(page) {
   return page.evaluate(() => {
@@ -124,6 +151,7 @@ async function measureSwitch(page, cdp, from, to) {
     .locator(`.tsugi-rail-media > button[data-name="${to}"]`);
   await next.scrollIntoViewIfNeeded();
   const before = await browserMetrics(cdp);
+  const trafficOffset = await page.evaluate(() => window.__tsugiPerfBridgeCalls.length);
   await next.evaluate((button, selector) => {
     const probe = window.__tsugiPerfAudit;
     probe.nav = null;
@@ -144,14 +172,25 @@ async function measureSwitch(page, cdp, from, to) {
   await next.click();
   await page.waitForFunction(() => window.__tsugiPerfAudit.nav !== null, null, { timeout: 12_000 });
   await page.locator(areas[to]).first().waitFor({ state: 'visible' });
+  await page.locator(readyContent[to]).first().waitFor({ state:'visible', timeout:15_000 });
+  const usableAt = await twoFrames(page);
+  const artworkAt = to === 'video' ? await artworkReady(page) : null;
   const result = await page.evaluate(() => {
     const audit = window.__tsugiPerfAudit;
     const { start, ready, trusted } = audit.nav;
     const tasks = audit.tasks.filter(task => task.startTime >= start && task.startTime <= ready).map(task => task.duration);
-    return { ms: ready - start, trusted, tasks };
+    return { start, ms: ready - start, trusted, tasks };
   });
   assert.equal(result.trusted, true, 'uses actual browser pointer input');
-  return { ms: round(result.ms), longTasksMs: { count: result.tasks.length, sum: round(total(result.tasks)) }, cdp: delta(before, await browserMetrics(cdp)) };
+  const traffic = await page.evaluate(start => window.__tsugiPerfBridgeCalls.slice(start), trafficOffset);
+  // Explicit search/stream resolution is never part of switching hubs. Keep
+  // initialization and retained status polling visible rather than pretending
+  // that every background request is an unrelated provider lookup.
+  assert.ok(!traffic.some(call => /^(?:youtube:(?:search|audio)|read-request:(?:tracker-search|global-catalogue))$/.test(call)), 'navigation does not perform explicit unrelated searches or load tracks');
+  return { ms: round(result.ms), usableMs: round(usableAt - result.start),
+    ...(artworkAt === null ? {} : { artworkMs: round(artworkAt - result.start) }),
+    bridgeCalls: Object.fromEntries([...new Set(traffic)].map(kind=>[kind, traffic.filter(call=>call===kind).length])),
+    longTasksMs: { count: result.tasks.length, sum: round(total(result.tasks)) }, cdp: delta(before, await browserMetrics(cdp)) };
 }
 
 async function retainedMetrics(cdp) {
@@ -166,11 +205,14 @@ export async function collectAppPerformance({ page, width, height, browserVersio
   try {
     await cdp.send('Performance.enable');
     const longTaskSupported = await setupObserver(page);
-    const startupMs = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now())))));
+    const startupMs = await twoFrames(page);
+    const startupArtworkMs = await artworkReady(page);
     line('APP_PERF_ENV', { width, height, browserVersion, narrowFirst: process.env.TSUGI_APP_PERF_ORDER === 'narrow-first', mode: process.env.TSUGI_APP_PERF_RENDERER || 'unspecified',
       platform: platform(), arch: arch(), osRelease: release(), cpus: cpus().length, memoryMiB: Math.round(totalmem() / 1024 ** 2),
-      longTaskSupported, reducedMotion: await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches),
-      loadToVerifiedAioReadyMs: round(startupMs), revision: process.env.TSUGI_APP_PERF_REVISION ?? null });
+      longTaskSupported, ...await page.evaluate(() => ({ deviceScaleFactor: devicePixelRatio,
+        reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        reducedTransparency: matchMedia('(prefers-reduced-transparency: reduce)').matches })),
+      loadToVerifiedAioReadyMs: round(startupMs), loadToVerifiedAioArtworkMs: round(startupArtworkMs), revision: process.env.TSUGI_APP_PERF_REVISION ?? null });
 
     // Isolate two idle bandwidth refresh intervals from navigation/scroll,
     // with the exact same populated native transfer fixture.
@@ -203,9 +245,7 @@ export async function collectAppPerformance({ page, width, height, browserVersio
         const row = { width, loop, firstRoundTrip: loop === 1, from, to, ...move };
         transitions.push(row);
         line('APP_PERF_NAV', row);
-        // Await fixture content before loading the scroll path. Navigation
-        // samples above are deliberately view-visible, not all-data-ready.
-        await page.locator(readyContent[to]).first().waitFor({ state: 'visible', timeout: 15_000 });
+        // Scroll starts only after the destination content is usable.
         await page.waitForTimeout(180);
         if (loop <= 3) line('APP_PERF_SCROLL', { width, loop, area: to, ...await sampleScroll(page, cdp, to) });
       }
@@ -219,6 +259,9 @@ export async function collectAppPerformance({ page, width, height, browserVersio
       line('APP_PERF_NAV_SUMMARY', { width, from, to,
         firstMs: transitions.find(row => row.from === from && row.to === to).ms,
         warmMs: stats(transitions.filter(row => row.from === from && row.to === to && !row.firstRoundTrip).map(row => row.ms)),
+        firstUsableMs: transitions.find(row => row.from === from && row.to === to).usableMs,
+        warmUsableMs: stats(transitions.filter(row => row.from === from && row.to === to && !row.firstRoundTrip).map(row => row.usableMs)),
+        ...(to === 'video' ? { artworkMs: stats(transitions.filter(row=>row.from===from&&row.to===to).map(row=>row.artworkMs)) } : {}),
       });
     }
     line('APP_PERF_RETAINED_SUMMARY', { width, afterFirstRoundTrip: memory[0], afterLastRoundTrip: memory.at(-1), note: 'post-GC diagnostic, not a proof of leak or absence of one' });
@@ -240,6 +283,15 @@ export function installAppPerformanceFixture() {
   localStorage.setItem('aiostreams-desktop-music-sources-v1', JSON.stringify([{ id: yt, kind: 'youtube-music', url: 'https://music.youtube.com/' }]));
   localStorage.setItem('tsugi.vault.intro', 'seen');
   const native = window.__readerFixture;
+  const bridge = window.aiostreamsApp, send = bridge.send.bind(bridge);
+  window.__tsugiPerfBridgeCalls = [];
+  bridge.send = message => {
+    if (message.type === 'youtube-music-request') window.__tsugiPerfBridgeCalls.push('youtube:' + message.operation);
+    else if (['read-request','profile-request'].includes(message.type))
+      window.__tsugiPerfBridgeCalls.push(message.type + ':' + message.action?.kind);
+    else if (/^(?:vault-|download-)/.test(message.type)) window.__tsugiPerfBridgeCalls.push(message.type);
+    return send(message);
+  };
   native.performanceRows = Array.from({ length: 60 }, (_, i) => ({
     id: String(100 + i), sourceId: '12345', title: 'Performance manga ' + String(i + 1).padStart(2, '0'),
     author: 'Fixture artist', thumbnailUrl: '/api/v1/manga/' + (100 + i) + '/thumbnail', inLibrary: true,

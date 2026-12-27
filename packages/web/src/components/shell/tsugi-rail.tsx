@@ -43,7 +43,8 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
     const label=button?.getAttribute('aria-label')||button?.title||button?.textContent?.trim();
     if(!button||!label||!rail.current)return;
     const bounds=button.getBoundingClientRect();
-    setTip({label,top:kaiEdition?Math.max(18,Math.min(innerHeight-18,bounds.top+bounds.height/2)):Math.max(4,Math.min(innerHeight-40,bounds.top+4)),left:rail.current.getBoundingClientRect().right+6});
+    const caption=button.matches('[data-rail-primary="search"]')&&!disabled?t`${label} · Actions (Ctrl Shift K)`:label;
+    setTip({label:caption,top:kaiEdition?Math.max(18,Math.min(innerHeight-18,bounds.top+bounds.height/2)):Math.max(4,Math.min(innerHeight-40,bounds.top+4)),left:rail.current.getBoundingClientRect().right+6});
   }
   const actions = useDesktopArea();
   const rail = useRef<HTMLElement>(null);

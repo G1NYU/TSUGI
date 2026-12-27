@@ -2,6 +2,7 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { kaiEdition } from '@/lib/edition';
 import { currentServer } from '@/lib/jellyfin/servers';
+import { STORAGE_CHANGED } from '@/lib/storage';
 import { readCredentials, signedOut } from '@/lib/jellyfin/credentials';
 import { asksWho, stayingUser } from '@/lib/jellyfin/session';
 import { JellyfinClient, JellyfinError } from '@/lib/jellyfin/client';
@@ -36,11 +37,14 @@ export function useHomeAioResume(enabled:boolean, revision:number) {
   const [accountRevision,bumpAccount]=React.useState(0);
   React.useEffect(()=>{
     if(!enabled)return;
-    const change=(event:StorageEvent)=>{
-      if(event.key===null||event.key==='jellyfin_credentials'||event.key==='aiostreams-web-server'||event.key==='aiostreams-web-servers'||event.key==='aiostreams-web-account-ask-who'||event.key==='aiostreams-web-ask-who'||event.key.startsWith('aiostreams-web-left-user:')||event.key.startsWith('aiostreams-web-picked-user:')||event.key.startsWith('aiostreams-web-signed-out:'))bumpAccount(value=>value+1);
+    const changeKey=(key:string|null)=>{
+      if(key===null||key==='jellyfin_credentials'||key==='aiostreams-web-server'||key==='aiostreams-web-servers'||key==='aiostreams-web-account-ask-who'||key==='aiostreams-web-ask-who'||key.startsWith('aiostreams-web-left-user:')||key.startsWith('aiostreams-web-picked-user:')||key.startsWith('aiostreams-web-signed-out:'))bumpAccount(value=>value+1);
     };
+    const change=(event:StorageEvent)=>changeKey(event.key);
+    const localChange=(event:Event)=>{const key=(event as CustomEvent<string>).detail;if(typeof key==='string')changeKey(key);};
     window.addEventListener('storage',change);
-    return()=>window.removeEventListener('storage',change);
+    window.addEventListener(STORAGE_CHANGED,localChange);
+    return()=>{window.removeEventListener('storage',change);window.removeEventListener(STORAGE_CHANGED,localChange);};
   },[enabled]);
   const account=enabled?currentAioResumeAccount():null;
   const base=account?.base,token=account?.token,userId=account?.userId;
@@ -58,8 +62,10 @@ export function useHomeAioResume(enabled:boolean, revision:number) {
     }).catch(()=>{if(!controller.signal.aborted)setVerified({client,userId,revision,accountRevision,state:'error'});}).finally(()=>window.clearTimeout(timeout));
     return()=>{window.clearTimeout(timeout);controller.abort();};
   },[client,userId,revision,accountRevision]);
-  const checked=!!client&&verified?.client===client&&verified.userId===userId&&verified.revision===revision&&verified.accountRevision===accountRevision;
+  const sameAccount=!!client&&verified?.client===client&&verified.userId===userId&&verified.accountRevision===accountRevision;
+  const checked=sameAccount&&verified.revision===revision;
   const ready=checked&&verified.state==='ready';
+  const previouslyVerified=sameAccount&&verified.state==='ready';
   const resume=useQuery({...resumeQueryOptions(client,userId),enabled:ready,refetchOnMount:'always',retry:false});
   const next=useQuery({...nextUpQueryOptions(client,userId),enabled:ready,refetchOnMount:'always',retry:false});
   const refetchResume=resume.refetch,refetchNext=next.refetch;
@@ -76,23 +82,24 @@ export function useHomeAioResume(enabled:boolean, revision:number) {
 
   return React.useMemo(()=>{
     let status:Status='idle';
-    if(!client||!userId)return {rows:emptyRows,art:emptyArt,status};
-    if(!ready){
+    if(!client||!userId)return {rows:emptyRows,art:emptyArt,status,accountVerified:false};
+    if(!previouslyVerified){
       status=checked&&verified.state==='error'?'error':'loading';
-      return {rows:emptyRows,art:emptyArt,status};
+      return {rows:emptyRows,art:emptyArt,status,accountVerified:false};
     }
     const current=currentAioResumeAccount();
-    if(current?.base!==client.base||current.userId!==userId||current.token!==client.token)return {rows:emptyRows,art:emptyArt,status};
-    // Do not show cached rows when their latest authenticated request failed.
-    if([resume.error,next.error].some(error=>error instanceof JellyfinError&&(error.status===401||error.status===403)))return {rows:emptyRows,art:emptyArt,status:'error' as const};
+    if(current?.base!==client.base||current.userId!==userId||current.token!==client.token)return {rows:emptyRows,art:emptyArt,status,accountVerified:false};
+    // Retain genuine results during a transient refresh. Never retain them
+    // after authorization failure or when the account scope changes.
+    if([resume.error,next.error].some(error=>error instanceof JellyfinError&&(error.status===401||error.status===403)))return {rows:emptyRows,art:emptyArt,status:'error' as const,accountVerified:false};
     const scope:AioResumeScope={base:client.base,userId};
-    const items=aioResumeItems(scope,resume.isError?[]:resume.data?.Items,next.isError?[]:next.data?.Items);
-    status=resume.isFetching||next.isFetching?'loading':resume.isError||next.isError?'error':'ready';
+    const items=aioResumeItems(scope,resume.data?.Items,next.data?.Items);
+    status=!ready||resume.isFetching||next.isFetching?'loading':resume.isError||next.isError?'error':'ready';
     const art=new Map<string,{url:string}>();
     for(const {row,item} of items){
       const url=backdropUrl(client,item,{maxWidth:1280})??landscapeUrl(client,item,{maxWidth:1280});
       if(url)art.set(resumeKey(row.target),{url});
     }
-    return {rows:items.map(item=>item.row),art,status};
-  },[ready,checked,client,userId,verified,resume.data,resume.error,resume.isError,resume.isFetching,next.data,next.error,next.isError,next.isFetching]);
+    return {rows:items.map(item=>item.row),art,status,accountVerified:true};
+  },[ready,checked,previouslyVerified,client,userId,verified,resume.data,resume.error,resume.isError,resume.isFetching,next.data,next.error,next.isError,next.isFetching]);
 }

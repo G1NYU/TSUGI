@@ -1,3 +1,4 @@
+import { AioRecovery, aioErrorMessage, aioAuthRequired } from '@/components/aio-recovery';
 import { SpotlightField } from '@/components/shell/search-controls';
 import '@/components/shell/apple-spotlight.css';
 import './version-actions.css';
@@ -134,8 +135,8 @@ export function Versions({
   const badges = useBadges();
   const sources = React.useMemo(
     () =>
-      playableSources(info.data).filter((s) => !download || downloadable(s)),
-    [info.data, download]
+      (aioAuthRequired(info.error)||aioAuthRequired(refresh.error)?[]:playableSources(info.data)).filter((s) => !download || downloadable(s)),
+    [info.data,info.error,refresh.error,download]
   );
   const texts = React.useMemo(
     () => new Map(sources.map((s) => [s, versionText(s)])),
@@ -159,8 +160,8 @@ export function Versions({
   const typed = React.useMemo(() => compileQuery(filter), [filter]);
   const filtered = !!filter.trim() || !!chosen || !!selectedResolution;
   const notices = React.useMemo(
-    () => placedNotices(info.data, sources),
-    [info.data, sources]
+    () => placedNotices(aioAuthRequired(info.error)||aioAuthRequired(refresh.error)?undefined:info.data, sources),
+    [info.data,info.error,refresh.error,sources]
   );
   const shown = React.useMemo(()=>sources.filter((s) => {
     const text = texts.get(s)!;
@@ -254,12 +255,13 @@ export function Versions({
       replace: !!request.playing || !!request.replace,
       playlist: request.playlist,
       onExternal,
-    }).catch((e: Error) => toast.error(e.message));
+    }).catch((e: Error) => toast.error(aioErrorMessage(e)));
   };
-  const retry = () =>
-    refresh.mutate(undefined, {
-      onError: (e) => toast.error(e.message),
-    });
+  const retry = () => {
+    refresh.reset();
+    if (canRefresh) refresh.mutate();
+    else void info.refetch();
+  };
 
   const found = sources.length;
   const count = info.data
@@ -277,7 +279,7 @@ export function Versions({
   );
   const filtering =
     sources.length >= (kaiEdition ? 1 : FILTER_FROM) && !currentHost().tv && !phoneLandscape;
-  const loadError = info.error?.message ?? '';
+  const loadError = refresh.error ?? info.error;
   const searchAgain = canRefresh && (
     <Tooltip
       trigger={
@@ -499,23 +501,8 @@ export function Versions({
               className={cn('h-24 w-full rounded-xl', i >= 4 && 'md:hidden')}
             />
           ))}
-        {info.isError && !info.data && (
-          <div className="space-y-3 rounded-xl border border-red-500/20 bg-red-950/20 p-3">
-            <p className="select-text text-sm text-red-300 [overflow-wrap:anywhere]">
-              <Trans>Could not load the versions: {loadError}</Trans>
-            </p>
-            <Button
-              size="sm"
-              intent="gray-outline"
-              className="rounded-full"
-              loading={refreshing}
-              onClick={retry}
-            >
-              <Trans>Try again</Trans>
-            </Button>
-          </div>
-        )}
-        {info.data && !sources.length && (
+        {loadError && <AioRecovery error={loadError} title={t`Could not load the versions`} retry={retry} busy={refreshing}/>}
+        {!loadError && info.data && !sources.length && (
           <p className="py-6 text-center text-sm text-[--muted]">
             <Trans>No versions were found.</Trans>
           </p>

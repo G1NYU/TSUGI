@@ -32015,3 +32015,776 @@ msgstr ""
 #: src/features/player/sleep-timer.tsx
 msgid "{minutes} minutes"
 msgstr ""
+
+#: src/app/player/page.tsx
+#: src/components/aio-recovery.tsx
+#: src/features/player/refract-item-receipt.ts
+msgid "Account settings"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Add selected to shelf"
+msgstr "Add selected to shelf"
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Bookmarks added"
+msgstr "Bookmarks added"
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Bookmarks changed. Review the title before trying again."
+msgstr "Bookmarks changed. Review the title before trying again."
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Bookmarks removed"
+msgstr "Bookmarks removed"
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Cancel selection"
+msgstr "Cancel selection"
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Chapter changes could not be confirmed. Refresh the title to check progress."
+msgstr "Chapter changes could not be confirmed. Refresh the title to check progress."
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Chapter progress changed. Review the refreshed selection again."
+msgstr "Chapter progress changed. Review the refreshed selection again."
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Check the source’s access or sign-in requirements, then retry. No automatic sign-in or source switch was attempted."
+msgstr "Check the source’s access or sign-in requirements, then retry. No automatic sign-in or source switch was attempted."
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Check your connection and retry the same request."
+msgstr "Check your connection and retry the same request."
+
+#: src/app/desktop-landing/home-media-desk.tsx
+msgid "Check your connection or library settings."
+msgstr ""
+
+#: src/app/music/folder-recovery-dialog.tsx
+msgid "Checking folder…"
+msgstr ""
+
+#: src/features/player/refract-item-receipt.ts
+msgid "Checking local Refract receipt…"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Choose an exact chapter or release from the list; the saved chapter is missing or ambiguous."
+msgstr "Choose an exact chapter or release from the list; the saved chapter is missing or ambiguous."
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Choose the exact unread chapter or release from the list."
+msgstr "Choose the exact unread chapter or release from the list."
+
+#: src/app/vault/transfer-details.tsx
+msgid "Completed file"
+msgstr ""
+
+#: src/app/music/select-playlist-tracks.tsx
+msgid "Confirm history removal"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Confirm mark previous read"
+msgstr "Confirm mark previous read"
+
+#: src/components/shell/aio-connection-check.tsx
+msgid "Connected. Your profile was verified."
+msgstr ""
+
+#: src/app/item/_components/seasons.tsx
+msgid "Could not load episodes"
+msgstr ""
+
+#: src/app/music/load-error.ts
+msgid "Could not load music from this source. Retry or check Music sources."
+msgstr ""
+
+#: src/app/desktop-landing/home-media-desk.tsx
+msgid "Could not load recent media."
+msgstr ""
+
+#: src/app/item/_components/seasons.tsx
+msgid "Could not load seasons"
+msgstr ""
+
+#: src/features/versions/version-list.tsx
+msgid "Could not load the versions"
+msgstr ""
+
+#: src/app/home/page.tsx
+msgid "Could not load upcoming releases"
+msgstr ""
+
+#: src/app/music/library.tsx
+#: src/app/music/page.tsx
+msgid "Could not open or save the selected folder. The previous folder was kept."
+msgstr ""
+
+#: src/components/shell/portable-archive-settings.tsx
+msgid "Could not open the managed backup folder. Refresh managed backups and try again."
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "Could not open this completed audio file. Reconnect its drive or restore it to its original location, then try Open in Music again. Files over 128 MiB cannot be opened this way."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Could not play audio from this source. Retry or skip this track."
+msgstr ""
+
+#: src/features/player/refract-item-receipt.ts
+msgid "Could not read the local Refract delivery receipt. Check account settings or try again."
+msgstr ""
+
+#: src/app/home/page.tsx
+msgid "Could not refresh Home"
+msgstr ""
+
+#: src/app/live-tv/page.tsx
+msgid "Could not refresh Live TV"
+msgstr ""
+
+#: src/app/person/page.tsx
+msgid "Could not refresh this person"
+msgstr ""
+
+#: src/app/item/page.tsx
+msgid "Could not refresh this title"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Could not update listening history. Check available storage."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Could not verify the saved chapter or reading progress. Retry or select the exact chapter again."
+msgstr "Could not verify the saved chapter or reading progress. Retry or select the exact chapter again."
+
+#: src/features/player/refract-item-receipt.ts
+msgid "Could not verify this server account for Refract."
+msgstr ""
+
+#: src/features/versions/version-picker.tsx
+msgid "Could not verify this title"
+msgstr ""
+
+#: src/components/shell/refract-settings.tsx
+msgid "Delivery for this profile"
+msgstr ""
+
+#: src/app/desktop-landing/home-media-desk.tsx
+msgid "Downloads first"
+msgstr ""
+
+#: src/app/music/folder-recovery-dialog.tsx
+msgid "Existing tracks matched"
+msgstr ""
+
+#: src/app/music/folder-recovery-dialog.tsx
+msgid "Files changed while you were reviewing. Check the updated matches before continuing."
+msgstr ""
+
+#: src/app/music/select-playlist-tracks.tsx
+msgid "History position {ordinal}"
+msgstr ""
+
+#: src/components/shell/global-settings.tsx
+msgid "Home (media index)"
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "Import failed. Restore the original file if it moved or was removed, and check that it is a valid EPUB or PDF of at most 128 MiB with available Books storage. Retry import does not restart the download."
+msgstr ""
+
+#: src/components/shell/refract-settings.tsx
+msgid "Includes watches and watchlist changes."
+msgstr ""
+
+#: src/app/desktop-landing/home-media-desk.tsx
+msgid "Listening first"
+msgstr ""
+
+#: src/app/music/select-playlist-tracks.tsx
+msgid "Listening history changed or couldn’t be updated. Close this selection and try again."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Listening history changed. Undo is no longer available."
+msgstr ""
+
+#: src/app/music/library.tsx
+msgid "Local file unavailable"
+msgstr ""
+
+#: src/app/music/library.tsx
+#: src/app/music/page.tsx
+msgid "Locate folder"
+msgstr ""
+
+#: src/app/music/folder-recovery-dialog.tsx
+msgid "Locate music folder"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Mark previous chapters read"
+msgstr "Mark previous chapters read"
+
+#: src/app/music/folder-recovery-dialog.tsx
+msgid "Matched paths"
+msgstr ""
+
+#: src/app/music/folder-recovery-dialog.tsx
+msgid "Matches use the same relative path, file size and last modified time. File contents are not compared. Unmatched tracks keep their old playlist identities; playlists are not rewritten."
+msgstr ""
+
+#: src/components/shell/refract-settings.tsx
+msgid "Needs attention: review the last skipped watch below."
+msgstr ""
+
+#: src/components/shell/refract-settings.tsx
+msgid "Needs attention: verify a replacement key for the same account above."
+msgstr ""
+
+#: src/app/music/folder-recovery-dialog.tsx
+msgid "New or changed files"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Next unread"
+msgstr "Next unread"
+
+#: src/app/music/page.tsx
+msgid "No connected source could play this recording. Retry or skip this track."
+msgstr ""
+
+#: src/features/player/refract-item-receipt.ts
+msgid "No exact Refract identity is available for this item."
+msgstr ""
+
+#: src/features/player/refract-item-receipt.ts
+msgid "No retained Refract delivery receipt for this exact item. Local history is unchanged."
+msgstr ""
+
+#: src/components/shell/aio-connection-check.tsx
+msgid "No server configured."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "No tracks are available from this collection. Open it or try again."
+msgstr ""
+
+#: src/components/shell/aio-connection-check.tsx
+msgid "Not checked in this panel."
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "Only eligible transfers will be queued in their original folders. Files that cannot safely be retried will be left untouched."
+msgstr ""
+
+#: src/app/music/folder-recovery-dialog.tsx
+msgid "Only the bounded folder scan is included in this preview."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Only these earlier unread chapters will be marked read. The selected chapter and alternate releases stay unchanged."
+msgstr "Only these earlier unread chapters will be marked read. The selected chapter and alternate releases stay unchanged."
+
+#: src/components/shell/portable-archive-settings.tsx
+msgid "Open backup folder"
+msgstr ""
+
+#: src/app/music/browse.tsx
+#: src/app/music/page.tsx
+msgid "Open source settings"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Open the collection to review the available tracks before adding them."
+msgstr ""
+
+#: src/components/shell/local-library-search.tsx
+msgid "Pin action"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Playback was blocked by the browser. Press Retry to start audio."
+msgstr ""
+
+#: src/components/shell/portable-archive-settings.tsx
+msgid "Preferences apply only when you confirm their section. The backup does not include credentials or media folder access. Sign in to the correct accounts and choose your original folders in Music or Reader again; reconnect trusted sources before matching saved entries. Review each section before applying it."
+msgstr ""
+
+#: src/app/music/folder-recovery-dialog.tsx
+msgid "Previous tracks not found"
+msgstr ""
+
+#: src/app/desktop-landing/home-media-desk.tsx
+msgid "Prioritize on Home"
+msgstr ""
+
+#: src/components/shell/refract-settings.tsx
+msgid "Queued:"
+msgstr ""
+
+#: src/app/desktop-landing/home-media-desk.tsx
+msgid "Reading first"
+msgstr ""
+
+#: src/components/shell/local-library-search.tsx
+msgid "Recent actions"
+msgstr ""
+
+#: src/app/item/_components/header.tsx
+#: src/components/media/item-menu.tsx
+msgid "Refract delivery status"
+msgstr ""
+
+#: src/features/player/controls.tsx
+#: src/features/player/refract-item-receipt.ts
+msgid "Refract: Needs attention · check key"
+msgstr ""
+
+#: src/features/player/controls.tsx
+#: src/features/player/refract-item-receipt.ts
+msgid "Refract: Needs attention · watch not sent"
+msgstr ""
+
+#: src/features/player/controls.tsx
+#: src/features/player/refract-item-receipt.ts
+msgid "Refract: Queued · retry pending"
+msgstr ""
+
+#: src/features/player/controls.tsx
+#: src/features/player/refract-item-receipt.ts
+msgid "Refract: Queued"
+msgstr ""
+
+#: src/features/player/controls.tsx
+msgid "Refract: Sent"
+msgstr ""
+
+#: src/features/player/refract-item-receipt.ts
+msgid "Refract: Sent. The latest local viewing receipt confirms delivery."
+msgstr ""
+
+#: src/app/music/folder-recovery-dialog.tsx
+msgid "Relink matched tracks"
+msgstr ""
+
+#: src/app/music/select-playlist-tracks.tsx
+msgid "Remove selected from history"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Remove selected from shelf"
+msgstr "Remove selected from shelf"
+
+#: src/app/music/select-playlist-tracks.tsx
+msgid "Remove these entries from recently played? Your library, actual files and playback queue won’t change."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Removed from recently played."
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "Removing…"
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "Restart managed transfer"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Restored to recently played."
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "Resume from {verifiedBytes} verified bytes"
+msgstr ""
+
+#: src/app/desktop-landing/page.tsx
+#: src/components/shell/global-settings.tsx
+msgid "Resume last workspace"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+#: src/app/read/redo-workspace.tsx
+msgid "Retry chapter"
+msgstr "Retry chapter"
+
+#: src/app/music/browse.tsx
+msgid "Retry collection"
+msgstr ""
+
+#: src/app/music/browse.tsx
+msgid "Retry music catalogs"
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "Retry queue connection"
+msgstr ""
+
+#: src/app/player/page.tsx
+msgid "Retry this version"
+msgstr ""
+
+#: src/components/shell/global-settings.tsx
+msgid "Return to your last safe workspace and local browsing choices. Playback and private provider searches never resume automatically."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Review previous chapters"
+msgstr "Review previous chapters"
+
+#: src/app/vault/native-queue.tsx
+msgid "Review selected retries"
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "Select all failed"
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "Select first 20"
+msgstr ""
+
+#: src/app/music/library.tsx
+msgid "Select history entries"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Select matching titles"
+msgstr "Select matching titles"
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Select one chapter with earlier unread chapters in its release group."
+msgstr "Select one chapter with earlier unread chapters in its release group."
+
+#: src/app/music/select-playlist-tracks.tsx
+msgid "Select recently played tracks"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Select titles"
+msgstr "Select titles"
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Select up to 100 saved source titles. Imported titles can be assigned individually."
+msgstr "Select up to 100 saved source titles. Imported titles can be assigned individually."
+
+#: src/app/vault/native-queue.tsx
+msgid "Select {detailsTitle}"
+msgstr ""
+
+#: src/components/shell/aio-connection-check.tsx
+msgid "Server did not respond. Try again when it is available."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Shelf membership changed. Review the refreshed titles."
+msgstr "Shelf membership changed. Review the refreshed titles."
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Shelf update could not be confirmed. Refresh and review membership."
+msgstr "Shelf update could not be confirmed. Refresh and review membership."
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+#: src/app/read/redo-workspace.tsx
+msgid "Showing the last successful results. Retry to refresh them."
+msgstr "Showing the last successful results. Retry to refresh them."
+
+#: src/app/music/select-playlist-tracks.tsx
+msgid "Shown history entries"
+msgstr ""
+
+#: src/components/shell/aio-connection-check.tsx
+msgid "Sign in again or unlock the correct profile."
+msgstr ""
+
+#: src/components/shell/aio-connection-check.tsx
+msgid "Sign in or unlock your profile to check the connection."
+msgstr ""
+
+#: src/app/music/playback-recovery-actions.tsx
+msgid "Skip track"
+msgstr ""
+
+#: src/features/player/controls.tsx
+msgid "Sleep timer · End of episode"
+msgstr ""
+
+#: src/app/desktop-landing/home-media-desk.tsx
+msgid "Some libraries could not refresh."
+msgstr ""
+
+#: src/app/search/page.tsx
+msgid "Some search results could not load"
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "Start again"
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "Start the managed transfer again in its original folder. No partial file was found."
+msgstr ""
+
+#: src/features/player/sleep-timer.tsx
+msgid "Stop after this episode"
+msgstr ""
+
+#: src/features/player/sleep-timer.tsx
+msgid "Stop at end of episode"
+msgstr ""
+
+#: src/components/shell/refract-settings.tsx
+msgid "Sync respects the scheduled retry."
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "TSUGI could not confirm the history change. Refresh the queue before trying again."
+msgstr ""
+
+#: src/components/shell/aio-connection-check.tsx
+msgid "Test connection"
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "The desktop download manager did not answer. Your existing queue has not been reset."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "The local reading engine could not verify its session. Reopen Reader or restart the app before retrying."
+msgstr "The local reading engine could not verify its session. Reopen Reader or restart the app before retrying."
+
+#: src/app/vault/native-queue.tsx
+#: src/app/vault/transfer-details.tsx
+msgid "The original file could not be located or opened. Reconnect its drive or restore the file to its original path."
+msgstr ""
+
+#: src/components/aio-recovery.tsx
+msgid "The requested item is no longer available from this server."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/redo-workspace.tsx
+msgid "The saved chapter is no longer available. Choose an exact chapter from the list."
+msgstr "The saved chapter is no longer available. Choose an exact chapter from the list."
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "The saved title changed. Reopen it and try again."
+msgstr "The saved title changed. Reopen it and try again."
+
+#: src/app/vault/native-queue.tsx
+msgid "The selected history entries changed. Check the queue before removing them again."
+msgstr ""
+
+#: src/app/music/select-playlist-tracks.tsx
+msgid "The selection changed or the action couldn’t be completed. Close this selection and try again."
+msgstr ""
+
+#: src/components/aio-recovery.tsx
+msgid "The server could not be reached. Check the connection and try again."
+msgstr ""
+
+#: src/components/aio-recovery.tsx
+msgid "The server could not complete this request. Try again."
+msgstr ""
+
+#: src/components/aio-recovery.tsx
+msgid "The server is receiving too many requests. Wait a moment, then try again."
+msgstr ""
+
+#: src/features/versions/version-picker.tsx
+msgid "The server returned a different title"
+msgstr ""
+
+#: src/components/aio-recovery.tsx
+msgid "The server took too long to respond. Try again."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "This file could not be played. Check that the file is available and supported."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "This folder is being scanned. Retry when it finishes."
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "This history removal can no longer be undone. Your downloaded files were not deleted."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "This local file changed since it was scanned. Locate the original file or rescan the folder."
+msgstr ""
+
+#: src/app/music/load-error.ts
+msgid "This music source could not find the requested item. Try a different query or source."
+msgstr ""
+
+#: src/app/music/load-error.ts
+msgid "This music source denied access. Check your connection or sign in with the provider before retrying."
+msgstr ""
+
+#: src/app/music/load-error.ts
+msgid "This music source is receiving too many requests. Wait a moment and retry."
+msgstr ""
+
+#: src/app/music/load-error.ts
+msgid "This music source took too long to respond. Try again."
+msgstr ""
+
+#: src/features/player/refract-item-receipt.ts
+msgid "This server account is not linked to Refract."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "This shelf changed. Refresh your library and try again."
+msgstr "This shelf changed. Refresh your library and try again."
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "This source did not return the chapter data. Retry the refresh or choose an available chapter."
+msgstr "This source did not return the chapter data. Retry the refresh or choose an available chapter."
+
+#: src/app/music/page.tsx
+msgid "This source has no playable audio for this recording."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "This source has no playable audio. Looking for the same recording on another connected source."
+msgstr ""
+
+#: src/components/shell/refract-settings.tsx
+msgid "Tracking is paused. Enable it to resume queued watches."
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Try another source"
+msgstr ""
+
+#: src/app/music/page.tsx
+msgid "Try other connected sources when Eclipse can’t find or play a song."
+msgstr ""
+
+#: src/components/shell/local-library-search.tsx
+msgid "Unpin action"
+msgstr ""
+
+#: src/app/music/folder-recovery-dialog.tsx
+msgid "Use this folder"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "Wait a moment before retrying this source."
+msgstr "Wait a moment before retrying this source."
+
+#: src/app/desktop-landing/home-media-desk.tsx
+msgid "Watching first"
+msgstr ""
+
+#: src/components/shell/portable-archive-settings.tsx
+msgid "What will be restored"
+msgstr ""
+
+#: src/components/aio-recovery.tsx
+msgid "Your account does not have access to this request. Check the connection in Settings."
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "Your files are unchanged. Undo is available until the next removal or app restart."
+msgstr ""
+
+#: src/components/aio-recovery.tsx
+msgid "Your session expired. Sign in again to continue."
+msgstr ""
+
+#: src/app/music/load-error.ts
+msgid "You’re offline. Reconnect and try again."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/app/read/page.tsx
+msgid "shelf memberships changed"
+msgstr "shelf memberships changed"
+
+#. placeholder {0}: downloadCounts.active
+#: src/app/desktop-landing/page.tsx
+msgid "{0, plural, one {# active transfer} other {# active transfers}}"
+msgstr ""
+
+#. placeholder {0}: historyUndo.count
+#: src/app/vault/native-queue.tsx
+msgid "{0, plural, one {# completed entry removed.} other {# completed entries removed.}}"
+msgstr ""
+
+#. placeholder {0}: downloadCounts.saved
+#: src/app/desktop-landing/page.tsx
+msgid "{0, plural, one {# file saved locally. Open your download queue.} other {# files saved locally. Open your download queue.}}"
+msgstr ""
+
+#. placeholder {0}: downloadCounts.failed
+#: src/app/desktop-landing/page.tsx
+msgid "{0, plural, one {# needs attention} other {# need attention}}"
+msgstr ""
+
+#. placeholder {0}: rows.length
+#: src/app/vault/native-queue.tsx
+msgid "{0, plural, one {# selected transfer} other {# selected transfers}}"
+msgstr ""
+
+#. placeholder {0}: eligible.length
+#: src/app/vault/native-queue.tsx
+msgid "{0, plural, one {Queue # reviewed retry} other {Queue # reviewed retries}}"
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "{count, plural, one {# download retry added to the local queue.} other {# download retries added to the local queue.}}"
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "{count, plural, one {Restored # completed entry.} other {Restored # completed entries.}}"
+msgstr ""
+
+#: src/components/shell/tsugi-rail.tsx
+msgid "{label} · Actions (Ctrl Shift K)"
+msgstr ""
+
+#: src/app/vault/native-queue.tsx
+msgid "{selectedCount, plural, one {# selected} other {# selected}}"
+msgstr ""
