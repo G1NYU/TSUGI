@@ -5,7 +5,7 @@ import { assertMusicRailPlayerSeam } from './music-player-seam.mjs';
 // Sample the actual painted dock, not just its declared backdrop-filter.
 // The underlay is a test-only target below the production surface, with two
 // broad color bands and fine stripes that a working frost layer must resolve
-// differently. Crop out controls for the pixel measurements.
+// differently. Measure inside the frosted plate, away from its antialiased rim.
 export async function assertPaintedFrost(page, player, label) {
   const selector='[data-mini-frost-probe]';
   const probe=page.locator(selector);
@@ -13,45 +13,53 @@ export async function assertPaintedFrost(page, player, label) {
     const b=node.getBoundingClientRect();
     const probe=document.createElement('div');
     probe.setAttribute('data-mini-frost-probe','');
-    probe.style.cssText=`pointer-events:none;position:fixed;z-index:20;left:${b.left-30}px;top:${b.top-30}px;width:${b.width+60}px;height:${b.height+60}px;background:repeating-linear-gradient(90deg,transparent 0 3px,#fff 3px 6px),linear-gradient(var(--probe-direction,90deg),#ff3080 49.9%,#20bbee 50.1%);`;
+    probe.style.cssText=`pointer-events:none;position:fixed;z-index:20;left:${b.left-30}px;top:${b.top-30}px;width:${b.width+60}px;height:${b.height+60}px;background:repeating-linear-gradient(90deg,transparent 0 3px,#fff 3px 6px),linear-gradient(var(--probe-direction,90deg),#ff3080 49.9%,#20bbee 50.1%);background-position:var(--probe-phase,0px) 0,0 0;`;
     node.before(probe);
-    return {x:Math.floor(b.left+b.width*.28),y:Math.ceil(b.top)+4,width:Math.floor(b.width*.44),height:4};
+    return {x:Math.floor(b.left+b.width*.28),y:Math.ceil(b.top)+Math.min(24,Math.floor(b.height/4)),width:Math.floor(b.width*.44),height:4};
   });
   const controlSelector='.tsugi-oto .oto-mini-player[data-player-material="glass"]::before';
-  const sample=async reversed=>{
-    await probe.evaluate((node,flip)=>node.style.setProperty('--probe-direction',flip?'270deg':'90deg'),reversed);
-    const png=await page.screenshot({clip:geometry,animations:'disabled',scale:'css'});
-    return page.evaluate(async encoded=>{
+  const sample=async (reversed,phase=0)=>{
+    await probe.evaluate((node,{reversed,phase})=>{
+      node.style.setProperty('--probe-direction',reversed?'270deg':'90deg');
+      node.style.setProperty('--probe-phase',phase+'px');
+    },{reversed,phase});
+    // Capture the whole composited frame first. A 4px clipped Chromium
+    // screenshot changes the backdrop raster at the crop boundary; it is
+    // not the image the user sees. Crop the decoded pixels afterwards.
+    const png=await page.screenshot({animations:'disabled',scale:'css'});
+    return page.evaluate(async ({encoded,geometry})=>{
       const img=new Image();
       img.src='data:image/png;base64,'+encoded;
       await img.decode();
       const canvas=document.createElement('canvas');
-      canvas.width=img.width;
-      canvas.height=img.height;
+      canvas.width=geometry.width;
+      canvas.height=geometry.height;
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
-      ctx.drawImage(img,0,0);
-      const data=ctx.getImageData(0,0,img.width,img.height).data;
-      const strip = Array.from({length:img.width},(_,x)=>{
+      ctx.drawImage(img,geometry.x,geometry.y,geometry.width,geometry.height,0,0,geometry.width,geometry.height);
+      const data=ctx.getImageData(0,0,geometry.width,geometry.height).data;
+      const strip = Array.from({length:geometry.width},(_,x)=>{
         const channels=[0,0,0];
-        for(let y=0;y<img.height;y++) for(let c=0;c<3;c++)
-          channels[c]+=data[(y*img.width+x)*4+c]/img.height;
+        for(let y=0;y<geometry.height;y++) for(let c=0;c<3;c++)
+          channels[c]+=data[(y*geometry.width+x)*4+c]/geometry.height;
         return channels;
       });
       const mean=(a,b)=>a.reduce((total,x)=>total+b(x),0)/a.length;
       const left=strip.slice(0,24),right=strip.slice(-24);
       const hueBias=mean(left,p=>p[0]-p[2])-mean(right,p=>p[0]-p[2]);
-      const edgeEnergy=left.slice(1).reduce((sum,p,i)=>sum+p.reduce((delta,v,c)=>delta+Math.abs(v-left[i][c]),0),0)/(3*(left.length-1));
-      return {hueBias,edgeEnergy};
-    },png.toString('base64'));
+      return {hueBias,left};
+    },{encoded:png.toString('base64'),geometry});
   };
   const samplePair=async()=>{
-    // The mini-player also paints its own album art on top of the frost.
-    // Reversing the probe's colors cancels that fixed foreground contribution.
+    // Reversing the broad colors isolates hue transmission. Separately
+    // shifting the fine stripes by half a period isolates their response
+    // even when a glyph or album art lies over the sampled compact plate.
     const forward=await sample(false);
     const reverse=await sample(true);
+    const shifted=await sample(false,3);
+    const edgeEnergy=forward.left.reduce((total,p,i)=>total+p.reduce((sum,v,c)=>sum+Math.abs(v-shifted.left[i][c]),0),0)/(3*forward.left.length);
     return {
       colorResponse:(forward.hueBias-reverse.hueBias)/2,
-      edgeEnergy:Math.max(forward.edgeEnergy,reverse.edgeEnergy),
+      edgeEnergy,
     };
   };
   const sampleWithPaint=async declarations=>{
@@ -69,7 +77,7 @@ export async function assertPaintedFrost(page, player, label) {
       label+': probe hue travels through the unfiltered surface, not the opaque control: '+measurements);
     assert.ok(painted.colorResponse>unfiltered.colorResponse*.5,
       label+': actual frost preserves at least half the broad hue signal: '+measurements);
-    assert.ok(unfiltered.edgeEnergy>8 && painted.edgeEnergy<unfiltered.edgeEnergy*.25,
+    assert.ok(unfiltered.edgeEnergy>8 && opaque.edgeEnergy<unfiltered.edgeEnergy*.15 && painted.edgeEnergy<unfiltered.edgeEnergy*.25,
       label+': rendered frost filters fine edges, not just a tinted box: '+measurements);
     console.log('PASS: painted Music dock frost',label,{painted,unfiltered,opaque});
   }finally{await probe.evaluate(node=>node.remove());}

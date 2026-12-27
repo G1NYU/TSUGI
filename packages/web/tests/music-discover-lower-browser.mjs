@@ -148,6 +148,21 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
         const lane=await row.locator('[data-discover-scroll="covers"]').boundingBox();
         assert.ok(cover&&lane&&cover.width>=minCover&&cover.width<=lane.width&&Math.abs(cover.width-cover.height)<2,
           'Larger square covers fit within each independently scrollable lane at '+width+': '+JSON.stringify(cover));
+        const geometry=await row.evaluate(section=>{
+          const lane=section.querySelector('[data-discover-scroll="covers"]');
+          const track=lane.firstElementChild;
+          const header=section.querySelector('.oto-discover-lane-header :is(h3,h4,h5)').getBoundingClientRect();
+          const first=track.firstElementChild.querySelector('.oto-discover-tile-cover').getBoundingClientRect();
+          const last=track.lastElementChild.getBoundingClientRect();
+          const viewport=lane.getBoundingClientRect();
+          const tail=parseFloat(getComputedStyle(track).paddingInlineEnd);
+          return {header:header.left,first:first.left+lane.scrollLeft,scrollWidth:lane.scrollWidth,
+            expected:Math.max(lane.clientWidth,last.right-viewport.left+lane.scrollLeft+tail)};
+        });
+        assert.ok(Math.abs(geometry.first-geometry.header)<1 && Math.abs(geometry.first-copyBox.x)<1,
+          'First cover aligns to shelf heading and hero at '+width+': '+JSON.stringify(geometry));
+        assert.ok(Math.abs(geometry.scrollWidth-geometry.expected)<2,
+          'Scroll extent follows the actual last tile, not natural image dimensions at '+width+': '+JSON.stringify(geometry));
       }
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Larger covers do not introduce page overflow at '+width);
       if(screenshotDir&&(width===2048||width===440)) {
@@ -331,6 +346,13 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
         },{id:await lane.getAttribute('id'),before:prior});
       }
       assert.equal(await forward.getAttribute('aria-disabled'),'true','At end the forward action is inactive');
+      const end=await lane.evaluate(node=>{
+        const last=node.firstElementChild.lastElementChild.getBoundingClientRect(), viewport=node.getBoundingClientRect();
+        return {offset:node.scrollLeft,remaining:node.scrollWidth-node.clientWidth-node.scrollLeft,last:last.right,
+          expected:viewport.right-parseFloat(getComputedStyle(node.firstElementChild).paddingInlineEnd)};
+      });
+      assert.ok(end.remaining<=2&&Math.abs(end.last-end.expected)<2,
+        'At the scroll limit the final card meets the trailing focus gutter, without phantom blank space: '+JSON.stringify(end));
       assert.equal(await lane.getAttribute('data-lane-after'),null,'Last card is no longer faded');
       assert.equal(await lane.evaluate(node=>getComputedStyle(node).maskImage),'none');
       assert.equal(await forward.evaluate(node=>node===document.activeElement),true,'Keyboard focus stays in carousel controls at the edge');

@@ -36,8 +36,9 @@
 }
 .tsugi-discovery-workspace .oto-discover-lane-arrow[aria-disabled='false']:active { transform:scale(.94); }
 
+/* The 6px track padding keeps focus/hover room without indenting covers. */
 .tsugi-discovery-workspace .oto-discover-lane-viewport {
-  position:relative; min-inline-size:0; max-inline-size:100%; overflow-x:auto;
+  position:relative; min-inline-size:0; margin-inline:-6px; overflow-x:auto;
   overscroll-behavior-inline:contain; scrollbar-width:none; scroll-padding-inline:6px;
 }
 .tsugi-discovery-workspace .oto-discover-lane-viewport::-webkit-scrollbar { display:none; }
@@ -49,14 +50,17 @@
   mask-image:linear-gradient(to right, transparent, black clamp(16px,5%,40px));
 }
 .tsugi-discovery-workspace .oto-discover-lane-track {
-  box-sizing:border-box; display:flex; align-items:start;
+  /* Explicit columns keep source image intrinsic sizes out of the scroll extent. */
+  box-sizing:border-box; display:grid; grid-auto-flow:column;
+  grid-auto-columns:clamp(148px,15vw,268px); justify-content:start; align-items:start;
   inline-size:max-content; min-inline-size:100%; gap:clamp(12px,1.35vw,22px);
 }
 .tsugi-discovery-workspace .oto-discover-lane-viewport[data-discover-scroll='covers'] > .oto-discover-lane-track {
   padding:10px 6px 14px;
 }
-.tsugi-discovery-workspace .oto-discover-lane-track > :is(.oto-discover-tile,.oto-discover-tile-group) {
-  flex:0 0 clamp(148px,15vw,268px);
+.tsugi-discovery-workspace .oto-discover-lane-track > :is(.oto-discover-tile,.oto-discover-tile-group),
+:root[data-host='desktop'] .tsugi-oto .tsugi-discovery-workspace .oto-discover-lane-track > .oto-discover-tile {
+  inline-size:100%;
   display:block; min-inline-size:0; padding:0; border:0; border-radius:var(--tsugi-radius-small,6px);
   text-align:start; background:transparent;
 }
