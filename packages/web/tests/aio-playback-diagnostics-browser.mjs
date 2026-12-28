@@ -20,7 +20,7 @@ export async function verifyAioPlaybackDiagnosticsBrowser({browser,origin,instal
         put('aiostreams-web-server',base);
         put('jellyfin_credentials',{Servers:[{Id:'diagnostic-fixture',ManualAddress:base,AccessToken:secret,UserId:userId,DateLastAccessed:1,LastConnectionMode:2}]});
         put('aiostreams-web-picked-user:'+base,userId);
-        put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');put('tsugi-streaming-destination-v1','server');
+        put('aiostreams-web-failover',false);put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');put('tsugi-streaming-destination-v1','server');
         const host=window.aiostreamsApp,f=window.__stremioFixture,send=host.send.bind(host);
         Object.assign(host,{version:'0.28.0-'+secret,credentials:secret,endpoint:'https://private.invalid/'+secret});
         const proof=window.__playbackDiagnostics={clipboard:[],messages:[],loads:0};
@@ -77,7 +77,7 @@ export async function verifyAioPlaybackDiagnosticsBrowser({browser,origin,instal
       assert.equal(parsed.format,'tsugi-playback-diagnostics');
       assert.match(parsed.app.version,/^\d+\.\d+(?:\.\d+)?(?:-(?:alpha|beta|rc|dev)[.\d-]*)?$/);
       assert.equal(parsed.app.platform,'windows');
-      assert.deepEqual(parsed.playback,{category:'before-load',engine:'mpv',source:'server',loaded:false,firstFrame:false,waiting:true,retryAvailable:false,converting:false,directPlaySupported:true,conversionSupported:false});
+      assert.deepEqual(parsed.playback,{category:'before-load',engine:'mpv',source:'server',loaded:false,firstFrame:false,waiting:true,retryAvailable:true,converting:false,directPlaySupported:true,conversionSupported:false});
       for(const token of [secret,'private.invalid','https://','token','Authorization','headers',movie.Id,userId,'fixture-native','media title','account'])assert.ok(!raw.includes(token),'diagnostics excludes '+token);
       assert.ok(raw.length<1500);
       assert.ok(await page.evaluate(()=>!window.__playbackDiagnostics.messages.some(type=>type==='diagnostics'||type==='crash-report'||type==='app-info')),'copy never requests raw diagnostic logs or native reads');

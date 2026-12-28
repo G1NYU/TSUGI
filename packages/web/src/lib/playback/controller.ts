@@ -208,6 +208,8 @@ export interface PlayerOptions {
   onAdvance?: (next: QueuedItem) => void;
   /** Moves on from a live source that kept failing; false when there is nothing else to play. */
   onLiveFailed?: () => Promise<boolean>;
+  onFailover?: (positionMs: number, active: () => boolean) => Promise<boolean>;
+  runtimeMs?: number;
   startPaused?: boolean;
   fit?: VideoFit;
   /** Kept from the saved volume, which it leaves alone. */

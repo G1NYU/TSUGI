@@ -70,6 +70,7 @@ export function PlayerSection() {
     <>
       {!host.play && <PlayerCard />}
       {android && <LeavingCard />}
+      <StartingCard />
       <ControlsCard />
       <VideoCard />
       {host.name === 'desktop' && (
@@ -91,6 +92,13 @@ export function PlayerSection() {
       {android && engine !== 'exoplayer' && <MpvConfigCard />}
     </>
   );
+}
+
+function StartingCard() {
+  const [enabled, setEnabled] = useSetting(settings.failover.enabled);
+  return <SettingsCard name="starting" title={t`Starting playback`} holds="device">
+    <Switch side="right" label={t`Try the next version when playback fails`} help={t`Retry a stalled movie or episode once, then try the next available version from the same position. Exact resume, downloads and watch parties keep their selected version.`} value={enabled} onValueChange={setEnabled}/>
+  </SettingsCard>;
 }
 
 const backOptions = (): { value: PlayerBack; label: string }[] => [

@@ -53,6 +53,7 @@ import {
   usePlayerFullscreen,
 } from '@/lib/playback/fullscreen';
 import { usePlayer } from '@/lib/playback/use-player';
+import { nextVersion, shortOfTitle } from '@/lib/playback/failover';
 import type { EngineFactory, StatsRow } from '@/lib/playback/engine';
 import { videoEngine } from '@/lib/playback/video';
 import { playsWithWebGpu } from '@/lib/playback/player-choice';
@@ -156,6 +157,7 @@ interface PlayerProps {
   source: SourceInfo;
   playSessionId: string | null;
   viewingId?: string;
+  exact?: boolean;
   startMs: number;
   prefs: PlaybackPrefs;
   launched?: PlayerOptions['launched'];
@@ -374,6 +376,7 @@ export function PlayerPage({
             key={restart?.n}
             {...playing}
             viewingId={viewingId}
+            exact={exact}
             startMs={restart?.at ?? startMs}
             playlist={playlist}
             onCovered={setCovered}
@@ -463,6 +466,35 @@ function useNextLiveVersion(
   };
 }
 
+// Only keep failed versions for the currently active viewing, not a title or a profile globally.
+let failedViewing: { key: string; tried: Set<string> } | undefined;
+function useNextVersion(item: BaseItemDto, source: SourceInfo, viewingId: string | undefined, playlist?: string) {
+  const queryClient = useQueryClient();
+  const infoOptions = usePlaybackInfoOptions();
+  const {client,user} = useSession();
+  const scope = JSON.stringify([client.base,user.Id,item.Id,viewingId]);
+  return async (startMs: number, active: () => boolean): Promise<boolean> => {
+    const origin = playbackNow();
+    const owns = () => active() && !!origin && playbackNow() === origin && origin.itemId === item.Id && (!origin.sourceId || origin.sourceId === source.Id) && origin.viewingId === viewingId && !origin.exact;
+    if (!viewingId || !source.Id || !owns()) return false;
+    if (failedViewing?.key !== scope) failedViewing = { key:scope, tried:new Set() };
+    const tried = failedViewing.tried;
+    tried.add(source.Id);
+    if (tried.size >= 8) return false;
+    let timer: number | undefined;
+    const list = await Promise.race([
+      queryClient.fetchQuery(infoOptions(item.Id!)).catch(() => undefined),
+      new Promise<undefined>(resolve => { timer = window.setTimeout(resolve, 10_000); }),
+    ]).finally(() => clearTimeout(timer));
+    if (!owns() || failedViewing?.key !== scope) return false;
+    const next = nextVersion(playableSources(list), source.Id, tried);
+    if (!next?.Id) return false;
+    toast.info(t`Trying another version…`);
+    playOn({ itemId:item.Id!, sourceId:next.Id, startMs, playlist });
+    return true;
+  };
+}
+
 /** Reports the playback the way a Jellyfin client does once it starts. */
 function useReporting(
   player: PlayerController,
@@ -471,7 +503,8 @@ function useReporting(
     source,
     playSessionId,
   }: Pick<PlayerProps, 'item' | 'source' | 'playSessionId'>,
-  remember = true
+  remember = true,
+  validTitle = true
 ) {
   const { client, user } = useSession();
   const state = React.useRef(player.state);
@@ -497,7 +530,8 @@ function useReporting(
   const refreshAll = useRefreshAll();
   const refresh = React.useRef(refreshAll);
   refresh.current = refreshAll;
-  const { started, paused, stream, loaded, error } = player.state;
+  const { started: playing, paused, stream, loaded, error } = player.state;
+  const started = playing && validTitle;
   const session = stream ? stream.playSessionId : playSessionId;
   const liveStreamId = stream?.liveStreamId;
   const transcoded = !!stream;
@@ -844,6 +878,7 @@ function Player({
   source,
   playSessionId,
   viewingId,
+  exact,
   startMs,
   prefs,
   launched,
@@ -923,6 +958,9 @@ function Player({
     );
   }, [playlistItemId, ended]);
   const nextLiveVersion = useNextLiveVersion(item, source, playlist);
+  const nextVersion = useNextVersion(item, source, viewingId, playlist);
+  const runtimeMs = !local && !youTube && !launched && !source.IsInfiniteStream && (item.Type === 'Movie' || item.Type === 'Episode') ? (item.RunTimeTicks ?? 0) / 10_000 : 0;
+  const canFailover = (item.Type === 'Movie' || item.Type === 'Episode') && !exact && !local && !launched && !inParty && !source.IsInfiniteStream && !!viewingId;
   const zap = useZap(item.Id!, item.Type === 'TvChannel');
   const [subtitleStyle] = useSetting(settings.subtitle.style);
   const [fit] = useSetting(settings.video.fit);
@@ -963,6 +1001,8 @@ function Player({
     source,
     startMs,
     onEnded,
+    runtimeMs,
+    onFailover: canFailover ? nextVersion : undefined,
     onClosed: stop,
     onAdvance: (next) => {
       if (episodeEnd.active&&!inParty) { stop(); return; }
@@ -984,6 +1024,7 @@ function Player({
     pictures: fromServer.pictures,
   });
   const player = usePartyPlayer(own, playlistItemId);
+  const short = player.state.loaded && shortOfTitle(player.state.durationMs, runtimeMs);
   close.current = player.close;
   const segments = useShownSegments(
     item,
@@ -1014,7 +1055,7 @@ function Player({
     segments,
     onBack: stop,
     onAutoAdvance: completeAutoAdvance,
-    stopAfter: episodeEnd.active && !inParty,
+    stopAfter: short || episodeEnd.active && !inParty,
     group,
     playlist,
   });
@@ -1047,9 +1088,9 @@ function Player({
     player: controls,
     offeringNext: !!next.element,
   });
-  const refract=useServerRefract(player,item,viewingId,!source.IsInfiniteStream&&!launched);
+  const refract=useServerRefract(player,item,viewingId,!source.IsInfiniteStream&&!launched&&!short);
   refractComplete.current=refract.complete;
-  useReporting(player, { item, source, playSessionId }, !local && !launched);
+  useReporting(player, { item, source, playSessionId }, !local && !launched, !runtimeMs || player.state.loaded && !short);
   const act = useNowPlaying(item, player, {
     onStop: stop,
     onNext: next.next ? next.playNext : undefined,
