@@ -77,7 +77,7 @@ pub fn browser_key(scope: &str, source: &str, home: &str) -> Option<String> {
 }
 
 #[derive(Debug, Deserialize)]
-struct RawCapture { url: String, login: bool, truncated: bool, items: Vec<RawItem> }
+struct RawCapture { url: String, login: bool, #[serde(default)] blocked: bool, truncated: bool, items: Vec<RawItem> }
 #[derive(Debug, Deserialize)]
 struct RawItem { title: String, url: String, #[serde(default)] cover: String, #[serde(default)] lines: Vec<String> }
 
@@ -99,7 +99,9 @@ pub fn parse_capture(expected: &Url, raw: &str) -> Result<Capture, &'static str>
     // raw executable markup. Reject a result after navigation or a login wall.
     let parsed: RawCapture = serde_json::from_str(raw).map_err(|_| "The website did not return a readable library.")?;
     let page = same_origin(expected, &parsed.url).ok_or("The website changed origin.")?;
-    if &page != expected || parsed.login || sign_in_route(&page) { return Err("Open the signed-in library page and try again."); }
+    if &page != expected { return Err("The website page changed during capture."); }
+    if parsed.blocked { return Err("This website is showing an access check or block. If the site lets you continue, return to its library page and try again."); }
+    if parsed.login || sign_in_route(&page) { return Err("Open the signed-in library page and try again."); }
     if parsed.items.len() > MAX_CARDS { return Err("The website returned too many cards."); }
     let mut seen = HashSet::new();
     let items = parsed.items.into_iter().filter_map(|row| {
@@ -151,6 +153,8 @@ mod tests {
         assert_eq!(capture.items[0].progress.as_deref(),Some("Chapter 2 / 10"));
         assert!(capture.items[1].cover.is_none());
         assert_eq!(capture.items[2].cover.as_deref(),Some("https://images.example.org/cover.webp"));
+        let mut blocked = data.clone(); blocked["blocked"] = true.into();
+        assert!(matches!(parse_capture(&page,&blocked.to_string()),Err(error) if error.contains("access check")));
         let mut bad = data.clone(); bad["login"] = true.into();
         assert!(parse_capture(&page,&bad.to_string()).is_err());
         bad = data.clone(); bad["url"] = "https://example.org/other".into();

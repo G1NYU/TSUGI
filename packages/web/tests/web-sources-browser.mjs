@@ -40,6 +40,9 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
     {title:'Example second',url:host+'/manga/example-second',cover:'https://images.library.example.test/cover.png'},
     {title:'Third title',url:host+'/manga/third',cover:''},
   ],'strict title anchors, chapter update rejection and child-host cover only');
+  await site.route(host+'/blocked',route=>route.fulfill({contentType:'text/html',body:'<title>Attention Required! | Cloudflare</title><p>Access check</p>'}));
+  await site.goto(host+'/blocked');const blocked=await site.evaluate(extractor);
+  assert.equal(blocked.blocked,true);assert.equal(blocked.items.length,0);
   await site.goto(host+'/login');assert.equal((await site.evaluate(extractor)).login,true);
   await site.close();
   const page=await browser.newPage({viewport:{width:1861,height:1096},locale:'en-GB',reducedMotion:'reduce'});

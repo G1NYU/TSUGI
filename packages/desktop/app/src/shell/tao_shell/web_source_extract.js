@@ -30,6 +30,9 @@
     } catch { return ''; }
   };
   const rendered = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  // Access-check pages are not empty libraries. Never attempt to solve or bypass them.
+  const blocked=/attention required.*cloudflare|verify (?:that )?you are human|just a moment|checking your browser|access denied/i.test(document.title);
+  if(blocked) return {url:location.href,login:false,blocked:true,truncated:false,items:[]};
   const login = /(^|\/)(login|signin|sign-in|register|signup|sign-up|auth)(\/|$)/i.test(location.pathname) ||
     [...document.querySelectorAll('input[type="password"]')].some(rendered);
   if (login) return { url:location.href, login:true, truncated:false, items:[] };
