@@ -259,7 +259,7 @@ export function usePlayer(
     const picks = chooseTracks(
       tracks,
       latestServers.current,
-      { audio, subtitle: shown },
+      audio,
       latest.current.prefs ?? {},
       latest.current.source,
       !!engine.picksTracks
@@ -560,6 +560,7 @@ export function usePlayer(
     state: { ...state, subtitle: shown },
     playhead,
     audioTracks: tracks.filter((t) => t.type === 'audio').map(asTrack),
+    playingRelease: { releaseGroup: source.aiostreams?.releaseGroup, filename: source.aiostreams?.filename },
     // The file's own, the server's, then any the user added.
     subtitleTracks: [
       ...subtitleTracks

@@ -7,7 +7,7 @@ import { Modal } from '@aiostreams/ui/modal';
 import { SubtitleAppearance } from './subtitle-appearance';
 import { inspectAddonSubtitle, type AddonOptions, type AddonStreamGroup, type WatchPlayback } from '@/lib/hosts/shell/stremio';
 import { subtitleMatch, canAutoSelectSubtitle, rememberedSubtitleProvider, type SubtitleMatch } from '@/lib/subtitles/studio';
-import { subtitleType, subtitleTypes } from '@/lib/subtitles/tracks';
+import { byLanguage, subtitleType, subtitleTypes } from '@/lib/subtitles/tracks';
 import { subtitleCss } from '@/lib/subtitles/style';
 import { tagName, sameLanguage } from '@/lib/languages';
 import { subtitleLanguages, usePlaybackPrefs } from '@/lib/jellyfin/user-config';
@@ -79,7 +79,7 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
   const [query,setQuery]=React.useState(''),[lang,setLang]=React.useState(''),[provider,setProvider]=React.useState(''),[type,setType]=React.useState('');
   const [filters,setFilters]=React.useState({hi:false,translated:false,forced:false,optimized:false,verified:false});
   const [prefer,setPrefer]=useSetting(settings.subtitle.preferBestSync);
-  const [sort,setSort]=React.useState<'best'|'provider'|'name'>(prefer?'best':'provider');
+  const [sort,setSort]=React.useState<'best'|'provider'|'name'|'language'>(prefer?'best':'language');
   const [auto]=useSetting(settings.subtitle.autoSelectVerified);
   const [style]=useSetting(settings.subtitle.style);
   const {prefs}=usePlaybackPrefs();
@@ -112,6 +112,17 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
   const order=subtitleTypes(prefs);
   const typeRank=(r:Row)=>{const i=order.findIndex(v=>v===r.kind);return i<0?order.length:i;};
   const visible=basis.filter(r=>(!lang||sameLanguage(lang,r.language))&&(!provider||r.providerId===provider)&&(!type||r.kind===type)&&(!filters.hi||isHI(r))&&(!filters.translated||isTranslated(r))&&(!filters.forced||isForced(r))&&(!filters.optimized||isOptimized(r))&&(!filters.verified||checked[r.key]?.match?.confident)&&(!query||[r.name,r.detail,r.provider,langLabel(r.language)].join(' ').toLowerCase().includes(query.trim().toLowerCase()))).sort((a,b)=>Number(b.supported)-Number(a.supported)||(sort==='best'?(checked[b.key]?.match?.percent??-1)-(checked[a.key]?.match?.percent??-1):sort==='name'?a.name.localeCompare(b.name):0)||languageRank(a)-languageRank(b)||typeRank(a)-typeRank(b)||Number(b.addon?.sourceId===preferredProvider)-Number(a.addon?.sourceId===preferredProvider));
+  const displayRows: {row:Row; languageHeading?:string; originHeading?:string}[] = sort==='language'
+    ? byLanguage(visible.map(row=>({row,id:row.key,lang:row.language,facts:{title:[row.name,row.detail].filter(Boolean).join(' ')}})),{
+        languages:preferred,current:player.state.subtitle?'track:'+player.state.subtitle:null,release:player.playingRelease,all:true,
+      }).shown.flatMap(group=>{
+        const sections = [
+          {label:t`Added`,tracks:group.tracks.filter(t=>t.row.origin==='external')},
+          {label:t`Embedded`,tracks:group.tracks.filter(t=>t.row.origin==='embedded')},
+          {label:t`External`,tracks:group.tracks.filter(t=>t.row.origin==='server'||t.row.origin==='addon')},
+        ].filter(section=>section.tracks.length);
+        return sections.flatMap((section,i)=>section.tracks.map((track,j)=>({row:track.row,languageHeading:i===0&&j===0?langLabel(group.lang??''):undefined,originHeading:j===0?section.label:undefined})));
+      }) : visible.map(row=>({row}));
   const count=visible.length,preview=rows.find(r=>r.key===previewKey);
   const reset=()=>{setLang('');setProvider('');setType('');setQuery('');setFilters({hi:false,translated:false,forced:false,optimized:false,verified:false});};
   const changeTab=(next:typeof tab)=>{setTab(next);setPanel('results');reset();};
@@ -196,7 +207,7 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
             <label><Trans>Language</Trans><select aria-label={t`Language`} className="tsugi-subtitle-filter tsugi-menu-select" value={lang} onChange={e=>setLang(e.target.value)}><option value=""><Trans>All languages</Trans></option>{languages.map(code=><option key={code} value={code}>{langLabel(code)}</option>)}</select></label>
             <label><Trans>Source (Provider)</Trans><select aria-label={t`Provider`} className="tsugi-subtitle-filter tsugi-menu-select" value={provider} onChange={e=>setProvider(e.target.value)}><option value=""><Trans>All providers</Trans></option>{providers.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
             <label><Trans>Type</Trans><select aria-label={t`Subtitle type`} className="tsugi-subtitle-filter tsugi-menu-select" value={type} onChange={e=>setType(e.target.value)}><option value=""><Trans>All types</Trans></option>{types.map(value=><option key={value} value={value}>{kindLabel(value)}</option>)}</select></label>
-            <label><Trans>Sort by</Trans><select aria-label={t`Sort by`} className="tsugi-subtitle-filter tsugi-menu-select" value={sort} onChange={e=>{const value=e.target.value as typeof sort;setSort(value);setPrefer(value==='best');}}><option value="best"><Trans>Best match</Trans></option><option value="provider"><Trans>Provider priority</Trans></option><option value="name"><Trans>Name</Trans></option></select></label>
+            <label><Trans>Sort by</Trans><select aria-label={t`Sort by`} className="tsugi-subtitle-filter tsugi-menu-select" value={sort} onChange={e=>{const value=e.target.value as typeof sort;setSort(value);setPrefer(value==='best');}}><option value="language"><Trans>Language (grouped)</Trans></option><option value="best"><Trans>Best match</Trans></option><option value="provider"><Trans>Provider priority</Trans></option><option value="name"><Trans>Name</Trans></option></select></label>
           </div>
           <div className="tsugi-subtitle-checks">{checkLabels.map(({key,label})=><label key={key}><input type="checkbox" checked={filters[key]} onChange={e=>setFilters(v=>({...v,[key]:e.target.checked}))}/>{label}{key==='verified'&&<LuShieldCheck aria-hidden/>}</label>)}</div>
         </div>
@@ -210,7 +221,7 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
           {!!groups?.some(g=>g.error)&&<p className="tsugi-subtitle-status"><Trans>Some providers did not return results.</Trans></p>}
           {!addon?.loading&&!visible.length&&<p className="tsugi-subtitle-status"><Trans>No matching subtitles. Change your filters or add a file.</Trans></p>}
           <div className="tsugi-subtitle-results" role="list" aria-label={t`Subtitle results`}>
-            {visible.map(row=>{const active=!!row.trackId&&row.trackId===player.state.subtitle,entry=checked[row.key],offset=entry?.match?.delayMs??0,signedOffset=offset>0?'+'+offset:String(offset);return <div role="listitem" className="tsugi-subtitle-result" data-ui="subtitle-result-row" data-selected={active||undefined} key={row.key}>
+            {displayRows.map(({row,languageHeading,originHeading})=>{const active=!!row.trackId&&row.trackId===player.state.subtitle,entry=checked[row.key],offset=entry?.match?.delayMs??0,signedOffset=offset>0?'+'+offset:String(offset);return <React.Fragment key={row.key}>{languageHeading&&<h3 className="tsugi-subtitle-language-heading" data-ui="subtitle-language-heading">{languageHeading}</h3>}{originHeading&&<h4 className="tsugi-subtitle-origin-heading" data-ui="subtitle-origin-heading">{originHeading}</h4>}<div role="listitem" className="tsugi-subtitle-result" data-ui="subtitle-result-row" data-selected={active||undefined}>
               <button type="button" className="tsugi-subtitle-result-main" aria-pressed={active} aria-busy={applying===row.key||undefined} data-supported={row.supported||undefined} disabled={busy||!row.supported} onClick={()=>void apply(row)}>
                 <span className="tsugi-subtitle-radio" aria-hidden="true"/>
                 <span className="tsugi-subtitle-provider"><span className="tsugi-subtitle-provider-mark" aria-hidden="true">{row.origin==='embedded'?<LuCaptions/>:row.origin==='external'?<LuFileText/>:initials(row.provider)}</span><span className="tsugi-subtitle-provider-name" title={row.provider}>{row.provider}</span></span>
@@ -220,7 +231,7 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
               </button>
               <button type="button" className="tsugi-subtitle-result-more" aria-label={t`Subtitle actions`} aria-expanded={expanded===row.key} disabled={busy} onClick={()=>setExpanded(v=>v===row.key?null:row.key)}><LuEllipsis aria-hidden/></button>
               {expanded===row.key&&<div className="tsugi-subtitle-result-actions">{entry?.match&&Math.abs(offset)>150&&<span><Trans>{signedOffset} ms · Estimated correction</Trans></span>}{entry?.match&&Math.abs(entry.match.ratio-1)>=0.001&&<span><Trans>Speed mismatch</Trans></span>}{readable(row)&&<button type="button" disabled={busy} onClick={()=>{setPreviewKey(row.key);setPreviewPosition(player.playhead.positionMs);void compare([row]);}}>{entry?t`Recheck`:t`Check timing`}</button>}</div>}
-            </div>;})}
+            </div></React.Fragment>;})}
           </div>
           {status&&<p role="status" className="tsugi-subtitle-status">{status}</p>}
         </div>

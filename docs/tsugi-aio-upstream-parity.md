@@ -17,9 +17,13 @@ Compared TSUGI v1.1.6 candidate `fac06cb226da61d1de7c729963e5e4bd8030742f` to th
 
 ## Second catch-up batch: same-title playback recovery
 
-Adapt upstream `d6fb74c70`, `3cac11bae` and `6fed39f04` to desktop TSUGI. Normal AIO movie/episode playback retries a previously playing version once, then selects the next server-provided version; a failed-to-start version goes straight to the next. Bound a silent load to 25s, mid-play buffering to 15s, catalogue lookup to 10s and the viewing to eight failed versions. The failed set is scoped to the current account and viewing, and late responses cannot navigate after the original playback changes. Keep exact resume, local/native grants, external players, party playback and independent live recovery unchanged. Never count a short placeholder clip as a watched title; don't automatically advance it. The user can disable failover or retry manually. Renderer fixture covers refusal, same-position reload, next-version continuation, clip handling, opt-out and exact resume. Additional stall/cancellation fixtures added. Native unchanged in this batch.
+Adapt upstream `d6fb74c70`, `3cac11bae` and `6fed39f04` to desktop TSUGI. Normal AIO movie/episode playback retries a previously playing version once, then selects the next server-provided version; a failed-to-start version goes straight to the next. Bound a silent load to 25s, mid-play buffering to 15s, catalogue lookup to 10s and the viewing to eight failed versions. The failed set is scoped to the current account and viewing, and late responses cannot navigate after the original playback changes. Keep exact resume, local/native grants, external players, party playback and independent live recovery unchanged. Never count a short placeholder clip as a watched title; don't automatically advance it. The user can disable failover or retry manually. Renderer fixture covers refusal, same-position reload, next-version continuation, clip handling, opt-out and exact resume. Additional stall/cancellation fixtures added. Native unchanged in this batch. Batch 2 hosted native passed; expanded web caught that fallover would disregard the manually selected version filters. Batch 3 retains the playback-scoped filter snapshot and restricts subsequent versions by the same typed query, quick filter, and resolution. A removed quick filter is not silently treated as an unrestricted choice. The prior same-item filter/browser assertion is upgraded to require exactly the two matching failed versions (never the six excluded rows), then test reopening the same filtered picker and isolation across profile/item/purpose.
 
 Upstream `265534527` races link versions using a new host stream probe and engine-owned sessions. TSUGI does not expose that host API or `playback/start.ts`; review alongside engine integration, not as an unsafe copy. Sequential timeout recovery covers the previously indefinite load without starting redundant real media sessions.
+
+## Third catch-up batch: subtitle choices and named downloads
+
+Adapt `eb492f5fd` and `fa29d12c2` so the subtitle preference is applied consistently across the engines. Default mode respects default/forced flags (including after ranking same-language tracks), Only forced and Smart do not select an unforced full track when the audio is already in the chosen language, and Off clears an engine-selected subtitle. Existing user track picks and manual timing correction stay intact. Adapt `68c4f9b5a` in TSUGI's existing Subtitle Studio rather than replacing it with upstream menus: Language (grouped) sort has preferred, selected, unknown and then remaining languages, source headings Added/Embedded/External, and exact release-name ranking. Best match, name and provider ranking remain available and timing checks still work. Legacy TV menu remains for later controller parity. `25c725d8d` now resolves the selected download source by name with its own subtitles and checks canceled records before native queue handoff; batch lists skip subtitle lookups. Local unit tests cover both native/default preference cases and exact release grouping; browser fixture checks Studio grouping and actual download request/cancellation. Local four subtitle/unit cases and actual renderer group/download selection+cancellation passed, with regression failover and Refract checks. Expanded CI pending.
 
 ## Mechanical inventory (initial patch status plus dispositions)
 
@@ -95,7 +99,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `a572eaf49` | fix(web): default the offline cache to 50 MB on TVs | clean-patch-candidate |
 | `ff022d407` | feat(web): add tizen and webos hosts for the TV apps | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `896e3dd57` | feat(web): hold the splash until the first page's skeletons and pictures are done | manual-port-or-equivalent-review |
-| `eb492f5fd` | fix(web): pick subtitles by their default and forced flags where the page picks tracks | clean-patch-candidate |
+| `eb492f5fd` | fix(web): pick subtitles by their default and forced flags where the page picks tracks | clean-patch-candidate; adapted in batch 3, verification pending |
 | `0913d2a23` | fix(web): keep the versions list while its dialog closes | manual-port-or-equivalent-review |
 | `979b48df3` | fix(web): blur from the navigation only when it opens a page | manual-port-or-equivalent-review |
 | `3b633aa1c` | perf(web): hold the player's seek position and flash in live values | manual-port-or-equivalent-review |
@@ -107,7 +111,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `9eae922d0` | perf(web): pick settings tabs with pickOnFocus | manual-port-or-equivalent-review |
 | `18a15d7df` | fix(web): leave out the title page's link divider when no links show | manual-port-or-equivalent-review |
 | `fa9a54ec5` | fix(web): skip the artwork fade for images a card showed before | manual-port-or-equivalent-review |
-| `fa29d12c2` | fix(web): pick subtitles from the user's settings on every engine | manual-port-or-equivalent-review |
+| `fa29d12c2` | fix(web): pick subtitles from the user's settings on every engine | manual-port-or-equivalent-review; adapted in batch 3, verification pending |
 | `0bed5705f` | fix(web): show the crash dialog before signing in | manual-port-or-equivalent-review |
 | `de1d389f4` | fix(web): start a focus move from a scrolled-out item at its scroller's edge | clean-patch-candidate |
 | `202608cb1` | refactor(web): build the apps' bridge into bridge.js | manual-port-or-equivalent-review |
@@ -140,7 +144,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `a67cb5ebf` | fix(web): ask for a GPU adapter before playing with WebGPU | manual-port-or-equivalent-review |
 | `a734950d7` | feat(web): add Hidden page names to the TV rail | manual-port-or-equivalent-review |
 | `7a53e1c12` | perf(web): match the art wash's rules by class | manual-port-or-equivalent-review |
-| `25c725d8d` | fix(web): ask for a download's version by name | clean-patch-candidate |
+| `25c725d8d` | fix(web): ask for a download's version by name | clean-patch-candidate; adapted in batch 3, verification pending |
 | `cf9497704` | feat(web): pick a range of a show's episodes to download | manual-port-or-equivalent-review |
 | `d7f973256` | fix(web): translate placeholder episode and season names, series status and time left | manual-port-or-equivalent-review |
 | `65a025fc0` | fix(android): send an external player's played length back to the page | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
@@ -172,7 +176,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `9b3b8e72f` | fix(web): put woken player controls away first on Back, except a keyboard's Escape | manual-port-or-equivalent-review |
 | `7ec2eb826` | feat(web): bind a gamepad's View, Menu and triggers to Search, play or pause and chapters | clean-patch-candidate |
 | `e7094481f` | fix(web): hold chapter pictures back only while the scrub strip is missing some | clean-patch-candidate; ported, batch 1 CI passed |
-| `68c4f9b5a` | feat(web): group the player's subtitles by language | manual-port-or-equivalent-review |
+| `68c4f9b5a` | feat(web): group the player's subtitles by language | manual-port-or-equivalent-review; adapted in batch 3, verification pending |
 | `410002829` | fix(web): play on past a playlist title with nothing to play | manual-port-or-equivalent-review |
 | `1b4f5d276` | chore: update aiostreams-engine to v1.2.12 | manual-port-or-equivalent-review |
 | `7cde90513` | fix(desktop): fill the screen when maximized over an auto-hidden taskbar | manual-port-or-equivalent-review |

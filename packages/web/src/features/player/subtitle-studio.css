@@ -82,6 +82,8 @@
 .tsugi-subtitle-result-heading-actions{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:400}
 .tsugi-subtitle-compare,.tsugi-subtitle-text-button{border:1px solid var(--sub-line);border-radius:7px;padding:7px 10px;white-space:nowrap;font-size:12px;background:#ffffff04}
 .tsugi-subtitle-results{display:flex;flex-direction:column;min-height:0;flex:1;overflow:auto;scrollbar-width:thin;padding:0 1px 1px;overscroll-behavior:contain}
+.tsugi-subtitle-language-heading,.tsugi-subtitle-origin-heading{margin:0;padding:9px 10px 5px;color:var(--sub-muted);font-size:12px;font-weight:600;flex:none;background:transparent}
+.tsugi-subtitle-language-heading{font-size:13px;color:var(--tsugi-ink,currentColor);padding-top:12px}
 .tsugi-subtitle-result{display:grid;grid-template-columns:minmax(0,1fr) 32px;position:relative;min-width:0;border:1px solid var(--sub-line);border-radius:0!important;background:#ffffff02;margin-top:-1px;flex:none;align-items:center}
 .tsugi-subtitle-result:first-child{margin-top:0}
 .tsugi-subtitle-result[data-selected]{z-index:1;border-color:var(--sub-accent);background:color-mix(in srgb,var(--sub-accent) 9%,transparent)}

@@ -28,7 +28,7 @@ import { verifyMusicDefaultsBrowser } from './music-defaults-browser.mjs';
 import { verifyTsugiWhatsNewBrowser } from './tsugi-whats-new-browser.mjs';
 import { verifyAioVersionFilterMemoryBrowser } from './aio-version-filter-memory-browser.mjs';
 import { verifyAioPlaybackDiagnosticsBrowser } from './aio-playback-diagnostics-browser.mjs';
-import { verifyAioVideoFailoverBrowser } from './aio-video-failover-browser.mjs';
+import { verifyAioVideoFailoverBrowser, verifyAioSubtitleGroupingBrowser } from './aio-video-failover-browser.mjs';
 import { verifyAioHomeResumeBrowser } from './aio-home-resume-browser.mjs';
 import { verifyWatchOpeningBrowser, verifyWatchAutoplayNextBrowser } from "./watch-opening-browser.mjs";
 import { verifyTsugiAppLanguagesBrowser } from './tsugi-app-languages-browser.mjs';
@@ -87,7 +87,7 @@ import { verifyEpubNotebookBrowser } from './epub-notebook-browser.mjs';
 import { verifyReadingNotebookBrowser } from './reading-notebook-browser.mjs';
 import { verifySmartPlaylistsBrowser } from './smart-playlists-browser.mjs';
 import { verifyVaultQueueControlBrowser } from './vault-queue-control-browser.mjs';
-import { verifyKaiDownloadFoldersBrowser } from './kai-download-folders-browser.mjs';
+import { verifyKaiDownloadFoldersBrowser, verifyAioNamedDownloadsBrowser } from './kai-download-folders-browser.mjs';
 import { verifyVaultVisibleControlsBrowser, verifyVaultFolderBrowser, verifyVaultSharedMenuBrowser } from './vault-visible-controls-browser.mjs';
 import { verifyVaultVideoBrowser } from './vault-offline-video-browser.mjs';
 import { verifyReaderCategoryCardBrowser } from './reader-category-card-browser.mjs';
@@ -917,6 +917,7 @@ readerSmoke: try {
     ['verifyMusicDefaultsBrowser', browser => verifyMusicDefaultsBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyTsugiWhatsNewBrowser', browser => verifyTsugiWhatsNewBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAioVersionFilterMemoryBrowser', browser => verifyAioVersionFilterMemoryBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyAioSubtitleGroupingBrowser', browser => verifyAioSubtitleGroupingBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyAioVideoFailoverBrowser', browser => verifyAioVideoFailoverBrowser({browser,origin,installDesktopFixture})],
     ['verifyAioPlaybackDiagnosticsBrowser', browser => verifyAioPlaybackDiagnosticsBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyPortableCataloguesBrowser', browser => verifyPortableCataloguesBrowser({browser,origin,installDesktopFixture})],
@@ -1058,6 +1059,7 @@ readerSmoke: try {
     ['verifyVaultQueueControlBrowser', browser => verifyVaultQueueControlBrowser({ browser, origin, installDesktopFixture })],
     ['verifyVaultSharedMenuBrowser', browser => verifyVaultSharedMenuBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyVaultVisibleControlsBrowser', browser => verifyVaultVisibleControlsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyAioNamedDownloadsBrowser',browser=>verifyAioNamedDownloadsBrowser({browser,origin,installDesktopFixture})],
     ['verifyKaiDownloadFoldersBrowser',browser=>verifyKaiDownloadFoldersBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiVaultFolderBrowser',browser=>verifyVaultFolderBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiVaultGlassSearch', browser => verifyVaultVisibleControlsBrowser({browser,origin,installDesktopFixture,screenshotDir,kaiSearchOnly:true})],

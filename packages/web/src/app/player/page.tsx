@@ -54,6 +54,7 @@ import {
 } from '@/lib/playback/fullscreen';
 import { usePlayer } from '@/lib/playback/use-player';
 import { nextVersion, shortOfTitle } from '@/lib/playback/failover';
+import { playbackFilterMatcher } from '@/lib/version-filter-memory';
 import type { EngineFactory, StatsRow } from '@/lib/playback/engine';
 import { videoEngine } from '@/lib/playback/video';
 import { playsWithWebGpu } from '@/lib/playback/player-choice';
@@ -467,17 +468,21 @@ function useNextLiveVersion(
 }
 
 // Only keep failed versions for the currently active viewing, not a title or a profile globally.
-let failedViewing: { key: string; tried: Set<string> } | undefined;
+let failedViewing: { key: string; tried: Set<string>; selection?: string; matches: (source:SourceInfo)=>boolean } | undefined;
 function useNextVersion(item: BaseItemDto, source: SourceInfo, viewingId: string | undefined, playlist?: string) {
   const queryClient = useQueryClient();
   const infoOptions = usePlaybackInfoOptions();
-  const {client,user} = useSession();
+  const {client,user,versionFilters} = useSession();
   const scope = JSON.stringify([client.base,user.Id,item.Id,viewingId]);
+  const [pickedFilters] = React.useState(()=>versionFilters.selection(item.Id,'playback'));
+  const [matchesPicked] = React.useState(()=>playbackFilterMatcher(pickedFilters??{filter:'',quickName:null,resolution:null}, settings.playback.quickFilters.read()));
   return async (startMs: number, active: () => boolean): Promise<boolean> => {
     const origin = playbackNow();
     const owns = () => active() && !!origin && playbackNow() === origin && origin.itemId === item.Id && (!origin.sourceId || origin.sourceId === source.Id) && origin.viewingId === viewingId && !origin.exact;
     if (!viewingId || !source.Id || !owns()) return false;
-    if (failedViewing?.key !== scope) failedViewing = { key:scope, tried:new Set() };
+    const selection = pickedFilters ? JSON.stringify(pickedFilters) : undefined;
+    if (failedViewing?.key !== scope) failedViewing = { key:scope, tried:new Set(), selection, matches:matchesPicked };
+    else if (selection && selection!==failedViewing.selection) { failedViewing.selection=selection; failedViewing.matches=matchesPicked; }
     const tried = failedViewing.tried;
     tried.add(source.Id);
     if (tried.size >= 8) return false;
@@ -487,7 +492,8 @@ function useNextVersion(item: BaseItemDto, source: SourceInfo, viewingId: string
       new Promise<undefined>(resolve => { timer = window.setTimeout(resolve, 10_000); }),
     ]).finally(() => clearTimeout(timer));
     if (!owns() || failedViewing?.key !== scope) return false;
-    const next = nextVersion(playableSources(list), source.Id, tried);
+    const matches = failedViewing.matches;
+    const next = nextVersion(playableSources(list).filter(v=>v.Id===source.Id||matches(v)), source.Id, tried);
     if (!next?.Id) return false;
     toast.info(t`Trying another version…`);
     playOn({ itemId:item.Id!, sourceId:next.Id, startMs, playlist });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { VersionFilterMemory } from '../src/lib/version-filter-memory';
+import { playbackFilterMatcher, VersionFilterMemory } from '../src/lib/version-filter-memory';
 
 const blank={filter:'',quickName:null,resolution:null};
 const selected={filter:'Remux',quickName:'Preferred transport',resolution:'4k'} as const;
@@ -16,6 +16,15 @@ describe('session-only version filter recovery',()=>{
     const switched=new VersionFilterMemory();
     expect(switched.epoch).not.toBe(memory.epoch);
     expect(switched.restore('episode-one','playback')).toEqual(blank);
+  });
+  it('recovery cannot widen the typed, quick or resolution filter',()=>{
+    const matches=playbackFilterMatcher(selected,[{name:'Preferred transport',query:'English'}]);
+    const version=(name:string,resolution:string)=>({Name:name,aiostreams:{name,resolution} as never});
+    expect(matches(version('4K Remux English','2160p'))).toBe(true);
+    expect(matches(version('1080p Remux English','1080p'))).toBe(false);
+    expect(matches(version('4K Remux French','2160p'))).toBe(false);
+    expect(matches(version('4K Encode English','2160p'))).toBe(false);
+    expect(playbackFilterMatcher(selected,[])(version('4K Remux English','2160p'))).toBe(false);
   });
   it('keeps one bounded, copied snapshot and accepts an empty selection',()=>{
     const memory=new VersionFilterMemory();
