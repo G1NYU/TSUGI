@@ -89,6 +89,9 @@ describe('reader experience regression guards', () => {
       expect(source).not.toMatch(/\bt\x60|<Trans>/);
       expect(source).toContain('id=');
     }
+    const webSources = readFileSync(new URL('../src/components/shell/web-sources.tsx', import.meta.url), 'utf8');
+    expect(webSources).not.toMatch(/\bt\x60|<Trans>/);
+    expect(webSources).toContain('id=');
     const malPanel = readFileSync(new URL('../src/components/shell/mal-collection-panel.tsx', import.meta.url), 'utf8');
     expect(malPanel).not.toMatch(/\bt\x60|<Trans>/);
     expect(malPanel).toContain('id=');

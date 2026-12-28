@@ -289,7 +289,8 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     };
     const assertDefaults = async () => {
       await assertNestedSelectionRail(layout);
-      assert.equal(await layout.getByRole('button',{name:'Gallery',exact:true}).getAttribute('aria-pressed'),'true');
+      // The shipped default is Tape Deck; Gallery remains selectable as a legacy/custom choice.
+      assert.equal(await layout.getByRole('button',{name:'Tape Deck',exact:true}).getAttribute('aria-pressed'),'true');
       assert.equal(await settings.getByRole('checkbox',{name:'Show player header',exact:true}).isChecked(),true);
       for (const [label,value] of [
         ['Transport theme','inkline'],['Seek bar theme','kinetic-soundwave'],['Pixel matrix','ribbon'],
@@ -428,12 +429,21 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     const neutral = await settings.evaluate(el => {
       const header = getComputedStyle(el.querySelector('.tsugi-player-settings-head'));
       const input = el.querySelector('input[type="search"]'), search = getComputedStyle(input);
-      const shell=getComputedStyle(input.closest('[data-tsugi-search]'));
-      return [header.backgroundColor, search.backgroundColor, search.backgroundImage, shell.backgroundImage, shell.borderRadius];
+      const pill=input.closest('[data-tsugi-search]'),shell=getComputedStyle(pill);
+      const reference=document.createElement('span');
+      reference.style.cssText='background-color:var(--aio-version-fill);border-color:var(--aio-version-rim);position:absolute;visibility:hidden';
+      pill.append(reference);
+      const expected=getComputedStyle(reference);
+      const proof={header:header.backgroundColor,input:search.backgroundColor,inputImage:search.backgroundImage,
+        fill:shell.backgroundColor,rim:shell.borderTopColor,radius:shell.borderRadius,image:shell.backgroundImage,
+        expectedFill:expected.backgroundColor,expectedRim:expected.borderTopColor};
+      reference.remove();
+      return proof;
     });
-    assert.ok(neutral[0] === 'rgba(0, 0, 0, 0)' && neutral[1] === 'rgba(0, 0, 0, 0)' && neutral[2]==='none' &&
-      neutral[3].startsWith('linear-gradient(168deg,') && parseFloat(neutral[4])>=100,
-      'the translucent pill, not the input or header, supplies the search material: ' + JSON.stringify(neutral));
+    assert.ok(neutral.header==='rgba(0, 0, 0, 0)' && neutral.input==='rgba(0, 0, 0, 0)' && neutral.inputImage==='none' &&
+      neutral.fill===neutral.expectedFill && neutral.rim===neutral.expectedRim && neutral.fill!=='rgba(0, 0, 0, 0)' &&
+      neutral.image.split(',').every(layer=>layer.trim()==='none') && parseFloat(neutral.radius)>=100,
+      'the shared AIO glass pill, not the input or header, supplies the search material: ' + JSON.stringify(neutral));
     const assertTitleSpacing=async()=>{
       const titleMetrics=await settings.evaluate(node=>{
         const title=node.querySelector('.tsugi-player-settings-head h2');
@@ -535,8 +545,16 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       const sample = async () => field.evaluate(el=>{
         const track=getComputedStyle(el), knob=getComputedStyle(el,'::before');
         const size=el.getBoundingClientRect();
+        const reference=document.createElement('span'),mode=el.checked?'on':'off';
+        reference.style.cssText='position:absolute;visibility:hidden';
+        reference.style.backgroundColor=track.getPropertyValue('--tsugi-switch-'+mode).trim();
+        reference.style.borderColor=track.getPropertyValue(el.checked?'--tsugi-switch-on-rim':'--tsugi-switch-rim').trim();
+        el.parentElement.append(reference);
+        const expected=getComputedStyle(reference);
+        const paint={fill:track.backgroundColor,rim:track.borderTopColor,expectedFill:expected.backgroundColor,expectedRim:expected.borderTopColor};
+        reference.remove();
         return {
-          checked:el.checked, width:size.width, height:size.height, knobWidth:parseFloat(knob.width), knobHeight:parseFloat(knob.height),
+          ...paint,checked:el.checked, width:size.width, height:size.height, knobWidth:parseFloat(knob.width), knobHeight:parseFloat(knob.height),
           top:parseFloat(track.borderTopWidth)+parseFloat(knob.top)+parseFloat(knob.marginTop),
           start:parseFloat(track.borderLeftWidth)+parseFloat(knob.left),
           end:parseFloat(track.borderRightWidth)+parseFloat(knob.right),
@@ -548,7 +566,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       await field.focus();
       for (let i=0;i<2;i++) {
         const mark=await sample();
-        assert.match(mark.material,/^linear-gradient\(168deg,/, 'Music player uses the common pill finish');
+        assert.deepEqual([mark.material,mark.fill,mark.rim],['none',mark.expectedFill,mark.expectedRim],'Music player uses the shared neutral/selected glass switch material');
         assert.equal(mark.transform,'none','switch dot must not inherit the checkmark rotation and offset');
         assert.equal(mark.border,0,'switch dot must not inherit the checkmark border');
         assert.ok(Math.abs((mark.top+mark.knobHeight/2)-mark.height/2)<.1,
@@ -605,7 +623,19 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     await find.fill('mércury');
     await transport.waitFor();
     assert.equal(await layout.isVisible(), false, 'search filters other sections and finds translated option text');
-    assert.match(await transport.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'the choice pill uses the same finish');
+    assert.ok(await transport.evaluate(el=>{
+      const css=getComputedStyle(el),reference=document.createElement('span');
+      reference.style.cssText='position:absolute;visibility:hidden';
+      el.parentElement.append(reference);
+      const fills=['--tsugi-glass-control-fill','--tsugi-glass-control-hover'].map(token=>{
+        reference.style.backgroundColor=css.getPropertyValue(token).trim();
+        return getComputedStyle(reference).backgroundColor;
+      });
+      reference.style.backgroundImage=css.getPropertyValue('--tsugi-pill-finish').trim();
+      const finish=getComputedStyle(reference).backgroundImage;
+      reference.remove();
+      return (css.backgroundImage===finish||css.backgroundImage===finish+', none')&&fills.includes(css.backgroundColor)&&css.backgroundColor!=='rgba(0, 0, 0, 0)';
+    }), 'the choice pill uses the current shared glass-control fill and finish');
     const triggerElement = await transport.elementHandle();
     await transport.press('Space');
     const menuId = await triggerElement.getAttribute('aria-controls');
