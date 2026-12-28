@@ -73,6 +73,10 @@ Advertise native torrent/Usenet downloads only on explicitly enabled Windows eng
 
 Direct magnet links (hex/base32 BTIH) or standalone infohashes remain ephemeral, require explicit Search action, and only open with torrent support enabled. Only user-supplied valid HTTP(S)/UDP trackers, no raw links in catalogue or history. Separate native direct request lists player-compatible files and accepts only selectors from that listing; automatically supplied sole video requires further user confirmation. Native ready URL must be loopback and exact selected filename, catalogue versions remain strict named-file-only. Browser fixture checks selected second file, single-file confirmation, closure, no catalogue or persisted address at 1440/440. Parallel startup opens at most two later bounded candidates (exact torrent references or safe HTTP preflight), retains earlier candidate grace, transfers the winning native session to the replacement scoped playback without reopening; losing and late candidates closed. Usenet remains sequential because the host restarts its shared engine for different server sets. Real synthetic renderer checks ten native modes including prepared winner adoption and recovered original protection; no network media fetched. Local TS and Linux cargo check (known baseline only), Windows verification pending.
 
+## Fifteenth catch-up batch: browsing and details reliability
+
+Next Up episode menus explicitly offer Drop show only for servers advertising dropped support, exact series ID and current account. The existing preference can merge Continue Watching/Next Up, while retaining the approved separate default and prior saved settings. Trailers wait for full details if a stale card has an empty list and use the same local/server playback prefs as every player. Title body waits for real metadata and yields to header paint, restores scroll; link dividers depend on visible links. Repeated previously drawn artwork skips fade, quick-filter row scrolls with the chosen filter in view, catalogue typing settles for one second while explicit selection remains immediate and private links remain private. Synthetic Home 2560/440, filter memory 2048/440 and details menu 2048/440 verified, unit parser/preflight 8/8, TS and lint pass. Batch 14's hosted native checks passed, web lint flagged an internal protocol label; fixed this batch with translated user-visible label, pure parser protocol only. Recheck exact combined web CI.
+
 ## Mechanical inventory (initial patch status plus dispositions)
 
 Scope: web renderer source, native desktop `app`/`core`, relevant shared language definitions. Ignore translations. Reverse-applicable patch means an exact matching change exists; clean forward candidate means it applies mechanically; divergence must be inspected for equivalent TSUGI features or adapted manually. Initial statuses alone do not prove a feature is missing or working. Later dispositions are recorded only for inspected or imported changes.
@@ -104,7 +108,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `f9c8a9a0b` | fix(desktop): send player-ended for a load the app refuses | clean-patch-candidate; ported, batch 1 CI passed |
 | `1d1de5c21` | feat(web): play file paths typed into search | adapted batch 9: Windows OS chooser prefilled with validated local video hint, single-use grant and existing native player; native CI pending |
 | `bbc094cd1` | build: update aiostreams-engine to v1.2.2 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
-| `a550afb6b` | fix(web): pass the playback prefs to trailer previews | manual-port-or-equivalent-review |
+| `a550afb6b` | fix(web): pass the playback prefs to trailer previews | adapted batch 15; every player caller now requires prefs, standalone reader retains local prefs |
 | `99b58e11d` | feat(android): add an entry for videos other apps open | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `3cb8a0304` | fix(web): show the floating window buttons only under modals and drawers | ported batch 6; expanded CI pending |
 | `3bc4e87a7` | feat(web): add an account menu to the top bar | manual-port-or-equivalent-review |
@@ -114,8 +118,8 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `e4b3a3b67` | build: update aiostreams-engine to v1.2.6 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `1f3f7aee0` | feat(web): add CSS from the community site or an address | manual-port-or-equivalent-review |
 | `4ce38e8eb` | feat(web): link quick filter packs and add packs from the community site | manual-port-or-equivalent-review |
-| `370feb9f8` | feat(web): add Drop show to the menu of next up's episodes | manual-port-or-equivalent-review |
-| `d5becebe9` | feat(web): merge continue watching and next up by default | manual-port-or-equivalent-review |
+| `370feb9f8` | feat(web): add Drop show to the menu of next up's episodes | adapted batch 15; exact series/current account on next-up menus, native synthetic route recorded |
+| `d5becebe9` | feat(web): merge continue watching and next up by default | existing merge toggle and merged main Home queue equivalent; preserve separate Next Up default on AIO Home, user can enable merge (existing approved layout and preference fallback preserved) |
 | `bf7ba734a` | build: update aiostreams-engine to v1.2.7 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `bac31be00` | fix(desktop): keep the mouse's back and forward buttons from the page on Linux (#2033) | clean-patch-candidate; Windows-not-applicable (other platform) |
 | `ddaa61f7b` | feat(web): add a custom subtitle font file | equivalent for Windows mpv: existing SubtitleFontPicker, managed hashed native fonts, actual native render fixture and browser upload/preview/reopen/remove verification; preserve |
@@ -126,10 +130,10 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `a9bd084e0` | fix(android): keep the swiped brightness until the playback closes | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `f94722593` | fix(web): report the stop at the end when moving on past the prompt | adapted batch 11; completion is recorded only after a real next move past the prompt; offline stop retains the original snapshot; Refract remains separately governed |
 | `3c17e08fb` | perf: update aiostreams-engine to v1.2.9 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
-| `287464058` | fix(web): use the season pills' carousel for the quick filter row | manual-port-or-equivalent-review |
+| `287464058` | fix(web): use the season pills' carousel for the quick filter row | adapted batch 15; horizontally scrollable quick-filter carousel with selected pill visible and compact badge layout |
 | `5a6803a96` | chore: update aiostreams-engine to v1.2.10 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `86c0f38bd` | fix(web): leave the WebGPU engine out on TVs | Windows desktop not applicable as current host is not TV; reconsider with optional TV-layout setting |
-| `f1c83e993` | fix(web): wait a second before searching for what is typed | manual-port-or-equivalent-review |
+| `f1c83e993` | fix(web): wait a second before searching for what is typed | adapted batch 15; full query waits one second, explicit choice immediate, suggestions remain responsive; private addresses never sent |
 | `8743180ce` | fix(web): unload the page's video when its player closes with the page | clean-patch-candidate; ported, batch 1 CI passed |
 | `e7eb59adf` | fix(web): read only gamepads in the standard mapping | adapted batch 7; retain defensive API policy guard, blur/drop and synthetic pad fix |
 | `377537e77` | fix(web): turn off the player buttons' tooltips on TVs | Windows desktop not applicable as current host is not TV; reconsider with optional TV-layout setting |
@@ -143,7 +147,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `4dac3d182` | perf(web): draw fewer cards in rows on TVs | manual-port-or-equivalent-review |
 | `48d3bab49` | fix(web): let focus stop at a row still loading | manual-port-or-equivalent-review |
 | `a32287b99` | fix(web): scroll the settings tabs and content in their own panes | manual-port-or-equivalent-review |
-| `3a94dcb77` | perf(web): render what is under a title's header after it | manual-port-or-equivalent-review |
+| `3a94dcb77` | perf(web): render what is under a title's header after it | adapted batch 15; header paints first, lower part deferred while restoring scroll |
 | `a572eaf49` | fix(web): default the offline cache to 50 MB on TVs | Windows desktop not applicable as current host is not TV; reconsider with optional TV-layout setting |
 | `ff022d407` | feat(web): add tizen and webos hosts for the TV apps | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `896e3dd57` | feat(web): hold the splash until the first page's skeletons and pictures are done | manual-port-or-equivalent-review |
@@ -157,8 +161,8 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `2986710dd` | feat(smart-tv): add a notice that points to the new TV apps | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `6ff23ede5` | fix(web): move up or down out of a tab list only to what's in line | ported batch 6; expanded CI pending |
 | `9eae922d0` | perf(web): pick settings tabs with pickOnFocus | manual-port-or-equivalent-review |
-| `18a15d7df` | fix(web): leave out the title page's link divider when no links show | manual-port-or-equivalent-review |
-| `fa9a54ec5` | fix(web): skip the artwork fade for images a card showed before | manual-port-or-equivalent-review |
+| `18a15d7df` | fix(web): leave out the title page's link divider when no links show | adapted batch 15; same visible link filter governs link dividers and menu groups |
+| `fa9a54ec5` | fix(web): skip the artwork fade for images a card showed before | adapted batch 15; bounded seen-image keys skip recurring fades, preserving native fixed quality path |
 | `fa29d12c2` | fix(web): pick subtitles from the user's settings on every engine | manual-port-or-equivalent-review; adapted in batch 3, expanded CI passed |
 | `0bed5705f` | fix(web): show the crash dialog before signing in | manual-port-or-equivalent-review |
 | `de1d389f4` | fix(web): start a focus move from a scrolled-out item at its scroller's edge | ported batch 6; expanded CI pending |
@@ -181,7 +185,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `46323e808` | perf(web): match the window controls' :has() rules by class | manual-port-or-equivalent-review |
 | `663093588` | perf(web): measure a docked preview only on scrolls around it | manual-port-or-equivalent-review |
 | `67998cb63` | fix(web): start a player link's query at its first remaining parameter | ported batch 6; expanded CI pending |
-| `dccce42e9` | fix(web): wait for a title's details when its row copy lists no trailers | manual-port-or-equivalent-review |
+| `dccce42e9` | fix(web): wait for a title's details when its row copy lists no trailers | adapted batch 15; await actual item details when cached listing trailer array is empty |
 | `50db73986` | fix(web): share the session's server info with the theme styles | manual-port-or-equivalent-review |
 | `ddb6fab3d` | fix(web): save paged lists a page at a time, each read as the list asks for it | manual-port-or-equivalent-review |
 | `f7a8f39d4` | fix(web): play a programme's channel live when its catch-up ends while still on air | adapted batch 11; genuine catch-up EOF returns to its channel only while the programme is still on air; respects Stop after episode and party scope |
@@ -214,7 +218,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `5087c2fd9` | fix(web): return Back from the TV rail to where Left came from | manual-port-or-equivalent-review |
 | `51cb1cb37` | fix(web): fall back to a page's start when its remembered place has gone | ported batch 6; expanded CI pending |
 | `e564eece4` | fix(web): count keys as in use before any input in the TV layout | manual-port-or-equivalent-review |
-| `1665bdc74` | fix(web): hold a title page's lower part until its full copy arrives | manual-port-or-equivalent-review |
+| `1665bdc74` | fix(web): hold a title page's lower part until its full copy arrives | adapted batch 15; lower part waits for full details, stale error still recoverable |
 | `1275a25c8` | fix(web): make the settings tab list vertical, without wrapping | manual-port-or-equivalent-review |
 | `14188c827` | fix(web): keep an opened card open under its menu, and open it once whole | manual-port-or-equivalent-review |
 | `a02a74d56` | fix(web): keep the read gap for embedded subtitles while the clock is stopped | clean-patch-candidate; ported, batch 1 CI passed |

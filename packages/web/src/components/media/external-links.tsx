@@ -26,18 +26,20 @@ const ICONS: Record<string, IconType> = {
   anidb: AnidbIcon,
 };
 
+type Links={ Name?:string|null;Url?:string|null }[]|null|undefined;
+export function shownLinks(links:Links){
+  if(currentHost().tv)return [];
+  return (links??[]).filter((link):link is {Name:string;Url:string}=>!!link.Name&&!!link.Url);
+}
 export const ExternalLinks = React.memo(function ExternalLinks({
   links,
   menu = false,
 }: {
-  links: { Name?: string | null; Url?: string | null }[] | null | undefined;
+  links: Links;
   menu?: boolean;
 }) {
-  const usable = (links ?? []).filter(
-    (link): link is { Name: string; Url: string } => !!link.Name && !!link.Url
-  );
-  // A TV has no browser to open them in.
-  if (!usable.length || currentHost().tv) return null;
+  const usable=shownLinks(links);
+  if(!usable.length)return null;
   return (
     <div
       data-ui="external-links"

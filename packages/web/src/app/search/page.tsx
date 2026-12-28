@@ -66,7 +66,7 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
   // A term picked rather than typed, which searches at once and suggests nothing.
   const [chosen, setChosen] = React.useState(initialTerm);
   const typed = term.trim();
-  const debounced = useDebounce(typed, 400);
+  const debounced = useDebounce(typed, 1000);
   const address = looksLikeMediaAddress(typed);
   const direct = address ? parseDirectLink(typed) : null;
   const localPath = address && appBridge()?.platform === 'windows' ? parseLocalVideoPath(typed) : null;
@@ -75,7 +75,7 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
   const pickContext=React.useRef({shown,term,base:client.base,userId:user.Id});
   pickContext.current={shown,term,base:client.base,userId:user.Id};
   React.useEffect(()=>()=>{pickContext.current.shown=false;},[]);
-  const query = address || looksLikeMediaAddress(debounced) ? '' : typed === chosen ? typed : debounced;
+  const query = address || !typed || looksLikeMediaAddress(debounced) ? '' : typed === chosen ? typed : debounced;
   const [combine] = useSetting(settings.interface.combineSearch);
   // One search per kind, so neither fills the other's result limit.
   const mixed = useSearch(query, 'Movie,Series', combine);
@@ -280,7 +280,7 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
       groups={groups} peopleFirst={peopleFirst} voice={voice?.button} listening={!!voice?.hearing}
       onTerm={setTerm} onChoose={choose} onResult={()=>history.add(query)}
       suggestions={suggestionRows} history={historyRows} recovery={recovery}
-      address={address} directLinkName={direct?.name} localVideoName={localPath?.split(/[\\/]/).pop()} pickingFile={pickingFile}
+      address={address} directLinkName={direct?.torrent?t`Torrent video`:direct?.name} localVideoName={localPath?.split(/[\\/]/).pop()} pickingFile={pickingFile}
     />;
   }
 

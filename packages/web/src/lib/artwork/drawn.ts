@@ -50,6 +50,14 @@ export function drawnArtwork(url: string): Drawn | undefined {
   return entry;
 }
 
+// Only skip the fade for an address that completed an image load.
+const previouslyShown = new Set<string>();
+export const wasShown = (url:string) => previouslyShown.has(artworkKey(url));
+export function markShown(url:string) {
+  if(previouslyShown.size>=ADDRESSES_KEPT) previouslyShown.clear();
+  previouslyShown.add(artworkKey(url));
+}
+
 // Addresses left out of the cache are revoked once no card shows them.
 const shown = new Map<string, number>();
 const dropped = new Map<string, Worker>();

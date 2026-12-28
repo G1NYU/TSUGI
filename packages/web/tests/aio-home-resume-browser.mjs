@@ -20,6 +20,7 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
     let mediaSources=[{Id:'fixture-native',Name:'AIO fixture stream',Type:'Default',Path:base+'/fixture.mp4',Protocol:'Http',SupportsDirectPlay:true,MediaStreams:[],RunTimeTicks:1200000000}];
     const list=Items=>({Items,TotalRecordCount:Items.length,StartIndex:0});
     const requests=[],errors=[];
+    let drops=[];
     let userChecks=0, testConnectionFailure=false, resumeHistoryFailure=false, exactSourceFailure=false, searchFailure=false;
     let prefs={saved:'1'};
     let positionTicks=0,stops=0,paused=0,loaded=false;
@@ -68,10 +69,11 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
           if(testConnectionFailure)return route.fulfill({status:401,body:'Fixture login required'});
           json={Id:account,Name:'Fixture viewer',Configuration:{},Policy:{EnableUserPreferenceAccess:true}};
         }
-        else if(path==='/System/Info/Public')json={Id:'resume-fixture',ServerName:'AIO Home resume fixture',aiostreams:{features:{versions:1,history:1}}};
+        else if(path==='/System/Info/Public')json={Id:'resume-fixture',ServerName:'AIO Home resume fixture',aiostreams:{features:{versions:1,history:1,dropped:1}}};
         else if(path==='/UserViews')json=list([{Id:'fixture-view',Name:'Cinema',CollectionType:'tvshows'}]);
         else if(path==='/UserItems/Resume')json=list(account===alternate?[alternateMovie]:positionTicks?[viewed()]:[]);
         else if(path==='/Shows/NextUp')json=list(account===alternate?[]:[next,unrelated]);
+        else if(path==='/UserItems/'+unrelated.SeriesId+'/Rating'){drops.push({account,likes:url.searchParams.get('Likes'),user:url.searchParams.get('userId')});return route.fulfill({status:204});}
         else if(path==='/Shows/Upcoming')json=list(account===alternate?[]:[{...unrelated,PremiereDate:'2027-01-15T00:00:00Z'}]);
         else if(path.includes('/Images/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="563"><defs><linearGradient id="a"><stop stop-color="#183a65"/><stop offset="1" stop-color="#825b38"/></linearGradient></defs><rect width="1000" height="563" fill="url(#a)"/><circle cx="690" cy="170" r="115" fill="#b9a286" opacity=".4"/></svg>'});
         else if(path.endsWith('/PlaybackInfo')){
@@ -138,6 +140,11 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
       await upcomingRow.waitFor();await nextRow.waitFor();
       await upcomingRow.getByText('Upcoming first episode',{exact:false}).first().waitFor();
       if(width>=600){
+        await nextRow.getByText('Another AIO series',{exact:true}).first().click({button:'right'});
+        const menu=page.locator('[data-ui="item-menu"]:visible');
+        await menu.getByRole('menuitem',{name:'Drop show',exact:true}).click();
+        for(let i=0;i<30&&!drops.length;i++)await page.waitForTimeout(100);
+        assert.deepEqual(drops,[{account:userId,likes:'false',user:userId}],'Drop uses exact series and current account');
         // Record a real synthetic-Gamepad API direction instead of a keyboard event.
         await page.evaluate(()=>location.hash='/settings?tab=shortcuts');
         const shortcuts=page.locator('[data-ui="settings-panel"][data-name="shortcuts"]:visible');

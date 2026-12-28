@@ -50,7 +50,9 @@ export function parseDirectLink(text: string): DirectLink | null {
   const value = text.trim();
   if (value.length > 4096 || /[\u0000-\u0020\u007f]/.test(value)) return null;
   const torrent=parseDirectTorrent(value);
-  if(torrent)return {torrent,name:"Torrent video"};
+  // The actual display label is translated by Spotlight/LinkPlayer. BTIH is a protocol identifier.
+  // eslint-disable-next-line lingui/no-unlocalized-strings
+  if(torrent)return {torrent,name:"BTIH"};
   try {
     const url = new URL(value);
     if (!/^https?:\/\//i.test(value) || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;

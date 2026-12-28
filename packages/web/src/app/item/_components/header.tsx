@@ -44,7 +44,7 @@ import {
 } from '@/lib/format';
 import { Overview } from '@/components/media/overview';
 import { Scores, scoresOf } from '@/components/media/scores';
-import { ExternalLinks } from '@/components/media/external-links';
+import { ExternalLinks, shownLinks } from '@/components/media/external-links';
 import {
   usePreloadVersions,
   useVersionPicker,
@@ -178,7 +178,7 @@ export function Header({
         {item.Name}
       </h1>
     );
-  const links = React.useMemo(() => linksFor(item, season), [item, season]);
+  const links = React.useMemo(() => shownLinks(linksFor(item, season)), [item, season]);
   const overviewImage = React.useMemo(
     () => landscapeUrls(client, item, { maxWidth: 480 }),
     [client, item]
@@ -428,7 +428,7 @@ export function Header({
               aria-hidden
             />
           )}
-          {!actionMenu && !labelled && (
+          {!actionMenu && !labelled && !!links.length && (
             <div className="basis-full sm:basis-auto">
               <ExternalLinks links={links} />
             </div>
