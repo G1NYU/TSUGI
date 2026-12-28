@@ -58,13 +58,20 @@
   align-items:start; gap:22px clamp(20px,3vw,48px);
 }
 [data-ui='tsugi-library'] .tsugi-library-inspector .tsugi-dashboard-panel { gap:8px; }
+/* Let the first visible icon meet the content keyline without shrinking tab targets. */
+@media (min-width:1024px) {
+  :root[data-host='desktop'] .tsugi-oto [data-ui='tsugi-library'] .oto-library-tabs { margin-inline-start:-18px; }
+}
+:root[data-host='desktop'] .tsugi-oto [data-ui='tsugi-library'] .tsugi-library-sidebar .tsugi-library-playlist-nav { padding-inline:0; }
+/* These independent counts are labels, not columns of numerical data. */
+:root[data-host='desktop'] .tsugi-oto [data-ui='tsugi-library'] [data-count-badge='compact'] { font-variant-numeric:proportional-nums; }
 /* These are stationary definition rows, not selectable track rows. */
 :root[data-host='desktop'] .tsugi-oto [data-ui='tsugi-library'] .tsugi-library-inspector .tsugi-hub-details > div { background:transparent; }
 [data-ui='tsugi-library'] .tsugi-library-inspector .tsugi-hub-details dd {
   min-inline-size:0; text-align:end; overflow-wrap:anywhere;
 }
-[data-ui='tsugi-library'] .tsugi-library-inspector .tsugi-dashboard-service {
-  margin-block-end:0; min-inline-size:0;
+:root[data-host='desktop'] .tsugi-oto [data-ui='tsugi-library'] .tsugi-library-inspector .tsugi-dashboard-service {
+  margin-block-end:0; min-inline-size:0; background:transparent; padding-inline:0;
 }
 [data-ui='tsugi-library'] .tsugi-library-inspector .tsugi-dashboard-service > span {
   min-inline-size:0; overflow-wrap:anywhere;

@@ -10,6 +10,7 @@ const playlist = { id:'layout-collection', name:'Library geometry', tracks:[
     id: 'fixture' + String(1000+i), sourceId:yt, title:'Track ' + (i+1), artist:'Artist ' + String(i+1).padStart(2,'0'), album:'Night Signal', artworkURL:art,
   })),
 ]};
+const recent = Array.from({length:16},(_,i)=>({sourceId:yt,track:{id:'recent'+String(10000+i),title:'Recently played '+i,artist:'North Star',artworkURL:art}}));
 const following = [{ sourceId:yt, artistId:'UCfixtureNav', title:'Next Artist' }];
 const near = (a,b,px=2)=>Math.abs(a-b)<=px;
 const right = a=>a.x+a.width;
@@ -24,7 +25,7 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
   const errors = [];
   page.on('pageerror', err=>errors.push(err.message));
   try {
-    await page.addInitScript({ content:`(${installDesktopFixture.toString()})();Object.defineProperty(window,'showDirectoryPicker',{configurable:true,value:()=>{window.__folderPickerCalls=(window.__folderPickerCalls??0)+1;return Promise.reject(new DOMException('Cancel fixture','AbortError'));}});localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));localStorage.setItem('tsugi-independent-playlists-v1',JSON.stringify(${JSON.stringify([playlist])}));localStorage.setItem('tsugi-followed-music-artists-v1',JSON.stringify(${JSON.stringify(following)}));` });
+    await page.addInitScript({ content:`(${installDesktopFixture.toString()})();Object.defineProperty(window,'showDirectoryPicker',{configurable:true,value:()=>{window.__folderPickerCalls=(window.__folderPickerCalls??0)+1;return Promise.reject(new DOMException('Cancel fixture','AbortError'));}});localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));localStorage.setItem('tsugi-independent-playlists-v1',JSON.stringify(${JSON.stringify([playlist])}));localStorage.setItem('tsugi-recent-music-v1',JSON.stringify(${JSON.stringify(recent)}));localStorage.setItem('tsugi-followed-music-artists-v1',JSON.stringify(${JSON.stringify(following)}));` });
     await page.route('**/*', async route=>{
       const url = route.request().url();
       if(url===art) return route.fulfill({ contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 42 42"><rect width="42" height="42" fill="#24354c"/><circle cx="24" cy="21" r="13" fill="#d58e61"/><path d="M0 33l20-13 22 17v5H0Z" fill="#427584"/></svg>' });
@@ -45,6 +46,34 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
     await manage.waitFor();
     const savedListCount=library.getByRole('button',{name:'Library geometry 13',exact:true}).locator('[data-count-badge]');
     await savedListCount.waitFor();
+    const alpha=locator=>locator.evaluate(el=>{const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');ctx.fillStyle=getComputedStyle(el).backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3];});
+    await library.getByRole('button',{name:'Playlists',exact:true}).click();
+    for (const width of [2048,480]) {
+      await page.setViewportSize({width,height:width===2048?1124:900});await page.mouse.move(1,1);
+      await page.evaluate(()=>document.fonts.ready);
+      const geometry=await library.evaluate(root=>{
+        const bounds=selector=>root.querySelector(selector).getBoundingClientRect();
+        const keyline=bounds('h1').left;
+        const align=['.tsugi-library-section-head h3','.tsugi-library-sidebar-head h2',
+          '.tsugi-library-playlist-nav .tsugi-library-cover','.tsugi-collection-create input',
+          '.tsugi-library-folder-label svg','.tsugi-library-inspector h3','.tsugi-hub-details dt']
+          .map(selector=>({selector,delta:bounds(selector).left-keyline}));
+        if(window.innerWidth>=1024)align.push({selector:'first tab icon',delta:bounds('.tsugi-beui-trigger svg').left-keyline});
+        const sources=[...root.querySelectorAll('.tsugi-library-inspector .tsugi-dashboard-service')].map(row=>{
+          const style=getComputedStyle(row);
+          return {fill:style.backgroundColor,delta:row.querySelector('span').getBoundingClientRect().left-row.getBoundingClientRect().left};
+        });
+        return {align,sources};
+      });
+      assert.ok(geometry.align.every(item=>Math.abs(item.delta)<=1),'Library keyline at '+width+': '+JSON.stringify(geometry.align));
+      assert.ok(geometry.sources.length>=2&&geometry.sources.every(row=>row.fill==='rgba(0, 0, 0, 0)'&&Math.abs(row.delta)<=1),
+        'Stationary source rows stay flat and align with the heading: '+JSON.stringify(geometry.sources));
+      assert.ok(await alpha(library.getByRole('textbox',{name:'Playlist name'}))>0&&await alpha(library.getByRole('textbox',{name:'Playlist name'}))<100,'Playlist creation field uses neutral glass');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'playlists-'+width+'.png'),animations:'disabled'});
+      await library.locator('.tsugi-library-inspector').scrollIntoViewIfNeeded();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'playlists-inspector-'+width+'.png'),animations:'disabled'});
+    }
+    await library.getByRole('button',{name:'Overview',exact:true}).click();
     // Actual numeral ink, not a compensating CSS padding assumption.
     await page.evaluate(()=>document.fonts.ready);
     for (const width of [1861,480]) {
@@ -56,12 +85,12 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
         try{return [...nodes,large].map(el=>{
           const style=getComputedStyle(el), outer=el.getBoundingClientRect();const range=document.createRange();range.selectNodeContents(el);const text=range.getBoundingClientRect();
           const ctx=document.createElement('canvas').getContext('2d');ctx.font=`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;const m=ctx.measureText(el.textContent);
-          return {value:el.textContent,width:outer.width,height:outer.height,
-            horizontal:Math.abs(text.left+text.width/2-outer.left-outer.width/2),
+          return {value:el.textContent,width:outer.width,height:outer.height,variant:style.fontVariantNumeric,
+            horizontal:Math.abs(text.left+(m.actualBoundingBoxRight-m.actualBoundingBoxLeft)/2-outer.left-outer.width/2),
             vertical:text.top-outer.top+m.fontBoundingBoxAscent+(m.actualBoundingBoxDescent-m.actualBoundingBoxAscent)/2-outer.height/2};
         });} finally{large.remove();}
       });
-      assert.ok(geometry.length>=4&&geometry.every(g=>g.height>=21.8&&g.width>=g.height-.2&&g.horizontal<=.75&&Math.abs(g.vertical)<=.75),
+      assert.ok(geometry.length>=4&&geometry.some(g=>g.value==='16')&&geometry.every(g=>g.variant==='proportional-nums'&&g.height>=21.8&&g.width>=g.height-.2&&g.horizontal<=.75&&Math.abs(g.vertical)<=.75),
         'Actual tab numeral ink stays centered at '+width+': '+JSON.stringify(geometry));
       assert.equal(await savedListCount.evaluate(el=>getComputedStyle(el).paddingBlockStart),'0px','No asymmetric badge padding');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-library-counts-'+width+'.png'),animations:'disabled'});
@@ -70,7 +99,6 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
     await library.locator('[data-library-view="layout-collection"]').waitFor();
     const tableRow=library.locator('.tsugi-collection-row').first();await tableRow.waitFor();
     const sort=library.getByRole('combobox',{name:'Sort tracks'});
-    const alpha=locator=>locator.evaluate(el=>{const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d');ctx.fillStyle=getComputedStyle(el).backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3];});
     for(const width of [1861,480]){
       await page.setViewportSize({width,height:width===1861?1096:900});
       await page.mouse.move(1,1);await sort.focus();
