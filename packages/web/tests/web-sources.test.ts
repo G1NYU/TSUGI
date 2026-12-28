@@ -1,7 +1,7 @@
 import { describe,it,expect,vi } from 'vitest';
 vi.mock('@lingui/core/macro',()=>({t:(strings:TemplateStringsArray)=>strings.join('')}));
 vi.mock('../src/lib/hosts/shell/bridge',()=>({appBridge:()=>null,ask:()=>Promise.reject(new Error('No native fixture'))}));
-import { applyWebCapture,parseWebCapture,websiteUrl,type WebSource } from '../src/lib/hosts/shell/web-sources';
+import { applyWebCapture,parseWebCapture,websiteUrl,websiteCoverUrl,type WebSource } from '../src/lib/hosts/shell/web-sources';
 
 const home='https://example.org/';
 const source:WebSource={id:'a'.repeat(32),name:'Example',home,lastCapture:0,cards:[]};
@@ -10,6 +10,10 @@ describe('Website shelf boundaries',()=>{
     for(const url of ['http://example.org','https://127.0.0.1','https://[::1]','https://foo.localhost','https://a.local','https://x:y@example.org','https://example.org/a?token=x','https://example.org/#code=x'])expect(websiteUrl(url)).toBeUndefined();
     expect(websiteUrl('https://cdn.example.org/item',home)).toBeUndefined();
     expect(websiteUrl('https://example.org/title/1',home)).toBe('https://example.org/title/1');
+    expect(websiteCoverUrl('https://images.example.org/art.webp',home)).toBe('https://images.example.org/art.webp');
+    expect(websiteCoverUrl('https://example.org.other.test/art.webp',home)).toBeUndefined();
+    expect(websiteCoverUrl('https://images.example.org/art.webp?token=x',home)).toBeUndefined();
+    expect(websiteCoverUrl('https://images.example.org/art.webp','https://reader.example.org/')).toBeUndefined();
   });
   it('merges exact reviewed URLs, preserves absent items, and derives updates only after initial capture',()=>{
     const first=parseWebCapture({url:home+'library',truncated:true,items:[{title:'One',url:home+'one',progress:'Chapter 2 / 8'},{title:'Two',url:home+'two'},{title:'Invalid',url:'https://other.example.org/title'}]},home);

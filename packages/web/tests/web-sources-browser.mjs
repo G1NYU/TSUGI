@@ -24,6 +24,22 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
     return {url:raw.url,truncated:raw.truncated,items:raw.items.map(({title,url,cover,lines})=>({title,url,cover,progress:lines[0]??null}))};
   };
   const initial=await extract();chapter=3;const updated=await extract();
+  await site.route(host+'/catalogue',route=>route.fulfill({contentType:'text/html',body:`<main>
+    <article><a href="/manga/example-first"><img src="https://images.library.example.test/cover.png" width="100" height="140" alt="Example first cover">Example first</a>
+      <a href="/chapter/synthetic-1" title="Ch.16 was uploaded 18h ago and became readable here just now">Ch.16</a><p>Chapter 16</p>
+    </article>
+    <div><a href="/manga/example-second"><img src="https://images.library.example.test/cover.png" width="100" height="140" alt="Example second cover"></a><div><h3><a href="/manga/example-second">Example second</a></h3><a href="/manga/example-second/chapter/2">Chapter 2 New</a></div></div>
+    <article><a href="/manga/third"><img src="https://unrelated.example.test/cover.png" width="100" height="140" alt="Unrelated image">Third title</a><p>Chapter 3</p></article>
+    <article><a href="/manga/fake"><img src="https://library.example.test.attacker.test/cover.png" width="100" height="140" alt="Fake">Fake host image</a></article>
+  </main>`}));
+  await site.route('https://images.library.example.test/cover.png',route=>route.fulfill({contentType:'image/webp',body:cover}));
+  await site.goto(host+'/catalogue');await site.locator('img').first().evaluate(img=>img.decode());
+  const catalogue=await site.evaluate(extractor);
+  assert.deepEqual(catalogue.items.map(({title,url,cover})=>({title,url,cover})),[
+    {title:'Example first',url:host+'/manga/example-first',cover:'https://images.library.example.test/cover.png'},
+    {title:'Example second',url:host+'/manga/example-second',cover:'https://images.library.example.test/cover.png'},
+    {title:'Third title',url:host+'/manga/third',cover:''},
+  ],'strict title anchors, chapter update rejection and child-host cover only');
   await site.goto(host+'/login');assert.equal((await site.evaluate(extractor)).login,true);
   await site.close();
   const page=await browser.newPage({viewport:{width:1861,height:1096},locale:'en-GB',reducedMotion:'reduce'});

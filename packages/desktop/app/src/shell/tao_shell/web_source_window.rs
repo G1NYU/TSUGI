@@ -176,7 +176,7 @@ mod tests {
                             tried+=1;
                             if let Err(error)=site.capture(format!("public-{index}-{tried}"),proxy.clone()){last_error=Some(error);}
                             // Print only public page readiness and counts, never body text/cookies.
-                            let _=site.webview.evaluate_script_with_callback("({phase:document.readyState,links:document.querySelectorAll('a[href]').length,images:document.querySelectorAll('img').length, hasPassword:!!document.querySelector('input[type=password]'), challenge:/captcha|checking your browser|verify you are human/i.test(document.title)})",move |raw|println!("WEB_SOURCE_DIAGNOSTIC {home} {raw}"));
+                            let _=site.webview.evaluate_script_with_callback("({phase:document.readyState,links:document.querySelectorAll('a[href]').length,images:document.querySelectorAll('img').length, hasPassword:!!document.querySelector('input[type=password]'), challenge:/captcha|checking your browser|verify you are human/i.test(document.title), netError:(document.body?.innerText||'').match(/(?:ERR|DNS_PROBE)_[A-Z_]+/)?.[0]||null, loadError:/this site can.t be reached|hmm.*can.t reach this page|didn.t finish loading|access denied|connection timed out/i.test((document.body?.innerText||'').slice(0,2000)), title:document.title.slice(0,100)})",move |raw|println!("WEB_SOURCE_DIAGNOSTIC {home} {raw}"));
                         }
                     },
                     _=>{}
@@ -187,7 +187,7 @@ mod tests {
                     let count=capture.items.len();
                     let covers=capture.items.iter().filter(|x|x.cover.is_some()).count();
                     let progress=capture.items.iter().filter(|x|x.progress.is_some()).count();
-                    let samples=capture.items.iter().take(3).map(|x|x.title.as_str()).collect::<Vec<_>>();
+                    let samples=capture.items.iter().take(5).map(|x|(&x.title,&x.url)).collect::<Vec<_>>();
                     println!("WEB_SOURCE_PUBLIC {home} cards={count} covers={covers} progress_labels={progress} samples={samples:?} truncated={}",capture.truncated);
                 },
                 None=>println!("WEB_SOURCE_PUBLIC {home} no_capture tries={tried} error={last_error:?}"),
