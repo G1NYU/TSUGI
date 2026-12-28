@@ -1,7 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { FiBookmark, FiChevronRight, FiFilm, FiGrid, FiMonitor, FiUsers } from 'react-icons/fi';
+import { FiBookmark, FiChevronRight, FiFilm, FiGrid, FiMonitor, FiUsers, FiPlay } from 'react-icons/fi';
 import { SpotlightField } from '@/components/shell/search-controls';
 import { consumeHeroSearchInvoker } from '@/components/shell/hero-quick-search';
 import { TsugiIcon } from '@/components/tsugi-icons';
@@ -38,10 +38,11 @@ function railSearchOpener() {
 
 export function AioSpotlight({
   term, query, loading, groups, peopleFirst, voice, listening, onTerm, onChoose,
-  onResult, suggestions, history,recovery,
+  onResult, suggestions, history,recovery,address,directLinkName,
 }: {
   term: string; query: string; loading: boolean; groups: SpotlightGroup[]; peopleFirst: boolean;
   voice?: React.ReactNode; listening: boolean; onTerm(value: string): void; onChoose(value: string): void;
+  address?: boolean; directLinkName?: string;
   onResult(): void; suggestions: React.ReactNode; recovery?:React.ReactNode; history(container: HTMLElement | null): React.ReactNode;
 }) {
   const shown = usePageShown();
@@ -175,7 +176,7 @@ export function AioSpotlight({
       <div className="aio-spotlight-inner" onClick={event=>event.stopPropagation()}>
         <header className="aio-spotlight-header tsugi-spotlight-entry">
           <div className="aio-spotlight-bar">
-            <SpotlightField ref={input} value={keyboardDraft??term} maxLength={512} onChange={event=>keyboardOpen?setKeyboardDraft(event.currentTarget.value):onTerm(event.currentTarget.value)}
+            <SpotlightField ref={input} value={keyboardDraft??term} maxLength={4096} onChange={event=>keyboardOpen?setKeyboardDraft(event.currentTarget.value):onTerm(event.currentTarget.value)}
               onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();if(keyboardOpen)finishKeyboard(true);else onChoose(term);}}} aria-label={t`Search`} data-ui="search-input"
               autoComplete="off" enterKeyHint="search" placeholder={listening?t`Listening…`:idle&&hint?hint:t`Search`} onClear={()=>{if(keyboardOpen)setKeyboardDraft('');else onChoose('');input.current?.focus({preventScroll:true});}}/>
             {!keyboardOpen&&voice}
@@ -192,7 +193,13 @@ export function AioSpotlight({
         {keyboardOpen&&<p className="sr-only" role="status" aria-atomic="true">{keyboardDraft}</p>}
         {keyboardOpen?<div className="aio-spotlight-controller-scroll"><ControllerSearchKeyboard onKey={key=>setKeyboardDraft(draft=>draft===null?null:key==='Backspace'?[...draft].slice(0,-1).join(''):(draft+key).slice(0,512))} onCancel={()=>finishKeyboard(false)} onDone={()=>finishKeyboard(true)}/></div>:<>
         <div className="tsugi-spotlight-results aio-spotlight-results" data-ui="search-results">
-          {idle?history(container):suggestions}
+          {address ? <section className="aio-spotlight-group" aria-label={t`Open a video link`}>
+            {directLinkName ? <button type="button" className="aio-spotlight-result" data-aio-result data-ui="direct-link-play" onClick={()=>onChoose(term)}>
+              <span className="aio-spotlight-art"><FiPlay aria-hidden/></span>
+              <span className="aio-spotlight-copy"><strong><Trans>Play video link</Trans></strong><small>{directLinkName}</small></span>
+              <FiChevronRight className="aio-spotlight-cue" aria-hidden/>
+            </button> : <p className="aio-spotlight-status" role="status"><Trans>Enter a direct HTTP or HTTPS video address without URL credentials.</Trans></p>}
+          </section> : <>{idle?history(container):suggestions}
           {!idle && query.trim().length>=2 && (query!==term.trim()||loading)&&<p className="aio-spotlight-status" role="status"><Trans>Searching…</Trans></p>}
           {!idle && query===term.trim() && <>
             {recovery}
@@ -210,7 +217,7 @@ export function AioSpotlight({
             </section>}
             {resultRows}
             {query.length>=2&&!loading&&!ordered.length&&!recovery&&<p className="aio-spotlight-status" role="status"><Trans>Nothing found for “{query}”.</Trans></p>}
-          </>}
+          </>}</>}
         </div>
         {!idle&&<footer className="aio-spotlight-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd><Trans>Navigate</Trans><kbd>{t`Enter`}</kbd><Trans>Open selected</Trans><kbd>{t`Esc`}</kbd><Trans>Close</Trans></footer>}</>}
       </div>

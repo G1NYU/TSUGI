@@ -1,4 +1,5 @@
 import React from 'react';
+import { LinkPlayer } from '@/app/link/page';
 import { kaiEdition } from '@/lib/edition';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -524,7 +525,7 @@ export function WebLayout() {
         </AppSidebarProvider>
       </div>
       {playing && <Outlet />}
-      {playback && (
+      {playback?.direct ? <LinkPlayer key={playback.itemId} id={playback.itemId} link={playback.direct} mini={playback.mini}/> : playback && (
         <PlayerPage
           key={`${playback.itemId}|${playback.sourceId}|${playback.playlist ?? ''}`}
           itemId={playback.itemId}
