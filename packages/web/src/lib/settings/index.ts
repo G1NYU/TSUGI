@@ -582,6 +582,7 @@ export const settings = {
     artGlass: device<boolean>('aiostreams-web-theme-art-glass', false),
     transparentSettings: local(device<boolean>('tsugi-kai-transparent-settings-v1', false)),
   },
+  failover: { enabled: device<boolean>('aiostreams-web-failover', true) },
   playback: {
     // The same toggle drives all three desktop Watch destinations. Without
     // a local override, preserve the existing server account preference.

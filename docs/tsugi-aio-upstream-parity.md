@@ -10,44 +10,50 @@ Compared TSUGI v1.1.6 candidate `fac06cb226da61d1de7c729963e5e4bd8030742f` to th
 - Review home/catalogue, profile, menu, keyboard and performance changes against actual TSUGI equivalents, keeping the existing cohesive design and accessibility. Exclude translation-only churn; extract translations from imported UI.
 - Ensure tests exercise each imported behavior with synthetic/local or authorized data rather than live protected media. Re-run all existing Windows candidate gates after integrating the audited batches.
 
-## First catch-up batch (source applied, verification pending)
+## First catch-up batch (web and native CI passed)
 
 - Original server Discover and Collections, accessible from TSUGI editorial Discover; shared glass filter rails, full cross-type picker, no additional sidebar icon.
 - Direct upstream patches `0e2b871b1` (Tiny subtitle size, adapted for TSUGI's subtitle presets), `d71f3280c` (clock fallback), `f9c8a9a0b` (native refused load event), `6bfb669c5` (HDR image subtitle brightness), `8743180ce` (release web video on close), `188a4582d` (hide controls on mouse leave), `a02a74d56` (embedded subtitle read gap), `cff4626a5` (Space on seek bar), `e7094481f` (chapter thumbnail priority), `bbfa715a1` (download ETA), and `ba812554a` (Khmer). All copied from pinned upstream source under repository license; not an update to the upstream version or feed.
 
-## Mechanical inventory (not a behavior audit)
+## Second catch-up batch: same-title playback recovery
 
-Scope: web renderer source, native desktop `app`/`core`, relevant shared language definitions. Ignore translations. Reverse-applicable patch means an exact matching change exists; clean forward candidate means it applies mechanically; divergence must be inspected for equivalent TSUGI features or adapted manually. No row implies a tested implementation. These statuses record the candidate before importing changes, and should be updated as each is audited.
+Adapt upstream `d6fb74c70`, `3cac11bae` and `6fed39f04` to desktop TSUGI. Normal AIO movie/episode playback retries a previously playing version once, then selects the next server-provided version; a failed-to-start version goes straight to the next. Bound a silent load to 25s, mid-play buffering to 15s, catalogue lookup to 10s and the viewing to eight failed versions. The failed set is scoped to the current account and viewing, and late responses cannot navigate after the original playback changes. Keep exact resume, local/native grants, external players, party playback and independent live recovery unchanged. Never count a short placeholder clip as a watched title; don't automatically advance it. The user can disable failover or retry manually. Renderer fixture covers refusal, same-position reload, next-version continuation, clip handling, opt-out and exact resume. Additional stall/cancellation fixtures added. Native unchanged in this batch.
 
-| Upstream | Subject | Initial patch status |
+Upstream `265534527` races link versions using a new host stream probe and engine-owned sessions. TSUGI does not expose that host API or `playback/start.ts`; review alongside engine integration, not as an unsafe copy. Sequential timeout recovery covers the previously indefinite load without starting redundant real media sessions.
+
+## Mechanical inventory (initial patch status plus dispositions)
+
+Scope: web renderer source, native desktop `app`/`core`, relevant shared language definitions. Ignore translations. Reverse-applicable patch means an exact matching change exists; clean forward candidate means it applies mechanically; divergence must be inspected for equivalent TSUGI features or adapted manually. Initial statuses alone do not prove a feature is missing or working. Later dispositions are recorded only for inspected or imported changes.
+
+| Upstream | Subject | Initial patch status / disposition |
 | --- | --- | --- |
-| `e1ea26878` | perf(web): draw only the cards near the screen in long lists | manual-port-or-equivalent-review |
-| `5453b56b6` | perf(desktop): create mpv's render context on Linux when a file loads | exact-match-present |
+| `e1ea26878` | perf(web): draw only the cards near the screen in long lists | manual-port-or-equivalent-review; equivalent existing NearCell, compact Studios fixture proved offscreen mount/reveal |
+| `5453b56b6` | perf(desktop): create mpv's render context on Linux when a file loads | exact-match-present; Windows-not-applicable (other platform) |
 | `f72ea32a2` | fix(web): look up Live TV's controls within its own page | manual-port-or-equivalent-review |
 | `33648df18` | fix(web): move Down from the Live TV group picker into the channels | manual-port-or-equivalent-review |
 | `f8e66ae12` | fix(web): fade the overview banner's art with a mask | exact-match-present |
 | `28ad8f74c` | fix(web): move Left from the Live TV group picker to the own groups | exact-match-present |
 | `57427ed6d` | feat(http): add a vlc preset (#1861) | exact-match-present |
-| `d6fb74c70` | feat(web): fail over to the next version when one fails or stalls | manual-port-or-equivalent-review |
+| `d6fb74c70` | feat(web): fail over to the next version when one fails or stalls | manual-port-or-equivalent-review; adapted, batch 2 browser/CI verification |
 | `f5abe6ad9` | feat(web): stream torrent versions with the apps' engine | manual-port-or-equivalent-review |
 | `0d99cf069` | feat(web): stream usenet versions with the apps' engine | manual-port-or-equivalent-review |
-| `265534527` | feat(web): start the versions after a slow link beside it | manual-port-or-equivalent-review |
+| `265534527` | feat(web): start the versions after a slow link beside it | manual-port-or-equivalent-review; pending host engine/probe integration |
 | `0aeb93799` | feat(web): add a player page for links typed into search | manual-port-or-equivalent-review |
-| `0e2b871b1` | feat(web): add a tiny subtitle size | clean-patch-candidate |
+| `0e2b871b1` | feat(web): add a tiny subtitle size | clean-patch-candidate; ported, batch 1 CI passed |
 | `02b62e0b9` | feat(web): shrink picture subtitles with the sizes below normal | manual-port-or-equivalent-review |
 | `b18000b0f` | feat(web): add usenet rows to the stream engine stats page | manual-port-or-equivalent-review |
-| `8f85d0e7c` | feat(web): default the artwork background to every page | manual-port-or-equivalent-review |
+| `8f85d0e7c` | feat(web): default the artwork background to every page | manual-port-or-equivalent-review; equivalent Kai default artBackground=1, intentional editorial route exclusions |
 | `f88e97a0b` | fix(usenet): update the engine to v1.2.1 | manual-port-or-equivalent-review |
-| `d71f3280c` | fix(web): read the video clock when frame callbacks stall (#2003) | clean-patch-candidate |
+| `d71f3280c` | fix(web): read the video clock when frame callbacks stall (#2003) | clean-patch-candidate; ported, batch 1 CI passed |
 | `ee39ec2a6` | build(web): update @aiostreams/jassub to 0.1.3 | exact-match-present |
 | `f01d6794f` | fix(web): show the app's picture-in-picture view on the link page | manual-port-or-equivalent-review |
 | `efc7d795c` | feat(web): play links in the playback session | manual-port-or-equivalent-review |
 | `b284aa192` | perf(web): mount the settings panels once and memoise the tabs | manual-port-or-equivalent-review |
-| `f9c8a9a0b` | fix(desktop): send player-ended for a load the app refuses | clean-patch-candidate |
+| `f9c8a9a0b` | fix(desktop): send player-ended for a load the app refuses | clean-patch-candidate; ported, batch 1 CI passed |
 | `1d1de5c21` | feat(web): play file paths typed into search | manual-port-or-equivalent-review |
 | `bbc094cd1` | build: update aiostreams-engine to v1.2.2 | manual-port-or-equivalent-review |
 | `a550afb6b` | fix(web): pass the playback prefs to trailer previews | manual-port-or-equivalent-review |
-| `99b58e11d` | feat(android): add an entry for videos other apps open | manual-port-or-equivalent-review |
+| `99b58e11d` | feat(android): add an entry for videos other apps open | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `3cb8a0304` | fix(web): show the floating window buttons only under modals and drawers | clean-patch-candidate |
 | `3bc4e87a7` | feat(web): add an account menu to the top bar | manual-port-or-equivalent-review |
 | `c7bf56419` | build: update aiostreams-engine to v1.2.3 | manual-port-or-equivalent-review |
@@ -59,26 +65,26 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `370feb9f8` | feat(web): add Drop show to the menu of next up's episodes | manual-port-or-equivalent-review |
 | `d5becebe9` | feat(web): merge continue watching and next up by default | manual-port-or-equivalent-review |
 | `bf7ba734a` | build: update aiostreams-engine to v1.2.7 | manual-port-or-equivalent-review |
-| `bac31be00` | fix(desktop): keep the mouse's back and forward buttons from the page on Linux (#2033) | clean-patch-candidate |
+| `bac31be00` | fix(desktop): keep the mouse's back and forward buttons from the page on Linux (#2033) | clean-patch-candidate; Windows-not-applicable (other platform) |
 | `ddaa61f7b` | feat(web): add a custom subtitle font file | manual-port-or-equivalent-review |
 | `dc4723db5` | fix(web): sign in as the primary after the hand-off PIN prompt | clean-patch-candidate |
-| `6bfb669c5` | fix(desktop): default image-subs-hdr-peak to sdr on Windows | clean-patch-candidate |
+| `6bfb669c5` | fix(desktop): default image-subs-hdr-peak to sdr on Windows | clean-patch-candidate; ported, batch 1 CI passed |
 | `5fc76276f` | feat(web): add a subtitle brightness setting for HDR video | manual-port-or-equivalent-review |
 | `5c2b2ac10` | perf: update aiostreams-engine to v1.2.8 | manual-port-or-equivalent-review |
-| `a9bd084e0` | fix(android): keep the swiped brightness until the playback closes | manual-port-or-equivalent-review |
+| `a9bd084e0` | fix(android): keep the swiped brightness until the playback closes | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `f94722593` | fix(web): report the stop at the end when moving on past the prompt | manual-port-or-equivalent-review |
 | `3c17e08fb` | perf: update aiostreams-engine to v1.2.9 | manual-port-or-equivalent-review |
 | `287464058` | fix(web): use the season pills' carousel for the quick filter row | manual-port-or-equivalent-review |
 | `5a6803a96` | chore: update aiostreams-engine to v1.2.10 | manual-port-or-equivalent-review |
 | `86c0f38bd` | fix(web): leave the WebGPU engine out on TVs | clean-patch-candidate |
 | `f1c83e993` | fix(web): wait a second before searching for what is typed | manual-port-or-equivalent-review |
-| `8743180ce` | fix(web): unload the page's video when its player closes with the page | clean-patch-candidate |
+| `8743180ce` | fix(web): unload the page's video when its player closes with the page | clean-patch-candidate; ported, batch 1 CI passed |
 | `e7eb59adf` | fix(web): read only gamepads in the standard mapping | manual-port-or-equivalent-review |
 | `377537e77` | fix(web): turn off the player buttons' tooltips on TVs | clean-patch-candidate |
 | `4389d68d6` | chore: update aiostreams-engine to v1.2.11 | manual-port-or-equivalent-review |
-| `188a4582d` | feat(web): hide player controls on mouse leave (#2134) | clean-patch-candidate |
+| `188a4582d` | feat(web): hide player controls on mouse leave (#2134) | clean-patch-candidate; ported, batch 1 CI passed |
 | `be0ab7ddc` | fix(web): wait only for the title's own refetch after an edit | clean-patch-candidate |
-| `5b7f1bc35` | feat(android): draw the page on TVs with the app's own renderer | manual-port-or-equivalent-review |
+| `5b7f1bc35` | feat(android): draw the page on TVs with the app's own renderer | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `4a6e324c1` | refactor(web): split media-row into a folder | manual-port-or-equivalent-review |
 | `9d3b07042` | fix(web): draw grid cells just past the sides of the view | clean-patch-candidate |
 | `7a022237f` | perf(web): draw the artwork wash in pieces where no worker can | manual-port-or-equivalent-review |
@@ -87,7 +93,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `a32287b99` | fix(web): scroll the settings tabs and content in their own panes | manual-port-or-equivalent-review |
 | `3a94dcb77` | perf(web): render what is under a title's header after it | manual-port-or-equivalent-review |
 | `a572eaf49` | fix(web): default the offline cache to 50 MB on TVs | clean-patch-candidate |
-| `ff022d407` | feat(web): add tizen and webos hosts for the TV apps | manual-port-or-equivalent-review |
+| `ff022d407` | feat(web): add tizen and webos hosts for the TV apps | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `896e3dd57` | feat(web): hold the splash until the first page's skeletons and pictures are done | manual-port-or-equivalent-review |
 | `eb492f5fd` | fix(web): pick subtitles by their default and forced flags where the page picks tracks | clean-patch-candidate |
 | `0913d2a23` | fix(web): keep the versions list while its dialog closes | manual-port-or-equivalent-review |
@@ -96,7 +102,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `b9032124f` | fix(web): take a link's container from its address | manual-port-or-equivalent-review |
 | `83cb5cf5c` | fix(web): go from a tab to its panel's first control | manual-port-or-equivalent-review |
 | `a7adbea2b` | fix(web): centre the icons in the TV rail | manual-port-or-equivalent-review |
-| `2986710dd` | feat(smart-tv): add a notice that points to the new TV apps | manual-port-or-equivalent-review |
+| `2986710dd` | feat(smart-tv): add a notice that points to the new TV apps | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `6ff23ede5` | fix(web): move up or down out of a tab list only to what's in line | clean-patch-candidate |
 | `9eae922d0` | perf(web): pick settings tabs with pickOnFocus | manual-port-or-equivalent-review |
 | `18a15d7df` | fix(web): leave out the title page's link divider when no links show | manual-port-or-equivalent-review |
@@ -130,16 +136,16 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `998b45ae9` | fix(web): put back the lines of a WireGuard file typed on one line | manual-port-or-equivalent-review |
 | `1bba69bcb` | fix(web): remember track picks per movie | manual-port-or-equivalent-review |
 | `7ff1bda87` | fix(web): open an app link to the page shown in its place | manual-port-or-equivalent-review |
-| `6fed39f04` | fix(web): open a version that never loaded as it first would on the next engine | clean-patch-candidate |
+| `6fed39f04` | fix(web): open a version that never loaded as it first would on the next engine | clean-patch-candidate; adapted, batch 2 browser/CI verification |
 | `a67cb5ebf` | fix(web): ask for a GPU adapter before playing with WebGPU | manual-port-or-equivalent-review |
 | `a734950d7` | feat(web): add Hidden page names to the TV rail | manual-port-or-equivalent-review |
 | `7a53e1c12` | perf(web): match the art wash's rules by class | manual-port-or-equivalent-review |
 | `25c725d8d` | fix(web): ask for a download's version by name | clean-patch-candidate |
 | `cf9497704` | feat(web): pick a range of a show's episodes to download | manual-port-or-equivalent-review |
 | `d7f973256` | fix(web): translate placeholder episode and season names, series status and time left | manual-port-or-equivalent-review |
-| `65a025fc0` | fix(android): send an external player's played length back to the page | manual-port-or-equivalent-review |
-| `a29cc048c` | feat(android): add Vimu to the external players | manual-port-or-equivalent-review |
-| `3cac11bae` | fix(web): fail over from a version far shorter than its title | manual-port-or-equivalent-review |
+| `65a025fc0` | fix(android): send an external player's played length back to the page | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
+| `a29cc048c` | feat(android): add Vimu to the external players | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
+| `3cac11bae` | fix(web): fail over from a version far shorter than its title | manual-port-or-equivalent-review; adapted, batch 2 browser/CI verification |
 | `7af1ada56` | fix(web): end a keyed glide where the page ends once its layers are home | clean-patch-candidate |
 | `79629036d` | fix(web): bring the player's controls up with Up and Down in the TV layout | clean-patch-candidate |
 | `1d303468c` | fix(web): keep up and down inside a tab's panel while it has anything that way | manual-port-or-equivalent-review |
@@ -159,19 +165,19 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `1665bdc74` | fix(web): hold a title page's lower part until its full copy arrives | manual-port-or-equivalent-review |
 | `1275a25c8` | fix(web): make the settings tab list vertical, without wrapping | manual-port-or-equivalent-review |
 | `14188c827` | fix(web): keep an opened card open under its menu, and open it once whole | manual-port-or-equivalent-review |
-| `a02a74d56` | fix(web): keep the read gap for embedded subtitles while the clock is stopped | clean-patch-candidate |
+| `a02a74d56` | fix(web): keep the read gap for embedded subtitles while the clock is stopped | clean-patch-candidate; ported, batch 1 CI passed |
 | `e2f0931c6` | fix(web): list a single version too when Play lists versions | manual-port-or-equivalent-review |
 | `39365203d` | fix(web): press one arrow per stick push, along its larger axis | manual-port-or-equivalent-review |
-| `cff4626a5` | fix(web): toggle play on Space on the seek bar | clean-patch-candidate |
+| `cff4626a5` | fix(web): toggle play on Space on the seek bar | clean-patch-candidate; ported, batch 1 CI passed |
 | `9b3b8e72f` | fix(web): put woken player controls away first on Back, except a keyboard's Escape | manual-port-or-equivalent-review |
 | `7ec2eb826` | feat(web): bind a gamepad's View, Menu and triggers to Search, play or pause and chapters | clean-patch-candidate |
-| `e7094481f` | fix(web): hold chapter pictures back only while the scrub strip is missing some | clean-patch-candidate |
+| `e7094481f` | fix(web): hold chapter pictures back only while the scrub strip is missing some | clean-patch-candidate; ported, batch 1 CI passed |
 | `68c4f9b5a` | feat(web): group the player's subtitles by language | manual-port-or-equivalent-review |
 | `410002829` | fix(web): play on past a playlist title with nothing to play | manual-port-or-equivalent-review |
 | `1b4f5d276` | chore: update aiostreams-engine to v1.2.12 | manual-port-or-equivalent-review |
 | `7cde90513` | fix(desktop): fill the screen when maximized over an auto-hidden taskbar | manual-port-or-equivalent-review |
-| `bbfa715a1` | fix(web): leave out a download's time left under a minute | clean-patch-candidate |
-| `7960d4ca6` | feat(web): add the iOS and Apple TV hosts | manual-port-or-equivalent-review |
+| `bbfa715a1` | fix(web): leave out a download's time left under a minute | clean-patch-candidate; ported, batch 1 CI passed |
+| `7960d4ca6` | feat(web): add the iOS and Apple TV hosts | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `961bd420d` | feat(web): add SenPlayer and VidHub to the link players | manual-port-or-equivalent-review |
 | `9a96729c8` | fix(desktop): retry a download's subtitles and artwork only twice | manual-port-or-equivalent-review |
 | `6506f3ca2` | fix(web): send the TV home screen's list only while signed in | manual-port-or-equivalent-review |
@@ -185,5 +191,5 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `4560905e3` | fix(desktop): zoom the TV layout to fit 1280x720 | manual-port-or-equivalent-review |
 | `f2155806e` | fix(web): wrap the filter bar and give its tabs their own row on phones | manual-port-or-equivalent-review |
 | `d3393357b` | fix(web): grow option menus past their anchor and across a phone's width | manual-port-or-equivalent-review |
-| `ba812554a` | feat(web): add Khmer to the audio and subtitle languages (#2259) | clean-patch-candidate |
+| `ba812554a` | feat(web): add Khmer to the audio and subtitle languages (#2259) | clean-patch-candidate; ported, batch 1 CI passed |
 | `57eadd3e6` | fix(web): only look for desktop players when the app can launch them (#2272) | manual-port-or-equivalent-review |

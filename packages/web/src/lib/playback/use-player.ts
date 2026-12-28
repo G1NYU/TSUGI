@@ -14,6 +14,7 @@ import { appLog } from '@/lib/hosts/shell/bridge';
 import { useLatest } from '@/hooks/use-latest';
 import type { Chapter } from './chapters';
 import { useLiveRecovery } from './live-recovery';
+import { shortOfTitle, useFailover } from './failover';
 import {
   initialState,
   storedVolume,
@@ -279,6 +280,19 @@ export function usePlayer(
     if (laterSubtitles?.length) addLater.current();
   }, [laterSubtitles, addLater]);
 
+  const failover = useFailover(!!opts.onFailover && !liveSource && !opts.openNative && !opts.launched, startMs, state, {
+    state: () => live.current,
+    positionMs: () => playhead.positionMs,
+    load: at => { restart(); engine.load(latestFile.current(at)); },
+    show: (error, retry) => { patch({ error }); setRetry(retry && { label: retry.label, run: () => { restart(); retry.run(); } }); },
+    next: (at, active) => latest.current.onFailover?.(at, active) ?? Promise.resolve(false),
+  });
+  const short = !liveSource && state.loaded && shortOfTitle(state.durationMs, opts.runtimeMs ?? 0);
+  React.useEffect(() => {
+    if (short && opts.onFailover && settings.failover.enabled.read())
+      failover.failed(t`This version is much shorter than the title`, undefined, true);
+  }, [short, failover]);
+
   handle.current = (event) => {
     switch (event.type) {
       case 'state':
@@ -302,15 +316,19 @@ export function usePlayer(
       }
       case 'ended': {
         if (recovery) return recovery.dropped('ended');
+        if (shortOfTitle(live.current.durationMs, latest.current.runtimeMs ?? 0)) {
+          const error = t`This version played a short clip instead of the title`;
+          if (latest.current.onFailover) return failover.failed(error, undefined, true);
+          patch({ error });
+          if (!latest.current.openNative && !latest.current.launched) setRetry({ label:t`Try again`, run:()=>{ restart(); engine.load(latestFile.current(startMs)); } });
+          return;
+        }
         const at = playhead.positionMs;
         if (live.current.durationMs - at <= EARLY_END_MS)
           return latest.current.onEnded();
-        patch({
-          error: t({
-            comment: 'Follows "Playback failed:"',
-            message: 'the stream ended early',
-          }),
-        });
+        const error = t({ comment: 'Follows "Playback failed:"', message: 'the stream ended early' });
+        if (latest.current.onFailover) return failover.failed(error);
+        patch({ error });
         // One-shot addon grants must be renewed by the source picker.
         if (latest.current.openNative) return;
         const resumeAt = clock(at);
@@ -328,6 +346,7 @@ export function usePlayer(
         // Another engine's offer comes first for a source that never played here.
         if (recovery && (!event.retry || recovery.played))
           return recovery.dropped(`failed: ${event.error}`);
+        if (latest.current.onFailover) return failover.failed(event.error, event.retry);
         patch({ error: event.error });
         const again = event.retry;
         return setRetry(
@@ -341,23 +360,19 @@ export function usePlayer(
         );
       }
       case 'unplayable': {
-        if (!chain[engineAt.current + 1]) return patch({ error: event.reason });
+        if (!chain[engineAt.current + 1]) return latest.current.onFailover ? failover.failed(event.reason) : patch({ error: event.reason });
         appLog(
           'info',
           `player: the next engine plays this version: ${event.reason}`
         );
         const { positionMs } = event;
         const now = live.current;
-        carried.current =
-          positionMs !== undefined && now.loaded
-            ? { audio: now.audio, subtitle: now.subtitle }
-            : null;
+        const played = positionMs !== undefined && now.loaded;
+        carried.current = played ? { audio: now.audio, subtitle: now.subtitle } : null;
         active.current.close();
         const next = use(engineAt.current + 1);
-        const file = latestFile.current(positionMs ?? startMs);
-        next.load(
-          positionMs === undefined ? file : { ...file, paused: now.paused }
-        );
+        const file = latestFile.current(played ? positionMs : startMs);
+        next.load(played ? { ...file, paused: now.paused } : file);
         if (now.rate !== 1) next.setRate?.(now.rate);
         return;
       }
