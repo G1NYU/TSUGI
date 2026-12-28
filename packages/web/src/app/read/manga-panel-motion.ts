@@ -11,7 +11,7 @@ export async function morphMangaPanel(from: HTMLElement | null, update: () => vo
     update();
     return;
   }
-  const image=from.querySelector<HTMLImageElement>('.tsugi-manga-cover img')??from.querySelector<HTMLImageElement>('img');
+  const image=from.querySelector<HTMLImageElement>('.tsugi-manga-cover img,.tsugi-novel-cover img')??from.querySelector<HTMLImageElement>('img');
   const overlay=document.createElement('div');
   overlay.dataset.ui='manga-morph-overlay';
   overlay.setAttribute('aria-hidden','true');

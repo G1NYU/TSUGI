@@ -305,3 +305,86 @@
 .tsugi-reader-desk .tsugi-novel-setting-row select{min-height:34px;padding:4px 5px}
 .tsugi-reader-desk .tsugi-novel-font-upload{font-size:12px}
 .tsugi-reader-desk .tsugi-novel-font-upload small{font-size:11px}
+
+/* The source edition is the Light Novel counterpart to Manga's chapter detail.
+   Preserve the real source/title and loaded chapter paths, but use the same
+   unframed artwork composition and shared chapter jump controls. */
+.tsugi-novel-view:has(>.tsugi-novel-workspace[data-screen='detail']:not([hidden])) > .tsugi-novel-header { display:none; }
+.tsugi-novel-view:has(>.tsugi-novel-workspace[data-screen='detail']:not([hidden])) > .tsugi-novel-workspace { margin-block-start:0; }
+:root[data-host='desktop'] .yomi-workspace:has([data-read-hero='novel-detail']) {
+  inset-block-start:0; --tsugi-workspace-chrome-fill:var(--tsugi-artwork-chrome-fill);
+}
+:root[data-host='desktop'] .yomi-workspace[data-read-view='light-novels']:has([data-read-hero='novel-detail']) .tsugi-reading-content {
+  --novel-detail-start:var(--yomi-reading-gutter);
+  padding-block-start:0; padding-inline:0;
+}
+:root[data-host='desktop'][data-edition='kai'] .yomi-workspace[data-read-view='light-novels']:has([data-read-hero='novel-detail']) .tsugi-reading-content {
+  grid-column:1/-1;
+  --novel-detail-start:calc(var(--tsugi-rail-width) + var(--yomi-reading-gutter));
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-novel-edition [data-ui='novel-detail-panel'] {
+  grid-template-areas:'header header' 'copy cover';
+  grid-template-columns:minmax(0,1fr) minmax(0,27%);
+  grid-template-rows:auto minmax(0,1fr);
+  align-items:start;
+  padding:calc(var(--tsugi-window-strip,36px) + 22px) var(--yomi-reading-gutter) 64px var(--novel-detail-start);
+  min-height:clamp(580px,43vw,780px); border:0; border-radius:0; background:transparent;
+}
+:root[dir='rtl'][data-host='desktop'] .yomi-workspace .tsugi-novel-edition [data-ui='novel-detail-panel'] {
+  padding-inline-start:var(--novel-detail-start); padding-inline-end:var(--yomi-reading-gutter);
+}
+:root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] > .novel-detail-header { grid-area:header; display:grid; gap:8px; min-inline-size:0; }
+:root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] .tsugi-reading-header { min-height:0; margin:0; align-items:flex-start; }
+:root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] > .min-w-0 { grid-area:copy; }
+:root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] > .tsugi-novel-cover { grid-area:cover; align-self:start; justify-self:end; width:min(100%,clamp(150px,17vw,320px)); max-width:none; }
+:root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] > .yomi-series-backdrop { inset:0; block-size:100%; inline-size:100%; mask-image:linear-gradient(to bottom,#000 74%,transparent); }
+:root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel']::after { content:none; }
+:root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] > .yomi-series-backdrop::after {
+  content:''; position:absolute; inset:0; z-index:1; pointer-events:none;
+  background:linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 75%,transparent),transparent 38%),linear-gradient(to top,var(--tsugi-canvas),transparent 54%),
+    linear-gradient(90deg,color-mix(in srgb,var(--tsugi-canvas) 92%,transparent),color-mix(in srgb,var(--tsugi-canvas) 65%,transparent) 44%,transparent);
+}
+:root[dir='rtl'][data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] > .yomi-series-backdrop::after {
+  background:linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 75%,transparent),transparent 38%),linear-gradient(to top,var(--tsugi-canvas),transparent 54%),
+    linear-gradient(270deg,color-mix(in srgb,var(--tsugi-canvas) 92%,transparent),color-mix(in srgb,var(--tsugi-canvas) 65%,transparent) 44%,transparent);
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-novel-edition .yomi-series-body {
+  padding-inline:var(--novel-detail-start) var(--yomi-reading-gutter);
+}
+@media(max-width:760px) {
+  :root[data-host='desktop'] .yomi-workspace .tsugi-novel-edition [data-ui='novel-detail-panel'] { padding-block-start:calc(var(--tsugi-window-strip,36px) + 14px); gap:14px; grid-template-columns:minmax(0,1fr) minmax(0,24%); }
+}
+@media(max-width:560px) {
+  :root[data-host='desktop'] .yomi-workspace .tsugi-novel-edition [data-ui='novel-detail-panel'] { grid-template-columns:minmax(0,1fr); grid-template-areas:'header' 'cover' 'copy'; grid-template-rows:auto auto 1fr; }
+  :root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] > .tsugi-novel-cover { width:72px; justify-self:start; }
+}
+/* Only the detail route, not the existing Light Novels landing typography. */
+:root[data-host='desktop'] .yomi-workspace[data-read-view='light-novels'] [data-ui='novel-detail-panel'][data-read-hero='novel-detail'] {
+  background:transparent; border-radius:0;
+}
+:root[data-host='desktop'] .yomi-workspace[data-read-view='light-novels'] [data-ui='novel-detail-panel'] .tsugi-reading-header h1 {
+  font-size:clamp(28px,2.5vw,38px); font-weight:600; line-height:1.15;
+}
+:root[data-host='desktop'] .yomi-workspace[data-read-view='light-novels'] [data-ui='novel-detail-panel'] .tsugi-novel-edition-title {
+  max-inline-size:24ch; font:var(--tsugi-type-hero); letter-spacing:var(--tsugi-tracking-display);
+}
+:root[data-host='desktop'] .yomi-workspace[data-read-view='light-novels'] [data-ui='novel-detail-panel'][data-long-title] .tsugi-novel-edition-title {
+  font-size:clamp(28px,4.2vw,58px);
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-novel-edition .manga-chapter-jump-heading h3 { font:600 13px/1.45 var(--tsugi-font); }
+:root[data-host='desktop'] .yomi-workspace .tsugi-novel-edition .yomi-series-summary > h3 {
+  font:var(--tsugi-type-header); letter-spacing:var(--tsugi-tracking-header);
+}
+@media(max-width:560px) {
+  :root[data-host='desktop'] .yomi-workspace[data-read-view='light-novels'] [data-ui='novel-detail-panel'] .tsugi-novel-edition-title { font-size:clamp(32px,8.5vw,48px); }
+  :root[data-host='desktop'] .yomi-workspace[data-read-view='light-novels'] [data-ui='novel-detail-panel'][data-long-title] .tsugi-novel-edition-title { font-size:clamp(24px,6.8vw,34px); }
+}
+/* The actual text reader owns its own fixed viewport and scroll surface.
+   Leaving the full-bleed chapter canvas must not clip the fixed Desk inside
+   the source grid's scroll/container context (notably compact WebView2). */
+:root[data-host='desktop'] .yomi-workspace[data-read-view='light-novels']:has(.tsugi-novel-workspace[data-screen='reader']:not([hidden])) .tsugi-reading-content {
+  grid-column:1/-1;
+  padding:0;
+  overflow:visible;
+}
+.tsugi-novel-view:has(>.tsugi-novel-workspace[data-screen='reader']:not([hidden])) { container-type:normal; }

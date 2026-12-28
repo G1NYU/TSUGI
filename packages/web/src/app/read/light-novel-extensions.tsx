@@ -1,9 +1,11 @@
 import { TaskProgress } from '@/components/shell/staged-progress';
+import { ChapterJumpGrid } from './manga-chapter-jump';
+import { morphMangaPanel } from './manga-panel-motion';
 import { DetailBackButton } from '@/components/detail-back-button';
 import { MorphingText } from '@/components/morphing-text';
 import { magneticAction } from '@/components/interaction-motion';
 import { CompactSearch } from '@/components/shell/search-controls';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { Trans } from '@lingui/react/macro';
@@ -153,8 +155,8 @@ function NovelEditionCover({source,edition,active,catalogueId}:{source:Installed
     <LNSourceCover source={source} cover={edition.cover} enabled={active} onHeroCover={setArt}/></>;
 }
 
-export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,findLinkedEdition,onLink,onProgress,onInstalled,readerPreferences,onReaderPreferencesChange}:{
-  active:boolean;tab:SourceTab;onTabChange(tab:SourceTab):void;target:NovelSourceTarget|null;clearTarget():void;
+export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,findLinkedEdition,onLink,onProgress,onInstalled,readerPreferences,onReaderPreferencesChange,detailHeader}:{
+  active:boolean;tab:SourceTab;onTabChange(tab:SourceTab):void;target:NovelSourceTarget|null;clearTarget():void;detailHeader?:ReactNode;
   findLinkedEdition(candidate:NovelCandidate):{id:string;link:NovelSourceLink}|undefined;
   onLink(candidate:NovelCandidate,shelfId?:string):string;
   onProgress(id:string,link:NovelSourceLink):void;
@@ -411,7 +413,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     setBusy(null);
   }
 
-  async function open(candidate:NovelCandidate,shelfId?:string,resume?:NovelSourceLink,resumeReading=false) {
+  async function open(candidate:NovelCandidate,shelfId?:string,resume?:NovelSourceLink,resumeReading=false,fromCover?:HTMLElement|null) {
     if(!shelfId&&!target){
       const linked=findLinkedEdition(candidate);
       shelfId=linked?.id;resume=linked?.link;
@@ -425,7 +427,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       task.signal.throwIfAborted();
       const next={...candidate,edition,shelfId,resume,loadedPage:1};
       setChapterQuery('');setChapterOrder('source');
-      setDetail(next);
+      if(fromCover&&!resumeReading) await morphMangaPanel(fromCover,()=>setDetail(next),()=>workTitle.current?.closest<HTMLElement>('[data-ui="novel-detail-panel"]')??null);
+      else setDetail(next);
       if(resumeReading&&resume?.chapter&&canFetchNovelURL(resume.chapter,candidate.source.sourceOrigin)){
         const saved=edition.chapters.find(ch=>ch.path===resume.chapter)??{path:resume.chapter,name:resume.chapterName??t`Saved chapter`};
         if(!chapterLocked(saved))await openChapterText(next,saved,task,resume.paragraph);
@@ -1050,6 +1053,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     workTitle.current?.focus();
   },[active,screen,editionKey]);
   const resume=detail?.resume;
+  const resumeParagraph=resume?.paragraph===undefined?undefined:resume.paragraph+1;
   const priorChapter=resume?.chapter&&detail&&canFetchNovelURL(resume.chapter,detail.source.sourceOrigin)
     ? detail.edition.chapters.find(ch=>ch.path===resume.chapter) ?? {path:resume.chapter,name:resume.chapterName??t`Saved chapter`}
     : undefined;
@@ -1297,7 +1301,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
           const name=row.novel.name,key=resultKey(row),ordinal=editionOrdinals.get(key);
           return <li key={key} data-source-edition={row.novel.path}>
             <button type="button" className="tsugi-manga-card tsugi-novel-cover-card" data-novel-candidate={key} disabled={busy==='edition'} aria-label={t`View chapters for ${name}`}
-              onClick={()=>{lastCard.current=key;void open(row);}}>
+              onClick={event=>{lastCard.current=key;void open(row,undefined,undefined,false,event.currentTarget.querySelector<HTMLElement>('.tsugi-novel-cover'));}}>
               <LNSourceCover source={row.source} cover={row.novel.cover} enabled={active&&busy!=='edition'}/>
               <span className="tsugi-manga-title" title={name}><bdi>{name}</bdi></span>
               <small>{[row.novel.author,!chosen&&row.source.name,ordinal?t`Listing ${ordinal}`:undefined].filter(Boolean).join(' · ')}</small>
@@ -1313,20 +1317,36 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     </>}
 
     {detail&&!reading&&<div className="tsugi-novel-edition">
-      <div className="tsugi-lnreader-actions tsugi-novel-detail-back"><DetailBackButton label={results.length?t`Back to results`:target?t`Back to source search`:t`Back to sources`} disabled={!!busy} onClick={()=>{setDetail(null);setProblem('');setMessage('');}}/></div>
       <div className="tsugi-series-layout">
-        <aside className="tsugi-manga-detail yomi-series-hero tsugi-novel-series-hero reader-edition-hero" data-long-title={detail.edition.name.length>80||/\S{29,}/u.test(detail.edition.name)||undefined}>
+        <aside className="tsugi-manga-detail yomi-series-hero tsugi-novel-series-hero reader-edition-hero" data-ui="novel-detail-panel" data-read-hero={active?'novel-detail':undefined} data-long-title={detail.edition.name.length>80||/\S{29,}/u.test(detail.edition.name)||undefined}>
+          <div className="novel-detail-header">{detailHeader}
+            <div className="tsugi-lnreader-actions tsugi-novel-detail-back"><DetailBackButton label={results.length?t`Back to results`:target?t`Back to source search`:t`Back to sources`} disabled={!!busy} onClick={()=>{
+              const update=()=>{setDetail(null);setProblem('');setMessage('');};
+              const card=()=>Array.from(resultsList.current?.querySelectorAll<HTMLButtonElement>('button[data-novel-candidate]')??[]).find(node=>node.dataset.novelCandidate===lastCard.current)?.querySelector<HTMLElement>('.tsugi-novel-cover')??null;
+              if(lastCard.current)void morphMangaPanel(workTitle.current?.closest<HTMLElement>('[data-ui="novel-detail-panel"]')??null,update,card);
+              else update();
+            }}/></div>
+          </div>
           <NovelEditionCover key={resultKey(detail)+':'+detail.edition.cover} source={detail.source} edition={detail.edition} active={active} catalogueId={detail.shelfId&&detail.shelfId===target?.id?target.catalogueId:undefined}/>
           <div className="min-w-0">
             <p className="tsugi-novel-edition-source">{detail.source.name}{detail.edition.author&&<> · <bdi>{detail.edition.author}</bdi></>}</p>
             <h2 className="tsugi-novel-edition-title" id="lnreader-extension-heading" ref={workTitle} tabIndex={-1}><bdi>{detail.edition.name}</bdi></h2>
             {target&&!detail.shelfId&&<p className="tsugi-novel-edition-source"><Trans>Linking to {sourceTitle}</Trans></p>}
+            {priorChapter&&<div className="manga-detail-progress"><strong><bdi>{chapterLabel(priorChapter)}</bdi>{resumeParagraph!==undefined&&<> · <Trans id="Paragraph {resumeParagraph}">Paragraph {resumeParagraph}</Trans></>}</strong></div>}
             <div className="tsugi-series-actions tsugi-lnreader-actions">
               {primaryChapter&&<button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={!!busy}
                 onClick={()=>void readChapter(detail,primaryChapter,priorChapter?.path===primaryChapter.path?resume?.paragraph:0)}><BrushBook aria-hidden/><span>{priorChapter?.path===primaryChapter.path?<Trans>Resume chapter</Trans>:<Trans>Start reading</Trans>}</span></button>}
               <button type="button" className="tsugi-read-action" disabled={!!detail.shelfId||!!busy} onClick={()=>bind(detail)}><BrushBookmark aria-hidden/>
                 {detail.shelfId?<Trans>On your shelf</Trans>:target?<Trans>Link this edition</Trans>:<Trans>Add to shelf</Trans>}</button>
             </div>
+            <ChapterJumpGrid key={editionKey} kind="novel" disabled={!!busy} entries={detail.edition.chapters.map(chapter=>{
+              const name=chapterLabel(chapter);
+              // Labels may be named or locked chapters. Never use an ordinal
+              // as a chapter identity; open only the original source path.
+              const label=/^chapter\s+(\d+(?:\.\d+)?)(?:\s|$|:|-)/i.exec(name)?.[1]??name;
+              return {key:chapter.path,name,label,locked:chapterLocked(chapter),current:chapter.path===(currentChapter??primaryChapter?.path),
+                open:()=>void readChapter(detail,chapter,priorChapter?.path===chapter.path?resume?.paragraph:0)};
+            })}/>
           </div>
         </aside>
         <div className="yomi-series-body">

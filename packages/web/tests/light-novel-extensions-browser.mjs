@@ -317,6 +317,9 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await page.keyboard.press('Enter');
     await picker.getByText('Edition 42671',{exact:true}).waitFor();
     assert.equal(await picker.getByRole('button',{name:'Chapter 7, locked by source',exact:true}).isDisabled(),true);
+    const novelJump=picker.locator('[data-ui="novel-chapter-jump"]');
+    assert.equal(await novelJump.getByRole('button',{name:'Jump to Chapter 7, locked by source',exact:true}).isDisabled(),true,'the shared compact grid preserves source locks');
+    assert.ok(await novelJump.getByRole('button',{name:'Jump to Chapter 2',exact:true}).count(),'light novel chapter jump retains the original named source chapter');
     assert.ok(!await page.evaluate(()=>window.__readerFixture.nativeMessages.some(msg=>msg.action?.url?.endsWith('/42671/7'))));
     await picker.getByRole('button',{name:'Chapter 363',exact:true}).waitFor();
     const chapterFilter=picker.getByRole('searchbox',{name:'Find a chapter',exact:true});
@@ -346,6 +349,11 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
       assert.ok(geometry.button<geometry.container*0.75,'detail navigation does not stretch across the edition at '+width);
       assert.ok(await startReading.evaluate(button=>button.classList.contains('tsugi-series-primary')),'reading is the primary edition action as in Manga');
       assert.ok(await picker.evaluate(el=>el.clientWidth+1>=el.scrollWidth),'edition fits at '+width);
+      const bleed=await picker.locator('[data-ui="novel-detail-panel"]').evaluate(el=>{
+        const art=el.querySelector('[data-ui="series-backdrop"]').getBoundingClientRect(),port=el.closest('.tsugi-reading-content'),bounds=port.getBoundingClientRect();
+        return {left:art.left-bounds.left,right:bounds.right-art.right,top:art.top+port.scrollTop, radius:getComputedStyle(el).borderTopLeftRadius};
+      });
+      assert.ok(Math.abs(bleed.left)<=1&&Math.abs(bleed.right)<=1&&Math.abs(bleed.top)<=1&&bleed.radius==='0px','Light Novel detail shares the unframed workspace artwork: '+JSON.stringify(bleed));
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-edition-'+width+'.png')});
     }
     await page.setViewportSize({width:1440,height:900});
@@ -414,6 +422,11 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
       });
       assert.equal(colors.row,colors.expected,'active paint belongs to the entire list item, including selection and actions');
       assert.notEqual(colors.sibling,colors.row,'a non-current row does not inherit the active paint');
+      const rgbaAlpha=await resumeRow.evaluate(open=>{
+        const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});function alpha(node){ctx.clearRect(0,0,1,1);ctx.fillStyle=getComputedStyle(node).backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3];}
+        const row=open.closest('li');return {active:alpha(row),idle:alpha(row.nextElementSibling)};
+      });
+      assert.ok(rgbaAlpha.active>=40&&rgbaAlpha.active<=53&&rgbaAlpha.idle===0,'Light Novel active and idle rows use the shared transparent material: '+JSON.stringify(rgbaAlpha));
       assert.deepEqual(colors.children.slice(1),['rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)'],'no inner rectangles cut the highlight');
       assert.equal(colors.inset,'0px');
       assert.equal(colors.shadow,'none');

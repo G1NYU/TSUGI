@@ -336,7 +336,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, localErr
     {extensionSources?<LightNovelExtensions active={view==='sources'||view==='extensions'||view==='downloads'} tab={view==='extensions'||view==='downloads'?view:'browse'}
       onTabChange={next=>setView(next==='browse'?'sources':next)} target={sourceTarget} clearTarget={()=>show('shelf')}
       findLinkedEdition={findLinkedEdition} onLink={linkSource} onProgress={saveSourceProgress} onInstalled={setInstalledSources}
-      readerPreferences={readerPreferences} onReaderPreferencesChange={changeReaderPreferences}/>:<LightNovelSources active={view === 'sources'}/>}
+      readerPreferences={readerPreferences} onReaderPreferencesChange={changeReaderPreferences} detailHeader={novelHeader}/>:<LightNovelSources active={view === 'sources'}/>}
     {view==='settings'&&<section aria-labelledby="novel-reading-settings-title" className="tsugi-novel-discovery tsugi-novel-settings-view tsugi-settings-surface tsugi-hub-settings">
       <div className="tsugi-novel-discovery-heading"><h2 id="novel-reading-settings-title"><Trans>Light Novel settings</Trans></h2></div>
       <NovelReaderSettings value={readerPreferences} onChange={changeReaderPreferences} preview/>
