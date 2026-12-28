@@ -20,6 +20,7 @@ $updaterSourceCommits = @{
     '1.1.2' = '70189916bf9c84bac5a7a57d099d4999bcd25bdf'
     '1.1.3' = '348a02280d5bf6484a33b18ebe34d821671bdcc7'
     '1.1.4' = '504ebe5ecdbb2c5849528428fa2551be1dbc16ee'
+    '1.1.5' = 'd432e03e5e2bc082d656a694057b21e74b78ebf3'
 }
 if ($UpdaterMode -and (-not $PreviousVersion -or -not $PreviousInstaller -or $AllUsers -or -not $updaterSourceCommits.ContainsKey($PreviousVersion))) { throw 'Exact old-helper rehearsal requires a pinned official predecessor installer and current-user scope' }
 if ($CurrentHelper -and -not $UpdaterMode) { throw 'Current helper requires the updater rehearsal.' }
@@ -111,7 +112,7 @@ function Test-OldUpdaterHandoff {
     $nextInfo = Get-Content -LiteralPath (Join-Path $expected 'BUILD-INFO.json') -Raw | ConvertFrom-Json
     if ($oldInfo.repository -cne 'G1NYU/TSUGI' -or $oldInfo.commit -cne $oldCommit -or $nextInfo.repository -cne 'G1NYU/TSUGI' -or $nextInfo.commit -cne $env:GITHUB_SHA) { throw 'Unexpected source identity for exact old helper rehearsal' }
     $helperCommit = if ($CurrentHelper) { $env:GITHUB_SHA } else { $oldCommit }
-    $pinnedHelper = $CurrentHelper -or $PreviousVersion -in @('1.1.3', '1.1.4')
+    $pinnedHelper = $CurrentHelper -or $PreviousVersion -in @('1.1.3', '1.1.4', '1.1.5')
     $helperBytes = Read-GitBlob "${helperCommit}:packages/desktop/app/src/tsugi_update_handoff.ps1"
     $bootstrapBytes = Read-GitBlob "${helperCommit}:packages/desktop/app/src/tsugi_update_bootstrap.ps1"
     $exe = Join-Path $target 'current/Tsugi.exe'
