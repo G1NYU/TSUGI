@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import {installStremioFixture} from './stremio-addons-browser.mjs';
 
 // Native bridge stub and authenticated synthetic server. No actual media is fetched.
-export async function verifyAioVideoFailoverBrowser({browser,origin,installDesktopFixture}) {
+export async function verifyAioVideoFailoverBrowser({browser,origin,installDesktopFixture,screenshotDir,modes=['before-start','auto','mid-play','stall','never-started','short','exhausted','exact','disabled','leave-during-lookup']}) {
   const itemId='a1110100000012d687ffffffff000000', userId='c0ffee00112233445566778899001122';
   const base=origin+'/__aio_failover';
   const movie={Id:itemId,Type:'Movie',Name:'Original failover fixture',RunTimeTicks:1200000000,MediaType:'Video',UserData:{Played:false},ImageTags:{}};
-  const source=id=>({Id:id,Path:base+'/fixture-'+id+'.mp4',Protocol:'Http',SupportsDirectPlay:true,SupportsTranscoding:false,MediaStreams:[],RunTimeTicks:1200000000});
-  for(const mode of ['before-start','auto','mid-play','stall','never-started','short','exhausted','exact','disabled','leave-during-lookup']){
+  const source=id=>({Id:id,Path:base+'/fixture-'+id+'.mp4',Protocol:'Http',SupportsDirectPlay:true,SupportsTranscoding:false,MediaStreams:[],RunTimeTicks:1200000000,aiostreams:{releaseGroup:'FixtureGroup',filename:'Fixture original.mkv'}});
+  for(const mode of modes){
     const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB',reducedMotion:'reduce'});
     page.setDefaultTimeout(40000);
     const requests=[], reports=[], errors=[];
@@ -37,6 +39,13 @@ export async function verifyAioVideoFailoverBrowser({browser,origin,installDeskt
                 if(mode==='mid-play')setTimeout(()=>f.emitPlayer({type:'player-ended',reason:'error',error:'fixture dropped',external:false}),200);
                 if(mode==='stall')setTimeout(()=>f.emitPlayer({type:'player-state',positionMs:46000,buffering:true,paused:false}),200);
                 return;
+              }
+              if(mode==='subtitle-grouping'){
+                const track=(id,type,title,language,external=false)=>({id,type,title,language,codec:type==='audio'?'aac':'subrip',default:id==='1',forced:false,hearingImpaired:false,visualImpaired:false,external});
+                f.emitPlayer({type:'player-event',name:'start'});
+                f.emitPlayer({type:'player-tracks',tracks:[track('1','audio','English','eng'),track('2','subtitle','Other release','eng'),track('3','subtitle','FixtureGroup matching release','eng'),track('4','subtitle','French fixture','fre'),track('5','subtitle','User file','eng',true)]});
+                f.emitPlayer({type:'player-state',positionMs:12000,durationMs:120000,paused:false,buffering:false,volume:1,maxVolume:1,speed:1,audio:'1'});
+                f.emitPlayer({type:'player-event',name:'loaded'});f.emitPlayer({type:'player-event',name:'restart'});return;
               }
               if(id==='a'&&mode==='never-started')return;
               if(id==='a'||mode==='exhausted')return f.emitPlayer({type:'player-ended',reason:'error',error:'fixture refused',external:false});
@@ -71,7 +80,18 @@ export async function verifyAioVideoFailoverBrowser({browser,origin,installDeskt
         return route.fulfill({json,headers:{'cache-control':'no-store'}});
       });
       await page.goto(origin+'/#/play/'+itemId+'?source='+ (mode==='auto'?'':'a') +'&start=12000'+(mode==='exact'?'&exact=1':''));
-      if(mode==='leave-during-lookup'){
+      if(mode==='subtitle-grouping'){
+        const controls=page.locator('[data-ui=player-controls]:not([data-loading])');await controls.waitFor();
+        await controls.hover();await controls.getByRole('button',{name:'Subtitles',exact:true}).click();
+        const selector=page.locator('[data-ui=subtitle-selector-modal]');await selector.waitFor();
+        await selector.getByLabel('Sort by',{exact:true}).selectOption('language');
+        assert.deepEqual(await selector.locator('[data-ui=subtitle-language-heading]').allTextContents(),['English','French']);
+        assert.ok((await selector.locator('[data-ui=subtitle-origin-heading]').allTextContents()).includes('Added'));
+        const rows=await selector.locator('[data-ui=subtitle-result-row]').allTextContents();
+        assert.equal(rows.length,4);const match=rows.findIndex(row=>row.includes('FixtureGroup')),other=rows.findIndex(row=>row.includes('Other release'));assert.ok(match>=0&&other>=0&&match<other);
+        if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'aio-subtitles-grouped.png'),animations:'disabled'});}
+        await selector.getByRole('button',{name:'Close',exact:true}).click();
+      }else if(mode==='leave-during-lookup'){
         await page.waitForFunction(()=>window.__failoverProof.loads.length===1);
         await page.evaluate(()=>location.hash='/');
         await page.waitForURL(/#\/$/);
@@ -96,3 +116,5 @@ export async function verifyAioVideoFailoverBrowser({browser,origin,installDeskt
     }finally{await page.close();}
   }
 }
+
+export async function verifyAioSubtitleGroupingBrowser(opts){return verifyAioVideoFailoverBrowser({...opts,modes:['subtitle-grouping']});}

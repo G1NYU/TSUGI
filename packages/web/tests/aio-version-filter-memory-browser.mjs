@@ -30,10 +30,10 @@ export async function verifyAioVersionFilterMemoryBrowser({browser,origin,instal
         put('jellyfin_credentials',{Servers:[{Id:'filter-fixture',ManualAddress:base,AccessToken:'fixture-only',UserId:active,DateLastAccessed:1,LastConnectionMode:2}]});
         put('aiostreams-web-picked-user:'+base,active);put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');put('tsugi-streaming-destination-v1','server');
         const host=window.aiostreamsApp,f=window.__stremioFixture,send=host.send.bind(host);
-        f.filterLoads=0;host.miniPlayer=true;
+        f.filterLoads=[];host.miniPlayer=true;
         host.send=message=>{
           if(message.type==='player-load'&&!message.external){
-            f.filterLoads++;
+            f.filterLoads.push(message.url);
             queueMicrotask(()=>{
               f.emitPlayer({type:'player-event',name:'start'});
               f.emitPlayer({type:'player-ended',reason:'error',error:'fixture playback failure',external:false});
@@ -90,7 +90,10 @@ export async function verifyAioVersionFilterMemoryBrowser({browser,origin,instal
       await field.fill('Remux');await resolution.getByRole('button',{name:'4K',exact:true}).click();
       await quick.click();await unchanged();
       await rows.first().click();
-      await failure.waitFor();await page.waitForFunction(()=>window.__stremioFixture.filterLoads===1);
+      await failure.waitFor();
+      // Automatic recovery may attempt the other matching version, never a
+      // lower resolution, another encode or a different language outside the chosen filters.
+      assert.deepEqual((await page.evaluate(()=>window.__stremioFixture.filterLoads)).map(url=>url.match(/fixture-(\d+)\.mp4/)?.[1]),['0','2']);
       await failure.getByRole('button',{name:'Other versions',exact:true}).click();
       await picker.waitFor();await field.waitFor();await unchanged();
       if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'aio-filter-recovered-'+width+'.png'),animations:'disabled'});}

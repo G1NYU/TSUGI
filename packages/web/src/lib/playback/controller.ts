@@ -100,6 +100,7 @@ export interface PlayerController {
   playhead: Playhead;
   audioTracks: Track[];
   subtitleTracks: Track[];
+  playingRelease?: import('@/lib/subtitles/tracks').PlayingRelease;
   /** A snapshot of real embedded-track timing, never an estimated media duration. */
   subtitleReference?: (language?: string) => Promise<import('@/lib/subtitles/align').Span[] | null>;
   /** Reads a listed subtitle through the existing player/server path without selecting it. */

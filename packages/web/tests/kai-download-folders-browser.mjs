@@ -107,3 +107,67 @@ export async function verifyKaiDownloadFoldersBrowser({browser,origin,installDes
     } finally {await page.close();}
   }
 }
+
+/** A batch first lists versions without subtitle lookups, then resolves only the chosen one. */
+export async function verifyAioNamedDownloadsBrowser({browser,origin,installDesktopFixture}) {
+  const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB',reducedMotion:'reduce'});
+  const prefix='/__named_downloads',base=origin+prefix,userId='named-download-user';
+  const item=id=>({Id:id,Name:'Synthetic '+id,Type:'Movie',ImageTags:{},RunTimeTicks:100000000});
+  const record=id=>({id,base,userId,item:item(id),state:'finding',bytes:0,addedAt:Date.now()});
+  const requests=[];let releaseCanceled;
+  const canceled=new Promise(resolve=>{releaseCanceled=resolve;});
+  try{
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);`});
+    await page.addInitScript(({base,userId})=>{
+      const put=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
+      put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');put('tsugi-streaming-destination-v1','home');put('aiostreams-web-servers',[{base,name:'Fixture',lastUsed:1}]);put('aiostreams-web-server',base);
+      put('jellyfin_credentials',{Servers:[{Id:'named-downloads',ManualAddress:base,AccessToken:'fixture-token',UserId:userId,DateLastAccessed:1,LastConnectionMode:2}]});
+      put('aiostreams-web-picked-user:'+base,userId);
+    },{base,userId});
+    await page.routeWebSocket(u=>u.pathname.startsWith(prefix+'/'),()=>{});
+    await page.route('**/*',async route=>{
+      const u=new URL(route.request().url());
+      if(!u.href.startsWith(base+'/'))return u.origin===origin?route.continue():route.abort();
+      const path=u.pathname.slice(prefix.length),list=Items=>({Items,StartIndex:0,TotalRecordCount:Items.length});
+      let json;
+      if(path==='/System/Info/Public')json={Id:'named-downloads',ServerName:'Fixture',aiostreams:{features:{versions:1}}};
+      else if(path==='/Users/Me')json={Id:userId,Name:'Fixture',Configuration:{},Policy:{EnableContentDownloading:true}};
+      else if(path==='/UserViews')json=list([{Id:'m',Name:'Movies',CollectionType:'movies'}]);
+      else if(path.startsWith('/DisplayPreferences'))json={CustomPrefs:{}};
+      else if(path.endsWith('/PlaybackInfo')){
+        const body=route.request().postDataJSON();requests.push({path,body});
+        if(path.includes('cancel-me')&&body.MediaSourceId)await canceled;
+        const source={Id:'picked-version',Protocol:'Http',Container:'mkv',SupportsDirectPlay:true,MediaStreams:body.MediaSourceId?[{Index:1,Type:'Subtitle',Language:'eng',DeliveryMethod:'External',DeliveryUrl:'/fixture-subtitle/Stream.srt',Codec:'srt'}]:[]};
+        json={MediaSources:[source,{...source,Id:'not-picked'}],PlaySessionId:'fixture'};
+      }else if(path.startsWith('/Sessions/')||path==='/Users/Configuration')return route.fulfill({status:204});
+      else json=list([]);
+      return route.fulfill({json,headers:{'cache-control':'no-store'}});
+    });
+    await page.goto(origin+'/#/downloads');
+    await page.locator('[data-page=downloads]').waitFor();
+    await page.evaluate(jobs=>new Promise((resolve,reject)=>{
+      const open=indexedDB.open('aiostreams-web-downloads',1);open.onerror=()=>reject(open.error);open.onsuccess=()=>{const db=open.result,tx=db.transaction('jobs','readwrite');jobs.forEach(row=>tx.objectStore('jobs').put(row));tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);};
+    }),[record('keep-me'),record('cancel-me')]);
+    const cancellationLookup=page.waitForRequest(req=>req.url().includes('cancel-me/PlaybackInfo')&&!!req.postDataJSON()?.MediaSourceId);
+    await page.reload();
+    await cancellationLookup;
+    await page.waitForFunction(()=>window.__readerFixture.vaultRequests.some(r=>r.jobs.some(j=>j.id==='keep-me')));
+    const added=await page.evaluate(()=>window.__readerFixture.vaultRequests.flatMap(r=>r.jobs).find(j=>j.id==='keep-me'));
+    assert.equal(added.versionId,'picked-version');
+    assert.ok(added.files.some(f=>f.kind==='subtitle'&&f.url.includes('fixture-subtitle/Stream.srt')));
+    assert.ok(added.files.some(f=>f.kind==='video'&&f.url.includes('MediaSourceId=picked-version')));
+    const list=requests.find(r=>r.path.includes('keep-me')&&!r.body.MediaSourceId);
+    const named=requests.find(r=>r.path.includes('keep-me')&&r.body.MediaSourceId);
+    assert.equal(list.body.SkipSubtitles,true);assert.equal(named.body.MediaSourceId,'picked-version');assert.ok(!named.body.SkipSubtitles);
+    const pending=page.locator('[data-download-id="cancel-me"]');
+    await pending.locator('[data-name=more]').click();
+    await page.getByRole('menuitem',{name:'Cancel',exact:true}).click();
+    await pending.waitFor({state:'detached'});
+    const resolvedCancellation=page.waitForResponse(res=>res.url().includes('cancel-me/PlaybackInfo')&&!!res.request().postDataJSON()?.MediaSourceId);
+    releaseCanceled();
+    await resolvedCancellation;
+    await page.waitForTimeout(500);
+    assert.ok(!(await page.evaluate(()=>window.__readerFixture.vaultRequests.flatMap(r=>r.jobs))).some(job=>job.id==='cancel-me'));
+    console.log('PASS exact download version resolution, named subtitles and cancellation during lookup');
+  }finally{releaseCanceled();await page.close();}
+}
