@@ -130,7 +130,8 @@ type CatalogueStatus='all'|'airing'|'other';
 type CatalogueSeason=''|'winter'|'spring'|'summer'|'fall';
 // The Overview is deliberately a small seasonal sample. Discover's Airing
 // and season/year filters query the public catalogue instead (including shows
-// airing from previous seasons). Render as pages arrive; cache only complete
+// airing from previous seasons). The dedicated Seasonal view also paginates
+// its own provider lineups. Render as pages arrive; cache only complete
 // results. Tenrai documents a 100-row page maximum.
 function filteredCatalogueEndpoint(status:CatalogueStatus,year:string,season:CatalogueSeason){
   const query=new URLSearchParams({sfw:'true',limit:'100',rating:'g,pg,pg13,r17',type:'tv,tv_special,ova,ona,special,movie',order_by:'popularity',sort:'asc'});
@@ -277,7 +278,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
   follows?:ReadonlySet<string>;onFollow?(item:PublicAnimeItem):void;openFollowing?():void;
 }){
   const spotlight=useMagicCardSpotlight();
-  const feeds:Feed[]=schedule?[]:seasonal?['airing','upcoming']:['airing','popular','films','upcoming'];
+  const feeds:Feed[]=schedule||seasonal?[]:['airing','popular','films','upcoming'];
   const [rows,setRows]=React.useState<Partial<Record<Feed,PublicAnimeItem[]>>>({});
   const [errors,setErrors]=React.useState<Feed[]>([]);
   const [retry,setRetry]=React.useState(0);
@@ -312,8 +313,8 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
   const catalogueRef=React.useRef<HTMLElement>(null);
   const focusCatalogue=React.useRef(false);
   React.useEffect(()=>{setVisible(24);if(focusCatalogue.current){focusCatalogue.current=false;catalogueRef.current?.focus({preventScroll:true});catalogueRef.current?.scrollIntoView({block:'start'});}},[genre,sort,format,status,layout,season,catalogueYear,catalogueSeason]);
-  const remoteCatalogue=!seasonal&&!schedule&&!overview&&(status==='airing'||!!catalogueYear);
-  const catalogueEndpoint=remoteCatalogue?filteredCatalogueEndpoint(status,catalogueYear,catalogueSeason):'';
+  const remoteCatalogue=!schedule&&!overview&&(seasonal||status==='airing'||!!catalogueYear);
+  const catalogueEndpoint=seasonal?(season==='airing'?'seasons/now?sfw=true&limit=100':'seasons/upcoming?sfw=true&limit=100'):remoteCatalogue?filteredCatalogueEndpoint(status,catalogueYear,catalogueSeason):'';
   const catalogueResult=filteredCatalogue?.query===catalogueEndpoint?filteredCatalogue:null;
   const remoteGenre=!remoteCatalogue&&!seasonal&&!schedule&&!overview&&knownGenre(genre);
   React.useEffect(()=>{
@@ -321,7 +322,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
     // A selected supported genre is its own bounded request, not another
     // request competing with the overview feeds.
     const controller=new AbortController();
-    const requested:(Feed|'daily')[]=schedule?['daily']:seasonal?['airing','upcoming']:hasOverview?['airing','daily','popular','films','upcoming']:['airing','popular','films','upcoming'];
+    const requested:(Feed|'daily')[]=schedule?['daily']:hasOverview?['airing','daily','popular','films','upcoming']:['airing','popular','films','upcoming'];
     if(hasOverview||schedule)setDaily(null);
     void (async()=>{
       // Let a discarded mount clean up before starting the provider request.
@@ -374,7 +375,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
   // The hero does not need another provider request or invented filler.
   React.useEffect(()=>{if(active&&onFeatured&&rows.airing!==undefined)onFeatured(rows.airing.filter(item=>item.airing===true));},[active,onFeatured,rows.airing]);
   const shared={posterPattern,showMalBadges,busy,openTitle,cardActions};
-  const basePool=uniqueItems((seasonal?[season]:feeds).flatMap(feed=>rows[feed]??[]));
+  const basePool=uniqueItems(feeds.flatMap(feed=>rows[feed]??[]));
   const chosenGenre=remoteGenre&&genreResult?.genre===genre?genreResult:null;
   const pool=remoteCatalogue?(catalogueResult?.items??[]):remoteGenre?uniqueItems([...(chosenGenre?.items??[]),...basePool.filter(item=>item.genres?.includes(genre))]):basePool;
   const options=genreOptions();
@@ -395,7 +396,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
   const knownAiring=pool.some(item=>item.airing!==undefined);
   const pending=remoteCatalogue?!catalogueResult?.complete&&!catalogueResult?.error:remoteGenre?!chosenGenre:feeds.some(feed=>!rows[feed]&&!errors.includes(feed));
   const editorial=uniqueItems([...(rows.airing??[]).slice(0,1),...(rows.upcoming??[]).slice(0,1),...(rows.popular??[]).slice(0,3)]).slice(0,3);
-  const seasonLabel=seasonTitle(rows.airing?.find(item=>item.season&&item.year));
+  const seasonLabel=seasonTitle((seasonal?pool:rows.airing)?.find(item=>item.season&&item.year));
   const reset=()=>{setGenre('');setSort('provider');setFormat('');setStatus('all');setCatalogueYear('');setCatalogueSeason('');};
   // eslint-disable-next-line lingui/no-unlocalized-strings -- exact provider genre identifiers, not translated filter values.
   const moodOptions=[{genre:'Action',label:t`Adrenaline`,key:'action'},{genre:'Mystery',label:t`After hours`,key:'mystery'},{genre:'Drama',label:t`A quiet moment`,key:'drama'},{genre:'Fantasy',label:t`Other worlds`,key:'fantasy'}].flatMap(mood=>{const item=pool.find(row=>row.genres?.includes(mood.genre));return item?[{...mood,item}]:[];});
@@ -440,7 +441,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
         <header className="tsugi-discover-section-head"><h2><Trans>Browse by mood</Trans></h2></header>
         <div className="tsugi-discover-mood-grid">{moodOptions.map(({genre,label,key,item})=><button type="button" className="tsugi-discover-mood" key={key} data-mood={key} disabled={busy} onClick={()=>{focusCatalogue.current=true;setGenre(genre);}}><div className="tsugi-discover-art"><Artwork src={watchPosterSources(item,posterPattern)} alt=""/></div><strong>{label}</strong><small>{genre}</small><MovieGlyph name="forward"/></button>)}</div>
       </section>}
-      {seasonal&&<div className="tsugi-anime-stat-grid"><div><small><Trans>Anime in lineup</Trans></small><strong>{rows[season]?.length??'—'}</strong></div><div><small><Trans>Confirmed airing</Trans></small><strong>{knownAiring?pool.filter(item=>item.airing).length:'—'}</strong></div></div>}
+      {seasonal&&<div className="tsugi-anime-stat-grid"><div><small>{catalogueResult?.complete?<Trans>Anime in lineup</Trans>:<Trans>Anime in lineup (loaded)</Trans>}</small><strong>{catalogueResult?pool.length:'—'}</strong></div><div><small>{catalogueResult?.complete?<Trans>Confirmed airing</Trans>:<Trans>Confirmed airing (loaded)</Trans>}</small><strong>{knownAiring?pool.filter(item=>item.airing).length:'—'}</strong></div></div>}
       <section ref={catalogueRef} tabIndex={-1} className="tsugi-discover-catalogue tsugi-anime-catalogue" data-ui="anime-catalogue">
         <header className="tsugi-discover-section-head tsugi-anime-catalogue-head">
           <div className="tsugi-discover-catalogue-title">

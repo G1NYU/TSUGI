@@ -171,7 +171,10 @@ export async function verifyAnimePosterGlideBrowser({browser,origin,installDeskt
   const titles=Array.from({length:12},(_,i)=>({mal_id:57000+i,title:'Kai anime fixture '+(i+1),type:'TV',year:2026,season:'fall',rating:'PG-13 - Teens 13 or older',airing:true,score:8.5,genres:[{name:'Fantasy'}],synopsis:'Synthetic anime catalogue synopsis.',images:{jpg:{image_url:`https://cdn.myanimelist.net/images/anime/7/${57000+i}.jpg`}}}));
   let seasonRequests=0;
   const airingRequests=[],seasonalRequests=[];
-  let failSecondPage=true;
+  let failSecondPage=true,failSeasonPage=true;
+  const lineupRequests=[],upcomingRequests=[];
+  const lineup=Array.from({length:43},(_,i)=>({...titles[0],mal_id:60000+i,title:'Season lineup fixture '+(i+1),airing:i<4||i>=25}));
+  const upcoming=Array.from({length:30},(_,i)=>({...titles[0],mal_id:61000+i,title:'Upcoming lineup fixture '+(i+1),year:2027,season:'winter',airing:false}));
   const airing=Array.from({length:120},(_,i)=>({...titles[0],mal_id:58000+i,title:`Airing catalogue fixture ${i+1}`,year:i>=90?2025:2026,season:i<60?'fall':'winter',genres:[{name:i%2?'Action':'Fantasy'}],images:{jpg:{image_url:`https://cdn.myanimelist.net/images/anime/7/${58000+i}.jpg`}}}));
   try{
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')(false);('+function(){
@@ -213,6 +216,15 @@ export async function verifyAnimePosterGlideBrowser({browser,origin,installDeskt
           if(number===2&&failSecondPage){failSecondPage=false;return route.fulfill({status:503,headers,json:{error:'fixture outage'}});}
           const data=number===1?airing.slice(0,100):[...airing.slice(100),airing[0],{...airing[0],mal_id:58999,airing:false},{...airing[0],mal_id:58998,rating:'Rx - Hentai'}];
           return json({data,pagination:{has_next_page:number===1}});
+        }
+        if(path.endsWith('/seasons/now')&&url.searchParams.get('limit')==='100'){
+          const number=Number(url.searchParams.get('page'));lineupRequests.push(number);
+          if(number===2&&failSeasonPage){failSeasonPage=false;return route.fulfill({status:503,headers,json:{error:'fixture outage'}});}
+          return json({data:number===1?lineup.slice(0,25):[...lineup.slice(25),lineup[0]],pagination:{has_next_page:number===1}});
+        }
+        if(path.endsWith('/seasons/upcoming')&&url.searchParams.get('limit')==='100'){
+          const number=Number(url.searchParams.get('page'));upcomingRequests.push(number);
+          return json({data:number===1?upcoming.slice(0,25):upcoming.slice(25),pagination:{has_next_page:number===1}});
         }
         const season=path.endsWith('/seasons/now');
         if(season)seasonRequests++;
@@ -297,6 +309,32 @@ export async function verifyAnimePosterGlideBrowser({browser,origin,installDeskt
     await catalogue.evaluate(node=>node.scrollIntoView({block:'start'}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-airing-catalogue-1861.png'),animations:'disabled'});
     console.log('PASS: full Airing catalogue paginates, retains partial results, retries, deduplicates, filters, and reuses the successful cache.');
+    // Seasonal is a different provider lineup, not the Discover debut-season filter.
+    await page.locator('[data-kai-pane="anime"] .tsugi-anime-nav').getByRole('button',{name:'Overview',exact:true}).click();
+    await page.locator('[data-ui="anime-featured-shelf"]').getByRole('button',{name:'View all',exact:true}).click();
+    const stats=page.locator('.tsugi-anime-stat-grid');
+    await catalogue.getByText('25 titles loaded',{exact:true}).waitFor();
+    await error.waitFor();
+    assert.deepEqual(await stats.locator('strong').allTextContents(),['25','4']);
+    await stats.getByText('Anime in lineup (loaded)',{exact:true}).waitFor();
+    await stats.getByText('Confirmed airing (loaded)',{exact:true}).waitFor();
+    assert.deepEqual(upcomingRequests,[],'unopened upcoming lineup is not fetched');
+    await page.locator('[data-ui="anime-public-discovery"] button').filter({hasText:/^Retry$/}).click();
+    await catalogue.getByText('43 titles',{exact:true}).waitFor();
+    assert.deepEqual(await stats.locator('strong').allTextContents(),['43','22']);
+    await stats.getByText('Anime in lineup',{exact:true}).waitFor();
+    assert.deepEqual(lineupRequests,[1,2,1,2]);
+    await catalogue.getByRole('button',{name:'Load more anime',exact:true}).click();
+    await catalogue.getByRole('button',{name:'Season lineup fixture 43',exact:true}).waitFor();
+    const seasonTabs=page.getByRole('group',{name:'Anime season',exact:true});
+    await seasonTabs.getByRole('button',{name:'Upcoming season',exact:true}).click();
+    await catalogue.getByText('30 titles',{exact:true}).waitFor();
+    assert.deepEqual(await stats.locator('strong').allTextContents(),['30','0']);
+    assert.deepEqual(upcomingRequests,[1,2]);
+    await seasonTabs.getByRole('button',{name:'Current season',exact:true}).click();
+    await catalogue.getByText('43 titles',{exact:true}).waitFor();
+    assert.deepEqual(lineupRequests,[1,2,1,2],'completed seasonal lineup is cached independently');
+    console.log('PASS: Seasonal current and upcoming lineups page separately, preserve partial counts and retry, and leave the Overview preview bounded.');
   }catch(error){
     console.log('Anime poster glide failure',await page.evaluate(()=>({hash:location.hash,body:document.body.innerText.slice(0,2000)})));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-poster-glide-failed.png')});
