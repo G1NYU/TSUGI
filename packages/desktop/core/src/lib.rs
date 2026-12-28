@@ -1,3 +1,4 @@
+pub mod web_sources;
 pub mod bridge;
 pub mod community;
 #[cfg(windows)]

@@ -28,6 +28,7 @@ export type VideoOutput = 'mpv' | 'system' | 'compatibility';
 /** `external` marks what the player in its own window sends. */
 export type ShellMessage =
   | { type: 'read-result'; request: string; data: unknown; error: string | null }
+  | { type: 'web-source-result'; request: string; data: unknown; error: string | null }
   | { type: 'backup-result'; request: string; data: unknown; error: string | null }
   | { type: 'tsugi-release-result'; request: string; data: unknown; error: string | null }
   | { type: 'tsugi-update-progress'; request: string; bytesDownloaded: number; totalBytes: number; speed: number; phase: 'downloading' | 'verifying-hash' }

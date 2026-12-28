@@ -150,6 +150,7 @@ import { verifyAnimeThemeCommand } from './anime-theme-command-browser.mjs';
 import { verifyMyAiringBrowser } from './my-airing-browser.mjs';
 import { verifyAnimeFeaturedBrowser } from './anime-featured-browser.mjs';
 import { verifyAnimePosterGlideBrowser } from './anime-poster-glide-browser.mjs';
+import { verifyWebSourcesBrowser } from './web-sources-browser.mjs';
 import { verifyAnimeTvVersionBrowser, verifyAnimeThemeDiscoveryBrowser } from './anime-tv-version-browser.mjs';
 import { verifyWatchWindowChromeBrowser } from './watch-window-chrome-browser.mjs';
 import { verifyAccountAvatarsBrowser } from './account-avatars-browser.mjs';
@@ -978,6 +979,7 @@ readerSmoke: try {
     ['verifyMusicSearchSourceBrowser', browser => verifyMusicSearchSourceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicFollowingBrowser', browser => verifyMusicFollowingBrowser({ browser, origin, installDesktopFixture })],
     ['verifyAnimePosterGlideBrowser', browser => verifyAnimePosterGlideBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyWebSourcesBrowser', browser => verifyWebSourcesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAnimeFeaturedBrowser', browser => verifyAnimeFeaturedBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAnimeMusicBrowser', browser => verifyAnimeMusicBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAnimeMusicShowcaseBrowser', browser => verifyAnimeMusicShowcaseBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
