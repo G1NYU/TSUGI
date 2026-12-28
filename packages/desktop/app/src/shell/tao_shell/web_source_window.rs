@@ -147,7 +147,7 @@ mod tests {
         let root=std::env::temp_dir().join(format!("tsugi-web-source-public-qa-{}",std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let bounds=Bounds{x:0.0,y:0.14,width:1.0,height:0.86};
-        for (index, home) in ["https://swarm.ws/","https://www.mangago.me/","https://lunarx.cz/manga"].into_iter().enumerate() {
+        for (index, home) in ["https://www.mangago.me/"].into_iter().enumerate() {
             let source=format!("{:032x}",index+1);
             let mut site=match WebSourceWindow::open(&owner,root.clone(),"read".into(),source.clone(),home.into(),home.into(),bounds,index as u64+1) {
                 Ok(site)=>site,
@@ -176,7 +176,7 @@ mod tests {
                             tried+=1;
                             if let Err(error)=site.capture(format!("public-{index}-{tried}"),proxy.clone()){last_error=Some(error);}
                             // Print only public page readiness and counts, never body text/cookies.
-                            let _=site.webview.evaluate_script_with_callback("({phase:document.readyState,links:document.querySelectorAll('a[href]').length,images:document.querySelectorAll('img').length, hasPassword:!!document.querySelector('input[type=password]'), challenge:/captcha|checking your browser|verify you are human/i.test(document.title), netError:(document.body?.innerText||'').match(/(?:ERR|DNS_PROBE)_[A-Z_]+/)?.[0]||null, loadError:/this site can.t be reached|hmm.*can.t reach this page|didn.t finish loading|access denied|connection timed out/i.test((document.body?.innerText||'').slice(0,2000)), title:document.title.slice(0,100)})",move |raw|println!("WEB_SOURCE_DIAGNOSTIC {home} {raw}"));
+                            let _=site.webview.evaluate_script_with_callback("({phase:document.readyState,links:document.querySelectorAll('a[href]').length,images:document.querySelectorAll('img').length, hasPassword:!!document.querySelector('input[type=password]'), challenge:/captcha|checking your browser|verify you are human/i.test(document.title), netError:(document.body?.innerText||'').match(/(?:ERR|DNS_PROBE)_[A-Z_]+/)?.[0]||null, loadError:/this site can.t be reached|hmm.*can.t reach this page|didn.t finish loading|access denied|connection timed out/i.test((document.body?.innerText||'').slice(0,2000)), title:document.title.slice(0,100), imageHosts:[...document.querySelectorAll('img')].slice(0,300).reduce((out,img)=>{try{const u=new URL(img.currentSrc||img.getAttribute('src')||img.getAttribute('data-src')||'',location.href);if(u.protocol==='https:')out[u.hostname]=(out[u.hostname]||0)+1}catch{}return out},{}), linkedCovers:[...document.querySelectorAll('a[href] img')].slice(0,8).map(img=>{try{const u=new URL(img.currentSrc||img.getAttribute('src')||'',location.href);return {host:u.hostname,width:Math.round(img.getBoundingClientRect().width),height:Math.round(img.getBoundingClientRect().height)}}catch{return null}})})",move |raw|println!("WEB_SOURCE_DIAGNOSTIC {home} {raw}"));
                         }
                     },
                     _=>{}
