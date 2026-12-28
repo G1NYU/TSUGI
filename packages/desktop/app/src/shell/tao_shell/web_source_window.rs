@@ -159,24 +159,27 @@ mod tests {
             let mut tried=0;
             let mut result=None;
             let mut last_error=None;
+            let diagnostic_done=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             events.run_return(|event,_,flow|{
                 *flow=ControlFlow::WaitUntil(next.min(deadline));
                 match event {
                     Event::UserEvent(UserEvent::WebSourceCaptured { request, generation, result: captured }) if generation==site.generation && site.pending.as_deref()==Some(request.as_str())=>{
                         site.pending=None;
                         match captured {
-                            Ok(capture) => { let count=capture.items.len();result=Some(capture);if count>0 { *flow=ControlFlow::Exit; } },
+                            Ok(capture) => { let count=capture.items.len();result=Some(capture);if count>0 && diagnostic_done.load(std::sync::atomic::Ordering::Acquire) { *flow=ControlFlow::Exit; } },
                             Err(error)=>last_error=Some(error),
                         }
                     },
+                    Event::MainEventsCleared if result.as_ref().is_some_and(|capture| !capture.items.is_empty()) && diagnostic_done.load(std::sync::atomic::Ordering::Acquire)=>*flow=ControlFlow::Exit,
                     Event::MainEventsCleared if Instant::now()>=deadline=>*flow=ControlFlow::Exit,
                     Event::MainEventsCleared if Instant::now()>=next=>{
                         next=Instant::now()+Duration::from_secs(7);
                         if site.pending.is_none(){
                             tried+=1;
-                            if let Err(error)=site.capture(format!("public-{index}-{tried}"),proxy.clone()){last_error=Some(error);}
                             // Print only public page readiness and counts, never body text/cookies.
-                            let _=site.webview.evaluate_script_with_callback("({phase:document.readyState,links:document.querySelectorAll('a[href]').length,images:document.querySelectorAll('img').length, hasPassword:!!document.querySelector('input[type=password]'), challenge:/captcha|checking your browser|verify you are human/i.test(document.title), netError:(document.body?.innerText||'').match(/(?:ERR|DNS_PROBE)_[A-Z_]+/)?.[0]||null, loadError:/this site can.t be reached|hmm.*can.t reach this page|didn.t finish loading|access denied|connection timed out/i.test((document.body?.innerText||'').slice(0,2000)), title:document.title.slice(0,100), imageHosts:[...document.querySelectorAll('img')].slice(0,300).reduce((out,img)=>{try{const u=new URL(img.currentSrc||img.getAttribute('src')||img.getAttribute('data-src')||'',location.href);if(u.protocol==='https:')out[u.hostname]=(out[u.hostname]||0)+1}catch{}return out},{}), linkedCovers:[...document.querySelectorAll('a[href] img')].slice(0,8).map(img=>{try{const u=new URL(img.currentSrc||img.getAttribute('src')||'',location.href);return {host:u.hostname,width:Math.round(img.getBoundingClientRect().width),height:Math.round(img.getBoundingClientRect().height)}}catch{return null}})})",move |raw|println!("WEB_SOURCE_DIAGNOSTIC {home} {raw}"));
+                            let diagnosed=diagnostic_done.clone();
+                            let _=site.webview.evaluate_script_with_callback("({phase:document.readyState,links:document.querySelectorAll('a[href]').length,images:document.querySelectorAll('img').length, hasPassword:!!document.querySelector('input[type=password]'), challenge:/captcha|checking your browser|verify you are human/i.test(document.title), netError:(document.body?.innerText||'').match(/(?:ERR|DNS_PROBE)_[A-Z_]+/)?.[0]||null, loadError:/this site can.t be reached|hmm.*can.t reach this page|didn.t finish loading|access denied|connection timed out/i.test((document.body?.innerText||'').slice(0,2000)), title:document.title.slice(0,100), imageHosts:[...document.querySelectorAll('img')].slice(0,300).reduce((out,img)=>{try{const u=new URL(img.currentSrc||img.getAttribute('src')||img.getAttribute('data-src')||'',location.href);if(u.protocol==='https:')out[u.hostname]=(out[u.hostname]||0)+1}catch{}return out},{}), linkedCovers:[...document.querySelectorAll('a[href] img')].slice(0,8).map(img=>{try{const u=new URL(img.currentSrc||img.getAttribute('src')||'',location.href);return {host:u.hostname,width:Math.round(img.getBoundingClientRect().width),height:Math.round(img.getBoundingClientRect().height)}}catch{return null}})})",move |raw|{println!("WEB_SOURCE_DIAGNOSTIC {home} {raw}");diagnosed.store(true,std::sync::atomic::Ordering::Release);});
+                            if let Err(error)=site.capture(format!("public-{index}-{tried}"),proxy.clone()){last_error=Some(error);}
                         }
                     },
                     _=>{}
