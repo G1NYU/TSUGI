@@ -496,10 +496,7 @@ mod tests {
     #[test]
     fn resolver_rejects_mixed_sets_and_preserves_exact_checked_addresses() {
         fn timeout() -> NextTimeout {
-            NextTimeout {
-                after: ureq::unversioned::transport::time::Duration::NotHappening,
-                reason: ureq::Timeout::Global,
-            }
+            NextTimeout::default()
         }
         let cfg = config(MAX_CALL);
         let uri: Uri = "https://example.org/x".parse().unwrap();
