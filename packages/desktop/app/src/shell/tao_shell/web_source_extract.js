@@ -12,7 +12,7 @@
   const progress = /^(?:(?:last|latest|current|new|read|watched)\s+)?(?:chapter|ch\.?|episode|ep\.?|vol(?:ume)?\.?)\s*:?\s*\d+(?:\.\d+)?(?:\s*(?:\/|of)\s*\d+(?:\.\d+)?)?$/i;
   const fraction = /^\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?$/;
   // A chapter update tooltip is not a series title even if it includes a cover in its parent.
-  const chapterAction = /^(?:(?:last|latest|current|new|read|watched|start reading|continue reading)\s+)?(?:chapter|ch\.?|episode|ep\.?|vol(?:ume)?\.?)\s*:?\s*\d/i;
+  const chapterAction = /^(?:season[.\s]*\d+[.\s]+)?(?:(?:last|latest|current|new|read|watched|start reading|continue reading)\s+)?(?:chapter|ch\.?|episode|ep\.?|vol(?:ume)?\.?)\s*:?\s*\d/i;
   const usableTitle = text => text.length >= 2 && text.length <= 180 && !nonTitle.test(text) && !chapterAction.test(text) && !fraction.test(text) && !/^\d+(?:\.\d+)?$/.test(text);
   const same = raw => {
     if (!raw) return '';
@@ -58,6 +58,8 @@
     // Never inherit a series cover/title for a separate chapter/action link.
     if(labels.some(text=>chapterAction.test(text))&&!ownImage) continue;
     const path=new URL(url).pathname;
+    // Mangago title links have one slug; chapter/page URLs append reader segments.
+    if(location.hostname==='www.mangago.me' && !/^\/read-manga\/[^/]+\/?$/i.test(path)) continue;
     if(/\/(?:chapter|chapters|episode|episodes|read|reader|watch|play)\/(?:[^/]+)$/i.test(path) || /\/playlists?\/[^/]+/i.test(path)) continue;
     // Do not mistake chrome or unrelated links for series. A genuine cover or
     // explicitly labelled progress is required, and users review every capture.
