@@ -28,6 +28,7 @@ import { verifyMusicDefaultsBrowser } from './music-defaults-browser.mjs';
 import { verifyTsugiWhatsNewBrowser } from './tsugi-whats-new-browser.mjs';
 import { verifyAioVersionFilterMemoryBrowser } from './aio-version-filter-memory-browser.mjs';
 import { verifyAioPlaybackDiagnosticsBrowser } from './aio-playback-diagnostics-browser.mjs';
+import { verifyAioNativeStreamEngineBrowser } from './aio-native-stream-engine-browser.mjs';
 import { verifyAioDirectLinkBrowser } from './aio-direct-link-browser.mjs';
 import { verifyAioVideoFailoverBrowser, verifyAioSubtitleGroupingBrowser } from './aio-video-failover-browser.mjs';
 import { verifyAioHomeResumeBrowser } from './aio-home-resume-browser.mjs';
@@ -920,6 +921,7 @@ readerSmoke: try {
     ['verifyTsugiWhatsNewBrowser', browser => verifyTsugiWhatsNewBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAioVersionFilterMemoryBrowser', browser => verifyAioVersionFilterMemoryBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAioSubtitleGroupingBrowser', browser => verifyAioSubtitleGroupingBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyAioNativeStreamEngineBrowser', browser => verifyAioNativeStreamEngineBrowser({browser,origin,installDesktopFixture})],
     ['verifyAioDirectLinkBrowser', browser => verifyAioDirectLinkBrowser({browser,origin,installDesktopFixture})],
     ['verifyAioVideoFailoverBrowser', browser => verifyAioVideoFailoverBrowser({browser,origin,installDesktopFixture})],
     ['verifyAioPlaybackDiagnosticsBrowser', browser => verifyAioPlaybackDiagnosticsBrowser({ browser,origin,installDesktopFixture,screenshotDir })],

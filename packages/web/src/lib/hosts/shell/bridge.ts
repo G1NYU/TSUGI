@@ -238,6 +238,14 @@ export type ShellMessage =
   | { type: 'vault-video-opened'; request: string; accepted: boolean }
   | { type: 'local-video-picked'; request: string; name: string | null }
   | { type: 'local-video-opened'; request: string; accepted: boolean }
+  | { type: 'stream-ready'; id:string; url:string }
+  | { type: 'stream-files'; id:string; files:{selector:string;name:string;size:number}[] }
+  | { type: 'stream-failed'; id:string; reason:string }
+  | { type: 'stream-problem'; id:string; problem:string }
+  | { type: 'stream-corrupt'; id:string }
+  | { type: 'stream-stats'; id:string; stats:import('@/lib/playback/engine-stream').EngineStats }
+  | { type: 'engine-cache'; used:number;limit:number }
+  | { type: 'engine-probed'; request:string;status:number|null;size:number|null;error:string|null }
   | { type: 'github-progress-export-result'; request: string; file: string | null; error: string | null }
   | { type: 'open-community-result'; request: string; opened: boolean }
   | { type: 'media-planner-result'; request: string; data: unknown; error: string | null }
@@ -274,6 +282,7 @@ interface ShellBridge {
   pip?: boolean;
   /** The app can draw its video small over the page, with `player-frame`. */
   miniPlayer?: boolean;
+  streamEngine?: boolean;
   musicFloating?: boolean;
   musicFloatingCatalogue?: boolean;
   musicBrainzAlbum?: boolean;

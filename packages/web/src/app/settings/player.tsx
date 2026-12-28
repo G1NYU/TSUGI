@@ -1,3 +1,4 @@
+import { hasStreamEngine,syncEngineSettings } from '@/lib/playback/engine-stream';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -27,7 +28,7 @@ import {
   removeMpvShader,
   saveMpvConfig,
 } from '@/lib/hosts/shell/android';
-import { appBridge, type VideoOutput } from '@/lib/hosts/shell/bridge';
+import { appBridge, ask, type VideoOutput } from '@/lib/hosts/shell/bridge';
 import {
   CUSTOM_LINK,
   LAUNCHED_PLAYERS,
@@ -71,6 +72,7 @@ export function PlayerSection() {
       {!host.play && <PlayerCard />}
       {android && <LeavingCard />}
       <StartingCard />
+      {hasStreamEngine()&&<StreamEngineCard/>}
       <ControlsCard />
       <VideoCard />
       {host.name === 'desktop' && (
@@ -92,6 +94,25 @@ export function PlayerSection() {
       {android && engine !== 'exoplayer' && <MpvConfigCard />}
     </>
   );
+}
+
+function StreamEngineCard() {
+  const [torrent,setTorrent]=useSetting(settings.streamEngine.torrent);
+  const [usenet,setUsenet]=useSetting(settings.streamEngine.usenet);
+  const [upload,setUpload]=useSetting(settings.streamEngine.upload);
+  const [cache,setCache]=useSetting(settings.streamEngine.cache);
+  React.useEffect(()=>{syncEngineSettings();},[torrent,usenet,upload,cache]);
+  const [disk,setDisk]=React.useState<{used:number;limit:number}>();
+  const [busy,setBusy]=React.useState(false);
+  function readCache(clear:boolean){setBusy(true);void ask({type:'engine-cache',clear},'engine-cache',{timeoutMs:10000}).then(setDisk).catch(()=>toast.error(t`The stream cache is unavailable.`)).finally(()=>setBusy(false));}
+  const used=disk?formatBytes(disk.used):'';const limit=disk?formatBytes(disk.limit):'';
+  return <SettingsCard name="stream-engine" title={t`Local stream engines`} holds="local">
+    <Switch side="right" label={t`Play torrent versions`} help={t`Opt in to peer-to-peer playback. Peers can see your network address; uploading and incoming connections are off by default.`} value={torrent} onValueChange={setTorrent}/>
+    <Switch side="right" label={t`Play Usenet versions`} help={t`Use the news servers supplied by your connected source. Encrypted connections only.`} value={usenet} onValueChange={setUsenet}/>
+    {torrent&&<Switch side="right" label={t`Allow torrent upload`} help={t`Share verified pieces with peers at up to 256 KiB/s.`} value={upload>0} onValueChange={v=>setUpload(v?256:0)}/>}
+    {(torrent||usenet)&&<SettingsRow label={t`Stream cache`} help={t`Maximum data kept on this device. Changes apply when the engine next starts.`}><Select options={[1,2,5,10,20].map(value=>({value:String(value),label:t`${value} GB`}))} value={String(cache)} onValueChange={value=>setCache(Number(value))}/></SettingsRow>}
+    {(torrent||usenet)&&<SettingsRow label={t`Cached data`} help={disk?t`${used} of ${limit}`:t`Cache is only cleared while no stream is open.`}><div className="flex gap-2"><Button disabled={busy} intent="gray-outline" onClick={()=>readCache(false)}><Trans>Check</Trans></Button><Button disabled={busy} intent="gray-outline" onClick={()=>readCache(true)}><Trans>Clear cache</Trans></Button></div></SettingsRow>}
+  </SettingsCard>;
 }
 
 function StartingCard() {

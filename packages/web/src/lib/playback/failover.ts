@@ -22,6 +22,7 @@ interface Actions {
   load(at: number): void;
   show(error: string, retry?: Retry): void;
   next(at: number, active: () => boolean): Promise<boolean>;
+  preflight?(at:number,active:()=>boolean):Promise<boolean>;
 }
 
 /** Only normal AIO title playback opts in. Local/native grant, exact resume,
@@ -54,8 +55,21 @@ export function useFailover(enabled: boolean, startMs: number, state: PlayerStat
         if (!moved) moving = false;
       });
     }
-    return { failed };
+    function preflight(){
+      const {actions,enabled}=latest.current;
+      if(!enabled||!actions.preflight||moving)return;
+      const active=()=>alive.current&&!moving&&latest.current.enabled&&settings.failover.enabled.read()&&!latest.current.actions.state().started&&!latest.current.actions.state().paused&&!latest.current.actions.state().error;
+      if(!active())return;
+      void actions.preflight(resumeAt,active).catch(()=>false);
+    }
+    return { failed,preflight };
   });
+  const probeDue=enabled&&!!actions.preflight&&!state.started&&!state.paused&&!state.error;
+  React.useEffect(()=>{
+    if(!probeDue||!settings.failover.enabled.read())return;
+    const timer=setTimeout(()=>recovery.preflight(),8000);
+    return ()=>clearTimeout(timer);
+  },[probeDue,recovery]);
   const stuck = enabled && !state.paused && !state.error && (!state.started || state.waiting);
   React.useEffect(() => {
     if (!stuck || !settings.failover.enabled.read()) return;

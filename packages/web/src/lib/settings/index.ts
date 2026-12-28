@@ -583,6 +583,12 @@ export const settings = {
     transparentSettings: local(device<boolean>('tsugi-kai-transparent-settings-v1', false)),
   },
   failover: { enabled: device<boolean>('aiostreams-web-failover', true) },
+  streamEngine: {
+    torrent: local(device<boolean>('tsugi-stream-engine-torrent-v1', false)),
+    usenet: local(device<boolean>('tsugi-stream-engine-usenet-v1', false)),
+    upload: local(device<number>('tsugi-stream-engine-upload-kib-v1', 0)),
+    cache: local(device<number>('tsugi-stream-engine-cache-gib-v1', 5)),
+  },
   playback: {
     // The same toggle drives all three desktop Watch destinations. Without
     // a local override, preserve the existing server account preference.

@@ -1,3 +1,5 @@
+import { formatSpeed } from '@aiostreams/ui/core/format';
+import { useEngineLink, usesStreamEngine, hasStreamEngine, probeVersion, firstReady, type EngineStats as SourceEngineStats } from '@/lib/playback/engine-stream';
 import { t } from '@lingui/core/macro';
 import { aioErrorMessage, aioAuthRequired } from '@/components/aio-recovery';
 import { JellyfinError } from '@/lib/jellyfin/client';
@@ -165,6 +167,8 @@ interface PlayerProps {
   local?: Download;
   /** A YouTube version's stream. */
   youTube?: string;
+  engineUrl?:string;
+  sourceStats?:Live<SourceEngineStats|null>;
   /** Whether the cover still hides the player, until its first frame. */
   onCovered(covered: boolean): void;
   /** The playlist it was started from. */
@@ -286,6 +290,7 @@ export function PlayerPage({
   const zap = useZap(itemId, channel);
   const youTubeId = playing ? undefined : source?.aiostreams?.ytId;
   const youTube = useYouTubeStream(youTubeId);
+  const nativeEngine=useEngineLink(local?undefined:playing?.source??source);
   const miniNow = React.useRef(mini);
   miniNow.current = mini;
   React.useEffect(() => {
@@ -309,6 +314,7 @@ export function PlayerPage({
     item.data &&
     source &&
     (!youTubeId || youTube.data) &&
+    (!nativeEngine.needed || nativeEngine.url&&!nativeEngine.error) &&
     !playback.isLoading &&
     !picks.isLoading
   ) {
@@ -321,6 +327,8 @@ export function PlayerPage({
       launched: player.kind === 'launched' ? player : undefined,
       local,
       youTube: youTube.data ?? undefined,
+      engineUrl:nativeEngine.url,
+      sourceStats:nativeEngine.needed?nativeEngine.stats:undefined,
     });
   }
 
@@ -331,6 +339,7 @@ export function PlayerPage({
     playback.isLoading ||
     picks.isLoading ||
     youTube.isLoading ||
+    (nativeEngine.needed&&!nativeEngine.url&&!nativeEngine.error) ||
     (missing && !channel);
   useFullWindowFor(mini || (!playing && !loading));
   // Unless the next title's page took over.
@@ -346,28 +355,29 @@ export function PlayerPage({
   // the exact ID and confirmed seek on this route until retry or an explicit
   // version choice; a successful missing response still opens the picker.
   const failedQuery = local ? null : fetched.isError && !fetched.data ? fetched : info.isError ? info : listed.isError ? listed : null;
-  const retryQuery=failedQuery ? {
+  const retryQuery=nativeEngine.error ? {label:t`Retry this version`,run:()=>{setPlaying(null);nativeEngine.retry();}} : failedQuery ? {
     label:aioAuthRequired(failedQuery.error)?t`Account settings`:t`Retry this version`,
     run:()=>{if(aioAuthRequired(failedQuery.error))navigate(to.settings('account'));else void failedQuery.refetch();},
   } : undefined;
   const chooseVersion=!!item.data&&!channel&&!aioAuthRequired(failedQuery?.error)
     ? () => navigate(versionsPath(item.data!,playlist,false,startMs),{replace:true})
     : undefined;
-  const failed = failedQuery ? aioErrorMessage(failedQuery.error) : missing
+  const failed = nativeEngine.error ?? (failedQuery ? aioErrorMessage(failedQuery.error) : missing
     ? t`Nothing plays on this channel right now.`
     : youTubeId && !youTube.data
       ? t`This video didn't load.`
-      : t`This version is no longer available.`;
+      : t`This version is no longer available.`);
   if (mini && !playing)
     return <MiniPlayer item={item.data} error={loading ? undefined : failed} />;
   return (
     <>
+      {nativeEngine.error&&!playing&&nativeEngine.needed&&item.data&&source&&!exact&&!local&&viewingId&&settings.failover.enabled.read()&&<EngineStartRecovery item={item.data} source={source} viewingId={viewingId} playlist={playlist} startMs={startMs}/>}
       {!mini && (
         <Cover
           item={item.data}
           hidden={!!playing && !covered}
           status={
-            !sourceId && !playing && loading ? t`Finding a version…` : undefined
+            nativeEngine.status??(!sourceId && !playing && loading ? t`Finding a version…` : undefined)
           }
         />
       )}
@@ -469,6 +479,13 @@ function useNextLiveVersion(
 
 // Only keep failed versions for the currently active viewing, not a title or a profile globally.
 let failedViewing: { key: string; tried: Set<string>; selection?: string; matches: (source:SourceInfo)=>boolean } | undefined;
+function EngineStartRecovery({item,source,viewingId,playlist,startMs}:{item:BaseItemDto;source:SourceInfo;viewingId:string;playlist?:string;startMs:number}) {
+  const next=useNextVersion(item,source,viewingId,playlist);
+  const latest=useLatest(next);
+  const inParty=!!useParty();
+  React.useEffect(()=>{if(inParty||source.IsInfiniteStream||!(item.Type==='Episode'||item.Type==='Movie'))return;let active=true;void latest.current(startMs,()=>active&&settings.failover.enabled.read());return()=>{active=false;};},[item.Id,source.Id,viewingId,startMs,inParty,latest]);
+  return null;
+}
 function useNextVersion(item: BaseItemDto, source: SourceInfo, viewingId: string | undefined, playlist?: string) {
   const queryClient = useQueryClient();
   const infoOptions = usePlaybackInfoOptions();
@@ -476,7 +493,7 @@ function useNextVersion(item: BaseItemDto, source: SourceInfo, viewingId: string
   const scope = JSON.stringify([client.base,user.Id,item.Id,viewingId]);
   const [pickedFilters] = React.useState(()=>versionFilters.selection(item.Id,'playback'));
   const [matchesPicked] = React.useState(()=>playbackFilterMatcher(pickedFilters??{filter:'',quickName:null,resolution:null}, settings.playback.quickFilters.read()));
-  return async (startMs: number, active: () => boolean): Promise<boolean> => {
+  return async (startMs: number, active: () => boolean, preflight=false): Promise<boolean> => {
     const origin = playbackNow();
     const owns = () => active() && !!origin && playbackNow() === origin && origin.itemId === item.Id && (!origin.sourceId || origin.sourceId === source.Id) && origin.viewingId === viewingId && !origin.exact;
     if (!viewingId || !source.Id || !owns()) return false;
@@ -484,7 +501,7 @@ function useNextVersion(item: BaseItemDto, source: SourceInfo, viewingId: string
     if (failedViewing?.key !== scope) failedViewing = { key:scope, tried:new Set(), selection, matches:matchesPicked };
     else if (selection && selection!==failedViewing.selection) { failedViewing.selection=selection; failedViewing.matches=matchesPicked; }
     const tried = failedViewing.tried;
-    tried.add(source.Id);
+    if (!preflight) tried.add(source.Id);
     if (tried.size >= 8) return false;
     let timer: number | undefined;
     const list = await Promise.race([
@@ -493,8 +510,11 @@ function useNextVersion(item: BaseItemDto, source: SourceInfo, viewingId: string
     ]).finally(() => clearTimeout(timer));
     if (!owns() || failedViewing?.key !== scope) return false;
     const matches = failedViewing.matches;
-    const next = nextVersion(playableSources(list).filter(v=>v.Id===source.Id||matches(v)), source.Id, tried);
-    if (!next?.Id) return false;
+    const eligible=playableSources(list).filter(v=>v.Id===source.Id||matches(v));
+    const after=eligible.slice(eligible.findIndex(v=>v.Id===source.Id)+1).filter(v=>v.Id&&v.Id!==source.Id&&!v.IsInfiniteStream&&!tried.has(v.Id));
+    const next=preflight?await firstReady(after.filter(v=>!usesStreamEngine(v)&&!v.aiostreams?.ytId&&!requiredHeaders(v)&&/^https?:\/\//i.test(v.Path??'')).slice(0,2),probeVersion):nextVersion(eligible,source.Id,tried);
+    if(!next?.Id||!owns()||failedViewing?.key!==scope)return false;
+    if(preflight){if(tried.size>=8)return false;tried.add(source.Id);}
     toast.info(t`Trying another version…`);
     playOn({ itemId:item.Id!, sourceId:next.Id, startMs, playlist });
     return true;
@@ -890,6 +910,8 @@ function Player({
   launched,
   local,
   youTube,
+  engineUrl,
+  sourceStats,
   onCovered,
   playlist,
   mini,
@@ -1000,8 +1022,8 @@ function Player({
     item,
     url: local?.local
       ? local.local.video
-      : (youTube ?? directUrl(client, item.Id!, source)),
-    headers: local?.local ? undefined : requiredHeaders(source),
+      : (engineUrl??youTube ?? directUrl(client, item.Id!, source)),
+    headers: local?.local||engineUrl ? undefined : requiredHeaders(source),
     subtitleUrl: local ? localSubtitle : undefined,
     laterSubtitles,
     source,
@@ -1009,6 +1031,7 @@ function Player({
     onEnded,
     runtimeMs,
     onFailover: canFailover ? nextVersion : undefined,
+    onPreflight:canFailover&&hasStreamEngine()&&!engineUrl&&!youTube&&!requiredHeaders(source)?(at,active)=>nextVersion(at,active,true):undefined,
     onClosed: stop,
     onAdvance: (next) => {
       if (episodeEnd.active&&!inParty) { stop(); return; }
@@ -1087,7 +1110,14 @@ function Player({
           }
     );
   const queue = useQueue(item, next.playlist);
-  const controls = useShowTrackPicks(player, item, source);
+  const rememberedControls = useShowTrackPicks(player, item, source);
+  const [sourceStatsShown,setSourceStatsShown]=React.useState(false);
+  const stats=rememberedControls.stats;
+  const controls=sourceStats&&stats?{...rememberedControls,stats:{...stats,
+    pages:[...stats.pages,{id:'stream-engine',label:t`Stream engine`}],
+    page:sourceStatsShown?'stream-engine':stats.page,
+    show:(page:string|null)=>{setSourceStatsShown(page==='stream-engine');stats.show(page==='stream-engine'?null:page);},
+  }}:rememberedControls;
   // Here rather than in a view, so it skips in picture-in-picture too.
   const skipping = useSegmentSkip({
     items: segments,
@@ -1254,7 +1284,7 @@ function Player({
               lift={player.subtitleLift}
             />
           )}
-          {player.stats && <PlayerStats rows={player.stats.rows} />}
+          {sourceStatsShown&&sourceStats?<SourceStreamStats stats={sourceStats}/>:player.stats && <PlayerStats rows={player.stats.rows} />}
           {launched && (
             <p
               data-ui="player-external"
@@ -1364,4 +1394,13 @@ export function PlayerStats({ rows }: { rows: Live<StatsRow[] | undefined> }) {
       ))}
     </dl>
   );
+}
+
+function SourceStreamStats({stats}:{stats:Live<SourceEngineStats|null>}) {
+  const state=useLive(stats);
+  if(!state)return null;
+  const speed=(v:number)=>Number.isFinite(v)?formatSpeed(v):'—';
+  return <dl data-ui="stream-engine-stats" className="pointer-events-none fixed start-[calc(1rem+env(safe-area-inset-left))] top-[calc(4.5rem+env(safe-area-inset-top))] grid grid-cols-[auto_1fr] gap-x-3 rounded-lg bg-black/70 px-3 py-2 font-mono text-xs leading-relaxed text-white/90">
+    <dt><Trans>Engine</Trans></dt><dd>{state.kind}</dd><dt><Trans>Download rate</Trans></dt><dd>{speed(state.rate.down)}</dd><dt><Trans>Upload rate</Trans></dt><dd>{speed(state.rate.up)}</dd><dt><Trans>Connected sources</Trans></dt><dd>{state.sources.connected}</dd><dt><Trans>Buffered</Trans></dt><dd>{state.buffered.seconds==null?'—':`${Math.round(state.buffered.seconds)} s`}</dd>
+  </dl>;
 }

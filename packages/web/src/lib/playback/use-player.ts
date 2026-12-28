@@ -286,6 +286,7 @@ export function usePlayer(
     load: at => { restart(); engine.load(latestFile.current(at)); },
     show: (error, retry) => { patch({ error }); setRetry(retry && { label: retry.label, run: () => { restart(); retry.run(); } }); },
     next: (at, active) => latest.current.onFailover?.(at, active) ?? Promise.resolve(false),
+    preflight: opts.onPreflight ? (at,active)=>latest.current.onPreflight?.(at,active)??Promise.resolve(false) : undefined,
   });
   const short = !liveSource && state.loaded && shortOfTitle(state.durationMs, opts.runtimeMs ?? 0);
   React.useEffect(() => {

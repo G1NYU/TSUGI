@@ -871,6 +871,8 @@ pub enum Inbound {
         mib: u32,
     },
     VaultConnections { count: u32 },
+    #[serde(untagged)]
+    Stream(host::Request),
 }
 
 static REFUSED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -1250,6 +1252,8 @@ pub enum Outbound {
         #[serde(skip_serializing_if = "Option::is_none")]
         vault_active_connections: Option<u32>,
     },
+    #[serde(untagged)]
+    Stream(host::Message),
 }
 
 #[derive(Debug, Serialize)]

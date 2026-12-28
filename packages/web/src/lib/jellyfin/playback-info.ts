@@ -60,7 +60,7 @@ export async function requestPlaybackInfo(
     /** The list the server kept, however old. */
     kept?: boolean;
     /** What the versions may need; the chosen player's by default. */
-    support?: { headers: boolean; youtube: boolean };
+    support?: { headers: boolean; youtube: boolean;torrent?:boolean;usenet?:boolean };
     purpose?: Purpose;
     full?: boolean;
     maxBitrate?: number;
@@ -90,6 +90,8 @@ export async function requestPlaybackInfo(
         AllVersions: true,
         ...(support.headers && { EnableRequiredHttpHeaders: true }),
         ...(support.youtube && { EnableYouTube: true }),
+        ...(opts.purpose!=='download'&&support.torrent&&{EnableTorrents:true}),
+        ...(opts.purpose!=='download'&&support.usenet&&{EnableUsenet:true}),
       },
       { userId, ...listed },
       opts.purpose,
@@ -138,6 +140,7 @@ export function usePlaybackInfoOptions() {
   const request = usePlaybackInfoRequest();
   const key = useKey();
   const maxBitrate = useMaxBitrate();
+  const [torrent]=useSetting(settings.streamEngine.torrent),[usenet]=useSetting(settings.streamEngine.usenet);
   return React.useCallback(
     (
       itemId: string,
@@ -151,6 +154,8 @@ export function usePlaybackInfoOptions() {
           itemId,
           sourceId ?? null,
           ...(opts.purpose ? [opts.purpose] : []),
+          ...(opts.purpose!=='download'&&torrent?['torrent']:[]),
+          ...(opts.purpose!=='download'&&usenet?['usenet']:[]),
           ...(opts.full ? ['full'] : []),
           ...(opts.addonSubtitles ? ['addon-subtitles'] : []),
           ...(sourceId && maxBitrate ? [maxBitrate] : []),
@@ -158,7 +163,7 @@ export function usePlaybackInfoOptions() {
         queryFn: context => request(itemId, { sourceId, ...opts, signal: opts.abortList ? context.signal : undefined }),
         staleTime: 10 * 60_000,
       }),
-    [key, request, maxBitrate]
+    [key, request, maxBitrate,torrent,usenet]
   );
 }
 

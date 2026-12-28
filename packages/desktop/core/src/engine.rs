@@ -1,0 +1,127 @@
+//! Opt-in engine host, isolated from the app's account and media-source credentials.
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
+use host::{Host, Message, Profile, Request, Settings};
+
+use crate::bridge::Outbound;
+
+pub const VERSION: &str = host::VERSION;
+const MAX_CACHE: u64 = 20 << 30;
+const MAX_UPLOAD: u64 = 10 << 20;
+fn disabled() -> Settings {
+    Settings { upload: Some(0),cache:5<<30,incoming:false,torrent:false,usenet:false,vpn:None,client_version:None }
+}
+fn web_url(raw:&str)->bool {url::Url::parse(raw).is_ok_and(|u|matches!(u.scheme(),"https"|"http")&&u.host_str().is_some()&&u.username().is_empty()&&u.password().is_none())}
+fn basename(raw:&str)->String{raw.rsplit(['/', '\\']).next().unwrap_or(raw).to_lowercase()}
+fn ready_name(raw:&str)->Option<String>{
+    let url=url::Url::parse(raw).ok()?;
+    if url.scheme()!="http"||!matches!(url.host_str(),Some("127.0.0.1"|"[::1]"))||url.port().is_none()||!url.username().is_empty()||url.password().is_some(){return None;}
+    let actual=percent_encoding::percent_decode_str(url.path_segments()?.last()?).decode_utf8().ok()?;
+    Some(basename(&actual))
+}
+fn valid_id(id:&str)->bool { !id.is_empty() && id.len()<=100 && id.bytes().all(|b| b.is_ascii_alphanumeric()||b==b'-') }
+fn valid_ref(t:&host::TorrentSource)->bool {
+    t.info_hash.len()==40 && t.info_hash.bytes().all(|b|b.is_ascii_hexdigit()) && t.sources.len()<=32 && t.sources.iter().all(|s|s.len()<=2048 && (s.starts_with("tracker:")||s.starts_with("dht:")||s.starts_with("peer:"))) && t.filename.as_ref().is_some_and(|s|!s.trim().is_empty()&&s.len()<=1024)
+}
+fn valid_usenet(u:&host::UsenetSource)->bool {
+    u.nzb_url.len()<=4096 && web_url(&u.nzb_url) && !u.servers.is_empty() && u.servers.len()<=8 && u.servers.iter().all(|s|s.len()<=2048 && url::Url::parse(s).is_ok_and(|url|url.scheme()=="nntps" && url.host_str().is_some())) && u.filename.as_ref().is_some_and(|s|!s.trim().is_empty()&&s.len()<=1024) && u.user_agent.as_ref().is_none_or(|s|s.len()<=512)
+}
+struct Gate { settings:Settings, streams:HashMap<String,String>, probes:HashSet<String> }
+impl Default for Gate {fn default()->Self {Self{settings:disabled(),streams:HashMap::new(),probes:HashSet::new()}}}
+struct Engine { host:Host, gate:Arc<Mutex<Gate>>, emit:Arc<dyn Fn(Outbound)+Send+Sync> }
+static ENGINE:OnceLock<Engine>=OnceLock::new();
+
+pub fn start(dir:PathBuf, emit:impl Fn(Outbound)+Send+Sync+'static) {
+    let emit:Arc<dyn Fn(Outbound)+Send+Sync>=Arc::new(emit);
+    let gate=Arc::new(Mutex::new(Gate::default()));
+    let observed=gate.clone();let out=emit.clone();
+    match Host::start(dir,Profile::Desktop,move |mut m|{
+        let mut wrong_file=None;
+        if let Ok(mut g)=observed.lock(){match &mut m{
+            Message::StreamReady{id,url}=>{
+                let expected=g.streams.get(id);
+                let actual=ready_name(url);
+                if expected.is_none()||actual.as_ref()!=expected{wrong_file=Some(id.clone());g.streams.remove(id);}
+            },
+            Message::EngineProbed{request,error,..}=>{g.probes.remove(request);if error.is_some(){*error=Some("The link did not respond.".into());}},
+            // Never send credential-bearing provider errors into the page or logs.
+            Message::StreamFailed{id,reason}=>{g.streams.remove(id);*reason="The stream could not be opened.".into();},_=>{}
+        }}
+        if let Some(id)=wrong_file{
+            if let Some(engine)=ENGINE.get(){engine.host.send(Request::StreamClose{id:Some(id.clone())});}
+            out(Outbound::Stream(Message::StreamFailed{id,reason:"The release did not contain the exact selected file.".into()}));
+        }else{out(Outbound::Stream(m));}
+    }) {
+        Ok(host)=>{host.send(Request::EngineSettings(disabled()));let _=ENGINE.set(Engine{host,gate,emit});},
+        Err(_)=>log::warn!("stream engine could not start"),
+    }
+}
+
+pub fn send(request:Request, unavailable:impl Fn(Outbound)) {
+    let Some(engine)=ENGINE.get() else {
+        match request {Request::StreamOpen{id,..}=>unavailable(Outbound::Stream(Message::StreamFailed{id,reason:"The stream engine is unavailable.".into()})),Request::EngineProbe{request,..}=>unavailable(Outbound::Stream(Message::EngineProbed{request,status:None,size:None,error:Some("The stream engine is unavailable.".into())})),_=>{}}
+        return;
+    };
+    let Ok(mut gate)=engine.gate.lock() else{return};
+    match request {
+        Request::EngineSettings(mut settings)=>{
+            // Without a deliberate upload cap, never upload. Incoming and automatic UPnP stay disabled.
+            settings.upload=Some(settings.upload.unwrap_or(0).min(MAX_UPLOAD));settings.cache=settings.cache.min(MAX_CACHE);settings.incoming=false;
+            if settings.vpn.is_some(){settings.torrent=false;settings.usenet=false;}settings.vpn=None;settings.client_version=None;
+            if gate.settings.torrent&&!settings.torrent||gate.settings.usenet&&!settings.usenet||settings.upload.unwrap_or(0)<gate.settings.upload.unwrap_or(0) {
+                engine.host.send(Request::StreamClose{id:None});gate.streams.clear();
+            }
+            gate.settings=settings.clone();engine.host.send(Request::EngineSettings(settings));
+        },
+        Request::StreamOpen{id,torrent,usenet,bitrate}=>{
+            let allowed=match (&torrent,&usenet){(Some(t),None)=>gate.settings.torrent&&valid_ref(t),(None,Some(u))=>gate.settings.usenet&&valid_usenet(u),_=>false};
+            if !allowed||!valid_id(&id)||gate.streams.len()>=3||gate.streams.contains_key(&id) {
+                drop(gate);(engine.emit)(Outbound::Stream(Message::StreamFailed{id,reason:"Enable the appropriate stream engine and choose a valid version.".into()}));return;
+            }
+            let name=torrent.as_ref().and_then(|t|t.filename.as_deref()).or_else(||usenet.as_ref().and_then(|u|u.filename.as_deref())).unwrap_or("");
+            gate.streams.insert(id.clone(),basename(name));
+            engine.host.send(Request::StreamOpen{id,torrent,usenet,bitrate});
+        },
+        Request::StreamClose{id}=>{if let Some(id)=&id{gate.streams.remove(id);}else{gate.streams.clear();}engine.host.send(Request::StreamClose{id});},
+        Request::StreamChoose{id,selector}=>{if gate.streams.contains_key(&id)&&!selector.is_empty()&&selector.len()<=1024{engine.host.send(Request::StreamChoose{id,selector});}},
+        Request::StreamStats{id,on}=>{if gate.streams.contains_key(&id){engine.host.send(Request::StreamStats{id,on});}},
+        Request::EngineCache{clear}=>{engine.host.send(Request::EngineCache{clear:clear&&gate.streams.is_empty()});},
+        Request::EngineNetworks=>{engine.host.send(Request::EngineNetworks);},
+        Request::TorrentScrape{request,..}=>{drop(gate);(engine.emit)(Outbound::Stream(Message::TorrentScraped{request,torrents:Default::default()}));},
+        Request::EngineProbe{request,url,headers}=>{
+            let allowed=valid_id(&request)&&gate.probes.len()<2&&url.len()<=4096&&web_url(&url)&&headers.is_empty();
+            if !allowed||!gate.probes.insert(request.clone()) {drop(gate);(engine.emit)(Outbound::Stream(Message::EngineProbed{request,status:None,size:None,error:Some("The link cannot be checked safely.".into())}));return;}
+            engine.host.send(Request::EngineProbe{request,url,headers});
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+    #[test]
+    fn native_engine_denies_unapproved_stream_and_probes_only_local_fixture() {
+        use std::{io::{Read,Write},net::TcpListener,sync::mpsc,thread};
+        let root=std::env::temp_dir().join(format!("tsugi-engine-probe-{}",std::process::id()));
+        let (tx,rx)=mpsc::channel();
+        start(root,move|m|{let _=tx.send(m);});
+        let torrent=host::TorrentSource{info_hash:"f".repeat(40),file_idx:Some(0),filename:Some("original.mp4".into()),sources:vec![]};
+        send(Request::StreamOpen{id:"disabled".into(),torrent:Some(torrent),usenet:None,bitrate:None},|_|panic!("host unavailable"));
+        assert!(matches!(rx.recv_timeout(Duration::from_secs(5)).unwrap(),Outbound::Stream(Message::StreamFailed{id,..}) if id=="disabled"));
+        let listener=TcpListener::bind("127.0.0.1:0").unwrap();let address=listener.local_addr().unwrap();
+        let server=thread::spawn(move||{let (mut socket,_)=listener.accept().unwrap();socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();let mut buf=[0;4096];let _=socket.read(&mut buf).unwrap();socket.write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/1234\r\nConnection: close\r\n\r\nx").unwrap();});
+        send(Request::EngineProbe{request:"probe-fixture".into(),url:format!("http://{address}/original-fixture"),headers:Default::default()},|_|panic!("host unavailable"));
+        assert!(matches!(rx.recv_timeout(Duration::from_secs(15)).unwrap(),Outbound::Stream(Message::EngineProbed{request,status:Some(206),size:Some(1234),error:None}) if request=="probe-fixture"));
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn engine_starts_disabled_without_incoming_or_upload() {
+        assert_eq!(ready_name("http://127.0.0.1:1234/s/opaque/Original%20Film.mp4").as_deref(),Some("original film.mp4"));assert!(ready_name("http://127.0.0.1.attacker.test:1234/original.mp4").is_none());
+        let gate=Gate::default();assert!(!gate.settings.torrent&&!gate.settings.usenet&&!gate.settings.incoming);assert_eq!(gate.settings.upload,Some(0));
+        let mut t=host::TorrentSource{info_hash:"f".repeat(40),file_idx:Some(0),filename:Some("original.mp4".into()),sources:vec![]};assert!(valid_ref(&t));t.info_hash="bad".into();assert!(!valid_ref(&t));
+        let mut u=host::UsenetSource{nzb_url:"https://example.test/fixture.nzb".into(),servers:vec!["nntps://example.test:563/2".into()],filename:Some("original.mp4".into()),user_agent:None};assert!(valid_usenet(&u));u.servers=vec!["nntp://example.test:119/2".into()];assert!(!valid_usenet(&u));
+    }
+}

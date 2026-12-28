@@ -76,6 +76,8 @@ export interface AiostreamsSourceExtension {
   externalUrl?: string;
   /** A YouTube video, which the client opens itself. */
   ytId?: string;
+  torrent?: {infoHash:string;fileIdx?:number;sources?:string[]};
+  usenet?: {nzbUrl:string;servers:string[]};
   type: string;
   /** Stremio's: the next episode's version with the same group plays on. */
   bingeGroup?: string;

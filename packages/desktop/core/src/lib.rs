@@ -79,3 +79,5 @@ pub(crate) mod test_http;
 pub mod trakt_hype;
 #[cfg(any(windows, test))]
 pub mod trakt;
+
+pub mod engine;

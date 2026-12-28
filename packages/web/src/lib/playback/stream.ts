@@ -1,3 +1,4 @@
+import { usesStreamEngine } from '@/lib/playback/engine-stream';
 import { useQuery } from '@tanstack/react-query';
 import type { JellyfinClient } from '@/lib/jellyfin/client';
 import { currentHost } from '@/lib/hosts';
@@ -57,7 +58,7 @@ export function requiredHeaders(
 }
 
 export const needsAppPlayer = (source: SourceInfo) =>
-  !!source.aiostreams?.ytId || !!requiredHeaders(source);
+  !!source.aiostreams?.ytId || !!requiredHeaders(source) || usesStreamEngine(source);
 
 async function youTubeStream(id: string): Promise<string | null> {
   return (await currentHost().resolveYouTube?.(id))?.url ?? null;
@@ -68,6 +69,7 @@ export async function playerUrl(
   itemId: string,
   source: SourceInfo
 ): Promise<string | null> {
+  if(usesStreamEngine(source))return null;
   const id = source.aiostreams?.ytId;
   return id ? youTubeStream(id) : directUrl(client, itemId, source);
 }
