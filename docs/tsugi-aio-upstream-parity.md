@@ -108,7 +108,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `5fc76276f` | feat(web): add a subtitle brightness setting for HDR video | upstream explicitly excludes desktop mpv; TV/native renderer setting not Windows-applicable, web fallback to review with engine integration |
 | `5c2b2ac10` | perf: update aiostreams-engine to v1.2.8 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `a9bd084e0` | fix(android): keep the swiped brightness until the playback closes | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
-| `f94722593` | fix(web): report the stop at the end when moving on past the prompt | manual-port-or-equivalent-review |
+| `f94722593` | fix(web): report the stop at the end when moving on past the prompt | adapted batch 11; completion is recorded only after a real next move past the prompt; offline stop retains the original snapshot; Refract remains separately governed |
 | `3c17e08fb` | perf: update aiostreams-engine to v1.2.9 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `287464058` | fix(web): use the season pills' carousel for the quick filter row | manual-port-or-equivalent-review |
 | `5a6803a96` | chore: update aiostreams-engine to v1.2.10 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
@@ -168,7 +168,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `dccce42e9` | fix(web): wait for a title's details when its row copy lists no trailers | manual-port-or-equivalent-review |
 | `50db73986` | fix(web): share the session's server info with the theme styles | manual-port-or-equivalent-review |
 | `ddb6fab3d` | fix(web): save paged lists a page at a time, each read as the list asks for it | manual-port-or-equivalent-review |
-| `f7a8f39d4` | fix(web): play a programme's channel live when its catch-up ends while still on air | manual-port-or-equivalent-review |
+| `f7a8f39d4` | fix(web): play a programme's channel live when its catch-up ends while still on air | adapted batch 11; genuine catch-up EOF returns to its channel only while the programme is still on air; respects Stop after episode and party scope |
 | `998b45ae9` | fix(web): put back the lines of a WireGuard file typed on one line | manual-port-or-equivalent-review |
 | `1bba69bcb` | fix(web): remember track picks per movie | adapted batch 7 using existing account/local preference key and actual audio default algorithm, unit fixtures passed |
 | `7ff1bda87` | fix(web): open an app link to the page shown in its place | manual-port-or-equivalent-review |
@@ -209,7 +209,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `7ec2eb826` | feat(web): bind a gamepad's View, Menu and triggers to Search, play or pause and chapters | equivalent configurable actions in TSUGI shortcuts; keep approved Menu→controller search, X→play/pause and previously unassigned triggers; no forced remap |
 | `e7094481f` | fix(web): hold chapter pictures back only while the scrub strip is missing some | clean-patch-candidate; ported, batch 1 CI passed |
 | `68c4f9b5a` | feat(web): group the player's subtitles by language | manual-port-or-equivalent-review; adapted in batch 3, expanded CI passed |
-| `410002829` | fix(web): play on past a playlist title with nothing to play | manual-port-or-equivalent-review |
+| `410002829` | fix(web): play on past a playlist title with nothing to play | adapted batch 11; bounded eight-item continuation through confirmed empty playlist entries, preserves order and stops on network errors or provider notices; actual renderer verification passed |
 | `1b4f5d276` | chore: update aiostreams-engine to v1.2.12 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `7cde90513` | fix(desktop): fill the screen when maximized over an auto-hidden taskbar | adapted batch 6; native main-window maximize/restore witness pending, physical auto-hide taskbar separate |
 | `bbfa715a1` | fix(web): leave out a download's time left under a minute | clean-patch-candidate; ported, batch 1 CI passed |

@@ -105,6 +105,7 @@ import {
   minimisePlayback,
   playbackNow,
   playOn,
+  zapTo,
   setLaunched,
   stopPlayback,
   usePlayback,
@@ -118,7 +119,7 @@ import {
   useDocumentPip,
 } from '@/lib/playback/document-pip';
 import { PictureInPicture } from '@/features/player/picture-in-picture';
-import { noteChannelPlayed } from '@/features/live-tv/live-tv';
+import { endOf, startOf, noteChannelPlayed } from '@/features/live-tv/live-tv';
 import { useZap, type Zap } from '@/features/player/live';
 import { useAction } from '@/lib/input';
 import { MiniPlayer, type MiniVideoPlace } from '@/features/player/mini-player';
@@ -631,6 +632,7 @@ function useReporting(
   React.useEffect(() => {
     reporter.current?.progress('SubtitleTrackChange');
   }, [subtitle]);
+  return React.useCallback(() => reporter.current?.finish(), []);
 }
 
 function Failure({
@@ -978,13 +980,19 @@ function Player({
   };
   const onEnded = React.useCallback(() => {
     refractComplete.current?.();
-    if (!playlistItemId) return ended.onEnded();
+    if (!playlistItemId) {
+      const now = Date.now();
+      if (!inParty && !episodeEnd.active && item.Type === 'Program' && item.ChannelId &&
+          !source.IsInfiniteStream && startOf(item) <= now && now < endOf(item))
+        return zapTo({ itemId: item.ChannelId, sourceId: lastVersions.get(item.ChannelId)?.id ?? '', startMs: 0 });
+      return ended.onEnded();
+    }
     const state = party.state();
     const more = !!state && state.queue.length > state.playingIndex + 1;
     party.request(
       more ? { type: 'NextItem', playlistItemId } : { type: 'Stop' }
     );
-  }, [playlistItemId, ended]);
+  }, [playlistItemId, ended, inParty, episodeEnd.active, item, source.IsInfiniteStream]);
   const nextLiveVersion = useNextLiveVersion(item, source, playlist);
   const nextVersion = useNextVersion(item, source, viewingId, playlist);
   const runtimeMs = !local && !youTube && !launched && !source.IsInfiniteStream && (item.Type === 'Movie' || item.Type === 'Episode') ? (item.RunTimeTicks ?? 0) / 10_000 : 0;
@@ -1077,6 +1085,7 @@ function Player({
     [playlistItemId, playForParty, queued]
   );
   const completeAutoAdvance = React.useCallback(() => refractComplete.current?.(), []);
+  const finish = useReporting(player, { item, source, playSessionId }, !local && !launched, !runtimeMs || player.state.loaded && !short);
   const next = useUpNextPrompt({
     item,
     source,
@@ -1084,6 +1093,7 @@ function Player({
     segments,
     onBack: stop,
     onAutoAdvance: completeAutoAdvance,
+    finish: !launched && !short && !source.IsInfiniteStream && (item.Type === 'Movie' || item.Type === 'Episode') ? finish : undefined,
     stopAfter: short || episodeEnd.active && !inParty,
     group,
     playlist,
@@ -1126,7 +1136,6 @@ function Player({
   });
   const refract=useServerRefract(player,item,viewingId,!source.IsInfiniteStream&&!launched&&!short);
   refractComplete.current=refract.complete;
-  useReporting(player, { item, source, playSessionId }, !local && !launched, !runtimeMs || player.state.loaded && !short);
   const act = useNowPlaying(item, player, {
     onStop: stop,
     onNext: next.next ? next.playNext : undefined,
