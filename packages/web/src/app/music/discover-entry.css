@@ -6,7 +6,7 @@
   position:absolute;inset:0 0 auto;z-index:5;min-height:44px;margin:0;
 }
 /* Match the fixed Kai rail's 8px inset and 48px wordmark target.
-   Both separate masthead groups use the same 44px alignment row. */
+   The breadcrumb uses the same 44px alignment row. */
 :root[data-host='desktop'][data-edition='kai'] .tsugi-oto[data-music-view='discover'] {
   --discover-masthead-offset:calc(var(--tsugi-window-strip) + 8px + 24px - var(--oto-workspace-top) - 22px);
 }
@@ -66,9 +66,9 @@
 .oto-discover-hero-art span{display:none}
 .oto-discover-hero-art::after{
   content:'';position:absolute;inset:0;
-  background:var(--discover-tools-field,linear-gradient(transparent,transparent)),linear-gradient(to right,#08090b70 0%,#08090b60 32%,#08090b22 52%,transparent 72%);
+  background:linear-gradient(to right,#08090b70 0%,#08090b60 32%,#08090b22 52%,transparent 72%);
 }
-:root[dir='rtl'] .oto-discover-hero-art::after{background:var(--discover-tools-field,linear-gradient(transparent,transparent)),linear-gradient(to left,#08090b70 0%,#08090b60 32%,#08090b22 52%,transparent 72%)}
+:root[dir='rtl'] .oto-discover-hero-art::after{background:linear-gradient(to left,#08090b70 0%,#08090b60 32%,#08090b22 52%,transparent 72%)}
 .oto-discover-hero-copy{position:relative;min-width:0;max-width:min(100%,760px)}
 .oto-discover-kicker{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:650;margin-bottom:10px}
 .oto-discover-editorial h2{
@@ -127,28 +127,17 @@
   font-size:20px;font-weight:650;line-height:1.3;
 }
 :root[data-host='desktop'] .tsugi-oto .oto-discover-section-title{margin:0;font:650 20px/1.2 var(--tsugi-font);letter-spacing:-.025em}
+/* Keep discovery-wide tools in the catalogue flow, not on the featured artwork.
+   Protect the caption glyphs themselves rather than tinting their artwork. */
 :root[data-host='desktop'][data-edition='kai'] .tsugi-oto .tsugi-discovery-workspace>.oto-source-status {
-  position:absolute;inset:var(--discover-masthead-offset,0px) 0 auto auto;z-index:6;margin:0;padding:0;min-block-size:44px;
+  position:static;margin:0 0 -16px;padding:0;min-block-size:44px;color:var(--tsugi-ink);
 }
-/* The upper right holds real controls on bare artwork. Shape one soft,
-   localized artwork feather behind the entire tool cluster, not a toolbar box
-   or a full-width black caption strip. Shared button glass stays unchanged. */
 @media(forced-colors:none){
-  :root[data-host='desktop'][data-edition='kai'] .tsugi-oto .oto-discover-editorial{
-    --discover-tools-field:radial-gradient(ellipse 850px 190px at right top,
-      color-mix(in srgb,var(--tsugi-canvas) 78%,transparent) 0 64%,transparent 100%);
-  }
-  :root[data-host='desktop'][data-edition='kai'] .tsugi-oto .tsugi-discovery-workspace:has(>.oto-discover-editorial[data-artwork=true])>.oto-source-status{
-    color:var(--tsugi-ink);
+  :root[data-host='desktop'][data-edition='kai']:has(.tsugi-oto[data-music-view='discover'] .oto-discover-editorial[data-artwork=true]) :is(.oto-workspace-titlebar .tsugi-workspace-shortcut,[data-ui='window-controls'] button)>svg{
+    filter:drop-shadow(0 0 .65px var(--tsugi-canvas)) drop-shadow(0 0 .65px var(--tsugi-canvas)) drop-shadow(0 0 .65px var(--tsugi-canvas));
   }
   :root[data-host='desktop'][data-edition='kai'] .tsugi-oto[data-music-view='discover']:has(.oto-discover-editorial[data-artwork=true]) .oto-workspace-titlebar[data-kai-chrome] .tsugi-workspace-shortcut:not(:disabled,[aria-pressed=true],[aria-expanded=true]){
     color:var(--tsugi-ink);
-  }
-}
-@media(max-width:1023px) and (forced-colors:none){
-  :root[data-host='desktop'][data-edition='kai'] .tsugi-oto .oto-discover-editorial{
-    --discover-tools-field:radial-gradient(ellipse 500px 95px at right top,
-      color-mix(in srgb,var(--tsugi-canvas) 78%,transparent) 0 64%,transparent 100%);
   }
 }
 .oto-source-status .tsugi-read-action{min-height:40px}
@@ -186,10 +175,9 @@ span.oto-discover-pick-art{display:grid;place-items:center}
   .oto-discover-editorial:not([data-start-state=true]) .oto-discover-hero-copy{max-width:100%}
   .oto-discover-editorial h2{font-size:clamp(34px,5vw,46px)}
   .oto-discover-hero-art img{width:100%;object-position:50% 10%;mask-image:none}
-  .oto-discover-hero-art::after{background:var(--discover-tools-field,linear-gradient(transparent,transparent)),linear-gradient(to top,#08090bde 0%,#08090ba0 48%,transparent 86%)}
+  .oto-discover-hero-art::after{background:linear-gradient(to top,#08090bde 0%,#08090ba0 48%,transparent 86%)}
   .oto-discover-feature-dots{justify-self:center;margin:0}
   .oto-discover-pick-grid{grid-template-columns:repeat(var(--discover-pick-count,3),clamp(130px,20vw,180px))}
-  :root[data-host='desktop'][data-edition='kai'] .tsugi-oto .tsugi-discovery-workspace>.oto-source-status{position:static;margin:0}
 }
 @media(min-width:521px) and (max-width:1023px) and (max-height:700px){
   :root[data-host='desktop'][data-edition='kai'] .tsugi-oto .tsugi-discovery-workspace>.oto-discover-editorial:not([data-start-state=true]){
@@ -222,10 +210,10 @@ span.oto-discover-pick-art{display:grid;place-items:center}
   background-image:linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 72%,transparent),var(--tsugi-canvas)),var(--oto-discover-wash,var(--tsugi-ambient-field))!important;
 }
 :root[data-tsugi-tone='light'] .oto-discover-hero-art::after{
-  background:var(--discover-tools-field,linear-gradient(transparent,transparent)),linear-gradient(to right,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 86%,transparent) 35%,transparent 80%);
+  background:linear-gradient(to right,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 86%,transparent) 35%,transparent 80%);
 }
 @media(max-width:1023px){
-  :root[data-tsugi-tone='light'] .oto-discover-hero-art::after{background:var(--discover-tools-field,linear-gradient(transparent,transparent)),linear-gradient(to top,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 92%,transparent) 48%,transparent 90%)}
+  :root[data-tsugi-tone='light'] .oto-discover-hero-art::after{background:linear-gradient(to top,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 92%,transparent) 48%,transparent 90%)}
 }
 @media(forced-colors:active){
   .oto-discover-hero-art{display:none}

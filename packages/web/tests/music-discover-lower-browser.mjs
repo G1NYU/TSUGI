@@ -69,6 +69,7 @@ export function installLowerDiscoverFixture() {
 // Read actual composited pixels behind real labels and caption glyphs, not just
 // the declared CSS tint. Hide only their foreground ink for one screenshot.
 async function brightDiscoverContrast(page,music,player=false){
+  const paintedImage=player?null:(await page.screenshot({scale:'css',animations:'disabled'})).toString('base64');
   const targets=await music.evaluate((root,player)=>{
     const candidates=(player?[...root.querySelectorAll('.oto-mini-player :is(.tsugi-mini-title,.tsugi-mini-artist > *, .tsugi-mini-meta,.oto-timeline > span,.tsugi-mini-queue-count)'),...root.querySelectorAll('.oto-mini-player .tsugi-mini-player-grid :is(button:not(:disabled),summary) > svg')]:[...root.querySelectorAll('.oto-source-status > span,.oto-source-status > span strong,.oto-source-status button'),
       ...root.querySelectorAll('.oto-workspace-shortcut:not(:disabled)'),
@@ -82,20 +83,33 @@ async function brightDiscoverContrast(page,music,player=false){
       const color=getComputedStyle(el).color;
       const style=el.getAttribute('style');
       el.dataset.contrastFixture=String(index);el.style.setProperty('color','transparent','important');if(el instanceof SVGElement)el.style.setProperty('visibility','hidden','important');
-      return {label,color,points,style,threshold:text?4.5:3};
+      return {label,color,points,style,threshold:text?4.5:3,iconBox:!player&&!text?rect.toJSON():null};
     });
   },player);
   try {
-    const image=(await page.screenshot({scale:'css',animations:'disabled',...(!player?{clip:{x:0,y:0,width:page.viewportSize().width,height:130}}:{})})).toString('base64');
-    return await page.evaluate(async({targets,image})=>{
+    const image=(await page.screenshot({scale:'css',animations:'disabled'})).toString('base64');
+    return await page.evaluate(async({targets,image,paintedImage})=>{
       const img=new Image();img.src='data:image/png;base64,'+image;await img.decode();
       const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
       const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
+      const paintedCanvas=document.createElement('canvas');paintedCanvas.width=img.width;paintedCanvas.height=img.height;
+      const paintedCtx=paintedCanvas.getContext('2d',{willReadFrequently:true});
+      if(paintedImage){const painted=new Image();painted.src='data:image/png;base64,'+paintedImage;await painted.decode();paintedCtx.drawImage(painted,0,0);}
       const colorCanvas=document.createElement('canvas');colorCanvas.width=colorCanvas.height=1;
       const colorCtx=colorCanvas.getContext('2d',{willReadFrequently:true});
       const lum=rgb=>rgb.slice(0,3).map(v=>{const x=v/255;return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4);})
         .reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
-      return targets.map(({label,color,points,threshold})=>{
+      return targets.map(({label,color,points,threshold,iconBox})=>{
+        // Two-tone caption icons have a local contrasting edge, not a tinted
+        // plate. Measure painted pixels against the identical hidden-ink frame.
+        if(iconBox){
+          const x=Math.floor(iconBox.x),y=Math.floor(iconBox.y),width=Math.ceil(iconBox.width),height=Math.ceil(iconBox.height);
+          const base=ctx.getImageData(x,y,width,height).data,painted=paintedCtx.getImageData(x,y,width,height).data;
+          const ratios=[];for(let i=0;i<base.length;i+=4){const a=lum([...base.slice(i,i+3)]),b=lum([...painted.slice(i,i+3)]);ratios.push((Math.max(a,b)+.05)/(Math.min(a,b)+.05));}
+          // At least ten clearly contrasting pixels of each 15–16px glyph
+          // must be visible, not merely a single outlier or disabled control.
+          ratios.sort((a,b)=>b-a);return {label,threshold,min:ratios[9]??0};
+        }
         colorCtx.clearRect(0,0,1,1);colorCtx.fillStyle=color;colorCtx.fillRect(0,0,1,1);
         const fg=[...colorCtx.getImageData(0,0,1,1).data];
         const contrasts=points.map(([x,y])=>{
@@ -106,7 +120,7 @@ async function brightDiscoverContrast(page,music,player=false){
         });
         return {label,threshold,min:Math.min(...contrasts)};
       });
-    },{targets,image});
+    },{targets,image,paintedImage});
   }finally{
     await page.evaluate(targets=>{for(const [index,target] of targets.entries()){
       const el=document.querySelector('[data-contrast-fixture="'+index+'"]');if(!el)continue;
@@ -166,8 +180,9 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     assert.ok(bright.length>=5&&bright.every(item=>item.min>=item.threshold), 'bright artwork preserves readable source and native caption controls: '+JSON.stringify(bright));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-bright-full-row-1861.png'),animations:'disabled'});
     console.log('PASS: bright Discover control contrast '+JSON.stringify(bright));
-    // The test must actually distinguish the old unprotected bright hero.
-    const unprotected=await page.addStyleTag({content:':root .oto-discover-editorial{--discover-tools-field:linear-gradient(transparent,transparent)!important}'});
+    // The caption glyphs must be readable without any radial artwork shade.
+    assert.doesNotMatch(await hero.locator('.oto-discover-hero-art').evaluate(el=>getComputedStyle(el,'::after').backgroundImage),/radial-gradient/);
+    const unprotected=await page.addStyleTag({content:":root :is(.oto-workspace-titlebar .tsugi-workspace-shortcut,[data-ui='window-controls'] button)>svg{filter:none!important}"});
     assert.ok((await brightDiscoverContrast(page,music)).some(item=>item.min<item.threshold),'negative control: bare bright art fails label or glyph contrast');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-unprotected-bright-1861.png'),animations:'disabled'});
     await unprotected.evaluate(style=>style.remove());

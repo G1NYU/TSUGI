@@ -118,7 +118,8 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
       await page.setViewportSize({width,height});
       await page.evaluate(()=>document.fonts.ready);
       const chrome=await music.evaluate(node=>{
-        const art=node.querySelector('.oto-discover-hero-art').getBoundingClientRect();
+        const artEl=node.querySelector('.oto-discover-hero-art');
+        const art=artEl.getBoundingClientRect();
         const header=node.querySelector('.oto-workspace-titlebar');
         const bar=header.getBoundingClientRect();
         const back=header.querySelector('.tsugi-workspace-back');
@@ -127,8 +128,9 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         const box=close.getBoundingClientRect();
         const center=el=>{const r=el.getBoundingClientRect();return (r.top+r.bottom)/2;};
         const logo=center(node.querySelector('.tsugi-rail-brand .tsugi-brand-wordmark'));
-        const tools=[...node.querySelectorAll('.oto-source-status > span, .oto-source-status button')].map(center);
-        return {logo,crumbCenter:center(node.querySelector('.oto-breadcrumb > span')),tools,artTop:art.top,artEnd:art.right,barEnd:bar.bottom,crumb:breadcrumb.top,closeEnd:box.right,
+        const tools=[...node.querySelectorAll('.oto-source-status > span, .oto-source-status button')].map(el=>el.getBoundingClientRect().toJSON());
+        const toolsRow=node.querySelector('.oto-source-status').getBoundingClientRect();
+        return {logo,crumbCenter:center(node.querySelector('.oto-breadcrumb > span')),tools,toolsTop:toolsRow.top,artBottom:art.bottom,heroShade:getComputedStyle(artEl,'::after').backgroundImage,artTop:art.top,artEnd:art.right,barEnd:bar.bottom,crumb:breadcrumb.top,closeEnd:box.right,
           hit:close.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),
           fill:getComputedStyle(header,'::before').backgroundImage,shadow:getComputedStyle(header).boxShadow,
           text:header.textContent.trim(),backVisible:!!back?.getClientRects().length};
@@ -136,7 +138,8 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
       assert.ok(Math.abs(chrome.artTop)<=1&&chrome.artEnd>=width-1,JSON.stringify(chrome));
       assert.ok(chrome.crumb>=chrome.barEnd&&chrome.hit&&chrome.closeEnd<width,JSON.stringify(chrome));
       assert.ok(Math.abs(chrome.crumbCenter-chrome.logo)<=1.5,'breadcrumb shares the wordmark optical centre: '+JSON.stringify(chrome));
-      if(width>=1024) assert.ok(chrome.tools.length>=3&&chrome.tools.every(y=>Math.abs(y-chrome.logo)<=1.5),'source and actions share the same masthead centre: '+JSON.stringify(chrome));
+      assert.ok(chrome.tools.length>=3&&chrome.toolsTop>=chrome.artBottom-1&&chrome.tools.every(box=>box.top>=chrome.artBottom-1&&box.right<=width), 'catalogue tools belong below the hero at every width: '+JSON.stringify(chrome));
+      assert.doesNotMatch(chrome.heroShade,/radial-gradient/,'no dark patch is painted onto the artwork');
       assert.equal(chrome.shadow,'none','no shared titlebar separator');
       assert.equal(chrome.text,'','no duplicate Music label');
       assert.equal(chrome.backVisible,true,'the existing Music Back button remains');
