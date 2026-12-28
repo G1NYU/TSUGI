@@ -3,23 +3,24 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import {installStremioFixture} from './stremio-addons-browser.mjs';
 
-export async function verifyAioEpisodeRangeBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+export async function verifyAioEpisodeRangeBrowser({browser,origin,installDesktopFixture,screenshotDir,engine=false}){
   const prefix='/__episode_ranges',base=origin+prefix,userId='range-fixture-user',seriesId='a11101000000123456ffffffff000000';
   const series={Id:seriesId,Name:'Original series fixture',Type:'Series',MediaType:'Video',ImageTags:{},ChildCount:2,UserData:{Played:false}};
   const seasons=[1,2].map(n=>({Id:'season-'+n,Name:'Season '+n,IndexNumber:n,Type:'Season',SeriesId:seriesId,ImageTags:{}}));
   const episodes=Array.from({length:6},(_,i)=>({Id:'episode-'+i,Name:'Original episode '+(i+1),Type:'Episode',SeriesId:seriesId,SeriesName:series.Name,SeasonId:seasons[Math.floor(i/3)].Id,SeasonName:seasons[Math.floor(i/3)].Name,ParentIndexNumber:Math.floor(i/3)+1,IndexNumber:i%3+1,RunTimeTicks:1000000000,MediaType:'Video',ImageTags:{},UserData:{Played:false},...(i===3&&{LocationType:'Virtual',PremiereDate:'2099-01-01T00:00:00Z'})}));
-  const sources=[{Id:'picked-version',Name:'Original fixture release',Type:'Default',Protocol:'Http',Container:'mkv',SupportsDirectPlay:true,MediaStreams:[],RunTimeTicks:1000000000,aiostreams:{name:'Original fixture release',id:'picked-version'}}];
-  for(const [width,height] of [[1440,900],[440,850]]){
+  const sources=[{Id:'picked-version',Name:'Original fixture release',Type:'Default',Protocol:'Http',Container:'mkv',SupportsDirectPlay:true,MediaStreams:[],RunTimeTicks:1000000000,aiostreams:{name:'Original fixture release',id:'picked-version',...(engine?{filename:'original.mkv',usenet:{nzbUrl:'https://example.test/fixture.nzb?token=PRIVATE_ENGINE_FIXTURE',servers:['nntps://fixture:PRIVATE_ENGINE_FIXTURE@example.test:563/2']}}:{})}}];
+  for(const [width,height] of engine?[[1440,900]]:[[1440,900],[440,850]]){
     const page=await browser.newPage({viewport:{width,height},locale:'en-GB',reducedMotion:'reduce'});page.setDefaultTimeout(22000);
     const pages=[],requests=[],errors=[];page.on('pageerror',e=>errors.push(e.message));
     try{
       await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);`});
-      await page.addInitScript(({base,userId})=>{
+      await page.addInitScript(({base,userId,engine})=>{
         const put=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
         put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');put('tsugi-streaming-destination-v1','server');put('aiostreams-web-servers',[{base,name:'Range fixture',lastUsed:1}]);put('aiostreams-web-server',base);
         put('jellyfin_credentials',{Servers:[{Id:'range-fixture',ManualAddress:base,AccessToken:'fixture-token',UserId:userId,DateLastAccessed:1,LastConnectionMode:2}]});
         put('aiostreams-web-picked-user:'+base,userId);
-      },{base,userId});
+        if(engine){put('tsugi-stream-engine-usenet-v1',true);window.aiostreamsApp.streamEngine=true;}
+      },{base,userId,engine});
       await page.routeWebSocket(u=>u.pathname.startsWith(prefix+'/'),()=>{});
       await page.route('**/*',async route=>{
         const u=new URL(route.request().url());if(!u.href.startsWith(base+'/'))return u.origin===origin?route.continue():route.abort();
@@ -67,6 +68,17 @@ export async function verifyAioEpisodeRangeBrowser({browser,origin,installDeskto
       // Actual series episode IDs sent to the server, not guessed ordinal labels.
       const named=requests.filter(r=>r.body?.MediaSourceId).map(r=>r.path.split('/')[2]);
       assert.deepEqual([...new Set(named)].sort(),['episode-1','episode-2','episode-4']);
+      if(engine){
+        assert.ok(requests.every(r=>r.body.EnableUsenet===true));
+        const jobs=await page.evaluate(()=>window.__readerFixture.vaultRequests.flatMap(r=>r.jobs));
+        assert.ok(jobs.every(j=>j.files[0].url===''&&j.files[0].engine.usenet.filename==='original.mkv'&&j.files[0].engine.usenet.servers[0].includes('PRIVATE_ENGINE_FIXTURE')));
+        const saved=await page.evaluate(()=>new Promise((resolve,reject)=>{
+          const request=indexedDB.open('aiostreams-web-downloads',1);
+          request.onsuccess=()=>{const db=request.result;const read=db.transaction('jobs').objectStore('jobs').getAll();read.onsuccess=()=>{resolve(read.result);db.close();};read.onerror=reject;};request.onerror=reject;
+        }));
+        assert.equal(saved.filter(j=>j.engineOwned).length,3);
+        assert.ok(!JSON.stringify(saved).includes('PRIVATE_ENGINE_FIXTURE'),'credentials never enter renderer database');
+      }
       assert.deepEqual(errors,[]);
       console.log('PASS actual episode range',width,pages,named);
     }catch(error){console.error('Episode range fixture',width,await page.locator('body').innerText().then(s=>s.slice(0,2000)),pages,requests,errors);throw error;}

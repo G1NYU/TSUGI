@@ -7,6 +7,7 @@ import { createLive } from '@/lib/live-value';
 
 export const usesStreamEngine = (source?:SourceInfo) => !!(source?.aiostreams?.torrent||source?.aiostreams?.usenet);
 export const hasStreamEngine = () => appBridge()?.platform==='windows' && !!appBridge()?.streamEngine;
+export const downloadEngineSupport=()=>({torrent:hasStreamEngine()&&settings.streamEngine.torrent.read(),usenet:hasStreamEngine()&&settings.streamEngine.usenet.read()});
 export interface EngineStats {kind:string;state:string;waiting:string|null;problem:string|null;buffered:{bytes:number;seconds:number|null};rate:{down:number;up:number};sources:{known:number;connected:number;sending:number};detail:Record<string,unknown>}
 
 // Keep private WireGuard material in memory only. The selected mode survives

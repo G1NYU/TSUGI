@@ -1,3 +1,4 @@
+import { downloadEngineSupport } from '@/lib/playback/engine-stream';
 import React from 'react';
 import {
   queryOptions,
@@ -68,7 +69,7 @@ export async function requestPlaybackInfo(
     signal?: AbortSignal;
   } = {}
 ): Promise<PlaybackInfoResponse> {
-  const support = opts.support ?? playerSupport();
+  const support = opts.support ?? (opts.purpose==='download'?{...playerSupport(),youtube:false,...downloadEngineSupport()}:playerSupport());
   const listed =
     !opts.sourceId && !opts.full && opts.purpose !== 'download'
       ? { MediaSourceFields: LISTED_FIELDS.join(',') }
@@ -90,8 +91,8 @@ export async function requestPlaybackInfo(
         AllVersions: true,
         ...(support.headers && { EnableRequiredHttpHeaders: true }),
         ...(support.youtube && { EnableYouTube: true }),
-        ...(opts.purpose!=='download'&&support.torrent&&{EnableTorrents:true}),
-        ...(opts.purpose!=='download'&&support.usenet&&{EnableUsenet:true}),
+        ...(support.torrent&&{EnableTorrents:true}),
+        ...(support.usenet&&{EnableUsenet:true}),
       },
       { userId, ...listed },
       opts.purpose,
@@ -154,8 +155,8 @@ export function usePlaybackInfoOptions() {
           itemId,
           sourceId ?? null,
           ...(opts.purpose ? [opts.purpose] : []),
-          ...(opts.purpose!=='download'&&torrent?['torrent']:[]),
-          ...(opts.purpose!=='download'&&usenet?['usenet']:[]),
+          ...(torrent?['torrent']:[]),
+          ...(usenet?['usenet']:[]),
           ...(opts.full ? ['full'] : []),
           ...(opts.addonSubtitles ? ['addon-subtitles'] : []),
           ...(sourceId && maxBitrate ? [maxBitrate] : []),

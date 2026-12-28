@@ -43,7 +43,7 @@ jobs:
           export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
           export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/kai-browser/node_modules/playwright/index.mjs"
           export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/aio-parity-evidence"
-          export TSUGI_BROWSER_VERIFIERS=verifyAioContinuationBrowser,verifyAioNativeStreamEngineBrowser,verifyAioDirectLinkBrowser,verifyKaiItemActionsMenu,verifyAioEpisodeRangeBrowser,verifyAioSubtitleGroupingBrowser,verifyAioNamedDownloadsBrowser,verifyAioVideoFailoverBrowser,verifyAioRefractBrowser,verifyAioRefractAutoNextBrowser,verifyAioRefractAnimeEntryBrowser,verifyAioRefractAnimeHashedBrowser,verifySleepTimerBrowser,verifyKaiPageFiltersBrowser,verifyAioPlaybackDiagnosticsBrowser,verifyKaiEdition,verifyAioPauseSynopsisBrowser,verifyAioVersionFilterMemoryBrowser,verifyAioHomeResumeBrowser,verifyLiveTvWorkspaceBrowser
+          export TSUGI_BROWSER_VERIFIERS=verifyAioEngineDownloadBrowser,verifyAioContinuationBrowser,verifyAioNativeStreamEngineBrowser,verifyAioDirectLinkBrowser,verifyKaiItemActionsMenu,verifyAioEpisodeRangeBrowser,verifyAioSubtitleGroupingBrowser,verifyAioNamedDownloadsBrowser,verifyAioVideoFailoverBrowser,verifyAioRefractBrowser,verifyAioRefractAutoNextBrowser,verifyAioRefractAnimeEntryBrowser,verifyAioRefractAnimeHashedBrowser,verifySleepTimerBrowser,verifyKaiPageFiltersBrowser,verifyAioPlaybackDiagnosticsBrowser,verifyKaiEdition,verifyAioPauseSynopsisBrowser,verifyAioVersionFilterMemoryBrowser,verifyAioHomeResumeBrowser,verifyLiveTvWorkspaceBrowser
           node packages/web/tests/reader-browser-smoke.mjs
       - uses: actions/upload-artifact@v7
         if: always()

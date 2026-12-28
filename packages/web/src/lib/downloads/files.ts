@@ -2,6 +2,7 @@
 import type { JellyfinClient } from '@/lib/jellyfin/client';
 import { backdropUrl, logoUrl, posterUrl } from '@/lib/artwork/urls';
 import { requiredHeaders } from '@/lib/playback/stream';
+import { engineReference,usesStreamEngine } from '@/lib/playback/engine-stream';
 import { textSubtitles, subtitleUrl } from '@/lib/subtitles/tracks';
 import type { BaseItemDto, SourceInfo } from '@/lib/jellyfin/types';
 import type { HostFile, HostJob } from './types';
@@ -161,6 +162,8 @@ export function hostJob(
 ): { job: HostJob; subtitleStreams: number[] } {
   const place = placeOf(item, series);
   const at = `${place.folder}/${place.base}`;
+  const engine=engineReference(source);
+  if(usesStreamEngine(source)&&!engine)throw new Error('The selected stream does not name an exact file.');
   const video = client.url(`/Items/${item.Id}/Download`, {
     MediaSourceId: source.Id,
     ApiKey: client.token,
@@ -174,10 +177,11 @@ export function hostJob(
     versionId: source.Id!,
     files: [
       {
-        url: video,
+        url: engine?'':video,
+        ...(engine?{engine}:{}),
         path: `${at}.${videoType(source)}`,
         kind: 'video',
-        headers: requiredHeaders(source),
+        headers: engine?undefined:requiredHeaders(source),
       },
       ...subtitles.files,
       ...imageFiles(client, item, series, place),
