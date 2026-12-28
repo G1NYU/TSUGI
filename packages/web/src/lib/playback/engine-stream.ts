@@ -9,10 +9,29 @@ export const usesStreamEngine = (source?:SourceInfo) => !!(source?.aiostreams?.t
 export const hasStreamEngine = () => appBridge()?.platform==='windows' && !!appBridge()?.streamEngine;
 export interface EngineStats {kind:string;state:string;waiting:string|null;problem:string|null;buffered:{bytes:number;seconds:number|null};rate:{down:number;up:number};sources:{known:number;connected:number;sending:number};detail:Record<string,unknown>}
 
-export function syncEngineSettings() {
+// Keep private WireGuard material in memory only. The selected mode survives
+// restart, but an absent configuration fails closed until the user supplies it.
+let wireguardConfig = '';
+let lastSettings = '';
+export const hasWireguardConfig = () => !!wireguardConfig;
+// Reinsert only known WireGuard setting boundaries on one-line pastes.
+export function wireguardLines(value:string):string {
+  if(value.includes('\n'))return value;
+  return value.replace(/(^|\s+|(?<=\]))(\[(?:Interface|Peer)\]|(?:PrivateKey|Address|DNS|ListenPort|Table|PreUp|PostUp|PreDown|PostDown|SaveConfig|FwMark|PublicKey|PresharedKey|AllowedIPs|Endpoint|PersistentKeepalive|MTU)\s*=)/gi,'\n$2').trim();
+}
+export function setWireguardConfig(value:string) {
+  wireguardConfig = value.length <= 65536 ? wireguardLines(value) : '';
+  syncEngineSettings();
+}
+
+export function syncEngineSettings(force=false) {
   if(!hasStreamEngine())return;
   const s=settings.streamEngine;
-  appBridge()?.send({type:'engine-settings',torrent:s.torrent.read(),usenet:s.usenet.read(),upload:Math.max(0,Math.min(10240,s.upload.read()))*1024,cache:Math.max(0,Math.min(20,s.cache.read()))*2**30,incoming:false,vpn:null,clientVersion:null});
+  const route=s.route.read();
+  const vpn=route==='adapter'?{kind:'network',name:s.adapter.read()}:route==='wireguard'?{kind:'wireguard',config:wireguardConfig}:null;
+  const message={type:'engine-settings',torrent:s.torrent.read(),usenet:s.usenet.read(),upload:Math.max(0,Math.min(10240,s.upload.read()))*1024,cache:Math.max(0,Math.min(20,s.cache.read()))*2**30,incoming:false,vpn,clientVersion:null};
+  const snapshot=JSON.stringify(message);
+  if(force||snapshot!==lastSettings){lastSettings=snapshot;appBridge()?.send(message);}
 }
 
 /** A selected version with a torrent/NZB is handled privately by the native engine. */
@@ -45,7 +64,7 @@ export function useEngineLink(source:SourceInfo|undefined) {
     if(!native||!selected){setResult({key,attempt,error:t`This version has no usable stream reference.`});return;}
     const id=crypto.randomUUID();let active=true,started=false;stats.set(null);
     const update=(patch:{url?:string;error?:string;status?:string})=>{if(active)setResult({key,attempt,...patch});};
-    syncEngineSettings();
+    syncEngineSettings(true);
     const fail=(error:string)=>{if(!active)return;clearTimeout(timer);update({error});stop();native.send({type:'stream-close',id});active=false;};
     const stop=native.subscribe(m=>{
       if(!('id'in m)||m.id!==id)return;
@@ -53,7 +72,7 @@ export function useEngineLink(source:SourceInfo|undefined) {
         const url=loopbackUrl(m.url,source!.aiostreams!.filename!);if(!url)return fail(t`The stream engine returned an invalid local address.`);
         clearTimeout(timer);started=true;update({url});
       }else if(m.type==='stream-files')fail(t`This release has more than one file. Choose a version with an exact file.`);
-      else if(m.type==='stream-failed'||m.type==='stream-corrupt')fail(t`The stream could not be played. Try another version.`);
+      else if(m.type==='stream-failed'||m.type==='stream-corrupt')fail(settings.streamEngine.route.read()!=='system'?t`The selected network route or source is unavailable. Check the engine settings.`:t`The stream could not be played. Try another version.`);
       else if(m.type==='stream-stats'){
         stats.set(m.stats);if(started)return;
         const status=m.stats.waiting==='sources'?t`Finding sources…`:m.stats.waiting==='details'?t`Reading the release…`:t`Buffering the start…`;
@@ -73,7 +92,7 @@ export function useEngineLink(source:SourceInfo|undefined) {
 /** Probe at most two real direct links; never use a server API URL containing an account token. */
 export async function probeVersion(source:SourceInfo):Promise<boolean> {
   const bridge=appBridge();
-  if(!hasStreamEngine()||!bridge||usesStreamEngine(source)||source.aiostreams?.ytId||Object.keys(source.RequiredHttpHeaders??{}).length||!source.Path)return false;
+  if(!hasStreamEngine()||settings.streamEngine.route.read()!=='system'||!bridge||usesStreamEngine(source)||source.aiostreams?.ytId||Object.keys(source.RequiredHttpHeaders??{}).length||!source.Path)return false;
   try {
     const u=new URL(source.Path);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return false;
     const request=crypto.randomUUID();

@@ -588,6 +588,8 @@ export const settings = {
     usenet: local(device<boolean>('tsugi-stream-engine-usenet-v1', false)),
     upload: local(device<number>('tsugi-stream-engine-upload-kib-v1', 0)),
     cache: local(device<number>('tsugi-stream-engine-cache-gib-v1', 5)),
+    route: local(device<'system'|'adapter'|'wireguard'>('tsugi-stream-engine-route-v1','system',['system','adapter','wireguard'])),
+    adapter: local(device<string>('tsugi-stream-engine-adapter-v1','')),
   },
   playback: {
     // The same toggle drives all three desktop Watch destinations. Without

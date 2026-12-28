@@ -7,7 +7,7 @@ export async function verifyAioNativeStreamEngineBrowser({browser,origin,install
   const base=origin+'/__engine_fixture';
   const movie={Id:itemId,Type:'Movie',Name:'Original stream fixture',RunTimeTicks:1200000000,MediaType:'Video',UserData:{Played:false},ImageTags:{}};
   const source=id=>({Id:id,Path:base+'/fixture-'+id+'.mp4',Protocol:'Http',SupportsDirectPlay:true,SupportsTranscoding:false,MediaStreams:[],RunTimeTicks:1200000000,Size:1000000000,aiostreams:{releaseGroup:'Fixture',filename:'original.mp4'}});
-  for(const mode of ['disabled','torrent','usenet','ambiguous','probe','late-probe']){
+  for(const mode of ['disabled','torrent','usenet','ambiguous','adapter','wireguard-locked','probe','late-probe']){
     const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB',reducedMotion:'reduce'});
     page.setDefaultTimeout(40000);const requests=[],reports=[],errors=[];page.on('pageerror',err=>errors.push(err.message));
     const engineSource={...source('engine'),Path:'',aiostreams:{...source('engine').aiostreams,...(mode==='usenet'?{usenet:{nzbUrl:'https://example.test/fixture.nzb?token=synthetic',servers:['nntps://fixture:synthetic@example.test:563/2']}}:{torrent:{infoHash:'a'.repeat(40),fileIdx:1,sources:[]}})}};
@@ -18,7 +18,9 @@ export async function verifyAioNativeStreamEngineBrowser({browser,origin,install
         put('aiostreams-web-servers',[{base,name:'Engine fixture',logo:null,lastUsed:1}]);put('aiostreams-web-server',base);
         put('jellyfin_credentials',{Servers:[{Id:'VOD fixture',ManualAddress:base,AccessToken:'fixture-token',UserId:userId,DateLastAccessed:1,LastConnectionMode:2}]});
         put('aiostreams-web-picked-user:'+base,userId);put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');put('tsugi-streaming-destination-v1','server');
-        if(['torrent','ambiguous'].includes(mode))put('tsugi-stream-engine-torrent-v1',true);
+        if(['torrent','ambiguous','adapter','wireguard-locked'].includes(mode))put('tsugi-stream-engine-torrent-v1',true);
+        if(mode==='adapter'){put('tsugi-stream-engine-route-v1','adapter');put('tsugi-stream-engine-adapter-v1','Fixture network adapter');}
+        if(mode==='wireguard-locked')put('tsugi-stream-engine-route-v1','wireguard');
         if(mode==='usenet')put('tsugi-stream-engine-usenet-v1',true);
         const host=window.aiostreamsApp,f=window.__stremioFixture,send=host.send.bind(host);host.streamEngine=true;host.miniPlayer=true;
         const proof=window.__engineProof={opens:[],settings:[],loads:[],closed:[],probes:[],choices:[]};
@@ -26,7 +28,8 @@ export async function verifyAioNativeStreamEngineBrowser({browser,origin,install
         host.send=m=>{
           if(m.type==='engine-settings'){proof.settings.push(m);return;}
           if(m.type==='stream-open'){proof.opens.push(m);queueMicrotask(()=>{
-            if(mode==='ambiguous')f.emitPlayer({type:'stream-files',id:m.id,files:[{selector:'1',name:'one.mp4',size:1},{selector:'2',name:'two.mp4',size:2}]});
+            if(mode==='wireguard-locked')f.emitPlayer({type:'stream-failed',id:m.id,reason:'fixture locked'});
+            else if(mode==='ambiguous')f.emitPlayer({type:'stream-files',id:m.id,files:[{selector:'1',name:'one.mp4',size:1},{selector:'2',name:'two.mp4',size:2}]});
             else f.emitPlayer({type:'stream-ready',id:m.id,url:'http://127.0.0.1:25252/s/opaque/original.mp4'});
           });return;}
           if(m.type==='stream-close'){proof.closed.push(m.id);return;}
@@ -56,11 +59,11 @@ export async function verifyAioNativeStreamEngineBrowser({browser,origin,install
         return route.fulfill({json,headers:{'cache-control':'no-store'}});
       });
       const probe=['probe','late-probe'].includes(mode);
-      await page.goto(origin+'/#/play/'+itemId+'?source='+(probe?'a':'engine')+(mode==='disabled'||mode==='ambiguous'?'&exact=1':''),{waitUntil:'domcontentloaded'});
+      await page.goto(origin+'/#/play/'+itemId+'?source='+(probe?'a':'engine')+(['disabled','ambiguous','wireguard-locked'].includes(mode)?'&exact=1':''),{waitUntil:'domcontentloaded'});
       const proof=()=>page.evaluate(()=>window.__engineProof);
-      if(mode==='disabled'||mode==='ambiguous'){
-        await page.getByText(mode==='disabled'?'Enable the appropriate stream engine in player settings.':'This release has more than one file. Choose a version with an exact file.',{exact:false}).first().waitFor({timeout:15000});
-        const p=await proof();assert.equal(p.opens.length,mode==='disabled'?0:1);assert.equal(p.loads.length,0);assert.equal(p.choices.length,0);assert.ok(mode!=='disabled'||!requests.some(r=>r.EnableTorrents||r.EnableUsenet));
+      if(['disabled','ambiguous','wireguard-locked'].includes(mode)){
+        await page.getByText(mode==='disabled'?'Enable the appropriate stream engine in player settings.':mode==='wireguard-locked'?'The selected network route or source is unavailable. Check the engine settings.':'This release has more than one file. Choose a version with an exact file.',{exact:false}).first().waitFor({timeout:15000});
+        const p=await proof();if(mode==='wireguard-locked')assert.ok(p.settings.some(s=>s.vpn?.kind==='wireguard'&&s.vpn.config===''));assert.equal(p.opens.length,mode==='disabled'?0:1);assert.equal(p.loads.length,0);assert.equal(p.choices.length,0);assert.ok(mode!=='disabled'||!requests.some(r=>r.EnableTorrents||r.EnableUsenet));
       }else if(probe){
         await page.waitForFunction(()=>window.__engineProof.probes.length===2);
         if(mode==='probe'){
@@ -70,9 +73,9 @@ export async function verifyAioNativeStreamEngineBrowser({browser,origin,install
           await page.waitForTimeout(6500);assert.equal((await proof()).loads.length,1,'already started playback never gets replaced by a late probe');
         }
       }else{
-        const controls=page.locator('[data-ui=player-controls]:not([data-loading])');await controls.waitFor();const p=await proof();assert.deepEqual(p.loads,['http://127.0.0.1:25252/s/opaque/original.mp4']);assert.equal(p.opens.length,1);assert.ok(p.settings.some(s=>s.upload===0&&!s.incoming&&s[mode]));
-        assert.ok(requests.some(r=>r[mode==='torrent'?'EnableTorrents':'EnableUsenet']));assert.ok(!requests.some(r=>JSON.stringify(r).includes('synthetic@example.test')));
-        if(mode==='torrent')assert.equal(p.opens[0].torrent.fileIdx,1);else assert.equal(p.opens[0].usenet.filename,'original.mp4');
+        const controls=page.locator('[data-ui=player-controls]:not([data-loading])');await controls.waitFor();const p=await proof();assert.deepEqual(p.loads,['http://127.0.0.1:25252/s/opaque/original.mp4']);assert.equal(p.opens.length,1);assert.ok(p.settings.some(s=>s.upload===0&&!s.incoming&&s[mode==='adapter'?'torrent':mode]));if(mode==='adapter')assert.ok(p.settings.some(s=>s.vpn?.kind==='network'&&s.vpn.name==='Fixture network adapter'));
+        assert.ok(requests.some(r=>r[mode==='torrent'||mode==='adapter'?'EnableTorrents':'EnableUsenet']));assert.ok(!requests.some(r=>JSON.stringify(r).includes('synthetic@example.test')));
+        if(mode==='torrent'||mode==='adapter')assert.equal(p.opens[0].torrent.fileIdx,1);else assert.equal(p.opens[0].usenet.filename,'original.mp4');
         await page.goto(origin+'/#/');await page.waitForFunction(()=>window.__engineProof.closed.length>0);
       }
       assert.deepEqual(errors,[]);console.log('PASS native stream-engine protocol and lifecycle',mode);

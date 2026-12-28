@@ -68,6 +68,7 @@ export function AboutSection() {
             : [
                 ['mpv', shell.mpv],
                 ['FFmpeg', shell.ffmpeg],
+                ...(shell.streamEngineVersion ? [[t`Stream engine`,shell.streamEngineVersion]] : []),
               ]),
         ] as [string, string | null][])
       : []),

@@ -1170,6 +1170,8 @@ pub enum Outbound {
         platform: &'static str,
         mpv: Option<String>,
         ffmpeg: Option<String>,
+        #[serde(rename = "streamEngineVersion", skip_serializing_if = "Option::is_none")]
+        stream_engine_version: Option<&'static str>,
         #[serde(rename = "ac3Encoder")]
         ac3_encoder: bool,
         /// The graphics card can upscale video itself.

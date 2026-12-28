@@ -163,6 +163,7 @@ export type ShellMessage =
       platform: string;
       mpv: string | null;
       ffmpeg: string | null;
+      streamEngineVersion?: string | null;
       /** The Android app's player and its version. */
       player?: string;
       /** Whether the app can re-encode sound to Dolby Digital. */
@@ -245,6 +246,7 @@ export type ShellMessage =
   | { type: 'stream-corrupt'; id:string }
   | { type: 'stream-stats'; id:string; stats:import('@/lib/playback/engine-stream').EngineStats }
   | { type: 'engine-cache'; used:number;limit:number }
+  | { type: 'engine-networks'; networks:{name:string;addresses:string[]}[] }
   | { type: 'engine-probed'; request:string;status:number|null;size:number|null;error:string|null }
   | { type: 'github-progress-export-result'; request: string; file: string | null; error: string | null }
   | { type: 'open-community-result'; request: string; opened: boolean }

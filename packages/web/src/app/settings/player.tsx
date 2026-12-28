@@ -1,4 +1,4 @@
-import { hasStreamEngine,syncEngineSettings } from '@/lib/playback/engine-stream';
+import { hasStreamEngine,hasWireguardConfig,setWireguardConfig } from '@/lib/playback/engine-stream';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -101,7 +101,19 @@ function StreamEngineCard() {
   const [usenet,setUsenet]=useSetting(settings.streamEngine.usenet);
   const [upload,setUpload]=useSetting(settings.streamEngine.upload);
   const [cache,setCache]=useSetting(settings.streamEngine.cache);
-  React.useEffect(()=>{syncEngineSettings();},[torrent,usenet,upload,cache]);
+  const [route,setRoute]=useSetting(settings.streamEngine.route);
+  const [adapter,setAdapter]=useSetting(settings.streamEngine.adapter);
+  const [networks,setNetworks]=React.useState<string[]>([]);
+  const [networkBusy,setNetworkBusy]=React.useState(false);
+  const [config,setConfig]=React.useState('');
+  const [configured,setConfigured]=React.useState(hasWireguardConfig);
+  function refreshNetworks(){
+    setNetworkBusy(true);
+    void ask({type:'engine-networks'},'engine-networks',{timeoutMs:10000})
+      .then(result=>setNetworks(result.networks.map(n=>n.name)))
+      .catch(()=>toast.error(t`Network adapters are unavailable.`)).finally(()=>setNetworkBusy(false));
+  }
+  React.useEffect(()=>{if(route==='adapter')refreshNetworks();},[route]);
   const [disk,setDisk]=React.useState<{used:number;limit:number}>();
   const [busy,setBusy]=React.useState(false);
   function readCache(clear:boolean){setBusy(true);void ask({type:'engine-cache',clear},'engine-cache',{timeoutMs:10000}).then(setDisk).catch(()=>toast.error(t`The stream cache is unavailable.`)).finally(()=>setBusy(false));}
@@ -111,7 +123,10 @@ function StreamEngineCard() {
     <Switch side="right" label={t`Play Usenet versions`} help={t`Use the news servers supplied by your connected source. Encrypted connections only.`} value={usenet} onValueChange={setUsenet}/>
     {torrent&&<Switch side="right" label={t`Allow torrent upload`} help={t`Share verified pieces with peers at up to 256 KiB/s.`} value={upload>0} onValueChange={v=>setUpload(v?256:0)}/>}
     {(torrent||usenet)&&<SettingsRow label={t`Stream cache`} help={t`Maximum data kept on this device. Changes apply when the engine next starts.`}><Select options={[1,2,5,10,20].map(value=>({value:String(value),label:t`${value} GB`}))} value={String(cache)} onValueChange={value=>setCache(Number(value))}/></SettingsRow>}
-    {(torrent||usenet)&&<SettingsRow label={t`Cached data`} help={disk?t`${used} of ${limit}`:t`Cache is only cleared while no stream is open.`}><div className="flex gap-2"><Button disabled={busy} intent="gray-outline" onClick={()=>readCache(false)}><Trans>Check</Trans></Button><Button disabled={busy} intent="gray-outline" onClick={()=>readCache(true)}><Trans>Clear cache</Trans></Button></div></SettingsRow>}
+    {(torrent||usenet)&&<SettingsRow label={t`Engine network`} help={t`Only torrent and Usenet traffic uses this route. Playback stops if you change the route; an unavailable route never falls back to the system network.`}><Select options={[{value:'system',label:t`System network`},{value:'adapter',label:t`Network adapter`},{value:'wireguard',label:'WireGuard'}]} value={route} onValueChange={value=>setRoute(value as typeof route)}/></SettingsRow>}
+    {(torrent||usenet)&&route==='adapter'&&<SettingsRow label={t`Network adapter`} help={t`Choose your connected VPN adapter, or refresh after connecting it.`}><div className="flex gap-2"><Select placeholder={t`Choose an adapter`} options={Array.from(new Set([...networks,...(adapter?[adapter]:[])])).map(value=>({value,label:value===adapter&&!networks.includes(value)?t`${value} (not connected)`:value}))} value={adapter} onValueChange={setAdapter}/><Button disabled={networkBusy} intent="gray-outline" onClick={refreshNetworks}><Trans>Refresh</Trans></Button></div></SettingsRow>}
+    {(torrent||usenet)&&route==='wireguard'&&<><Textarea label={t`WireGuard configuration`} help={configured?t`Configuration applied for this session. Paste a replacement to change it.`:t`Paste your own configuration. It is kept in memory only and must be applied again after restarting Tsugi.`} value={config} onValueChange={setConfig} rows={5} spellCheck={false} autoComplete="off"/><div className="flex justify-end gap-2"><Button intent="gray-outline" onClick={()=>{setConfig('');setWireguardConfig('');setConfigured(false);}}><Trans>Clear</Trans></Button><Button disabled={!config.trim()||config.length>65536} onClick={()=>{setWireguardConfig(config);setConfig('');setConfigured(true);toast.success(t`Network configuration applied for this session.`);}}><Trans>Apply</Trans></Button></div></>}
+    {(torrent||usenet)&&<SettingsRow label={t`Cached data` } help={disk?t`${used} of ${limit}`:t`Cache is only cleared while no stream is open.`}><div className="flex gap-2"><Button disabled={busy} intent="gray-outline" onClick={()=>readCache(false)}><Trans>Check</Trans></Button><Button disabled={busy} intent="gray-outline" onClick={()=>readCache(true)}><Trans>Clear cache</Trans></Button></div></SettingsRow>}
   </SettingsCard>;
 }
 
