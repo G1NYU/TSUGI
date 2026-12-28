@@ -1,11 +1,22 @@
 import { currentHost } from './hosts';
+import {appBridge} from './hosts/shell/bridge';
+import {settings} from './settings';
 import { isTextField } from './input/focus';
 
 /**
  * A TV lays the page out at 1280 x 720 whatever its resolution, a size read
  * from across a room, which also gives it the wide layout.
  */
+let leanback=false;
+/** UI-only opt-in, unlike host.tv this does not disable desktop features. */
+export const tvLayout=()=>!!currentHost().tv||leanback;
 export function setupTv(): void {
+  const native=appBridge();
+  if(native?.platform==='windows'){
+    leanback=settings.interface.leanback.read();
+    document.documentElement.toggleAttribute('data-leanback',leanback);
+    native.send({type:'tv-layout',enabled:leanback});
+  }
   if (!currentHost().tv) return;
   document.documentElement.dataset.tv = '';
   document

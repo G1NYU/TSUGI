@@ -4,6 +4,7 @@ import { Select } from '@aiostreams/ui/select';
 import { Switch } from '@aiostreams/ui/switch';
 import { dateFormat } from '@/lib/format';
 import { currentHost } from '@/lib/hosts';
+import { appBridge } from '@/lib/hosts/shell/bridge';
 import { HIDDEN_LOCALES, LOCALES, localeName, systemLocale } from '@/lib/i18n';
 import {
   settings,
@@ -248,11 +249,19 @@ function WatchTrailerCard() {
   </SettingsCard>;
 }
 
+function LeanbackCard(){
+  const [enabled,setEnabled]=useSetting(settings.interface.leanback);
+  if(appBridge()?.platform!=='windows')return null;
+  return <SettingsCard name="tv-layout" title={t`TV layout`} holds="device">
+    <Switch label={t`TV-friendly layout`} help={t`Scale the interface for a large screen and use controller-friendly navigation. Your TSUGI workspaces stay available. Applies when you reopen the app.`} value={enabled} onValueChange={setEnabled}/>
+  </SettingsCard>;
+}
 export function InterfaceSection() {
   const localWatch=React.useContext(LocalWatchSettings);
   return (
     <>
       <LanguageCard />
+      <LeanbackCard />
       {localWatch?<WatchTrailerCard/>:<NavigationCard />}
     </>
   );

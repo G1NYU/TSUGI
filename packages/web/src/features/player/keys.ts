@@ -6,6 +6,7 @@ import {
   chapterSeekMs,
 } from '@/lib/playback/chapters';
 import { currentHost } from '@/lib/hosts';
+import { tvLayout } from '@/lib/tv';
 import {
   focusOn,
   keyboardFocus,
@@ -186,7 +187,7 @@ export function usePlayerKeys(keys: PlayerKeys): void {
     };
     // A remote's own volume keys set a TV's volume, so Up and Down change channel or bring the controls back.
     const upDown = (sign: number): Outcome => {
-      if (!currentHost().tv) return nudgeVolume(sign);
+      if (!tvLayout()) return nudgeVolume(sign);
       // Down moves down the list, to the next channel.
       if (!k().visible() && k().zap?.step) return zapStep(-sign);
       focusControls();
@@ -338,13 +339,13 @@ export function usePlayerKeys(keys: PlayerKeys): void {
       )
     );
     stops.push(
-      onAction('back', () => {
+      onAction('back', (input) => {
         if (k().endScrub(false)) return;
         const el = keyboardFocus();
         if (el && k().root.current?.contains(el)) {
           el.blur();
           k().hide();
-        } else if (currentHost().tv && k().visible()) k().hide();
+        } else if (tvLayout() && input!=='Escape' && k().visible()) k().hide();
         else if (!currentHost().back?.()) k().onBack();
       })
     );

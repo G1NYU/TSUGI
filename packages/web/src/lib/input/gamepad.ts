@@ -1,6 +1,7 @@
 import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
 import { dispatch, holdable, noteGamepadInput, pressAndHold } from './dispatch';
 import { sendKey } from './focus';
+import {stickArrow,type StickArrow} from './gamepad-axis';
 
 /** The standard mapping's buttons in order; the d-pad sends the arrow keys. */
 const BUTTONS = [
@@ -22,7 +23,6 @@ const BUTTONS = [
   'ArrowRight',
 ];
 
-const STICK = 0.6;
 const REPEAT_AFTER_MS = 400;
 const REPEAT_MS = 110;
 
@@ -82,17 +82,17 @@ const gamepads = () => {
   catch { return []; } // An embedded host can disable the API by policy.
 };
 
-function pressed(): Set<string> {
+function pressed(sticks:Map<number,StickArrow>): Set<string> {
   const down = new Set<string>();
-  for (const pad of gamepads()) {
+  const pads=gamepads();
+  for(const index of sticks.keys())if(!pads.some(pad=>pad.index===index))sticks.delete(index);
+  for (const pad of pads) {
     pad.buttons.forEach((button, i) => {
       if (button.pressed && BUTTONS[i]) down.add(BUTTONS[i]);
     });
     const [x = 0, y = 0] = pad.axes;
-    if (y < -STICK) down.add('ArrowUp');
-    if (y > STICK) down.add('ArrowDown');
-    if (x < -STICK) down.add('ArrowLeft');
-    if (x > STICK) down.add('ArrowRight');
+    const arrow=stickArrow(x,y,sticks.get(pad.index));
+    if(arrow){sticks.set(pad.index,arrow);down.add(arrow);}else sticks.delete(pad.index);
   }
   return down;
 }
@@ -146,16 +146,18 @@ function hearButtons(
 /** Polls connected gamepads while the window has focus. */
 function pollGamepads(): () => void {
   const state = presses();
+  const sticks=new Map<number,StickArrow>();
   let frame = 0;
   let neutral = false;
   const dropHeld = () => {
+    sticks.clear();
     neutral = true;
     state.letGo(true);
   };
   const poll = (now: number) => {
     frame = requestAnimationFrame(poll);
     if (!document.hasFocus()) return dropHeld();
-    const down = pressed();
+    const down = pressed(sticks);
     if (neutral) {
       if (!down.size) neutral = false;
       return;

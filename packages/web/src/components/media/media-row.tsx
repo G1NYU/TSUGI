@@ -13,6 +13,7 @@ import { Skeleton } from '@aiostreams/ui/skeleton';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useMediaQuery } from '@aiostreams/ui/hooks/media-query';
 import { currentHost } from '@/lib/hosts';
+import { tvLayout } from '@/lib/tv';
 import { scrolled, scrollToStart, startOf } from '@/lib/direction';
 import {
   settings,
@@ -532,7 +533,7 @@ export function MediaRow({
   const touch = useMediaQuery('(pointer: coarse)');
   const watchResize = useSidebarResize();
   if (!loading && !items.length) return null;
-  const native = !!currentHost().tv || touch;
+  const native = tvLayout() || touch;
   const skeletons = (count: number) =>
     Array.from({ length: count }, (_, i) => (
       <Slide key={loading ? i : items.length + i} placeholder={animateCards && !waiting} className={width}>

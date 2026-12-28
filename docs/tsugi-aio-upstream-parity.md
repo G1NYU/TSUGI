@@ -144,7 +144,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `4a6e324c1` | refactor(web): split media-row into a folder | manual-port-or-equivalent-review |
 | `9d3b07042` | fix(web): draw grid cells just past the sides of the view | ported batch 6; expanded CI pending |
 | `7a022237f` | perf(web): draw the artwork wash in pieces where no worker can | manual-port-or-equivalent-review |
-| `4dac3d182` | perf(web): draw fewer cards in rows on TVs | manual-port-or-equivalent-review |
+| `4dac3d182` | perf(web): draw fewer cards in rows on TVs | adapted batch 16; smaller row windows on opt-in TV layout |
 | `48d3bab49` | fix(web): let focus stop at a row still loading | manual-port-or-equivalent-review |
 | `a32287b99` | fix(web): scroll the settings tabs and content in their own panes | manual-port-or-equivalent-review |
 | `3a94dcb77` | perf(web): render what is under a title's header after it | adapted batch 15; header paints first, lower part deferred while restoring scroll |
@@ -169,14 +169,14 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `202608cb1` | refactor(web): build the apps' bridge into bridge.js | manual-port-or-equivalent-review |
 | `d00ab69f7` | refactor(desktop): use the web app's bridge.js | manual-port-or-equivalent-review |
 | `26a8e36a7` | refactor(web): add host.app in place of appKind() | manual-port-or-equivalent-review |
-| `64bc21f92` | feat(web): add a TV layout setting | manual-port-or-equivalent-review |
+| `64bc21f92` | feat(web): add a TV layout setting | adapted batch 16; optional Windows TV-friendly layout, default off and retains TSUGI workspace capabilities |
 | `05ffda55a` | fix(web): show the player settings each app declares | manual-port-or-equivalent-review |
 | `7c8be3be0` | refactor(desktop): add the player's features and settings to the bridge facts | manual-port-or-equivalent-review |
 | `afed00bab` | refactor(web): add host members for the apps' updates, reports, Discord and window | manual-port-or-equivalent-review |
 | `e8736916b` | refactor(web): read the apps' bridge only in lib/hosts | manual-port-or-equivalent-review |
 | `9d0a4216d` | refactor(web): replace the remaining host-name checks with host members | manual-port-or-equivalent-review |
 | `48d75c698` | fix(web): read whether our renderer draws the page from the apps' bridge | manual-port-or-equivalent-review |
-| `df88fa668` | fix(web): give focus back from a calendar day's list, and close it on a pick | manual-port-or-equivalent-review |
+| `df88fa668` | fix(web): give focus back from a calendar day's list, and close it on a pick | adapted batch 16; calendar day modal releases focus and closes on selection |
 | `f07d3e001` | feat(web): pick a page's catalog or group from its title, with its controls in one bar | manual-port-or-equivalent-review |
 | `b7be2355b` | feat(web): draw the docked player's video beneath the page | manual-port-or-equivalent-review |
 | `88288d773` | feat(web): show the current time on the guide's now line | adapted in batch 4; time label, gaps, full-row key scrolling with existing artwork and theme |
@@ -203,7 +203,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `a29cc048c` | feat(android): add Vimu to the external players | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `3cac11bae` | fix(web): fail over from a version far shorter than its title | manual-port-or-equivalent-review; adapted in batches 2–3, expanded CI passed |
 | `7af1ada56` | fix(web): end a keyed glide where the page ends once its layers are home | ported batch 6; expanded CI pending |
-| `79629036d` | fix(web): bring the player's controls up with Up and Down in the TV layout | pending optional upstream tvLayout dependency; do not change Windows volume controls by default |
+| `79629036d` | fix(web): bring the player's controls up with Up and Down in the TV layout | adapted batch 16; optional TV-friendly layout routes arrows to controls without changing ordinary desktop volume controls |
 | `1d303468c` | fix(web): keep up and down inside a tab's panel while it has anything that way | manual-port-or-equivalent-review |
 | `48b55b25d` | fix(web): add regainFocus in place of useRestoreFocus | manual-port-or-equivalent-review |
 | `c8d090680` | fix(web): mark where the keys start on pages and screens without a start | manual-port-or-equivalent-review |
@@ -223,9 +223,9 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `14188c827` | fix(web): keep an opened card open under its menu, and open it once whole | manual-port-or-equivalent-review |
 | `a02a74d56` | fix(web): keep the read gap for embedded subtitles while the clock is stopped | clean-patch-candidate; ported, batch 1 CI passed |
 | `e2f0931c6` | fix(web): list a single version too when Play lists versions | exact behavioral equivalent in shipping Kai: deliberate list immediately via showList irrespective of count; verified via existing AIO picker flow |
-| `39365203d` | fix(web): press one arrow per stick push, along its larger axis | manual-port-or-equivalent-review |
+| `39365203d` | fix(web): press one arrow per stick push, along its larger axis | adapted batch 16; one dominant stick axis with hysteresis and per-controller neutral/disconnect safeguards |
 | `cff4626a5` | fix(web): toggle play on Space on the seek bar | clean-patch-candidate; ported, batch 1 CI passed |
-| `9b3b8e72f` | fix(web): put woken player controls away first on Back, except a keyboard's Escape | manual-port-or-equivalent-review |
+| `9b3b8e72f` | fix(web): put woken player controls away first on Back, except a keyboard's Escape | adapted batch 16; TV-style Back hides visible controls, keyboard Escape still exits |
 | `7ec2eb826` | feat(web): bind a gamepad's View, Menu and triggers to Search, play or pause and chapters | equivalent configurable actions in TSUGI shortcuts; keep approved Menu→controller search, X→play/pause and previously unassigned triggers; no forced remap |
 | `e7094481f` | fix(web): hold chapter pictures back only while the scrub strip is missing some | clean-patch-candidate; ported, batch 1 CI passed |
 | `68c4f9b5a` | feat(web): group the player's subtitles by language | manual-port-or-equivalent-review; adapted in batch 3, expanded CI passed |
@@ -244,8 +244,12 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `6e82c42d9` | fix(web): clear data-nav-out from cards whose content is dropped | manual-port-or-equivalent-review |
 | `ab1a30b74` | fix(web): show a link's address and QR code on TVs without a browser | manual-port-or-equivalent-review |
 | `3da6b35c3` | fix(web): leave out the file pickers on TVs without one | manual-port-or-equivalent-review |
-| `4560905e3` | fix(desktop): zoom the TV layout to fit 1280x720 | manual-port-or-equivalent-review |
-| `f2155806e` | fix(web): wrap the filter bar and give its tabs their own row on phones | manual-port-or-equivalent-review |
-| `d3393357b` | fix(web): grow option menus past their anchor and across a phone's width | manual-port-or-equivalent-review |
+| `4560905e3` | fix(desktop): zoom the TV layout to fit 1280x720 | adapted batch 16; native DPI-aware fit to a 1280×720 canvas on large screens, no shrink on compact windows or PiP |
+| `f2155806e` | fix(web): wrap the filter bar and give its tabs their own row on phones | equivalent custom TSUGI Discover and Favourites filter rows already separate and wrap responsively |
+| `d3393357b` | fix(web): grow option menus past their anchor and across a phone's width | equivalent TSUGI adaptive option menus; retain approved shared surfaces |
 | `ba812554a` | feat(web): add Khmer to the audio and subtitle languages (#2259) | clean-patch-candidate; ported, batch 1 CI passed |
 | `57eadd3e6` | fix(web): only look for desktop players when the app can launch them (#2272) | manual-port-or-equivalent-review |
+
+## Sixteenth catch-up batch: opt-in TV-friendly desktop input
+
+Windows users can opt into a larger controller-friendly canvas in Interface settings, applied on reopening. Native WebView2 zoom is DPI-aware, does not shrink compact windows, and resets during PiP; video frame measurements follow zoom. Desktop platform authority, profiles, native player and existing workspaces remain available, and default desktop arrow/volume behavior remains unchanged. One dominant analogue stick axis with hysteresis prevents duplicate diagonal movement; focused calendar day details close and restore focus. The standalone renderer verifies all eleven engine protocol fixtures including opt-in and default layout IPC; six narrow unit tests passed. Windows-native CI remains the gate for actual native zoom API and geometry. Physical television/controller hardware is not established by these fixtures.

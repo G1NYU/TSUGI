@@ -80,6 +80,21 @@ fn sync_window(
     Some(())
 }
 
+#[cfg(windows)]
+fn fit_leanback(window:&Window,webview:&wry::WebView,video:&platform::VideoSurface,
+    enabled:bool,pip:bool,last_frame:Option<aiostreams_desktop_core::bridge::VideoFrame>,zoom:&mut f64)->bool{
+    let size=window.inner_size();
+    if size.width==0||size.height==0||window.is_minimized(){return false;}
+    let raster=platform::page_scale(webview).unwrap_or(window.scale_factor());
+    let desired=platform::leanback_zoom(size.width,size.height,raster,enabled,pip);
+    if (*zoom-desired).abs()<0.0001||!platform::set_page_zoom(webview,desired){return false;}
+    *zoom=desired;
+    // The next page frame follows the new CSS geometry; the previous one
+    // must not stay measured at the unzoomed size while that frame arrives.
+    video.frame(last_frame,raster*desired);
+    true
+}
+
 fn report_window_state(window: &Window, fullscreen: &mut bool, maximized: &mut bool, emit: impl Fn(Outbound)) {
     let now = window.fullscreen().is_some();
     if now != *fullscreen {
@@ -1050,6 +1065,9 @@ pub fn run(app: App) {
     let mut maximized = window.is_maximized();
     let mut remaximize = false;
     let mut pip: Option<Pip> = None;
+    #[cfg(windows)] let mut leanback=false;
+    #[cfg(windows)] let mut leanback_zoom=1.0;
+    #[cfg(windows)] let mut last_video_frame=None;
     let mut save_at: Option<Instant> = None;
     #[cfg(target_os = "macos")]
     let mut exit_at: Option<Instant> = None;
@@ -1078,6 +1096,9 @@ pub fn run(app: App) {
             webview_window.settle_minimize(&window, &webview);
             #[cfg(windows)]
             if sync_window(&mut webview_window, &window, &webview, &video).is_some() {
+                if fit_leanback(&window,&webview,&video,leanback,pip.is_some(),last_video_frame,&mut leanback_zoom){
+                    webview_window.prepare_restore(false,true,Some(aiostreams_desktop_core::bridge::RestorePreviewInvalidation::Resize));
+                }
                 report_window_state(&window, &mut fullscreen, &mut maximized, emit);
             }
             match &pip {
@@ -1502,6 +1523,13 @@ pub fn run(app: App) {
                 }
                 #[cfg(windows)]
                 webview_window.suspend_frames(pip.is_some() || window.fullscreen().is_some());
+                #[cfg(windows)]
+                {
+                    if fit_leanback(&window,&webview,&video,leanback,pip.is_some(),last_video_frame,&mut leanback_zoom){
+                        webview_window.prepare_restore(false,true,Some(aiostreams_desktop_core::bridge::RestorePreviewInvalidation::Resize));
+                    }
+                    settle_window(&mut save_at,flow);
+                }
                 emit(Outbound::Pip {
                     value: pip.is_some(),
                 });
@@ -1526,9 +1554,16 @@ pub fn run(app: App) {
                 #[cfg(windows)]
                 settle_window(&mut save_at, flow);
             }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::TvLayout(enabled)) => {
+                leanback=enabled;
+                settle_window(&mut save_at,flow);
+            }
             Event::UserEvent(UserEvent::VideoFrame(frame)) => {
                 #[cfg(windows)]
-                let scale = platform::page_scale(&webview).unwrap_or(window.scale_factor());
+                {last_video_frame=frame;}
+                #[cfg(windows)]
+                let scale = platform::page_scale(&webview).unwrap_or(window.scale_factor())*leanback_zoom;
                 #[cfg(not(windows))]
                 let scale = window.scale_factor();
                 video.frame(frame, scale);

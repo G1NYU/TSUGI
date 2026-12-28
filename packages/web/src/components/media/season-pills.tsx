@@ -10,7 +10,7 @@ import {
   useCarousel,
 } from '@aiostreams/ui/carousel';
 import { cn } from '@aiostreams/ui/core/styling';
-import { currentHost } from '@/lib/hosts';
+import { tvLayout } from '@/lib/tv';
 import { scrolled, scrollToStart, startOf } from '@/lib/direction';
 import { tab, tabList } from '@/lib/input';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
@@ -43,7 +43,7 @@ export function SeasonPills({
     </ItemMenu>
   ));
   // Embla watches its slides with an intersection observer (see hooks/use-in-view.ts).
-  if (currentHost().tv) return <TvPills selected={selected}>{pills}</TvPills>;
+  if (tvLayout()) return <TvPills selected={selected}>{pills}</TvPills>;
   return (
     <Carousel
       data-ui="season-pills"

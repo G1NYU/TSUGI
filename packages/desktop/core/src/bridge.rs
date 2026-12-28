@@ -749,6 +749,7 @@ pub enum Inbound {
     Pip {
         value: Option<bool>,
     },
+    TvLayout { enabled: bool },
     /// The video small over the page, where its mini player leaves room; none fills the window
     /// behind the page again.
     PlayerFrame {

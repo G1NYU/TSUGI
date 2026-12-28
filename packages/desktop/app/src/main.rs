@@ -69,6 +69,8 @@ pub enum UserEvent {
     #[cfg(windows)]
     TsugiInstallPrepared(String, Result<(tsugi_update::Handoff, Option<reading::ReaderUpdateGuard>), &'static str>),
     VideoFrame(Option<VideoFrame>),
+    #[cfg(windows)]
+    TvLayout(bool),
     Minimize,
     Close,
     /// Explicit notification-area Exit never follows the window-close preference.
@@ -1138,6 +1140,12 @@ pub fn handle(
         #[cfg(windows)]
         Inbound::SetMusicDesktopPreferences { preferences } =>
             send(UserEvent::MusicDesktopPreferences(Some(preferences))),
+        Inbound::TvLayout { enabled } => {
+            #[cfg(windows)]
+            send(UserEvent::TvLayout(enabled));
+            #[cfg(not(windows))]
+            let _=enabled;
+        }
         Inbound::PlayerFrame { frame } => {
             if let Some(p) = player.as_ref() {
                 let shown = frame.is_none_or(|frame| frame.subtitles);

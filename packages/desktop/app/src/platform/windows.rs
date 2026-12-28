@@ -541,6 +541,29 @@ pub fn page_scale(webview: &wry::WebView) -> Option<f64> {
     (scale > 0.0).then_some(scale)
 }
 
+/// Magnify a large display to a 1280×720 reading canvas without shrinking a
+/// small window below its ordinary responsive layout. Native PiP keeps 1×.
+pub fn leanback_zoom(width:u32,height:u32,scale:f64,enabled:bool,pip:bool)->f64{
+    if !enabled||pip||!scale.is_finite()||scale<=0.0{return 1.0;}
+    let fits=(f64::from(width)/scale/1280.0).min(f64::from(height)/scale/720.0);
+    ((fits*1000.0).floor()/1000.0).clamp(1.0,5.0)
+}
+pub fn set_page_zoom(webview:&wry::WebView,zoom:f64)->bool{
+    use wry::WebViewExtWindows;
+    unsafe{webview.controller().SetZoomFactor(zoom)}.is_ok()
+}
+#[cfg(test)]
+mod leanback_tests{
+    use super::*;
+    #[test] fn fits_display_and_preserves_small_window_and_pip(){
+        assert_eq!(leanback_zoom(2560,1440,1.0,true,false),2.0);
+        assert_eq!(leanback_zoom(3840,2160,1.5,true,false),2.0);
+        assert_eq!(leanback_zoom(1920,1080,1.0,false,false),1.0);
+        assert_eq!(leanback_zoom(440,840,1.0,true,false),1.0);
+        assert_eq!(leanback_zoom(3840,2160,1.0,true,true),1.0);
+    }
+}
+
 fn monitor_area(monitor: HMONITOR) -> Option<RECT> {
     // SAFETY: MONITORINFO is plain data, which the call fills.
     unsafe {

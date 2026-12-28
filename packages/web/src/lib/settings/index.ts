@@ -417,6 +417,7 @@ const discord = record(DISCORD_EVENTS, (event) =>
  */
 export const settings = {
   interface: {
+    leanback: local(device<boolean>('tsugi-tv-layout-v1', false)),
     /** A catalog's locale, or `auto` for the system's language. */
     language: synced<string>(
       'language',

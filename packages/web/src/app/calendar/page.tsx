@@ -28,6 +28,7 @@ import { MediaRow } from '@/components/media/media-row';
 import { MovieGlyph } from '@/components/movie-icons';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 import { Anchor } from '@/components/anchor';
+import { useRestoreFocus } from '@/lib/input';
 import { kaiEdition } from '@/lib/edition';
 import { usePageShown } from '@/lib/page-shown';
 import { SeriesDiscovery } from '@/components/shell/series-discovery';
@@ -91,7 +92,7 @@ const entryState = (item: BaseItemDto) => ({
   'data-in-progress': (progressOf(item) ?? 0) > 0 || undefined,
 });
 
-function EpisodeRow({ item }: { item: BaseItemDto }) {
+function EpisodeRow({ item,onPick }: { item: BaseItemDto;onPick?:()=>void }) {
   const { client } = useSession();
   const played = !!item.UserData?.Played;
   const subtitle = itemSubtitle(item);
@@ -101,6 +102,7 @@ function EpisodeRow({ item }: { item: BaseItemDto }) {
       href={href(itemPath(item))}
       data-ui="calendar-entry"
       {...entryState(item)}
+      onClick={onPick}
       data-focus="own"
       className={cn(
         'flex items-center gap-3 rounded-xl p-1 transition-colors hover:bg-white/5 focus-visible:bg-white/10',
@@ -440,6 +442,7 @@ export function CalendarPage({ month }: { month?: string }) {
   const first = parseMonth(month);
   const days = gridDays(first, React.useMemo(weekStart, []));
   const [openDay, setOpenDay] = React.useState<Date | null>(null);
+  const restoreFocus=useRestoreFocus(!!openDay);
   const [monthView, setMonthView] = React.useState(false);
   const now = new Date();
   const current = monthKey(first) === monthKey(now);
@@ -580,12 +583,13 @@ export function CalendarPage({ month }: { month?: string }) {
         data-name="calendar-day"
         open={!!openDay}
         onOpenChange={(open) => !open && setOpenDay(null)}
+        onCloseAutoFocus={restoreFocus}
         title={openDay ? longDay(openDay) : undefined}
         contentClass="max-w-lg"
       >
         <div className="space-y-1">
           {(openDay ? (byDay.get(dayKey(openDay)) ?? []) : []).map((item) => (
-            <EpisodeRow key={item.Id} item={item} />
+            <EpisodeRow key={item.Id} item={item} onPick={()=>setOpenDay(null)}/>
           ))}
         </div>
       </Modal>

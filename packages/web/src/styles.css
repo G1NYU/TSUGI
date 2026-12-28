@@ -381,7 +381,7 @@ html[data-pointer-focus] :focus-visible [data-focus-frame] {
   outline-offset: 2px;
 }
 /* Seen from across a room. */
-[data-tv] [data-focus='own']:focus-visible [data-focus-frame] {
+:is([data-tv],[data-leanback]) [data-focus='own']:focus-visible [data-focus-frame] {
   outline-width: 3px;
 }
 /* A card opened in its row draws its opened layer in place of its own parts.
@@ -445,7 +445,7 @@ html[data-pointer-focus] :focus-visible [data-focus-frame] {
     --time: 1rem;
   }
 }
-[data-tv] [data-ui='player-controls'] {
+:is([data-tv],[data-leanback]) [data-ui='player-controls'] {
   --control: 3.25rem;
   --icon: 1.85rem;
   --title: 1.25rem;
