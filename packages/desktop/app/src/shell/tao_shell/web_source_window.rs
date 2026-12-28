@@ -147,7 +147,7 @@ mod tests {
         let root=std::env::temp_dir().join(format!("tsugi-web-source-public-qa-{}",std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let bounds=Bounds{x:0.0,y:0.14,width:1.0,height:0.86};
-        for (index, home) in ["https://atsu.moe/","https://chikari.moe/","https://webnex.cc/"].into_iter().enumerate() {
+        for (index, home) in ["https://swarm.ws/","https://www.mangago.me/","https://lunarx.cz/manga"].into_iter().enumerate() {
             let source=format!("{:032x}",index+1);
             let mut site=match WebSourceWindow::open(&owner,root.clone(),"read".into(),source.clone(),home.into(),home.into(),bounds,index as u64+1) {
                 Ok(site)=>site,
