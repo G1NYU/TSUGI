@@ -19,6 +19,18 @@ export function installPad() {
     // A tap releases as soon as the real poller has seen the down state.
     // Arbitrary frame counts can accidentally turn a tap into a 500ms hold on slow CI.
     async press(index){button(index,true);await polled();button(index,false);await polled();await frames(1);},
+    async nonstandard(){
+      const unknown={...pad(),index:2,mapping:'',axes:[-1,-1,0,0]};
+      unknown.buttons[9].pressed=true;
+      slots[2]=unknown;
+      window.dispatchEvent(new Event('gamepadconnected'));
+      await polled();await frames();
+      unknown.buttons[9].pressed=false;
+      await polled();await frames();
+      slots[2]=null;
+      window.dispatchEvent(new Event('gamepaddisconnected'));
+      await frames();
+    },
     async stick(x,y){first.axes[0]=x;first.axes[1]=y;await frames();first.axes[0]=0;first.axes[1]=0;await frames();},
     async holdFor(index,duration){button(index,true);await new Promise(resolve=>setTimeout(resolve,duration));button(index,false);await frames();},
     async blurWhileHeld(index){

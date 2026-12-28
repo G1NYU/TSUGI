@@ -2,7 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('@lingui/core/macro', () => ({t: (s: TemplateStringsArray) => s.join('')}));
 vi.mock('@/lib/languages', async () => await import('../src/lib/languages'));
 vi.mock('@/lib/subtitles/tracks', async () => await import('../src/lib/subtitles/tracks'));
+vi.mock('@/lib/jellyfin/session',()=>({useOptionalSession:()=>null}));
+vi.mock('@/lib/storage',()=>({storage:{}}));
 vi.mock('@/lib/jellyfin/user-config', () => ({ORIGINAL_LANGUAGE:'OriginalLanguage',audioLanguages:(p:PlaybackPrefs)=>p.AudioLanguages??[],subtitleLanguages:(p:PlaybackPrefs)=>p.SubtitleLanguages??[]}));
+import { withShowPick, settingsAudio } from '../src/lib/playback/show-tracks';
 import { chooseTracks } from '../src/lib/playback/track-picks';
 import { byLanguage, preferredSubtitle } from '../src/lib/subtitles/tracks';
 import type { EngineTrack, ServerSubtitle } from '../src/lib/playback/engine';
@@ -46,5 +49,26 @@ describe('AIO subtitle preferences are independent of player engine defaults',()
   it('uses the server default when no earlier embedded track is flagged',()=>{
     const flagged={...external,stream:{...external.stream,IsDefault:true}};
     expect(pick([audio,full],'Default',true,[flagged])).toBe('server:1');
+  });
+});
+
+
+describe('remembered track choices per movie and show',()=>{
+  const base:PlaybackPrefs={AudioLanguages:['eng'],SubtitleLanguages:['eng'],SubtitleMode:'Default',PlayDefaultAudioTrack:true};
+  it('respects exact movie identity while episode picks remain series-scoped',()=>{
+    const picks={'movie-one':'jpn|off','series-one':'fra|eng:forced'};
+    const movie=withShowPick(base,picks,{Type:'Movie',Id:'movie-one'});
+    expect(movie.AudioLanguages).toEqual(['jpn','eng']);
+    expect(movie.SubtitleMode).toBe('None');
+    expect(withShowPick(base,picks,{Type:'Movie',Id:'movie-two'})).toEqual(base);
+    const episode=withShowPick(base,picks,{Type:'Episode',Id:'episode-two',SeriesId:'series-one'});
+    expect(episode.AudioLanguages).toEqual(['fra','eng']);
+    expect(episode.SubtitleTypes?.[0]).toBe('forced');
+    expect(withShowPick({...base,RememberAudioSelections:false,RememberSubtitleSelections:false},picks,{Type:'Movie',Id:'movie-one'}).AudioLanguages).toEqual(['eng']);
+  });
+  it('compares against the actual default flag rather than the language preference alone',()=>{
+    const source={MediaStreams:[{Index:0,Type:'Audio' as const,Language:'eng'},{Index:1,Type:'Audio' as const,Language:'jpn',IsDefault:true}],DefaultAudioStreamIndex:1};
+    expect(settingsAudio(base,source)).toBe('jpn');
+    expect(settingsAudio({...base,PlayDefaultAudioTrack:false},source)).toBe('eng');
   });
 });

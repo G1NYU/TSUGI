@@ -223,6 +223,10 @@ export async function verifyAioHomeResumeBrowser({browser,origin,installDesktopF
       const keyboardField=controllerDialog.locator('[data-ui="search-input"]');
       const key=value=>keyboard.locator(`[data-controller-key="${value}"]`);
       const searchRequestsBefore=requests.filter(r=>r.path==='/controller-search').length;
+      await page.evaluate(()=>{window.__focusBeforeUnknown=document.activeElement;});
+      await page.evaluate(()=>window.__testPads.nonstandard());
+      assert.equal(await controllerDialog.count(),0,'non-standard gamepad does not open Search');
+      assert.equal(await page.evaluate(()=>document.activeElement===window.__focusBeforeUnknown),true,'non-standard idle axes do not move focus');
       await pad(9);await keyboard.waitFor();
       await pad(9);await keyboard.waitFor({state:'hidden'});
       await pad(9);await keyboard.waitFor();

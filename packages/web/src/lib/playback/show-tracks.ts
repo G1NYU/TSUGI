@@ -4,7 +4,6 @@ import { storage } from '@/lib/storage';
 import { firstInLanguages, languageCode, sameLanguage } from '@/lib/languages';
 import {
   audioLanguages,
-  ORIGINAL_LANGUAGE,
   subtitleLanguages,
   usePlaybackPrefs,
 } from '@/lib/jellyfin/user-config';
@@ -15,9 +14,11 @@ import {
   subtitleTypes,
 } from '@/lib/subtitles/tracks';
 import type { PlayerController, Track } from './controller';
+import { audioTypes, betterAudioFor } from './audio-tracks';
+import { audioCodes } from './track-picks';
 import type { BaseItemDto, SourceInfo } from '@/lib/jellyfin/types';
 
-/** The user's display preferences under this id hold a pick per show. */
+/** The user's display preferences under this id hold a pick per title. */
 const PREFS_ID = 'aiostreams-web-tracks';
 /**
  * `audio|subtitle`: a language code each, `off` for no subtitles, or empty.
@@ -34,7 +35,7 @@ interface ShowPick {
 /** A channel's programmes share the channel's pick, as episodes share their show's. */
 function showOf(item: BaseItemDto): string | undefined {
   if (item.Type === 'Episode') return item.SeriesId ?? undefined;
-  if (item.Type === 'TvChannel') return item.Id ?? undefined;
+  if (item.Type === 'Movie' || item.Type === 'TvChannel') return item.Id ?? undefined;
   if (item.Type === 'Program') return item.ChannelId ?? undefined;
 }
 
@@ -88,7 +89,7 @@ export function useShowPicks() {
   });
 }
 
-/** The user's languages, with the ones they picked for this show first. */
+/** The user's languages, with the ones they picked for this title first. */
 export function withShowPick(
   settings: PlaybackPrefs,
   picks: Picks | undefined,
@@ -127,17 +128,23 @@ export function withShowPick(
   return out;
 }
 
-/** The audio language the user's settings pick: their first one the version has. */
-function settingsAudio(prefs: PlaybackPrefs, source: SourceInfo) {
-  const tracks = (source.MediaStreams ?? []).filter((s) => s.Type === 'Audio');
-  const original = tracks.find(
-    (s) => s.Index === source.DefaultAudioStreamIndex
-  )?.Language;
-  const languages = audioLanguages(prefs)
-    .map((l) => (l === ORIGINAL_LANGUAGE ? original : l))
-    .filter((l): l is string => !!l);
-  const lang = firstInLanguages(languages, tracks, (s) => s.Language)?.Language;
-  return lang ? languageCode(lang) : undefined;
+/** The audio language the version plays with the user's settings alone. */
+export function settingsAudio(prefs: PlaybackPrefs, source: SourceInfo) {
+  const tracks = (source.MediaStreams ?? [])
+    .filter((s) => s.Type === 'Audio')
+    .map((s) => ({
+      lang: s.Language ?? undefined,
+      title: s.Title ?? undefined,
+      default: !!s.IsDefault,
+    }));
+  const codes = audioCodes(prefs, source);
+  const first = firstInLanguages(codes, tracks, (t) => t.lang) ?? tracks[0];
+  if (!first) return undefined;
+  const played = betterAudioFor(
+    tracks, first, audioTypes(prefs), codes,
+    prefs.PlayDefaultAudioTrack !== false
+  ) ?? first;
+  return played.lang ? languageCode(played.lang) : undefined;
 }
 
 function useSavePick() {
