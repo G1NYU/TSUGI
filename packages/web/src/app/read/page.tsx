@@ -1503,7 +1503,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       eyebrow={featured ? t({ id: 'Continue reading', message: 'Continue reading' }) : t({ id: 'Reading room', message: 'Reading room' })}
       description={featured ? <>
         {featured.author && <span className="manga-feature-author">{featured.author}</span>}
-        <span className="manga-feature-chapter">{featuredChapter?.name}{featuredProgress && <> · {t`Page ${featuredPage} of ${featuredPageCount}`}</>}</span>
+        <span className="manga-feature-chapter">{featuredChapter?.name}{featuredProgress && <> · {t({ id: 'Page {featuredPage} of {featuredPageCount}', message: `Page ${featuredPage} of ${featuredPageCount}` })}</>}</span>
         {featuredProgress && <progress className="manga-feature-progress" value={featuredPage} max={featuredPageCount} aria-label={t({id:'Chapter progress',message:'Chapter progress'})}/>}
       </> : t({ id: 'Find your next story or return to your collection.', message: 'Find your next story or return to your collection.' })}
       actionFeedback={featured && <button type="button" className="tsugi-read-action manga-feature-details" data-ui="manga-feature-details" disabled={busy} onClick={() => openFeaturedDetails(featured,false)}><Trans id="Open details">Open details</Trans></button>}
@@ -1951,7 +1951,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
               {chapter?.isRead && <small className="tsugi-reading-resume-label"><Trans id="Next chapter">Next chapter</Trans></small>}
               <small className="sr-only"><Trans id="Open details">Open details</Trans></small>
             </span></button></CardContextMenu>
-            <button type="button" className="manga-feature-resume" aria-label={t`Resume reading ${title}`} title={t`Resume reading ${title}`}
+            <button type="button" className="manga-feature-resume" aria-label={t({ id: 'Resume reading {title}', message: `Resume reading ${title}` })} title={t({ id: 'Resume reading {title}', message: `Resume reading ${title}` })}
               disabled={busy} onFocus={()=>selectFeatured(manga)} onClick={()=>{selectFeatured(manga);void run(()=>resumeManga(manga));}}><FiBookOpen aria-hidden/></button>
           </div>;
         })}<span className="manga-featured-rim" aria-hidden="true"/></div>
