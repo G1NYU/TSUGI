@@ -41,6 +41,10 @@ Adapt `7cde90513` on native main window only: maximize client rect to actual mon
 
 Import inspected `3cb8a0304`, `be0ab7ddc`, `9d3b07042`, `67998cb63`, `6ff23ede5`, `de1d389f4`, `6435afc1c`, `51cb1cb37`, `7af1ada56`, `31767c3eb`, `df83cb3fd`, and `d3058ca03`. Title mutation completion waits for its own detail rather than unrelated list refresh (actual fixture intentionally holds other series queries until favourite button re-enables); side cells preload to support open-card previews. External player URL optional query separators fixed (unit tests with synthetic addresses). Keyboard navigation considers in-line tabs, scrolled positions, RTL and missing return-focus targets, ends glide at natural boundary, notices can receive focus, remembers last player control and does not wake controls just for a hidden segment skip, moves between seek bar and next card. Adapt `ff252d194` to active native/Radix dialog scope and Windows controller input without allowing scrolling underlying page. Preserve explicitly approved controller defaults and user-editable bindings; upstream default Menu assignment would conflict with TSUGI controller search, which already works, and existing shortcuts already expose chapter actions. No change to saved bindings. Expanded actual renderer tests and native CI pending.
 
+## Seventh catch-up batch: remember movie picks and ignore unmapped controllers
+
+Extend existing per-account/per-title track preference mapping to movies; series and channel preference keys remain intact. Calculate the default audio selection using the same language/default/type ranking as playback, and do not remember a pick if it matches the normal default. The opt-outs still apply, and existing saved preferences are untouched. Restrict browser gamepad interpretation to standard mappings; retain native bridge, blur/disconnect safeguards, and the approved TSUGI shortcuts. Keep the existing Kai explicit version list behavior, which already opens even for a single source. The upstream engine repository is AGPL-3.0 (same as TSUGI); v1.2.12 tag is b0dbbcfd042c028ff6d059e88fd93d0676f1527c. Its host supports lazy torrent and usenet streams, scoped loopback sessions, stats, cache, network/probe APIs; integration must remain opt-in, not assume largest file is the selected episode, and preserve explicit file identity and local-player trust boundaries. Engine integration remains separate from this batch.
+
 ## Mechanical inventory (initial patch status plus dispositions)
 
 Scope: web renderer source, native desktop `app`/`core`, relevant shared language definitions. Ignore translations. Reverse-applicable patch means an exact matching change exists; clean forward candidate means it applies mechanically; divergence must be inspected for equivalent TSUGI features or adapted manually. Initial statuses alone do not prove a feature is missing or working. Later dispositions are recorded only for inspected or imported changes.
@@ -99,7 +103,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `86c0f38bd` | fix(web): leave the WebGPU engine out on TVs | Windows desktop not applicable as current host is not TV; reconsider with optional TV-layout setting |
 | `f1c83e993` | fix(web): wait a second before searching for what is typed | manual-port-or-equivalent-review |
 | `8743180ce` | fix(web): unload the page's video when its player closes with the page | clean-patch-candidate; ported, batch 1 CI passed |
-| `e7eb59adf` | fix(web): read only gamepads in the standard mapping | manual-port-or-equivalent-review |
+| `e7eb59adf` | fix(web): read only gamepads in the standard mapping | adapted batch 7; retain defensive API policy guard, blur/drop and synthetic pad fix |
 | `377537e77` | fix(web): turn off the player buttons' tooltips on TVs | Windows desktop not applicable as current host is not TV; reconsider with optional TV-layout setting |
 | `4389d68d6` | chore: update aiostreams-engine to v1.2.11 | manual-port-or-equivalent-review |
 | `188a4582d` | feat(web): hide player controls on mouse leave (#2134) | clean-patch-candidate; ported, batch 1 CI passed |
@@ -154,7 +158,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `ddb6fab3d` | fix(web): save paged lists a page at a time, each read as the list asks for it | manual-port-or-equivalent-review |
 | `f7a8f39d4` | fix(web): play a programme's channel live when its catch-up ends while still on air | manual-port-or-equivalent-review |
 | `998b45ae9` | fix(web): put back the lines of a WireGuard file typed on one line | manual-port-or-equivalent-review |
-| `1bba69bcb` | fix(web): remember track picks per movie | manual-port-or-equivalent-review |
+| `1bba69bcb` | fix(web): remember track picks per movie | adapted batch 7 using existing account/local preference key and actual audio default algorithm, unit fixtures passed |
 | `7ff1bda87` | fix(web): open an app link to the page shown in its place | manual-port-or-equivalent-review |
 | `6fed39f04` | fix(web): open a version that never loaded as it first would on the next engine | clean-patch-candidate; adapted in batches 2–3, expanded CI passed |
 | `a67cb5ebf` | fix(web): ask for a GPU adapter before playing with WebGPU | manual-port-or-equivalent-review |
@@ -186,7 +190,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `1275a25c8` | fix(web): make the settings tab list vertical, without wrapping | manual-port-or-equivalent-review |
 | `14188c827` | fix(web): keep an opened card open under its menu, and open it once whole | manual-port-or-equivalent-review |
 | `a02a74d56` | fix(web): keep the read gap for embedded subtitles while the clock is stopped | clean-patch-candidate; ported, batch 1 CI passed |
-| `e2f0931c6` | fix(web): list a single version too when Play lists versions | manual-port-or-equivalent-review |
+| `e2f0931c6` | fix(web): list a single version too when Play lists versions | exact behavioral equivalent in shipping Kai: deliberate list immediately via showList irrespective of count; verified via existing AIO picker flow |
 | `39365203d` | fix(web): press one arrow per stick push, along its larger axis | manual-port-or-equivalent-review |
 | `cff4626a5` | fix(web): toggle play on Space on the seek bar | clean-patch-candidate; ported, batch 1 CI passed |
 | `9b3b8e72f` | fix(web): put woken player controls away first on Back, except a keyboard's Escape | manual-port-or-equivalent-review |

@@ -107,8 +107,8 @@ function Behavior(){
           )}
           <Switch
             side="right"
-            label={t`Remember picks per show`}
-            help={t`Subtitles you pick or turn off while watching a show stay that way for its other episodes. Picking what the settings above would show forgets it.`}
+            label={t`Remember picks per title`}
+            help={t`Subtitles you pick or turn off are remembered for that movie, show or channel. Picking what the settings above would show forgets it.`}
             value={prefs.RememberSubtitleSelections !== false}
             onValueChange={(v) => update({ RememberSubtitleSelections: v })}
           />

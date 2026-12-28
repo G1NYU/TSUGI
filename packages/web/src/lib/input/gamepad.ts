@@ -76,15 +76,15 @@ function presses() {
 }
 
 // Older engines return a GamepadList, which has no array methods.
+// Non-standard devices need different mappings (an idle axis can be -1).
 const gamepads = () => {
-  try { return Array.from(navigator.getGamepads()); }
+  try { return Array.from(navigator.getGamepads()).filter((pad): pad is Gamepad => pad?.mapping === 'standard'); }
   catch { return []; } // An embedded host can disable the API by policy.
 };
 
 function pressed(): Set<string> {
   const down = new Set<string>();
   for (const pad of gamepads()) {
-    if (!pad) continue;
     pad.buttons.forEach((button, i) => {
       if (button.pressed && BUTTONS[i]) down.add(BUTTONS[i]);
     });
@@ -162,9 +162,9 @@ function pollGamepads(): () => void {
     }
     state.update(down, now);
   };
-  const connected = () => gamepads().some(Boolean);
+  const connected = () => gamepads().length > 0;
   const start = () => {
-    if (!frame) frame = requestAnimationFrame(poll);
+    if (!frame && connected()) frame = requestAnimationFrame(poll);
   };
   const stop = () => {
     // Losing a held A is not a tap, even if a second pad stays connected.
@@ -176,7 +176,7 @@ function pollGamepads(): () => void {
   window.addEventListener('gamepadconnected', start);
   window.addEventListener('gamepaddisconnected', stop);
   window.addEventListener('blur',dropHeld);
-  if (connected()) start();
+  start();
   return () => {
     window.removeEventListener('gamepadconnected', start);
     window.removeEventListener('gamepaddisconnected', stop);

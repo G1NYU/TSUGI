@@ -101,8 +101,8 @@ export function AudioSection() {
           )}
           <Switch
             side="right"
-            label={t`Remember picks per show`}
-            help={t`An audio track you pick while watching a show sets the language for its other episodes. Picking what the settings above would play forgets it.`}
+            label={t`Remember picks per title`}
+            help={t`The audio language you pick is remembered for that movie, show or channel. Picking what the settings above would play forgets it.`}
             value={prefs.RememberAudioSelections !== false}
             onValueChange={(v) => update({ RememberAudioSelections: v })}
           />
