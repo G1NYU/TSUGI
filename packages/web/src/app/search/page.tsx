@@ -14,9 +14,10 @@ import {
 } from '@aiostreams/ui/context-menu';
 import { CompactSearch } from '@/components/shell/search-controls';
 import { AioSpotlight, type SpotlightGroup } from './spotlight';
-import { looksLikeMediaAddress, parseDirectLink } from '@/lib/playback/direct-link';
+import { looksLikeMediaAddress, parseDirectLink, parseLocalVideoPath } from '@/lib/playback/direct-link';
 import { openDirectLink } from '@/lib/playback/session';
 import { usePageShown } from '@/lib/page-shown';
+import { appBridge, ask } from '@/lib/hosts/shell/bridge';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useDebounce } from '@aiostreams/ui/hooks/debounce';
 import { currentHost, type Hearing } from '@/lib/hosts';
@@ -68,6 +69,12 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
   const debounced = useDebounce(typed, 400);
   const address = looksLikeMediaAddress(typed);
   const direct = address ? parseDirectLink(typed) : null;
+  const localPath = address && appBridge()?.platform === 'windows' ? parseLocalVideoPath(typed) : null;
+  const [pickingFile,setPickingFile] = React.useState(false);
+  const activePick=React.useRef(false);
+  const pickContext=React.useRef({shown,term,base:client.base,userId:user.Id});
+  pickContext.current={shown,term,base:client.base,userId:user.Id};
+  React.useEffect(()=>()=>{pickContext.current.shown=false;},[]);
   const query = address || looksLikeMediaAddress(debounced) ? '' : typed === chosen ? typed : debounced;
   const [combine] = useSetting(settings.interface.combineSearch);
   // One search per kind, so neither fills the other's result limit.
@@ -101,6 +108,19 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
       if (link && currentHost().name === 'desktop' && currentHost().player) {
         setTerm(''); setChosen('');
         openDirectLink(link);
+      } else if (parseLocalVideoPath(next) && appBridge()?.platform==='windows' && !activePick.current) {
+        const hint=parseLocalVideoPath(next)!;
+        activePick.current=true;setPickingFile(true);
+        const context=pickContext.current;
+        const request=crypto.randomUUID();
+        void ask({type:'local-video-pick',request,hint},'local-video-picked',{
+          matches:r=>r.request===request,timeoutMs:180_000,
+        }).then(reply=>{
+          const now=pickContext.current;
+          if(reply.name && now.shown && now.term===context.term && now.base===context.base && now.userId===context.userId){
+            setTerm('');setChosen('');openDirectLink({grant:request,name:reply.name});
+          }
+        }).catch(()=>toast.error(t`The local video picker could not be opened.`)).finally(()=>{activePick.current=false;setPickingFile(false);});
       } else setTerm(next);
       return;
     }
@@ -260,7 +280,7 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
       groups={groups} peopleFirst={peopleFirst} voice={voice?.button} listening={!!voice?.hearing}
       onTerm={setTerm} onChoose={choose} onResult={()=>history.add(query)}
       suggestions={suggestionRows} history={historyRows} recovery={recovery}
-      address={address} directLinkName={direct?.name}
+      address={address} directLinkName={direct?.name} localVideoName={localPath?.split(/[\\/]/).pop()} pickingFile={pickingFile}
     />;
   }
 

@@ -499,6 +499,10 @@ pub fn run(app: App) {
             #[cfg(windows)]
             let imported_font = RefCell::new(None::<(String, String, String)>);
             #[cfg(windows)]
+            let video_grant=RefCell::new(None::<crate::local_video::Grant>);
+            #[cfg(windows)]
+            let video_owner=window.hwnd() as isize;
+            #[cfg(windows)]
             let reading = reading.clone();
             #[cfg(windows)]
             let pocket = pocket.clone();
@@ -557,6 +561,22 @@ pub fn run(app: App) {
                         message @ (bridge::Inbound::PlayerLoad { .. } | bridge::Inbound::PlayerStop { .. }) => {
                             if let Some(worker)=&stremio{worker.invalidate_grant();}
                             message
+                        }
+                        bridge::Inbound::LocalVideoPick { request, hint } => {
+                            if !crate::local_video::valid_id(&request) { return; }
+                            video_grant.borrow_mut().take();
+                            let grant=crate::local_video::choose(video_owner,request.clone(),&hint);
+                            let name=grant.as_ref().and_then(|g|g.name());
+                            *video_grant.borrow_mut()=grant;
+                            send(UserEvent::Emit(receive_script(&Outbound::LocalVideoPicked { request,name })));
+                            return;
+                        }
+                        bridge::Inbound::LocalVideoOpen { request, grant } => {
+                            if !crate::local_video::valid_id(&request) { return; }
+                            let accepted=crate::local_video::open(player.borrow().as_ref(),video_grant.borrow_mut().take(),&grant);
+                            if accepted { if let Some(worker)=&stremio { worker.invalidate_grant(); } }
+                            send(UserEvent::Emit(receive_script(&Outbound::LocalVideoOpened { request,accepted })));
+                            return;
                         }
                         bridge::Inbound::VaultVideoOpen { request, id, start_ms } => {
                             let reply = crate::vault_video_open_reply(request, || {

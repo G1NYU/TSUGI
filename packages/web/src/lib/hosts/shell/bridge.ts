@@ -236,6 +236,8 @@ export type ShellMessage =
       bytes: number;
     }
   | { type: 'vault-video-opened'; request: string; accepted: boolean }
+  | { type: 'local-video-picked'; request: string; name: string | null }
+  | { type: 'local-video-opened'; request: string; accepted: boolean }
   | { type: 'github-progress-export-result'; request: string; file: string | null; error: string | null }
   | { type: 'open-community-result'; request: string; opened: boolean }
   | { type: 'media-planner-result'; request: string; data: unknown; error: string | null }

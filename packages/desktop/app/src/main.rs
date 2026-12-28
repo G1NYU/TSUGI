@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod links;
+#[cfg(windows)]
+mod local_video;
 mod logging;
 mod media;
 #[cfg(windows)]
@@ -1264,6 +1266,12 @@ pub fn handle(
             #[cfg(not(windows))]
             let revealed = { let _ = id; false };
             emit(Outbound::VaultRevealResult { request, revealed });
+        }
+        Inbound::LocalVideoPick { request, .. } => {
+            emit(Outbound::LocalVideoPicked { request, name: None });
+        }
+        Inbound::LocalVideoOpen { request, .. } => {
+            emit(Outbound::LocalVideoOpened { request, accepted: false });
         }
         Inbound::VaultVideoOpen { request, .. } => {
             // Unsupported shells acknowledge the request without changing the player.

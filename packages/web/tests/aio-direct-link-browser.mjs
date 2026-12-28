@@ -21,7 +21,7 @@ export async function verifyAioDirectLinkBrowser({browser,origin,installDesktopF
         put('aiostreams-web-picked-user:'+base,userId);put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');put('tsugi-streaming-destination-v1','server');
         const host=window.aiostreamsApp,f=window.__stremioFixture,send=host.send.bind(host);
         host.miniPlayer=true;host.pip=true;let pip=false;
-        const proof=window.__directProof={loads:[],stops:0};
+        const proof=window.__directProof={loads:[],stops:0,picks:[],opens:[],cancel:true};let grant=null;
         host.send=message=>{
           if(message.type==='player-load'&&!message.external){
             proof.loads.push(message.url);
@@ -29,6 +29,17 @@ export async function verifyAioDirectLinkBrowser({browser,origin,installDesktopF
               f.emitPlayer({type:'player-event',name:'start'});
               f.emitPlayer({type:'player-state',positionMs:15000,durationMs:120000,paused:false,buffering:false,volume:1,maxVolume:1,speed:1});
               f.emitPlayer({type:'player-event',name:'loaded'});f.emitPlayer({type:'player-event',name:'restart'});
+            });return;
+          }
+          if(message.type==='local-video-pick'){
+            proof.picks.push(message.hint);grant=proof.cancel?null:message.request;
+            queueMicrotask(()=>f.emitPlayer({type:'local-video-picked',request:message.request,name:grant?'original.mp4':null}));return;
+          }
+          if(message.type==='local-video-open'){
+            const accepted=grant!==null&&grant===message.grant;grant=null;proof.opens.push({accepted,grant:message.grant});
+            queueMicrotask(()=>{
+              f.emitPlayer({type:'local-video-opened',request:message.request,accepted});
+              if(accepted){f.emitPlayer({type:'player-event',name:'start'});f.emitPlayer({type:'player-state',positionMs:0,durationMs:120000,paused:false,buffering:false,volume:1,maxVolume:1,speed:1});f.emitPlayer({type:'player-event',name:'loaded'});f.emitPlayer({type:'player-event',name:'restart'});}
             });return;
           }
           if(message.type==='player-stop'){proof.stops++;return;}
@@ -54,7 +65,7 @@ export async function verifyAioDirectLinkBrowser({browser,origin,installDesktopF
       await page.goto(origin+'/#/search');await page.bringToFront();
       const search=page.locator('dialog[data-aio-search][open]');const input=search.locator('[data-ui="search-input"]');
       await input.waitFor();await input.fill('https://user:PRIVATE_CREDENTIAL@example.test/video');
-      await search.getByText('Enter a direct HTTP or HTTPS video address without URL credentials.',{exact:true}).waitFor();
+      await search.getByText('Enter a direct HTTP or HTTPS video address without URL credentials, or a local video file path.',{exact:true}).waitFor();
       await page.waitForTimeout(500);assert.ok(!JSON.stringify(requests).includes('PRIVATE_CREDENTIAL'));
       await input.fill(video);
       const action=search.locator('[data-ui="direct-link-play"]');await action.waitFor();
@@ -80,6 +91,16 @@ export async function verifyAioDirectLinkBrowser({browser,origin,installDesktopF
       await page.goto(ephemeral);await page.getByText('This video link is no longer open.',{exact:true}).waitFor();
       await page.reload();await page.getByText('This video link is no longer open.',{exact:true}).waitFor();
       assert.deepEqual(await page.evaluate(()=>window.__directProof.loads),[],'refresh never reopens a private URL');
+      await page.getByRole('button',{name:'Back to search',exact:true}).click();await input.waitFor();
+      const privatePath='C:\\PRIVATE_LOCAL_PATH\\original.mp4';await input.fill(privatePath);
+      await action.getByText('Open local video',{exact:true}).waitFor();await action.click();
+      await page.waitForFunction(()=>window.__directProof.picks.length===1);await action.waitFor();
+      assert.equal(await page.evaluate(()=>window.__directProof.opens.length),0,'picker cancellation does not open video');
+      await page.evaluate(()=>{window.__directProof.cancel=false;});await action.click();await controls.waitFor();
+      assert.deepEqual(await page.evaluate(()=>window.__directProof.picks),[privatePath,privatePath]);
+      assert.equal(await page.evaluate(()=>window.__directProof.opens.filter(x=>x.accepted).length),1);
+      assert.equal(await page.evaluate(()=>window.__directProof.loads.length),0,'local file never reaches generic native player-load');
+      assert.ok(!JSON.stringify(requests).includes('PRIVATE_LOCAL_PATH')&&!page.url().includes('PRIVATE_LOCAL_PATH'));
       assert.deepEqual(errors,[]);
       console.log('PASS direct link privacy, native playback, mini continuity, close, expired route',width);
     }finally{await page.close();}

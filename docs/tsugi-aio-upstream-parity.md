@@ -49,6 +49,10 @@ Extend existing per-account/per-title track preference mapping to movies; series
 
 An explicitly entered direct video URL in the existing desktop Spotlight opens the native player, not a second browser or catalogue search. URL credentials and unsupported schemes/NZB are rejected; private signed URL is never included in search/suggestions, history, router or profile storage. The existing playback session owns an opaque ephemeral identifier, so minimize, PiP and expansion keep the same native playback, closing or reloading never restarts it. No fake catalogue title or watch/tracker report is made. Native mpv already recognizes media formats without a guessed container. Existing browser fixture tests exact native load, 1440/440, no credential/catalogue requests, PiP/mini/close, expired route; pure parser tests pass. A local file picker and optional torrent/usenet engine are separate work; do not broaden native filesystem authority or quietly send local paths to catalogue servers.
 
+## Ninth catch-up batch: explicitly selected local video files
+
+Windows local video paths (including file URLs or paths copied with quotes) in Spotlight are private chooser hints, not server searches. The operating system's file chooser must be confirmed, with a video extension filter, then the native shell holds one exact canonical local-file grant for at most two minutes. Consume it once, verify the selected path still resolves to the same local video, and only then open the existing native player. No UNC, device paths, alternate streams, arbitrary local authority or general `player-load` exemption. Cancelled or stale choices do not play anything; the renderer never receives the selected filesystem path, only basename/opaque grant; the playback session and mini/PiP behavior stay unchanged. Local parser unit test and actual browser cancellation/approved one-use load and no leaked path passed at 1440/440. Native test checks exact grant, expiration, file disappearance and non-video refusal; native CI pending. Actual human confirmation in physical Windows file picker remains separate acceptance.
+
 ## Mechanical inventory (initial patch status plus dispositions)
 
 Scope: web renderer source, native desktop `app`/`core`, relevant shared language definitions. Ignore translations. Reverse-applicable patch means an exact matching change exists; clean forward candidate means it applies mechanically; divergence must be inspected for equivalent TSUGI features or adapted manually. Initial statuses alone do not prove a feature is missing or working. Later dispositions are recorded only for inspected or imported changes.
@@ -78,7 +82,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `efc7d795c` | feat(web): play links in the playback session | adapted batch 8 using ephemeral direct link in existing playback session, same mini-player path, no URL in router/storage |
 | `b284aa192` | perf(web): mount the settings panels once and memoise the tabs | manual-port-or-equivalent-review |
 | `f9c8a9a0b` | fix(desktop): send player-ended for a load the app refuses | clean-patch-candidate; ported, batch 1 CI passed |
-| `1d1de5c21` | feat(web): play file paths typed into search | manual-port-or-equivalent-review |
+| `1d1de5c21` | feat(web): play file paths typed into search | adapted batch 9: Windows OS chooser prefilled with validated local video hint, single-use grant and existing native player; native CI pending |
 | `bbc094cd1` | build: update aiostreams-engine to v1.2.2 | manual-port-or-equivalent-review |
 | `a550afb6b` | fix(web): pass the playback prefs to trailer previews | manual-port-or-equivalent-review |
 | `99b58e11d` | feat(android): add an entry for videos other apps open | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |

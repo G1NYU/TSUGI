@@ -2,9 +2,16 @@
 export const looksLikeMediaAddress = (text: string): boolean =>
   /^(?:(?:https?|file|magnet|ftp|content|data|blob|javascript):|[a-z][a-z0-9+.-]*:\/\/|["']?[a-z]:[\\/]|["']?[\\/]{1,2}|[a-f0-9]{40}$)/i.test(text.trim());
 
-export interface DirectLink {
-  url: string;
-  name: string;
+export type DirectLink = {url:string;name:string;grant?:never}|{grant:string;name:string;url?:never};
+
+/** A path is only a picker hint, never permission to load a file. */
+export function parseLocalVideoPath(text:string): string | null {
+  let value=text.trim().replace(/^"(.+)"$/,'$1');
+  if(/^file:/i.test(value)) {
+    try {const url=new URL(value);if(url.host||url.search||url.hash)return null;value=decodeURIComponent(url.pathname).replace(/^\/(?=[a-z]:\/)/i,'');} catch{return null;}
+  }
+  if(value.length>4096||!/^([a-z]:[\\/])/i.test(value)||/[\u0000-\u001f\u007f]/.test(value)||value.slice(2).includes(':')||!/\.(mp4|mkv|webm|mov|avi|m4v|mpg|mpeg|ts|m2ts)$/i.test(value))return null;
+  return value;
 }
 
 /** A direct user-supplied HTTP video address. No filesystem grant or URL credentials. */
