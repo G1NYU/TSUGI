@@ -133,4 +133,68 @@ mod tests {
         drop(site);drop(source_context);drop(trusted);drop(main_context);drop(owner);
         let _=std::fs::remove_dir_all(root);
     }
+
+    // Explicit, read-only smoke of William's three public site candidates.
+    // No account, chapters, download, external sign-in, or persisted test profile.
+    #[test]
+    #[ignore = "requires public network and interactive Windows WebView2"]
+    fn public_websource_candidates() {
+        let mut builder=EventLoopBuilder::<UserEvent>::with_user_event();
+        builder.with_any_thread(true);
+        let mut events=builder.build();
+        let proxy=events.create_proxy();
+        let owner=WindowBuilder::new().with_title("Tsugi website compatibility probe").with_inner_size(LogicalSize::new(1200.0,850.0)).build(&events).unwrap();
+        let root=std::env::temp_dir().join(format!("tsugi-web-source-public-qa-{}",std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bounds=Bounds{x:0.0,y:0.14,width:1.0,height:0.86};
+        for (index, home) in ["https://atsu.moe/","https://chikari.moe/","https://webnex.cc/"].into_iter().enumerate() {
+            let source=format!("{:032x}",index+1);
+            let mut site=match WebSourceWindow::open(&owner,root.clone(),"read".into(),source.clone(),home.into(),home.into(),bounds,index as u64+1) {
+                Ok(site)=>site,
+                Err(error)=>{ println!("WEB_SOURCE_PUBLIC {home} open_failed={error}");continue; }
+            };
+            let started=Instant::now();
+            let deadline=started+Duration::from_secs(40);
+            let mut next=started+Duration::from_secs(8);
+            let mut tried=0;
+            let mut result=None;
+            let mut last_error=None;
+            events.run_return(|event,_,flow|{
+                *flow=ControlFlow::WaitUntil(next.min(deadline));
+                match event {
+                    Event::UserEvent(UserEvent::WebSourceCaptured { request, generation, result: captured }) if generation==site.generation && site.pending.as_deref()==Some(request.as_str())=>{
+                        site.pending=None;
+                        match captured {
+                            Ok(capture) => { let count=capture.items.len();result=Some(capture);if count>0 { *flow=ControlFlow::Exit; } },
+                            Err(error)=>last_error=Some(error),
+                        }
+                    },
+                    Event::MainEventsCleared if Instant::now()>=deadline=>*flow=ControlFlow::Exit,
+                    Event::MainEventsCleared if Instant::now()>=next=>{
+                        next=Instant::now()+Duration::from_secs(7);
+                        if site.pending.is_none(){
+                            tried+=1;
+                            if let Err(error)=site.capture(format!("public-{index}-{tried}"),proxy.clone()){last_error=Some(error);}
+                            // Print only public page readiness and counts, never body text/cookies.
+                            let _=site.webview.evaluate_script_with_callback("({phase:document.readyState,links:document.querySelectorAll('a[href]').length,images:document.querySelectorAll('img').length, hasPassword:!!document.querySelector('input[type=password]'), challenge:/captcha|checking your browser|verify you are human/i.test(document.title)})",move |raw|println!("WEB_SOURCE_DIAGNOSTIC {home} {raw}"));
+                        }
+                    },
+                    _=>{}
+                }
+            });
+            match result {
+                Some(capture)=>{
+                    let count=capture.items.len();
+                    let covers=capture.items.iter().filter(|x|x.cover.is_some()).count();
+                    let progress=capture.items.iter().filter(|x|x.progress.is_some()).count();
+                    let samples=capture.items.iter().take(3).map(|x|x.title.as_str()).collect::<Vec<_>>();
+                    println!("WEB_SOURCE_PUBLIC {home} cards={count} covers={covers} progress_labels={progress} samples={samples:?} truncated={}",capture.truncated);
+                },
+                None=>println!("WEB_SOURCE_PUBLIC {home} no_capture tries={tried} error={last_error:?}"),
+            }
+            drop(site);
+        }
+        drop(owner);
+        let _=std::fs::remove_dir_all(root);
+    }
 }

@@ -80,3 +80,8 @@ jobs:
           $code = $LASTEXITCODE
           $result | Write-Host
           if ($code -ne 0 -or -not ($result -match 'test result: ok\. 1 passed;')) { throw 'Embedded WebView2 test failed or ran no tests' }
+      - name: Probe the three user-selected public sites in isolated native WebView2
+        working-directory: packages/desktop
+        run: |
+          cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop public_websource_candidates -- --ignored --test-threads=1 --nocapture
+          if ($LASTEXITCODE -ne 0) { throw 'Public candidate probe harness failed' }
