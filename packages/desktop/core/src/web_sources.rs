@@ -63,6 +63,13 @@ pub fn same_origin(origin: &Url, raw: &str) -> Option<Url> {
     let url = public_url(raw)?;
     (url.origin() == origin.origin()).then_some(url)
 }
+/// Passive cover images may live on a CDN directly under the selected site's host.
+fn cover_url(origin: &Url, raw: &str) -> Option<Url> {
+    let url = public_url(raw)?;
+    let parent = origin.host_str()?;
+    let host = url.host_str()?;
+    (url.origin() == origin.origin() || host.ends_with(&format!(".{parent}"))).then_some(url)
+}
 pub fn browser_key(scope: &str, source: &str, home: &str) -> Option<String> {
     if !valid_scope(scope, source) { return None; }
     let home = public_url(home)?;
@@ -99,7 +106,7 @@ pub fn parse_capture(expected: &Url, raw: &str) -> Result<Capture, &'static str>
         let title = cleaned(&row.title, 512)?;
         let url = same_origin(expected, &row.url)?;
         if url == page || sign_in_route(&url) || !seen.insert(url.to_string()) { return None; }
-        let cover = same_origin(expected, &row.cover).map(|u| u.to_string());
+        let cover = cover_url(expected, &row.cover).map(|u| u.to_string());
         // The script passes only a visibly labelled chapter/episode count;
         // never infer progress or write it to the originating website.
         let progress = row.lines.first().and_then(|line| cleaned(line, 160)).filter(|line| {
@@ -119,6 +126,9 @@ mod tests {
         for raw in ["http://example.org", "https://127.0.0.1", "https://[::1]", "https://local.lan", "https://foo.localhost", "https://user:pass@example.org", "https://example.org:444", "https://example.org/a?access_token=x", "https://example.org/#code=x"] { assert!(public_url(raw).is_none(), "{raw}"); }
         let home = public_url("https://example.org/library").unwrap();
         assert!(same_origin(&home,"https://other.example.org/title").is_none());
+        assert!(cover_url(&home,"https://images.example.org/cover.webp").is_some());
+        assert!(cover_url(&home,"https://example.org.attacker.test/cover.webp").is_none());
+        assert!(cover_url(&home,"https://images.example.org/cover.webp?token=secret").is_none());
         assert!(same_origin(&home,"https://example.org/title/1").is_some());
         assert!(browser_key("../bad","abc","https://example.org").is_none());
         let id = "a".repeat(32);
@@ -133,12 +143,14 @@ mod tests {
             {"title":"Duplicate","url":"https://example.org/title/1"},
             {"title":"Wrong site","url":"https://other.example.org/title/2"},
             {"title":"Credential","url":"https://example.org/title/3?token=secret"},
-            {"title":"Different picture","url":"https://example.org/title/4","cover":"https://other.example.org/cover.webp"}
+            {"title":"Different picture","url":"https://example.org/title/4","cover":"https://other.test/cover.webp"},
+            {"title":"CDN cover","url":"https://example.org/title/5","cover":"https://images.example.org/cover.webp"}
         ]});
         let capture = parse_capture(&page,&data.to_string()).unwrap();
-        assert_eq!(capture.items.len(),2);
+        assert_eq!(capture.items.len(),3);
         assert_eq!(capture.items[0].progress.as_deref(),Some("Chapter 2 / 10"));
         assert!(capture.items[1].cover.is_none());
+        assert_eq!(capture.items[2].cover.as_deref(),Some("https://images.example.org/cover.webp"));
         let mut bad = data.clone(); bad["login"] = true.into();
         assert!(parse_capture(&page,&bad.to_string()).is_err());
         bad = data.clone(); bad["url"] = "https://example.org/other".into();

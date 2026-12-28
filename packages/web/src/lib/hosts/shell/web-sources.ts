@@ -21,6 +21,13 @@ export function websiteUrl(raw:unknown,base?:string):string|undefined{
     return url.href;
   }catch{return;}
 }
+/** Covers can use the site's own child-host CDN, never a sibling/unrelated host. */
+export function websiteCoverUrl(raw:unknown,home:string):string|undefined{
+  const valid=websiteUrl(raw);
+  if(!valid)return;
+  const url=new URL(valid),source=new URL(home);
+  return url.origin===source.origin||url.hostname.endsWith('.'+source.hostname)?valid:undefined;
+}
 function safeText(value:unknown,max:number):string|undefined{
   return typeof value==='string'&&value.trim().length>0&&value.length<=max&&!/[\u0000-\u001f\u007f]/.test(value)?value.trim():undefined;
 }
@@ -28,7 +35,7 @@ function card(raw:unknown,home:string):WebCard|undefined{
   if(!raw||typeof raw!=='object')return;
   const r=raw as Record<string,unknown>,title=safeText(r.title,512),url=websiteUrl(r.url,home);
   if(!title||!url)return;
-  return {title,url,cover:websiteUrl(r.cover,home),progress:safeText(r.progress,160)};
+  return {title,url,cover:websiteCoverUrl(r.cover,home),progress:safeText(r.progress,160)};
 }
 export function parseWebCapture(raw:unknown,home:string):WebCapture{
   if(!raw||typeof raw!=='object')throw new Error(t`The website returned an invalid library.`);
