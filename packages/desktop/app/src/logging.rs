@@ -32,7 +32,8 @@ fn ours(target: &str) -> bool {
 impl Log for FileLogger {
     fn enabled(&self, metadata: &Metadata) -> bool {
         // Other crates only get through with something worth reading.
-        metadata.level() <= self.level
+        // Engine diagnostics can contain provider credentials; the host emits sanitized status.
+        !matches!(metadata.target().split("::").next().unwrap_or(""),"host"|"torrent"|"torrent_engine"|"usenet"|"usenet_engine"|"wireguard"|"net") && metadata.level() <= self.level
             && (ours(metadata.target()) || metadata.level() <= Level::Warn)
     }
 

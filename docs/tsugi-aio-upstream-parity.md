@@ -53,6 +53,10 @@ An explicitly entered direct video URL in the existing desktop Spotlight opens t
 
 Windows local video paths (including file URLs or paths copied with quotes) in Spotlight are private chooser hints, not server searches. The operating system's file chooser must be confirmed, with a video extension filter, then the native shell holds one exact canonical local-file grant for at most two minutes. Consume it once, verify the selected path still resolves to the same local video, and only then open the existing native player. No UNC, device paths, alternate streams, arbitrary local authority or general `player-load` exemption. Cancelled or stale choices do not play anything; the renderer never receives the selected filesystem path, only basename/opaque grant; the playback session and mini/PiP behavior stay unchanged. Local parser unit test and actual browser cancellation/approved one-use load and no leaked path passed at 1440/440. Native test checks exact grant, expiration, file disappearance and non-video refusal; native CI pending. Actual human confirmation in physical Windows file picker remains separate acceptance.
 
+## Tenth catch-up batch: native stream engine and parallel HTTP link preflight
+
+Pin upstream AGPL-3.0 engine v1.2.12 (b0dbbcfd) and resolve Cargo lock to compatible upstream ureq 3.5.2. Device-local torrent/Usenet playback switches default OFF, native network sharing upload OFF, no inbound port mapping. Transparent local player settings, bounded cache and explicit cache check/clear actions, TLS-only news servers, no use of provider credentials in app logs or persisted download/version details. The engine is lazy and native streams are bounded by scoped identifiers. Never guess a filename: the selected metadata must name the file and ready loopback URL must match its basename, with no silent largest-file fallback. The host cannot independently disambiguate hypothetical duplicate identical basenames, and files lacking names are not advertised as resolved. Player retains the same native mini/PiP and reporting pathways for actual media. Stats have a distinct player page without redrawing the main player. Do not pass server headers to the engine loopback or use a direct engine source in the native prequeued URL path. No claims of physical provider test: local actual Rust host fixture proves default-off, invalid/filename validation, HTTP first-byte range probe; actual browser bridge fixtures prove disabled, torrent and encrypted Usenet metadata, ambiguous file refusal, correct loopback load and close. A normal title's still-silent direct link can probe two eligible later links after eight seconds, reject undersized clips, give earlier result two seconds' grace, never take over playback after recovery, preserve selection/profile/exact-resume constraints and existing fallback. Actual renderer fixtures probe and late-probe pass. Native full Windows CI pending. Engine downloads, explicit magnet/NZB link picker, VPN routing and parallel P2P startup still require separate implementation; no ordinary download request advertises engine support before that.
+
 ## Mechanical inventory (initial patch status plus dispositions)
 
 Scope: web renderer source, native desktop `app`/`core`, relevant shared language definitions. Ignore translations. Reverse-applicable patch means an exact matching change exists; clean forward candidate means it applies mechanically; divergence must be inspected for equivalent TSUGI features or adapted manually. Initial statuses alone do not prove a feature is missing or working. Later dispositions are recorded only for inspected or imported changes.
@@ -67,15 +71,15 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `28ad8f74c` | fix(web): move Left from the Live TV group picker to the own groups | exact-match-present |
 | `57427ed6d` | feat(http): add a vlc preset (#1861) | exact-match-present |
 | `d6fb74c70` | feat(web): fail over to the next version when one fails or stalls | manual-port-or-equivalent-review; adapted in batches 2–3, expanded CI passed |
-| `f5abe6ad9` | feat(web): stream torrent versions with the apps' engine | manual-port-or-equivalent-review |
-| `0d99cf069` | feat(web): stream usenet versions with the apps' engine | manual-port-or-equivalent-review |
-| `265534527` | feat(web): start the versions after a slow link beside it | manual-port-or-equivalent-review; pending host engine/probe integration |
+| `f5abe6ad9` | feat(web): stream torrent versions with the apps' engine | batch 10: opt-in native host playback, local upload/cache settings, filename verification and stats; engine downloads and direct magnet picker still pending |
+| `0d99cf069` | feat(web): stream usenet versions with the apps' engine | batch 10: opt-in native TLS-only Usenet playback; downloads and VPN config pending |
+| `265534527` | feat(web): start the versions after a slow link beside it | adapted batch 10: after eight seconds two eligible direct links preflight, two-second earlier-source grace, short clip rejection; scoped and no late override. Parallel torrent start remains pending |
 | `0aeb93799` | feat(web): add a player page for links typed into search | batch 8: explicit HTTP(S) direct video links in existing Spotlight, native player; local file/torrent/NZB and YouTube-specific handling still need review |
 | `0e2b871b1` | feat(web): add a tiny subtitle size | clean-patch-candidate; ported, batch 1 CI passed |
 | `02b62e0b9` | feat(web): shrink picture subtitles with the sizes below normal | adapted in batch 4; actual page PGS drawing unit passed; native and expanded web CI passed |
-| `b18000b0f` | feat(web): add usenet rows to the stream engine stats page | manual-port-or-equivalent-review |
+| `b18000b0f` | feat(web): add usenet rows to the stream engine stats page | adapted batch 10 shared stream engine stats (rate, connected sources, buffered duration) |
 | `8f85d0e7c` | feat(web): default the artwork background to every page | manual-port-or-equivalent-review; equivalent Kai default artBackground=1, intentional editorial route exclusions |
-| `f88e97a0b` | fix(usenet): update the engine to v1.2.1 | manual-port-or-equivalent-review |
+| `f88e97a0b` | fix(usenet): update the engine to v1.2.1 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `d71f3280c` | fix(web): read the video clock when frame callbacks stall (#2003) | clean-patch-candidate; ported, batch 1 CI passed |
 | `ee39ec2a6` | build(web): update @aiostreams/jassub to 0.1.3 | exact-match-present |
 | `f01d6794f` | fix(web): show the app's picture-in-picture view on the link page | adapted batch 8 native PiP state / return, actual renderer fixture verified |
@@ -83,37 +87,37 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `b284aa192` | perf(web): mount the settings panels once and memoise the tabs | manual-port-or-equivalent-review |
 | `f9c8a9a0b` | fix(desktop): send player-ended for a load the app refuses | clean-patch-candidate; ported, batch 1 CI passed |
 | `1d1de5c21` | feat(web): play file paths typed into search | adapted batch 9: Windows OS chooser prefilled with validated local video hint, single-use grant and existing native player; native CI pending |
-| `bbc094cd1` | build: update aiostreams-engine to v1.2.2 | manual-port-or-equivalent-review |
+| `bbc094cd1` | build: update aiostreams-engine to v1.2.2 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `a550afb6b` | fix(web): pass the playback prefs to trailer previews | manual-port-or-equivalent-review |
 | `99b58e11d` | feat(android): add an entry for videos other apps open | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `3cb8a0304` | fix(web): show the floating window buttons only under modals and drawers | ported batch 6; expanded CI pending |
 | `3bc4e87a7` | feat(web): add an account menu to the top bar | manual-port-or-equivalent-review |
-| `c7bf56419` | build: update aiostreams-engine to v1.2.3 | manual-port-or-equivalent-review |
-| `7a4f0e416` | build: update aiostreams-engine to v1.2.4 | manual-port-or-equivalent-review |
-| `8582a326d` | build: update aiostreams-engine to v1.2.5 | manual-port-or-equivalent-review |
-| `e4b3a3b67` | build: update aiostreams-engine to v1.2.6 | manual-port-or-equivalent-review |
+| `c7bf56419` | build: update aiostreams-engine to v1.2.3 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
+| `7a4f0e416` | build: update aiostreams-engine to v1.2.4 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
+| `8582a326d` | build: update aiostreams-engine to v1.2.5 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
+| `e4b3a3b67` | build: update aiostreams-engine to v1.2.6 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `1f3f7aee0` | feat(web): add CSS from the community site or an address | manual-port-or-equivalent-review |
 | `4ce38e8eb` | feat(web): link quick filter packs and add packs from the community site | manual-port-or-equivalent-review |
 | `370feb9f8` | feat(web): add Drop show to the menu of next up's episodes | manual-port-or-equivalent-review |
 | `d5becebe9` | feat(web): merge continue watching and next up by default | manual-port-or-equivalent-review |
-| `bf7ba734a` | build: update aiostreams-engine to v1.2.7 | manual-port-or-equivalent-review |
+| `bf7ba734a` | build: update aiostreams-engine to v1.2.7 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `bac31be00` | fix(desktop): keep the mouse's back and forward buttons from the page on Linux (#2033) | clean-patch-candidate; Windows-not-applicable (other platform) |
 | `ddaa61f7b` | feat(web): add a custom subtitle font file | equivalent for Windows mpv: existing SubtitleFontPicker, managed hashed native fonts, actual native render fixture and browser upload/preview/reopen/remove verification; preserve |
 | `dc4723db5` | fix(web): sign in as the primary after the hand-off PIN prompt | Windows standalone not applicable: configure-site cookie/PIN handoff branch gated !__STANDALONE__ |
 | `6bfb669c5` | fix(desktop): default image-subs-hdr-peak to sdr on Windows | clean-patch-candidate; ported, batch 1 CI passed |
 | `5fc76276f` | feat(web): add a subtitle brightness setting for HDR video | upstream explicitly excludes desktop mpv; TV/native renderer setting not Windows-applicable, web fallback to review with engine integration |
-| `5c2b2ac10` | perf: update aiostreams-engine to v1.2.8 | manual-port-or-equivalent-review |
+| `5c2b2ac10` | perf: update aiostreams-engine to v1.2.8 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `a9bd084e0` | fix(android): keep the swiped brightness until the playback closes | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `f94722593` | fix(web): report the stop at the end when moving on past the prompt | manual-port-or-equivalent-review |
-| `3c17e08fb` | perf: update aiostreams-engine to v1.2.9 | manual-port-or-equivalent-review |
+| `3c17e08fb` | perf: update aiostreams-engine to v1.2.9 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `287464058` | fix(web): use the season pills' carousel for the quick filter row | manual-port-or-equivalent-review |
-| `5a6803a96` | chore: update aiostreams-engine to v1.2.10 | manual-port-or-equivalent-review |
+| `5a6803a96` | chore: update aiostreams-engine to v1.2.10 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `86c0f38bd` | fix(web): leave the WebGPU engine out on TVs | Windows desktop not applicable as current host is not TV; reconsider with optional TV-layout setting |
 | `f1c83e993` | fix(web): wait a second before searching for what is typed | manual-port-or-equivalent-review |
 | `8743180ce` | fix(web): unload the page's video when its player closes with the page | clean-patch-candidate; ported, batch 1 CI passed |
 | `e7eb59adf` | fix(web): read only gamepads in the standard mapping | adapted batch 7; retain defensive API policy guard, blur/drop and synthetic pad fix |
 | `377537e77` | fix(web): turn off the player buttons' tooltips on TVs | Windows desktop not applicable as current host is not TV; reconsider with optional TV-layout setting |
-| `4389d68d6` | chore: update aiostreams-engine to v1.2.11 | manual-port-or-equivalent-review |
+| `4389d68d6` | chore: update aiostreams-engine to v1.2.11 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `188a4582d` | feat(web): hide player controls on mouse leave (#2134) | clean-patch-candidate; ported, batch 1 CI passed |
 | `be0ab7ddc` | fix(web): wait only for the title's own refetch after an edit | ported batch 6; expanded CI pending |
 | `5b7f1bc35` | feat(android): draw the page on TVs with the app's own renderer | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
@@ -206,7 +210,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `e7094481f` | fix(web): hold chapter pictures back only while the scrub strip is missing some | clean-patch-candidate; ported, batch 1 CI passed |
 | `68c4f9b5a` | feat(web): group the player's subtitles by language | manual-port-or-equivalent-review; adapted in batch 3, expanded CI passed |
 | `410002829` | fix(web): play on past a playlist title with nothing to play | manual-port-or-equivalent-review |
-| `1b4f5d276` | chore: update aiostreams-engine to v1.2.12 | manual-port-or-equivalent-review |
+| `1b4f5d276` | chore: update aiostreams-engine to v1.2.12 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `7cde90513` | fix(desktop): fill the screen when maximized over an auto-hidden taskbar | adapted batch 6; native main-window maximize/restore witness pending, physical auto-hide taskbar separate |
 | `bbfa715a1` | fix(web): leave out a download's time left under a minute | clean-patch-candidate; ported, batch 1 CI passed |
 | `7960d4ca6` | feat(web): add the iOS and Apple TV hosts | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |

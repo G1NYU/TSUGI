@@ -145,6 +145,7 @@ export function versionDetails(source: SourceInfo): SourceInfo {
   } = source;
   return {
     ...rest,
+    aiostreams:rest.aiostreams ? (({torrent:_torrent,usenet:_usenet,...metadata})=>metadata)(rest.aiostreams) : undefined,
     MediaStreams: source.MediaStreams?.map(({ DeliveryUrl: _url, ...s }) => s),
   };
 }

@@ -153,6 +153,7 @@
     version: __VERSION__,
     platform: __PLATFORM__,
     miniPlayer: true,
+    streamEngine: __PLATFORM__ === 'windows',
     youtubeMusic: true,
     youtubeMusicQuality: true,
     deezerMetadata: true,

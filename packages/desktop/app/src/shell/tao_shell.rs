@@ -277,6 +277,11 @@ pub fn run(app: App) {
             let _ = proxy.send_event(UserEvent::Emit(receive_script(&message)));
         }
     }));
+    #[cfg(windows)]
+    aiostreams_desktop_core::engine::start(data_dir.join("stream-engine"), {
+        let proxy=proxy.clone();
+        move |message| { let _=proxy.send_event(UserEvent::Emit(receive_script(&message))); }
+    });
     let downloads = Rc::new(start_downloads(&paths, {
         let proxy = proxy.clone();
         move |message: Outbound| {

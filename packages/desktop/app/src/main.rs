@@ -1279,6 +1279,7 @@ pub fn handle(
                 emit(reply);
             }
         }
+        Inbound::Stream(request) => aiostreams_desktop_core::engine::send(request, emit),
         Inbound::DownloadRemove { id, files } => {
             downloads.send(downloads::Command::Remove { id, files })
         }
