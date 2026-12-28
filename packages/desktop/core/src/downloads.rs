@@ -254,7 +254,9 @@ impl Downloads {
             agent: agent(),
         };
         for job in &mut queue.jobs {
-            if job.state == State::Downloading {
+            if engine_job(&job.spec)&&matches!(job.state,State::Downloading|State::Queued){
+                job.state=State::Paused;job.error=Some("Resume after enabling the stream engine.".into());
+            }else if job.state == State::Downloading {
                 if job.reviewed_retry.take().is_some() {
                     job.state = State::Failed;
                     job.error = Some("Transfer interrupted. Review the saved file before retrying.".into());
@@ -547,11 +549,11 @@ impl Queue {
         }
         match command {
             Command::Add(jobs) => {
-                for spec in jobs {
+                for mut spec in jobs {
                     if self.jobs.iter().any(|j| j.spec.id == spec.id) {
                         continue;
                     }
-                    if let Err(e) = check(&spec) {
+                    if let Err(e) = seal_engine(&mut spec).and_then(|_|check(&spec)) {
                         log::warn!("download {}: {e}", spec.id);
                         (self.emit)(Outbound::Error {
                             message: format!("Can't download {}: {e}", spec.title),
@@ -1054,15 +1056,24 @@ impl Queue {
             .chain(job.spec.texts.iter().map(|t| &t.path))
             .filter_map(|p| place(&job.folder, p).ok());
         for path in paths {
+            let engine_video=job.spec.files.iter().any(|f|f.url.starts_with(SEALED_ENGINE)&&place(&job.folder,&f.path).ok().as_ref()==Some(&path));
             if others.contains(&path) {
+                if engine_video&&ordinary_engine_parents(&path){let staged=engine_stage(&path,&job.spec.id);let _=fs::remove_file(&staged);let _=fs::remove_file(part_of(&staged));}
                 continue;
             }
             if vault_video_job(&job.spec) && !ordinary_vault_video_directories(&path) {
                 // Never discard an interrupted MP4 through a redirected destination.
                 continue;
             }
-            let _ = fs::remove_file(&path);
-            let _ = fs::remove_file(part_of(&path));
+            if engine_video {
+                if !ordinary_engine_parents(&path){continue;}
+                let staged=engine_stage(&path,&job.spec.id);
+                let _=fs::remove_file(&staged);let _=fs::remove_file(part_of(&staged));
+                if job.state==State::Done {let _=fs::remove_file(&path);}
+            }else{
+                let _ = fs::remove_file(&path);
+                let _ = fs::remove_file(part_of(&path));
+            }
             if job.spec.files.iter().any(|f| f.kind == FileKind::Vault) {
                 let _ = fs::remove_file(vault_checkpoint_path(&path));
                 #[cfg(windows)]
@@ -1107,6 +1118,67 @@ fn vault_video_download_agent(url: &str) -> Option<ureq::Agent> {
     { let _ = url; None }
 }
 
+const SEALED_ENGINE: &str = "tsugi-engine-sealed:v1:";
+fn engine_job(spec:&DownloadJob)->bool {spec.files.iter().any(|f| f.url.starts_with(SEALED_ENGINE))}
+
+#[cfg(windows)]
+fn engine_crypt(input:&[u8],encrypt:bool)->Result<Vec<u8>,String>{
+    use windows_sys::Win32::{Foundation::LocalFree,Security::Cryptography::{CryptProtectData,CryptUnprotectData,CRYPT_INTEGER_BLOB,CRYPTPROTECT_UI_FORBIDDEN}};
+    use std::ptr::{null,null_mut};
+    const LIMIT:usize=256*1024;
+    if input.is_empty()||input.len()>LIMIT{return Err("Invalid protected stream reference.".into());}
+    let blob=CRYPT_INTEGER_BLOB{cbData:input.len() as u32,pbData:input.as_ptr() as *mut u8};
+    let mut out=CRYPT_INTEGER_BLOB{cbData:0,pbData:null_mut()};
+    // SAFETY: DPAPI receives a live buffer and owns its output until LocalFree.
+    let ok=unsafe{if encrypt{CryptProtectData(&blob,null(),null(),null_mut(),null_mut(),CRYPTPROTECT_UI_FORBIDDEN,&mut out)}else{CryptUnprotectData(&blob,null_mut(),null(),null_mut(),null_mut(),CRYPTPROTECT_UI_FORBIDDEN,&mut out)}};
+    let result=if ok!=0&&!out.pbData.is_null()&&out.cbData>0&&(out.cbData as usize)<=LIMIT{
+        Ok(unsafe{std::slice::from_raw_parts(out.pbData,out.cbData as usize)}.to_vec())
+    }else{Err("The stream reference could not be protected on this device.".into())};
+    if !out.pbData.is_null(){unsafe{
+        if !encrypt&&(out.cbData as usize)<=LIMIT {for i in 0..out.cbData as usize{std::ptr::write_volatile(out.pbData.add(i),0);}}
+        LocalFree(out.pbData.cast());
+    }}
+    result
+}
+#[cfg(not(windows))]
+fn engine_crypt(_: &[u8],_:bool)->Result<Vec<u8>,String>{Err("Stream downloads require the Windows engine.".into())}
+fn seal_engine(spec:&mut DownloadJob)->Result<(),String>{
+    use base64::{engine::general_purpose::STANDARD,Engine};
+    if spec.files.iter().any(|f|f.url.starts_with(SEALED_ENGINE)){return Err("Invalid stream download request.".into());}
+    let count=spec.files.iter().filter(|f|f.engine.is_some()).count();
+    if count==0{return Ok(());}
+    if count!=1||spec.files.iter().filter(|f|f.kind==FileKind::Video).count()!=1{return Err("Choose one exact video file.".into());}
+    for file in &mut spec.files {
+        if let Some(value)=file.engine.take(){
+            if file.kind!=FileKind::Video||!file.url.is_empty()||!file.headers.is_empty(){return Err("Invalid stream download file.".into());}
+            crate::engine::download_reference(value.clone()).map_err(str::to_string)?;
+            let mut plain=serde_json::to_vec(&("TSUGI_ENGINE_DOWNLOAD_V1",&spec.id,&file.path,value)).map_err(|_|"Invalid stream reference.")?;
+            let result=engine_crypt(&plain,true);
+            for byte in &mut plain {unsafe{std::ptr::write_volatile(byte,0);}}
+            file.url=format!("{SEALED_ENGINE}{}",STANDARD.encode(result?));
+        }
+    }
+    Ok(())
+}
+fn open_engine(spec:&DownloadJob,file:&crate::bridge::DownloadFile)->Result<host::Held,String>{
+    use base64::{engine::general_purpose::STANDARD,Engine};
+    let encoded=file.url.strip_prefix(SEALED_ENGINE).ok_or("Invalid protected stream reference.")?;
+    if encoded.len()>350000{return Err("Invalid protected stream reference.".into());}
+    let cipher=STANDARD.decode(encoded).map_err(|_|"Invalid protected stream reference.")?;
+    let mut plain=engine_crypt(&cipher,false)?;
+    let parsed=serde_json::from_slice::<(String,String,String,serde_json::Value)>(&plain);
+    for byte in &mut plain {unsafe{std::ptr::write_volatile(byte,0);}}
+    let (kind,id,path,value)=parsed.map_err(|_|"Invalid protected stream reference.")?;
+    if kind!="TSUGI_ENGINE_DOWNLOAD_V1"||id!=spec.id||path!=file.path{return Err("The stream reference does not match this download.".into());}
+    crate::engine::download_reference(value).map_err(str::to_string)
+}
+fn engine_stage(path:&Path,id:&str)->PathBuf{path.with_file_name(format!(".tsugi-{id}.engine-video"))}
+fn ordinary_engine_parents(path:&Path)->bool{
+    path.parent().is_some_and(|parent|parent.ancestors().all(|p|match fs::symlink_metadata(p){
+        Ok(m)=>m.is_dir()&&ordinary_path(&m),Err(e) if e.kind()==std::io::ErrorKind::NotFound=>true,_=>false,
+    }))
+}
+
 fn check(spec: &DownloadJob) -> Result<(), String> {
     let id_ok = !spec.id.is_empty()
         && spec.id.len() <= 64
@@ -1142,7 +1214,9 @@ fn check(spec: &DownloadJob) -> Result<(), String> {
         return Ok(());
     }
     for file in &spec.files {
-        if !file.url.starts_with("http://") && !file.url.starts_with("https://") {
+        if file.url.starts_with(SEALED_ENGINE){
+            if file.kind!=FileKind::Video||!file.headers.is_empty(){return Err("Invalid protected stream download.".into());}
+        }else if !file.url.starts_with("http://") && !file.url.starts_with("https://") {
             return Err("only http(s) addresses".into());
         }
         for (name, value) in &file.headers {
@@ -1225,6 +1299,12 @@ fn work(
                 return Err(Failure::Error("The destination or partial file changed. Review the retry again; no files were replaced.".into()));
             }
         }
+        if let Some(video)=spec.files.iter().find(|f|f.url.starts_with(SEALED_ENGINE)){
+            let path=place(&folder,&video.path).map_err(Failure::Error)?;
+            if !ordinary_engine_parents(&path)||fs::symlink_metadata(&path).is_ok(){
+                return Err(Failure::Error("The stream destination is unsafe or already contains a file.".into()));
+            }
+        }
         for text in &spec.texts {
             let path = place(&folder, &text.path).map_err(Failure::Error)?;
             if !path.exists() {
@@ -1259,7 +1339,9 @@ fn work(
                     fetch_vault_backend(&agent, &file.url, &path, &stop, report, vault_rate_mib, vault_connections,
                         |count| { let _ = events.send(Event::VaultActiveConnections { id: spec.id.clone(), count }); })
                 }
-            } else {
+            } else if file.url.starts_with(SEALED_ENGINE) {
+                fetch_engine(&spec,file,&path,&stop,report)
+            }else {
                 fetch(&agent, &file.url, &file.headers, &path, &stop, file.kind, report)
             };
             match result {
@@ -1276,6 +1358,34 @@ fn work(
         id: spec.id,
         result,
     });
+}
+
+fn fetch_engine(spec:&DownloadJob,file:&crate::bridge::DownloadFile,path:&Path,stop:&AtomicBool,report:impl Fn(u64,Option<u64>))->Result<(),Failure>{
+    let failed=|m:&str|Failure::Error(m.into());
+    if stop.load(Ordering::Relaxed){return Err(Failure::Stopped);}
+    if !ordinary_engine_parents(path){return Err(failed("The download folder is unsafe or unavailable."));}
+    if fs::symlink_metadata(path).is_ok(){return Err(failed("The destination already contains a file. Choose a different destination."));}
+    let staged=engine_stage(path,&spec.id);
+    for p in [&staged,&part_of(&staged)] {
+        if fs::symlink_metadata(p).is_ok_and(|m|!m.is_file()||!ordinary_path(&m)){return Err(failed("Unsafe partial stream download."));}
+    }
+    let selected=open_engine(spec,file).map_err(Failure::Error)?;
+    static HOLD_SEQUENCE:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+    let key=format!("{}-{}",spec.id,HOLD_SEQUENCE.fetch_add(1,Ordering::Relaxed));
+    let lease=match crate::engine::hold_download(&key,selected,stop){
+        Ok(lease)=>lease,
+        Err(_) if stop.load(Ordering::Relaxed)=>return Err(Failure::Stopped),
+        Err(e)=>return Err(failed(e)),
+    };
+    let local:ureq::Agent=ureq::Agent::config_builder().proxy(None).max_redirects(0).http_status_as_error(false).timeout_global(Some(REQUEST_LIMIT)).timeout_connect(Some(Duration::from_secs(5))).build().into();
+    let result=fetch_with_policy(&local,&lease.url,&BTreeMap::new(),&staged,stop,FileKind::Video,report,Some(&lease.revoked));
+    if stop.load(Ordering::Relaxed){return Err(Failure::Stopped);}
+    if lease.revoked.load(Ordering::Relaxed){return Err(failed("The engine network settings changed. Retry the download."));}
+    result?;
+    // A hard link publishes the completed file without replacing an existing file.
+    fs::hard_link(&staged,path).map_err(|_|failed("Could not place the completed stream without overwriting an existing file."))?;
+    let _=fs::remove_file(staged);
+    Ok(())
 }
 
 fn write_text(path: &Path, text: &str) -> Result<(), String> {
@@ -1340,6 +1450,12 @@ fn fetch(
     kind: FileKind,
     report: impl Fn(u64, Option<u64>),
 ) -> Result<(), Failure> {
+    fetch_with_policy(agent,url,headers,path,stop,kind,report,None)
+}
+fn fetch_with_policy(
+    agent:&ureq::Agent,url:&str,headers:&BTreeMap<String,String>,path:&Path,stop:&AtomicBool,
+    kind:FileKind,report:impl Fn(u64,Option<u64>),revoked:Option<&AtomicBool>
+)->Result<(),Failure>{
     let extra = matches!(kind, FileKind::Subtitle | FileKind::Image);
     let waits = if extra { EXTRA_RETRY_SECONDS } else { RETRY_SECONDS };
     if let Ok(meta) = fs::metadata(path) {
@@ -1357,19 +1473,35 @@ fn fetch(
     let mut failures = 0;
     let mut total = None;
     loop {
-        if stop.load(Ordering::Relaxed) {
-            return Err(Failure::Stopped);
-        }
+        if stop.load(Ordering::Relaxed) {return Err(Failure::Stopped);}
+        if revoked.is_some_and(|v|v.load(Ordering::Relaxed)){return Err(Failure::Error("Stream interrupted.".into()));}
         let mut have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
         if total.is_some_and(|t| have >= t) {
+            if revoked.is_some()&&total!=Some(have){return Err(Failure::Error("The engine file size changed.".into()));}
             return fs::rename(&part, path).map_err(fail);
         }
         let error = match get(agent, &address, headers, have) {
             Ok(response) => {
+                if revoked.is_some(){
+                    let status=response.status().as_u16();
+                    if status==416&&have>0&&response.headers().get("content-range").and_then(|v|v.to_str().ok()).and_then(|v|v.strip_prefix("bytes */")).and_then(|v|v.parse::<u64>().ok())==Some(have){
+                        return fs::rename(&part,path).map_err(fail);
+                    }
+                    let length=response.headers().get("content-length").and_then(|v|v.to_str().ok()).and_then(|v|v.parse::<u64>().ok());
+                    let range=response.headers().get("content-range").and_then(|v|v.to_str().ok()).and_then(|v|v.strip_prefix("bytes ")).and_then(|v|v.split_once('/')).and_then(|(range,total)|{let (a,b)=range.split_once('-')?;Some((a.parse::<u64>().ok()?,b.parse::<u64>().ok()?,total.parse::<u64>().ok()?))});
+                    let valid=match (status,length,range){
+                        (200,Some(n),None)=>n>0,
+                        (206,Some(n),Some((a,b,t)))=>a==have&&b>=a&&b<t&&b-a+1==n,
+                        _=>false,
+                    };
+                    if !valid{return Err(Failure::Error("The engine returned an invalid file range.".into()));}
+                }
                 if response.status() == 200 && have > 0 {
                     have = 0;
                 }
-                total = total_of(&response, have).or(total);
+                let known=total_of(&response,have);
+                if revoked.is_some()&&total.is_some()&&known!=total{return Err(Failure::Error("The engine file size changed.".into()));}
+                total = known.or(total);
                 address = response.get_uri().to_string();
                 let mut file = OpenOptions::new()
                     .create(true)
@@ -1385,9 +1517,11 @@ fn fetch(
                     if stop.load(Ordering::Relaxed) {
                         return Err(Failure::Stopped);
                     }
+                    if revoked.is_some_and(|v|v.load(Ordering::Relaxed)){return Err(Failure::Error("Stream interrupted.".into()));}
                     match reader.read(&mut buffer) {
                         Ok(0) => break None,
                         Ok(n) => {
+                            if revoked.is_some()&&total.is_some_and(|t|have+written+n as u64>t){return Err(Failure::Error("The engine sent excess file data.".into()));}
                             file.write_all(&buffer[..n]).map_err(fail)?;
                             written += n as u64;
                             report(have + written, total);
@@ -1397,7 +1531,7 @@ fn fetch(
                 };
                 file.flush().map_err(fail)?;
                 let complete = match total {
-                    Some(t) => have + written >= t,
+                    Some(t) => if revoked.is_some(){have+written==t}else{have+written>=t},
                     None => ended.is_none(),
                 };
                 if complete {
@@ -1409,7 +1543,7 @@ fn fetch(
                 }
                 ended.unwrap_or_else(|| "the answer ended early".into())
             }
-            Err(ureq::Error::StatusCode(416)) if have > 0 => {
+            Err(ureq::Error::StatusCode(416)) if have > 0 && revoked.is_none() => {
                 return fs::rename(&part, path).map_err(fail);
             }
             Err(ureq::Error::StatusCode(code @ (401 | 403 | 404 | 410))) if address != url => {
@@ -1424,15 +1558,16 @@ fn fetch(
             Err(e) => e.to_string(),
         };
         let Some(wait) = waits.get(failures) else {
-            return Err(Failure::Error(error));
+            return Err(Failure::Error(if revoked.is_some(){"The stream download was interrupted.".into()}else{error}));
         };
         failures += 1;
-        log::info!("download retry in {wait}s: {error}");
+        if revoked.is_some(){log::info!("stream download retry in {wait}s");}else{log::info!("download retry in {wait}s: {error}");}
         let until = Instant::now() + Duration::from_secs(*wait);
         while Instant::now() < until {
             if stop.load(Ordering::Relaxed) {
                 return Err(Failure::Stopped);
             }
+            if revoked.is_some_and(|v|v.load(Ordering::Relaxed)){return Err(Failure::Error("Stream interrupted.".into()));}
             thread::sleep(Duration::from_millis(200));
         }
     }
@@ -2058,9 +2193,35 @@ mod vault_tests {
     fn spec(url: &str, path: &str) -> DownloadJob {
         DownloadJob {
             id: "vault-test".into(), title: "book.epub".into(),
-            files: vec![DownloadFile { url: url.into(), path: path.into(), kind: FileKind::Vault, headers: BTreeMap::new() }],
+            files: vec![DownloadFile { url: url.into(), engine:None, path: path.into(), kind: FileKind::Vault, headers: BTreeMap::new() }],
             texts: vec![],
         }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn protected_engine_reference_roundtrips_without_plaintext(){
+        let mut job=DownloadJob{id:"fixture-engine".into(),title:"Fixture".into(),texts:vec![],files:vec![DownloadFile{
+            url:String::new(),kind:FileKind::Video,path:"Movies/Fixture/Fixture.mkv".into(),headers:BTreeMap::new(),
+            engine:Some(serde_json::json!({"usenet":{"nzbUrl":"https://example.test/fixture.nzb?token=PRIVATE_FIXTURE","servers":["nntps://fixture:PRIVATE_FIXTURE@example.test:563/2"],"filename":"Fixture.mkv"}})),
+        }]};
+        seal_engine(&mut job).unwrap();assert!(check(&job).is_ok());
+        let serialized=serde_json::to_string(&job).unwrap();assert!(!serialized.contains("PRIVATE_FIXTURE"));assert!(serialized.contains(SEALED_ENGINE));
+        let restored:DownloadJob=serde_json::from_str(&serialized).unwrap();
+        let held=open_engine(&restored,&restored.files[0]).unwrap();assert!(held.usenet.unwrap().servers[0].contains("PRIVATE_FIXTURE"));
+        let mut wrong=restored.clone();wrong.id="another-job".into();assert!(open_engine(&wrong,&wrong.files[0]).is_err());
+        assert!(seal_engine(&mut wrong).is_err(),"an incoming renderer cannot submit a sealed native reference");
+    }
+    #[test]
+    fn engine_transfer_rejects_mismatched_http_ranges(){
+        use std::{net::TcpListener,io::{Read,Write}};
+        let root=std::env::temp_dir().join(format!("tsugi-engine-range-{}",std::process::id()));let _=fs::create_dir_all(&root);
+        let path=root.join("fixture-stage");
+        let listener=TcpListener::bind("127.0.0.1:0").unwrap();let address=listener.local_addr().unwrap();
+        let worker=thread::spawn(move||{let (mut socket,_)=listener.accept().unwrap();let mut bytes=[0;4096];let _=socket.read(&mut bytes).unwrap();socket.write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3\r\nContent-Range: bytes 1-3/4\r\nConnection: close\r\nbcd").unwrap();});
+        let local:ureq::Agent=ureq::Agent::config_builder().proxy(None).max_redirects(0).timeout_global(Some(Duration::from_secs(5))).build().into();
+        let stopped=AtomicBool::new(false);let revoked=AtomicBool::new(false);
+        assert!(matches!(fetch_with_policy(&local,&format!("http://{address}/fixture"),&BTreeMap::new(),&path,&stopped,FileKind::Video,|_,_|{},Some(&revoked)),Err(Failure::Error(_))));
+        assert!(!path.exists()&&!part_of(&path).exists());worker.join().unwrap();let _=fs::remove_dir_all(root);
     }
     #[test]
     fn restricts_vault_jobs_to_public_direct_urls_and_unique_folders() {
@@ -2635,7 +2796,7 @@ mod vault_tests {
         let mut replies = vec![unavailable; 6];
         replies.push(b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nfixture".to_vec());
         let (url, server) = vault_reconnect_fixture(replies);
-        let file = |suffix: &str, path: &str, kind| DownloadFile {
+        let file = |suffix: &str, path: &str, kind| DownloadFile {engine:None,
             url: format!("{url}{suffix}"), path: path.into(), kind, headers: BTreeMap::new(),
         };
         let job = DownloadJob { id: "extras-fixture".into(), title: "Test".into(),

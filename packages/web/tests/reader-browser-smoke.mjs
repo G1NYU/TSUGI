@@ -1067,6 +1067,7 @@ readerSmoke: try {
     ['verifyVaultSharedMenuBrowser', browser => verifyVaultSharedMenuBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyVaultVisibleControlsBrowser', browser => verifyVaultVisibleControlsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAioNamedDownloadsBrowser',browser=>verifyAioNamedDownloadsBrowser({browser,origin,installDesktopFixture})],
+    ['verifyAioEngineDownloadBrowser',browser=>verifyAioEpisodeRangeBrowser({browser,origin,installDesktopFixture,engine:true})],
     ['verifyAioEpisodeRangeBrowser',browser=>verifyAioEpisodeRangeBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiDownloadFoldersBrowser',browser=>verifyKaiDownloadFoldersBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiVaultFolderBrowser',browser=>verifyVaultFolderBrowser({browser,origin,installDesktopFixture,screenshotDir})],

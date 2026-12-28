@@ -6,6 +6,7 @@ import { currentHost } from '@/lib/hosts';
 import { playableSources } from '@/lib/playback/sources';
 import { closePlayback, playbackNow } from '@/lib/playback/session';
 import { requiredHeaders } from '@/lib/playback/stream';
+import { downloadEngineSupport,engineReference,syncEngineSettings,usesStreamEngine } from '@/lib/playback/engine-stream';
 import { requestItem } from '@/lib/jellyfin/queries';
 import { requestPlaybackInfo } from '@/lib/jellyfin/playback-info';
 import { useSession } from '@/lib/jellyfin/session';
@@ -49,6 +50,7 @@ export function useMayDownload(): boolean {
 const downloadSupport = () => ({
   headers: !!downloadsHost()?.headers,
   youtube: false,
+  ...downloadEngineSupport(),
 });
 
 /** Whether a download can fetch the version; a YouTube one has no single file to save. */
@@ -57,7 +59,7 @@ export function downloadable(source: SourceInfo): boolean {
   return (
     !!downloadsHost() &&
     !source.aiostreams?.ytId &&
-    (support.headers || !requiredHeaders(source))
+    (usesStreamEngine(source)?!!engineReference(source)&&(source.aiostreams?.torrent?support.torrent:support.usenet):(support.headers || !requiredHeaders(source)))
   );
 }
 
@@ -121,10 +123,15 @@ async function forDownload(
       addonSubtitles: settings.downloads.subtitles.read(),
     }
   ).catch(() => null);
-  return (
-    playableSources(info ?? undefined).find((s) => s.Id === source.Id) ?? source
-  );
+  const selected=playableSources(info??undefined).find(s=>s.Id===source.Id);
+  if(usesStreamEngine(source)){
+    // Do not change the selected release when the provider adds subtitle metadata.
+    return selected&&JSON.stringify(engineReference(selected))===JSON.stringify(engineReference(source))?selected:source;
+  }
+  return selected&&!usesStreamEngine(selected)?selected:source;
 }
+
+const awaitingEngineAdd = new Set<string>();
 
 /** Hands a download its files once its version is known. */
 async function place(
@@ -133,6 +140,10 @@ async function place(
   picked: SourceInfo
 ): Promise<void> {
   const source = await forDownload(client, download, picked);
+  if(!downloadable(source)){
+    updateDownloads([{id:download.id,patch:{state:'needs-version',error:t`Choose an available version with an exact stream file.`}}]);
+    return;
+  }
   const series = await seriesOf(client, download.userId, download.item);
   if (!allDownloads().some((d) => d.id === download.id)) return;
   const { job, subtitleStreams } = hostJob(
@@ -144,13 +155,20 @@ async function place(
     { subtitles: settings.downloads.subtitles.read() }
   );
   const host = downloadsHost();
+  const engineOwned=job.files.some(f=>f.engine);
+  const storedJob=engineOwned?{...job,files:job.files.map(({engine:_reference,...file})=>file)}:job;
+  if(engineOwned){
+    syncEngineSettings(true);awaitingEngineAdd.add(download.id);
+    setTimeout(()=>{if(awaitingEngineAdd.delete(download.id))host?.list();},5000);
+  }
   updateDownloads([
     {
       id: download.id,
       patch: {
         state: host?.handsOff ? 'sent' : 'queued',
         version: versionOf(source),
-        job,
+        job:storedJob,
+        engineOwned,
         source: versionDetails(source),
         subtitleStreams,
         error: undefined,
@@ -270,6 +288,7 @@ export function useReplaceVersion() {
         batch: undefined,
         version: versionOf(source),
         job: undefined,
+        engineOwned:undefined,
         bytes: 0,
         total: undefined,
         error: undefined,
@@ -358,6 +377,7 @@ function onHostEvent(event: HostEvent, readded: Set<string>, paused: boolean) {
   for (const d of allDownloads()) {
     const job = reported.get(d.id);
     if (job) {
+      awaitingEngineAdd.delete(d.id);
       const local = job.video
         ? { video: job.video, subtitles: job.subtitles ?? [] }
         : undefined;
@@ -376,7 +396,9 @@ function onHostEvent(event: HostEvent, readded: Set<string>, paused: boolean) {
       )
         changes.push({ id: d.id, patch });
     } else if (HOSTED.has(d.state) && d.job && !readded.has(d.id)) {
-      missing.push(d);
+      if(d.engineOwned){
+        if(!awaitingEngineAdd.has(d.id))changes.push({id:d.id,patch:{state:'needs-version',job:undefined,engineOwned:undefined,error:t`The native stream download is missing. Choose its version again.`}});
+      }else missing.push(d);
     }
   }
   updateDownloads(changes);
@@ -453,7 +475,7 @@ export function useDownloadRunner(paused: boolean): void {
           addonSubtitles: false,
         }
       );
-      const sources = playableSources(info);
+      const sources = playableSources(info).filter(downloadable);
       const pick =
         (download.group
           ? sources.find((s) => s.aiostreams?.bingeGroup === download.group)

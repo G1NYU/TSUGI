@@ -946,6 +946,9 @@ pub enum FileKind {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DownloadFile {
     pub url: String,
+    /// A transient stream reference, sealed by the native queue before saving.
+    #[serde(default, skip_serializing)]
+    pub engine: Option<Value>,
     pub path: String,
     pub kind: FileKind,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

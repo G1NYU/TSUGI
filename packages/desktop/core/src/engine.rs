@@ -2,6 +2,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use host::{Host, Message, Profile, Request, Settings, Vpn};
 
 use crate::bridge::Outbound;
@@ -34,8 +36,8 @@ fn valid_ref(t:&host::TorrentSource)->bool {
 fn valid_usenet(u:&host::UsenetSource)->bool {
     u.nzb_url.len()<=4096 && web_url(&u.nzb_url) && !u.servers.is_empty() && u.servers.len()<=8 && u.servers.iter().all(|s|s.len()<=2048 && url::Url::parse(s).is_ok_and(|url|url.scheme()=="nntps" && url.host_str().is_some())) && u.filename.as_ref().is_some_and(|s|!s.trim().is_empty()&&s.len()<=1024) && u.user_agent.as_ref().is_none_or(|s|s.len()<=512)
 }
-struct Gate { settings:Settings, streams:HashMap<String,String>, probes:HashSet<String> }
-impl Default for Gate {fn default()->Self {Self{settings:disabled(),streams:HashMap::new(),probes:HashSet::new()}}}
+struct Gate { settings:Settings, streams:HashMap<String,String>, probes:HashSet<String>, held:HashMap<String,Arc<AtomicBool>>,pending_settings:Option<Settings> }
+impl Default for Gate {fn default()->Self {Self{settings:disabled(),streams:HashMap::new(),probes:HashSet::new(),held:HashMap::new(),pending_settings:None}}}
 struct Engine { host:Host, gate:Arc<Mutex<Gate>>, emit:Arc<dyn Fn(Outbound)+Send+Sync> }
 static ENGINE:OnceLock<Engine>=OnceLock::new();
 
@@ -83,8 +85,15 @@ pub fn send(request:Request, unavailable:impl Fn(Outbound)) {
             if changed {
                 engine.host.send(Request::StreamClose{id:None});
                 closed.extend(gate.streams.drain().map(|(id,_)|id));
+                for (key, revoked) in &gate.held {revoked.store(true,Ordering::Relaxed);engine.host.release(key);}
             }
-            gate.settings=settings.clone();engine.host.send(Request::EngineSettings(settings));
+            if !gate.held.is_empty()&&(changed||gate.pending_settings.is_some()){
+                // The blocking host hold may not have reached its queue yet. Keep the
+                // old route until every revoked hold has actually exited.
+                gate.pending_settings=Some(settings);gate.settings.torrent=false;gate.settings.usenet=false;
+            }else{
+                gate.settings=settings.clone();engine.host.send(Request::EngineSettings(settings));
+            }
             drop(gate);
             for id in closed {(engine.emit)(Outbound::Stream(Message::StreamFailed{id,reason:"Stream engine settings changed. Restart playback to use the new settings.".into()}));}
         },
@@ -100,13 +109,82 @@ pub fn send(request:Request, unavailable:impl Fn(Outbound)) {
         Request::StreamClose{id}=>{if let Some(id)=&id{gate.streams.remove(id);}else{gate.streams.clear();}engine.host.send(Request::StreamClose{id});},
         Request::StreamChoose{id,selector}=>{if gate.streams.contains_key(&id)&&!selector.is_empty()&&selector.len()<=1024{engine.host.send(Request::StreamChoose{id,selector});}},
         Request::StreamStats{id,on}=>{if gate.streams.contains_key(&id){engine.host.send(Request::StreamStats{id,on});}},
-        Request::EngineCache{clear}=>{engine.host.send(Request::EngineCache{clear:clear&&gate.streams.is_empty()});},
+        Request::EngineCache{clear}=>{engine.host.send(Request::EngineCache{clear:clear&&gate.streams.is_empty()&&gate.held.is_empty()});},
         Request::EngineNetworks=>{engine.host.send(Request::EngineNetworks);},
         Request::TorrentScrape{request,..}=>{drop(gate);(engine.emit)(Outbound::Stream(Message::TorrentScraped{request,torrents:Default::default()}));},
         Request::EngineProbe{request,url,headers}=>{
-            let allowed=gate.settings.vpn.is_none()&&valid_id(&request)&&gate.probes.len()<2&&url.len()<=4096&&web_url(&url)&&headers.is_empty();
+            let allowed=gate.pending_settings.is_none()&&gate.settings.vpn.is_none()&&valid_id(&request)&&gate.probes.len()<2&&url.len()<=4096&&web_url(&url)&&headers.is_empty();
             if !allowed||!gate.probes.insert(request.clone()) {drop(gate);(engine.emit)(Outbound::Stream(Message::EngineProbed{request,status:None,size:None,error:Some("The link cannot be checked safely.".into())}));return;}
             engine.host.send(Request::EngineProbe{request,url,headers});
+        }
+    }
+}
+
+pub fn download_reference(value:serde_json::Value)->Result<host::Held,&'static str>{
+    let held:host::Held=serde_json::from_value(value).map_err(|_|"Invalid stream reference.")?;
+    match (&held.torrent,&held.usenet,&held.choose) {
+        (Some(t),None,None) if valid_ref(t)=>Ok(held),
+        (None,Some(u),None) if valid_usenet(u)=>Ok(held),
+        _=>Err("Choose a version with an exact stream file."),
+    }
+}
+
+pub struct DownloadLease {
+    key:String,
+    pub url:String,
+    pub revoked:Arc<AtomicBool>,
+    worker_done:Arc<AtomicBool>,
+    lease_done:Arc<AtomicBool>,
+}
+impl Drop for DownloadLease {
+    fn drop(&mut self){
+        self.revoked.store(true,Ordering::Relaxed);
+        if let Some(engine)=ENGINE.get(){
+            engine.host.release(&self.key);
+            self.lease_done.store(true,Ordering::SeqCst);
+            if self.worker_done.load(Ordering::SeqCst){finish_held(engine,&self.key);}
+        }
+    }
+}
+fn finish_held(engine:&Engine,key:&str){
+    if let Ok(mut gate)=engine.gate.lock(){
+        gate.held.remove(key);
+        if gate.held.is_empty(){if let Some(settings)=gate.pending_settings.take(){
+            gate.settings=settings.clone();engine.host.send(Request::EngineSettings(settings));
+        }}
+    }
+}
+pub fn hold_download(key:&str,held:host::Held,stop:&AtomicBool)->Result<DownloadLease,&'static str>{
+    let engine=ENGINE.get().ok_or("The stream engine is unavailable.")?;
+    let expected=held.torrent.as_ref().and_then(|t|t.filename.as_deref()).or_else(||held.usenet.as_ref().and_then(|u|u.filename.as_deref())).map(basename).ok_or("Choose an exact stream file.")?;
+    let revoked=Arc::new(AtomicBool::new(false));
+    {
+        let mut gate=engine.gate.lock().map_err(|_|"The stream engine is unavailable.")?;
+        let allowed=match (&held.torrent,&held.usenet,&held.choose) {
+            (Some(t),None,None)=>gate.settings.torrent&&valid_ref(t),
+            (None,Some(u),None)=>gate.settings.usenet&&valid_usenet(u),_=>false,
+        };
+        if !allowed||gate.held.len()>=4||gate.held.contains_key(key){return Err("Enable the appropriate stream engine and retry the download.");}
+        gate.held.insert(key.into(),revoked.clone());
+    }
+    let mut lease=DownloadLease{key:key.into(),url:String::new(),revoked,worker_done:Arc::new(AtomicBool::new(false)),lease_done:Arc::new(AtomicBool::new(false))};
+    let (reply,received)=std::sync::mpsc::sync_channel(1);
+    let worker_key=key.to_string();let worker_revoked=lease.revoked.clone();let worker_done=lease.worker_done.clone();let lease_done=lease.lease_done.clone();
+    if std::thread::Builder::new().name("engine-download-open".into()).spawn(move||{
+        if !worker_revoked.load(Ordering::Relaxed){
+            let result=engine.host.hold(&worker_key,held,Duration::from_secs(120));
+            if reply.send(result).is_err(){engine.host.release(&worker_key);}
+        }
+        worker_done.store(true,Ordering::SeqCst);
+        if lease_done.load(Ordering::SeqCst){finish_held(engine,&worker_key);}
+    }).is_err(){lease.worker_done.store(true,Ordering::SeqCst);return Err("The stream engine could not start.");}
+    loop{
+        if stop.load(Ordering::Relaxed)||lease.revoked.load(Ordering::Relaxed){return Err("Stream download was interrupted.");}
+        match received.recv_timeout(Duration::from_millis(200)){
+            Ok(Ok(url)) if ready_name(&url).as_ref()==Some(&expected)=>{lease.url=url;return Ok(lease);},
+            Ok(Ok(_))=>return Err("The release did not contain the exact selected file."),
+            Ok(Err(_))|Err(std::sync::mpsc::RecvTimeoutError::Disconnected)=>return Err("The stream could not be opened for download."),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)=>{},
         }
     }
 }

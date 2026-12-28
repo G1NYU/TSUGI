@@ -18,6 +18,8 @@ export interface HostFile {
   kind: 'video' | 'subtitle' | 'image' | 'vault';
   /** Sent with every request for the file, redirects included. */
   headers?: Record<string, string>;
+  /** Transient, handed only to the native engine for encrypted storage. */
+  engine?: NonNullable<ReturnType<typeof import('@/lib/playback/engine-stream').engineReference>>;
 }
 
 /** What the host needs to fetch a download, without the page. */
@@ -48,6 +50,7 @@ export interface Download {
   error?: string;
   /** Set once a version is chosen. */
   job?: HostJob;
+  engineOwned?: boolean;
   /** The version without its addresses, to play the file from. */
   source?: SourceInfo;
   /** The `Index` of each subtitle stream saved, in the order the host lists their files. */
