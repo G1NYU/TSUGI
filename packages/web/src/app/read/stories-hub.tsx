@@ -5,7 +5,7 @@ import { storyShare } from '@/lib/discord-share-model';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { BrushBookmark, BrushCheck, BrushGrid, BrushList, BrushPlay, BrushRefresh, BrushSearch } from '@/components/tsugi-icons';
+import { BrushBookmark, BrushCheck, BrushGrid, BrushList, BrushPlay, BrushPlus, BrushRefresh, BrushRight, BrushSearch } from '@/components/tsugi-icons';
 import { STORY_CATEGORIES, storySearchQuery, storyVideoId, filterStoryRows, type Story, type StoryCategory, type StoryCheckpoint, type StorySnapshot, type StoryDurationFilter, type StorySort } from './story-state';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { StoryPartsDialog } from './story-parts-dialog';
@@ -180,8 +180,8 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
             {quickMode&&<SearchAction label={quickMode==='import'?t({id:'Confirm video link',message:'Confirm video link'}):t({id:'Search YouTube',message:'Search YouTube'})} disabled={disabled||!query.trim()}/>}
           </div>
         </form>
-        <button type="button" className="tsugi-read-action" data-ui="story-import-trigger" disabled={disabled} aria-expanded={quickMode==='import'} aria-controls={inputId} onClick={event=>{if(quickMode&&query.trim())importLink();else openQuick('import',event.currentTarget);}}><Trans id="Import video">Import video</Trans></button>
-        <button type="button" className="tsugi-read-action" disabled={disabled} onClick={refreshCurrent}><BrushRefresh aria-hidden/><Trans id="Refresh">Refresh</Trans></button>
+        <button type="button" className="tsugi-story-quiet-action" data-icon-only="true" data-ui="story-import-trigger" aria-label={t({id:'Import video',message:'Import video'})} title={t({id:'Import video',message:'Import video'})} disabled={disabled} aria-expanded={quickMode==='import'} aria-controls={inputId} onClick={event=>{if(quickMode&&query.trim())importLink();else openQuick('import',event.currentTarget);}}><BrushPlus aria-hidden/></button>
+        <button type="button" className="tsugi-story-quiet-action" data-icon-only="true" aria-label={t({id:'Refresh',message:'Refresh'})} title={t({id:'Refresh',message:'Refresh'})} disabled={disabled} onClick={refreshCurrent}><BrushRefresh aria-hidden/></button>
       </div>
     </header>
     {inputError && <p id={inputId+'-error'} role="alert" className="tsugi-read-error">{inputError==='link'?<Trans id="Paste a valid HTTPS YouTube video link.">Paste a valid HTTPS YouTube video link.</Trans>:<Trans id="Enter a story title or creator (up to 240 characters).">Enter a story title or creator (up to 240 characters).</Trans>}</p>}
@@ -193,17 +193,17 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
         <p><Trans id="Long-form illustrated stories, recaps and animated adventures from YouTube.">Long-form illustrated stories, recaps and animated adventures from YouTube.</Trans></p>
         <div className="tsugi-story-actions">
           {resumes[0]&&<button type="button" className="tsugi-read-action tsugi-series-primary" disabled={disabled} onClick={()=>play(resumes[0])}><BrushPlay aria-hidden/><Trans id="Resume story">Resume story</Trans></button>}
-          <button type="button" className={'tsugi-read-action'+(!resumes.length?' tsugi-series-primary':'')} disabled={disabled} onClick={()=>navigate('discover')}><Trans id="Explore stories">Explore stories</Trans></button>
-          <button type="button" className="tsugi-read-action" data-ui="story-saved-shortcut" disabled={disabled} onClick={()=>navigate('library')}><BrushBookmark aria-hidden/><Trans id="Saved stories">Saved stories</Trans><span data-count-badge="compact" aria-hidden="true">{saved.length}</span></button>
+          <button type="button" className={resumes.length?'tsugi-story-quiet-action':'tsugi-read-action tsugi-series-primary'} disabled={disabled} onClick={()=>navigate('discover')}><Trans id="Explore stories">Explore stories</Trans>{resumes.length>0&&<BrushRight aria-hidden/>}</button>
+          <button type="button" className="tsugi-story-quiet-action" data-ui="story-saved-shortcut" disabled={disabled} onClick={()=>navigate('library')}><BrushBookmark aria-hidden/><Trans id="Saved stories">Saved stories</Trans><span data-count-badge="compact" aria-hidden="true">{saved.length}</span></button>
         </div>
     </section>}
     </div>
     {view==='overview' ? <>
-      <section className="tsugi-story-section" data-ui="story-continue"><header><div><h2><Trans id="Continue watching">Continue watching</Trans></h2><p><Trans id="Pick up where you left off.">Pick up where you left off.</Trans></p></div><button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>navigate('history')}><Trans id="View history">View history</Trans></button></header>{resumes.length ? <div className="tsugi-story-resume-grid" data-ui="story-resume">{resumes.slice(0,3).map(story=><ResumeCard key={story.id} story={story} disabled={disabled} actions={storyActions(story)} onPlay={()=>play(story)}/>)}</div> : <p className="tsugi-story-empty"><Trans id="No stories in progress.">No stories in progress.</Trans></p>}</section>
+      <section className="tsugi-story-section" data-ui="story-continue"><header><div><h2><Trans id="Continue watching">Continue watching</Trans></h2><p><Trans id="Pick up where you left off.">Pick up where you left off.</Trans></p></div><button type="button" className="tsugi-story-quiet-action" disabled={disabled} onClick={()=>navigate('history')}><Trans id="View history">View history</Trans><BrushRight aria-hidden/></button></header>{resumes.length ? <div className="tsugi-story-resume-grid" data-ui="story-resume">{resumes.slice(0,3).map(story=><ResumeCard key={story.id} story={story} disabled={disabled} actions={storyActions(story)} onPlay={()=>play(story)}/>)}</div> : <p className="tsugi-story-empty"><Trans id="No stories in progress.">No stories in progress.</Trans></p>}</section>
       <section className="tsugi-story-section">
         <header><div><h2><Trans id="Discover by theme">Discover by theme</Trans></h2>
           <p><Trans id="Choose a theme to find one-to-fourteen-hour videos.">Choose a theme to find one-to-fourteen-hour videos.</Trans></p></div>
-          <button className="tsugi-read-action" type="button" disabled={disabled} onClick={()=>discover('all-stories')}><Trans id="Explore all">Explore all</Trans></button>
+          <button className="tsugi-story-quiet-action" type="button" disabled={disabled} onClick={()=>discover('all-stories')}><Trans id="Explore all">Explore all</Trans><BrushRight aria-hidden/></button>
         </header>
         <div className="tsugi-story-moods" data-ui="story-theme-tiles">
           {STORY_CATEGORIES.filter((category):category is Exclude<StoryCategory,'all-stories'>=>category!=='all-stories').map(category=>
@@ -213,8 +213,8 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
             </button>)}
         </div>
       </section>
-      {featuredRows.length>0 && <section className="tsugi-story-section"><header><div><h2>{longStories.length ? <Trans id="For the long haul">For the long haul</Trans> : <Trans id="Discover stories">Discover stories</Trans>}</h2><p>{explicitSearch?searchedTitle:importing?t({id:"Imported video",message:"Imported video"}):categoryLabel(state.category)} · <Trans id="YouTube">YouTube</Trans></p></div><button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>navigate('discover')}><Trans id="View all">View all</Trans></button></header>{cardGrid(featuredRows,'editorial')}</section>}
-      {saved.length>0 && <section className="tsugi-story-section"><header><h2><Trans id="Your saved stories">Your saved stories</Trans></h2><button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>navigate('library')}><Trans id="Open library">Open library</Trans></button></header>{cardGrid(saved.slice(0,4),'cards')}</section>}
+      {featuredRows.length>0 && <section className="tsugi-story-section"><header><div><h2>{longStories.length ? <Trans id="For the long haul">For the long haul</Trans> : <Trans id="Discover stories">Discover stories</Trans>}</h2><p>{explicitSearch?searchedTitle:importing?t({id:"Imported video",message:"Imported video"}):categoryLabel(state.category)} · <Trans id="YouTube">YouTube</Trans></p></div><button type="button" className="tsugi-story-quiet-action" disabled={disabled} onClick={()=>navigate('discover')}><Trans id="View all">View all</Trans><BrushRight aria-hidden/></button></header>{cardGrid(featuredRows,'editorial')}</section>}
+      {saved.length>0 && <section className="tsugi-story-section"><header><h2><Trans id="Your saved stories">Your saved stories</Trans></h2><button type="button" className="tsugi-story-quiet-action" disabled={disabled} onClick={()=>navigate('library')}><Trans id="Open library">Open library</Trans><BrushRight aria-hidden/></button></header>{cardGrid(saved.slice(0,4),'cards')}</section>}
     </> : <section className="tsugi-story-section tsugi-story-results" data-ui={view==='discover'?'story-discover':view==='library'?'story-library':'story-history'}>
       <header><div><h2>{tabs.find(tab=>tab.id===view)?.label}</h2><p>{view==='discover'?<Trans id="Long-form YouTube videos. Theme matches are suggestions, not verified AI authorship.">Long-form YouTube videos. Theme matches are suggestions, not verified AI authorship.</Trans>:view==='library'?<Trans id="Stories saved to your local library.">Stories saved to your local library.</Trans>:<Trans id="Your measured video playback history.">Your measured video playback history.</Trans>}</p></div></header>
       {view==='discover' && <nav className="tsugi-story-themes" data-selection-glide="border" aria-label={t({ id: 'Story themes', message: 'Story themes' })}>{STORY_CATEGORIES.map(category=><button type="button" key={category} aria-current={!explicitSearch&&!importing&&state.category===category?'page':undefined} disabled={disabled} onClick={()=>discover(category)}>{categoryLabel(category)}</button>)}<SelectionGlide kind="border" selection={state.category} keyboard/></nav>}

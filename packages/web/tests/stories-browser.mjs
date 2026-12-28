@@ -1,6 +1,7 @@
 // Full opt-in path using original deterministic native fixtures only.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 
 function installStoryFixture() {
   if (window.top !== window) return;
@@ -158,6 +159,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await overviewTop.waitFor();
     const savedShortcut=overviewTop.locator('[data-ui="story-saved-shortcut"]');
     const assertOverviewLayout=async()=>{
+      await page.mouse.move(0,0);
       const geometry=await overviewTop.evaluate(stage=>{
         const content=stage.closest('.tsugi-reading-content'); content.scrollTop=0;
         const header=stage.querySelector('header').getBoundingClientRect();
@@ -174,6 +176,14 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       assert.ok(geometry.closeHit && geometry.headerTop>=geometry.nativeBottom && geometry.gap>=0 && geometry.gap<=40, 'compact overview and native Close remain usable '+JSON.stringify(geometry));
       assert.ok(geometry.savedHeight>=44 && geometry.artwork==='none', 'overview has actionable shortcuts without a decorative hero '+JSON.stringify(geometry));
       if(geometry.desktop)assert.ok(geometry.height<190,'desktop overview prioritizes actual content '+JSON.stringify(geometry));
+      const quiet=await stories.locator('.tsugi-story-quiet-action').evaluateAll(nodes=>nodes.map(node=>{
+        const style=getComputedStyle(node),rect=node.getBoundingClientRect();
+        return {height:rect.height,width:rect.width,background:style.backgroundColor,image:style.backgroundImage,shadow:style.boxShadow,iconOnly:node.hasAttribute('data-icon-only'),label:node.getAttribute('aria-label'),title:node.title,text:node.textContent.trim(),svg:!!node.querySelector('svg')};
+      }));
+      assert.ok(quiet.length>=4&&quiet.every(row=>row.height>=44&&row.background==='rgba(0, 0, 0, 0)'&&row.image==='none'&&row.shadow==='none'&&row.svg),'utility and section actions stay unboxed with full-size targets '+JSON.stringify(quiet));
+      assert.deepEqual(quiet.filter(row=>row.iconOnly).map(row=>row.label),['Import video','Refresh']);
+      assert.ok(quiet.filter(row=>row.iconOnly).every(row=>row.width>=44&&row.label===row.title&&!row.text),'icon actions retain tooltip and screen-reader labels');
+      assert.equal(await overviewTop.locator('.tsugi-story-actions > .tsugi-series-primary').count(),1,'one prominent next action');
     };
     await assertOverviewLayout();
     const tiles=stories.locator('[data-ui="story-theme-tiles"]');
@@ -595,19 +605,24 @@ export async function verifyStoryResumeLayoutBrowser({browser,origin,installDesk
   ];
   try{
     await page.addInitScript({content:
-      `(${installDesktopFixture.toString()})();(${installStoryFixture.toString()})();localStorage.setItem('tsugi-ai-stories-enabled-v1','true');localStorage.setItem('tsugi-ai-stories-history-v1',${JSON.stringify(JSON.stringify({version:1,rows}))});`});
+      `(${installDesktopFixture.toString()})();(${installStoryFixture.toString()})();localStorage.setItem('tsugi-ai-stories-enabled-v1','true');localStorage.setItem('tsugi-ai-stories-history-v1',${JSON.stringify(JSON.stringify({version:1,rows}))});localStorage.setItem('tsugi-ai-stories-library-v1',${JSON.stringify(JSON.stringify({version:1,rows:[...rows,{id:'abcdefghijm',title:'Beyond the Torii',creator:'Fixture channel',duration:14400},{id:'abcdefghijn',title:'The Last Kingdom',creator:'Another fixture',duration:18000}]}))});`});
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
       if(url.origin===origin)return route.continue();
-      if(url.hostname==='i.ytimg.com')return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#334760"/><circle cx="105" cy="40" r="20" fill="#ce9d72"/></svg>'});
+      if(url.hostname==='i.ytimg.com'){
+        const art=['kingdom-building.webp','reader.jpg','autumn.jpg','saved-stories.webp'];
+        const index=['abcdefghijk','abcdefghijl','abcdefghijm','abcdefghijn'].indexOf(url.pathname.split('/')[2]);
+        const filename=art[index]??art[0];
+        return readFile(new URL('../public/design/stories/'+filename,import.meta.url)).then(body=>route.fulfill({contentType:filename.endsWith('.jpg')?'image/jpeg':'image/webp',body}));
+      }
       return route.abort();
     });
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     await page.locator('[data-page="read"]').getByRole('button',{name:'AI Slop Stories',exact:true}).click();
     const shelf=page.locator('[data-ui="story-resume"]');
     await shelf.waitFor();
-    for (const width of [1440,1024,768,480]){
-      await page.setViewportSize({width,height:940});
+    for (const width of [2048,1440,1024,768,480]){
+      await page.setViewportSize({width,height:width===2048?1124:940});
       const boxes=await shelf.evaluate(node=>{
         const [left,right]=[...node.children].map(card=>card.getBoundingClientRect());
         const grid=node.getBoundingClientRect();
@@ -623,6 +638,13 @@ export async function verifyStoryResumeLayoutBrowser({browser,origin,installDesk
         return {value:node.value,max:node.max,bottom:Math.abs(art.bottom-bar.bottom)<1,width:Math.abs(art.width-bar.width)<1};
       })),rows.map(row=>({value:row.positionMs,max:row.durationMs,bottom:true,width:true})),`exact resume progress sits at the edge of each thumbnail at ${width}px`);
       if(screenshotDir&&(width===1440||width===480))await shelf.screenshot({path:join(screenshotDir,'stories-two-resume-'+width+'.png')});
+      if(width===2048){
+        const overview=page.locator('[data-ui="story-overview-top"]');
+        assert.equal(await overview.locator('.tsugi-story-actions > .tsugi-series-primary').innerText(),'Resume story');
+        assert.equal(await overview.getByRole('button',{name:'Explore stories',exact:true}).evaluate(button=>getComputedStyle(button).backgroundColor),'rgba(0, 0, 0, 0)');
+        assert.equal(await overview.locator('[data-ui="story-saved-shortcut"] [data-count-badge]').innerText(),'4');
+        if(screenshotDir){await page.mouse.move(0,0);await page.evaluate(()=>document.fonts.ready);await page.locator('.tsugi-stories-hub img').evaluateAll(images=>Promise.all(images.map(image=>image.decode().catch(()=>{}))));await page.screenshot({path:join(screenshotDir,'stories-overview-clean-2048.png'),animations:'disabled'});}
+      }
     }
     await shelf.getByRole('button',{name:'Resume',exact:true}).nth(1).press('Enter');
     await page.waitForFunction(()=>window.__storyFixture.loads.some(item=>item.startMs===900000));
