@@ -36,8 +36,17 @@ fn valid_ref(t:&host::TorrentSource)->bool {
 fn valid_usenet(u:&host::UsenetSource)->bool {
     u.nzb_url.len()<=4096 && web_url(&u.nzb_url) && !u.servers.is_empty() && u.servers.len()<=8 && u.servers.iter().all(|s|s.len()<=2048 && url::Url::parse(s).is_ok_and(|url|url.scheme()=="nntps" && url.host_str().is_some())) && u.filename.as_ref().is_some_and(|s|!s.trim().is_empty()&&s.len()<=1024) && u.user_agent.as_ref().is_none_or(|s|s.len()<=512)
 }
-struct Gate { settings:Settings, streams:HashMap<String,String>, probes:HashSet<String>, held:HashMap<String,Arc<AtomicBool>>,pending_settings:Option<Settings> }
-impl Default for Gate {fn default()->Self {Self{settings:disabled(),streams:HashMap::new(),probes:HashSet::new(),held:HashMap::new(),pending_settings:None}}}
+#[derive(Default)]
+struct DirectChoice { files:HashMap<String,String>, selected:Option<String>, listed:bool, ready:bool }
+fn video_name(name:&str)->bool{
+    name.rsplit_once('.').is_some_and(|(_,ext)|matches!(ext.to_ascii_lowercase().as_str(),"mp4"|"mkv"|"webm"|"mov"|"avi"|"m4v"|"mpg"|"mpeg"|"ts"|"m2ts"))
+}
+fn direct_source(hash:&str,trackers:&[String])->bool{
+    hash.len()==40&&hash.bytes().all(|b|b.is_ascii_hexdigit())&&trackers.len()<=16&&trackers.iter().all(|t|
+        t.len()<=2048&&url::Url::parse(t).is_ok_and(|u|matches!(u.scheme(),"https"|"http"|"udp")&&u.host_str().is_some()&&u.username().is_empty()&&u.password().is_none()&&u.fragment().is_none()))
+}
+struct Gate { settings:Settings, streams:HashMap<String,String>,direct:HashMap<String,DirectChoice>, probes:HashSet<String>, held:HashMap<String,Arc<AtomicBool>>,pending_settings:Option<Settings> }
+impl Default for Gate {fn default()->Self {Self{settings:disabled(),streams:HashMap::new(),direct:HashMap::new(),probes:HashSet::new(),held:HashMap::new(),pending_settings:None}}}
 struct Engine { host:Host, gate:Arc<Mutex<Gate>>, emit:Arc<dyn Fn(Outbound)+Send+Sync> }
 static ENGINE:OnceLock<Engine>=OnceLock::new();
 
@@ -49,14 +58,32 @@ pub fn start(dir:PathBuf, emit:impl Fn(Outbound)+Send+Sync+'static) {
         let mut wrong_file=None;
         if let Ok(mut g)=observed.lock(){match &mut m{
             Message::StreamReady{id,url}=>{
-                let expected=g.streams.get(id);
                 let actual=ready_name(url);
-                if expected.is_none()||actual.as_ref()!=expected{wrong_file=Some(id.clone());g.streams.remove(id);}
+                let valid=if let Some(direct)=g.direct.get_mut(id){
+                    let matches=actual.as_ref().is_some_and(|name|video_name(name)&&
+                        if direct.listed{direct.selected.as_ref()==Some(name)}else{!direct.ready});
+                    if matches{direct.ready=true;}
+                    matches
+                }else{actual.as_ref().is_some_and(|name|g.streams.get(id)==Some(name))};
+                if !valid{wrong_file=Some(id.clone());g.streams.remove(id);g.direct.remove(id);}
+            },
+            Message::StreamFiles{id,files}=>{
+                if let Some(direct)=g.direct.get_mut(id){
+                    if direct.ready||direct.selected.is_some()||direct.listed{wrong_file=Some(id.clone());}
+                    else{
+                        direct.listed=true;
+                        files.retain(|f|!f.selector.is_empty()&&f.selector.len()<=128&&f.name.len()<=1024&&!f.name.chars().any(char::is_control)&&f.size>0&&video_name(&f.name));
+                        files.truncate(500);
+                        for f in files.iter(){if direct.files.insert(f.selector.clone(),basename(&f.name)).is_some(){wrong_file=Some(id.clone());}}
+                        if files.is_empty(){wrong_file=Some(id.clone());}
+                    }
+                    if wrong_file.is_some(){g.direct.remove(id);}
+                }
             },
             Message::EngineNetworks{networks}=>{for network in networks{network.addresses.clear();}},
             Message::EngineProbed{request,error,..}=>{g.probes.remove(request);if error.is_some(){*error=Some("The link did not respond.".into());}},
             // Never send credential-bearing provider errors into the page or logs.
-            Message::StreamFailed{id,reason}=>{g.streams.remove(id);*reason="The stream could not be opened.".into();},_=>{}
+            Message::StreamFailed{id,reason}=>{g.streams.remove(id);g.direct.remove(id);*reason="The stream could not be opened.".into();},_=>{}
         }}
         if let Some(id)=wrong_file{
             if let Some(engine)=ENGINE.get(){engine.host.send(Request::StreamClose{id:Some(id.clone())});}
@@ -84,7 +111,7 @@ pub fn send(request:Request, unavailable:impl Fn(Outbound)) {
             let mut closed=Vec::new();
             if changed {
                 engine.host.send(Request::StreamClose{id:None});
-                closed.extend(gate.streams.drain().map(|(id,_)|id));
+                closed.extend(gate.streams.drain().map(|(id,_)|id));closed.extend(gate.direct.drain().map(|(id,_)|id));
                 for (key, revoked) in &gate.held {revoked.store(true,Ordering::Relaxed);engine.host.release(key);}
             }
             if !gate.held.is_empty()&&(changed||gate.pending_settings.is_some()){
@@ -99,17 +126,23 @@ pub fn send(request:Request, unavailable:impl Fn(Outbound)) {
         },
         Request::StreamOpen{id,torrent,usenet,bitrate}=>{
             let allowed=match (&torrent,&usenet){(Some(t),None)=>gate.settings.torrent&&valid_ref(t),(None,Some(u))=>gate.settings.usenet&&valid_usenet(u),_=>false};
-            if !allowed||!valid_id(&id)||gate.streams.len()>=3||gate.streams.contains_key(&id) {
+            if !allowed||!valid_id(&id)||gate.streams.len()+gate.direct.len()>=3||gate.streams.contains_key(&id)||gate.direct.contains_key(&id) {
                 drop(gate);(engine.emit)(Outbound::Stream(Message::StreamFailed{id,reason:"Enable the appropriate stream engine and choose a valid version.".into()}));return;
             }
             let name=torrent.as_ref().and_then(|t|t.filename.as_deref()).or_else(||usenet.as_ref().and_then(|u|u.filename.as_deref())).unwrap_or("");
             gate.streams.insert(id.clone(),basename(name));
             engine.host.send(Request::StreamOpen{id,torrent,usenet,bitrate});
         },
-        Request::StreamClose{id}=>{if let Some(id)=&id{gate.streams.remove(id);}else{gate.streams.clear();}engine.host.send(Request::StreamClose{id});},
-        Request::StreamChoose{id,selector}=>{if gate.streams.contains_key(&id)&&!selector.is_empty()&&selector.len()<=1024{engine.host.send(Request::StreamChoose{id,selector});}},
-        Request::StreamStats{id,on}=>{if gate.streams.contains_key(&id){engine.host.send(Request::StreamStats{id,on});}},
-        Request::EngineCache{clear}=>{engine.host.send(Request::EngineCache{clear:clear&&gate.streams.is_empty()&&gate.held.is_empty()});},
+        Request::StreamClose{id}=>{if let Some(id)=&id{gate.streams.remove(id);gate.direct.remove(id);}else{gate.streams.clear();gate.direct.clear();}engine.host.send(Request::StreamClose{id});},
+        Request::StreamChoose{id,selector}=>{
+            // Catalogue references may never silently switch file. Only a direct
+            // user-opened release exposes a selector from its native file listing.
+            if let Some(direct)=gate.direct.get_mut(&id){if !direct.ready&&direct.selected.is_none(){
+                if let Some(name)=direct.files.get(&selector){direct.selected=Some(name.clone());engine.host.send(Request::StreamChoose{id,selector});}
+            }}
+        },
+        Request::StreamStats{id,on}=>{if gate.streams.contains_key(&id)||gate.direct.contains_key(&id){engine.host.send(Request::StreamStats{id,on});}},
+        Request::EngineCache{clear}=>{engine.host.send(Request::EngineCache{clear:clear&&gate.streams.is_empty()&&gate.direct.is_empty()&&gate.held.is_empty()});},
         Request::EngineNetworks=>{engine.host.send(Request::EngineNetworks);},
         Request::TorrentScrape{request,..}=>{drop(gate);(engine.emit)(Outbound::Stream(Message::TorrentScraped{request,torrents:Default::default()}));},
         Request::EngineProbe{request,url,headers}=>{
@@ -118,6 +151,18 @@ pub fn send(request:Request, unavailable:impl Fn(Outbound)) {
             engine.host.send(Request::EngineProbe{request,url,headers});
         }
     }
+}
+
+/// A separate IPC from catalogue opens: only an explicit user-pasted link
+/// may ask the host to list files rather than specifying the exact filename.
+pub fn open_direct(id:String,hash:String,trackers:Vec<String>,emit:impl Fn(Outbound)){
+    let failed=||emit(Outbound::Stream(Message::StreamFailed{id:id.clone(),reason:"Enable torrent support and choose a valid video link.".into()}));
+    let Some(engine)=ENGINE.get() else{return failed();};
+    let Ok(mut gate)=engine.gate.lock() else{return failed();};
+    if !gate.settings.torrent||gate.pending_settings.is_some()||!valid_id(&id)||!direct_source(&hash,&trackers)||gate.streams.len()+gate.direct.len()>=3||gate.streams.contains_key(&id)||gate.direct.contains_key(&id){drop(gate);return failed();}
+    gate.direct.insert(id.clone(),DirectChoice::default());
+    let torrent=host::TorrentSource{info_hash:hash,file_idx:None,filename:None,sources:trackers.into_iter().map(|t|format!("tracker:{t}")).collect()};
+    engine.host.send(Request::StreamOpen{id,torrent:Some(torrent),usenet:None,bitrate:None});
 }
 
 pub fn download_reference(value:serde_json::Value)->Result<host::Held,&'static str>{
@@ -199,6 +244,7 @@ mod tests {
         let root=std::env::temp_dir().join(format!("tsugi-engine-probe-{}",std::process::id()));
         let (tx,rx)=mpsc::channel();
         start(root,move|m|{let _=tx.send(m);});
+        open_direct("direct-disabled".into(),"f".repeat(40),vec![],|m|{assert!(matches!(m,Outbound::Stream(Message::StreamFailed{id,..}) if id=="direct-disabled"));});
         let torrent=host::TorrentSource{info_hash:"f".repeat(40),file_idx:Some(0),filename:Some("original.mp4".into()),sources:vec![]};
         send(Request::StreamOpen{id:"disabled".into(),torrent:Some(torrent),usenet:None,bitrate:None},|_|panic!("host unavailable"));
         assert!(matches!(rx.recv_timeout(Duration::from_secs(5)).unwrap(),Outbound::Stream(Message::StreamFailed{id,..}) if id=="disabled"));
@@ -218,6 +264,7 @@ mod tests {
     #[test]
     fn engine_starts_disabled_without_incoming_or_upload() {
         assert_eq!(ready_name("http://127.0.0.1:1234/s/opaque/Original%20Film.mp4").as_deref(),Some("original film.mp4"));assert!(ready_name("http://127.0.0.1.attacker.test:1234/original.mp4").is_none());
+        assert!(direct_source(&"a".repeat(40),&["udp://tracker.example.test:80/announce".into()]));assert!(!direct_source(&"a".repeat(40),&["https://name:secret@example.test/announce".into()]));assert!(video_name("fixture.MKV"));assert!(!video_name("fixture.mp3"));
         let gate=Gate::default();assert!(!gate.settings.torrent&&!gate.settings.usenet&&!gate.settings.incoming);assert_eq!(gate.settings.upload,Some(0));
         assert!(!valid_route(&Some(Vpn::Network{name:"".into()})));assert!(!valid_route(&Some(Vpn::Wireguard{config:"".into()})));assert!(valid_route(&Some(Vpn::Network{name:"Fixture VPN".into()})));
         let mut t=host::TorrentSource{info_hash:"f".repeat(40),file_idx:Some(0),filename:Some("original.mp4".into()),sources:vec![]};assert!(valid_ref(&t));t.info_hash="bad".into();assert!(!valid_ref(&t));

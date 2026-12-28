@@ -49,7 +49,57 @@ function loopbackUrl(value:string,expected:string) {
   try {const u=new URL(value);return basename(decodeURIComponent(u.pathname))===basename(expected)&&u.protocol==='http:'&&['127.0.0.1','[::1]'].includes(u.hostname)&&!!u.port&&!u.username&&!u.password?u.href:undefined;}catch{return undefined;}
 }
 
-export function useEngineLink(source:SourceInfo|undefined) {
+/** A speculative stream is kept in memory only, and offered to exactly one
+ * replacement playback. The host can only have three page streams total. */
+interface PreparedTorrent {
+  id:string;scope:string;sourceId:string;reference:string;url?:string;
+  ready:Promise<boolean>;alive:()=>boolean;close:()=>void;handoff:()=>void;claim:()=>void;
+}
+let pendingTorrent:PreparedTorrent|undefined;
+let pendingTimer:ReturnType<typeof setTimeout>|undefined;
+export function canPrepareTorrent(source:SourceInfo){
+  return !!source.Id&&!!source.aiostreams?.torrent&&!source.aiostreams?.usenet&&!!engineReference(source)&&downloadEngineSupport().torrent;
+}
+export function prepareTorrent(source:SourceInfo,scope:string,active:()=>boolean):PreparedTorrent|null{
+  const native=appBridge(),reference=engineReference(source);
+  if(!native||!reference||!canPrepareTorrent(source)||!active())return null;
+  let live=true,settled=false,resolve!:(value:boolean)=>void;
+  let timer:ReturnType<typeof setInterval>|undefined,timeout:ReturnType<typeof setTimeout>|undefined;
+  const ready=new Promise<boolean>(r=>resolve=r);
+  const settle=(ok:boolean)=>{if(!settled){settled=true;resolve(ok);}};
+  const stopTimers=()=>{clearInterval(timer);clearTimeout(timeout);};
+  const close=()=>{if(!live)return;live=false;stopTimers();off();native.send({type:'stream-close',id});settle(false);};
+  const id=crypto.randomUUID();
+  const offer:PreparedTorrent={id,scope,sourceId:source.Id!,reference:JSON.stringify(reference),ready,alive:()=>live,close,handoff:stopTimers,claim:()=>{live=false;stopTimers();off();}};
+  const off=native.subscribe(m=>{
+    if(!live||!('id'in m)||m.id!==id)return;
+    if(m.type==='stream-ready'){
+      const url=loopbackUrl(m.url,source.aiostreams!.filename!);
+      if(!url||!active())return close();
+      offer.url=url;clearTimeout(timeout);settle(true);
+    }else if(m.type==='stream-files'||m.type==='stream-failed'||m.type==='stream-corrupt')close();
+  });
+  timer=setInterval(()=>{if(!active()||!canPrepareTorrent(source))close();},200);
+  timeout=setTimeout(close,25000);
+  syncEngineSettings();
+  native.send({type:'stream-open',id,...reference,bitrate:null});
+  return offer;
+}
+export function offerPreparedTorrent(offer:PreparedTorrent){
+  if(!offer.alive()||!offer.url)return false;
+  pendingTorrent?.close();clearTimeout(pendingTimer);
+  offer.handoff();pendingTorrent=offer;
+  pendingTimer=setTimeout(()=>{if(pendingTorrent===offer){pendingTorrent=undefined;offer.close();}},15000);
+  return true;
+}
+function takePreparedTorrent(scope:string,source:SourceInfo){
+  const offer=pendingTorrent;if(!offer)return undefined;
+  pendingTorrent=undefined;clearTimeout(pendingTimer);
+  if(!offer.alive()||!offer.url||offer.scope!==scope||offer.sourceId!==source.Id||offer.reference!==JSON.stringify(engineReference(source))){offer.close();return undefined;}
+  offer.claim();return offer;
+}
+
+export function useEngineLink(source:SourceInfo|undefined,scope:string) {
   const [torrent]=useSetting(settings.streamEngine.torrent),[usenet]=useSetting(settings.streamEngine.usenet);
   const [attempt,setAttempt]=React.useState(0);
   const [stats]=React.useState(()=>createLive<EngineStats|null>(null));
@@ -63,7 +113,8 @@ export function useEngineLink(source:SourceInfo|undefined) {
     const native=appBridge();
     const selected=source?engineReference(source):null;
     if(!native||!selected){setResult({key,attempt,error:t`This version has no usable stream reference.`});return;}
-    const id=crypto.randomUUID();let active=true,started=false;stats.set(null);
+    const adopted=takePreparedTorrent(scope,source!);
+    const id=adopted?.id??crypto.randomUUID();let active=true,started=!!adopted;stats.set(null);
     const update=(patch:{url?:string;error?:string;status?:string})=>{if(active)setResult({key,attempt,...patch});};
     syncEngineSettings(true);
     const fail=(error:string)=>{if(!active)return;clearTimeout(timer);update({error});stop();native.send({type:'stream-close',id});active=false;};
@@ -82,9 +133,11 @@ export function useEngineLink(source:SourceInfo|undefined) {
     });
     const timer=setTimeout(()=>fail(t`The stream took too long to start. Try another version.`),90000);
     // No implicit largest-file choice; the native host only opens an exact or unambiguous file.
-    native.send({type:'stream-open',id,...selected,bitrate:null});native.send({type:'stream-stats',id,on:true});
+    if(adopted){clearTimeout(timer);update({url:adopted.url});}
+    else native.send({type:'stream-open',id,...selected,bitrate:null});
+    native.send({type:'stream-stats',id,on:true});
     return ()=>{clearTimeout(timer);if(active){active=false;stop();native.send({type:'stream-close',id});}};
-  },[key,enabled,attempt,stats]);
+  },[key,enabled,attempt,stats,scope]);
   const current=result?.key===key&&result?.attempt===attempt?result:undefined;
   const error=key&&!enabled?t`Enable the appropriate stream engine in player settings.`:current?.error;
   return {needed:!!key,url:enabled?current?.url:undefined,error,status:current?.status,stats,retry:()=>setAttempt(n=>n+1)};

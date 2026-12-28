@@ -851,6 +851,7 @@ pub enum Inbound {
     VaultVideoOpen { request: String, id: String, start_ms: u32 },
     LocalVideoPick { request: String, hint: String },
     LocalVideoOpen { request: String, grant: String },
+    DirectTorrentOpen { id:String, hash:String, trackers:Vec<String> },
     /// Forgets a download, and with `files` deletes what it saved.
     DownloadRemove {
         id: String,
