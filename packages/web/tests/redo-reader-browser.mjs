@@ -156,11 +156,28 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await details.getByText('Kotatsu Redo · ' + sourceName).waitFor();
     assert.equal(await details.locator('[data-count-badge="heading"]').innerText(),'2');
     const chapter=details.locator('[data-engine-chapter="'+chapterId+'"]');
-    const [base, alternate] = await details.locator('.tsugi-chapter-list-item').evaluateAll(rows =>
-      rows.map(row => ({color:getComputedStyle(row).backgroundColor,width:row.getBoundingClientRect().width})));
-    assert.notEqual(base.color, alternate.color);
+    await page.mouse.move(1,1);
+    await page.evaluate(()=>document.activeElement?.blur());
+    const rowPaint = () => details.locator('.tsugi-chapter-list-item').evaluateAll(rows => {
+      const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+      return rows.map(row => {
+        const style=getComputedStyle(row);
+        ctx.clearRect(0,0,1,1);
+        ctx.fillStyle=style.backgroundColor;
+        ctx.fillRect(0,0,1,1);
+        return {alpha:ctx.getImageData(0,0,1,1).data[3],image:style.backgroundImage,width:row.getBoundingClientRect().width};
+      });
+    });
+    const [base, alternate] = await rowPaint();
+    assert.ok(base.alpha===0&&alternate.alpha===0&&base.image==='none'&&alternate.image==='none','idle chapter rows share the ambient material without stripes');
     assert.ok(Math.abs(base.width-alternate.width)<1);
+    await chapter.hover();
+    const [hovered, sibling] = await rowPaint();
+    assert.ok(hovered.alpha>=25&&hovered.alpha<=40&&sibling.alpha===0,'hover tints only the target row: '+JSON.stringify([hovered,sibling]));
+    await page.mouse.move(1,1);
     await chapter.focus();
+    const [focused, idle] = await rowPaint();
+    assert.ok(focused.alpha>=25&&focused.alpha<=40&&idle.alpha===0,'keyboard focus exposes the same glass state');
     await page.keyboard.press('Tab');
     assert.equal(await page.locator(':focus-visible').count(),1);
     await page.mouse.move(1,1);
@@ -191,6 +208,11 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await reader.getByRole('button',{name:'Chapters',exact:true}).first().click();
     await details.waitFor();
     await page.waitForFunction(()=>window.__readerFixture.redoFixture.active===null&&window.__readerFixture.redoFixture.progress?.index===1);
+    await details.locator('.tsugi-chapter-list-item[data-read-state="resume"]').filter({has:page.locator('[data-engine-chapter="'+chapterId+'"]')}).waitFor();
+    await page.mouse.move(1,1);
+    await page.evaluate(()=>document.activeElement?.blur());
+    const [resumed, untouched] = await rowPaint();
+    assert.ok(resumed.alpha>=40&&resumed.alpha<=53&&untouched.alpha===0,'exact saved chapter retains its own translucent resume state: '+JSON.stringify([resumed,untouched]));
     await workspace.getByRole('button',{name:'History',exact:true}).click();
     const saved=workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:'Original Redo title'});
     await saved.click();
