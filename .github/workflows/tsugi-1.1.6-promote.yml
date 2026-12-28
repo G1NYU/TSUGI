@@ -1,0 +1,210 @@
+name: TSUGI v1.1.6 verified promotion
+# Promote the exact successful test artifact, not a rebuild.
+on:
+  push:
+    branches: [research/tsugi-1.1.6-promote-final]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tsugi-1.1.6-verified-promotion
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-1.1.6-promote-final' && github.event.head_commit.message == 'Publish verified TSUGI v1.1.6'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_SHA: bc5071cb4b91b9cacbc03c147dac457a91fc45d9
+      CANDIDATE_RUN: '52386901204'
+      CANDIDATE_TREE: c5ce80a34c9b53dd56346fa523c374cc74098b25
+      PREVIOUS_SHA: d432e03e5e2bc082d656a694057b21e74b78ebf3
+      TAG: v1.1.6
+      ARTIFACT_NAME: tsugi-v1.1.6-test-windows-x64
+      EXACT_ARTIFACT_ID: '18092350460'
+      EXACT_ARTIFACT_SHA256: aaa1fea45320694b0b0050f2bfe7e2a98649eb73677659363703d0cf14c3a92e
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the exact candidate and every required job
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$CANDIDATE_SHA"
+          git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD
+          test "$(git diff --name-status "$CANDIDATE_SHA" HEAD)" = "$(printf 'A\t.github/workflows/tsugi-1.1.6-promote.yml')"
+          test "$(git rev-parse "$CANDIDATE_SHA^{tree}")" = "$CANDIDATE_TREE"
+          git merge-base --is-ancestor "$PREVIOUS_SHA" "$CANDIDATE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/research/tsugi-1.1.6-test" --jq .object.sha)" = "$CANDIDATE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.1.5" --jq .object.sha)" = "$PREVIOUS_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > "$RUNNER_TEMP/candidate.json"
+          jq -e --arg sha "$CANDIDATE_SHA" '.head_sha==$sha and .head_branch=="research/tsugi-1.1.6-test" and .workflow_id==471791649 and .run_attempt==1 and .event=="push" and .status=="completed" and .conclusion=="success"' "$RUNNER_TEMP/candidate.json" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs?filter=latest&per_page=100" > "$RUNNER_TEMP/jobs.json"
+          jq -e '(.jobs|map(.name)|sort)==["gate","installer-compile","media-tools","native","package","web"] and all(.jobs[]; .status=="completed" and .conclusion=="success") and any(.jobs[]; .name=="package" and any(.steps[]; .name=="Check exact artifact identities and candidate bytes" and .conclusion=="success"))' "$RUNNER_TEMP/jobs.json" >/dev/null
+          git show "$CANDIDATE_SHA:.github/workflows/tsugi-1.1.6-test.yml" | grep -F -- '-UpdaterMode -CurrentHelper' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/compare/$PREVIOUS_SHA...$CANDIDATE_SHA?per_page=1&page=2" | jq -e --arg previous "$PREVIOUS_SHA" '.status=="ahead" and .base_commit.sha==$previous and .merge_base_commit.sha==$previous and .behind_by==0 and .ahead_by>0' >/dev/null
+      - name: Download the immutable verified archive and check its contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/artifacts?per_page=100" |
+            jq -e --arg name "$ARTIFACT_NAME" --arg sha "$CANDIDATE_SHA" --argjson run "$CANDIDATE_RUN" '[.artifacts[]|select(.name==$name and (.expired|not) and .workflow_run.id==$run and .workflow_run.head_sha==$sha and .workflow_run.head_branch=="research/tsugi-1.1.6-test" and (.digest|test("^sha256:[a-f0-9]{64}$")))]|if length==1 then .[0] else error("Missing unique exact candidate artifact") end' > "$RUNNER_TEMP/artifact.json"
+          artifact_id=$(jq -er .id "$RUNNER_TEMP/artifact.json")
+          digest=$(jq -er '.digest|sub("^sha256:";"")' "$RUNNER_TEMP/artifact.json")
+          test "$artifact_id" = "$EXACT_ARTIFACT_ID"
+          test "$digest" = "$EXACT_ARTIFACT_SHA256"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" --output "$RUNNER_TEMP/candidate.zip"
+          printf '%s  %s\n' "$digest" "$RUNNER_TEMP/candidate.zip" | sha256sum --check --strict
+          python3 - "$RUNNER_TEMP/candidate.zip" <<'PYTHON'
+          import hashlib, json, os, pathlib, re, sys, zipfile
+          root=pathlib.Path("verified")
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              names=archive.namelist()
+              assert len(names)==len(set(names))
+              assert all(not pathlib.PurePosixPath(n).is_absolute() and ".." not in pathlib.PurePosixPath(n).parts and "\\" not in n for n in names)
+              assert archive.testzip() is None
+              archive.extractall(root)
+          expected={"Tsugi-windows-x64-setup.exe","Tsugi-windows-x64.zip"}
+          rows=[line.split(None,1) for line in (root/"SHA256SUMS.txt").read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+          assert len(rows)==2 and {name.strip() for _,name in rows}==expected
+          hashes={}
+          for digest,name in rows:
+              name=name.strip()
+              assert re.fullmatch(r"[a-f0-9]{64}", digest)
+              with (root/name).open("rb") as f: assert hashlib.file_digest(f,"sha256").hexdigest()==digest
+              hashes[name]=digest
+          info=json.loads((root/"INSTALLER-INFO.json").read_text(encoding="utf-8-sig"))
+          run=json.loads(pathlib.Path(os.environ["RUNNER_TEMP"],"candidate.json").read_text())
+          sha=os.environ["CANDIDATE_SHA"]
+          assert info["repository"]==os.environ["GITHUB_REPOSITORY"] and info["commit"]==sha and info["tag"]==os.environ["TAG"]
+          assert str(info["run_id"])==os.environ["CANDIDATE_RUN"] and int(info["run_attempt"])==int(run["run_attempt"]) and info["architecture"]=="windows-x64"
+          assert info["installer_sha256"]==hashes["Tsugi-windows-x64-setup.exe"] and info["portable_payload_sha256"]==hashes["Tsugi-windows-x64.zip"]
+          visual=json.loads((root/"native-visual/INSTALLER-VISUAL-INFO.json").read_text(encoding="utf-8-sig"))
+          assert visual["sourceCommit"]==sha and visual["installerSha256"]==info["installer_sha256"] and visual["actualInteractiveInstaller"] and visual["dpi"]>=96 and 25<=visual["percent"]<=85
+          launch=json.loads((root/"native-launch/NATIVE-LAUNCH-INFO.json").read_text(encoding="utf-8-sig"))
+          assert launch["sourceCommit"]==sha and launch["payloadSha256"]==info["portable_payload_sha256"] and launch["distribution"]=="tsugi" and launch["edition"]=="kai" and launch["releaseVersion"]=="1.1.6" and launch["visibleNativeWindow"] and launch["freshPortableProfile"]
+          assets=["Tsugi-windows-x64-setup.exe","Tsugi-windows-x64.zip","SHA256SUMS.txt"]
+          inventory={}
+          for path in assets:
+              p=root/path
+              with p.open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
+              assert p.stat().st_size>0
+              inventory[p.name]={"path":str(p),"size":p.stat().st_size,"digest":"sha256:"+digest}
+          pathlib.Path(os.environ["RUNNER_TEMP"],"assets.json").write_text(json.dumps(inventory))
+          print("PASS: verified the exact archive SHA-256, CRC, source, installer, portable, visual and native-launch evidence.")
+          PYTHON
+      - name: Stage and publish only verified release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/research/tsugi-1.1.6-test" --jq .object.sha)" = "$CANDIDATE_SHA"
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          ## What's new
+          - **Movies and TV:** restored Discover collections (including studio collections when supplied by your configured catalogue), improved exact-title playback recovery, subtitle handling, native file selection, episode-range downloads, Live TV and controller navigation.
+          - **Optional native stream engine:** opt-in support for compatible user-provided links and local files, with exact file selection and conservative defaults.
+          - **Manga and Light Novels:** integrated Web Sources in the same TSUGI window, with per-source isolation and manual access checks where required. This is local browsing, not cross-device Komikku progress synchronization.
+          - **Music:** smoother artwork blending, improved contrast and alignment, less clutter, and more resilient playback startup and source recovery.
+          - **Anime:** seasonal year and season filters, correctly paginated airing catalogues, and existing poster navigation.
+          - **UI polish:** consistent glass surfaces and smaller action groups across the app, including Stories and Music Library.
+
+          ## Installation
+          Update in the app or download the Windows installer below. The portable ZIP is also available.
+
+          [Verified Windows build and checks](https://github.com/G1NYU/TSUGI/actions/runs/52386901204)
+          NOTES
+          printf '\n<!-- Artifact ID: %s -->\n' "$EXACT_ARTIFACT_ID" >> "$RUNNER_TEMP/notes.md"
+          # GitHub can assign an untagged-* placeholder to a draft until publication.
+          # Recover only the uniquely identified draft for this same tested run and artifact.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -es --arg tag "$TAG" --arg sha "$CANDIDATE_SHA" --arg run "$CANDIDATE_RUN" --arg id "$EXACT_ARTIFACT_ID" '[.[][]|select(.tag_name==$tag or (.draft and .target_commitish==$sha and .name==("TSUGI "+$tag) and ((.body//"")|contains("/actions/runs/"+$run)) and ((.body//"")|contains("Artifact ID: "+$id))))] | if length<=1 then . else error("Ambiguous releases") end' > "$RUNNER_TEMP/matching.json"
+          count=$(jq length "$RUNNER_TEMP/matching.json")
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.1.5" --jq .object.sha)" = "$PREVIOUS_SHA"
+          if test "$count" = 0; then
+            test "$latest" = v1.1.5
+            gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" | jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref!=$ref)' >/dev/null
+            gh api --method POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f target_commitish="$CANDIDATE_SHA" -f name="TSUGI $TAG" -F draft=true -F prerelease=false -f "body=$(cat "$RUNNER_TEMP/notes.md")" > "$RUNNER_TEMP/release.json"
+          else
+            jq -e '.[0]' "$RUNNER_TEMP/matching.json" > "$RUNNER_TEMP/release.json"
+          fi
+          release_id=$(jq -er .id "$RUNNER_TEMP/release.json")
+          jq -e --arg sha "$CANDIDATE_SHA" --arg run "$CANDIDATE_RUN" --arg id "$(jq -r .id "$RUNNER_TEMP/artifact.json")" '.target_commitish==$sha and (.prerelease|not) and ((.body//"")|contains("/actions/runs/"+$run)) and ((.body//"")|contains("Artifact ID: "+$id))' "$RUNNER_TEMP/release.json" >/dev/null
+          if jq -e .draft "$RUNNER_TEMP/release.json" >/dev/null; then
+            test "$latest" = v1.1.5
+            # Resume only this exact draft. Never replace a mismatched uploaded asset.
+            python3 - "$RUNNER_TEMP/assets.json" "$RUNNER_TEMP/release.json" <<'PYTHON'
+          import json, pathlib, sys
+          expected=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          assets=json.loads(pathlib.Path(sys.argv[2]).read_text())["assets"]
+          assert len({a["name"] for a in assets})==len(assets)
+          for a in assets:
+              e=expected[a["name"]]
+              assert a["state"]=="uploaded" and a["size"]==e["size"] and a["digest"]==e["digest"]
+          PYTHON
+            while IFS= read -r asset; do
+              if ! jq -e --arg asset "$asset" 'any(.assets[]; .name==$asset)' "$RUNNER_TEMP/release.json" >/dev/null; then
+                # Upload against the immutable release ID, not GitHub's temporary draft tag.
+                curl --fail-with-body --silent --show-error --proto '=https' --request POST -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --data-binary "@$(jq -er --arg asset "$asset" '.[$asset].path' "$RUNNER_TEMP/assets.json")" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$release_id/assets?name=$asset" > "$RUNNER_TEMP/upload-$asset.json"
+              fi
+            done < <(jq -r 'keys[]' "$RUNNER_TEMP/assets.json")
+          fi
+          # Before making anything public, require exact digest and size of every asset.
+          for attempt in 1 2 3 4 5; do
+            gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/release.json"
+            if python3 - "$RUNNER_TEMP/assets.json" "$RUNNER_TEMP/release.json" <<'PYTHON'
+          import json,pathlib,sys
+          expected=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          assets=json.loads(pathlib.Path(sys.argv[2]).read_text())["assets"]
+          assert len(assets)==len(expected) and {a["name"] for a in assets}==set(expected)
+          for a in assets:
+              e=expected[a["name"]]
+              assert a["state"]=="uploaded" and a["size"]==e["size"] and a["digest"]==e["digest"]
+          PYTHON
+            then break; fi
+            test "$attempt" != 5 || { echo 'Draft digest verification failed; not publishing.' >&2; exit 1; }
+            sleep 3
+          done
+          if jq -e .draft "$RUNNER_TEMP/release.json" >/dev/null; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/research/tsugi-1.1.6-test" --jq .object.sha)" = "$CANDIDATE_SHA"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v1.1.5
+            # Pin the lightweight source tag only after every draft asset is verified.
+            refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG")
+            existing=$(jq -r --arg ref "refs/tags/$TAG" '[.[]|select(.ref==$ref)]|length' <<< "$refs")
+            if test "$existing" = 0; then
+              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$CANDIDATE_SHA" >/dev/null
+            else
+              jq -e --arg ref "refs/tags/$TAG" --arg sha "$CANDIDATE_SHA" '[.[]|select(.ref==$ref and .object.type=="commit" and .object.sha==$sha)]|length==1' <<< "$refs" >/dev/null
+            fi
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" -f tag_name="$TAG" -f target_commitish="$CANDIDATE_SHA" -F draft=false -F prerelease=false -f make_latest=true >/dev/null
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" | jq -e --arg sha "$CANDIDATE_SHA" --arg ref "refs/tags/$TAG" '.ref==$ref and .object.type=="commit" and .object.sha==$sha' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/latest.json"
+          jq -e --arg tag "$TAG" --arg sha "$CANDIDATE_SHA" --argjson id "$release_id" '.id==$id and .tag_name==$tag and .target_commitish==$sha and (.draft|not) and (.prerelease|not)' "$RUNNER_TEMP/latest.json" >/dev/null
+          python3 - "$RUNNER_TEMP/assets.json" "$RUNNER_TEMP/latest.json" <<'PYTHON'
+          import json,os,pathlib,sys
+          expected=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          release=json.loads(pathlib.Path(sys.argv[2]).read_text())
+          assets=release["assets"]
+          assert len(assets)==len(expected) and {a["name"] for a in assets}==set(expected)
+          for a in assets:
+              e=expected[a["name"]]
+              assert a["state"]=="uploaded" and a["size"]==e["size"] and a["digest"]==e["digest"]
+              assert a["browser_download_url"]==f'https://github.com/{os.environ["GITHUB_REPOSITORY"]}/releases/download/{os.environ["TAG"]}/{a["name"]}'
+          PYTHON
+          # Exercise the canonical URLs used by the installed updater, not only the API.
+          for file in SHA256SUMS.txt Tsugi-windows-x64-setup.exe Tsugi-windows-x64.zip; do
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$file" --output "$RUNNER_TEMP/live-$file"
+            hash=$(jq -er --arg file "$file" '.[$file].digest|sub("^sha256:";"")' "$RUNNER_TEMP/assets.json")
+            printf '%s  %s\n' "$hash" "$RUNNER_TEMP/live-$file" | sha256sum --check --strict
+          done
+          # Earlier release remains immutable.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.1.5" --jq .object.sha)" = "$PREVIOUS_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.1.5" | jq -e '(.draft|not) and (.assets|map(.name)|sort)==["SHA256SUMS.txt","Tsugi-windows-x64-setup.exe","Tsugi-windows-x64.zip"] and any(.assets[]; .name=="Tsugi-windows-x64-setup.exe" and .digest=="sha256:71428620c786a5da25ab7761eefffdc7a948d072bfaa37aabb467a6363668740") and any(.assets[]; .name=="Tsugi-windows-x64.zip" and .digest=="sha256:a5c52378275ed139592626ffebca79885563b844337dedae9f37df878391da32") and any(.assets[]; .name=="SHA256SUMS.txt" and .digest=="sha256:40489ba3beef6d69097b1204b2402c218623dc6ae50e3d20f501e888c44e590b")' >/dev/null
+          echo "PASS: published $TAG at $CANDIDATE_SHA, exact public assets and updater discovery contract confirmed."
