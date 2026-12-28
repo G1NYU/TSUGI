@@ -25,7 +25,9 @@ AIOStreams Desktop is licensed under the AGPL-3.0. It ships with:
   Pinned downloads, licenses and source references are in
   `music-tools`, prepared by `scripts/fetch-music-tools.ps1`.
   The exact upstream notices are also vendored and checksum-pinned in [scripts/licenses](scripts/licenses/MUSIC-NOTICES.md), so staging does not require separate raw-CDN license downloads.
-- **Rust crates** built into the app, under MIT, Apache-2.0 and other permissive licences.
+- **AIOStreams Engine v1.2.12**, a linked Rust component under AGPL-3.0, used for the optional native torrent and Usenet playback and download engines. The exact upstream source is [AIOStreams/engine at b0dbbcfd042c028ff6d059e88fd93d0676f1527c](https://github.com/AIOStreams/engine/tree/b0dbbcfd042c028ff6d059e88fd93d0676f1527c); its license and dependency sources are available there. TSUGI's adapter is in `packages/desktop/core/src/engine.rs`, with the exact dependency revision recorded in Cargo.lock. The package includes the AGPL-3.0 license, and the published source tag identifies the corresponding TSUGI source.
+- **Lemonary**, Apache-2.0, copyright 2026 finnuen. The explicit in-app Web Sources card extraction adapts a portion of [Lemonary at c6fdb014bc27c64dbb9a10ec27482c702bef5378](https://github.com/finnuen/Lemonary/tree/c6fdb014bc27c64dbb9a10ec27482c702bef5378); modified source is `packages/desktop/app/src/shell/tao_shell/web_source_extract.js`. License and modification notice accompany the packaged renderer under `web/third-party/lemonary`.
+- **Other Rust crates** built into the app, under MIT, Apache-2.0 and other applicable licences.
   `third-party-licenses.html` lists each crate with its licence text.
 - **JavaScript libraries** built into the web app in `web` (`Contents/Resources/web` on macOS).
   Their licence notices are in the `.LICENSE.txt` files beside its scripts in `web/static/js`.
