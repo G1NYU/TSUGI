@@ -8,7 +8,7 @@
 (() => {
   const clean = v => String(v ?? '').replace(/\s+/g,' ').trim();
   const chrome = 'nav,header,footer,[role="navigation"],[role="banner"],[role="contentinfo"]';
-  const nonTitle = /^(read( now| online| more)?|continue|view( all| more)?|latest|follow|following|unfollow|bookmark|bookmarked|save|saved|remove|delete|more|next|prev|previous|comments?|reviews?|report|share|login|log in|sign in|sign up|register|all|home|browse|library|history|notifications?|settings?|profile|search|menu|close|open|reading|completed|ongoing|finished|dropped|manga|manhwa|manhua|webtoon|novel|movie|anime)$/i;
+  const nonTitle = /^(click here(?: to (?:find it|read|view|open))?|read( now| online| more)?|continue|view( all| more)?|latest|follow|following|unfollow|bookmark|bookmarked|save|saved|remove|delete|more|next|prev|previous|comments?|reviews?|report|share|login|log in|sign in|sign up|register|all|home|browse|library|history|notifications?|settings?|profile|search|menu|close|open|reading|completed|ongoing|finished|dropped|manga|manhwa|manhua|webtoon|novel|movie|anime)$/i;
   const progress = /^(?:(?:last|latest|current|new|read|watched)\s+)?(?:chapter|ch\.?|episode|ep\.?|vol(?:ume)?\.?)\s*:?\s*\d+(?:\.\d+)?(?:\s*(?:\/|of)\s*\d+(?:\.\d+)?)?$/i;
   const fraction = /^\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?$/;
   // A chapter update tooltip is not a series title even if it includes a cover in its parent.
@@ -25,7 +25,8 @@
     try {
       const u = new URL(raw, location.href);
       return u.protocol === 'https:' && !u.port && !u.username && !u.password &&
-        (u.origin === location.origin || u.hostname.endsWith('.' + location.hostname)) &&
+        (u.origin === location.origin || u.hostname.endsWith('.' + location.hostname) ||
+          (location.hostname==='www.mangago.me' && /^(?:i[0-9]|pic1)\.mangapicgallery\.com$/.test(u.hostname))) &&
         u.href.length <= 2048 ? u.href : '';
     } catch { return ''; }
   };
@@ -57,7 +58,7 @@
     // Never inherit a series cover/title for a separate chapter/action link.
     if(labels.some(text=>chapterAction.test(text))&&!ownImage) continue;
     const path=new URL(url).pathname;
-    if(/\/(?:chapter|chapters|episode|episodes|read|reader|watch|play)\/(?:[^/]+)$/i.test(path)) continue;
+    if(/\/(?:chapter|chapters|episode|episodes|read|reader|watch|play)\/(?:[^/]+)$/i.test(path) || /\/playlists?\/[^/]+/i.test(path)) continue;
     // Do not mistake chrome or unrelated links for series. A genuine cover or
     // explicitly labelled progress is required, and users review every capture.
     const lines=(card.innerText || '').slice(0,2000).split(/\n+/).map(clean).filter(Boolean);
