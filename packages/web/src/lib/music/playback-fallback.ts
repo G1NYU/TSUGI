@@ -21,6 +21,8 @@ type FallbackOptions = {
   /** Shared with a decoder-recovery sequence so a failed provider is never retried in that sequence. */
   attempted?: Set<string>;
   deadline?: number;
+  allowNativeOrigin?: boolean;
+  onAttempt?(source: MusicConnection): void;
   signal: AbortSignal;
   isAvailable(source: MusicConnection): boolean;
   search(source: MusicConnection, query: string, signal: AbortSignal): Promise<EclipseSearchResults>;
@@ -34,19 +36,20 @@ export async function resolveEclipseFallback(options: FallbackOptions): Promise<
   const { source, alternatives, track, signal, isAvailable, search, resolve } = options;
   signal.throwIfAborted();
   const query = recordingSearchQuery(track);
-  if (!eclipseSource(source) || !query) return null;
-  const remaining = Math.min(16_000, (options.deadline ?? Infinity) - Date.now());
+  if ((!eclipseSource(source) && !options.allowNativeOrigin) || !query) return null;
+  const remaining = Math.min(32_000, (options.deadline ?? Infinity) - Date.now());
   if (remaining <= 0) return null;
   const budget = AbortSignal.any([signal, AbortSignal.timeout(remaining)]);
   const tried = options.attempted ?? new Set<string>();
   tried.add(source.id);
   for (const candidate of alternatives) {
     signal.throwIfAborted();
-    if (budget.aborted || (options.attempted && tried.size >= 5)) break;
+    if (budget.aborted) break;
     if (tried.has(candidate.id) || !isAvailable(candidate) ||
       !candidate.manifest.resources.includes('search') || !candidate.manifest.resources.includes('stream')) continue;
     tried.add(candidate.id);
-    const attempt = AbortSignal.any([budget, AbortSignal.timeout(4_000)]);
+    const attempt = AbortSignal.any([budget, AbortSignal.timeout(8_000)]);
+    options.onAttempt?.(candidate);
     try {
       const result = await search(candidate, query, attempt);
       attempt.throwIfAborted();

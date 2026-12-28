@@ -522,9 +522,13 @@ async function resolveStreamJson(url: string, signal?: AbortSignal): Promise<unk
 export async function resolveTrack(input: string, track: EclipseTrack, signal?: AbortSignal): Promise<EclipseStream> {
   if (track.streamURL) return parseStream({ url: track.streamURL });
   const value = await resolveStreamJson(addonEndpoint(input, 'stream/' + encodeURIComponent(track.id)), signal);
-  // A null or explicitly empty stream is a catalogue miss. Treat malformed
-  // responses, insecure URLs and authentication or entitlement errors as such.
-  if (value === null || (record(value) && Object.hasOwn(value, 'url') &&
+  // Some addons return HTTP 200 with a definitive missing-recording message.
+  // Classify only exact absence messages, never authentication, DRM, generic
+  // failures or malformed URLs. A provider returning a URL is not a miss.
+  const explicitMiss: boolean = record(value) && !value.url && typeof value.error === 'string' &&
+    /^(?:track|song|recording) not found[.!]?$/i.test(value.error.trim()) &&
+    (!('code' in value) || value.code === 404 || value.code === 410);
+  if (value === null || explicitMiss || (record(value) && Object.hasOwn(value, 'url') &&
     (value.url === null || value.url === '') && !('error' in value) && !('code' in value))) {
     // eslint-disable-next-line lingui/no-unlocalized-strings -- preserve the existing provider diagnostic
     throw new EclipseTrackUnavailableError('The addon did not provide a secure playable URL.');

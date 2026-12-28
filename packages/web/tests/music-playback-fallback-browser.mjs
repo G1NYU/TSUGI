@@ -18,7 +18,8 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
   const calls = [];
   let primaryHasTheme = false;
   let protectedStatus = 403;
-  let primaryPlayable = false, middleExact = false;
+  let primaryPlayable = false, middleExact = false, stallPrimary = false;
+  const heldAudio=[];
   const wav = Buffer.alloc(44 + 8000 * 24);
   wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
   wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24);
@@ -62,7 +63,12 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
         });
         return route.fulfill({ status: 404, headers });
       }
-      if (url.pathname.endsWith('.wav')) return route.fulfill({ headers, contentType: 'audio/wav', body: wav });
+      if (url.pathname.endsWith('.wav')) {
+        if (stallPrimary && key === 'a' && url.pathname === '/'+seed.id+'.wav') {
+          return new Promise(resolve=>heldAudio.push(()=>{void route.fulfill({headers,contentType:'audio/wav',body:wav}).catch(()=>{}).finally(resolve);}));
+        }
+        return route.fulfill({ headers, contentType: 'audio/wav', body: wav });
+      }
       return route.abort();
     });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
@@ -173,7 +179,7 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
     assert.deepEqual(calls.slice(beforeVideoLookup), [['a', 'search', 'Anime Fixture Theme Relay']], 'a video fallback opens the chosen source results without starting another recording');
 
     await music.getByRole('button', { name: 'Music sources', exact: true }).click();
-    const relayToggle = sourceDialog.getByRole('checkbox', { name: 'Try other connected sources when Eclipse can’t find or play a song.' });
+    const relayToggle = sourceDialog.getByRole('checkbox', { name: 'Try other connected sources when a recording is missing or playback takes too long to start.' });
     await relayToggle.uncheck();
     await page.keyboard.press('Escape');
     await sourceDialog.waitFor({ state: 'hidden' });
@@ -235,8 +241,93 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
       ['a','stream',seed.id],['b','stream','b-exact'],['c','stream',exact.id],
     ], 'decoder recovery visits each exact connected source once, then stops');
     await player.getByRole('button',{name:'Retry',exact:true}).waitFor();
-    console.log('PASS: confirmed Eclipse stream and known-song misses fall back in order; no provider ID reuse, queue edits, or fallback on HTTP 403.');
-  } finally { await page.close(); }
+    // A real HTMLAudioElement never gets any bytes from the first source.
+    // The timer must search the alternatives while that request is pending.
+    middleExact=false; stallPrimary=true;
+    const stallStart=calls.length;
+    await choose(seed.title);
+    const stallQueue=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')));
+    await page.waitForFunction(()=>document.querySelector('audio[data-ui="tsugi-audio-engine"]')?.src.includes('relay-a.test'));
+    await player.getByText('Relay C',{exact:false}).first().waitFor({timeout:25_000});
+    await page.waitForFunction(()=>{const a=document.querySelector('audio[data-ui="tsugi-audio-engine"]');return a?.src.includes('relay-c.test')&&!a.paused&&a.currentTime>0;});
+    for(const release of heldAudio.splice(0)) release();
+    assert.deepEqual(calls.slice(stallStart).filter(call=>call[1]==='stream'),[['a','stream',seed.id],['c','stream',exact.id]],'silent source stall switches only to the exact recording');
+    const afterStall=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')));
+    assert.deepEqual(afterStall.queue,stallQueue.queue); assert.equal(afterStall.index,stallQueue.index);
+    console.log('PASS: Eclipse stream and known-song misses, decoder failure and silent startup stall switch in order, preserving the queue and rejecting HTTP 403.');
+  } finally { for(const release of heldAudio.splice(0)) release(); await page.close(); }
+  await verifyNativeStartupFallbackBrowser({browser,origin,installDesktopFixture});
+}
+
+// Synthetic bridge messages and generated silence exercise the renderer's
+// source race without opening any real provider or copyrighted media.
+async function verifyNativeStartupFallbackBrowser({browser,origin,installDesktopFixture}) {
+  const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB'});
+  page.setDefaultTimeout(25_000);
+  const yt={id:'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9',kind:'youtube-music',url:'https://music.youtube.com/'};
+  const relay={id:'958ac1a0-f2ab-4e8d-a3a1-a51eefa10009',kind:'eclipse',url:'https://startup-relay.test/manifest.json',
+    manifest:{id:'fixture.startup',name:'Startup Relay',version:'1',resources:['search','stream']}};
+  const exact={id:'relay-owned-fixture',title:'Startup fixture recording',artist:'Navigation fixture artist',album:'Navigation fixture album'};
+  const wav=Buffer.alloc(44+8000*2*20);
+  wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);
+  wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);
+  wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);
+  let holdSearch=true, lookups=0, streams=0;
+  const held=[];
+  try {
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})(false,${JSON.stringify(exact.title)});
+      localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify(${JSON.stringify([yt,relay])}));
+      const bridge=window.aiostreamsApp, subscribe=bridge.subscribe.bind(bridge), held=[];
+      bridge.subscribe=listener=>subscribe(message=>{
+        if(message.type==='music-audio-state' && message.status==='playing'){held.push(()=>listener(message));return;}
+        listener(message);
+      });window.__releaseStartupNative=()=>{for(const release of held.splice(0))release();};`});
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url()),headers={'access-control-allow-origin':'*'};
+      if(url.origin===origin)return route.continue();
+      if(url.hostname!=='startup-relay.test')return route.abort();
+      if(url.pathname==='/manifest.json')return route.fulfill({headers,json:relay.manifest});
+      if(url.pathname==='/search'){
+        if(url.searchParams.get('q')!==exact.artist+' '+exact.title)return route.fulfill({headers,json:{tracks:[]}});
+        lookups++;
+        const send=()=>route.fulfill({headers,json:{tracks:[exact]}}).catch(()=>{});
+        return holdSearch?new Promise(resolve=>held.push(()=>{void send().finally(resolve);})) :send();
+      }
+      if(url.pathname==='/stream/'+exact.id){streams++;return route.fulfill({headers,json:{url:'https://startup-relay.test/audio.wav',format:'wav'}});}
+      if(url.pathname==='/audio.wav')return route.fulfill({headers,contentType:'audio/wav',body:wav});
+      return route.abort();
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]'),player=music.getByRole('region',{name:'Music player',exact:true});
+    await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Search',exact:true}).click();
+    await music.getByRole('textbox',{name:'Search music',exact:true}).fill('startup fixture');
+    await music.getByRole('button',{name:'Search',exact:true}).last().click();
+    await page.getByRole('listbox').getByRole('option',{name:'YouTube Music',exact:true}).click();
+    const row=music.locator('[data-ui="music-track-row"]').filter({hasText:exact.title}).first();
+    await row.click();
+    for(let i=0;i<180&&lookups===0;i++)await page.waitForTimeout(100);
+    assert.equal(lookups,1,'native startup continues while an alternate is consulted');
+    const original=await page.evaluate(()=>window.__readerFixture.nativeRequest);
+    await page.evaluate(()=>window.__releaseStartupNative());
+    await player.getByRole('button',{name:'Pause',exact:true}).waitFor();
+    for(const release of held.splice(0))release();
+    await page.waitForTimeout(300);
+    assert.equal(streams,0,'a late search result cannot displace the foreground once it starts');
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeRequest),original);
+    holdSearch=false;
+    await row.click();
+    const next=await page.evaluate(()=>window.__readerFixture.nativeRequest);
+    assert.notEqual(next,original);
+    await player.getByText('Startup Relay',{exact:false}).first().waitFor({timeout:25_000});
+    await page.waitForFunction(()=>{const a=document.querySelector('audio[data-ui="tsugi-audio-engine"]');return a?.src.includes('startup-relay.test')&&!a.paused&&a.currentTime>0;});
+    const queue=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')));
+    assert.equal(queue.queue[queue.index].queueSourceId,yt.id);
+    await page.evaluate(()=>window.__releaseStartupNative());
+    assert.equal(await page.evaluate(()=>!!document.querySelector('audio[data-ui="tsugi-audio-engine"]')?.src.includes('startup-relay.test')),true);
+    assert.equal(streams,1);
+    console.log('PASS: delayed native startup searches concurrently, keeps the foreground if it starts first, otherwise switches to exact alternate and rejects stale bridge events.');
+  }finally{for(const release of held.splice(0))release();await page.close();}
 }
 
 /** OPFS supplies real structured-cloneable directory handles and File stat

@@ -722,7 +722,18 @@ export function MusicPage({
   }
 
   const streamResolution = React.useRef<AbortController | null>(null);
+  const startupProbe = React.useRef<{ controller: AbortController; timer?: ReturnType<typeof setTimeout>; hardTimer?: ReturnType<typeof setTimeout> } | null>(null);
+  function cancelStartupProbe() {
+    const probe = startupProbe.current;
+    if (!probe) return;
+    startupProbe.current = null;
+    clearTimeout(probe.timer);
+    clearTimeout(probe.hardTimer);
+    probe.controller.abort();
+    toast.dismiss('tsugi-recording-fallback');
+  }
   function advancePlaybackRequest() {
+    cancelStartupProbe();
     streamResolution.current?.abort();
     streamResolution.current = null;
     setAlternateRequest(null);
@@ -781,7 +792,7 @@ export function MusicPage({
   useReadingAudioSource(readerMotionWanted, JSON.stringify([playingSourceId, playing?.id, browserPlayback?.request]),
     eqGraph.current?.element === audioRef.current ? matrixAnalyser : null,
     nativeMusicSourceId(playingSourceId) ? nativeMeter : browserFallback && browserMeterSupported ? browserMeter.meter : undefined);
-  const nativeAudio = React.useRef<{ request: string; sourceId: string; track: EclipseTrack; recorded: boolean; gaplessEpoch?: number; resumeAt?: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
+  const nativeAudio = React.useRef<{ request: string; sourceId: string; track: EclipseTrack; recorded: boolean; gaplessEpoch?: number; resumeAt?: number; timer?: ReturnType<typeof setTimeout>; recovery?: RecordingRecovery; retrySameSource?: boolean } | null>(null);
   const prefetchSent = React.useRef<(NativeCrossfadeIntent & { gaplessEpoch: number }) | null>(null);
   const [prefetchNetworkRevision, refreshPrefetchNetwork] = React.useReducer((revision: number) => revision + 1, 0);
   const fadeEpoch = React.useRef(0);
@@ -871,6 +882,7 @@ export function MusicPage({
   }
 
   function clearBrowserAudio() {
+    if (browserSession.current) cancelStartupProbe();
     setMediaDuration(0);
     browserSession.current = null;
     stopBrowserHls();
@@ -1028,7 +1040,8 @@ export function MusicPage({
     if (broadcast) { stopBroadcast(t`The radio station is unavailable or uses an unsupported format.`); return; }
     const checkpoint = session.resumeAt ?? (Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : queuePosition.current);
     const recovery = session.recovery;
-    const canRecover = codecFailure && !!recovery && eclipseSource(recovery.source) && connectedSources.current.some(source => source.id === recovery.source.id);
+    cancelStartupProbe();
+    const canRecover = codecFailure && !!recovery && connectedSources.current.some(source => source.id === recovery.source.id);
     session.shouldPlay = false;
     audio.pause();
     stopBrowserHls();
@@ -1098,6 +1111,7 @@ export function MusicPage({
 
   function nativeControl(action: 'stop' | 'stop-fade' | 'pause' | 'pause-fade' | 'seek' | 'volume' | 'dsp' | 'fade-off', value = 0) {
     if (action === 'pause' || action === 'pause-fade' || action === 'seek' || action === 'stop' || action === 'stop-fade') revokeNativeTransition();
+    if ((action === 'pause' || action === 'pause-fade') && value === 1) cancelStartupProbe();
     const current = nativeAudio.current;
     if (current) appBridge()?.send({ type: 'music-audio-control', request: current.request, action, value });
   }
@@ -1105,6 +1119,7 @@ export function MusicPage({
   function stopNativeAudio(advance = false) {
     const current = nativeAudio.current;
     if (current) {
+      cancelStartupProbe();
       nativeMeter.current = null;
       setNativeMeterAvailable(false);
       clearTimeout(current.timer);
@@ -1432,6 +1447,7 @@ export function MusicPage({
 
   React.useEffect(() => {
     if (!playbackAllowed) {
+      if (startupProbe.current) { cancelStartupProbe(); setResolving(false); }
       if (importedSelection.current || discoveryPlaybackIntent.current !== null) cancelSearch();
       if (streamResolution.current) {
         advancePlaybackRequest();
@@ -1655,17 +1671,64 @@ export function MusicPage({
     return providerFor(source).resolve(track, signal);
   }
 
-  function findAlternateRecording(source: MusicConnection, track: EclipseTrack, signal: AbortSignal, eclipseOnly = false, recovery?: RecordingRecovery) {
+  function findAlternateRecording(source: MusicConnection, track: EclipseTrack, signal: AbortSignal, eclipseOnly = false, recovery?: RecordingRecovery, notify = false) {
     if (recovery) recovery.deadline ??= Date.now() + 60_000;
     return resolveEclipseFallback({
-      source, track, signal, attempted: recovery?.attempted, deadline: recovery?.deadline, alternatives: eclipseOnly ? connectedSources.current.filter(eclipseSource) : connectedSources.current,
+      source, track, signal, attempted: recovery?.attempted, deadline: recovery?.deadline, allowNativeOrigin: !!recovery,
+      onAttempt: notify ? candidate => { const name=candidate.manifest.name; toast.info(t`Looking for the same recording on ${name}…`, {id:'tsugi-recording-fallback'}); } : undefined, alternatives: eclipseOnly ? connectedSources.current.filter(eclipseSource) : connectedSources.current,
       isAvailable: candidate => playbackAllowedRef.current &&
         connectedSources.current.some(item => item.id === candidate.id) &&
+        (selectedNativeOutput.current.mode === 'default' || nativeMusicKind(candidate.kind)) &&
+        (!selectedOutput.current || !nativeMusicKind(candidate.kind)) &&
         (candidate.kind !== 'youtube-music' || supportsYouTubeMusic()) &&
         (candidate.kind !== 'soundcloud' || supportsSoundCloudMusic()),
       search: (candidate, query, attempt) => providerFor(candidate).search(query, attempt),
       resolve: resolveMusicStream,
     });
+  }
+
+  // The actual playback engine may never emit an error while opening a stream.
+  // Leave the foreground request alive during the bounded alternate lookup;
+  // only an exact match may win, and a foreground playing event cancels it.
+  function watchStartup(request: number, at: number, source: MusicConnection,
+    checkpoint: number, recovery: RecordingRecovery, eclipseOnly: boolean, retrySameSource: boolean) {
+    cancelStartupProbe();
+    const probe: NonNullable<typeof startupProbe.current> = {controller:new AbortController()};
+    startupProbe.current=probe;
+    const pending=()=>startupProbe.current===probe &&
+      request===playbackRequest.current && playbackAllowedRef.current;
+    if (!retrySameSource && fallbackEnabledRef.current && connectedSources.current.some(item=>item.id!==source.id)) {
+      probe.timer=setTimeout(async()=>{
+        if (!pending() || probe.controller.signal.aborted || !fallbackEnabledRef.current) return;
+        try {
+          const alternate=await findAlternateRecording(recovery.source,recovery.track,probe.controller.signal,eclipseOnly,recovery,true);
+          if (!pending() || probe.controller.signal.aborted || !fallbackEnabledRef.current) return;
+          if (!alternate) {
+            toast.info(t`No matching alternative yet. Still waiting for this source.`,{id:'tsugi-recording-fallback'});
+            return;
+          }
+          if (!connectedSources.current.some(item=>item.id===alternate.source.id)) return;
+          const sourceName=alternate.source.manifest.name;
+          toast.info(t`Exact match found on ${sourceName}.`);
+          // play() revokes this probe and stops the previous renderer/native
+          // session synchronously. A late playing event cannot change the queue.
+          void play(alternate.track,at,alternate.source,true,checkpoint,undefined,alternate.stream,eclipseOnly,false,false,recovery);
+        } catch { /* The owning playback request was canceled. */ }
+      },12_000);
+    }
+    if (!nativeMusicKind(source.kind)) {
+      probe.hardTimer=setTimeout(()=>{
+        if (!pending()) return;
+        cancelStartupProbe();
+        clearBrowserAudio();
+        resumeOnPlay.current=checkpoint;
+        setPosition(checkpoint);
+        setResolving(false);
+        setPaused(true);
+        setAlternateRequest(request);
+        setPlayError(t`This source did not start playing. Retry or try another source.`);
+      },45_000);
+    }
   }
 
   async function findMetadataTrack(song: Pick<EclipseTrack, 'title' | 'artist'>, metadataTrack?: EclipseTrack, source = activeSource) {
@@ -1785,7 +1848,7 @@ export function MusicPage({
   async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt?: number,
     fade?: { from: string; epoch: number }, preparedStream?: EclipseStream, eclipseOnly = false, retrySameSource = false, explicitAlternate = false, previousRecovery?: RecordingRecovery) {
     eclipseOnly ||= fromQueue && queueRef.current[at]?.eclipseOnly === true;
-    const recovery = previousRecovery ?? (eclipseSource(source) && !isNetworkMusicSource(source.id)
+    const recovery = previousRecovery ?? (connectedSources.current.some(item=>item.id===source.id) && !isNetworkMusicSource(source.id)
       ? { source, track, attempted: new Set([source.id]) } : undefined);
     resumeAt ??= isNetworkMusicSource(source.id) ? 0 : trackResume.positionFor(source.id,track.id,track.duration);
     resumeOnPlay.current = null;
@@ -1830,21 +1893,24 @@ export function MusicPage({
       let playbackSource = source, playbackTrack = track, stream: EclipseStream;
       let alternate: Awaited<ReturnType<typeof findAlternateRecording>> = null;
       if (explicitAlternate) {
-        alternate = await findAlternateRecording(source, track, controller.signal, eclipseOnly, recovery);
+        alternate = await findAlternateRecording(recovery?.source ?? source, recovery?.track ?? track, controller.signal, eclipseOnly, recovery, true);
         if (!alternate) {
           if (request === playbackRequest.current && !controller.signal.aborted) setAlternateRequest(request);
           throw new Error(previousRecovery ? t`No connected source could play this recording. Retry or skip this track.` : t`No matching recording was found in your connected music sources.`);
         }
         stream = alternate.stream;
       } else {
+        const startupDeadline = recovery ? AbortSignal.timeout(15_000) : undefined;
         try {
-          stream = preparedStream ?? await resolveMusicStream(source, track, controller.signal);
+          stream = preparedStream ?? await resolveMusicStream(source, track, startupDeadline ? AbortSignal.any([controller.signal,startupDeadline]) : controller.signal);
         } catch (reason) {
+          const stalled = startupDeadline?.aborted && reason===startupDeadline.reason;
           if (controller.signal.aborted || request !== playbackRequest.current || !playbackAllowedRef.current ||
-            isNetworkMusicSource(source.id) || !eclipseSource(source) || !isEclipseTrackUnavailable(reason)) throw reason;
+            isNetworkMusicSource(source.id) || !recovery || (!stalled && !isEclipseTrackUnavailable(reason))) throw reason;
           setAlternateRequest(request);
-          if (retrySameSource || !fallbackEnabled) throw reason;
-          alternate = await findAlternateRecording(source, track, controller.signal, eclipseOnly, recovery);
+          if (retrySameSource || !fallbackEnabledRef.current) throw reason;
+          alternate = await findAlternateRecording(recovery.source, recovery.track, controller.signal, eclipseOnly, recovery, true);
+          if (!fallbackEnabledRef.current) throw reason;
           if (!alternate) {
             if (eclipseOnly) throw reason;
             throw new Error(t`No matching recording was found in your connected music sources.`);
@@ -1889,13 +1955,15 @@ export function MusicPage({
           stopNativeAudio();
           setResolving(false);
           setPaused(true);
+          if (recovery) setAlternateRequest(request);
           setPlayError(t`Native music playback timed out.`);
         // Windows bounds initial YouTube bytes at 60s and decoder opening
         // at another 20s. Let native diagnostics arrive before the UI watchdog
         // cancels the request; other platforms keep their original deadline.
         }, playbackSource.kind === 'soundcloud' ? 125_000 : bridge.platform === 'windows' ? 95_000 : 50_000);
         nativeAudio.current = { request: id, sourceId: playbackSource.id, track: playbackTrack, recorded: false, timer,
-          ...(resumeAt > 0 ? { resumeAt } : {}) };
+          ...(resumeAt > 0 ? { resumeAt } : {}), ...(recovery ? {recovery, retrySameSource} : {}) };
+        if (recovery) watchStartup(request,at,playbackSource,resumeAt,recovery,eclipseOnly,retrySameSource);
         bridge.send({ type: 'music-audio-load', request: id, url: stream.url, volume: musicPlaybackGain(volumeRef.current), replayGain, output: selectedNativeOutput.current,
           ...(adopt && fade ? { fadeFrom: fade.from, fadeEpoch: fade.epoch } : {}) });
       } else {
@@ -1903,6 +1971,7 @@ export function MusicPage({
         // Resolving a URL does not prove that the media is playable. Record
         // only after the current browser session emits playing.
         startBrowserAudio(stream.url, request, mode, resumeAt, { sourceId: playbackSource.id, track: playbackTrack }, recovery);
+        if (recovery && browserSession.current?.request===request) watchStartup(request,at,playbackSource,resumeAt,recovery,eclipseOnly,retrySameSource);
       }
     } catch (error) {
       if (request === playbackRequest.current && !controller.signal.aborted) {
@@ -1921,7 +1990,8 @@ export function MusicPage({
       }
     } finally {
       if (streamResolution.current === controller) streamResolution.current = null;
-      if (request === playbackRequest.current && !nativeAudio.current && !isHlsAudioMode(browserSession.current?.mode)) setResolving(false);
+      if (!startupProbe.current) toast.dismiss('tsugi-recording-fallback');
+      if (request === playbackRequest.current && !nativeAudio.current && !startupProbe.current && !isHlsAudioMode(browserSession.current?.mode)) setResolving(false);
     }
   }
 
@@ -2465,6 +2535,7 @@ export function MusicPage({
     // The preview has its own media element, not a queue item. Keep the
     // normal player, queue and source intact while the TV cut plays.
     revokeNativeTransition();setRadioEnd(null);
+    if (startupProbe.current) { cancelStartupProbe(); setResolving(false); }
     if (nativeAudio.current) nativeControl('pause', 1);
     if (browserSession.current) browserSession.current.shouldPlay = false;
     audioRef.current?.pause();
@@ -2905,6 +2976,7 @@ export function MusicPage({
     }
     if (message.status === 'paused' || message.status === 'loading') revokeNativeTransition();
     if (message.status !== 'loading') {
+      cancelStartupProbe();
       clearTimeout(current.timer);
       current.timer = undefined;
     }
@@ -2923,6 +2995,14 @@ export function MusicPage({
       // Keep that pending seek, or the latest confirmed position.
       const checkpoint = current.resumeAt ?? (Number.isFinite(message.position) && message.position > 0
         ? message.position : queuePosition.current);
+      const recovery = current.recovery;
+      const startupMiss = !current.recorded && (message.error === 'Native audio timed out opening the stream.' ||
+        message.error === 'Native audio could not decode the returned media.');
+      if (startupMiss && recovery && fallbackEnabledRef.current && !current.retrySameSource &&
+        connectedSources.current.some(item=>item.id!==current.sourceId)) {
+        void play(recovery.track,queueIndex,recovery.source,true,checkpoint,undefined,undefined,false,false,true,recovery);
+        return;
+      }
       resumeOnPlay.current = checkpoint;
       setPosition(checkpoint);
       importedMatches.forgetTrack(current.sourceId, current.track.id);
@@ -3605,10 +3685,11 @@ export function MusicPage({
                     onChange={event => {
                       const next = event.target.checked;
                       fallbackEnabledRef.current = next;
+                      if (!next) { startupProbe.current?.controller.abort(); toast.dismiss('tsugi-recording-fallback'); }
                       setFallbackEnabled(next);
                       storage.set('tsugi-eclipse-playback-fallback-v1', next);
                     }}/>
-                  <span><Trans>Try other connected sources when Eclipse can’t find or play a song.</Trans></span>
+                  <span><Trans>Try other connected sources when a recording is missing or playback takes too long to start.</Trans></span>
                 </label>
               </section>
               {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && <YouTubeSessionSettings
@@ -3696,7 +3777,7 @@ export function MusicPage({
           connections.find((item) => item.id === playingSourceId)?.manifest.name ?? '',
         queue, queueSourceName:id=>id===LOCAL_SOURCE?t`Local audio`:connections.find(source=>source.id===id)?.manifest.name??t`Disconnected source`, index: queueIndex, paused, loading: resolving, error: playError,
         recoveryAction: playError && playing && !broadcast ? (
-          alternateRequest === playbackRequest.current && playingSource && eclipseSource(playingSource)
+          alternateRequest === playbackRequest.current && playingSource && !isNetworkMusicSource(playingSource.id)
             ? { label: t`Try another source`, run: () => void play(playing, queueIndex, playingSource, true, resumeOnPlay.current ?? position, undefined, undefined, false, false, true) }
             : playingSourceId === LOCAL_SOURCE && playing.id.startsWith('folder:') && folder.supported
               ? { label: t`Locate folder`, run: () => void folder.choose() }
@@ -3809,7 +3890,7 @@ export function MusicPage({
             const session = currentBrowserSession(audio);
             if (!session) return;
             if (!broadcast) restoreBrowserPosition(audio, session);
-            if (isHlsAudioMode(session.mode)) setResolving(false);
+            if (isHlsAudioMode(session.mode) && !startupProbe.current) setResolving(false);
             setBrowserPlayback(previous => previous?.request === session.request && previous.mode === session.mode && !previous.ready
               ? { ...previous, ready: true } : previous);
             if (!session.shouldPlay || !playbackAllowedRef.current) audio.pause();
@@ -3832,6 +3913,8 @@ export function MusicPage({
             const session = currentBrowserSession(audio);
             if (!session || !session.shouldPlay || !playbackAllowedRef.current || audio.paused || audio.error) return;
             if (broadcast) { setResolving(false); return; }
+            cancelStartupProbe();
+            setResolving(false);
             setConfirmedPlayback(session.request);
             const history = session.history;
             if (history && !history.recorded) {

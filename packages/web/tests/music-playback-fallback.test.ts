@@ -71,6 +71,15 @@ describe('ordered fallback for an explicit Eclipse song miss', () => {
     expect(resolve).not.toHaveBeenCalled();
   });
 
+  it('allows a connected native origin only when playback recovery explicitly enables it', async () => {
+    const search=vi.fn().mockResolvedValue(result([{...track,id:'owned-by-alternate'}]));
+    const onAttempt=vi.fn();
+    const found=await resolveEclipseFallback({source:two,alternatives:[two,one],track,allowNativeOrigin:true,
+      signal:new AbortController().signal,isAvailable:()=>true,search,resolve:vi.fn().mockResolvedValue(stream),onAttempt});
+    expect(found?.source).toBe(one);
+    expect(onAttempt).toHaveBeenCalledExactlyOnceWith(one);
+  });
+
   it('does not turn a native provider, missing artist or opaque string into an automatic fallback', async () => {
     const search = vi.fn();
     expect(recordingSearchQuery({ title: 'https://example.com/song', artist: 'A' })).toBeNull();
@@ -92,7 +101,7 @@ describe('Eclipse stream miss classification', () => {
 
   it.each([
     [null, true], [{ url: null }, true], [{ url: null, error: 'login required' }, false],
-    [{ url: 'http://example.test/stream' }, false], [{ error: 'invalid' }, false],
+    [{ url: 'http://example.test/stream' }, false], [{ error: 'invalid' }, false], [{url:null,error:'Track not found',code:404},true], [{error:'Song not found'},true], [{error:'Track not found',code:403},false], [{error:'Track not found; login required'},false],
   ])('does not mistake malformed or protected stream responses for a miss: %j', async (value, miss) => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(value)));
     const err = await resolveTrack(original.url, track).catch(error => error);

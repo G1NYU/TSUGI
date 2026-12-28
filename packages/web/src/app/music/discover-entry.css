@@ -5,6 +5,19 @@
 .tsugi-oto[data-music-view='discover'] .tsugi-music-workspace:has(.oto-discover-editorial)>.oto-topbar{
   position:absolute;inset:0 0 auto;z-index:5;min-height:44px;margin:0;
 }
+/* Match the fixed Kai rail's 8px inset and 48px wordmark target.
+   Both separate masthead groups use the same 44px alignment row. */
+:root[data-host='desktop'][data-edition='kai'] .tsugi-oto[data-music-view='discover'] {
+  --discover-masthead-offset:calc(var(--tsugi-window-strip) + 8px + 24px - var(--oto-workspace-top) - 22px);
+}
+:root[data-host='desktop'][data-edition='kai'] .tsugi-oto[data-music-view='discover'] .tsugi-music-workspace:has(.oto-discover-editorial)>.oto-topbar {
+  inset-block-start:var(--discover-masthead-offset);min-block-size:44px;
+}
+@media(max-width:760px) {
+  :root[data-host='desktop'][data-edition='kai'] .tsugi-oto[data-music-view='discover'] {
+    --discover-masthead-offset:calc(var(--tsugi-window-strip) + 8px + 22px - var(--oto-workspace-top) - 22px);
+  }
+}
 .tsugi-oto[data-music-view='discover'] .tsugi-music-workspace:has(.oto-discover-editorial)>.tsugi-music-section-header{display:none}
 .tsugi-oto[data-music-view='discover'] .tsugi-music-workspace:has(.oto-discover-editorial) .oto-breadcrumb>button:disabled{display:none}
 .oto-topbar[data-discover-available] .oto-breadcrumb{min-width:0;gap:8px}
@@ -115,7 +128,7 @@
 }
 :root[data-host='desktop'] .tsugi-oto .oto-discover-section-title{margin:0;font:650 20px/1.2 var(--tsugi-font);letter-spacing:-.025em}
 :root[data-host='desktop'][data-edition='kai'] .tsugi-oto .tsugi-discovery-workspace>.oto-source-status {
-  position:absolute;inset:0 0 auto auto;z-index:6;margin:0;padding:0;
+  position:absolute;inset:var(--discover-masthead-offset,0px) 0 auto auto;z-index:6;margin:0;padding:0;min-block-size:44px;
 }
 /* The upper right holds real controls on bare artwork. Shape one soft,
    localized artwork feather behind the entire tool cluster, not a toolbar box
