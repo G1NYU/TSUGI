@@ -1,4 +1,3 @@
-import { hasStreamEngine } from '@/lib/playback/engine-stream';
 import { t } from '@lingui/core/macro';
 import { currentHost } from '@/lib/hosts';
 import { settings } from '@/lib/settings';
@@ -156,11 +155,12 @@ export function chosenPlayer(): PlayerChoice {
 export function playerSupport(): { headers: boolean; youtube: boolean; torrent?:boolean;usenet?:boolean } {
   const host = currentHost();
   const page = !host.play && !!host.player && chosenPlayer().kind !== 'link';
+  const engine=page&&chosenPlayer().kind==='app'&&appBridge()?.platform==='windows'&&!!appBridge()?.streamEngine;
   return {
     headers: page && !!host.playerFeatures?.includes('headers'),
     youtube: page && !!host.resolveYouTube,
-    torrent:page&&chosenPlayer().kind==='app'&&hasStreamEngine()&&settings.streamEngine.torrent.read(),
-    usenet:page&&chosenPlayer().kind==='app'&&hasStreamEngine()&&settings.streamEngine.usenet.read(),
+    torrent:engine&&settings.streamEngine.torrent.read(),
+    usenet:engine&&settings.streamEngine.usenet.read(),
   };
 }
 
