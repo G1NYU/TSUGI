@@ -324,6 +324,23 @@ function along(
   return null;
 }
 
+function shownRect(from: HTMLElement): DOMRect {
+  const r = rectOf(from);
+  for (
+    let box = from.parentElement;
+    box && box !== document.body;
+    box = box.parentElement
+  ) {
+    if (!/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
+    const view = box.getBoundingClientRect();
+    if (r.bottom <= view.top)
+      return new DOMRect(r.x, view.top - r.height, r.width, r.height);
+    if (r.top >= view.bottom)
+      return new DOMRect(r.x, view.bottom, r.width, r.height);
+  }
+  return r;
+}
+
 /** Focus's nearest box that scrolls up and down and can still go `dir`. */
 function scrollerToward(from: HTMLElement, dir: Direction): Element | null {
   for (
@@ -347,10 +364,13 @@ function nearest(
 ): HTMLElement | null {
   // Sideways keeps to its own line, so focus stops at a row's end.
   const sideways = dir === 'left' || dir === 'right';
-  const rect = rectOf(from);
+  // Sideways, a hidden row's own items still lie in line with it.
+  const rect = sideways ? rectOf(from) : shownRect(from);
   const next = sideways && !everything ? along(from, rect, dir) : null;
   if (next) return next;
   const scored: Candidate[] = [];
+  // Up or down, a list of tabs leads only to what's in line.
+  const list = sideways ? null : from.closest('[role=tablist]');
   const els = everything
     ? [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
         (el) => !el.closest('[data-nav-out]')
@@ -360,7 +380,8 @@ function nearest(
     if (el === from || el.contains(from) || from.contains(el)) continue;
     const to = rectOf(el);
     const way = distance(rect, to, dir);
-    if (way) scored.push({ ...way, el, rect: to });
+    if (way && (way.inLine || !list || list.contains(el)))
+      scored.push({ ...way, el, rect: to });
   }
   scored.sort((a, b) => a.score - b.score);
   // A box that can still scroll that way keeps focus, as what it scrolled past lies over what's beyond its edge.
@@ -571,8 +592,9 @@ function wrapped(from: HTMLElement, dir: Direction): HTMLElement | null {
   if (!grid || (dir !== 'left' && dir !== 'right')) return null;
   let cell: Element | null = from;
   while (cell && cell.parentElement !== grid) cell = cell.parentElement;
+  const onward = getComputedStyle(grid).direction === 'rtl' ? 'left' : 'right';
   const step = (el: Element) =>
-    dir === 'right' ? el.nextElementSibling : el.previousElementSibling;
+    dir === onward ? el.nextElementSibling : el.previousElementSibling;
   for (let next = cell && step(cell); next; next = step(next)) {
     const el = next.matches(FOCUSABLE)
       ? (next as HTMLElement)
@@ -788,13 +810,14 @@ function reveal(el: HTMLElement): void {
   if (dy) glideTo(page, left, top + dy);
 }
 
-/** Scrolls the box holding focus, or else the page, a step up or down. */
+/** Scrolls the box holding focus, or else the open dialog or page. */
 export function scrollStep(dir: 'up' | 'down'): void {
   const dy = (dir === 'up' ? -1 : 1) * Math.round(innerHeight / 4);
+  const root=scope(),focused=document.activeElement;
   for (
-    let box = document.activeElement?.parentElement;
-    box && box !== document.body && box !== document.documentElement;
-    box = box.parentElement
+    let box=root.contains(focused)?focused:root;
+    box&&root.contains(box)&&box!==document.body&&box!==document.documentElement;
+    box=box.parentElement
   ) {
     if (!/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
     if (
@@ -805,8 +828,7 @@ export function scrollStep(dir: 'up' | 'down'): void {
       return glideBy(box, 0, dy);
   }
   // The page behind a dialog, or beside the navigation, stays put.
-  const nav = document.activeElement?.closest('[data-nav-back]');
-  if (scope() === document.body && !nav)
+  if(root===document.body&&!focused?.closest('[data-nav-back]'))
     glideBy(document.documentElement, 0, dy);
 }
 

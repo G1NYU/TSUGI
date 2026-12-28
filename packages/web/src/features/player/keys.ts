@@ -40,6 +40,12 @@ const RESTART_CHAPTER_MS = 3000;
 /** `quiet` leaves the controls hidden. */
 type Outcome = boolean | void | 'quiet';
 
+const CONTROL =
+  '[data-ui=player-button], [data-ui=player-middle-button], [data-ui=seek-bar]';
+
+const shownControl = (el: HTMLElement) =>
+  !el.matches(':disabled') && el.getClientRects().length > 0;
+
 interface PlayerKeys {
   player: PlayerController;
   /** The controls, which Back leaves before it leaves the player. */
@@ -73,11 +79,28 @@ interface PlayerKeys {
 /** The player's shortcuts, each of which also shows the controls. */
 export function usePlayerKeys(keys: PlayerKeys): void {
   const latest = useLatest(keys);
-  const { subtitle } = keys.player.state;
+  const { subtitle, loaded } = keys.player.state;
   const lastSubtitle = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (subtitle) lastSubtitle.current = subtitle;
   }, [subtitle]);
+  const lastControl = React.useRef<HTMLElement | null>(null);
+  React.useEffect(() => {
+    if (!loaded) lastControl.current = null;
+  }, [loaded]);
+  React.useEffect(() => {
+    const note = (e: FocusEvent) => {
+      const el = e.target;
+      if (
+        el instanceof HTMLElement &&
+        el.matches(CONTROL) &&
+        latest.current.root.current?.contains(el)
+      )
+        lastControl.current = el;
+    };
+    document.addEventListener('focusin', note);
+    return () => document.removeEventListener('focusin', note);
+  }, [latest]);
 
   React.useEffect(() => {
     const k = () => latest.current;
@@ -168,20 +191,22 @@ export function usePlayerKeys(keys: PlayerKeys): void {
       if (!k().visible() && k().zap?.step) return zapStep(-sign);
       focusControls();
     };
-    /** The skip button while it shows, else play. */
+    /** The skip button while it shows, else the control used last, else play. */
     const focusControls = () => {
       const root = k().root.current;
+      const last = lastControl.current;
       const target =
         root?.querySelector<HTMLElement>('[data-ui=skip-segment] button') ??
+        (last && root?.contains(last) && shownControl(last) ? last : null) ??
         [
           ...(root?.querySelectorAll<HTMLElement>('[data-name=play]') ?? []),
-        ].find((el) => el.getClientRects().length);
+        ].find(shownControl);
       if (target) focusOn(target);
     };
 
-    const playKey = (toggle: () => void): Outcome => {
+    const quietly = (act: () => void): Outcome => {
       const quiet = !k().visible();
-      toggle();
+      act();
       if (quiet) return 'quiet';
     };
     const skip = (sign: number, repeat: boolean): Outcome => {
@@ -197,27 +222,29 @@ export function usePlayerKeys(keys: PlayerKeys): void {
       'player.controls': () => {
         if (keyboardFocus()) return false;
         if (k().endScrub(true)) return;
+        const { skipSegment } = k();
         if (
+          skipSegment &&
           k().root.current?.querySelector(
             '[data-ui=skip-segment][data-visible]'
           )
         )
-          return call(k().skipSegment);
+          return quietly(skipSegment);
         // Play then takes the next press.
         if (k().visible() || (k().live && !player().state.paused))
           return focusControls();
-        return playKey(() => k().togglePlay());
+        return quietly(() => k().togglePlay());
       },
       'player.playPause': () =>
-        playKey(() => {
+        quietly(() => {
           if (!k().endScrub(true)) k().togglePlay();
         }),
       'player.play': () =>
-        playKey(() => {
+        quietly(() => {
           if (!k().endScrub(true) && player().state.paused) k().togglePlay();
         }),
       'player.pause': () =>
-        playKey(() => {
+        quietly(() => {
           if (!player().state.paused) k().togglePlay();
         }),
       'player.stop': () => k().onBack(),
@@ -235,7 +262,10 @@ export function usePlayerKeys(keys: PlayerKeys): void {
       },
       'player.previousChapter': () => chapterStep(-1),
       'player.nextChapter': () => chapterStep(1),
-      'player.skipSegment': () => call(k().skipSegment),
+      'player.skipSegment': () => {
+        const { skipSegment } = k();
+        return skipSegment ? quietly(skipSegment) : false;
+      },
       'player.previous': () => call(k().onPrevious),
       'player.next': () => call(k().onNext),
       'player.volumeUp': () => upDown(1),
