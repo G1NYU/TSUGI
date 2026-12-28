@@ -45,6 +45,10 @@ Import inspected `3cb8a0304`, `be0ab7ddc`, `9d3b07042`, `67998cb63`, `6ff23ede5`
 
 Extend existing per-account/per-title track preference mapping to movies; series and channel preference keys remain intact. Calculate the default audio selection using the same language/default/type ranking as playback, and do not remember a pick if it matches the normal default. The opt-outs still apply, and existing saved preferences are untouched. Restrict browser gamepad interpretation to standard mappings; retain native bridge, blur/disconnect safeguards, and the approved TSUGI shortcuts. Keep the existing Kai explicit version list behavior, which already opens even for a single source. The upstream engine repository is AGPL-3.0 (same as TSUGI); v1.2.12 tag is b0dbbcfd042c028ff6d059e88fd93d0676f1527c. Its host supports lazy torrent and usenet streams, scoped loopback sessions, stats, cache, network/probe APIs; integration must remain opt-in, not assume largest file is the selected episode, and preserve explicit file identity and local-player trust boundaries. Engine integration remains separate from this batch.
 
+## Eighth catch-up batch: direct HTTP(S) playback
+
+An explicitly entered direct video URL in the existing desktop Spotlight opens the native player, not a second browser or catalogue search. URL credentials and unsupported schemes/NZB are rejected; private signed URL is never included in search/suggestions, history, router or profile storage. The existing playback session owns an opaque ephemeral identifier, so minimize, PiP and expansion keep the same native playback, closing or reloading never restarts it. No fake catalogue title or watch/tracker report is made. Native mpv already recognizes media formats without a guessed container. Existing browser fixture tests exact native load, 1440/440, no credential/catalogue requests, PiP/mini/close, expired route; pure parser tests pass. A local file picker and optional torrent/usenet engine are separate work; do not broaden native filesystem authority or quietly send local paths to catalogue servers.
+
 ## Mechanical inventory (initial patch status plus dispositions)
 
 Scope: web renderer source, native desktop `app`/`core`, relevant shared language definitions. Ignore translations. Reverse-applicable patch means an exact matching change exists; clean forward candidate means it applies mechanically; divergence must be inspected for equivalent TSUGI features or adapted manually. Initial statuses alone do not prove a feature is missing or working. Later dispositions are recorded only for inspected or imported changes.
@@ -62,7 +66,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `f5abe6ad9` | feat(web): stream torrent versions with the apps' engine | manual-port-or-equivalent-review |
 | `0d99cf069` | feat(web): stream usenet versions with the apps' engine | manual-port-or-equivalent-review |
 | `265534527` | feat(web): start the versions after a slow link beside it | manual-port-or-equivalent-review; pending host engine/probe integration |
-| `0aeb93799` | feat(web): add a player page for links typed into search | manual-port-or-equivalent-review |
+| `0aeb93799` | feat(web): add a player page for links typed into search | batch 8: explicit HTTP(S) direct video links in existing Spotlight, native player; local file/torrent/NZB and YouTube-specific handling still need review |
 | `0e2b871b1` | feat(web): add a tiny subtitle size | clean-patch-candidate; ported, batch 1 CI passed |
 | `02b62e0b9` | feat(web): shrink picture subtitles with the sizes below normal | adapted in batch 4; actual page PGS drawing unit passed; native and expanded web CI passed |
 | `b18000b0f` | feat(web): add usenet rows to the stream engine stats page | manual-port-or-equivalent-review |
@@ -70,8 +74,8 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `f88e97a0b` | fix(usenet): update the engine to v1.2.1 | manual-port-or-equivalent-review |
 | `d71f3280c` | fix(web): read the video clock when frame callbacks stall (#2003) | clean-patch-candidate; ported, batch 1 CI passed |
 | `ee39ec2a6` | build(web): update @aiostreams/jassub to 0.1.3 | exact-match-present |
-| `f01d6794f` | fix(web): show the app's picture-in-picture view on the link page | manual-port-or-equivalent-review |
-| `efc7d795c` | feat(web): play links in the playback session | manual-port-or-equivalent-review |
+| `f01d6794f` | fix(web): show the app's picture-in-picture view on the link page | adapted batch 8 native PiP state / return, actual renderer fixture verified |
+| `efc7d795c` | feat(web): play links in the playback session | adapted batch 8 using ephemeral direct link in existing playback session, same mini-player path, no URL in router/storage |
 | `b284aa192` | perf(web): mount the settings panels once and memoise the tabs | manual-port-or-equivalent-review |
 | `f9c8a9a0b` | fix(desktop): send player-ended for a load the app refuses | clean-patch-candidate; ported, batch 1 CI passed |
 | `1d1de5c21` | feat(web): play file paths typed into search | manual-port-or-equivalent-review |

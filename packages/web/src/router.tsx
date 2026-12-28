@@ -26,7 +26,8 @@ import { ItemPage } from './app/item/page';
 import { PersonPage } from './app/person/page';
 import { HistoryPage } from './app/history/page';
 import { DownloadsPage } from './app/downloads/page';
-import { openPlayback } from './lib/playback/session';
+import { expandDirectLink, openPlayback, usePlayback } from './lib/playback/session';
+import { MissingLink } from './app/link/page';
 import { endNowPlaying } from './lib/playback/now-playing';
 import { TrailerPage } from './app/trailer/page';
 import { Button } from '@aiostreams/ui/button';
@@ -221,6 +222,18 @@ const playRoute = createRoute({
   component: PlayRouteView,
 });
 
+const linkRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: '/play/link/$linkId',
+  component: LinkRouteView,
+});
+function LinkRouteView() {
+  const { linkId } = linkRoute.useParams();
+  const playback = usePlayback();
+  React.useLayoutEffect(()=>{expandDirectLink(linkId);},[linkId]);
+  return playback?.direct && playback.itemId===linkId ? null : <MissingLink/>;
+}
+
 const trailerRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/play/trailer/$itemId',
@@ -267,6 +280,7 @@ const routeTree = rootRoute.addChildren([
     itemRoute,
     personRoute,
     playRoute,
+    linkRoute,
     trailerRoute,
   ]),
 ]);

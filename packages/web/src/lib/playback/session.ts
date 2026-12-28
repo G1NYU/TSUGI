@@ -4,6 +4,7 @@ import { appBridge } from '@/lib/hosts/shell/bridge';
 import { goBack, goBackInApp, navigate, to } from '@/lib/paths';
 import { settings } from '@/lib/settings';
 import { chosenPlayer } from './player-choice';
+import type { DirectLink } from './direct-link';
 
 /** The title the player plays, which plays on in the mini player while pages open over it. */
 export interface Playback {
@@ -12,6 +13,7 @@ export interface Playback {
   exact?: boolean;
   startMs: number;
   playlist?: string;
+  direct?: DirectLink;
 }
 
 /** `docked` when it plays in a page's preview, which Back from the player returns to. */
@@ -112,10 +114,24 @@ export function closePlayback(): void {
   set(null);
 }
 
+/** Links use an ephemeral id, so the address itself never enters the router or history. */
+export function openDirectLink(direct: DirectLink): void {
+  const id = crypto.randomUUID();
+  openPlayback({ itemId: id, sourceId: id, startMs: 0, direct });
+  // The search dialog is transient; do not reopen it over the mini player.
+  navigate(to.directLink(id), { replace: true });
+}
+
+export function expandDirectLink(id: string): boolean {
+  if (!current?.direct || current.itemId !== id) return false;
+  if (current.mini) set({ ...current, mini: false });
+  return true;
+}
+
 export function expandPlayback(): void {
   if (!current) return;
   const { itemId, sourceId, startMs, playlist, exact } = current;
-  navigate(to.play(itemId, sourceId, startMs, playlist, exact));
+  navigate(current.direct ? to.directLink(itemId) : to.play(itemId, sourceId, startMs, playlist, exact));
 }
 
 /** A title the player moves on to lists its versions on its page; in the mini player, it stops. */

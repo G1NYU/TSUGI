@@ -14,6 +14,9 @@ import {
 } from '@aiostreams/ui/context-menu';
 import { CompactSearch } from '@/components/shell/search-controls';
 import { AioSpotlight, type SpotlightGroup } from './spotlight';
+import { looksLikeMediaAddress, parseDirectLink } from '@/lib/playback/direct-link';
+import { openDirectLink } from '@/lib/playback/session';
+import { usePageShown } from '@/lib/page-shown';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useDebounce } from '@aiostreams/ui/hooks/debounce';
 import { currentHost, type Hearing } from '@/lib/hosts';
@@ -57,12 +60,15 @@ function nameWords(text: string): string[] {
 
 export function SearchPage({ initialTerm }: { initialTerm: string }) {
   const { client, user } = useSession();
+  const shown = usePageShown();
   const [term, setTerm] = React.useState(initialTerm);
   // A term picked rather than typed, which searches at once and suggests nothing.
   const [chosen, setChosen] = React.useState(initialTerm);
   const typed = term.trim();
   const debounced = useDebounce(typed, 400);
-  const query = typed === chosen ? typed : debounced;
+  const address = looksLikeMediaAddress(typed);
+  const direct = address ? parseDirectLink(typed) : null;
+  const query = address || looksLikeMediaAddress(debounced) ? '' : typed === chosen ? typed : debounced;
   const [combine] = useSetting(settings.interface.combineSearch);
   // One search per kind, so neither fills the other's result limit.
   const mixed = useSearch(query, 'Movie,Series', combine);
@@ -83,13 +89,21 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
     : (episodes.data?.Items ?? []);
   const suggesting = typed !== chosen;
   const suggestions = useSearchSuggestions(
-    useDebounce(typed, 200),
+    useDebounce(address ? '' : typed, 200),
     SUGGESTIONS,
-    suggesting
+    suggesting && !address
   );
   const history = useSearchHistory(user.Id!);
   const choose = (picked: string) => {
     const next = picked.trim();
+    if (looksLikeMediaAddress(next)) {
+      const link = parseDirectLink(next);
+      if (link && currentHost().name === 'desktop' && currentHost().player) {
+        setTerm(''); setChosen('');
+        openDirectLink(link);
+      } else setTerm(next);
+      return;
+    }
     setTerm(next);
     setChosen(next);
     history.add(next);
@@ -101,13 +115,13 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
 
   // Keeps the term in the address, so back returns to the same results.
   React.useEffect(() => {
-    if (query !== initialTerm) {
+    if (shown && location.hash.startsWith('#/search') && query !== initialTerm) {
       navigate(to.search(query), { replace: true, keepScroll: desktop });
     }
-  }, [query, initialTerm, desktop]);
+  }, [query, initialTerm, desktop, shown]);
 
   const hints =
-    suggesting && typed.length >= 2 && !suggestions.isPlaceholderData
+    !address && suggesting && typed.length >= 2 && !suggestions.isPlaceholderData
       ? (suggestions.data?.SearchHints ?? [])
       : [];
   useKeyboardCompletions(hints.map((h) => h.Name ?? '').filter(Boolean));
@@ -246,6 +260,7 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
       groups={groups} peopleFirst={peopleFirst} voice={voice?.button} listening={!!voice?.hearing}
       onTerm={setTerm} onChoose={choose} onResult={()=>history.add(query)}
       suggestions={suggestionRows} history={historyRows} recovery={recovery}
+      address={address} directLinkName={direct?.name}
     />;
   }
 

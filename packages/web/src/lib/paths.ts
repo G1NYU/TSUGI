@@ -50,6 +50,7 @@ export const to = {
   /** With `playlist`, it plays on through that playlist. */
   play: (itemId: string, sourceId: string, startMs = 0, playlist?: string, exact = false) =>
     `/play/${itemId}?source=${encodeURIComponent(sourceId)}${exact ? `&exact=1` : ''}${startMs ? `&start=${Math.round(startMs)}` : ''}${playlist ? `&playlist=${playlist}` : ''}`,
+  directLink: (id: string) => `/play/link/${id}`,
   trailer: (itemId: string, index = 0) =>
     `/play/trailer/${itemId}${index ? `?trailer=${index}` : ''}`,
 };
