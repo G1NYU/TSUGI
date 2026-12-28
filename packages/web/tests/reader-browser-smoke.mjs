@@ -264,6 +264,11 @@ readerSmoke: try {
     state.enableCategoryBulkFixture = () => { replacement.inLibrary = true; replacement.title = 'Bulk Other Fixture'; };
     state.changeExactBookmark = (id, value) => { const chapter = chapters.find(row => row.id === id); if (chapter) chapter.isBookmarked = value; };
     state.enableMangaRefreshFixture = () => { manga.sourceId = '12345'; state.mangaRefreshFailure = true; };
+    state.enableMangaJumpFixture = () => {
+      chapters.splice(0,chapters.length,...Array.from({length:96},(_,i)=>i+1).filter(n=>n!==36).map(n=>({...chapters[0],id:100+n,name:'Chapter '+n,chapterNumber:n,lastPageRead:n===50?2:0,isRead:n<50})));
+      chapters.push({...chapters.find(c=>c.chapterNumber===51),id:1001,scanlator:'Alternate'});
+      manga.lastReadChapter={...chapters.find(c=>c.chapterNumber===50),lastReadAt:200};
+    };
     state.enableScrollReturnFixture = () => {
       for (let at = 3; at <= 64; at++)
         chapters.push({ ...chapters[0], id: 100 + at, chapterNumber: at, name: 'Chapter ' + at });

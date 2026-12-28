@@ -413,6 +413,12 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       const box=await edition.boundingBox();
       assert.ok(box.height>=(width>760?460:370));
       assert.ok(await edition.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'title fits '+width);
+      const bleed=await edition.evaluate(el=>{
+        const art=el.querySelector('[data-ui="series-backdrop"]').getBoundingClientRect();
+        const port=el.closest('.tsugi-reading-content'),bounds=port.getBoundingClientRect(),style=getComputedStyle(el);
+        return {left:art.left-bounds.left,right:bounds.right-art.right,top:art.top-bounds.top+port.scrollTop, radius:style.borderTopLeftRadius,border:style.borderTopWidth,screenTop:art.top+port.scrollTop};
+      });
+      assert.ok(Math.abs(bleed.left)<=1&&Math.abs(bleed.right)<=1&&Math.abs(bleed.top)<=1&&Math.abs(bleed.screenTop)<=1&&bleed.radius==='0px'&&bleed.border==='0px','Manga detail extends the artwork through the header, unframed at '+width+': '+JSON.stringify(bleed));
       assert.match(await edition.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).evaluate(el=>getComputedStyle(el).fontFamily),/^(?:Onest|Outfit),/,'Reader series title uses interface typography at '+width);
       assert.equal(await edition.getByText('Manga / In your library',{exact:true}).count(),0);
       assert.ok(await edition.locator('.tsugi-series-actions > button').first().evaluate(el=>el.classList.contains('tsugi-series-primary')));
@@ -490,6 +496,80 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     await page.locator('.tsugi-chapter-reader').waitFor();
     assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.id),11,'one-click per-poster resume still opens exactly the saved chapter');
     console.log('PASS: unchanged Library and edition flow; source artwork, exact catalogue fallback, opt-out, responsive hero and single-chapter download.');
+  }finally{await page.close();}
+  await verifyMangaChapterGrid({browser,origin,installDesktopFixture,screenshotDir});
+}
+
+async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,screenshotDir}) {
+  const page=await browser.newPage({viewport:{width:1861,height:1096},locale:'en-GB',reducedMotion:'no-preference'});
+  try {
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();window.__readerFixture.enableMangaJumpFixture();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');`});
+    await page.route('**/*',route=>{
+      const url=route.request().url();
+      if(url.startsWith(origin+'/__tsugi_read/page/'))return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64')});
+      return url.startsWith(origin+'/')?route.continue():route.abort();
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const read=page.locator('[data-page="read"]');
+    const poster=read.locator('[data-reader-featured-id="1"]');
+    await poster.waitFor();
+    await poster.locator('img').waitFor();
+    const resume=read.getByRole('button',{name:'Resume reading Tsugi Original Fixture',exact:true});
+    const metric=await resume.evaluate(el=>({width:parseFloat(getComputedStyle(el).inlineSize),height:parseFloat(getComputedStyle(el).blockSize),plate:getComputedStyle(el,'::before').insetBlockStart,icon:parseFloat(getComputedStyle(el.querySelector('svg')).width)}));
+    assert.deepEqual(metric,{width:44,height:44,plate:'8px',icon:14},'visible 28px plate retains the original accessible hit target');
+    assert.equal(await resume.locator('svg').getAttribute('data-tsugi-icon'),'BookOpen','resume uses the shared simple open-book outline');
+    await poster.focus();
+    const scroll=await read.locator('.tsugi-reading-content').evaluate(el=>el.scrollTop);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manga-chapter-before-expand.png')});
+    const during=page.waitForFunction(()=>document.querySelector('[data-ui="manga-morph-overlay"]')?.getAnimations().length,null,{timeout:5000});
+    await poster.press('Enter');
+    await during;
+    const motion=await page.evaluate(()=>{
+      const panel=document.querySelector('[data-ui="manga-morph-overlay"]');
+      const animation=panel.getAnimations()[0];
+      return animation?.effect.getKeyframes().map(k=>({width:parseFloat(k.width),height:parseFloat(k.height)}));
+    });
+    assert.ok(motion?.[0]?.width>0&&motion?.at(-1)?.width>motion[0].width*3&&motion.at(-1).height>motion[0].height,'real shared artwork frame expands from the selected cover to the detail panel');
+    await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-manga-morph'));
+    const grid=read.locator('[data-ui="manga-chapter-jump"]');
+    await grid.waitFor();
+    await grid.getByRole('button',{name:'Later chapters',exact:true}).waitFor();
+    assert.equal(await grid.locator('button[data-chapter-jump-id]').count(),48,'bounded chapter grid renders real groups only');
+    const aligned=await grid.evaluate(el=>{const cells=el.querySelector('.manga-chapter-jump-grid').getBoundingClientRect(),pager=el.querySelector('.manga-jump-pager').getBoundingClientRect(),heading=el.querySelector('h3').getBoundingClientRect();return {left:heading.left-cells.left,right:cells.right-pager.right};});
+    assert.ok(Math.abs(aligned.left)<=1&&Math.abs(aligned.right)<=1,'chapter controls align with the actual grid edges: '+JSON.stringify(aligned));
+    assert.equal(await grid.locator('[aria-current="location"]').textContent(),'50');
+    assert.equal(await read.locator('.manga-detail-progress progress').getAttribute('value'),'3');
+    assert.equal(await grid.getByRole('button',{name:'Jump to Chapter 36',exact:true}).count(),0,'missing chapter is not synthesized');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manga-chapter-grid-1861.png')});
+    await grid.getByRole('button',{name:'Later chapters',exact:true}).click();
+    assert.ok(await grid.getByRole('button',{name:'Jump to Chapter 96',exact:true}).count(),'later chapters are reachable');
+    await grid.getByRole('button',{name:'Earlier chapters',exact:true}).click();
+    assert.ok(await grid.getByRole('button',{name:'Jump to Chapter 35',exact:true}).count()&&await grid.getByRole('button',{name:'Jump to Chapter 37',exact:true}).count(),'both sides of the actual gap remain reachable');
+    assert.equal(await grid.getByRole('button',{name:'Jump to Chapter 36',exact:true}).count(),0,'the chapter gap is preserved inside the visible range');
+    await grid.getByRole('button',{name:'Later chapters',exact:true}).click();
+    const alternate=grid.getByRole('button',{name:'Choose a release for Chapter 51',exact:true});
+    await alternate.click();
+    await page.waitForFunction(()=>document.activeElement?.dataset.readerChapterId==='151');
+    assert.ok(await read.locator('[data-reader-chapter-id="1001"]').isVisible(),'duplicate chapter opens both actual release choices, not a guessed one');
+    assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter??null),null,'opening alternate chooser does not begin a chapter');
+    await page.setViewportSize({width:440,height:900});
+    assert.ok(await grid.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'chapter grid does not overflow a compact window');
+    await page.setViewportSize({width:1861,height:1096});
+    const reversing=page.waitForFunction(()=>document.querySelector('[data-ui="manga-morph-overlay"]')?.getAnimations().length,null,{timeout:5000});
+    await read.getByRole('button',{name:'Back',exact:true}).click();
+    await reversing;
+    const collapse=await page.evaluate(()=>document.querySelector('[data-ui="manga-morph-overlay"]').getAnimations()[0].effect.getKeyframes().map(k=>parseFloat(k.width)));
+    assert.ok(collapse[0]>collapse.at(-1)*3,'returning collapses the same artwork frame into its prior portrait');
+    await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-manga-morph')&&document.activeElement?.dataset.readerFeaturedId==='1');
+    assert.ok(Math.abs((await read.locator('.tsugi-reading-content').evaluate(el=>el.scrollTop))-scroll)<=3,'reverse returns to exact shelf position');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await poster.press('Enter');
+    await grid.waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-manga-morph'),null,'reduced motion skips the snapshot');
+    await grid.getByRole('button',{name:'Jump to Chapter 50',exact:true}).click();
+    await page.locator('.tsugi-chapter-reader').waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.id),150,'chapter jump starts only the exact selected chapter');
+    console.log('PASS: shared-element detail expansion, exact chapter grid with gaps and alternate releases, compact width, reverse focus, reduced motion and smaller resume hit area.');
   }finally{await page.close();}
 }
 

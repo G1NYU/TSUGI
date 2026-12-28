@@ -358,3 +358,137 @@
     margin-block-start:8px;
   }
 }
+
+/* Quiet resume affordance: a compact circular plate inside a 44px target. */
+.manga-feature-resume {
+  inset-block-start:2px; inset-inline-end:2px;
+  background:transparent; border:0; border-radius:50%;
+}
+.manga-feature-resume::before {
+  content:""; position:absolute; inset:8px;
+  background:color-mix(in srgb,#10141b 70%,transparent);
+  border:1px solid #ffffff44; border-radius:50%;
+  backdrop-filter:blur(8px);
+  transition:background 140ms ease,transform 140ms ease;
+}
+.manga-feature-resume svg { width:14px; height:14px; position:relative; }
+.manga-feature-resume:hover:not(:disabled) { background:transparent; }
+.manga-feature-resume:hover:not(:disabled)::before { background:#151922db; transform:scale(1.08); }
+.manga-feature-resume:focus-visible { outline-offset:-5px; }
+@media(forced-colors:active) {
+  .manga-feature-resume::before { background:ButtonFace; border-color:ButtonText; }
+  .manga-feature-resume svg { color:ButtonText; }
+}
+@media(prefers-reduced-motion:reduce) { .manga-feature-resume::before { transition:none; } }
+
+.manga-chapter-jump { margin-block-start:16px; max-inline-size:700px; color:var(--tsugi-ink); }
+.manga-detail-progress { display:grid; gap:6px; margin-block:14px 0; }
+.manga-detail-progress strong { font-size:14px; line-height:1.45; }
+.manga-detail-progress progress { display:block; inline-size:min(260px,100%); block-size:4px; accent-color:var(--tsugi-accent); }
+.manga-chapter-jump-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-block-end:8px; }
+.manga-chapter-jump-heading h3 { font-size:13px; font-weight:600; }
+.manga-jump-pager { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--tsugi-muted); font-variant-numeric:tabular-nums; }
+.manga-jump-pager button { inline-size:32px; block-size:32px; border-radius:7px; color:var(--tsugi-ink); background:var(--tsugi-wash); font-size:21px; line-height:1; }
+.manga-jump-pager button:disabled { opacity:.38; }
+.manga-chapter-jump-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(49px,1fr)); gap:6px; max-inline-size:700px; }
+.manga-chapter-jump-grid > button {
+  position:relative; min-block-size:44px; min-inline-size:0; padding:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  border:1px solid transparent; border-radius:7px; background:color-mix(in srgb,var(--tsugi-ink) 11%,transparent);
+  color:var(--tsugi-ink); font-size:14px; font-weight:600; font-variant-numeric:tabular-nums;
+}
+.manga-chapter-jump-grid > button[data-read] { color:var(--tsugi-muted); background:color-mix(in srgb,var(--tsugi-ink) 6%,transparent); }
+.manga-chapter-jump-grid > button[data-current] { color:#111; background:#fff; border-color:#fff; }
+.manga-chapter-jump-grid > button:hover:not(:disabled):not([data-current]) { background:color-mix(in srgb,var(--tsugi-ink) 20%,transparent); }
+.manga-chapter-jump-grid > button:focus-visible,.manga-jump-pager button:focus-visible { outline:2px solid var(--tsugi-focus,var(--tsugi-accent)); outline-offset:1px; }
+.manga-jump-versions { position:absolute; inset-inline-end:4px; inset-block-end:2px; color:var(--tsugi-accent); }
+@media(max-width:760px) { .manga-chapter-jump-grid { grid-template-columns:repeat(auto-fill,minmax(44px,1fr)); } }
+@media(forced-colors:active) {
+  .manga-chapter-jump-grid > button { border-color:ButtonBorder; }
+  .manga-chapter-jump-grid > button[data-current] { background:Highlight; color:HighlightText; }
+}
+
+/* Shared artwork frame: resize a contained picture, never stretch text. */
+[data-ui='manga-morph-overlay'] {
+  position:fixed; z-index:210; pointer-events:none; overflow:hidden; border-radius:8px;
+  background:var(--tsugi-canvas,#111519); border:1px solid #ffffff50; box-shadow:0 12px 32px #0005;
+  will-change:width,height,left,top,opacity;
+}
+[data-ui='manga-morph-overlay'] canvas { display:block; inline-size:100%; block-size:100%; object-fit:cover; }
+[data-manga-morph-target] { pointer-events:none; }
+
+@media(min-width:1051px) {
+  :root[data-host='desktop'] .yomi-workspace .reader-manga-edition > [data-ui='manga-detail-panel'] > .tsugi-manga-cover {
+    width:min(100%,clamp(200px,17vw,320px)); align-self:start;
+  }
+}
+
+/* Manga details use the same full-bleed composition and safe gutters as the
+   Movies/TV detail and the existing Read landing. Keep the actual sharp jacket
+   on top; extend only the ambient artwork through header and native chrome. */
+:root[data-host='desktop'] .yomi-workspace:has([data-ui='manga-detail-panel']) {
+  inset-block-start:0;
+  --tsugi-workspace-chrome-fill:var(--tsugi-artwork-chrome-fill);
+}
+:root[data-host='desktop'] .yomi-workspace[data-page='read'][data-read-view='series']:has([data-ui='manga-detail-panel']) .tsugi-reading-content {
+  padding-block-start:0;
+  padding-inline-end:var(--yomi-reading-gutter);
+}
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition > [data-ui='manga-detail-panel'] {
+  grid-template-areas:'header header' 'copy cover';
+  grid-template-columns:minmax(0,1fr) minmax(0,27%);
+  grid-template-rows:auto minmax(0,1fr);
+  align-items:start;
+  margin-inline:calc(-1 * var(--yomi-reading-gutter));
+  padding:calc(var(--tsugi-window-strip,36px) + 22px) var(--yomi-reading-gutter) 64px;
+  min-height:clamp(580px,43vw,780px);
+  border:0;
+  border-radius:0;
+  background:transparent;
+}
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition > [data-ui='manga-detail-panel'] > .manga-detail-header {
+  grid-area:header; display:grid; gap:8px; min-inline-size:0;
+}
+:root[data-host='desktop'] .yomi-workspace .manga-detail-header .tsugi-reading-header {
+  min-height:0; margin:0; align-items:flex-start;
+}
+:root[data-host='desktop'] .yomi-workspace .manga-detail-header > button { justify-self:start; }
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition > [data-ui='manga-detail-panel'] > .min-w-0 { grid-area:copy; }
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition > [data-ui='manga-detail-panel'] > .tsugi-manga-cover { grid-area:cover; align-self:start; }
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition > [data-ui='manga-detail-panel'] > .yomi-series-backdrop {
+  inset:0; block-size:100%; inline-size:100%;
+  mask-image:linear-gradient(to bottom,#000 74%,transparent);
+}
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition > [data-ui='manga-detail-panel']::after { content:none; }
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition > [data-ui='manga-detail-panel'] > .yomi-series-backdrop::after {
+  content:''; position:absolute; inset:0; z-index:1; pointer-events:none;
+  background:
+    linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 75%,transparent),transparent 38%),
+    linear-gradient(to top,var(--tsugi-canvas),transparent 54%),
+    linear-gradient(90deg,color-mix(in srgb,var(--tsugi-canvas) 92%,transparent),color-mix(in srgb,var(--tsugi-canvas) 65%,transparent) 44%,transparent 100%);
+}
+:root[dir='rtl'][data-host='desktop'] .yomi-workspace .reader-manga-edition > [data-ui='manga-detail-panel'] > .yomi-series-backdrop::after {
+  background:linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 75%,transparent),transparent 38%),linear-gradient(to top,var(--tsugi-canvas),transparent 54%),linear-gradient(270deg,color-mix(in srgb,var(--tsugi-canvas) 92%,transparent),color-mix(in srgb,var(--tsugi-canvas) 65%,transparent) 44%,transparent);
+}
+@media(max-width:760px) {
+  :root[data-host='desktop'] .yomi-workspace .reader-manga-edition > [data-ui='manga-detail-panel'] {
+    padding-block-start:calc(var(--tsugi-window-strip,36px) + 14px); gap:14px;
+    grid-template-columns:minmax(0,1fr) minmax(0,24%);
+  }
+}
+@media(max-width:560px) {
+  :root[data-host='desktop'] .yomi-workspace .reader-manga-edition > [data-ui='manga-detail-panel'] {
+    grid-template-columns:minmax(0,1fr); grid-template-areas:'header' 'cover' 'copy'; grid-template-rows:auto auto 1fr;
+  }
+}
+/* Avoid pushing the chapter panel down for a transient morph status. */
+:root[data-manga-morph] .manga-detail-header > [role='status'] { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); }
+
+/* Same rail-span treatment as the approved Manga Library and Movies hub. */
+:root[data-host='desktop'][data-edition='kai'] .yomi-workspace[data-page='read'][data-read-view='series']:has([data-ui='manga-detail-panel']) .tsugi-reading-content {
+  grid-column:1/-1;
+  padding-inline-start:calc(var(--tsugi-rail-width) + var(--yomi-reading-gutter));
+}
+:root[data-host='desktop'][data-edition='kai'] .yomi-workspace .reader-manga-edition > [data-ui='manga-detail-panel'] {
+  margin-inline-start:calc(-1 * (var(--tsugi-rail-width) + var(--yomi-reading-gutter)));
+  padding-inline-start:calc(var(--tsugi-rail-width) + var(--yomi-reading-gutter));
+}
