@@ -262,7 +262,8 @@ export function useFollowing() {
   const episodesAfter = useEpisodesAfter();
   return async (
     item: BaseItemDto,
-    playlist?: string
+    playlist?: string,
+    uniqueCurrent = false
   ): Promise<BaseItemDto[]> => {
     if (!playlist) return episodesAfter(item);
     const { seed, repeat } = playOrders(user.Id!).get(bare(playlist)) ?? {};
@@ -271,7 +272,7 @@ export function useFollowing() {
       seed
     );
     const at = list.findIndex((e) => sameId(e.Id, item.Id));
-    if (at < 0) return [];
+    if (at < 0 || (uniqueCurrent && list.filter(e => sameId(e.Id, item.Id)).length !== 1)) return [];
     const after = list.slice(at + 1);
     return (repeat ? [...after, ...list.slice(0, at)] : after).filter(playsOn);
   };

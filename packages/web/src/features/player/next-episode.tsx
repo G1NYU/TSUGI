@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useOptionalSession, useSession } from '@/lib/jellyfin/session';
 import { currentHost } from '@/lib/hosts';
 import { usePlaybackInfoOptions } from '@/lib/jellyfin/playback-info';
-import { usePlaylistName, useUpNext, type UpNext } from '@/lib/playlists';
+import { useFollowing, usePlaylistName, useUpNext, type UpNext } from '@/lib/playlists';
 import type { PartyNeighbours } from '@/lib/party/follow';
 import { landscapeUrl } from '@/lib/artwork/urls';
 import {
@@ -158,6 +158,7 @@ export function useUpNextPrompt({
   segments,
   onBack,
   onAutoAdvance,
+  finish,
   stopAfter = false,
   group,
   playlist,
@@ -169,6 +170,7 @@ export function useUpNextPrompt({
   onBack: () => void;
   /** A verified countdown actually moves to the next item before EOF. */
   onAutoAdvance?: () => void;
+  finish?: () => void;
   stopAfter?: boolean;
   /** Moves a watch party on instead, for everyone. */
   group?: {
@@ -228,6 +230,10 @@ export function useUpNextPrompt({
   const wanted = React.useRef<{key:string;auto:boolean} | null>(null);
   /** `previous`, `next`, or the id of a title picked from a list. */
   const [loading, setLoading] = React.useState<string | null>(null);
+  const following = useLatest(useFollowing());
+  const latestPlayer = useLatest(player);
+  const latestFinish = useLatest(finish);
+  const latestPrompt = useLatest(at);
   const playOne = React.useCallback(
     async (key: string, target: BaseItemDto | null, playlist?: string, onMove?: () => void, auto = false) => {
       if (!target || leaving.current || (auto && latestStop.current)) return false;
@@ -239,37 +245,65 @@ export function useUpNextPrompt({
       if (wanted.current?.key===key&&(!wanted.current.auto||auto)) return true;
       const intent={key,auto};
       wanted.current = intent;
-      const go = (sourceId: string) => {
+      const go = (title: BaseItemDto, sourceId: string) => {
+        const current = latestPlayer.current;
+        const promptAt = latestPrompt.current;
+        if (key === 'next' && promptAt !== null && current.state.started &&
+            current.state.loaded && !current.state.error && current.playhead.positionMs >= promptAt)
+          latestFinish.current?.();
         onMove?.();
+        leaving.current = true;
         moveOn({
-          itemId: target.Id!,
+          itemId: title.Id!,
           sourceId,
-          startMs: resumeMs(target),
+          startMs: resumeMs(title),
           playlist,
         });
       };
-      // A downloaded title plays its own file, as Play does.
-      const local = downloaded(target);
-      if (local) {
-        leaving.current = true;
-        go(local.source!.Id!);
-        return true;
-      }
       setLoading(key);
-      const code = episodeCode(target.ParentIndexNumber, target.IndexNumber);
-      const name = code || target.Name || '';
-      toast.loading(t`Finding versions of ${name}…`, {
-        id: NOTICE,
-      });
       try {
-        const info = await queryClient.fetchQuery(infoOptions(target.Id!));
-        if (wanted.current !== intent) return true;
-        if (auto && latestStop.current) return false;
-        leaving.current = true;
-        const version = carryOn(playableSources(info), source, fallbackFirst);
-        if (version) go(version.Id!);
-        else listVersionsFromPlayer(versionsPath(target, playlist));
-        return true;
+        let title = target;
+        let remaining: BaseItemDto[] | undefined;
+        for (let attempt = 0; attempt < 8; attempt++) {
+          if (wanted.current !== intent) return true;
+          if (auto && latestStop.current) return false;
+          const local = downloaded(title);
+          if (local) {
+            go(title, local.source!.Id!);
+            return true;
+          }
+          const name = episodeCode(title.ParentIndexNumber, title.IndexNumber) || title.Name || '';
+          toast.loading(t`Finding versions of ${name}…`, { id: NOTICE });
+          const info = await queryClient.fetchQuery(infoOptions(title.Id!));
+          if (wanted.current !== intent) return true;
+          if (auto && latestStop.current) return false;
+          const versions = playableSources(info);
+          // Skip only a confirmed empty response in the existing playlist order.
+          if (Array.isArray(info.MediaSources) && info.MediaSources.length === 0 && !info.ErrorCode && key === 'next' && playlist && attempt < 7) {
+            if (!remaining) {
+              const rest = await following.current(item, playlist, true);
+              if (wanted.current !== intent) return true;
+              if (auto && latestStop.current) return false;
+              const same = (e: BaseItemDto) => e.Id === title.Id &&
+                (!title.PlaylistItemId || e.PlaylistItemId === title.PlaylistItemId);
+              remaining = rest[0] && same(rest[0]) &&
+                rest.filter(same).length === 1 ? rest.slice(1) : [];
+            }
+            const followingTitle = remaining.shift();
+            if (followingTitle?.Id && followingTitle.Id !== item.Id) {
+              title = followingTitle;
+              continue;
+            }
+          }
+          const version = carryOn(versions, source, fallbackFirst);
+          if (version) go(title, version.Id!);
+          else {
+            leaving.current = true;
+            listVersionsFromPlayer(versionsPath(title, playlist));
+          }
+          return true;
+        }
+        return false;
       } catch (error) {
         if (wanted.current !== intent) return true;
         toast.error(aioErrorMessage(error),{
@@ -284,9 +318,9 @@ export function useUpNextPrompt({
         }
       }
     },
-    [queryClient, infoOptions, source, fallbackFirst, group, downloaded, latestStop]
+    [queryClient, infoOptions, source, fallbackFirst, group, downloaded, latestStop, following, item, latestPlayer, latestPrompt, latestFinish]
   );
-  React.useEffect(() => dismissNotice, []);
+  React.useEffect(() => () => { wanted.current = null; dismissNotice(); }, []);
   const playNext = React.useCallback(
     () => playOne('next', next, upNext.playlist),
     [playOne, next, upNext.playlist]
@@ -306,7 +340,6 @@ export function useUpNextPrompt({
     [playOne]
   );
 
-  const latestPlayer = useLatest(player);
   const playOn = React.useCallback(
     ({ pause = false } = {}) => {
       if (!next || latestStop.current) return Promise.resolve(false);

@@ -28,6 +28,7 @@ const pendingStops = () => storage.get<PendingStop[]>(PENDING_KEY) ?? [];
 export class PlaybackReporter {
   private timer: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
+  private finishedMs: number | undefined;
 
   constructor(
     private readonly client: JellyfinClient,
@@ -94,14 +95,25 @@ export class PlaybackReporter {
       .catch(() => {});
   }
 
+  finish(): void {
+    const { durationMs } = this.position();
+    if (!this.stopped && !this.info.live && durationMs && Number.isFinite(durationMs) && durationMs > 0)
+      this.finishedMs = durationMs;
+  }
+
   stop(): Promise<void> {
     if (this.stopped) return Promise.resolve();
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
+    const body = this.body(this.finishedMs === undefined ? {} : {
+      PositionTicks: Math.round(this.finishedMs) * TICKS_PER_MS,
+      RunTimeTicks: Math.round(this.finishedMs) * TICKS_PER_MS,
+    });
+    const at = Date.now();
     // keepalive lets the report leave while the page is closing.
     return this.client
       .request('POST', '/Sessions/Playing/Stopped', {
-        body: this.body(),
+        body,
         keepalive: true,
       })
       .then(
@@ -109,7 +121,7 @@ export class PlaybackReporter {
         (error: unknown) => {
           // Sent later it would save a position, which a live stream has none of.
           if (!(error instanceof ConnectionError) || this.info.live) return;
-          const { PositionTicks, RunTimeTicks } = this.body();
+          const { PositionTicks, RunTimeTicks } = body;
           storage.set(PENDING_KEY, [
             ...pendingStops(),
             {
@@ -118,7 +130,7 @@ export class PlaybackReporter {
               itemId: this.info.itemId,
               positionTicks: PositionTicks,
               runtimeTicks: RunTimeTicks,
-              at: Date.now(),
+              at,
             },
           ]);
         }
