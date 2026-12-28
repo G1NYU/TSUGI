@@ -23,7 +23,13 @@ Upstream `265534527` races link versions using a new host stream probe and engin
 
 ## Third catch-up batch: subtitle choices and named downloads
 
-Adapt `eb492f5fd` and `fa29d12c2` so the subtitle preference is applied consistently across the engines. Default mode respects default/forced flags (including after ranking same-language tracks), Only forced and Smart do not select an unforced full track when the audio is already in the chosen language, and Off clears an engine-selected subtitle. Existing user track picks and manual timing correction stay intact. Adapt `68c4f9b5a` in TSUGI's existing Subtitle Studio rather than replacing it with upstream menus: Language (grouped) sort has preferred, selected, unknown and then remaining languages, source headings Added/Embedded/External, and exact release-name ranking. Best match, name and provider ranking remain available and timing checks still work. Legacy TV menu remains for later controller parity. `25c725d8d` now resolves the selected download source by name with its own subtitles and checks canceled records before native queue handoff; batch lists skip subtitle lookups. Local unit tests cover both native/default preference cases and exact release grouping; browser fixture checks Studio grouping and actual download request/cancellation. Local four subtitle/unit cases and actual renderer group/download selection+cancellation passed, with regression failover and Refract checks. Expanded CI pending.
+Adapt `eb492f5fd` and `fa29d12c2` so the subtitle preference is applied consistently across the engines. Default mode respects default/forced flags (including after ranking same-language tracks), Only forced and Smart do not select an unforced full track when the audio is already in the chosen language, and Off clears an engine-selected subtitle. Existing user track picks and manual timing correction stay intact. Adapt `68c4f9b5a` in TSUGI's existing Subtitle Studio rather than replacing it with upstream menus: Language (grouped) sort has preferred, selected, unknown and then remaining languages, source headings Added/Embedded/External, and exact release-name ranking. Best match, name and provider ranking remain available and timing checks still work. Legacy TV menu remains for later controller parity. `25c725d8d` now resolves the selected download source by name with its own subtitles and checks canceled records before native queue handoff; batch lists skip subtitle lookups. Local unit tests cover both native/default preference cases and exact release grouping; browser fixture checks Studio grouping and actual download request/cancellation. Local four subtitle/unit cases and actual renderer group/download selection+cancellation passed, with regression failover and Refract checks. Expanded web and native CI passed run 52352652471.
+
+## Fourth catch-up batch: subtitle sizes, Live TV guide and optional extras
+
+Port picture subtitle scaling `02b62e0b9` into existing mpv scale observer and page PGS canvas. Small/custom sizes shrink the bitmap around its centre, keeping height lift; large sizes never enlarge; text keeps the TSUGI slider/preset scale. A mocked decoded bitmap exercises the actual page canvas draw geometry at 50%, 150% and 75%, without fetching media. Native scale observer test covers switching from picture to text. Existing Subtitle Studio grouping header combines the language and origin in one transparent line; rendered at 1440, 2048 and 440 pixels. TSUGI already provides managed hashed local font uploads for Windows mpv; existing native imported-font render and browser validation/preview tests are more directly relevant than replacing the store. Upstream explicitly leaves HDR brightness control out of desktop mpv. Browser-engine override/font work remains separately auditable.
+
+Adapt guide `88288d773` and `3b69592bf` around TSUGI's existing virtualized directory and StationLogo: display the exact current time over its guide line, split gaps into hourly slots, do not misidentify the next programme as current, scroll whole rows with key navigation, and return to the playing channel on changing guide/list without replacing the current playback. Retain explicit channel-number navigation and keyboard selection when no channel is playing. Reuse the directory's glass controls in Guide to prevent dark unreadable selected tabs. Native optional download extras `9a96729c8` receive only two retries (2s, 5s), even after partial reads or expired redirection; normal video and Vault handling stay unchanged. Local HTTP fixture proves both extras exhaust retries while video still completes. Native tests pending hosted CI.
 
 ## Mechanical inventory (initial patch status plus dispositions)
 
@@ -33,18 +39,18 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | --- | --- | --- |
 | `e1ea26878` | perf(web): draw only the cards near the screen in long lists | manual-port-or-equivalent-review; equivalent existing NearCell, compact Studios fixture proved offscreen mount/reveal |
 | `5453b56b6` | perf(desktop): create mpv's render context on Linux when a file loads | exact-match-present; Windows-not-applicable (other platform) |
-| `f72ea32a2` | fix(web): look up Live TV's controls within its own page | manual-port-or-equivalent-review |
-| `33648df18` | fix(web): move Down from the Live TV group picker into the channels | manual-port-or-equivalent-review |
+| `f72ea32a2` | fix(web): look up Live TV's controls within its own page | equivalent current root-scoped find/channelsBox; existing full Live TV verifier |
+| `33648df18` | fix(web): move Down from the Live TV group picker into the channels | exact equivalent current nav.down and focusChannels |
 | `f8e66ae12` | fix(web): fade the overview banner's art with a mask | exact-match-present |
 | `28ad8f74c` | fix(web): move Left from the Live TV group picker to the own groups | exact-match-present |
 | `57427ed6d` | feat(http): add a vlc preset (#1861) | exact-match-present |
-| `d6fb74c70` | feat(web): fail over to the next version when one fails or stalls | manual-port-or-equivalent-review; adapted, batch 2 browser/CI verification |
+| `d6fb74c70` | feat(web): fail over to the next version when one fails or stalls | manual-port-or-equivalent-review; adapted in batches 2–3, expanded CI passed |
 | `f5abe6ad9` | feat(web): stream torrent versions with the apps' engine | manual-port-or-equivalent-review |
 | `0d99cf069` | feat(web): stream usenet versions with the apps' engine | manual-port-or-equivalent-review |
 | `265534527` | feat(web): start the versions after a slow link beside it | manual-port-or-equivalent-review; pending host engine/probe integration |
 | `0aeb93799` | feat(web): add a player page for links typed into search | manual-port-or-equivalent-review |
 | `0e2b871b1` | feat(web): add a tiny subtitle size | clean-patch-candidate; ported, batch 1 CI passed |
-| `02b62e0b9` | feat(web): shrink picture subtitles with the sizes below normal | manual-port-or-equivalent-review |
+| `02b62e0b9` | feat(web): shrink picture subtitles with the sizes below normal | adapted in batch 4; actual page PGS drawing unit passed; native CI pending |
 | `b18000b0f` | feat(web): add usenet rows to the stream engine stats page | manual-port-or-equivalent-review |
 | `8f85d0e7c` | feat(web): default the artwork background to every page | manual-port-or-equivalent-review; equivalent Kai default artBackground=1, intentional editorial route exclusions |
 | `f88e97a0b` | fix(usenet): update the engine to v1.2.1 | manual-port-or-equivalent-review |
@@ -70,10 +76,10 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `d5becebe9` | feat(web): merge continue watching and next up by default | manual-port-or-equivalent-review |
 | `bf7ba734a` | build: update aiostreams-engine to v1.2.7 | manual-port-or-equivalent-review |
 | `bac31be00` | fix(desktop): keep the mouse's back and forward buttons from the page on Linux (#2033) | clean-patch-candidate; Windows-not-applicable (other platform) |
-| `ddaa61f7b` | feat(web): add a custom subtitle font file | manual-port-or-equivalent-review |
+| `ddaa61f7b` | feat(web): add a custom subtitle font file | equivalent for Windows mpv: existing SubtitleFontPicker, managed hashed native fonts, actual native render fixture and browser upload/preview/reopen/remove verification; preserve |
 | `dc4723db5` | fix(web): sign in as the primary after the hand-off PIN prompt | clean-patch-candidate |
 | `6bfb669c5` | fix(desktop): default image-subs-hdr-peak to sdr on Windows | clean-patch-candidate; ported, batch 1 CI passed |
-| `5fc76276f` | feat(web): add a subtitle brightness setting for HDR video | manual-port-or-equivalent-review |
+| `5fc76276f` | feat(web): add a subtitle brightness setting for HDR video | upstream explicitly excludes desktop mpv; TV/native renderer setting not Windows-applicable, web fallback to review with engine integration |
 | `5c2b2ac10` | perf: update aiostreams-engine to v1.2.8 | manual-port-or-equivalent-review |
 | `a9bd084e0` | fix(android): keep the swiped brightness until the playback closes | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `f94722593` | fix(web): report the stop at the end when moving on past the prompt | manual-port-or-equivalent-review |
@@ -99,7 +105,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `a572eaf49` | fix(web): default the offline cache to 50 MB on TVs | clean-patch-candidate |
 | `ff022d407` | feat(web): add tizen and webos hosts for the TV apps | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `896e3dd57` | feat(web): hold the splash until the first page's skeletons and pictures are done | manual-port-or-equivalent-review |
-| `eb492f5fd` | fix(web): pick subtitles by their default and forced flags where the page picks tracks | clean-patch-candidate; adapted in batch 3, verification pending |
+| `eb492f5fd` | fix(web): pick subtitles by their default and forced flags where the page picks tracks | clean-patch-candidate; adapted in batch 3, expanded CI passed |
 | `0913d2a23` | fix(web): keep the versions list while its dialog closes | manual-port-or-equivalent-review |
 | `979b48df3` | fix(web): blur from the navigation only when it opens a page | manual-port-or-equivalent-review |
 | `3b633aa1c` | perf(web): hold the player's seek position and flash in live values | manual-port-or-equivalent-review |
@@ -111,7 +117,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `9eae922d0` | perf(web): pick settings tabs with pickOnFocus | manual-port-or-equivalent-review |
 | `18a15d7df` | fix(web): leave out the title page's link divider when no links show | manual-port-or-equivalent-review |
 | `fa9a54ec5` | fix(web): skip the artwork fade for images a card showed before | manual-port-or-equivalent-review |
-| `fa29d12c2` | fix(web): pick subtitles from the user's settings on every engine | manual-port-or-equivalent-review; adapted in batch 3, verification pending |
+| `fa29d12c2` | fix(web): pick subtitles from the user's settings on every engine | manual-port-or-equivalent-review; adapted in batch 3, expanded CI passed |
 | `0bed5705f` | fix(web): show the crash dialog before signing in | manual-port-or-equivalent-review |
 | `de1d389f4` | fix(web): start a focus move from a scrolled-out item at its scroller's edge | clean-patch-candidate |
 | `202608cb1` | refactor(web): build the apps' bridge into bridge.js | manual-port-or-equivalent-review |
@@ -127,9 +133,9 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `df88fa668` | fix(web): give focus back from a calendar day's list, and close it on a pick | manual-port-or-equivalent-review |
 | `f07d3e001` | feat(web): pick a page's catalog or group from its title, with its controls in one bar | manual-port-or-equivalent-review |
 | `b7be2355b` | feat(web): draw the docked player's video beneath the page | manual-port-or-equivalent-review |
-| `88288d773` | feat(web): show the current time on the guide's now line | manual-port-or-equivalent-review |
+| `88288d773` | feat(web): show the current time on the guide's now line | adapted in batch 4; time label, gaps, full-row key scrolling with existing artwork and theme |
 | `a0477ebf9` | feat(web): move Back to the page's header before the navigation | manual-port-or-equivalent-review |
-| `3b69592bf` | fix(web): open a Live TV view on the playing channel | manual-port-or-equivalent-review |
+| `3b69592bf` | fix(web): open a Live TV view on the playing channel | adapted in batch 4; keep explicit number entry and no-playback keyboard selection |
 | `46323e808` | perf(web): match the window controls' :has() rules by class | manual-port-or-equivalent-review |
 | `663093588` | perf(web): measure a docked preview only on scrolls around it | manual-port-or-equivalent-review |
 | `67998cb63` | fix(web): start a player link's query at its first remaining parameter | clean-patch-candidate |
@@ -140,16 +146,16 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `998b45ae9` | fix(web): put back the lines of a WireGuard file typed on one line | manual-port-or-equivalent-review |
 | `1bba69bcb` | fix(web): remember track picks per movie | manual-port-or-equivalent-review |
 | `7ff1bda87` | fix(web): open an app link to the page shown in its place | manual-port-or-equivalent-review |
-| `6fed39f04` | fix(web): open a version that never loaded as it first would on the next engine | clean-patch-candidate; adapted, batch 2 browser/CI verification |
+| `6fed39f04` | fix(web): open a version that never loaded as it first would on the next engine | clean-patch-candidate; adapted in batches 2–3, expanded CI passed |
 | `a67cb5ebf` | fix(web): ask for a GPU adapter before playing with WebGPU | manual-port-or-equivalent-review |
 | `a734950d7` | feat(web): add Hidden page names to the TV rail | manual-port-or-equivalent-review |
 | `7a53e1c12` | perf(web): match the art wash's rules by class | manual-port-or-equivalent-review |
-| `25c725d8d` | fix(web): ask for a download's version by name | clean-patch-candidate; adapted in batch 3, verification pending |
+| `25c725d8d` | fix(web): ask for a download's version by name | clean-patch-candidate; adapted in batch 3, expanded CI passed |
 | `cf9497704` | feat(web): pick a range of a show's episodes to download | manual-port-or-equivalent-review |
 | `d7f973256` | fix(web): translate placeholder episode and season names, series status and time left | manual-port-or-equivalent-review |
 | `65a025fc0` | fix(android): send an external player's played length back to the page | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `a29cc048c` | feat(android): add Vimu to the external players | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
-| `3cac11bae` | fix(web): fail over from a version far shorter than its title | manual-port-or-equivalent-review; adapted, batch 2 browser/CI verification |
+| `3cac11bae` | fix(web): fail over from a version far shorter than its title | manual-port-or-equivalent-review; adapted in batches 2–3, expanded CI passed |
 | `7af1ada56` | fix(web): end a keyed glide where the page ends once its layers are home | clean-patch-candidate |
 | `79629036d` | fix(web): bring the player's controls up with Up and Down in the TV layout | clean-patch-candidate |
 | `1d303468c` | fix(web): keep up and down inside a tab's panel while it has anything that way | manual-port-or-equivalent-review |
@@ -176,16 +182,16 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `9b3b8e72f` | fix(web): put woken player controls away first on Back, except a keyboard's Escape | manual-port-or-equivalent-review |
 | `7ec2eb826` | feat(web): bind a gamepad's View, Menu and triggers to Search, play or pause and chapters | clean-patch-candidate |
 | `e7094481f` | fix(web): hold chapter pictures back only while the scrub strip is missing some | clean-patch-candidate; ported, batch 1 CI passed |
-| `68c4f9b5a` | feat(web): group the player's subtitles by language | manual-port-or-equivalent-review; adapted in batch 3, verification pending |
+| `68c4f9b5a` | feat(web): group the player's subtitles by language | manual-port-or-equivalent-review; adapted in batch 3, expanded CI passed |
 | `410002829` | fix(web): play on past a playlist title with nothing to play | manual-port-or-equivalent-review |
 | `1b4f5d276` | chore: update aiostreams-engine to v1.2.12 | manual-port-or-equivalent-review |
 | `7cde90513` | fix(desktop): fill the screen when maximized over an auto-hidden taskbar | manual-port-or-equivalent-review |
 | `bbfa715a1` | fix(web): leave out a download's time left under a minute | clean-patch-candidate; ported, batch 1 CI passed |
 | `7960d4ca6` | feat(web): add the iOS and Apple TV hosts | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `961bd420d` | feat(web): add SenPlayer and VidHub to the link players | manual-port-or-equivalent-review |
-| `9a96729c8` | fix(desktop): retry a download's subtitles and artwork only twice | manual-port-or-equivalent-review |
+| `9a96729c8` | fix(desktop): retry a download's subtitles and artwork only twice | adapted in batch 4, extra retry budget bounded even for short reads/expired redirects; native synthetic HTTP test pending |
 | `6506f3ca2` | fix(web): send the TV home screen's list only while signed in | manual-port-or-equivalent-review |
-| `e0f7a17f3` | fix(web): send the subtitle font to the renderer's libass canvas | manual-port-or-equivalent-review |
+| `e0f7a17f3` | fix(web): send the subtitle font to the renderer's libass canvas | new non-mpv renderer architecture; existing Windows mpv font path verified; review only if corresponding page libass override is integrated |
 | `30fdd6b5d` | fix(web): mark the settings columns with data-nav-pane | manual-port-or-equivalent-review |
 | `29233ca6d` | fix(web): let left and right leave a field from its text's ends in the TV layout | manual-port-or-equivalent-review |
 | `ff252d194` | fix(web): scroll the open dialog on up and down when focus is outside it | clean-patch-candidate |

@@ -81,8 +81,8 @@ const FONT_FAMILIES: Record<Exclude<SubtitleFont, 'default'>, string> = {
 /** mpv's shadow offset, in the same units, from the outline's edge. */
 export const MPV_SHADOW = 3;
 
-export const subtitleScale = (style: SubtitleStyle) =>
-  style.scalePercent && style.scalePercent >= 50 && style.scalePercent <= 200 ? style.scalePercent / 100 : SCALE[style.size];
+export const subtitleScale = (style?: SubtitleStyle) =>
+  !style ? 1 : style.scalePercent && style.scalePercent >= 50 && style.scalePercent <= 200 ? style.scalePercent / 100 : SCALE[style.size];
 export const outlineThickness = (style: SubtitleStyle) =>
   style.outlineThickness !== undefined && style.outlineThickness >= 0 ? style.outlineThickness : MPV_OUTLINE[style.outline];
 export const subtitleShadowColor = (style: SubtitleStyle) => style.shadowColor ?? style.outlineColor;

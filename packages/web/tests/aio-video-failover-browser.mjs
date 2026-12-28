@@ -87,9 +87,21 @@ export async function verifyAioVideoFailoverBrowser({browser,origin,installDeskt
         await selector.getByLabel('Sort by',{exact:true}).selectOption('language');
         assert.deepEqual(await selector.locator('[data-ui=subtitle-language-heading]').allTextContents(),['English','French']);
         assert.ok((await selector.locator('[data-ui=subtitle-origin-heading]').allTextContents()).includes('Added'));
+        assert.ok(await selector.locator('.tsugi-subtitle-group-heading').first().evaluate(h=>{
+          const language=h.querySelector('[data-ui=subtitle-language-heading]'),origin=h.querySelector('[data-ui=subtitle-origin-heading]');
+          return language&&origin&&h.getBoundingClientRect().height<=30&&Math.abs(language.getBoundingClientRect().y-origin.getBoundingClientRect().y)<4&&getComputedStyle(h).backgroundColor==='rgba(0, 0, 0, 0)';
+        }),'language and origin headings occupy one compact transparent line');
         const rows=await selector.locator('[data-ui=subtitle-result-row]').allTextContents();
         assert.equal(rows.length,4);const match=rows.findIndex(row=>row.includes('FixtureGroup')),other=rows.findIndex(row=>row.includes('Other release'));assert.ok(match>=0&&other>=0&&match<other);
         if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'aio-subtitles-grouped.png'),animations:'disabled'});}
+        for(const width of [2048,440]){
+          await page.setViewportSize({width,height:width===2048?1124:840});
+          assert.ok(await selector.locator('.tsugi-subtitle-group-heading').first().evaluate(h=>{
+            const language=h.querySelector('[data-ui=subtitle-language-heading]'),origin=h.querySelector('[data-ui=subtitle-origin-heading]');
+            return Math.abs(language.getBoundingClientRect().y-origin.getBoundingClientRect().y)<4&&h.getBoundingClientRect().height<=30;
+          }),'compact group heading at '+width);
+          if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-subtitles-grouped-'+width+'.png'),animations:'disabled'});
+        }
         await selector.getByRole('button',{name:'Close',exact:true}).click();
       }else if(mode==='leave-during-lookup'){
         await page.waitForFunction(()=>window.__failoverProof.loads.length===1);

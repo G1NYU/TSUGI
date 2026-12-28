@@ -30,7 +30,7 @@ jobs:
       - run: pnpm -F @aiostreams/core build
       - run: pnpm -F @aiostreams/web lint
       - run: pnpm -F @aiostreams/web typecheck
-      - run: pnpm exec vitest run packages/web/tests/subtitle-studio.test.ts packages/web/tests/playback-diagnostics.test.ts packages/web/tests/aio-subtitle-picks.test.ts packages/web/tests/version-filter-memory.test.ts
+      - run: pnpm exec vitest run packages/web/tests/subtitle-studio.test.ts packages/web/tests/playback-diagnostics.test.ts packages/web/tests/aio-subtitle-picks.test.ts packages/web/tests/version-filter-memory.test.ts packages/web/tests/aio-picture-subtitle.test.ts
       - run: pnpm -F @aiostreams/web build:standalone
       - name: Verify server discovery, player and original navigation
         run: |

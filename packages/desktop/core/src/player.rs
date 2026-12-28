@@ -119,7 +119,7 @@ enum Request {
     AudioDevices,
 }
 
-/// The subtitle size, which a picture subtitle keeps at its own.
+/// The subtitle size, which never enlarges a picture subtitle.
 #[derive(Default)]
 struct SubtitleScale {
     scale: Option<f64>,
@@ -144,11 +144,8 @@ impl SubtitleScale {
 
     fn value(&self) -> Option<String> {
         let scale = self.scale?;
-        Some(if self.picture {
-            "1".into()
-        } else {
-            scale.to_string()
-        })
+        // Pictures only shrink: grown ones blur and can run off the screen.
+        Some(if self.picture { scale.min(1.0) } else { scale }.to_string())
     }
 }
 
@@ -1328,7 +1325,7 @@ fn reader_error(prefix: &str, level: &str, text: &str) -> Option<String> {
     }
 }
 
-/// Keeps a picture subtitle at its own size as the shown subtitle or the file's tracks change.
+/// Keeps a picture subtitle from growing as the shown subtitle or the file's tracks change.
 fn follow_subtitle(mpv: &Mpv, subtitles: &Mutex<SubtitleScale>, name: &str, value: &Value) {
     let Ok(mut s) = subtitles.lock() else { return };
     match name {
@@ -1535,6 +1532,21 @@ fn pump(
                 emit(message);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod subtitle_scale_tests {
+    use super::*;
+    #[test]
+    fn picture_subtitles_shrink_without_enlarging_and_text_keeps_its_scale() {
+        let mut scale = SubtitleScale { scale: Some(0.65), shown: Some("picture".into()), pictures: vec!["picture".into()], picture: false };
+        assert_eq!(scale.update().as_deref(), Some("0.65"));
+        scale.scale = Some(1.5);
+        assert_eq!(scale.value().as_deref(), Some("1"));
+        scale.shown = Some("text".into());
+        assert_eq!(scale.update().as_deref(), Some("1.5"));
+        assert_eq!(scale.update(), None);
     }
 }
 

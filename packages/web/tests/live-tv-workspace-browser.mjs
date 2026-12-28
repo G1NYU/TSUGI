@@ -388,6 +388,16 @@ export async function verifyLiveTvWorkspaceBrowser({ browser, origin, installDes
     await workspace().locator('[data-ui="live-day-picker"]').waitFor();
     await workspace().getByRole('heading', { name: 'Coastline in Focus' }).waitFor();
     await workspace().getByRole('button', { name: 'From the start', exact: true }).waitFor();
+    assert.equal(await workspace().locator('[data-ui=guide-now-time]').innerText(),'12:00');
+    if(kai) {
+      for(const rail of await workspace().locator('[data-ui=pill-tabs]:visible').all())await assertNestedSelectionRail(rail,{painted:false});
+      assert.ok(await workspace().getByRole('tab',{name:'Guide',exact:true}).evaluate(el=>getComputedStyle(el).color==='rgb(255, 255, 255)'&&el.getBoundingClientRect().height>=44),'guide uses the same readable glass control as directory');
+    }
+    assert.ok(await workspace().locator('[data-ui=guide-now-time]').evaluate(el=>{
+      const label=el.getBoundingClientRect(),line=el.closest('[data-ui=guide]').querySelector('[data-ui=guide-now]').getBoundingClientRect();
+      return Math.abs(label.x+label.width/2-line.x-line.width/2)<2;
+    }),'current-time marker follows the guide line');
+    assert.ok(await workspace().locator('[data-ui=guide-cell][data-empty=true][data-row="1"]').count()>1,'no-EPG rows use discrete time slots');
     await capture('88-live-tv-guide');
     await workspace().getByRole('grid').focus();
     await page.keyboard.press('ArrowRight');
@@ -488,6 +498,17 @@ export async function verifyLiveTvWorkspaceBrowser({ browser, origin, installDes
       await page.waitForFunction(from=>window.__stremioFixture.mediaCalls.slice(from).some(m=>m.type==='player-frame'&&m.frame&&!m.frame.hidden),before);
       assert.equal(await dock.locator('[data-name=error]').count(),0,'second channel preview actually starts');
       assert.ok(requests.some(r=>r.path==='/Items/original-station-2/PlaybackInfo'),'the selected second channel actually requests its playback');
+      await workspace().getByRole('tab',{name:'Guide',exact:true}).click();
+      await workspace().getByRole('heading',{name:items[1].Name}).waitFor();
+      await workspace().getByRole('grid').focus();
+      await page.keyboard.press('ArrowUp');
+      await workspace().getByRole('heading',{name:'Coastline in Focus'}).waitFor();
+      await workspace().getByRole('tab',{name:'Channels',exact:true}).click();
+      await activeNumber(2).waitFor();
+      await workspace().getByRole('heading',{name:items[1].Name}).waitFor();
+      await dock.waitFor();
+      assert.equal(await dock.locator('[data-name=error]').count(),0,'switching guide/list returns to the playing channel without restarting it');
+
       await getDirectory().focus();
       await page.keyboard.press('Escape');
       await dock.waitFor({state:'hidden'});

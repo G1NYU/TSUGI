@@ -112,7 +112,7 @@ export function SubtitleAppearance(){
       {desktop&&<SettingsCard name="spacing" title={t`Advanced`} holds="profile" plain>
         <button type="button" className="tsugi-subtitle-text-button" aria-expanded={advanced} onClick={()=>setAdvanced(v=>!v)}>{advanced?t`Hide spacing controls`:t`Show spacing controls`}</button>
         {(advanced||words.length>0)&&<><Slider expressive label={t`Letter spacing: ${letterSpacing}`} min={-2} max={8} step={0.5} value={[style.letterSpacing??0]} onValueChange={([v])=>write('letterSpacing',v)}/><Slider expressive label={t`Line spacing: ${lineSpacing}`} min={0} max={16} step={1} value={[style.lineSpacing??0]} onValueChange={([v])=>write('lineSpacing',v)}/><Slider expressive label={t`Horizontal margin: ${margin}`} min={0} max={160} step={1} value={[style.horizontalMargin??19]} onValueChange={([v])=>write('horizontalMargin',v)}/></>}
-        <Switch side="right" label={t`Apply to styled subtitles too`} help={t`Anime and other styled subtitles normally keep their original design. Bitmap subtitles retain their original appearance.`} value={style.overrideStyled} onValueChange={v=>write('overrideStyled',v)}/>
+        <Switch side="right" label={t`Apply to styled subtitles too`} help={t`Anime and other styled subtitles normally keep their original design. Bitmap subtitles retain their original appearance and may shrink, but never grow.`} value={style.overrideStyled} onValueChange={v=>write('overrideStyled',v)}/>
       </SettingsCard>}
     </div>
   </div>;
