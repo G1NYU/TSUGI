@@ -1,5 +1,5 @@
 import { formatSpeed } from '@aiostreams/ui/core/format';
-import { useEngineLink, usesStreamEngine, hasStreamEngine, probeVersion, firstReady, type EngineStats as SourceEngineStats } from '@/lib/playback/engine-stream';
+import { useEngineLink, usesStreamEngine, hasStreamEngine, probeVersion, firstReady, canPrepareTorrent, prepareTorrent, offerPreparedTorrent, type EngineStats as SourceEngineStats } from '@/lib/playback/engine-stream';
 import { t } from '@lingui/core/macro';
 import { aioErrorMessage, aioAuthRequired } from '@/components/aio-recovery';
 import { JellyfinError } from '@/lib/jellyfin/client';
@@ -291,7 +291,7 @@ export function PlayerPage({
   const zap = useZap(itemId, channel);
   const youTubeId = playing ? undefined : source?.aiostreams?.ytId;
   const youTube = useYouTubeStream(youTubeId);
-  const nativeEngine=useEngineLink(local?undefined:playing?.source??source);
+  const nativeEngine=useEngineLink(local?undefined:playing?.source??source,JSON.stringify([client.base,user.Id,itemId,viewingId]));
   const miniNow = React.useRef(mini);
   miniNow.current = mini;
   React.useEffect(() => {
@@ -372,7 +372,7 @@ export function PlayerPage({
     return <MiniPlayer item={item.data} error={loading ? undefined : failed} />;
   return (
     <>
-      {nativeEngine.error&&!playing&&nativeEngine.needed&&item.data&&source&&!exact&&!local&&viewingId&&settings.failover.enabled.read()&&<EngineStartRecovery item={item.data} source={source} viewingId={viewingId} playlist={playlist} startMs={startMs}/>}
+      {!playing&&nativeEngine.needed&&!nativeEngine.url&&item.data&&source&&!exact&&!local&&viewingId&&settings.failover.enabled.read()&&<EngineStartRecovery item={item.data} source={source} viewingId={viewingId} playlist={playlist} startMs={startMs} failed={!!nativeEngine.error}/>}
       {!mini && (
         <Cover
           item={item.data}
@@ -480,11 +480,11 @@ function useNextLiveVersion(
 
 // Only keep failed versions for the currently active viewing, not a title or a profile globally.
 let failedViewing: { key: string; tried: Set<string>; selection?: string; matches: (source:SourceInfo)=>boolean } | undefined;
-function EngineStartRecovery({item,source,viewingId,playlist,startMs}:{item:BaseItemDto;source:SourceInfo;viewingId:string;playlist?:string;startMs:number}) {
+function EngineStartRecovery({item,source,viewingId,playlist,startMs,failed}:{item:BaseItemDto;source:SourceInfo;viewingId:string;playlist?:string;startMs:number;failed:boolean}) {
   const next=useNextVersion(item,source,viewingId,playlist);
   const latest=useLatest(next);
   const inParty=!!useParty();
-  React.useEffect(()=>{if(inParty||source.IsInfiniteStream||!(item.Type==='Episode'||item.Type==='Movie'))return;let active=true;void latest.current(startMs,()=>active&&settings.failover.enabled.read());return()=>{active=false;};},[item.Id,source.Id,viewingId,startMs,inParty,latest]);
+  React.useEffect(()=>{if(inParty||source.IsInfiniteStream||!(item.Type==='Episode'||item.Type==='Movie'))return;let active=true;const run=()=>void latest.current(startMs,()=>active&&settings.failover.enabled.read(),!failed);const timer=failed?undefined:window.setTimeout(run,8000);if(failed)run();return()=>{active=false;clearTimeout(timer);};},[item.Id,source.Id,viewingId,startMs,inParty,latest,failed]);
   return null;
 }
 function useNextVersion(item: BaseItemDto, source: SourceInfo, viewingId: string | undefined, playlist?: string) {
@@ -513,9 +513,32 @@ function useNextVersion(item: BaseItemDto, source: SourceInfo, viewingId: string
     const matches = failedViewing.matches;
     const eligible=playableSources(list).filter(v=>v.Id===source.Id||matches(v));
     const after=eligible.slice(eligible.findIndex(v=>v.Id===source.Id)+1).filter(v=>v.Id&&v.Id!==source.Id&&!v.IsInfiniteStream&&!tried.has(v.Id));
-    const next=preflight?await firstReady(after.filter(v=>!usesStreamEngine(v)&&!v.aiostreams?.ytId&&!requiredHeaders(v)&&/^https?:\/\//i.test(v.Path??'')).slice(0,2),probeVersion):nextVersion(eligible,source.Id,tried);
+    let next:SourceInfo|undefined;
+    if(preflight){
+      if(!eligible.some(v=>v.Id===source.Id))return false;
+      // Usenet sessions can share the native news-server engine and opening a
+      // different server set may stop a live transfer. Only speculate on torrents
+      // and safe direct HTTP links; news-server versions stay sequential.
+      const candidates=after.filter(v=>canPrepareTorrent(v)||!usesStreamEngine(v)&&!v.aiostreams?.ytId&&!requiredHeaders(v)&&/^https?:\/\//i.test(v.Path??'')).slice(0,2);
+      const offers=new Map<string,NonNullable<ReturnType<typeof prepareTorrent>>>();
+      let racing=true;
+      const activeRace=()=>racing&&owns()&&failedViewing?.key===scope&&settings.failover.enabled.read();
+      next=await firstReady(candidates,v=>{
+        if(!activeRace())return Promise.resolve(false);
+        if(!usesStreamEngine(v))return probeVersion(v);
+        const offer=prepareTorrent(v,scope,activeRace);
+        if(!offer)return Promise.resolve(false);
+        offers.set(v.Id!,offer);return offer.ready;
+      });
+      const winner=next?.Id?offers.get(next.Id):undefined;
+      const allowed=!!next?.Id&&activeRace()&&tried.size<8;
+      if(allowed&&winner){if(!offerPreparedTorrent(winner))next=undefined;}
+      racing=false;
+      for(const offer of offers.values())if(!allowed||!next||offer!==winner)offer.close();
+      if(!allowed||!next?.Id)return false;
+      tried.add(source.Id);
+    }else next=nextVersion(eligible,source.Id,tried);
     if(!next?.Id||!owns()||failedViewing?.key!==scope)return false;
-    if(preflight){if(tried.size>=8)return false;tried.add(source.Id);}
     toast.info(t`Trying another version…`);
     playOn({ itemId:item.Id!, sourceId:next.Id, startMs, playlist });
     return true;
@@ -1039,7 +1062,7 @@ function Player({
     onEnded,
     runtimeMs,
     onFailover: canFailover ? nextVersion : undefined,
-    onPreflight:canFailover&&hasStreamEngine()&&!engineUrl&&!youTube&&!requiredHeaders(source)?(at,active)=>nextVersion(at,active,true):undefined,
+    onPreflight:canFailover&&hasStreamEngine()&&!youTube&&(!requiredHeaders(source)||!!engineUrl)?(at,active)=>nextVersion(at,active,true):undefined,
     onClosed: stop,
     onAdvance: (next) => {
       if (episodeEnd.active&&!inParty) { stop(); return; }

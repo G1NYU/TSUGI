@@ -20,9 +20,16 @@ export async function verifyAioDirectLinkBrowser({browser,origin,installDesktopF
         put('jellyfin_credentials',{Servers:[{Id:'VOD fixture',ManualAddress:base,AccessToken:'fixture-token',UserId:userId,DateLastAccessed:1,LastConnectionMode:2}]});
         put('aiostreams-web-picked-user:'+base,userId);put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');put('tsugi-streaming-destination-v1','server');
         const host=window.aiostreamsApp,f=window.__stremioFixture,send=host.send.bind(host);
-        host.miniPlayer=true;host.pip=true;let pip=false;
-        const proof=window.__directProof={loads:[],stops:0,picks:[],opens:[],youtube:[],cancel:true};let grant=null;
+        host.miniPlayer=true;host.pip=true;host.streamEngine=true;put('tsugi-stream-engine-torrent-v1',true);let pip=false;
+        const proof=window.__directProof={loads:[],stops:0,picks:[],opens:[],youtube:[],torrents:[],choices:[],closed:[],torrentMode:"multi",cancel:true};let grant=null;
         host.send=message=>{
+          if(message.type==='direct-torrent-open'){proof.torrents.push(message);queueMicrotask(()=>{
+            if(proof.torrentMode==='single')f.emitPlayer({type:'stream-ready',id:message.id,url:'http://127.0.0.1:25252/s/fixture/single.mp4'});
+            else f.emitPlayer({type:'stream-files',id:message.id,files:[{selector:'1',name:'one.mp4',size:1048576},{selector:'2',name:'two.mp4',size:2097152}]});
+          });return;}
+          if(message.type==='stream-choose'){proof.choices.push(message);queueMicrotask(()=>f.emitPlayer({type:'stream-ready',id:message.id,url:'http://127.0.0.1:25252/s/fixture/'+(message.selector==='2'?'two.mp4':'one.mp4')}));return;}
+          if(message.type==='stream-close'){proof.closed.push(message.id);return;}
+          if(message.type==='engine-settings'||message.type==='stream-stats')return;
           if(message.type==='youtube-resolve'){proof.youtube.push(message.id);queueMicrotask(()=>f.emitPlayer({type:'youtube-resolved',request:message.request,url:'https://media.example.test/fixture-youtube-video.mp4'}));return;}
           if(message.type==='player-load'&&!message.external){
             proof.loads.push(message.url);
@@ -112,6 +119,26 @@ export async function verifyAioDirectLinkBrowser({browser,origin,installDesktopF
       assert.deepEqual(await page.evaluate(()=>window.__directProof.loads),['https://media.example.test/fixture-youtube-video.mp4']);
       assert.ok(!JSON.stringify(requests).includes('PRIVATE_YOUTUBE_LINK')&&!page.url().includes(ytId));
       assert.ok(!await page.evaluate(m=>Object.values(localStorage).some(x=>x.includes(m)),'PRIVATE_YOUTUBE_LINK'));
+      await controls.hover();await controls.getByRole('button',{name:'Back',exact:true}).click();await screen.waitFor({state:'hidden'});
+      await page.goto(origin+'/#/search');await input.waitFor();
+      const hash='ab'.repeat(20);const magnet='magnet:?xt=urn:btih:'+hash+'&tr='+encodeURIComponent('https://tracker.example.test/PRIVATE_TORRENT/announce');
+      await input.fill(magnet);await action.waitFor();await page.waitForTimeout(500);
+      assert.equal(await page.evaluate(()=>window.__directProof.torrents.length),0);
+      await action.click();const picker=page.locator('[data-ui="direct-torrent-picker"]');await picker.waitFor();
+      await picker.getByText('two.mp4',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.__directProof.loads.length),1);
+      await picker.getByText('two.mp4',{exact:true}).click();await controls.waitFor();
+      assert.equal(await page.evaluate(()=>window.__directProof.choices[0].selector),'2');
+      assert.equal(await page.evaluate(()=>window.__directProof.loads.at(-1)),'http://127.0.0.1:25252/s/fixture/two.mp4');
+      await controls.hover();await controls.getByRole('button',{name:'Back',exact:true}).click();await screen.waitFor({state:'hidden'});
+      await page.waitForFunction(()=>window.__directProof.closed.length===1);
+      await page.goto(origin+'/#/search');await input.waitFor();
+      await page.evaluate(()=>window.__directProof.torrentMode='single');await input.fill(hash);await action.click();
+      const confirm=page.locator('[data-ui=direct-torrent-confirm]');await confirm.waitFor();
+      assert.equal(await page.evaluate(()=>window.__directProof.loads.length),2,'single native candidate still requires explicit confirmation');
+      await confirm.click();await controls.waitFor();
+      assert.equal(await page.evaluate(()=>window.__directProof.loads.at(-1)),'http://127.0.0.1:25252/s/fixture/single.mp4');
+      assert.ok(!JSON.stringify(requests).includes('PRIVATE_TORRENT')&&!JSON.stringify(requests).includes(hash)&&!page.url().includes(hash));
+      assert.ok(!await page.evaluate(h=>[...Object.values(localStorage),location.href].some(x=>x.includes(h)),hash));
       assert.deepEqual(errors,[]);
       console.log('PASS direct link privacy, native playback, mini continuity, close, expired route',width);
     }finally{await page.close();}
