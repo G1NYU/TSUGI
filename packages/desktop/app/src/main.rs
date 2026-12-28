@@ -61,6 +61,12 @@ pub enum UserEvent {
     #[cfg(windows)]
     OpenCommunity { request: String, key: String, html: String },
     #[cfg(windows)]
+    WebSourceRequest { request: String, action: aiostreams_desktop_core::web_sources::Action },
+    #[cfg(windows)]
+    WebSourceCloseAll,
+    #[cfg(windows)]
+    WebSourceCaptured { request: String, generation: u64, result: Result<aiostreams_desktop_core::web_sources::Capture, &'static str> },
+    #[cfg(windows)]
     ReadSourceWebview { request: String, viewer: aiostreams_desktop_core::read_runtime::SourceWebview },
     #[cfg(windows)]
     TsugiInstallRequested(String),
@@ -849,6 +855,7 @@ pub fn handle(
         #[cfg(windows)]
         Inbound::GithubProgressExport { request, .. } => emit(Outbound::GithubProgressExportResult { request, file: None, error: Some("unavailable") }),
         Inbound::OpenCommunity { request, .. } => emit(Outbound::OpenCommunityResult { request, opened: false }),
+        Inbound::WebSourceRequest { request, .. } => emit(Outbound::WebSourceResult { request, data: None, error: Some("Website sources are available only in the Windows desktop app.".into()) }),
         Inbound::PlayerLoad {
             load,
             external: to_external,

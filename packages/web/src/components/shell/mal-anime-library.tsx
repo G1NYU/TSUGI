@@ -1,3 +1,5 @@
+import { WebSources } from '@/components/shell/web-sources';
+import { supportsWebSources } from '@/lib/hosts/shell/web-sources';
 import { NativeSettingsSlider } from '@aiostreams/ui/slider';
 import { BeuiNavigation } from '@/components/beui/navigation';
 import { SelectionGlide } from '@/components/shell/selection-glide';
@@ -36,7 +38,7 @@ import type { WatchFollow } from '@/lib/hosts/shell/watch-following';
 
 type Item=CatalogPage['items'][number];
 export type AnimeLibraryNavigation={backToOverview():boolean};
-type View='home'|'discover'|'seasonal'|'schedule'|'following'|'continue'|'watchlist'|'favorites'|'list'|'import'|'history'|'connections';
+type View='home'|'discover'|'web-sources'|'seasonal'|'schedule'|'following'|'continue'|'watchlist'|'favorites'|'list'|'import'|'history'|'connections';
 type Props={
   ref?:React.Ref<AnimeLibraryNavigation>; onNestedViewChange?(nested:boolean):void;
   profileId:number; posterPattern?:string; showMalBadges?:boolean; sources:AddonSource[]; busy:boolean;historyActive:boolean;setupOnly?:boolean;detailOpen?:boolean;initialSearch?:string;searchMount?:HTMLElement|null;
@@ -277,9 +279,9 @@ export function MalAnimeLibrary({ref,onNestedViewChange,profileId,posterPattern,
     ['list',t`MyAnimeList`],['import',t`Import lists`],['connections',t`Settings`]
   ] as const):([['home',t`Overview`],['discover',t`Discover`]] as const);
   const secondarySections=([
-    ['seasonal',t`Seasonal`],['schedule',t`Schedule`],['following',t`Followed anime`],
+    ['seasonal',t`Seasonal`],['schedule',t`Schedule`],['web-sources',t`Web sources`],['following',t`Followed anime`],
     ['watchlist',t`My library`],['connections',t`Settings`]
-  ] as const).filter(([id])=>!editorialOnly||id==='seasonal'||id==='schedule');
+  ] as const).filter(([id])=>id==='web-sources'?supportsWebSources():!editorialOnly||id==='seasonal'||id==='schedule');
   const section=inLibrary&&!setupOnly?'watchlist':view;
   const currentSecondary=!setupOnly?secondarySections.find(([id])=>id===section):undefined;
 
@@ -380,6 +382,7 @@ export function MalAnimeLibrary({ref,onNestedViewChange,profileId,posterPattern,
       <Shelf title={t({id:'Anime films in My List',message:'Anime films in My List'})} rows={rows.filter(row=>row.format.toLowerCase()==='movie')} busy={busy} onSelect={choose} covers={coverEnabled}/>
       <Shelf title={t({id:'Plan to watch',message:'Plan to watch'})} rows={rows.filter(row=>row.status==='planned')} busy={busy} onSelect={choose} covers={coverEnabled}/>
     </>}
+    {view==='web-sources'&&!setupOnly&&<WebSources key={profileId} scope={'anime-'+profileId} visible={historyActive&&!detailOpen}/>}
     {view==='seasonal'&&!setupOnly&&<PublicAnimeDiscovery showMalBadges={showMalBadges} posterPattern={posterPattern} key="seasonal" seasonal active={historyActive&&!detailOpen} busy={busy} cardActions={cardActions} openTitle={openTitle}/>}
     {view==='discover'&&!setupOnly&&<PublicAnimeDiscovery showMalBadges={showMalBadges} posterPattern={posterPattern} key={JSON.stringify(['discover',discoverEntry.genre,discoverEntry.format])} initialGenre={discoverEntry.genre} initialFormat={discoverEntry.format} active={historyActive&&!detailOpen} busy={busy} cardActions={cardActions} openTitle={openTitle}/>}
     {view==='discover'&&!editorialOnly&&<details className="tsugi-anime-addon-browser"><summary><Trans>Addon catalogues</Trans></summary><AnimeDiscovery profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} run={run} cardActions={cardActions} openTitle={openTitle} clearTitle={clearTitle} openAddons={openAddons}/></details>}

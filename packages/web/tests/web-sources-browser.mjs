@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { chooseAnimeSection } from './anime-navigation-browser.mjs';
+
+export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  const site=await browser.newPage({viewport:{width:1000,height:800}});
+  const host='https://library.example.test',extractor=await readFile(new URL('../../desktop/app/src/shell/tao_shell/web_source_extract.js',import.meta.url),'utf8');
+  const cover=await readFile(new URL('../public/design/anime/art-neon.webp',import.meta.url));
+  let chapter=2;
+  const html=()=>`<!doctype html><html><body><nav><a href="/home">Home</a></nav><main><article><a href="/title/one"><img src="/cover.png" width="100" height="140" alt="Original series"><strong>Original series</strong></a><p>Chapter ${chapter} / 12</p></article><article><a href="/title/two"><img src="/cover.png" width="100" height="140" alt="Other series"><strong>Other series</strong></a><p>Chapter 1</p></article><article><a href="https://other.example.test/title"><img src="/cover.png" width="100" height="140" alt="Wrong site">Wrong site</a></article></main></body></html>`;
+  await site.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!==host)return route.abort();
+    if(url.pathname==='/cover.png')return route.fulfill({contentType:'image/webp',body:cover});
+    return route.fulfill({contentType:'text/html',body:url.pathname==='/login'?'<input type="password"><p>Sign in</p>':html()});
+  });
+  const extract=async()=>{
+    await site.goto(host+'/library');await site.locator('img').first().evaluate(img=>img.decode());
+    const raw=await site.evaluate(extractor);
+    assert.equal(raw.login,false);assert.equal(raw.items.length,2);
+    assert.deepEqual(raw.items.map(item=>item.title),['Original series','Other series']);
+    assert.equal(raw.items[0].lines[0],`Chapter ${chapter} / 12`);
+    return {url:raw.url,truncated:raw.truncated,items:raw.items.map(({title,url,cover,lines})=>({title,url,cover,progress:lines[0]??null}))};
+  };
+  const initial=await extract();chapter=3;const updated=await extract();
+  await site.goto(host+'/login');assert.equal((await site.evaluate(extractor)).login,true);
+  await site.close();
+  const page=await browser.newPage({viewport:{width:1861,height:1096},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(18000);
+  try{
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${function(initial){
+      localStorage.setItem('tsugi-startup-area-v1','"read"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');window.__readerFixture.installed=true;
+      const base=location.origin+'/fixture-api';
+      localStorage.setItem('aiostreams-web-servers',JSON.stringify([{base,name:'Fixture',logo:null,lastUsed:Date.now()}]));
+      localStorage.setItem('aiostreams-web-server',JSON.stringify(base));
+      localStorage.setItem('jellyfin_credentials',JSON.stringify({Servers:[{Id:'fixture',ManualAddress:base,AccessToken:'fixture-token',UserId:'fixture-user',DateLastAccessed:Date.now(),LastConnectionMode:2}]}));
+      localStorage.setItem('aiostreams-web-picked-user:'+base,JSON.stringify('fixture-user'));
+      const bridge=window.aiostreamsApp,listeners=new Set();window.__webSourceFixture={calls:[],response:initial,fail:false};
+      window.aiostreamsApp={...bridge,subscribe(listener){listeners.add(listener);const stop=bridge.subscribe(listener);return()=>{listeners.delete(listener);stop();};},
+        send(message){
+          if(message.type!=='web-source-request')return bridge.send(message);
+          const f=window.__webSourceFixture,a=message.action;f.calls.push(a);
+          const error=a.kind==='capture'&&f.fail?'Open the signed-in library page and try again.':null;
+          const data=a.kind==='capture'?f.response:a.kind==='open'?{opened:true}:{ok:true};
+          queueMicrotask(()=>listeners.forEach(listener=>listener({type:'web-source-result',request:message.request,data:error?null:data,error})));
+        }};
+    }.toString()})(${JSON.stringify(initial)});`});
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.origin===host&&url.pathname==='/cover.png')return route.fulfill({contentType:'image/webp',body:cover});
+      if(url.origin===origin&&url.pathname.startsWith('/fixture-api')){
+        if(url.pathname.endsWith('/Users/Me'))return route.fulfill({json:{Id:'fixture-user',Name:'Fixture',Policy:{IsAdministrator:true},Configuration:{}}});
+        if(url.pathname.endsWith('/System/Info/Public'))return route.fulfill({json:{Id:'fixture',ServerName:'Fixture',aiostreams:{features:{}}}});
+        return route.fulfill({json:{Items:[],TotalRecordCount:0}});
+      }
+      if(url.origin===origin)return route.continue();
+      return route.abort();
+    });
+    await page.goto(origin);
+    const read=page.locator('[data-page="read"]');
+    await read.getByRole('button',{name:'Browse',exact:true}).click();
+    await read.getByRole('navigation',{name:'Browse sections',exact:true}).getByRole('button',{name:'Web sources',exact:true}).click();
+    const shelf=page.locator('[data-ui="web-sources"]');
+    await shelf.getByRole('button',{name:'Add website',exact:true}).click();
+    await shelf.getByLabel('Website name').fill('Example library');
+    await shelf.getByLabel('Website address').fill(host);
+    await shelf.locator('form').getByRole('button',{name:'Add website',exact:true}).click();
+    await shelf.getByRole('button',{name:'Open website',exact:true}).click();
+    const viewer=page.getByRole('dialog',{name:'Website viewer',exact:true});
+    await viewer.getByRole('button',{name:'Capture current page',exact:true}).waitFor();
+    await viewer.getByRole('button',{name:'Capture current page',exact:true}).click();
+    await viewer.waitFor({state:'hidden'});
+    const review=shelf.locator('[data-ui="web-source-review"]');
+    await review.getByRole('heading',{name:'Review captured titles',exact:true}).waitFor();
+    await review.getByRole('checkbox',{name:/Other series/}).uncheck();
+    await review.getByRole('button',{name:'Save selected titles',exact:true}).click();
+    const cards=shelf.locator('.tsugi-web-source-card');
+    assert.equal(await cards.count(),1);
+    assert.match(await cards.first().innerText(),/Chapter 2 \/ 12/);
+    await page.evaluate(value=>window.__webSourceFixture.response=value,updated);
+    await shelf.getByRole('button',{name:'Open library page',exact:true}).click();
+    await viewer.getByRole('button',{name:'Capture current page',exact:true}).click();
+    await review.getByRole('checkbox',{name:/Other series/}).uncheck();
+    await review.getByRole('button',{name:'Save selected titles',exact:true}).click();
+    assert.match(await cards.first().innerText(),/Chapter 3 \/ 12/);
+    await shelf.getByRole('button',{name:'Updates',exact:true}).click();
+    assert.equal(await cards.count(),1);
+    await cards.first().click();
+    await viewer.getByRole('button',{name:'Back to shelf',exact:true}).waitFor();
+    await page.waitForFunction(()=>window.__webSourceFixture.calls.some(c=>c.kind==='open'&&c.url.endsWith('/title/one')));
+    assert.equal(await viewer.getByRole('button',{name:'Capture current page',exact:true}).count(),0);
+    const opened=await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.kind==='open').at(-1));
+    assert.ok(opened.bounds.y>0&&opened.bounds.width>0&&opened.bounds.y+opened.bounds.height<=1.00001,'website uses an in-app child region under trusted toolbar');
+    assert.equal(page.context().pages().length,1,'no extra browser window for saved titles');
+    await viewer.getByRole('button',{name:'Back to shelf',exact:true}).click();
+    await shelf.getByRole('button',{name:'History',exact:true}).click();
+    assert.equal(await cards.count(),1);
+    await shelf.getByLabel('Search saved website titles').fill('not found');
+    assert.equal(await cards.count(),0);await shelf.getByLabel('Search saved website titles').fill('');
+    await page.evaluate(()=>window.__webSourceFixture.fail=true);
+    await shelf.getByRole('button',{name:'Open library page',exact:true}).click();
+    await viewer.getByRole('button',{name:'Capture current page',exact:true}).click();
+    await viewer.getByRole('alert').getByText('Open the signed-in library page and try again.').waitFor();
+    await viewer.getByRole('button',{name:'Back to shelf',exact:true}).click();
+    await shelf.getByRole('button',{name:'Library',exact:true}).click();
+    assert.equal(await cards.count(),1,'failed capture never removes saved titles');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'web-sources-library-1861.png')});
+    await page.setViewportSize({width:440,height:850});
+    assert.ok(await shelf.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'the compact website shelf fits');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'web-sources-library-440.png')});
+    await page.setViewportSize({width:1861,height:1096});
+    await page.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'AIOStreams',exact:true}).click();
+    await page.locator('[data-ui="tsugi-desktop-rail"]:visible').getByRole('button',{name:'Anime',exact:true}).click();
+    const nav=page.locator('[data-kai-pane="anime"] .tsugi-anime-nav');
+    await chooseAnimeSection(nav,'Web sources');
+    await page.locator('[data-kai-pane="anime"] [data-ui="web-sources"]').getByText('Your web shelf is empty',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-web-sources-v1:read')).length),1,'Anime does not overwrite Reader website data');
+    console.log('PASS: real DOM extractor, in-app website viewer, review, exact URL merge, update/history/search, failure retention, compact layout and separate Anime shelf.');
+  }finally{await page.close();}
+}

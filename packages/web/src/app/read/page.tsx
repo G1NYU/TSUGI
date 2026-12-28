@@ -1,3 +1,5 @@
+import { WebSources } from '@/components/shell/web-sources';
+import { supportsWebSources } from '@/lib/hosts/shell/web-sources';
 import { useWorkspaceScrollMemory, useBrowseChoice } from '@/lib/workspace-session-memory';
 import { localGradientArtwork } from '@/components/local-gradient-art';
 import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
@@ -116,7 +118,7 @@ function activityDate(value?: number | string) {
   const date = new Date(n < 100000000000 ? n * 1000 : n);
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
-type BrowseTab = 'sources' | 'extensions' | 'search' | 'feed' | 'redo';
+type BrowseTab = 'sources' | 'extensions' | 'search' | 'feed' | 'redo' | 'web-sources';
 type SettingsPage = 'repositories' | 'reader' | 'trackers' | 'transfer' | null;
 type SearchGroup = { source: Source; order: number; result?: Catalogue; error?: string };
 type SearchInventory = Nodes<Source> & { complete: boolean };
@@ -1484,7 +1486,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
 
   const libraryHero=visible&&!details&&!previewManga&&!importedEntry&&!reader&&tab==='library';
   const readingHeader=<header className="tsugi-reading-header">
-        <div>{tab !== 'browse' && <p className="yomi-eyebrow"><Trans id="Your reading space">Your reading space</Trans></p>}<h1 tabIndex={-1}>{details || previewManga || importedEntry ? t({ id: "Series", message: "Series" }) : tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
+        <div>{tab !== 'browse' && <p className="yomi-eyebrow"><Trans id="Your reading space">Your reading space</Trans></p>}<h1 tabIndex={-1}>{details || previewManga || importedEntry ? t({ id: "Series", message: "Series" }) : tab==='browse'&&browseTab==='web-sources'?t`Web sources`:tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
           {!details && tab === 'settings' && settingsPage === null && <p className="yomi-settings-summary"><Trans id="Set up your sources, reading layout and connected trackers.">Set up your sources, reading layout and connected trackers.</Trans></p>}
           {!details && !importedEntry && tab === 'library' && (library || collectionItems.length>0) && <p className="tsugi-library-summary"><Trans id="Saved titles">Saved titles</Trans> <strong data-count-badge="compact">{collectionItems.length}</strong><span aria-hidden="true"> · </span><Trans id="Unread chapters">Unread chapters</Trans> <strong data-count-badge="compact">{allLibrary.reduce((sum, manga) => sum + (manga.unreadCount || 0), 0)}</strong></p>}
         </div>
@@ -1510,7 +1512,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             {!!globalQuery.trim()&&<SearchAction disabled={busy||transferBusy} label={t({id:'Search',message:'Search'})}/>}
           </form>
           <button type="button" className="tsugi-read-action" disabled={busy||transferBusy} onClick={()=>openSettings('reader')}><BrushSliders aria-hidden/><Trans id="Reading settings">Reading settings</Trans></button>
-        </div> : !(tab === 'browse' && browseTab === 'search' && !details && !previewManga) &&
+        </div> : !(tab === 'browse' && (browseTab === 'search'||browseTab==='web-sources') && !details && !previewManga) &&
           <form className="tsugi-manga-global-search" data-tsugi-search="bar"
             onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy || transferBusy) return; switchBrowse('search'); void searchAll(); }}>
             <label data-tsugi-search-entry>
@@ -1820,18 +1822,18 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       <section>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <nav className="tsugi-read-subnav" data-selection-glide="border" aria-label={t({ id: "Browse sections", message: "Browse sections" })}>
-          {[{ id: 'sources' as const, label: t({ id: "Sources", message: "Sources" }), Icon: FiCompass }, { id: 'feed' as const, label: t({ id: "Feed", message: "Feed" }), Icon: FiCompass }, { id: 'extensions' as const, label: t({ id: "Extensions", message: "Extensions" }), Icon: FiGrid }, { id: 'search' as const, label: t({ id: "Global search", message: "Global search" }), Icon: FiSearch }].map(({ id, label, Icon }) =>
+          {[{ id: 'sources' as const, label: t({ id: "Sources", message: "Sources" }), Icon: FiCompass }, { id: 'feed' as const, label: t({ id: "Feed", message: "Feed" }), Icon: FiCompass }, { id: 'extensions' as const, label: t({ id: "Extensions", message: "Extensions" }), Icon: FiGrid }, { id: 'search' as const, label: t({ id: "Global search", message: "Global search" }), Icon: FiSearch }, ...(supportsWebSources()?[{id:'web-sources' as const,label:t`Web sources`,Icon:FiCompass}]:[])].map(({ id, label, Icon }) =>
             <button key={id} disabled={busy} aria-current={browseTab === id || (id === 'sources' && browseTab === 'redo') ? 'page' : undefined} onClick={() => switchBrowse(id)}><Icon aria-hidden />{label}</button>)}
           <SelectionGlide kind="border" selection={browseTab === 'redo' ? 'sources' : browseTab} keyboard/>
         </nav>
-        {(!source || browseTab === 'extensions' || browseTab === 'redo') && browseTab !== 'feed' && browseTab !== 'search' &&
+        {(!source || browseTab === 'extensions' || browseTab === 'redo') && browseTab !== 'feed' && browseTab !== 'search' && browseTab !== 'web-sources' &&
           <ReaderLanguageToggle languages={extensionLanguages} enabled={readerLanguages} label={languageLabel} busy={busy} onApply={applyReaderLanguages} />}
         </div>
         {redo.capability?.inventory && (browseTab === 'sources' || browseTab === 'redo') && !source && <div className="tsugi-hub-source-filters mb-4 flex flex-wrap gap-2" role="group" aria-label={t({id:'Sources by engine',message:'Sources by engine'})}>
           <button type="button" aria-pressed={browseTab === 'sources'} disabled={busy} onClick={() => switchBrowse('sources')}><Trans id="Installed extensions">Installed extensions</Trans></button>
           <button type="button" aria-pressed={browseTab === 'redo'} disabled={busy} onClick={() => switchBrowse('redo')}><Trans id="Kotatsu sources">Kotatsu sources</Trans></button>
         </div>}
-        {browseTab === 'redo' && redo.capability?.inventory ? <RedoBrowser workspace={redo} visible={visible} enabledLanguages={readerLanguages} onManage={() => openSettings('repositories')}/> : browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser" ref={websiteStatus.panel}>
+        {browseTab === 'web-sources' ? <WebSources scope="read" visible={visible} showHeading={false}/> : browseTab === 'redo' && redo.capability?.inventory ? <RedoBrowser workspace={redo} visible={visible} enabledLanguages={readerLanguages} onManage={() => openSettings('repositories')}/> : browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser" ref={websiteStatus.panel}>
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <h2 className="mr-auto text-xl font-semibold"><Trans id="Extensions">Extensions</Trans></h2>
             {redo.capability?.inventory && <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => switchBrowse('redo')}><Trans id="Browse Kotatsu sources">Browse Kotatsu sources</Trans></button>}

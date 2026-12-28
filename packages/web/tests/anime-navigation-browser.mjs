@@ -22,7 +22,9 @@ export async function assertAnimeMoreMenu(nav) {
   await trigger.press('Enter');
   const menu=nav.page().locator('[data-ui=anime-more-menu]');
   await menu.waitFor();
-  assert.deepEqual((await menu.getByRole('menuitem').allTextContents()).map(s=>s.trim()),animeMoreLabels);
+  const enabled=await nav.page().evaluate(()=>window.aiostreamsApp?.platform==='windows'&&window.aiostreamsApp?.backupStore===true);
+  const expected=enabled?[...animeMoreLabels.slice(0,2),'Web sources',...animeMoreLabels.slice(2)]:animeMoreLabels;
+  assert.deepEqual((await menu.getByRole('menuitem').allTextContents()).map(s=>s.trim()),expected);
   await assertDropdownDesign(menu,'.UI-DropdownMenu__item');
   const current=menu.locator('[aria-current=page]');
   if(await current.count()) {

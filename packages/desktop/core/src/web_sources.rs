@@ -1,0 +1,148 @@
+//! Website metadata is untrusted. Only explicit HTTPS, same-origin navigation
+//! and bounded, reviewable card metadata leave the isolated browser.
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
+use url::{Host, Url};
+
+const MAX_CAPTURE: usize = 512 * 1024;
+const MAX_CARDS: usize = 80;
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Action {
+    Open { scope: String, source: String, home: String, url: String, bounds: Bounds },
+    Bounds { scope: String, source: String, bounds: Bounds },
+    Capture { scope: String, source: String },
+    Back { scope: String, source: String },
+    Close { scope: String, source: String },
+    Forget { scope: String, source: String, home: String },
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bounds { pub x: f64, pub y: f64, pub width: f64, pub height: f64 }
+impl Bounds {
+    pub fn valid(self) -> bool {
+        [self.x,self.y,self.width,self.height].iter().all(|n| n.is_finite())
+            && self.x >= 0.0 && self.y >= 0.01 && self.width >= 0.1 && self.height >= 0.1
+            && self.x + self.width <= 1.00001 && self.y + self.height <= 1.00001
+    }
+}
+pub fn valid_request(request: &str) -> bool {
+    !request.is_empty() && request.len() <= 100 && request.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+pub fn valid_scope(scope: &str, source: &str) -> bool {
+    let scope_ok = scope == "read" || scope.strip_prefix("anime-").is_some_and(|id| {
+        !id.is_empty() && id.len() <= 10 && id.bytes().all(|b| b.is_ascii_digit()) && id.parse::<u32>().is_ok()
+    });
+    scope_ok && source.len() == 32 && source.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+pub fn public_url(raw: &str) -> Option<Url> {
+    if raw.len() > 2048 || raw.chars().any(|c| c.is_control()) { return None; }
+    let url = Url::parse(raw).ok()?;
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() || url.port_or_known_default() != Some(443) { return None; }
+    let Host::Domain(host) = url.host()? else { return None; };
+    let host = host.trim_end_matches('.');
+    if !host.contains('.') || host.ends_with(".localhost") || host.ends_with(".local") || host.ends_with(".internal") || host.ends_with(".lan") || host.ends_with(".invalid") { return None; }
+    // Never persist obvious credentials, signed media links, or OAuth callbacks.
+    if url.query_pairs().any(|(key, _)| {
+        let key = key.to_ascii_lowercase();
+        ["token","password","secret","signature","credential","authorization","session","cookie","api_key","apikey","access_key","auth","code"].iter().any(|part| key.contains(part))
+    }) { return None; }
+    if url.fragment().is_some_and(|fragment| {
+        let f = fragment.to_ascii_lowercase();
+        ["token=","password=","secret=","authorization=","code="].iter().any(|part| f.contains(part))
+    }) { return None; }
+    Some(url)
+}
+pub fn permits_navigation(origin: &Url, raw: &str) -> bool {
+    raw.len() <= 8192 && Url::parse(raw).is_ok_and(|url| url.scheme() == "https" && url.username().is_empty() && url.password().is_none() && url.origin() == origin.origin())
+}
+pub fn same_origin(origin: &Url, raw: &str) -> Option<Url> {
+    let url = public_url(raw)?;
+    (url.origin() == origin.origin()).then_some(url)
+}
+pub fn browser_key(scope: &str, source: &str, home: &str) -> Option<String> {
+    if !valid_scope(scope, source) { return None; }
+    let home = public_url(home)?;
+    Some(format!("{:x}", Sha256::digest(format!("{}:{}:{}", scope, source, home.origin().ascii_serialization()))))
+}
+
+#[derive(Debug, Deserialize)]
+struct RawCapture { url: String, login: bool, truncated: bool, items: Vec<RawItem> }
+#[derive(Debug, Deserialize)]
+struct RawItem { title: String, url: String, #[serde(default)] cover: String, #[serde(default)] lines: Vec<String> }
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Capture { pub url: String, pub truncated: bool, pub items: Vec<Card> }
+#[derive(Debug, Serialize)]
+pub struct Card { pub title: String, pub url: String, pub cover: Option<String>, pub progress: Option<String> }
+fn cleaned(raw: &str, max: usize) -> Option<String> {
+    let trimmed = raw.trim();
+    (!trimmed.is_empty() && trimmed.len() <= max && !trimmed.chars().any(|c| c.is_control())).then(|| trimmed.to_owned())
+}
+fn sign_in_route(url: &Url) -> bool {
+    url.path_segments().is_some_and(|mut parts| parts.any(|part| matches!(part.to_ascii_lowercase().as_str(), "login"|"signin"|"sign-in"|"register"|"signup"|"sign-up"|"auth")))
+}
+pub fn parse_capture(expected: &Url, raw: &str) -> Result<Capture, &'static str> {
+    if raw.len() > MAX_CAPTURE { return Err("The website returned too much data."); }
+    // Wry returns a JSON-serialized value; the script returns an object, never
+    // raw executable markup. Reject a result after navigation or a login wall.
+    let parsed: RawCapture = serde_json::from_str(raw).map_err(|_| "The website did not return a readable library.")?;
+    let page = same_origin(expected, &parsed.url).ok_or("The website changed origin.")?;
+    if &page != expected || parsed.login || sign_in_route(&page) { return Err("Open the signed-in library page and try again."); }
+    if parsed.items.len() > MAX_CARDS { return Err("The website returned too many cards."); }
+    let mut seen = HashSet::new();
+    let items = parsed.items.into_iter().filter_map(|row| {
+        let title = cleaned(&row.title, 512)?;
+        let url = same_origin(expected, &row.url)?;
+        if url == page || sign_in_route(&url) || !seen.insert(url.to_string()) { return None; }
+        let cover = same_origin(expected, &row.cover).map(|u| u.to_string());
+        // The script passes only a visibly labelled chapter/episode count;
+        // never infer progress or write it to the originating website.
+        let progress = row.lines.first().and_then(|line| cleaned(line, 160)).filter(|line| {
+            let lower = line.to_ascii_lowercase();
+            ["chapter", "ch.", "ch ", "episode", "ep.", "ep ", "volume", "vol.", "vol "].iter().any(|label| lower.contains(label)) && lower.bytes().any(|byte| byte.is_ascii_digit())
+        });
+        Some(Card { title, url: url.to_string(), cover, progress })
+    }).collect();
+    Ok(Capture { url: page.to_string(), truncated: parsed.truncated, items })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn restricts_native_destinations_and_profile_paths() {
+        for raw in ["http://example.org", "https://127.0.0.1", "https://[::1]", "https://local.lan", "https://foo.localhost", "https://user:pass@example.org", "https://example.org:444", "https://example.org/a?access_token=x", "https://example.org/#code=x"] { assert!(public_url(raw).is_none(), "{raw}"); }
+        let home = public_url("https://example.org/library").unwrap();
+        assert!(same_origin(&home,"https://other.example.org/title").is_none());
+        assert!(same_origin(&home,"https://example.org/title/1").is_some());
+        assert!(browser_key("../bad","abc","https://example.org").is_none());
+        let id = "a".repeat(32);
+        assert_ne!(browser_key("read",&id,"https://example.org"),browser_key("anime-0",&id,"https://example.org"));
+        assert_ne!(browser_key("read",&id,"https://example.org"),browser_key("read",&id,"https://other.example.org"));
+    }
+    #[test]
+    fn accepts_only_bounded_source_cards_without_credentials() {
+        let page = public_url("https://example.org/library").unwrap();
+        let data = serde_json::json!({"url":page.as_str(),"login":false,"truncated":false,"items":[
+            {"title":"Original title","url":"https://example.org/title/1","cover":"https://example.org/cover.webp","lines":["Chapter 2 / 10"]},
+            {"title":"Duplicate","url":"https://example.org/title/1"},
+            {"title":"Wrong site","url":"https://other.example.org/title/2"},
+            {"title":"Credential","url":"https://example.org/title/3?token=secret"},
+            {"title":"Different picture","url":"https://example.org/title/4","cover":"https://other.example.org/cover.webp"}
+        ]});
+        let capture = parse_capture(&page,&data.to_string()).unwrap();
+        assert_eq!(capture.items.len(),2);
+        assert_eq!(capture.items[0].progress.as_deref(),Some("Chapter 2 / 10"));
+        assert!(capture.items[1].cover.is_none());
+        let mut bad = data.clone(); bad["login"] = true.into();
+        assert!(parse_capture(&page,&bad.to_string()).is_err());
+        bad = data.clone(); bad["url"] = "https://example.org/other".into();
+        assert!(parse_capture(&page,&bad.to_string()).is_err());
+        assert!(parse_capture(&page,&" ".repeat(MAX_CAPTURE+1)).is_err());
+    }
+}

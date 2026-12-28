@@ -4,6 +4,8 @@ mod floating_music;
 #[cfg(windows)]
 mod reader_source_webview;
 #[cfg(windows)]
+mod web_source_window;
+#[cfg(windows)]
 mod community_window;
 #[cfg(windows)]
 mod taskbar_music;
@@ -769,6 +771,16 @@ pub fn run(app: App) {
                             }
                             return;
                         }
+                        bridge::Inbound::WebSourceRequest { request, action } => {
+                            if !aiostreams_desktop_core::web_sources::valid_request(&request) { return; }
+                            #[cfg(windows)]
+                            if backup_root.is_some() {
+                                send(UserEvent::WebSourceRequest { request: request.clone(), action });
+                                return;
+                            }
+                            send(UserEvent::Emit(receive_script(&Outbound::WebSourceResult { request, data: None, error: Some("Website sources are unavailable in this build.".into()) })));
+                            return;
+                        }
                         bridge::Inbound::OpenCommunity { request, key, context } => {
                             if !aiostreams_desktop_core::community::request_id(&request) { return; }
                             let html = if backup_root.is_some() && key.len() <= 200 {
@@ -948,6 +960,8 @@ pub fn run(app: App) {
                     let _ = proxy.send_event(UserEvent::Pip(Some(false)));
                     let _ = proxy.send_event(UserEvent::MusicFloating(false));
                     #[cfg(windows)]
+                    let _ = proxy.send_event(UserEvent::WebSourceCloseAll);
+                    #[cfg(windows)]
                     let _ = proxy.send_event(UserEvent::MusicTaskbarState(None));
                     // A new page never owns the video the last one started.
                     if let Some(p) = player.borrow().as_ref() {
@@ -1032,6 +1046,10 @@ pub fn run(app: App) {
     let mut community_window: Option<(String, community_window::CommunityWindow)> = None;
     #[cfg(windows)]
     let mut source_window: Option<reader_source_webview::ReaderSourceWindow> = None;
+    #[cfg(windows)]
+    let mut web_source: Option<web_source_window::WebSourceWindow> = None;
+    #[cfg(windows)]
+    let mut web_source_generation = 0u64;
     #[cfg(windows)]
     let mut floating_generation = 0u64;
     #[cfg(windows)]
@@ -1128,6 +1146,85 @@ pub fn run(app: App) {
                     community_window.is_some()
                 };
                 emit(Outbound::OpenCommunityResult { request, opened });
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::WebSourceRequest { request, action }) => {
+                use aiostreams_desktop_core::web_sources::{self, Action};
+                let root = data_dir.join("web-source-profiles");
+                let respond = |request, result: Result<serde_json::Value, &'static str>| {
+                    let (data,error) = match result { Ok(data) => (Some(data),None), Err(error) => (None,Some(error.to_owned())) };
+                    emit(Outbound::WebSourceResult { request,data,error });
+                };
+                match action {
+                    Action::Open { scope, source, home, url, bounds } => {
+                        if let Some(view) = web_source.take() {
+                            if let Some(request) = view.pending { respond(request,Err("Website window replaced.")); }
+                        }
+                        web_source_generation = web_source_generation.wrapping_add(1);
+                        let result = web_source_window::WebSourceWindow::open(&window,root,scope,source,home,url,bounds,web_source_generation).map(|view| {
+                            web_source = Some(view); serde_json::json!({"opened":true})
+                        });
+                        respond(request,result);
+                    }
+                    Action::Bounds { scope, source, bounds } => {
+                        let result = web_source.as_mut().filter(|view| view.matches(&scope,&source)).ok_or("Open this website first.")
+                            .and_then(|view| view.set_bounds(bounds,window.inner_size())).map(|_| serde_json::json!({"ok":true}));
+                        respond(request,result);
+                    }
+                    Action::Capture { scope, source } => {
+                        let result = web_source.as_mut().filter(|view| view.matches(&scope,&source)).ok_or("Open this website first.")
+                            .and_then(|view| view.capture(request.clone(),proxy.clone()));
+                        if let Err(error) = result { respond(request,Err(error)); }
+                    }
+                    Action::Back { scope, source } => {
+                        let result = web_source.as_ref().filter(|view| view.matches(&scope,&source)).ok_or("Open this website first.")
+                            .and_then(|view| view.back()).map(|_| serde_json::json!({"ok":true}));
+                        respond(request,result);
+                    }
+                    Action::Close { scope, source } => {
+                        if web_source.as_ref().is_some_and(|view| view.matches(&scope,&source)) {
+                            if let Some(view) = web_source.take() {
+                                if let Some(request) = view.pending { respond(request,Err("Website window closed.")); }
+                            }
+                        }
+                        respond(request,Ok(serde_json::json!({"ok":true})));
+                    }
+                    Action::Forget { scope, source, home } => {
+                        if web_source.as_ref().is_some_and(|view| view.matches(&scope,&source)) {
+                            if let Some(view) = web_source.take() {
+                                if let Some(request) = view.pending { respond(request,Err("Website window closed.")); }
+                            }
+                        }
+                        let result = web_sources::browser_key(&scope,&source,&home).ok_or("Invalid website identity.").and_then(|key| {
+                            use std::os::windows::fs::MetadataExt;
+                            let path = root.join(key);
+                            if std::fs::symlink_metadata(&root).is_ok_and(|meta| meta.file_attributes() & 0x400 != 0) { return Err("Invalid website storage folder."); }
+                            // The key is a digest; never erase a reparse point or an arbitrary path.
+                            match std::fs::symlink_metadata(&path) {
+                                Ok(meta) if meta.is_dir() && meta.file_attributes() & 0x400 == 0 => std::fs::remove_dir_all(path).map_err(|_| "Site data could not be removed yet. Close the site and retry."),
+                                Ok(_) => Err("Invalid website profile folder."),
+                                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                                Err(_) => Err("Could not inspect site data."),
+                            }
+                        }).map(|_| serde_json::json!({"ok":true}));
+                        respond(request,result);
+                    }
+                }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::WebSourceCloseAll) => {
+                if let Some(view) = web_source.take() {
+                    if let Some(request) = view.pending { emit(Outbound::WebSourceResult { request, data: None, error: Some("Website viewer closed.".into()) }); }
+                }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::WebSourceCaptured { request, generation, result }) => {
+                if let Some(view) = web_source.as_mut().filter(|view| view.generation == generation && view.pending.as_deref() == Some(request.as_str())) {
+                    view.pending = None;
+                    let result = result.and_then(|capture| serde_json::to_value(capture).map_err(|_| "Could not encode website metadata."));
+                    let (data,error) = match result { Ok(data)=>(Some(data),None),Err(error)=>(None,Some(error.to_owned())) };
+                    emit(Outbound::WebSourceResult { request,data,error });
+                }
             }
             #[cfg(windows)]
             Event::UserEvent(UserEvent::ReadSourceWebview { request, viewer }) => {
@@ -1260,6 +1357,8 @@ pub fn run(app: App) {
                 ..
             } => {
                 #[cfg(windows)]
+                if let Some(view) = &web_source { view.hide_for_resize(); }
+                #[cfg(windows)]
                 if window.is_minimized()
                     && desktop_music.preferences.minimize_to_tray
                     && tray.as_ref().is_some_and(tray_menu::TrayMenu::is_registered)
@@ -1308,6 +1407,9 @@ pub fn run(app: App) {
             } => {
                 #[cfg(windows)]
                 let _ = sync_window(&mut webview_window, &window, &webview, &video);
+                #[cfg(windows)]
+                if web_source.is_none() { let _ = webview.focus(); }
+                #[cfg(not(windows))]
                 let _ = webview.focus();
             }
             #[cfg(windows)]
@@ -1378,7 +1480,7 @@ pub fn run(app: App) {
                 let prepared = (|| {
                     let update = tsugi_update.clone().ok_or("update-setup-unavailable")?;
                     update.can_install()?;
-                    if window.fullscreen().is_some() || pip.is_some() || source_window.is_some() || community_window.is_some()
+                    if window.fullscreen().is_some() || pip.is_some() || source_window.is_some() || web_source.is_some() || community_window.is_some()
                         || github_export_busy.load(Ordering::Acquire)
                         || backup_busy.load(Ordering::Acquire) || !external.idle_for_update()
                         || !player.borrow().as_ref().is_none_or(|p| p.idle_for_update()) {
@@ -1424,7 +1526,7 @@ pub fn run(app: App) {
             Event::UserEvent(UserEvent::TsugiInstallPrepared(request, outcome)) => {
                 use std::sync::atomic::Ordering;
                 let install = outcome.and_then(|(handoff, guard)| {
-                    if window.fullscreen().is_some() || pip.is_some() || source_window.is_some() || community_window.is_some()
+                    if window.fullscreen().is_some() || pip.is_some() || source_window.is_some() || web_source.is_some() || community_window.is_some()
                         || github_export_busy.load(Ordering::Acquire)
                         || !external.idle_for_update()
                         || !player.borrow().as_ref().is_none_or(|p| p.idle_for_update()) {
