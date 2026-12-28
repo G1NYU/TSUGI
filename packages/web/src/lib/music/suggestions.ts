@@ -389,8 +389,8 @@ export async function fetchDiscoverySuggestions(seed:EclipseTrack, search:Metada
   return matches.some(track=>!!exactDiscoveryTrack({...seed,album:undefined},[track]))?distinct(matches):[];
 }
 
-/** A natural end of the actual queue tail is the only continuation point.
- * Repeat, shuffle and manual skips retain their established behavior. */
+/** Continue only at the actual queue tail, whether reached naturally or by
+ * pressing Next with AutoMix enabled. Repeat and shuffle retain their precedence. */
 export function radioContinuation<T extends { id: string } & RecordingIdentity>(
   queue: readonly QueueEntry<T>[], index: number, sourceId: string, seedId: string,
   suggestions: readonly T[], options: { automatic: boolean; enabled: boolean; shuffle: boolean; repeat: 'off'|'all'|'one'; distinctRecordings?: boolean; prefill?: boolean }

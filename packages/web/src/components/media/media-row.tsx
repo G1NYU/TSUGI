@@ -148,6 +148,25 @@ function EndWatcher({ onEnd }: { onEnd: () => void }) {
   return null;
 }
 
+/** An optional, explicit request from a related control. Unlike a selected
+ * index this doesn't chase autoplay or override subsequent manual scrolling. */
+type RowRevealRequest = { index: number; onDone(): void };
+function RevealWatcher({ request }: { request: RowRevealRequest }) {
+  const { api } = useCarousel();
+  React.useEffect(() => {
+    if (!api) return;
+    const slide = api.slideNodes()[request.index];
+    if (slide) {
+      const row = api.rootNode().getBoundingClientRect();
+      const bounds = slide.getBoundingClientRect();
+      if (bounds.left < row.left - 1 || bounds.right > row.right + 1)
+        api.scrollTo(Math.min(request.index, api.scrollSnapList().length - 1));
+    }
+    request.onDone();
+  }, [api, request]);
+  return null;
+}
+
 /** The row's arrows, only while there is somewhere to scroll and not on a TV, where focus scrolls it. */
 function RowNav() {
   const { canScrollPrev, canScrollNext } = useCarousel();
@@ -261,6 +280,7 @@ function NativeRow({
   onView,
   count,
   contained,
+  reveal,
   children,
 }: {
   restoreKey: string | undefined;
@@ -271,6 +291,7 @@ function NativeRow({
   /** How many cards, so new ones are watched too. */
   count: number;
   contained: boolean;
+  reveal?: RowRevealRequest;
   children: React.ReactNode;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
@@ -356,6 +377,23 @@ function NativeRow({
       el.removeEventListener('scroll', check);
     };
   }, [restoreKey, onEnd, onView, count]);
+  React.useEffect(() => {
+    const el = ref.current, row = content.current, card = row?.children[reveal?.index ?? -1];
+    if (!reveal || !el || !row) return;
+    if (card instanceof HTMLElement) {
+      const left = startOf(row, el) + startOf(card, row);
+      const right = left + card.offsetWidth;
+      const from = scrolled(el);
+      const to = left < from ? left : right > from + el.clientWidth
+        ? Math.min(right + ROOM - el.clientWidth, left) : from;
+      if (to !== from) {
+        const was = el.scrollLeft;
+        scrollToStart(el, to);
+        if (layer.current && !reducedMotion?.matches) easeLayers(layer.current, 'X', el.scrollLeft - was);
+      }
+    }
+    reveal.onDone();
+  }, [reveal]);
   useMarkOutOfView(content, count, ref, undefined, !!currentHost().tv);
   return (
     <div
@@ -454,6 +492,7 @@ export function MediaRow({
   rowRef,
   contained = false,
   animateCards = true,
+  reveal,
   children,
 }: {
   id?: string;
@@ -476,6 +515,8 @@ export function MediaRow({
   contained?: boolean;
   /** Keep aligned shelves stationary from the first rendered frame. */
   animateCards?: boolean;
+  /** One explicit request to reveal a card without stealing focus. */
+  reveal?: RowRevealRequest;
   children?: React.ReactNode;
 }) {
   const restoreKey = useEntryKey(id);
@@ -564,6 +605,7 @@ export function MediaRow({
             onView={onView}
             count={cards.length}
             contained={contained}
+            reveal={reveal}
           >
             {cards}
           </NativeRow>
@@ -574,6 +616,7 @@ export function MediaRow({
           restoreKey={restoreKey}
           anchor={anchored}
         >
+          {reveal && <RevealWatcher request={reveal} />}
           {onEndReached && <EndWatcher onEnd={onEndReached} />}
           {onView && <ViewWatcher onView={onView} />}
           {head}

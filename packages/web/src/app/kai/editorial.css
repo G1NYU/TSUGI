@@ -144,3 +144,15 @@
     background:Highlight;
   }
 }
+
+/* The season deck is a continuation of its featured title, not a separate
+   screen below a fixed-height billboard. Use the actual AIO Home hero
+   height on desktop; on compact screens the copy and tools set the height. */
+:root[data-host='desktop'] [data-kai-pane='anime'] .tsugi-anime-hub[data-anime-overview]:has(>[data-ui='anime-featured-shelf']) > .tsugi-anime-hero {
+  min-height:var(--hero-height);
+}
+@media(max-width:760px) {
+  :root[data-host='desktop'] [data-kai-pane='anime'] .tsugi-anime-hub[data-anime-overview]:has(>[data-ui='anime-featured-shelf']) > .tsugi-anime-hero {
+    min-height:0;
+  }
+}

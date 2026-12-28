@@ -28,7 +28,7 @@ export function ReadSetupPage({ openWelcome, onReady, openBooks, openLightNovels
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
         <span className="tsugi-rail-label"><Trans id="Read">Read</Trans></span>
         {openLightNovels && <button type="button" disabled={busy} onClick={openLightNovels} title={t({ id: "Light Novels", message: "Light Novels" })}><WatchIcon name="Novel"/><span><Trans id="Light Novels">Light Novels</Trans></span></button>}
-        {openBooks && <button type="button" disabled={busy} onClick={openBooks} title={t({ id: "Books", message: "Books" })}><WatchIcon name="BookOpen"/><span><Trans id="Books">Books</Trans></span></button>}
+        {openBooks && <button type="button" disabled={busy} onClick={openBooks} title={t({ id: "Books", message: "Books" })}><WatchIcon name="EReader"/><span><Trans id="Books">Books</Trans></span></button>}
       </nav>
     </TsugiRail>
     <div className="tsugi-reading-content">
@@ -61,7 +61,7 @@ export function ReadSetupPage({ openWelcome, onReady, openBooks, openLightNovels
       </section>
       <div className="yomi-setup-actions">
         {openLightNovels&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={openLightNovels}><WatchIcon name="Novel"/><span><Trans id="Open Light Novels">Open Light Novels</Trans></span></button>}
-        {openBooks && <button type="button" className="tsugi-read-action" disabled={busy} onClick={openBooks}><WatchIcon name="BookOpen"/><span><Trans id="Open local books">Open local books</Trans></span></button>}
+        {openBooks && <button type="button" className="tsugi-read-action" disabled={busy} onClick={openBooks}><WatchIcon name="EReader"/><span><Trans id="Open local books">Open local books</Trans></span></button>}
         <button type="button" className="yomi-setup-back" disabled={busy} onClick={openWelcome}><FiArrowLeft aria-hidden/><span><Trans id="Back to all media">Back to all media</Trans></span></button>
       </div>
     </div>

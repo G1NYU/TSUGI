@@ -10,6 +10,7 @@ import { watchLandscapeSources, watchPosterSources } from '@/lib/watch-poster-pa
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { MediaRow } from '@/components/media/media-row';
+import { AnimePosterGlide } from './anime-poster-glide';
 import { Artwork, PosterArtworkOverlay } from '@/components/media/cards';
 import { CardContextMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { MovieGlyph } from '@/components/movie-icons';
@@ -162,7 +163,7 @@ export async function loadExactPublicAnime(id:string,signal:AbortSignal){
   if(raw.length>200000)return;
   return parsePublicAnime({data:[object(JSON.parse(raw)).data]}).find(item=>item.id===id);
 }
-function PublicPoster({item,busy,posterPattern,showMalBadges,openTitle,cardActions}:Shared&{item:PublicAnimeItem}){
+export function PublicPoster({item,busy,posterPattern,showMalBadges,openTitle,cardActions}:Shared&{item:PublicAnimeItem}){
   return <WatchPosterCard nativeArtwork ratingItem={item} title={item.name} badge={showMalBadges!==false&&item.malRating!==undefined?<><ProviderRating provider="mal" label={t`MAL`} value={item.malRating.toFixed(1)}/></>:undefined} image={watchPosterSources(item,posterPattern)} subtitle={[item.year,item.genres?.[0]].filter(Boolean).join(' · ')||undefined} itemType={item.mediaType==='movie'?t`Movie`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>;
 }
 function PublicMeta({item}:{item:PublicAnimeItem}){
@@ -220,11 +221,11 @@ function AiringRows({items,preview=false,canFollow=false,followed,onFollow,broad
 function RankedAnime({items,onBrowse,...shared}:Shared&{items:PublicAnimeItem[];onBrowse():void}){
   if(!items.length)return null;
   return <section className="tsugi-anime-ranked" data-ui="anime-ranked"><header className="tsugi-discover-section-head"><h2><Trans>Popular anime</Trans></h2><button type="button" className="tsugi-watch-text-action" onClick={onBrowse}><Trans>View all</Trans><MovieGlyph name="forward"/></button></header>
-    <div className="tsugi-anime-rank-grid" data-count={Math.min(items.length,5)}>{items.slice(0,5).map((item,index)=><CardContextMenu key={item.id} title={item.name} actions={shared.cardActions?.(item)} disabled={shared.busy}><button type="button" aria-label={item.name} className="tsugi-anime-rank-card" data-rank={index+1} disabled={shared.busy} onClick={()=>shared.openTitle(item)}>
+    <AnimePosterGlide className="tsugi-anime-rank-grid" data-count={Math.min(items.length,5)}>{items.slice(0,5).map((item,index)=><CardContextMenu key={item.id} title={item.name} actions={shared.cardActions?.(item)} disabled={shared.busy}><button type="button" aria-label={item.name} className="tsugi-anime-rank-card" data-rank={index+1} disabled={shared.busy} onClick={()=>shared.openTitle(item)}>
       <div className="tsugi-anime-rank-art"><Artwork eager src={watchPosterSources(item,shared.posterPattern)} alt=""/></div><span className="tsugi-anime-rank-number" aria-hidden="true">{String(index+1).padStart(2,'0')}</span>
       <PosterArtworkOverlay caption={<div className="tsugi-anime-rank-copy"><strong>{item.name}</strong><small>{[item.format,item.genres?.[0],item.year].filter(Boolean).join(' · ')}</small></div>}
         badges={<WatchRatingBadges item={item} onArtwork base={shared.showMalBadges!==false&&item.malRating!==undefined?<span className="tsugi-anime-rank-score"><ProviderRating provider="mal" label={t`MAL`} value={item.malRating.toFixed(1)}/></span>:undefined}/>} />
-    </button></CardContextMenu>)}</div>
+    </button></CardContextMenu>)}</AnimePosterGlide>
   </section>;
 }
 function seasonTitle(item?:PublicAnimeItem){
@@ -357,7 +358,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
     <section data-ui="anime-genre-discovery"><header className="tsugi-discover-section-head"><h2><Trans>Browse by genre</Trans></h2></header>
       <BeuiNavigation<string> className="tsugi-anime-genre-actions" label={t`Browse by genre`} value="" choices={[{value:"",label:t`All genres`,disabled:busy},...options.map(option=>({value:option.name,label:option.label,disabled:busy}))]} onChange={overview.openGenre}/>
     </section>
-    {(['films','upcoming'] as const).filter(feed=>rows[feed]?.length!==0).map(feed=><MediaRow key={feed} contained animateCards={false} shape="poster" title={feed==='films'?t`Anime films`:t`Upcoming season`} action={feed==='films'?<button type="button" className="tsugi-watch-text-action" onClick={overview.openFilms}><Trans>View all</Trans><MovieGlyph name="forward"/></button>:undefined} loading={!rows[feed]&&!errors.includes(feed)}>{rows[feed]?.map(item=><PublicPoster key={item.id} item={item} {...shared}/>)}</MediaRow>)}
+    {(['films','upcoming'] as const).filter(feed=>rows[feed]?.length!==0).map(feed=><AnimePosterGlide key={feed}><MediaRow id={'anime-overview-'+feed} contained animateCards={false} shape="poster" title={feed==='films'?t`Anime films`:t`Upcoming season`} action={feed==='films'?<button type="button" className="tsugi-watch-text-action" onClick={overview.openFilms}><Trans>View all</Trans><MovieGlyph name="forward"/></button>:undefined} loading={!rows[feed]&&!errors.includes(feed)}>{rows[feed]?.map(item=><PublicPoster key={item.id} item={item} {...shared}/>)}</MediaRow></AnimePosterGlide>)}
     </>:schedule?<><header className="tsugi-discover-intro"><h1><Trans>Airing schedule</Trans></h1><select className="tsugi-menu-select" aria-label={t`Broadcast day`} value={scheduleDay} onChange={event=>setScheduleDay(event.target.value as AnimeScheduleDay|'today')}><option value="today"><Trans>Today</Trans></option>{animeScheduleDays.map(value=><option key={value} value={value}>{weekdayLabels[value]}</option>)}</select></header>
       {onFollow&&<div className="tsugi-watch-text-tabs" role="group" data-selection-glide="border" data-glide-finish="cinematic" aria-label={t`Schedule view`}>
         <button type="button" aria-pressed={!showFollowed} onClick={()=>setShowFollowed(false)}><Trans>All broadcasts</Trans></button>
@@ -385,7 +386,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
           {!seasonal&&controls}
         </header>
         {!!genres.length&&<nav className="tsugi-anime-genre-actions" aria-label={t`Anime genres`}><BeuiNavigation<string> label={t`Anime genres`} value={genre} onChange={setGenre} choices={[{value:"",label:t`All genres`},...genres.map(value=>({value,label:options.find(option=>option.name===value)?.label??value}))]}/></nav>}
-        <div className={layout==='poster'?'tsugi-anime-poster-grid':seasonal?'tsugi-anime-season-grid':'tsugi-anime-mosaic'} data-layout={layout}>{results.slice(0,visible).map(item=>layout==='poster'?<PublicPoster key={item.id} item={item} {...shared}/>:<PublicTile key={item.id} item={item} {...shared}/>)}</div>
+        <AnimePosterGlide className={layout==='poster'?'tsugi-anime-poster-grid':seasonal?'tsugi-anime-season-grid':'tsugi-anime-mosaic'} data-layout={layout}>{results.slice(0,visible).map(item=>layout==='poster'?<PublicPoster key={item.id} item={item} {...shared}/>:<PublicTile key={item.id} item={item} {...shared}/>)}</AnimePosterGlide>
         {!results.length&&!pending&&<p className="tsugi-anime-empty"><Trans>No anime in this selection.</Trans></p>}
         {visible<results.length&&<button type="button" className="tsugi-discover-button tsugi-discover-more" onClick={()=>setVisible(n=>n+24)}><Trans>Load more anime</Trans><MovieGlyph name="forward"/></button>}
       </section>

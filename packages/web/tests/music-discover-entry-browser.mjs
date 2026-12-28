@@ -567,9 +567,9 @@ export async function verifyFullDiscoverCarousel({browser,origin,installDesktopF
       const initialHeight=await hero.evaluate(node=>node.getBoundingClientRect().height);
       if(width===480){
         const cards=music.locator('.oto-discover-pick-grid > .oto-discover-pick');
-        assert.equal(await cards.count(),3);
+        assert.equal(await cards.count(),5,'all five actual provider collections are preserved');
         const dimensions=await cards.evaluateAll(tiles=>[
-          tiles[0].getBoundingClientRect().width,tiles[2].getBoundingClientRect().width,
+          tiles[0].getBoundingClientRect().width,tiles.at(-1).getBoundingClientRect().width,
           tiles[0].parentElement.getBoundingClientRect().width,
         ]);
         assert.ok(dimensions.slice(0,2).every(w=>Math.abs(w-dimensions[2])<1),

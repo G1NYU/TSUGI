@@ -5,7 +5,7 @@ import { LandscapeDecoration } from './landscape-decoration';
 import { BrushHeading } from './brush-heading';
 
 type SpotlightProps = {
-  title:string;eyebrow:string;description:string;actionLabel:string;onAction:()=>void;disabled?:boolean;fileAction?:boolean;
+  title:string;eyebrow:string;description:ReactNode;actionLabel:string;onAction:()=>void;disabled?:boolean;fileAction?:boolean;
   featuredKey?:string;featuredArtwork?:ReactNode;featuredPresentation?:ReactNode;onNextFeatured?:()=>void;
   designArea?:'read'|'music'|'vault';localArtwork?:string;active?:boolean;
   readingHeader?:{area:'library'|'novels'|'books'|'setup';content:ReactNode};

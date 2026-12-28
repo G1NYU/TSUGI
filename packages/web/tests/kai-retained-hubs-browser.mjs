@@ -100,6 +100,18 @@ export async function verifyKaiRetainedHubs({browser,origin,installDesktopFixtur
         if(alignedRail)assert.deepEqual(alignment,alignedRail,label+' has the exact shared rail baseline');else alignedRail=alignment;
         await assertKaiRailLabel(page,currentRail,screenshotDir?join(screenshotDir,'kai-rail-hover-'+id+'-'+width+'.png'):undefined);
         assert.equal(await page.evaluate(()=>localStorage.getItem('tsugi-sidebar-v1')),'expanded','Kai ignores but does not erase the existing regular TSUGI preference');
+        const glyphs=await currentRail.locator('.tsugi-rail-media button svg').evaluateAll(nodes=>nodes.map(svg=>{
+          const box=svg.getBBox();
+          return {id:svg.closest('button').dataset.name,icon:svg.dataset.tsugiIcon,stroke:svg.getAttribute('stroke-width'),centerX:box.x+box.width/2,centerY:box.y+box.height/2};
+        }));
+        assert.deepEqual(glyphs.map(({id,icon,stroke})=>[id,icon,stroke]),[['video','CinemaCamera','1.75'],['music','MusicNotes','1.75'],['read','BookStack','1.75'],['vault','Vault','1.75']]);
+        assert.ok(glyphs.filter(glyph=>['video','read'].includes(glyph.id)).every(glyph=>Math.abs(glyph.centerX-12)<=1&&Math.abs(glyph.centerY-12)<=1),'new dock glyph ink is centered');
+        if(id==='read'){
+          const icon=currentRail.getByRole('button',{name:'Books',exact:true}).locator('svg');
+          assert.equal(await icon.getAttribute('data-tsugi-icon'),'EReader','local books and the Read workspace use distinct icons');
+          const box=await icon.evaluate(svg=>{const b=svg.getBBox();return {x:b.x+b.width/2,y:b.y+b.height/2,stroke:svg.getAttribute('stroke-width')};});
+          assert.ok(Math.abs(box.x-12)<=1&&Math.abs(box.y-12)<=1&&box.stroke==='1.75','local books glyph is centered and retains rail weight');
+        }
         const active=currentRail.locator('.tsugi-rail-media button[data-name="'+id+'"]');
         assert.equal(await active.getAttribute('aria-current'),'page',label+' retained selected state');
         const metrics=await hub.evaluate(node=>{const box=node.getBoundingClientRect();return {left:box.left,right:box.right,width:box.width,scrollWidth:document.documentElement.scrollWidth,viewport:innerWidth};});

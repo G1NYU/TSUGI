@@ -3,6 +3,7 @@ import { localGradientArtwork } from '@/components/local-gradient-art';
 import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
 import { DetailBackButton } from '@/components/detail-back-button';
 import { motion } from 'motion/react';
+import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { useAnimatedList } from '@/components/animated-list';
 import type { WorkspaceSettingTarget } from '@/lib/workspace-settings-search';
 import { WatchIcon, readerIcons } from '@/components/shell/watch-icons';
@@ -232,6 +233,15 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   },[]);
   React.useEffect(()=>{if(visible)setMalCollection(safeLoadMalCollection());},[visible]);
   const [spotlightChoice,setSpotlightChoice] = React.useState<{anchor:string;id:string}|null>(null);
+  const featuredShelf = React.useRef<HTMLDivElement>(null);
+  const featuredHover = React.useRef<number | undefined>(undefined);
+  const featuredReturn = React.useRef<{id:string;top:number;left:number;fromShelf:boolean;restore:boolean}|null>(null);
+  React.useEffect(() => () => window.clearTimeout(featuredHover.current), []);
+  React.useEffect(() => ownDirectionalKeys(event => {
+    return event.target instanceof HTMLButtonElement && event.target.closest('.manga-featured-posters') === featuredShelf.current && !!event.target.dataset.readerFeaturedId &&
+      !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+      ['ArrowLeft','ArrowRight','Home','End'].includes(event.key);
+  }), []);
   const [readerPreferences, setReaderPreferences] = React.useState(readReaderPreferences);
   const [catCompletion, setCatCompletion] = React.useState<{mangaId:string;at:number} | null>(null);
   const [coverFallback, setCoverFallback] = React.useState(readCoverFallback);
@@ -599,6 +609,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   }, [visible, tab, details, reader, busy, updateStatus]);
   function switchTab(next: Tab) {
     if (transferBusy) return;
+    featuredReturn.current = null; window.clearTimeout(featuredHover.current);
     setMigrationTarget(null);setMenuFocus(null);
     if (next === 'settings') { openSettings(null); return; }
     stopGlobalSearch(); clearPreview(); setSettingsReturn(null);
@@ -611,6 +622,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   }
   function switchBrowse(next: BrowseTab) {
     if (transferBusy) return;
+    featuredReturn.current = null; window.clearTimeout(featuredHover.current);
     if (next === 'search' && tab === 'browse' && browseTab === 'search' && !details && !previewManga) return;
     stopGlobalSearch(); clearPreview(); setSettingsReturn(null);
     setDetails(null); setImportedTitleKey(null); setReader(null); setTab('browse'); setBrowseTab(next); setSource(''); setBrowse(null); setError('');
@@ -1092,6 +1104,18 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       filter?.focus({preventScroll:true});
     }
   },[reader,busy,visible,details]);
+  React.useLayoutEffect(() => {
+    const target = featuredReturn.current;
+    if (!target?.restore || busy || details || reader || !visible || tab !== 'library') return;
+    featuredReturn.current = null;
+    const shelf = featuredShelf.current;
+    if (shelf) shelf.scrollLeft = target.left;
+    content.current?.scrollTo({ top: target.top, behavior: 'instant' });
+    const opener = target.fromShelf
+      ? Array.from(shelf?.querySelectorAll<HTMLButtonElement>('[data-reader-featured-id]') || []).find(button => button.dataset.readerFeaturedId === target.id)
+      : content.current?.querySelector<HTMLButtonElement>('[data-ui="manga-feature-details"]');
+    opener?.focus({ preventScroll: true });
+  }, [busy, details, reader, visible, tab]);
   if (redoActive && redo.open && redo.details) return <RedoReader workspace={redo} visible={visible} onMusic={desktopArea?.openMusic} onAppSettings={desktopArea?.openSettings}/>;
   const localCommentSource = details?.manga.sourceId === '0';
   const boundCatalogue = reader && details && !localCommentSource ? catalogueEntry(details.manga) : undefined;
@@ -1130,6 +1154,40 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const continuing = recent.filter((manga) => !manga.lastReadChapter?.isRead || !!manga.unreadCount);
   const spotlightAnchor = String(continuing[0]?.id ?? '') + ':' + String(continuing[0]?.lastReadChapter?.lastReadAt ?? '');
   const featured = tab === 'library' && libraryView !== 'mal' && libraryView !== 'anilist' ? (spotlightChoice?.anchor === spotlightAnchor ? continuing.find(manga=>String(manga.id)===spotlightChoice.id) : undefined) ?? continuing[0] : undefined;
+  // The hero and portrait shelf share one identity. Keep work bounded while
+  // preserving the existing Next featured title traversal for large libraries.
+  const featuredChapter = featured?.lastReadChapter;
+  const featuredPageCount = featuredChapter?.pageCount ?? 0;
+  const featuredPage = Math.max(1,Math.min(featuredPageCount,(featuredChapter?.lastPageRead ?? 0)+1));
+  const featuredProgress = !!featuredChapter && !featuredChapter.isRead && featuredPageCount > 0;
+  const featuredRows = continuing.slice(0, 12);
+  if (featured && !featuredRows.some(manga => sameReaderTitle(manga, featured))) featuredRows.push(featured);
+  function selectFeatured(manga: Manga) {
+    window.clearTimeout(featuredHover.current);
+    setSpotlightChoice({anchor:spotlightAnchor,id:String(manga.id)});
+  }
+  function previewFeatured(manga: Manga) {
+    window.clearTimeout(featuredHover.current);
+    // Brief pointer intent prevents rapid passes from starting artwork lookups.
+    featuredHover.current = window.setTimeout(() => selectFeatured(manga), 130);
+  }
+  function openFeaturedDetails(manga: Manga, fromShelf: boolean) {
+    selectFeatured(manga);
+    const target = {id:String(manga.id),top:content.current?.scrollTop ?? 0,left:featuredShelf.current?.scrollLeft ?? 0,fromShelf,restore:false};
+    void run(async () => { await showManga(manga,true); featuredReturn.current = target; });
+  }
+  function moveFeatured(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    const cards = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-reader-featured-id]:not(:disabled)')];
+    const index = cards.indexOf(event.target as HTMLButtonElement);
+    if (index < 0) return;
+    const step = event.key === (getComputedStyle(event.currentTarget).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight') ? 1 : -1;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? cards.length - 1 : Math.max(0, Math.min(cards.length - 1,index + step));
+    event.preventDefault();
+    cards[next]?.focus();
+  }
+
   const categoryContains = (manga: Manga, id: number) => !!manga.categories?.nodes.some(item => item.id === id);
   const selectedCategory = categories.find(item => item.id === categoryId);
   const categoryTitles = allLibrary.filter(manga => manga.title.toLowerCase().includes(categorySearch.trim().toLowerCase()));
@@ -1425,7 +1483,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t({ id: "Global search", message: "Global search" })} title={t({ id: "Global search", message: "Global search" })} aria-current={tab === 'browse' && browseTab === 'search' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => { switchBrowse('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><WatchIcon name="Search"/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
         {(desktopArea?.openBooks||desktopArea?.openLightNovels)&&<span className="tsugi-rail-label"><Trans id="Read">Read</Trans></span>}
         {desktopArea?.openLightNovels&&<button type="button" disabled={busy || transferBusy} onClick={desktopArea.openLightNovels} title={t({id:"Light Novels",message:"Light Novels"})}><WatchIcon name="Novel"/><span><Trans id="Light Novels">Light Novels</Trans></span></button>}
-        {desktopArea?.openBooks && <><button type="button" disabled={busy || transferBusy} onClick={desktopArea.openBooks} aria-label={t({ id: "Books", message: "Books" })} title={t({ id: "Books", message: "Books" })}><WatchIcon name="BookOpen"/><span><Trans id="Books">Books</Trans></span></button></>}
+        {desktopArea?.openBooks && <><button type="button" disabled={busy || transferBusy} onClick={desktopArea.openBooks} aria-label={t({ id: "Books", message: "Books" })} title={t({ id: "Books", message: "Books" })}><WatchIcon name="EReader"/><span><Trans id="Books">Books</Trans></span></button></>}
         {desktopArea?.openStories && <button type="button" disabled={busy || transferBusy} onClick={desktopArea.openStories} title={t({ id: "AI Slop Stories", message: "AI Slop Stories" })}><WatchIcon name="Stories"/><span><Trans id="AI Slop Stories">AI Slop Stories</Trans></span></button>}
         <span className="tsugi-rail-label"><Trans id="Collection">Collection</Trans></span>
         {tabs.map(({ id, label }) => <button key={id} className={id === 'updates' ? 'tsugi-reading-rail-updates' : undefined} aria-label={label} aria-describedby={id === 'updates' && unreadUpdates > 0 ? 'tsugi-reading-unread-description' : undefined} title={label} aria-current={tab === id ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchTab(id)}><WatchIcon name={readerIcons[id]}/><span>{label}</span>{id === 'updates' && unreadUpdates > 0 && <><span className="tsugi-reading-unread-dot" aria-hidden="true" /><span id="tsugi-reading-unread-description" className="sr-only"><Trans id="New unread chapters">New unread chapters</Trans> {unreadUpdates}</span></>}</button>)}
@@ -1443,11 +1501,16 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       designArea="read" localArtwork="/design/yomi/hero-torii.webp"
       title={featured?.title || t({ id: 'A world between pages.', message: 'A world between pages.' })}
       eyebrow={featured ? t({ id: 'Continue reading', message: 'Continue reading' }) : t({ id: 'Reading room', message: 'Reading room' })}
-      description={featured?.lastReadChapter?.name || t({ id: 'Find your next story or return to your collection.', message: 'Find your next story or return to your collection.' })}
+      description={featured ? <>
+        {featured.author && <span className="manga-feature-author">{featured.author}</span>}
+        <span className="manga-feature-chapter">{featuredChapter?.name}{featuredProgress && <> · {t`Page ${featuredPage} of ${featuredPageCount}`}</>}</span>
+        {featuredProgress && <progress className="manga-feature-progress" value={featuredPage} max={featuredPageCount} aria-label={t({id:'Chapter progress',message:'Chapter progress'})}/>}
+      </> : t({ id: 'Find your next story or return to your collection.', message: 'Find your next story or return to your collection.' })}
+      actionFeedback={featured && <button type="button" className="tsugi-read-action manga-feature-details" data-ui="manga-feature-details" disabled={busy} onClick={() => openFeaturedDetails(featured,false)}><Trans id="Open details">Open details</Trans></button>}
       actionLabel={featured ? t({ id: 'Resume reading', message: 'Resume reading' }) : t({ id: 'Explore sources', message: 'Explore sources' })}
       featuredKey={featured ? String(featured.id) : undefined}
       featuredPresentation={featured ? <SeriesArtwork key={String(featured.id)} manga={featured} imported={catalogueEntry(featured)} featured visible={visible} fallbackEnabled={visible && coverFallback} /> : undefined}
-      onNextFeatured={featured && continuing.length>1 ? ()=>setSpotlightChoice({anchor:spotlightAnchor,id:String(continuing[(continuing.indexOf(featured)+1)%continuing.length].id)}) : undefined}
+      onNextFeatured={featured && continuing.length>1 ? ()=>selectFeatured(continuing[(continuing.indexOf(featured)+1)%continuing.length]) : undefined}
       onAction={() => { if (featured) void run(() => resumeManga(featured)); else switchBrowse('sources'); }} disabled={busy} />}
     {!details && (tab === 'history' || tab === 'updates') && <YomiBanner eyebrow={tab === 'history' ? t({ id: 'The path so far', message: 'The path so far' }) : t({ id: 'Back on the shelf', message: 'Back on the shelf' })} title={tab === 'history' ? t({ id: 'Your reading journal.', message: 'Your reading journal.' }) : t({ id: 'One chapter becomes another.', message: 'One chapter becomes another.' })} description={tab === 'history' ? t({ id: 'Return to the exact chapter you opened.', message: 'Return to the exact chapter you opened.' }) : t({ id: 'Newly discovered unread chapters from your library.', message: 'Newly discovered unread chapters from your library.' })} />}
     {!details && tab === 'categories' && <YomiBanner eyebrow={t({ id: 'Collected by you', message: 'Collected by you' })} title={t({ id: 'A home for every story.', message: 'A home for every story.' })} description={t({ id: 'Create shelves for the stories you want to keep together.', message: 'Create shelves for the stories you want to keep together.' })} artwork="/design/shared/hero-train.webp" />}
@@ -1464,7 +1527,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         </div>
       </div>
     </section> : details ? <section>
-      <DetailBackButton className="mb-6" label={t({id:"Back",message:"Back"})} disabled={busy} onClick={() => { setDetails(null); setError(''); if (tab === 'library') void run(loadLibrary); else if (tab === 'history') void run(loadHistory); else if (tab === 'updates') void run(loadUpdates); content.current?.scrollTo(0, 0); }}/>
+      <DetailBackButton className="mb-6" label={t({id:"Back",message:"Back"})} disabled={busy} onClick={() => { if(tab==='library' && featuredReturn.current?.id===String(details.manga.id)) featuredReturn.current.restore=true; else featuredReturn.current=null; setDetails(null); setError(''); if (tab === 'library') void run(loadLibrary); else if (tab === 'history') void run(loadHistory); else if (tab === 'updates') void run(loadUpdates); content.current?.scrollTo(0, 0); }}/>
       {details.refreshWarning && <div className="tsugi-read-error mb-4 flex flex-wrap items-center justify-between gap-3" role="status" data-ui="reader-refresh-warning">
         <div><p>{details.refreshWarning}</p>{readerRecoveryHint(details.refreshWarning) && <p className="text-xs">{readerRecoveryHint(details.refreshWarning)}</p>}<p className="text-xs"><Trans id="Showing saved title details. The issue list may be incomplete.">Showing saved title details. The issue list may be incomplete.</Trans></p></div>
         <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await showManga(details.manga); })}><FiRefreshCw aria-hidden/><Trans id="Retry refresh">Retry refresh</Trans></button>
@@ -1870,19 +1933,28 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     ) : <CardContextMenuHost><section className="tsugi-library-workspace">
       {continuing.length > 0 && libraryView === 'all' && !categoryFilter && !libraryFilter.trim() && <section className="tsugi-reading-resume" aria-label={t({ id: "Continue reading", message: "Continue reading" })}>
         <div className="yomi-section-heading"><h2><Trans id="Continue reading">Continue reading</Trans></h2><button className="tsugi-library-action" disabled={busy} onClick={() => switchTab('history')}><Trans id="Your reading history">Your reading history</Trans><FiChevronRight aria-hidden /></button></div>
-        <div className="tsugi-reading-resume-list">{continuing.slice(0, 3).map((manga) => {
+        <div className="tsugi-reading-resume-list manga-featured-posters" ref={featuredShelf} data-ui="manga-featured-posters"
+          style={{'--manga-feature-index': Math.max(0,featuredRows.findIndex(manga=>featured&&sameReaderTitle(manga,featured)))} as React.CSSProperties}
+          onKeyDown={moveFeatured}>{featuredRows.map((manga) => {
           const chapter = manga.lastReadChapter;
           const pageCount = chapter?.pageCount ?? 0;
           const page = Math.max(1, Math.min(pageCount, (chapter?.lastPageRead ?? 0) + 1));
           const showProgress = !!chapter && !chapter.isRead && pageCount > 0;
-          return <CardContextMenu key={manga.id} title={manga.title} actions={()=>mangaMenu(manga)} disabled={busy||transferBusy}><button className="tsugi-reading-resume-card" disabled={busy} onClick={() => void run(() => resumeManga(manga))}>
-            <MangaCover manga={manga} imported={catalogueEntry(manga)} visible={visible} fallbackEnabled={visible && coverFallback}
+          const title = manga.title;
+          return <div key={manga.id} className="manga-featured-slot"><CardContextMenu title={title} actions={()=>mangaMenu(manga)} disabled={busy||transferBusy}><button type="button" className="tsugi-reading-resume-card manga-featured-poster" data-focus="own" data-reader-featured-id={String(manga.id)}
+            aria-current={featured && sameReaderTitle(featured,manga) ? 'location' : undefined}
+            disabled={busy} onPointerEnter={event=>{if(event.pointerType==='mouse')previewFeatured(manga);}} onPointerLeave={()=>window.clearTimeout(featuredHover.current)}
+            onFocus={()=>selectFeatured(manga)} onClick={() => openFeaturedDetails(manga,true)}>
+            <MangaCover manga={manga} imported={catalogueEntry(manga)} visible={visible} fallbackEnabled={visible && coverFallback} focusFrame
               meter={showProgress ? <progress className="tsugi-cover-resume-progress" value={page} max={pageCount} aria-label={t({ id: "Chapter progress", message: "Chapter progress" })} /> : undefined} />
-            <span><strong>{manga.title}</strong><small className="manga-resume-chapter">{chapter?.name}</small>
-              {showProgress && <small className="tsugi-reading-resume-counter">{page}/{pageCount}</small>}
-              <small className={chapter?.isRead ? "tsugi-reading-resume-label" : "sr-only"}>{chapter?.isRead ? t({ id: "Next chapter", message: "Next chapter" }) : t({ id: "Resume reading", message: "Resume reading" })}</small>
-            </span><FiChevronRight aria-hidden /></button></CardContextMenu>;
-        })}</div>
+            <span><strong>{manga.title}</strong><small className="manga-resume-chapter">{chapter?.name}{showProgress && <> · {page}/{pageCount}</>}</small>
+              {chapter?.isRead && <small className="tsugi-reading-resume-label"><Trans id="Next chapter">Next chapter</Trans></small>}
+              <small className="sr-only"><Trans id="Open details">Open details</Trans></small>
+            </span></button></CardContextMenu>
+            <button type="button" className="manga-feature-resume" aria-label={t`Resume reading ${title}`} title={t`Resume reading ${title}`}
+              disabled={busy} onFocus={()=>selectFeatured(manga)} onClick={()=>{selectFeatured(manga);void run(()=>resumeManga(manga));}}><FiBookOpen aria-hidden/></button>
+          </div>;
+        })}<span className="manga-featured-rim" aria-hidden="true"/></div>
       </section>}
       <div className="tsugi-library-controls">
       {categories.length > 0 && <nav className="tsugi-library-shelves" data-selection-glide="border" aria-label={t({ id: "Library categories", message: "Library categories" })}><button type="button" aria-current={!categoryFilter && libraryView !== 'mal' && libraryView !== 'anilist' ? 'page' : undefined} disabled={busy} onClick={() => {setCategoryFilter(0);setLibraryView('all');}}><Trans id="All shelves">All shelves</Trans></button>{categories.map(category => <button type="button" key={category.id} aria-current={categoryFilter === category.id && libraryView !== 'mal' && libraryView !== 'anilist' ? 'page' : undefined} disabled={busy} onClick={() => {setCategoryFilter(category.id);setLibraryView('all');}}>{category.name}</button>)}<button type="button" data-glide-action="" disabled={busy} onClick={() => switchTab('categories')}><FiPlus aria-hidden /><Trans id="Manage categories">Manage categories</Trans></button><SelectionGlide kind="border" selection={libraryView + ':' + categoryFilter} keyboard/></nav>}
@@ -1917,10 +1989,10 @@ function SeriesArtwork({manga,imported,visible,featured=false,fallbackEnabled=fa
   return <><SeriesBackdrop identity={manga} cover={art} active={visible} featured={featured}/>
     {featured?<div className="tsugi-spotlight-source-cover">{cover}</div>:cover}</>;
 }
-function MangaCover({ manga, imported, visible=true, fallbackEnabled = false, onHeroCover, meter }: { manga: Manga; imported?:ImportedLibraryTitle;visible?:boolean;fallbackEnabled?: boolean; onHeroCover?(cover:HeroCover|null|undefined):void; meter?:React.ReactNode }) {
-  return <SourceMangaCover key={JSON.stringify([manga.id,manga.sourceId,manga.readerIdentity,manga.thumbnailUrl,imported?.key])} manga={manga} imported={imported} visible={visible} fallbackEnabled={fallbackEnabled} onHeroCover={onHeroCover} meter={meter}/>;
+function MangaCover({ manga, imported, visible=true, fallbackEnabled = false, onHeroCover, meter, focusFrame }: { manga: Manga; imported?:ImportedLibraryTitle;visible?:boolean;fallbackEnabled?: boolean; onHeroCover?(cover:HeroCover|null|undefined):void; meter?:React.ReactNode;focusFrame?:boolean }) {
+  return <SourceMangaCover key={JSON.stringify([manga.id,manga.sourceId,manga.readerIdentity,manga.thumbnailUrl,imported?.key])} manga={manga} imported={imported} visible={visible} fallbackEnabled={fallbackEnabled} onHeroCover={onHeroCover} meter={meter} focusFrame={focusFrame}/>;
 }
-function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onHeroCover, meter }: { manga: Manga; imported?:ImportedLibraryTitle;visible:boolean;fallbackEnabled: boolean; onHeroCover?(cover:HeroCover|null|undefined):void; meter?:React.ReactNode }) {
+function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onHeroCover, meter, focusFrame }: { manga: Manga; imported?:ImportedLibraryTitle;visible:boolean;fallbackEnabled: boolean; onHeroCover?(cover:HeroCover|null|undefined):void; meter?:React.ReactNode;focusFrame?:boolean }) {
   const box = React.useRef<HTMLDivElement>(null);
   const custom=useCustomMangaCover(customCoverKeys(imported,manga),visible,box);
   const jacket=useCatalogueJacket(imported,visible&&!custom.pending&&!custom.url,box);
@@ -1971,7 +2043,7 @@ function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onHeroCov
     observer.observe(node);
     return () => { observer.disconnect(); controller.abort(); };
   }, [eligible, manga.title, manga.author, manga.artist, manga.inLibrary]);
-  return <div ref={box} className="tsugi-manga-cover">{custom.url?<img key={custom.url} src={custom.url} alt="" decoding="async" data-cover-origin="custom" onLoad={()=>onHeroCover?.({url:custom.url!,provider:'custom',kind:'cover'})} onError={custom.failed}/>:jacket.url ? <img key={jacket.url} src={jacket.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" data-cover-origin="metadata" onLoad={()=>{jacket.loaded();onHeroCover?.({url:jacket.url!,provider:'catalogue',kind:'cover'});}} onError={jacket.failed}/> : useSource && url && !failed ? <img src={url} alt="" data-cover-origin="source" onLoad={({currentTarget})=>onHeroCover?.(currentTarget.naturalWidth>1&&currentTarget.naturalHeight>1?{url,provider:'source',kind:'cover'}:null)} onError={()=>setFailed(true)} /> : eligible && fallback ? <img src={fallback} alt="" referrerPolicy="no-referrer" data-cover-origin="metadata" onError={() => setFallback('')} /> : <span className="yomi-cover-fallback" aria-hidden="true"><FiBookOpen /><span>{manga.title}</span></span>}{meter}</div>;
+  return <div ref={box} className="tsugi-manga-cover" data-focus-frame={focusFrame ? true : undefined}>{custom.url?<img key={custom.url} src={custom.url} alt="" decoding="async" data-cover-origin="custom" onLoad={()=>onHeroCover?.({url:custom.url!,provider:'custom',kind:'cover'})} onError={custom.failed}/>:jacket.url ? <img key={jacket.url} src={jacket.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" data-cover-origin="metadata" onLoad={()=>{jacket.loaded();onHeroCover?.({url:jacket.url!,provider:'catalogue',kind:'cover'});}} onError={jacket.failed}/> : useSource && url && !failed ? <img src={url} alt="" data-cover-origin="source" onLoad={({currentTarget})=>onHeroCover?.(currentTarget.naturalWidth>1&&currentTarget.naturalHeight>1?{url,provider:'source',kind:'cover'}:null)} onError={()=>setFailed(true)} /> : eligible && fallback ? <img src={fallback} alt="" referrerPolicy="no-referrer" data-cover-origin="metadata" onError={() => setFallback('')} /> : <span className="yomi-cover-fallback" aria-hidden="true"><FiBookOpen /><span>{manga.title}</span></span>}{meter}</div>;
 }
 
 export { ReadSetupPage } from './read-setup-page';

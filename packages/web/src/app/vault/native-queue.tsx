@@ -778,7 +778,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           </button>)}
           <p className="tsugi-rail-label"><Trans>Media</Trans></p>
           <button type="button" className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={t`Music downloads`} title={t`Music downloads`} aria-pressed={kind==='audio'} onClick={()=>{setDestination('local');setKind('audio');}}><WatchIcon name="Disc"/><span><Trans>Music</Trans></span></button>
-          <button type="button" className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={t`Books in downloads`} title={t`Books in downloads`} aria-pressed={kind==='books'} onClick={()=>{setDestination('local');setKind('books');}}><WatchIcon name="BookOpen"/><span><Trans>Books</Trans></span></button>
+          <button type="button" className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={t`Books in downloads`} title={t`Books in downloads`} aria-pressed={kind==='books'} onClick={()=>{setDestination('local');setKind('books');}}><WatchIcon name="EReader"/><span><Trans>Books</Trans></span></button>
           {supportsNativeTorBox()&&<><p className="tsugi-rail-label"><Trans>Connections</Trans></p><button type="button" className="tsugi-dashboard-nav" disabled={navigationDisabled} aria-label={t`TorBox downloads`} title={t`TorBox downloads`} aria-pressed={destination==='torbox'} onClick={()=>{cancelClipboard();setPreviewId('');setDestination('torbox');}}><WatchIcon name="Plug"/><span>TorBox</span><span className="kura-connection-dot" data-connected={torboxConnected===true} aria-hidden="true"/></button></>}
         </nav>
       </div>

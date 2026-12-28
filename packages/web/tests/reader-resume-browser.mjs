@@ -307,6 +307,61 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     }
     await page.setViewportSize({width:1440,height:1000});
     assert.ok(!queried.includes('Tsugi Original Fixture'),'a working jacket is projected without public lookup');
+    const posters=read.locator('[data-ui="manga-featured-posters"]');
+    const firstPoster=posters.locator('[data-reader-featured-id="1"]'), secondPoster=posters.locator('[data-reader-featured-id="2"]');
+    await firstPoster.waitFor();
+    await page.setViewportSize({width:1861,height:1096});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await firstPoster.focus();
+    await page.keyboard.press('Home');
+    assert.ok(await firstPoster.evaluate(node=>getComputedStyle(node).outlineStyle==='none'&&getComputedStyle(node.querySelector('[data-focus-frame]')).outlineStyle==='solid'),
+      'keyboard focus is painted on the portrait artwork, never a square around its text');
+    await read.locator('.tsugi-reading-content').evaluate(node=>node.scrollTo({top:0,behavior:'instant'}));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manga-reference-top.png')});
+    await posters.scrollIntoViewIfNeeded();
+    const rimX=()=>posters.locator('.manga-featured-rim').evaluate(node=>node.getBoundingClientRect().x);
+    const start=await rimX();
+    const heroButtons=await hero.locator('.tsugi-spotlight-copy > button').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect()));
+    assert.ok(heroButtons.length===2&&heroButtons.every(box=>box.height>=44)&&Math.abs(heroButtons[0].top-heroButtons[1].top)<=1,'featured actions share a visible baseline');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manga-reference-shelf-before.png')});
+    const moving=await posters.evaluate(async node=>{
+      node.querySelector('[data-reader-featured-id="2"]').focus();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const animation=node.querySelector('.manga-featured-rim').getAnimations().find(a=>a.transitionProperty==='transform');
+      if(!animation)return false;
+      animation.pause();animation.currentTime=115;return true;
+    });
+    assert.ok(moving,'portrait focus ring animates rather than jumps');
+    const mid=await rimX();
+    assert.ok(mid>start+5,'ring travels between covers');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manga-reference-shelf-mid-glide.png')});
+    await posters.locator('.manga-featured-rim').evaluate(node=>node.getAnimations().forEach(a=>a.play()));
+    await page.waitForFunction(()=>!document.querySelector('.manga-featured-rim').getAnimations().length);
+    const end=await rimX();
+    assert.ok(end>mid+5,'the captured middle frame is not the final position');
+    assert.equal(await secondPoster.getAttribute('aria-current'),'location');
+    await hero.getByRole('heading',{name:'ZZ Missing Fixture',exact:true}).waitFor();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manga-reference-shelf-after.png')});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.setViewportSize({width:440,height:900});
+    await secondPoster.press('ArrowLeft');
+    assert.equal(await firstPoster.getAttribute('aria-current'),'location');
+    assert.equal(await posters.locator('.manga-featured-rim').evaluate(node=>getComputedStyle(node).transitionDuration),'0s');
+    assert.ok(await read.locator('.tsugi-reading-content').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'portrait shelf does not widen compact canvas');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manga-reference-compact-reduced.png')});
+    await page.setViewportSize({width:1440,height:1000});
+    await firstPoster.focus();
+    const savedScroll=await read.locator('.tsugi-reading-content').evaluate(node=>node.scrollTop);
+    await firstPoster.press('Enter');
+    await read.locator('.reader-edition-hero').getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
+    await read.getByRole('button',{name:'Back',exact:true}).click();
+    await page.waitForFunction(()=>document.activeElement?.dataset.readerFeaturedId==='1');
+    assert.equal(await firstPoster.getAttribute('aria-current'),'location');
+    assert.ok(Math.abs((await read.locator('.tsugi-reading-content').evaluate(node=>node.scrollTop))-savedScroll)<=3,'return restores the exact featured shelf viewport');
+    assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter??null),null,'opening details does not silently start reading');
+    await hero.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
+    console.log('PASS: portrait shelf focus glides, shares the actual manga identity with hero, and returns to the exact cover with compact reduced motion.');
+
     await hero.getByRole('button',{name:'Next featured title',exact:true}).click();
     await hero.locator('[data-artwork-provider="anilist"] img').waitFor();
     assert.equal(await hero.locator('[data-artwork-provider="anilist"] img').getAttribute('src'),art);
@@ -430,6 +485,10 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     const id=Number(await row.locator('[data-reader-chapter-id]').getAttribute('data-reader-chapter-id'));
     await row.getByRole('button',{name:/Download chapter/}).click();
     await page.waitForFunction(expected=>window.__readerFixture.requests.some(action=>action.kind==='enqueue-downloads'&&action.ids.length===1&&action.ids[0]===expected),id);
+    await read.getByRole('button',{name:'Back',exact:true}).click();
+    await posters.getByRole('button',{name:'Resume reading Tsugi Original Fixture',exact:true}).press('Enter');
+    await page.locator('.tsugi-chapter-reader').waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.id),11,'one-click per-poster resume still opens exactly the saved chapter');
     console.log('PASS: unchanged Library and edition flow; source artwork, exact catalogue fallback, opt-out, responsive hero and single-chapter download.');
   }finally{await page.close();}
 }

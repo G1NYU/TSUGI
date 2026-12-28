@@ -111,7 +111,7 @@ import { verifyMihonReconstructionBrowser } from './mihon-reconstruction-browser
 import { verifyDiscordPresenceBrowser } from './discord-presence-browser.mjs';
 import { verifyDiscordAccountBrowser } from './discord-account-browser.mjs';
 import { verifyDiscordWebhooksBrowser } from './discord-webhooks-browser.mjs';
-import { verifyYouTubeSessionBrowser } from './youtube-session-browser.mjs';
+import { verifyYouTubeSessionBrowser, verifyYouTubeManualNextBrowser } from './youtube-session-browser.mjs';
 import { verifyInkVideoSearchBrowser } from './ink-video-search-browser.mjs';
 import { verifySoundCloudBrowser } from './soundcloud-browser.mjs';
 import { verifyDownloadCleanupBrowser, verifyReaderReleaseBrowser } from './download-cleanup-browser.mjs';
@@ -144,6 +144,7 @@ import { verifySharedPalette } from './shared-search-palette-browser.mjs';
 import { verifyAnimeThemeCommand } from './anime-theme-command-browser.mjs';
 import { verifyMyAiringBrowser } from './my-airing-browser.mjs';
 import { verifyAnimeFeaturedBrowser } from './anime-featured-browser.mjs';
+import { verifyAnimePosterGlideBrowser } from './anime-poster-glide-browser.mjs';
 import { verifyAnimeTvVersionBrowser, verifyAnimeThemeDiscoveryBrowser } from './anime-tv-version-browser.mjs';
 import { verifyWatchWindowChromeBrowser } from './watch-window-chrome-browser.mjs';
 import { verifyAccountAvatarsBrowser } from './account-avatars-browser.mjs';
@@ -961,6 +962,7 @@ readerSmoke: try {
     ['verifyMusicSearchHistoryBrowser', browser => verifyMusicSearchHistoryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicSearchSourceBrowser', browser => verifyMusicSearchSourceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicFollowingBrowser', browser => verifyMusicFollowingBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyAnimePosterGlideBrowser', browser => verifyAnimePosterGlideBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAnimeFeaturedBrowser', browser => verifyAnimeFeaturedBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAnimeMusicBrowser', browser => verifyAnimeMusicBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAnimeMusicShowcaseBrowser', browser => verifyAnimeMusicShowcaseBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1065,6 +1067,7 @@ readerSmoke: try {
     ['verifyMusicReferenceBrowser', browser => verifyMusicReferenceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicLyricsBrowser', browser => verifyMusicLyricsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyBrushHeadingsBrowser', browser => verifyBrushHeadingsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyYouTubeManualNextBrowser', browser => verifyYouTubeManualNextBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyYouTubeSessionBrowser', browser => verifyYouTubeSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyInkVideoSearchBrowser', browser => verifyInkVideoSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySoundCloudBrowser', browser => verifySoundCloudBrowser({ browser, origin, installDesktopFixture })],

@@ -1082,12 +1082,12 @@ export function MusicDiscover({
     lane.focus({preventScroll:true});
     lane.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   };
-  const collections:LiveDiscoverPick[]=uniqueArtwork.filter(({item})=>item.type==='album'||item.type==='playlist').slice(0,3).map(({row,item})=>{
+  const collections:LiveDiscoverPick[]=uniqueArtwork.filter(({item})=>item.type==='album'||item.type==='playlist').slice(0,12).map(({row,item})=>{
     const open=()=>openCatalogItem(row,item);
     return {key:JSON.stringify([row.metadata,item.type,item.id]),item,open,actions:!row.metadata&&source&&collectionActionsFor
       ? collectionActionsFor(source,item) : [{id:'open-collection',label:item.type==='album'?t`Explore album`:t`Explore playlist`,icon:'musicLibrary',run:open}]};
   });
-  const visiblePicks=collections.length>0?collections:heroItems.slice(0,3).flatMap(({row,item})=>{
+  const visiblePicks=collections.length>0?collections:uniqueArtwork.filter(({item})=>item.type==='track').slice(0,12).flatMap(({row,item})=>{
     if(item.type!=='track'||!source)return [];
     const track=catalogTrack(item),open=()=>openCatalogItem(row,item);
     const actions:CardContextAction[]=row.metadata?shelfNavigation(row,item):[

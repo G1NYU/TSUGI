@@ -17,11 +17,11 @@ export async function verifyBooksCarouselBrowser({browser,origin,installDesktopF
   const seed=async count=>page.evaluate(async({count,pdf})=>{
     const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('tsugi-local-books-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
     const covers=[];
-    for(const [index,color] of ['#633c47','#344b65','#825735','#3a5059','#3a384f','#574b38','#4d3b35'].entries()){
+    for(const [index,color] of ['#633c47','#e5e3d8','#825735','#3a5059','#3a384f','#574b38','#4d3b35'].entries()){
       const canvas=document.createElement('canvas');canvas.width=240;canvas.height=360;
       const ctx=canvas.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,240,360);
-      ctx.strokeStyle='#e2d5be';ctx.lineWidth=1.5;ctx.strokeRect(16,16,208,328);
-      ctx.fillStyle='#efe6d6';ctx.font='20px serif';ctx.textAlign='center';ctx.fillText('Library',120,82);ctx.fillText('Volume '+(index+1),120,108);
+      ctx.strokeStyle=index===1?'#514c42':'#e2d5be';ctx.lineWidth=1.5;ctx.strokeRect(16,16,208,328);
+      ctx.fillStyle=index===1?'#332f28':'#efe6d6';ctx.font='20px serif';ctx.textAlign='center';ctx.fillText('Library',120,82);ctx.fillText('Volume '+(index+1),120,108);
       ctx.beginPath();ctx.arc(120,196,60,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(58,290);ctx.lineTo(120,132);ctx.lineTo(182,290);ctx.stroke();
       covers.push(await new Promise(resolve=>canvas.toBlob(resolve,'image/png')));
     }
@@ -95,6 +95,72 @@ export async function verifyBooksCarouselBrowser({browser,origin,installDesktopF
     assert.equal(await shelf.locator('.cue-book-wrapper').count(),1);
     await seed(13);await refresh();
     await shelf.locator('.cue-book-wrapper').nth(3).waitFor({state:'attached'});
+    // Reference-inspired category accordion is separate from the Cue library
+    // and operates the same filters. Freeze a real middle transition frame.
+    const panels=books.locator('[data-ui="book-filter-panels"]');
+    await page.setViewportSize({width:1861,height:1096});
+    await panels.scrollIntoViewIfNeeded();
+    const widths=()=>panels.locator('.book-filter-panel').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().width));
+    const before=await widths();
+    assert.ok(before[0]>before[1]*3&&Math.abs(before[1]-before[2])<1,'one wide panel and two equal poster strips');
+    assert.equal(await panels.locator('[data-expanded=true]').count(),1);
+    await panels.locator('.book-filter-art img').first().waitFor();
+    assert.equal(await panels.locator('.book-filter-art img').first().evaluate(node=>getComputedStyle(node).objectFit),'cover','art fills both panel and strip while retaining the real jacket');
+    if(screenshotDir){await page.screenshot({path:join(screenshotDir,'books-reference-closed.png')});await panels.screenshot({path:join(screenshotDir,'books-reference-panel-closed.png')});}
+    await panels.getByRole('button',{name:'Formats',exact:true}).focus();
+    const moving=await panels.evaluate(async node=>{
+      node.querySelectorAll('.book-filter-heading')[1].click();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const animations=node.getAnimations({subtree:true}).filter(animation=>animation.transitionProperty==='flex-grow');
+      for(const animation of node.getAnimations({subtree:true})){animation.pause();animation.currentTime=125;}
+      return animations.length;
+    });
+    assert.equal(moving,2,'both outgoing and incoming panels glide');
+    const middle=await widths();
+    assert.ok(middle[0]<before[0]-5&&middle[0]>before[1]+5&&middle[1]>before[1]+5&&middle[1]<before[0]-5,'actual intermediate widths: '+JSON.stringify({before,middle}));
+    if(screenshotDir){await page.screenshot({path:join(screenshotDir,'books-reference-mid-glide.png')});await panels.screenshot({path:join(screenshotDir,'books-reference-panel-mid-glide.png')});}
+    if(screenshotDir&&process.env.TSUGI_READER_MOTION_CLIP==='1'){
+      // Sample actual paused renderer frames, not a reconstruction of motion.
+      const frameDir=join(screenshotDir,'books-reference-frames');await mkdir(frameDir,{recursive:true});
+      for(let index=0;index<=18;index++){
+        const ms=index*17;
+        await panels.evaluate((node,time)=>node.getAnimations({subtree:true}).forEach(animation=>{animation.currentTime=time;}),ms);
+        await panels.screenshot({path:join(frameDir,'frame-'+String(index).padStart(3,'0')+'.png')});
+      }
+    }
+    await panels.evaluate(node=>node.getAnimations({subtree:true}).forEach(animation=>animation.play()));
+    await page.waitForFunction(()=>!document.querySelector('[data-ui="book-filter-panels"]').getAnimations({subtree:true}).some(a=>a.transitionProperty==='flex-grow'));
+    const after=await widths();
+    assert.ok(after[1]>after[0]*3&&Math.abs(after[0]-after[2])<1,'Formats expands and siblings compress');
+    if(screenshotDir){await page.screenshot({path:join(screenshotDir,'books-reference-open.png')});await panels.screenshot({path:join(screenshotDir,'books-reference-panel-open.png')});}
+    await panels.getByRole('button',{name:'EPUB books',exact:true}).press('Enter');
+    assert.equal(await books.getByRole('combobox',{name:'Book format',exact:true}).inputValue(),'epub');
+    await books.getByText('No books match your filters.',{exact:true}).waitFor();
+    await panels.getByRole('button',{name:'Every format',exact:true}).press('Enter');
+    await shelf.waitFor();
+    assert.equal(await title(),'Volume 01');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.setViewportSize({width:440,height:900});
+    await panels.getByRole('button',{name:'Sort collection',exact:true}).press('Enter');
+    assert.equal(await panels.getByRole('button',{name:'Sort collection',exact:true}).getAttribute('aria-expanded'),'true');
+    assert.equal(await panels.locator('.book-filter-panel').last().evaluate(node=>getComputedStyle(node).transitionDuration),'0s');
+    assert.ok(await panels.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'compact accordion fits');
+    for (const action of await panels.getByRole('button',{name:'By title',exact:true}).all()) {
+      assert.ok(await action.evaluate(node=>{const box=node.getBoundingClientRect();return box.width>=44&&box.height>=44;}));
+    }
+    await panels.getByRole('button',{name:'By title',exact:true}).press('Enter');
+    assert.equal(await books.getByRole('combobox',{name:'Book sort',exact:true}).inputValue(),'title');
+    await panels.getByRole('button',{name:'Recently opened',exact:true}).press('Enter');
+    if(screenshotDir){await panels.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'books-reference-compact-reduced.png')});}
+    await page.setViewportSize({width:2048,height:1124});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await panels.getByRole('button',{name:'Reading status',exact:true}).press('Enter');
+    await panels.getByRole('button',{name:'Currently reading',exact:true}).press('Enter');
+    await books.getByText('No books match your filters.',{exact:true}).waitFor();
+    await panels.getByRole('button',{name:'All saved books',exact:true}).press('Enter');
+    await shelf.waitFor();await settled();
+    console.log('PASS: Book filter panels glide, use exact existing choices, and preserve the original collection layouts and compact keyboard controls.');
+
     if(screenshotDir){
       await mkdir(screenshotDir,{recursive:true});
       await books.locator('.tsugi-books-content').evaluate(node=>node.scrollTo({top:0,behavior:'instant'}));

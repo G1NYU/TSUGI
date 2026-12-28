@@ -14,8 +14,10 @@ import { t } from '@lingui/core/macro';
 import { MalCollectionPanel } from './mal-collection-panel';
 import { AnimeDiscovery } from './anime-discovery';
 import { WatchCatalogueBoard } from './watch-catalogue-board';
-import { ANIME_MOVIE_FORMAT,PublicAnimeDiscovery,type PublicAnimeItem } from './anime-public-discovery';
+import { ANIME_MOVIE_FORMAT,PublicAnimeDiscovery,PublicPoster,type PublicAnimeItem } from './anime-public-discovery';
 import { Artwork, PosterCard } from '@/components/media/cards';
+import { MediaRow } from '@/components/media/media-row';
+import { AnimePosterGlide } from './anime-poster-glide';
 import { CardContextMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { MovieGlyph } from '@/components/movie-icons';
 import { TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
@@ -123,6 +125,7 @@ export function MalAnimeLibrary({ref,onNestedViewChange,profileId,posterPattern,
   };
   const [featured,setFeatured]=React.useState<PublicAnimeItem[]>([]);
   const [featureId,setFeatureId]=React.useState<string>();
+  const [featureReveal,setFeatureReveal]=React.useState<{index:number;onDone():void}>();
   const featureIndex=Math.max(0,featured.findIndex(item=>item.id===featureId));
   const feature=featured[featureIndex];
   const showCarousel=!feature||featured.length>1;
@@ -137,6 +140,7 @@ export function MalAnimeLibrary({ref,onNestedViewChange,profileId,posterPattern,
   const [heroPaused,setHeroPaused]=React.useState(false);
   const [heroHovered,setHeroHovered]=React.useState(false);
   const [heroFocused,setHeroFocused]=React.useState(false);
+  const [shelfEngaged,setShelfEngaged]=React.useState(false);
   const [blurOpen,setBlurOpen]=React.useState(false);
   const reducedMotion=useReducedMotion();
   const overviewVisible=view==='home'&&!setupOnly&&!detailOpen&&historyActive;
@@ -171,7 +175,7 @@ export function MalAnimeLibrary({ref,onNestedViewChange,profileId,posterPattern,
     return()=>{observer?.disconnect();hub.style.removeProperty('--anime-nav-measured-height');};
   },[overviewVisible]);
   React.useEffect(()=>{
-    if(!overviewVisible){setHeroHovered(false);setHeroFocused(false);setBlurOpen(false);return;}
+    if(!overviewVisible){setHeroHovered(false);setHeroFocused(false);setShelfEngaged(false);setBlurOpen(false);return;}
     const node=heroRef.current;
     const updateVisibility=()=>setDocumentVisible(!document.hidden);
     updateVisibility();
@@ -182,12 +186,16 @@ export function MalAnimeLibrary({ref,onNestedViewChange,profileId,posterPattern,
     return()=>{observer?.disconnect();document.removeEventListener('visibilitychange',updateVisibility);};
   },[overviewVisible]);
   React.useEffect(()=>{
-    if(!overviewVisible||busy||reducedMotion||heroPaused||heroHovered||heroFocused||blurOpen||!heroVisible||!documentVisible||!nextFeatureKey||nextFeatureKey===featureKey)return;
+    if(!overviewVisible||busy||reducedMotion||heroPaused||heroHovered||heroFocused||shelfEngaged||blurOpen||!heroVisible||!documentVisible||!nextFeatureKey||nextFeatureKey===featureKey)return;
     const timer=window.setTimeout(()=>setFeatureId(nextFeatureKey),FEATURE_ROTATION_MS);
     return()=>window.clearTimeout(timer);
-  },[overviewVisible,busy,reducedMotion,heroPaused,heroHovered,heroFocused,blurOpen,heroVisible,documentVisible,nextFeatureKey,featureKey]);
+  },[overviewVisible,busy,reducedMotion,heroPaused,heroHovered,heroFocused,shelfEngaged,blurOpen,heroVisible,documentVisible,nextFeatureKey,featureKey]);
   function moveHero(direction:number){
-    if(featured.length)setFeatureId(featured[(featureIndex+direction+featured.length)%featured.length].id);
+    if(featured.length){
+      const index=(featureIndex+direction+featured.length)%featured.length;
+      setFeatureId(featured[index].id);
+      setFeatureReveal({index,onDone:()=>setFeatureReveal(undefined)});
+    }
     else setIllustration(index=>(index+direction+artwork.length)%artwork.length);
   }
   const [selected,setSelected]=React.useState<number|null>(null);
@@ -356,6 +364,17 @@ export function MalAnimeLibrary({ref,onNestedViewChange,profileId,posterPattern,
           </Popover>
         </div>
       </section>
+      {!setupOnly&&!detailOpen&&featured.length>0&&<AnimePosterGlide data-ui="anime-featured-shelf" selected={featureKey}
+        onPreview={id=>{if(!busy)setFeatureId(id);}}
+        onPointerEnter={()=>setShelfEngaged(true)} onPointerLeave={event=>setShelfEngaged(event.currentTarget.contains(document.activeElement))}
+        onFocusCapture={()=>setShelfEngaged(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setShelfEngaged(event.currentTarget.matches(':hover'));}}>
+        <MediaRow id="anime-featured-season" title={t`This season`} shape="poster" contained animateCards={false} reveal={featureReveal}
+          action={<button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={()=>navigate('seasonal')}><Trans>View all</Trans><MovieGlyph name="forward"/></button>}>
+          {featured.map(item=><div key={item.id} data-anime-feature-id={item.id} data-anime-selected={featureKey===item.id||undefined} aria-current={featureKey===item.id||undefined}>
+            <PublicPoster item={item} busy={busy} posterPattern={posterPattern} showMalBadges={showMalBadges} openTitle={openTitle} cardActions={cardActions}/>
+          </div>)}
+        </MediaRow>
+      </AnimePosterGlide>}
       {!setupOnly&&!detailOpen&&<PublicAnimeDiscovery showMalBadges={showMalBadges} posterPattern={posterPattern} active={historyActive} busy={busy} cardActions={cardActions} openTitle={openTitle} onFeatured={receiveFeatured} overview={{resume:editorialOnly?editorialResume:<HistoryShelf profileId={profileId} rows={animeHistory} busy={busy} open={openHistory} run={run} onChanged={setHistory} onViewAll={()=>navigate('continue')}/>,openDiscover:()=>navigate('discover'),openSeasonal:()=>navigate('seasonal'),openSchedule:()=>navigate('schedule'),openFilms:()=>browse({format:ANIME_MOVIE_FORMAT}),openGenre:genre=>browse({genre})}}/>}
       <Shelf title={t({id:'Watching in My List',message:'Watching in My List'})} rows={rows.filter(row=>row.status==='active')} busy={busy} onSelect={choose} covers={coverEnabled}/>
       <Shelf title={t({id:'Anime films in My List',message:'Anime films in My List'})} rows={rows.filter(row=>row.format.toLowerCase()==='movie')} busy={busy} onSelect={choose} covers={coverEnabled}/>

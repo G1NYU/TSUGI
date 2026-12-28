@@ -104,7 +104,7 @@ export function StoriesPage() {
         <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} aria-label={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} disabled={!!pending} onClick={openStorySearch}><WatchIcon name="Search"/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
         <span className="tsugi-rail-label"><Trans id="Read">Read</Trans></span>
         {actions?.openManga && <button type="button" onClick={actions.openManga}><WatchIcon name="Manga"/><span><Trans id="Manga">Manga</Trans></span></button>}
-        {actions?.openBooks && <button type="button" onClick={actions.openBooks}><WatchIcon name="BookOpen"/><span><Trans id="Books">Books</Trans></span></button>}
+        {actions?.openBooks && <button type="button" onClick={actions.openBooks}><WatchIcon name="EReader"/><span><Trans id="Books">Books</Trans></span></button>}
         <button type="button" aria-current="page"><WatchIcon name="Stories"/><span><Trans id="AI Slop Stories">AI Slop Stories</Trans></span></button>
       </nav>
     </TsugiRail>

@@ -772,6 +772,7 @@ export function MusicPage({
     onChange:(enabled:boolean)=>{
       revokeNativeTransition();
       setAutoMixSource(enabled?playingSource.id:null);
+      if(enabled)toast.dismiss('tsugi-automix-empty');
       if(enabled && eclipsePlaying && repeat==='off')setQueue(items=>withoutUpcomingSearch(items,queueIndex));
       if(!enabled){setRadioEnd(null);setQueue(items=>withoutUpcomingAutoMix(items,queueIndex));}
     },
@@ -2384,7 +2385,7 @@ export function MusicPage({
       return;
     }
     setQueue(items=>consumeQueuePriority(items,at));
-    void play(track,at,source,true,resumeAt,fade,undefined,entry.autoMix===true);
+    void play(track,at,source,true,resumeAt,fade,undefined,entry.autoMix===true&&eclipseSource(source));
   }
   function changeArtistFollowing(artist: FollowedArtist, following: boolean) {
     const next = writeArtistFollowing(artist, following);
@@ -2644,10 +2645,10 @@ export function MusicPage({
     const at=eclipseAutoMix ? eclipseAutoMixNextIndex(currentQueue,queueIndex,shuffle) : nextQueueIndex(currentQueue,queueIndex,shuffle,repeat);
     if(at<0){
       if(auto)setPaused(true);
-      if(((auto&&autoMix)||eclipseAutoMix||sameCollection)&&source&&playing){
+      if((autoMix||sameCollection)&&source&&playing){
         const intent={request:playbackRequest.current,sourceId:source.id,seedId:playing.id,manual:!auto,collection:sameCollection};
         setRadioEnd(current=>current?.request===intent.request&&current.manual&&current.collection===intent.collection ? current : intent);
-      }else if(!auto && eclipsePlaying && repeat==='off'){
+      }else if(!auto && canAutoMix && repeat==='off'){
         toast.info(t`Up Next is empty. Add a track or turn on AutoMix.`,{id:'tsugi-automix-empty',style:autoMixToastStyle});
       }
       return;
@@ -2692,13 +2693,13 @@ export function MusicPage({
     };
     if(playError){noNextTrack();return;}
     if(!suggestions||suggestions.sourceId!==playingSource.id||suggestions.seedId!==suggestionSeed?.id)return;
-    if(playingSource.kind==='youtube-music'&&suggestions.kind!=='radio'){setRadioEnd(null);return;}
+    if(playingSource.kind==='youtube-music'&&suggestions.kind!=='radio'){noNextTrack();return;}
     if(suggestions.error){if(!anchorTrack||anchorTrack===playing)noNextTrack();return;}
     if(radioEnd.collection&&suggestions.kind==='artist'&&!suggestions.loading){noNextTrack();return;}
     if((!eclipseContinuation||(!radioEnd.manual&&!radioEnd.collection))&&(suggestions.loading||suggestions.loadingMore))return;
     const extra=eclipseContinuation
       ? eclipseAutoMixTracks(currentQueue,queueIndex,playingSource.id,playing.id,eclipseRadioCandidates(suggestions.tracks))
-      : radioContinuation(currentQueue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{automatic:true,enabled:autoMix,shuffle,repeat,distinctRecordings:eclipsePlaying});
+      : radioContinuation(currentQueue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{automatic:true,enabled:autoMix,shuffle,repeat,distinctRecordings:eclipsePlaying}).map(track=>({...track,autoMix:true as const}));
     if(!extra.length&&(suggestions.loading||suggestions.loadingMore))return;
     if(!extra.length && suggestions.more && !suggestions.pageError && suggestions.loadMore){
       suggestions.loadMore();return;

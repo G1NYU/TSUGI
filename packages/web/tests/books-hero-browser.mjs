@@ -69,8 +69,13 @@ export async function verifyBooksHeroBrowser({browser,origin,installDesktopFixtu
           const hero=screen.querySelector('[data-ui="landscape-spotlight"]');
           if(hero){
             const art=hero.querySelector('.tsugi-spotlight-backdrop');
-            const style=getComputedStyle(hero), bounds=screen.querySelector('.tsugi-reading-content').getBoundingClientRect(), a=art?.getBoundingClientRect();
-            const sample=[hero.dataset.readHero,style.borderTopWidth,style.borderTopLeftRadius,style.overflow,!!hero.querySelector('.tsugi-reading-hero-header'),a?Math.round(a.top-bounds.top):null,a?Math.round(a.left-bounds.left):null,a?Math.round(bounds.right-a.right):null];
+            const style=getComputedStyle(hero), port=screen.querySelector('.tsugi-reading-content'), bounds=port.getBoundingClientRect(), a=art?.getBoundingClientRect();
+            // The new accordion pushes the library controls lower, so browser
+            // auto-scroll may enter the frame trace. The art must meet the
+            // logical content origin at *every* scroll position, not stay
+            // glued to the viewport while the user scrolls.
+            const logicalTop=a?Math.round(a.top-bounds.top+port.scrollTop):null;
+            const sample=[hero.dataset.readHero,style.borderTopWidth,style.borderTopLeftRadius,style.overflow,!!hero.querySelector('.tsugi-reading-hero-header'),logicalTop,a?Math.round(a.left-bounds.left):null,a?Math.round(bounds.right-a.right):null];
             const samples=window.__bookHeroFrames;
             if(samples.length<1200&&JSON.stringify(samples.at(-1))!==JSON.stringify(sample))samples.push(sample);
           }
@@ -226,6 +231,19 @@ export async function verifyBooksHeroBrowser({browser,origin,installDesktopFixtu
       await setWidth(width);await assertPendingReaderArt(backdrop,width);await lightContrast();
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'books-hero-light-ready-'+width+'.png'),animations:'disabled'});
     }
+    // A real, intentional scroll must move the entire hero including its
+    // art; the normalized check still detects any independent offset.
+    const scrollProof=await hero.evaluate(async node=>{
+      const port=node.closest('.tsugi-reading-content'), art=node.querySelector('.tsugi-spotlight-backdrop');
+      port.scrollTop=16;
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      const raw=art.getBoundingClientRect().top-port.getBoundingClientRect().top;
+      const scroll=port.scrollTop;
+      port.scrollTop=0;
+      return {raw,scroll,logical:raw+scroll};
+    });
+    assert.ok(scrollProof.scroll===16&&Math.abs(scrollProof.raw+16)<=1&&Math.abs(scrollProof.logical)<=1,
+      'full-bleed art scrolls with the physical content origin: '+JSON.stringify(scrollProof));
     const samples=await page.evaluate(()=>window.__bookHeroFrames);
     assert.ok(samples.length>0&&samples.every(sample=>JSON.stringify(sample)===JSON.stringify(['books','0px','0px','visible',true,0,0,0])),
       'every sampled Books hero frame uses the stable shared layout: '+JSON.stringify(samples));

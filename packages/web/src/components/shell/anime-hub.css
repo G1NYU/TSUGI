@@ -346,3 +346,24 @@
   :root[data-host='desktop'] .tsugi-anime-more {min-block-size:44px;padding-inline:10px;font-size:12px;}
   :root[data-host='desktop'] .tsugi-anime-primary-tabs .tsugi-beui-trigger {padding-inline:10px;font-size:12px;}
 }
+
+/* A single outline glides between the actual poster edges. Use the existing
+   carousel's content viewport and keep the interactive cards stationary. */
+.tsugi-anime-glide-region{position:relative;min-width:0}
+.tsugi-anime-glide-clip{position:absolute;inset:0 auto auto 0;z-index:5;overflow:hidden;pointer-events:none}
+.tsugi-anime-glide-marker{position:absolute;transform-origin:top left;pointer-events:none;border:2px solid var(--tsugi-focus,#fff);box-shadow:inset 0 0 0 1px #0008,0 0 4px #0008;box-sizing:border-box}
+.tsugi-anime-glide-region [data-anime-selected] [data-ui='poster-card-image']{outline:2px solid var(--tsugi-focus);outline-offset:-2px}
+.tsugi-anime-glide-region:has(.tsugi-anime-glide-clip:not([hidden])) [data-anime-selected] [data-ui='poster-card-image']{outline-color:transparent}
+.tsugi-anime-glide-region [data-anime-glide-current]:focus-visible,.tsugi-anime-glide-region [data-anime-glide-current]:focus-visible [data-focus-frame]{outline-color:transparent!important}
+.tsugi-anime-glide-region [data-anime-selected] [data-ui='poster-card-title']{color:var(--tsugi-ink);font-weight:700}
+[data-ui='anime-featured-shelf']{margin-block:0 28px}
+@media (prefers-reduced-motion:no-preference){
+  .tsugi-anime-hero[data-feature-id] .tsugi-anime-title-art{animation:tsugi-anime-art-in .32s ease-out both}
+  .tsugi-anime-hero[data-feature-id] .tsugi-anime-feature-poster [data-ui='artwork']{animation:tsugi-anime-poster-in .25s cubic-bezier(.2,0,0,1) both}
+}
+@keyframes tsugi-anime-art-in{from{opacity:.35}to{opacity:1}}
+@keyframes tsugi-anime-poster-in{from{opacity:.55;translate:9px 0}to{opacity:1;translate:0 0}}
+@media(forced-colors:active){
+  .tsugi-anime-glide-clip{display:none}
+  .tsugi-anime-glide-region [data-anime-selected] [data-ui='poster-card-image'],.tsugi-anime-glide-region [data-anime-glide-current]:focus-visible,.tsugi-anime-glide-region [data-anime-glide-current]:focus-visible [data-focus-frame]{outline-color:Highlight!important}
+}

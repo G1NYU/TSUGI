@@ -81,6 +81,55 @@ function installYouTubeSessionFixture() {
   };
 }
 
+/** User's actual Discover → Play → Automix → Next flow, independent of
+ * session, crossfade and catalogue tests. Every media request is a fixture. */
+export async function verifyYouTubeManualNextBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  const page=await browser.newPage({viewport:{width:1861,height:1096},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(20_000);
+  const yt='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+  const errors=[];page.on('pageerror',error=>errors.push(String(error)));
+  try{
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installYouTubeSessionFixture.toString()})();localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
+    await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]');
+    const hero=music.getByRole('region',{name:'Featured music',exact:true});
+    const player=music.locator('.tsugi-mini-player');
+    const queue=music.locator('[data-ui="mini-queue"]');
+    const count=queue.locator('.tsugi-mini-queue-count');
+    const loads=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').map(msg=>msg.url));
+    await hero.getByRole('heading',{name:'Native fixture track',exact:true}).waitFor();
+    await hero.getByRole('button',{name:'Play',exact:true}).click();
+    await player.getByRole('button',{name:'Pause',exact:true}).waitFor();
+    assert.equal(await hero.getAttribute('data-spotlight'),'playing');
+    assert.equal(await count.textContent(),'1','an editorial single track begins with one exact queue entry');
+    await music.locator('[data-ui="music-suggestions"]').getByText('Radio fixture first',{exact:true}).waitFor();
+    const next=player.getByRole('button',{name:'Next track',exact:true});
+    const auto=hero.getByRole('button',{name:'Automix',exact:true});
+    assert.equal(await auto.getAttribute('aria-pressed'),'false');
+    const before=await loads();assert.equal(before.length,1);
+    await next.click();
+    await page.getByText('Up Next is empty. Add a track or turn on AutoMix.',{exact:true}).waitFor();
+    assert.deepEqual(await loads(),before,'manual Next with AutoMix Off leaves the active track alone');
+    await auto.click();
+    await page.getByText('Up Next is empty. Add a track or turn on AutoMix.',{exact:true}).waitFor({state:'hidden'});
+    await next.click();
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length===2);
+    assert.deepEqual(await loads(),['https://www.youtube.com/watch?v=abcdefghijk','https://www.youtube.com/watch?v=abcdefghijl'],'manual Next continues with radio from the same connected source');
+    await queue.locator('summary').click();
+    await queue.getByText('Radio fixture second',{exact:true}).waitFor();
+    assert.equal(await queue.getByText('Radio fixture second',{exact:true}).count(),1,'upcoming radio tracks retain unique provider identity');
+    assert.equal(await count.textContent(),'6','all five real distinct radio recommendations fill the queue');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-automix-manual-next-1861.png'),animations:'disabled'});
+    await auto.click();
+    await queue.getByText('Radio fixture second',{exact:true}).waitFor({state:'hidden'});
+    assert.equal(await count.textContent(),'2','explicit opt-out removes only the upcoming automatic entries');
+    assert.equal((await loads()).length,2,'opt-out does not restart the currently playing track');
+    assert.deepEqual(errors,[]);
+    console.log('PASS: Discover manual Next replenishes the empty YouTube queue when AutoMix is enabled; explicit opt-out preserves playback.');
+  }finally{await page.close();}
+}
+
 export async function verifyYouTubeSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'en-GB', reducedMotion: 'reduce' });
   page.setDefaultTimeout(20_000);
@@ -311,16 +360,17 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
             return {background:computed.backgroundColor,height:row.getBoundingClientRect().height,art:cover?.getBoundingClientRect().width,icon:icon&&getComputedStyle(icon).backgroundColor,title:title&&getComputedStyle(title).fontSize,artist:artist&&getComputedStyle(artist).fontSize,rule:rule.content,rulePointer:rule.pointerEvents,ruleHeight:rule.height};
           })};
         });
-        assert.equal(geometry.columns,columns);
+        const expectedColumns=width>=1301&&geometry.rows.length===2?2:columns;
+        assert.equal(geometry.columns,expectedColumns);
         assert.ok(geometry.rows.length&&geometry.overflow<=1,'Discover track grid fits the viewport');
-        assert.ok(geometry.rows.every((row,index)=>row.background==='rgba(0, 0, 0, 0)'&&row.icon==='rgba(0, 0, 0, 0)'&&row.height>=63&&Math.abs(row.art-artSize)<=1&&row.title==='14px'&&(!row.artist||row.artist==='12px')&&(index+columns<geometry.rows.length?row.rule!=='none'&&row.ruleHeight==='1px'&&row.rulePointer==='none':row.rule==='none')),JSON.stringify(geometry));
+        assert.ok(geometry.rows.every((row,index)=>row.background==='rgba(0, 0, 0, 0)'&&row.icon==='rgba(0, 0, 0, 0)'&&row.height>=63&&Math.abs(row.art-artSize)<=1&&row.title==='14px'&&(!row.artist||row.artist==='12px')&&(index+expectedColumns<geometry.rows.length?row.rule!=='none'&&row.ruleHeight==='1px'&&row.rulePointer==='none':row.rule==='none')),JSON.stringify(geometry));
       }
     }
     await page.setViewportSize(discoverViewport);
     const radioHeading=suggestions.getByRole('heading',{name:'Track radio',exact:true});
     await radioHeading.waitFor();
-    assert.ok(await suggestions.evaluate(node=>!!(node.compareDocumentPosition(node.closest('.tsugi-discovery-workspace').querySelector('.oto-discover-entry'))&Node.DOCUMENT_POSITION_FOLLOWING)),
-      'Track radio precedes the Discover shelf');
+    assert.ok(await suggestions.evaluate(node=>!!(node.compareDocumentPosition(node.closest('.tsugi-discovery-workspace').querySelector('.oto-discover-entry'))&Node.DOCUMENT_POSITION_PRECEDING)),
+      'Featured collections precede Track radio in the approved Discover composition');
     const radioRow=suggestions.locator('.oto-radio-play').first(), radioList=suggestions.locator('.oto-radio-list');
     const verifyRadioLayout=async width=>{
       await page.setViewportSize({width,height:900});
@@ -399,6 +449,7 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
 
     const oldQueue=music.locator('[data-ui="mini-queue"]');
     if(await oldQueue.getAttribute('open')!==null) await oldQueue.locator('summary').click();
+
     // Build an exact deterministic queue from a real collection. The fixture
     // models native messages only; actual decoder overlap is tested in Rust.
     await rail.getByRole('button',{name:'Search',exact:true}).click();

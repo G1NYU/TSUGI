@@ -44,8 +44,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
  */
 const glyphs = {
-  ToriiGate: <path d="M2.5 4.5Q12 7 21.5 4.5M4.5 8.5h15M3.5 12.5h17M7.5 8.5l-.7 12m9.7-12 .7 12M12 8.5v4"/>,
+  ToriiGate: <path d="M3 4.5q9 2 18 0M5 8h14M4 13h16M8 8l-1 13m9-13 1 13M12 8v5"/>,
   BookOpen: <><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></>,
+  EReader: <><rect x="5" y="2.5" width="14" height="19" rx="2.2"/><path d="M8.5 6.5h7m-7 3.5h7m-7 3.5h4M11 18h2"/></>,
+  BookStack: <><rect x="3" y="4" width="17" height="5" rx="1.5"/><rect x="5" y="9.5" width="16" height="5" rx="1.5"/><rect x="2.5" y="15" width="17" height="5" rx="1.5"/><path d="M7 6.5h.3m7 5.5h.3m-7 5.5h.3"/></>,
+  CinemaCamera: <><rect x="3" y="9" width="13" height="11" rx="2"/><path d="m16 13 5-3v9l-5-3"/><circle cx="7" cy="5.5" r="3"/><circle cx="14" cy="5.5" r="3"/></>,
   Library: <path d="M3 4v16M7 4v16M11 7v13m4-16 6 16"/>,
   Novel: <><path d="M19 17H6a3 3 0 0 0 0 5h13V2H6a3 3 0 0 0-3 3v14"/><path d="M9 2v9l3-2 3 2V2"/></>,
   Manga: <><rect x="3" y="2" width="18" height="20" rx="3"/><path d="M3 10h18M10 10l-3 12M14 2v8"/></>,
@@ -131,9 +134,9 @@ const preferences: Partial<Record<string, SidebarIconName>> = {
   theme:'Theme', shortcuts:'Keyboard', profile:'User', anime:'ToriiGate', 'anime-import':'Download',
 };
 export function settingsIcon(id: string) { return preferences[id]; }
-export const mediaIcons = { video: 'Clapperboard', music: 'MusicNotes', read: 'BookOpen', vault: 'Vault' } as const;
+export const mediaIcons = { video: 'CinemaCamera', music: 'MusicNotes', read: 'BookStack', vault: 'Vault' } as const;
 export const referenceGlyphs: Partial<Record<string, SidebarIconName>> = {
-  home:'WelcomeMat', discover:'Compass', search:'Search', favourites:'Heart', 'streaming-hubs':'Layers',
+  home:'WelcomeMat', anime:'ToriiGate', discover:'Compass', search:'Search', favourites:'Heart', 'streaming-hubs':'Layers',
   calendar:'CalendarDays', history:'History', live:'TvMinimal', queue:'Queue', activity:'History',
   downloads:'Download', party:'People', playlists:'List', taste:'TasteKey', 'switch-user':'Migrate',
 };

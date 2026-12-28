@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { openWorkspacePlayerSettings } from './music-settings-entry-browser.mjs';
 
 export function installLowerDiscoverFixture() {
   const bridge = window.aiostreamsApp, listeners = new Set();
@@ -65,19 +66,69 @@ export function installLowerDiscoverFixture() {
   };
 }
 
+// Read actual composited pixels behind real labels and caption glyphs, not just
+// the declared CSS tint. Hide only their foreground ink for one screenshot.
+async function brightDiscoverContrast(page,music,player=false){
+  const targets=await music.evaluate((root,player)=>{
+    const candidates=(player?[...root.querySelectorAll('.oto-mini-player :is(.tsugi-mini-title,.tsugi-mini-artist > *, .tsugi-mini-meta,.oto-timeline > span,.tsugi-mini-queue-count)'),...root.querySelectorAll('.oto-mini-player .tsugi-mini-player-grid :is(button:not(:disabled),summary) > svg')]:[...root.querySelectorAll('.oto-source-status > span,.oto-source-status > span strong,.oto-source-status button'),
+      ...root.querySelectorAll('.oto-workspace-shortcut:not(:disabled)'),
+      ...document.querySelectorAll('[data-ui="window-controls"] button:not(:disabled)')]).filter(el=>el.getClientRects().length&&el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0);
+    return candidates.map((el,index)=>{
+      const label=el.textContent.trim()||el.getAttribute('aria-label')||el.dataset.name||el.parentElement.getAttribute('aria-label')||'caption';
+      const text=[...el.childNodes].find(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim());
+      const range=document.createRange();if(text)range.selectNodeContents(text);
+      const rect=text?range.getBoundingClientRect():(el.querySelector('svg')??el).getBoundingClientRect();
+      const points=[.2,.5,.8].map(f=>[Math.round(rect.left+rect.width*f),Math.round(rect.top+rect.height*.5)]);
+      const color=getComputedStyle(el).color;
+      const style=el.getAttribute('style');
+      el.dataset.contrastFixture=String(index);el.style.setProperty('color','transparent','important');if(el instanceof SVGElement)el.style.setProperty('visibility','hidden','important');
+      return {label,color,points,style,threshold:text?4.5:3};
+    });
+  },player);
+  try {
+    const image=(await page.screenshot({scale:'css',animations:'disabled',...(!player?{clip:{x:0,y:0,width:page.viewportSize().width,height:130}}:{})})).toString('base64');
+    return await page.evaluate(async({targets,image})=>{
+      const img=new Image();img.src='data:image/png;base64,'+image;await img.decode();
+      const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
+      const colorCanvas=document.createElement('canvas');colorCanvas.width=colorCanvas.height=1;
+      const colorCtx=colorCanvas.getContext('2d',{willReadFrequently:true});
+      const lum=rgb=>rgb.slice(0,3).map(v=>{const x=v/255;return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4);})
+        .reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+      return targets.map(({label,color,points,threshold})=>{
+        colorCtx.clearRect(0,0,1,1);colorCtx.fillStyle=color;colorCtx.fillRect(0,0,1,1);
+        const fg=[...colorCtx.getImageData(0,0,1,1).data];
+        const contrasts=points.map(([x,y])=>{
+          const bg=[...ctx.getImageData(x,y,1,1).data];
+          const effective=fg.slice(0,3).map((value,i)=>value*fg[3]/255+bg[i]*(1-fg[3]/255));
+          const l1=lum(effective),l2=lum(bg);
+          return (Math.max(l1,l2)+.05)/(Math.min(l1,l2)+.05);
+        });
+        return {label,threshold,min:Math.min(...contrasts)};
+      });
+    },{targets,image});
+  }finally{
+    await page.evaluate(targets=>{for(const [index,target] of targets.entries()){
+      const el=document.querySelector('[data-contrast-fixture="'+index+'"]');if(!el)continue;
+      if(target.style===null)el.removeAttribute('style');else el.setAttribute('style',target.style);
+      delete el.dataset.contrastFixture;
+    }},targets);
+  }
+}
+
 export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDesktopFixture,screenshotDir }) {
   const page = await browser.newPage({ viewport:{ width:1440,height:940 }, locale:'en-GB', reducedMotion:'reduce' });
   page.setDefaultTimeout(20_000);
   const yt = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
-  const recent = [{ sourceId:yt, playedAt:123000, track:{ id:'abcdefghijk', title:'Recently heard', artist:'Desk artist' } }];
+  const recent = [{ sourceId:yt, playedAt:123000, track:{ id:'abcdefghijk', title:'Recently heard', artist:'Desk artist',artworkURL:'https://lh3.googleusercontent.com/lower-discover-fixture=w384-h384' } },{ sourceId:yt, playedAt:122000, track:{ id:'abcdefghijl', title:'Earlier track', artist:'Desk artist' } }];
   const errorMessages=[];
   page.on('pageerror',error=>errorMessages.push(error.message));
   try {
     await page.addInitScript({ content:`(${installDesktopFixture.toString()})();(${installLowerDiscoverFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));localStorage.setItem('tsugi-recent-music-v1',JSON.stringify(${JSON.stringify(recent)}));` });
     await page.route('**/*', route=>{
       const url = route.request().url();
-      if(url.includes('lower-discover-fixture')) return route.fulfill({ contentType:'image/svg+xml',
-        body:'<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 42 42"><rect width="42" height="42" fill="#26344a"/><circle cx="23" cy="21" r="13" fill="#dd9b78"/><path d="M0 33l20-13 22 17v5H0Z" fill="#427584"/></svg>' });
+      if(url.includes('lower-discover-fixture')) return route.fulfill({ contentType:'image/svg+xml',headers:{'access-control-allow-origin':'*'},
+        body:'<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 42 42"><rect width="42" height="42" fill="#fff9f0"/><circle cx="23" cy="26" r="10" fill="#e0b48e"/><path d="M0 33l20-13 22 17v5H0Z" fill="#d2bb99"/></svg>' });
       return url.startsWith(origin+'/') ? route.continue() : route.abort();
     });
     await page.goto(origin,{waitUntil:'domcontentloaded'});
@@ -91,6 +142,36 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     const hero=music.getByRole('region',{name:'Featured music',exact:true});
     const heroTitle=hero.getByRole('heading',{name:'Mix programme 1',exact:true});
     await heroTitle.waitFor();
+    await page.setViewportSize({width:1861,height:1096});
+    await hero.locator('.oto-discover-banner-img').evaluate(img=>img.decode());
+    await page.evaluate(()=>document.fonts.ready);
+    const featured=music.locator('.oto-discover-pick-grid');
+    await featured.locator('.oto-discover-pick-target').last().waitFor({state:'attached'});
+    assert.deepEqual(await featured.locator('.oto-discover-pick-copy strong').allTextContents(),Array.from({length:12},(_,i)=>'Mix programme '+(i+1)),'the featured row contains all twelve unique provider collections');
+    const rowGeometry=await featured.evaluate(row=>{
+      const r=row.getBoundingClientRect();const cards=[...row.querySelectorAll('.oto-discover-pick-art')].map(art=>art.getBoundingClientRect());
+      return {left:r.left,right:r.right,width:r.width,scrollWidth:row.scrollWidth,clientWidth:row.clientWidth,first:cards[0].left,
+        visible:cards.filter(card=>card.right<=r.right+1).length,sameRow:cards.every(card=>Math.abs(card.top-cards[0].top)<1)};
+    });
+    assert.ok(rowGeometry.visible>=6&&rowGeometry.sameRow&&Math.abs(rowGeometry.first-rowGeometry.left)<1&&rowGeometry.scrollWidth>rowGeometry.clientWidth,'Featured collections use the whole row and scroll to the rest: '+JSON.stringify(rowGeometry));
+    await featured.locator('.oto-discover-pick-target').last().focus();
+    await page.waitForFunction(()=>document.querySelector('.oto-discover-pick-grid').scrollLeft>0);
+    await featured.evaluate(row=>row.scrollLeft=0);
+    await page.evaluate(()=>document.activeElement?.blur?.());
+    await hero.evaluate(node=>{for(let p=node.parentElement;p;p=p.parentElement){p.scrollTop=0;}});
+    assert.equal(await recentSection.locator('.tsugi-recent-music-card').count(),2,'history is not padded with invented entries');
+    const recentGeometry=await recentSection.locator('.tsugi-recent-music-grid').evaluate(row=>{const bounds=row.getBoundingClientRect(),cards=[...row.children].map(c=>c.getBoundingClientRect());return {left:bounds.left,right:bounds.right,first:cards[0].left,last:cards.at(-1).right,widths:cards.map(c=>c.width)};});
+    assert.ok(Math.abs(recentGeometry.first-recentGeometry.left)<1&&Math.abs(recentGeometry.last-recentGeometry.right)<1&&Math.abs(recentGeometry.widths[0]-recentGeometry.widths[1])<1,'two real history items share the available row: '+JSON.stringify(recentGeometry));
+    const bright=await brightDiscoverContrast(page,music);
+    assert.ok(bright.length>=5&&bright.every(item=>item.min>=item.threshold), 'bright artwork preserves readable source and native caption controls: '+JSON.stringify(bright));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-bright-full-row-1861.png'),animations:'disabled'});
+    console.log('PASS: bright Discover control contrast '+JSON.stringify(bright));
+    // The test must actually distinguish the old unprotected bright hero.
+    const unprotected=await page.addStyleTag({content:':root .oto-discover-editorial{--discover-tools-field:linear-gradient(transparent,transparent)!important}'});
+    assert.ok((await brightDiscoverContrast(page,music)).some(item=>item.min<item.threshold),'negative control: bare bright art fails label or glyph contrast');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-unprotected-bright-1861.png'),animations:'disabled'});
+    await unprotected.evaluate(style=>style.remove());
+    await page.setViewportSize({width:1440,height:940});
     await mood.getByText('YouTube Music couldn’t load this view.',{exact:true}).waitFor();
     const retry=mood.getByRole('button',{name:'Try again',exact:true});
     await retry.press('Enter');
@@ -408,6 +489,29 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     await recentSection.getByRole('button',{name:/Recently heard/}).click();
     await page.waitForFunction(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length===3);
     assert.equal(await recentSection.getByRole('button',{name:/Recently heard/}).getAttribute('data-playing'),'true');
+    await page.setViewportSize({width:1861,height:1096});
+    await hero.getByRole('button',{name:'Now playing slide',exact:true}).click();
+    await hero.locator('.oto-discover-playing-art').evaluate(img=>img.decode());
+    await hero.evaluate(node=>{for(let p=node.parentElement;p;p=p.parentElement){p.scrollTop=0;}});
+    await page.mouse.move(0,0);
+    const playingBright=await brightDiscoverContrast(page,music);
+    assert.ok(playingBright.length>=8&&playingBright.every(item=>item.min>=item.threshold),'bright current cover protects also the enabled Music toolbar and caption: '+JSON.stringify(playingBright));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-bright-playing-1861.png'),animations:'disabled'});
+    console.log('PASS: bright playing-cover control contrast '+JSON.stringify(playingBright));
+    const assertPlayerContrast=async(label)=>{
+      const contrast=await brightDiscoverContrast(page,music,true);
+      assert.ok(contrast.length>=12&&contrast.every(item=>item.min>=item.threshold),label+': bright cover and shelf behind player: '+JSON.stringify(contrast));
+      console.log('PASS: '+label+' '+JSON.stringify(contrast));
+    };
+    await assertPlayerContrast('Standard mini-player');
+    const sheet=await openWorkspacePlayerSettings(music);
+    await sheet.getByRole('button',{name:'Apply Frosted Glass',exact:true}).click();
+    await sheet.getByRole('button',{name:'Close',exact:true}).click();
+    await sheet.waitFor({state:'hidden'});
+    await music.locator('.oto-mini-player[data-player-surface="frosted"]').waitFor();
+    await page.mouse.move(0,0);
+    await assertPlayerContrast('Frosted mini-player');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-bright-frosted-player-1861.png'),animations:'disabled'});
     assert.deepEqual(errorMessages,[]);
     console.log('PASS: lower Discover automatically loads themed, album-sized category cards, native and keyboard scroll without bars, and playback/navigation at wide and compact widths.');
   } finally { await page.close(); }
