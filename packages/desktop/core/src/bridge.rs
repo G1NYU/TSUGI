@@ -849,6 +849,8 @@ pub enum Inbound {
     VaultHistoryRemove { request: String, ids: Vec<String> },
     VaultHistoryUndo { request: String, undo: String },
     VaultVideoOpen { request: String, id: String, start_ms: u32 },
+    LocalVideoPick { request: String, hint: String },
+    LocalVideoOpen { request: String, grant: String },
     /// Forgets a download, and with `files` deletes what it saved.
     DownloadRemove {
         id: String,
@@ -1237,6 +1239,8 @@ pub enum Outbound {
     VaultRevealResult { request: String, revealed: bool },
     VaultHistoryResult { request: String, outcome: &'static str, count: usize, undo: Option<String> },
     VaultVideoOpened { request: String, accepted: bool },
+    LocalVideoPicked { request: String, name: Option<String> },
+    LocalVideoOpened { request: String, accepted: bool },
     /// The running download's video; `speed` in bytes a second.
     DownloadProgress {
         id: String,

@@ -38,11 +38,11 @@ function railSearchOpener() {
 
 export function AioSpotlight({
   term, query, loading, groups, peopleFirst, voice, listening, onTerm, onChoose,
-  onResult, suggestions, history,recovery,address,directLinkName,
+  onResult, suggestions, history,recovery,address,directLinkName,localVideoName,pickingFile,
 }: {
   term: string; query: string; loading: boolean; groups: SpotlightGroup[]; peopleFirst: boolean;
   voice?: React.ReactNode; listening: boolean; onTerm(value: string): void; onChoose(value: string): void;
-  address?: boolean; directLinkName?: string;
+  address?: boolean; directLinkName?: string; localVideoName?: string; pickingFile?: boolean;
   onResult(): void; suggestions: React.ReactNode; recovery?:React.ReactNode; history(container: HTMLElement | null): React.ReactNode;
 }) {
   const shown = usePageShown();
@@ -194,11 +194,11 @@ export function AioSpotlight({
         {keyboardOpen?<div className="aio-spotlight-controller-scroll"><ControllerSearchKeyboard onKey={key=>setKeyboardDraft(draft=>draft===null?null:key==='Backspace'?[...draft].slice(0,-1).join(''):(draft+key).slice(0,512))} onCancel={()=>finishKeyboard(false)} onDone={()=>finishKeyboard(true)}/></div>:<>
         <div className="tsugi-spotlight-results aio-spotlight-results" data-ui="search-results">
           {address ? <section className="aio-spotlight-group" aria-label={t`Open a video link`}>
-            {directLinkName ? <button type="button" className="aio-spotlight-result" data-aio-result data-ui="direct-link-play" onClick={()=>onChoose(term)}>
+            {directLinkName || localVideoName ? <button type="button" className="aio-spotlight-result" data-aio-result data-ui="direct-link-play" disabled={pickingFile} onClick={()=>onChoose(term)}>
               <span className="aio-spotlight-art"><FiPlay aria-hidden/></span>
-              <span className="aio-spotlight-copy"><strong><Trans>Play video link</Trans></strong><small>{directLinkName}</small></span>
+              <span className="aio-spotlight-copy"><strong>{localVideoName?<Trans>Open local video</Trans>:<Trans>Play video link</Trans>}</strong><small>{localVideoName??directLinkName}</small></span>
               <FiChevronRight className="aio-spotlight-cue" aria-hidden/>
-            </button> : <p className="aio-spotlight-status" role="status"><Trans>Enter a direct HTTP or HTTPS video address without URL credentials.</Trans></p>}
+            </button> : <p className="aio-spotlight-status" role="status"><Trans>Enter a direct HTTP or HTTPS video address without URL credentials, or a local video file path.</Trans></p>}
           </section> : <>{idle?history(container):suggestions}
           {!idle && query.trim().length>=2 && (query!==term.trim()||loading)&&<p className="aio-spotlight-status" role="status"><Trans>Searching…</Trans></p>}
           {!idle && query===term.trim() && <>
