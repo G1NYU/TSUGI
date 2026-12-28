@@ -29,7 +29,11 @@ Adapt `eb492f5fd` and `fa29d12c2` so the subtitle preference is applied consiste
 
 Port picture subtitle scaling `02b62e0b9` into existing mpv scale observer and page PGS canvas. Small/custom sizes shrink the bitmap around its centre, keeping height lift; large sizes never enlarge; text keeps the TSUGI slider/preset scale. A mocked decoded bitmap exercises the actual page canvas draw geometry at 50%, 150% and 75%, without fetching media. Native scale observer test covers switching from picture to text. Existing Subtitle Studio grouping header combines the language and origin in one transparent line; rendered at 1440, 2048 and 440 pixels. TSUGI already provides managed hashed local font uploads for Windows mpv; existing native imported-font render and browser validation/preview tests are more directly relevant than replacing the store. Upstream explicitly leaves HDR brightness control out of desktop mpv. Browser-engine override/font work remains separately auditable.
 
-Adapt guide `88288d773` and `3b69592bf` around TSUGI's existing virtualized directory and StationLogo: display the exact current time over its guide line, split gaps into hourly slots, do not misidentify the next programme as current, scroll whole rows with key navigation, and return to the playing channel on changing guide/list without replacing the current playback. Retain explicit channel-number navigation and keyboard selection when no channel is playing. Reuse the directory's glass controls in Guide to prevent dark unreadable selected tabs. Native optional download extras `9a96729c8` receive only two retries (2s, 5s), even after partial reads or expired redirection; normal video and Vault handling stay unchanged. Local HTTP fixture proves both extras exhaust retries while video still completes. Native tests pending hosted CI.
+Adapt guide `88288d773` and `3b69592bf` around TSUGI's existing virtualized directory and StationLogo: display the exact current time over its guide line, split gaps into hourly slots, do not misidentify the next programme as current, scroll whole rows with key navigation, and return to the playing channel on changing guide/list without replacing the current playback. Retain explicit channel-number navigation and keyboard selection when no channel is playing. Reuse the directory's glass controls in Guide to prevent dark unreadable selected tabs. Native optional download extras `9a96729c8` receive only two retries (2s, 5s), even after partial reads or expired redirection; normal video and Vault handling stay unchanged. Local HTTP fixture proves both extras exhaust retries while video still completes. Native and expanded web CI passed run 52355943911, including the loopback extras test.
+
+## Fifth catch-up batch: exact episode range downloads
+
+Adapt `cf9497704` through TSUGI's existing More → Download menu and shared modal rather than replacing series detail/episode layouts. Select the explicit first and last available episodes with season headings, retain server order and preview the count and chronological endpoints even if selected backwards. Fetch paginated actual series episodes only after opening (250/page, cap 5,000; reject incomplete/changed total, repeated items, mismatched series, and stale profile/navigation); unaired/missing episodes are not offered. Confirm hands exact selected objects to existing batch version picker and named-download resolver; no downloads before confirmation. Parent Header owns chooser so the More popover closing cannot unmount it. Same themed dense glass, reduced-transparency fallback and >=44px controls; accessible labels and native menu scroll. Unit tests check pagination, reverse range, incomplete/foreign IDs; actual renderer at 1440/440 confirms a cross-season reversed range, skips unaired episode, resolves only three exact selected native jobs. Hosted verification pending.
 
 ## Mechanical inventory (initial patch status plus dispositions)
 
@@ -50,7 +54,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `265534527` | feat(web): start the versions after a slow link beside it | manual-port-or-equivalent-review; pending host engine/probe integration |
 | `0aeb93799` | feat(web): add a player page for links typed into search | manual-port-or-equivalent-review |
 | `0e2b871b1` | feat(web): add a tiny subtitle size | clean-patch-candidate; ported, batch 1 CI passed |
-| `02b62e0b9` | feat(web): shrink picture subtitles with the sizes below normal | adapted in batch 4; actual page PGS drawing unit passed; native CI pending |
+| `02b62e0b9` | feat(web): shrink picture subtitles with the sizes below normal | adapted in batch 4; actual page PGS drawing unit passed; native and expanded web CI passed |
 | `b18000b0f` | feat(web): add usenet rows to the stream engine stats page | manual-port-or-equivalent-review |
 | `8f85d0e7c` | feat(web): default the artwork background to every page | manual-port-or-equivalent-review; equivalent Kai default artBackground=1, intentional editorial route exclusions |
 | `f88e97a0b` | fix(usenet): update the engine to v1.2.1 | manual-port-or-equivalent-review |
@@ -151,7 +155,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `a734950d7` | feat(web): add Hidden page names to the TV rail | manual-port-or-equivalent-review |
 | `7a53e1c12` | perf(web): match the art wash's rules by class | manual-port-or-equivalent-review |
 | `25c725d8d` | fix(web): ask for a download's version by name | clean-patch-candidate; adapted in batch 3, expanded CI passed |
-| `cf9497704` | feat(web): pick a range of a show's episodes to download | manual-port-or-equivalent-review |
+| `cf9497704` | feat(web): pick a range of a show's episodes to download | adapted batch 5; unit and actual browser checks passed, hosted CI pending |
 | `d7f973256` | fix(web): translate placeholder episode and season names, series status and time left | manual-port-or-equivalent-review |
 | `65a025fc0` | fix(android): send an external player's played length back to the page | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `a29cc048c` | feat(android): add Vimu to the external players | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
@@ -189,7 +193,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `bbfa715a1` | fix(web): leave out a download's time left under a minute | clean-patch-candidate; ported, batch 1 CI passed |
 | `7960d4ca6` | feat(web): add the iOS and Apple TV hosts | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `961bd420d` | feat(web): add SenPlayer and VidHub to the link players | manual-port-or-equivalent-review |
-| `9a96729c8` | fix(desktop): retry a download's subtitles and artwork only twice | adapted in batch 4, extra retry budget bounded even for short reads/expired redirects; native synthetic HTTP test pending |
+| `9a96729c8` | fix(desktop): retry a download's subtitles and artwork only twice | adapted in batch 4, extra retry budget bounded even for short reads/expired redirects; native synthetic HTTP test passed |
 | `6506f3ca2` | fix(web): send the TV home screen's list only while signed in | manual-port-or-equivalent-review |
 | `e0f7a17f3` | fix(web): send the subtitle font to the renderer's libass canvas | new non-mpv renderer architecture; existing Windows mpv font path verified; review only if corresponding page libass override is integrated |
 | `30fdd6b5d` | fix(web): mark the settings columns with data-nav-pane | manual-port-or-equivalent-review |

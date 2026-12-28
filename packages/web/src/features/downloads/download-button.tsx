@@ -16,6 +16,7 @@ import {
 import { navigate, to } from '@/lib/paths';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 import { useVersionPicker } from '@/features/versions/version-picker';
+import { EpisodeRangeLauncher } from './choose-episode-range';
 
 /** Fills with the download; spins while there is nothing to measure yet. */
 export function ProgressRing({ percent }: { percent: number | null }) {
@@ -149,6 +150,8 @@ export function ShowDownloadMenu({
   const seasonName = season?.Name;
   const inMenu = React.useContext(ItemActionMenuContext);
   const [expanded, setExpanded] = React.useState(false);
+  const opener=React.useRef<HTMLButtonElement>(null);
+  const launchRange=React.useContext(EpisodeRangeLauncher);
   const optionsId = React.useId();
   if (!mayDownload) return null;
   const run = (opts: { seasonId?: string; unwatched?: boolean }) =>
@@ -161,7 +164,7 @@ export function ShowDownloadMenu({
     );
   if (inMenu) return (
     <>
-      <ItemActionButton data-ui="item-action" data-name="download" intent="gray-basic"
+      <ItemActionButton ref={opener} data-ui="item-action" data-name="download" intent="gray-basic"
         icon={<BiDownload />} aria-label={t`Download`} aria-expanded={expanded} aria-controls={optionsId}
         onClick={() => setExpanded(value=>!value)} />
       <div id={optionsId} data-ui="item-download-options" className="tsugi-item-menu-subgroup" hidden={!expanded}>
@@ -171,6 +174,7 @@ export function ShowDownloadMenu({
         </>)}
         <button type="button" className="tsugi-item-menu-row" onClick={() => run({})}><Trans>The whole show</Trans></button>
         <button type="button" className="tsugi-item-menu-row" onClick={() => run({ unwatched:true })}><Trans>Everything unwatched</Trans></button>
+        {launchRange&&<button type="button" className="tsugi-item-menu-row" onClick={()=>launchRange(opener.current)}><Trans>Choose episodes</Trans></button>}
       </div>
     </>
   );
@@ -179,6 +183,7 @@ export function ShowDownloadMenu({
       data-ui="download-menu"
       trigger={
         <ItemActionButton
+          ref={opener}
           data-ui="item-action"
           data-name="download"
           intent="gray-subtle"
@@ -208,6 +213,7 @@ export function ShowDownloadMenu({
       <DropdownMenuItem onClick={() => run({ unwatched: true })}>
         <Trans>Everything unwatched</Trans>
       </DropdownMenuItem>
+      {launchRange&&<DropdownMenuItem onClick={()=>launchRange(opener.current)}><Trans>Choose episodes</Trans></DropdownMenuItem>}
     </DropdownMenu>
   );
   return (

@@ -12,6 +12,7 @@ import { Drawer } from '@aiostreams/ui/drawer';
 import { Popover } from '@aiostreams/ui/popover';
 import { kaiEdition } from '@/lib/edition';
 import { ItemActionMenuContext } from '@/components/media/item-action-button';
+import { ChooseEpisodeRange,EpisodeRangeLauncher } from '@/features/downloads/choose-episode-range';
 import { TrailerButton } from './trailers';
 import './item-actions-menu.css';
 import { Skeleton } from '@aiostreams/ui/skeleton';
@@ -221,6 +222,14 @@ export function Header({
       !!trailersOf(item).length);
   const shown = useQuickActions(item, target);
   const [more, setMore] = React.useState(false);
+  const [rangeOpen,setRangeOpen]=React.useState(false);
+  const closeRange=React.useCallback(()=>setRangeOpen(false),[]);
+  const rangeOpener=React.useRef<HTMLButtonElement>(null);
+  const moreTrigger=React.useRef<HTMLButtonElement>(null);
+  const launchRange=(opener:HTMLButtonElement|null)=>{
+    rangeOpener.current=actionMenu||(labelled&&more)?moreTrigger.current??opener:opener;
+    setMore(false);setRangeOpen(true);
+  };
   const moreBox = React.useRef<HTMLDivElement>(null);
   useDialogStart(moreBox, more);
   const holdRestart = useHold(
@@ -228,6 +237,7 @@ export function Header({
   );
 
   return (
+    <EpisodeRangeLauncher.Provider value={launchRange}>
     <div
       data-ui="item-header"
       data-nav-top
@@ -382,7 +392,7 @@ export function Header({
                   (event.target as HTMLElement).querySelector<HTMLElement>("button:not(:disabled),a[href]")?.focus({preventScroll:true});
                 }}
                 trigger={
-                  <Button data-ui="item-action" data-name="more" intent="gray-outline"
+                  <Button ref={moreTrigger} data-ui="item-action" data-name="more" intent="gray-outline"
                     className="rounded-full" leftIcon={<BiDotsHorizontalRounded className="text-xl" />}>
                     <Trans>More</Trans>
                   </Button>
@@ -445,6 +455,7 @@ export function Header({
               order={shown.length}
             >
               <IconButton
+                ref={moreTrigger}
                 data-ui="item-action"
                 data-name="more"
                 intent="gray-subtle"
@@ -487,7 +498,9 @@ export function Header({
           </Drawer>
         )}
       </div>
+      {rangeOpen&&<ChooseEpisodeRange key={item.Id} series={item} opener={rangeOpener} onClose={closeRange} onConfirm={items=>picker.download(items)}/>}
     </div>
+    </EpisodeRangeLauncher.Provider>
   );
 }
 

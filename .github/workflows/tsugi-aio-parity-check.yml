@@ -30,7 +30,7 @@ jobs:
       - run: pnpm -F @aiostreams/core build
       - run: pnpm -F @aiostreams/web lint
       - run: pnpm -F @aiostreams/web typecheck
-      - run: pnpm exec vitest run packages/web/tests/subtitle-studio.test.ts packages/web/tests/playback-diagnostics.test.ts packages/web/tests/aio-subtitle-picks.test.ts packages/web/tests/version-filter-memory.test.ts packages/web/tests/aio-picture-subtitle.test.ts
+      - run: pnpm exec vitest run packages/web/tests/subtitle-studio.test.ts packages/web/tests/playback-diagnostics.test.ts packages/web/tests/aio-subtitle-picks.test.ts packages/web/tests/version-filter-memory.test.ts packages/web/tests/aio-picture-subtitle.test.ts packages/web/tests/aio-episode-range.test.ts
       - run: pnpm -F @aiostreams/web build:standalone
       - name: Verify server discovery, player and original navigation
         run: |
@@ -43,7 +43,7 @@ jobs:
           export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
           export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/kai-browser/node_modules/playwright/index.mjs"
           export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/aio-parity-evidence"
-          export TSUGI_BROWSER_VERIFIERS=verifyAioSubtitleGroupingBrowser,verifyAioNamedDownloadsBrowser,verifyAioVideoFailoverBrowser,verifyAioRefractBrowser,verifyAioRefractAutoNextBrowser,verifyAioRefractAnimeEntryBrowser,verifyAioRefractAnimeHashedBrowser,verifySleepTimerBrowser,verifyKaiPageFiltersBrowser,verifyAioPlaybackDiagnosticsBrowser,verifyKaiEdition,verifyAioPauseSynopsisBrowser,verifyAioVersionFilterMemoryBrowser,verifyAioHomeResumeBrowser,verifyLiveTvWorkspaceBrowser
+          export TSUGI_BROWSER_VERIFIERS=verifyAioEpisodeRangeBrowser,verifyAioSubtitleGroupingBrowser,verifyAioNamedDownloadsBrowser,verifyAioVideoFailoverBrowser,verifyAioRefractBrowser,verifyAioRefractAutoNextBrowser,verifyAioRefractAnimeEntryBrowser,verifyAioRefractAnimeHashedBrowser,verifySleepTimerBrowser,verifyKaiPageFiltersBrowser,verifyAioPlaybackDiagnosticsBrowser,verifyKaiEdition,verifyAioPauseSynopsisBrowser,verifyAioVersionFilterMemoryBrowser,verifyAioHomeResumeBrowser,verifyLiveTvWorkspaceBrowser
           node packages/web/tests/reader-browser-smoke.mjs
       - uses: actions/upload-artifact@v7
         if: always()

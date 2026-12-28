@@ -87,6 +87,7 @@ import { verifyEpubNotebookBrowser } from './epub-notebook-browser.mjs';
 import { verifyReadingNotebookBrowser } from './reading-notebook-browser.mjs';
 import { verifySmartPlaylistsBrowser } from './smart-playlists-browser.mjs';
 import { verifyVaultQueueControlBrowser } from './vault-queue-control-browser.mjs';
+import { verifyAioEpisodeRangeBrowser } from './aio-episode-range-browser.mjs';
 import { verifyKaiDownloadFoldersBrowser, verifyAioNamedDownloadsBrowser } from './kai-download-folders-browser.mjs';
 import { verifyVaultVisibleControlsBrowser, verifyVaultFolderBrowser, verifyVaultSharedMenuBrowser } from './vault-visible-controls-browser.mjs';
 import { verifyVaultVideoBrowser } from './vault-offline-video-browser.mjs';
@@ -1060,6 +1061,7 @@ readerSmoke: try {
     ['verifyVaultSharedMenuBrowser', browser => verifyVaultSharedMenuBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyVaultVisibleControlsBrowser', browser => verifyVaultVisibleControlsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAioNamedDownloadsBrowser',browser=>verifyAioNamedDownloadsBrowser({browser,origin,installDesktopFixture})],
+    ['verifyAioEpisodeRangeBrowser',browser=>verifyAioEpisodeRangeBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiDownloadFoldersBrowser',browser=>verifyKaiDownloadFoldersBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiVaultFolderBrowser',browser=>verifyVaultFolderBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiVaultGlassSearch', browser => verifyVaultVisibleControlsBrowser({browser,origin,installDesktopFixture,screenshotDir,kaiSearchOnly:true})],
