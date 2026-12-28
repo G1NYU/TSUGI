@@ -19,7 +19,7 @@ export async function verifyKaiItemActionsMenu({browser,origin,installDesktopFix
     const season={...shared,Id:'season-fixture',Name:'Season 1',Type:'Season',SeriesId:series.Id,IndexNumber:1,ExternalUrls:[{Name:'AniList',Url:'https://example.invalid/season-anilist'}],UserData:{}};
     const episode={...shared,Id:'episode-fixture',Name:'Episode 1',Type:'Episode',SeriesId:series.Id,SeriesName:series.Name,SeasonId:season.Id,ParentIndexNumber:1,IndexNumber:1,UserData:{}};
     const items=[series,movie,season,episode],nodes=Items=>({Items,TotalRecordCount:Items.length,StartIndex:0});
-    const writes=[];
+    const writes=[];let holdOther=false,releaseOther=()=>{},otherPromise=Promise.resolve(),pendingOther=0;
     try {
       await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);(${function(){
         const base=location.origin+'/actions-api', put=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
@@ -28,7 +28,7 @@ export async function verifyKaiItemActionsMenu({browser,origin,installDesktopFix
         put('aiostreams-web-picked-user:'+base,'actions-user');
       }.toString()})();`});
       await page.routeWebSocket(url=>url.pathname.startsWith('/actions-api/'),()=>{});
-      await page.route('**/*',route=>{
+      await page.route('**/*',async route=>{
         const url=new URL(route.request().url()),path=url.pathname,method=route.request().method();
         if(url.origin===origin&&!path.startsWith('/actions-api/'))return route.continue();
         if(!url.href.startsWith(base+'/'))return route.abort();
@@ -38,6 +38,9 @@ export async function verifyKaiItemActionsMenu({browser,origin,installDesktopFix
         if(path.endsWith('/Sessions'))return json([{Id:'device-fixture',DeviceId:'different-device',Name:'Synthetic other device',SupportsRemoteControl:true,PlayableMediaTypes:['Video']}]);
         if(path.includes('/DisplayPreferences/'))return method==='POST'?route.fulfill({status:204}):json({CustomPrefs:{}});
         if(path.includes('/Images/'))return route.fulfill({contentType:'image/webp',body:artwork});
+        if(holdOther&&(path.endsWith('/NextUp')||path.endsWith('/Seasons')||path.endsWith('/Episodes'))){
+          pendingOther++;await otherPromise;
+        }
         if(path.endsWith('/NextUp'))return json(nodes([episode]));
         if(path.endsWith('/Seasons'))return json(nodes([season]));
         if(path.endsWith('/Episodes'))return json(nodes([episode]));
@@ -85,8 +88,17 @@ export async function verifyKaiItemActionsMenu({browser,origin,installDesktopFix
         await page.keyboard.press('Escape');await menu.waitFor({state:'detached'});
         assert.equal(await more.evaluate(el=>document.activeElement===el),true,'Escape returns focus to trigger');
         await more.click();await menu.waitFor();
+        if(item.Type==='Series'){holdOther=true;otherPromise=new Promise(resolve=>{releaseOther=resolve;});}
         await menu.getByRole('button',{name:'Add favourite'}).click();
-        await menu.getByRole('button',{name:'Remove favourite'}).waitFor();
+        try{
+          const changed=menu.getByRole('button',{name:'Remove favourite'});
+          await changed.waitFor();
+          if(item.Type==='Series'){
+            await page.waitForFunction(el=>!el.disabled,await changed.elementHandle(),{timeout:5000});
+            assert.ok(pendingOther>0,'unrelated refresh still pending when edited title action completes');
+          }
+        }finally{holdOther=false;releaseOther();}
+
         assert.ok(writes.some(row=>row[0]===item.Id&&row[1]==='IsFavorite'&&row[2]===true),'favourite action remains real');
         await menu.getByRole('button',{name:'Mark watched'}).click();
         await menu.getByRole('button',{name:'Mark unwatched'}).waitFor();
@@ -124,6 +136,6 @@ export async function verifyKaiItemActionsMenu({browser,origin,installDesktopFix
       }
       assert.deepEqual(errors,[]);
     }catch(error){console.log('Kai detail menu failure',width,await page.evaluate(()=>({hash:location.hash,text:document.body.innerText.slice(0,2000),focus:document.activeElement?.outerHTML?.slice(0,300)})));if(screenshotDir)await page.screenshot({path:join(screenshotDir,`kai-detail-menu-fail-${width}.png`)});throw error;}
-    finally{await page.close();}
+    finally{releaseOther();await page.close();}
   }
 }

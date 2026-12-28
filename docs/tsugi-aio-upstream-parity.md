@@ -33,7 +33,13 @@ Adapt guide `88288d773` and `3b69592bf` around TSUGI's existing virtualized dire
 
 ## Fifth catch-up batch: exact episode range downloads
 
-Adapt `cf9497704` through TSUGI's existing More → Download menu and shared modal rather than replacing series detail/episode layouts. Select the explicit first and last available episodes with season headings, retain server order and preview the count and chronological endpoints even if selected backwards. Fetch paginated actual series episodes only after opening (250/page, cap 5,000; reject incomplete/changed total, repeated items, mismatched series, and stale profile/navigation); unaired/missing episodes are not offered. Confirm hands exact selected objects to existing batch version picker and named-download resolver; no downloads before confirmation. Parent Header owns chooser so the More popover closing cannot unmount it. Same themed dense glass, reduced-transparency fallback and >=44px controls; accessible labels and native menu scroll. Unit tests check pagination, reverse range, incomplete/foreign IDs; actual renderer at 1440/440 confirms a cross-season reversed range, skips unaired episode, resolves only three exact selected native jobs. Hosted verification pending.
+Adapt `cf9497704` through TSUGI's existing More → Download menu and shared modal rather than replacing series detail/episode layouts. Select the explicit first and last available episodes with season headings, retain server order and preview the count and chronological endpoints even if selected backwards. Fetch paginated actual series episodes only after opening (250/page, cap 5,000; reject incomplete/changed total, repeated items, mismatched series, and stale profile/navigation); unaired/missing episodes are not offered. Confirm hands exact selected objects to existing batch version picker and named-download resolver; no downloads before confirmation. Parent Header owns chooser so the More popover closing cannot unmount it. Same themed dense glass, reduced-transparency fallback and >=44px controls; accessible labels and native menu scroll. Unit tests check pagination, reverse range, incomplete/foreign IDs; actual renderer at 1440/440 confirms a cross-season reversed range, skips unaired episode, resolves only three exact selected native jobs. Expanded web/native CI passed run 52359552720.
+
+## Sixth catch-up batch: desktop window sizing and keyboard/navigation polish
+
+Adapt `7cde90513` on native main window only: maximize client rect to actual monitor work area, mark the maximized window non-fullscreen for taskbar reachability, clear on restore, leave separate PiP/aspect-resize subclass intact. An interactive Windows test uses the real undecorated tao window and verifies native maximized work area/client dimensions, restores prior size and clears the property; no modification to system taskbar settings. Physical auto-hidden taskbar acceptance remains separate.
+
+Import inspected `3cb8a0304`, `be0ab7ddc`, `9d3b07042`, `67998cb63`, `6ff23ede5`, `de1d389f4`, `6435afc1c`, `51cb1cb37`, `7af1ada56`, `31767c3eb`, `df83cb3fd`, and `d3058ca03`. Title mutation completion waits for its own detail rather than unrelated list refresh (actual fixture intentionally holds other series queries until favourite button re-enables); side cells preload to support open-card previews. External player URL optional query separators fixed (unit tests with synthetic addresses). Keyboard navigation considers in-line tabs, scrolled positions, RTL and missing return-focus targets, ends glide at natural boundary, notices can receive focus, remembers last player control and does not wake controls just for a hidden segment skip, moves between seek bar and next card. Adapt `ff252d194` to active native/Radix dialog scope and Windows controller input without allowing scrolling underlying page. Preserve explicitly approved controller defaults and user-editable bindings; upstream default Menu assignment would conflict with TSUGI controller search, which already works, and existing shortcuts already expose chapter actions. No change to saved bindings. Expanded actual renderer tests and native CI pending.
 
 ## Mechanical inventory (initial patch status plus dispositions)
 
@@ -68,7 +74,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `bbc094cd1` | build: update aiostreams-engine to v1.2.2 | manual-port-or-equivalent-review |
 | `a550afb6b` | fix(web): pass the playback prefs to trailer previews | manual-port-or-equivalent-review |
 | `99b58e11d` | feat(android): add an entry for videos other apps open | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
-| `3cb8a0304` | fix(web): show the floating window buttons only under modals and drawers | clean-patch-candidate |
+| `3cb8a0304` | fix(web): show the floating window buttons only under modals and drawers | ported batch 6; expanded CI pending |
 | `3bc4e87a7` | feat(web): add an account menu to the top bar | manual-port-or-equivalent-review |
 | `c7bf56419` | build: update aiostreams-engine to v1.2.3 | manual-port-or-equivalent-review |
 | `7a4f0e416` | build: update aiostreams-engine to v1.2.4 | manual-port-or-equivalent-review |
@@ -81,7 +87,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `bf7ba734a` | build: update aiostreams-engine to v1.2.7 | manual-port-or-equivalent-review |
 | `bac31be00` | fix(desktop): keep the mouse's back and forward buttons from the page on Linux (#2033) | clean-patch-candidate; Windows-not-applicable (other platform) |
 | `ddaa61f7b` | feat(web): add a custom subtitle font file | equivalent for Windows mpv: existing SubtitleFontPicker, managed hashed native fonts, actual native render fixture and browser upload/preview/reopen/remove verification; preserve |
-| `dc4723db5` | fix(web): sign in as the primary after the hand-off PIN prompt | clean-patch-candidate |
+| `dc4723db5` | fix(web): sign in as the primary after the hand-off PIN prompt | Windows standalone not applicable: configure-site cookie/PIN handoff branch gated !__STANDALONE__ |
 | `6bfb669c5` | fix(desktop): default image-subs-hdr-peak to sdr on Windows | clean-patch-candidate; ported, batch 1 CI passed |
 | `5fc76276f` | feat(web): add a subtitle brightness setting for HDR video | upstream explicitly excludes desktop mpv; TV/native renderer setting not Windows-applicable, web fallback to review with engine integration |
 | `5c2b2ac10` | perf: update aiostreams-engine to v1.2.8 | manual-port-or-equivalent-review |
@@ -90,23 +96,23 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `3c17e08fb` | perf: update aiostreams-engine to v1.2.9 | manual-port-or-equivalent-review |
 | `287464058` | fix(web): use the season pills' carousel for the quick filter row | manual-port-or-equivalent-review |
 | `5a6803a96` | chore: update aiostreams-engine to v1.2.10 | manual-port-or-equivalent-review |
-| `86c0f38bd` | fix(web): leave the WebGPU engine out on TVs | clean-patch-candidate |
+| `86c0f38bd` | fix(web): leave the WebGPU engine out on TVs | Windows desktop not applicable as current host is not TV; reconsider with optional TV-layout setting |
 | `f1c83e993` | fix(web): wait a second before searching for what is typed | manual-port-or-equivalent-review |
 | `8743180ce` | fix(web): unload the page's video when its player closes with the page | clean-patch-candidate; ported, batch 1 CI passed |
 | `e7eb59adf` | fix(web): read only gamepads in the standard mapping | manual-port-or-equivalent-review |
-| `377537e77` | fix(web): turn off the player buttons' tooltips on TVs | clean-patch-candidate |
+| `377537e77` | fix(web): turn off the player buttons' tooltips on TVs | Windows desktop not applicable as current host is not TV; reconsider with optional TV-layout setting |
 | `4389d68d6` | chore: update aiostreams-engine to v1.2.11 | manual-port-or-equivalent-review |
 | `188a4582d` | feat(web): hide player controls on mouse leave (#2134) | clean-patch-candidate; ported, batch 1 CI passed |
-| `be0ab7ddc` | fix(web): wait only for the title's own refetch after an edit | clean-patch-candidate |
+| `be0ab7ddc` | fix(web): wait only for the title's own refetch after an edit | ported batch 6; expanded CI pending |
 | `5b7f1bc35` | feat(android): draw the page on TVs with the app's own renderer | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `4a6e324c1` | refactor(web): split media-row into a folder | manual-port-or-equivalent-review |
-| `9d3b07042` | fix(web): draw grid cells just past the sides of the view | clean-patch-candidate |
+| `9d3b07042` | fix(web): draw grid cells just past the sides of the view | ported batch 6; expanded CI pending |
 | `7a022237f` | perf(web): draw the artwork wash in pieces where no worker can | manual-port-or-equivalent-review |
 | `4dac3d182` | perf(web): draw fewer cards in rows on TVs | manual-port-or-equivalent-review |
 | `48d3bab49` | fix(web): let focus stop at a row still loading | manual-port-or-equivalent-review |
 | `a32287b99` | fix(web): scroll the settings tabs and content in their own panes | manual-port-or-equivalent-review |
 | `3a94dcb77` | perf(web): render what is under a title's header after it | manual-port-or-equivalent-review |
-| `a572eaf49` | fix(web): default the offline cache to 50 MB on TVs | clean-patch-candidate |
+| `a572eaf49` | fix(web): default the offline cache to 50 MB on TVs | Windows desktop not applicable as current host is not TV; reconsider with optional TV-layout setting |
 | `ff022d407` | feat(web): add tizen and webos hosts for the TV apps | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `896e3dd57` | feat(web): hold the splash until the first page's skeletons and pictures are done | manual-port-or-equivalent-review |
 | `eb492f5fd` | fix(web): pick subtitles by their default and forced flags where the page picks tracks | clean-patch-candidate; adapted in batch 3, expanded CI passed |
@@ -117,13 +123,13 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `83cb5cf5c` | fix(web): go from a tab to its panel's first control | manual-port-or-equivalent-review |
 | `a7adbea2b` | fix(web): centre the icons in the TV rail | manual-port-or-equivalent-review |
 | `2986710dd` | feat(smart-tv): add a notice that points to the new TV apps | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
-| `6ff23ede5` | fix(web): move up or down out of a tab list only to what's in line | clean-patch-candidate |
+| `6ff23ede5` | fix(web): move up or down out of a tab list only to what's in line | ported batch 6; expanded CI pending |
 | `9eae922d0` | perf(web): pick settings tabs with pickOnFocus | manual-port-or-equivalent-review |
 | `18a15d7df` | fix(web): leave out the title page's link divider when no links show | manual-port-or-equivalent-review |
 | `fa9a54ec5` | fix(web): skip the artwork fade for images a card showed before | manual-port-or-equivalent-review |
 | `fa29d12c2` | fix(web): pick subtitles from the user's settings on every engine | manual-port-or-equivalent-review; adapted in batch 3, expanded CI passed |
 | `0bed5705f` | fix(web): show the crash dialog before signing in | manual-port-or-equivalent-review |
-| `de1d389f4` | fix(web): start a focus move from a scrolled-out item at its scroller's edge | clean-patch-candidate |
+| `de1d389f4` | fix(web): start a focus move from a scrolled-out item at its scroller's edge | ported batch 6; expanded CI pending |
 | `202608cb1` | refactor(web): build the apps' bridge into bridge.js | manual-port-or-equivalent-review |
 | `d00ab69f7` | refactor(desktop): use the web app's bridge.js | manual-port-or-equivalent-review |
 | `26a8e36a7` | refactor(web): add host.app in place of appKind() | manual-port-or-equivalent-review |
@@ -142,7 +148,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `3b69592bf` | fix(web): open a Live TV view on the playing channel | adapted in batch 4; keep explicit number entry and no-playback keyboard selection |
 | `46323e808` | perf(web): match the window controls' :has() rules by class | manual-port-or-equivalent-review |
 | `663093588` | perf(web): measure a docked preview only on scrolls around it | manual-port-or-equivalent-review |
-| `67998cb63` | fix(web): start a player link's query at its first remaining parameter | clean-patch-candidate |
+| `67998cb63` | fix(web): start a player link's query at its first remaining parameter | ported batch 6; expanded CI pending |
 | `dccce42e9` | fix(web): wait for a title's details when its row copy lists no trailers | manual-port-or-equivalent-review |
 | `50db73986` | fix(web): share the session's server info with the theme styles | manual-port-or-equivalent-review |
 | `ddb6fab3d` | fix(web): save paged lists a page at a time, each read as the list asks for it | manual-port-or-equivalent-review |
@@ -155,26 +161,26 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `a734950d7` | feat(web): add Hidden page names to the TV rail | manual-port-or-equivalent-review |
 | `7a53e1c12` | perf(web): match the art wash's rules by class | manual-port-or-equivalent-review |
 | `25c725d8d` | fix(web): ask for a download's version by name | clean-patch-candidate; adapted in batch 3, expanded CI passed |
-| `cf9497704` | feat(web): pick a range of a show's episodes to download | adapted batch 5; unit and actual browser checks passed, hosted CI pending |
+| `cf9497704` | feat(web): pick a range of a show's episodes to download | adapted batch 5; expanded CI passed |
 | `d7f973256` | fix(web): translate placeholder episode and season names, series status and time left | manual-port-or-equivalent-review |
 | `65a025fc0` | fix(android): send an external player's played length back to the page | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `a29cc048c` | feat(android): add Vimu to the external players | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `3cac11bae` | fix(web): fail over from a version far shorter than its title | manual-port-or-equivalent-review; adapted in batches 2–3, expanded CI passed |
-| `7af1ada56` | fix(web): end a keyed glide where the page ends once its layers are home | clean-patch-candidate |
-| `79629036d` | fix(web): bring the player's controls up with Up and Down in the TV layout | clean-patch-candidate |
+| `7af1ada56` | fix(web): end a keyed glide where the page ends once its layers are home | ported batch 6; expanded CI pending |
+| `79629036d` | fix(web): bring the player's controls up with Up and Down in the TV layout | pending optional upstream tvLayout dependency; do not change Windows volume controls by default |
 | `1d303468c` | fix(web): keep up and down inside a tab's panel while it has anything that way | manual-port-or-equivalent-review |
 | `48b55b25d` | fix(web): add regainFocus in place of useRestoreFocus | manual-port-or-equivalent-review |
 | `c8d090680` | fix(web): mark where the keys start on pages and screens without a start | manual-port-or-equivalent-review |
 | `dbe72104c` | fix(web): let a long option list fill its menu | manual-port-or-equivalent-review |
 | `420cc97dd` | fix(web): make Activity's tiles one stop on a TV | manual-port-or-equivalent-review |
-| `6435afc1c` | fix(web): wrap a grid's lines onward by its own direction | clean-patch-candidate |
+| `6435afc1c` | fix(web): wrap a grid's lines onward by its own direction | ported batch 6; expanded CI pending |
 | `410b7f116` | fix(web): mark the navigation entry a linked page came from | manual-port-or-equivalent-review |
 | `36d551881` | fix(web): make the statistics button a toggle when there's one page | manual-port-or-equivalent-review |
-| `31767c3eb` | fix(web): focus the player control used last when the controls come back | clean-patch-candidate |
-| `d3058ca03` | fix(web): move between the seek bar and the next-episode card with Up and Down | clean-patch-candidate |
-| `df83cb3fd` | fix(web): leave the player's controls hidden when a key skips a segment | clean-patch-candidate |
+| `31767c3eb` | fix(web): focus the player control used last when the controls come back | ported batch 6; expanded CI pending |
+| `d3058ca03` | fix(web): move between the seek bar and the next-episode card with Up and Down | ported batch 6; expanded CI pending |
+| `df83cb3fd` | fix(web): leave the player's controls hidden when a key skips a segment | ported batch 6; expanded CI pending |
 | `5087c2fd9` | fix(web): return Back from the TV rail to where Left came from | manual-port-or-equivalent-review |
-| `51cb1cb37` | fix(web): fall back to a page's start when its remembered place has gone | clean-patch-candidate |
+| `51cb1cb37` | fix(web): fall back to a page's start when its remembered place has gone | ported batch 6; expanded CI pending |
 | `e564eece4` | fix(web): count keys as in use before any input in the TV layout | manual-port-or-equivalent-review |
 | `1665bdc74` | fix(web): hold a title page's lower part until its full copy arrives | manual-port-or-equivalent-review |
 | `1275a25c8` | fix(web): make the settings tab list vertical, without wrapping | manual-port-or-equivalent-review |
@@ -184,12 +190,12 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `39365203d` | fix(web): press one arrow per stick push, along its larger axis | manual-port-or-equivalent-review |
 | `cff4626a5` | fix(web): toggle play on Space on the seek bar | clean-patch-candidate; ported, batch 1 CI passed |
 | `9b3b8e72f` | fix(web): put woken player controls away first on Back, except a keyboard's Escape | manual-port-or-equivalent-review |
-| `7ec2eb826` | feat(web): bind a gamepad's View, Menu and triggers to Search, play or pause and chapters | clean-patch-candidate |
+| `7ec2eb826` | feat(web): bind a gamepad's View, Menu and triggers to Search, play or pause and chapters | equivalent configurable actions in TSUGI shortcuts; keep approved Menu→controller search, X→play/pause and previously unassigned triggers; no forced remap |
 | `e7094481f` | fix(web): hold chapter pictures back only while the scrub strip is missing some | clean-patch-candidate; ported, batch 1 CI passed |
 | `68c4f9b5a` | feat(web): group the player's subtitles by language | manual-port-or-equivalent-review; adapted in batch 3, expanded CI passed |
 | `410002829` | fix(web): play on past a playlist title with nothing to play | manual-port-or-equivalent-review |
 | `1b4f5d276` | chore: update aiostreams-engine to v1.2.12 | manual-port-or-equivalent-review |
-| `7cde90513` | fix(desktop): fill the screen when maximized over an auto-hidden taskbar | manual-port-or-equivalent-review |
+| `7cde90513` | fix(desktop): fill the screen when maximized over an auto-hidden taskbar | adapted batch 6; native main-window maximize/restore witness pending, physical auto-hide taskbar separate |
 | `bbfa715a1` | fix(web): leave out a download's time left under a minute | clean-patch-candidate; ported, batch 1 CI passed |
 | `7960d4ca6` | feat(web): add the iOS and Apple TV hosts | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `961bd420d` | feat(web): add SenPlayer and VidHub to the link players | manual-port-or-equivalent-review |
@@ -198,7 +204,7 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `e0f7a17f3` | fix(web): send the subtitle font to the renderer's libass canvas | new non-mpv renderer architecture; existing Windows mpv font path verified; review only if corresponding page libass override is integrated |
 | `30fdd6b5d` | fix(web): mark the settings columns with data-nav-pane | manual-port-or-equivalent-review |
 | `29233ca6d` | fix(web): let left and right leave a field from its text's ends in the TV layout | manual-port-or-equivalent-review |
-| `ff252d194` | fix(web): scroll the open dialog on up and down when focus is outside it | clean-patch-candidate |
+| `ff252d194` | fix(web): scroll the open dialog on up and down when focus is outside it | adapted batch 6; focused or open-dialog-only scroll for Windows controllers; optional TV layout separate |
 | `6e82c42d9` | fix(web): clear data-nav-out from cards whose content is dropped | manual-port-or-equivalent-review |
 | `ab1a30b74` | fix(web): show a link's address and QR code on TVs without a browser | manual-port-or-equivalent-review |
 | `3da6b35c3` | fix(web): leave out the file pickers on TVs without one | manual-port-or-equivalent-review |

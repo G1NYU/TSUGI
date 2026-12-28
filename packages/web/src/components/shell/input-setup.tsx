@@ -62,7 +62,7 @@ function toNavigation(): boolean {
  */
 function step(dir: Direction): boolean {
   if (move(dir)) return true;
-  if (!currentHost().tv) return false;
+  if (!currentHost().tv && !document.documentElement.hasAttribute('data-gamepad-input')) return false;
   if (dir === 'up' || dir === 'down') scrollStep(dir);
   return true;
 }

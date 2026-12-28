@@ -103,6 +103,15 @@ export async function verifyAioVideoFailoverBrowser({browser,origin,installDeskt
           if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-subtitles-grouped-'+width+'.png'),animations:'disabled'});
         }
         await selector.getByRole('button',{name:'Close',exact:true}).click();
+        await page.setViewportSize({width:1440,height:900});
+        await controls.hover();
+        const remembered=controls.getByRole('button',{name:'Subtitles',exact:true});
+        await remembered.focus();
+        await remembered.evaluate(el=>el.blur());
+        await page.mouse.move(700,300);
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(el=>document.activeElement===el,await remembered.elementHandle());
+
       }else if(mode==='leave-during-lookup'){
         await page.waitForFunction(()=>window.__failoverProof.loads.length===1);
         await page.evaluate(()=>location.hash='/');

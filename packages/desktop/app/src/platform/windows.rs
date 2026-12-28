@@ -19,8 +19,8 @@ use windows_sys::Win32::Foundation::{
 };
 use windows_sys::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SSHORTTIME};
 use windows_sys::Win32::Graphics::Gdi::{
-    BLACK_BRUSH, CreateRoundRectRgn, GetMonitorInfoW, GetStockObject, MONITOR_DEFAULTTONEAREST,
-    MONITORINFO, MonitorFromWindow, SetWindowRgn,
+    BLACK_BRUSH, CreateRoundRectRgn, GetMonitorInfoW, GetStockObject, HMONITOR,
+    MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, MonitorFromWindow, SetWindowRgn,
 };
 use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, LoadLibraryW};
@@ -42,11 +42,11 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, FindWindowExW, GetClientRect, GetCursorPos,
-    GetParent, GetWindowRect, GetWindowThreadProcessId, HWND_BOTTOM, HWND_MESSAGE, HWND_TOP, KillTimer,
-    MB_ICONERROR, MB_OK, MessageBoxW, RegisterClassW, SMTO_ABORTIFHUNG, SW_SHOWNORMAL,
-    SWP_NOACTIVATE, SWP_NOSIZE, SendMessageTimeoutW, SetTimer, SetWindowPos,
+    GetParent, GetWindowRect, GetWindowThreadProcessId, HWND_BOTTOM, HWND_MESSAGE, HWND_TOP, IsZoomed, KillTimer,
+    MB_ICONERROR, MB_OK, MessageBoxW, NCCALCSIZE_PARAMS, RegisterClassW, RemovePropW, SMTO_ABORTIFHUNG, SW_SHOWNORMAL,
+    SWP_NOACTIVATE, SWP_NOSIZE, SendMessageTimeoutW, SetPropW, SetTimer, SetWindowPos,
     ShowWindow, WM_CAPTURECHANGED, WM_COPYDATA, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_SIZING, WM_TIMER, WMSZ_BOTTOM, WMSZ_TOP, WMSZ_TOPLEFT, WMSZ_TOPRIGHT, WNDCLASSW, WS_CHILD,
+    WM_NCCALCSIZE, WM_SIZING, WM_TIMER, WMSZ_BOTTOM, WMSZ_TOP, WMSZ_TOPLEFT, WMSZ_TOPRIGHT, WNDCLASSW, WS_CHILD,
     WS_VISIBLE,
 };
 
@@ -541,18 +541,19 @@ pub fn page_scale(webview: &wry::WebView) -> Option<f64> {
     (scale > 0.0).then_some(scale)
 }
 
-/// The screen the window is on, less the taskbar, in physical pixels.
-pub fn work_area(window: &Window) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
+fn monitor_area(monitor: HMONITOR) -> Option<RECT> {
     // SAFETY: MONITORINFO is plain data, which the call fills.
-    let area = unsafe {
-        let monitor = MonitorFromWindow(window.hwnd() as HWND, MONITOR_DEFAULTTONEAREST);
+    unsafe {
         let mut info: MONITORINFO = std::mem::zeroed();
         info.cbSize = size_of::<MONITORINFO>() as u32;
-        if GetMonitorInfoW(monitor, &mut info) == 0 {
-            return None;
-        }
-        info.rcWork
-    };
+        (GetMonitorInfoW(monitor, &mut info) != 0).then_some(info.rcWork)
+    }
+}
+
+/// The screen the window is on, less the taskbar, in physical pixels.
+pub fn work_area(window: &Window) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
+    let monitor = unsafe { MonitorFromWindow(window.hwnd() as HWND, MONITOR_DEFAULTTONEAREST) };
+    let area = monitor_area(monitor)?;
     Some((
         PhysicalPosition::new(area.left, area.top),
         PhysicalSize::new(
@@ -631,6 +632,52 @@ fn fit_aspect(hwnd: HWND, rect: &mut RECT, edge: u32, aspect: f64) {
         }
         _ => rect.bottom = rect.top + frame.1 + (width / aspect).round() as i32,
     }
+}
+
+const MAXIMIZED_SUBCLASS: usize = 2;
+
+/// Keeps an auto-hidden taskbar reachable over a window that covers the screen.
+const NOT_FULLSCREEN: &str = "NonRudeHWND";
+
+/// tao ends a maximized window a line short of an auto-hidden taskbar.
+pub fn fill_when_maximized(window: &Window) {
+    unsafe {
+        if SetWindowSubclass(
+            window.hwnd() as HWND,
+            Some(maximized_proc),
+            MAXIMIZED_SUBCLASS,
+            0,
+        ) == 0 {
+            log::warn!("could not install main-window maximize sizing hook");
+        }
+    }
+}
+
+unsafe extern "system" fn maximized_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+    if msg != WM_NCCALCSIZE || wparam == 0 || lparam == 0 {
+        return result;
+    }
+    let name = wide(NOT_FULLSCREEN);
+    if unsafe { IsZoomed(hwnd) } == 0 {
+        unsafe { RemovePropW(hwnd, name.as_ptr()) };
+        return result;
+    }
+    unsafe { SetPropW(hwnd, name.as_ptr(), 1 as HANDLE) };
+    // SAFETY: a nonzero wparam makes the lparam NCCALCSIZE_PARAMS.
+    let content = unsafe { &mut (*(lparam as *mut NCCALCSIZE_PARAMS)).rgrc[0] };
+    let monitor = unsafe { MonitorFromRect(content, MONITOR_DEFAULTTONEAREST) };
+    if let Some(area) = monitor_area(monitor) {
+        *content = area;
+    }
+    result
 }
 
 /// The exe's own icon, embedded by build.rs.
@@ -862,5 +909,52 @@ pub fn load_vulkan_loader(libmpv: &Path) {
         log::warn!("could not load {}: {error}", bundled.display());
     } else {
         log::info!("Windows has no vulkan-1.dll; loaded {}", bundled.display());
+    }
+}
+
+#[cfg(test)]
+mod maximized_geometry_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+    use tao::{event::Event,event_loop::{ControlFlow,EventLoopBuilder},platform::{run_return::EventLoopExtRunReturn,windows::{EventLoopBuilderExtWindows,WindowBuilderExtWindows}},window::WindowBuilder};
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetPropW;
+
+    #[test]
+    #[ignore = "requires an interactive Windows desktop"]
+    fn main_window_maximize_restore_geometry() {
+        let mut builder=EventLoopBuilder::<()>::with_user_event();
+        builder.with_any_thread(true);
+        let mut events=builder.build();
+        let window=WindowBuilder::new().with_title("Tsugi maximize geometry fixture")
+            .with_decorations(false).with_undecorated_shadow(true).with_inner_size(PhysicalSize::new(700,500)).build(&events).unwrap();
+        fill_when_maximized(&window);
+        let start=window.inner_size();
+        let name=wide(NOT_FULLSCREEN);
+        let hwnd=window.hwnd() as HWND;
+        let deadline=Instant::now()+Duration::from_secs(8);
+        let mut maximized=false;
+        let mut restored=false;
+        window.set_maximized(true);
+        events.run_return(|event,_,flow|{
+            *flow=ControlFlow::WaitUntil((Instant::now()+Duration::from_millis(50)).min(deadline));
+            if let Event::MainEventsCleared=event {
+                if !maximized && window.is_maximized() {
+                    let expected=work_area(&window).unwrap().1;
+                    let actual=window.inner_size();
+                    let property=unsafe { GetPropW(hwnd,name.as_ptr()) };
+                    if actual==expected && !property.is_null() {
+                        println!("TSUGI_MAXIMIZE_FIXTURE client={actual:?} work_area={expected:?}");
+                        maximized=true;
+                        window.set_maximized(false);
+                    }
+                } else if maximized && !window.is_maximized() && unsafe { GetPropW(hwnd,name.as_ptr()) }.is_null() {
+                    restored=window.inner_size()==start;
+                    if restored { *flow=ControlFlow::Exit; }
+                }
+                if Instant::now()>=deadline { *flow=ControlFlow::Exit; }
+            }
+        });
+        assert!(maximized, "maximize uses the monitor work area and sets the taskbar reachability marker");
+        assert!(restored, "restore returns normal geometry and clears the marker");
     }
 }

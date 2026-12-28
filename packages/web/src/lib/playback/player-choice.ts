@@ -228,7 +228,7 @@ function fillParam(
       )
       .join('');
   });
-  return values.length ? filled : filled.replace(/^([^?]*)&/, '$1?');
+  return values.length ? filled : filled.replace(/^([^?&]*)&/, '$1?');
 }
 
 /**
