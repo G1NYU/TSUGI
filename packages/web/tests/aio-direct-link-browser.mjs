@@ -21,8 +21,9 @@ export async function verifyAioDirectLinkBrowser({browser,origin,installDesktopF
         put('aiostreams-web-picked-user:'+base,userId);put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');put('tsugi-streaming-destination-v1','server');
         const host=window.aiostreamsApp,f=window.__stremioFixture,send=host.send.bind(host);
         host.miniPlayer=true;host.pip=true;let pip=false;
-        const proof=window.__directProof={loads:[],stops:0,picks:[],opens:[],cancel:true};let grant=null;
+        const proof=window.__directProof={loads:[],stops:0,picks:[],opens:[],youtube:[],cancel:true};let grant=null;
         host.send=message=>{
+          if(message.type==='youtube-resolve'){proof.youtube.push(message.id);queueMicrotask(()=>f.emitPlayer({type:'youtube-resolved',request:message.request,url:'https://media.example.test/fixture-youtube-video.mp4'}));return;}
           if(message.type==='player-load'&&!message.external){
             proof.loads.push(message.url);
             queueMicrotask(()=>{
@@ -101,6 +102,16 @@ export async function verifyAioDirectLinkBrowser({browser,origin,installDesktopF
       assert.equal(await page.evaluate(()=>window.__directProof.opens.filter(x=>x.accepted).length),1);
       assert.equal(await page.evaluate(()=>window.__directProof.loads.length),0,'local file never reaches generic native player-load');
       assert.ok(!JSON.stringify(requests).includes('PRIVATE_LOCAL_PATH')&&!page.url().includes('PRIVATE_LOCAL_PATH'));
+      await controls.hover();await controls.getByRole('button',{name:'Back',exact:true}).click();await screen.waitFor({state:'hidden'});
+      await page.goto(origin+'/#/search');await input.waitFor();
+      const ytId='Fixture1234', yt='https://www.youtube.com/watch?v='+ytId+'&si=PRIVATE_YOUTUBE_LINK';
+      await input.fill(yt);await action.waitFor();await page.waitForTimeout(500);
+      assert.equal(await page.evaluate(()=>window.__directProof.youtube.length),0);
+      await action.click();await controls.waitFor();
+      assert.deepEqual(await page.evaluate(()=>window.__directProof.youtube),[ytId]);
+      assert.deepEqual(await page.evaluate(()=>window.__directProof.loads),['https://media.example.test/fixture-youtube-video.mp4']);
+      assert.ok(!JSON.stringify(requests).includes('PRIVATE_YOUTUBE_LINK')&&!page.url().includes(ytId));
+      assert.ok(!await page.evaluate(m=>Object.values(localStorage).some(x=>x.includes(m)),'PRIVATE_YOUTUBE_LINK'));
       assert.deepEqual(errors,[]);
       console.log('PASS direct link privacy, native playback, mini continuity, close, expired route',width);
     }finally{await page.close();}

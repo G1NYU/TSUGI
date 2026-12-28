@@ -15,15 +15,19 @@ import type { DirectLink } from '@/lib/playback/direct-link';
 import { leaveFullscreen, usePlayerFullscreen } from '@/lib/playback/fullscreen';
 import { canMinimise, closePlayback, minimisePlayback } from '@/lib/playback/session';
 import { usePlayer } from '@/lib/playback/use-player';
+import { useYouTubeStream } from '@/lib/playback/stream';
 import { goBackInApp, navigate, to } from '@/lib/paths';
 import { settings, useSetting } from '@/lib/settings';
 
 export function LinkPlayer({ id, link, mini }: { id: string; link: DirectLink; mini: boolean }) {
   const { prefs, isLoading } = usePlaybackPrefs();
+  const resolved=useYouTubeStream(link.youtubeId,id);
   usePlayerPage(!mini);
   usePlayerFullscreen(!mini);
-  if (isLoading) return mini ? null : <div data-page="player" role="status" className="fixed inset-0 grid place-items-center"><Trans>Opening video…</Trans></div>;
-  return <PlayingLink id={id} link={link} mini={mini} prefs={prefs}/>;
+  if (isLoading || (link.youtubeId && resolved.isFetching && !resolved.data)) return mini ? null : <div data-page="player" role="status" className="fixed inset-0 grid place-items-center"><Trans>Opening video…</Trans></div>;
+  if(link.youtubeId&&!resolved.data) return mini ? null : <div data-page="player" role="alert" className="fixed inset-0 grid place-items-center bg-black"><div className="space-y-4 text-center"><p><Trans>This YouTube video could not be opened.</Trans></p><Button intent="gray-outline" onClick={()=>void resolved.refetch()}><Trans>Try again</Trans></Button><Button intent="gray-outline" onClick={()=>{closePlayback();if(!mini)goBackInApp(to.home);}}><Trans>Back</Trans></Button></div></div>;
+  const playable=link.youtubeId?{name:link.name,url:resolved.data!}:link;
+  return <PlayingLink id={id} link={playable} mini={mini} prefs={prefs}/>;
 }
 
 function PlayingLink({ id, link, mini, prefs }: { id: string; link: DirectLink; mini: boolean; prefs: ReturnType<typeof usePlaybackPrefs>['prefs'] }) {

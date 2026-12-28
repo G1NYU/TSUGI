@@ -75,10 +75,11 @@ export async function playerUrl(
 }
 
 /** Asked for on every play, as YouTube's links expire. */
-export const useYouTubeStream = (id: string | undefined) =>
+export const useYouTubeStream = (id: string | undefined, session?: string) =>
   useQuery({
-    queryKey: ['youtube-stream', id],
+    queryKey: ['youtube-stream', id, session],
     queryFn: () => youTubeStream(id!),
     enabled: !!id,
     gcTime: 0,
+    ...(session ? {staleTime:Infinity,refetchOnWindowFocus:false} : {}),
   });

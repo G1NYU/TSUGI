@@ -1,6 +1,8 @@
 import { t } from '@lingui/core/macro';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { currentHost } from '@/lib/hosts';
+import { youTubeId } from './youtube-id';
+export { youTubeId } from './youtube-id';
 import type { BaseItemDto, SourceInfo } from '@/lib/jellyfin/types';
 
 export interface Trailer {
@@ -25,23 +27,6 @@ export const trailersOf = (item: BaseItemDto): Trailer[] =>
     trailer.Url ? [{ name: trailer.Name || t`Trailer`, url: trailer.Url }] : []
   );
 
-export function youTubeId(url: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  const host = parsed.hostname.replace(/^(www|m)\./, '');
-  const id =
-    host === 'youtu.be'
-      ? parsed.pathname.slice(1)
-      : host === 'youtube.com' || host === 'youtube-nocookie.com'
-        ? (parsed.searchParams.get('v') ??
-          parsed.pathname.match(/^\/(?:embed|shorts|v)\/([^/]+)/)?.[1])
-        : null;
-  return id && /^[\w-]{11}$/.test(id) ? id : null;
-}
 
 export type TrailerPlayback =
   | { kind: 'video'; url: string; originalLanguage?: string }

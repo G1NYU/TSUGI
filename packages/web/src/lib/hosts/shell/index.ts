@@ -11,6 +11,7 @@ import { androidHost, setupAndroid } from './android';
 import { appBridge, ask, bridgeStore, type ShellAnswer } from './bridge';
 import { desktopHost, setupDesktop } from './desktop';
 import { playerSettings } from './player';
+import { syncEngineSettings } from '@/lib/playback/engine-stream';
 import { onUpscalingChange } from '@/lib/playback/upscaling';
 
 export type UpdateState = ShellAnswer<'update-state'>;
@@ -81,8 +82,9 @@ export function ShellSetup() {
       }
     };
     apply();
+    syncEngineSettings();
     checkForUpdates(channel);
-    const unsubscribeSettings = onSettingsChange(apply);
+    const unsubscribeSettings = onSettingsChange(() => {apply();syncEngineSettings();});
     const unsubscribeUpscaling = onUpscalingChange(apply);
     const teardown =
       shell.platform === 'android' ? setupAndroid() : setupDesktop();

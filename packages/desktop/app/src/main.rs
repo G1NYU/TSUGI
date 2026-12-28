@@ -1178,6 +1178,7 @@ pub fn handle(
                 platform: platform::PLATFORM,
                 mpv,
                 ffmpeg,
+                stream_engine_version: if cfg!(windows) { Some(aiostreams_desktop_core::engine::VERSION) } else { None },
                 ac3_encoder: player.as_ref().is_some_and(Player::ac3_encoder),
                 super_resolution: platform::super_resolution(),
             });

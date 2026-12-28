@@ -2,7 +2,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use host::{Host, Message, Profile, Request, Settings};
+use host::{Host, Message, Profile, Request, Settings, Vpn};
 
 use crate::bridge::Outbound;
 
@@ -19,6 +19,13 @@ fn ready_name(raw:&str)->Option<String>{
     if url.scheme()!="http"||!matches!(url.host_str(),Some("127.0.0.1"|"[::1]"))||url.port().is_none()||!url.username().is_empty()||url.password().is_some(){return None;}
     let actual=percent_encoding::percent_decode_str(url.path_segments()?.last()?).decode_utf8().ok()?;
     Some(basename(&actual))
+}
+fn valid_route(vpn: &Option<Vpn>) -> bool {
+    match vpn {
+        None => true,
+        Some(Vpn::Network {name}) => !name.trim().is_empty() && name.len() <= 256 && !name.chars().any(char::is_control),
+        Some(Vpn::Wireguard {config}) => !config.trim().is_empty() && config.len() <= 65536 && !config.contains('\0'),
+    }
 }
 fn valid_id(id:&str)->bool { !id.is_empty() && id.len()<=100 && id.bytes().all(|b| b.is_ascii_alphanumeric()||b==b'-') }
 fn valid_ref(t:&host::TorrentSource)->bool {
@@ -44,6 +51,7 @@ pub fn start(dir:PathBuf, emit:impl Fn(Outbound)+Send+Sync+'static) {
                 let actual=ready_name(url);
                 if expected.is_none()||actual.as_ref()!=expected{wrong_file=Some(id.clone());g.streams.remove(id);}
             },
+            Message::EngineNetworks{networks}=>{for network in networks{network.addresses.clear();}},
             Message::EngineProbed{request,error,..}=>{g.probes.remove(request);if error.is_some(){*error=Some("The link did not respond.".into());}},
             // Never send credential-bearing provider errors into the page or logs.
             Message::StreamFailed{id,reason}=>{g.streams.remove(id);*reason="The stream could not be opened.".into();},_=>{}
@@ -68,11 +76,17 @@ pub fn send(request:Request, unavailable:impl Fn(Outbound)) {
         Request::EngineSettings(mut settings)=>{
             // Without a deliberate upload cap, never upload. Incoming and automatic UPnP stay disabled.
             settings.upload=Some(settings.upload.unwrap_or(0).min(MAX_UPLOAD));settings.cache=settings.cache.min(MAX_CACHE);settings.incoming=false;
-            if settings.vpn.is_some(){settings.torrent=false;settings.usenet=false;}settings.vpn=None;settings.client_version=None;
-            if gate.settings.torrent&&!settings.torrent||gate.settings.usenet&&!settings.usenet||settings.upload.unwrap_or(0)<gate.settings.upload.unwrap_or(0) {
-                engine.host.send(Request::StreamClose{id:None});gate.streams.clear();
+            if !valid_route(&settings.vpn) {settings.torrent=false;settings.usenet=false;}
+            settings.client_version=None;
+            let changed=gate.settings.vpn!=settings.vpn || gate.settings.torrent&&!settings.torrent || gate.settings.usenet&&!settings.usenet || settings.upload.unwrap_or(0)<gate.settings.upload.unwrap_or(0);
+            let mut closed=Vec::new();
+            if changed {
+                engine.host.send(Request::StreamClose{id:None});
+                closed.extend(gate.streams.drain().map(|(id,_)|id));
             }
             gate.settings=settings.clone();engine.host.send(Request::EngineSettings(settings));
+            drop(gate);
+            for id in closed {(engine.emit)(Outbound::Stream(Message::StreamFailed{id,reason:"Stream engine settings changed. Restart playback to use the new settings.".into()}));}
         },
         Request::StreamOpen{id,torrent,usenet,bitrate}=>{
             let allowed=match (&torrent,&usenet){(Some(t),None)=>gate.settings.torrent&&valid_ref(t),(None,Some(u))=>gate.settings.usenet&&valid_usenet(u),_=>false};
@@ -90,7 +104,7 @@ pub fn send(request:Request, unavailable:impl Fn(Outbound)) {
         Request::EngineNetworks=>{engine.host.send(Request::EngineNetworks);},
         Request::TorrentScrape{request,..}=>{drop(gate);(engine.emit)(Outbound::Stream(Message::TorrentScraped{request,torrents:Default::default()}));},
         Request::EngineProbe{request,url,headers}=>{
-            let allowed=valid_id(&request)&&gate.probes.len()<2&&url.len()<=4096&&web_url(&url)&&headers.is_empty();
+            let allowed=gate.settings.vpn.is_none()&&valid_id(&request)&&gate.probes.len()<2&&url.len()<=4096&&web_url(&url)&&headers.is_empty();
             if !allowed||!gate.probes.insert(request.clone()) {drop(gate);(engine.emit)(Outbound::Stream(Message::EngineProbed{request,status:None,size:None,error:Some("The link cannot be checked safely.".into())}));return;}
             engine.host.send(Request::EngineProbe{request,url,headers});
         }
@@ -110,6 +124,12 @@ mod tests {
         let torrent=host::TorrentSource{info_hash:"f".repeat(40),file_idx:Some(0),filename:Some("original.mp4".into()),sources:vec![]};
         send(Request::StreamOpen{id:"disabled".into(),torrent:Some(torrent),usenet:None,bitrate:None},|_|panic!("host unavailable"));
         assert!(matches!(rx.recv_timeout(Duration::from_secs(5)).unwrap(),Outbound::Stream(Message::StreamFailed{id,..}) if id=="disabled"));
+        let mut locked=disabled();locked.torrent=true;locked.vpn=Some(Vpn::Wireguard{config:String::new()});
+        send(Request::EngineSettings(locked),|_|panic!("host unavailable"));
+        let torrent=host::TorrentSource{info_hash:"f".repeat(40),file_idx:Some(0),filename:Some("original.mp4".into()),sources:vec![]};
+        send(Request::StreamOpen{id:"vpn-locked".into(),torrent:Some(torrent),usenet:None,bitrate:None},|_|panic!("host unavailable"));
+        assert!(matches!(rx.recv_timeout(Duration::from_secs(5)).unwrap(),Outbound::Stream(Message::StreamFailed{id,..}) if id=="vpn-locked"));
+        send(Request::EngineSettings(disabled()),|_|panic!("host unavailable"));
         let listener=TcpListener::bind("127.0.0.1:0").unwrap();let address=listener.local_addr().unwrap();
         let server=thread::spawn(move||{let (mut socket,_)=listener.accept().unwrap();socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();let mut buf=[0;4096];let _=socket.read(&mut buf).unwrap();socket.write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/1234\r\nConnection: close\r\n\r\nx").unwrap();});
         send(Request::EngineProbe{request:"probe-fixture".into(),url:format!("http://{address}/original-fixture"),headers:Default::default()},|_|panic!("host unavailable"));
@@ -121,6 +141,7 @@ mod tests {
     fn engine_starts_disabled_without_incoming_or_upload() {
         assert_eq!(ready_name("http://127.0.0.1:1234/s/opaque/Original%20Film.mp4").as_deref(),Some("original film.mp4"));assert!(ready_name("http://127.0.0.1.attacker.test:1234/original.mp4").is_none());
         let gate=Gate::default();assert!(!gate.settings.torrent&&!gate.settings.usenet&&!gate.settings.incoming);assert_eq!(gate.settings.upload,Some(0));
+        assert!(!valid_route(&Some(Vpn::Network{name:"".into()})));assert!(!valid_route(&Some(Vpn::Wireguard{config:"".into()})));assert!(valid_route(&Some(Vpn::Network{name:"Fixture VPN".into()})));
         let mut t=host::TorrentSource{info_hash:"f".repeat(40),file_idx:Some(0),filename:Some("original.mp4".into()),sources:vec![]};assert!(valid_ref(&t));t.info_hash="bad".into();assert!(!valid_ref(&t));
         let mut u=host::UsenetSource{nzb_url:"https://example.test/fixture.nzb".into(),servers:vec!["nntps://example.test:563/2".into()],filename:Some("original.mp4".into()),user_agent:None};assert!(valid_usenet(&u));u.servers=vec!["nntp://example.test:119/2".into()];assert!(!valid_usenet(&u));
     }
