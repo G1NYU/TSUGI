@@ -170,6 +170,9 @@ export async function verifyAnimePosterGlideBrowser({browser,origin,installDeskt
   const art=await Promise.all(['art-train.webp','art-neon.webp','art-torii.webp','hero-kagezora.webp'].map(name=>readFile(new URL('../public/design/anime/'+name,import.meta.url))));
   const titles=Array.from({length:12},(_,i)=>({mal_id:57000+i,title:'Kai anime fixture '+(i+1),type:'TV',year:2026,season:'fall',rating:'PG-13 - Teens 13 or older',airing:true,score:8.5,genres:[{name:'Fantasy'}],synopsis:'Synthetic anime catalogue synopsis.',images:{jpg:{image_url:`https://cdn.myanimelist.net/images/anime/7/${57000+i}.jpg`}}}));
   let seasonRequests=0;
+  const airingRequests=[],seasonalRequests=[];
+  let failSecondPage=true;
+  const airing=Array.from({length:120},(_,i)=>({...titles[0],mal_id:58000+i,title:`Airing catalogue fixture ${i+1}`,year:i>=90?2025:2026,season:i<60?'fall':'winter',genres:[{name:i%2?'Action':'Fantasy'}],images:{jpg:{image_url:`https://cdn.myanimelist.net/images/anime/7/${58000+i}.jpg`}}}));
   try{
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')(false);('+function(){
       const base=location.origin+'/fixture-api';
@@ -194,6 +197,23 @@ export async function verifyAnimePosterGlideBrowser({browser,origin,installDeskt
         return json({});
       }
       if(url.hostname==='api.tenrai.org'){
+        if(path==='/v1/anime'&&url.searchParams.has('season_year')){
+          const year=Number(url.searchParams.get('season_year')),selectedSeason=url.searchParams.get('season');
+          const selectedStatus=url.searchParams.get('status');
+          seasonalRequests.push({year,season:selectedSeason,status:selectedStatus});
+          const completed={...airing[60],mal_id:59001,title:'Completed winter catalogue fixture',airing:false};
+          const rows=selectedStatus==='airing'?airing:[...airing,completed];
+          return json({data:rows.filter(item=>item.year===year&&(!selectedSeason||item.season===selectedSeason)),pagination:{has_next_page:false}});
+        }
+        if(path==='/v1/anime'&&url.searchParams.get('status')==='airing'){
+          const number=Number(url.searchParams.get('page'));
+          airingRequests.push(number);
+          assert.equal(url.searchParams.get('limit'),'100');
+          assert.equal(url.searchParams.get('sfw'),'true');
+          if(number===2&&failSecondPage){failSecondPage=false;return route.fulfill({status:503,headers,json:{error:'fixture outage'}});}
+          const data=number===1?airing.slice(0,100):[...airing.slice(100),airing[0],{...airing[0],mal_id:58999,airing:false},{...airing[0],mal_id:58998,rating:'Rx - Hentai'}];
+          return json({data,pagination:{has_next_page:number===1}});
+        }
         const season=path.endsWith('/seasons/now');
         if(season)seasonRequests++;
         return json({data:season?titles:[],pagination:{has_next_page:false}});
@@ -211,6 +231,72 @@ export async function verifyAnimePosterGlideBrowser({browser,origin,installDeskt
     await assertFeaturedPosterGlide(page,screenshotDir);
     assert.equal(seasonRequests,1,'previewing titles in the shared season shelf does not fetch another season');
     assert.ok(await page.evaluate(()=>!window.__stremioFixture.calls.some(c=>['stream','catalog','watch-history','prepare-playback'].includes(c.action?.kind))), 'selection only previews metadata, never starts retired Watch playback');
+    // Real Discover must query all airing entries, not filter the 12-item
+    // overview sample. A transient page failure leaves the first 100 usable.
+    await page.setViewportSize({width:1861,height:1096});
+    await page.locator('[data-kai-pane="anime"] .tsugi-anime-nav').getByRole('button',{name:'Discover',exact:true}).click();
+    const catalogue=page.locator('[data-ui="anime-catalogue"]');
+    const status=catalogue.getByRole('combobox',{name:'Anime status',exact:true});
+    await status.selectOption('airing');
+    await catalogue.getByText('100 titles loaded',{exact:true}).waitFor();
+    const error=page.getByText('Could not load the complete anime catalogue. Showing any loaded titles.',{exact:false});
+    await error.waitFor();
+    assert.deepEqual(airingRequests,[1,2]);
+    assert.equal(await catalogue.locator('.tsugi-discover-tile').count(),24);
+    await catalogue.getByRole('button',{name:'Load more anime',exact:true}).click();
+    assert.equal(await catalogue.locator('.tsugi-discover-tile').count(),48,'partial data is usable');
+    await page.locator('[data-ui="anime-public-discovery"] button').filter({hasText:/^Retry$/}).click();
+    await catalogue.getByText('120 titles',{exact:true}).waitFor();
+    assert.deepEqual(airingRequests,[1,2,1,2]);
+    await catalogue.getByRole('navigation',{name:'Anime genres',exact:true}).getByRole('button',{name:'Action',exact:true}).click();
+    await catalogue.getByText('60 titles',{exact:true}).waitFor();
+    assert.equal(await catalogue.getByRole('button',{name:'Airing catalogue fixture 2',exact:true}).count(),1);
+    assert.equal(await catalogue.getByRole('button',{name:'Airing catalogue fixture 1',exact:true}).count(),0);
+    await catalogue.getByRole('navigation',{name:'Anime genres',exact:true}).getByRole('button',{name:'All genres',exact:true}).click();
+    await catalogue.getByText('120 titles',{exact:true}).waitFor();
+    await catalogue.getByRole('button',{name:'Posters',exact:true}).click();
+    assert.equal(await catalogue.locator('[data-ui="poster-card"]').count(),24);
+    await catalogue.getByRole('button',{name:'Load more anime',exact:true}).click();
+    await catalogue.getByRole('button',{name:'Airing catalogue fixture 48',exact:true}).waitFor();
+    await catalogue.getByRole('button',{name:'Clear filters',exact:true}).click();
+    await status.selectOption('airing');
+    await catalogue.getByText('120 titles',{exact:true}).waitFor();
+    assert.deepEqual(airingRequests,[1,2,1,2],'completed catalogue cached; view and filter changes do not refetch it');
+    const yearFilter=catalogue.getByRole('combobox',{name:'Anime year',exact:true});
+    const seasonFilter=catalogue.getByRole('combobox',{name:'Anime season',exact:true});
+    await yearFilter.selectOption('2026');
+    await seasonFilter.selectOption('winter');
+    await catalogue.getByText('30 titles',{exact:true}).waitFor();
+    assert.deepEqual(seasonalRequests.at(-1),{year:2026,season:'winter',status:'airing'});
+    await catalogue.getByRole('button',{name:'Airing catalogue fixture 61',exact:true}).waitFor();
+    assert.equal(await catalogue.getByRole('button',{name:'Airing catalogue fixture 1',exact:true}).count(),0);
+    await status.selectOption('all');
+    await catalogue.getByText('31 titles',{exact:true}).waitFor();
+    assert.deepEqual(seasonalRequests.at(-1),{year:2026,season:'winter',status:null});
+    await catalogue.getByRole('button',{name:'Load more anime',exact:true}).click();
+    await catalogue.getByRole('button',{name:'Completed winter catalogue fixture',exact:true}).waitFor();
+    await status.selectOption('airing');
+    await yearFilter.selectOption('2025');
+    await catalogue.getByText('30 titles',{exact:true}).waitFor();
+    assert.deepEqual(seasonalRequests.at(-1),{year:2025,season:'winter',status:'airing'});
+    await catalogue.getByRole('button',{name:'Airing catalogue fixture 91',exact:true}).waitFor();
+    await seasonFilter.selectOption('fall');
+    await catalogue.getByText('0 titles',{exact:true}).waitFor();
+    await catalogue.getByText('No anime in this selection.',{exact:true}).waitFor();
+    await yearFilter.selectOption('');
+    assert.equal(await seasonFilter.inputValue(),'');
+    await catalogue.getByText('120 titles',{exact:true}).waitFor();
+    assert.deepEqual(airingRequests,[1,2,1,2],'year and season filters keep the general airing cache intact');
+    await yearFilter.selectOption('2026');
+    await seasonFilter.selectOption('fall');
+    await catalogue.getByText('60 titles',{exact:true}).waitFor();
+    await page.setViewportSize({width:440,height:850});
+    assert.ok(await catalogue.locator('[data-ui="anime-catalogue-controls"]').evaluate(node=>node.scrollWidth<=node.clientWidth+1&&[...node.querySelectorAll('select')].every(el=>el.getBoundingClientRect().right<=innerWidth+1)),'season and year controls fit compact Discover');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-season-filter-440.png'),animations:'disabled'});
+    await page.setViewportSize({width:1861,height:1096});
+    await catalogue.evaluate(node=>node.scrollIntoView({block:'start'}));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-airing-catalogue-1861.png'),animations:'disabled'});
+    console.log('PASS: full Airing catalogue paginates, retains partial results, retries, deduplicates, filters, and reuses the successful cache.');
   }catch(error){
     console.log('Anime poster glide failure',await page.evaluate(()=>({hash:location.hash,body:document.body.innerText.slice(0,2000)})));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-poster-glide-failed.png')});

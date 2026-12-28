@@ -72,9 +72,9 @@ function text(value:unknown,limit:number):string|undefined{
   return result&&result.length<=limit&&!Array.from(result).some(char=>{const code=char.charCodeAt(0);return code<32&&code!==9&&code!==10&&code!==13||code===127;})?result:undefined;
 }
 /** These are discovery identities, never guessed episode IDs or media URLs. */
-export function parsePublicAnime(value:unknown,films=false):PublicAnimeItem[]{
+export function parsePublicAnime(value:unknown,films=false,maxRows=25):PublicAnimeItem[]{
   const data=object(value).data;
-  if(!Array.isArray(data)||data.length>25)throw new Error('anime-response');
+  if(!Array.isArray(data)||data.length>maxRows)throw new Error('anime-response');
   const seen=new Set<number>();
   return data.flatMap(raw=>{
     const item=object(raw),id=item.mal_id,type=String(item.type),rating=String(item.rating);
@@ -114,17 +114,55 @@ export async function loadPublicAnimeGenre(genre:string,signal:AbortSignal):Prom
   if(!signal.aborted)cache.set(key,{items,expires:Date.now()+600000});
   return items;
 }
-async function requestPublicAnimePage(endpoint:string,films:boolean,signal:AbortSignal){
+async function requestPublicAnimePage(endpoint:string,films:boolean,signal:AbortSignal,maxRows=25){
   await pacePage(signal);
   const response=await fetch(TENRAI_API+endpoint,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])});
   if(!response.ok)throw new Error('anime-request');
   const raw=await response.text();
   if(raw.length>2000000)throw new Error('anime-response');
   const body:unknown=JSON.parse(raw);
-  return {items:parsePublicAnime(body,films),more:object(object(body).pagination).has_next_page===true};
+  return {items:parsePublicAnime(body,films,maxRows),more:object(object(body).pagination).has_next_page===true};
 }
 async function requestPublicAnime(endpoint:string,films:boolean,signal:AbortSignal):Promise<PublicAnimeItem[]>{
   return (await requestPublicAnimePage(endpoint,films,signal)).items;
+}
+type CatalogueStatus='all'|'airing'|'other';
+type CatalogueSeason=''|'winter'|'spring'|'summer'|'fall';
+// The Overview is deliberately a small seasonal sample. Discover's Airing
+// and season/year filters query the public catalogue instead (including shows
+// airing from previous seasons). Render as pages arrive; cache only complete
+// results. Tenrai documents a 100-row page maximum.
+function filteredCatalogueEndpoint(status:CatalogueStatus,year:string,season:CatalogueSeason){
+  const query=new URLSearchParams({sfw:'true',limit:'100',rating:'g,pg,pg13,r17',type:'tv,tv_special,ova,ona,special,movie',order_by:'popularity',sort:'asc'});
+  if(status==='airing')query.set('status','airing');
+  if(status==='other')query.set('status_exclude','airing');
+  if(year)query.set('season_year',year);
+  if(season)query.set('season',season);
+  return 'anime?'+query.toString();
+}
+async function loadFilteredCatalogue(endpoint:string,signal:AbortSignal,onPage:(items:PublicAnimeItem[])=>void):Promise<PublicAnimeItem[]>{
+  const key='catalogue:'+endpoint,hit=cache.get(key);
+  if(hit&&hit.expires>Date.now()){onPage(hit.items);return hit.items;}
+  const query=new URLSearchParams(endpoint.split('?')[1]);
+  const year=query.get('season_year'),season=query.get('season');
+  let items:PublicAnimeItem[]=[];
+  for(let page=1;page<=10;page++){
+    const result=await requestPublicAnimePage(endpoint+'&page='+page,false,signal,100);
+    signal.throwIfAborted();
+    const eligible=result.items.filter(item=>(query.get('status')!=='airing'||item.airing===true)&&
+      (query.get('status_exclude')!=='airing'||item.airing===false)&&(!year||item.year===Number(year))&&(!season||item.season===season));
+    items=uniqueItems([...items,...eligible]);
+    onPage(items);
+    if(!result.more){
+      // A year-at-a-time browser can visit many queries. Retain the eight
+      // latest complete filtered responses, besides the small overview feeds.
+      cache.delete(key);cache.set(key,{items,expires:Date.now()+600000});
+      const filtered=[...cache.keys()].filter(value=>value.startsWith('catalogue:'));
+      for(const old of filtered.slice(0,-8))cache.delete(old);
+      return items;
+    }
+  }
+  throw new Error('anime-catalogue-limit');
 }
 // Cache by explicit weekday, not a floating "today" URL. Respect the
 // existing public-feed request spacing and never silently truncate a day.
@@ -262,16 +300,24 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
   const [genreRetry,setGenreRetry]=React.useState(0);
   const [sort,setSort]=React.useState<'provider'|'rating'|'newest'|'name'>('provider');
   const [format,setFormat]=React.useState(initialFormat);
-  const [status,setStatus]=React.useState<'all'|'airing'|'other'>('all');
+  const [status,setStatus]=React.useState<CatalogueStatus>('all');
+  const [catalogueYear,setCatalogueYear]=React.useState('');
+  const [catalogueSeason,setCatalogueSeason]=React.useState<CatalogueSeason>('');
+  const [filteredCatalogue,setFilteredCatalogue]=React.useState<{query:string;items:PublicAnimeItem[];complete:boolean;error:boolean}|null>(null);
+  const [catalogueRetry,setCatalogueRetry]=React.useState(0);
+  const currentYear=new Date().getFullYear();
   const [layout,setLayout]=React.useState<'editorial'|'poster'>('editorial');
   const [season,setSeason]=React.useState<'airing'|'upcoming'>('airing');
   const [visible,setVisible]=React.useState(24);
   const catalogueRef=React.useRef<HTMLElement>(null);
   const focusCatalogue=React.useRef(false);
-  React.useEffect(()=>{setVisible(24);if(focusCatalogue.current){focusCatalogue.current=false;catalogueRef.current?.focus({preventScroll:true});catalogueRef.current?.scrollIntoView({block:'start'});}},[genre,sort,format,status,layout,season]);
-  const remoteGenre=!seasonal&&!schedule&&!overview&&knownGenre(genre);
+  React.useEffect(()=>{setVisible(24);if(focusCatalogue.current){focusCatalogue.current=false;catalogueRef.current?.focus({preventScroll:true});catalogueRef.current?.scrollIntoView({block:'start'});}},[genre,sort,format,status,layout,season,catalogueYear,catalogueSeason]);
+  const remoteCatalogue=!seasonal&&!schedule&&!overview&&(status==='airing'||!!catalogueYear);
+  const catalogueEndpoint=remoteCatalogue?filteredCatalogueEndpoint(status,catalogueYear,catalogueSeason):'';
+  const catalogueResult=filteredCatalogue?.query===catalogueEndpoint?filteredCatalogue:null;
+  const remoteGenre=!remoteCatalogue&&!seasonal&&!schedule&&!overview&&knownGenre(genre);
   React.useEffect(()=>{
-    if(!active||remoteGenre)return;
+    if(!active||remoteGenre||remoteCatalogue)return;
     // A selected supported genre is its own bounded request, not another
     // request competing with the overview feeds.
     const controller=new AbortController();
@@ -297,7 +343,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
       }));
     })();
     return()=>controller.abort();
-  },[active,seasonal,schedule,retry,remoteGenre,hasOverview,day]);
+  },[active,seasonal,schedule,retry,remoteGenre,remoteCatalogue,hasOverview,day]);
   React.useEffect(()=>{
     if(!active||!remoteGenre)return;
     const controller=new AbortController();setGenreResult(null);
@@ -307,15 +353,32 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
     }).catch(()=>{if(!controller.signal.aborted)setGenreResult({genre,items:[],error:true});});},1250);
     return()=>{clearTimeout(timer);controller.abort();};
   },[active,remoteGenre,genre,genreRetry]);
+  React.useEffect(()=>{
+    if(!active||!catalogueEndpoint)return;
+    const controller=new AbortController();
+    setFilteredCatalogue(old=>old?.query===catalogueEndpoint?{...old,complete:false,error:false}:null);
+    void (async()=>{
+      // Do not start a discarded React mount's provider request.
+      await Promise.resolve();
+      if(controller.signal.aborted)return;
+      try{
+        const items=await loadFilteredCatalogue(catalogueEndpoint,controller.signal,items=>{
+          if(!controller.signal.aborted)setFilteredCatalogue({query:catalogueEndpoint,items,complete:false,error:false});
+        });
+        if(!controller.signal.aborted)setFilteredCatalogue({query:catalogueEndpoint,items,complete:true,error:false});
+      }catch{if(!controller.signal.aborted)setFilteredCatalogue(old=>({query:catalogueEndpoint,items:old?.query===catalogueEndpoint?old.items:[],complete:false,error:true}));}
+    })();
+    return()=>controller.abort();
+  },[active,catalogueEndpoint,catalogueRetry]);
   // Reuse every confirmed airing title in the bounded current-season page.
   // The hero does not need another provider request or invented filler.
   React.useEffect(()=>{if(active&&onFeatured&&rows.airing!==undefined)onFeatured(rows.airing.filter(item=>item.airing===true));},[active,onFeatured,rows.airing]);
   const shared={posterPattern,showMalBadges,busy,openTitle,cardActions};
   const basePool=uniqueItems((seasonal?[season]:feeds).flatMap(feed=>rows[feed]??[]));
   const chosenGenre=remoteGenre&&genreResult?.genre===genre?genreResult:null;
-  const pool=remoteGenre?uniqueItems([...(chosenGenre?.items??[]),...basePool.filter(item=>item.genres?.includes(genre))]):basePool;
+  const pool=remoteCatalogue?(catalogueResult?.items??[]):remoteGenre?uniqueItems([...(chosenGenre?.items??[]),...basePool.filter(item=>item.genres?.includes(genre))]):basePool;
   const options=genreOptions();
-  const genres=[...new Set([...(!seasonal?options.map(option=>option.name):[]),...basePool.flatMap(item=>item.genres??[])])].sort((a,b)=>a.localeCompare(b));
+  const genres=[...new Set([...(!seasonal?options.map(option=>option.name):[]),...basePool.flatMap(item=>item.genres??[]),...pool.flatMap(item=>item.genres??[])])].sort((a,b)=>a.localeCompare(b));
   const formatsAvailable=[...new Set([...(!seasonal?[ANIME_MOVIE_FORMAT]:[]),...(format?[format]:[]),...pool.flatMap(item=>item.format?[item.format]:[])])];
   const dayResult=daily?.day===day?daily:null;
   const scheduled=dayResult?.items??[];
@@ -327,19 +390,21 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
   if(sort==='rating')results.sort((a,b)=>(b.malRating??0)-(a.malRating??0));
   else if(sort==='newest')results.sort((a,b)=>(b.year??0)-(a.year??0));
   else if(sort==='name')results.sort((a,b)=>a.name.localeCompare(b.name));
-  const filtered=!!genre||!!format||status!=='all'||sort!=='provider';
+  const filtered=!!genre||!!format||status!=='all'||sort!=='provider'||!!catalogueYear;
   const resultCount=results.length;
   const knownAiring=pool.some(item=>item.airing!==undefined);
-  const pending=remoteGenre?!chosenGenre:feeds.some(feed=>!rows[feed]&&!errors.includes(feed));
+  const pending=remoteCatalogue?!catalogueResult?.complete&&!catalogueResult?.error:remoteGenre?!chosenGenre:feeds.some(feed=>!rows[feed]&&!errors.includes(feed));
   const editorial=uniqueItems([...(rows.airing??[]).slice(0,1),...(rows.upcoming??[]).slice(0,1),...(rows.popular??[]).slice(0,3)]).slice(0,3);
   const seasonLabel=seasonTitle(rows.airing?.find(item=>item.season&&item.year));
-  const reset=()=>{setGenre('');setSort('provider');setFormat('');setStatus('all');};
+  const reset=()=>{setGenre('');setSort('provider');setFormat('');setStatus('all');setCatalogueYear('');setCatalogueSeason('');};
   // eslint-disable-next-line lingui/no-unlocalized-strings -- exact provider genre identifiers, not translated filter values.
   const moodOptions=[{genre:'Action',label:t`Adrenaline`,key:'action'},{genre:'Mystery',label:t`After hours`,key:'mystery'},{genre:'Drama',label:t`A quiet moment`,key:'drama'},{genre:'Fantasy',label:t`Other worlds`,key:'fantasy'}].flatMap(mood=>{const item=pool.find(row=>row.genres?.includes(mood.genre));return item?[{...mood,item}]:[];});
   const controls=<div className="tsugi-discover-catalogue-actions" data-ui="anime-catalogue-controls">
     <div className="tsugi-watch-filter-controls">
       <select className="tsugi-menu-select" aria-label={t`Anime format`} value={format} onChange={e=>setFormat(e.target.value)}><option value=""><Trans>All formats</Trans></option>{formatsAvailable.map(value=><option value={value} key={value}>{value}</option>)}</select>
-      {!seasonal&&<select className="tsugi-menu-select" aria-label={t`Anime status`} value={status} onChange={e=>setStatus(e.target.value as typeof status)}><option value="all"><Trans>All statuses</Trans></option><option value="airing"><Trans>Airing</Trans></option><option value="other"><Trans>Not airing</Trans></option></select>}
+      {!seasonal&&<select className="tsugi-menu-select" aria-label={t`Anime status`} value={status} onChange={e=>setStatus(e.target.value as CatalogueStatus)}><option value="all"><Trans>All statuses</Trans></option><option value="airing"><Trans>Airing</Trans></option><option value="other"><Trans>Not airing</Trans></option></select>}
+      {!seasonal&&<><select className="tsugi-menu-select" aria-label={t`Anime year`} value={catalogueYear} onChange={event=>{setCatalogueYear(event.target.value);if(!event.target.value)setCatalogueSeason('');}}><option value=""><Trans>All years</Trans></option>{Array.from({length:currentYear+2-1917+1},(_,index)=>currentYear+2-index).map(year=><option key={year} value={String(year)}>{year}</option>)}</select>
+      <select className="tsugi-menu-select" aria-label={t`Anime season`} value={catalogueSeason} onChange={event=>{const value=event.target.value as CatalogueSeason;setCatalogueSeason(value);if(value&&!catalogueYear)setCatalogueYear(String(currentYear));}}><option value=""><Trans>All seasons</Trans></option><option value="winter"><Trans>Winter</Trans></option><option value="spring"><Trans>Spring</Trans></option><option value="summer"><Trans>Summer</Trans></option><option value="fall"><Trans>Fall</Trans></option></select></>}
       <select className="tsugi-menu-select" aria-label={t`Sort anime`} value={sort} onChange={e=>setSort(e.target.value as typeof sort)}><option value="provider"><Trans>Catalogue order</Trans></option><option value="rating"><Trans>Rating</Trans></option><option value="newest"><Trans>Newest</Trans></option><option value="name"><Trans>A–Z</Trans></option></select>
     </div>
     <div className="tsugi-watch-text-tabs" role="group" data-selection-glide="border" data-glide-finish="cinematic" aria-label={t`Anime catalogue layout`}><button type="button" aria-pressed={layout==='editorial'} onClick={()=>setLayout('editorial')}><Trans>Editorial</Trans></button><button type="button" aria-pressed={layout==='poster'} onClick={()=>setLayout('poster')}><Trans>Posters</Trans></button><SelectionGlide kind="border" selection={layout} keyboard/></div>
@@ -380,20 +445,21 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
         <header className="tsugi-discover-section-head tsugi-anime-catalogue-head">
           <div className="tsugi-discover-catalogue-title">
             <h2>{seasonal?t`Season lineup`:t`Anime catalogue`}</h2>
-            <span className="tsugi-watch-muted" aria-live="polite"><Trans>{resultCount} titles</Trans></span>
+            <span className="tsugi-watch-muted" aria-live="polite">{remoteCatalogue&&!catalogueResult?.complete?<Trans>{resultCount} titles loaded</Trans>:<Trans>{resultCount} titles</Trans>}</span>
             {filtered&&<button type="button" className="tsugi-watch-text-action tsugi-anime-clear-filters" onClick={()=>{focusCatalogue.current=true;reset();}}><Trans>Clear filters</Trans></button>}
           </div>
           {!seasonal&&controls}
         </header>
         {!!genres.length&&<nav className="tsugi-anime-genre-actions" aria-label={t`Anime genres`}><BeuiNavigation<string> label={t`Anime genres`} value={genre} onChange={setGenre} choices={[{value:"",label:t`All genres`},...genres.map(value=>({value,label:options.find(option=>option.name===value)?.label??value}))]}/></nav>}
         <AnimePosterGlide className={layout==='poster'?'tsugi-anime-poster-grid':seasonal?'tsugi-anime-season-grid':'tsugi-anime-mosaic'} data-layout={layout}>{results.slice(0,visible).map(item=>layout==='poster'?<PublicPoster key={item.id} item={item} {...shared}/>:<PublicTile key={item.id} item={item} {...shared}/>)}</AnimePosterGlide>
-        {!results.length&&!pending&&<p className="tsugi-anime-empty"><Trans>No anime in this selection.</Trans></p>}
+        {!results.length&&!pending&&!(remoteCatalogue&&catalogueResult?.error)&&<p className="tsugi-anime-empty"><Trans>No anime in this selection.</Trans></p>}
         {visible<results.length&&<button type="button" className="tsugi-discover-button tsugi-discover-more" onClick={()=>setVisible(n=>n+24)}><Trans>Load more anime</Trans><MovieGlyph name="forward"/></button>}
       </section>
     </>}
     {pending&&<p role="status" className="tsugi-watch-muted"><Trans>Loading anime catalogues…</Trans></p>}
+    {remoteCatalogue&&catalogueResult?.error&&<p role="status" className="tsugi-watch-muted"><Trans>Could not load the complete anime catalogue. Showing any loaded titles.</Trans> <button type="button" className="tsugi-watch-text-action" onClick={()=>setCatalogueRetry(n=>n+1)}><Trans>Retry</Trans></button></p>}
     {chosenGenre?.error&&<p role="status" className="tsugi-watch-muted"><Trans>Genre catalogue unavailable. Showing any matching loaded titles.</Trans> <button type="button" className="tsugi-watch-text-action" onClick={()=>setGenreRetry(n=>n+1)}><Trans>Retry</Trans></button></p>}
-    {!remoteGenre&&errors.length>0&&<p className="tsugi-watch-muted" role="status"><Trans>Some public anime catalogues are unavailable.</Trans> <button type="button" className="tsugi-watch-text-action" onClick={()=>{setErrors([]);setRetry(n=>n+1);}}><Trans>Retry</Trans></button></p>}
+    {!remoteCatalogue&&!remoteGenre&&errors.length>0&&<p className="tsugi-watch-muted" role="status"><Trans>Some public anime catalogues are unavailable.</Trans> <button type="button" className="tsugi-watch-text-action" onClick={()=>{setErrors([]);setRetry(n=>n+1);}}><Trans>Retry</Trans></button></p>}
     <p className="tsugi-watch-muted"><Trans>Anime discovery by Tenrai / MyAnimeList. No account or addon is required to browse. Playback uses your connected sources.</Trans></p>
   </section>;
 }
