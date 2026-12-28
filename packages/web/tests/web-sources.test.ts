@@ -14,6 +14,12 @@ describe('Website shelf boundaries',()=>{
     expect(websiteCoverUrl('https://example.org.other.test/art.webp',home)).toBeUndefined();
     expect(websiteCoverUrl('https://images.example.org/art.webp?token=x',home)).toBeUndefined();
     expect(websiteCoverUrl('https://images.example.org/art.webp','https://reader.example.org/')).toBeUndefined();
+    const mangago='https://www.mangago.me/';
+    expect(websiteCoverUrl('https://i2.mangapicgallery.com/cover.jpg',mangago)).toBe('https://i2.mangapicgallery.com/cover.jpg');
+    expect(websiteCoverUrl('https://pic1.mangapicgallery.com/cover.jpg',mangago)).toBe('https://pic1.mangapicgallery.com/cover.jpg');
+    expect(websiteCoverUrl('https://i2.mangapicgallery.com.attacker.test/cover.jpg',mangago)).toBeUndefined();
+    expect(websiteCoverUrl('https://i2.mangapicgallery.com/cover.jpg?token=x',mangago)).toBeUndefined();
+    expect(websiteCoverUrl('https://i2.mangapicgallery.com/cover.jpg',home)).toBeUndefined();
   });
   it('merges exact reviewed URLs, preserves absent items, and derives updates only after initial capture',()=>{
     const first=parseWebCapture({url:home+'library',truncated:true,items:[{title:'One',url:home+'one',progress:'Chapter 2 / 8'},{title:'Two',url:home+'two'},{title:'Invalid',url:'https://other.example.org/title'}]},home);

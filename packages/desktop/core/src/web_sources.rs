@@ -63,12 +63,16 @@ pub fn same_origin(origin: &Url, raw: &str) -> Option<Url> {
     let url = public_url(raw)?;
     (url.origin() == origin.origin()).then_some(url)
 }
-/// Passive cover images may live on a CDN directly under the selected site's host.
+/// Passive cover images may use the selected site's child host or the exact
+/// public cover CDN witnessed for Mangago. No other external host is allowed.
 fn cover_url(origin: &Url, raw: &str) -> Option<Url> {
     let url = public_url(raw)?;
     let parent = origin.host_str()?;
     let host = url.host_str()?;
-    (url.origin() == origin.origin() || host.ends_with(&format!(".{parent}"))).then_some(url)
+    let mangago = parent == "www.mangago.me" && host.strip_suffix(".mangapicgallery.com").is_some_and(|label| {
+        let b=label.as_bytes(); label=="pic1" || (b.len()==2 && b[0]==b'i' && b[1].is_ascii_digit())
+    });
+    (url.origin() == origin.origin() || host.ends_with(&format!(".{parent}")) || mangago).then_some(url)
 }
 pub fn browser_key(scope: &str, source: &str, home: &str) -> Option<String> {
     if !valid_scope(scope, source) { return None; }
@@ -131,6 +135,12 @@ mod tests {
         assert!(cover_url(&home,"https://images.example.org/cover.webp").is_some());
         assert!(cover_url(&home,"https://example.org.attacker.test/cover.webp").is_none());
         assert!(cover_url(&home,"https://images.example.org/cover.webp?token=secret").is_none());
+        let mangago=public_url("https://www.mangago.me/").unwrap();
+        assert!(cover_url(&mangago,"https://i2.mangapicgallery.com/cover.jpg").is_some());
+        assert!(cover_url(&mangago,"https://pic1.mangapicgallery.com/cover.jpg").is_some());
+        assert!(cover_url(&mangago,"https://i2.mangapicgallery.com.other.test/cover.jpg").is_none());
+        assert!(cover_url(&mangago,"https://i2.mangapicgallery.com/cover.jpg?token=x").is_none());
+        assert!(cover_url(&home,"https://i2.mangapicgallery.com/cover.jpg").is_none());
         assert!(same_origin(&home,"https://example.org/title/1").is_some());
         assert!(browser_key("../bad","abc","https://example.org").is_none());
         let id = "a".repeat(32);

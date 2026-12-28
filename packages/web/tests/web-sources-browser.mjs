@@ -30,6 +30,8 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
     </article>
     <div><a href="/manga/example-second"><img src="https://images.library.example.test/cover.png" width="100" height="140" alt="Example second cover"></a><div><h3><a href="/manga/example-second">Example second</a></h3><a href="/manga/example-second/chapter/2">Chapter 2 New</a></div></div>
     <article><a href="/manga/third"><img src="https://unrelated.example.test/cover.png" width="100" height="140" alt="Unrelated image">Third title</a><p>Chapter 3</p></article>
+    <article><a href="/manga/playlist/synthetic-id"><img src="https://images.library.example.test/cover.png" width="100" height="140" alt="Public playlist">Click here to find it</a></article>
+    <article><a href="/manga/playlist/other"><img src="https://images.library.example.test/cover.png" width="100" height="140" alt="Collection">Cozy reading collection</a></article>
     <article><a href="/manga/fake"><img src="https://library.example.test.attacker.test/cover.png" width="100" height="140" alt="Fake">Fake host image</a></article>
   </main>`}));
   await site.route('https://images.library.example.test/cover.png',route=>route.fulfill({contentType:'image/webp',body:cover}));
@@ -40,6 +42,10 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
     {title:'Example second',url:host+'/manga/example-second',cover:'https://images.library.example.test/cover.png'},
     {title:'Third title',url:host+'/manga/third',cover:''},
   ],'strict title anchors, chapter update rejection and child-host cover only');
+  await site.route('https://www.mangago.me/catalogue',route=>route.fulfill({contentType:'text/html',body:`<main><article><a href="/read-manga/original/"><img src="https://i2.mangapicgallery.com/cover.jpg" width="100" height="140" alt="Original series">Original series</a></article><article><a href="/read-manga/other/"><img src="https://i2.mangapicgallery.com.attacker.test/cover.jpg" width="100" height="140" alt="Other">Other</a></article></main>`}));
+  await site.route('https://i2.mangapicgallery.com/cover.jpg',route=>route.fulfill({contentType:'image/webp',body:cover}));
+  await site.goto('https://www.mangago.me/catalogue');await site.locator('img').first().evaluate(img=>img.decode());
+  const mangago=await site.evaluate(extractor);assert.deepEqual(mangago.items.map(item=>[item.title,item.cover]),[['Original series','https://i2.mangapicgallery.com/cover.jpg']]);
   await site.route(host+'/blocked',route=>route.fulfill({contentType:'text/html',body:'<title>Attention Required! | Cloudflare</title><p>Access check</p>'}));
   await site.goto(host+'/blocked');const blocked=await site.evaluate(extractor);
   assert.equal(blocked.blocked,true);assert.equal(blocked.items.length,0);

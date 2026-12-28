@@ -21,12 +21,13 @@ export function websiteUrl(raw:unknown,base?:string):string|undefined{
     return url.href;
   }catch{return;}
 }
-/** Covers can use the site's own child-host CDN, never a sibling/unrelated host. */
+/** Only child-host covers and explicitly witnessed public site/CDN pairs. */
 export function websiteCoverUrl(raw:unknown,home:string):string|undefined{
   const valid=websiteUrl(raw);
   if(!valid)return;
   const url=new URL(valid),source=new URL(home);
-  return url.origin===source.origin||url.hostname.endsWith('.'+source.hostname)?valid:undefined;
+  const mangago=source.hostname==='www.mangago.me' && /^(?:i[0-9]|pic1)\.mangapicgallery\.com$/.test(url.hostname);
+  return url.origin===source.origin||url.hostname.endsWith('.'+source.hostname)||mangago?valid:undefined;
 }
 function safeText(value:unknown,max:number):string|undefined{
   return typeof value==='string'&&value.trim().length>0&&value.length<=max&&!/[\u0000-\u001f\u007f]/.test(value)?value.trim():undefined;
