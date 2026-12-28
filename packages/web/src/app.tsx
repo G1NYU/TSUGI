@@ -944,6 +944,7 @@ function Session({
           {!waiting && <SplashEnd />}
         </motion.div>
       </AnimatePresence>}
+      {shellHost() && !ready && !waiting && <CrashReportDialog canSend={false} />}
     </ServerInfoProvider>
   );
 }

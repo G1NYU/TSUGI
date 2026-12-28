@@ -205,8 +205,9 @@ function PlayerCard() {
   const [quality, setQuality] = useSetting(settings.player.quality);
   const localWatch=React.useContext(LocalWatchSettings);
   const user = useOptionalSession()?.user;
-  const found = useExternalPlayers();
-  const launched = LAUNCHED_PLAYERS.find((p) => p.id === player);
+  const canLaunch = !localWatch && currentHost().name === 'desktop';
+  const found = useExternalPlayers(canLaunch);
+  const launched = canLaunch ? LAUNCHED_PLAYERS.find((p) => p.id === player) : undefined;
   const preset = linkPreset(player);
   const own = localWatch || builtIn(player);
   const program = found?.find((p) => p.id === player)?.path;
@@ -263,7 +264,7 @@ function PlayerCard() {
       <Select
         label={t`Play versions in`}
         help={help}
-        options={playerOptions(found?.map((p) => p.id) ?? [])}
+        options={playerOptions(player, found?.map((p) => p.id) ?? [])}
         value={player}
         onValueChange={setPlayer}
       />

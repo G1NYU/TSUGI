@@ -92,9 +92,30 @@ export function itemSubtitle(item: BaseItemDto): string {
   }
   if (item.Type === 'Episode') {
     const code = episodeCode(item.ParentIndexNumber, item.IndexNumber);
-    return [code, item.Name].filter(Boolean).join(' · ');
+    return [code, episodeName(item)].filter(Boolean).join(' · ');
   }
   return item.ProductionYear ? String(item.ProductionYear) : '';
+}
+
+type Numbered = Pick<BaseItemDto, 'Name' | 'IndexNumber'>;
+
+/** Recognize only exact English numbering placeholders, never real titles. */
+export function episodeName({ Name, IndexNumber }: Numbered): string | null {
+  const name = Name?.trim() ?? '';
+  if (/^tba$/i.test(name)) return t({ comment: 'Episode title still to be announced', message: 'TBA' });
+  if (!name || Number(/^episode\s+(\d+)$/i.exec(name)?.[1]) === IndexNumber) return null;
+  return name;
+}
+export function seasonLabel({ Name, IndexNumber: season }: Numbered): string {
+  const name = Name?.trim() ?? '';
+  if (season === 0 && (!name || /^specials$/i.test(name))) return t`Specials`;
+  if (season != null && (!name || Number(/^season\s+(\d+)$/i.exec(name)?.[1]) === season)) return t`Season ${season}`;
+  return name;
+}
+export function seriesStatus(status: string): string {
+  if (status === 'Continuing') return t`Continuing`;
+  if (status === 'Ended') return t`Ended`;
+  return status;
 }
 
 export function itemTitle(item: BaseItemDto): string {

@@ -11,7 +11,7 @@ import { currentHost } from '@/lib/hosts';
 import { useSession } from '@/lib/jellyfin/session';
 import { useEpisodes, useSeasons, openingSeason } from '@/lib/jellyfin/queries';
 import { posterUrl } from '@/lib/artwork/urls';
-import { isUnaired } from '@/lib/format';
+import { isUnaired, seasonLabel } from '@/lib/format';
 import { navigate, to } from '@/lib/paths';
 import { settings, useSetting } from '@/lib/settings';
 import { MediaRow } from '@/components/media/media-row';
@@ -143,7 +143,7 @@ export function Seasons({
                 summary &&
                 items.length > 1 && (
                   <AllEpisodes
-                    title={season?.Name ?? t`Episodes`}
+                    title={(season && seasonLabel(season)) || t`Episodes`}
                     summary={summary}
                     episodes={items}
                   />
@@ -218,7 +218,7 @@ const SeasonPosters = React.memo(function SeasonPosters({
     <div {...tabList}>
       <MediaRow
         id="seasons"
-        title={t`Episodes`}
+        title={t`Seasons`}
         shape="poster"
         itemClass="basis-[7rem] sm:basis-[8rem] lg:basis-[8.5rem]"
       >
@@ -272,7 +272,7 @@ const SeasonPosters = React.memo(function SeasonPosters({
                       : 'text-[--muted] group-hover/season:text-white group-focus-visible/season:text-white'
                   )}
                 >
-                  {s.Name}
+                  {seasonLabel(s)}
                 </p>
                 <span
                   ref={bar(s.Id!)}

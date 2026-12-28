@@ -104,20 +104,20 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `ee39ec2a6` | build(web): update @aiostreams/jassub to 0.1.3 | exact-match-present |
 | `f01d6794f` | fix(web): show the app's picture-in-picture view on the link page | adapted batch 8 native PiP state / return, actual renderer fixture verified |
 | `efc7d795c` | feat(web): play links in the playback session | adapted batch 8 using ephemeral direct link in existing playback session, same mini-player path, no URL in router/storage |
-| `b284aa192` | perf(web): mount the settings panels once and memoise the tabs | manual-port-or-equivalent-review |
+| `b284aa192` | perf(web): mount the settings panels once and memoise the tabs | existing memoized SectionPanel only mounts selected settings section, avoiding eager provider work; retain this desktop policy |
 | `f9c8a9a0b` | fix(desktop): send player-ended for a load the app refuses | clean-patch-candidate; ported, batch 1 CI passed |
 | `1d1de5c21` | feat(web): play file paths typed into search | adapted batch 9: Windows OS chooser prefilled with validated local video hint, single-use grant and existing native player; native CI pending |
 | `bbc094cd1` | build: update aiostreams-engine to v1.2.2 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `a550afb6b` | fix(web): pass the playback prefs to trailer previews | adapted batch 15; every player caller now requires prefs, standalone reader retains local prefs |
 | `99b58e11d` | feat(android): add an entry for videos other apps open | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `3cb8a0304` | fix(web): show the floating window buttons only under modals and drawers | ported batch 6; expanded CI pending |
-| `3bc4e87a7` | feat(web): add an account menu to the top bar | manual-port-or-equivalent-review |
+| `3bc4e87a7` | feat(web): add an account menu to the top bar | existing TSUGI profile/account actions and responsive account menu; no duplicate top-bar menu |
 | `c7bf56419` | build: update aiostreams-engine to v1.2.3 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `7a4f0e416` | build: update aiostreams-engine to v1.2.4 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `8582a326d` | build: update aiostreams-engine to v1.2.5 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
 | `e4b3a3b67` | build: update aiostreams-engine to v1.2.6 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
-| `1f3f7aee0` | feat(web): add CSS from the community site or an address | manual-port-or-equivalent-review |
-| `4ce38e8eb` | feat(web): link quick filter packs and add packs from the community site | manual-port-or-equivalent-review |
+| `1f3f7aee0` | feat(web): add CSS from the community site or an address | not ported: externally hosted CSS can alter the entire trusted native surface; TSUGI keeps its approved controlled appearance |
+| `4ce38e8eb` | feat(web): link quick filter packs and add packs from the community site | existing reviewed JSON/URL quick-filter import and linked badge packs retained; automatic linked quick-filter refresh/community browser not imported |
 | `370feb9f8` | feat(web): add Drop show to the menu of next up's episodes | adapted batch 15; exact series/current account on next-up menus, native synthetic route recorded |
 | `d5becebe9` | feat(web): merge continue watching and next up by default | existing merge toggle and merged main Home queue equivalent; preserve separate Next Up default on AIO Home, user can enable merge (existing approved layout and preference fallback preserved) |
 | `bf7ba734a` | build: update aiostreams-engine to v1.2.7 | superseded by batch 10 pinned upstream v1.2.12 dependency and resolved exact lock |
@@ -141,12 +141,12 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `188a4582d` | feat(web): hide player controls on mouse leave (#2134) | clean-patch-candidate; ported, batch 1 CI passed |
 | `be0ab7ddc` | fix(web): wait only for the title's own refetch after an edit | ported batch 6; expanded CI pending |
 | `5b7f1bc35` | feat(android): draw the page on TVs with the app's own renderer | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
-| `4a6e324c1` | refactor(web): split media-row into a folder | manual-port-or-equivalent-review |
+| `4a6e324c1` | refactor(web): split media-row into a folder | upstream structural refactor only; retain TSUGI media-row implementation and approved motion |
 | `9d3b07042` | fix(web): draw grid cells just past the sides of the view | ported batch 6; expanded CI pending |
 | `7a022237f` | perf(web): draw the artwork wash in pieces where no worker can | manual-port-or-equivalent-review |
 | `4dac3d182` | perf(web): draw fewer cards in rows on TVs | adapted batch 16; smaller row windows on opt-in TV layout |
 | `48d3bab49` | fix(web): let focus stop at a row still loading | manual-port-or-equivalent-review |
-| `a32287b99` | fix(web): scroll the settings tabs and content in their own panes | manual-port-or-equivalent-review |
+| `a32287b99` | fix(web): scroll the settings tabs and content in their own panes | existing desktop settings separate scrollable navigation and active content layout |
 | `3a94dcb77` | perf(web): render what is under a title's header after it | adapted batch 15; header paints first, lower part deferred while restoring scroll |
 | `a572eaf49` | fix(web): default the offline cache to 50 MB on TVs | Windows desktop not applicable as current host is not TV; reconsider with optional TV-layout setting |
 | `ff022d407` | feat(web): add tizen and webos hosts for the TV apps | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
@@ -164,41 +164,41 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `18a15d7df` | fix(web): leave out the title page's link divider when no links show | adapted batch 15; same visible link filter governs link dividers and menu groups |
 | `fa9a54ec5` | fix(web): skip the artwork fade for images a card showed before | adapted batch 15; bounded seen-image keys skip recurring fades, preserving native fixed quality path |
 | `fa29d12c2` | fix(web): pick subtitles from the user's settings on every engine | manual-port-or-equivalent-review; adapted in batch 3, expanded CI passed |
-| `0bed5705f` | fix(web): show the crash dialog before signing in | manual-port-or-equivalent-review |
+| `0bed5705f` | fix(web): show the crash dialog before signing in | adapted batch 17; pre-sign-in report can be viewed or saved, send remains signed-in only |
 | `de1d389f4` | fix(web): start a focus move from a scrolled-out item at its scroller's edge | ported batch 6; expanded CI pending |
-| `202608cb1` | refactor(web): build the apps' bridge into bridge.js | manual-port-or-equivalent-review |
-| `d00ab69f7` | refactor(desktop): use the web app's bridge.js | manual-port-or-equivalent-review |
-| `26a8e36a7` | refactor(web): add host.app in place of appKind() | manual-port-or-equivalent-review |
+| `202608cb1` | refactor(web): build the apps' bridge into bridge.js | other-host bridge build restructuring, retain current native bridge protocol and packaging |
+| `d00ab69f7` | refactor(desktop): use the web app's bridge.js | upstream bridge build restructuring; retain versioned TSUGI native bridge with custom workspace IPC |
+| `26a8e36a7` | refactor(web): add host.app in place of appKind() | upstream cross-platform host abstraction restructure, not a new Windows feature |
 | `64bc21f92` | feat(web): add a TV layout setting | adapted batch 16; optional Windows TV-friendly layout, default off and retains TSUGI workspace capabilities |
 | `05ffda55a` | fix(web): show the player settings each app declares | manual-port-or-equivalent-review |
-| `7c8be3be0` | refactor(desktop): add the player's features and settings to the bridge facts | manual-port-or-equivalent-review |
-| `afed00bab` | refactor(web): add host members for the apps' updates, reports, Discord and window | manual-port-or-equivalent-review |
-| `e8736916b` | refactor(web): read the apps' bridge only in lib/hosts | manual-port-or-equivalent-review |
-| `9d0a4216d` | refactor(web): replace the remaining host-name checks with host members | manual-port-or-equivalent-review |
+| `7c8be3be0` | refactor(desktop): add the player's features and settings to the bridge facts | upstream host capability restructuring; TSUGI explicit native feature checks retained |
+| `afed00bab` | refactor(web): add host members for the apps' updates, reports, Discord and window | upstream host capability restructuring, TSUGI already provides custom updater/report/Discord/window bridge |
+| `e8736916b` | refactor(web): read the apps' bridge only in lib/hosts | upstream host architecture restructure; do not replace TSUGI native IPC boundary |
+| `9d0a4216d` | refactor(web): replace the remaining host-name checks with host members | upstream cross-platform abstraction restructure; preserve platform-specific native authority |
 | `48d75c698` | fix(web): read whether our renderer draws the page from the apps' bridge | manual-port-or-equivalent-review |
 | `df88fa668` | fix(web): give focus back from a calendar day's list, and close it on a pick | adapted batch 16; calendar day modal releases focus and closes on selection |
-| `f07d3e001` | feat(web): pick a page's catalog or group from its title, with its controls in one bar | manual-port-or-equivalent-review |
-| `b7be2355b` | feat(web): draw the docked player's video beneath the page | manual-port-or-equivalent-review |
+| `f07d3e001` | feat(web): pick a page's catalog or group from its title, with its controls in one bar | equivalent restored native Discover cross-type catalogue selection; keep editorial discovery and existing rail |
+| `b7be2355b` | feat(web): draw the docked player's video beneath the page | existing native docked video surface and Live TV mini preview instead of replacing TSUGI shell |
 | `88288d773` | feat(web): show the current time on the guide's now line | adapted in batch 4; time label, gaps, full-row key scrolling with existing artwork and theme |
-| `a0477ebf9` | feat(web): move Back to the page's header before the navigation | manual-port-or-equivalent-review |
+| `a0477ebf9` | feat(web): move Back to the page's header before the navigation | TSUGI established breadcrumb/back and rail design retained |
 | `3b69592bf` | fix(web): open a Live TV view on the playing channel | adapted in batch 4; keep explicit number entry and no-playback keyboard selection |
 | `46323e808` | perf(web): match the window controls' :has() rules by class | manual-port-or-equivalent-review |
 | `663093588` | perf(web): measure a docked preview only on scrolls around it | manual-port-or-equivalent-review |
 | `67998cb63` | fix(web): start a player link's query at its first remaining parameter | ported batch 6; expanded CI pending |
 | `dccce42e9` | fix(web): wait for a title's details when its row copy lists no trailers | adapted batch 15; await actual item details when cached listing trailer array is empty |
 | `50db73986` | fix(web): share the session's server info with the theme styles | manual-port-or-equivalent-review |
-| `ddb6fab3d` | fix(web): save paged lists a page at a time, each read as the list asks for it | manual-port-or-equivalent-review |
+| `ddb6fab3d` | fix(web): save paged lists a page at a time, each read as the list asks for it | deferred internal cache migration; TSUGI currently has scoped per-query offline cache and changing persistence requires separate migration/large library verification |
 | `f7a8f39d4` | fix(web): play a programme's channel live when its catch-up ends while still on air | adapted batch 11; genuine catch-up EOF returns to its channel only while the programme is still on air; respects Stop after episode and party scope |
 | `998b45ae9` | fix(web): put back the lines of a WireGuard file typed on one line | adapted batch 12; restores known configuration boundaries without splitting key contents, unit proof |
 | `1bba69bcb` | fix(web): remember track picks per movie | adapted batch 7 using existing account/local preference key and actual audio default algorithm, unit fixtures passed |
 | `7ff1bda87` | fix(web): open an app link to the page shown in its place | manual-port-or-equivalent-review |
 | `6fed39f04` | fix(web): open a version that never loaded as it first would on the next engine | clean-patch-candidate; adapted in batches 2–3, expanded CI passed |
-| `a67cb5ebf` | fix(web): ask for a GPU adapter before playing with WebGPU | manual-port-or-equivalent-review |
-| `a734950d7` | feat(web): add Hidden page names to the TV rail | manual-port-or-equivalent-review |
+| `a67cb5ebf` | fix(web): ask for a GPU adapter before playing with WebGPU | WebGPU browser renderer adapter guard not applicable to native Windows mpv default; existing optional web renderer contract retained |
+| `a734950d7` | feat(web): add Hidden page names to the TV rail | real TV host rail feature; opt-in desktop layout retains all TSUGI workspaces |
 | `7a53e1c12` | perf(web): match the art wash's rules by class | manual-port-or-equivalent-review |
 | `25c725d8d` | fix(web): ask for a download's version by name | clean-patch-candidate; adapted in batch 3, expanded CI passed |
 | `cf9497704` | feat(web): pick a range of a show's episodes to download | adapted batch 5; expanded CI passed |
-| `d7f973256` | fix(web): translate placeholder episode and season names, series status and time left | manual-port-or-equivalent-review |
+| `d7f973256` | fix(web): translate placeholder episode and season names, series status and time left | adapted batch 17; localized exact numbering placeholders and series status, preserved true title and numbering ranges |
 | `65a025fc0` | fix(android): send an external player's played length back to the page | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `a29cc048c` | feat(android): add Vimu to the external players | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
 | `3cac11bae` | fix(web): fail over from a version far shorter than its title | manual-port-or-equivalent-review; adapted in batches 2–3, expanded CI passed |
@@ -234,22 +234,26 @@ Scope: web renderer source, native desktop `app`/`core`, relevant shared languag
 | `7cde90513` | fix(desktop): fill the screen when maximized over an auto-hidden taskbar | adapted batch 6; native main-window maximize/restore witness pending, physical auto-hide taskbar separate |
 | `bbfa715a1` | fix(web): leave out a download's time left under a minute | clean-patch-candidate; ported, batch 1 CI passed |
 | `7960d4ca6` | feat(web): add the iOS and Apple TV hosts | manual-port-or-equivalent-review; Windows-not-applicable (other platform) |
-| `961bd420d` | feat(web): add SenPlayer and VidHub to the link players | manual-port-or-equivalent-review |
+| `961bd420d` | feat(web): add SenPlayer and VidHub to the link players | iOS/macOS link-player presets; Windows non-applicable |
 | `9a96729c8` | fix(desktop): retry a download's subtitles and artwork only twice | adapted in batch 4, extra retry budget bounded even for short reads/expired redirects; native synthetic HTTP test passed |
-| `6506f3ca2` | fix(web): send the TV home screen's list only while signed in | manual-port-or-equivalent-review |
+| `6506f3ca2` | fix(web): send the TV home screen's list only while signed in | TV home-screen feed only; not Windows native |
 | `e0f7a17f3` | fix(web): send the subtitle font to the renderer's libass canvas | new non-mpv renderer architecture; existing Windows mpv font path verified; review only if corresponding page libass override is integrated |
 | `30fdd6b5d` | fix(web): mark the settings columns with data-nav-pane | manual-port-or-equivalent-review |
 | `29233ca6d` | fix(web): let left and right leave a field from its text's ends in the TV layout | manual-port-or-equivalent-review |
 | `ff252d194` | fix(web): scroll the open dialog on up and down when focus is outside it | adapted batch 6; focused or open-dialog-only scroll for Windows controllers; optional TV layout separate |
 | `6e82c42d9` | fix(web): clear data-nav-out from cards whose content is dropped | manual-port-or-equivalent-review |
-| `ab1a30b74` | fix(web): show a link's address and QR code on TVs without a browser | manual-port-or-equivalent-review |
-| `3da6b35c3` | fix(web): leave out the file pickers on TVs without one | manual-port-or-equivalent-review |
+| `ab1a30b74` | fix(web): show a link's address and QR code on TVs without a browser | TV without browser only; Windows has browser and validated links |
+| `3da6b35c3` | fix(web): leave out the file pickers on TVs without one | TV without file picker only; Windows retains native file picker |
 | `4560905e3` | fix(desktop): zoom the TV layout to fit 1280x720 | adapted batch 16; native DPI-aware fit to a 1280×720 canvas on large screens, no shrink on compact windows or PiP |
 | `f2155806e` | fix(web): wrap the filter bar and give its tabs their own row on phones | equivalent custom TSUGI Discover and Favourites filter rows already separate and wrap responsively |
 | `d3393357b` | fix(web): grow option menus past their anchor and across a phone's width | equivalent TSUGI adaptive option menus; retain approved shared surfaces |
 | `ba812554a` | feat(web): add Khmer to the audio and subtitle languages (#2259) | clean-patch-candidate; ported, batch 1 CI passed |
-| `57eadd3e6` | fix(web): only look for desktop players when the app can launch them (#2272) | manual-port-or-equivalent-review |
+| `57eadd3e6` | fix(web): only look for desktop players when the app can launch them (#2272) | adapted batch 17; discover external players only where desktop can launch them, controlled selection remains current |
 
 ## Sixteenth catch-up batch: opt-in TV-friendly desktop input
 
 Windows users can opt into a larger controller-friendly canvas in Interface settings, applied on reopening. Native WebView2 zoom is DPI-aware, does not shrink compact windows, and resets during PiP; video frame measurements follow zoom. Desktop platform authority, profiles, native player and existing workspaces remain available, and default desktop arrow/volume behavior remains unchanged. One dominant analogue stick axis with hysteresis prevents duplicate diagonal movement; focused calendar day details close and restore focus. The standalone renderer verifies all eleven engine protocol fixtures including opt-in and default layout IPC; six narrow unit tests passed. Windows-native CI remains the gate for actual native zoom API and geometry. Physical television/controller hardware is not established by these fixtures.
+
+## Seventeenth catch-up batch: localized detail labels and native settings
+
+Adapt upstream exact English episode/season placeholders, while preserving all real titles and season/episode numbering. A pre-login native crash report is local-only (copy/save/dismiss); sending requires the established signed-in report flow. Do not query installed external players in non-desktop hosts or in standalone Watch settings. Existing quick-filter JSON/URL import and badge-pack links remain available; do not silently enable community-hosted CSS or live packs that can alter approved UI behavior. The upstream cross-platform host/renderer refactors are not transferred wholesale into the customized TSUGI Windows shell. Cache-schema migration and changing unverified non-native rendering remain separate so this release preserves existing profiles and media behavior.

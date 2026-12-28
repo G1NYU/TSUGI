@@ -11,6 +11,7 @@ import {
 } from '@aiostreams/ui/carousel';
 import { cn } from '@aiostreams/ui/core/styling';
 import { tvLayout } from '@/lib/tv';
+import { seasonLabel } from '@/lib/format';
 import { scrolled, scrollToStart, startOf } from '@/lib/direction';
 import { tab, tabList } from '@/lib/input';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
@@ -38,7 +39,7 @@ export function SeasonPills({
         {...tab(s.Id === selected, () => onSelect(s.Id!))}
         onClick={() => onSelect(s.Id!)}
       >
-        {s.Name}
+        {seasonLabel(s)}
       </Button>
     </ItemMenu>
   ));
