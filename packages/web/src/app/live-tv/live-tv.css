@@ -441,7 +441,7 @@
     }
   }
 }
-.tsugi-live-tv[data-kai-directory] .tsugi-live-controls{flex-wrap:wrap;flex-direction:row;align-items:center;justify-content:space-between}
+:root[data-edition='kai'][data-host='desktop'] .tsugi-live-tv:is([data-kai-directory],[data-view=guide]) .tsugi-live-controls{flex-wrap:wrap;flex-direction:row;align-items:center;justify-content:space-between}
 .tsugi-live-tv[data-kai-directory] .tsugi-live-stage{gap:16px}
 .tsugi-live-tv[data-kai-directory] .tsugi-live-preview{
   background:radial-gradient(ellipse at 39% 28%,#583038 0%,transparent 65%),linear-gradient(145deg,#342421,#14110f);
@@ -516,28 +516,28 @@
 
 /* The approved reference uses individual rounded glass chips, not an inset
    black rail. Retain PillTabs' actual shared moving indicator and semantics. */
-:root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv[data-kai-directory] .tsugi-live-controls [data-ui='pill-tabs']{
+:root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv:is([data-kai-directory],[data-view=guide]) .tsugi-live-controls [data-ui='pill-tabs']{
   background:transparent!important;box-shadow:none!important;border:0!important;
   border-radius:0;padding:0;gap:8px;
 }
-:root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv[data-kai-directory] .tsugi-live-controls [data-ui='pill-tabs']>button{
+:root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv:is([data-kai-directory],[data-view=guide]) .tsugi-live-controls [data-ui='pill-tabs']>button{
   min-height:44px;padding-inline:15px;border-radius:999px!important;
   border:1px solid rgb(255 255 255 / 10%);background:rgb(255 255 255 / 6%)!important;
   color:#e7dfd8!important;box-shadow:none!important;font-size:13px;
 }
-:root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv[data-kai-directory] .tsugi-live-controls [data-ui='pill-tabs']>button[aria-selected=true]{
+:root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv:is([data-kai-directory],[data-view=guide]) .tsugi-live-controls [data-ui='pill-tabs']>button[aria-selected=true]{
   color:#fff!important;background:transparent!important;border-color:transparent!important;
 }
-:root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv[data-kai-directory] .tsugi-live-controls [data-ui='pill-tabs']>button:not([aria-selected=true]):hover{
+:root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv:is([data-kai-directory],[data-view=guide]) .tsugi-live-controls [data-ui='pill-tabs']>button:not([aria-selected=true]):hover{
   background:rgb(255 255 255 / 13%)!important;color:white!important;
 }
-:root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv[data-kai-directory] .tsugi-live-controls .tsugi-selection-glide{
+:root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv:is([data-kai-directory],[data-view=guide]) .tsugi-live-controls .tsugi-selection-glide{
   background:rgb(255 255 255 / 18%)!important;border:1px solid rgb(255 255 255 / 23%)!important;border-radius:999px!important;box-shadow:none!important;
 }
 /* Paint the same continuous ambient field under the unpainted Kai rail;
    only the active directory route owns it, not previous/back-stack pages. */
 @media(min-width:1024px){
-  :root[data-edition='kai'][data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar']:has([data-kai-directory]:not([inert] *)){
+  :root[data-edition='kai'][data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar']:has(.tsugi-live-tv:is([data-kai-directory],[data-view=guide]):not([inert] *)){
     background:radial-gradient(ellipse at 18% 20%,rgb(92 49 53 / 48%),transparent 57%),
       radial-gradient(ellipse at 84% 14%,#302721,transparent 58%),
       linear-gradient(145deg,#211c18,#1b1815 55%,#161311);
@@ -548,8 +548,8 @@
   .tsugi-live-tv[data-kai-directory]::before{display:none}
   .tsugi-live-tv[data-kai-directory] .tsugi-live-layout-toggle button[aria-pressed=true]{color:HighlightText;background:Highlight;border-color:Highlight}
   .tsugi-live-tv[data-kai-directory] .tsugi-live-layout-toggle button:not([aria-pressed=true]){color:ButtonText;background:ButtonFace;border-color:ButtonText}
-  :root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv[data-kai-directory] .tsugi-live-controls [data-ui='pill-tabs']>button{color:ButtonText!important;background:ButtonFace!important;border-color:ButtonText!important}
-  :root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv[data-kai-directory] .tsugi-live-controls [data-ui='pill-tabs']>button[aria-selected=true]{color:HighlightText!important;background:Highlight!important}
+  :root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv:is([data-kai-directory],[data-view=guide]) .tsugi-live-controls [data-ui='pill-tabs']>button{color:ButtonText!important;background:ButtonFace!important;border-color:ButtonText!important}
+  :root[data-edition='kai'][data-host='desktop'] body .tsugi-live-tv:is([data-kai-directory],[data-view=guide]) .tsugi-live-controls [data-ui='pill-tabs']>button[aria-selected=true]{color:HighlightText!important;background:Highlight!important}
 }
 /* Spotlight's animated prompt is a positioning layer inside its full dialog.
    The compact header is a normal search field; keep its single placeholder

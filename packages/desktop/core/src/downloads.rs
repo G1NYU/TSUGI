@@ -26,6 +26,7 @@ const UPDATE_BLOCKED: &str = "update-shutdown-blocked";
 /// this and the next one carries on from what was written.
 const REQUEST_LIMIT: Duration = Duration::from_secs(90);
 const RETRY_SECONDS: &[u64] = &[2, 5, 15, 30, 60];
+const EXTRA_RETRY_SECONDS: &[u64] = &[2, 5];
 const MAX_REDIRECTS: usize = 10;
 const MAX_CONCURRENT: u32 = 4;
 const EXTENSIONS: &[&str] = &[
@@ -1259,7 +1260,7 @@ fn work(
                         |count| { let _ = events.send(Event::VaultActiveConnections { id: spec.id.clone(), count }); })
                 }
             } else {
-                fetch(&agent, &file.url, &file.headers, &path, &stop, report)
+                fetch(&agent, &file.url, &file.headers, &path, &stop, file.kind, report)
             };
             match result {
                 // Art or a subtitle missing never costs the video.
@@ -1336,8 +1337,11 @@ fn fetch(
     headers: &BTreeMap<String, String>,
     path: &Path,
     stop: &AtomicBool,
+    kind: FileKind,
     report: impl Fn(u64, Option<u64>),
 ) -> Result<(), Failure> {
+    let extra = matches!(kind, FileKind::Subtitle | FileKind::Image);
+    let waits = if extra { EXTRA_RETRY_SECONDS } else { RETRY_SECONDS };
     if let Ok(meta) = fs::metadata(path) {
         report(meta.len(), Some(meta.len()));
         return Ok(());
@@ -1399,7 +1403,7 @@ fn fetch(
                 if complete {
                     return fs::rename(&part, path).map_err(fail);
                 }
-                if written > 0 {
+                if written > 0 && !extra {
                     failures = 0;
                     continue;
                 }
@@ -1411,14 +1415,15 @@ fn fetch(
             Err(ureq::Error::StatusCode(code @ (401 | 403 | 404 | 410))) if address != url => {
                 log::info!("download address expired ({code}), asking again");
                 address = url.to_string();
-                continue;
+                if !extra { continue; }
+                format!("The server answered {code}")
             }
             Err(ureq::Error::StatusCode(code)) if code < 500 && code != 429 => {
                 return Err(Failure::Error(format!("The server answered {code}")));
             }
             Err(e) => e.to_string(),
         };
-        let Some(wait) = RETRY_SECONDS.get(failures) else {
+        let Some(wait) = waits.get(failures) else {
             return Err(Failure::Error(error));
         };
         failures += 1;
@@ -2621,6 +2626,32 @@ mod vault_tests {
         ));
         fs::create_dir(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn optional_download_extras_exhaust_two_retries_then_video_finishes() {
+        let dir = vault_reconnect_dir();
+        let unavailable = b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
+        let mut replies = vec![unavailable; 6];
+        replies.push(b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nfixture".to_vec());
+        let (url, server) = vault_reconnect_fixture(replies);
+        let file = |suffix: &str, path: &str, kind| DownloadFile {
+            url: format!("{url}{suffix}"), path: path.into(), kind, headers: BTreeMap::new(),
+        };
+        let job = DownloadJob { id: "extras-fixture".into(), title: "Test".into(),
+            files: vec![file("video", "fixture.mkv", FileKind::Video),
+                        file("subtitle", "fixture.srt", FileKind::Subtitle),
+                        file("image", "fixture.jpg", FileKind::Image)], texts: vec![] };
+        let (events, receiver) = mpsc::channel();
+        work(job, dir.clone(), agent(), Arc::new(AtomicBool::new(false)), events, 0, 1, None);
+        let requests = server.join().unwrap();
+        assert_eq!(requests.iter().filter(|r| r.starts_with("get /subtitle ")).count(), 3);
+        assert_eq!(requests.iter().filter(|r| r.starts_with("get /image ")).count(), 3);
+        assert_eq!(requests.iter().filter(|r| r.starts_with("get /video ")).count(), 1);
+        assert!(receiver.try_iter().any(|e| matches!(e, Event::Finished { result: Ok(()), .. })));
+        assert_eq!(fs::read(dir.join("fixture.mkv")).unwrap(), b"fixture");
+        assert!(!dir.join("fixture.srt").exists() && !dir.join("fixture.jpg").exists());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

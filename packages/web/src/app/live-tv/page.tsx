@@ -208,6 +208,7 @@ export function LiveTvPage({
     [reminders.list]
   );
   const [dayOffset, setDayOffset] = React.useState(0);
+  const nowOn = (offset: number) => new Date(now).setDate(new Date(now).getDate() + offset);
   const today = midnight(now);
   const dayStart = new Date(today).setDate(
     new Date(today).getDate() + dayOffset
@@ -294,7 +295,7 @@ export function LiveTvPage({
     const typed = seeking.current;
     placed.current = placementKey;
     seeking.current = false;
-    const id = search ? undefined : lastChannelId() ?? playingId;
+    const id = search ? undefined : typed ? lastChannelId() : playingId ?? lastChannelId();
     void indexOf((c) => c.Id === id, id && far ? NUMBER_PAGES : 0).then(
       (index) => {
         place(Math.max(0, index));
@@ -543,10 +544,7 @@ export function LiveTvPage({
                   onChange={(offset) => {
                     setDayOffset(offset);
                     // Another day opens at the same time of day.
-                    place(
-                      active,
-                      new Date(now).setDate(new Date(now).getDate() + offset)
-                    );
+                    place(active, nowOn(offset));
                   }}
                 />
               )}
@@ -573,9 +571,11 @@ export function LiveTvPage({
             ]}
             value={shownView}
             onChange={(next) => {
-              // Preserve the actual, possibly newer keyboard selection across views.
+              // If a channel is playing, open its row. Otherwise preserve newer keyboard selection.
+              const playingRow = channels.findIndex(c => c.Id === playingId);
               const pending = pendingFocus.current;
-              if (pending) place(pending.row, pending.at);
+              if (playingRow >= 0) place(playingRow, nowOn(dayOffset));
+              else if (pending) place(pending.row, pending.at);
               clearSearch();
               rememberView(next);
               navigate(to.live({ group: requested, view: next }), {
