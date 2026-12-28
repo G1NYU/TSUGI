@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { openWorkspacePlayerSettings } from './music-settings-entry-browser.mjs';
 
 export function installLowerDiscoverFixture() {
   const bridge = window.aiostreamsApp, listeners = new Set();
   const text = value => ({ runs:[{ text:value }] });
-  const image = { musicThumbnailRenderer: { thumbnail: { thumbnails:[
-    { url:'https://lh3.googleusercontent.com/lower-discover-fixture=w384-h384', width:384, height:384 },
-  ] } } };
+  const thumbnail = url => ({ musicThumbnailRenderer: { thumbnail: { thumbnails:[{url,width:384,height:384}] } } });
+  const image=thumbnail('https://lh3.googleusercontent.com/lower-discover-fixture=w384-h384');
   const playlist = index => ({ musicTwoRowItemRenderer: {
-    title:text('Mix programme ' + index), navigationEndpoint:{ browseEndpoint:{ browseId:'VLfixturelower' + index } }, thumbnailRenderer:image,
+    title:text('Mix programme ' + index), navigationEndpoint:{ browseEndpoint:{ browseId:'VLfixturelower' + index } }, thumbnailRenderer:index===2?thumbnail('https://lh3.googleusercontent.com/lower-discover-color-fixture=w384-h384'):image,
   } });
   const track = index => ({ musicResponsiveListItemRenderer:{
     playlistItemData:{ videoId:'testtrack' + String(index).padStart(2,'0') }, thumbnail:image,
@@ -71,7 +71,7 @@ export function installLowerDiscoverFixture() {
 async function brightDiscoverContrast(page,music,player=false){
   const paintedImage=player?null:(await page.screenshot({scale:'css',animations:'disabled'})).toString('base64');
   const targets=await music.evaluate((root,player)=>{
-    const candidates=(player?[...root.querySelectorAll('.oto-mini-player :is(.tsugi-mini-title,.tsugi-mini-artist > *, .tsugi-mini-meta,.oto-timeline > span,.tsugi-mini-queue-count)'),...root.querySelectorAll('.oto-mini-player .tsugi-mini-player-grid :is(button:not(:disabled),summary) > svg')]:[...root.querySelectorAll('.oto-source-status > span,.oto-source-status > span strong,.oto-source-status button'),
+    const candidates=(player?[...root.querySelectorAll('.oto-mini-player :is(.tsugi-mini-title,.tsugi-mini-artist > *, .tsugi-mini-meta,.oto-timeline > span,.tsugi-mini-queue-count)'),...root.querySelectorAll('.oto-mini-player .tsugi-mini-player-grid :is(button:not(:disabled),summary) > svg')]:[...root.querySelectorAll('.oto-source-status > span,.oto-source-status > span strong,.oto-source-status button,.oto-breadcrumb > span'),
       ...root.querySelectorAll('.oto-workspace-shortcut:not(:disabled)'),
       ...document.querySelectorAll('[data-ui="window-controls"] button:not(:disabled)')]).filter(el=>el.getClientRects().length&&el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0);
     return candidates.map((el,index)=>{
@@ -130,17 +130,57 @@ async function brightDiscoverContrast(page,music,player=false){
   }
 }
 
+// Compare composited hero pixels against the very same wash with only the
+// artwork hidden. This catches a visible seam even when CSS says "transparent".
+async function discoverFeather(page,hero){
+  const art=hero.locator('.oto-discover-hero-art'),img=art.locator('img');
+  const box=await art.boundingBox(),image=await img.boundingBox();
+  const shot=async()=>(await page.screenshot({scale:'css',animations:'disabled'})).toString('base64');
+  const painted=await shot();
+  let withoutImage,withoutArt;
+  try{
+    await img.evaluate(el=>el.style.visibility='hidden');
+    withoutImage=await shot();
+    await art.evaluate(el=>el.style.visibility='hidden');
+    withoutArt=await shot();
+  }finally{
+    await img.evaluate(el=>el.style.removeProperty('visibility'));
+    await art.evaluate(el=>el.style.removeProperty('visibility'));
+  }
+  return page.evaluate(async({box,image,painted,withoutImage,withoutArt})=>{
+    async function pixels(value){
+      const img=new Image();img.src='data:image/png;base64,'+value;await img.decode();
+      const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+      const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);return ctx;
+    }
+    const [full,noImage,noArt]=await Promise.all([painted,withoutImage,withoutArt].map(pixels));
+    function diff(a,b,x,y){
+      const x0=Math.round(x)-2,y0=Math.round(y)-2;
+      const first=a.getImageData(x0,y0,5,5).data,second=b.getImageData(x0,y0,5,5).data;
+      const values=[];for(let i=0;i<first.length;i+=4)values.push(Math.max(...[0,1,2].map(c=>Math.abs(first[i+c]-second[i+c]))));
+      return values.sort((a,b)=>a-b)[12];
+    }
+    return {
+      left:Math.max(...[.15,.25,.35].map(f=>diff(full,noImage,image.x+16,box.y+box.height*f))),
+      bottom:Math.max(...[.65,.8,.93].map(f=>diff(full,noArt,box.x+box.width*f,box.y+box.height-16))),
+      core:diff(full,noImage,box.x+box.width*.83,box.y+box.height*.25),
+    };
+  },{box,image,painted,withoutImage,withoutArt});
+}
+
 export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDesktopFixture,screenshotDir }) {
   const page = await browser.newPage({ viewport:{ width:1440,height:940 }, locale:'en-GB', reducedMotion:'reduce' });
   page.setDefaultTimeout(20_000);
   const yt = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
   const recent = [{ sourceId:yt, playedAt:123000, track:{ id:'abcdefghijk', title:'Recently heard', artist:'Desk artist',artworkURL:'https://lh3.googleusercontent.com/lower-discover-fixture=w384-h384' } },{ sourceId:yt, playedAt:122000, track:{ id:'abcdefghijl', title:'Earlier track', artist:'Desk artist' } }];
+  const saturatedArt=await readFile(new URL('../public/design/oto/categories/dance.webp',import.meta.url));
   const errorMessages=[];
   page.on('pageerror',error=>errorMessages.push(error.message));
   try {
     await page.addInitScript({ content:`(${installDesktopFixture.toString()})();(${installLowerDiscoverFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));localStorage.setItem('tsugi-recent-music-v1',JSON.stringify(${JSON.stringify(recent)}));` });
     await page.route('**/*', route=>{
       const url = route.request().url();
+      if(url.includes('lower-discover-color-fixture')) return route.fulfill({contentType:'image/webp',headers:{'access-control-allow-origin':'*'},body:saturatedArt});
       if(url.includes('lower-discover-fixture')) return route.fulfill({ contentType:'image/svg+xml',headers:{'access-control-allow-origin':'*'},
         body:'<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 42 42"><rect width="42" height="42" fill="#fff9f0"/><circle cx="23" cy="26" r="10" fill="#e0b48e"/><path d="M0 33l20-13 22 17v5H0Z" fill="#d2bb99"/></svg>' });
       return url.startsWith(origin+'/') ? route.continue() : route.abort();
@@ -176,6 +216,37 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     assert.equal(await recentSection.locator('.tsugi-recent-music-card').count(),2,'history is not padded with invented entries');
     const recentGeometry=await recentSection.locator('.tsugi-recent-music-grid').evaluate(row=>{const bounds=row.getBoundingClientRect(),cards=[...row.children].map(c=>c.getBoundingClientRect());return {left:bounds.left,right:bounds.right,first:cards[0].left,last:cards.at(-1).right,widths:cards.map(c=>c.width)};});
     assert.ok(Math.abs(recentGeometry.first-recentGeometry.left)<1&&Math.abs(recentGeometry.last-recentGeometry.right)<1&&Math.abs(recentGeometry.widths[0]-recentGeometry.widths[1])<1,'two real history items share the available row: '+JSON.stringify(recentGeometry));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-feather-1861.png'),animations:'disabled'});
+    const assertFeather=async(label)=>{
+      const feather=await discoverFeather(page,hero);
+      console.log('Discover actual painted feather '+label+' '+JSON.stringify(feather));
+      assert.ok(feather.left<=4&&feather.bottom<=4&&feather.core>45,'hero edges return gently to the actual wash while preserving sharp artwork: '+JSON.stringify(feather));
+    };
+    await assertFeather('editorial 1861');
+    const originalRamp=await page.addStyleTag({content:'.oto-discover-hero-art{mask-image:linear-gradient(to top,transparent,#000 50%)!important}.oto-discover-hero-art img{mask-image:linear-gradient(to right,transparent,black 24%)!important}'});
+    const oldFeather=await discoverFeather(page,hero);
+    assert.ok(oldFeather.left>4&&oldFeather.bottom>4,'negative control: the previous visible ramps expose both edges '+JSON.stringify(oldFeather));
+    await originalRamp.evaluate(style=>style.remove());
+    for(const [width,height] of [[2048,1124],[440,850]]){
+      await page.setViewportSize({width,height});
+      await assertFeather('editorial '+width);
+      if(width===440){
+        const crumbs=(await brightDiscoverContrast(page,music)).filter(item=>['Music','Discover'].includes(item.label));
+        assert.ok(crumbs.length===2&&crumbs.every(item=>item.min>=4.5),'compact bright artwork keeps breadcrumb readable '+JSON.stringify(crumbs));
+      }
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-feather-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1861,height:1096});
+    await hero.getByRole('button',{name:'Feature Mix programme 2',exact:true}).click();
+    await hero.getByRole('heading',{name:'Mix programme 2',exact:true}).waitFor();
+    await hero.locator('img').evaluate(img=>img.decode());
+    const saturated=await discoverFeather(page,hero);
+    assert.ok(saturated.left<=4&&saturated.bottom<=4&&saturated.core>20,'saturated, detailed artwork also blends into the wash '+JSON.stringify(saturated));
+    console.log('Discover actual painted feather saturated '+JSON.stringify(saturated));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-feather-saturated-1861.png'),animations:'disabled'});
+    await hero.getByRole('button',{name:'Feature Mix programme 1',exact:true}).click();
+    await heroTitle.waitFor();
+    await hero.locator('img').evaluate(img=>img.decode());
     const bright=await brightDiscoverContrast(page,music);
     assert.ok(bright.length>=5&&bright.every(item=>item.min>=item.threshold), 'bright artwork preserves readable source and native caption controls: '+JSON.stringify(bright));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-bright-full-row-1861.png'),animations:'disabled'});
@@ -509,6 +580,7 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     await hero.locator('.oto-discover-playing-art').evaluate(img=>img.decode());
     await hero.evaluate(node=>{for(let p=node.parentElement;p;p=p.parentElement){p.scrollTop=0;}});
     await page.mouse.move(0,0);
+    await assertFeather('playing 1861');
     const playingBright=await brightDiscoverContrast(page,music);
     assert.ok(playingBright.length>=8&&playingBright.every(item=>item.min>=item.threshold),'bright current cover protects also the enabled Music toolbar and caption: '+JSON.stringify(playingBright));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-bright-playing-1861.png'),animations:'disabled'});
