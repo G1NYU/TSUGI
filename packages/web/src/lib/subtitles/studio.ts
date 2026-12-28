@@ -21,7 +21,7 @@ export function validatedStyle(value: unknown): SubtitleStyle | null {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
   const style = {...DEFAULT_SUBTITLE_STYLE};
-  const choices = {size: ['small','normal','large','huge'], font: ['default','sans-serif','serif','monospace','serif-monospace','casual','cursive'], outline: ['none','thin','normal','thick']};
+  const choices = {size: ['tiny','small','normal','large','huge'], font: ['default','sans-serif','serif','monospace','serif-monospace','casual','cursive'], outline: ['none','thin','normal','thick']};
   const numbers = {position: [-3,30], scalePercent: [0,200], outlineThickness: [-1,6], shadowOpacity: [0,100], shadowOffset: [0,10], letterSpacing: [-2,8], lineSpacing: [0,16], horizontalMargin: [0,160], backgroundOpacity: [0,100]};
   for (const [k,v] of Object.entries(raw)) {
     if (k in choices && (choices[k as keyof typeof choices] as string[]).includes(v as string)) Object.assign(style,{[k]:v});

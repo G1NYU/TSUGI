@@ -103,7 +103,7 @@ export function KaiEditorialPage({pane}:{pane:string}){
       profileId={0} sources={noSources} busy={actions.pending} historyActive={active}
       run={work=>work()} openTitle={actions.openTitle} cardActions={actions.cardActions}
       openHistory={()=>navigate(to.history)} clearTitle={noOp} openAddons={()=>navigate(to.settings())}/>
-      :pane==='discover'?<SeriesDiscovery active={active} busy={actions.pending} profileId={0} sources={noSources} following={noSources} openTitle={actions.openTitle} cardActions={actions.cardActions}/>
+      :pane==='discover'?<SeriesDiscovery active={active} busy={actions.pending} profileId={0} sources={noSources} following={noSources} refresh={<button type="button" className="tsugi-discover-button" onClick={()=>navigate(to.discover())}><MovieGlyph name="discover"/><Trans>Server catalogues</Trans></button>} openTitle={actions.openTitle} cardActions={actions.cardActions}/>
       :pane==='drama'?<KaiDrama active={active} actions={actions}/>
       :pane==='taste'?<KaiTaste active={active}/>
       :<p role="status"><Trans>Page unavailable.</Trans></p>}

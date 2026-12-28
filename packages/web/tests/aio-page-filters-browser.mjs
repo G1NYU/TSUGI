@@ -25,6 +25,8 @@ export async function verifyKaiPageFiltersBrowser({ browser, origin, installDesk
   const result=Items=>({Items,StartIndex:0,TotalRecordCount:Items.length});
   const requests=[];
   let stockMode=false;
+  const studioNames=['20th Century Fox','DC','Disney Animated','DreamWorks','Illumination','Lucasfilm','Marvel','Pixar','Universal'];
+  const studioItems=studioNames.map((Name,i)=>({Id:'studio-'+i,Name,Type:'BoxSet',PrimaryImageAspectRatio:16/9,ImageTags:{Primary:'fixture'}}));
   const capture=async name=>{
     if(!screenshotDir)return;
     await mkdir(screenshotDir,{recursive:true});
@@ -155,11 +157,16 @@ export async function verifyKaiPageFiltersBrowser({ browser, origin, installDesk
       const u=new URL(route.request().url());
       if(!u.href.startsWith(base+'/'))return u.origin===origin?route.continue():route.abort();
       const path=u.pathname.slice(prefix.length),params=u.searchParams;
-      requests.push({path,source:params.get('source'),types:params.get('IncludeItemTypes'),sortBy:params.get('SortBy'),sortOrder:params.get('SortOrder')});
+      requests.push({path,parent:params.get('ParentId'),source:params.get('source'),types:params.get('IncludeItemTypes'),sortBy:params.get('SortBy'),sortOrder:params.get('SortOrder')});
       let json;
       if(path==='/Users/Me')json=user;
       else if(path==='/System/Info/Public')json=stockMode?{Id:'filter-fixture',ServerName:'Stock library fixture'}:{Id:'filter-fixture',ServerName:'Filter fixture',aiostreams:{features:{history:1,users:1}}};
-      else if(path==='/UserViews')json=result([channelsView,{Id:'filter-films',Name:'Original film catalogue',CollectionType:'movies'}]);
+      else if(path==='/UserViews')json=result([channelsView,{Id:'filter-films',Name:'Original film catalogue',CollectionType:'movies'},{Id:'filter-shows',Name:'Original show catalogue',CollectionType:'tvshows'},{Id:'filter-studios',Name:'Studios',CollectionType:'boxsets'}]);
+      else if(path==='/Items'&&params.get('ParentId')==='filter-studios'&&params.get('IncludeItemTypes')==='BoxSet')json=result(studioItems);
+      else if(/^\/Items\/studio-\d+\/Images\//.test(path)){
+        const index=Number(path.match(/studio-(\d+)/)[1]);
+        return route.fulfill({contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="hsl(${index*37},50%,21%)"/><text fill="white" font-family="sans-serif" font-size="36" x="320" y="180" text-anchor="middle">${studioNames[index]}</text></svg>`});
+      }
       else if(path==='/AIOStreams/Users')json=[{user,avatar:null,needs:null}];
       else if(path==='/AIOStreams/Activity')json={users:[{user,avatar:null,hidden:false,locked:false,historyOf:userId,counts:{played:2,movies:2,episodes:0,inProgress:0,favorites:0,lastAt:now}}],sessions:[]};
       else if(path==='/AIOStreams/History')json={items:params.get('source')==='local'?entries.slice(0,1):entries,cursor:null};
@@ -227,6 +234,31 @@ export async function verifyKaiPageFiltersBrowser({ browser, origin, installDesk
     assert.ok(requests.some(r=>r.path==='/AIOStreams/History'&&r.source==='local'),'Played here requests the provider local-only history');
     assert.ok(requests.some(r=>r.path==='/Items'&&r.sortBy==='DateCreated,SortName'&&r.sortOrder==='Ascending')&&
       requests.some(r=>r.path==='/Items'&&r.sortBy==='SortName'&&r.sortOrder==='Ascending'),'sort direction and selected key update the actual provider query');
+    // Recover the previously hidden, real AIO catalogue path from editorial Discover.
+    for(const width of [2048,440]){
+      await page.setViewportSize({width,height:width===2048?1124:780});
+      await page.goto(origin+'/#/kai/discover',{waitUntil:'domcontentloaded'});
+      await pageBody().getByRole('button',{name:'Server catalogues',exact:true}).click();
+      await page.waitForURL(/#\/discover\/filter-/);
+      const picker=pageBody().getByRole('combobox',{name:'Catalog',exact:true});
+      await picker.click();
+      await page.getByRole('option',{name:'Studios',exact:true}).click();
+      await pageBody().getByRole('heading',{name:'Studios',exact:true}).waitFor();
+      await pageBody().getByText('20th Century Fox',{exact:true}).waitFor();
+      assert.equal(await pageBody().locator('[data-name=kind] [aria-selected=true]').textContent(),'Collections');
+      assert.equal(await pageBody().locator('[data-ui=discover-count]').textContent(),'9 titles');
+      await checkRail(pageBody().locator('[data-name=kind]'),'discover kinds '+width);
+      const grid=pageBody().locator('[data-ui=card-grid]');
+      assert.equal(await grid.locator(':scope > div').count(),9);
+      assert.equal(await grid.locator('[data-ui=poster-card]').first().getAttribute('data-shape'),'landscape');
+      await capture('kai-discover-studios-'+width);
+      // Compact cards far below the fold are deliberately not mounted yet.
+      await grid.locator(':scope > div').last().scrollIntoViewIfNeeded();
+      await pageBody().getByText('Universal',{exact:true}).waitFor();
+      await pageBody().getByRole('button',{name:'Series discovery',exact:true}).click();
+      await pageBody().getByRole('button',{name:'Server catalogues',exact:true}).waitFor();
+    }
+    assert.ok(requests.some(r=>r.path==='/Items'&&r.parent==='filter-studios'&&r.types==='BoxSet'),'server catalogues are not a local hard-coded studio list');
     // Discover's library SortPicker is exposed by stock Jellyfin-compatible
     // sessions, not AIO's pre-sorted catalogues. Exercise that real route too.
     stockMode=true;

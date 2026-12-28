@@ -22,6 +22,7 @@ describe('Subtitle studio',()=>{
   it('bounds imported style and preset values',()=>{
     expect(validatedStyle({customFont:'Inter Display',textColor:'#123456',scalePercent:145,position:999,shadowOpacity:-1,outlineThickness:20})).toEqual({...DEFAULT_SUBTITLE_STYLE,customFont:'Inter Display',textColor:'#123456',scalePercent:145});
     expect(validatedStyle({customFont:'bad;url(evil)',textColor:'invalid'})).toEqual(DEFAULT_SUBTITLE_STYLE);
+    expect(validatedStyle({size:'tiny'})).toEqual({...DEFAULT_SUBTITLE_STYLE,size:'tiny'});
     expect(readSubtitlePresets('not-json')).toEqual([]);
     expect(readSubtitlePresets(JSON.stringify([{name:'Cinema',style:{scalePercent:120}}]))).toEqual([{name:'Cinema',style:{...DEFAULT_SUBTITLE_STYLE,scalePercent:120}}]);
   });

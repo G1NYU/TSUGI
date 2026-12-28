@@ -1,4 +1,5 @@
 import { AioRecovery, aioAuthRequired } from '@/components/aio-recovery';
+import { kaiEdition } from '@/lib/edition';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
@@ -201,16 +202,21 @@ function CatalogPicker({
       keepOpenOnSelect={false}
       className="rounded-full"
       fieldClass="sm:w-64"
-      options={views.map((v) => ({
-        value: v.Id!,
-        label: v.Name ?? '',
-        // Unique, or two catalogs of one name are numbered and neither picks.
-        textValue: `${v.Name ?? ''} ${v.Id}`,
-      }))}
+      options={views.map((v) => {
+        const name = v.Name ?? '';
+        const kind = libraryLabel(v);
+        const label = kind && views.some(other => other.Id !== v.Id && other.Name === v.Name)
+          ? `${name} · ${kind}` : name;
+        return { value: v.Id!, label, textValue: `${label} ${v.Id}` };
+      })}
       value={[viewId]}
       onValueChange={(next) => next[0] && onChange(next[0])}
     />
   );
+}
+
+function EditorialDiscoveryLink() {
+  return kaiEdition ? <Button intent="gray-subtle" onClick={() => navigate('/kai/discover')}><Trans>Series discovery</Trans></Button> : null;
 }
 
 export function DiscoverPage({
@@ -243,12 +249,6 @@ export function DiscoverPage({
   // A catalog with no kind of its own holds any kind, so every tab offers it
   // and filters it.
   const untyped = all.some((v) => !kindOf(v));
-  const siblings = all.filter(
-    (v) =>
-      kindOf(v) === current ||
-      (!kindOf(v) && current !== 'BoxSet') ||
-      v.Id === viewId
-  );
   const offered = KINDS.filter(
     (k) =>
       k.kind === current ||
@@ -331,7 +331,7 @@ export function DiscoverPage({
       (v) => v.Name === view?.Name && kindOf(v) === next && v.Id !== viewId
     );
     if (sibling) return open(sibling.Id!, next);
-    if (view && !kindOf(view)) return open(viewId, next);
+    if (view && !kindOf(view) && next !== 'BoxSet') return open(viewId, next);
     if (items.some((i) => i.Type === next)) return open(viewId, next);
     const previous = lastCatalog(next);
     const target =
@@ -391,8 +391,9 @@ export function DiscoverPage({
           }
           actions={
             <>
+              <EditorialDiscoveryLink />
               <CatalogPicker
-                views={siblings}
+                views={all}
                 viewId={viewId}
                 onChange={(id) =>
                   open(id, kindFor(all.find((v) => v.Id === id)))
@@ -414,6 +415,7 @@ export function DiscoverPage({
           {offered.length > 1 && (
             <PillTabs
               name="kind"
+              className="tsugi-unframed-page-filters"
               options={offered.map((k) => ({ value: k.kind, label: k.label }))}
               value={current}
               onChange={switchKind}
@@ -422,6 +424,7 @@ export function DiscoverPage({
           {genrePills && genreFilter}
           <PillTabs
             name="filter"
+            className="tsugi-unframed-page-filters"
             options={filters}
             value={filter}
             onChange={setFilterParam}
@@ -468,6 +471,7 @@ export function DiscoverIndex({ lastViewId }: { lastViewId: string | null }) {
     return (
       <PageMessage>
         <AioRecovery title={t`Could not load your catalogs`} error={views.error} busy={views.isFetching} retry={()=>void views.refetch()}/>
+        <EditorialDiscoveryLink />
       </PageMessage>
     );
   }
@@ -475,6 +479,7 @@ export function DiscoverIndex({ lastViewId }: { lastViewId: string | null }) {
     return (
       <PageMessage>
         <NoCatalogs />
+        <EditorialDiscoveryLink />
       </PageMessage>
     );
   }

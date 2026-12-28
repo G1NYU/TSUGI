@@ -32,7 +32,6 @@ import { Sidebar, type SidebarItem } from '@aiostreams/ui/shared/sidebar';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useMediaQuery } from '@aiostreams/ui/hooks/media-query';
 import { useSession } from '@/lib/jellyfin/session';
-import { useServerInfo } from '@/lib/jellyfin/server-info';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { TsugiMusicIcon, TsugiReadIcon, TsugiVaultIcon } from '@/components/tsugi-brand';
 import { mediaDestinations } from './media-navigation';
@@ -162,7 +161,6 @@ const WARM_UP_AFTER_MS = 10_000;
 export function WebLayout() {
   const { switchUser, user, client } = useSession();
   const desktopArea = useDesktopArea();
-  const { stock } = useServerInfo();
   const several = useCanSwitch();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // From the match the outlet shows, which can trail the location for a render.
@@ -254,9 +252,8 @@ export function WebLayout() {
   const hubItems: SidebarItem[] = desktopArea?.openWatchPane ? [
     { id: 'streaming-hubs', name: t`Streaming hubs`, iconType: MovieIcons.grid, onClick: () => desktopArea.openWatchPane?.('hubs') },
   ] : [];
-  // The desktop AIOStreams hub uses its configured Home/Search catalogues.
-  // Keep the genuine Discover route for stock Jellyfin and other clients.
-  const showDiscover = !kaiEdition && (!desktopArea?.openWatchPane || stock);
+  // Both editions expose server catalogues; Kai shares its editorial Discover entry.
+  const showDiscover = !kaiEdition;
   const items: SidebarItem[] = [
     {
       id: 'home',
@@ -271,7 +268,7 @@ export function WebLayout() {
     })) : []),
     ...(kaiEdition ? [
       {id:'anime',name:t`Anime`,iconType:MovieIcons.anime,isCurrent:pathname==='/kai/anime',onClick:()=>navigate('/kai/anime')},
-      {id:'discover',name:t`Discover`,iconType:MovieIcons.discover,isCurrent:pathname==='/kai/discover',onClick:()=>navigate('/kai/discover')},
+      {id:'discover',name:t`Discover`,iconType:MovieIcons.discover,isCurrent:pathname==='/kai/discover'||pathname.startsWith('/discover')||pathname.startsWith('/library'),onClick:()=>navigate('/kai/discover')},
       {id:'asian-drama',name:t`Asian Drama`,iconType:MovieIcons.tv,isCurrent:pathname==='/kai/drama',onClick:()=>navigate('/kai/drama')},
     ] : []),
     ...(showDiscover ? [{
