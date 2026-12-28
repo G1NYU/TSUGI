@@ -279,7 +279,7 @@ export function MalAnimeLibrary({ref,onNestedViewChange,profileId,posterPattern,
     ['list',t`MyAnimeList`],['import',t`Import lists`],['connections',t`Settings`]
   ] as const):([['home',t`Overview`],['discover',t`Discover`]] as const);
   const secondarySections=([
-    ['seasonal',t`Seasonal`],['schedule',t`Schedule`],['web-sources',t`Web sources`],['following',t`Followed anime`],
+    ['seasonal',t`Seasonal`],['schedule',t`Schedule`],['web-sources',t({ id: "Web sources", message: "Web sources" })],['following',t`Followed anime`],
     ['watchlist',t`My library`],['connections',t`Settings`]
   ] as const).filter(([id])=>id==='web-sources'?supportsWebSources():!editorialOnly||id==='seasonal'||id==='schedule');
   const section=inLibrary&&!setupOnly?'watchlist':view;

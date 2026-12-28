@@ -32,17 +32,17 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
   const run=async(work:()=>Promise<void>)=>{
     if(busy)return;
     setBusy(true);setError('');setNotice('');
-    try{await work();}catch(reason){if(mounted.current)setError(reason instanceof Error?reason.message:t`The website action failed.`);}
+    try{await work();}catch(reason){if(mounted.current)setError(reason instanceof Error?reason.message:t({ id: "The website action failed.", message: "The website action failed." }));}
     finally{if(mounted.current)setBusy(false);}
   };
   const add=()=>{
     try{
       const normalized=websiteUrl(home.trim());
-      if(!normalized||!name.trim()||name.trim().length>100)throw new Error(t`Enter a name and a public HTTPS website address.`);
-      if(sources.length>=20)throw new Error(t`Website source limit reached.`);
+      if(!normalized||!name.trim()||name.trim().length>100)throw new Error(t({ id: "Enter a name and a public HTTPS website address.", message: "Enter a name and a public HTTPS website address." }));
+      if(sources.length>=20)throw new Error(t({ id: "Website source limit reached.", message: "Website source limit reached." }));
       const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
       persist([...sources,{id,name:name.trim(),home:normalized,lastCapture:0,cards:[]}]);setSelected(id);setAdding(false);setName('');setHome('');setError('');
-    }catch(reason){setError(reason instanceof Error?reason.message:t`Could not add this website.`);}
+    }catch(reason){setError(reason instanceof Error?reason.message:t({ id: "Could not add this website.", message: "Could not add this website." }));}
   };
   const open=(item:WebSource,url:string,cardUrl?:string)=>{
     setError('');setNotice('');setViewerReady(false);setSelected(item.id);setViewer({source:item,url,cardUrl});
@@ -64,7 +64,7 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
     const dialog=dialogRef.current,box=browserRef.current;
     if(!dialog.open)dialog.showModal();
     const bounds=measure();
-    if(!bounds){setViewer(undefined);setError(t`The website viewer is too small to open.`);return;}
+    if(!bounds){setViewer(undefined);setError(t({ id: "The website viewer is too small to open.", message: "The website viewer is too small to open." }));return;}
     let alive=true,ready=false,frame=0;
     const source=viewer.source.id;
     const resize=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{
@@ -79,7 +79,7 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
         const next=readWebSources(scope).map(s=>s.id===source?{...s,cards:s.cards.map(card=>card.url===viewer.cardUrl?{...card,openedAt:Date.now()}:card)}:s);
         writeWebSources(scope,next);setSources(next);
       }
-    }).catch(reason=>{if(alive){setError(reason instanceof Error?reason.message:t`Could not open website.`);setViewer(undefined);}});
+    }).catch(reason=>{if(alive){setError(reason instanceof Error?reason.message:t({ id: "Could not open website.", message: "Could not open website." }));setViewer(undefined);}});
     return()=>{
       alive=false;cancelAnimationFrame(frame);observer.disconnect();window.removeEventListener('resize',resize);
       if(dialog.open)dialog.close();
@@ -89,7 +89,7 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
   const capture=async(item:WebSource)=>{
     const result=parseWebCapture(await webSourceRequest({kind:'capture',scope,source:item.id}),item.home);
     if(!mounted.current)return;
-    if(!result.items.length)throw new Error(t`No recognizable cards on this page. Open the website’s saved titles page and retry; your existing shelf is unchanged.`);
+    if(!result.items.length)throw new Error(t({ id: "No recognizable cards on this page. Open the website’s saved titles page and retry; your existing shelf is unchanged.", message: "No recognizable cards on this page. Open the website’s saved titles page and retry; your existing shelf is unchanged." }));
     await closeViewer();
     setReview({source:item.id,capture:result,checked:new Set(result.items.map(card=>card.url))});
   };
@@ -97,10 +97,10 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
     if(!review)return;
     try{
       const item=sources.find(s=>s.id===review.source);
-      if(!item)throw new Error(t`This website is no longer saved.`);
+      if(!item)throw new Error(t({ id: "This website is no longer saved.", message: "This website is no longer saved." }));
       persist(sources.map(s=>s.id===item.id?applyWebCapture(s,review.capture,review.checked):s));
-      setReview(undefined);setNotice(t`Website library saved. Existing titles not present in the capture were kept.`);setTab('library');
-    }catch(reason){setError(reason instanceof Error?reason.message:t`Could not save this library.`);}
+      setReview(undefined);setNotice(t({ id: "Website library saved. Existing titles not present in the capture were kept.", message: "Website library saved. Existing titles not present in the capture were kept." }));setTab('library');
+    }catch(reason){setError(reason instanceof Error?reason.message:t({ id: "Could not save this library.", message: "Could not save this library." }));}
   };
   const forgetSource=async(item:WebSource)=>{
     await webSourceRequest({kind:'forget',scope,source:item.id,home:item.home});
@@ -115,55 +115,55 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
   const toggleReview=(url:string)=>setReview(old=>{if(!old)return old;const checked=new Set(old.checked);if(checked.has(url))checked.delete(url);else checked.add(url);return {...old,checked};});
   const cardArtwork=(card:SavedWebCard|WebCapture['items'][number])=>card.cover?<img src={card.cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event=>{event.currentTarget.hidden=true;}}/>:null;
   return <section className="tsugi-web-sources" data-ui="web-sources">
-    <header className="tsugi-web-sources-heading"><div>{showHeading&&<h1><Trans>Web sources</Trans></h1>}<p className="tsugi-watch-muted"><Trans>Keep a shelf of the websites you already use. Sign in, read and watch on their own pages.</Trans></p></div>
-      <button className="tsugi-read-action tsugi-series-primary" disabled={busy||adding} onClick={()=>setAdding(true)}><FiPlus aria-hidden/><Trans>Add website</Trans></button></header>
+    <header className="tsugi-web-sources-heading"><div>{showHeading&&<h1><Trans id="Web sources">Web sources</Trans></h1>}<p className="tsugi-watch-muted"><Trans id="Keep a shelf of the websites you already use. Sign in, read and watch on their own pages.">Keep a shelf of the websites you already use. Sign in, read and watch on their own pages.</Trans></p></div>
+      <button className="tsugi-read-action tsugi-series-primary" disabled={busy||adding} onClick={()=>setAdding(true)}><FiPlus aria-hidden/><Trans id="Add website">Add website</Trans></button></header>
     {adding&&<form className="tsugi-web-source-form" onSubmit={event=>{event.preventDefault();add();}}>
-      <label><Trans>Website name</Trans><input maxLength={100} value={name} onChange={event=>setName(event.target.value)} required autoFocus/></label>
-      <label><Trans>Website address</Trans><input type="url" maxLength={2048} value={home} onChange={event=>setHome(event.target.value)} placeholder="https://" required/></label>
-      <button className="tsugi-read-action tsugi-series-primary" type="submit"><Trans>Add website</Trans></button>
-      <button className="tsugi-read-action" type="button" onClick={()=>setAdding(false)}><Trans>Cancel</Trans></button>
+      <label><Trans id="Website name">Website name</Trans><input maxLength={100} value={name} onChange={event=>setName(event.target.value)} required autoFocus/></label>
+      <label><Trans id="Website address">Website address</Trans><input type="url" maxLength={2048} value={home} onChange={event=>setHome(event.target.value)} placeholder="https://" required/></label>
+      <button className="tsugi-read-action tsugi-series-primary" type="submit"><Trans id="Add website">Add website</Trans></button>
+      <button className="tsugi-read-action" type="button" onClick={()=>setAdding(false)}><Trans id="Cancel">Cancel</Trans></button>
     </form>}
     {error&&<p role="alert" className="tsugi-web-source-error">{error}</p>}
     {notice&&<p role="status" className="tsugi-watch-muted">{notice}</p>}
-    {!sources.length&&!adding?<div className="tsugi-reading-empty"><FiGlobe aria-hidden/><h2><Trans>Your web shelf is empty</Trans></h2><p><Trans>Add a website you have access to. No websites or content are bundled.</Trans></p></div>:null}
+    {!sources.length&&!adding?<div className="tsugi-reading-empty"><FiGlobe aria-hidden/><h2><Trans id="Your web shelf is empty">Your web shelf is empty</Trans></h2><p><Trans id="Add a website you have access to. No websites or content are bundled.">Add a website you have access to. No websites or content are bundled.</Trans></p></div>:null}
     {!!sources.length&&<div className="tsugi-web-source-list">
-      <button type="button" className="tsugi-read-action" aria-pressed={!selected} disabled={busy} onClick={()=>{setSelected(undefined);setReview(undefined);}}><Trans>All websites</Trans></button>
+      <button type="button" className="tsugi-read-action" aria-pressed={!selected} disabled={busy} onClick={()=>{setSelected(undefined);setReview(undefined);}}><Trans id="All websites">All websites</Trans></button>
       {sources.map(item=><button type="button" className="tsugi-read-action" aria-pressed={selected===item.id} key={item.id} disabled={busy} onClick={()=>{setSelected(item.id);setReview(undefined);setForget(undefined);}}><FiGlobe aria-hidden/>{item.name}<span className="tsugi-watch-muted">{item.cards.length}</span></button>)}
     </div>}
     {source&&<section className="tsugi-web-source-tools" aria-label={source.name}>
-      <div><h2>{source.name}</h2><p className="tsugi-watch-muted">{new URL(source.home).hostname}{source.library&&<> · <Trans>Library linked</Trans></>}</p></div>
+      <div><h2>{source.name}</h2><p className="tsugi-watch-muted">{new URL(source.home).hostname}{source.library&&<> · <Trans id="Library linked">Library linked</Trans></>}</p></div>
       <div className="tsugi-web-source-actions">
-        <button className="tsugi-read-action" disabled={busy} onClick={()=>open(source,source.home)}><FiExternalLink aria-hidden/><Trans>Open website</Trans></button>
-        {source.library&&<button className="tsugi-read-action" disabled={busy} onClick={()=>open(source,source.library!)}><FiRefreshCw aria-hidden/><Trans>Open library page</Trans></button>}
-        <button className="tsugi-read-action" title={t`Forget website`} aria-label={t`Forget website`} disabled={busy} onClick={()=>setForget(source.id)}><FiTrash2 aria-hidden/></button>
+        <button className="tsugi-read-action" disabled={busy} onClick={()=>open(source,source.home)}><FiExternalLink aria-hidden/><Trans id="Open website">Open website</Trans></button>
+        {source.library&&<button className="tsugi-read-action" disabled={busy} onClick={()=>open(source,source.library!)}><FiRefreshCw aria-hidden/><Trans id="Open library page">Open library page</Trans></button>}
+        <button className="tsugi-read-action" title={t({ id: "Forget website", message: "Forget website" })} aria-label={t({ id: "Forget website", message: "Forget website" })} disabled={busy} onClick={()=>setForget(source.id)}><FiTrash2 aria-hidden/></button>
       </div>
-      <p className="tsugi-watch-muted"><Trans>Open the website and sign in, navigate to your saved titles, then select Capture current page in the viewer. Review the titles before saving.</Trans></p>
-      {forget===source.id&&<div className="tsugi-web-source-confirm" role="group" aria-label={t`Forget website`}><p><Trans>Remove this website, its saved cards and its isolated browser data from this device? This does not change your account or library on the website.</Trans></p><button className="tsugi-read-action" disabled={busy} onClick={()=>void run(()=>forgetSource(source))}><Trans>Forget website</Trans></button><button className="tsugi-read-action" onClick={()=>setForget(undefined)}><Trans>Cancel</Trans></button></div>}
+      <p className="tsugi-watch-muted"><Trans id="Open the website and sign in, navigate to your saved titles, then select Capture current page in the viewer. Review the titles before saving.">Open the website and sign in, navigate to your saved titles, then select Capture current page in the viewer. Review the titles before saving.</Trans></p>
+      {forget===source.id&&<div className="tsugi-web-source-confirm" role="group" aria-label={t({ id: "Forget website", message: "Forget website" })}><p><Trans id="Remove this website, its saved cards and its isolated browser data from this device? This does not change your account or library on the website.">Remove this website, its saved cards and its isolated browser data from this device? This does not change your account or library on the website.</Trans></p><button className="tsugi-read-action" disabled={busy} onClick={()=>void run(()=>forgetSource(source))}><Trans id="Forget website">Forget website</Trans></button><button className="tsugi-read-action" onClick={()=>setForget(undefined)}><Trans id="Cancel">Cancel</Trans></button></div>}
     </section>}
     {review&&<section className="tsugi-web-source-review" data-ui="web-source-review">
-      <header className="tsugi-discover-section-head"><div><h2><Trans>Review captured titles</Trans></h2><p className="tsugi-watch-muted">{review.capture.items.length} <Trans>found</Trans> · {review.checked.size} <Trans>selected</Trans></p></div><div className="tsugi-web-source-actions"><button className="tsugi-read-action tsugi-series-primary" disabled={!review.checked.size} onClick={apply}><Trans>Save selected titles</Trans></button><button className="tsugi-read-action" onClick={()=>setReview(undefined)}><Trans>Cancel</Trans></button></div></header>
-      {review.capture.truncated&&<p role="status"><Trans>Only the first set of visible titles was captured. You can capture additional pages separately. No saved titles will be removed.</Trans></p>}
-      <p className="tsugi-watch-muted"><Trans>Only site-reported chapter or episode labels are shown. Exact reading positions are not synchronized.</Trans></p>
+      <header className="tsugi-discover-section-head"><div><h2><Trans id="Review captured titles">Review captured titles</Trans></h2><p className="tsugi-watch-muted">{review.capture.items.length} <Trans id="found">found</Trans> · {review.checked.size} <Trans id="selected">selected</Trans></p></div><div className="tsugi-web-source-actions"><button className="tsugi-read-action tsugi-series-primary" disabled={!review.checked.size} onClick={apply}><Trans id="Save selected titles">Save selected titles</Trans></button><button className="tsugi-read-action" onClick={()=>setReview(undefined)}><Trans id="Cancel">Cancel</Trans></button></div></header>
+      {review.capture.truncated&&<p role="status"><Trans id="Only the first set of visible titles was captured. You can capture additional pages separately. No saved titles will be removed.">Only the first set of visible titles was captured. You can capture additional pages separately. No saved titles will be removed.</Trans></p>}
+      <p className="tsugi-watch-muted"><Trans id="Only site-reported chapter or episode labels are shown. Exact reading positions are not synchronized.">Only site-reported chapter or episode labels are shown. Exact reading positions are not synchronized.</Trans></p>
       <div className="tsugi-web-source-review-list">{review.capture.items.map(card=><label key={card.url}><input type="checkbox" checked={review.checked.has(card.url)} onChange={()=>toggleReview(card.url)}/><span className="tsugi-web-source-review-art">{cardArtwork(card)}</span><span>{card.title}<small>{card.progress}</small></span></label>)}</div>
     </section>}
     {!!sources.length&&<>
-      <div className="tsugi-web-source-library-head"><nav className="tsugi-watch-text-tabs" aria-label={t`Website shelf`}>{(['library','updates','history'] as const).map(value=><button key={value} type="button" aria-pressed={tab===value} onClick={()=>setTab(value)}>{value==='library'?t`Library`:value==='updates'?t`Updates`:t`History`}</button>)}</nav>
-        <label className="tsugi-web-source-search"><FiSearch aria-hidden/><input aria-label={t`Search saved website titles`} placeholder={t`Search saved titles`} value={query} onChange={event=>setQuery(event.target.value)}/></label>
+      <div className="tsugi-web-source-library-head"><nav className="tsugi-watch-text-tabs" aria-label={t({ id: "Website shelf", message: "Website shelf" })}>{(['library','updates','history'] as const).map(value=><button key={value} type="button" aria-pressed={tab===value} onClick={()=>setTab(value)}>{value==='library'?t({ id: "Library", message: "Library" }):value==='updates'?t({ id: "Updates", message: "Updates" }):t({ id: "History", message: "History" })}</button>)}</nav>
+        <label className="tsugi-web-source-search"><FiSearch aria-hidden/><input aria-label={t({ id: "Search saved website titles", message: "Search saved website titles" })} placeholder={t({ id: "Search saved titles", message: "Search saved titles" })} value={query} onChange={event=>setQuery(event.target.value)}/></label>
       </div>
-      {rows.length?<div className="tsugi-web-source-grid">{rows.map(({s,card})=><button className="tsugi-web-source-card" key={s.id+card.url} disabled={busy} onClick={()=>open(s,card.url,card.url)}><span className="tsugi-web-source-art"><FiBookOpen aria-hidden/>{cardArtwork(card)}</span><strong>{card.title}</strong><small>{card.progress||t`No progress reported`}</small><small>{s.name}</small></button>)}</div>:<p className="tsugi-watch-muted" role="status">{tab==='updates'?t`No changes detected in reviewed captures yet.`:tab==='history'?t`No titles opened from this shelf yet.`:t`No saved titles match.`}</p>}
+      {rows.length?<div className="tsugi-web-source-grid">{rows.map(({s,card})=><button className="tsugi-web-source-card" key={s.id+card.url} disabled={busy} onClick={()=>open(s,card.url,card.url)}><span className="tsugi-web-source-art"><FiBookOpen aria-hidden/>{cardArtwork(card)}</span><strong>{card.title}</strong><small>{card.progress||t({ id: "No progress reported", message: "No progress reported" })}</small><small>{s.name}</small></button>)}</div>:<p className="tsugi-watch-muted" role="status">{tab==='updates'?t({ id: "No changes detected in reviewed captures yet.", message: "No changes detected in reviewed captures yet." }):tab==='history'?t({ id: "No titles opened from this shelf yet.", message: "No titles opened from this shelf yet." }):t({ id: "No saved titles match.", message: "No saved titles match." })}</p>}
     </>}
-    <p className="tsugi-watch-muted"><Trans>Website libraries are local to this device. The isolated browser inside TSUGI retains site sessions but does not access TSUGI accounts or transfer cookies. Only same-site HTTPS pages are supported. Sites that require external sign-in or cannot be read from visible cards may not work.</Trans></p>
-    {viewer&&createPortal(<dialog ref={dialogRef} className="tsugi-web-source-viewer" aria-label={t`Website viewer`} onCancel={event=>{event.preventDefault();void run(closeViewer);}}>
+    <p className="tsugi-watch-muted"><Trans id="Website libraries are local to this device. The isolated browser inside TSUGI retains site sessions but does not access TSUGI accounts or transfer cookies. Only same-site HTTPS pages are supported. Sites that require external sign-in or cannot be read from visible cards may not work.">Website libraries are local to this device. The isolated browser inside TSUGI retains site sessions but does not access TSUGI accounts or transfer cookies. Only same-site HTTPS pages are supported. Sites that require external sign-in or cannot be read from visible cards may not work.</Trans></p>
+    {viewer&&createPortal(<dialog ref={dialogRef} className="tsugi-web-source-viewer" aria-label={t({ id: "Website viewer", message: "Website viewer" })} onCancel={event=>{event.preventDefault();void run(closeViewer);}}>
       <header className="tsugi-web-source-viewer-header">
-        <button type="button" className="tsugi-read-action" onClick={()=>void run(closeViewer)}><FiArrowLeft aria-hidden/><Trans>Back to shelf</Trans></button>
+        <button type="button" className="tsugi-read-action" onClick={()=>void run(closeViewer)}><FiArrowLeft aria-hidden/><Trans id="Back to shelf">Back to shelf</Trans></button>
         <div><strong>{viewer.source.name}</strong><small>{new URL(viewer.source.home).hostname}</small></div>
         <div className="tsugi-web-source-actions">
-          <button type="button" className="tsugi-read-action" disabled={!viewerReady||busy} title={t`Browser back`} aria-label={t`Browser back`} onClick={()=>void run(async()=>{await webSourceRequest({kind:'back',scope,source:viewer.source.id});})}><FiArrowLeft aria-hidden/></button>
-          {!viewer.cardUrl&&<button type="button" className="tsugi-read-action tsugi-series-primary" disabled={!viewerReady||busy} onClick={()=>void run(()=>capture(viewer.source))}><FiBookOpen aria-hidden/><Trans>Capture current page</Trans></button>}
+          <button type="button" className="tsugi-read-action" disabled={!viewerReady||busy} title={t({ id: "Browser back", message: "Browser back" })} aria-label={t({ id: "Browser back", message: "Browser back" })} onClick={()=>void run(async()=>{await webSourceRequest({kind:'back',scope,source:viewer.source.id});})}><FiArrowLeft aria-hidden/></button>
+          {!viewer.cardUrl&&<button type="button" className="tsugi-read-action tsugi-series-primary" disabled={!viewerReady||busy} onClick={()=>void run(()=>capture(viewer.source))}><FiBookOpen aria-hidden/><Trans id="Capture current page">Capture current page</Trans></button>}
         </div>
       </header>
       {error&&<p role="alert" className="tsugi-web-source-error">{error}</p>}
-      <div ref={browserRef} className="tsugi-web-source-browser" data-ui="web-source-browser">{!viewerReady&&<p role="status"><Trans>Opening website…</Trans></p>}</div>
+      <div ref={browserRef} className="tsugi-web-source-browser" data-ui="web-source-browser">{!viewerReady&&<p role="status"><Trans id="Opening website…">Opening website…</Trans></p>}</div>
     </dialog>,document.body)}
   </section>;
 }
