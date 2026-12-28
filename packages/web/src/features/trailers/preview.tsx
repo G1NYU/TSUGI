@@ -6,6 +6,7 @@ import { useReducedMotion } from 'motion/react';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useOptionalSession } from '@/lib/jellyfin/session';
 import { useItem } from '@/lib/jellyfin/queries';
+import {usePlaybackPrefs,type PlaybackPrefs} from '@/lib/jellyfin/user-config';
 import { currentHost } from '@/lib/hosts';
 import { settings, useSetting, type TrailerSpot } from '@/lib/settings';
 import { usePageShown } from '@/lib/page-shown';
@@ -317,7 +318,7 @@ export interface TrailerPreviewProps {
 export function TrailerPreview(props: TrailerPreviewProps) {
   const { item } = props;
   const details = useItem(item.Id ?? '');
-  const known = details.data ?? (item.RemoteTrailers ? item : undefined);
+  const known = details.data ?? (item.RemoteTrailers?.length ? item : undefined);
   const trailers = React.useMemo(
     () => (known ? trailersOf(known) : []),
     [known]
@@ -340,6 +341,7 @@ function TrailerPlaybackPreview(props: TrailerPreviewProps & {
   const [at, setAt] = React.useState(0);
   const trailer = trailers[at];
   const playback = useTrailerPlayback(trailer?.url);
+  const playbackPrefs=usePlaybackPrefs();
   const [sound] = useSetting(settings.interface.trailerSound);
   const muted = props.muted ?? (!full && (standalone || !sound));
   const ended = useLatest(props.onEnded);
@@ -376,7 +378,7 @@ function TrailerPlaybackPreview(props: TrailerPreviewProps & {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [full, found]);
 
-  if (none || !trailer || !found) return null;
+  if (none || !trailer || !found || playbackPrefs.isLoading) return null;
   const common = {
     frame,
     hole,
@@ -400,6 +402,7 @@ function TrailerPlaybackPreview(props: TrailerPreviewProps & {
       trailer={trailer}
       url={found.url}
       originalLanguage={found.originalLanguage}
+      prefs={playbackPrefs.prefs}
       host={currentHost().player}
       full={full}
       standalone={standalone}
@@ -440,6 +443,7 @@ function PlayedPreview({
   trailer,
   url,
   originalLanguage,
+  prefs,
   host,
   frame,
   hole,
@@ -462,6 +466,7 @@ function PlayedPreview({
   trailer: Trailer;
   url: string;
   originalLanguage: string | undefined;
+  prefs:PlaybackPrefs;
   host: EngineFactory | undefined;
   full: boolean;
   standalone?: boolean;
@@ -487,6 +492,7 @@ function PlayedPreview({
     item,
     url,
     source,
+    prefs,
     subtitleStyle,
     startMs: 0,
     onEnded,

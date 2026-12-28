@@ -114,6 +114,7 @@ export function HomePage() {
     [resume.data,resume.error,nextUp.data,nextUp.error,mergeNextUp]
   );
   const continueLoading = resume.isLoading || (mergeNextUp && nextUp.isLoading);
+  const nextUpIds = React.useMemo(()=>new Set(nextUp.data?.Items?.flatMap(item=>item.Id?[item.Id]:[])),[nextUp.data]);
 
   const all = aioAuthRequired(views.error)?[]:views.data?.Items ?? [];
   const noCatalogs = views.isSuccess && !all.length;
@@ -168,6 +169,7 @@ export function HomePage() {
         title={t`Continue watching`}
         items={continueItems}
         loading={continueLoading}
+        nextUp={nextUpIds}
         action={
           <Button
             size="sm"
@@ -186,6 +188,7 @@ export function HomePage() {
           title={t`Next up`}
           items={aioAuthRequired(nextUp.error)?undefined:nextUp.data?.Items}
           loading={nextUp.isLoading}
+          nextUp={nextUpIds}
         />
       )}
       <LiveRow />
@@ -287,6 +290,7 @@ function EpisodeRow({
   title,
   items,
   loading,
+  nextUp,
   action,
 }: {
   id: string;
@@ -294,6 +298,7 @@ function EpisodeRow({
   title: string;
   items: BaseItemDto[] | null | undefined;
   loading: boolean;
+  nextUp: ReadonlySet<string>;
 }) {
   const { client } = useSession();
   const picker = useVersionPicker();
@@ -313,7 +318,7 @@ function EpisodeRow({
         const left = remainingMs(item);
         const remaining = duration(left);
         return (
-          <ItemMenu key={item.Id} item={item} onHideHome={canDismiss && item.Id
+          <ItemMenu key={item.Id} item={item} offerDrop={!!item.Id&&nextUp.has(item.Id)} onHideHome={canDismiss && item.Id
             ? { label: t`Remove from Continue watching`, run: () => dismissal.hide(resumeKey(item)) }
             : undefined}>
             <WideCard

@@ -12,6 +12,7 @@ import {
   BiCheck,
   BiCheckDouble,
   BiDownload,
+  BiDislike,
   BiHeart,
   BiInfoCircle,
   BiListPlus,
@@ -35,9 +36,11 @@ import {
   offersFavourite,
   useClearResume,
   useSetFavorite,
+  useSetDropped,
   useSetPlayed,
   useSetPlayedUpTo,
 } from '@/lib/jellyfin/watch-state';
+import { useFeature } from '@/lib/jellyfin/server-info';
 import { useRemoteDevices } from '@/lib/jellyfin/history';
 import { openRemote } from '@/features/remote/remote-sheet';
 import { openRandom } from './random-pick';
@@ -142,6 +145,7 @@ interface MenuTarget {
   onDetails?: () => void;
   /** Home-only dismissal, independent of server progress and favourites. */
   onHideHome?: { label: string; run: () => void };
+  offerDrop?:boolean;
 }
 
 interface Point {
@@ -272,11 +276,13 @@ export function ItemMenu({
   );
 }
 
-function ItemMenuContent({ item, onPage, onDetails, onHideHome, portalContainer }: MenuTarget & { portalContainer?: HTMLElement | null }) {
+function ItemMenuContent({ item, onPage, onDetails, onHideHome, offerDrop, portalContainer }: MenuTarget & { portalContainer?: HTMLElement | null }) {
   const setPlayed = useSetPlayed();
   const setPlayedUpTo = useSetPlayedUpTo();
   const clearResume = useClearResume();
   const setFavorite = useSetFavorite();
+  const setDropped=useSetDropped();
+  const canDrop=useFeature('dropped');
   const playable = canPlay(item);
   // A channel keeps no watch state, and has no page or download of its own.
   const channel = item.Type === 'TvChannel';
@@ -376,6 +382,7 @@ function ItemMenuContent({ item, onPage, onDetails, onHideHome, portalContainer 
           )}
         </>
       )}
+      {offerDrop&&canDrop&&item.Type==='Episode'&&item.SeriesId&&<ContextMenuItem data-name="drop" onSelect={()=>setDropped.mutate({itemId:item.SeriesId!,dropped:true},{onError:()=>toast.error(t`Could not drop this show.`)})}><BiDislike/><Trans>Drop show</Trans></ContextMenuItem>}
       {onHideHome && (
         <ContextMenuItem data-name="hide-from-home" onSelect={onHideHome.run}>
           <BiReset /> {onHideHome.label}
