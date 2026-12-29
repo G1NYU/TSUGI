@@ -100,6 +100,7 @@ function Read-Ready($Controller,$Target) {
     do {
         $row=Read-ControllerLine $Controller
         if ($null -eq $row) { throw 'Controller exited before READY' }
+        Write-Host "Fixture controller phase: $($row.phase)"
         if ($row.phase -ceq 'verifying-hash') {
             if ($row.bytes_downloaded -ne $Target.Bytes -or $row.total_bytes -ne $Target.Bytes) { throw 'Hash phase did not carry exact candidate bytes' }
             $Controller.Hashed=$true
@@ -111,6 +112,12 @@ function Read-Ready($Controller,$Target) {
             $Controller.Ready=$true
             $Controller.PreparedMs=$Controller.Clock.Elapsed.TotalMilliseconds
             return
+        } elseif ($row.phase -ceq 'error') {
+            # This is an isolated local diagnostic fixture; record the actual
+            # controller reason and stderr, not merely its generic phase.
+            $detail=$row | ConvertTo-Json -Compress -Depth 6
+            $stderr=if($Controller.Process.WaitForExit(5000)) { $Controller.Errors.Result } else { '<controller still exiting>' }
+            throw "Fixture controller preparation error: $detail; stderr: $stderr"
         } else { throw "Unexpected preparation phase: $($row.phase)" }
     } while ($true)
 }
