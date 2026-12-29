@@ -7,14 +7,53 @@ use super::version_journal::{JournalStore, Version};
 use crate::read_runtime::private_storage::CurrentUser;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{collections::{BTreeMap, BTreeSet}, fs::{self, File, OpenOptions},
-    io::{Read, Write}, os::windows::fs::{MetadataExt, OpenOptionsExt}, path::{Path, PathBuf},
+use std::{collections::{BTreeMap, BTreeSet}, ffi::c_void, fs::{self, File, OpenOptions},
+    io::{Read, Write}, os::windows::{fs::{MetadataExt, OpenOptionsExt}, io::AsRawHandle}, path::{Path, PathBuf},
     sync::atomic::AtomicBool};
 
 const MAX_MANIFEST: u64 = 2 * 1024 * 1024;
 const MAX_DIRS: usize = 8192;
 const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 const REPARSE_POINT: u32 = 0x400;
+const BACKUP_SEMANTICS: u32 = 0x0200_0000;
+const DELETE: u32 = 0x0001_0000;
+const GENERIC_READ: u32 = 0x8000_0000;
+const FILE_READ_ATTRIBUTES: u32 = 0x80;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn SetFileInformationByHandle(
+        file: *mut c_void, class: i32, info: *mut c_void, size: u32
+    ) -> i32;
+}
+
+// Acquire DELETE access on the original verified handle; never reopen by
+// pathname after verifying and releasing it. Disallow delete/write sharing.
+fn retirement_pin(path: &Path, directory: bool) -> Result<File> {
+    let access = DELETE | if directory { FILE_READ_ATTRIBUTES } else { GENERIC_READ };
+    let flags = OPEN_REPARSE_POINT | if directory { BACKUP_SEMANTICS } else { 0 };
+    let file = OpenOptions::new().access_mode(access).share_mode(if directory {3} else {1})
+        .custom_flags(flags).open(path).map_err(|_| "Could not pin retired stage entry.")?;
+    let meta = file.metadata().map_err(|_| "Could not inspect retired stage entry.")?;
+    if meta.file_attributes() & REPARSE_POINT != 0 ||
+        if directory { !meta.is_dir() } else { !meta.is_file() } {
+        return Err("Redirected or invalid retired stage entry.");
+    }
+    Ok(file)
+}
+
+fn delete_pinned(file: File) -> Result<()> {
+    // FileDispositionInfo (4) takes FILE_DISPOSITION_INFO, a BOOLEAN.
+    // SAFETY: the live owned handle has DELETE access, and info is an
+    // initialized one-byte structure for the duration of this call.
+    let mut delete_file = 1u8;
+    if unsafe { SetFileInformationByHandle(file.as_raw_handle(), 4,
+        (&mut delete_file as *mut u8).cast(), 1) } == 0 {
+        return Err("Retired stage cleanup incomplete; unknown or locked content preserved.");
+    }
+    drop(file);
+    Ok(())
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -125,22 +164,29 @@ impl Inventory {
         result.map(|_| path)
     }
 
-    fn read(store: &JournalStore, version: &Version) -> Result<Self> {
-        let path = manifest_path(store,version)?;
-        let file = OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
-            .open(&path).map_err(|_| "Could not open installed stage inventory.")?;
-        CurrentUser::get()?.verify_descendant(&path,false)?;
+    fn read_at(path: &Path, mut file: File) -> Result<(Self, File)> {
+        CurrentUser::get()?.verify_descendant(path,false)?;
         let meta = file.metadata().map_err(|_| "Could not inspect installed stage inventory.")?;
         if !meta.is_file() || meta.file_attributes() & REPARSE_POINT != 0 || meta.len() > MAX_MANIFEST {
             return Err("Invalid installed stage inventory file.");
         }
         let mut bytes = Vec::new();
-        file.take(MAX_MANIFEST+1).read_to_end(&mut bytes).map_err(|_| "Could not read installed stage inventory.")?;
+        (&mut file).take(MAX_MANIFEST+1).read_to_end(&mut bytes).map_err(|_| "Could not read installed stage inventory.")?;
         if bytes.len() as u64 > MAX_MANIFEST { return Err("Installed stage inventory is too large."); }
         let inventory: Self = serde_json::from_slice(&bytes).map_err(|_|"Invalid installed stage inventory.")?;
-        inventory.validate(version)?;
+        inventory.validate(&inventory.version)?;
+        Ok((inventory,file))
+    }
+
+    fn read(store: &JournalStore, version: &Version) -> Result<Self> {
+        let path = manifest_path(store,version)?;
+        let file = OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
+            .open(&path).map_err(|_| "Could not open installed stage inventory.")?;
+        let (inventory, _pin) = Self::read_at(&path,file)?;
+        if &inventory.version != version { return Err("Installed stage inventory identity differs."); }
         Ok(inventory)
     }
+
 }
 
 /// Read-only launch pin for a previously committed installed stage. A
@@ -180,22 +226,58 @@ pub(super) fn pin_committed_executable(store: &JournalStore, version: &Version) 
     Ok((path,file,pins))
 }
 
-/// Remove only an explicitly retired candidate with an exact previously
-/// recorded tree; retain active, rollback and trial versions. Tampered,
-/// redirected or unfamiliar content is never recursively deleted.
-pub fn retire(store: &JournalStore, version: &Version, cancel: &AtomicBool) -> Result<()> {
-    let journal = store.load()?.ok_or("Missing version journal.")?;
-    if journal.references(version) { return Err("Installed version is still referenced."); }
-    let inventory = Inventory::read(store,version)?;
+/// Enumerate only independently validated, exact recorded stage identities.
+/// Unrelated entries are never adopted or deleted. Malformed inventory names
+/// or missing stage roots require manual repair rather than guessing ownership.
+pub fn recorded_versions(store: &JournalStore) -> Result<Vec<Version>> {
+    let user = CurrentUser::get()?;
+    let mut versions = BTreeMap::new();
+    for entry in fs::read_dir(store.root()).map_err(|_|"Could not inspect recorded stages.")? {
+        let entry = entry.map_err(|_|"Could not inspect recorded stages.")?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { return Err("Unknown version state entry."); };
+        let Some(token) = name.strip_prefix("stage-") else { continue; };
+        let nonce = token.strip_suffix(".json").filter(|v| hex(v,32))
+            .ok_or("Malformed installed stage manifest name.")?;
+        let path = entry.path();
+        let file = OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
+            .open(&path).map_err(|_|"Could not open recorded stage manifest.")?;
+        let (inventory, _pin) = Inventory::read_at(&path,file)?;
+        if stage_id(&inventory.version)? != nonce {
+            return Err("Recorded stage identity differs from manifest name.");
+        }
+        let stage = stage_root(store,&inventory.version)?;
+        let _dir = pin_directory(&stage)?;
+        user.verify(&stage,true)?;
+        if versions.insert(nonce.to_owned(),inventory.version).is_some() {
+            return Err("Duplicate recorded stage identity.");
+        }
+    }
+    Ok(versions.into_values().collect())
+}
+
+struct RetirementPins {
+    files: Vec<File>,
+    directories: BTreeMap<String,File>,
+    root_pin: File,
+    manifest_pin: File,
+}
+
+fn retirement_preflight(store: &JournalStore, version: &Version, cancel: &AtomicBool) -> Result<RetirementPins> {
+    let manifest = manifest_path(store,version)?;
+    let (inventory, manifest_pin) = Inventory::read_at(&manifest,retirement_pin(&manifest,false)?)?;
+    if &inventory.version != version { return Err("Installed stage inventory identity differs."); }
     let root = stage_root(store,version)?;
-    let (root, root_pins) = pin_local_parent(&root)?;
+    // JournalStore already pins the private root and all ancestors. Pin the
+    // exact child directory with DELETE access, without a drop/reopen window.
+    let root_pin = retirement_pin(&root,true)?;
     let user = CurrentUser::get()?;
     user.verify(&root,true)?;
     let mut directories = BTreeMap::<String,File>::new();
     for relative in &inventory.directories {
         super::canceled(cancel)?;
         let path = root.join(relative);
-        let pin = pin_directory(&path)?;
+        let pin = retirement_pin(&path,true)?;
         user.verify_descendant(&path,true)?;
         directories.insert(relative.clone(),pin);
     }
@@ -226,30 +308,133 @@ pub fn retire(store: &JournalStore, version: &Version, cancel: &AtomicBool) -> R
     for row in &inventory.files {
         super::canceled(cancel)?;
         let path = root.join(&row.path);
-        let mut file = OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
-            .open(&path).map_err(|_| "Retired stage file is unavailable.")?;
+        let mut file = retirement_pin(&path,false)?;
         user.verify_descendant(&path,false)?;
         let meta = file.metadata().map_err(|_| "Could not inspect retired stage file.")?;
         if !meta.is_file() || meta.len() != row.bytes || meta.file_attributes() & REPARSE_POINT != 0 ||
             hash(&mut file,row.bytes,cancel)? != row.digest {
             return Err("Retired stage differs from verified inventory; nothing removed.");
         }
-        files.push((path,file));
+        files.push(file);
     }
+    Ok(RetirementPins { files, directories, root_pin, manifest_pin })
+}
+
+/// Non-mutating exact inventory proof used by repair/uninstall even for
+/// referenced stages. Final retirement independently repeats this preflight.
+pub fn verify_retirable(store: &JournalStore, version: &Version, cancel: &AtomicBool) -> Result<()> {
+    retirement_preflight(store,version,cancel).map(drop)
+}
+
+/// Remove only an explicitly retired candidate with an exact previously
+/// recorded tree; retain active, rollback and trial versions. Tampered,
+/// redirected or unfamiliar content is never recursively deleted.
+pub fn retire(store: &JournalStore, version: &Version, cancel: &AtomicBool) -> Result<()> {
+    let journal = store.load()?.ok_or("Missing version journal.")?;
+    if journal.references(version) { return Err("Installed version is still referenced."); }
+    let RetirementPins { files, directories, root_pin, manifest_pin } =
+        retirement_preflight(store,version,cancel)?;
     // Keep parent directory pins while unlinking exact known files. Do not
     // cancel halfway through a transaction once deletion has started.
-    for (path,file) in files {
-        drop(file);
-        fs::remove_file(path).map_err(|_|"Retired stage cleanup incomplete.")?;
-    }
-    for (relative,pins) in directories.into_iter().rev() {
-        drop(pins);
-        fs::remove_dir(root.join(relative)).map_err(|_|"Retired stage cleanup incomplete; unknown content preserved.")?;
-    }
-    drop(root_pins);
-    fs::remove_dir(&root).map_err(|_|"Retired stage cleanup incomplete; unknown content preserved.")?;
-    let manifest = manifest_path(store,version)?;
-    user.verify_descendant(&manifest,false)?;
-    fs::remove_file(manifest).map_err(|_|"Could not remove retired stage inventory.")?;
+    for file in files { delete_pinned(file)?; }
+    for (_,pin) in directories.into_iter().rev() { delete_pinned(pin)?; }
+    delete_pinned(root_pin)?;
+    delete_pinned(manifest_pin)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::version_journal::Journal;
+
+    fn private_root() -> PathBuf {
+        let mut nonce = [0u8;16];
+        getrandom::fill(&mut nonce).unwrap();
+        let name: String = nonce.iter().map(|b|format!("{b:02x}")).collect();
+        let root = std::env::temp_dir().join(format!("tsugi-retirement-test-{name}"));
+        assert!(CurrentUser::get().unwrap().create_root(&root).unwrap());
+        root
+    }
+
+    #[test]
+    fn retirement_pin_denies_name_swap_and_deletes_only_bound_object() {
+        let root = private_root();
+        let path = root.join("original.bin");
+        let replacement = root.join("replacement.bin");
+        fs::write(&path,b"verified").unwrap();
+        fs::write(&replacement,b"preserve").unwrap();
+        let file = retirement_pin(&path,false).unwrap();
+        assert!(fs::rename(&replacement,&path).is_err());
+        assert!(fs::remove_file(&path).is_err());
+        delete_pinned(file).unwrap();
+        assert!(!path.exists());
+        fs::rename(&replacement,&path).unwrap();
+        assert_eq!(fs::read(&path).unwrap(),b"preserve");
+        let dir = root.join("known-dir");
+        fs::create_dir(&dir).unwrap();
+        let dir_pin = retirement_pin(&dir,true).unwrap();
+        assert!(fs::rename(&dir,root.join("moved")).is_err());
+        fs::write(dir.join("unknown"),b"preserve").unwrap();
+        assert!(delete_pinned(dir_pin).is_err());
+        assert_eq!(fs::read(dir.join("unknown")).unwrap(),b"preserve");
+        fs::remove_file(dir.join("unknown")).unwrap();
+        fs::remove_dir(&dir).unwrap();
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(&root).unwrap();
+    }
+
+    #[test]
+    fn recorded_versions_checks_nonce_and_retirement_preflight_preserves_unknown() {
+        let root = private_root();
+        let cancel = AtomicBool::new(false);
+        let user = CurrentUser::get().unwrap();
+        let store = JournalStore::open(&root).unwrap();
+        let original = Journal::migration(Version::Legacy {commit:"a".repeat(40)}).unwrap();
+        store.replace(None,&original).unwrap();
+        let nonce = "1".repeat(32);
+        let stage = root.join(format!("tsugi-package-stage-{nonce}"));
+        assert!(user.create_root(&stage).unwrap());
+        fs::create_dir(stage.join("current")).unwrap();
+        let directories = vec!["current".to_owned()];
+        let data: [(&str,&[u8]);2] = [
+            (".tsugi-installed",b"TSUGI-INSTALLATION-1\n"),
+            ("current/Tsugi.exe",b"verified fixture"),
+        ];
+        let mut files = Vec::new();
+        let mut tree = Sha256::new();
+        tree.update(b"tsugi-package-stage-v1");
+        tree.update(b"d"); tree.update(7u64.to_be_bytes()); tree.update(b"current");
+        for (path,bytes) in data {
+            fs::write(stage.join(path),bytes).unwrap();
+            let digest = format!("{:x}",Sha256::digest(bytes));
+            tree.update(b"f"); tree.update((path.len() as u64).to_be_bytes()); tree.update(path.as_bytes());
+            tree.update((bytes.len() as u64).to_be_bytes()); tree.update(digest.as_bytes());
+            files.push(InventoryFile {path:path.into(),bytes:bytes.len() as u64,digest});
+        }
+        let version = Version::Staged {commit:"b".repeat(40),nonce:nonce.clone(),
+            package_sha256:"c".repeat(64),tree_sha256:format!("{:x}",tree.finalize())};
+        let inventory = Inventory {version:version.clone(),directories,files};
+        let manifest = inventory.write(&store).unwrap();
+        assert_eq!(recorded_versions(&store).unwrap(),vec![version.clone()]);
+        let bad_manifest = root.join(format!("stage-{}.json","2".repeat(32)));
+        fs::copy(&manifest,&bad_manifest).unwrap();
+        assert!(recorded_versions(&store).is_err());
+        fs::remove_file(&bad_manifest).unwrap();
+        fs::write(stage.join("current/unknown"),b"preserve").unwrap();
+        assert!(verify_retirable(&store,&version,&cancel).is_err());
+        assert!(retire(&store,&version,&cancel).is_err());
+        assert_eq!(fs::read(stage.join("current/unknown")).unwrap(),b"preserve");
+        assert!(stage.join("current/Tsugi.exe").exists());
+        fs::remove_file(stage.join("current/unknown")).unwrap();
+        verify_retirable(&store,&version,&cancel).unwrap();
+        retire(&store,&version,&cancel).unwrap();
+        assert!(!stage.exists());
+        assert!(!manifest.exists());
+        assert!(recorded_versions(&store).unwrap().is_empty());
+        drop(store);
+        fs::remove_file(root.join("active-version.json")).unwrap();
+        fs::remove_file(root.join("version-transaction.lock")).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
 }
