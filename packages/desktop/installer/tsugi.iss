@@ -589,6 +589,7 @@ function RunMachineMaintenance(Uninstalling: Boolean; Mode: String): Boolean;
 var
   Helper, Directory, Installed: String;
   Status: Integer;
+  Args: String;
   Stream: TFileStream;
   Info: TBundleFileInfo;
 begin
@@ -611,7 +612,7 @@ begin
           if (WinFileInfo(Stream.Handle, Info) = 0) or (Info.Links <> 1) or
              ((Info.Attributes and $410) <> 0) or
              (CompareText(GetSHA256OfStream(Stream), '{#MachineUpdaterSha256}') <> 0) then Exit;
-          if not FileCopy(Installed, Helper, True) then Exit;
+          if not CopyFile(Installed, Helper, True) then Exit;
         finally
           Stream.Free;
         end;
@@ -624,8 +625,14 @@ begin
       if (WinFileInfo(Stream.Handle, Info) = 0) or (Info.Links <> 1) or
          ((Info.Attributes and $410) <> 0) or not OrdinaryFilePath(Helper) or
          (CompareText(GetSHA256OfStream(Stream), '{#MachineUpdaterSha256}') <> 0) then Exit;
+      Args := Mode;
+      if (Mode = '--machine-setup-check') or (Mode = '--machine-setup-commit') or
+         (Mode = '--machine-uninstall') then begin
+        if VersionedGateHandle = 0 then Exit;
+        Args := Mode + ' ' + IntToStr(Int64(VersionedGateHandle));
+      end;
       Status := -1;
-      Result := Exec(Helper, Mode, Directory, SW_HIDE, ewWaitUntilTerminated, Status) and (Status = 0);
+      Result := Exec(Helper, Args, Directory, SW_HIDE, ewWaitUntilTerminated, Status) and (Status = 0);
       Log('TSUGI protected machine maintenance ' + Mode + ': exit ' + IntToStr(Status));
     finally
       Stream.Free;
