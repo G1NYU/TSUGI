@@ -1,0 +1,50 @@
+name: Anime Music continuous backdrop QA
+on:
+  push:
+    branches: [research/tsugi-119-anime-music-fade-qa3]
+permissions:
+  contents: read
+env:
+  TSUGI_VERSION: '1.1.8'
+  TSUGI_EDITION: 'kai'
+  TSUGI_DISTRIBUTION: 'tsugi'
+  TSUGI_READER_WEBVIEW_TRIAL: '1'
+  TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD^)" = 170cbf07fa1d1f13dc0327c06832ec224369344f
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Verify the actual Anime Music renderer and nearby Music surface
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/kai-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/kai-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/kai-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/kai-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/kai-release-previews"
+          export TSUGI_BROWSER_VERIFIERS=verifyAnimeMusicBrowser,verifyAnimeMusicShowcaseBrowser,verifyMusicDiscoverEntryBrowser
+          node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: anime-music-fade-evidence
+          path: ${{ runner.temp }}/kai-release-previews/
+          if-no-files-found: warn
+          retention-days: 7
