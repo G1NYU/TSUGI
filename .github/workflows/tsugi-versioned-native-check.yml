@@ -33,3 +33,13 @@ jobs:
         run: |
           cargo check --locked -p aiostreams-desktop --bin aiostreams-desktop
           if ($LASTEXITCODE -ne 0) { throw 'Diagnostic Windows application compile failed' }
+      - name: Run exact native versioned updater and installed profile mutex tests
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          cargo test --locked -p aiostreams-desktop-core --lib portable_package -- --test-threads=1
+          if ($LASTEXITCODE -ne 0) { throw 'Native package/version transaction tests failed' }
+          $result = cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop exact_existing_profile_mutex_is_detected_and_release_is_observed -- --test-threads=1
+          $code=$LASTEXITCODE
+          $result | Write-Host
+          if ($code -ne 0 -or -not ($result -match 'test result: ok\. 1 passed;')) { throw 'Native exact profile mutex fixture failed or did not run' }
