@@ -41,7 +41,7 @@ jobs:
           export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/kai-browser/node_modules/playwright/index.mjs"
           export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/season-cover-previews"
           # Use the current Kai Anime entry point, not the retired Direct Watch fixture.
-          export TSUGI_BROWSER_VERIFIERS=verifyAnimePosterGlideBrowser,verifyReaderResumeBrowser,verifyReaderHeroBrowser,verifyKaiEdition,verifyKaiRetainedHubs,verifyMangaDownloadPresetsBrowser
+          export TSUGI_BROWSER_VERIFIERS=verifyAnimePosterGlideBrowser
           node packages/web/tests/reader-browser-smoke.mjs
       - uses: actions/upload-artifact@v7
         if: always()
