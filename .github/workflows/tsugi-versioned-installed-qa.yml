@@ -96,8 +96,412 @@ jobs:
                 $row.commit -cnotmatch '^[0-9a-f]{40}$' -or $row.version -cnotmatch '^\d+\.\d+\.\d+$' -or
                 $row.setup_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $row.zip_sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid fixture pin' }
             $run=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($row.run_id)" | ConvertFrom-Json
-            if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $row.commit -or $run.status -cne 'completed' -or $run.conclusion -cne 'success' -or
-                $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY -or $run.head_branch -cne "research/tsugi-versioned-fixture-$($row.version)" -or $run.path -cne '.github/workflows/tsugi-versioned-fixture-producer.yml') { throw 'Fixture run source/status does not match pin' }
+            if ($LASTEXITCODE -ne 0 -or $run.status -cne 'completed' -or $run.conclusion -cne 'success' -or $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY) { throw 'Fixture package run status/repository does not match pin' }
+            if ($row.package_workflow_commit -cnotmatch '^[0-9a-f]{40}
+            $artifact=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($row.run_id)/artifacts?per_page=100" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or @($artifact.artifacts | Where-Object { $_.name -ceq $row.artifact_name -and [string]$_.id -ceq [string]$row.artifact_id -and $_.digest -ceq "sha256:$($row.artifact_archive_sha256)" -and -not $_.expired }).Count -ne 1) { throw 'Fixture artifact missing or not unique' }
+            "$($key)_run=$($row.run_id)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "$($key)_name=$($row.artifact_name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+          if ([version]$json.migration.version -le [version]'1.1.7' -or [version]$json.next.version -le [version]$json.migration.version -or $json.migration.commit -ceq $json.next.commit -or $json.migration.zip_sha256 -ceq $json.next.zip_sha256) { throw 'Fixture must represent distinct sequential versions' }
+          'ready=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+  native:
+    needs: [harness, manifest, standard-token]
+    if: needs.manifest.outputs.ready == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [migration, fresh-user, all-users, portable, failed-trial-close-to-tray, staged-uninstall]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.manifest.outputs.a_name }}
+          run-id: ${{ needs.manifest.outputs.a_run }}
+          github-token: ${{ github.token }}
+          path: candidate-a
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.manifest.outputs.b_name }}
+          run-id: ${{ needs.manifest.outputs.b_run }}
+          github-token: ${{ github.token }}
+          path: candidate-b
+      - name: Actual Windows acceptance using independently verified package files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m=Get-Content -LiteralPath 'tools/tsugi-updater-qa/versioned-fixtures.json' -Raw | ConvertFrom-Json
+          foreach ($pair in @(@('candidate-a',$m.migration),@('candidate-b',$m.next))) {
+            $dir=$pair[0];$pin=$pair[1]
+            $fixture=Get-Content -LiteralPath "$dir/FIXTURE-ONLY.json" -Raw | ConvertFrom-Json
+            if ($fixture.fixture_only -ne $true -or $fixture.publish_forbidden -ne $true -or $fixture.fixture_compile_flag -cne 'TSUGI_VERSIONED_UPDATE_FIXTURE=1' -or
+                $fixture.sourceCommit -cne $pin.commit -or $fixture.version -cne $pin.version -or [string]$fixture.run_id -cne [string]$pin.run_id -or
+                [string]$fixture.source_build_run -cne [string]$pin.source_build_run -or $fixture.package_workflow_commit -cne $pin.package_workflow_commit -or $fixture.source_native_sha256 -cne $pin.source_native_sha256 -or
+                $fixture.setup_sha256 -cne $pin.setup_sha256 -or $fixture.zip_sha256 -cne $pin.zip_sha256 -or
+                $fixture.reused_official_tool_payload_sha256 -cne 'a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Diagnostic-only/reused payload witness missing' }
+            $info=Get-Content -LiteralPath "$dir/INSTALLER-INFO.json" -Raw | ConvertFrom-Json
+            if ($info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $pin.commit -or $info.tag -cne "v$($pin.version)" -or
+                [string]$info.run_id -cne [string]$pin.run_id -or $info.architecture -cne 'windows-x64' -or
+                $info.installer_sha256 -cne $pin.setup_sha256 -or $info.portable_payload_sha256 -cne $pin.zip_sha256) { throw 'Fixture INSTALLER-INFO package/run identity mismatch' }
+          }
+          $settings=@{
+            Lane='${{ matrix.lane }}'
+            MigrationInstaller='candidate-a/Tsugi-windows-x64-setup.exe'
+            MigrationInstallerSha=$m.migration.setup_sha256
+            MigrationZip='candidate-a/Tsugi-windows-x64.zip'
+            MigrationZipSha=$m.migration.zip_sha256
+            MigrationCommit=$m.migration.commit
+            MigrationVersion=$m.migration.version
+            NextInstaller='candidate-b/Tsugi-windows-x64-setup.exe'
+            NextInstallerSha=$m.next.setup_sha256
+            NextZip='candidate-b/Tsugi-windows-x64.zip'
+            NextZipSha=$m.next.zip_sha256
+            NextCommit=$m.next.commit
+            NextVersion=$m.next.version
+            Evidence=(Join-Path $env:RUNNER_TEMP 'versioned-native-evidence')
+          }
+          if ($settings.Lane -ceq 'all-users') {
+            ./tools/tsugi-updater-qa/versioned-acceptance.ps1 @settings
+          } else {
+            ./tools/tsugi-updater-qa/versioned-standard-worker.ps1 -Settings $settings
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: versioned-installed-${{ matrix.lane }}-native-evidence
+          path: ${{ runner.temp }}/versioned-native-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+ -or [string]$row.source_build_run -cnotmatch '^[1-9][0-9]+
+            $artifact=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($row.run_id)/artifacts?per_page=100" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or @($artifact.artifacts | Where-Object { $_.name -ceq $row.artifact_name -and -not $_.expired }).Count -ne 1) { throw 'Fixture artifact missing or not unique' }
+            "$($key)_run=$($row.run_id)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "$($key)_name=$($row.artifact_name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+          if ([version]$json.migration.version -le [version]'1.1.7' -or [version]$json.next.version -le [version]$json.migration.version -or $json.migration.commit -ceq $json.next.commit -or $json.migration.zip_sha256 -ceq $json.next.zip_sha256) { throw 'Fixture must represent distinct sequential versions' }
+          'ready=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+  native:
+    needs: [harness, manifest, standard-token]
+    if: needs.manifest.outputs.ready == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [migration, fresh-user, all-users, portable, failed-trial-close-to-tray, staged-uninstall]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.manifest.outputs.a_name }}
+          run-id: ${{ needs.manifest.outputs.a_run }}
+          github-token: ${{ github.token }}
+          path: candidate-a
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.manifest.outputs.b_name }}
+          run-id: ${{ needs.manifest.outputs.b_run }}
+          github-token: ${{ github.token }}
+          path: candidate-b
+      - name: Actual Windows acceptance using independently verified package files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m=Get-Content -LiteralPath 'tools/tsugi-updater-qa/versioned-fixtures.json' -Raw | ConvertFrom-Json
+          foreach ($pair in @(@('candidate-a',$m.migration),@('candidate-b',$m.next))) {
+            $dir=$pair[0];$pin=$pair[1]
+            $fixture=Get-Content -LiteralPath "$dir/FIXTURE-ONLY.json" -Raw | ConvertFrom-Json
+            if ($fixture.fixture_only -ne $true -or $fixture.publish_forbidden -ne $true -or $fixture.fixture_compile_flag -cne 'TSUGI_VERSIONED_UPDATE_FIXTURE=1' -or
+                $fixture.sourceCommit -cne $pin.commit -or $fixture.version -cne $pin.version -or [string]$fixture.run_id -cne [string]$pin.run_id -or
+                $fixture.setup_sha256 -cne $pin.setup_sha256 -or $fixture.zip_sha256 -cne $pin.zip_sha256 -or
+                $fixture.reused_official_tool_payload_sha256 -cne 'a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Diagnostic-only/reused payload witness missing' }
+            $info=Get-Content -LiteralPath "$dir/INSTALLER-INFO.json" -Raw | ConvertFrom-Json
+            if ($info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $pin.commit -or $info.tag -cne "v$($pin.version)" -or
+                [string]$info.run_id -cne [string]$pin.run_id -or $info.architecture -cne 'windows-x64' -or
+                $info.installer_sha256 -cne $pin.setup_sha256 -or $info.portable_payload_sha256 -cne $pin.zip_sha256) { throw 'Fixture INSTALLER-INFO package/run identity mismatch' }
+          }
+          $settings=@{
+            Lane='${{ matrix.lane }}'
+            MigrationInstaller='candidate-a/Tsugi-windows-x64-setup.exe'
+            MigrationInstallerSha=$m.migration.setup_sha256
+            MigrationZip='candidate-a/Tsugi-windows-x64.zip'
+            MigrationZipSha=$m.migration.zip_sha256
+            MigrationCommit=$m.migration.commit
+            MigrationVersion=$m.migration.version
+            NextInstaller='candidate-b/Tsugi-windows-x64-setup.exe'
+            NextInstallerSha=$m.next.setup_sha256
+            NextZip='candidate-b/Tsugi-windows-x64.zip'
+            NextZipSha=$m.next.zip_sha256
+            NextCommit=$m.next.commit
+            NextVersion=$m.next.version
+            Evidence=(Join-Path $env:RUNNER_TEMP 'versioned-native-evidence')
+          }
+          if ($settings.Lane -ceq 'all-users') {
+            ./tools/tsugi-updater-qa/versioned-acceptance.ps1 @settings
+          } else {
+            ./tools/tsugi-updater-qa/versioned-standard-worker.ps1 -Settings $settings
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: versioned-installed-${{ matrix.lane }}-native-evidence
+          path: ${{ runner.temp }}/versioned-native-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+ -or [string]$row.artifact_id -cnotmatch '^[1-9][0-9]+
+            $artifact=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($row.run_id)/artifacts?per_page=100" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or @($artifact.artifacts | Where-Object { $_.name -ceq $row.artifact_name -and -not $_.expired }).Count -ne 1) { throw 'Fixture artifact missing or not unique' }
+            "$($key)_run=$($row.run_id)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "$($key)_name=$($row.artifact_name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+          if ([version]$json.migration.version -le [version]'1.1.7' -or [version]$json.next.version -le [version]$json.migration.version -or $json.migration.commit -ceq $json.next.commit -or $json.migration.zip_sha256 -ceq $json.next.zip_sha256) { throw 'Fixture must represent distinct sequential versions' }
+          'ready=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+  native:
+    needs: [harness, manifest, standard-token]
+    if: needs.manifest.outputs.ready == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [migration, fresh-user, all-users, portable, failed-trial-close-to-tray, staged-uninstall]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.manifest.outputs.a_name }}
+          run-id: ${{ needs.manifest.outputs.a_run }}
+          github-token: ${{ github.token }}
+          path: candidate-a
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.manifest.outputs.b_name }}
+          run-id: ${{ needs.manifest.outputs.b_run }}
+          github-token: ${{ github.token }}
+          path: candidate-b
+      - name: Actual Windows acceptance using independently verified package files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m=Get-Content -LiteralPath 'tools/tsugi-updater-qa/versioned-fixtures.json' -Raw | ConvertFrom-Json
+          foreach ($pair in @(@('candidate-a',$m.migration),@('candidate-b',$m.next))) {
+            $dir=$pair[0];$pin=$pair[1]
+            $fixture=Get-Content -LiteralPath "$dir/FIXTURE-ONLY.json" -Raw | ConvertFrom-Json
+            if ($fixture.fixture_only -ne $true -or $fixture.publish_forbidden -ne $true -or $fixture.fixture_compile_flag -cne 'TSUGI_VERSIONED_UPDATE_FIXTURE=1' -or
+                $fixture.sourceCommit -cne $pin.commit -or $fixture.version -cne $pin.version -or [string]$fixture.run_id -cne [string]$pin.run_id -or
+                $fixture.setup_sha256 -cne $pin.setup_sha256 -or $fixture.zip_sha256 -cne $pin.zip_sha256 -or
+                $fixture.reused_official_tool_payload_sha256 -cne 'a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Diagnostic-only/reused payload witness missing' }
+            $info=Get-Content -LiteralPath "$dir/INSTALLER-INFO.json" -Raw | ConvertFrom-Json
+            if ($info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $pin.commit -or $info.tag -cne "v$($pin.version)" -or
+                [string]$info.run_id -cne [string]$pin.run_id -or $info.architecture -cne 'windows-x64' -or
+                $info.installer_sha256 -cne $pin.setup_sha256 -or $info.portable_payload_sha256 -cne $pin.zip_sha256) { throw 'Fixture INSTALLER-INFO package/run identity mismatch' }
+          }
+          $settings=@{
+            Lane='${{ matrix.lane }}'
+            MigrationInstaller='candidate-a/Tsugi-windows-x64-setup.exe'
+            MigrationInstallerSha=$m.migration.setup_sha256
+            MigrationZip='candidate-a/Tsugi-windows-x64.zip'
+            MigrationZipSha=$m.migration.zip_sha256
+            MigrationCommit=$m.migration.commit
+            MigrationVersion=$m.migration.version
+            NextInstaller='candidate-b/Tsugi-windows-x64-setup.exe'
+            NextInstallerSha=$m.next.setup_sha256
+            NextZip='candidate-b/Tsugi-windows-x64.zip'
+            NextZipSha=$m.next.zip_sha256
+            NextCommit=$m.next.commit
+            NextVersion=$m.next.version
+            Evidence=(Join-Path $env:RUNNER_TEMP 'versioned-native-evidence')
+          }
+          if ($settings.Lane -ceq 'all-users') {
+            ./tools/tsugi-updater-qa/versioned-acceptance.ps1 @settings
+          } else {
+            ./tools/tsugi-updater-qa/versioned-standard-worker.ps1 -Settings $settings
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: versioned-installed-${{ matrix.lane }}-native-evidence
+          path: ${{ runner.temp }}/versioned-native-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+ -or $row.artifact_archive_sha256 -cnotmatch '^[0-9a-f]{64}
+            $artifact=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($row.run_id)/artifacts?per_page=100" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or @($artifact.artifacts | Where-Object { $_.name -ceq $row.artifact_name -and -not $_.expired }).Count -ne 1) { throw 'Fixture artifact missing or not unique' }
+            "$($key)_run=$($row.run_id)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "$($key)_name=$($row.artifact_name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+          if ([version]$json.migration.version -le [version]'1.1.7' -or [version]$json.next.version -le [version]$json.migration.version -or $json.migration.commit -ceq $json.next.commit -or $json.migration.zip_sha256 -ceq $json.next.zip_sha256) { throw 'Fixture must represent distinct sequential versions' }
+          'ready=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+  native:
+    needs: [harness, manifest, standard-token]
+    if: needs.manifest.outputs.ready == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [migration, fresh-user, all-users, portable, failed-trial-close-to-tray, staged-uninstall]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.manifest.outputs.a_name }}
+          run-id: ${{ needs.manifest.outputs.a_run }}
+          github-token: ${{ github.token }}
+          path: candidate-a
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.manifest.outputs.b_name }}
+          run-id: ${{ needs.manifest.outputs.b_run }}
+          github-token: ${{ github.token }}
+          path: candidate-b
+      - name: Actual Windows acceptance using independently verified package files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m=Get-Content -LiteralPath 'tools/tsugi-updater-qa/versioned-fixtures.json' -Raw | ConvertFrom-Json
+          foreach ($pair in @(@('candidate-a',$m.migration),@('candidate-b',$m.next))) {
+            $dir=$pair[0];$pin=$pair[1]
+            $fixture=Get-Content -LiteralPath "$dir/FIXTURE-ONLY.json" -Raw | ConvertFrom-Json
+            if ($fixture.fixture_only -ne $true -or $fixture.publish_forbidden -ne $true -or $fixture.fixture_compile_flag -cne 'TSUGI_VERSIONED_UPDATE_FIXTURE=1' -or
+                $fixture.sourceCommit -cne $pin.commit -or $fixture.version -cne $pin.version -or [string]$fixture.run_id -cne [string]$pin.run_id -or
+                $fixture.setup_sha256 -cne $pin.setup_sha256 -or $fixture.zip_sha256 -cne $pin.zip_sha256 -or
+                $fixture.reused_official_tool_payload_sha256 -cne 'a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Diagnostic-only/reused payload witness missing' }
+            $info=Get-Content -LiteralPath "$dir/INSTALLER-INFO.json" -Raw | ConvertFrom-Json
+            if ($info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $pin.commit -or $info.tag -cne "v$($pin.version)" -or
+                [string]$info.run_id -cne [string]$pin.run_id -or $info.architecture -cne 'windows-x64' -or
+                $info.installer_sha256 -cne $pin.setup_sha256 -or $info.portable_payload_sha256 -cne $pin.zip_sha256) { throw 'Fixture INSTALLER-INFO package/run identity mismatch' }
+          }
+          $settings=@{
+            Lane='${{ matrix.lane }}'
+            MigrationInstaller='candidate-a/Tsugi-windows-x64-setup.exe'
+            MigrationInstallerSha=$m.migration.setup_sha256
+            MigrationZip='candidate-a/Tsugi-windows-x64.zip'
+            MigrationZipSha=$m.migration.zip_sha256
+            MigrationCommit=$m.migration.commit
+            MigrationVersion=$m.migration.version
+            NextInstaller='candidate-b/Tsugi-windows-x64-setup.exe'
+            NextInstallerSha=$m.next.setup_sha256
+            NextZip='candidate-b/Tsugi-windows-x64.zip'
+            NextZipSha=$m.next.zip_sha256
+            NextCommit=$m.next.commit
+            NextVersion=$m.next.version
+            Evidence=(Join-Path $env:RUNNER_TEMP 'versioned-native-evidence')
+          }
+          if ($settings.Lane -ceq 'all-users') {
+            ./tools/tsugi-updater-qa/versioned-acceptance.ps1 @settings
+          } else {
+            ./tools/tsugi-updater-qa/versioned-standard-worker.ps1 -Settings $settings
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: versioned-installed-${{ matrix.lane }}-native-evidence
+          path: ${{ runner.temp }}/versioned-native-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+ -or $row.source_native_sha256 -cnotmatch '^[0-9a-f]{64}
+            $artifact=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($row.run_id)/artifacts?per_page=100" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or @($artifact.artifacts | Where-Object { $_.name -ceq $row.artifact_name -and -not $_.expired }).Count -ne 1) { throw 'Fixture artifact missing or not unique' }
+            "$($key)_run=$($row.run_id)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "$($key)_name=$($row.artifact_name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+          if ([version]$json.migration.version -le [version]'1.1.7' -or [version]$json.next.version -le [version]$json.migration.version -or $json.migration.commit -ceq $json.next.commit -or $json.migration.zip_sha256 -ceq $json.next.zip_sha256) { throw 'Fixture must represent distinct sequential versions' }
+          'ready=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+  native:
+    needs: [harness, manifest, standard-token]
+    if: needs.manifest.outputs.ready == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [migration, fresh-user, all-users, portable, failed-trial-close-to-tray, staged-uninstall]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.manifest.outputs.a_name }}
+          run-id: ${{ needs.manifest.outputs.a_run }}
+          github-token: ${{ github.token }}
+          path: candidate-a
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.manifest.outputs.b_name }}
+          run-id: ${{ needs.manifest.outputs.b_run }}
+          github-token: ${{ github.token }}
+          path: candidate-b
+      - name: Actual Windows acceptance using independently verified package files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m=Get-Content -LiteralPath 'tools/tsugi-updater-qa/versioned-fixtures.json' -Raw | ConvertFrom-Json
+          foreach ($pair in @(@('candidate-a',$m.migration),@('candidate-b',$m.next))) {
+            $dir=$pair[0];$pin=$pair[1]
+            $fixture=Get-Content -LiteralPath "$dir/FIXTURE-ONLY.json" -Raw | ConvertFrom-Json
+            if ($fixture.fixture_only -ne $true -or $fixture.publish_forbidden -ne $true -or $fixture.fixture_compile_flag -cne 'TSUGI_VERSIONED_UPDATE_FIXTURE=1' -or
+                $fixture.sourceCommit -cne $pin.commit -or $fixture.version -cne $pin.version -or [string]$fixture.run_id -cne [string]$pin.run_id -or
+                $fixture.setup_sha256 -cne $pin.setup_sha256 -or $fixture.zip_sha256 -cne $pin.zip_sha256 -or
+                $fixture.reused_official_tool_payload_sha256 -cne 'a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Diagnostic-only/reused payload witness missing' }
+            $info=Get-Content -LiteralPath "$dir/INSTALLER-INFO.json" -Raw | ConvertFrom-Json
+            if ($info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $pin.commit -or $info.tag -cne "v$($pin.version)" -or
+                [string]$info.run_id -cne [string]$pin.run_id -or $info.architecture -cne 'windows-x64' -or
+                $info.installer_sha256 -cne $pin.setup_sha256 -or $info.portable_payload_sha256 -cne $pin.zip_sha256) { throw 'Fixture INSTALLER-INFO package/run identity mismatch' }
+          }
+          $settings=@{
+            Lane='${{ matrix.lane }}'
+            MigrationInstaller='candidate-a/Tsugi-windows-x64-setup.exe'
+            MigrationInstallerSha=$m.migration.setup_sha256
+            MigrationZip='candidate-a/Tsugi-windows-x64.zip'
+            MigrationZipSha=$m.migration.zip_sha256
+            MigrationCommit=$m.migration.commit
+            MigrationVersion=$m.migration.version
+            NextInstaller='candidate-b/Tsugi-windows-x64-setup.exe'
+            NextInstallerSha=$m.next.setup_sha256
+            NextZip='candidate-b/Tsugi-windows-x64.zip'
+            NextZipSha=$m.next.zip_sha256
+            NextCommit=$m.next.commit
+            NextVersion=$m.next.version
+            Evidence=(Join-Path $env:RUNNER_TEMP 'versioned-native-evidence')
+          }
+          if ($settings.Lane -ceq 'all-users') {
+            ./tools/tsugi-updater-qa/versioned-acceptance.ps1 @settings
+          } else {
+            ./tools/tsugi-updater-qa/versioned-standard-worker.ps1 -Settings $settings
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: versioned-installed-${{ matrix.lane }}-native-evidence
+          path: ${{ runner.temp }}/versioned-native-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+) { throw 'Recovery provenance pin missing' }
+            if ($run.head_sha -cne $row.package_workflow_commit -or $run.head_branch -cne 'research/tsugi-versioned-fixture-package-recovery' -or $run.path -cne '.github/workflows/tsugi-versioned-fixture-package-recovery.yml') { throw 'Recovery packaging workflow identity mismatch' }
+            $source=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($row.source_build_run)" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $source.head_sha -cne $row.commit -or $source.status -cne 'completed' -or $source.conclusion -cne 'failure' -or $source.head_repository.full_name -cne $env:GITHUB_REPOSITORY -or $source.head_branch -cne "research/tsugi-versioned-fixture-$($row.version)" -or $source.path -cne '.github/workflows/tsugi-versioned-fixture-producer.yml') { throw 'Original fixture source-build identity mismatch' }
+            $sourceJobs=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($row.source_build_run)/jobs?per_page=100" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot verify original source-build jobs' }
+            foreach ($kind in @('gate','native','web')) {
+              if (@($sourceJobs.jobs | Where-Object { $_.name -ceq $kind -and $_.conclusion -ceq 'success' }).Count -ne 1) { throw "Original source-build job not green: $kind" }
+            }
             $artifact=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($row.run_id)/artifacts?per_page=100" | ConvertFrom-Json
             if ($LASTEXITCODE -ne 0 -or @($artifact.artifacts | Where-Object { $_.name -ceq $row.artifact_name -and -not $_.expired }).Count -ne 1) { throw 'Fixture artifact missing or not unique' }
             "$($key)_run=$($row.run_id)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append

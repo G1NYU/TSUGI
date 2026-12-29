@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "fixture_only": true,
+  "migration": {
+    "run_id": 52526685140,
+    "artifact_name": "tsugi-v1.1.8-versioned-fixture-windows-x64",
+    "artifact_id": 18148075104,
+    "artifact_archive_sha256": "bd5e86e8192ca963196c1c7d3296385c234ec07cb9471c732eb8016bcc1c18bf",
+    "package_workflow_commit": "f6c4524ab0bd1870700374600b9b47425eeeb07b",
+    "source_build_run": 52523408050,
+    "source_native_sha256": "4391b43ca939cb95c4ff57cece6ddab42260bcd709aca68a7ad32ad50d6e3efb",
+    "version": "1.1.8",
+    "commit": "e99d720304d5472185c0979dae2e58e411ddd1bb",
+    "setup_sha256": "45510cdccaf015c7aa938d0300920e6255ab0299cb4bfc5d39d29e1c2ebd71d7",
+    "zip_sha256": "6c639520ee88a7cd9fff38eacd7c6744413e8f68b35906b6b360ecb2ec27ab00"
+  },
+  "next": {
+    "run_id": 52526685140,
+    "artifact_name": "tsugi-v1.1.9-versioned-fixture-windows-x64",
+    "artifact_id": 18146427643,
+    "artifact_archive_sha256": "2047ba93de7dc510043345b28b7350df7255247f4fa5f98602e3e1aaba25d8d1",
+    "package_workflow_commit": "f6c4524ab0bd1870700374600b9b47425eeeb07b",
+    "source_build_run": 52523378334,
+    "source_native_sha256": "fa90ab15406f8a7e3b5a621c27bef23224760ecb6f9671589d5af2f2cceb93b9",
+    "version": "1.1.9",
+    "commit": "dc922067e0c5864d95db0924a4d1dd5eecb4da17",
+    "setup_sha256": "4ffa6e3b5b96dba5ad760c8f4c6cde367894f9639a09a9da8669d969117ae40e",
+    "zip_sha256": "ded7d4e1b97d38edeaf4b2f27fb43976c5a513678770096afe7e5edaf795f2de"
+  }
+}
