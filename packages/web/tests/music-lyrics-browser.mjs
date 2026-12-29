@@ -509,7 +509,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
       const stage=expanded.locator('[data-layout="'+layout+'"]');
       if(await stage.getAttribute('data-lyrics-open')!=='true')await stage.getByRole('button',{name:'Lyrics',exact:true}).click();
       await stage.locator('.oto-lyrics-sleeve .oto-reference-cover').waitFor();
-      for(const [width,height] of [[1861,1096],[440,900]]){
+      for(const [width,height] of [[1861,1096],[1024,600],[440,900]]){
         await page.setViewportSize({width,height});
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         const icon=stage.getByRole('button',{name:'Lyrics details',exact:true});
@@ -536,7 +536,9 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
         assert.ok(open.outside&&open.fit&&open.visible&&open.focused&&Math.abs(open.cover.width-closed.cover.width)<=1&&Math.abs(open.cover.height-closed.cover.height)<=1,
           layout+' '+width+' disclosure neither covers nor resizes art: '+JSON.stringify(open));
         if(screenshotDir)await page.screenshot({path:join(screenshotDir,'lyrics-details-'+layout+'-'+width+'.png'),animations:'disabled'});
-        await panel.press('Escape');
+        const timing=panel.getByRole('button',{name:'Adjust lyrics timing',exact:true});
+        await timing.focus();
+        await page.keyboard.press('Escape');
         assert.equal(await icon.getAttribute('aria-expanded'),'false');
         assert.ok(await icon.evaluate(node=>document.activeElement===node),layout+' Escape restores the lyric details trigger');
       }

@@ -117,7 +117,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         const editorial=destination==='Discover';
         const title=editorial?'Start listening':label;
         const family='Outfit';
-        const weight='700';
+        // The published editorial hero uses the approved 720 weight, unlike the section headings.
+        const weight=editorial?'720':'700';
         const heading=editorial?music.getByRole('region',{name:'Featured music',exact:true}).getByRole('heading',{name:title,exact:true,level:2}):
           music.getByRole('heading',{name:title,exact:true,level:1});
         await heading.waitFor();
