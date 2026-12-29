@@ -121,6 +121,35 @@ pub fn download(
 pub struct VerifiedPortable(VerifiedInstaller);
 impl VerifiedPortable {
     pub fn path(&self) -> &Path { self.0.path() }
+
+    /// The complete staged payload is now independently verified and
+    /// immutable. Retire only this exact cached ZIP object; preserve a
+    /// replacement, redirected or otherwise uncertain byte stream.
+    #[cfg(windows)]
+    pub fn retire_after_stage(mut self) -> Result<()> {
+        use std::os::windows::{fs::OpenOptionsExt,io::AsRawHandle};
+        let original=self.0.pinned.take().ok_or(VERIFY)?;
+        let identity=windows_file_info(&original)?;
+        drop(original);
+        let file=OpenOptions::new().access_mode(0x8000_0000|0x0001_0000)
+            .share_mode(1).custom_flags(0x0020_0000).open(&self.0.path)
+            .map_err(|_|STORAGE)?;
+        let meta=check_file(&file)?;
+        let now=windows_file_info(&file)?;
+        if meta.len()!=self.0.size||identity.dwVolumeSerialNumber!=now.dwVolumeSerialNumber||
+            identity.nFileIndexHigh!=now.nFileIndexHigh||identity.nFileIndexLow!=now.nFileIndexLow{
+            return Err(VERIFY)
+        }
+        #[link(name="kernel32")]
+        unsafe extern "system"{
+            fn SetFileInformationByHandle(file:*mut std::ffi::c_void,kind:i32,info:*mut std::ffi::c_void,size:u32)->i32;
+        }
+        let mut delete=1u8;
+        // SAFETY: this live verified handle identifies the exact cache object
+        // and has DELETE access; FileDispositionInfo consumes a BOOLEAN.
+        if unsafe{SetFileInformationByHandle(file.as_raw_handle(),4,(&mut delete as *mut u8).cast(),1)}==0{return Err(STORAGE)}
+        Ok(())
+    }
 }
 
 pub fn download_portable(release: &Value, cache_root: &Path,
