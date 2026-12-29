@@ -16,7 +16,8 @@ if ($DisplayVersion -and (-not $DisplayVersion.StartsWith("$Version-beta.", [Str
     throw 'Preview display version must match the numeric version and a same-run payload'
 }
 if ([bool]$MachineUpdater -ne [bool]$MachineUpdaterManifest) { throw 'Machine updater and its exact same-run provenance receipt must be supplied together.' }
-if ($MachineFixtureLab -and (-not $MachineUpdater -or $env:GITHUB_REF -cnotmatch '^refs/heads/research/tsugi-machine-fixture-[a-z0-9-]+$')) { throw 'Machine diagnostic packaging is restricted to private fixture branches.' }
+$expectedLabRef = if ($Version -ceq '1.1.10') { 'refs/heads/research/tsugi-machine-fixture-a-1.1.10' } elseif ($Version -ceq '1.1.11') { 'refs/heads/research/tsugi-machine-fixture-b-1.1.11' } else { $null }
+if ($MachineFixtureLab -and (-not $MachineUpdater -or -not $expectedLabRef -or $env:GITHUB_REF -cne $expectedLabRef)) { throw 'Machine diagnostic packaging is restricted to the exact reviewed private fixture branch/version pair.' }
 $installVersion = if ($DisplayVersion) { $DisplayVersion } else { $Version }
 $zip = (Resolve-Path -LiteralPath $PortableZip).Path
 $compilerPath = (Resolve-Path -LiteralPath $Compiler).Path
