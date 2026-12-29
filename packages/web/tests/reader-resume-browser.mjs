@@ -498,7 +498,7 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
 
 // Observe every rendered frame through the duration of the retired full-hero
 // morph. This catches an artwork-only flash even when the final screenshot is fine.
-async function assertStableMangaNavigation(page,action,selector,{detail=false,screenshot}={}){
+export async function assertStableReaderNavigation(page,action,selector,{detail=false,screenshot}={}){
   const observed=page.evaluate(({selector,detail})=>new Promise(resolve=>{
     const deadline=performance.now()+6000;
     let first=null,frames=0,hidden=0,overlayFrames=0,missing=0;
@@ -553,7 +553,7 @@ async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,scre
     const scroll=await read.locator('.tsugi-reading-content').evaluate(el=>el.scrollTop);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manga-chapter-before-expand.png')});
     const detailSelector='[data-ui="manga-detail-panel"]',featuredSelector='[data-reader-featured-id="1"]';
-    await assertStableMangaNavigation(page,()=>poster.click(),detailSelector,{detail:true,
+    await assertStableReaderNavigation(page,()=>poster.click(),detailSelector,{detail:true,
       screenshot:screenshotDir&&join(screenshotDir,'manga-chapter-detail-first-paint.png')});
     const grid=read.locator('[data-ui="manga-chapter-jump"]');
     await grid.waitFor();
@@ -593,7 +593,7 @@ async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,scre
     assert.ok(await grid.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'chapter grid does not overflow a compact window');
     await page.setViewportSize({width:1861,height:1096});
     const back=read.getByRole('button',{name:'Back',exact:true});
-    await assertStableMangaNavigation(page,()=>back.click(),featuredSelector,{
+    await assertStableReaderNavigation(page,()=>back.click(),featuredSelector,{
       screenshot:screenshotDir&&join(screenshotDir,'manga-chapter-return-first-paint.png')});
     await page.waitForFunction(()=>document.activeElement?.dataset.readerFeaturedId==='1');
     assert.ok(Math.abs((await read.locator('.tsugi-reading-content').evaluate(el=>el.scrollTop))-scroll)<=3,'return restores exact shelf position');
@@ -601,13 +601,13 @@ async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,scre
     // The collection tile uses its own detail entry; it must retain the same
     // stable first paint without introducing a snapshot or changing the title.
     const collection=read.locator('[data-ui="unified-manga-library"] .tsugi-manga-card').filter({hasText:'Tsugi Original Fixture'}).first();
-    await assertStableMangaNavigation(page,()=>collection.click(),detailSelector,{detail:true,
+    await assertStableReaderNavigation(page,()=>collection.click(),detailSelector,{detail:true,
       screenshot:screenshotDir&&join(screenshotDir,'manga-collection-detail-first-paint.png')});
     assert.equal(await read.locator(detailSelector+' h2').textContent(),'Tsugi Original Fixture');
     await back.click();
     const heroDetails=read.locator('[data-ui="manga-feature-details"]');
-    await assertStableMangaNavigation(page,()=>heroDetails.click(),detailSelector,{detail:true});
-    await assertStableMangaNavigation(page,()=>back.click(),'[data-ui="manga-feature-details"]');
+    await assertStableReaderNavigation(page,()=>heroDetails.click(),detailSelector,{detail:true});
+    await assertStableReaderNavigation(page,()=>back.click(),'[data-ui="manga-feature-details"]');
     await page.waitForFunction(()=>document.activeElement?.dataset.ui==='manga-feature-details');
 
     // Rapid mouse/keyboard reversal used to leave the full-size overlay on
@@ -622,7 +622,7 @@ async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,scre
     assert.equal(await page.locator('[data-ui="manga-morph-overlay"]').count(),0);
     await back.click();
     await page.emulateMedia({reducedMotion:'reduce'});
-    await assertStableMangaNavigation(page,()=>poster.press('Enter'),detailSelector,{detail:true});
+    await assertStableReaderNavigation(page,()=>poster.press('Enter'),detailSelector,{detail:true});
     await grid.waitFor();
     assert.equal(await page.locator('html').getAttribute('data-manga-morph'),null,'reduced motion also has no snapshot');
     await grid.getByRole('button',{name:'Jump to Chapter 50',exact:true}).click();
