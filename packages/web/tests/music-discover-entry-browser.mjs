@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { assertMusicRailPlayerSeam } from './music-player-seam.mjs';
 import { verifyMusicMiniFrost } from './music-mini-frost-browser.mjs';
+import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 async function verifyDisconnectedDiscover({browser,origin,installDesktopFixture,screenshotDir}) {
   const page=await browser.newPage({viewport:{width:2048,height:1124},locale:'en-GB',reducedMotion:'reduce'});
@@ -138,9 +139,57 @@ async function verifyFeaturedCollectionsLane({browser,origin,installDesktopFixtu
   } finally {await page.close();}
 }
 
+
+async function verifyConnectedAioSettingsHeader({browser,origin,installDesktopFixture,screenshotDir}) {
+  const page=await browser.newPage({viewport:{width:2048,height:1124},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(20000);
+  const base=origin+'/__aio_header_fixture',userId='c0ffee00112233445566778899001122';
+  try {
+    await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')(false);'});
+    await page.addInitScript(({base,userId})=>{
+      const put=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
+      put('aiostreams-web-servers',[{base,name:'Settings fixture',logo:null,lastUsed:1}]);put('aiostreams-web-server',base);
+      put('jellyfin_credentials',{Servers:[{Id:'settings-fixture',ManualAddress:base,AccessToken:'synthetic-fixture',UserId:userId,DateLastAccessed:1,LastConnectionMode:2}]});
+      put('aiostreams-web-picked-user:'+base,userId);put('tsugi-onboarding-complete-v1',true);put('tsugi-startup-area-v1','video');
+      put('tsugi-streaming-destination-v1','server');put('aiostreams-web-interface-desktop-navigation','sidebar');
+    },{base,userId});
+    await page.routeWebSocket(u=>u.pathname.startsWith('/__aio_header_fixture/'),()=>{});
+    await page.route('**/*',async route=>{
+      const u=new URL(route.request().url());if(!u.href.startsWith(base+'/'))return u.origin===origin?route.continue():route.abort();
+      const path=u.pathname.slice('/__aio_header_fixture'.length);
+      const list=Items=>({Items,StartIndex:0,TotalRecordCount:Items.length});let json;
+      if(path==='/Users/Me')json={Id:userId,Name:'Fixture',Configuration:{},Policy:{EnableUserPreferenceAccess:true}};
+      else if(path==='/System/Info/Public')json={Id:'settings-fixture',ServerName:'Fixture',aiostreams:{features:{versions:1,history:1}}};
+      else if(path==='/UserViews')json=list([{Id:'m',Name:'Movies',CollectionType:'movies'}]);
+      else if(path.startsWith('/Sessions/'))return route.fulfill({status:204});
+      else if(path.startsWith('/DisplayPreferences'))json={CustomPrefs:{}};
+      else if(path==='/Sessions')json=[];
+      else json=list([]);
+      return route.fulfill({json,headers:{'cache-control':'no-store'}});
+    });
+    await page.goto(origin+'/#/settings',{waitUntil:'domcontentloaded'});
+    const header=page.locator('.tsugi-aio-settings-header:visible').first();
+    for(const width of [2048,440]){
+      await page.setViewportSize({width,height:width===2048?1124:850});
+      if(width===440)await page.goto(origin+'/#/settings',{waitUntil:'domcontentloaded'});
+      await header.waitFor();
+      const shape=await header.evaluate(node=>({rule:getComputedStyle(node).borderBlockEndWidth,spill:node.scrollWidth-node.clientWidth,search:!!node.querySelector('[data-ui="settings-search"]')}));
+      assert.equal(shape.rule,'0px','the AIO title and search header has no decorative divider');
+      assert.ok(shape.spill<=1&&shape.search,'existing search stays inside the content width: '+JSON.stringify(shape));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-settings-header-no-divider-'+width+'.png'),animations:'disabled'});
+      const panel=page.locator('[data-ui="settings-panel"]:visible');
+      if(!await panel.count())await page.locator('[data-ui="settings-tab"][data-name="playback"]:visible').first().press('Enter');
+      const card=panel.locator('[data-ui="settings-card"]:visible').first();
+      await card.waitFor();
+      assert.equal(await card.evaluate(node=>getComputedStyle(node).borderBlockStartWidth),'1px','settings cards retain their bedding borders');
+    }
+  } finally {await page.close();}
+}
+
 export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   await verifyDisconnectedDiscover({browser,origin,installDesktopFixture,screenshotDir});
   await verifyFeaturedCollectionsLane({browser,origin,installDesktopFixture,screenshotDir});
+  await verifyConnectedAioSettingsHeader({browser,origin,installDesktopFixture,screenshotDir});
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(13_000);
   const yt='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
