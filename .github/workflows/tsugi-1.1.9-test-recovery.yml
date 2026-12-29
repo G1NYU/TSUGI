@@ -17,6 +17,7 @@ env:
   TSUGI_MEDIA_PLANNER_PREVIEW: '1'
   TSUGI_TRAKT_REFRESH_URI: ${{ vars.TSUGI_TRAKT_REFRESH_URI || 'https://g1nyu.github.io/TSUGI/trakt-device.html' }}
   TSUGI_TRAKT_CLIENT_ID: ${{ vars.TSUGI_TRAKT_CLIENT_ID || 'La7Lrok_5H9YZuItFJNL1py05owg8PcpoFFHOX-8Bac' }}
+  CORRECTED_TEST_BLOB: 'bc638c4a0652dd339b550c2b5673c18727a6642e'
   ORIGINAL_SOURCE: '41a45f10a20b42089c2f1929198a3ea5efc1fff6'
   ORIGINAL_RUN: '52573052816'
   ORIGINAL_NATIVE_ARTIFACT: '18167103327'
@@ -74,6 +75,7 @@ jobs:
           test "$(git diff --name-status "$ORIGINAL_SOURCE" HEAD -- .github/workflows)" = "$(printf 'A\t.github/workflows/tsugi-1.1.9-test-recovery.yml')"
           test "$(git diff --name-only "$ORIGINAL_SOURCE" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/tsugi-1.1.9-test-recovery.yml' 'packages/web/tests/music-track-information-browser.mjs' | LC_ALL=C sort)"
           git diff --exit-code "$ORIGINAL_SOURCE" HEAD -- . ':!.github/workflows/tsugi-1.1.9-test-recovery.yml' ':!packages/web/tests/music-track-information-browser.mjs'
+          test "$(git rev-parse "$GITHUB_SHA:packages/web/tests/music-track-information-browser.mjs")" = "$CORRECTED_TEST_BLOB"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ORIGINAL_RUN" | jq -e --arg sha "$ORIGINAL_SOURCE" '.head_sha==$sha and .head_branch=="research/tsugi-1.1.9-test" and .status=="completed" and .conclusion=="failure"' >/dev/null
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$ORIGINAL_RUN/jobs?per_page=100" | jq -es '
             [.[] | .jobs[]] as $jobs |
@@ -303,7 +305,7 @@ jobs:
           } finally {$zipArchive.Dispose()}
           if ($build.repository -cne $env:GITHUB_REPOSITORY -or $build.commit -cne $env:GITHUB_SHA -or $build.ref -cne 'refs/heads/research/tsugi-1.1.9-test' -or $build.releaseVersion -cne $env:TSUGI_VERSION -or $build.launcher_protocol -ne 1 -or $build.package_format -ne 1 -or $build.architecture -cne 'windows-x64' -or [string]$build.run_id -cne $env:GITHUB_RUN_ID) {throw 'Wrong production fast-update package identity'}
           $inputs=Get-Content -LiteralPath 'installer-output/PACKAGE-INPUTS-INFO.json' -Raw | ConvertFrom-Json
-          if ($inputs.source_commit -cne $env:GITHUB_SHA -or $inputs.run -cne $env:GITHUB_RUN_ID -or $inputs.fresh_native_and_renderer -or -not $inputs.runtime_source_inputs_identical -or $inputs.original_source_commit -cne $env:ORIGINAL_SOURCE -or $inputs.original_source_run -cne $env:ORIGINAL_RUN -or $inputs.native_artifact_id -cne $env:ORIGINAL_NATIVE_ARTIFACT -or $inputs.native_artifact_sha256 -cne $env:ORIGINAL_NATIVE_SHA -or $inputs.renderer_artifact_id -cne $env:ORIGINAL_RENDERER_ARTIFACT -or $inputs.renderer_artifact_sha256 -cne $env:ORIGINAL_RENDERER_SHA -or $inputs.corresponding_source_artifact_id -cne $env:ORIGINAL_SOURCE_ARTIFACT -or $inputs.corresponding_source_artifact_sha256 -cne $env:ORIGINAL_SOURCE_SHA -or $inputs.original_browser_evidence.Count -ne 4 -or $inputs.corrected_test_blob -cnotmatch '^[0-9a-f]{40}$' -or $inputs.media_artifact_id -cne $env:MEDIA_ARTIFACT -or $inputs.media_artifact_sha256 -cne $env:MEDIA_SHA -or $inputs.verified_media_files -le 0 -or $inputs.browser_shards.Count -ne 5) {throw 'Package provenance proof mismatch'}
+          if ($inputs.source_commit -cne $env:GITHUB_SHA -or $inputs.run -cne $env:GITHUB_RUN_ID -or $inputs.fresh_native_and_renderer -or -not $inputs.runtime_source_inputs_identical -or $inputs.original_source_commit -cne $env:ORIGINAL_SOURCE -or $inputs.original_source_run -cne $env:ORIGINAL_RUN -or $inputs.native_artifact_id -cne $env:ORIGINAL_NATIVE_ARTIFACT -or $inputs.native_artifact_sha256 -cne $env:ORIGINAL_NATIVE_SHA -or $inputs.renderer_artifact_id -cne $env:ORIGINAL_RENDERER_ARTIFACT -or $inputs.renderer_artifact_sha256 -cne $env:ORIGINAL_RENDERER_SHA -or $inputs.corresponding_source_artifact_id -cne $env:ORIGINAL_SOURCE_ARTIFACT -or $inputs.corresponding_source_artifact_sha256 -cne $env:ORIGINAL_SOURCE_SHA -or $inputs.original_browser_evidence.Count -ne 4 -or $inputs.corrected_test_blob -cne $env:CORRECTED_TEST_BLOB -or $inputs.media_artifact_id -cne $env:MEDIA_ARTIFACT -or $inputs.media_artifact_sha256 -cne $env:MEDIA_SHA -or $inputs.verified_media_files -le 0 -or $inputs.browser_shards.Count -ne 5) {throw 'Package provenance proof mismatch'}
 
           if ($info.installer_sha256 -cne $seen['Tsugi-windows-x64-setup.exe'] -or $info.portable_payload_sha256 -cne $seen['Tsugi-windows-x64.zip']) { throw 'Official installer witness disagrees with candidate bytes' }
           $visual = Get-Content -LiteralPath 'installer-output/native-visual/INSTALLER-VISUAL-INFO.json' -Raw | ConvertFrom-Json
