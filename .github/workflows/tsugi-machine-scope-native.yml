@@ -1,0 +1,31 @@
+name: TSUGI machine updater native research QA
+on:
+  push:
+    branches: [research/tsugi-machine-scope-native]
+permissions:
+  contents: read
+concurrency:
+  group: tsugi-machine-scope-native
+  cancel-in-progress: false
+jobs:
+  storage:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Require actual administrator token and verify machine ACL policy
+        shell: pwsh
+        working-directory: packages/desktop
+        run: |
+          if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Real elevated test token required' }
+          cargo test --locked -p aiostreams-desktop-core --lib machine_policy_creates_protected_root_and_rejects_noncanonical_acl -- --ignored --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p aiostreams-desktop-core --lib portable_package
+          exit $LASTEXITCODE
