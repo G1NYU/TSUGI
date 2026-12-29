@@ -132,15 +132,32 @@ fn asset<'a>(release:&'a Value,name:&str,tag:&str,max:u64)->Result<&'a Value,&'s
     }
     Ok(row)
 }
-fn project_release(release:&Value,reference:&Value,current:Option<String>)->Result<Value,&'static str>{
-    let name=stable_tag(release)?;
+fn tag_commit<'a>(name:&str,reference:&'a Value)->Result<&'a str,&'static str>{
     if reference["ref"]!=format!("refs/tags/{name}")||reference["object"]["type"]!="commit"{
         return Err("Unsupported release tag reference.");
     }
-    let commit=reference["object"]["sha"].as_str().filter(|value|hex(value,40)).ok_or("Invalid release commit.")?;
-    // The existing publisher creates lightweight tags pointing at the exact
-    // source SHA. Reject an inconsistent or ambiguous published identity.
-    if release["target_commitish"]!=commit{return Err("Release tag and source identity disagree.");}
+    reference["object"]["sha"].as_str().filter(|value|hex(value,40)).ok_or("Invalid release commit.")
+}
+fn source_branch(release:&Value,name:&str,commit:&str)->Result<Option<String>,&'static str>{
+    if release["target_commitish"]==commit{return Ok(None);}
+    // GitHub's manual Publish may retain this version's candidate branch
+    // rather than the pinned SHA. Only that exact, fixed branch is admissible.
+    let branch=format!("research/tsugi-{}-test",name.strip_prefix('v').ok_or("Missing release tag.")?);
+    if release["target_commitish"]==branch||release["target_commitish"]==format!("refs/heads/{branch}"){
+        return Ok(Some(branch));
+    }
+    Err("Release tag and source identity disagree.")
+}
+fn project_release(release:&Value,reference:&Value,branch_reference:Option<&Value>,current:Option<String>)->Result<Value,&'static str>{
+    let name=stable_tag(release)?;
+    let commit=tag_commit(name,reference)?;
+    if let Some(branch)=source_branch(release,name,commit)?{
+        let branch_reference=branch_reference.ok_or("Couldn’t verify the published update source.")?;
+        if branch_reference["ref"]!=format!("refs/heads/{branch}")||
+            branch_reference["object"]["type"]!="commit"||branch_reference["object"]["sha"]!=commit{
+            return Err("Release tag and source identity disagree.");
+        }
+    }
     let rows=release["assets"].as_array().ok_or("Missing release assets.")?;
     // Prefer the installer; fail closed if a present installer is invalid.
     let package_name=if rows.iter().any(|row|row["name"]==INSTALLER){INSTALLER}else{ASSET};
@@ -191,7 +208,13 @@ fn check_release(agent:&ureq::Agent,cache:&ReleaseCache,api:&str,build:Option<&V
     let release=fetch(agent,cache,&format!("{api}/releases/latest"))?.ok_or("No published TSUGI update was found.")?;
     let name=stable_tag(&release)?;
     let reference=fetch(agent,cache,&format!("{api}/git/ref/tags/{name}"))?.ok_or("Couldn’t verify the published update tag.")?;
-    let mut projected=project_release(&release,&reference,current)?;
+    let commit=tag_commit(name,&reference)?;
+    let branch_reference=match source_branch(&release,name,commit)?{
+        Some(branch)=>Some(fetch(agent,cache,&format!("{api}/git/ref/heads/{branch}"))?
+            .ok_or("Couldn’t verify the published update source.")?),
+        None=>None,
+    };
+    let mut projected=project_release(&release,&reference,branch_reference.as_ref(),current)?;
     if let Some(current_version)=current_version{projected["currentVersion"]=json!(current_version);}
     let newer_version=match current_version{
         Some(current)=>matches!((version(current),name.strip_prefix('v').and_then(version)),
@@ -236,34 +259,34 @@ mod tests{
     #[test]
     fn exact_release_identity_and_unknown_preview_order(){
         let (release,reference)=fixture();
-        assert_eq!(project_release(&release,&reference,Some("a".repeat(40))).unwrap()["status"],"same-build");
-        assert_eq!(project_release(&release,&reference,Some("c".repeat(40))).unwrap()["status"],"different-build");
-        assert_eq!(project_release(&release,&reference,None).unwrap()["status"],"unknown-build");
+        assert_eq!(project_release(&release,&reference,None,Some("a".repeat(40))).unwrap()["status"],"same-build");
+        assert_eq!(project_release(&release,&reference,None,Some("c".repeat(40))).unwrap()["status"],"different-build");
+        assert_eq!(project_release(&release,&reference,None,None).unwrap()["status"],"unknown-build");
         assert!(!tag("v0.01.0"));assert!(!tag("v0.1.0-beta"));assert!(!tag("../bad"));
     }
     #[test]
     fn refuses_separate_kai_release_channel(){
         let (mut release,reference)=fixture();
         release["html_url"]=json!("https://github.com/G1NYU/TSUGI-KAI/releases/tag/v0.1.0");
-        assert!(project_release(&release,&reference,None).is_err());
+        assert!(project_release(&release,&reference,None,None).is_err());
         let (mut release,reference)=fixture();
         release["assets"][0]["name"]=json!("Tsugi-Kai-windows-x64-setup.exe");
         release["assets"][0]["browser_download_url"]=json!("https://github.com/G1NYU/TSUGI-KAI/releases/download/v0.1.0/Tsugi-Kai-windows-x64-setup.exe");
-        assert!(project_release(&release,&reference,None).is_err());
+        assert!(project_release(&release,&reference,None,None).is_err());
     }
     #[test]
     fn installer_only_release_and_legacy_zip_are_supported(){
         let (mut release,reference)=fixture();
         release["assets"][0]["name"]=json!(INSTALLER);
         release["assets"][0]["browser_download_url"]=json!(format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{INSTALLER}"));
-        assert_eq!(project_release(&release,&reference,Some("a".repeat(40))).unwrap()["packageBytes"],1000);
+        assert_eq!(project_release(&release,&reference,None,Some("a".repeat(40))).unwrap()["packageBytes"],1000);
         let mut bad=release.clone();
         bad["assets"][0]["digest"]=Value::Null;
-        assert!(project_release(&bad,&reference,None).is_err());
+        assert!(project_release(&bad,&reference,None,None).is_err());
         let (legacy,_)=fixture();
         bad["assets"].as_array_mut().unwrap().push(legacy["assets"][0].clone());
-        assert!(project_release(&bad,&reference,None).is_err());
-        assert!(project_release(&legacy,&reference,None).is_ok());
+        assert!(project_release(&bad,&reference,None,None).is_err());
+        assert!(project_release(&legacy,&reference,None,None).is_ok());
     }
     #[test]
     fn optional_portable_asset_does_not_weaken_installer_preference() {
@@ -273,14 +296,14 @@ mod tests{
         installer["digest"] = json!(format!("sha256:{}","d".repeat(64)));
         installer["browser_download_url"] = json!(format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{INSTALLER}"));
         release["assets"].as_array_mut().unwrap().push(installer);
-        let projected = project_release(&release,&reference,None).unwrap();
+        let projected = project_release(&release,&reference,None,None).unwrap();
         assert_eq!(projected["packageName"],INSTALLER);
         assert_eq!(projected["sha256"],"d".repeat(64));
         assert_eq!(projected["portablePackage"]["sha256"],"b".repeat(64));
         assert_eq!(projected["portablePackage"]["bytes"],1000);
         let duplicate = release["assets"][0].clone();
         release["assets"].as_array_mut().unwrap().push(duplicate);
-        assert!(project_release(&release,&reference,None).unwrap().get("portablePackage").is_none());
+        assert!(project_release(&release,&reference,None,None).unwrap().get("portablePackage").is_none());
     }
     #[test]
     fn newer_release_requires_proven_ancestry(){
@@ -300,13 +323,13 @@ mod tests{
     fn rejects_wrong_repository_assets_and_release_identity(){
         let (release,reference)=fixture();
         let mut bad=release.clone();bad["prerelease"]=json!(true);
-        assert!(project_release(&bad,&reference,None).is_err());
+        assert!(project_release(&bad,&reference,None,None).is_err());
         let mut bad=release.clone();bad["assets"][0]["browser_download_url"]=json!("https://example.test/evil.zip");
-        assert!(project_release(&bad,&reference,None).is_err());
+        assert!(project_release(&bad,&reference,None,None).is_err());
         let mut bad=release.clone();bad["assets"][0]["digest"]=Value::Null;
-        assert!(project_release(&bad,&reference,None).is_err());
+        assert!(project_release(&bad,&reference,None,None).is_err());
         let mut bad=reference.clone();bad["object"]["sha"]=json!("c".repeat(40));
-        assert!(project_release(&release,&bad,None).is_err());
+        assert!(project_release(&release,&bad,None,None).is_err());
     }
     // Real loopback HTTP; capture wire headers rather than mocking the cache.
     fn serve(responses:Vec<String>)->(String,std::thread::JoinHandle<Vec<String>>){
@@ -391,6 +414,104 @@ mod tests{
         ]);
         assert_eq!(fetch(&test_agent(),&ReleaseCache::default(),&base),Ok(Some(json!({"recovered":true}))));
         assert_eq!(requests.join().unwrap().len(),2);
+    }
+    #[test]
+    fn exact_candidate_branch_resolves_to_the_authoritative_lightweight_tag(){
+        let (mut release,reference)=fixture();
+        release["assets"][0]["name"]=json!(INSTALLER);
+        release["assets"][0]["browser_download_url"]=json!(format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{INSTALLER}"));
+        let commit="a".repeat(40);
+        let current="c".repeat(40);
+        let info=json!({"commit":current,"releaseVersion":"0.0.9"});
+        let branch=json!({"ref":"refs/heads/research/tsugi-0.1.0-test","object":{"type":"commit","sha":commit}});
+        let ancestor=json!({"status":"ahead","base_commit":{"sha":current},"merge_base_commit":{"sha":current},"ahead_by":2,"behind_by":0});
+        for target in ["research/tsugi-0.1.0-test","refs/heads/research/tsugi-0.1.0-test"]{
+            release["target_commitish"]=json!(target);
+            let (host,requests)=serve(vec![
+                http("200 OK","",&release.to_string()),http("200 OK","",&reference.to_string()),
+                http("200 OK","",&branch.to_string()),http("200 OK","",&ancestor.to_string()),
+            ]);
+            let result=check_release(&test_agent(),&ReleaseCache::default(),&host,Some(&info)).unwrap();
+            assert_eq!(result["status"],"newer-release");
+            assert_eq!(result["canDownload"],true);
+            assert_eq!(result["latestCommit"],commit);
+            assert_eq!(result["packageName"],INSTALLER);
+            assert_eq!(result["sha256"],"b".repeat(64));
+            let requests=requests.join().unwrap();
+            assert_eq!(requests.len(),4);
+            assert!(requests[2].starts_with("get /git/ref/heads/research/tsugi-0.1.0-test http/1.1\r\n"));
+            assert!(requests[3].starts_with(&format!("get /compare/{current}...{commit}?per_page=1&page=2 http/1.1\r\n")));
+        }
+    }
+    #[test]
+    fn refuses_unexpected_source_branch_raw_sha_or_inconsistent_branch_reference(){
+        let (mut release,reference)=fixture();
+        let wrong_sha="c".repeat(40);
+        for target in ["main","refs/heads/main","research/tsugi-0.2.0-test","research/tsugi-0.1.0-test-extra",
+            "refs/tags/research/tsugi-0.1.0-test","refs/heads/research/tsugi-0.1.0-test/../other",
+            "research%2Ftsugi-0.1.0-test"," research/tsugi-0.1.0-test",wrong_sha.as_str()]{
+            release["target_commitish"]=json!(target);
+            let (host,requests)=serve(vec![
+                http("200 OK","",&release.to_string()),http("200 OK","",&reference.to_string()),
+            ]);
+            assert!(check_release(&test_agent(),&ReleaseCache::default(),&host,None).is_err());
+            assert_eq!(requests.join().unwrap().len(),2,"unexpected source names are never fetched");
+        }
+        let commit="a".repeat(40);
+        release["target_commitish"]=json!("research/tsugi-0.1.0-test");
+        let valid=json!({"ref":"refs/heads/research/tsugi-0.1.0-test","object":{"type":"commit","sha":commit}});
+        let mut wrong_ref=valid.clone();wrong_ref["ref"]=json!("refs/heads/main");
+        let mut wrong_type=valid.clone();wrong_type["object"]["type"]=json!("tag");
+        let mut wrong_commit=valid.clone();wrong_commit["object"]["sha"]=json!("c".repeat(40));
+        let mut malformed=valid.clone();malformed["object"]["sha"]=json!("not-a-sha");
+        for bad in [wrong_ref,wrong_type,wrong_commit,malformed,Value::Null]{
+            let (host,requests)=serve(vec![
+                http("200 OK","",&release.to_string()),http("200 OK","",&reference.to_string()),
+                http("200 OK","",&bad.to_string()),
+            ]);
+            assert!(check_release(&test_agent(),&ReleaseCache::default(),&host,None).is_err());
+            assert_eq!(requests.join().unwrap().len(),3);
+        }
+        let (host,requests)=serve(vec![
+            http("200 OK","",&release.to_string()),http("200 OK","",&reference.to_string()),
+            http("404 Not Found","",""),
+        ]);
+        assert!(check_release(&test_agent(),&ReleaseCache::default(),&host,None).is_err());
+        assert_eq!(requests.join().unwrap().len(),3);
+    }
+    #[test]
+    fn candidate_branch_does_not_weaken_asset_or_ancestry_checks_and_is_revalidated(){
+        let (mut release,reference)=fixture();
+        release["target_commitish"]=json!("research/tsugi-0.1.0-test");
+        release["assets"][0]["name"]=json!(INSTALLER);
+        release["assets"][0]["browser_download_url"]=json!(format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{INSTALLER}"));
+        let commit="a".repeat(40);
+        let current="c".repeat(40);
+        let info=json!({"commit":current,"releaseVersion":"0.0.9"});
+        let branch=json!({"ref":"refs/heads/research/tsugi-0.1.0-test","object":{"type":"commit","sha":commit}});
+        let divergent=json!({"status":"diverged","base_commit":{"sha":current},"merge_base_commit":{"sha":"d".repeat(40)},"ahead_by":2,"behind_by":1});
+        let mut bad_digest=release.clone();bad_digest["assets"][0]["digest"]=json!("sha256:not-a-digest");
+        let (host,requests)=serve(vec![
+            http("200 OK","",&bad_digest.to_string()),http("200 OK","",&reference.to_string()),
+            http("200 OK","",&branch.to_string()),
+        ]);
+        assert!(check_release(&test_agent(),&ReleaseCache::default(),&host,Some(&info)).is_err());
+        assert_eq!(requests.join().unwrap().len(),3);
+        let mut moved=branch.clone();moved["object"]["sha"]=json!("b".repeat(40));
+        let (host,requests)=serve(vec![
+            http("200 OK","",&release.to_string()),http("200 OK","",&reference.to_string()),
+            http("200 OK","ETag: \"branch-1\"\r\n",&branch.to_string()),http("200 OK","",&divergent.to_string()),
+            http("200 OK","",&release.to_string()),http("200 OK","",&reference.to_string()),
+            http("200 OK","ETag: \"branch-2\"\r\n",&moved.to_string()),
+        ]);
+        let agent=test_agent();let cache=ReleaseCache::default();
+        let result=check_release(&agent,&cache,&host,Some(&info)).unwrap();
+        assert_eq!(result["status"],"different-build");
+        assert!(result.get("canDownload").is_none());
+        assert!(check_release(&agent,&cache,&host,Some(&info)).is_err(),"a moved source branch cannot reuse its prior identity");
+        let requests=requests.join().unwrap();
+        assert_eq!(requests.len(),7);
+        assert!(requests[6].contains("if-none-match: \"branch-1\""));
     }
     #[test]
     fn install_requires_canonical_setup_a_newer_version_and_proven_ancestry(){
