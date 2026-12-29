@@ -9,11 +9,11 @@ use aiostreams_desktop_core::{portable_package,
 use serde_json::{Value,json};
 use std::{ffi::OsString, fs::{File,OpenOptions},
     io::{BufRead,BufReader,Read,Write}, os::windows::{ffi::{OsStrExt,OsStringExt}, fs::{MetadataExt,OpenOptionsExt},io::{AsRawHandle,FromRawHandle,OwnedHandle},process::CommandExt},
-    path::{Path,PathBuf}, process::{Child,Command,Stdio}, sync::{OnceLock,atomic::{AtomicBool,AtomicU8,Ordering}}, time::{Duration,Instant}};
+    path::{Path,PathBuf}, process::{Child,Command,Stdio}, sync::{Arc,OnceLock,atomic::{AtomicBool,AtomicU8,Ordering}}, time::{Duration,Instant}};
 use windows_sys::Win32::{
     Foundation::{ERROR_SHARING_VIOLATION,WAIT_OBJECT_0},
     Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION,GetFileInformationByHandle},
-    System::{Registry::{RegGetValueW,RegSetKeyValueW,HKEY_CURRENT_USER,HKEY_LOCAL_MACHINE,RRF_RT_REG_SZ,REG_SZ},
+    System::{Diagnostics::ToolHelp::{CreateToolhelp32Snapshot,Process32FirstW,Process32NextW,PROCESSENTRY32W,TH32CS_SNAPPROCESS}, Registry::{RegGetValueW,RegSetKeyValueW,HKEY_CURRENT_USER,HKEY_LOCAL_MACHINE,RRF_RT_REG_SZ,REG_SZ},
         Threading::{OpenProcess,QueryFullProcessImageNameW,PROCESS_QUERY_LIMITED_INFORMATION,WaitForSingleObject}},
 };
 
@@ -158,6 +158,20 @@ pub fn acknowledge_trial()->bool {
     success
 }
 
+fn actual_parent(pid:u32)->bool{
+    let snapshot=unsafe{CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0)};
+    if snapshot as isize == -1 || snapshot.is_null(){return false}
+    let snapshot=unsafe{OwnedHandle::from_raw_handle(snapshot as _)};
+    let mut entry:PROCESSENTRY32W=unsafe{std::mem::zeroed()};
+    entry.dwSize=std::mem::size_of::<PROCESSENTRY32W>() as u32;
+    let mut more=unsafe{Process32FirstW(snapshot.as_raw_handle() as _,&mut entry)};
+    while more!=0{
+        if entry.th32ProcessID==std::process::id(){return entry.th32ParentProcessID==pid}
+        more=unsafe{Process32NextW(snapshot.as_raw_handle() as _,&mut entry)};
+    }
+    false
+}
+
 fn parent_process(pid:u32,expected:&Path)->Result<OwnedHandle>{
     if pid==0||pid==std::process::id(){return Err("update-integrity")}
     let raw=unsafe{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|0x0010_0000,0,pid)};
@@ -224,26 +238,47 @@ fn reopen_old(old:&Path,commit:&str)->Result<()>{
 
 fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
     registered(root)?;
+    if fixture.is_none()&&!actual_parent(pid){return Err("update-integrity")}
     let _gate=gate(root)?;
     let install=VersionedInstallation::open(root).map_err(|_|"update-setup-unavailable")?;
     let store=install.journal();
     let old=install.active_executable().map_err(|_|"update-integrity")?;
     let parent=parent_process(pid,old.path())?;
-    let package_root=old.path().parent().and_then(Path::parent).ok_or("update-integrity")?;
+    let package_root=old.path().parent().and_then(Path::parent).ok_or("update-integrity")?.to_path_buf();
     let original=store.load().map_err(|_|"update-integrity")?.ok_or("update-integrity")?;
     // The exact committed application currently owns the profile, so any
     // pending candidate from a dead controller cannot also be active.
     let mut baseline=original.clone();
     baseline.recover_abandoned();
     if baseline!=original{store.replace(Some(&original),&baseline).map_err(|_|"update-integrity")?;}
-    let cancel=AtomicBool::new(false);
+    let lease=store.preparation_lease().map_err(|_|"update-busy")?;
+    // A long download or READY waiting for consent must not block ordinary
+    // relaunch. Only the separate preparation lease remains exclusive.
+    drop(install);
+    let cancel=Arc::new(AtomicBool::new(false));
+    let phase=Arc::new(AtomicU8::new(0));
+    let watchdog_parent=parent.try_clone().map_err(|_|"update-setup-unavailable")?;
+    let watchdog_cancel=cancel.clone();
+    let watchdog_phase=phase.clone();
+    std::thread::Builder::new().name("tsugi-update-parent-watch".into()).spawn(move||{
+        if unsafe{WaitForSingleObject(watchdog_parent.as_raw_handle() as _,u32::MAX)}==WAIT_OBJECT_0{
+            watchdog_cancel.store(true,Ordering::Release);
+            // During transfer there is no installed stage or journal trial.
+            // If parent dies before consent, terminate only this exact own
+            // helper (resumable transfer cache may remain). During staging
+            // let verified cancellation/Drop remove exact created objects.
+            if watchdog_phase.load(Ordering::Acquire)==0{std::process::exit(0)}
+        }
+    }).map_err(|_|"update-setup-unavailable")?;
     let date=Instant::now();
     let (prepared,tag,sha,mode)=if let Some(fixture)=fixture{
+        phase.store(1,Ordering::Release);
+        emit(&json!({"phase":"verifying-hash","bytes_downloaded":fixture.bytes,"total_bytes":fixture.bytes,"speed":0}))?;
         emit(&json!({"phase":"verifying-stage","bytes_downloaded":fixture.bytes,"total_bytes":fixture.bytes,"speed":0}))?;
-        let prepared=portable_package::prepare_version(&fixture.path,fixture.bytes,&fixture.sha,&fixture.commit,&cancel,store).map_err(|_|"update-integrity")?;
+        let prepared=portable_package::prepare_version(&fixture.path,fixture.bytes,&fixture.sha,&fixture.commit,&cancel,&lease).map_err(stage_error)?;
         (prepared,fixture.tag,fixture.sha,fixture.mode)
     }else{
-        let release=release_check::check(package_root).map_err(|_|"update-network")?;
+        let release=release_check::check(&package_root).map_err(|_|"update-network")?;
         let tag=release["latestTag"].as_str().ok_or("update-not-ready")?.to_owned();
         let commit=release["latestCommit"].as_str().ok_or("update-integrity")?.to_owned();
         let sha=release["portablePackage"]["sha256"].as_str().ok_or("update-not-ready")?.to_owned();
@@ -254,20 +289,47 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
                 cancel.store(true,Ordering::Relaxed);
             }
         })?;
+        phase.store(1,Ordering::Release);
         emit(&json!({"phase":"verifying-stage","bytes_downloaded":bytes,"total_bytes":bytes,"speed":0}))?;
-        let prepared=portable_package::prepare_version(package.path(),bytes,&sha,&commit,&cancel,store).map_err(|_|"update-integrity")?;
+        let prepared=portable_package::prepare_version(package.path(),bytes,&sha,&commit,&cancel,&lease).map_err(stage_error)?;
+        // Refresh exact admitted release while the old app remains usable,
+        // before reporting ready. Delayed user consent is rechecked natively.
+        let current=release_check::check(&package_root).map_err(|_|"update-network")?;
+        if current["latestTag"]!=tag||current["latestCommit"]!=commit||
+            current["portablePackage"]["sha256"]!=sha||current["portablePackage"]["bytes"].as_u64()!=Some(bytes)||
+            current["canDownload"]!=true{return Err("update-release-changed")}
         (prepared,tag,sha,Mode::Normal)
     };
     let target=prepared.version().clone();
     let prepared_root=prepared.executable().parent().and_then(Path::parent).ok_or("update-integrity")?.to_path_buf();
     if release_check::local_identity(&prepared_root).0.as_deref()!=Some(tag.trim_start_matches('v')){return Err("update-integrity")}
+    if cancel.load(Ordering::Acquire){return Ok(())}
     let mut prepared=Some(prepared);
+    phase.store(2,Ordering::Release);
     emit(&json!({"phase":"ready","tag":tag,"commit":target.commit(),"sha256":sha,"prepared_ms":date.elapsed().as_millis()}))?;
     let mut permit=[0];
     let mut input=std::io::stdin().lock();
     if input.read_exact(&mut permit).is_err()||permit[0]!=1{return Ok(())}
+    // Authorized permit precedes normal native shutdown. Wait the exact
+    // parent process handle, then re-acquire the active-pointer lock.
     wait_parent(&parent)?;
     let started=Instant::now();
+    let install=match VersionedInstallation::open(root){
+        Ok(install)=>install,
+        Err(_)=>{
+            // Another ordinary launch may briefly hold the journal; do not
+            // start a second profile instance or compete with it.
+            if !crate::platform::profile_in_use(&crate::installed_data_dir())?{
+                reopen_old(old.path(),baseline.active().commit())?;
+            }
+            return Err("update-shutdown-blocked")
+        }
+    };
+    let store=install.journal();
+    if store.load().map_err(|_|"update-integrity")?.as_ref()!=Some(&baseline){
+        return Err("update-release-changed")
+    }
+    if crate::platform::profile_in_use(&crate::installed_data_dir())?{return Err("update-shutdown-blocked")}
     let prior_version=registry_value(true,"DisplayVersion");
     let mut child:Option<Child>=None;
     let outcome=(||{
@@ -297,23 +359,21 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
     })();
     if let Err(error)=outcome{
         // Never start the old app while the exact owned trial still runs.
-        // Closing the readiness pipe asks the trial to exit gracefully.
         if let Some(mut child)=child{
             drop(child.stdin.take());
             let deadline=Instant::now()+Duration::from_secs(30);
-            while child.try_wait().map_err(|_|"update-launch-failed")?.is_none(){
-                if Instant::now()>=deadline{
-                    // The exact trial process is still alive; preserve its
-                    // immutable staged directory rather than unlinking files.
-                    if let Some(candidate)=prepared.take(){candidate.preserve();}
-                    return Err("update-launch-failed")
+            loop{
+                match child.try_wait(){
+                    Ok(Some(_))=>break,
+                    Ok(None) if Instant::now()<deadline=>std::thread::sleep(Duration::from_millis(50)),
+                    _=>{
+                        if let Some(candidate)=prepared.take(){candidate.preserve();}
+                        return Err("update-launch-failed")
+                    }
                 }
-                std::thread::sleep(Duration::from_millis(50));
             }
         }
         drop(prepared.take());
-        // A failed post-exit journal write must still relaunch the prior
-        // exact binary if the committed active selection remains old.
         let current=store.load().map_err(|_|"update-integrity")?.ok_or("update-integrity")?;
         if current!=baseline {
             let replaced=store.replace(Some(&current),&baseline);
@@ -331,6 +391,20 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
     }
     log::info!("TSUGI versioned updater close-to-ready ms={}",started.elapsed().as_millis());
     Ok(())
+}
+
+fn stage_error(error:&'static str)->&'static str{
+    // Only explicit capacity/storage availability failures may lead to a
+    // separately verified legacy Setup fallback. Identity, CRC, path, PE,
+    // hash and unexpected inventory errors remain fail-closed.
+    match error{
+        "Insufficient disk space for verified package staging."|
+        "Could not measure free space for verified package staging."|
+        "Could not create private staging directory."|
+        "Could not write staged package (disk may be full)."|
+        "Could not flush staged package file."=>"update-setup-unavailable",
+        _=>"update-integrity",
+    }
 }
 
 fn launch_committed(root:&Path,args:&[OsString])->Result<i32>{
