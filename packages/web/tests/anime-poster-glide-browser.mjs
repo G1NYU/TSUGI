@@ -105,7 +105,7 @@ export async function assertFeaturedPosterGlide(page,screenshotDir){
     await page.keyboard.press('ArrowLeft');
     await selected(posters.first());
     assert.equal((await measure()).selected,before.selected,'reduced-motion keyboard selection still changes the featured title');
-    assert.equal(await posters.first().evaluate(el=>{const art=el.querySelector('[data-ui="artwork"]');return getComputedStyle(art).transform==='none'&&getComputedStyle(art).scale==='none';}),true,'reduced motion keeps the artwork stationary');
+    assert.equal(await posters.first().evaluate(el=>{const art=el.querySelector('[data-ui="artwork"]'),style=getComputedStyle(art);return new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform).isIdentity&&['none','1'].includes(style.scale);}),true,'reduced motion keeps the artwork stationary');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-stationary-cover-reduced-'+width+'.png')});
     // Explicit hero controls can wrap to an offscreen title. Reveal that item
     // without stealing focus or changing the poster's click target.
