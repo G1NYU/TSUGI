@@ -140,6 +140,33 @@ pub fn launcher_for(package_root:&Path)->Option<PathBuf>{
     Some(root.join(version_layout::LAUNCHER))
 }
 
+/// Local-only policy: Setup is admitted only at its exact singly registered
+/// in-place root; a staged package directory must use the official repair.
+pub fn install_offer(package_root:&Path,portable:bool)->(&'static str,&'static str,bool){
+    let user=registry_value(true,"InstallLocation");
+    let machine=registry_value(false,"InstallLocation");
+    let launcher=launcher_for(package_root);
+    let versioned=launcher.is_some();
+    let setup=if let Some(path)=launcher.as_ref(){
+        path.parent()==Some(package_root)
+    }else{
+        !package_root.join(version_layout::MARKER).exists() &&
+        package_root.parent().and_then(Path::file_name).and_then(|v|v.to_str())!=Some(version_layout::STATE_DIR) &&
+        match (&user,&machine){
+            (Some(path),None)|(None,Some(path))=>same_path(Path::new(path),package_root),
+            _=>false,
+        }
+    };
+    classify_install_offer(versioned,setup,portable,machine.is_some())
+}
+fn classify_install_offer(versioned:bool,setup:bool,portable:bool,machine:bool)->(&'static str,&'static str,bool){
+    if versioned&&portable{return ("fast","eligible",setup)}
+    if !setup{return ("manual","repair",false)}
+    if machine{return ("setup","all-users",true)}
+    if versioned{return ("setup","package-unavailable",true)}
+    ("setup","legacy-layout",true)
+}
+
 /// Read trial nonce before any worker starts; remove the private environment
 /// input before native playback/reader helpers inherit their environment.
 pub fn initialize_trial() {
@@ -556,6 +583,16 @@ pub fn launcher_entry()->Option<i32>{
 #[cfg(test)]
 mod initial_journal_tests{
     use super::*;
+    #[test]
+    fn install_offers_distinguish_scope_and_safe_repair(){
+        assert_eq!(classify_install_offer(true,true,true,false),("fast","eligible",true));
+        assert_eq!(classify_install_offer(true,false,true,false),("fast","eligible",false));
+        assert_eq!(classify_install_offer(false,true,true,true),("setup","all-users",true));
+        assert_eq!(classify_install_offer(false,true,true,false),("setup","legacy-layout",true));
+        assert_eq!(classify_install_offer(true,true,false,false),("setup","package-unavailable",true));
+        assert_eq!(classify_install_offer(true,false,false,false),("manual","repair",false));
+        assert_eq!(classify_install_offer(false,false,true,true),("manual","repair",false));
+    }
     #[test]
     fn retries_only_live_startup_journal_contention_and_stops_at_bound(){
         let root=std::env::temp_dir().join(format!("tsugi-startup-journal-test-{}",nonce().unwrap()));

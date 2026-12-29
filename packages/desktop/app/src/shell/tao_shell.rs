@@ -554,7 +554,7 @@ pub fn run(app: App) {
                     // while its owned workers checkpoint or refuse the handoff.
                     #[cfg(windows)]
                     if tsugi_installing.load(std::sync::atomic::Ordering::Acquire) {
-                        if let bridge::Inbound::TsugiUpdateInstall { request } | bridge::Inbound::TsugiUpdateDownload { request } = message {
+                        if let bridge::Inbound::TsugiUpdateInstall { request } | bridge::Inbound::TsugiUpdateDownload { request, .. } = message {
                             if crate::tsugi_update::valid_request(&request) {
                                 send(UserEvent::Emit(receive_script(&crate::tsugi_update::result(request, Err("update-busy")))));
                             }
@@ -703,10 +703,10 @@ pub fn run(app: App) {
                             bridge::Inbound::PlayerStyle(style)
                         }
                         #[cfg(windows)]
-                        bridge::Inbound::TsugiUpdateDownload { request } => {
+                        bridge::Inbound::TsugiUpdateDownload { request, mode } => {
                             if !crate::tsugi_update::valid_request(&request) { return; }
                             if let Some(update) = &tsugi_update {
-                                update.download(request, proxy.clone());
+                                update.download(request, mode, proxy.clone());
                             } else {
                                 send(UserEvent::Emit(receive_script(&crate::tsugi_update::result(request, Err("update-setup-unavailable")))));
                             }
@@ -738,7 +738,10 @@ pub fn run(app: App) {
                             let started = std::thread::Builder::new().name("tsugi-release-check".into()).spawn(move || {
                                 let result = aiostreams_desktop_core::release_check::check(&root);
                                 #[cfg(windows)]
-                                if let (Ok(data),Some(update))=(&result,&update){update.reconcile_release(data);}
+                                let result=result.map(|mut data|{
+                                    if let Some(update)=&update{update.project_install_offer(&mut data);update.reconcile_release(&data);}
+                                    data
+                                });
                                 let message = match result {
                                     Ok(data) => Outbound::TsugiReleaseResult { request: worker_request, data: Some(data), error: None },
                                     Err(error) => Outbound::TsugiReleaseResult { request: worker_request, data: None, error: Some(error.into()) },

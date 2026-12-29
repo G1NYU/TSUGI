@@ -695,7 +695,7 @@ pub enum Inbound {
     },
     BackupRequest { request: String, action: BackupAction },
     TsugiReleaseCheck { request: String },
-    TsugiUpdateDownload { request: String },
+    TsugiUpdateDownload { request: String, mode: String },
     TsugiUpdateInstall { request: String },
     MusicAudioLoad {
         request: String,

@@ -80,7 +80,18 @@ impl State {
         }
     }
 
-    pub fn download(&self, request: String, proxy: EventLoopProxy<UserEvent>) {
+    pub fn project_install_offer(&self, release:&mut Value) {
+        let (mode,reason,setup)=crate::versioned_update::install_offer(&self.install_root,release["portablePackage"].is_object());
+        release["installMode"]=json!(mode);
+        release["installReason"]=json!(reason);
+        release["setupAvailable"]=json!(setup);
+    }
+
+    pub fn download(&self, request: String, mode: String, proxy: EventLoopProxy<UserEvent>) {
+        if mode!="fast"&&mode!="setup" {
+            let _=proxy.send_event(UserEvent::Emit(receive_script(&result(request,Err("update-not-ready")))));
+            return;
+        }
         if self.busy.swap(true, Ordering::AcqRel) {
             let _ = proxy.send_event(UserEvent::Emit(receive_script(&result(request, Err("update-busy")))));
             return;
@@ -99,49 +110,32 @@ impl State {
                     log::warn!("TSUGI updater: release recheck failed ({error})");
                 })?;
                 let checked_at = Instant::now();
+                let (offered,_,setup)=crate::versioned_update::install_offer(&this.install_root,release["portablePackage"].is_object());
+                if release["canDownload"]!=true{return Err("update-release-changed")}
+                if mode=="fast"&&offered!="fast"{return Err(if setup{"update-fast-unavailable"}else{"update-manual-setup-required"})}
+                if mode=="setup"&&!setup{return Err("update-manual-setup-required")}
                 let tag = release["latestTag"].as_str().ok_or("update-not-ready")?.to_owned();
                 let sha256 = release["sha256"].as_str().ok_or("update-integrity")?.to_owned();
                 let commit = release["latestCommit"].as_str().ok_or("update-integrity")?.to_owned();
-                if let Some(launcher)=crate::versioned_update::launcher_for(&this.install_root){
-                    if release["portablePackage"].is_object(){
-                        match download_versioned(&launcher,&release,|bytes_downloaded,total_bytes,speed,phase|{
-                            let _=reply.send_event(UserEvent::Emit(receive_script(&Outbound::TsugiUpdateProgress{
-                                request:job.clone(),bytes_downloaded,total_bytes,speed,phase,
-                            })));
-                        }){
-                            Ok((helper,portable_sha,checked_at))=>{
-                                let data=json!({"stage":"ready-to-restart","tag":tag,"sha256":portable_sha});
-                                *this.stage.lock().map_err(|_|"update-setup-unavailable")?=Some(Arc::new(Ready{
-                                    file:None,tag,sha256:portable_sha,commit,checked_at,helper:Mutex::new(Some(helper))
-                                }));
-                                return Ok(data);
-                            },
-                            Err(error @ ("update-integrity"|"update-release-changed"|"update-rate-limit"|"update-busy"|"update-shutdown-blocked"))=>return Err(error),
-                            Err(_) if launcher.parent()!=Some(this.install_root.as_path())=>return Err("update-manual-setup-required"),
-                            Err(error @ ("update-setup-unavailable"|"update-network"|"update-not-ready"|"update-manual-setup-required"))=>{
-                                // This is the exact registered legacy in-place
-                                // root only. No permit was issued; independently
-                                // re-admit the canonical Setup before falling back.
-                                log::warn!("Versioned preparation unavailable ({error}); rechecking canonical Setup.");
-                                let fallback=release_check::check(&this.install_root)?;
-                                if fallback["canDownload"]!=true||fallback["latestTag"]!=tag||
-                                    fallback["latestCommit"]!=commit||fallback["sha256"]!=sha256{
-                                    return Err("update-release-changed")
-                                }
-                                let total_bytes=fallback["packageBytes"].as_u64().ok_or("update-integrity")?;
-                                let _=reply.send_event(UserEvent::Emit(receive_script(&Outbound::TsugiUpdateProgress{
-                                    request:job.clone(),bytes_downloaded:0,total_bytes,speed:0,phase:"downloading",
-                                })));
-                            }
-                            Err(error)=>return Err(error),
-                        }
-                    }
-                    // A previously staged application's original Setup helper
-                    // cannot safely apply an in-place installer to its version
-                    // directory. Use official manual repair if a future release
-                    // omits the verified portable asset.
-                    if launcher.parent()!=Some(this.install_root.as_path()){
-                        return Err("update-manual-setup-required")
+                if mode=="fast" {
+                    let launcher=crate::versioned_update::launcher_for(&this.install_root).ok_or("update-fast-unavailable")?;
+                    match download_versioned(&launcher,&release,|bytes_downloaded,total_bytes,speed,phase|{
+                        let _=reply.send_event(UserEvent::Emit(receive_script(&Outbound::TsugiUpdateProgress{
+                            request:job.clone(),bytes_downloaded,total_bytes,speed,phase,
+                        })));
+                    }){
+                        Ok((helper,portable_sha,checked_at))=>{
+                            let data=json!({"stage":"ready-to-restart","mode":"fast","tag":tag,"sha256":portable_sha});
+                            *this.stage.lock().map_err(|_|"update-setup-unavailable")?=Some(Arc::new(Ready{
+                                file:None,tag,sha256:portable_sha,commit,checked_at,helper:Mutex::new(Some(helper))
+                            }));
+                            return Ok(data);
+                        },
+                        Err(error @ ("update-setup-unavailable"|"update-network"|"update-not-ready"|"update-manual-setup-required"))=>{
+                            log::warn!("Versioned preparation unavailable ({error}); waiting for explicit installer choice.");
+                            return Err(if setup{"update-fast-unavailable"}else{"update-manual-setup-required"})
+                        },
+                        Err(error)=>return Err(error),
                     }
                 }
                 // Warm the trusted helper while the package is on the wire. It has
@@ -154,7 +148,7 @@ impl State {
                         total_bytes: event.total_bytes, speed: event.speed, phase,
                     })));
                 }).inspect_err(|error| log::warn!("TSUGI updater: download failed ({error})"))?;
-                let data = json!({"stage":"ready-to-restart","tag":tag,"sha256":sha256});
+                let data = json!({"stage":"ready-to-restart","mode":"setup","tag":tag,"sha256":sha256});
                 *this.stage.lock().map_err(|_| "update-setup-unavailable")? =
                     Some(Arc::new(Ready { file: Some(installer), tag, sha256, commit, checked_at, helper: Mutex::new(helper) }));
                 Ok(data)
@@ -171,7 +165,9 @@ impl State {
     pub fn reconcile_release(&self,release:&Value){
         if self.busy.load(Ordering::Acquire){return;}
         let stale=if let Ok(mut stage)=self.stage.lock(){
-            if stage.as_ref().is_some_and(|ready|!ready.matches(release)){stage.take()}else{None}
+            if stage.as_ref().is_some_and(|ready|!ready.matches(release)||
+                (ready.file.is_some()&&release["setupAvailable"]!=true)||
+                (ready.file.is_none()&&release["installMode"]!="fast")){stage.take()}else{None}
         }else{None};
         if let Some(stale)=stale{let _=stale.cancel();}
     }
@@ -200,6 +196,10 @@ impl State {
         } else {
             log::info!("TSUGI updater: handing off with a fresh release check");
         }
+        // Reconfirm the exact local scope before issuing either handoff permit.
+        let (mode,_,setup)=crate::versioned_update::install_offer(&self.install_root,ready.file.is_none());
+        if ready.file.is_some()&&!setup{return Err("update-manual-setup-required")}
+        if ready.file.is_none()&&mode!="fast"{return Err("update-fast-unavailable")}
         let handoff = if ready.file.is_some(){Handoff::start(&self.install_root,&ready)}else{Handoff::versioned(&ready)};
         if matches!(handoff, Err("update-integrity")) {
             if let Ok(mut stage) = self.stage.lock() { *stage = None; }
