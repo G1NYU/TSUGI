@@ -790,7 +790,7 @@ export function MusicPage({
     ...displaySuggestions, tracks:displaySuggestions.tracks.filter(item=>!queue.some(entry=>entry.id===item.id&&entry.queueSourceId===displaySuggestions.sourceId)),
   } : null;
   const automixControl = playing&&playingSource&&canAutoMix ? {
-    enabled:autoMix, addon:eclipsePlaying, soundtrack:suggestions?.kind==='soundtrack', relatedMetadata:eclipsePlaying&&(supportsDeezerMetadata()||supportsYouTubeMusic()), suspended:(!eclipsePlaying&&shuffle)||repeat!=='off',
+    enabled:autoMix, addon:eclipsePlaying, soundtrack:suggestions?.kind==='soundtrack', relatedMetadata:eclipsePlaying&&(supportsDeezerMetadata()||supportsYouTubeMusic()),nativeFallback:fallbackEnabled&&connections.some(source=>source.kind==='youtube-music'&&eligibleRadioOwner(source)), suspended:(!eclipsePlaying&&shuffle)||repeat!=='off',
     onChange:(enabled:boolean)=>{
       revokeNativeTransition();
       setAutoMixSource(enabled?playingSource.id:null);

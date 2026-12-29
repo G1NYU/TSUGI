@@ -190,7 +190,7 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         assert.equal(await autoMix.getAttribute('data-automix-state'),'on');
         await autoMix.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {}))));
         assert.notEqual(await autoMix.evaluate(node => getComputedStyle(node).backgroundColor), inactiveColor, 'active AutoMix is visibly tinted');
-        await queue.getByText('Related songs join Up Next. Audio stays on Eclipse.',{exact:true}).waitFor();
+        await queue.getByText('Related songs join Up Next. Uses connected sources if needed.',{exact:true}).waitFor();
         assert.equal(await queue.getByText(related.title,{exact:true}).count(),1,'queued tracks are not duplicated in the recommendations immediately below');
 
         assert.ok(!(await autoMix.innerText()).includes('Standby'),'shuffle does not suspend Eclipse AutoMix');
