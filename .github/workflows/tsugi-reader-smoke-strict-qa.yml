@@ -1,0 +1,36 @@
+name: Strict Reader auth smoke QA
+on:
+  push:
+    branches: [research/tsugi-reader-smoke-strict-qa]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch pinned official v1.1.7 and prepare real reading runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          $zip = Join-Path $env:RUNNER_TEMP 'Tsugi-windows-x64.zip'
+          $root = Join-Path $env:RUNNER_TEMP 'tsugi-reader-fixture'
+          curl.exe -fL --retry 2 -o $zip 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.7/Tsugi-windows-x64.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Official portable download failed' }
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Official portable SHA mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $root
+          $exe = Join-Path $root 'current/Tsugi.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Official portable layout missing' }
+          $process = Start-Process -FilePath $exe -ArgumentList '--prepare-reading' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Official --prepare-reading failed: $($process.ExitCode)" }
+          "READ_RUNTIME=$(Join-Path $root 'current/read-tools')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Actual strict-mode authenticated GraphQL and loopback probes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Set-StrictMode -Version Latest
+          & ./packages/desktop/scripts/test-read-runtime.ps1 -Runtime $env:READ_RUNTIME
