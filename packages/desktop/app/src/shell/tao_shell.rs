@@ -733,8 +733,12 @@ pub fn run(app: App) {
                             let busy = release_busy.clone();
                             let worker_proxy = proxy.clone();
                             let worker_request = request.clone();
+                            #[cfg(windows)]
+                            let update=tsugi_update.clone();
                             let started = std::thread::Builder::new().name("tsugi-release-check".into()).spawn(move || {
                                 let result = aiostreams_desktop_core::release_check::check(&root);
+                                #[cfg(windows)]
+                                if let (Ok(data),Some(update))=(&result,&update){update.reconcile_release(data);}
                                 let message = match result {
                                     Ok(data) => Outbound::TsugiReleaseResult { request: worker_request, data: Some(data), error: None },
                                     Err(error) => Outbound::TsugiReleaseResult { request: worker_request, data: None, error: Some(error.into()) },
