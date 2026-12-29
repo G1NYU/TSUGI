@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { verifyIndependentLocalOnboarding } from './independent-local-onboarding-browser.mjs';
 import { verifyAioMusicContinuityBrowser } from './aio-music-continuity-browser.mjs';
 import { verifySleepTimerBrowser } from './sleep-timer-browser.mjs';
 import { verifyWorkspaceMemoryBrowser } from './workspace-memory-browser.mjs';
@@ -915,6 +916,7 @@ readerSmoke: try {
     ['verifyKaiAioWorkspaceHandoff', browser => verifyKaiAioWorkspaceHandoff({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiItemActionsMenu', browser => verifyKaiItemActionsMenu({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiDockedScroll', browser => verifyKaiDockedScroll({browser})],
+    ['verifyIndependentLocalOnboarding', browser => verifyIndependentLocalOnboarding({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyMainDistributionMigrationBrowser', browser => verifyMainDistributionMigrationBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWorkspaceMemoryBrowser', browser => verifyWorkspaceMemoryBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiRetainedHubs', browser => verifyKaiRetainedHubs({browser,origin,installDesktopFixture,screenshotDir})],

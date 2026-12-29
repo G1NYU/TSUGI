@@ -147,8 +147,9 @@ export function Screen({
         </motion.div>}
         {children}
         {serverDesk && area && <nav className="tsugi-server-desk-destinations" aria-label={t`Media sections`}>
+          <p><Trans>No AIOStreams server required for these sections.</Trans></p>
           {mediaDestinations(area).filter(({ id }) => id !== 'video').map(({ id, label, open }) =>
-            <button type="button" key={id} onClick={() => open()}>{label}</button>)}
+            <button type="button" key={id} onClick={() => open()}><TsugiMediaIcon area={id}/><span>{label}</span></button>)}
         </nav>}
       </div>
     </div>

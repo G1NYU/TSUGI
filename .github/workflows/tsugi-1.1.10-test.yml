@@ -59,7 +59,10 @@ jobs:
           # diagnostic producer remains limited to its two private refs.
           baseline="$BASELINE_COMMIT"
           git merge-base --is-ancestor "$baseline" HEAD
-          test "$(git rev-parse HEAD:packages/web)" = 1492594adb3e306bd3a8b2af6acaa36e905784b2
+          test "$(git rev-parse HEAD:packages/web)" = 84d6ae4ce2efb7c4121ec36c7cd72a540be01e0e
+          test "$(git rev-parse HEAD:packages/desktop/app/src/machine_ipc.rs)" = 3607fb72e688fc5339d54a674a7f1a3b071ca4ca
+          test "$(git rev-parse HEAD:packages/desktop/app/src/machine_supervisor.rs)" = 551df3547a766fdb152709ceb6c3bd2d57a67a90
+          test "$(git rev-parse HEAD:packages/desktop/app/src/machine_controller.rs)" = 241bcf2887253d2c2ced55433102c1be2439d5b4
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.1.9" --jq .object.sha)" = "$baseline"
           expected="$(printf 'A\t.github/workflows/tsugi-1.1.10-test.yml\nA\t.github/workflows/tsugi-machine-acceptance.yml\nA\t.github/workflows/tsugi-machine-fixture-producer.yml\nA\t.github/workflows/tsugi-machine-scope-native.yml')"
           test "$(git diff --name-status "$baseline" HEAD -- .github/workflows)" = "$expected"
@@ -222,10 +225,10 @@ jobs:
           export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/kai-release-previews"
           mkdir -p "$TSUGI_DESIGN_SCREENSHOTS"
           if [[ "$SHARD" == 5 ]]; then
-            export TSUGI_BROWSER_VERIFIERS=verifyMusicLyricsBrowser,verifyMusicReferenceBrowser
-            node packages/web/tests/reader-browser-smoke.mjs | tee "$TSUGI_DESIGN_SCREENSHOTS/fullscreen-verification.log"
-            grep -Fx 'Selected independent browser verifiers (not full smoke): verifyMusicLyricsBrowser, verifyMusicReferenceBrowser' "$TSUGI_DESIGN_SCREENSHOTS/fullscreen-verification.log"
-            echo 'PASS supplemental fullscreen verifiers'
+            export TSUGI_BROWSER_VERIFIERS=verifyMusicLyricsBrowser,verifyMusicReferenceBrowser,verifyIndependentLocalOnboarding
+            node packages/web/tests/reader-browser-smoke.mjs | tee "$TSUGI_DESIGN_SCREENSHOTS/supplemental-verification.log"
+            grep -Fx 'Selected independent browser verifiers (not full smoke): verifyMusicLyricsBrowser, verifyMusicReferenceBrowser, verifyIndependentLocalOnboarding' "$TSUGI_DESIGN_SCREENSHOTS/supplemental-verification.log"
+            echo 'PASS supplemental fullscreen and independent local onboarding verifiers'
           elif [[ "$SHARD" == 4 ]]; then
             echo "Assigned shard 4: Reader runtime smoke + verifyAppPerformanceBrowser, verifyMusicPerformanceBrowser"
             env -u TSUGI_BROWSER_VERIFIERS TSUGI_REDO_READER_ONLY=1 node packages/web/tests/reader-browser-smoke.mjs | tee "$TSUGI_DESIGN_SCREENSHOTS/reader-runtime.log"
