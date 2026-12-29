@@ -621,6 +621,18 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
+    fn retire_exact_verified_portable_cache_object(){
+        let workspace=Workspace::new();
+        let path=workspace.0.join(PORTABLE);
+        fs::write(&path,PAYLOAD).unwrap();
+        let verified=VerifiedInstaller{path:path.clone(),size:PAYLOAD.len() as u64,digest:digest(PAYLOAD),pinned:None}.pin_verified().unwrap();
+        assert!(path.exists());
+        VerifiedPortable(verified).retire_after_stage().unwrap();
+        assert!(!path.exists());
+    }
+
+    #[test]
     fn portable_uses_separate_exact_admission_and_checksum() {
         let hash = digest(PAYLOAD);
         let mut release = serde_json::json!({
