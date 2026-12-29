@@ -50,5 +50,5 @@ const hubGlyphs: Record<HubDestination['id'], string> = {
 // The supplied liquid-glass tab design is a navigation preview here, not a
 // selected workspace: the real destinations still launch on click or Enter.
 export function HubDock({ destinations, still = false }: { destinations: HubDestination[]; still?: boolean }) {
-  return <GlassDock still={still} entries={destinations.map(item=>({...item,icon:<svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" stroke="none" aria-hidden="true"><path fillRule="evenodd" d={hubGlyphs[item.id]}/></svg> }))}/>;
+  return <GlassDock still={still} entries={destinations.map(item=>({...item,icon:<svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" stroke="none" aria-hidden="true"><path fill="currentColor" stroke="none" fillRule="evenodd" d={hubGlyphs[item.id]}/></svg> }))}/>;
 }
