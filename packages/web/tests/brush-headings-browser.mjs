@@ -187,9 +187,11 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
       assert.equal((await check(selector)).lines,1,'Book introduction is one line at '+width);
       assert.ok(await page.locator(selector).evaluate(node=>{
         const range=document.createRange();range.selectNodeContents(node);
-        const title=range.getBoundingClientRect(),hero=node.closest('.tsugi-spotlight').getBoundingClientRect();
-        return Math.abs(title.left+title.width/2-hero.left-hero.width/2)<2;
-      }),'book introduction is centered across the illustration at '+width);
+        const title=range.getBoundingClientRect(),hero=node.closest('.tsugi-spotlight');
+        const header=hero.querySelector('.tsugi-reading-header h1').getBoundingClientRect();
+        const action=hero.querySelector('.tsugi-spotlight-copy button').getBoundingClientRect();
+        return Math.abs(title.left-header.left)<2&&Math.abs(title.left-action.left)<2;
+      }),'book introduction shares the approved Manga header/action alignment at '+width);
       if(width===390){
         const spacing=await books.evaluate(root=>{
           const box=el=>el.getBoundingClientRect();
@@ -207,7 +209,7 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
         });
         assert.ok(spacing.creditGap>=8&&spacing.widths.every(width=>width>=0),'book filters and attribution leave readable breathing room '+JSON.stringify(spacing));
       }
-      if([2048,390].includes(width))await capture('68-centered-books-hero-'+width);
+      if([2048,390].includes(width))await capture('68-aligned-books-hero-'+width);
     }
     await page.setViewportSize({width:1440,height:900});
     await books.getByLabel('Choose ebook files').setInputFiles({ name: title + '.pdf', mimeType: 'application/pdf', buffer: pdfFixture() });
