@@ -212,6 +212,34 @@ pub(super) fn pin_committed_executable(store: &JournalStore, version: &Version) 
     let user = CurrentUser::get()?;
     user.verify(&root,true)?;
     user.verify_descendant(&parent,true)?;
+    // Ordinary installed startup retains the existing same-user trust
+    // boundary. Verify the complete authenticated manifest's shape, private
+    // ownership and sizes; critical executable/identity bytes are hashed.
+    // The update trial itself keeps ALL independently hashed bytes pinned.
+    let dirs:BTreeSet<_>=inventory.directories.iter().map(String::as_str).collect();
+    let files:BTreeMap<_,_>=inventory.files.iter().map(|r|(r.path.as_str(),r.bytes)).collect();
+    let mut seen_dirs=BTreeSet::new();
+    let mut seen_files=BTreeSet::new();
+    for relative in std::iter::once("").chain(dirs.iter().copied()){
+        if !relative.is_empty(){
+            let directory=root.join(relative);
+            pins.push(pin_directory(&directory)?);
+            user.verify_descendant(&directory,true)?;
+        }
+        for item in fs::read_dir(root.join(relative)).map_err(|_|"Could not inspect committed stage inventory.")?{
+            let item=item.map_err(|_|"Could not inspect committed stage entry.")?;
+            let name=item.file_name().into_string().map_err(|_|"Unknown committed stage path.")?;
+            let path=if relative.is_empty(){name}else{format!("{relative}/{name}")};
+            let meta=fs::symlink_metadata(item.path()).map_err(|_|"Could not inspect committed stage entry.")?;
+            if meta.file_attributes()&REPARSE_POINT!=0{return Err("Redirected committed stage entry.")}
+            if meta.is_dir()&&dirs.contains(path.as_str()){seen_dirs.insert(path);}
+            else if meta.is_file()&&files.get(path.as_str())==Some(&meta.len()){
+                user.verify_descendant(&item.path(),false)?;
+                seen_files.insert(path);
+            }else{return Err("Committed stage contains unexpected or changed content.")}
+        }
+    }
+    if seen_dirs.len()!=dirs.len()||seen_files.len()!=files.len(){return Err("Committed stage inventory is incomplete.")}
     for name in [".tsugi-installed","BUILD-INFO.json"] {
         let row = inventory.files.iter().find(|r| r.path == name).ok_or("Missing staged identity file.")?;
         pins.push(pin_known_file(&root.join(name),row,&user)?);
