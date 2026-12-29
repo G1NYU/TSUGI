@@ -7,8 +7,8 @@ import { WatchIcon } from '@/components/shell/watch-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import {
   checkTsugiRelease,downloadTsugiUpdate,getTsugiReleaseSnapshot,getTsugiUpdateSnapshot,installTsugiUpdate,
-  readTsugiAutoCheck,readTsugiInstalledBuild,subscribeTsugiRelease,subscribeTsugiUpdate,supportsTsugiReleaseCheck,supportsTsugiReleaseInstall,
-  safeTsugiReleaseNotesLink,tsugiReleasePage,TSUGI_RELEASES,type TsugiUpdate,writeTsugiAutoCheck,
+  prepareTsugiUpdateInBackground,readTsugiAutoCheck,readTsugiAutoDownload,readTsugiInstalledBuild,subscribeTsugiRelease,subscribeTsugiUpdate,supportsTsugiReleaseCheck,supportsTsugiReleaseInstall,
+  safeTsugiReleaseNotesLink,tsugiReleasePage,TSUGI_RELEASES,type TsugiUpdate,writeTsugiAutoCheck,writeTsugiAutoDownload,
 } from '@/lib/hosts/shell/tsugi-release';
 import './tsugi-release-settings.css';
 import { isOfficialMigrationBuild, migrationHighlights } from '@/lib/migration-notice';
@@ -78,7 +78,7 @@ function UpdateDialog({update,onClose}:{update:TsugiUpdate;onClose:()=>void}){
       <button type="button" className="tsugi-update-close" data-focus="own" aria-label={t`Close update progress`} onClick={onClose}><FiX aria-hidden/></button>
     </header>
     {progress&&<>
-      {progress.phase==='downloading'?<p><Trans>You can close this window. TSUGI will restart automatically when the update is ready and it’s safe to close.</Trans></p>:<p><Trans>Checking the installer against the published SHA-256 checksum.</Trans></p>}
+      {progress.phase==='downloading'?<p><Trans>You can close this window. The download will continue while you use TSUGI.</Trans></p>:<p><Trans>Checking the installer against the published SHA-256 checksum.</Trans></p>}
       <StagedProgressBar stages={stages} current={progress.phase==='downloading'?0:1} label={label}
         value={progress.phase==='downloading'?progress.bytesDownloaded:undefined} max={progress.totalBytes}
         valueText={progress.phase==='downloading'?t`${downloaded} of ${total} MiB`:label}/>
@@ -95,8 +95,8 @@ function UpdateDialog({update,onClose}:{update:TsugiUpdate;onClose:()=>void}){
     </>}
     {update.phase==='installing'&&<><StagedProgressBar stages={stages} current={2} label={label}/><p role="status"><Trans>Preparing to close TSUGI safely.</Trans></p></>}
     {update.phase==='error'&&<p role="alert">{updateError(update.error)}</p>}
-    {(ready?.retryError||(update.phase==='error'&&update.error!=='update-release-changed'))&&<footer>
-      {ready?<button type="button" className="tsugi-read-action tsugi-update-primary" data-focus="own" onClick={()=>void installTsugiUpdate()}><Trans>Retry installation</Trans></button>:
+    {(ready||(update.phase==='error'&&update.error!=='update-release-changed'))&&<footer>
+      {ready?<button type="button" className="tsugi-read-action tsugi-update-primary" data-focus="own" onClick={()=>void installTsugiUpdate()}>{ready.retryError?<Trans>Retry installation</Trans>:<Trans>Install update</Trans>}</button>:
         <button type="button" className="tsugi-read-action tsugi-update-primary" data-focus="own" onClick={()=>void downloadTsugiUpdate()}><Trans>Retry download</Trans></button>}
     </footer>}
   </dialog>;
@@ -107,6 +107,7 @@ export function TsugiReleaseSettings(){
   const update=React.useSyncExternalStore(subscribeTsugiUpdate,getTsugiUpdateSnapshot,getTsugiUpdateSnapshot);
   const [busy,setBusy]=React.useState(false),[error,setError]=React.useState<'unavailable'|'rate-limit'|null>(null),[popup,setPopup]=React.useState(false);
   const [automatic,setAutomatic]=React.useState(readTsugiAutoCheck),[preferenceError,setPreferenceError]=React.useState(false);
+  const [background,setBackground]=React.useState(readTsugiAutoDownload);
   const launcher=React.useRef<HTMLButtonElement>(null);
   const installNote=React.useId();
   if(!supportsTsugiReleaseCheck())return null;
@@ -145,8 +146,9 @@ export function TsugiReleaseSettings(){
     <div className="tsugi-release-actions">
       {downloadable&&<button ref={launcher} type="button" className="tsugi-read-action tsugi-update-primary" disabled={busy} aria-describedby={active?undefined:installNote} onClick={()=>{
         setPopup(true);
-        if(!active)void downloadTsugiUpdate();
-      }}>{active?(update.phase==='ready-to-restart'?<Trans>View downloaded update</Trans>:<Trans>View update progress</Trans>):<Trans>Download and install</Trans>}</button>}
+        if(update.phase==='ready-to-restart'&&!update.retryError)void installTsugiUpdate();
+        else if(!active)void downloadTsugiUpdate();
+      }}>{active?(update.phase==='ready-to-restart'?(update.retryError?<Trans>View downloaded update</Trans>:<Trans>Install update</Trans>):<Trans>View update progress</Trans>):<Trans>Download and install</Trans>}</button>}
       <button type="button" className="tsugi-read-action" disabled={busy||updating} onClick={()=>{
         setBusy(true);setError(null);
         void checkTsugiRelease().catch((reason:unknown)=>setError(
@@ -166,6 +168,14 @@ export function TsugiReleaseSettings(){
         catch{setPreferenceError(true);}
       }}/>
     </label>
+    {supportsTsugiReleaseInstall()&&<label className="tsugi-reader-setting-toggle">
+      <span><strong><Trans>Download updates in the background</Trans></strong><small><Trans>Requires startup checks. Downloads and verifies updates automatically; restart only when you choose Install update. Turning off stops future background downloads.</Trans></small></span>
+      <input className="tsugi-settings-switch" type="checkbox" checked={background} disabled={!automatic} onChange={event=>{
+        setPreferenceError(false);
+        try{writeTsugiAutoDownload(event.currentTarget.checked);setBackground(event.currentTarget.checked);void prepareTsugiUpdateInBackground();}
+        catch{setPreferenceError(true);}
+      }}/>
+    </label>}
     {preferenceError&&<p role="alert"><Trans>Couldn’t save your update preference.</Trans></p>}
     {release&&<>
       <details className="tsugi-release-disclosure">

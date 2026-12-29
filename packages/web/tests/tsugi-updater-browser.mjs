@@ -16,7 +16,7 @@ function installUpdaterFixture(kai){
   host.tsugiReleaseInstall=!new URLSearchParams(location.search).has('portable');
   host.tsugiInstalledVersion='0.9.2';
   host.tsugiInstalledCommit='b'.repeat(40);
-  const fixture=window.__updaterFixture={checks:0,status:'same-build',downloads:[],installs:[],last:null,installError:'update-shutdown-blocked'};
+  const fixture=window.__updaterFixture={checks:0,status:new URLSearchParams(location.search).has('background')?'newer-release':'same-build',downloads:[],installs:[],last:null,installError:'update-shutdown-blocked'};
   const total=120*1048576,tag='v0.9.3',sha256='a'.repeat(64);
   const repository=kai?'TSUGI-KAI':'TSUGI';
   fixture.emitProgress=(phase,bytesDownloaded,request=fixture.last)=>emit({
@@ -251,6 +251,45 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     await page.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});
     await stageCheck('download','73%');
     await capture('09-forced-colors');
+    // Pre-download is a separate, persistent opt-in. Verification can never
+    // restart the app unless the user initiates installation.
+    await page.emulateMedia({forcedColors:'none',reducedMotion:'reduce'});
+    await page.setViewportSize({width:1440,height:900});
+    await page.evaluate(()=>{
+      localStorage.setItem('tsugi-update-auto-check-v1','on');
+      localStorage.removeItem('tsugi-update-auto-download-v1');
+    });
+    await page.goto(origin+'/?background');
+    await page.waitForFunction(()=>window.__updaterFixture.checks===1);
+    await shortcut.click();
+    await region.getByText('Update available',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.downloads.length),0,'fresh installs never download without opt-in');
+    const background=region.getByRole('checkbox',{name:/Download updates in the background/});
+    assert.equal(await background.isChecked(),false);
+    await background.check();
+    await page.waitForFunction(()=>window.__updaterFixture.downloads.length===1);
+    assert.equal(await popup.count(),0,'opt-in starts preparation quietly');
+    await page.evaluate(()=>window.__updaterFixture.emitResult());
+    const install=region.getByRole('button',{name:'Install update',exact:true});
+    await install.waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0,'verified background package remains idle');
+    await page.evaluate(()=>{window.__updaterFixture.installError=null;});
+    await install.click();
+    await popup.getByRole('heading',{name:'Installing update',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),1,'one click starts the already verified package');
+    await page.reload();
+    await page.waitForFunction(()=>window.__updaterFixture.checks===1&&window.__updaterFixture.downloads.length===1);
+    await shortcut.click();
+    assert.equal(await background.isChecked(),true,'preference persists across restart');
+    await background.uncheck();
+    await page.evaluate(()=>window.__updaterFixture.emitResult());
+    await install.waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0,'turning off a running transfer never installs it');
+    await page.reload();
+    await page.waitForFunction(()=>window.__updaterFixture.checks===1);
+    await shortcut.click();
+    await region.getByText('Update available',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.downloads.length),0,'turning off prevents future background transfers');
     assert.deepEqual(errors,[]);
     console.log('PASS: quiet checks, exact origin release link, safe Markdown, explicit popup, dismiss/reopen, real progress binding, verification, errors and retries, install IPC and portable fallback.');
   }finally{await page.close();}
