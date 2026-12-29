@@ -1,0 +1,143 @@
+name: Experimental staged external Inno update (no release)
+on:
+  push:
+    branches: [research/tsugi-updater-staged-experiment]
+permissions:
+  contents: read
+jobs:
+  real:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Pin both released Windows installers and v1.1.7 portable fixture
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($version in @('1.1.6','1.1.7')) {
+            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/v$version" -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+            $commit = if ($version -eq '1.1.6') { 'bc5071cb4b91b9cacbc03c147dac457a91fc45d9' } else { 'cc76a6478a7bff236f82fdf638f1d326402568a9' }
+            if ($release.tag_name -cne "v$version" -or $release.draft -or $release.prerelease -or $release.target_commitish -cne $commit) { throw 'Wrong immutable release identity' }
+            $names = if ($version -eq '1.1.6') { @('Tsugi-windows-x64-setup.exe') } else { @('Tsugi-windows-x64-setup.exe','Tsugi-windows-x64.zip') }
+            $dest = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/v$version"
+            foreach ($name in $names) {
+              $asset = @($release.assets | Where-Object { $_.name -ceq $name -and $_.state -ceq 'uploaded' })
+              if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Release digest unavailable' }
+              if ($version -eq '1.1.6' -and $asset[0].digest -cne 'sha256:87401e8ffb18ac787ab47ec9fbe4b64108e26f71b8ca9b20895bf211f7fc88e2') { throw 'Wrong predecessor digest' }
+              $file = Join-Path $dest $name
+              curl.exe --fail --location --silent --show-error --retry 2 -o $file $asset[0].browser_download_url
+              if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $asset[0].digest.Substring(7)) { throw 'Fixture download or checksum failed' }
+              if ($name -like '*.exe') { @{ installer_sha256 = $asset[0].digest.Substring(7) } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dest 'INSTALLER-INFO.json') }
+              Write-Host "$version $name checksum OK"
+            }
+          }
+      - name: Build a thin local-only Inno stub from the exact published portable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $compiler = Join-Path $env:RUNNER_TEMP 'inno'
+          ./packages/desktop/scripts/prepare-kai-inno.ps1 -Destination $compiler
+          $iss = 'packages/desktop/installer/tsugi.iss'
+          $source = Get-Content -LiteralPath $iss -Raw
+          # Keep the actual installer identity, guards, app launch, shortcuts,
+          # native undo/uninstall registration and current-file pin checks.
+          # The experimental stub is updater-only and uses verified external
+          # files instead of embedding the application archive.
+          $pattern = '(?ms)^Source: "\{#StageDir\}\\current\\\*".*?(?=^\[Icons\])'
+          if (-not [regex]::IsMatch($source,$pattern)) { throw 'Cannot isolate production Files payload entries' }
+          $source = [regex]::Replace($source,$pattern, '#include AddBackslash(StageDir) + "tsugi-staged-files.iss"' + "`n`n")
+          $gate = '  { Do not silently change the scope of an existing installation. }'
+          if (-not $source.Contains($gate)) { throw 'Cannot add experiment-only stage guard' }
+          $source = $source.Replace($gate, "  if LaunchedManually or not DirExists(ExpandConstant('{param:TSUGISTAGE|}')) then begin Result := 'Experimental stub requires prepared update.'; Exit; end;`n" + $gate)
+          [IO.File]::WriteAllText((Resolve-Path $iss).Path,$source)
+          # Insert a local-only builder hook after exact production checksum
+          # generation and before compiling. Every external entry has the
+          # build-time verified payload's SHA-256 and exact destination.
+          $builder = 'packages/desktop/scripts/build-tsugi-installer.ps1'
+          $source = Get-Content -LiteralPath $builder -Raw
+          $needle = '    $definitions = @('
+          if (-not $source.Contains($needle)) { throw 'Cannot add local staging proof' }
+          $addition = @'
+              $prepared = Join-Path $env:RUNNER_TEMP 'staged-update'
+              if (Test-Path -LiteralPath $prepared) { throw 'Stage fixture directory must be fresh' }
+              Copy-Item -LiteralPath $stage -Destination $prepared -Recurse
+              $lines = @()
+              $currentRoot = Join-Path $stage 'current'
+              $bundles = @('music-tools','vault-tools','media-tools','reader-redo')
+              foreach ($file in Get-ChildItem -LiteralPath $currentRoot -File -Recurse -Force) {
+                  $rel = [IO.Path]::GetRelativePath($currentRoot,$file.FullName)
+                  $top = ($rel -split '[\\/]')[0]
+                  $index = [Array]::IndexOf($bundles, $top)
+                  if ($index -lt 0) { $index = 4; $top = '' }
+                  $parent = Split-Path -Parent $rel
+                  $destination = '{app}\current'
+                  if ($parent) { $destination += '\' + $parent }
+                  $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                  $lines += ('Source: "{param:TSUGISTAGE|}\current\{0}"; DestDir: "{1}"; Flags: external ignoreversion; ExternalSize: {2}; Hash: "{3}"; Check: InstallToolBundle({4}, ''{5}'')' -f $rel,$destination,$file.Length,$hash,$index,$top)
+              }
+              foreach ($name in @('BUILD-INFO.json','LICENSE','.tsugi-installed','README-INSTALL.txt')) {
+                  $file=Get-Item -LiteralPath (Join-Path $stage $name)
+                  $hash=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                  $lines += ('Source: "{param:TSUGISTAGE|}\{0}"; DestDir: "{{app}}"; Flags: external ignoreversion; ExternalSize: {1}; Hash: "{2}"' -f $name,$file.Length,$hash)
+              }
+              $lines | Set-Content -LiteralPath (Join-Path $stage 'tsugi-staged-files.iss') -Encoding utf8
+          '@
+          # Literal format strings containing Inno constants need escaped braces.
+          $addition = $addition.Replace('{param:TSUGISTAGE|}', '{{param:TSUGISTAGE|}}')
+          $source = $source.Replace($needle, $addition + "`n" + $needle)
+          [IO.File]::WriteAllText((Resolve-Path $builder).Path,$source)
+          $zip = "$env:RUNNER_TEMP/v1.1.7/Tsugi-windows-x64.zip"
+          $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $read = [IO.StreamReader]::new($archive.GetEntry('BUILD-INFO.json').Open())
+            try { $identity = $read.ReadToEnd() | ConvertFrom-Json } finally { $read.Dispose() }
+          } finally { $archive.Dispose() }
+          if ($identity.commit -cne 'cc76a6478a7bff236f82fdf638f1d326402568a9' -or $identity.repository -cne 'G1NYU/TSUGI') { throw 'Wrong immutable portable build' }
+          $env:GITHUB_SHA = [string]$identity.commit
+          $env:GITHUB_RUN_ID = [string]$identity.run_id
+          $env:GITHUB_RUN_ATTEMPT = [string]$identity.run_attempt
+          $env:GITHUB_REF = [string]$identity.ref
+          ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip $zip -OutputDir "$env:RUNNER_TEMP/stub-setup" -Compiler (Join-Path $compiler 'ISCC.exe') -Version 1.1.7
+          Write-Host "Experimental stub bytes=$((Get-Item "$env:RUNNER_TEMP/stub-setup/Tsugi-windows-x64-setup.exe").Length)"
+          # Staging was complete before the old installed process starts.
+          $stage = Join-Path $env:RUNNER_TEMP 'staged-update'
+          if (Get-ChildItem -LiteralPath $stage -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1) { throw 'Unexpected staged reparse path' }
+      - name: Time exact close-to-reopen using the pre-extracted payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $helper = 'packages/desktop/app/src/tsugi_update_handoff.ps1'
+          $test = 'packages/desktop/scripts/test-tsugi-installer.ps1'
+          $source = Get-Content -LiteralPath $helper -Raw
+          $source = $source.Replace('function Set-UpdatePhase([string]$phase) {', "function Set-UpdatePhase([string]`$phase) {`n    [Console]::Error.WriteLine(`"PHASE `$phase `$([DateTime]::UtcNow.ToString('o'))`")")
+          $source = $source.Replace('} finally { RmEndSession(session); }', '} finally { RmEndSession(session); Console.Error.WriteLine("LOCKS {0}ms", deadline.ElapsedMilliseconds); }')
+          $source = $source.Replace("'/TSUGIUPDATER=1')", "'/TSUGIUPDATER=1', ('/LOG=`"' + (Join-Path `$env:RUNNER_TEMP 'tsugi-setup-phase.log') + '`"'), ('/TSUGISTAGE=`"' + (Join-Path `$env:RUNNER_TEMP 'staged-update') + '`"'))")
+          [IO.File]::WriteAllText((Resolve-Path $helper).Path, $source)
+          if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($helper)).Length -gt 32766) { throw 'Diagnostic helper too big for pre-existing env boundary' }
+          git config user.name "CI fixture"
+          git config user.email "fixture@example.invalid"
+          git add $helper
+          git commit -m "Instrument exact original helper phases for local disposable fixture"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not pin diagnostic helper' }
+          $env:TSUGI_QA_HELPER_SHA = (git rev-parse HEAD).Trim()
+          $env:GITHUB_SHA = 'cc76a6478a7bff236f82fdf638f1d326402568a9'
+          $source = Get-Content -LiteralPath $test -Raw
+          $source = $source.Replace('$helperCommit = if ($CurrentHelper) { $env:GITHUB_SHA }', '$helperCommit = if ($CurrentHelper) { $env:TSUGI_QA_HELPER_SHA }')
+          $source = $source.Replace('        $appProcesses = @(', '        Write-Host $errors.Result' + "`n        " + '$appProcesses = @(')
+          [IO.File]::WriteAllText((Resolve-Path $test).Path, $source)
+          try {
+            ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer "$env:RUNNER_TEMP/stub-setup/Tsugi-windows-x64-setup.exe" -PortableZip "$env:RUNNER_TEMP/v1.1.7/Tsugi-windows-x64.zip" -Version '1.1.7' -PreviousInstaller "$env:RUNNER_TEMP/v1.1.6/Tsugi-windows-x64-setup.exe" -PreviousVersion '1.1.6' -UpdaterMode -CurrentHelper
+          } finally {
+            $log = Join-Path $env:RUNNER_TEMP 'tsugi-setup-phase.log'
+            if (Test-Path -LiteralPath $log) {
+              Get-Content -LiteralPath $log | Where-Object { $_ -match 'Kept SHA-256 verified files|Beginning the installation process|Installation process succeeded|Setup version|Setup exit code|Installation log started|Log closed|Starting the installation|Registering|Saving uninstall|Preparing to install' } | Write-Host
+              Get-Content -LiteralPath $log -TotalCount 20 | Write-Host
+              Get-Content -LiteralPath $log -Tail 35 | Write-Host
+            }
+          }
+
