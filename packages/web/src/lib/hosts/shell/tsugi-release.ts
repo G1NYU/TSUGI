@@ -23,6 +23,7 @@ const TAG=/^v(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})$/;
 const SHA=/^[a-f\d]{40}$/;
 const DIGEST=/^[a-f\d]{64}$/;
 const AUTO_CHECK='tsugi-update-auto-check-v1';
+const AUTO_DOWNLOAD='tsugi-update-auto-download-v1';
 const RELEASE_FIELDS=new Set(['latestTag','latestCommit','currentCommit','status','packageBytes','sha256','notes','currentVersion','canDownload','packageName']);
 const UPDATE_ERRORS=new Set<UpdateFailure>(['update-busy','update-not-ready','update-shutdown-blocked','update-setup-unavailable','update-integrity','update-storage','update-rate-limit','update-network']);
 export const TSUGI_RELEASES=kaiDistribution?'https://github.com/G1NYU/TSUGI-KAI/releases':'https://github.com/G1NYU/TSUGI/releases';
@@ -79,6 +80,13 @@ export function readTsugiAutoCheck(){
 export function writeTsugiAutoCheck(enabled:boolean){
   localStorage.setItem(AUTO_CHECK,enabled?'on':'off');
 }
+export function readTsugiAutoDownload(){
+  try{return localStorage.getItem(AUTO_DOWNLOAD)==='on';}
+  catch{return false;}
+}
+export function writeTsugiAutoDownload(enabled:boolean){
+  localStorage.setItem(AUTO_DOWNLOAD,enabled?'on':'off');
+}
 
 let seq=0;
 function requestId(){return 'tsugi-release-'+Date.now()+'-'+(++seq);}
@@ -103,6 +111,7 @@ export async function checkTsugiRelease():Promise<TsugiRelease>{
       if((update.phase==='ready-to-restart'&&!matchesUpdate(release,update))||(update.phase==='error'&&update.error==='update-release-changed'))setUpdate({phase:'idle'});
       lastRelease=release;
       releaseListeners.forEach(listener=>listener());
+      void prepareTsugiUpdateInBackground();
       return release;
     })
     .finally(()=>{checkFlight=null;});
@@ -127,7 +136,11 @@ function failure(value:unknown):UpdateFailure{
   return typeof value==='string'&&UPDATE_ERRORS.has(value as UpdateFailure)?value as UpdateFailure:'update-network';
 }
 
-export async function downloadTsugiUpdate(){
+export function prepareTsugiUpdateInBackground(){
+  if(readTsugiAutoCheck()&&readTsugiAutoDownload()&&update.phase==='idle')return downloadTsugiUpdate(false);
+}
+
+export async function downloadTsugiUpdate(installWhenReady=true){
   const release=lastRelease, bridge=appBridge();
   if(!bridge||!supportsTsugiReleaseInstall()||!release?.canDownload||(update.phase!=='idle'&&update.phase!=='error'))return;
   const request=requestId(), totalBytes=release.packageBytes;
@@ -151,7 +164,7 @@ export async function downloadTsugiUpdate(){
       'tag' in proof&&proof.tag===release.latestTag&&'sha256' in proof&&proof.sha256===release.sha256&&matchesUpdate(lastRelease,{tag:release.latestTag,sha256:release.sha256});
     if(!verified){setUpdate({phase:'error',error:'update-integrity'});return;}
     setUpdate({phase:'ready-to-restart',tag:release.latestTag,sha256:release.sha256});
-    await installTsugiUpdate();
+    if(installWhenReady)await installTsugiUpdate();
   } catch {
     setUpdate({phase:'error',error:'update-network'});
   } finally {stop();}
