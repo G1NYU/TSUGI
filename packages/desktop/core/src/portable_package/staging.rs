@@ -3,9 +3,10 @@
 //! not the persistent replacement transaction or an independent trust check.
 use super::*;
 use super::version_journal::{JournalStore, PreparationLease, Version};
-use super::version_inventory::{Inventory, InventoryFile};
+use super::version_inventory::{Inventory, InventoryFile, retirement_pin, delete_pinned};
 use crate::read_runtime::private_storage::CurrentUser;
-use std::{io::Write, os::windows::ffi::OsStrExt};
+use std::{io::Write, os::windows::{ffi::OsStrExt, io::AsRawHandle}};
+use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
 
 const STAGE_MARGIN: u64 = 32 * 1024 * 1024;
 const STAGE_DIRECTORY_LIMIT: usize = 8192;
@@ -37,6 +38,40 @@ pub(super) fn pin_directory(path: &Path) -> Result<File> {
         return Err("Staging directory is redirected or not an ordinary directory.");
     }
     Ok(file)
+}
+
+// Stage write/seal pins deliberately deny deletion and are not opened
+// with DELETE access. After releasing one, only a handle whose exact
+// filesystem identity still matches the live pin is eligible for disposal.
+type FileIdentity = (u32,u32,u32);
+
+fn pinned_identity(file: &File, directory: bool) -> Result<FileIdentity> {
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: this is an owned live file handle and an initialized out buffer.
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, &mut info) } == 0 ||
+        info.dwFileAttributes & REPARSE_POINT != 0 ||
+        (!directory && info.nNumberOfLinks != 1) {
+        return Err("Could not identify owned staged object.");
+    }
+    Ok((info.dwVolumeSerialNumber,info.nFileIndexHigh,info.nFileIndexLow))
+}
+
+fn verify_stage_owner(user: &CurrentUser, path: &Path, directory: bool, root: bool) -> Result<()> {
+    if root { user.verify(path,directory) } else { user.verify_descendant(path,directory) }
+}
+
+fn dispose_identity(user:&CurrentUser,path:&Path,identity:FileIdentity,directory:bool,root:bool)->Result<()> {
+    let pin = retirement_pin(path,directory)?;
+    if pinned_identity(&pin,directory)? != identity { return Err("Owned staged object identity changed."); }
+    verify_stage_owner(user,path,directory,root)?;
+    delete_pinned(pin)
+}
+
+fn dispose_exact(user:&CurrentUser,path:&Path,pin:File,directory:bool,root:bool)->Result<()> {
+    let identity=pinned_identity(&pin,directory)?;
+    verify_stage_owner(user,path,directory,root)?;
+    drop(pin);
+    dispose_identity(user,path,identity,directory,root)
 }
 
 pub(super) fn pin_local_parent(path: &Path) -> Result<(PathBuf, Vec<File>)> {
@@ -275,19 +310,14 @@ impl Stage {
         let mut failed = false;
         for (relative, staged) in std::mem::take(&mut self.files) {
             let path = self.root.join(relative);
-            let owned = self.user.verify_descendant(&path, false).is_ok();
-            drop(staged);
-            if !owned || fs::remove_file(&path).is_err() { failed = true; }
+            if dispose_exact(&self.user,&path,staged.file,false,false).is_err() { failed = true; }
         }
         for (relative, pin) in std::mem::take(&mut self.directories).into_iter().rev() {
             let path = self.root.join(relative);
-            let owned = self.user.verify_descendant(&path, true).is_ok();
-            drop(pin);
-            if !owned || fs::remove_dir(&path).is_err() { failed = true; }
+            // No initial pin means identity could not be established.
+            if pin.is_none_or(|pin|dispose_exact(&self.user,&path,pin,true,false).is_err()) { failed = true; }
         }
-        let owned = self.user.verify(&self.root, true).is_ok();
-        self.root_pin.take();
-        if !owned || fs::remove_dir(&self.root).is_err() { failed = true; }
+        if self.root_pin.take().is_none_or(|pin|dispose_exact(&self.user,&self.root,pin,true,true).is_err()) { failed = true; }
         if failed { Err("Private staging cleanup incomplete; no unreviewed content removed.") } else { Ok(()) }
     }
 }
@@ -357,6 +387,7 @@ pub struct PreparedVersion {
     report: StagingReport,
     version: Version,
     manifest: PathBuf,
+    manifest_pin: Option<File>,
 }
 
 impl Drop for PreparedVersion {
@@ -364,8 +395,12 @@ impl Drop for PreparedVersion {
         if self.stage.closed { return; }
         // Failed trial may leave a locked stage; retain its exact inventory
         // for explicit review rather than losing ownership evidence.
-        if self.stage.cleanup().is_ok() && self.stage.user.verify_descendant(&self.manifest,false).is_ok() {
-            let _ = fs::remove_file(&self.manifest);
+        if self.stage.cleanup().is_ok() {
+            if let Some(pin)=self.manifest_pin.take() {
+                if dispose_exact(&self.stage.user,&self.manifest,pin,false,false).is_err(){
+                    log::warn!("Private package staging manifest retained after cleanup.");
+                }
+            }
         }
     }
 }
@@ -420,7 +455,18 @@ pub(super) fn prepare_source<R: Read + Seek>(source: R, expected_bytes: u64,
         directories:stage.directories.keys().cloned().collect(),
         files:stage.files.iter().map(|(path,file)| InventoryFile {path:path.clone(),bytes:file.bytes,digest:file.digest.clone()}).collect() };
     let manifest = inventory.write(lease)?;
-    Ok(PreparedVersion { stage, report, version, manifest })
+    // Bind cancellation cleanup to this exact verified manifest handle too.
+    let mut manifest_pin=OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
+        .open(&manifest).map_err(|_|"Could not pin installed stage inventory.")?;
+    stage.user.verify_descendant(&manifest,false)?;
+    let expected=serde_json::to_vec(&inventory).map_err(|_|"Could not encode installed stage inventory.")?;
+    let mut recorded=Vec::new();
+    (&mut manifest_pin).take(expected.len() as u64+1).read_to_end(&mut recorded)
+        .map_err(|_|"Could not read installed stage inventory.")?;
+    if recorded!=expected || pinned_identity(&manifest_pin,false).is_err(){
+        return Err("Installed stage inventory changed during preparation.");
+    }
+    Ok(PreparedVersion { stage, report, version, manifest, manifest_pin:Some(manifest_pin) })
 }
 
 /// Prepare only under an exclusively locked, previously admitted private
@@ -461,6 +507,31 @@ mod tests {
         staged.file.write_all(b"corrupt").unwrap();
         staged.file.sync_all().unwrap();
         assert!(stage.verify_contents(&cancel).is_err());
+        stage.cleanup().unwrap();
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn cancellation_disposal_refuses_same_name_replacement_after_pin_release() {
+        let mut stage=Stage::new(16).unwrap();
+        let root=stage.root.clone();
+        let original=root.join("original");
+        let saved=root.join("saved");
+        fs::write(&original,b"owned").unwrap();
+        let pin=OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
+            .open(&original).unwrap();
+        let identity=pinned_identity(&pin,false).unwrap();
+        drop(pin);
+        fs::rename(&original,&saved).unwrap();
+        fs::write(&original,b"unknown replacement").unwrap();
+        assert!(dispose_identity(&stage.user,&original,identity,false,false).is_err());
+        assert_eq!(fs::read(&original).unwrap(),b"unknown replacement");
+        assert_eq!(fs::read(&saved).unwrap(),b"owned");
+        let pin=OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
+            .open(&saved).unwrap();
+        dispose_exact(&stage.user,&saved,pin,false,false).unwrap();
+        assert!(!saved.exists());
+        fs::remove_file(&original).unwrap();
         stage.cleanup().unwrap();
         assert!(!root.exists());
     }
