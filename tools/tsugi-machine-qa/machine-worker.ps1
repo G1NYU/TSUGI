@@ -268,7 +268,15 @@ $pidReport=[Text.UTF8Encoding]::new($false).GetBytes((@{helper_pid=$helperPid}|C
                 if($controller.HasExited -and $goneAt -and $exitAt -and $visibleAt){if($mode -ceq 'rollback' -or $commitAt){break}}
                 Start-Sleep -Milliseconds 20
             } while($clock.ElapsedMilliseconds -lt 90000)
-            if(-not ($goneAt -and $exitAt -and $visibleAt -and $newProcess)){throw 'Exact close/new visible window proof absent'}
+            if(-not ($goneAt -and $exitAt -and $visibleAt -and $newProcess)){
+                Write-Host "Handoff witness gone=$goneAt exit=$exitAt visible=$visibleAt committed=$commitAt selected=$selected"
+                $app.Refresh(); $controller.Refresh()
+                Write-Host "Old exact process pid=$($app.Id) exited=$($app.HasExited); controller pid=$($controller.Id) exited=$($controller.HasExited)"
+                if($controller.HasExited){Write-Host "Controller exit=$($controller.ExitCode)";if($errors.Wait(1000)){Write-Host "Controller stderr: $($errors.Result)"};$remaining=$controller.StandardOutput.ReadLineAsync();if($remaining.Wait(1000)){Write-Host "Controller last phase: $($remaining.Result)"}}
+                $j=Read-Journal $root; Write-Host "Actual protected journal active=$($j.active.commit) trial=$($j.trial.target.commit)"
+                Get-Process -Name Tsugi,TsugiLauncher -ErrorAction SilentlyContinue|ForEach-Object{Write-Host "Process pid=$($_.Id) path=$($_.Path) HWND=$($_.MainWindowHandle) visible=$([TsugiAcceptanceWin]::IsWindowVisible($_.MainWindowHandle))"}
+                throw 'Exact close/new visible window proof absent'
+            }
             if($mode -ceq 'rollback'){
                 Wait-Controller $false
                 if(-not $newProcess.WaitForExit(45000)){throw 'Rejected visible trial still alive'}
