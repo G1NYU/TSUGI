@@ -385,6 +385,11 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         // connected native provider already supplies the exact radio video ID.
         await page.evaluate(rows=>{window.__readerFixture.eclipseRadioChain=rows;},[nativeSeed,nativeRelated]);
         await select('native fixture song',nativeSeed.title);
+        await queue.locator('summary').click();
+        assert.equal(await autoMix.getAttribute('aria-pressed'),'false','explicit source change does not transfer the previous source opt-in');
+        await autoMix.click();
+        assert.equal(await autoMix.getAttribute('aria-pressed'),'true');
+        await queue.locator('summary').click();
         await page.waitForFunction(()=>Number(document.querySelector('[data-ui="mini-queue"] .tsugi-mini-queue-count')?.textContent)>1);
         assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),0,'queue metadata does not start native audio');
         await next.press('Enter');

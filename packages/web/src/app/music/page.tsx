@@ -2778,7 +2778,7 @@ export function MusicPage({
     if(!autoMix||eclipsePlaying||!playingSource||!playing||shuffle||repeat!=='off'||!playbackAllowed||
       radioEnd||resolving||playError||confirmedPlayback!==playbackRequest.current||
       themeVideoActiveRef.current||importedSelection.current||queueRef.current!==queue||
-      !suggestions||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id||
+      (queueRemoval?.after===queue&&queueRemoval.request===playbackRequest.current)||!suggestions||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id||
       queue.length-queueIndex-1>3||suggestions.loading||suggestions.loadingMore)return;
     const extra=radioContinuation(queue,queueIndex,playingSource.id,playing.id,availableRadioCandidates(suggestions.tracks),{
       automatic:true,enabled:true,shuffle:false,repeat:'off',distinctRecordings:true,prefill:true,
