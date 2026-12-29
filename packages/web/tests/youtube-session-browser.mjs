@@ -113,6 +113,8 @@ export async function verifyYouTubeManualNextBrowser({browser,origin,installDesk
     assert.deepEqual(await loads(),before,'manual Next with AutoMix Off leaves the active track alone');
     await auto.click();
     await page.getByText('Up Next is empty. Add a track or turn on AutoMix.',{exact:true}).waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.querySelector('[data-ui="mini-queue"] .tsugi-mini-queue-count')?.textContent==='6');
+    assert.deepEqual(await loads(),before,'AutoMix fills Up Next before pressing Next without restarting the current track');
     await next.click();
     await page.waitForFunction(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length===2);
     assert.deepEqual(await loads(),['https://www.youtube.com/watch?v=abcdefghijk','https://www.youtube.com/watch?v=abcdefghijl'],'manual Next continues with radio from the same connected source');

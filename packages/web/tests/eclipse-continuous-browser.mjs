@@ -25,6 +25,8 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
   const rock=[{id:'rock-1',title:'Empty Stage',artist:'Distant Shore',duration:12},
     {id:'rock-2',title:'Night Stage',artist:'Paper Walls',duration:12}];
   const chainSeed={...aiyou,id:'chain-seed',title:'Radio test seed'};
+  const japaneseSeed={id:'japanese-seed',title:'架空の歌 - Fixture song',artist:'架空 Eve',duration:12};
+  const japaneseNext={id:'japanese-next-b',title:'星の歌 - Fixture stars',artist:'架空 Duo',duration:12};
   const chain=[chainSeed,...Array.from({length:15},(_,i)=>({id:'chain-'+(i+1),title:'Fresh song '+(i+1),
     artist:'Radio artist '+(i+1),album:'Radio album',duration:12}))];
   const wav = Buffer.alloc(44 + 16000 * 12);
@@ -64,12 +66,14 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
             ['mulan',[mulan]], ['Mulan soundtrack',[mulan,rock[0],reflection]],
             ['Disney soundtrack',[mulan,rock[0],aladdin]], ['A Whole New World Aladdin',[aladdin]],
             ['Part of Your World The Little Mermaid',[]], ['guitar rock',rock], ['radio test seed',[chainSeed]],
+            ['fixture song',[japaneseSeed]],['架空 Eve 架空の歌 - Fixture song',[japaneseSeed]],['架空 Eve',[]],
+            ['架空 Duo 星の歌 - Fixture stars',[]],['架空 Duo 星の歌',[]],['架空 Duo Fixture stars',[]],
             ['aiyou',[aiyou,{...aiyou,id:'eve-duplicate'}, {...aiyou,id:'cover',artist:'Someone else',isrc:undefined}]],
             ['Eve AIYOU',[aiyou,{...aiyou,id:'eve-other'}]], ['Eve',[aiyou,encoreEve]],
           ]);
           const radioMatch=chain.find(row=>q===row.artist+' '+row.title && row!==chainSeed);
           const tracks = i===0 ? (radioMatch?[radioMatch]:soundtrackAndRock.get(q) ?? (q==='Another artist New radio fixture' ? [related] : [seed]))
-            : q==='Another artist New radio fixture' ? [alt] : q==='Another artist' ? [alt,encore] : [];
+            : q==='架空 Duo 星の歌 - Fixture stars' ? [japaneseNext] : q==='Another artist New radio fixture' ? [alt] : q==='Another artist' ? [alt,encore] : [];
           if(width===480&&i===0&&q==='Tail artist Slow unrelated match'){
             slowTailStarted=true;
             await slowTail;
@@ -361,6 +365,18 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         assert.ok(await page.evaluate(()=>window.__readerFixture.musicMetadataRequests.filter(m=>m.operation==='radio'&&m.value.startsWith('chain')).length>=3),
           'Up Next refills from successive metadata batches');
         if(screenshotDir)await page.screenshot({path:join(screenshotDir,'eclipse-fifteen-skips-480.png'),animations:'disabled'});
+        // Catalogue miss, not a stream error: the selected addon has no upcoming
+        // recording; the exact Japanese/romanized candidate exists on B.
+        await page.evaluate(rows=>{window.__readerFixture.eclipseRadioChain=rows;},[japaneseSeed,japaneseNext]);
+        const beforeMiss=streams.length;
+        await select('fixture song',japaneseSeed.title);
+        await page.waitForFunction(()=>Number(document.querySelector('[data-ui="mini-queue"] .tsugi-mini-queue-count')?.textContent)>1);
+        assert.equal(streams.length,beforeMiss+1,'queue fills before playback of the alternate candidate');
+        await next.press('Enter');
+        await playing(japaneseNext.title);
+        assert.equal(streams.at(-1),japaneseNext.id);
+        assert.ok(searches.length>0);
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'eclipse-japanese-alternate-480.png'),animations:'disabled'});
         assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),0);
       }
       assert.deepEqual(errors,[]);
