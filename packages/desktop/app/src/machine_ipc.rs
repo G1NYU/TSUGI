@@ -131,6 +131,12 @@ fn process_path(handle:&OwnedHandle)->Result<PathBuf>{
     if unsafe{QueryFullProcessImageNameW(raw(handle),0,buf.as_mut_ptr(),&mut len)}==0||len==0||len as usize>=buf.len(){return Err(INTEGRITY)}
     Ok(PathBuf::from(OsString::from_wide(&buf[..len as usize])))
 }
+fn same_image(actual:&Path,expected:&Path)->bool{
+    match(actual.canonicalize(),expected.canonicalize()){
+        (Ok(a),Ok(b))=>a.as_os_str().to_string_lossy().eq_ignore_ascii_case(&b.as_os_str().to_string_lossy()),
+        _=>false,
+    }
+}
 fn process_creation(handle:&OwnedHandle)->Result<u64>{
     let (mut c,mut e,mut k,mut u)=(FileTime{low:0,high:0},FileTime{low:0,high:0},FileTime{low:0,high:0},FileTime{low:0,high:0});
     if unsafe{GetProcessTimes(raw(handle),&mut c,&mut e,&mut k,&mut u)}==0{return Err(INTEGRITY)}
@@ -228,6 +234,24 @@ impl ElevatedProcess{
         // A medium token may be unable to reopen the alternate-admin
         // process. Use the exact handle returned by ShellExecuteEx rather
         // than trusting an argument or reopening an arbitrary elevated PID.
+        if let Ok(actual)=process_path(&handle){
+            if !same_image(&actual,helper){return Err(INTEGRITY)}
+        }
+        Ok(Self{handle,pid})
+    }
+    /// Dedicated diagnostic build only. A real Windows lab host supplies
+    /// the already-elevated protected helper PID instead of automating the
+    /// UAC secure desktop. Production never opens a caller-supplied PID.
+    pub fn from_fixture(pid:u32,expected_helper:&Path)->Result<Self>{
+        if option_env!("TSUGI_MACHINE_UPDATE_FIXTURE")!=Some("1") ||
+            pid==0||pid==unsafe{GetCurrentProcessId()}||
+            !expected_helper.is_absolute()||
+            expected_helper.file_name().and_then(OsStr::to_str)!=Some("TsugiMachineUpdater.exe")||
+            !ProcessWitness::current()?.medium(){return Err(INTEGRITY)}
+        let handle=owned(unsafe{OpenProcess(0x1000|SYNCHRONIZE,0,pid)}).map_err(|_|INTEGRITY)?;
+        if unsafe{GetProcessId(raw(&handle))}!=pid||
+            unsafe{WaitForSingleObject(raw(&handle),0)}!=WAIT_TIMEOUT||
+            !same_image(&process_path(&handle)?,expected_helper){return Err(INTEGRITY)}
         Ok(Self{handle,pid})
     }
     pub fn pid(&self)->u32{self.pid}
@@ -399,6 +423,7 @@ mod tests{
         assert_eq!(one.user_sid(),two.user_sid());assert_eq!(one.session_id(),two.session_id());
         assert!(actual_parent(one.pid()).unwrap()>0);
         assert!(ProcessWitness::open(0).is_err());assert!(one.wait_exit(Duration::from_millis(10)).is_err());
+        assert!(ElevatedProcess::from_fixture(one.pid(),one.path()).is_err());
     }
     #[test]fn local_authenticated_pipe_frames_and_identification_only(){
         let (server,client)=pair();let timeout=Duration::from_secs(3);
