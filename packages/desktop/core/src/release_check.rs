@@ -199,6 +199,14 @@ fn is_newer(comparison:&Value,current:&str)->bool{
 pub fn check(root:&Path)->Result<Value,&'static str>{
     check_release(&agent(),&CACHE,API,build_info(root).as_ref())
 }
+/// Elevated machine helper only. Never reuse the ordinary user's proxy
+/// discovery or conditional cache for privileged release admission.
+pub fn check_machine(root:&Path)->Result<Value,&'static str>{
+    let agent:ureq::Agent=ureq::Agent::config_builder().https_only(true)
+        .proxy(None).timeout_global(Some(Duration::from_secs(8)))
+        .max_redirects(0).http_status_as_error(false).build().into();
+    check_release(&agent,&ReleaseCache::default(),API,build_info(root).as_ref())
+}
 
 fn check_release(agent:&ureq::Agent,cache:&ReleaseCache,api:&str,build:Option<&Value>)->Result<Value,&'static str>{
     let current=build.and_then(|value|value["commit"].as_str()).map(str::to_owned);
