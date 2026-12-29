@@ -146,7 +146,7 @@ jobs:
           out="$RUNNER_TEMP/kai-aria2-source"
           mkdir -p "$out"
           cp "$source/COPYING" "$source/AUTHORS" "$out/"
-          tar -czf "$out/aria2-next-3.1.2-source.tar.gz" --exclude="$source/.git" "$source"
+          bash packages/desktop/scripts/archive-vault-source.sh "$source" 2a13a664edb5314d86bfd7d488305266be6688e8 "$out/aria2-next-3.1.2-source.tar.gz"
           tar -tzf "$out/aria2-next-3.1.2-source.tar.gz" > "$RUNNER_TEMP/aria2-source-contents.txt"
           for file in COPYING AUTHORS CMakeLists.txt packaging/scripts/build-release packaging/dependencies.env third_party/README.md; do
             grep -Fx "$source/$file" "$RUNNER_TEMP/aria2-source-contents.txt" >/dev/null
