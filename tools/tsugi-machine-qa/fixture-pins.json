@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "fixture_only": true,
+  "a": {
+    "artifact_id": 18181521094,
+    "artifact_run_id": 52606909877,
+    "artifact_job_id": 162786872972,
+    "artifact_commit": "512f1f15dd58fc72c44bfb18bb70f0fb0786a354",
+    "artifact_sha256": "dde014f2169de592dc6a4856b8d55c10a47ecfc519c8d22f3d8a63b20be6ba4d",
+    "run_id": 52601292239,
+    "commit": "a78d639f068aa564ba8800acdc39aa3acd8a35f2",
+    "version": "1.1.10",
+    "original_ref": "refs/heads/research/tsugi-machine-fixture-a-1.1.10",
+    "native_artifact_id": 18179343706,
+    "native_artifact_sha256": "72120d8f813a6b4080fdb8ff6d1e2e45ecfe4e2dac90ee784771148ba6c40747",
+    "renderer_artifact_id": 18178651908,
+    "renderer_artifact_sha256": "d9e2080d3f3cf85ed8f3950d4ec06cedb8b2d3f02f4a9edfa3493c7c3135580e",
+    "setup_sha256": "538f34268f10cfb2d9481ea7c368ee40a442686e0c00346359edf5f12d452f30",
+    "zip_sha256": "1a1272ac8ebe812c783f172f21d49f6c0cf2383b6add4733c9301f72beaa19cb",
+    "helper_sha256": "4bb98cf1b70d1547d03a80b14039535ac5af321433b71297dc678cbe2e0b66a3"
+  },
+  "b": {
+    "artifact_id": 18181940491,
+    "artifact_run_id": 52606909877,
+    "artifact_job_id": 162786872338,
+    "artifact_commit": "512f1f15dd58fc72c44bfb18bb70f0fb0786a354",
+    "artifact_sha256": "69d29745c67e5551263f6fb9177c9cebe1e53211605b479c72a0aec6272a45d5",
+    "run_id": 52601279776,
+    "commit": "41673b240ebc852c5c89d0a4efc19b92c616d569",
+    "version": "1.1.11",
+    "original_ref": "refs/heads/research/tsugi-machine-fixture-b-1.1.11",
+    "native_artifact_id": 18180338164,
+    "native_artifact_sha256": "6f7099254f069f401d8fc40ed0d11f3d0d5e129e1cd0bbfafb8f856577cb6e39",
+    "renderer_artifact_id": 18179800859,
+    "renderer_artifact_sha256": "01f5f39f7cf988f36a6d969c034319baf76b77ab745976cae34a1f494cc7361f",
+    "setup_sha256": "3b99d1ce4dd472335859602dbc757063668218ad4168919a3193f466104e6440",
+    "zip_sha256": "41a35e8b940bf5607409d50ede49b471ceb80b76b6a7b52d95f70f57da74db4d",
+    "helper_sha256": "5b9a8627f6aabe0dea32421f54d82010d4e378c94997f514dd0c651280e8dab8"
+  }
+}
