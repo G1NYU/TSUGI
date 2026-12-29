@@ -1,0 +1,89 @@
+name: Official production candidate ref admission (Windows proof)
+on:
+  push:
+    branches: [research/tsugi-official-candidate-ref-admission]
+permissions:
+  contents: read
+jobs:
+  journal:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test non-diagnostic exact package source and pinned public release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:TSUGI_VERSIONED_UPDATE_FIXTURE) { throw 'Diagnostic mode must not be enabled' }
+          $source = (Resolve-Path 'packages/desktop/core/src').Path
+          $lab = Join-Path $env:RUNNER_TEMP 'version-journal-lab'
+          New-Item -ItemType Directory -Path "$lab/src/portable_package" -Force | Out-Null
+          Copy-Item -LiteralPath "$source/portable_package.rs","$source/release_check.rs","$source/release_download.rs" -Destination "$lab/src"
+          Copy-Item -LiteralPath "$source/portable_package/staging.rs","$source/portable_package/version_journal.rs","$source/portable_package/version_inventory.rs","$source/portable_package/version_layout.rs" -Destination "$lab/src/portable_package"
+          $runtime = Get-Content -LiteralPath "$source/read_runtime.rs" -Raw
+          $start = $runtime.IndexOf('pub(crate) mod private_storage {')
+          $end = $runtime.IndexOf('/// A native-owned reading data directory.', $start)
+          if ($start -lt 0 -or $end -le $start) { throw 'Private ACL module source unavailable' }
+          @'
+          pub mod portable_package;
+          pub mod release_check;
+          pub mod release_download;
+          mod read_runtime {
+              use std::{fs, path::Path, os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle}};
+          '@ + $runtime.Substring($start, $end-$start) + '}' | Set-Content -LiteralPath "$lab/src/lib.rs"
+          @'
+          [package]
+          name = "tsugi-version-journal-lab"
+          version = "0.1.0"
+          edition = "2024"
+          [dependencies]
+          serde = { version = "1", features = ["derive"] }
+          serde_json = "1"
+          sha2 = "0.10"
+          getrandom = "0.4"
+          log = "0.4"
+          crc32fast = "1"
+          url = "2"
+          ureq = "3.4"
+          windows-sys = { version = "0.61", features = ["Win32_Foundation","Win32_Storage_FileSystem"] }
+          zip = { version = "8.6", default-features = false, features = ["deflate"] }
+          '@ | Set-Content -LiteralPath "$lab/Cargo.toml"
+          cargo test --manifest-path "$lab/Cargo.toml" --lib -- --test-threads=1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows package/journal regression tests failed' }
+          $version='1.1.7'
+          $commit='cc76a6478a7bff236f82fdf638f1d326402568a9'
+          $digest='a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8'
+          $release=Invoke-RestMethod -Uri "https://api.github.com/repos/G1NYU/TSUGI/releases/tags/v$version" -Headers @{ Authorization="Bearer ${{ github.token }}"; Accept='application/vnd.github+json' }
+          if ($release.tag_name -cne "v$version" -or $release.target_commitish -cne $commit -or $release.draft -or $release.prerelease) { throw 'Wrong immutable public release identity' }
+          $asset=@($release.assets | Where-Object { $_.name -ceq 'Tsugi-windows-x64.zip' -and $_.state -ceq 'uploaded' })
+          if ($asset.Count -ne 1 -or $asset[0].digest -cne "sha256:$digest") { throw 'Wrong immutable public ZIP asset' }
+          $zip="$env:RUNNER_TEMP/official-v$version.zip"
+          curl.exe --fail --location --silent --show-error --retry 2 -o $zip $asset[0].browser_download_url
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $digest) { throw 'Pinned ZIP checksum mismatch' }
+          $bytes=(Get-Item -LiteralPath $zip).Length
+          if ($bytes -ne $asset[0].size) { throw 'Pinned ZIP size mismatch' }
+          $archive=[IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $entry=$archive.GetEntry('BUILD-INFO.json')
+            if (-not $entry -or $entry.Length -gt 8192) { throw 'Missing bounded BUILD-INFO' }
+            $reader=[IO.StreamReader]::new($entry.Open())
+            try { $info=$reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+          } finally { $archive.Dispose() }
+          if ($info.repository -cne 'G1NYU/TSUGI' -or $info.commit -cne $commit -or $info.releaseVersion -cne $version -or $info.ref -cne "refs/heads/research/tsugi-$version-test") { throw 'Actual official BUILD-INFO differs from expected exact provenance' }
+          Write-Host "PINNED_OFFICIAL_BUILD_INFO ref=$($info.ref) version=$($info.releaseVersion) commit=$($info.commit) sha256=$digest bytes=$bytes"
+          @'
+          use std::{path::Path,sync::atomic::AtomicBool};
+          use tsugi_version_journal_lab::portable_package::verify_package;
+          fn main() {
+              assert_ne!(option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE"),Some("1"));
+              let args:Vec<_>=std::env::args().skip(1).collect();
+              let report=verify_package(Path::new(&args[0]),args[1].parse().unwrap(),&args[2],&args[3],&AtomicBool::new(false)).unwrap();
+              assert_eq!(report.source_commit,args[3]);
+              assert_eq!(report.sha256,args[2]);
+              println!("PASS: actual pinned official portable archive verified by production native validator, {} entries",report.entries);
+          }
+          '@ | Set-Content -LiteralPath "$lab/src/main.rs"
+          cargo run --manifest-path "$lab/Cargo.toml" -- "$zip" "$bytes" "$digest" "$commit"
+          if ($LASTEXITCODE -ne 0) { throw 'Production native validator rejected exact published package' }
