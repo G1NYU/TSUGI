@@ -52,6 +52,11 @@ pub use local_import::LocalImportReview;
 mod mihon_import;
 pub use mihon_import::MihonImportReview;
 
+#[path = "read_sync_gateway.rs"]
+mod sync_gateway;
+#[path = "read_sync.rs"]
+mod device_sync;
+
 #[path = "read_tracker_context.rs"]
 mod tracker_context;
 pub(crate) use tracker_context::TrackerCompletion;
@@ -1788,6 +1793,11 @@ impl ReadRuntime {
                 "-Dsuwayomi.tachidesk.config.server.webUIEnabled=false",
                 "-Dsuwayomi.tachidesk.config.server.initialOpenInBrowserEnabled=false",
                 "-Dsuwayomi.tachidesk.config.server.systemTrayEnabled=false",
+                // A crash or checkpoint must not reconnect an old loopback sync session.
+                "-Dsuwayomi.tachidesk.config.server.syncYomiEnabled=false",
+                "-Dsuwayomi.tachidesk.config.server.syncYomiHost=\"\"",
+                "-Dsuwayomi.tachidesk.config.server.syncYomiApiKey=\"\"",
+                "-Dsuwayomi.tachidesk.config.server.syncInterval=0s",
                 if source_viewer { "-Dsuwayomi.tachidesk.config.server.kcefEnabled=true" } else { "-Dsuwayomi.tachidesk.config.server.kcefEnabled=false" },
                 "-cp",
             ])

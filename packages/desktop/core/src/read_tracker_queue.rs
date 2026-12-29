@@ -173,7 +173,7 @@ impl State {
     }
 }
 
-fn crypt(input: &[u8], encrypt: bool) -> Result<Vec<u8>> {
+pub(crate) fn crypt(input: &[u8], encrypt: bool) -> Result<Vec<u8>> {
     if input.is_empty() || input.len() > LIMIT { return Err(STORE_ERROR); }
     let blob = CRYPT_INTEGER_BLOB { cbData: input.len() as u32, pbData: input.as_ptr() as *mut u8 };
     let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };

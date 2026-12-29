@@ -130,7 +130,7 @@ export function moviesEntryArea(hasSavedServer:boolean,supportsAddons:boolean,de
   return hasSavedServer?'video':'watch';
 }
 
-/** Music is intentionally exclusive with the native video environment. */
-export function allowsMusicPlayback(area: DesktopArea, watchPlaying = false): boolean {
-  return area !== 'video' && !(area === 'watch' && watchPlaying);
+/** Hub browsing is not playback: only a video session owns the media engine. */
+export function allowsMusicPlayback(area: DesktopArea, watchPlaying = false, videoActive = false): boolean {
+  return !videoActive && !(area === 'watch' && watchPlaying);
 }

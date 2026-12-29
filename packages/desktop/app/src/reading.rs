@@ -477,7 +477,7 @@ impl Worker {
                 if matches!(&action, ReadAction::OpenSourceWebview { .. } | ReadAction::InstallExtension { .. }
                     | ReadAction::UninstallExtension { .. } | ReadAction::UpdateExtension { .. }
                     | ReadAction::ApplySourcePreference { .. } | ReadAction::ApplyImageCacheCleanup { .. }
-                    | ReadAction::ApplyMihonImport { .. }) {
+                    | ReadAction::ApplyMihonImport { .. } | ReadAction::DeviceSyncPair { .. } | ReadAction::DeviceSyncNow | ReadAction::DeviceSyncDisconnect) {
                     for job in searches.drain(..) { let _ = job.join(); }
                 }
                 if reading_novels::is_novel(&action) {
@@ -696,7 +696,7 @@ fn execute(
         ReadAction::TrackerBind{..}|ReadAction::TrackerUnbind{..}|ReadAction::CopyTrackerBinding{..}|
         ReadAction::TrackerSync{..}|ReadAction::SetLibrary{..}|ReadAction::ChapterFlags{..}|
         ReadAction::RestoreMangaProgress{..}|ReadAction::ApplyMihonImport{..}|ReadAction::ApplyLocalImport{..}|
-        ReadAction::UpdateExtension{..}|ReadAction::UninstallExtension{..}|ReadAction::ApplySourcePreference{..}) {
+        ReadAction::UpdateExtension{..}|ReadAction::UninstallExtension{..}|ReadAction::ApplySourcePreference{..}|ReadAction::DeviceSyncNow|ReadAction::DeviceSyncPair{..}|ReadAction::DeviceSyncDisconnect) {
         if let Some(actor)=automatic.as_ref() { actor.guard_change()?; }
     }
     const AUTO_UNAVAILABLE:&str="Automatic tracking storage is unavailable. Existing reading and manual tracking remain available.";
@@ -883,6 +883,26 @@ fn execute(
             *cleanup = None; *preferences = None; *local_import = None; *mihon_import = None;
             if let Ok(mut cache) = cache.lock() { *cache = None; }
             reader.apply_reviewed_image_cache_cleanup(review)
+        }
+        ReadAction::DeviceSyncStatus => reader.device_sync_status(),
+        ReadAction::DeviceSyncPair { server, token } => {
+            if chapter.is_some() || local_import.is_some() || mihon_import.is_some() || preferences.is_some() || cleanup.is_some() || image_cleanup.is_some() {
+                return Err("Close the current chapter and any Reader review before pairing.");
+            }
+            reader.pair_device_sync(&server, token.into_inner(), |message|
+                confirm(owner, "TSUGI device sync", message) && !stopped.load(Ordering::Acquire))
+        }
+        ReadAction::DeviceSyncDisconnect => {
+            if !confirm(owner, "TSUGI device sync", "Disconnect this device? Your local library and cloud data remain. Revoke the key on your SyncYomi server if it is no longer needed.") {
+                return Err("Device sync connection unchanged.");
+            }
+            reader.disconnect_device_sync()
+        }
+        ReadAction::DeviceSyncNow => {
+            if chapter.is_some() || local_import.is_some() || mihon_import.is_some() || preferences.is_some() || cleanup.is_some() || image_cleanup.is_some() {
+                return Err("Close the current chapter and any Reader review before syncing.");
+            }
+            reader.sync_device_now(stopped)
         }
         ReadAction::Status => reader.query(ReadOperation::Status),
         ReadAction::Sources => reader.query(ReadOperation::Sources),

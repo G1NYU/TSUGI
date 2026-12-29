@@ -41,12 +41,14 @@ describe('unified Tsugi launcher', () => {
 });
 
 describe('cross-media audio policy', () => {
-  it('keeps music running while reading or in the launcher, but not during video', () => {
+  it('keeps music running across all hubs, but not during actual video playback', () => {
     expect(allowsMusicPlayback('music')).toBe(true);
     expect(allowsMusicPlayback('read')).toBe(true);
     expect(allowsMusicPlayback('welcome')).toBe(true);
     expect(allowsMusicPlayback('vault')).toBe(true);
-    expect(allowsMusicPlayback('video')).toBe(false);
+    expect(allowsMusicPlayback('video')).toBe(true);
+    expect(allowsMusicPlayback('video', false, true)).toBe(false);
+    expect(allowsMusicPlayback('vault', false, true)).toBe(false);
     expect(allowsMusicPlayback('watch')).toBe(true);
     expect(allowsMusicPlayback('watch', true)).toBe(false);
   });

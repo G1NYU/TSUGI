@@ -27,7 +27,7 @@ import { Trans } from '@lingui/react/macro';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { TsugiWorkspaceSettingsIcon, BrushDownload, BrushSliders } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
-import { closeReadingChapter, readRequest, readImage, peekReaderCover, supportsSourceWebview, type ReadAction } from '@/lib/hosts/shell/reading';
+import { closeReadingChapter, readRequest, readImage, peekReaderCover, supportsSourceWebview, supportsDeviceSync, type ReadAction } from '@/lib/hosts/shell/reading';
 import { ChapterReader } from './chapter-reader';
 import { RedoBrowser, RedoReader, RedoRepositoryPane, useRedoWorkspace } from './redo-workspace';
 import { ReaderRepositoryOrigin, repositoryAddress } from './repository-origin';
@@ -42,6 +42,7 @@ import { LandscapeSpotlight } from '@/components/landscape-spotlight';
 import { SeriesBackdrop, type HeroCover } from './series-backdrop';
 import { lookupMissingCover, mayLookUpCover, readCoverFallback, saveCoverFallback } from './cover-fallback';
 import { ReaderSettings } from './reader-settings';
+import { DeviceSyncSettings, deviceSyncStatus, type DeviceSyncStatus } from './device-sync';
 import { ReaderImportMenu, ReaderTransferSettings, matchesTransferSettings, type ReaderTransferTarget } from './reader-transfer-settings';
 import { ReaderDownloads, DownloadFeedback, useReaderDownloads } from './reader-downloads';
 import { MAX_DOWNLOAD_SELECTION } from './reader-downloads-state';
@@ -119,7 +120,7 @@ function activityDate(value?: number | string) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 type BrowseTab = 'sources' | 'extensions' | 'search' | 'feed' | 'redo' | 'web-sources';
-type SettingsPage = 'repositories' | 'reader' | 'trackers' | 'transfer' | null;
+type SettingsPage = 'repositories' | 'reader' | 'trackers' | 'transfer' | 'device-sync' | null;
 type SearchGroup = { source: Source; order: number; result?: Catalogue; error?: string };
 type SearchInventory = Nodes<Source> & { complete: boolean };
 const GLOBAL_SEARCH_LIMIT = 3;
@@ -180,6 +181,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [menuFocus,setMenuFocus]=React.useState<'cover'|'source'|'chapters'|null>(null);
   const [browseTab, setBrowseTab] = React.useState<BrowseTab>('sources');
   const [settingsPage, setSettingsPage] = React.useState<SettingsPage>(null);
+  const [syncStatus,setSyncStatus]=React.useState<DeviceSyncStatus|null>(null);
+  const syncSupported=supportsDeviceSync();
   const [settingsQuery, setSettingsQuery] = React.useState('');
   const [transferTarget,setTransferTarget]=React.useState<ReaderTransferTarget|null>(null);
   const [transferBusy,setTransferBusy]=React.useState(false);
@@ -367,6 +370,21 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     catch (e) { if (active.current) setError(e instanceof Error ? e.message : t({ id: "Reading request failed.", message: "Reading request failed." })); }
     finally { lock.current = false; if (active.current) setBusy(false); }
   }
+  function syncDevices() {
+    void run(async()=>{
+      setSyncStatus(await readRequest<DeviceSyncStatus>({kind:'device-sync-now'}));
+      setSettingsReturn(null);
+      await loadLibrary();
+      await loadHistory();
+      if(tab!=='settings')toast.success(t({id:'Reading progress synced',message:'Reading progress synced'}));
+    });
+  }
+  React.useEffect(()=>{
+    if(!syncSupported||!visible||busy||syncStatus||!library)return;
+    let active=true;
+    void deviceSyncStatus().then(value=>{if(active)setSyncStatus(value)}).catch(()=>{});
+    return()=>{active=false};
+  },[syncSupported,visible,busy,syncStatus,library]);
   async function loadCategories() {
     const next = (await readRequest<Nodes<Category>>({ kind: 'categories' })).nodes.filter(item => item.id > 0).sort((a, b) => a.order - b.order);
     setCategories(next);
@@ -644,6 +662,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     if (next === 'reader') setReaderPreferences(readReaderPreferences());
     if (next === 'trackers') void run(async () => setTrackers(await readRequest<Nodes<Tracker>>({ kind: 'trackers' })));
     if (next === 'repositories') void run(loadStores);
+    if (next === 'device-sync') void run(async()=>setSyncStatus(await deviceSyncStatus()));
   }
   const settingsSessionActive = !!reader || transferBusy || localImportOpen || globalSearching || previewLoading || openingSourceWebview;
   const settingsNavigationBlocked = busy || settingsSessionActive;
@@ -1468,6 +1487,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     { id: 'repositories', label: t({ id: "Extension repositories", message: "Extension repositories" }) },
     { id: 'reader', label: t({ id: "Reader", message: "Reader" }) },
     { id: 'trackers', label: t({ id: "Trackers", message: "Trackers" }) },
+    ...(syncSupported?[{id:'device-sync' as const,label:t({id:'Device sync',message:'Device sync'})}]:[]),
     { id: 'transfer', label: t({ id: 'Import & export', message: 'Import & export' }) },
   ] as const;
 
@@ -1494,7 +1514,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           event.preventDefault();
           const query = settingsQuery.trim();
           if (!query || busy || transferBusy) return;
-          if (matchesTransferSettings(query)) openSettings('transfer');
+          if(syncSupported && /sync|komikku|device|cloud/i.test(query)) openSettings('device-sync');
+          else if (matchesTransferSettings(query)) openSettings('transfer');
           else openSettings('reader', query);
         }}>
           <label data-tsugi-search-entry>
@@ -1511,7 +1532,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             <input value={globalQuery} onChange={event=>setGlobalQuery(event.target.value)} maxLength={200} disabled={busy||transferBusy} placeholder={t({id:'Search manga',message:'Search manga'})} aria-label={t({id:'Global manga search',message:'Global manga search'})}/>
             {!!globalQuery.trim()&&<SearchAction disabled={busy||transferBusy} label={t({id:'Search',message:'Search'})}/>}
           </form>
-          <button type="button" className="tsugi-read-action" disabled={busy||transferBusy} onClick={()=>openSettings('reader')}><BrushSliders aria-hidden/><Trans id="Reading settings">Reading settings</Trans></button>
+          {syncStatus?.connected&&<button type="button" className="tsugi-read-action" disabled={busy||transferBusy} onClick={syncDevices}><FiRefreshCw aria-hidden/><Trans id="Sync now">Sync now</Trans></button>}<button type="button" className="tsugi-read-action" disabled={busy||transferBusy} onClick={()=>openSettings('reader')}><BrushSliders aria-hidden/><Trans id="Reading settings">Reading settings</Trans></button>
         </div> : !(tab === 'browse' && (browseTab === 'search'||browseTab==='web-sources') && !details && !previewManga) &&
           <form className="tsugi-manga-global-search" data-tsugi-search="bar"
             onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy || transferBusy) return; switchBrowse('search'); void searchAll(); }}>
@@ -1671,7 +1692,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {settingsSections.map(({ id, label }) => <button key={id} type="button" disabled={busy || transferBusy} aria-current={settingsPage === id ? 'page' : undefined} onClick={() => openSettings(id)}>{label}</button>)}
           <SelectionGlide kind="border" selection={settingsPage} keyboard/>
         </nav>}
-        {settingsPage === null ? <div className="tsugi-reading-settings-index">{settingRow(t({ id: "Extension repositories", message: "Extension repositories" }), t({ id: "Add or remove trusted extension stores.", message: "Add or remove trusted extension stores." }), 'repositories')}{settingRow(t({ id: "Reader", message: "Reader" }), t({ id: "Set the default reading layout, appearance and controls.", message: "Set the default reading layout, appearance and controls." }), 'reader')}{settingRow(t({ id: "Trackers", message: "Trackers" }), t({ id: "See tracking services available in the reading engine.", message: "See tracking services available in the reading engine." }), 'trackers')}{settingRow(t({ id: 'Import & export', message: 'Import & export' }), t({ id: 'Reader transfer settings description', message: 'Import manga lists and backups, or export your reading collection.' }), 'transfer')}</div>
+        {settingsPage === null ? <div className="tsugi-reading-settings-index">{settingRow(t({ id: "Extension repositories", message: "Extension repositories" }), t({ id: "Add or remove trusted extension stores.", message: "Add or remove trusted extension stores." }), 'repositories')}{settingRow(t({ id: "Reader", message: "Reader" }), t({ id: "Set the default reading layout, appearance and controls.", message: "Set the default reading layout, appearance and controls." }), 'reader')}{settingRow(t({ id: "Trackers", message: "Trackers" }), t({ id: "See tracking services available in the reading engine.", message: "See tracking services available in the reading engine." }), 'trackers')}{settingRow(t({ id: 'Import & export', message: 'Import & export' }), t({ id: 'Reader transfer settings description', message: 'Import manga lists and backups, or export your reading collection.' }), 'transfer')}{syncSupported&&settingRow(t({id:'Device sync',message:'Device sync'}),t({id:'Device sync settings description',message:'Sync manga chapter and page progress with Komikku.'}),'device-sync')}</div>
+          : settingsPage === 'device-sync' ? <DeviceSyncSettings status={syncStatus} busy={busy} run={run} onStatus={setSyncStatus} sync={syncDevices}/>
           : settingsPage === 'transfer' ? <ReaderTransferSettings target={transferTarget} onTarget={setTransferTarget} busy={busy || transferBusy} onBusyChange={setTransferBusy} run={run} onLocal={openLocalComicImport} onBatch={()=>switchTab('batch')} onMalShelf={openMalShelf} onAniListShelf={()=>{setCategoryFilter(0);setLibraryView('anilist');switchTab('library');}} onFullBackup={desktopArea?.openSettings} />
           : settingsPage === 'trackers' ? <section className="tsugi-reading-settings-index">
               <h2 className="text-xl font-semibold"><Trans id="Trackers">Trackers</Trans></h2>

@@ -59,6 +59,8 @@ import { InputSetup } from './components/shell/input-setup';
 import { CrashReportDialog } from './components/shell/crash-report';
 import { SplashEnd } from './lib/splash';
 import { kaiEdition, kaiDistribution } from './lib/edition';
+import { desktopVideoActive } from '@/lib/playback/media-owner';
+import { useLive } from '@/lib/live-value';
 import { DesktopAreaContext, initialDesktopArea, moviesEntryArea, readStartupArea, readReaderFirst, saveReaderFirst, allowsMusicPlayback, readStreamingDestination, saveStreamingDestination, readRememberedWatchProfile, saveRememberedWatchProfile, rememberedHub, validWatchProfile, type StreamingDestination, type DesktopArea, type WatchEntryPane, type MusicWorkspaceIntent } from './lib/desktop-area';
 import { restoreStartupWorkspace, useWorkspaceScope, useRememberStartup, safeWorkspace, writeMemory, type Workspace } from './lib/workspace-navigation-memory';
 import type { ResumeRow, ResumeTarget } from './lib/up-next';
@@ -436,6 +438,7 @@ function StandaloneContent({initialArea,initialReadPane}:{initialArea?:DesktopAr
   const [watchAnimeSearch,setWatchAnimeSearch]=React.useState('');
   const [watchPane,setWatchPane]=React.useState<WatchEntryPane>(()=>rememberedHub(streamingDestination));
   const [watchPlaying,setWatchPlaying]=React.useState(false);
+  const videoActive=useLive(desktopVideoActive);
   React.useEffect(() => { if (area !== 'watch' || watchPlaying) closeMoodMix(); }, [area, watchPlaying, closeMoodMix]);
   const [watchResumePane,setWatchResumePane]=React.useState<'hubs'|'home'|'anime'>(()=>rememberedHub(streamingDestination));
   const confirmWatchProfile=React.useCallback((id:number|undefined)=>{setInitialWatchProfile(id);saveRememberedWatchProfile(id);},[]);
@@ -528,7 +531,7 @@ function StandaloneContent({initialArea,initialReadPane}:{initialArea?:DesktopAr
   // The same handlers used by the rail, settings, and Up Next own these
   // commands. No provider search or media resolution happens from typing.
   const currentMusic=musicResumeRows.find(row=>row.current&&row.available);
-  const allowMusicCommands=allowsMusicPlayback(area,watchPlaying)&&!(area==='read'&&readPane==='stories');
+  const allowMusicCommands=allowsMusicPlayback(area,watchPlaying,videoActive)&&!(area==='read'&&readPane==='stories');
   const spotlightActions:SpotlightAction[]=libraryQuery!==null&&!activeMediaSurface()?[
     {id:'home',label:t`Open Home`,icon:'home',open:openWelcome},
     {id:'video',label:kaiEdition?t`Open AIOStreams`:t`Open Movies & TV`,icon:'video',open:openMovies,rememberable:kaiEdition},
@@ -704,9 +707,9 @@ function StandaloneContent({initialArea,initialReadPane}:{initialArea?:DesktopAr
         <ServerInfoProvider value={NO_SERVER_INFO}>
           <MusicPage
             visible={area === 'music'}
-            playbackAllowed={allowsMusicPlayback(area,watchPlaying) && !(area === 'read' && readPane === 'stories')}
+            playbackAllowed={allowsMusicPlayback(area,watchPlaying,videoActive) && !(area === 'read' && readPane === 'stories')}
             reading={area === 'read' || area === 'vault'}
-            watchCompanion={area === 'watch' && !watchPlaying}
+            watchCompanion={(area === 'video' || area === 'watch') && allowMusicCommands}
             moodMixTitle={area === 'watch' && !watchPlaying ? moodMixTitle : null}
             onMoodMixClosed={closeMoodMix}
             searchIntent={musicSearchIntent}

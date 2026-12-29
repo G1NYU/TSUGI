@@ -11,6 +11,7 @@ import { currentHost } from '@/lib/hosts';
 import { settings, useSetting, type TrailerSpot } from '@/lib/settings';
 import { usePageShown } from '@/lib/page-shown';
 import { usePlayback } from '@/lib/playback/session';
+import { desktopMusicBusy } from '@/lib/playback/media-owner';
 import { useParty } from '@/lib/party/party';
 import { usePlayer } from '@/lib/playback/use-player';
 import { usePlayhead } from '@/lib/playback/playhead';
@@ -133,7 +134,8 @@ export function useTrailerAutoplayAvailable(enabled = true): boolean {
 export function useTrailersOn(spot: TrailerSpot): boolean {
   const allowed = useTrailersAllowed(spot);
   const ready = useTrailerContextReady();
-  return allowed && ready;
+  const musicBusy = useLive(desktopMusicBusy);
+  return allowed && ready && !musicBusy;
 }
 
 /** Also used by standalone Watch, which has no Jellyfin item session. */

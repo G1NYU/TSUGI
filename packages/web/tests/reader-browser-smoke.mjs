@@ -1,3 +1,4 @@
+import { verifyAioMusicContinuityBrowser } from './aio-music-continuity-browser.mjs';
 import { verifySleepTimerBrowser } from './sleep-timer-browser.mjs';
 import { verifyWorkspaceMemoryBrowser } from './workspace-memory-browser.mjs';
 import { verifyKaiProfileGlassDock } from './kai-profile-glass-dock-browser.mjs';
@@ -321,7 +322,7 @@ readerSmoke: try {
     state.emitMusicControl = (epoch, action) => emit({ type: 'music-floating-command', epoch, command: { action } });
     state.emitBrowserAudioMeter = (request, level) => emit({ type: 'music-browser-meter', request, level });
     window.aiostreamsApp = {
-      protocol: 2, version: 'fixture', platform: 'windows', reading: !new URLSearchParams(location.search).has('readerSetup'), readingSetup: true, readingWebview: new URLSearchParams(location.search).has('sourceWebview'), backupStore: true, tsugiReleaseCheck: true, youtubeMusic: true, youtubeMusicDiscography: true, musicFloating: enableFloating === true, musicFloatingCatalogue: enableFloating === true, nativeMusicAudio: true, torbox: true, device: 'Fixture',
+      protocol: 2, version: 'fixture', platform: 'windows', reading: !new URLSearchParams(location.search).has('readerSetup'), readingSetup: true, readingSync: new URLSearchParams(location.search).has('deviceSync'), readingWebview: new URLSearchParams(location.search).has('sourceWebview'), backupStore: true, tsugiReleaseCheck: true, youtubeMusic: true, youtubeMusicDiscography: true, musicFloating: enableFloating === true, musicFloatingCatalogue: enableFloating === true, nativeMusicAudio: true, torbox: true, device: 'Fixture',
       subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
       send(message) {
         if (message.type === 'open-community' && state.chapterDiscussions) {
@@ -661,6 +662,15 @@ readerSmoke: try {
             } else { error='Unexpected engine fixture request: '+q.kind; }
             break;
           }
+          case 'device-sync-status': data = state.deviceSyncStatus || {connected:false,server:null,lastSync:null}; break;
+          case 'device-sync-pair':
+            if(a.server!=='https://sync.example.org'||a.token!=='synthetic-device-token'){error='Fixture refused key';break;}
+            data=state.deviceSyncStatus={connected:true,server:a.server,lastSync:null};break;
+          case 'device-sync-now':
+            if(state.failDeviceSync){error='Fixture sync failed. Local reading data retained.';break;}
+            data=state.deviceSyncStatus={...state.deviceSyncStatus,lastSync:1700000000000};
+            chapters[0].lastPageRead=1;state.heroFeatured=true;break;
+          case 'device-sync-disconnect':data=state.deviceSyncStatus={connected:false,server:null,lastSync:null};break;
           case 'library': data = nodes([state.heroFeatured ? {...manga,lastReadChapter:{...chapters[0],lastReadAt:200}} : manga, { id: '2', title: 'ZZ Missing Fixture', author: 'Tsugi', inLibrary: true, unreadCount: 0, ...(state.heroFeatured?{lastReadChapter:{...chapters[0],id:21,lastReadAt:100}}:{}) }, ...(state.titleSettingsFixture ? [{...replacement,title:'Second reader fixture',inLibrary:true}] : [replacement, batchTitle].filter(item => item.inLibrary)), ...(state.performanceRows ?? [])]); break;
           case 'set-library': {
             const target = [manga, replacement, batchTitle].find(item => Number(item.id) === a.id);
@@ -924,6 +934,7 @@ readerSmoke: try {
     ['verifyAioVersionFilterMemoryBrowser', browser => verifyAioVersionFilterMemoryBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAioSubtitleGroupingBrowser', browser => verifyAioSubtitleGroupingBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyAioContinuationBrowser', browser => verifyAioContinuationBrowser({browser,origin,installDesktopFixture})],
+    ['verifyAioMusicContinuityBrowser', browser => verifyAioMusicContinuityBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyAioNativeStreamEngineBrowser', browser => verifyAioNativeStreamEngineBrowser({browser,origin,installDesktopFixture})],
     ['verifyAioDirectLinkBrowser', browser => verifyAioDirectLinkBrowser({browser,origin,installDesktopFixture})],
     ['verifyAioVideoFailoverBrowser', browser => verifyAioVideoFailoverBrowser({browser,origin,installDesktopFixture})],
@@ -958,6 +969,7 @@ readerSmoke: try {
     ['verifyMusicMoodBrowser', browser => verifyMusicMoodBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicAlbumDiscsBrowser', browser => verifyMusicAlbumDiscsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicTrackInformationBrowser', browser => verifyMusicTrackInformationBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyReaderDeviceSyncBrowser', browser => verifyReaderDeviceSyncBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderSourceWebviewBrowser', browser => verifyReaderSourceWebviewBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderSetupBrowser', browser => verifyReaderSetupBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyReaderHeroBrowser', browser => verifyReaderHeroBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -2632,7 +2644,7 @@ readerSmoke: try {
   console.log('PASS: confirmed chapter boundary retries native release without completing or opening early.');
   // A real local WAV exercises the HTML audio element, not just a policy
   // function or synthetic native status. Keep it playing through the Read
-  // transition, then verify the video environment stops competing audio.
+  // transition, then verify entering the Movies hub does not interrupt it.
   await page.evaluate(() => { window.__readerFixture.failCloseOnce = true; });
   await reader.getByRole('button', { name: 'Chapters', exact: true }).click();
   await reader.getByRole('alert').filter({ hasText: 'Fixture close busy' }).waitFor();
@@ -2848,8 +2860,12 @@ readerSmoke: try {
   await capture('07-reading-with-music');
   await reader.getByRole('button', { name: 'Chapters', exact: true }).click();
   await readMedia.getByRole('button', { name: 'Movies & TV', exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused === true);
-  console.log('PASS: real local WAV playback continues in a chapter, focus mode and Music round trip; video entry pauses music.');
+  const movieEntryAudio=await page.locator('[data-ui="tsugi-audio-engine"]').evaluate(audio=>({request:audio.dataset.audioRequest,position:audio.currentTime}));
+  await page.waitForFunction(({request,position})=>{
+    const audio=document.querySelector('[data-ui="tsugi-audio-engine"]');
+    return audio?.dataset.audioRequest===request&&!audio.paused&&audio.currentTime>position+.1;
+  },movieEntryAudio);
+  console.log('PASS: real local WAV playback continues in a chapter, focus mode, Music round trip and Movies browsing.');
   // Exercise the real frontend native audio protocol with synthetic metadata
   // and a fake native transport. Never contact YouTube or resolve a real URL.
   await entryDestinations.getByRole('button', { name: 'Music', exact: true }).click();
@@ -3441,8 +3457,10 @@ readerSmoke: try {
   assert.deepEqual(nativeMessages.filter(m => m.action === 'pause').map(m => m.value), [1, 0]);
   await reader.getByRole('button', { name: 'Chapters', exact: true }).click();
   await readMedia.getByRole('button', { name: 'Movies & TV', exact: true }).click();
-  await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(m => m.action === 'stop'));
-  console.log('PASS: simulated native music transport remains loaded through Read and Music round trip; video entry sends stop.');
+  await page.locator('[data-ui="reading-music-controls"]').getByRole('button',{name:'Pause',exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.__readerFixture.nativeRequest),nativeRequest,'Movies browsing retains native request');
+  assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.action==='stop').length),0);
+  console.log('PASS: simulated native music transport remains loaded through Read, Music and Movies browsing.');
   await page.evaluate(() => { window.__readerFixture.transferEnabled = true; window.__readerFixture.enableMigrationPages(); });
   await entryDestinations.getByRole('button', { name: 'Read', exact: true }).click();
   await rail.waitFor();
@@ -3795,4 +3813,42 @@ async function verifyReaderSourceWebviewBrowser({ browser, origin, installDeskto
     }
   }
   console.log('PASS: Reader source WebView action at reported and compact widths, keyboard, error, and retry.');
+}
+
+async function verifyReaderDeviceSyncBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  for(const [width,height] of [[2048,1124],[440,850]]){
+    const page=await browser.newPage({viewport:{width,height},locale:'en-GB'});
+    try{
+      await page.addInitScript({content: `(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');`});
+      await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+      await page.goto(origin+'/?deviceSync',{waitUntil:'domcontentloaded'});
+      await page.locator('[data-page="read"]').waitFor();
+      await page.getByRole('button',{name:'Reading settings',exact:true}).click();
+      const nav=page.getByRole('navigation',{name:'Reader settings sections'});
+      if(await nav.locator('select').isVisible())await nav.locator('select').selectOption('device-sync');
+      else await nav.getByRole('button',{name:'Device sync',exact:true}).click();
+      const pane=page.locator('[data-ui="reader-device-sync"]');
+      await pane.getByRole('heading',{name:'Device sync',exact:true}).waitFor();
+      if(await pane.getByRole('button',{name:'Check device sync connection'}).isVisible())await pane.getByRole('button',{name:'Check device sync connection'}).click();
+      const url=pane.getByRole('textbox',{name:'SyncYomi server'});
+      await url.fill('https://sync.example.org');
+      await pane.getByLabel('Device API key').fill('synthetic-device-token');
+      await pane.getByRole('button',{name:'Connect device sync'}).click();
+      await pane.getByText('Paired, not synced yet').waitFor();
+      assert.equal(await pane.locator('input[type=password]').count(),0);
+      assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='device-sync-now').length),0);
+      const sync=pane.getByRole('button',{name:'Sync now',exact:true});
+      const rect=await sync.boundingBox();assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=width&&rect.height>=32);
+      await page.evaluate(()=>{window.__readerFixture.failDeviceSync=true;});
+      await sync.click();await page.getByText('Fixture sync failed. Local reading data retained.',{exact:true}).waitFor();
+      await page.evaluate(()=>{window.__readerFixture.failDeviceSync=false;});
+      await sync.click();await pane.getByText('Last verified sync',{exact:false}).waitFor();
+      assert.ok(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='library').length)>=2);
+      if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-device-sync-'+width+'.png'});
+      await pane.getByRole('button',{name:'Disconnect',exact:true}).click();
+      await pane.getByRole('button',{name:'Connect device sync'}).waitFor();
+      assert.equal(await page.evaluate(()=>Object.values(localStorage).some(v=>v.includes('synthetic-device-token'))),false);
+    }finally{await page.close();}
+  }
+  console.log('PASS: Reader device sync pair, explicit sync, error/retry, local refresh, disconnect and compact geometry.');
 }

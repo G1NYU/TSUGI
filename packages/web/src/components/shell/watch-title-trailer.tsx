@@ -2,6 +2,8 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { LuMaximize, LuX } from 'react-icons/lu';
+import { desktopMusicBusy } from '@/lib/playback/media-owner';
+import { useLive } from '@/lib/live-value';
 import { KnownTrailerPreview, trailerCanFrame, useTrailerAutoplayAvailable, useTrailerContextReady } from '@/features/trailers/preview';
 import type { TmdbTrailer } from '@/lib/hosts/shell/stremio';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
@@ -21,6 +23,7 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
 }){
   const [delay]=useSetting(settings.interface.watchTitleTrailerSeconds);
   const ready=useTrailerContextReady();
+  const musicBusy=useLive(desktopMusicBusy);
   const canAuto=useTrailerAutoplayAvailable(automatic);
   const hasResolver=!!currentHost().resolveYouTube;
   const [slot,setSlot]=React.useState<HTMLDivElement|null>(null);
@@ -74,7 +77,7 @@ export function WatchTitleTrailer({title,itemId,trailers,active,automatic,manual
     setManualMode(trailerCanFrame()&&fitsViewport(slot)&&within?'inline':'full');
   },[manual,slot,manualMode,width]);
 
-  const allowed=active&&ready&&canAuto&&hasResolver&&automatic&&!manual&&width>0;
+  const allowed=active&&ready&&!musicBusy&&canAuto&&hasResolver&&automatic&&!manual&&width>0;
   React.useEffect(()=>{
     if(!allowed||!slot||attempted)return;
     let timer:number|undefined;

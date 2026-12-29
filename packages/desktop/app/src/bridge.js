@@ -177,6 +177,7 @@
     reading: __READING__,
     readingWebview: __READING_WEBVIEW__,
     readingSetup: __READING_SETUP__,
+    readingSync: __READING_SETUP__,
     novelSources: __PLATFORM__ === 'windows' && __READING_SETUP__,
     backupStore: __BACKUP_STORE__,
     musicFloating: __PLATFORM__ === 'windows' && __BACKUP_STORE__,

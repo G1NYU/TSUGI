@@ -69,6 +69,7 @@ import { supportsDeezerMetadata } from '@/lib/hosts/shell/deezer-metadata';
 import { supportsSoundCloudMusic } from '@/lib/hosts/shell/soundcloud-music';
 import { publicSoundCloudId } from '@/lib/music/soundcloud';
 import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
+import { desktopMusicBusy, desktopVideoActive } from '@/lib/playback/media-owner';
 import { decoderAudioBadges, providerAudioBadges, type AudioBadge } from '@/lib/music/audio-format';
 import { activeAudioBadgePack, readAudioBadgePreferences, saveAudioBadgePreferences, type AudioBadgePreferences } from '@/lib/music/audio-badge-pack';
 import { MusicPlayer, type RepeatMode } from './player';
@@ -489,8 +490,10 @@ export function MusicPage({
   const localTracks = React.useMemo(() => [...sessionTracks, ...folderTracks, ...savedAudioTracks], [sessionTracks, folderTracks, savedAudioTracks]);
   const localURLs = React.useRef(new Map<string,string>());
   const folderURL = React.useRef<string | null>(null);
+  const permittedByHub = React.useRef(playbackAllowed);
+  permittedByHub.current = playbackAllowed;
   const playbackAllowedRef = React.useRef(playbackAllowed);
-  playbackAllowedRef.current = playbackAllowed;
+  playbackAllowedRef.current = playbackAllowed && !desktopVideoActive.get();
   const autoMixToastStyle = { marginTop: 32 }; // Clear the native window controls on compact screens.
   const LOCAL_SOURCE = LOCAL_QUEUE_SOURCE;
   const [settingsOpen, setSettingsOpen] = React.useState(false);
@@ -1445,27 +1448,50 @@ export function MusicPage({
     if (!visible) setExpanded(false);
   }, [visible]);
 
-  React.useEffect(() => {
-    if (!playbackAllowed) {
-      if (startupProbe.current) { cancelStartupProbe(); setResolving(false); }
-      if (importedSelection.current || discoveryPlaybackIntent.current !== null) cancelSearch();
-      if (streamResolution.current) {
-        advancePlaybackRequest();
-        setResolving(false);
-      }
-      if (broadcast) { stopBroadcast(); setExpanded(false); return; }
-      // Stop native music before entering the native video environment.
-      if (nativeAudio.current || nativeMusicSourceId(playingSourceId)) {
-        advancePlaybackRequest();
-        stopNativeAudio();
-        setResolving(false);
-      }
-      if (browserSession.current) browserSession.current.shouldPlay = false;
-      audioRef.current?.pause();
-      setPaused(true);
-      setExpanded(false);
+  // A claim arrives synchronously before the video engine sends its load.
+  // Stop or cancel the exact music session, not the queue or its output choice.
+  const interrupted = React.useRef(false);
+  const suspendMusic = React.useRef(() => {});
+  suspendMusic.current = () => {
+    if (interrupted.current) return;
+    interrupted.current = true;
+    playbackAllowedRef.current = false;
+    if (importedSelection.current || discoveryPlaybackIntent.current !== null) cancelSearch();
+    if (broadcast) { stopBroadcast(); setExpanded(false); return; }
+    if (playing && (resolving || nativeAudio.current || browserSession.current || streamResolution.current)) {
+      const session = browserSession.current;
+      const audio = audioRef.current;
+      const checkpoint = resumeOnPlay.current ?? nativeAudio.current?.resumeAt ?? session?.resumeAt ??
+        (session && audio && Number.isFinite(audio.currentTime) ? Math.max(0, audio.currentTime) : queuePosition.current);
+      resumeOnPlay.current = checkpoint;
+      queuePosition.current = checkpoint;
+      setPosition(checkpoint);
+      const confirmed = confirmedPlayback === playbackRequest.current;
+      const request = advancePlaybackRequest();
+      if (confirmed) setConfirmedPlayback(request);
+      stopNativeAudio();
+      clearBrowserAudio();
+      setResolving(false);
     }
+    setRadioEnd(null);
+    setPaused(true);
+    setExpanded(false);
+  };
+  React.useLayoutEffect(() => desktopVideoActive.subscribe(() => {
+    if (desktopVideoActive.get()) suspendMusic.current();
+    else {
+      interrupted.current = false;
+      playbackAllowedRef.current = permittedByHub.current;
+    }
+  }), []);
+  React.useLayoutEffect(() => {
+    if (!playbackAllowedRef.current) suspendMusic.current();
+    else interrupted.current = false;
   }, [playbackAllowed]);
+  React.useLayoutEffect(() => {
+    desktopMusicBusy.set(playbackAllowed && !!playing && (!paused || resolving));
+    return () => desktopMusicBusy.set(false);
+  }, [playbackAllowed, playing, paused, resolving]);
 
   React.useEffect(() => {
     const controller = new AbortController();
@@ -1847,6 +1873,7 @@ export function MusicPage({
 
   async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt?: number,
     fade?: { from: string; epoch: number }, preparedStream?: EclipseStream, eclipseOnly = false, retrySameSource = false, explicitAlternate = false, previousRecovery?: RecordingRecovery) {
+    if (!playbackAllowedRef.current) return;
     eclipseOnly ||= fromQueue && queueRef.current[at]?.eclipseOnly === true;
     const recovery = previousRecovery ?? (connectedSources.current.some(item=>item.id===source.id) && !isNetworkMusicSource(source.id)
       ? { source, track, attempted: new Set([source.id]) } : undefined);
@@ -1936,13 +1963,7 @@ export function MusicPage({
         toast.info(t`Exact match found on ${sourceName}.`);
       }
       if (request !== playbackRequest.current || controller.signal.aborted) return;
-      if (!playbackAllowedRef.current) {
-        setPlaying(null);
-        setPlayingSourceId('');
-        setQueue([]);
-        setQueueIndex(-1);
-        return;
-      }
+      if (!playbackAllowedRef.current) return;
       setQuality(stream.quality ?? stream.format ?? '');
       setAudioBadges(providerAudioBadges(stream.format, stream.quality));
       if (nativeMusicKind(playbackSource.kind) || isNetworkMusicSource(playbackSource.id)) {
@@ -2109,6 +2130,7 @@ export function MusicPage({
   }
 
   async function playLocalTrack(track: EclipseTrack, at: number, fromQueue = false, resumeAt?: number) {
+    if (!playbackAllowedRef.current) return;
     resumeAt ??= trackResume.positionFor(LOCAL_SOURCE,track.id,track.duration);
     const sessionUrl = localURLs.current.get(track.id);
     const file = folderFiles.get(track.id);
@@ -2152,13 +2174,7 @@ export function MusicPage({
       if (file||saved) {
         const selected = saved ? await getVaultAudioFile(saved) : await file!.file.getFile();
         if (request !== playbackRequest.current) return;
-        if (!playbackAllowedRef.current) {
-          setPlaying(null);
-          setPlayingSourceId('');
-          setQueue([]);
-          setQueueIndex(-1);
-          return;
-        }
+        if (!playbackAllowedRef.current) return;
         if (file && !folderFileMatches(file,selected)) {
           setPlayError(t`This local file changed since it was scanned. Locate the original file or rescan the folder.`);
           return;
@@ -2577,7 +2593,12 @@ export function MusicPage({
     // An explicit retry is not a new queue selection. In particular, a verified
     // alternate recording can be playing while the original queue owner stays
     // unchanged. Resolve a fresh stream for the current recording and keep its place.
-    if (playing && playError) {
+    if (resumeOnPlay.current !== null && !playError && playing &&
+      queueRef.current[queueIndex]?.id === playing.id && queueRef.current[queueIndex]?.queueSourceId === playingSourceId) {
+      playQueueAt(queueIndex);
+      return;
+    }
+    if (playing && (playError || resumeOnPlay.current !== null)) {
       const checkpoint = resumeOnPlay.current ?? position;
       if (playingSourceId === LOCAL_SOURCE) {
         void playLocalTrack(playing, queueIndex, true, checkpoint);
@@ -2588,7 +2609,6 @@ export function MusicPage({
       else toast.error(t`Connect the original music source to play this track.`);
       return;
     }
-    if (resumeOnPlay.current !== null && playing && queueIndex >= 0) { playQueueAt(queueIndex); return; }
     if (nativeAudio.current) {
       if (!resolving) nativeControl(nativeFade ? 'pause-fade' : 'pause', paused ? 0 : 1);
       return;
@@ -2676,7 +2696,7 @@ export function MusicPage({
   }, [visible, playbackAllowed, desktopArea?.resumeTarget]);
 
   function next(auto = false) {
-    if (broadcast || themeVideoActiveRef.current) return;
+    if (!playbackAllowedRef.current || broadcast || themeVideoActiveRef.current) return;
     if (auto && playing && !isNetworkMusicSource(playingSourceId)) trackResume.finish(playingSourceId,playing.id);
     if (auto && stopAfterRequest.current === playbackRequest.current) {
       setStopAfter(false);
@@ -3024,7 +3044,10 @@ export function MusicPage({
       const at = Math.min(current.resumeAt, message.duration);
       current.resumeAt = undefined;
       nativeControl('seek', at);
-    } else if (current.resumeAt === undefined && Number.isFinite(message.position)) setPosition(Math.max(0, message.position));
+    } else if (current.resumeAt === undefined && Number.isFinite(message.position)) {
+      queuePosition.current = Math.max(0, message.position);
+      setPosition(queuePosition.current);
+    }
     setResolving(message.status === 'loading');
     setPaused(message.status !== 'playing');
     if (message.status === 'playing' && !current.recorded) {
@@ -3289,7 +3312,7 @@ export function MusicPage({
 
   return (
     <>
-    {(reading||watchCompanion) && playing && readingPlayerMode!=='closed' && <div className="tsugi-reading-music" data-ui="reading-music-controls" data-mode={readingPlayerMode}>
+    {(reading||watchCompanion) && playbackAllowed && playing && readingPlayerMode!=='closed' && <div className="tsugi-reading-music" data-ui="reading-music-controls" data-mode={readingPlayerMode}>
       <div className="tsugi-reading-track"><strong className="truncate" title={playing.title}>{playing.title}</strong>{playing.artist && readingPlayerMode==='full' && <small className="truncate">{playing.artist}</small>}</div>
       {readingPlayerMode==='full'&&<button type="button" disabled={resolving || !!broadcast} onClick={previous} aria-label={t({ id: "Previous track", message: "Previous track" })} className="tsugi-transport-button" data-transport-action="previous"><TransportGlyph action="previous" /></button>}
       <button type="button" disabled={resolving} onClick={toggle} aria-label={paused ? t({ id: "Play", message: "Play" }) : t({ id: "Pause", message: "Pause" })} className="tsugi-transport-button" data-transport-action="toggle"><TransportGlyph action="toggle" paused={paused} /></button>
@@ -3897,7 +3920,10 @@ export function MusicPage({
           }}
           onTimeUpdate={(event) => {
             const session = currentBrowserSession(event.currentTarget);
-            if (!broadcast && session && session.resumeAt === null) setPosition(event.currentTarget.currentTime);
+            if (!broadcast && session && session.resumeAt === null) {
+              queuePosition.current = event.currentTarget.currentTime;
+              setPosition(queuePosition.current);
+            }
           }}
           onPlay={(event) => {
             const audio = event.currentTarget;

@@ -7,6 +7,8 @@
 mod queue;
 #[cfg(windows)]
 pub use queue::{TrackerActor, provider_from_id};
+#[cfg(windows)]
+pub(crate) use queue::crypt as reader_secret_crypt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{

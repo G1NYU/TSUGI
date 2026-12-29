@@ -132,6 +132,77 @@ fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, &'static str> {
     let mut expanded = Vec::new(); GzDecoder::new(bytes).take(MAX_BYTES as u64 + 1).read_to_end(&mut expanded).map_err(|_| INVALID)?;
     if expanded.len() > MAX_BYTES { return Err(INVALID); } Ok(expanded)
 }
+// The device sync pathway must confirm exact source/title/chapter progress,
+// not just the upstream job's success flag (which can mask a restore failure).
+pub(super) fn verify_sync_progress(remote: &[u8], local: &[u8]) -> Result<(), &'static str> {
+    fn positions(raw: &[u8]) -> Result<BTreeMap<(String,String,String),(i64,i64,i64)>, &'static str> {
+        let mut out = BTreeMap::new();
+        for manga in messages(&parse(raw)?, 1, 10000)? {
+            let (source, title) = key(&manga)?;
+            // Local files are not portable across devices.
+            if source == "0" || title.is_empty() { continue; }
+            for chapter in messages(&manga, 16, 10000)? {
+                let url = text_value(&chapter, 1)?;
+                let progress = (int(&chapter,4)?, int(&chapter,5)?, int(&chapter,6)?);
+                if url.is_empty() || progress.2 < 0 { return Err(INVALID); }
+                if out.insert((source.clone(),title.clone(),url),progress).is_some() { return Err(INVALID); }
+            }
+        }
+        Ok(out)
+    }
+    let local = positions(local)?;
+    for (identity, expected) in positions(remote)? {
+        // A remote non-favourite title may not be retained by the local engine.
+        // Never silently ignore a missing chapter with recorded progress.
+        if local.get(&identity) != Some(&expected) && (local.contains_key(&identity) || expected != (0,0,0)) {
+            return Err("The synced chapter position could not be verified in the local library.");
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_sync_upload(raw: &[u8]) -> Result<(), &'static str> {
+    validate_sync_records(&gunzip(raw)?, false)
+}
+pub(super) fn validate_sync_download(raw: &[u8]) -> Result<(), &'static str> {
+    validate_sync_records(raw, true)
+}
+fn validate_sync_records(raw: &[u8], remote: bool) -> Result<(), &'static str> {
+    let invalid = "Sync blocked: the library includes private notes, settings or tracker data. Use a metadata-only sync library.";
+    let backup = parse(raw)?;
+    if backup.iter().any(|f| !matches!(f.number, 1 | 101) && !(remote && f.number == 2)) { return Err(invalid); }
+    for source in messages(&backup, 101, 10000)? {
+        if source.iter().any(|f| !matches!(f.number, 1 | 2)) { return Err(invalid); }
+    }
+    for manga in messages(&backup, 1, 10000)? {
+        if manga.iter().any(|f| matches!(f.number, 18 | 9000) || (!remote && f.number == 17) ||
+            f.number == 112 && !matches!(f.bytes.as_slice(), b"" | b"{}")) { return Err(invalid); }
+        for chapter in messages(&manga, 16, 10000)? {
+            if chapter.iter().any(|f| f.number == 9000 ||
+                f.number == 13 && !matches!(f.bytes.as_slice(), b"" | b"{}")) { return Err(invalid); }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn sync_progress_and_private_metadata_are_exact() {
+    fn snapshot(source:i64, page:i64, memo:Option<&str>) -> Vec<u8> {
+        let mut chapter = vec![text_field(1,"/chapter/1"),number_field(6,page)];
+        if let Some(memo)=memo { chapter.push(text_field(13,memo)); }
+        let manga=vec![number_field(1,source),text_field(2,"/manga/1"),bytes_field(16,encode(&chapter).unwrap())];
+        encode(&[bytes_field(1,encode(&manga).unwrap())]).unwrap()
+    }
+    let remote=snapshot(9007199254740993,8,None);
+    assert!(verify_sync_progress(&remote,&remote).is_ok());
+    assert!(verify_sync_progress(&remote,&snapshot(9007199254740993,7,None)).is_err());
+    assert!(verify_sync_progress(&remote,&snapshot(9007199254740994,8,None)).is_err());
+    assert!(validate_sync_upload(&gzip(&remote).unwrap()).is_ok());
+    let private=snapshot(9007199254740993,8,Some("private memo"));
+    assert!(validate_sync_upload(&gzip(&private).unwrap()).is_err());
+    assert!(validate_sync_download(&private).is_err());
+}
 fn digest(bytes: &[u8]) -> String { format!("{:x}", Sha256::digest(bytes)) }
 fn label(value: &str, maximum: usize) -> bool { !value.trim().is_empty() && value.chars().count() <= maximum && !value.chars().any(char::is_control) && !value.contains("://") }
 fn identifier(value: &str) -> bool {
@@ -298,7 +369,13 @@ impl MihonImportReview {
 
 impl ReadRuntime {
     fn mihon_export(&self) -> Result<Vec<u8>, &'static str> {
-        let value = self.client.document("mutation TsugiMihonSnapshot { createBackup(input: { flags: { includeManga: true, includeChapters: true, includeCategories: true, includeTracking: true, includeHistory: true, includeClientData: true, includeServerSettings: false } }) { url } }", "createBackup", json!({}))?;
+        self.reader_backup_snapshot("mutation TsugiMihonSnapshot { createBackup(input: { flags: { includeManga: true, includeChapters: true, includeCategories: true, includeTracking: true, includeHistory: true, includeClientData: true, includeServerSettings: false } }) { url } }")
+    }
+    pub(super) fn sync_progress_snapshot(&self) -> Result<Vec<u8>, &'static str> {
+        self.reader_backup_snapshot("mutation TsugiSyncSnapshot { createBackup(input: { flags: { includeManga: true, includeChapters: true, includeCategories: false, includeTracking: false, includeHistory: true, includeClientData: false, includeServerSettings: false } }) { url } }")
+    }
+    fn reader_backup_snapshot(&self, document: &'static str) -> Result<Vec<u8>, &'static str> {
+        let value = self.client.document(document, "createBackup", json!({}))?;
         let path = value["url"].as_str().ok_or(INVALID)?;
         let token = path.strip_prefix("/api/graphql/files/backup/").ok_or(INVALID)?;
         if token.is_empty() || token.len() > 100 || !token.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte)) || !token.ends_with(".tachibk") { return Err(INVALID); }

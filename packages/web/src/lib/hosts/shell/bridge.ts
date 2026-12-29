@@ -328,6 +328,7 @@ interface ShellBridge {
   reading?: boolean;
   readingWebview?: boolean;
   readingSetup?: boolean;
+  readingSync?: boolean;
   novelSources?: boolean;
   backupStore?: boolean;
   tsugiReleaseCheck?: boolean;

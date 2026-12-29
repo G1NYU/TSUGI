@@ -3868,6 +3868,9 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 .tsugi-reading-music[data-mode='minimized'] { max-width:min(244px,calc(100vw - 32px)); }
 @media(max-width:440px) { .tsugi-reading-music { inset-inline-end:12px; max-width:calc(100vw - 24px); gap:2px; padding-inline:8px; } .tsugi-reading-music .tsugi-reading-track { padding-inline-end:4px; } }
 
+/* The same compact transport sits above AIO's own bottom navigation. */
+body:has(.tsugi-video-shell) .tsugi-reading-music { bottom:calc(var(--nav-bar) + 14px); }
+
 /* Floating Reader/Vault playback chrome. Paint the lens behind the contents:
  * blur never touches the title/glyphs or becomes a containing block for them. */
 .tsugi-reading-music {

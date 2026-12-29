@@ -34,6 +34,7 @@ import {
 } from '@/lib/playback/engine';
 import { audioCodes } from '@/lib/playback/track-picks';
 import { currentHost } from '..';
+import { claimDesktopVideo, releaseDesktopVideo } from '@/lib/playback/media-owner';
 import { appBridge, type AppTrack, type ShellMessage } from './bridge';
 import { AddonError } from './stremio';
 import { exoStats } from './exo-stats';
@@ -176,6 +177,8 @@ export const appEngine: EngineFactory = (emit, { launched }) => {
     send('player-stats-overlay', { page });
   };
   const self = {};
+  const claimVideo = () => { if (currentHost().name === 'desktop') claimDesktopVideo(self, external); };
+  const releaseVideo = () => { if (currentHost().name === 'desktop') releaseDesktopVideo(self, external); };
 
   return {
     load(next) {
@@ -295,12 +298,14 @@ export const appEngine: EngineFactory = (emit, { launched }) => {
             return console.warn(m.message);
           case 'external-ended':
             if (!external) return;
+            releaseVideo();
             return emit(
               m.error ? { type: 'failed', error: m.error } : { type: 'closed' }
             );
         }
       });
       if (launched) {
+        claimVideo();
         clearTimeout(linger);
         shell.send({
           type: 'external-open',
@@ -313,6 +318,7 @@ export const appEngine: EngineFactory = (emit, { launched }) => {
         nativeTimer = setTimeout(() => {
           if (generation !== nativeGeneration || loadedBy !== self) return;
           nativeStarted = true;
+          claimVideo();
           send('player-frame', { frame: null });
           send('player-set', { paused: !!next.paused, subtitleDelayMs: next.subtitleDelayMs, ...next.volume });
           report({ fullscreen: !!currentHost().fullscreen?.active() });
@@ -333,6 +339,7 @@ export const appEngine: EngineFactory = (emit, { launched }) => {
         }, 0);
         return;
       }
+      claimVideo();
       send('player-sync');
       // The player keeps pause from the last file.
       send('player-set', {
@@ -351,14 +358,16 @@ export const appEngine: EngineFactory = (emit, { launched }) => {
       unsubscribe = () => {};
       if (statsPage) showOverlay(null);
       if (!external) {
-        if (loadedBy !== self) return;
+        if (loadedBy !== self) { releaseVideo(); return; }
         loadedBy = null;
-        if (file?.openNative && !nativeStarted) return;
-        return send('player-stop');
+        if (file?.openNative && !nativeStarted) { releaseVideo(); return; }
+        send('player-stop');
+        releaseVideo();
+        return;
       }
       if (!moved) send('player-set', { paused: true });
       linger = setTimeout(
-        () => shell.send({ type: 'external-close' }),
+        () => { shell.send({ type: 'external-close' }); releaseVideo(); },
         LINGER_MS
       );
     },
@@ -498,6 +507,7 @@ export const appEngine: EngineFactory = (emit, { launched }) => {
       ? () => {
           clearTimeout(linger);
           shell.send({ type: 'external-close' });
+          releaseVideo();
         }
       : undefined,
     queueNext: external

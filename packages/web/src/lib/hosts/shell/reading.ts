@@ -12,6 +12,8 @@ export type MangaProgressPatch = {
 export type ReadAction =
   | { kind: 'engine-read'; request: EngineReadRequest }
   | { kind: 'prepare' | 'status' | 'sources' | 'source-inventory' | 'library' | 'history' | 'updates' | 'categories' | 'library-update-status' | 'start-library-update' | 'stores' | 'refresh-extensions' | 'trackers' }
+  | { kind: 'device-sync-status' | 'device-sync-now' | 'device-sync-disconnect' }
+  | { kind: 'device-sync-pair'; server: string; token: string }
   | { kind: 'library-page'; offset: number }
   | { kind: 'save-category'; id?: number; name: string }
   | { kind: 'delete-category' | 'cached-manga' | 'backup-manga'; id: number }
@@ -63,6 +65,8 @@ export function supportsReadingSection(): boolean {
   return bridge?.platform === 'windows' && (bridge.reading === true || bridge.readingSetup === true);
 }
 
+export function supportsDeviceSync(): boolean { return appBridge()?.readingSync === true && supportsReading(); }
+
 export function supportsSourceWebview(): boolean {
   return appBridge()?.readingWebview === true && supportsReading();
 }
@@ -80,12 +84,12 @@ let sequence = 0;
 const closingChapters = new Map<string, number>();
 export async function readRequest<T>(action: ReadAction): Promise<T> {
   if (action.kind === 'prepare' ? !supportsReadingSection() : !supportsReading()) throw new Error(t({ id: "Reading is not available in this app.", message: "Reading is not available in this app." }));
-  if (action.kind === 'download-cleanup-candidates' || action.kind === 'review-download-cleanup' || action.kind === 'apply-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'source-preferences' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import') {
+  if (action.kind === 'device-sync-now' || action.kind === 'device-sync-pair' || action.kind === 'download-cleanup-candidates' || action.kind === 'review-download-cleanup' || action.kind === 'apply-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'source-preferences' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import') {
     for (const [session, chapterId] of [...closingChapters]) await closeReadingChapter(chapterId, session);
   }
   const request = 'read-' + Date.now() + '-' + ++sequence;
   const response = await ask({ type: 'read-request', request, action }, 'read-result', {
-    timeoutMs: action.kind === 'prepare' || action.kind === 'open-source-webview' ? 20 * 60_000 : action.kind === 'update-extension' || action.kind === 'apply-download-cleanup' || action.kind === 'review-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import' ? 10 * 60_000 : action.kind === 'tracker-login' ? 240_000 : action.kind === 'global-catalogue' ? 10_000 : 180_000, matches: (message) => message.request === request,
+    timeoutMs: action.kind === 'prepare' || action.kind === 'open-source-webview' ? 20 * 60_000 : action.kind === 'device-sync-now' || action.kind === 'device-sync-pair' || action.kind === 'update-extension' || action.kind === 'apply-download-cleanup' || action.kind === 'review-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import' ? 10 * 60_000 : action.kind === 'tracker-login' ? 240_000 : action.kind === 'global-catalogue' ? 10_000 : 180_000, matches: (message) => message.request === request,
   });
   if (response.error || response.data == null) throw new Error(response.error || t({ id: "Reading request returned no data.", message: "Reading request returned no data." }));
   return response.data as T;
