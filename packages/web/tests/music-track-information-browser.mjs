@@ -213,21 +213,30 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     await page.keyboard.press('Escape');
     await rowMenu.waitFor({state:'hidden'});
     await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Large fixture track 1000');
-    await queueButton.focus();await queueButton.press('Enter');
+    // Capture the exact DOM owner before opening (not a locator that can
+    // resolve a replacement row after close). Visibility alone does not mean
+    // Radix has acquired keyboard focus; establish the keyboard lifecycle.
+    const queueOpener=await queueButton.elementHandle();
+    assert.ok(queueOpener);
+    await queueButton.focus();
+    await page.waitForFunction(button=>document.activeElement===button,queueOpener,{timeout:3500});
+    await queueButton.press('Enter');
     const queueMenu=page.locator('[data-ui="music-queue-menu"][role="menu"]');
-    await queueMenu.getByRole('menuitem',{name:'Play next',exact:true}).waitFor();
+    const nextItem=queueMenu.getByRole('menuitem',{name:'Play next',exact:true});
+    await nextItem.waitFor();
     assert.equal(await queueButton.getAttribute('aria-expanded'),'true');
+    const firstItem=await nextItem.elementHandle();
+    assert.ok(firstItem);
+    await page.waitForFunction(item=>document.activeElement===item,firstItem,{timeout:3500});
     await page.keyboard.press('Escape');
-    await queueMenu.waitFor({state:'hidden'});
+    // Wait through the real portal exit animation and FocusScope teardown,
+    // then require its original connected, visible owner to regain focus.
+    await queueMenu.waitFor({state:'detached'});
     assert.equal(await queueButton.getAttribute('aria-expanded'),'false');
-    // Menu expanded state changes before Radix's close-autofocus lifecycle.
-    // Wait for that actual exact opener focus, never accept a different row.
-    const queueFocusRestored=await queueButton.evaluate(async button=>{
-      const deadline=performance.now()+3500;
-      while(document.activeElement!==button&&performance.now()<deadline)await new Promise(resolve=>requestAnimationFrame(resolve));
-      return document.activeElement===button;
-    });
-    assert.ok(queueFocusRestored,'shared explicit menu restores focus to its actual visible button');
+    await page.waitForFunction(button=>button.isConnected&&document.activeElement===button,queueOpener,{timeout:3500});
+    assert.ok(await queueOpener.isVisible(),'shared explicit menu restores focus to its actual visible button');
+    await queueOpener.dispose();
+    await firstItem.dispose();
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue),beforeLarge,'open/dismiss does not alter queue');
     await queueButton.click();
     await queueMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
