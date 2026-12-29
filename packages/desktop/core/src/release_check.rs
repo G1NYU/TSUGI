@@ -40,6 +40,9 @@ fn build_info(root:&Path)->Option<Value>{
     let value:Value=serde_json::from_slice(bytes.strip_prefix(&[0xef,0xbb,0xbf]).unwrap_or(&bytes)).ok()?;
     (value["repository"]=="G1NYU/TSUGI"&&value["commit"].as_str().is_some_and(|sha|hex(sha,40))).then_some(value)
 }
+/// Protocol 1 promises compatible on-disk profile schema through the
+/// previous-version rollback window; incompatible releases require full Setup.
+pub fn launcher_protocol(root:&Path)->Option<u64>{build_info(root)?.get("launcher_protocol")?.as_u64()}
 pub fn local_identity(root:&Path)->(Option<String>,Option<String>){
     let info=build_info(root);
     let version=info.as_ref().and_then(|row|row["releaseVersion"].as_str())
