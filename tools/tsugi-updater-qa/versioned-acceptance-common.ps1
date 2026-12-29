@@ -148,9 +148,12 @@ function Remove-VerifiedInstall([string]$Root,[switch]$AllUsers,[switch]$ExpectF
 # Native visible HWND, not a process-name timing proxy.
 if (-not ('TsugiAcceptanceWin' -as [type])) { Add-Type -TypeDefinition @'
 using System;
+using System.Text;
 using System.Runtime.InteropServices;
 public static class TsugiAcceptanceWin {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)] static extern int GetClassNameW(IntPtr hwnd, StringBuilder value, int count);
+    public static string ClassName(IntPtr hwnd) { var value=new StringBuilder(256); return GetClassNameW(hwnd,value,value.Capacity)>0?value.ToString():String.Empty; }
 }
 '@ }
 function Wait-ExactApp([string]$Exe,[string]$Digest,[int]$NotPid=0,[int]$TimeoutMs=45000) {
@@ -163,7 +166,7 @@ function Wait-ExactApp([string]$Exe,[string]$Digest,[int]$NotPid=0,[int]$Timeout
         if ($apps.Count -eq 1) {
             $p=$apps[0]; $p.Refresh()
             if (-not $p.HasExited -and $p.MainWindowHandle -ne [IntPtr]::Zero -and
-                [TsugiAcceptanceWin]::IsWindowVisible($p.MainWindowHandle) -and $p.MainWindowTitle -match '^(?i:TSUGI)$') {
+                [TsugiAcceptanceWin]::IsWindowVisible($p.MainWindowHandle) -and [TsugiAcceptanceWin]::ClassName($p.MainWindowHandle) -cne '#32770' -and $p.MainWindowTitle -match '^(?i:TSUGI)$') {
                 $observed=[Diagnostics.Stopwatch]::GetTimestamp()
                 Assert-Hash $p.Path $Digest
                 $p | Add-Member -NotePropertyName TsugiObservedAt -NotePropertyValue $observed -Force
@@ -173,6 +176,29 @@ function Wait-ExactApp([string]$Exe,[string]$Digest,[int]$NotPid=0,[int]$Timeout
         Start-Sleep -Milliseconds 30
     } while ($clock.ElapsedMilliseconds -lt $TimeoutMs)
     throw "Actual exact TSUGI window absent: $Exe"
+}
+
+# Stable launcher may display a real modal error dialog for refused startup.
+# Dismiss only the exact disposable launcher's own #32770 Tsugi dialog.
+# Never mistake an error MessageBox for a visible actual app window.
+function Wait-DeniedLauncher($Process,[string]$ExpectedExe) {
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    do {
+        $Process.Refresh()
+        if ($Process.HasExited) {
+            if ($Process.ExitCode -eq 0) { throw 'Refused launcher returned success' }
+            return
+        }
+        if (-not (Same-Path $Process.Path $ExpectedExe)) { throw 'Wrong process to dismiss' }
+        $hwnd=$Process.MainWindowHandle
+        if ($hwnd -ne [IntPtr]::Zero -and [TsugiAcceptanceWin]::IsWindowVisible($hwnd)) {
+            if ([TsugiAcceptanceWin]::ClassName($hwnd) -cne '#32770' -or $Process.MainWindowTitle -cnotmatch '^(?i:TSUGI)$') { throw 'Locked stable launcher opened an unexpected non-error window' }
+            if (-not $Process.CloseMainWindow() -or -not $Process.WaitForExit(10000) -or $Process.ExitCode -eq 0) { throw 'Locked launcher error dialog did not dismiss with failure' }
+            return
+        }
+        Start-Sleep -Milliseconds 50
+    } while ($clock.ElapsedMilliseconds -lt 10000)
+    throw 'Locked stable launcher did not fail or show its own error dialog'
 }
 function Close-ExactApp($Process,[string]$Exe) {
     $Process.Refresh()

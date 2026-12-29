@@ -88,7 +88,7 @@ function New-Controller([string]$Exe,$Old,$Target,[string]$Mode='normal',[string
     foreach($arg in @('--versioned-prepare-update-fixture',[string]$Old.Id,$path,[string]$Target.Bytes,$Target.Digest,$Target.Commit,"v$($Target.Version)",$Mode)) { $psi.ArgumentList.Add($arg) }
     $clock=[Diagnostics.Stopwatch]::StartNew()
     $p=[Diagnostics.Process]::Start($psi)
-    return [pscustomobject]@{Process=$p;Clock=$clock;Errors=$p.StandardError.ReadToEndAsync();Ready=$false;Verifying=$false;PreparedMs=$null}
+    return [pscustomobject]@{Process=$p;Clock=$clock;Errors=$p.StandardError.ReadToEndAsync();Ready=$false;Hashed=$false;Verifying=$false;PreparedMs=$null}
 }
 function Read-ControllerLine($Controller,[int]$Ms=180000) {
     $task=$Controller.Process.StandardOutput.ReadLineAsync()
@@ -100,8 +100,11 @@ function Read-Ready($Controller,$Target) {
     do {
         $row=Read-ControllerLine $Controller
         if ($null -eq $row) { throw 'Controller exited before READY' }
-        if ($row.phase -ceq 'verifying-stage') {
-            if ($row.bytes_downloaded -ne $Target.Bytes -or $row.total_bytes -ne $Target.Bytes) { throw 'Stage progress did not carry exact candidate bytes' }
+        if ($row.phase -ceq 'verifying-hash') {
+            if ($row.bytes_downloaded -ne $Target.Bytes -or $row.total_bytes -ne $Target.Bytes) { throw 'Hash phase did not carry exact candidate bytes' }
+            $Controller.Hashed=$true
+        } elseif ($row.phase -ceq 'verifying-stage') {
+            if (-not $Controller.Hashed -or $row.bytes_downloaded -ne $Target.Bytes -or $row.total_bytes -ne $Target.Bytes) { throw 'Stage phase missing exact prior hash phase or candidate bytes' }
             $Controller.Verifying=$true
         } elseif ($row.phase -ceq 'ready') {
             if (-not $Controller.Verifying -or $row.commit -cne $Target.Commit -or $row.tag -cne "v$($Target.Version)" -or $row.sha256 -cne $Target.Digest) { throw 'READY disagrees with independently pinned package or missing actual verification phase' }
@@ -173,7 +176,7 @@ function Wait-FastOutcome([string]$PriorCommit,$Target,[int]$OldPid) {
                 if ($apps.Count -gt 1) { throw 'Multiple exact candidate app processes' }
                 if ($apps.Count -eq 1) {
                     $p=$apps[0];$p.Refresh()
-                    if (-not $p.HasExited -and $p.MainWindowHandle -ne [IntPtr]::Zero -and [TsugiAcceptanceWin]::IsWindowVisible($p.MainWindowHandle) -and $p.MainWindowTitle -match '^(?i:TSUGI)$') {
+                    if (-not $p.HasExited -and $p.MainWindowHandle -ne [IntPtr]::Zero -and [TsugiAcceptanceWin]::IsWindowVisible($p.MainWindowHandle) -and [TsugiAcceptanceWin]::ClassName($p.MainWindowHandle) -cne '#32770' -and $p.MainWindowTitle -match '^(?i:TSUGI)$') {
                         $visibleAt=[Diagnostics.Stopwatch]::GetTimestamp()
                         $visibleProcess=$p
                     }
@@ -375,7 +378,7 @@ try {
         $hold=[IO.File]::Open($gate,'Open','ReadWrite','None')
         try {
             $blockedLaunch=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
-            if (-not $blockedLaunch.WaitForExit(10000) -or $blockedLaunch.ExitCode -eq 0) { throw 'Externally held maintenance gate did not refuse stable launch' }
+            Wait-DeniedLauncher $blockedLaunch $launcher
         } finally {$hold.Dispose()}
         $old=Start-Stable $root $A $old.Id
         Assert-Hash $journalPath $journalHash
