@@ -1,0 +1,150 @@
+name: Atomic version-pointer TSUGI handoff (experimental)
+on:
+  push:
+    branches: [research/tsugi-updater-atomic-pointer-experiment]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Pin official old installer and new portable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $old="$env:RUNNER_TEMP/v1.1.6.exe"
+          $zip="$env:RUNNER_TEMP/v1.1.7.zip"
+          curl.exe --fail --location --silent --show-error --retry 2 -o $old 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.6/Tsugi-windows-x64-setup.exe'
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash.ToLowerInvariant() -cne '87401e8ffb18ac787ab47ec9fbe4b64108e26f71b8ca9b20895bf211f7fc88e2') { throw 'Predecessor digest mismatch' }
+          curl.exe --fail --location --silent --show-error --retry 2 -o $zip 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.7/Tsugi-windows-x64.zip'
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Target digest mismatch' }
+      - name: Real previous app, independently staged target, atomic pointer apply/reopen and rollback
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'atomic-pointer-lab'
+          $versions=New-Item -ItemType Directory -Path "$root/versions" -Force
+          $oldRoot=Join-Path $versions '1.1.6'
+          $newRoot=Join-Path $versions '1.1.7'
+          $registry='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+          $data=Join-Path $env:LOCALAPPDATA 'TSUGI'
+          if ((Test-Path -LiteralPath $registry) -or (Test-Path -LiteralPath $data)) { throw 'Requires disposable fresh lab paths' }
+          $process=Start-Process -FilePath "$env:RUNNER_TEMP/v1.1.6.exe" -ArgumentList "/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$oldRoot`"" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw 'Exact old Setup failed' }
+          $oldInfo = Get-Content -LiteralPath "$oldRoot/BUILD-INFO.json" -Raw | ConvertFrom-Json
+          if ($oldInfo.commit -cne 'bc5071cb4b91b9cacbc03c147dac457a91fc45d9') { throw 'Wrong old build' }
+          $commits=@{'1.1.6'='bc5071cb4b91b9cacbc03c147dac457a91fc45d9';'1.1.7'='cc76a6478a7bff236f82fdf638f1d326402568a9'}
+          $hashes=@{'1.1.6'=(Get-FileHash -LiteralPath "$oldRoot/current/Tsugi.exe" -Algorithm SHA256).Hash}
+          $active=Join-Path $root 'active.json'
+          function Set-Active([string]$version) {
+            if (-not $commits.ContainsKey($version) -or -not $hashes.ContainsKey($version)) { throw 'Pointer target not independently verified' }
+            $tmp=Join-Path $root ("active-" + [Guid]::NewGuid().ToString('N') + '.tmp')
+            $json= @{version=$version;commit=$commits[$version]} | ConvertTo-Json -Compress
+            [IO.File]::WriteAllText($tmp,$json)
+            $pin=[IO.File]::Open($tmp,'Open','ReadWrite','None')
+            try { $pin.Flush($true) } finally { $pin.Dispose() }
+            if (Test-Path -LiteralPath $active) {
+              $backup=Join-Path $root ("pointer-backup-" + [Guid]::NewGuid().ToString('N') + '.json')
+              [IO.File]::Replace($tmp,$active,$backup)
+            } else { [IO.File]::Move($tmp,$active) }
+          }
+          function Start-Selection {
+            $pointer=Get-Content -LiteralPath $active -Raw | ConvertFrom-Json
+            if (-not $commits.ContainsKey([string]$pointer.version) -or $pointer.commit -cne $commits[[string]$pointer.version]) { throw 'Invalid pointer' }
+            $selected=Join-Path $versions $pointer.version
+            $info=Get-Content -LiteralPath "$selected/BUILD-INFO.json" -Raw | ConvertFrom-Json
+            if ($info.commit -cne $pointer.commit -or (Get-Content -LiteralPath "$selected/.tsugi-installed" -Raw) -cne ("TSUGI-INSTALLATION-1" + [char]10)) { throw 'Invalid selected package marker' }
+            $exe=Join-Path $selected 'current/Tsugi.exe'
+            if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $hashes[[string]$pointer.version]) { throw 'Selected executable SHA changed' }
+            return Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -PassThru
+          }
+          function Wait-Visible($p) {
+            $watch=[Diagnostics.Stopwatch]::StartNew()
+            do {
+              $p.Refresh()
+              if ($p.HasExited) { throw "App quit early: $($p.ExitCode)" }
+              if ($p.MainWindowHandle -ne [IntPtr]::Zero -and $p.MainWindowTitle -match '^(?i:TSUGI)$') { return }
+              Start-Sleep -Milliseconds 30
+            } while ($watch.ElapsedMilliseconds -lt 45000)
+            throw 'Actual TSUGI window absent'
+          }
+          function Close-Owned($p) {
+            if (-not $p.CloseMainWindow() -or -not $p.WaitForExit(45000)) { throw 'App failed graceful close; no promotion allowed' }
+          }
+          New-Item -ItemType Directory -Path $data | Out-Null
+          $sentinel = Join-Path $data 'atomic-bench-profile.txt'
+          [IO.File]::WriteAllText($sentinel,'preserve me')
+          Set-Active '1.1.6'
+          $old=Start-Selection
+          Wait-Visible $old
+          $profile=Join-Path $data 'WebView2'
+          $watch=[Diagnostics.Stopwatch]::StartNew()
+          while (-not (Test-Path -LiteralPath $profile -PathType Container)) {
+            if ($watch.ElapsedMilliseconds -gt 30000) { throw 'Installed app profile absent' }
+            Start-Sleep -Milliseconds 100
+          }
+          $profileSentinel = Join-Path $profile 'atomic-bench-webview.txt'
+          [IO.File]::WriteAllText($profileSentinel,'preserve webview')
+          # Preparation overlaps the usable old app. Local download fixture
+          # already complete; this does not prove streaming network staging.
+          $prepare=[Diagnostics.Stopwatch]::StartNew()
+          $source = [IO.File]::Open("$env:RUNNER_TEMP/v1.1.7.zip",'Open','Read','Read')
+          try {
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { $actual = [Convert]::ToHexString($sha.ComputeHash($source)).ToLowerInvariant() } finally { $sha.Dispose() }
+            if ($actual -cne 'a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Pinned target digest changed' }
+            $source.Position=0
+            $archive=[IO.Compression.ZipArchive]::new($source,[IO.Compression.ZipArchiveMode]::Read,$true)
+            try {
+              $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+              foreach($entry in $archive.Entries) {
+                $name=$entry.FullName
+                if ([IO.Path]::IsPathRooted($name) -or $name -match '[\\:]|(^|/)\.\.(/|$)' -or -not $seen.Add($name)) { throw 'Invalid staged archive path' }
+              }
+              $extract=[Diagnostics.Stopwatch]::StartNew()
+              [IO.Compression.ZipFileExtensions]::ExtractToDirectory($archive,$newRoot)
+              Write-Host "POINTER local extraction ms=$($extract.ElapsedMilliseconds)"
+              foreach($entry in $archive.Entries) {
+                if ($entry.FullName.EndsWith('/')) { continue }
+                $file=Join-Path $newRoot $entry.FullName
+                if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Staged missing file' }
+                $stream=$entry.Open()
+                try { $sha=[Security.Cryptography.SHA256]::Create(); try { $digest=[Convert]::ToHexString($sha.ComputeHash($stream)) } finally { $sha.Dispose() } } finally { $stream.Dispose() }
+                if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -cne $digest) { throw 'Stage readback differs from exact official ZIP bytes' }
+              }
+            } finally { $archive.Dispose() }
+          } finally { $source.Dispose() }
+          if (Get-ChildItem -LiteralPath $newRoot -File -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1) { throw 'Unexpected reparse point' }
+          # Only convert this independently reviewed lab ZIP to the native
+          # installed-layout witness; exact executable/current payload unchanged.
+          Remove-Item -LiteralPath "$newRoot/.portable"
+          [IO.File]::WriteAllText("$newRoot/.tsugi-installed","TSUGI-INSTALLATION-1" + [char]10)
+          $newInfo=Get-Content -LiteralPath "$newRoot/BUILD-INFO.json" -Raw | ConvertFrom-Json
+          if ($newInfo.commit -cne $commits['1.1.7']) { throw 'Wrong staged build' }
+          $hashes['1.1.7']=(Get-FileHash -LiteralPath "$newRoot/current/Tsugi.exe" -Algorithm SHA256).Hash
+          if ($old.HasExited) { throw 'Old app did not remain usable during stage preparation' }
+          Write-Host "POINTER_PREPARED_AND_PAYLOAD_VERIFIED_MS=$($prepare.ElapsedMilliseconds)"
+          # Simulate a launch failure immediately after pointer commit.
+          # The rollback must start the original real binary/profile again.
+          Close-Owned $old
+          Set-Active '1.1.7'
+          try { throw 'fixture startup failure after pointer replacement' }
+          catch { Set-Active '1.1.6'; $restored=Start-Selection; Wait-Visible $restored }
+          if ((Get-Content -LiteralPath $active -Raw | ConvertFrom-Json).version -cne '1.1.6' -or (Get-Content -LiteralPath $profileSentinel -Raw) -cne 'preserve webview') { throw 'Rollback did not restore old version/profile' }
+          Write-Host 'PASS: injected post-pointer launch failure restored previous actual app and profile'
+          $clock=[Diagnostics.Stopwatch]::StartNew()
+          Close-Owned $restored
+          Write-Host "POINTER_OLD_EXIT_MS=$($clock.ElapsedMilliseconds)"
+          Set-Active '1.1.7'
+          Write-Host "POINTER_COMMIT_MS=$($clock.ElapsedMilliseconds)"
+          $new=Start-Selection
+          Wait-Visible $new
+          Write-Host "POINTER_CLOSE_TO_VISIBLE_MS=$($clock.ElapsedMilliseconds) old=$($restored.Id) new=$($new.Id)"
+          if ((Get-Content -LiteralPath $sentinel -Raw) -cne 'preserve me' -or (Get-Content -LiteralPath $profileSentinel -Raw) -cne 'preserve webview') { throw 'Promotion modified profile' }
+          if ((Get-ItemProperty -LiteralPath $registry).DisplayVersion -cne '1.1.6') { throw 'Pointer experiment must not mutate uninstaller registration' }
+          Write-Host 'PASS: exact official v1.1.7 binary visible at selected staged version path; prior registration intentionally unchanged (prototype is not production installer migration)'
+          Close-Owned $new
+          $uninstall=Start-Process -FilePath "$oldRoot/unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath $registry) -or (Get-Content -LiteralPath $sentinel -Raw) -cne 'preserve me') { throw 'Original lab uninstaller/profile cleanup failed' }
+          Write-Host 'PASS: actual original uninstaller registration removed; independent staged program files left only in disposable CI lab, proving migration needs new owned-version cleanup.'
