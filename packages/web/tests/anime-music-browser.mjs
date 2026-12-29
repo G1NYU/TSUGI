@@ -11,6 +11,7 @@ async function assertAnimeMusicBottomFade(page,hub,width,label,screenshotDir) {
   const art=hub.locator('.hero-art');
   const img=art.locator('img');
   await img.evaluate(node=>node.decode());
+  if(width===390)assert.ok(await img.evaluate(node=>{const frame=node.parentElement.getBoundingClientRect(),box=node.getBoundingClientRect();return box.left<=frame.left+1&&box.right>=frame.right-1;}),'compact banner overscan covers both physical edges');
   await page.mouse.move(0,0);
   const oldHub=await hub.getAttribute('style'), oldArt=await art.getAttribute('style');
   const path=tag=>join(screenshotDir,`anime-music-fade-${label}-${width}${tag}.png`);

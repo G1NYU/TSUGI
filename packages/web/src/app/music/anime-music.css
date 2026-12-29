@@ -314,7 +314,7 @@
 .oto-anime-music input[type=range]:not(.tsugi-music-fader)::-webkit-slider-thumb{background:color-mix(in srgb,var(--accent) 58%,white)}
 .oto-anime-music input[type=range]:not(.tsugi-music-fader)::-moz-range-thumb{background:color-mix(in srgb,var(--accent) 58%,white)}
 @media(max-width:520px){
-  .oto-anime-music .hero-art>img{mask-image:none;inset-inline-start:-12%;width:130%;object-position:var(--compact-position,50% 50%)}
+  .oto-anime-music .hero-art>img{mask-image:none;inset-inline-start:-12%;width:130%;max-width:none;object-position:var(--compact-position,50% 50%)}
   .oto-anime-music .hero-art::after{background:linear-gradient(0deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 92%,transparent) 17%,#0007 53%,#0002 72%,#000b 100%),linear-gradient(90deg,#0003,transparent 70%)}
 
   .oto-anime-music .stage[data-issue=true]{min-height:252px}
