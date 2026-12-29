@@ -26,6 +26,7 @@ const FIXTURE_FAIL_ENV: &str = "TSUGI_VERSION_TRIAL_FAIL";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 static TRIAL: OnceLock<Option<String>> = OnceLock::new();
 static ACKNOWLEDGED: AtomicU8 = AtomicU8::new(0);
+static DIAGNOSTIC_FAIL_ACK: AtomicBool = AtomicBool::new(false);
 
 fn wide(value:&std::ffi::OsStr) -> Vec<u16> { value.encode_wide().chain([0]).collect() }
 fn hex(value:&str,count:usize)->bool { value.len()==count && value.bytes().all(|b|b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) }
@@ -127,7 +128,7 @@ pub fn initialize_trial() {
     // SAFETY: main calls this before starting background threads.
     unsafe{std::env::remove_var(TRIAL_ENV);std::env::remove_var(FIXTURE_FAIL_ENV);}
     let _=TRIAL.set(token);
-    if fail{std::process::exit(19)}
+    DIAGNOSTIC_FAIL_ACK.store(fail,Ordering::Release);
 }
 
 /// Called on the existing renderer LinksReady/native window-ready event.
@@ -135,6 +136,14 @@ pub fn initialize_trial() {
 pub fn acknowledge_trial()->bool {
     let Some(token)=TRIAL.get().and_then(Option::as_ref) else{return true};
     if ACKNOWLEDGED.compare_exchange(0,1,Ordering::AcqRel,Ordering::Acquire).is_err(){return ACKNOWLEDGED.load(Ordering::Acquire)==2}
+    if DIAGNOSTIC_FAIL_ACK.load(Ordering::Acquire){
+        // Diagnostic build only: actual new renderer has reached LinksReady
+        // with its real profile/tray setting loaded, then rejects readiness.
+        std::thread::sleep(Duration::from_millis(350));
+        let _=writeln!(std::io::stdout().lock(),"REJECTED");
+        ACKNOWLEDGED.store(3,Ordering::Release);
+        return false
+    }
     let Some(root)=crate::installed_root() else{return false};
     let Some(commit)=release_check::local_identity(&root).1 else{return false};
     if writeln!(std::io::stdout().lock(),"READY {token} {commit}").and_then(|_|std::io::stdout().flush()).is_err(){return false}
