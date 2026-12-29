@@ -244,6 +244,15 @@ pub struct JournalStore {
     _lock: File,
 }
 
+pub struct PreparationLease {
+    root:PathBuf,
+    _pins:Vec<File>,
+    _lock:File,
+}
+impl PreparationLease {
+    pub(super) fn root(&self)->&Path { &self.root }
+}
+
 impl JournalStore {
     /// This does not create/adopt the root. Migration must create and
     /// authenticate the private version-state root separately.
@@ -260,7 +269,11 @@ impl JournalStore {
     /// Separate private lock for preparation. The controller may release
     /// its launch-selection lock while transfer/READY waits without allowing
     /// a second preparation controller to stage for the same installation.
-    pub fn preparation_lease(&self) -> Result<File> { open_lock(&self.root,&self.user,PREPARATION_LOCK) }
+    pub fn preparation_lease(&self) -> Result<PreparationLease> {
+        let (root,pins)=pin_local_parent(&self.root)?;
+        let lock=open_lock(&root,&self.user,PREPARATION_LOCK)?;
+        Ok(PreparationLease{root,_pins:pins,_lock:lock})
+    }
 
     pub fn load(&self) -> Result<Option<Journal>> {
         let path = self.root.join(JOURNAL);
