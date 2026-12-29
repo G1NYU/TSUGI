@@ -1,0 +1,60 @@
+name: Official older predecessor worker preflight only
+on:
+  push:
+    branches: [research/tsugi-standard-worker-older-preflight]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  wrapper:
+    runs-on: windows-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 18148075104
+          path: candidate
+          github-token: ${{ github.token }}
+          run-id: 52526685140
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 18151280620
+          path: repack
+          github-token: ${{ github.token }}
+          run-id: 52535160708
+      - name: Parse new test scripts and preflight actual older predecessor standard worker
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          foreach ($script in @('packages/desktop/scripts/test-tsugi-installer.ps1','packages/desktop/scripts/test-tsugi-standard-installer.ps1','packages/desktop/scripts/test-tsugi-standard-installer-entry.ps1','tools/tsugi-updater-qa/final-installed-migration.ps1')) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script).Path,[ref]$tokens,[ref]$errors)|Out-Null
+            if ($errors.Count -ne 0) { $errors | Write-Host; throw "Parse failed: $script" }
+          }
+          $zip=(Get-ChildItem candidate -Recurse -File -Filter 'Tsugi-windows-x64.zip').FullName
+          $setup=(Get-ChildItem repack -Recurse -File -Filter 'Tsugi-windows-x64-setup.exe').FullName
+          $prior=Join-Path $env:RUNNER_TEMP 'official-v1.0.6.exe'
+          curl.exe -fL --retry 2 -o $prior 'https://github.com/G1NYU/TSUGI/releases/download/v1.0.6/Tsugi-windows-x64-setup.exe'
+          if ($LASTEXITCODE -ne 0) { throw 'Official predecessor download failed' }
+          if ((Get-FileHash $zip).Hash.ToLowerInvariant() -cne '6c639520ee88a7cd9fff38eacd7c6744413e8f68b35906b6b360ecb2ec27ab00' -or
+              (Get-FileHash $setup).Hash.ToLowerInvariant() -cne '9300ac5095880eace8aec05cc39bc8a37bdff04e5aa738e0df06a0248410f067' -or
+              (Get-FileHash $prior).Hash.ToLowerInvariant() -cne 'ad78a3433d70d186bda411dedac1838462dd2be3af6cba0381e3229d605e53bf') { throw 'Fixture provenance mismatch' }
+          # Wrapper preflight only: exercise exact immutable diagnostic A
+          # fixture and its own genuine source/run identities, not final build.
+          $info=Get-Content -LiteralPath (Join-Path (Split-Path -Parent $setup) 'INSTALLER-INFO.json') -Raw | ConvertFrom-Json
+          if ($info.commit -cne 'e99d720304d5472185c0979dae2e58e411ddd1bb' -or [string]$info.run_id -cne '52526685140') { throw 'Fixture wrong source/run' }
+          $env:GITHUB_SHA=$info.commit
+          $env:GITHUB_RUN_ID=[string]$info.run_id
+          $env:GITHUB_RUN_ATTEMPT=[string]$info.run_attempt
+          ./packages/desktop/scripts/test-tsugi-standard-installer.ps1 -Installer $setup -PortableZip $zip -Version 1.1.8 -PreviousInstaller $prior -PreviousVersion 1.0.6 -EvidenceDir preflight-evidence
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: standard-wrapper-preflight-evidence
+          path: preflight-evidence/
+          if-no-files-found: warn
