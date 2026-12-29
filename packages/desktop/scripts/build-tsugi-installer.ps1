@@ -36,6 +36,12 @@ try {
     }
     if ((Test-Path -LiteralPath (Join-Path $stage 'current/Tsugi-Kai.exe')) -or (Test-Path -LiteralPath (Join-Path $stage '.tsugi-kai-installed')) -or (Test-Path -LiteralPath (Join-Path $stage 'data'))) { throw 'Separate Kai or personal data found in TSUGI payload.' }
     if (Test-Path -LiteralPath (Join-Path $stage 'current/read-tools')) { throw 'Unexpected upstream reading runtime in distributable payload' }
+    # The portable input itself must not contain installed-version control data.
+    # The temporary Setup stage owns the legacy install marker; the exact
+    # per-user versioned marker is a checked-in installer-only companion file.
+    foreach ($name in @('.tsugi-installed','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions','TsugiLauncher.exe')) {
+        if (Test-Path -LiteralPath (Join-Path $stage $name)) { throw "Portable input contains installed state: $name" }
+    }
     [IO.File]::WriteAllText((Join-Path $stage '.tsugi-installed'), "TSUGI-INSTALLATION-1" + [char]10, [Text.UTF8Encoding]::new($false))
     @'
 TSUGI WINDOWS INSTALLATION
@@ -50,7 +56,9 @@ Program Files or another protected local folder. Install for me only is
 available without elevation and defaults to your user Programs directory.
 Both modes allow a custom suitable local folder on another drive. Start
 TSUGI normally from the shortcut; administrator rights are not required
-for ordinary application use.
+for ordinary application use. Per-user Setup installs a stable launcher
+that selects a verified application version; all-users installations retain
+the normal full Setup update path.
 
 Read downloads its verified Java/server runtime into
 %LOCALAPPDATA%\TSUGI\read-tools on first setup, even when TSUGI is installed

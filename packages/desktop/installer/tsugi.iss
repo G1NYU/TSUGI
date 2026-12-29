@@ -35,7 +35,7 @@ PrivilegesRequiredOverridesAllowed=dialog commandline
 UsePreviousPrivileges=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-UninstallDisplayIcon={app}\current\Tsugi.exe
+UninstallDisplayIcon={code:InstalledLauncherPath}
 SetupIconFile=..\app\icons\tsugi.ico
 ; Use the native 100%-height wizard instead of its default 120% expansion.
 ; The 6.7.4 background hook is automatically disabled in High Contrast or /NOSTYLE.
@@ -79,14 +79,18 @@ Source: "{#StageDir}\current\music-tools\*"; DestDir: "{app}\current\music-tools
 Source: "{#StageDir}\current\vault-tools\*"; DestDir: "{app}\current\vault-tools"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak; Check: InstallToolBundle(1, 'vault-tools')
 Source: "{#StageDir}\current\media-tools\*"; DestDir: "{app}\current\media-tools"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak; Check: InstallToolBundle(2, 'media-tools')
 Source: "{#StageDir}\current\reader-redo\*"; DestDir: "{app}\current\reader-redo"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak skipifsourcedoesntexist; Check: InstallToolBundle(3, 'reader-redo')
+; Per-user only: stable entrypoint and exact marker are tracked by Inno's
+; uninstall inventory. The portable ZIP and all-user installation stay legacy.
+Source: "{#StageDir}\current\Tsugi.exe"; DestDir: "{app}"; DestName: "TsugiLauncher.exe"; Flags: ignoreversion; Check: VersionedUserScope
+Source: "tsugi-versioned-user.marker"; DestDir: "{app}"; DestName: ".tsugi-versioned-user"; Flags: ignoreversion; Check: VersionedUserScope
 
 [Icons]
-Name: "{autoprograms}\TSUGI\TSUGI"; Filename: "{app}\current\Tsugi.exe"; WorkingDir: "{app}\current"; IconFilename: "{app}\current\Tsugi.exe"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.Windows"
-Name: "{autodesktop}\TSUGI"; Filename: "{app}\current\Tsugi.exe"; WorkingDir: "{app}\current"; IconFilename: "{app}\current\Tsugi.exe"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.Windows"; Tasks: desktopicon
+Name: "{autoprograms}\TSUGI\TSUGI"; Filename: "{code:InstalledLauncherPath}"; WorkingDir: "{code:InstalledLauncherDirectory}"; IconFilename: "{code:InstalledLauncherPath}"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.Windows"
+Name: "{autodesktop}\TSUGI"; Filename: "{code:InstalledLauncherPath}"; WorkingDir: "{code:InstalledLauncherDirectory}"; IconFilename: "{code:InstalledLauncherPath}"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.Windows"; Tasks: desktopicon
 Name: "{autoprograms}\TSUGI\Uninstall TSUGI"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{app}\current\Tsugi.exe"; Description: "Launch TSUGI"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: LaunchedManually
+Filename: "{code:InstalledLauncherPath}"; WorkingDir: "{code:InstalledLauncherDirectory}"; Description: "Launch TSUGI"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: CanLaunchAfterSetup
 
 ; All installed Reader runtimes and libraries are per-user and deliberately
 ; outside the application folder. Do not recursively delete user data.
@@ -123,6 +127,9 @@ var
   SetupMinimize, SetupClose: TNewButton;
   OnestRegistered, OutfitRegistered: Boolean;
   OnestPath, OutfitPath: String;
+  VersionedGateHandle: THandle;
+  VersionedGateRoot: String;
+  VersionedCommitFailed: Boolean;
 
 function AddPrivateFont(const Path: String; Flags: Cardinal; Reserved: Integer): Integer;
   external 'AddFontResourceExW@gdi32.dll stdcall';
@@ -158,10 +165,105 @@ function WinFileAttributes(const Path: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
 function WinFileInfo(Handle: THandle; var Info: TBundleFileInfo): Integer;
   external 'GetFileInformationByHandle@kernel32.dll stdcall';
+function OpenVersionedGate(const Path: String; Access, Sharing, Security, Disposition, Flags: Cardinal; Template: THandle): THandle;
+  external 'CreateFileW@kernel32.dll stdcall';
+function CloseVersionedGate(Handle: THandle): Integer;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function VersionedUserScope: Boolean;
+begin
+  Result := not IsAdminInstallMode;
+end;
+
+function InstalledLauncherDirectory(Param: String): String;
+begin
+  if VersionedUserScope then Result := ExpandConstant('{app}')
+  else Result := ExpandConstant('{app}\current');
+end;
+
+function InstalledLauncherPath(Param: String): String;
+begin
+  if VersionedUserScope then Result := ExpandConstant('{app}\TsugiLauncher.exe')
+  else Result := ExpandConstant('{app}\current\Tsugi.exe');
+end;
+
+function ExistsAt(Path: String): Boolean;
+begin
+  Result := WinFileAttributes(Path) <> $FFFFFFFF;
+end;
+
+procedure ReleaseVersionedGate;
+begin
+  if VersionedGateHandle <> 0 then begin
+    CloseVersionedGate(VersionedGateHandle);
+    VersionedGateHandle := 0;
+  end;
+end;
+
+function OrdinaryFilePath(Path: String): Boolean;
+var
+  Attributes: Cardinal;
+  Parent: String;
+begin
+  Result := False;
+  repeat
+    Attributes := WinFileAttributes(Path);
+    if (Attributes = $FFFFFFFF) or ((Attributes and $400) <> 0) then Exit;
+    Parent := ExtractFileDir(Path);
+    if (Parent = '') or (Parent = Path) then Break;
+    Path := Parent;
+  until False;
+  Result := True;
+end;
+
+function RunVersionedMaintenance(Root, Mode: String; Uninstalling: Boolean): Boolean;
+var
+  Launcher: String;
+  Status: Integer;
+  Started: Boolean;
+  Stream: TFileStream;
+  Info: TBundleFileInfo;
+begin
+  Result := False;
+  Launcher := AddBackslash(Root) + 'TsugiLauncher.exe';
+  if not OrdinaryFilePath(Launcher) then Exit;
+  { Pin the executable opened from this root until the native maintenance
+    command exits. Existing launcher validates registration and gate. }
+  try
+    Stream := TFileStream.Create(Launcher, $20);
+    try
+      if WinFileInfo(Stream.Handle, Info) = 0 then Exit;
+      if (Info.Links <> 1) or ((Info.Attributes and $410) <> 0) then Exit;
+      if not OrdinaryFilePath(Launcher) then Exit;
+      Status := -1;
+      if Uninstalling then
+        Started := Exec(Launcher, Mode, Root, SW_HIDE, ewWaitUntilTerminated, Status)
+      else
+        Started := ExecAsOriginalUser(Launcher, Mode, Root, SW_HIDE, ewWaitUntilTerminated, Status);
+      Result := Started and (Status = 0);
+      Log('TSUGI versioned maintenance ' + Mode + ': exit ' + IntToStr(Status));
+    finally
+      Stream.Free;
+    end;
+  except
+    Log('TSUGI could not start the versioned maintenance command.');
+  end;
+end;
 
 function LaunchedManually: Boolean;
 begin
   Result := ExpandConstant('{param:TSUGIUPDATER|0}') <> '1';
+end;
+
+function CanLaunchAfterSetup: Boolean;
+begin
+  Result := LaunchedManually and not VersionedCommitFailed;
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  Result := 0;
+  if VersionedCommitFailed then Result := 100;
 end;
 
 procedure LoadSetupFonts;
@@ -359,6 +461,10 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if (CurPageID = wpFinished) and VersionedCommitFailed then begin
+    WizardForm.FinishedHeadingLabel.Caption := 'TSUGI needs repair';
+    WizardForm.FinishedLabel.Caption := 'The versioned installation could not be committed. Close TSUGI and retry Setup. Your personal data has not been removed.';
+  end;
   if Assigned(SetupClose) then begin
     ReflowSetupHeader;
     SetupClose.Enabled := WizardForm.CancelButton.Visible and WizardForm.CancelButton.Enabled;
@@ -628,9 +734,27 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   { A full file bar is not a completion signal while Setup still runs its
     other operations. Collapse only once the real post-install step starts. }
-  if (CurStep = ssPostInstall) and Assigned(SetupTrack) then begin
-    StopSetupTetris;
-    RenderSetupProgress(100, True);
+  if CurStep = ssPostInstall then begin
+    if VersionedUserScope then begin
+      { Inno has written payload, registry, stable executable and marker.
+        A failed native commit must not launch an incomplete installation. }
+      if (VersionedGateHandle = 0) or
+         not RunVersionedMaintenance(ExpandConstant('{app}'), '--versioned-setup-commit', False) then begin
+        VersionedCommitFailed := True;
+        Log('TSUGI versioned setup commit failed; returning a nonzero exit and disabling launch.');
+        if not WizardSilent then begin
+          WizardForm.FinishedHeadingLabel.Caption := 'TSUGI needs repair';
+          WizardForm.FinishedLabel.Caption := 'The versioned installation could not be committed. Close TSUGI and retry Setup. Your personal data has not been removed.';
+          MsgBox('TSUGI could not commit the versioned installation. Close TSUGI and retry Setup.', mbError, MB_OK);
+        end;
+        Exit;
+      end;
+      ReleaseVersionedGate;
+    end;
+    if Assigned(SetupTrack) then begin
+      StopSetupTetris;
+      RenderSetupProgress(100, True);
+    end;
   end;
 end;
 
@@ -663,20 +787,77 @@ begin
     not FileExists(AddBackslash(Directory) + '.portable');
 end;
 
-function OrdinaryFilePath(Path: String): Boolean;
+
+function HasVersionedResidue(Root: String): Boolean;
+begin
+  Result := ExistsAt(AddBackslash(Root) + 'TsugiLauncher.exe') or
+    ExistsAt(AddBackslash(Root) + '.tsugi-versions');
+end;
+
+function IsOrdinaryGateOnlyDirectory(Root: String): Boolean;
 var
-  Attributes: Cardinal;
+  Entry: TFindRec;
+  Gate: String;
+begin
+  Result := False;
+  Gate := AddBackslash(Root) + '.tsugi-versioned-gate';
+  if not OrdinaryFilePath(Gate) then Exit;
+  if not FindFirst(AddBackslash(Root) + '*', Entry) then Exit;
+  try
+    repeat
+      if (Entry.Name <> '.') and (Entry.Name <> '..') and
+         (CompareText(Entry.Name, '.tsugi-versioned-gate') <> 0) then Exit;
+    until not FindNext(Entry);
+  finally
+    FindClose(Entry);
+  end;
+  { AcquireVersionedGate below separately verifies zero bytes and one link. }
+  Result := True;
+end;
+
+function OrdinaryExistingAncestor(Path: String): Boolean;
+var
   Parent: String;
 begin
   Result := False;
-  repeat
-    Attributes := WinFileAttributes(Path);
-    if (Attributes = $FFFFFFFF) or ((Attributes and $400) <> 0) then Exit;
+  while not DirExists(Path) do begin
     Parent := ExtractFileDir(Path);
-    if (Parent = '') or (Parent = Path) then Break;
+    if (Parent = '') or (Parent = Path) then Exit;
     Path := Parent;
-  until False;
-  Result := True;
+  end;
+  Result := OrdinaryFilePath(Path);
+end;
+
+function AcquireVersionedGate(Root: String): Boolean;
+var
+  Gate: String;
+  Handle: THandle;
+  Info: TBundleFileInfo;
+begin
+  Result := False;
+  if VersionedGateHandle <> 0 then begin
+    Result := CompareText(VersionedGateRoot, Root) = 0;
+    Exit;
+  end;
+  if not OrdinaryFilePath(Root) then Exit;
+  Gate := AddBackslash(Root) + '.tsugi-versioned-gate';
+  if ExistsAt(Gate) and not OrdinaryFilePath(Gate) then Exit;
+  { OPEN_ALWAYS, never truncate; exclusive read/write (no sharing or delete).
+    FILE_FLAG_OPEN_REPARSE_POINT prevents following a swapped final symlink. }
+  Handle := OpenVersionedGate(Gate, $C0000000, 0, 0, 4, $00200080, 0);
+  if Handle = THandle($FFFFFFFF) then Exit;
+  try
+    if WinFileInfo(Handle, Info) = 0 then Exit;
+    if (Info.Links <> 1) or ((Info.Attributes and $410) <> 0) or
+       (Info.SizeHigh <> 0) or (Info.SizeLow <> 0) then Exit;
+    if not OrdinaryFilePath(Gate) then Exit;
+    VersionedGateHandle := Handle;
+    VersionedGateRoot := Root;
+    Handle := 0;
+    Result := True;
+  finally
+    if Handle <> 0 then CloseVersionedGate(Handle);
+  end;
 end;
 
 function PinBundleFile(Dir, RelativePath, ExpectedHash: String): Boolean;
@@ -754,6 +935,7 @@ end;
 
 procedure DeinitializeSetup;
 begin
+  ReleaseVersionedGate;
   StopSetupTetris;
   if Assigned(SetupTetrisFrames) then SetupTetrisFrames.Free;
   if Assigned(ReusableUpdateFiles) then begin
@@ -796,11 +978,100 @@ begin
     Result := 'TSUGI is already installed elsewhere. Uninstall that copy before choosing another drive. Your personal data will be preserved.';
     Exit;
   end;
-  if DirExists(Target) and ContainsFiles(Target) and not IsTsugiInstall(Target) then
+  if DirExists(Target) and ContainsFiles(Target) and not IsTsugiInstall(Target) and
+     not (VersionedUserScope and IsOrdinaryGateOnlyDirectory(Target)) then
+  begin
     Result := 'Choose a new or empty folder, or your existing installed TSUGI folder.';
+    Exit;
+  end;
+  if not VersionedUserScope then begin
+    if HasVersionedResidue(Target) or ExistsAt(AddBackslash(Target) + '.tsugi-versioned-user') or
+       ExistsAt(AddBackslash(Target) + '.tsugi-versioned-gate') then
+      Result := 'A per-user versioned installation or interrupted maintenance exists in this folder. Repair that installation in its original scope first.';
+    Exit;
+  end;
+  if HasVersionedResidue(Target) and not ExistsAt(AddBackslash(Target) + '.tsugi-versioned-user') then begin
+    Result := 'TSUGI versioned installation metadata is missing. Do not overwrite this folder; use a trusted repair first.';
+    Exit;
+  end;
+  if not OrdinaryExistingAncestor(Target) then begin
+    Result := 'The selected per-user installation folder has an unsafe path.';
+    Exit;
+  end;
+  if not DirExists(Target) and not ForceDirectories(Target) then begin
+    Result := 'TSUGI could not create the selected installation folder.';
+    Exit;
+  end;
+  if not AcquireVersionedGate(Target) then begin
+    Result := 'TSUGI is running, updating, or the selected folder is unsafe. Close TSUGI and retry.';
+    Exit;
+  end;
+  { A legacy/fresh installation has no marker. Its first Setup creates the
+    launcher and marker, then initializes the native journal after installation. }
+  if ExistsAt(AddBackslash(Target) + '.tsugi-versioned-user') and
+     not RunVersionedMaintenance(Target, '--versioned-setup-check', False) then begin
+    ReleaseVersionedGate;
+    Result := 'TSUGI could not check the existing versioned installation. Close TSUGI and retry Setup.';
+  end;
 end;
 
 procedure RegisterPreviousData(PreviousDataKey: Integer);
 begin
   SetPreviousData(PreviousDataKey, 'InstallRoot', ExpandConstant('{app}'));
+end;
+
+
+function InitializeUninstall: Boolean;
+var
+  Root: String;
+begin
+  Root := ExpandConstant('{app}');
+  if not VersionedUserScope then
+    Result := not HasVersionedResidue(Root) and
+      not ExistsAt(AddBackslash(Root) + '.tsugi-versioned-user') and
+      not ExistsAt(AddBackslash(Root) + '.tsugi-versioned-gate')
+  else if not ExistsAt(AddBackslash(Root) + '.tsugi-versioned-user') then
+    Result := not HasVersionedResidue(Root)
+  else Result := True;
+  { Initialization precedes user confirmation. Never delete or change stages
+    here. Missing marker with versioned inventory must fail closed. }
+  if not Result then begin
+    Log('TSUGI uninstall blocked by inconsistent versioned scope or marker.');
+    if not UninstallSilent then
+      MsgBox('TSUGI installation metadata is inconsistent. Repair this installation in its original scope before uninstalling.', mbError, MB_OK);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Root: String;
+begin
+  if (CurUninstallStep = usUninstall) and VersionedUserScope then begin
+    Root := ExpandConstant('{app}');
+    if ExistsAt(AddBackslash(Root) + '.tsugi-versioned-user') then begin
+      { The user has now confirmed uninstall, and no Inno file has been
+        removed. Abort at this event prevents removal on native failure. }
+      if not (AcquireVersionedGate(Root) and
+         RunVersionedMaintenance(Root, '--versioned-uninstall', True)) then begin
+        ReleaseVersionedGate;
+        Log('TSUGI versioned uninstall blocked; application/update active or unsafe installation metadata.');
+        if not UninstallSilent then
+          MsgBox('TSUGI could not safely remove the versioned installation. Close TSUGI and retry. Personal data is unchanged.', mbError, MB_OK);
+        Abort;
+      end;
+    end else if HasVersionedResidue(Root) then Abort;
+  end;
+  if (CurUninstallStep = usPostUninstall) and (VersionedGateHandle <> 0) then begin
+    Root := VersionedGateRoot;
+    ReleaseVersionedGate;
+    { Delete only the exact empty gate we owned. There is no recursive
+      cleanup of the installation root or user profile. }
+    DeleteFile(AddBackslash(Root) + '.tsugi-versioned-gate');
+    RemoveDir(Root);
+  end;
+end;
+
+procedure DeinitializeUninstall;
+begin
+  ReleaseVersionedGate;
 end;
