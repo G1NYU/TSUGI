@@ -1904,18 +1904,23 @@ readerSmoke: try {
     const svg=node.querySelector('svg');if(!svg)return [];
     const b=svg.getBBox(),rect=svg.getBoundingClientRect();
     return [{label:node.getAttribute('aria-label'),icon:svg.dataset.tsugiIcon,width:b.width,height:b.height,
-      rendered:[rect.width,rect.height],stroke:svg.getAttribute('stroke-width'),paintedStroke:parseFloat(getComputedStyle(svg).strokeWidth),fill:svg.getAttribute('fill')}];
+      rendered:[rect.width,rect.height],hub:svg.dataset.hubGlyph,stroke:svg.getAttribute('stroke-width'),paintedStroke:parseFloat(getComputedStyle(svg).strokeWidth),fill:svg.getAttribute('fill'),pathFill:getComputedStyle(svg.querySelector('path')).fill,pathStroke:getComputedStyle(svg.querySelector('path')).stroke,color:getComputedStyle(svg).color}];
   }));
   assert.equal(glyphs.length,5);
-  for(const [label,icon] of [['Vault','Vault'],['App settings','Settings']]){
-    const glyph=glyphs.find(g=>g.label===label);
-    assert.equal(glyph.icon,icon);
-    assert.equal(glyph.stroke,'1.75');
-    assert.equal(glyph.paintedStroke,1.75);
-    assert.equal(glyph.fill,'none');
-    assert.ok(glyph.width<=20.1&&glyph.height<=20.1&&glyph.width>=17.5&&glyph.height>=17.5&&
-      glyph.rendered.every(size=>Math.abs(size-20)<=.5),label+' keeps the shared 20px outline geometry: '+JSON.stringify(glyph));
-  }
+  const settingsGlyph=glyphs.find(g=>g.label==='App settings');
+  assert.equal(settingsGlyph.icon,'Settings');
+  assert.equal(settingsGlyph.stroke,'1.75');
+  assert.equal(settingsGlyph.paintedStroke,1.75);
+  assert.equal(settingsGlyph.fill,'none');
+  assert.ok(settingsGlyph.width<=20.1&&settingsGlyph.height<=20.1&&settingsGlyph.width>=17.5&&settingsGlyph.height>=17.5&&
+    settingsGlyph.rendered.every(size=>Math.abs(size-20)<=.5),'App settings retains the outline geometry');
+  const vaultGlyph=glyphs.find(g=>g.label==='Vault');
+  assert.equal(vaultGlyph.hub,'vault');
+  assert.equal(vaultGlyph.pathStroke,'none');
+  assert.equal(vaultGlyph.pathFill,vaultGlyph.color);
+  assert.equal(vaultGlyph.width,20);
+  assert.equal(vaultGlyph.height,17);
+  assert.deepEqual(vaultGlyph.rendered,settingsGlyph.rendered,'filled safe and outline settings keep shared rail sizing');
   await vault.getByRole('region',{name:'Getting started with Vault'}).waitFor();
   assert.equal(await vault.locator('.tsugi-vault-intake').count(),1);
   const vaultShell=vault.locator('.tsugi-vault-workspace');

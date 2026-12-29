@@ -369,7 +369,7 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
           assert.equal(await rail.locator('[data-settings-scope=workspace]').getAttribute('data-tsugi-icon'),'SlidersHorizontal');
           assert.equal(await rail.locator('[data-settings-scope=app]').getAttribute('data-tsugi-icon'),'Settings');
           assert.equal(await rail.locator('[data-rail-glyph=home]').getAttribute('data-tsugi-icon'),'WelcomeMat');
-          assert.equal(await rail.locator('.tsugi-rail-media [data-name=music] svg').getAttribute('data-tsugi-icon'),'MusicNotes');
+          assert.equal(await rail.locator('.tsugi-rail-media [data-name=music] svg').getAttribute('data-hub-glyph'),'music');
           await toggle.press('Enter');
           assert.equal(await page.evaluate(()=>localStorage.getItem('tsugi-sidebar-v1')),'expanded','Watch updates the shared desktop preference');
           await settleRailWidth();

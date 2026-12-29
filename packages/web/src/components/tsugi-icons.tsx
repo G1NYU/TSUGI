@@ -29,7 +29,7 @@ const paths = {
   people: 'M9 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3 20v-2a6 6 0 0 1 12 0v2M16 5.5a3.5 3.5 0 0 1 0 6.5m1 2a5 5 0 0 1 4 5',
   download: 'M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4',
   upload: 'M12 15V3m-4 4 4-4 4 4M4 16v4h16v-4',
-  vault: 'M12 4 20 8.3v7.5L12 20l-8-4.2V8.3L12 4ZM4 8.3l8 4.2 8-4.2M12 12.5V20M8 6.2l8 4.2M7 12.5l2 1.1m6 1.3 2-1.1',
+  vault: '', // The shared filled Vault glyph is rendered below.
   disc: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Zm0 6a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
   play: '', pause: '', previous: 'M5 6v12', next: 'M19 6v12',
   back: 'M20 12H5m6-6-6 6 6 6',
@@ -62,8 +62,24 @@ function HeartFill({ fill }: { fill: string }) {
     onAnimationEnd={event => event.currentTarget.removeAttribute('data-just-saved')} />;
 }
 
+/** The four hub identities use the same filled silhouettes on Home and every rail. */
+export type HubArea = 'video' | 'music' | 'read' | 'vault';
+const hubGlyphs: Record<HubArea, string> = {
+  video: 'M4.5 5h15A2.5 2.5 0 0 1 22 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 16.5v-9A2.5 2.5 0 0 1 4.5 5ZM9.7 8.5v7l6-3.5Z',
+  music: 'M12 3.5A9.5 9.5 0 0 0 2.5 13v4a3 3 0 0 0 3 3H7a1 1 0 0 0 1-1v-5.5A1.5 1.5 0 0 0 6.5 12H5a7 7 0 0 1 14 0h-1.5a1.5 1.5 0 0 0-1.5 1.5V19a1 1 0 0 0 1 1h1.5a3 3 0 0 0 3-3v-4A9.5 9.5 0 0 0 12 3.5Z',
+  read: 'M3 5.3C5.7 4 8.7 4.3 11 6v14c-2.3-1.7-5.1-2-7.7-.9A.9.9 0 0 1 2 18.3V6.8a1.6 1.6 0 0 1 1-1.5ZM21 5.3C18.3 4 15.3 4.3 13 6v14c2.3-1.7 5.1-2 7.7-.9a.9.9 0 0 0 1.3-.8V6.8a1.6 1.6 0 0 0-1-1.5Z',
+  vault: 'M5.5 3.5h13A3.5 3.5 0 0 1 22 7v10a3.5 3.5 0 0 1-3.5 3.5h-13A3.5 3.5 0 0 1 2 17V7a3.5 3.5 0 0 1 3.5-3.5ZM10 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8Zm0 2.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 1 0 0-3.2ZM17 9.5a1 1 0 0 0-1 1v3a1 1 0 0 0 2 0v-3a1 1 0 0 0-1-1Z',
+};
+export function TsugiHubGlyph({ area, ...props }: SVGProps<SVGSVGElement> & { area: HubArea }) {
+  return <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" stroke="none" aria-hidden="true" focusable="false" {...props} data-hub-glyph={area}>
+    {/* Outline defaults in the host apply to svg, so make path paint explicit. */}
+    <path fill="currentColor" stroke="none" fillRule="evenodd" d={hubGlyphs[area]}/>
+  </svg>;
+}
+
 export type TsugiIconName = keyof typeof paths;
 export function TsugiIcon({ name, ...props }: Omit<SVGProps<SVGSVGElement>, 'name'> & { name: TsugiIconName }) {
+  if (name === 'vault') return <TsugiHubGlyph area="vault" {...props}/>;
   const wedge = name === 'video' ? 'M10 9l5.5 3-5.5 3Z' : name === 'compass' ? 'm15.8 8.2-2.4 5.2-5.2 2.4 2.4-5.2Z' : name === 'play' ? 'M7 4.5 20 12 7 19.5Z' : name === 'previous' ? 'M18 5.5 7 12l11 6.5Z' : name === 'next' ? 'M6 5.5 17 12 6 18.5Z' : name === 'pause' ? 'M7 5h3v14H7Zm7 0h3v14h-3Z' : '';
   return <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
     {name === 'heart' && props.fill ? <>

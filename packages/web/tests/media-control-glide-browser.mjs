@@ -365,9 +365,9 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
         await page.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-72)<1);
       }
       const mediaIcons=await rail.locator('.tsugi-rail-media button svg').evaluateAll(nodes=>
-        nodes.map(svg=>[svg.closest('button').dataset.name,svg.dataset.tsugiIcon,svg.getAttribute('stroke-width')]));
-      assert.deepEqual(mediaIcons,[['video','CinemaCamera','1.75'],['music','MusicNotes','1.75'],
-        ['read','BookStack','1.75'],['vault','Vault','1.75']],area+' uses the shared media icons');
+        nodes.map(svg=>{const style=getComputedStyle(svg.querySelector('path'));return [svg.closest('button').dataset.name,svg.dataset.hubGlyph,style.stroke,style.fill===getComputedStyle(svg).color];}));
+      assert.deepEqual(mediaIcons,[['video','video','none',true],['music','music','none',true],
+        ['read','read','none',true],['vault','vault','none',true]],area+' uses the shared filled media icons');
       const value=await rail.evaluate(async node=>{
         const body=node.querySelector('.tsugi-rail-body');
         body.scrollTop=body.scrollHeight;

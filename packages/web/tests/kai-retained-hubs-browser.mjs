@@ -41,6 +41,7 @@ export async function verifyKaiRetainedHubs({browser,origin,installDesktopFixtur
       });
       const opened=[];
       let alignedRail;
+      let sharedHubShapes;
       const checkChrome=async(hub,label)=>{
         const chrome=await hub.evaluate(node=>{
           const root=node.getBoundingClientRect();
@@ -102,10 +103,14 @@ export async function verifyKaiRetainedHubs({browser,origin,installDesktopFixtur
         assert.equal(await page.evaluate(()=>localStorage.getItem('tsugi-sidebar-v1')),'expanded','Kai ignores but does not erase the existing regular TSUGI preference');
         const glyphs=await currentRail.locator('.tsugi-rail-media button svg').evaluateAll(nodes=>nodes.map(svg=>{
           const box=svg.getBBox();
-          return {id:svg.closest('button').dataset.name,icon:svg.dataset.tsugiIcon,stroke:svg.getAttribute('stroke-width'),centerX:box.x+box.width/2,centerY:box.y+box.height/2};
+          const path=svg.querySelector('path'),paint=getComputedStyle(path);
+          return {id:svg.closest('button').dataset.name,icon:svg.dataset.hubGlyph,shape:path.getAttribute('d'),stroke:paint.stroke,fill:paint.fill,color:getComputedStyle(svg).color,centerX:box.x+box.width/2,centerY:box.y+box.height/2};
         }));
-        assert.deepEqual(glyphs.map(({id,icon,stroke})=>[id,icon,stroke]),[['video','CinemaCamera','1.75'],['music','MusicNotes','1.75'],['read','BookStack','1.75'],['vault','Vault','1.75']]);
-        assert.ok(glyphs.filter(glyph=>['video','read'].includes(glyph.id)).every(glyph=>Math.abs(glyph.centerX-12)<=1&&Math.abs(glyph.centerY-12)<=1),'new dock glyph ink is centered');
+        assert.deepEqual(glyphs.map(({id,icon,stroke})=>[id,icon,stroke]),[['video','video','none'],['music','music','none'],['read','read','none'],['vault','vault','none']]);
+        assert.ok(glyphs.every(glyph=>glyph.fill===glyph.color&&Math.abs(glyph.centerX-12)<=1&&Math.abs(glyph.centerY-12)<=1),'filled shared dock glyph ink is centered and uses its foreground');
+        const shapes=glyphs.map(({shape})=>shape);
+        assert.equal(new Set(shapes).size,4,'four distinct hub glyphs');
+        if(sharedHubShapes)assert.deepEqual(shapes,sharedHubShapes,label+' shares exact hub silhouettes');else sharedHubShapes=shapes;
         if(id==='read'){
           const icon=currentRail.getByRole('button',{name:'Books',exact:true}).locator('svg');
           assert.equal(await icon.getAttribute('data-tsugi-icon'),'EReader','local books and the Read workspace use distinct icons');

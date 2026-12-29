@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { TsugiIcon } from './tsugi-icons';
+import { TsugiHubGlyph, type HubArea } from './tsugi-icons';
 import tsugiPictorialMark from '@/assets/design/tsugi-pictorial-mark.svg';
 
 /** Approved coral / ink square, split by a transparent diagonal cut.
@@ -27,9 +27,9 @@ export function TsugiBrand({
   );
 }
 
-/** Use the 24px outline family of the movie sidebar throughout Tsugi. */
-export function TsugiMediaIcon({ area, className = '' }: { area: 'video' | 'music' | 'read' | 'vault'; className?: string }) {
-  return <TsugiIcon name={area === 'read' ? 'book' : area} className={'tsugi-media-icon ' + className} />;
+/** Shared filled hub identities; contextual action icons remain outlined. */
+export function TsugiMediaIcon({ area, className = '' }: { area: HubArea; className?: string }) {
+  return <TsugiHubGlyph area={area} className={'tsugi-media-icon ' + className} />;
 }
 
 /** Adapters for the existing navigation components, which accept icon types. */

@@ -143,6 +143,8 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
         }));
         assert.equal(filledGlyphs.length,4,'each Home destination has a filled glyph');
         assert.equal(new Set(filledGlyphs.map(icon=>icon.shape)).size,4,'four distinct silhouettes');
+        const vaultSafe = await home.locator('.vault-copy .hub-icon svg[data-hub-glyph="vault"] path').getAttribute('d');
+        assert.equal(vaultSafe,filledGlyphs[3].shape,'Home Vault summary and dock share the filled safe');
         for (const icon of filledGlyphs) {
           assert.equal(icon.fill,icon.color,'flat icon follows its current foreground');
           assert.equal(icon.stroke,'none','no outline');
@@ -192,6 +194,20 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
       // Kai uses the exact same Home dock with its AIO destination. The
       // legacy Watch hub chooser below belongs only to regular TSUGI.
       if (await page.locator('html').getAttribute('data-edition')==='kai') {
+        if (!baseline && [2048,440].includes(width)) {
+          const homeShapes=await nav.locator('[data-hub-glyph] path').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('d')));
+          await nav.getByRole('button',{name:'Music',exact:true}).click();
+          const music=page.locator('[data-page="music"]:visible');
+          await music.waitFor();
+          const rail=music.locator('.tsugi-rail-media');
+          await rail.waitFor();
+          const railGlyphs=await rail.locator('[data-hub-glyph] path').evaluateAll(nodes=>nodes.map(path=>({shape:path.getAttribute('d'),fill:getComputedStyle(path).fill,color:getComputedStyle(path.closest('svg')).color,stroke:getComputedStyle(path).stroke})));
+          assert.deepEqual(railGlyphs.map(glyph=>glyph.shape),homeShapes,'Home and the sidebar use identical hub paths');
+          assert.ok(railGlyphs.every(glyph=>glyph.fill===glyph.color&&glyph.stroke==='none'),'sidebar filled silhouettes retain foreground and no outline');
+          await photo('home-dock-filled-rail');
+          await music.getByRole('button',{name:'All media',exact:true}).click();
+          await nav.waitFor();
+        }
         const aio=nav.getByRole('button',{name:'AIOStreams',exact:true});
         await aio.press('Enter');
         await home.waitFor({state:'hidden'});

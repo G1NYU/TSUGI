@@ -47,8 +47,6 @@ const glyphs = {
   ToriiGate: <path d="M3 4.5q9 2 18 0M5 8h14M4 13h16M8 8l-1 13m9-13 1 13M12 8v5"/>,
   BookOpen: <><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></>,
   EReader: <><rect x="5" y="2.5" width="14" height="19" rx="2.2"/><path d="M8.5 6.5h7m-7 3.5h7m-7 3.5h4M11 18h2"/></>,
-  BookStack: <><rect x="3" y="4" width="17" height="5" rx="1.5"/><rect x="5" y="9.5" width="16" height="5" rx="1.5"/><rect x="2.5" y="15" width="17" height="5" rx="1.5"/><path d="M7 6.5h.3m7 5.5h.3m-7 5.5h.3"/></>,
-  CinemaCamera: <><rect x="3" y="9" width="13" height="11" rx="2"/><path d="m16 13 5-3v9l-5-3"/><circle cx="7" cy="5.5" r="3"/><circle cx="14" cy="5.5" r="3"/></>,
   Library: <path d="M3 4v16M7 4v16M11 7v13m4-16 6 16"/>,
   Novel: <><path d="M19 17H6a3 3 0 0 0 0 5h13V2H6a3 3 0 0 0-3 3v14"/><path d="M9 2v9l3-2 3 2V2"/></>,
   Manga: <><rect x="3" y="2" width="18" height="20" rx="3"/><path d="M3 10h18M10 10l-3 12M14 2v8"/></>,
@@ -66,7 +64,6 @@ const glyphs = {
   Mic: <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/></>,
   MusicLibrary: <><path d="M3 5v14M7 5v14M19 15V4l3 2"/><ellipse cx="15.5" cy="16.5" rx="3.5" ry="3"/></>,
   Plug: <path d="m12 6 6 6m-2-8 2-2m2 6 2-2M7 11l-3 3a4 4 0 0 0 6 6l3-3zm2 2 3-3m-1 5 3-3M5 19l-3 3M12 6l2-2a4 4 0 0 1 6 6l-2 2"/>,
-  Vault: <><rect x="2" y="3" width="20" height="18" rx="4"/><circle cx="10" cy="12" r="4"/><path d="M18 10v4m-8-2h.01"/></>,
   List: <path d="M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3"/>,
   Pending: <><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></>,
   Completed: <><circle cx="12" cy="12" r="10"/><path d="m7.5 12 3 3 6-6"/></>,
@@ -87,7 +84,6 @@ const glyphs = {
   PanelLeftClose: <><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></>,
   Search: <><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></>,
   WelcomeMat: <path d="M5.7 6.75h12.6a1.5 1.5 0 0 1 1.45 1.13l2.05 8.2A1.35 1.35 0 0 1 20.5 17.75h-17a1.35 1.35 0 0 1-1.3-1.67l2.05-8.2A1.5 1.5 0 0 1 5.7 6.75ZM9 10.4h6m-7 3.7h8"/>,
-  MusicNotes: <><path d="M9 17V6l12-3v11.5M9 9l12-3"/><ellipse cx="5.8" cy="17.6" rx="3.2" ry="2.4"/><ellipse cx="17.8" cy="15.1" rx="3.2" ry="2.4"/></>,
   House: <><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></>,
   Journal: <><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18m3-12h4m-4 4h4m-4 4h2"/></>,
   Compass: <><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/></>,
@@ -134,7 +130,6 @@ const preferences: Partial<Record<string, SidebarIconName>> = {
   theme:'Theme', shortcuts:'Keyboard', profile:'User', anime:'ToriiGate', 'anime-import':'Download',
 };
 export function settingsIcon(id: string) { return preferences[id]; }
-export const mediaIcons = { video: 'CinemaCamera', music: 'MusicNotes', read: 'BookStack', vault: 'Vault' } as const;
 export const referenceGlyphs: Partial<Record<string, SidebarIconName>> = {
   home:'WelcomeMat', anime:'ToriiGate', discover:'Compass', search:'Search', favourites:'Heart', 'streaming-hubs':'Layers',
   calendar:'CalendarDays', history:'History', live:'TvMinimal', queue:'Queue', activity:'History',

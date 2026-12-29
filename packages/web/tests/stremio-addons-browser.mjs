@@ -1199,7 +1199,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       assert.equal(await utility.locator('[data-rail-glyph=settings]').getAttribute('stroke-width'),'1.75');
       assert.equal(await utility.locator('[data-settings-scope=workspace]').getAttribute('data-tsugi-icon'),'SlidersHorizontal','workspace settings are not another app gear');
       assert.equal(await rail.locator('[data-rail-glyph=home]').getAttribute('data-tsugi-icon'),'WelcomeMat');
-      assert.equal(await rail.locator('.tsugi-rail-media [data-name=music] svg').getAttribute('data-tsugi-icon'),'MusicNotes');
+      assert.equal(await rail.locator('.tsugi-rail-media [data-name=music] svg').getAttribute('data-hub-glyph'),'music');
       await assertSettingsGlyph(rail.getByRole('button',{name:'App settings',exact:true}), 'app', 'Watch rail');
       assert.equal(await rail.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true}).count(),1);
       for(const label of ['Streaming hubs','Switch profile'])assert.equal(await watch.getByRole('button',{name:label,exact:true}).count(),1,'single desktop action: '+label);
