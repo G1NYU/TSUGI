@@ -10,11 +10,16 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    outputs:
+      setup_sha: ${{ steps.proof.outputs.setup_sha }}
+      zip_sha: ${{ steps.proof.outputs.zip_sha }}
+      helper_sha: ${{ steps.proof.outputs.helper_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Independently hash exact canonical release assets and all provenance
+        id: proof
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -23,11 +28,17 @@ jobs:
           id="$(jq -er '.artifact_id|tostring' "$pins")"
           digest="$(jq -er '.artifact_sha256' "$pins")"
           [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^[0-9a-f]{64}$ ]]
-          gh api "repos/G1NYU/TSUGI/actions/artifacts/$id" | jq -e --arg id "$id" --arg digest "sha256:$digest" '(.id|tostring)==$id and .name=="tsugi-v1.1.10-test-windows-x64" and .digest==$digest and (.expired|not) and .workflow_run.id==52622803350 and .workflow_run.head_sha=="8b79133b7e371519ff51ea87fbfff5c75145109b"' >/dev/null
+          arun="$(jq -er '.artifact_run_id|tostring' "$pins")"
+          acommit="$(jq -er '.artifact_commit' "$pins")"
+          aname="$(jq -er '.artifact_name' "$pins")"
+          gh api "repos/G1NYU/TSUGI/actions/artifacts/$id" | jq -e --arg id "$id" --arg digest "sha256:$digest" --arg run "$arun" --arg commit "$acommit" --arg name "$aname" '(.id|tostring)==$id and .name==$name and .digest==$digest and (.expired|not) and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$commit' >/dev/null
           archive="$RUNNER_TEMP/normal.zip"
           curl --fail --location --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' -o "$archive" "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$id/zip"
           printf '%s  %s\n' "$digest" "$archive" | sha256sum --check
           python3 tools/tsugi-machine-normal-qa/verify.py "$pins" "$archive" normal-release-proof.json
+          echo "setup_sha=$(jq -er '.assets[\"Tsugi-windows-x64-setup.exe\"].sha256' normal-release-proof.json)" >> "$GITHUB_OUTPUT"
+          echo "zip_sha=$(jq -er '.assets[\"Tsugi-windows-x64.zip\"].sha256' normal-release-proof.json)" >> "$GITHUB_OUTPUT"
+          echo "helper_sha=$(jq -er '.machine_helper_sha256' normal-release-proof.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: independent-normal-release-proof
@@ -50,6 +61,9 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          SETUP_SHA: ${{ needs.verify.outputs.setup_sha }}
+          ZIP_SHA: ${{ needs.verify.outputs.zip_sha }}
+          HELPER_SHA: ${{ needs.verify.outputs.helper_sha }}
         run: |
           $ErrorActionPreference='Stop'
           $ProgressPreference='SilentlyContinue'
@@ -61,7 +75,7 @@ jobs:
             if($Expected -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Expected){throw 'Exact candidate input SHA-256 mismatch'}
           }
           $metadata=gh api "repos/G1NYU/TSUGI/actions/artifacts/$($pins.artifact_id)"|ConvertFrom-Json
-          if($LASTEXITCODE -ne 0 -or $metadata.expired -or $metadata.id -ne $pins.artifact_id -or $metadata.workflow_run.id -ne $pins.run_id -or $metadata.workflow_run.head_sha -cne $pins.commit -or $metadata.digest -cne "sha256:$($pins.artifact_sha256)"){throw 'Wrong immutable normal artifact provenance'}
+          if($LASTEXITCODE -ne 0 -or $metadata.expired -or $metadata.id -ne $pins.artifact_id -or $metadata.workflow_run.id -ne $pins.artifact_run_id -or $metadata.workflow_run.head_sha -cne $pins.artifact_commit -or $metadata.name -cne $pins.artifact_name -or $metadata.digest -cne "sha256:$($pins.artifact_sha256)"){throw 'Wrong immutable normal artifact provenance'}
           $archive=Join-Path $root 'candidate.zip'
           curl.exe --fail --location --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H 'Accept: application/vnd.github+json' -o $archive "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$($pins.artifact_id)/zip"
           if($LASTEXITCODE -ne 0){throw 'Normal artifact download failed'}
@@ -71,9 +85,9 @@ jobs:
           $setup=@(Get-ChildItem -LiteralPath $dest -Recurse -File -Filter 'Tsugi-windows-x64-setup.exe')
           $zip=@(Get-ChildItem -LiteralPath $dest -Recurse -File -Filter 'Tsugi-windows-x64.zip')
           if($setup.Count -ne 1 -or $zip.Count -ne 1){throw 'Ambiguous canonical candidate asset'}
-          Check-Hash $setup[0].FullName $pins.setup_sha256
-          Check-Hash $zip[0].FullName $pins.zip_sha256
-          $a=@{commit=$pins.commit;version='1.1.10';setup=$setup[0].FullName;zip=$zip[0].FullName;setup_sha256=$pins.setup_sha256;zip_sha256=$pins.zip_sha256;helper_sha256=$pins.helper_sha256}
+          Check-Hash $setup[0].FullName $env:SETUP_SHA
+          Check-Hash $zip[0].FullName $env:ZIP_SHA
+          $a=@{commit=$pins.commit;version='1.1.10';setup=$setup[0].FullName;zip=$zip[0].FullName;setup_sha256=$env:SETUP_SHA;zip_sha256=$env:ZIP_SHA;helper_sha256=$env:HELPER_SHA}
           $oldDir=Join-Path $root 'old'
           New-Item -ItemType Directory -Path $oldDir|Out-Null
           $oldSetup=Join-Path $oldDir 'Tsugi-windows-x64-setup.exe'

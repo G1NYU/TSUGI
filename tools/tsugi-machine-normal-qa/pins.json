@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "fixture_only": false,
+  "commit": "8b79133b7e371519ff51ea87fbfff5c75145109b",
+  "run_id": 52622803350,
+  "artifact_id": 18192495956,
+  "artifact_run_id": 52630546596,
+  "artifact_commit": "7e6682fdc805e782ad8f3fc4950527ba6dd3f9cb",
+  "artifact_ref": "research/tsugi-1.1.10-test-package-recovery-2",
+  "artifact_job_id": 162867810698,
+  "artifact_job_name": "package",
+  "artifact_name": "tsugi-v1.1.10-test-windows-x64",
+  "artifact_sha256": "bbe208b237c7e9f6c4106059c690dc6459dc730d7d9ed251e659ca1f2e792d56",
+  "setup_sha256": "93939388ae71c6f7d071e4d176b858d181ca7f9e53ee55823db52d8f2b4af344"
+}
