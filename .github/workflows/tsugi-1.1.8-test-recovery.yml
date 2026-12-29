@@ -175,6 +175,7 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
       - name: Download exact same built renderer and run assigned real browser checks
         env:
           GH_TOKEN: ${{ github.token }}
@@ -271,6 +272,7 @@ jobs:
             current_renderer_artifact_id=$env:RENDERER_ID; current_renderer_artifact_sha256=($env:RENDERER_DIGEST -replace '^sha256:','');
             current_corresponding_source_artifact_id=$env:SOURCE_ID; current_corresponding_source_artifact_sha256=($env:SOURCE_DIGEST -replace '^sha256:','');
             runtime_source_inputs_identical=$true; original_successful_native_jobs=@('gate','installer-compile','media-tools','native');
+            corrected_browser_test_blob=(git rev-parse "$($env:GITHUB_SHA):packages/web/tests/anime-featured-browser.mjs");
             recovery_test_only_files=@('packages/web/tests/anime-featured-browser.mjs','.github/workflows/tsugi-1.1.8-test-recovery.yml')
           } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath 'NATIVE-REUSE-INFO.json' -Encoding utf8
       - name: Stamp the verified source and validate packaged tools
@@ -320,6 +322,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $info = Get-Content -LiteralPath 'installer-output/INSTALLER-INFO.json' -Raw | ConvertFrom-Json
+          $reuse = Get-Content -LiteralPath 'installer-output/NATIVE-REUSE-INFO.json' -Raw | ConvertFrom-Json
+          if ($reuse.candidate_source_commit -cne $env:GITHUB_SHA -or $reuse.candidate_run -cne $env:GITHUB_RUN_ID -or $reuse.original_native_source_commit -cne $env:ORIGINAL_SOURCE -or $reuse.original_native_source_run -cne $env:ORIGINAL_RUN -or $reuse.native_artifact_id -cne $env:ORIGINAL_NATIVE_ARTIFACT -or $reuse.native_artifact_sha256 -cne $env:ORIGINAL_NATIVE_SHA -or $reuse.media_artifact_id -cne $env:ORIGINAL_MEDIA_ARTIFACT -or $reuse.media_artifact_sha256 -cne $env:ORIGINAL_MEDIA_SHA -or -not $reuse.runtime_source_inputs_identical -or $reuse.verified_media_files -le 0 -or $reuse.corrected_browser_test_blob -cnotmatch '^[0-9a-f]{40}$') { throw 'Native reuse proof does not match exact original and recovered source' }
           if ($info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $env:GITHUB_SHA -or $info.tag -cne 'v1.1.8' -or [string]$info.run_id -cne $env:GITHUB_RUN_ID -or [string]$info.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $info.architecture -cne 'windows-x64') { throw 'Incorrect official candidate source identity' }
           $expected = @('Tsugi-windows-x64-setup.exe','Tsugi-windows-x64.zip')
           $seen = @{}
