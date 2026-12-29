@@ -3,7 +3,7 @@
 //! journal's tree digest. Nobody recursively removes a version directory.
 use super::{hex, safe_name, hash, Result, MAX_UNPACKED, MAX_ENTRIES, MAX_ENTRY};
 use super::staging::{pin_local_parent, pin_directory};
-use super::version_journal::{JournalStore, Version};
+use super::version_journal::{JournalStore, PreparationLease, Version};
 use crate::read_runtime::private_storage::CurrentUser;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -147,9 +147,9 @@ impl Inventory {
         Ok(())
     }
 
-    pub(super) fn write(&self, store: &JournalStore) -> Result<PathBuf> {
+    pub(super) fn write(&self, lease: &PreparationLease) -> Result<PathBuf> {
         self.validate(&self.version)?;
-        let path = manifest_path(store,&self.version)?;
+        let path = lease.root().join(format!("stage-{}.json",stage_id(&self.version)?));
         let bytes = serde_json::to_vec(self).map_err(|_| "Could not encode installed stage inventory.")?;
         if bytes.len() as u64 > MAX_MANIFEST { return Err("Installed stage inventory is too large."); }
         let user = CurrentUser::get()?;
