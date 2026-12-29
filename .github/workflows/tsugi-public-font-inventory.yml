@@ -1,0 +1,23 @@
+name: Pinned public portable font inventory
+on:
+  push:
+    branches: [research/tsugi-official-candidate-ref-admission]
+    paths: [".github/workflows/tsugi-public-font-inventory.yml"]
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: windows-latest
+    steps:
+      - name: Read exact published v1.1.7 portable archive font paths
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $url='https://github.com/G1NYU/TSUGI/releases/download/v1.1.7/Tsugi-windows-x64.zip'
+          $zip="$env:RUNNER_TEMP/official-v1.1.7.zip"
+          curl.exe --fail --location --silent --show-error --retry 2 -o $zip $url
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Wrong immutable ZIP' }
+          $archive=[IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $archive.Entries | Where-Object { $_.FullName -match '^current/web/.*\.(woff2|otf|ttf)$' } | ForEach-Object { Write-Host "FONT $($_.FullName) $($_.Length)" }
+          } finally { $archive.Dispose() }
