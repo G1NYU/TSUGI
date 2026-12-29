@@ -67,6 +67,7 @@ function Get-ZipWitness([string]$Path,[string]$Digest,[string]$Commit,[string]$V
                 $build.distribution -cne 'tsugi' -or $build.edition -cne 'kai' -or $build.architecture -cne 'windows-x64' -or $build.package_format -ne 1) {
                 throw 'Fixture portable identity does not match independently pinned source/version.'
             }
+            if ([version]$Version -gt [version]'1.1.7' -and ($null -eq $build.PSObject.Properties['launcher_protocol'] -or ($build.launcher_protocol -isnot [int] -and $build.launcher_protocol -isnot [long]) -or $build.launcher_protocol -ne 1)) { throw 'Fixture requires numeric launcher_protocol:1' }
             return [pscustomobject]@{ Path=$Path; Digest=$Digest; Commit=$Commit; Version=$Version; Files=$files; Build=$build; Bytes=(Get-Item -LiteralPath $Path).Length }
         } finally { $archive.Dispose() }
     } finally { $file.Dispose(); $sha.Dispose() }
@@ -149,13 +150,13 @@ function Remove-VerifiedInstall([string]$Root,[switch]$AllUsers,[switch]$ExpectF
     } elseif ($p.ExitCode -ne 0) { throw "Uninstall failed: $($p.ExitCode)" }
 }
 # Native visible HWND, not a process-name timing proxy.
-Add-Type -TypeDefinition @'
+if (-not ('TsugiAcceptanceWin' -as [type])) { Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class TsugiAcceptanceWin {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
 }
-'@
+'@ }
 function Wait-ExactApp([string]$Exe,[string]$Digest,[int]$NotPid=0,[int]$TimeoutMs=45000) {
     $clock=[Diagnostics.Stopwatch]::StartNew()
     do {
@@ -224,6 +225,22 @@ function Assert-Committed([string]$Root,$Witness,[switch]$Legacy,[switch]$AllowT
     return Get-StageRoot $Root $j.active
 }
 function Read-GitBlob([string]$Object) {
+    # Standard-user worker receives only these exact old bytes from its
+    # read-only parent-owned fixture directory, not access to .git or secrets.
+    if ($env:TSUGI_QA_PINNED_HELPER_DIR) {
+        $allowed=@{
+            "$($script:OldCommit):packages/desktop/app/src/tsugi_update_handoff.ps1"='tsugi_update_handoff.ps1'
+            "$($script:OldCommit):packages/desktop/app/src/tsugi_update_bootstrap.ps1"='tsugi_update_bootstrap.ps1'
+        }
+        if (-not $allowed.ContainsKey($Object)) { throw 'Worker may read only exact published updater blobs' }
+        $pins=Get-Content -LiteralPath (Join-Path $env:TSUGI_QA_PINNED_HELPER_DIR 'pins.json') -Raw | ConvertFrom-Json
+        if ($pins.commit -cne $script:OldCommit) { throw 'Worker helper bundle commit mismatch' }
+        $name=$allowed[$Object]
+        $path=Join-Path $env:TSUGI_QA_PINNED_HELPER_DIR $name
+        $digest=$pins.files.PSObject.Properties[$name].Value
+        Assert-Hash $path $digest
+        return ,[IO.File]::ReadAllBytes($path)
+    }
     $psi=[Diagnostics.ProcessStartInfo]::new()
     $psi.FileName=(Get-Command git).Source
     $psi.ArgumentList.Add('cat-file'); $psi.ArgumentList.Add('blob'); $psi.ArgumentList.Add($Object)

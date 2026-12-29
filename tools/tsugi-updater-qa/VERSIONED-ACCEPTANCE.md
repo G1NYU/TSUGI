@@ -15,7 +15,7 @@ If any relevant third-party source/build input changed, producer gate fails clos
 
 Build two real, artifact-only packages with the integrated native updater and Inno metadata. A is the migration build (version newer than official v1.1.7), B is a distinct higher version with a different native executable and exact build commit. Both diagnostic artifact builds may set the compile-time **TSUGI_VERSIONED_UPDATE_FIXTURE=1** flag. Neither diagnostic build may be published. Real shipping builds must not contain the fixture capability. The local fixture invokes the normal native stage/verify/transaction/readiness path without needing a public GitHub release. The diagnostic flag only permits a locally pinned candidate, plus deliberate startup failure and pause-after-trial test modes. It does not substitute fake process/window timings, an unverified payload, or a mocked commit.
 
-Use the actual successful producer run(s) to obtain the exact commit, version, run ID and the Setup + portable ZIP SHA-256. Require producer `INSTALLER-INFO.json` to correspond to those bytes. The two artifacts can follow existing `tsugi-vX.Y.Z-test-windows-x64` layout. Never derive the expected digest from an unreviewed download. Before writing inputs, parent must verify exact immutable artifact/run/source and digests. Source refs remain their actual research refs in diagnostic builds; public-trust allowlists are not relaxed.
+Use the actual successful producer run(s) to obtain the exact commit, version, run ID and the Setup + portable ZIP SHA-256. Require producer `INSTALLER-INFO.json` to correspond to those bytes. A/B both must carry genuine numeric `launcher_protocol: 1` from production `verify-kai-stage.ps1`; producer and harness refuse missing/incorrect protocol. The two artifacts can follow existing `tsugi-vX.Y.Z-test-windows-x64` layout. Never derive the expected digest from an unreviewed download. Before writing inputs, parent must verify exact immutable artifact/run/source and digests. Source refs remain their actual research refs in diagnostic builds; public-trust allowlists are not relaxed.
 
 ## Run
 
@@ -42,11 +42,11 @@ The workflow `.github/workflows/tsugi-versioned-installed-qa.yml` is restricted 
       }
     }
 
-Each matrix lane uses its own newly provisioned Windows runner. Run directly only within an equivalent fresh Windows CI job:
+Each matrix lane uses its own newly provisioned Windows runner. Hosted runners have elevated admin tokens; per-user/portable lanes invoke `versioned-standard-worker.ps1` to create a disposable local standard account with loaded profile, read-only pinned fixtures and a writable private lab/evidence folder. It verifies non-admin user SID, same Windows session, WinSta0/Default desktop and real profile before launching apps. Standard-token probe is a prerequisite; all-user lane alone runs elevated. Do not loosen scope checks. Run harness directly only on equivalent fresh standard-user (or all-user admin) Windows CI:
 
     ./tools/tsugi-updater-qa/versioned-acceptance.ps1 @settings
 
-where settings names and artifact paths are shown explicitly in the workflow.
+where settings names and artifact paths are shown explicitly in the workflow. On hosted elevated runners invoke `./tools/tsugi-updater-qa/versioned-standard-worker.ps1 -Settings $settings` for the standard lanes.
 
 ## Actual acceptance evidence
 

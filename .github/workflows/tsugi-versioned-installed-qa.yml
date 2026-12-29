@@ -17,7 +17,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($script in @('versioned-acceptance.ps1','versioned-acceptance-common.ps1')) {
+          foreach ($script in @('versioned-acceptance.ps1','versioned-acceptance-common.ps1','versioned-standard-worker.ps1','versioned-standard-worker-entry.ps1')) {
             $tokens=$null; $errors=$null
             $null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "tools/tsugi-updater-qa/$script"),[ref]$tokens,[ref]$errors)
             if ($errors.Count -gt 0) { $errors | Format-List; throw "PowerShell parse error $script" }
@@ -30,7 +30,7 @@ jobs:
           [IO.File]::WriteAllText("$payload/current/Tsugi.exe",'test harness only')
           [IO.File]::WriteAllText("$payload/LICENSE",'test harness only')
           $commit='a'*40
-          $identity=@{repository='G1NYU/TSUGI';commit=$commit;releaseVersion='1.1.8';distribution='tsugi';edition='kai';architecture='windows-x64';package_format=1}
+          $identity=@{repository='G1NYU/TSUGI';commit=$commit;releaseVersion='1.1.8';distribution='tsugi';edition='kai';architecture='windows-x64';package_format=1;launcher_protocol=1}
           $identity | ConvertTo-Json | Set-Content -LiteralPath "$payload/BUILD-INFO.json" -Encoding utf8
           $zip=Join-Path $lab 'fixture.zip'
           [IO.Compression.ZipFile]::CreateFromDirectory($payload,$zip)
@@ -43,6 +43,24 @@ jobs:
           if (-not $failed) { throw 'Harness did not reject wrong expected checksum' }
           if ((Get-ProfileMutexName 'C:\Users\runneradmin\AppData\Local\TSUGI') -cne 'Local\AIOStreamsDesktop-466666797a8e4551') { throw 'FNV profile-mutex name does not match native fixture' }
           Write-Host 'PASS: harness parser and exact digest/inventory helper positive and negative self-tests; no native app tested in this job.'
+  standard-token:
+    needs: harness
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prove genuine nonadmin local account with loaded profile and same visible desktop
+        shell: pwsh
+        run: ./tools/tsugi-updater-qa/versioned-standard-worker.ps1 -ProbeOnly
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: standard-worker-proof
+          path: ${{ runner.temp }}/standard-worker-proof/
+          if-no-files-found: warn
+          retention-days: 7
   manifest:
     runs-on: windows-latest
     timeout-minutes: 10
@@ -87,7 +105,7 @@ jobs:
           if ([version]$json.migration.version -le [version]'1.1.7' -or [version]$json.next.version -le [version]$json.migration.version -or $json.migration.commit -ceq $json.next.commit -or $json.migration.zip_sha256 -ceq $json.next.zip_sha256) { throw 'Fixture must represent distinct sequential versions' }
           'ready=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append
   native:
-    needs: [harness, manifest]
+    needs: [harness, manifest, standard-token]
     if: needs.manifest.outputs.ready == 'true'
     strategy:
       fail-fast: false
@@ -145,7 +163,11 @@ jobs:
             NextVersion=$m.next.version
             Evidence=(Join-Path $env:RUNNER_TEMP 'versioned-native-evidence')
           }
-          ./tools/tsugi-updater-qa/versioned-acceptance.ps1 @settings
+          if ($settings.Lane -ceq 'all-users') {
+            ./tools/tsugi-updater-qa/versioned-acceptance.ps1 @settings
+          } else {
+            ./tools/tsugi-updater-qa/versioned-standard-worker.ps1 -Settings $settings
+          }
       - uses: actions/upload-artifact@v7
         if: always()
         with:

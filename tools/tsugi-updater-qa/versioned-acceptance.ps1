@@ -302,6 +302,22 @@ try {
         Assert-Profile $profile
         Pass 'verified stage canceled before permit; app did not close or promote'
 
+        # Ordinary app closure without permit must not strand launch selection
+        # while a prepared controller still owns the separate preparation lease.
+        $noPermit=New-Controller $launcher $old $B
+        Read-Ready $noPermit $B
+        Assert-OldVisible $old
+        Close-ExactApp $old $legacyExe
+        $selectionClock=[Diagnostics.Stopwatch]::StartNew()
+        $old=Start-Stable $root $A $old.Id
+        if ($selectionClock.ElapsedMilliseconds -gt 5000) { throw 'Ordinary stable reopen was blocked by unapproved preparation' }
+        $noPermit.Process.StandardInput.Close()
+        if (-not $noPermit.Process.WaitForExit(90000)) { throw 'No-permit controller did not return after old app closed/reopened' }
+        $noPermit.Process.Dispose()
+        $null=Assert-Committed $root $A -Legacy
+        Assert-Profile $profile
+        Pass 'ordinary app close without permit and subsequent stable reopen use committed prior version without preparation lock delay'
+
         # Crash only the exact disposable controller, while it is voluntarily paused
         # after a real pending journal trial and before starting any child.
         $pause=New-Controller $launcher $old $B -Mode 'pause-after-trial'
@@ -315,6 +331,9 @@ try {
         if ($pending.active.commit -cne $A.Commit -or $null -eq $pending.trial -or $pending.trial.target.commit -cne $B.Commit -or $pending.trial.target.package_sha256 -cne $B.Digest) { throw 'Pending real trial changed committed identity or differs from trusted package' }
         $pendingRoot=Get-StageRoot $root $pending.trial.target
         Assert-Payload $pendingRoot $B
+        $direct=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
+        if (-not $direct.WaitForExit(10000) -or $direct.ExitCode -eq 0) { throw 'Direct old executable launch was not refused during authorized trial' }
+        if (@(Get-Process -Name 'Tsugi' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and (Same-Path $_.Path $legacyExe) }).Count -ne 0) { throw 'Old native app launched during transaction lock' }
         $pause.Process.Refresh()
         if ($pause.Process.HasExited -or -not (Same-Path $pause.Process.MainModule.FileName $launcher)) { throw 'Refusing to terminate any process other than the exact paused fixture controller' }
         $pause.Process.Kill()

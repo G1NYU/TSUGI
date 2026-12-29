@@ -208,6 +208,8 @@ jobs:
           Assert-Hash "$stage/current/Tsugi.exe" $native.sha256
           if ($native.sha256 -ceq $fixture.Files['current/Tsugi.exe']) { throw 'Native fixture did not actually rebuild' }
           ./packages/desktop/scripts/verify-kai-stage.ps1 -Stage $stage -Version $env:TSUGI_VERSION
+          $build=Get-Content -LiteralPath "$stage/BUILD-INFO.json" -Raw | ConvertFrom-Json
+          if ($null -eq $build.PSObject.Properties['launcher_protocol'] -or ($build.launcher_protocol -isnot [int] -and $build.launcher_protocol -isnot [long]) -or $build.launcher_protocol -ne 1) { throw 'Real producer stage metadata must declare numeric launcher_protocol:1' }
           # Prove every retained tool, license and non-web program file still
           # equals independently pinned official ZIP member bytes.
           $reused=[ordered]@{}
