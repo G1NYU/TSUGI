@@ -1,0 +1,40 @@
+name: Legacy migration payload inventory QA
+on:
+  push:
+    branches: [research/tsugi-legacy-obsolete-inventory-qa]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 18148075104
+          path: candidate-a
+          github-token: ${{ github.token }}
+          run-id: 52526685140
+      - name: Compare exact released and candidate ZIP files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          curl.exe -fL --retry 2 -o old.zip 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.7/Tsugi-windows-x64.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Official portable download failed' }
+          if ((Get-FileHash old.zip).Hash.ToLowerInvariant() -cne 'a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Old SHA mismatch' }
+          $new=@(Get-ChildItem candidate-a -Filter Tsugi-windows-x64.zip -Recurse -File)
+          if ($new.Count -ne 1 -or (Get-FileHash $new[0].FullName).Hash.ToLowerInvariant() -cne '6c639520ee88a7cd9fff38eacd7c6744413e8f68b35906b6b360ecb2ec27ab00') { throw 'Candidate A SHA mismatch' }
+          $env:NEW_ARCHIVE=$new[0].FullName
+          @'
+          import zipfile,hashlib,os,json
+          with zipfile.ZipFile("old.zip") as old, zipfile.ZipFile(os.environ["NEW_ARCHIVE"]) as new:
+              old_files = {i.filename:i for i in old.infolist() if not i.is_dir()}
+              new_files = {i.filename:i for i in new.infolist() if not i.is_dir()}
+              removed = sorted(set(old_files)-set(new_files))
+              print("REMOVED COUNT",len(removed))
+              for p in removed:
+                  print("OBSOLETE",json.dumps({"path":p,"sha256":hashlib.sha256(old.read(p)).hexdigest(),"size":old_files[p].file_size},separators=(",",":")))
+              print("OLD WEB COUNT",sum(p.startswith("current/web/") for p in old_files))
+          '@ | python -
