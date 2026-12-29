@@ -1,0 +1,106 @@
+name: Actual pinned B package native stage diagnosis
+on:
+  push:
+    branches: [research/tsugi-actual-B-native-stage-diagnosis]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  journal:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-v1.1.9-versioned-fixture-windows-x64
+          run-id: 52526685140
+          github-token: ${{ github.token }}
+          path: candidate-b
+      - name: Verify and stage exact B archive using actual native portable verifier
+        env:
+          TSUGI_VERSIONED_UPDATE_FIXTURE: '1'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $source = (Resolve-Path 'packages/desktop/core/src').Path
+          $lab = Join-Path $env:RUNNER_TEMP 'version-journal-lab'
+          New-Item -ItemType Directory -Path "$lab/src/portable_package" -Force | Out-Null
+          Copy-Item -LiteralPath "$source/portable_package.rs","$source/release_check.rs","$source/release_download.rs" -Destination "$lab/src"
+          Copy-Item -LiteralPath "$source/portable_package/staging.rs","$source/portable_package/version_journal.rs","$source/portable_package/version_inventory.rs","$source/portable_package/version_layout.rs" -Destination "$lab/src/portable_package"
+          $runtime = Get-Content -LiteralPath "$source/read_runtime.rs" -Raw
+          $start = $runtime.IndexOf('pub(crate) mod private_storage {')
+          $end = $runtime.IndexOf('/// A native-owned reading data directory.', $start)
+          if ($start -lt 0 -or $end -le $start) { throw 'Private ACL module source unavailable' }
+          @'
+          pub mod portable_package;
+          pub mod release_check;
+          pub mod release_download;
+          mod read_runtime {
+              use std::{fs, path::Path, os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle}};
+          '@ + $runtime.Substring($start, $end-$start) + '}' | Set-Content -LiteralPath "$lab/src/lib.rs"
+          @'
+          [package]
+          name = "tsugi-version-journal-lab"
+          version = "0.1.0"
+          edition = "2024"
+          [dependencies]
+          serde = { version = "1", features = ["derive"] }
+          serde_json = "1"
+          sha2 = "0.10"
+          getrandom = "0.4"
+          log = "0.4"
+          crc32fast = "1"
+          url = "2"
+          ureq = "3.4"
+          windows-sys = { version = "0.61", features = ["Win32_Foundation","Win32_Storage_FileSystem"] }
+          zip = { version = "8.6", default-features = false, features = ["deflate"] }
+          '@ | Set-Content -LiteralPath "$lab/Cargo.toml"
+          $zip=(Resolve-Path 'candidate-b/Tsugi-windows-x64.zip').Path
+          $sha='ded7d4e1b97d38edeaf4b2f27fb43976c5a513678770096afe7e5edaf795f2de'
+          $commit='dc922067e0c5864d95db0924a4d1dd5eecb4da17'
+          $bytes=(Get-Item -LiteralPath $zip).Length
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $sha) { throw 'Wrong immutable B ZIP digest' }
+          $info=Get-Content 'candidate-b/BUILD-INFO.json' -Raw | ConvertFrom-Json
+          if ($info.commit -cne $commit -or $info.releaseVersion -cne '1.1.9' -or $info.launcher_protocol -ne 1) { throw 'Wrong B identity' }
+          Write-Host "B fixture sha256=$sha bytes=$bytes source=$commit version=$($info.releaseVersion) ref=$($info.ref)"
+          @'
+          use std::{path::Path,sync::atomic::AtomicBool,fs};
+          use tsugi_version_journal_lab::portable_package::{verify_package,prepare_version,version_layout::{VersionedInstallation,LAUNCHER,MARKER,MARKER_BYTES}};
+          fn main() {
+              assert_eq!(option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE"),Some("1"));
+              let args:Vec<_>=std::env::args().skip(1).collect();
+              let path=Path::new(&args[0]);
+              let bytes=args[1].parse().unwrap();
+              let cancel=AtomicBool::new(false);
+              let report=verify_package(path,bytes,&args[2],&args[3],&cancel).expect("exact B native ZIP verification");
+              println!("PASS B ZIP verification: {} entries",report.entries);
+              let mut nonce=[0u8;16];getrandom::fill(&mut nonce).unwrap();
+              let name:String=nonce.iter().map(|b|format!("{b:02x}")).collect();
+              let root=std::env::temp_dir().join(format!("tsugi-B-stage-diagnosis-{name}"));
+              fs::create_dir(&root).unwrap();
+              fs::create_dir(root.join("current")).unwrap();
+              fs::write(root.join(LAUNCHER),b"disposable test launcher fixture").unwrap();
+              fs::write(root.join("current/Tsugi.exe"),b"disposable old executable fixture").unwrap();
+              fs::write(root.join(MARKER),MARKER_BYTES).unwrap();
+              fs::write(root.join(".tsugi-installed"),b"TSUGI-INSTALLATION-1\n").unwrap();
+              fs::write(root.join("BUILD-INFO.json"),serde_json::json!({"repository":"G1NYU/TSUGI","commit":"a".repeat(40),"launcher_protocol":1}).to_string()).unwrap();
+              let install=VersionedInstallation::open(&root).expect("exact private versioned layout admission");
+              let lease=install.journal().preparation_lease().expect("private preparation lease");
+              drop(install);
+              let prepared=prepare_version(path,bytes,&args[2],&args[3],&cancel,&lease).expect("exact B native immutable staging");
+              prepared.verify_for_launch().expect("exact sealed inventory before launch");
+              let staged=prepared.executable().parent().unwrap().parent().unwrap().to_path_buf();
+              let (version,commit)=tsugi_version_journal_lab::release_check::local_identity(&staged);
+              let protocol=tsugi_version_journal_lab::release_check::launcher_protocol(&staged);
+              assert_eq!(version.as_deref(),Some("1.1.9"));assert_eq!(commit.as_deref(),Some(args[3].as_str()));assert_eq!(protocol,Some(1));
+              println!("PASS exact B stage immutable {} files; version {:?}, protocol {:?}",prepared.report().files,version,protocol);
+              drop(prepared);
+              assert!(!staged.exists(),"exact canceled stage cleanup");
+              println!("PASS exact B stage canceled and cleaned without launch");
+          }
+          '@ | Set-Content -LiteralPath "$lab/src/main.rs"
+          cargo run --manifest-path "$lab/Cargo.toml" -- "$zip" "$bytes" "$sha" "$commit"
+          if ($LASTEXITCODE -ne 0) { throw 'Exact B native verification/staging failed' }
