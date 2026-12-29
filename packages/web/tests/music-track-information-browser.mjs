@@ -218,6 +218,7 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     // Radix has acquired keyboard focus; establish the keyboard lifecycle.
     const queueOpener=await queueButton.elementHandle();
     assert.ok(queueOpener);
+    await page.evaluate(()=>{window.__focusTrace=[];for(const type of ['focusin','focusout','keydown'])document.addEventListener(type,event=>window.__focusTrace.push([type,event.key,event.target,document.activeElement,performance.now()]),true);});
     await queueButton.focus();
     await page.waitForFunction(button=>document.activeElement===button,queueOpener,{timeout:3500});
     await queueButton.press('Enter');
@@ -233,7 +234,7 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     // then require its original connected, visible owner to regain focus.
     await queueMenu.waitFor({state:'detached'});
     assert.equal(await queueButton.getAttribute('aria-expanded'),'false');
-    await page.waitForFunction(button=>button.isConnected&&document.activeElement===button,queueOpener,{timeout:3500});
+    try{await page.waitForFunction(button=>button.isConnected&&document.activeElement===button,queueOpener,{timeout:3500});}catch(error){console.log('FOCUS FAILURE',JSON.stringify(await queueOpener.evaluate(button=>({button:button.outerHTML,active:document.activeElement?.outerHTML?.slice(0,500),connected:button.isConnected,rect:button.getBoundingClientRect().toJSON(),rowContent:getComputedStyle(button.closest('.tsugi-collection-row')).contentVisibility,hiddenAncestor:button.closest('[aria-hidden=true]')?.outerHTML?.slice(0,200),trace:window.__focusTrace.slice(-100).map(([type,key,target,active,at])=>[type,key,target?.outerHTML?.slice(0,200),active?.outerHTML?.slice(0,200),at])})))));throw error;}
     assert.ok(await queueOpener.isVisible(),'shared explicit menu restores focus to its actual visible button');
     await queueOpener.dispose();
     await firstItem.dispose();
