@@ -76,26 +76,35 @@ The executable and installer are unsigned. Verify the published SHA-256.
 '@ | Set-Content -LiteralPath (Join-Path $stage 'README-INSTALL.txt') -Encoding utf8
     $script = (Resolve-Path (Join-Path $PSScriptRoot '../installer/tsugi.iss')).Path
     # Embed the exact per-file checksums from the already-validated app payload.
-    $bundleNames = @('music-tools', 'vault-tools', 'media-tools', 'reader-redo')
+    # Inno evaluates a wildcard Check once per destination file. Split out the
+    # stable native tool groups and include the remaining current inventory.
+    $bundleNames = @('music-tools', 'vault-tools', 'media-tools', 'reader-redo', '')
     $manifestLines = @(
         'function PinToolBundle(Index: Integer; Dir: String): Boolean;',
-        'begin', '  Result := False;', '  case Index of'
+        'var Relative, Prefix: String;',
+        'begin', '  Result := False;', '  Prefix := AddBackslash(Dir);',
+        '  if CompareText(Copy(CurrentFilename, 1, Length(Prefix)), Prefix) <> 0 then Exit;',
+        '  Relative := Copy(CurrentFilename, Length(Prefix) + 1, Length(CurrentFilename));',
+        '  case Index of'
     )
     for ($index = 0; $index -lt $bundleNames.Count; $index++) {
-        $bundleRoot = Join-Path (Join-Path $stage 'current') $bundleNames[$index]
+        $currentRoot = Join-Path $stage 'current'
+        $bundleRoot = if ($bundleNames[$index]) { Join-Path $currentRoot $bundleNames[$index] } else { $currentRoot }
         if (-not (Test-Path -LiteralPath $bundleRoot -PathType Container)) { continue }
         $files = @(Get-ChildItem -LiteralPath $bundleRoot -Recurse -File -Force | Sort-Object FullName)
+        if (-not $bundleNames[$index]) {
+            $files = @($files | Where-Object { ([IO.Path]::GetRelativePath($currentRoot, $_.FullName) -split '[\\/]')[0] -notin $bundleNames[0..3] })
+        }
         if (-not $files.Count) { continue }
         $manifestLines += "    ${index}: begin"
-        $manifestLines += "      if CountSafeBundleFiles(Dir) <> $($files.Count) then Exit;"
         foreach ($file in $files) {
             $relative = [IO.Path]::GetRelativePath($bundleRoot, $file.FullName).Replace("'", "''")
-            $sha = (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
-            $manifestLines += "      if not PinBundleFile(Dir, '$relative', '$sha') then Exit;"
+            $sha = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $manifestLines += "      if CompareText(Relative, '$relative') = 0 then begin Result := PinBundleFile(Dir, '$relative', '$sha'); Exit; end;"
         }
         $manifestLines += '    end;'
     }
-    $manifestLines += @('  else', '    Exit;', '  end;', '  Result := True;', 'end;')
+    $manifestLines += @('  end;', 'end;')
     Set-Content -LiteralPath (Join-Path $stage 'tsugi-bundle-manifest.iss') -Value $manifestLines -Encoding utf8
     $definitions = @("/DStageDir=$stage", "/DOutputDir=$out", "/DAppVersion=$installVersion")
     if ($DisplayVersion) { $definitions += "/DWindowsVersion=$Version" }

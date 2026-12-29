@@ -47,8 +47,9 @@ WizardImageBackColor=#181C23
 WizardSmallImageBackColor=#181C23
 WizardSmallImageFile=setup-mark.bmp
 WizardImageFile=setup-side.bmp
-Compression=lzma2
-SolidCompression=yes
+; ZIP permits fast random-access extraction of only the verified changed files.
+Compression=zip
+SolidCompression=no
 OutputDir={#OutputDir}
 OutputBaseFilename=Tsugi-windows-x64-setup
 CloseApplications=yes
@@ -69,7 +70,7 @@ Source: "tetris-frames.txt"; Flags: dontcopy
 ; small entries first so ExtractTemporaryFile never decompresses the payload.
 Source: "{#StageDir}\current\web\native-fonts\Onest-Regular.ttf"; Flags: dontcopy skipifsourcedoesntexist
 Source: "{#StageDir}\current\web\native-fonts\Outfit-SemiBold.ttf"; Flags: dontcopy skipifsourcedoesntexist
-Source: "{#StageDir}\current\*"; DestDir: "{app}\current"; Excludes: "\music-tools\*,\vault-tools\*,\media-tools\*,\reader-redo\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StageDir}\current\*"; DestDir: "{app}\current"; Excludes: "\music-tools\*,\vault-tools\*,\media-tools\*,\reader-redo\*"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: InstallToolBundle(4, '')
 Source: "{#StageDir}\BUILD-INFO.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\.tsugi-installed"; DestDir: "{app}"; Flags: ignoreversion
@@ -108,7 +109,7 @@ const
 
 var
   PinnedBundleFiles: array of TFileStream;
-  BundleDecision: array[0..3] of Integer;
+  CheckedUpdateFiles, ReusableUpdateFiles: TStringList;
   SetupProgress, SetupStageLabel, SetupFilename: TNewStaticText;
   SetupPill: TPanel;
   SetupTrack, SetupTetris: TBitmapImage;
@@ -678,40 +679,6 @@ begin
   Result := True;
 end;
 
-function CountSafeBundleFiles(Dir: String): Integer;
-var
-  Entry: TFindRec;
-  ChildCount: Integer;
-begin
-  Result := 0;
-  if not FindFirst(AddBackslash(Dir) + '*', Entry) then begin
-    Result := -1;
-    Exit;
-  end;
-  try
-    repeat
-      if (Entry.Name <> '.') and (Entry.Name <> '..') then begin
-        if (Entry.Attributes and $400) <> 0 then begin
-          Result := -1;
-          Exit;
-        end;
-        if (Entry.Attributes and $10) = 0 then
-          Result := Result + 1
-        else begin
-          ChildCount := CountSafeBundleFiles(AddBackslash(Dir) + Entry.Name);
-          if ChildCount < 0 then begin
-            Result := -1;
-            Exit;
-          end;
-          Result := Result + ChildCount;
-        end;
-      end;
-    until not FindNext(Entry);
-  finally
-    FindClose(Entry);
-  end;
-end;
-
 function PinBundleFile(Dir, RelativePath, ExpectedHash: String): Boolean;
 var
   Path: String;
@@ -751,28 +718,35 @@ end;
 
 function InstallToolBundle(Index: Integer; Name: String): Boolean;
 var
-  Dir: String;
+  Dir, Filename: String;
   First: Integer;
 begin
   Result := True;
-  { Only verified, per-user updater installs may reuse files. }
+  { Only verified, per-user updater installs may reuse files. Manual, elevated,
+    malformed and fresh installs copy the complete payload as before. }
   if LaunchedManually or IsAdminInstallMode or not IsTsugiInstall(ExpandConstant('{app}')) then Exit;
-  if BundleDecision[Index] <> 0 then begin
-    Result := BundleDecision[Index] < 0;
+  Filename := CurrentFilename;
+  if Filename = '' then Exit;
+  if not Assigned(CheckedUpdateFiles) then begin
+    CheckedUpdateFiles := TStringList.Create;
+    ReusableUpdateFiles := TStringList.Create;
+  end;
+  { Inno calls wildcard checks multiple times. Only hash and pin a file once. }
+  if CheckedUpdateFiles.IndexOf(Filename) >= 0 then begin
+    Result := ReusableUpdateFiles.IndexOf(Filename) < 0;
     Exit;
   end;
-  BundleDecision[Index] := -1;
-  Dir := ExpandConstant('{app}\current\') + Name;
-  if not OrdinaryFilePath(Dir) then Exit;
+  CheckedUpdateFiles.Add(Filename);
+  Dir := ExpandConstant('{app}\current');
+  if Name <> '' then Dir := AddBackslash(Dir) + Name;
   First := GetArrayLength(PinnedBundleFiles);
   try
     if PinToolBundle(Index, Dir) then begin
-      Log('Kept verified unchanged bundle: ' + Name);
-      BundleDecision[Index] := 1;
+      ReusableUpdateFiles.Add(Filename);
       Result := False;
     end;
   except
-    Log('Could not reuse tool bundle; installing packaged copy: ' + Name);
+    Log('Could not reuse verified installed file; using packaged copy.');
   end;
   if Result then ReleaseBundleFiles(First);
 end;
@@ -781,6 +755,11 @@ procedure DeinitializeSetup;
 begin
   StopSetupTetris;
   if Assigned(SetupTetrisFrames) then SetupTetrisFrames.Free;
+  if Assigned(ReusableUpdateFiles) then begin
+    Log('Kept SHA-256 verified files: ' + IntToStr(ReusableUpdateFiles.Count));
+    ReusableUpdateFiles.Free;
+    CheckedUpdateFiles.Free;
+  end;
   ReleaseBundleFiles(0);
   if OutfitRegistered then RemovePrivateFont(OutfitPath, $10, 0);
   if OnestRegistered then RemovePrivateFont(OnestPath, $10, 0);
