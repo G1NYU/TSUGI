@@ -204,6 +204,7 @@ pub fn setup_initialize()->Result<()>{
 /// A maintenance/update controller must prove the exclusive handoff before
 /// changing selected state. Never grant the ordinary user write authority.
 pub fn shared_gate(root:&Path)->Result<File>{
+    if !same_path(root,&canonical_root()?){return Err(INVALID)}
     let file=OpenOptions::new().read(true).share_mode(1|2).custom_flags(OPEN_REPARSE_POINT)
         .open(root.join(MACHINE_GATE)).map_err(|_|INVALID)?;
     MachineStorage.verify_handle(&file,false,true)?;
@@ -211,6 +212,7 @@ pub fn shared_gate(root:&Path)->Result<File>{
     Ok(file)
 }
 pub fn exclusive_gate(root:&Path)->Result<File>{
+    if !same_path(root,&canonical_root()?){return Err(INVALID)}
     let file=OpenOptions::new().read(true).write(true).share_mode(0).custom_flags(OPEN_REPARSE_POINT)
         .open(root.join(MACHINE_GATE)).map_err(|_|"Another machine installation session or maintenance is active.")?;
     MachineStorage.verify_handle(&file,false,true)?;
@@ -221,6 +223,7 @@ pub fn exclusive_gate(root:&Path)->Result<File>{
 /// writable gate handle authorizes maintenance. Sharing violation alone is
 /// NOT evidence: a standard user may hold an exclusive read-only handle.
 pub fn verify_maintenance_gate(root:&Path,file:&File)->Result<()>{
+    if !same_path(root,&canonical_root()?){return Err(INVALID)}
     MachineStorage.verify_handle(file,false,true)?;
     if file.metadata().map_err(|_|INVALID)?.len()!=0{return Err(INVALID)}
     let mut buffer=vec![0u16;32768];
@@ -250,6 +253,7 @@ fn setup_gate_held(root:&Path)->Result<()>{
 /// the elevated helper must also set its default token owner to BA before
 /// the legacy transfer creates inherited objects inside this protected root.
 pub fn prepare_cache_root(root:&Path)->Result<PathBuf>{
+    if !same_path(root,&canonical_root()?){return Err(INVALID)}
     exact_registered(root)?;
     let _pins=pin_ancestors(root)?;
     let cache=root.join(MACHINE_CACHE_DIR);
@@ -270,6 +274,67 @@ pub fn prepare_cache_root(root:&Path)->Result<PathBuf>{
     }
     children(&cache,0,&mut 0)?;
     Ok(cache)
+}
+
+/// Retire only the exact machine-owned transfer cache hierarchy on
+/// explicit uninstall. Unknown names, links, altered full ZIPs and
+/// unavailable handles leave the cache untouched.
+pub fn retire_cache(root:&Path)->Result<()>{
+    use sha2::{Digest,Sha256};
+    if !same_path(root,&canonical_root()?){return Err(INVALID)}
+    exact_registered(root)?;
+    let cache=root.join(MACHINE_CACHE_DIR);
+    if !cache.exists(){return Ok(())}
+    let _anchor=pin_ancestors(root)?;
+    let policy=MachineStorage;
+    let cache_pin=super::version_inventory::retirement_pin(&cache,true)?;
+    policy.verify_handle(&cache_pin,true,false)?;
+    let rows=fs::read_dir(&cache).map_err(|_|INVALID)?
+        .collect::<std::io::Result<Vec<_>>>().map_err(|_|INVALID)?;
+    if rows.is_empty(){return super::version_inventory::delete_pinned(cache_pin)}
+    if rows.len()!=1||rows[0].file_name()!="tsugi-updates"{return Err(INVALID)}
+    let update_dir=cache.join("tsugi-updates");
+    let update_pin=super::version_inventory::retirement_pin(&update_dir,true)?;
+    policy.verify_handle(&update_pin,true,true)?;
+    let mut files=Vec::new();let mut directories=Vec::new();
+    for row in fs::read_dir(&update_dir).map_err(|_|INVALID)?{
+        let row=row.map_err(|_|INVALID)?;
+        let name=row.file_name();
+        let name=name.to_str().ok_or(INVALID)?;
+        let (tag,digest)=name.strip_prefix("portable-").and_then(|v|v.rsplit_once('-')).ok_or(INVALID)?;
+        if !crate::release_check::tag(tag)||!hex(digest,64){return Err(INVALID)}
+        let directory=row.path();
+        let pin=super::version_inventory::retirement_pin(&directory,true)?;
+        policy.verify_handle(&pin,true,true)?;
+        for entry in fs::read_dir(&directory).map_err(|_|INVALID)?{
+            let entry=entry.map_err(|_|INVALID)?;
+            let name=entry.file_name();
+            let name=name.to_str().ok_or(INVALID)?;
+            let path=entry.path();
+            let mut file=super::version_inventory::retirement_pin(&path,false)?;
+            policy.verify_handle(&file,false,true)?;
+            let size=file.metadata().map_err(|_|INVALID)?.len();
+            match name{
+                "transfer.lock" if size==0=>{},
+                "resume.json" if size<=64*1024=>{},
+                "portable.part" if size<=2*1024*1024*1024=>{},
+                "Tsugi-windows-x64.zip" if size>0&&size<=2*1024*1024*1024=>{
+                    let mut hasher=Sha256::new();let mut buffer=[0u8;64*1024];
+                    loop{let n=file.read(&mut buffer).map_err(|_|INVALID)?;if n==0{break}hasher.update(&buffer[..n]);}
+                    if format!("{:x}",hasher.finalize())!=digest{return Err(INVALID)}
+                },
+                _=>return Err(INVALID)
+            }
+            files.push(file);
+            if files.len()>4096{return Err(INVALID)}
+        }
+        directories.push(pin);
+        if directories.len()>1024{return Err(INVALID)}
+    }
+    for file in files{super::version_inventory::delete_pinned(file)?;}
+    for dir in directories{super::version_inventory::delete_pinned(dir)?;}
+    super::version_inventory::delete_pinned(update_pin)?;
+    super::version_inventory::delete_pinned(cache_pin)
 }
 
 /// A live privileged writer with a pending journal blocks normal launch.

@@ -199,7 +199,11 @@ pub fn maintenance(mode:&str,gate:Option<usize>)->Result<()>{
             let _gate=duplicate_setup_gate(gate.ok_or(INVALID)?)?;
             machine_processes(&root,None)?;
             let install=layout::open(true,false).map_err(|_|INVALID)?;
-            install.uninstall_versions().map_err(|_|INVALID)
+            install.uninstall_versions().map_err(|_|INVALID)?;
+            // Unrecognized cache data is deliberately preserved, never
+            // recursively removed by an elevated uninstaller.
+            let _=layout::retire_cache(&root);
+            Ok(())
         },
         _=>Err(INVALID)
     }

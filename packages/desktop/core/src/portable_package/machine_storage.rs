@@ -235,9 +235,14 @@ pub(super) fn verify_protected_install_handle(file:&File,directory:bool,volume_r
         if unsafe{(*ace).size}<16||!matches!(kind,0|1)||flags&!0x1f!=0{return Err(INVALID)}
         let sid=unsafe{std::ptr::addr_of_mut!((*ace).sid_start).cast()};
         if unsafe{IsValidSid(sid)}==0||unsafe{GetLengthSid(sid)}+8!=unsafe{(*ace).size as u32}{return Err(INVALID)}
-        // Deny ACEs cannot introduce write authority. Inherit-only ACEs
-        // only apply to children, all of which are inspected separately.
-        if kind==1||flags&0x08!=0||trusted_owner(sid){continue}
+        // Deny ACEs cannot introduce write authority. Future legacy
+        // Setup children must not inherit unexpected writable ACEs. The
+        // default volume root's inherit-only entries are outside the
+        // separately inspected Program Files anchor; a Creator Owner
+        // placeholder inside the protected anchor resolves to BA because
+        // Setup's actual default token owner is independently enforced.
+        if kind==1||trusted_owner(sid){continue}
+        if flags&0x08!=0&&(volume_root||unsafe{IsWellKnownSid(sid,3)}!=0){continue}
         // Drive roots often grant creation of unrelated directory names.
         // Never allow delete-child or any write/owner/DACL rights on an
         // installed ancestor. All descendants receive the strict rule.

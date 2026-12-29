@@ -32,7 +32,7 @@ unsafe extern "system" {
 // Acquire DELETE access on the original verified handle; never reopen by
 // pathname after verifying and releasing it. Disallow delete/write sharing.
 pub(super) fn retirement_pin(path: &Path, directory: bool) -> Result<File> {
-    let access = DELETE | if directory { FILE_READ_ATTRIBUTES } else { GENERIC_READ };
+    let access = DELETE | if directory { FILE_READ_ATTRIBUTES|0x00020000 } else { GENERIC_READ };
     let flags = OPEN_REPARSE_POINT | if directory { BACKUP_SEMANTICS } else { 0 };
     let file = OpenOptions::new().access_mode(access).share_mode(if directory {3} else {1})
         .custom_flags(flags).open(path).map_err(|_| "Could not pin retired stage entry.")?;
@@ -331,7 +331,7 @@ fn retirement_preflight(store: &JournalStore, version: &Version, cancel: &Atomic
         super::canceled(cancel)?;
         let path = root.join(relative);
         let pin = retirement_pin(&path,true)?;
-        user.verify_descendant(&path,true)?;
+        user.verify_opened(&path,&pin,true)?;
         directories.insert(relative.clone(),pin);
     }
     // Complete exact inventory preflight before removing any file. Unknown
