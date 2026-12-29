@@ -113,7 +113,11 @@ export function initialDesktopArea(
 ): DesktopArea {
   if (!isDesktop) return 'video';
   if(preference==='last')return 'welcome';
-  if(kaiEdition && (preference === 'auto' || preference === 'video')) return 'video';
+  // A fresh desktop has no video account yet. Home is an independent media
+  // launcher, not a server session. Keep existing explicit and remembered
+  // streaming entry choices (including pre-migration Watch choices).
+  if(kaiEdition && preference === 'auto') return hasSavedServer || destination ? 'video' : 'welcome';
+  if(kaiEdition && preference === 'video') return 'video';
   if(preference==='video')return moviesEntryArea(hasSavedServer,supportsAddons,destination);
   if (preference !== 'auto' && isStartupArea(preference) && (preference !== 'read' || hasReadSection)) return preference;
   if(preference==='auto'&&destination){

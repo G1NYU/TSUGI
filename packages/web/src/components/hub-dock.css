@@ -164,3 +164,14 @@
   .tsugi-hub-dock[data-action-dock] {--dock-step:clamp(72px,19vw,84px)}
   .tsugi-hub-dock[data-action-dock] .tsugi-hub-dock-label {top:calc(50% + 4px)}
 }
+
+/* On a fresh installation every destination must identify itself before hover.
+ * Preserve the same lens and stable hit targets; returning Home is unchanged. */
+[data-page='desktop-landing'][data-view='welcome'] .tsugi-hub-dock-label {
+  opacity:1;color:#e5e9ef;width:calc(var(--dock-step) - 8px);top:calc(50% + 6px);
+}
+[data-page='desktop-landing'][data-view='welcome'] .tsugi-hub-dock-glyph {transform:translateY(-13px)}
+[data-page='desktop-landing'][data-view='welcome'] .tsugi-hub-dock-button[data-preview=true] .tsugi-hub-dock-label {color:#fff}
+@media (max-width:440px){
+  [data-page='desktop-landing'][data-view='welcome'] .tsugi-hub-dock-label{top:calc(50% + 4px)}
+}

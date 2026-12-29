@@ -14,8 +14,8 @@ jobs:
       TSUGI_VERSION: '1.1.9'
       TSUGI_READER_WEBVIEW_TRIAL: '1'
       TSUGI_MEDIA_PLANNER_PREVIEW: '1'
-      TSUGI_BROWSER_VERIFIERS: verifyIndependentLocalOnboarding
-      TSUGI_LOCAL_MODE_BASELINE: '1'
+      TSUGI_BROWSER_VERIFIERS: verifyIndependentLocalOnboarding,verifyMainDistributionMigrationBrowser,verifyReaderSetupBrowser,verifyKaiProfileGlassDock
+      TSUGI_LOCAL_MODE_BASELINE: '0'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,6 +27,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -F crypto run build && pnpm -F core run build
+      - run: pnpm -F @aiostreams/web lint && pnpm -F @aiostreams/web typecheck && pnpm exec vitest run packages/web/tests/desktop-area.test.ts
       - run: pnpm -F @aiostreams/web build:standalone
       - name: Verify actual renderer
         run: |
