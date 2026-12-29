@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { verifyAioMusicContinuityBrowser } from './aio-music-continuity-browser.mjs';
 import { verifySleepTimerBrowser } from './sleep-timer-browser.mjs';
 import { verifyWorkspaceMemoryBrowser } from './workspace-memory-browser.mjs';
@@ -3820,7 +3821,7 @@ async function verifyReaderDeviceSyncBrowser({browser,origin,installDesktopFixtu
   for(const [width,height] of [[2048,1124],[440,850]]){
     const page=await browser.newPage({viewport:{width,height},locale:'en-GB'});
     try{
-      await page.addInitScript({content: `(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');`});
+      await page.addInitScript({content: `(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');window.__readerFixture.syncCopied=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.__readerFixture.syncCopied.push(value);}}});`});
       await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
       await page.goto(origin+'/?deviceSync',{waitUntil:'domcontentloaded'});
       await page.locator('[data-page="read"]').waitFor();
@@ -3831,9 +3832,40 @@ async function verifyReaderDeviceSyncBrowser({browser,origin,installDesktopFixtu
       const pane=page.locator('[data-ui="reader-device-sync"]');
       await pane.getByRole('heading',{name:'Device sync',exact:true}).waitFor();
       if(await pane.getByRole('button',{name:'Check device sync connection'}).isVisible())await pane.getByRole('button',{name:'Check device sync connection'}).click();
+      const guide=pane.locator('[data-ui="reader-private-sync-guide"]');
+      await guide.locator('summary').click();
+      await guide.getByText(/When it ends, switch to Free and redeploy/).waitFor();
+      assert.equal(await guide.getByRole('link',{name:'Railway Free plan details'}).getAttribute('href'),'https://docs.railway.com/pricing/free-plan');
+      assert.equal(await guide.getByRole('link',{name:'Private sync deployment guide'}).getAttribute('href'),'https://github.com/G1NYU/TSUGI/tree/research/tsugi-sync-pilot/services/sync-pilot');
+      const operator=guide.getByLabel('Operator password (local helper only)');
+      const adminCopy=guide.getByRole('button',{name:'Copy operator password fingerprint'});
+      assert.ok(await adminCopy.isDisabled());
+      await operator.fill('short-test');
+      assert.ok(await adminCopy.isDisabled());
+      const syntheticOperator='original-local-only-test-password';
+      await operator.fill(syntheticOperator);
+      await adminCopy.click();
+      await guide.getByText('SHA-256 fingerprint copied. Only the fingerprint is on your clipboard.').waitFor();
+      assert.equal(await operator.inputValue(),'');
+      const adminDigest=createHash('sha256').update(syntheticOperator).digest('hex');
+      assert.deepEqual(await page.evaluate(()=>window.__readerFixture.syncCopied),[adminDigest]);
+      const bounds=await guide.evaluate(node=>({width:node.clientWidth,scroll:node.scrollWidth,buttons:[...node.querySelectorAll('button')].map(button=>button.getBoundingClientRect().height)}));
+      assert.ok(bounds.scroll<=bounds.width+2&&bounds.buttons.every(height=>height>=44),JSON.stringify({width,bounds}));
+      if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-private-sync-guide-'+width+'.png'});
+      await guide.locator('summary').click();
       const url=pane.getByRole('textbox',{name:'SyncYomi server'});
       await url.fill('https://sync.example.org');
-      await pane.getByLabel('Device API key').fill('synthetic-device-token');
+      const key=pane.getByLabel('Device API key');
+      const copy=pane.getByRole('button',{name:'Copy key fingerprint'});
+      assert.ok(await copy.isDisabled());
+      await key.fill('synthetic-device-token');
+      await copy.click();
+      await page.waitForFunction(()=>window.__readerFixture.syncCopied.length===2);
+      assert.deepEqual(await page.evaluate(()=>window.__readerFixture.syncCopied),[adminDigest,createHash('sha256').update('synthetic-device-token').digest('hex')]);
+      assert.equal(await key.inputValue(),'synthetic-device-token','fingerprint does not consume the device key before pairing');
+      assert.deepEqual(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='device-sync-pair'||a.kind==='device-sync-now')),[],'fingerprint actions never send a device sync request');
+      assert.equal(await page.evaluate(()=>Object.values(localStorage).some(v=>v.includes('original-local-only-test-password')||v.includes('synthetic-device-token'))),false);
+
       await pane.getByRole('button',{name:'Connect device sync'}).click();
       await pane.getByText('Paired, not synced yet').waitFor();
       assert.equal(await pane.locator('input[type=password]').count(),0);
@@ -3851,5 +3883,5 @@ async function verifyReaderDeviceSyncBrowser({browser,origin,installDesktopFixtu
       assert.equal(await page.evaluate(()=>Object.values(localStorage).some(v=>v.includes('synthetic-device-token'))),false);
     }finally{await page.close();}
   }
-  console.log('PASS: Reader device sync pair, explicit sync, error/retry, local refresh, disconnect and compact geometry.');
+  console.log('PASS: Reader private sync guidance, exact local-only fingerprint copies, explicit pair/sync, error/retry, local refresh, disconnect and compact geometry.');
 }
