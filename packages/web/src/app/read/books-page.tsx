@@ -282,7 +282,7 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
         {!details && <LandscapeSpotlight
           designArea="read" readingHeader={{area:'books',content:booksHeader}}
           title={continuing ? bookDisplayTitle(continuing) : t`Local books`}
-          eyebrow={continuing ? t`Continue reading` : 'EPUB & PDF'}
+          eyebrow={continuing ? t`Continue reading` : t`EPUB & PDF`}
           description={continuing ? t`${resumePercent}% read` : t`Import EPUB and PDF files for offline reading.`}
           actionLabel={continuing ? t`Resume reading` : t`Import books`}
           fileAction={!continuing}
