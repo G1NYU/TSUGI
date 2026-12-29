@@ -1,0 +1,199 @@
+name: Strict single-pass native stage A/B performance (experimental)
+on:
+  push:
+    branches: [research/tsugi-single-pass-verified-stage-performance]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bench:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-v1.1.9-versioned-fixture-windows-x64
+          run-id: 52526685140
+          github-token: ${{ github.token }}
+          path: candidate-b
+      - name: Build exact baseline and single-pass native modules with release optimization and QA-only timing instrumentation
+        env:
+          TSUGI_VERSIONED_UPDATE_FIXTURE: '1'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $source=(Resolve-Path 'packages/desktop/core/src').Path
+          $base='0bf86057811d9f9dfbb943f3de500f7f20a0c006'
+          $work=Join-Path $env:RUNNER_TEMP 'single-pass-stage-bench'
+          New-Item -ItemType Directory -Force $work | Out-Null
+          $runtime=Get-Content -LiteralPath "$source/read_runtime.rs" -Raw
+          $start=$runtime.IndexOf('pub(crate) mod private_storage {')
+          $end=$runtime.IndexOf('/// A native-owned reading data directory.', $start)
+          if ($start -lt 0 -or $end -le $start) {throw 'Exact ACL source unavailable'}
+          $common=@'
+          pub mod portable_package;
+          pub mod release_check;
+          pub mod release_download;
+          mod read_runtime {
+              use std::{fs, path::Path, os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle}};
+          '@ + $runtime.Substring($start,$end-$start) + '}'
+          $cargo=@'
+          [package]
+          name = "tsugi-stage-bench"
+          version = "0.1.0"
+          edition = "2024"
+          [dependencies]
+          serde = { version = "1", features = ["derive"] }
+          serde_json = "1"
+          sha2 = "0.10"
+          getrandom = "0.4"
+          log = "0.4"
+          crc32fast = "1"
+          url = "2"
+          ureq = "3.4"
+          windows-sys = { version = "0.61", features = ["Win32_Foundation","Win32_Storage_FileSystem"] }
+          zip = { version = "8.6", default-features = false, features = ["deflate"] }
+          [profile.release]
+          lto = true
+          codegen-units = 1
+          strip = true
+          '@
+          $main=@'
+          use std::{path::Path,sync::atomic::AtomicBool,fs,time::Instant};
+          use tsugi_stage_bench::portable_package::{prepare_version,version_layout::{VersionedInstallation,LAUNCHER,MARKER,MARKER_BYTES}};
+          fn main() {
+              assert_eq!(option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE"),Some("1"));
+              let args:Vec<_>=std::env::args().skip(1).collect();
+              let path=Path::new(&args[0]);
+              let bytes=args[1].parse().unwrap();
+              let cancel=AtomicBool::new(false);
+              let mut nonce=[0u8;16];getrandom::fill(&mut nonce).unwrap();
+              let name:String=nonce.iter().map(|b|format!("{b:02x}")).collect();
+              let root=std::env::temp_dir().join(format!("tsugi-B-profile-{name}"));
+              fs::create_dir(&root).unwrap();fs::create_dir(root.join("current")).unwrap();
+              fs::write(root.join(LAUNCHER),b"disposable test launcher fixture").unwrap();
+              fs::write(root.join("current/Tsugi.exe"),b"disposable old executable fixture").unwrap();
+              fs::write(root.join(MARKER),MARKER_BYTES).unwrap();
+              fs::write(root.join(".tsugi-installed"),b"TSUGI-INSTALLATION-1\n").unwrap();
+              fs::write(root.join("BUILD-INFO.json"),serde_json::json!({"repository":"G1NYU/TSUGI","commit":"a".repeat(40),"launcher_protocol":1}).to_string()).unwrap();
+              let install=VersionedInstallation::open(&root).expect("exact private layout");
+              let lease=install.journal().preparation_lease().expect("private preparation lease");
+              drop(install);
+              let prep=Instant::now();
+              let prepared=prepare_version(path,bytes,&args[2],&args[3],&cancel,&lease).expect("exact B immutable stage");
+              let prep_ms=prep.elapsed().as_millis();
+              let staged=prepared.executable().parent().unwrap().parent().unwrap().to_path_buf();
+              let (version,commit)=tsugi_stage_bench::release_check::local_identity(&staged);
+              let protocol=tsugi_stage_bench::release_check::launcher_protocol(&staged);
+              assert_eq!(version.as_deref(),Some("1.1.9"));assert_eq!(commit.as_deref(),Some(args[3].as_str()));assert_eq!(protocol,Some(1));
+              let pre_spawn=Instant::now();prepared.verify_for_launch().expect("exact sealed inventory before launch");
+              let shape_ms=pre_spawn.elapsed().as_millis();
+              println!("BENCH_TOTAL variant={} prep_ms={} files={} pre_spawn_shape_ms={}",args[4],prep_ms,prepared.report().files,shape_ms);
+              let cleanup=Instant::now();drop(prepared);assert!(!staged.exists(),"exact canceled stage cleanup");
+              println!("BENCH_CLEANUP variant={} cleanup_ms={}",args[4],cleanup.elapsed().as_millis());
+          }
+          '@
+          $env:CARGO_TARGET_DIR=Join-Path $work 'target'
+          foreach ($variant in @('baseline','single-pass')) {
+            $lab=Join-Path $work $variant
+            New-Item -ItemType Directory -Path "$lab/src/portable_package" -Force | Out-Null
+            foreach($relative in @('portable_package.rs','release_check.rs','release_download.rs','portable_package/staging.rs','portable_package/version_journal.rs','portable_package/version_inventory.rs','portable_package/version_layout.rs')){
+              $dest=Join-Path "$lab/src" $relative
+              if ($variant -eq 'baseline') {
+                $text=git show "$($base):packages/desktop/core/src/$relative"
+                if($LASTEXITCODE -ne 0){throw "Missing exact baseline source $relative"}
+                $text | Set-Content -LiteralPath $dest
+              }else{Copy-Item -LiteralPath "$source/$relative" -Destination $dest}
+            }
+            $common | Set-Content -LiteralPath "$lab/src/lib.rs"
+            $cargo | Set-Content -LiteralPath "$lab/Cargo.toml"
+            $main | Set-Content -LiteralPath "$lab/src/main.rs"
+            # Inject timing statements into the isolated harness copy only.
+            $package="$lab/src/portable_package.rs"
+            $text=Get-Content -LiteralPath $package -Raw
+            $text=$text.Replace('    let digest = hash(', '    let hash_clock=std::time::Instant::now(); let digest = hash(')
+            $text=$text.Replace('    if digest != expected_sha256 {','    eprintln!("PHASE package_hash_ms={}",hash_clock.elapsed().as_millis()); let header_clock=std::time::Instant::now();' + "`n" + '    if digest != expected_sha256 {')
+            $text=$text.Replace('    inventory(&entries, legacy)?;','    inventory(&entries, legacy)?; eprintln!("PHASE structural_inventory_ms={}",header_clock.elapsed().as_millis());')
+            $text=$text.Replace('    let mut buffer = [0; 64*1024];','    let decode_clock=std::time::Instant::now(); let mut buffer = [0; 64*1024];')
+            if ($variant -eq 'baseline'){
+              $text=$text.Replace('    Ok(PackageReport {source_commit:', '    eprintln!("PHASE standalone_full_decode_ms={}",decode_clock.elapsed().as_millis());' + "`n" + '    Ok(PackageReport {source_commit:')
+            }else{
+              $text=$text.Replace('    Ok(report)' + "`n" + '}', '    eprintln!("PHASE standalone_full_decode_ms={}",decode_clock.elapsed().as_millis()); Ok(report)' + "`n" + '}')
+            }
+            $text | Set-Content -LiteralPath $package
+            $stage="$lab/src/portable_package/staging.rs"
+            $text=Get-Content -LiteralPath $stage -Raw
+            $text=$text.Replace('    let mut stage = match installed {','    let extract_clock=std::time::Instant::now(); let mut stage = match installed {')
+            $text=$text.Replace('    let tree_sha256 = if installed.is_some() {','    eprintln!("PHASE extraction_write_flush_ms={}",extract_clock.elapsed().as_millis()); let seal_total=std::time::Instant::now();' + "`n" + '    let tree_sha256 = if installed.is_some() {')
+            $text=$text.Replace('    let report = StagingReport { package,','    eprintln!("PHASE total_seal_readback_ms={}",seal_total.elapsed().as_millis());' + "`n" + '    let report = StagingReport { package,')
+            $text=$text.Replace('        self.verify_inventory(cancel,true)?;','        let inventory_clock=std::time::Instant::now(); self.verify_inventory(cancel,true)?; eprintln!("PHASE inventory_shape_acl_ms={}",inventory_clock.elapsed().as_millis()); let readback_clock=std::time::Instant::now();')
+            $text=$text.Replace('        Ok(format!("{:x}", tree.finalize()))','        eprintln!("PHASE readback_hash_ms={}",readback_clock.elapsed().as_millis()); Ok(format!("{:x}", tree.finalize()))')
+            $text=$text.Replace('    fn seal(&mut self, cancel: &AtomicBool) -> Result<String> {','    fn seal(&mut self, cancel: &AtomicBool) -> Result<String> { let pin_clock=std::time::Instant::now();')
+            $text=$text.Replace('        self.verify_contents(cancel)' + "`n" + '    }','        eprintln!("PHASE immutable_pin_transition_ms={}",pin_clock.elapsed().as_millis()); self.verify_contents(cancel)' + "`n" + '    }')
+            $text=$text.Replace('        staged.file.sync_all().map_err(|_| "Could not flush staged package file.")?;','        let flush_clock=std::time::Instant::now(); staged.file.sync_all().map_err(|_| "Could not flush staged package file.")?; PROFILE_FLUSH_US.fetch_add(flush_clock.elapsed().as_micros() as u64,std::sync::atomic::Ordering::Relaxed);')
+            $text=$text.Replace('const STAGE_MARGIN:', 'static PROFILE_FLUSH_US:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);' + "`n" + 'const STAGE_MARGIN:')
+            $text=$text.Replace('PHASE extraction_write_flush_ms={}",extract_clock.elapsed().as_millis()', 'PHASE extraction_write_flush_ms={} cumulative_file_flush_us={}",extract_clock.elapsed().as_millis(),PROFILE_FLUSH_US.load(std::sync::atomic::Ordering::Relaxed)')
+            $text | Set-Content -LiteralPath $stage
+            cargo build --release --manifest-path "$lab/Cargo.toml"
+            if($LASTEXITCODE -ne 0){throw "$variant release benchmark compile failed"}
+            Copy-Item -LiteralPath "$env:CARGO_TARGET_DIR/release/tsugi-stage-bench.exe" -Destination "$work/$variant.exe"
+          }
+          # Exact candidate source regression tests, no timing substitution.
+          cargo test --manifest-path "$work/single-pass/Cargo.toml" --lib -- --test-threads=1
+          if ($LASTEXITCODE -ne 0) {throw 'Single-pass package/staging regression failed'}
+      - name: Repeat same pinned B stage on actual isolated standard-user account
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $work=Join-Path $env:RUNNER_TEMP 'single-pass-stage-bench'
+          $zip=(Resolve-Path 'candidate-b/Tsugi-windows-x64.zip').Path
+          $sha='ded7d4e1b97d38edeaf4b2f27fb43976c5a513678770096afe7e5edaf795f2de'
+          $commit='dc922067e0c5864d95db0924a4d1dd5eecb4da17'
+          $bytes=(Get-Item -LiteralPath $zip).Length
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $sha) {throw 'Wrong immutable B ZIP'}
+          $id=[Guid]::NewGuid().ToString('N')
+          $name='tsugip' + $id.Substring(0,12)
+          $password=ConvertTo-SecureString (([Guid]::NewGuid().ToString('N'))+'aA!9') -AsPlainText -Force
+          $user=New-LocalUser -Name $name -Password $password -Description 'Disposable TSUGI stage performance fixture'
+          $sid=$user.SID.Value
+          $usersSid=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+          if (@(Get-LocalGroupMember -SID $usersSid | Where-Object { $_.SID.Value -ceq $sid }).Count -eq 0) { Add-LocalGroupMember -SID $usersSid -Member $user }
+          $credential=[System.Management.Automation.PSCredential]::new("$env:COMPUTERNAME\$name",$password)
+          $workerRoot=Join-Path $env:SystemDrive "TSUGI-PREP-QA-$id"
+          New-Item -ItemType Directory -Path $workerRoot | Out-Null
+          & icacls.exe $workerRoot /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*${sid}:(OI)(CI)RX" | Out-Null
+          if ($LASTEXITCODE -ne 0) {throw 'Could not isolate worker root'}
+          $workerTemp=Join-Path $workerRoot 'worker-temp'
+          New-Item -ItemType Directory -Path $workerTemp | Out-Null
+          & icacls.exe $workerTemp /grant:r "*${sid}:(OI)(CI)M" | Out-Null
+          if ($LASTEXITCODE -ne 0) {throw 'Could not grant private worker temp'}
+          Copy-Item -LiteralPath "$work/baseline.exe","$work/single-pass.exe" -Destination $workerRoot
+          Copy-Item -LiteralPath $zip -Destination "$workerRoot/B.zip"
+          if ((Get-FileHash -LiteralPath "$workerRoot/B.zip" -Algorithm SHA256).Hash.ToLowerInvariant() -cne $sha) {throw 'Worker B artifact changed'}
+          @{ root=$workerRoot;bytes=$bytes;sha=$sha;commit=$commit } | ConvertTo-Json | Set-Content -LiteralPath "$workerRoot/input.json"
+          @'
+          $ErrorActionPreference='Stop'
+          $config=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'input.json') -Raw | ConvertFrom-Json
+          $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+          if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {throw 'Unexpected administrative standard diagnosis token'}
+          $env:TEMP=Join-Path $config.root 'worker-temp'
+          $env:TMP=$env:TEMP
+          $log=Join-Path $env:TEMP 'bench.log'
+          "PASS genuine standard-user token" | Set-Content -LiteralPath $log
+          foreach($variant in @('baseline','single-pass','single-pass','baseline')){
+            "BENCH_START variant=$variant" | Add-Content -LiteralPath $log
+            & (Join-Path $config.root "$variant.exe") (Join-Path $config.root 'B.zip') ([string]$config.bytes) $config.sha $config.commit $variant *>> $log
+            if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          }
+          '@ | Set-Content -LiteralPath "$workerRoot/run.ps1"
+          $worker=Start-Process -FilePath (Get-Command pwsh).Source -ArgumentList @('-NoLogo','-NoProfile','-File',('"'+"$workerRoot/run.ps1"+'"')) -Credential $credential -LoadUserProfile -WorkingDirectory $workerRoot -PassThru
+          if (-not $worker.WaitForExit(360000)) {
+            if(Test-Path -LiteralPath "$workerTemp/bench.log"){Get-Content -LiteralPath "$workerTemp/bench.log" | Write-Host}
+            throw 'Disposable standard worker still running'
+          }
+          Get-Content -LiteralPath "$workerTemp/bench.log" | Write-Host
+          if ($worker.ExitCode -ne 0) {throw "Exact B standard-account stage benchmark failed: $($worker.ExitCode)"}
