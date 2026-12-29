@@ -57,9 +57,23 @@ function Save-Report { $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralP
 function Start-Stable([string]$ExpectedPayload,$Witness,[int]$NotPid=0) {
     Assert-Hash $launcher $A.Files['current/Tsugi.exe']
     # Launch the actual stable executable with no fixture arguments.
+    $startupClock=[Diagnostics.Stopwatch]::StartNew()
     $start=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
     $exe=Join-Path $ExpectedPayload 'current/Tsugi.exe'
-    return Wait-ExactApp $exe $Witness.Files['current/Tsugi.exe'] $NotPid
+    $window=Wait-ExactApp $exe $Witness.Files['current/Tsugi.exe'] $NotPid
+    $firstVisible=$startupClock.ElapsedMilliseconds
+    # HWND existence is earlier than the real renderer LinksReady handshake.
+    # The stable launcher owns the JournalStore until exact child READY and
+    # acceptance. Prove successful controller exit before simulating a user
+    # operating a fully initialized renderer.
+    if (-not $start.WaitForExit(45000)) { throw 'Stable launcher did not complete exact renderer readiness handshake' }
+    $start.Refresh()
+    if ($start.ExitCode -ne 0) { throw "Stable launcher readiness failed with exit $($start.ExitCode)" }
+    Write-Host "Stable launcher pid=$($start.Id) exit=0 renderer-ready-ms=$($startupClock.ElapsedMilliseconds) first-visible-ms=$firstVisible exact-child=$($window.Id)"
+    $start.Dispose()
+    $window.Refresh()
+    if ($window.HasExited -or $window.MainWindowHandle -eq [IntPtr]::Zero -or -not [TsugiAcceptanceWin]::IsWindowVisible($window.MainWindowHandle)) { throw 'Exact child disappeared after startup handshake' }
+    return $window
 }
 function Assert-StableLayout {
     Assert-Marker (Join-Path $root '.tsugi-versioned-user') ("TSUGI-VERSIONED-USER-1" + [char]10)
