@@ -214,6 +214,66 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     await page.waitForFunction(()=>document.querySelector('.oto-discover-pick-viewport').scrollLeft>0);
     await featured.evaluate(row=>row.scrollLeft=0);
     await page.evaluate(()=>document.activeElement?.blur?.());
+    // Featured and ordinary collection lanes render the same cover response:
+    // no painted card-size rectangle, no moving caption/hitbox, actual focus
+    // and menu actions remain usable. Compare matching provider artwork.
+    const featuredCard=featured.locator('.oto-discover-pick').first();
+    const featuredTarget=featuredCard.locator('.oto-discover-pick-target');
+    const featuredArt=featuredCard.locator('.oto-discover-pick-art');
+    const featuredMore=featuredCard.locator('.oto-discover-pick-more');
+    const ordinary=mixes.getByRole('button',{name:'Mix programme 1',exact:true});
+    const ordinaryArt=ordinary.locator('.oto-discover-tile-cover');
+    const coverPaint=el=>el.evaluate(node=>{const style=getComputedStyle(node);return {transform:style.transform,shadow:style.boxShadow};});
+    const featuredPaint=()=>featuredTarget.evaluate(node=>{
+      const rect=el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
+      const root=node.closest('.oto-discover-pick');
+      const style=getComputedStyle(node), art=getComputedStyle(node.querySelector('.oto-discover-pick-art'));
+      return {color:style.backgroundColor,image:style.backgroundImage,shadow:style.boxShadow,
+        box:rect(node),copy:rect(node.querySelector('.oto-discover-pick-copy')),root:rect(root),transform:art.transform,artShadow:art.boxShadow};
+    });
+    for(const width of [1861,440]){
+      await page.setViewportSize({width,height:width===1861?1096:850});
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await page.mouse.move(2,2);
+      await page.evaluate(()=>document.activeElement?.blur());
+      await ordinary.scrollIntoViewIfNeeded();await ordinary.hover();
+      await ordinaryArt.evaluate(async node=>{await Promise.allSettled(node.getAnimations().map(a=>a.finished));});
+      const reference=await coverPaint(ordinaryArt);
+      assert.equal(reference.transform,'matrix(1, 0, 0, 1, 0, -3)','ordinary collection cover lifts three pixels');
+      assert.notEqual(reference.shadow,'none','ordinary collection has artwork-only elevation');
+      await page.mouse.move(2,2);
+      await featuredTarget.scrollIntoViewIfNeeded();
+      const resting=await featuredPaint();
+      await featuredTarget.hover();
+      await featuredArt.evaluate(async node=>{await Promise.allSettled(node.getAnimations().map(a=>a.finished));});
+      const hovered=await featuredPaint();
+      assert.equal(hovered.color,'rgba(0, 0, 0, 0)','Featured card keeps background transparent on hover');
+      assert.equal(hovered.image,'none');assert.equal(hovered.shadow,'none','no selection rectangle or shadow is painted under the caption');
+      assert.deepEqual([hovered.box,hovered.copy,hovered.root],[resting.box,resting.copy,resting.root],'hover never moves the button, caption or neighboring hit geometry');
+      assert.deepEqual({transform:hovered.transform,shadow:hovered.artShadow},reference,'Featured cover uses the exact ordinary collection response');
+      await featuredMore.evaluate(async node=>{await Promise.allSettled(node.getAnimations().map(a=>a.finished));});
+      assert.equal(await featuredMore.evaluate(el=>getComputedStyle(el).opacity),'1','hover still reveals the exact item overflow menu');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-featured-cover-hover-'+width+'.png')});
+      await page.mouse.move(2,2);
+      await page.keyboard.press('Tab');await featuredTarget.focus();
+      assert.ok(await featuredTarget.evaluate(node=>node.matches(':focus-visible')&&getComputedStyle(node).outlineWidth==='2px'),'keyboard outline remains visible');
+      assert.equal(await featuredTarget.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+      await featuredMore.press('Enter');
+      const pickMenu=page.getByRole('menu').last();
+      await pickMenu.waitFor();
+      assert.ok(await pickMenu.getByRole('menuitem').count()>0,'the exact Featured collection actions remain reachable');
+      await page.keyboard.press('Escape');await pickMenu.waitFor({state:'hidden'});
+      await featuredMore.evaluate(async el=>{const deadline=performance.now()+3500;while(document.activeElement!==el&&performance.now()<deadline)await new Promise(r=>requestAnimationFrame(r));});
+      assert.ok(await featuredMore.evaluate(el=>document.activeElement===el),'dismissal returns focus to the actual overflow button');
+      await page.evaluate(()=>document.activeElement?.blur());
+      await page.emulateMedia({reducedMotion:'reduce'});await featuredTarget.hover();
+      assert.equal(await featuredArt.evaluate(el=>getComputedStyle(el).transform),'none','reduced motion keeps cover still');
+      assert.equal(await featuredTarget.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','no gray slab in reduced motion');
+    }
+    await page.setViewportSize({width:1861,height:1096});
+    await page.mouse.move(2,2);await page.evaluate(()=>document.activeElement?.blur());
+    console.log('PASS: Featured and ordinary collection hover parity, stationary hit area, no selection slab, keyboard and exact overflow actions at desktop/compact.');
+
     await hero.evaluate(node=>{for(let p=node.parentElement;p;p=p.parentElement){p.scrollTop=0;}});
     assert.equal(await recentSection.locator('.tsugi-recent-music-card').count(),2,'history is not padded with invented entries');
     const recentGeometry=await recentSection.locator('.tsugi-recent-music-grid').evaluate(row=>{const bounds=row.getBoundingClientRect(),cards=[...row.children].map(c=>c.getBoundingClientRect());return {left:bounds.left,right:bounds.right,first:cards[0].left,last:cards.at(-1).right,widths:cards.map(c=>c.width)};});
