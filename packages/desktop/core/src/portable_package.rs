@@ -387,9 +387,11 @@ fn build_identity(bytes: &[u8], expected: &str, legacy: bool) -> Result<()> {
         .map_err(|_| "Invalid package build identity.")?;
     let numeric = |key: &str| value[key].as_str().is_some_and(|s|
         !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit()) && !s.starts_with('0'));
+    let production_ref=matches!(value["ref"].as_str(),Some("refs/heads/feature/tsugi-read-runtime" | "refs/heads/main"));
+    let fixture_ref=option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE")==Some("1") &&
+        value["ref"].as_str().is_some_and(|v|v.starts_with("refs/heads/research/tsugi-") && v.len()<=200);
     if value["repository"] != "G1NYU/TSUGI" || value["commit"] != expected ||
-        !numeric("run_id") || !numeric("run_attempt") ||
-        !matches!(value["ref"].as_str(), Some("refs/heads/feature/tsugi-read-runtime" | "refs/heads/main")) {
+        !numeric("run_id") || !numeric("run_attempt") || !(production_ref||fixture_ref) {
         return Err("Portable package build identity disagrees with release.");
     }
     if !legacy && (value["package_format"] != 1 || value["architecture"] != "windows-x64") {
