@@ -1,3 +1,4 @@
+import { assertStableReaderNavigation } from './reader-resume-browser.mjs';
 import { assertFlatDetailBack } from './flat-hero-icon-check.mjs';
 import { novelCardMenu } from './light-novel-browser.mjs';
 import assert from 'node:assert/strict';
@@ -308,13 +309,16 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await page.setViewportSize({width:1440,height:900});
     const artworkLookups=()=>network.filter(url=>url.includes('api.mangabaka.org')||url.includes('openlibrary.org/search.json'));
     const beforeEditionArt=artworkLookups();
-    await edition2.getByRole('button',{name:'View chapters for Pride and Prejudice',exact:true}).click();
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const detailSelector='[data-ui="novel-detail-panel"]';
+    await assertStableReaderNavigation(page,()=>edition2.getByRole('button',{name:'View chapters for Pride and Prejudice',exact:true}).click(),detailSelector,{detail:true,screenshot:screenshotDir&&join(screenshotDir,'light-novel-detail-first-paint.png')});
     await picker.getByText('Edition 42671',{exact:true}).waitFor();
     await assertFlatDetailBack(picker.getByRole('button',{name:'Back to results',exact:true}),'Light novel detail');
-    await picker.getByRole('button',{name:'Back to results',exact:true}).click();
+    await assertStableReaderNavigation(page,()=>picker.getByRole('button',{name:'Back to results',exact:true}).click(),'[data-source-edition="/novel/42671"] button[data-novel-candidate]');
     assert.equal(await box.inputValue(),'Pride and Prejudice');
     await page.waitForFunction(()=>document.activeElement?.closest('[data-source-edition]')?.getAttribute('data-source-edition')==='/novel/42671');
-    await page.keyboard.press('Enter');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await assertStableReaderNavigation(page,()=>page.keyboard.press('Enter'),detailSelector,{detail:true});
     await picker.getByText('Edition 42671',{exact:true}).waitFor();
     assert.equal(await picker.getByRole('button',{name:'Chapter 7, locked by source',exact:true}).isDisabled(),true);
     const novelJump=picker.locator('[data-ui="novel-chapter-jump"]');
