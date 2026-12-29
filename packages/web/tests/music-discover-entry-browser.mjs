@@ -224,7 +224,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     };
     for(const width of [2048,1600,1599]){
       await page.setViewportSize({width,height:1124});
-      await assertDiscoverEdges(Math.min(64,Math.max(36,width*.032)));
+      await assertDiscoverEdges(Math.min(64,Math.max(36,width*.032)),32);
     }
     await page.setViewportSize({width:1440,height:940});
     const artwork=feature.locator('img.oto-discover-banner-img');
@@ -253,7 +253,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     // Each destination shares the same actual content keyline, including in compact mode.
     for(const [width,height,expected] of [[2048,1124,64],[1440,940,46.08],[440,850,12]]) {
       await page.setViewportSize({width,height});
-      await assertDiscoverEdges(expected);
+      await assertDiscoverEdges(expected,width>=1024?32:expected);
       await nav.getByRole('button',{name:'Anime Music',exact:true}).press('Enter');
       await music.getByRole('region',{name:'Anime Music',exact:true}).waitFor();
       const anime=await music.evaluate(node=>{
@@ -723,6 +723,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
         gutters:anime?['.feature-inner .feature-copy','.discovery .discovery-grid','#oto-anime-workspace .searchbar']
           .map(selector=>box(`${scope} ${selector}`).left-hub.left):null,
         rightGutter:anime?hub.right-box(`${scope} .discovery .discovery-grid`).right:null,
+        expectedRightGutter:anime?parseFloat(getComputedStyle(root).getPropertyValue('--oto-end-gap')):null,
         divider:anime?getComputedStyle(root.querySelector(`${scope} .searchbar`),'::after').backgroundImage:null,
         selectionRim:anime?(()=>{
           const line=get('.ledger .tsugi-selection-glide');
@@ -756,7 +757,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
     if(anime){
       assert.equal(state.desk,state.panel,'Anime Music Listening Desk uses the active panel, not prototype brown');
       assert.ok(state.gutters.every(gutter=>gutter>=12&&gutter<=64),'Anime Music spans the workspace with only the normal inset, including at 2560px');
-      assert.ok(Math.abs(state.gutters[0]-state.rightGutter)<1,'anime hero and discovery share aligned left and right insets');
+      assert.ok(Math.abs(state.expectedRightGutter-state.rightGutter)<1,'anime preserves the shared trailing content inset');
       assert.equal(state.divider,'none','the outlined Anime Music search field does not add a second decorative rule');
       assert.deepEqual(state.selectionRim,['1px','solid',state.silkRim],'filter selection uses a single subtle theme-accent rim');
     }
