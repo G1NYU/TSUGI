@@ -61,6 +61,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg old "$baseline" '
             .tag_name == "v1.1.8" and .target_commitish == $old and (.draft | not) and (.prerelease | not)
           ' >/dev/null
+          git show "$baseline:.github/workflows/tsugi-1.1.8-test.yml" | python3 -c 'import os,re,sys; old=re.search(r"export TSUGI_BROWSER_VERIFIERS=([^\n]+)",sys.stdin.read()).group(1).split(","); new=os.environ["RECOVERY_BROWSER_VERIFIERS"].split(","); assert old==new and len(new)==len(set(new))==106'
           # Reuse only independently pinned FFmpeg bytes and exact corresponding source.
           git diff --exit-code "$MEDIA_SOURCE" HEAD -- packages/desktop/scripts/build-media-tools.sh
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$MEDIA_RUN" | jq -e --arg sha "$MEDIA_SOURCE" '.head_sha==$sha and .head_branch=="research/tsugi-1.1.8-test" and .status=="completed"' >/dev/null
@@ -198,12 +199,21 @@ jobs:
           export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
           export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/kai-browser/node_modules/playwright/index.mjs"
           export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/kai-release-previews"
+          mkdir -p "$TSUGI_DESIGN_SCREENSHOTS"
           if [[ "$SHARD" == 4 ]]; then
-            env -u TSUGI_BROWSER_VERIFIERS TSUGI_REDO_READER_ONLY=1 node packages/web/tests/reader-browser-smoke.mjs
+            echo "Assigned shard 4: Reader runtime smoke + verifyAppPerformanceBrowser, verifyMusicPerformanceBrowser"
+            env -u TSUGI_BROWSER_VERIFIERS TSUGI_REDO_READER_ONLY=1 node packages/web/tests/reader-browser-smoke.mjs | tee "$TSUGI_DESIGN_SCREENSHOTS/reader-runtime.log"
+            echo "PASS assigned Reader runtime smoke"
             TSUGI_APP_PERF_QUICK=1 TSUGI_APP_PERF_REVISION="$GITHUB_SHA" TSUGI_APP_PERF_RENDERER=production-standalone TSUGI_BROWSER_VERIFIERS=verifyAppPerformanceBrowser,verifyMusicPerformanceBrowser node packages/web/tests/reader-browser-smoke.mjs | tee "$TSUGI_DESIGN_SCREENSHOTS/qol-performance.log"
+            grep -Fx 'Selected independent browser verifiers (not full smoke): verifyAppPerformanceBrowser, verifyMusicPerformanceBrowser' "$TSUGI_DESIGN_SCREENSHOTS/qol-performance.log"
+            echo "PASS assigned verifyAppPerformanceBrowser, verifyMusicPerformanceBrowser"
           else
-            export TSUGI_BROWSER_VERIFIERS="$(node -e 'const all=process.env.RECOVERY_BROWSER_VERIFIERS.split(","); console.log(all.filter((_,i)=>i%4===Number(process.env.SHARD)).join(","))')"
-            node packages/web/tests/reader-browser-smoke.mjs
+            export TSUGI_BROWSER_VERIFIERS="$(node -e 'const all=process.env.RECOVERY_BROWSER_VERIFIERS.split(","); if(all.length!==106||new Set(all).size!==106)throw Error("Wrong complete browser inventory"); console.log(all.filter((_,i)=>i%4===Number(process.env.SHARD)).join(","))')"
+            expected="$(node -e 'console.log(process.env.TSUGI_BROWSER_VERIFIERS.split(",").join(", "))')"
+            echo "Assigned shard $SHARD: $expected"
+            node packages/web/tests/reader-browser-smoke.mjs | tee "$TSUGI_DESIGN_SCREENSHOTS/browser-verification.log"
+            grep -Fx "Selected independent browser verifiers (not full smoke): $expected" "$TSUGI_DESIGN_SCREENSHOTS/browser-verification.log"
+            echo "PASS all assigned shard $SHARD: $expected"
           fi
       - uses: actions/upload-artifact@v7
         if: always()
@@ -281,71 +291,7 @@ jobs:
           $ErrorActionPreference='Stop'
           function Fetch-ExactArtifact([string]$Id,[string]$Name,[string]$Digest,[string]$Run,[string]$Commit,[string]$Destination) {
             $Digest=$Digest -replace '^sha256:',''
-            if ($Digest -cnotmatch '^[0-9a-f]{64}      - name: Verify native FFmpeg fixture against exact toolchain
-        run: |
-          Push-Location packages/desktop
-          try {
-            $messages = cargo test --locked -p aiostreams-desktop-core --lib --no-run --message-format=json
-            if ($LASTEXITCODE -ne 0) { throw 'Native test compilation failed' }
-            $test = $messages | ForEach-Object { try { $_ | ConvertFrom-Json -ErrorAction Stop } catch {} } |
-              Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable -and $_.target.name -eq 'aiostreams_desktop_core' } | Select-Object -Last 1
-            if (-not $test -or -not (Test-Path -LiteralPath $test.executable -PathType Leaf)) { throw 'Native test executable missing' }
-          } finally { Pop-Location }
-          python tools/vault-evaluation/media_tools_probe.py media-tools "$($test.executable)"
-          if ($LASTEXITCODE -ne 0) { throw 'Native FFmpeg fixture failed' }
-      - name: Build Windows desktop shell from this exact checkout
-        working-directory: packages/desktop
-        run: |
-          if (Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) { throw 'Diagnostic updater fixture is forbidden in this candidate' }
-          cargo build --locked --release -p aiostreams-desktop
-          if ($LASTEXITCODE -ne 0) { throw 'Native release build failed' }
-      - name: Create fresh official TSUGI native payload
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $stage = New-Item -ItemType Directory -Force stage
-          $current = New-Item -ItemType Directory -Force stage/current
-          New-Item -ItemType File -Path "$stage/.portable" -Force | Out-Null
-          Copy-Item packages/desktop/target/release/aiostreams-desktop.exe "$current/Tsugi.exe"
-          $exe = Get-Item -LiteralPath "$current/Tsugi.exe"
-          if ($exe.VersionInfo.ProductName -cne 'Tsugi' -or $exe.VersionInfo.OriginalFilename -cne 'Tsugi.exe' -or $exe.VersionInfo.ProductVersion -cne $env:TSUGI_VERSION) { throw 'Wrong native PE identity' }
-          Copy-Item packages/desktop/vendor/x86_64/*.dll $current
-          Copy-Item packages/desktop/vendor/x86_64/licenses "$current/licenses" -Recurse
-          Copy-Item packages/desktop/vendor/x86_64/vulkan "$current/vulkan" -Recurse
-          Copy-Item packages/desktop/THIRD-PARTY.md $current
-          ./packages/desktop/scripts/fetch-music-tools.ps1 -Destination "$current/music-tools"
-          ./packages/desktop/scripts/fetch-vault-tools.ps1 -Destination "$current/vault-tools"
-          Copy-Item -LiteralPath media-tools -Destination "$current/media-tools" -Recurse
-          $launcher = New-Item -ItemType Directory -Force "$current/read-launcher"
-          & "$env:JAVA_HOME_21_X64/bin/javac.exe" --release 21 -d $launcher packages/desktop/scripts/read-runtime/TsugiReadLauncher.java
-          if ($LASTEXITCODE -ne 0) { throw 'Reading launcher compilation failed' }
-          if (@(Get-ChildItem -LiteralPath $launcher -Filter '*.class' -File -Recurse).Count -ne 1) { throw 'Unexpected Reader launcher class inventory' }
-          Copy-Item packages/desktop/scripts/fetch-read-tools.ps1 $launcher
-          $redo = Join-Path $env:RUNNER_TEMP 'kai-redo-source'
-          Copy-Item -LiteralPath "$redo/reader-redo", "$redo/reader-redo-source" -Destination $current -Recurse
-          Copy-Item LICENSE $stage
-      - name: Verify the packaged Vault engine using localhost integrity and connection fixtures
-        run: |
-          $binary = (Resolve-Path 'stage/current/vault-tools/aria2-next.exe').Path
-          Push-Location packages/desktop
-          try {
-            $messages = cargo build --locked -p aiostreams-desktop-core --example vault_engine_probe --message-format=json
-            if ($LASTEXITCODE -ne 0) { throw 'Vault production adapter fixture compilation failed' }
-            $probe = $messages | ForEach-Object { try { $_ | ConvertFrom-Json -ErrorAction Stop } catch {} } |
-              Where-Object { $_.reason -eq 'compiler-artifact' -and $_.executable -and $_.target.name -eq 'vault_engine_probe' } | Select-Object -Last 1
-            if (-not $probe -or -not (Test-Path -LiteralPath $probe.executable -PathType Leaf)) { throw 'Vault probe executable missing' }
-          } finally { Pop-Location }
-          python tools/vault-evaluation/aria2_probe.py "$binary" "$($probe.executable)"
-          if ($LASTEXITCODE -ne 0) { throw 'Vault packaged engine connection and integrity fixtures failed' }
-      - uses: actions/upload-artifact@v7
-        id: stage
-        with:
-          name: kai-native-stage
-          path: stage/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-
-) { throw 'Artifact digest missing' }
+            if ($Digest -cnotmatch '^[0-9a-f]{64}$') { throw 'Artifact digest missing' }
             $metadata=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$Id" | ConvertFrom-Json
             if ($LASTEXITCODE -ne 0 -or [string]$metadata.id -cne $Id -or $metadata.name -cne $Name -or $metadata.digest -cne "sha256:$Digest" -or $metadata.expired -or [string]$metadata.workflow_run.id -cne $Run -or $metadata.workflow_run.head_sha -cne $Commit) { throw "Wrong immutable artifact identity $Name" }
             $archive=Join-Path $env:RUNNER_TEMP "$Id.zip"
@@ -358,70 +304,7 @@ jobs:
           $manifest=@{}
           foreach ($line in Get-Content -LiteralPath 'media-tools/SHA256SUMS') {
             $hash,$name=$line -split '  ',2
-            if ($hash -cnotmatch '^[0-9a-f]{64}      - name: Verify native FFmpeg fixture against exact toolchain
-        run: |
-          Push-Location packages/desktop
-          try {
-            $messages = cargo test --locked -p aiostreams-desktop-core --lib --no-run --message-format=json
-            if ($LASTEXITCODE -ne 0) { throw 'Native test compilation failed' }
-            $test = $messages | ForEach-Object { try { $_ | ConvertFrom-Json -ErrorAction Stop } catch {} } |
-              Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable -and $_.target.name -eq 'aiostreams_desktop_core' } | Select-Object -Last 1
-            if (-not $test -or -not (Test-Path -LiteralPath $test.executable -PathType Leaf)) { throw 'Native test executable missing' }
-          } finally { Pop-Location }
-          python tools/vault-evaluation/media_tools_probe.py media-tools "$($test.executable)"
-          if ($LASTEXITCODE -ne 0) { throw 'Native FFmpeg fixture failed' }
-      - name: Build Windows desktop shell from this exact checkout
-        working-directory: packages/desktop
-        run: |
-          if (Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) { throw 'Diagnostic updater fixture is forbidden in this candidate' }
-          cargo build --locked --release -p aiostreams-desktop
-          if ($LASTEXITCODE -ne 0) { throw 'Native release build failed' }
-      - name: Create fresh official TSUGI native payload
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $stage = New-Item -ItemType Directory -Force stage
-          $current = New-Item -ItemType Directory -Force stage/current
-          New-Item -ItemType File -Path "$stage/.portable" -Force | Out-Null
-          Copy-Item packages/desktop/target/release/aiostreams-desktop.exe "$current/Tsugi.exe"
-          $exe = Get-Item -LiteralPath "$current/Tsugi.exe"
-          if ($exe.VersionInfo.ProductName -cne 'Tsugi' -or $exe.VersionInfo.OriginalFilename -cne 'Tsugi.exe' -or $exe.VersionInfo.ProductVersion -cne $env:TSUGI_VERSION) { throw 'Wrong native PE identity' }
-          Copy-Item packages/desktop/vendor/x86_64/*.dll $current
-          Copy-Item packages/desktop/vendor/x86_64/licenses "$current/licenses" -Recurse
-          Copy-Item packages/desktop/vendor/x86_64/vulkan "$current/vulkan" -Recurse
-          Copy-Item packages/desktop/THIRD-PARTY.md $current
-          ./packages/desktop/scripts/fetch-music-tools.ps1 -Destination "$current/music-tools"
-          ./packages/desktop/scripts/fetch-vault-tools.ps1 -Destination "$current/vault-tools"
-          Copy-Item -LiteralPath media-tools -Destination "$current/media-tools" -Recurse
-          $launcher = New-Item -ItemType Directory -Force "$current/read-launcher"
-          & "$env:JAVA_HOME_21_X64/bin/javac.exe" --release 21 -d $launcher packages/desktop/scripts/read-runtime/TsugiReadLauncher.java
-          if ($LASTEXITCODE -ne 0) { throw 'Reading launcher compilation failed' }
-          if (@(Get-ChildItem -LiteralPath $launcher -Filter '*.class' -File -Recurse).Count -ne 1) { throw 'Unexpected Reader launcher class inventory' }
-          Copy-Item packages/desktop/scripts/fetch-read-tools.ps1 $launcher
-          $redo = Join-Path $env:RUNNER_TEMP 'kai-redo-source'
-          Copy-Item -LiteralPath "$redo/reader-redo", "$redo/reader-redo-source" -Destination $current -Recurse
-          Copy-Item LICENSE $stage
-      - name: Verify the packaged Vault engine using localhost integrity and connection fixtures
-        run: |
-          $binary = (Resolve-Path 'stage/current/vault-tools/aria2-next.exe').Path
-          Push-Location packages/desktop
-          try {
-            $messages = cargo build --locked -p aiostreams-desktop-core --example vault_engine_probe --message-format=json
-            if ($LASTEXITCODE -ne 0) { throw 'Vault production adapter fixture compilation failed' }
-            $probe = $messages | ForEach-Object { try { $_ | ConvertFrom-Json -ErrorAction Stop } catch {} } |
-              Where-Object { $_.reason -eq 'compiler-artifact' -and $_.executable -and $_.target.name -eq 'vault_engine_probe' } | Select-Object -Last 1
-            if (-not $probe -or -not (Test-Path -LiteralPath $probe.executable -PathType Leaf)) { throw 'Vault probe executable missing' }
-          } finally { Pop-Location }
-          python tools/vault-evaluation/aria2_probe.py "$binary" "$($probe.executable)"
-          if ($LASTEXITCODE -ne 0) { throw 'Vault packaged engine connection and integrity fixtures failed' }
-      - uses: actions/upload-artifact@v7
-        with:
-          name: kai-native-stage
-          path: stage/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-
- -or $name -cnotin @('ffmpeg.exe','ffprobe.exe','source/ffmpeg-8.1.2-source.tar.gz') -or $manifest.ContainsKey($name)) {throw 'Wrong media checksum inventory'}
+            if ($hash -cnotmatch '^[0-9a-f]{64}$' -or $name -cnotin @('ffmpeg.exe','ffprobe.exe','source/ffmpeg-8.1.2-source.tar.gz') -or $manifest.ContainsKey($name)) {throw 'Wrong media checksum inventory'}
             $manifest[$name]=$hash
             if ((Get-FileHash -LiteralPath (Join-Path 'media-tools' $name)).Hash.ToLowerInvariant() -cne $hash) {throw 'Media package checksum mismatch'}
           }
@@ -485,6 +368,7 @@ jobs:
           python tools/vault-evaluation/aria2_probe.py "$binary" "$($probe.executable)"
           if ($LASTEXITCODE -ne 0) { throw 'Vault packaged engine connection and integrity fixtures failed' }
       - uses: actions/upload-artifact@v7
+        id: stage
         with:
           name: kai-native-stage
           path: stage/
