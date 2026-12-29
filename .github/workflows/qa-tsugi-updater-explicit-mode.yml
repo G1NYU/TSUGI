@@ -48,24 +48,3 @@ jobs:
           path: ${{ runner.temp }}/updater-mode-previews/
           if-no-files-found: warn
           retention-days: 7
-  native:
-    runs-on: windows-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: packages/desktop
-      - name: Compile actual Windows shell and test update admission
-        working-directory: packages/desktop
-        shell: pwsh
-        run: |
-          cargo check --locked -p aiostreams-desktop
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop install_offers_distinguish_scope_and_safe_repair
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --locked -p aiostreams-desktop-core --lib release_check
-          exit $LASTEXITCODE

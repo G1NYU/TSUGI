@@ -16,7 +16,7 @@ function installUpdaterFixture(kai){
   host.tsugiReleaseInstall=!new URLSearchParams(location.search).has('portable');
   host.tsugiInstalledVersion='0.9.2';
   host.tsugiInstalledCommit='b'.repeat(40);
-  const fixture=window.__updaterFixture={checks:0,status:new URLSearchParams(location.search).has('background')?'newer-release':'same-build',downloads:[],installs:[],last:null,fast:new URLSearchParams(location.search).has('fast'),installError:'update-shutdown-blocked'};
+  const fixture=window.__updaterFixture={checks:0,status:new URLSearchParams(location.search).has('background')?'newer-release':'same-build',downloads:[],installs:[],last:null,fast:new URLSearchParams(location.search).has('fast')||new URLSearchParams(location.search).has('machine'),machine:new URLSearchParams(location.search).has('machine'),installError:'update-shutdown-blocked'};
   const total=120*1048576,portableTotal=143*1048576,tag='v0.9.3',sha256='a'.repeat(64),portableSha256='d'.repeat(64);
   const repository=kai?'TSUGI-KAI':'TSUGI';
   fixture.emitProgress=(phase,bytesDownloaded,request=fixture.last,totalBytes=total)=>emit({
@@ -37,7 +37,7 @@ function installUpdaterFixture(kai){
         currentVersion:'0.9.2',status:fixture.status,packageBytes:total,sha256,canDownload:!same,
         packageName:kai?'Tsugi-Kai-windows-x64-setup.exe':'Tsugi-windows-x64-setup.exe',
         ...(fixture.fast?{portablePackage:{name:kai?'Tsugi-Kai-windows-x64.zip':'Tsugi-windows-x64.zip',bytes:portableTotal,sha256:portableSha256}}:{}),
-        ...(host.tsugiReleaseInstall?{installMode:fixture.fast?'fast':'setup',installReason:fixture.fast?'eligible':'all-users',setupAvailable:true}:{}),
+        ...(host.tsugiReleaseInstall?{installMode:fixture.fast?'fast':'setup',installReason:fixture.machine?'machine-eligible':fixture.fast?'eligible':'all-users',setupAvailable:true}:{}),
         notes:'### What changed\n\n- **Fixed** background updates.\n- [Release details](https://github.com/G1NYU/'+repository+'/releases/tag/v0.9.3)\n\n<img src="https://example.test/a">\n\n[No outside link](https://example.test/escape)\n[Unsafe scheme](javascript:window.__bad=1)',
       }});return;
     }
@@ -381,6 +381,11 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     await popup.getByRole('button',{name:'Download and install (Windows installer)',exact:true}).click();
     assert.equal(await page.evaluate(()=>window.__updaterFixture.downloads.at(-1).mode),'setup','only explicit installer consent selects Setup');
     await popup.getByText(/Downloading the Windows installer/).waitFor();
+    await page.keyboard.press('Escape');
+    await popup.waitFor({state:'detached'});
+    await region.getByText('Windows installer · longer installation after closing',{exact:true}).waitFor();
+    assert.equal(await region.getByText('Fast update · prepares before restart',{exact:true}).count(),0,'dismissed progress still displays the selected Windows installer, not the original offer');
+    await region.getByRole('button',{name:'View update progress',exact:true}).click();
     await page.evaluate(()=>window.__updaterFixture.emitProgress('verifying-hash',120*1048576));
     await popup.getByText(/Checking the Windows installer/).waitFor();
     await page.evaluate(()=>{window.__updaterFixture.installError=null;window.__updaterFixture.emitResult();});
@@ -416,6 +421,38 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     await popup.getByRole('heading',{name:'Installing update',exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),1,'explicit restart installs prepared background version');
     assert.ok(await page.evaluate(()=>[...window.__updaterFixture.downloads,...window.__updaterFixture.installs].every(message=>Object.keys(message).sort().join(',')===(message.type==='tsugi-update-download'?'mode,request,type':'request,type'))),'fast renderer never selects paths or passes hashes to the native installer');
+    // Machine eligibility must never prompt for administrator access in
+    // the background, even with an existing persisted pre-download opt-in.
+    await page.goto(origin+'/?machine&background');
+    await page.waitForFunction(()=>window.__updaterFixture.checks===1);
+    await shortcut.click();
+    await region.getByText('Fast update · approve Windows administrator access before restart',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.downloads.length),0,'machine preparation never starts background UAC');
+    await region.getByRole('button',{name:'Download and install',exact:true}).click();
+    await popup.getByRole('heading',{name:'Downloading update',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.downloads.at(-1).mode),'fast','machine explicit consent selects fast');
+    await page.evaluate(bytes=>window.__updaterFixture.emitProgress('authorizing',0,window.__updaterFixture.last,bytes),zipBytes);
+    await popup.getByRole('heading',{name:'Waiting for Windows approval',exact:true}).waitFor();
+    assert.equal(await popup.getByRole('progressbar').getAttribute('aria-valuenow'),null,'UAC request has no invented transfer percent');
+    assert.equal(await popup.locator('.tsugi-update-transfer').count(),0,'UAC request has no transfer bytes');
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0,'authorization is before any app closure');
+    await capture('12-machine-authorization');
+    await page.evaluate(()=>window.__updaterFixture.emitResult('update-authorization-cancelled'));
+    await popup.getByRole('alert').filter({hasText:/Windows administrator approval was canceled/}).waitFor();
+    assert.equal(await popup.getByRole('button',{name:'Download and install (Windows installer)',exact:true}).count(),0,'canceling UAC does not offer a silent installer fallback');
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0,'machine authorization cancellation leaves running app open');
+    await popup.getByRole('button',{name:'Retry download and install',exact:true}).click();
+    await page.evaluate(bytes=>window.__updaterFixture.emitProgress('authorizing',0,window.__updaterFixture.last,bytes),zipBytes);
+    await popup.getByRole('heading',{name:'Waiting for Windows approval',exact:true}).waitFor();
+    await page.evaluate(()=>window.__updaterFixture.emitResult('update-authorization-unavailable'));
+    await popup.getByRole('alert').filter({hasText:/Windows administrator approval couldn’t start/}).waitFor();
+    await popup.getByRole('button',{name:'Retry download and install',exact:true}).click();
+    await page.evaluate(bytes=>window.__updaterFixture.emitProgress('authorizing',0,window.__updaterFixture.last,bytes),zipBytes);
+    await popup.getByRole('heading',{name:'Waiting for Windows approval',exact:true}).waitFor();
+    await prepareFast();
+    await page.evaluate(()=>{window.__updaterFixture.installError=null;window.__updaterFixture.emitResult(null,'d'.repeat(64));});
+    await popup.getByRole('heading',{name:'Installing update',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),1,'authorized and exactly prepared machine update follows existing one-click consent');
     assert.deepEqual(errors,[]);
     console.log('PASS: quiet checks, exact origin release link, safe Markdown, explicit popup, dismiss/reopen, real progress binding, legacy Setup, staged ZIP, explicit separately consented fallback, errors and retries, consent and install IPC.');
   }finally{await page.close();}

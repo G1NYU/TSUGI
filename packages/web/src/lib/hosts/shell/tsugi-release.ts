@@ -13,11 +13,11 @@ export type TsugiRelease={
 
 type TransferProgress={bytesDownloaded:number; totalBytes:number; speed:number; mode:InstallMode};
 type ReadyUpdate={tag:string; sha256:string; mode:InstallMode};
-type UpdateFailure='update-fast-unavailable'|'update-release-changed'|'update-busy'|'update-not-ready'|'update-shutdown-blocked'|'update-setup-unavailable'|'update-manual-setup-required'|'update-integrity'|'update-storage'|'update-rate-limit'|'update-network';
+type UpdateFailure='update-authorization-cancelled'|'update-authorization-unavailable'|'update-other-session-active'|'update-fast-unavailable'|'update-release-changed'|'update-busy'|'update-not-ready'|'update-shutdown-blocked'|'update-setup-unavailable'|'update-manual-setup-required'|'update-integrity'|'update-storage'|'update-rate-limit'|'update-network';
 
 export type TsugiUpdate =
   | { phase:'idle' }
-  | ({ phase:'downloading'|'verifying-hash'|'verifying-stage' } & TransferProgress)
+  | ({ phase:'authorizing'|'downloading'|'verifying-hash'|'verifying-stage' } & TransferProgress)
   | ({ phase:'ready-to-restart'; retryError?:UpdateFailure } & ReadyUpdate)
   | { phase:'installing'; mode:InstallMode }
   | { phase:'error'; error:UpdateFailure; installWhenReady:boolean; mode:InstallMode };
@@ -28,7 +28,7 @@ const DIGEST=/^[a-f\d]{64}$/;
 const AUTO_CHECK='tsugi-update-auto-check-v1';
 const AUTO_DOWNLOAD='tsugi-update-auto-download-v1';
 const RELEASE_FIELDS=new Set(['latestTag','latestCommit','currentCommit','status','packageBytes','sha256','notes','currentVersion','canDownload','packageName','portablePackage','installMode','installReason','setupAvailable']);
-const UPDATE_ERRORS=new Set<UpdateFailure>(['update-fast-unavailable','update-release-changed','update-manual-setup-required','update-busy','update-not-ready','update-shutdown-blocked','update-setup-unavailable','update-integrity','update-storage','update-rate-limit','update-network']);
+const UPDATE_ERRORS=new Set<UpdateFailure>(['update-authorization-cancelled','update-authorization-unavailable','update-other-session-active','update-fast-unavailable','update-release-changed','update-manual-setup-required','update-busy','update-not-ready','update-shutdown-blocked','update-setup-unavailable','update-integrity','update-storage','update-rate-limit','update-network']);
 export const TSUGI_RELEASES=kaiDistribution?'https://github.com/G1NYU/TSUGI-KAI/releases':'https://github.com/G1NYU/TSUGI/releases';
 const SETUP_PACKAGE=kaiDistribution?'Tsugi-Kai-windows-x64-setup.exe':'Tsugi-windows-x64-setup.exe';
 const PORTABLE_PACKAGE=kaiDistribution?'Tsugi-Kai-windows-x64.zip':'Tsugi-windows-x64.zip';
@@ -178,12 +178,15 @@ export async function downloadTsugiUpdate(installWhenReady=true,mode:InstallMode
   setUpdate({phase:'downloading',mode,bytesDownloaded:0,totalBytes:total,speed:0});
   const stop=bridge.subscribe(event=>{
     if(event.type!=='tsugi-update-progress'||event.request!==request)return;
-    if(update.phase!=='downloading'&&update.phase!=='verifying-hash'&&update.phase!=='verifying-stage')return;
+    if(update.phase!=='authorizing'&&update.phase!=='downloading'&&update.phase!=='verifying-hash'&&update.phase!=='verifying-stage')return;
     const {bytesDownloaded,totalBytes,speed,phase}=event;
     // Never switch packages under consent for this exact mode.
     if(totalBytes!==total||!Number.isSafeInteger(bytesDownloaded)||bytesDownloaded<0||bytesDownloaded>totalBytes||
       !Number.isFinite(speed)||speed<0)return;
-    if(phase==='downloading'&&update.phase==='downloading'){
+    if(phase==='authorizing'&&mode==='fast'&&release.installReason==='machine-eligible'&&
+      (update.phase==='authorizing'||update.phase==='downloading'&&update.bytesDownloaded===0)&&bytesDownloaded===0&&speed===0){
+      setUpdate({phase,mode,bytesDownloaded,totalBytes,speed});
+    }else if(phase==='downloading'&&(update.phase==='authorizing'||update.phase==='downloading')){
       setUpdate({phase,mode,bytesDownloaded,totalBytes,speed});
     }else if(phase==='verifying-hash'&&update.phase!=='verifying-stage'&&bytesDownloaded===totalBytes){
       setUpdate({phase,mode,bytesDownloaded,totalBytes,speed:0});
