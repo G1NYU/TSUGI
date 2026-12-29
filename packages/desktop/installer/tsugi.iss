@@ -226,6 +226,49 @@ begin
   Result := True;
 end;
 
+
+{ Post-commit only: retire one obsolete renderer asset from the exact previous
+  release inventory. Read/hash and mark deletion on the same exclusive
+  ordinary one-link file handle; do not delete foreign or modified content. }
+procedure RetireVerifiedLegacyRendererFile(Root, RelativePath, ExpectedHash: String; ExpectedSize: Cardinal);
+var
+  Path: String;
+  Handle: THandle;
+  Stream: THandleStream;
+  Info: TBundleFileInfo;
+  DeletePending: Byte;
+begin
+  Path := AddBackslash(Root) + RelativePath;
+  if not OrdinaryFilePath(Path) then Exit;
+  { GENERIC_READ|DELETE, OPEN_EXISTING, OPEN_REPARSE_POINT, no sharing. }
+  Handle := OpenVersionedGate(Path, $80010000, 0, 0, 3, $00200080, 0);
+  if Handle = THandle($FFFFFFFF) then Exit;
+  try
+    try
+      if WinFileInfo(Handle, Info) = 0 then Exit;
+      if (Info.Links <> 1) or ((Info.Attributes and $410) <> 0) or
+         (Info.SizeHigh <> 0) or (Info.SizeLow <> ExpectedSize) then Exit;
+      Stream := THandleStream.Create(Handle);
+      try
+        if CompareText(GetSHA256OfStream(Stream), ExpectedHash) <> 0 then Exit;
+        if not OrdinaryFilePath(Path) then Exit;
+        DeletePending := 1;
+        if SetGateDisposition(Handle, 4, DeletePending, 1) <> 0 then
+          Log('Retired verified obsolete TSUGI v1.1.7 renderer asset: ' + RelativePath)
+        else Log('Retained obsolete TSUGI renderer asset; Windows refused deletion: ' + RelativePath);
+      finally
+        Stream.Free;
+      end;
+    except
+      Log('Retained obsolete TSUGI renderer asset; could not verify safely: ' + RelativePath);
+    end;
+  finally
+    CloseVersionedGate(Handle);
+  end;
+end;
+
+#include "tsugi-legacy-renderer-v1.1.7.iss"
+
 function RunVersionedMaintenance(Root, Mode: String; Uninstalling: Boolean): Boolean;
 var
   Launcher: String;
@@ -759,6 +802,8 @@ begin
         end;
         Exit;
       end;
+      { Only after the native commit selected the newly installed payload. }
+      RetireLegacyRendererFiles(ExpandConstant('{app}'));
       ReleaseVersionedGate;
     end;
     if Assigned(SetupTrack) then begin
