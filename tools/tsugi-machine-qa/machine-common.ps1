@@ -282,12 +282,13 @@ function Wait-MachineSignal([string]$Path,[string]$Kind,[string]$Nonce,[int]$Tim
     throw "Timeout waiting for QA signal $Kind"
 }
 function Assert-MachineProtocol($Witness) {
+    $expected=if($Witness.Version -ceq '1.1.10'){'refs/heads/research/tsugi-machine-fixture-a-1.1.10'}elseif($Witness.Version -ceq '1.1.11'){'refs/heads/research/tsugi-machine-fixture-b-1.1.11'}else{$null}
     if ($Witness.Build.launcher_protocol -ne 1 -or
         $null -eq $Witness.Build.PSObject.Properties['machine_launcher_protocol'] -or
         ($Witness.Build.machine_launcher_protocol -isnot [int] -and $Witness.Build.machine_launcher_protocol -isnot [long]) -or
         $Witness.Build.machine_launcher_protocol -ne 1 -or
         $null -eq $Witness.Build.PSObject.Properties['machine_fixture_only'] -or $Witness.Build.machine_fixture_only -ne $true -or
-        $Witness.Build.ref -cnotmatch '^refs/heads/research/tsugi-machine-fixture-[a-z0-9-]+$') { throw 'Expected exact private diagnostic machine protocol 1 candidate' }
+        $Witness.Build.ref -cne $expected -or -not $expected) { throw 'Expected exact private diagnostic machine protocol 1 candidate' }
 }
 function Assert-MachineLayout([string]$Root,$Witness,[string]$HelperSha) {
     Assert-Marker (Join-Path $Root '.tsugi-versioned-machine') ("TSUGI-VERSIONED-MACHINE-1" + [char]10)

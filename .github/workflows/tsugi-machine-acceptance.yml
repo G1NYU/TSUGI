@@ -34,10 +34,16 @@ jobs:
           }
           function Fetch-Fixture($Pin,[string]$Label){
             if($Pin.artifact_id -le 0 -or $Pin.run_id -le 0 -or $Pin.commit -cnotmatch '^[0-9a-f]{40}$' -or $Pin.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -or $Pin.artifact_sha256 -cnotmatch '^[0-9a-f]{64}$'){throw "Malformed reviewed $Label fixture pins"}
+            $expectedRef=if($Label -ceq 'a' -and $Pin.version -ceq '1.1.10'){'refs/heads/research/tsugi-machine-fixture-a-1.1.10'}elseif($Label -ceq 'b' -and $Pin.version -ceq '1.1.11'){'refs/heads/research/tsugi-machine-fixture-b-1.1.11'}else{$null}
+            if(-not $expectedRef -or $Pin.original_ref -cne $expectedRef -or $Pin.artifact_run_id -le 0 -or $Pin.artifact_job_id -le 0 -or $Pin.artifact_commit -cnotmatch '^[0-9a-f]{40}$'){throw 'Invalid exact recovery artifact and original branch pins'}
             $metadata=gh api "repos/G1NYU/TSUGI/actions/artifacts/$($Pin.artifact_id)"|ConvertFrom-Json
-            if($LASTEXITCODE -ne 0 -or $metadata.expired -or $metadata.id -ne $Pin.artifact_id -or $metadata.workflow_run.id -ne $Pin.run_id -or $metadata.workflow_run.head_sha -cne $Pin.commit -or $metadata.digest -cne "sha256:$($Pin.artifact_sha256)"){throw 'Exact artifact provenance mismatch'}
+            if($LASTEXITCODE -ne 0 -or $metadata.expired -or $metadata.id -ne $Pin.artifact_id -or $metadata.workflow_run.id -ne $Pin.artifact_run_id -or $metadata.workflow_run.head_sha -cne $Pin.artifact_commit -or $metadata.digest -cne "sha256:$($Pin.artifact_sha256)"){throw 'Exact recovery artifact provenance mismatch'}
+            $job=gh api "repos/G1NYU/TSUGI/actions/jobs/$($Pin.artifact_job_id)"|ConvertFrom-Json
+            if($LASTEXITCODE -ne 0 -or $job.conclusion -cne 'success' -or $job.run_id -ne $Pin.artifact_run_id -or -not $job.name.StartsWith("package ($Label,")){throw 'Exact artifact-producing package recovery job not green'}
+            $recovery=gh api "repos/G1NYU/TSUGI/actions/runs/$($Pin.artifact_run_id)"|ConvertFrom-Json
+            if($LASTEXITCODE -ne 0 -or $recovery.head_sha -cne $Pin.artifact_commit -or $recovery.head_branch -cne 'research/tsugi-machine-fixture-package-recovery'){throw 'Wrong exact recovery source'}
             $run=gh api "repos/G1NYU/TSUGI/actions/runs/$($Pin.run_id)"|ConvertFrom-Json
-            if($LASTEXITCODE -ne 0 -or $run.conclusion -cne 'success' -or $run.head_sha -cne $Pin.commit -or $run.head_branch -cnotmatch '^research/tsugi-machine-fixture-[a-z0-9-]+$'){throw 'Private producer run not reviewed/green'}
+            if($LASTEXITCODE -ne 0 -or $run.conclusion -cne 'failure' -or $run.head_sha -cne $Pin.commit -or ('refs/heads/'+$run.head_branch) -cne $expectedRef){throw 'Wrong original private producer source/run'}
             $archive=Join-Path $root "$Label.zip"
             curl.exe --fail --location --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H 'Accept: application/vnd.github+json' -o $archive "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$($Pin.artifact_id)/zip"
             if($LASTEXITCODE -ne 0){throw 'Exact fixture artifact download failed'}
@@ -49,6 +55,10 @@ jobs:
             if($zip.Count -ne 1 -or $setup.Count -ne 1){throw 'Ambiguous private fixture ZIP/Setup'}
             Check-Hash $zip[0].FullName $Pin.zip_sha256
             Check-Hash $setup[0].FullName $Pin.setup_sha256
+            $receipt=@(Get-ChildItem -LiteralPath $dest -Recurse -File -Filter 'RECOVERY-INFO.json')
+            if($receipt.Count -ne 1){throw 'Missing exact recovery receipt'}
+            $proof=Get-Content -LiteralPath $receipt[0].FullName -Raw|ConvertFrom-Json
+            if($proof.fixture_only -ne $true -or $proof.publish_forbidden -ne $true -or $proof.original_source -cne $Pin.commit -or [string]$proof.original_run -cne [string]$Pin.run_id -or $proof.original_ref -cne $Pin.original_ref -or $proof.recovery_commit -cne $Pin.artifact_commit -or [string]$proof.recovery_run -cne [string]$Pin.artifact_run_id){throw 'Recovery receipt identity mismatch'}
             return @{zip=$zip[0].FullName;setup=$setup[0].FullName;zip_sha256=$Pin.zip_sha256;setup_sha256=$Pin.setup_sha256;helper_sha256=$Pin.helper_sha256;commit=$Pin.commit;version=$Pin.version}
           }
           $oldDir=Join-Path $root 'old'
