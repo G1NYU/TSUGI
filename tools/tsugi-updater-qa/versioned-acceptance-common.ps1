@@ -81,7 +81,9 @@ function Assert-Payload([string]$Root,$Witness,[switch]$Portable) {
         if ($name.StartsWith('current/',[StringComparison]::Ordinal) -and -not $actual.Contains($name)) { throw "Installed payload missing $name" }
     }
     foreach ($name in @('BUILD-INFO.json','LICENSE')) { Assert-Hash (Join-Path $Root $name) $Witness.Files[$name] }
-    if ($Portable -or (Split-Path -Leaf $Root) -cmatch '^tsugi-package-stage-[0-9a-f]{32}
+    if ($Portable -or (Split-Path -Leaf $Root) -cmatch '^tsugi-package-stage-[0-9a-f]{32}$') {
+        Assert-Hash (Join-Path $Root 'README-TEST.txt') $Witness.Files['README-TEST.txt']
+    }
     if ($Portable) {
         Assert-Marker (Join-Path $Root '.portable') ''
         if (Test-Path -LiteralPath (Join-Path $Root '.tsugi-installed')) { throw 'Portable test incorrectly created installation marker' }
