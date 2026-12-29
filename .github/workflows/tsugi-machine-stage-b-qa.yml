@@ -1,0 +1,47 @@
+name: TSUGI exact private machine B protected staging QA
+on:
+  push:
+    branches: [research/tsugi-machine-stage-b-qa]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  protected_stage:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch and hash exact independently verified private B package
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $metadata=gh api repos/G1NYU/TSUGI/actions/artifacts/18181940491 | ConvertFrom-Json
+          if($metadata.workflow_run.id -ne 52606909877 -or $metadata.expired -or $metadata.digest -cne 'sha256:69d29745c67e5551263f6fb9177c9cebe1e53211605b479c72a0aec6272a45d5'){throw 'Exact artifact provenance mismatch'}
+          $outer=Join-Path $env:RUNNER_TEMP 'machine-b-package.zip'
+          curl.exe -fsSL --retry 3 -H "Authorization: Bearer $env:GH_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28" https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18181940491/zip -o $outer
+          if($LASTEXITCODE -ne 0 -or (Get-FileHash $outer -Algorithm SHA256).Hash.ToLowerInvariant() -cne '69d29745c67e5551263f6fb9177c9cebe1e53211605b479c72a0aec6272a45d5'){throw 'Exact archive hash mismatch'}
+          $target=Join-Path $env:RUNNER_TEMP 'machine-b-exact'
+          Expand-Archive -LiteralPath $outer -DestinationPath $target
+          $files=@(Get-ChildItem $target -Recurse -File -Filter 'Tsugi-windows-x64.zip')
+          if($files.Count -ne 1 -or (Get-FileHash $files[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne '41a35e8b940bf5607409d50ede49b471ceb80b76b6a7b52d95f70f57da74db4d'){throw 'Exact B ZIP mismatch'}
+          "TSUGI_MACHINE_B_ZIP=$($files[0].FullName)" >> $env:GITHUB_ENV
+      - name: Real elevated protected full-payload stage and precise cancel cleanup
+        shell: pwsh
+        working-directory: packages/desktop
+        env:
+          TSUGI_MACHINE_UPDATE_FIXTURE: '1'
+        run: |
+          $ErrorActionPreference='Stop'
+          if(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Actual elevated token required'}
+          Remove-Item Env:GH_TOKEN,Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
+          cargo test --locked -p aiostreams-desktop-core --lib actual_machine_fixture_b_full_stage_and_cancel -- --ignored --nocapture
+          exit $LASTEXITCODE

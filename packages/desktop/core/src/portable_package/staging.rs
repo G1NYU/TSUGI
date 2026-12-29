@@ -555,6 +555,47 @@ mod tests {
     }
 
     #[test]
+    #[ignore="isolated Windows QA with exact pinned private B payload; requires actual elevated runner"]
+    fn actual_machine_fixture_b_full_stage_and_cancel(){
+        use crate::portable_package::{machine_layout,version_journal::Journal};
+        let zip=PathBuf::from(std::env::var_os("TSUGI_MACHINE_B_ZIP").unwrap());
+        let bytes=fs::metadata(&zip).unwrap().len();
+        let digest="41a35e8b940bf5607409d50ede49b471ceb80b76b5b52d95f70f57da74db4d";
+        let commit="41673b240ebc852c5c89d0a4efc19b92c616d569";
+        let mut nonce=[0u8;16];getrandom::fill(&mut nonce).unwrap();
+        let suffix=nonce.iter().map(|b|format!("{b:02x}")).collect::<String>();
+        let root=machine_layout::canonical_root().unwrap().parent().unwrap().join(format!("TSUGI-machine-stage-qa-{suffix}"));
+        let policy=StorageScope::Machine.policy().unwrap();
+        assert!(policy.create_root(&root).unwrap());
+        policy.verify(&root,true).unwrap();
+        let store=JournalStore::open_scoped(&root,StorageScope::Machine,true).unwrap();
+        let baseline=Journal::migration(Version::Legacy{commit:"a".repeat(40)}).unwrap();
+        store.replace(None,&baseline).unwrap();
+        let lease=store.preparation_lease().unwrap();
+        let now=std::time::Instant::now();
+        let cancel=AtomicBool::new(false);
+        let stage=prepare_version(&zip,bytes,digest,commit,&cancel,&lease).unwrap();
+        assert_eq!(stage.version().commit(),commit);
+        assert_eq!(stage.report().files,900);
+        let exe=stage.executable();
+        let package=exe.parent().unwrap().parent().unwrap();
+        assert_eq!(machine_layout::machine_protocol(package),Some(1));
+        assert_eq!(crate::release_check::local_identity(package).0.as_deref(),Some("1.1.11"));
+        stage.verify_for_launch().unwrap();
+        assert_eq!(store.load().unwrap(),Some(baseline.clone()));
+        eprintln!("MACHINE_B_FULL_STAGE_OK files={} bytes={} stage_ms={}",stage.report().files,bytes,now.elapsed().as_millis());
+        drop(stage);
+        assert!(super::super::version_inventory::recorded_versions(&store).unwrap().is_empty());
+        assert_eq!(store.load().unwrap(),Some(baseline));
+        drop(lease);drop(store);
+        for name in ["active-version.json","version-transaction.lock","version-preparation.lock"]{
+            fs::remove_file(root.join(name)).unwrap();
+        }
+        fs::remove_dir(&root).unwrap();
+        eprintln!("MACHINE_B_EXACT_CANCEL_CLEANUP_OK");
+    }
+
+    #[test]
     fn bounded_flush_cancellation_cannot_seal_a_stage() {
         let cancel=AtomicBool::new(false);
         let mut stage=Stage::new(32).unwrap();
