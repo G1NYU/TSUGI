@@ -22,6 +22,7 @@ $updaterSourceCommits = @{
     '1.1.4' = '504ebe5ecdbb2c5849528428fa2551be1dbc16ee'
     '1.1.5' = 'd432e03e5e2bc082d656a694057b21e74b78ebf3'
     '1.1.6' = 'bc5071cb4b91b9cacbc03c147dac457a91fc45d9'
+    '1.1.7' = 'cc76a6478a7bff236f82fdf638f1d326402568a9'
 }
 if ($UpdaterMode -and (-not $PreviousVersion -or -not $PreviousInstaller -or $AllUsers -or -not $updaterSourceCommits.ContainsKey($PreviousVersion))) { throw 'Exact old-helper rehearsal requires a pinned official predecessor installer and current-user scope' }
 if ($CurrentHelper -and -not $UpdaterMode) { throw 'Current helper requires the updater rehearsal.' }
@@ -214,6 +215,26 @@ function Assert-Payload {
     }
     if (Test-Path -LiteralPath (Join-Path $target '.portable')) { throw 'Installed copy incorrectly marked portable' }
     $exe = Join-Path $target 'current/Tsugi.exe'
+    $launcher = Join-Path $target 'TsugiLauncher.exe'
+    $versionedMarker = Join-Path $target '.tsugi-versioned-user'
+    $versionedGate = Join-Path $target '.tsugi-versioned-gate'
+    $versionedState = Join-Path $target '.tsugi-versions/active-version.json'
+    if ($AllUsers) {
+        foreach ($file in @($launcher,$versionedMarker,$versionedGate,(Split-Path -Parent $versionedState))) {
+            if (Test-Path -LiteralPath $file) { throw "All-users install contains per-user version state: $file" }
+        }
+        $shortcutExe = $exe
+        $shortcutDir = Split-Path -Parent $exe
+    } else {
+        foreach ($file in @($launcher,$versionedMarker,$versionedGate,$versionedState)) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Per-user setup did not initialize versioned installation: $file" }
+        }
+        if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($versionedMarker)) -cne "TSUGI-VERSIONED-USER-1`n") { throw 'Versioned marker bytes differ' }
+        if ((Get-Item -LiteralPath $versionedGate).Length -ne 0) { throw 'Versioned gate must be empty' }
+        if ((Get-FileHash -LiteralPath $launcher).Hash -cne (Get-FileHash -LiteralPath $exe).Hash) { throw 'Stable launcher differs from the verified setup payload' }
+        $shortcutExe = $launcher
+        $shortcutDir = $target
+    }
     Assert-ApplicationIdentity $exe
     foreach ($probe in @(@('--check-tsugi-installation',0),@('--check-vault-engine',0),@('--check-media-tools',0),@('--check-reading-setup',2))) {
         $result = Start-Process -FilePath $exe -ArgumentList $probe[0] -PassThru -Wait
@@ -232,10 +253,10 @@ function Assert-Payload {
     foreach ($link in @($shortcut,$desktopShortcut)) {
         if (-not (Test-Path -LiteralPath $link -PathType Leaf)) { throw "Missing shortcut $link" }
         $saved = $shell.CreateShortcut($link)
-        if ($saved.TargetPath -ne $exe) { throw 'Shortcut target mismatch' }
+        if ($saved.TargetPath -ne $shortcutExe -or $saved.WorkingDirectory -ne $shortcutDir) { throw 'Shortcut target or working directory mismatch' }
         if ($saved.IconLocation -match '^(.*),\s*0\s*$') {
             $iconPath = [Environment]::ExpandEnvironmentVariables($Matches[1].Trim().Trim('"'))
-            if ($iconPath -ne $exe) { throw "Shortcut icon path mismatch: $link" }
+            if ($iconPath -ne $shortcutExe) { throw "Shortcut icon path mismatch: $link" }
         } else {
             throw "Shortcut must explicitly use the TSUGI executable's first icon: $link"
         }
@@ -255,7 +276,12 @@ function Remove-TestInstall {
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $expected)
+    $portableIdentity = Get-Content -LiteralPath (Join-Path $expected 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+    if (($portableIdentity.launcher_protocol -isnot [int] -and $portableIdentity.launcher_protocol -isnot [long]) -or $portableIdentity.launcher_protocol -ne 1) { throw 'Packaged BUILD-INFO lacks numeric stable launcher protocol 1' }
     $portableExe = Join-Path $expected 'current/Tsugi.exe'
+    foreach ($name in @('.tsugi-installed','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions','TsugiLauncher.exe')) {
+        if (Test-Path -LiteralPath (Join-Path $expected $name)) { throw "Portable payload unexpectedly contains installed state $name" }
+    }
     Assert-ApplicationIdentity $portableExe
     $negativeProbe = Start-Process -FilePath $portableExe -ArgumentList @('--check-windows-app-id', 'velopack.aiostreams-desktop') -PassThru -Wait
     if ($negativeProbe.ExitCode -ne 2) { throw 'Portable TSUGI must reject the inherited AIOStreams AppUserModelID' }
@@ -334,7 +360,17 @@ try {
         }
         if (Test-Path -LiteralPath (Join-Path $target 'current/read-tools')) { throw 'Reader wrote into Program Files' }
     }
+    # An unowned directory in the application root is never native staging
+    # inventory. Confirm Setup/Uninstall leaves it and the profile sentinel.
+    $unknownDir = Join-Path $target 'owner-keeps-this-directory'
+    New-Item -ItemType Directory -Path $unknownDir -Force | Out-Null
+    $unknownSentinel = Join-Path $unknownDir 'keep.txt'
+    'Unowned file: leave untouched' | Set-Content -LiteralPath $unknownSentinel -Encoding ascii
     Remove-TestInstall
+    foreach ($name in @('TsugiLauncher.exe','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions')) {
+        if (Test-Path -LiteralPath (Join-Path $target $name)) { throw "Uninstaller left versioned inventory $name" }
+    }
+    if ((Get-Content -LiteralPath $unknownSentinel -Raw).Trim() -cne 'Unowned file: leave untouched') { throw 'Uninstall changed unknown directory content' }
     if ($UpdaterMode -and $CurrentHelper -and (Test-Path -LiteralPath (Join-Path $target 'current'))) {
         if (Get-ChildItem -LiteralPath (Join-Path $target 'current') -File -Recurse -Force | Select-Object -First 1) { throw 'Uninstaller left files in current' }
     }

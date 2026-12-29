@@ -11,8 +11,14 @@ $out = (New-Item -ItemType Directory -Force -Path $EvidenceDir).FullName
 $root = Join-Path $env:RUNNER_TEMP ('kai-visual-install-' + [Guid]::NewGuid().ToString('N'))
 $target = Join-Path $root 'TSUGI'
 $log = Join-Path $out 'interactive-setup.log'
-$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
-$otherRegistry = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+# The interactive desktop on hosted runners is commonly elevated. Use the
+# matching legitimate scope for this visual proof; per-user lifecycle is
+# separately exercised under a genuinely standard account.
+$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+$visualAllUsers = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$scopeArg = if ($visualAllUsers) { '/ALLUSERS' } else { '/CURRENTUSER' }
+$registry = if ($visualAllUsers) { 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1' } else { 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1' }
+$otherRegistry = if ($visualAllUsers) { 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1' } else { 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1' }
 if ((Test-Path $registry) -or (Test-Path $otherRegistry)) { throw 'Interactive proof requires a clean CI installation.' }
 New-Item -ItemType Directory -Path $root | Out-Null
 Add-Type -AssemblyName System.Drawing
@@ -309,7 +315,7 @@ try {
     Assert (@([KaiSetupVisual]::Wizards()).Count -eq 0) 'Another installer is already running on the CI desktop.'
     # The existing updater flag only suppresses the post-install application
     # launch here; this is a fresh target and still runs the interactive wizard.
-    $setupArgs = '/CURRENTUSER /SP- /NORESTART /TSUGIUPDATER=1 /TASKS=desktopicon /DIR="' + $target + '" /LOG="' + $log + '"'
+    $setupArgs = $scopeArg + ' /SP- /NORESTART /TSUGIUPDATER=1 /TASKS=desktopicon /DIR="' + $target + '" /LOG="' + $log + '"'
     $process=Start-Process -FilePath $setup -ArgumentList $setupArgs -PassThru
     $deadline=[DateTime]::UtcNow.AddMinutes(3)
     $lastAction=[DateTime]::MinValue
