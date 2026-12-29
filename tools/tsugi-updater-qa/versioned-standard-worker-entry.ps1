@@ -42,19 +42,33 @@ public static class TsugiWorkerDesktop {
     $station=[TsugiWorkerDesktop]::Station()
     $desktop=[TsugiWorkerDesktop]::Desktop()
     if ($station -cne 'WinSta0' -or $desktop -cne 'Default') { throw "Worker desktop not visible interactive WinSta0/Default: $station/$desktop" }
-    # CreateProcessWithLogonW loads the user's actual registry hive.
-    # Derive paths from that token/profile, never inherit admin TEMP or profile.
-    $local=[Environment]::GetFolderPath('LocalApplicationData')
-    $roaming=[Environment]::GetFolderPath('ApplicationData')
-    $profile=[Environment]::GetFolderPath('UserProfile')
-    if ([string]::IsNullOrWhiteSpace($local) -or [string]::IsNullOrWhiteSpace($profile) -or
-        -not $local.StartsWith($profile + '\',[StringComparison]::OrdinalIgnoreCase) -or
-        -not $roaming.StartsWith($profile + '\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Standard worker profile did not load correctly' }
+    # The worker may inherit the administrative parent's USERPROFILE/AppData
+    # environment even though CreateProcessWithLogonW loaded a different hive.
+    # Resolve actual SID's ProfileList path BEFORE any known-folder lookup.
     $profileRecord=Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$($id.User.Value)"
-    if (-not [StringComparer]::OrdinalIgnoreCase.Equals([Environment]::ExpandEnvironmentVariables($profileRecord.ProfileImagePath),$profile)) { throw 'Loaded profile path disagrees with worker user SID' }
+    $profile=[IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables([string]$profileRecord.ProfileImagePath))
+    if (-not (Test-Path -LiteralPath $profile -PathType Container)) { throw 'Worker user profile did not load correctly' }
+    $env:USERPROFILE=$profile
+    $env:USERNAME=($id.Name -split '\\')[-1]
+    $env:HOMEDRIVE=[IO.Path]::GetPathRoot($profile).TrimEnd('\')
+    $env:HOMEPATH=$profile.Substring($env:HOMEDRIVE.Length)
+    # Derive the new user's normal paths from its own validated profile,
+    # then resolve that loaded HKCU's User Shell Folders (fresh local account).
+    $env:LOCALAPPDATA=Join-Path $profile 'AppData/Local'
+    $env:APPDATA=Join-Path $profile 'AppData/Roaming'
+    $known=Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction SilentlyContinue
+    function Resolve-WorkerFolder([string]$Name,[string]$Fallback) {
+        $raw=if ($known -and $known.PSObject.Properties[$Name]) { [string]$known.PSObject.Properties[$Name].Value } else { $Fallback }
+        $path=[IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($raw))
+        if (-not $path.StartsWith($profile + '\',[StringComparison]::OrdinalIgnoreCase)) { throw "Known folder $Name escaped validated worker profile" }
+        return $path
+    }
+    $local=Resolve-WorkerFolder 'Local AppData' $env:LOCALAPPDATA
+    $roaming=Resolve-WorkerFolder 'AppData' $env:APPDATA
     $env:LOCALAPPDATA=$local
     $env:APPDATA=$roaming
-    $env:USERPROFILE=$profile
+    $env:TSUGI_QA_PROGRAMS=Resolve-WorkerFolder 'Programs' (Join-Path $roaming 'Microsoft/Windows/Start Menu/Programs')
+    $env:TSUGI_QA_DESKTOP=Resolve-WorkerFolder 'Desktop' (Join-Path $profile 'Desktop')
     $env:TEMP=Join-Path $root 'worker-temp'
     $env:TMP=$env:TEMP
     $env:RUNNER_TEMP=$env:TEMP

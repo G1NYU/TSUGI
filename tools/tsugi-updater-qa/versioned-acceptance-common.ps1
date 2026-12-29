@@ -27,12 +27,7 @@ function Assert-Marker([string]$Path,[string]$Expected) {
 }
 function Assert-FreshAccount {
     $data = Join-Path $env:LOCALAPPDATA 'TSUGI'
-    $links = @(
-        (Join-Path ([Environment]::GetFolderPath('Programs')) 'TSUGI\TSUGI.lnk'),
-        (Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'TSUGI.lnk'),
-        (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'TSUGI\TSUGI.lnk'),
-        (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'TSUGI.lnk')
-    )
+    $links = @(Get-Links) + @(Get-Links -AllUsers)
     if ((Test-Path -LiteralPath $script:UserReg) -or (Test-Path -LiteralPath $script:MachineReg) -or
         (Test-Path -LiteralPath $data) -or @($links | Where-Object { Test-Path -LiteralPath $_ }).Count -ne 0 -or
         @(Get-Process -Name 'Tsugi','TsugiLauncher' -ErrorAction SilentlyContinue).Count -ne 0) {
@@ -106,8 +101,8 @@ function Assert-Registration([string]$Root,[string]$Version,[switch]$AllUsers) {
     }
 }
 function Get-Links([switch]$AllUsers) {
-    $programs = if ($AllUsers) { [Environment]::GetFolderPath('CommonPrograms') } else { [Environment]::GetFolderPath('Programs') }
-    $desktop = if ($AllUsers) { [Environment]::GetFolderPath('CommonDesktopDirectory') } else { [Environment]::GetFolderPath('DesktopDirectory') }
+    $programs = if ($AllUsers) { [Environment]::GetFolderPath('CommonPrograms') } elseif ($env:TSUGI_QA_PROGRAMS) { $env:TSUGI_QA_PROGRAMS } else { [Environment]::GetFolderPath('Programs') }
+    $desktop = if ($AllUsers) { [Environment]::GetFolderPath('CommonDesktopDirectory') } elseif ($env:TSUGI_QA_DESKTOP) { $env:TSUGI_QA_DESKTOP } else { [Environment]::GetFolderPath('DesktopDirectory') }
     return @((Join-Path $programs 'TSUGI\TSUGI.lnk'),(Join-Path $desktop 'TSUGI.lnk'))
 }
 function Assert-Links([string]$Root,[switch]$AllUsers,[switch]$Legacy) {
