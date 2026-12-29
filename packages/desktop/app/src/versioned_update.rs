@@ -11,10 +11,10 @@ use std::{ffi::OsString, fs::{File,OpenOptions},
     io::{BufRead,BufReader,Read,Write}, os::windows::{ffi::{OsStrExt,OsStringExt}, fs::{MetadataExt,OpenOptionsExt},io::{AsRawHandle,FromRawHandle,OwnedHandle},process::CommandExt},
     path::{Path,PathBuf}, process::{Child,Command,Stdio}, sync::{OnceLock,atomic::{AtomicBool,Ordering}}, time::{Duration,Instant}};
 use windows_sys::Win32::{
-    Foundation::{GetLastError,ERROR_SHARING_VIOLATION,WAIT_OBJECT_0},
+    Foundation::{ERROR_SHARING_VIOLATION,WAIT_OBJECT_0},
     Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION,GetFileInformationByHandle},
     System::{Registry::{RegGetValueW,RegSetKeyValueW,HKEY_CURRENT_USER,HKEY_LOCAL_MACHINE,RRF_RT_REG_SZ,REG_SZ},
-        Threading::{OpenProcess,QueryFullProcessImageNameW,PROCESS_QUERY_LIMITED_INFORMATION,SYNCHRONIZE,WaitForSingleObject}},
+        Threading::{OpenProcess,QueryFullProcessImageNameW,PROCESS_QUERY_LIMITED_INFORMATION,WaitForSingleObject}},
 };
 
 type Result<T> = std::result::Result<T,&'static str>;
@@ -134,7 +134,7 @@ pub fn acknowledge_trial()->bool {
 
 fn parent_process(pid:u32,expected:&Path)->Result<OwnedHandle>{
     if pid==0||pid==std::process::id(){return Err("update-integrity")}
-    let raw=unsafe{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|SYNCHRONIZE,0,pid)};
+    let raw=unsafe{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|0x0010_0000,0,pid)};
     if raw.is_null(){return Err("update-shutdown-blocked")}
     let handle=unsafe{OwnedHandle::from_raw_handle(raw as _)};
     let mut path=vec![0u16;32768];let mut size=path.len() as u32;
@@ -179,7 +179,7 @@ fn ready_child(child:&mut Child,token:&str,commit:&str)->Result<()>{
         let _=send.send(text.trim_end_matches(['\r','\n'])==expected);
     }).is_err(){return Err("update-setup-unavailable")}
     match recv.recv_timeout(Duration::from_secs(30)){
-        Ok(true) if child.try_wait().ok().flatten().is_none()=>Ok(()),
+        Ok(true) if matches!(child.try_wait(),Ok(None))=>Ok(()),
         _=>Err("update-launch-failed"),
     }
 }
@@ -286,4 +286,76 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
     }
     log::info!("TSUGI versioned updater close-to-ready ms={}",started.elapsed().as_millis());
     Ok(())
+}
+
+fn launch_committed(root:&Path,args:&[OsString])->Result<i32>{
+    registered(root)?;
+    let _gate=gate(root)?;
+    let install=VersionedInstallation::open(root).map_err(|_|"update-setup-unavailable")?;
+    let selected=install.active_executable().map_err(|_|"update-integrity")?;
+    let state=install.journal().load().map_err(|_|"update-integrity")?.ok_or("update-integrity")?;
+    let token=nonce()?;
+    let mut child=Command::new(selected.path())
+        .current_dir(selected.path().parent().ok_or("update-integrity")?)
+        .args(args).env(TRIAL_ENV,&token)
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+        .spawn().map_err(|_|"update-launch-failed")?;
+    match ready_child(&mut child,&token,state.active().commit()){
+        Ok(())=>{
+            child.stdin.take().ok_or("update-launch-failed")?.write_all(&[1]).map_err(|_|"update-launch-failed")?;
+            Ok(0)
+        },
+        Err(error)=>match child.try_wait().map_err(|_|"update-launch-failed")?{
+            // Existing profile activation and diagnostic CLI calls exit
+            // normally without opening a new renderer. Preserve exit code.
+            Some(status)=>Ok(status.code().unwrap_or(1)),
+            None=>{drop(child.stdin.take());Err(error)}
+        }
+    }
+}
+
+fn setup_mode(root:&Path,mode:&str)->Result<i32>{
+    registered(root)?;
+    setup_gate_held(root)?;
+    if crate::platform::profile_in_use(&crate::installed_data_dir())?{
+        return Err("update-shutdown-blocked")
+    }
+    let install=VersionedInstallation::open(root).map_err(|_|"update-setup-unavailable")?;
+    match mode {
+        "--versioned-setup-check"=>Ok(0),
+        "--versioned-setup-commit"=>{install.commit_setup().map_err(|_|"update-integrity")?;Ok(0)},
+        "--versioned-uninstall"=>{install.uninstall_versions().map_err(|_|"update-integrity")?;Ok(0)},
+        _=>Err("update-setup-unavailable")
+    }
+}
+
+/// Entry point only for the fixed stable launcher filename copied by
+/// current-user Setup. An ordinary or portable current/Tsugi.exe never
+/// accepts controller or installer-maintenance modes.
+pub fn launcher_entry()->Option<i32>{
+    let exe=std::env::current_exe().ok()?;
+    if !exe.file_name()?.to_str()?.eq_ignore_ascii_case(version_layout::LAUNCHER){return None}
+    let root=exe.parent()?;
+    let args:Vec<_>=std::env::args_os().skip(1).collect();
+    let mode=args.first().and_then(|v|v.to_str()).unwrap_or("");
+    let helper=matches!(mode,"--versioned-prepare-update"|"--versioned-prepare-update-fixture");
+    let maintenance=matches!(mode,"--versioned-setup-check"|"--versioned-setup-commit"|"--versioned-uninstall");
+    let result=if helper{
+        (||{
+            let pid=args.get(1).and_then(|v|v.to_str()).and_then(|v|v.parse().ok()).ok_or("update-integrity")?;
+            let fixture=if mode=="--versioned-prepare-update-fixture"{Some(Fixture::parse(args.get(2..).ok_or("update-integrity")?)?)}
+                else{if args.len()!=2{return Err("update-integrity")}None};
+            controller(root,pid,fixture).map(|_|0)
+        })()
+    }else if maintenance{
+        if args.len()!=1{Err("update-integrity")}else{setup_mode(root,mode)}
+    }else{launch_committed(root,&args)};
+    Some(match result{
+        Ok(code)=>code,
+        Err(error)=>{
+            if helper{let _=emit(&json!({"phase":"error","error":error}));}
+            else if !maintenance{crate::platform::fatal("TSUGI could not open the verified installation. Close Setup or repair TSUGI with the official installer.");}
+            1
+        }
+    })
 }
