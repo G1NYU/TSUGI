@@ -43,6 +43,29 @@ struct Ready {
     helper: Mutex<Option<Child>>,
 }
 
+impl Ready {
+    fn matches(&self,release:&Value)->bool{
+        let sha=if self.file.is_some(){&release["sha256"]}else{&release["portablePackage"]["sha256"]};
+        release["canDownload"]==true&&release["latestTag"]==self.tag&&release["latestCommit"]==self.commit&&*sha==self.sha256
+    }
+    fn cancel(&self)->Result<(),&'static str>{
+        let helper=self.helper.lock().map_err(|_|"update-setup-unavailable")?.take();
+        if let Some(mut child)=helper{
+            // Closing the exact owned helper's permit pipe cancels staging;
+            // it may need to remove verified temporary objects before the next
+            // helper can acquire the same journal lock. Never kill a process.
+            drop(child.stdin.take());
+            let deadline=Instant::now()+Duration::from_secs(15);
+            loop{
+                if child.try_wait().map_err(|_|"update-setup-unavailable")?.is_some(){break}
+                if Instant::now()>=deadline{return Err("update-busy")}
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        Ok(())
+    }
+}
+
 struct DownloadLease(Arc<AtomicBool>);
 impl Drop for DownloadLease {
     fn drop(&mut self) { self.0.store(false, Ordering::Release); }
@@ -68,8 +91,9 @@ impl State {
         if std::thread::Builder::new().name("tsugi-update-download".into()).spawn(move || {
             let data = (|| {
                 let mut stage = this.stage.lock().map_err(|_| "update-setup-unavailable")?;
-                *stage = None;
+                let prior=stage.take();
                 drop(stage);
+                if let Some(prior)=prior{prior.cancel()?;}
                 let release = release_check::check(&this.install_root).inspect_err(|error| {
                     log::warn!("TSUGI updater: release recheck failed ({error})");
                 })?;
@@ -120,6 +144,16 @@ impl State {
         }
     }
 
+    /// A trusted native release refresh invalidates any stale ready offer
+    /// and releases its owned controller lock before the next download.
+    pub fn reconcile_release(&self,release:&Value){
+        if self.busy.load(Ordering::Acquire){return;}
+        let stale=if let Ok(mut stage)=self.stage.lock(){
+            if stage.as_ref().is_some_and(|ready|!ready.matches(release)){stage.take()}else{None}
+        }else{None};
+        if let Some(stale)=stale{let _=stale.cancel();}
+    }
+
     pub fn can_install(&self) -> Result<(), &'static str> {
         if self.busy.load(Ordering::Acquire) { return Err("update-busy"); }
         if self.stage.lock().map_err(|_| "update-setup-unavailable")?.is_none() {
@@ -134,13 +168,12 @@ impl State {
             .as_ref().cloned().ok_or("update-not-ready")?;
         // A delayed retry or slow download must revalidate the offer; the normal
         // immediate handoff uses the release already checked for this download.
-        if ready.checked_at.elapsed() >= RELEASE_RECHECK_AFTER {
+        if ready.file.is_none() || ready.checked_at.elapsed() >= RELEASE_RECHECK_AFTER {
             let release = release_check::check(&self.install_root)?;
-            let offered_sha=if ready.file.is_some(){&release["sha256"]}else{&release["portablePackage"]["sha256"]};
-            if release["canDownload"] != true || release["latestTag"] != ready.tag
-                || *offered_sha != ready.sha256 || release["latestCommit"] != ready.commit {
+            if !ready.matches(&release) {
                 if let Ok(mut stage) = self.stage.lock() { *stage = None; }
-                return Err("update-integrity");
+                let _=ready.cancel();
+                return Err("update-release-changed");
             }
         } else {
             log::info!("TSUGI updater: handing off with a fresh release check");
