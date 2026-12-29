@@ -2,6 +2,7 @@
 //! no executable is started. This is a package staging/readback diagnostic,
 //! not the persistent replacement transaction or an independent trust check.
 use super::*;
+use super::version_journal::{JournalStore, Version};
 use crate::read_runtime::private_storage::CurrentUser;
 use std::{io::Write, os::windows::ffi::OsStrExt};
 
@@ -95,7 +96,11 @@ struct Stage {
 
 impl Stage {
     fn new(unpacked: u64) -> Result<Self> {
-        let (parent, parent_pins) = pin_local_parent(&std::env::temp_dir())?;
+        Self::new_in(&std::env::temp_dir(), unpacked)
+    }
+
+    fn new_in(parent: &Path, unpacked: u64) -> Result<Self> {
+        let (parent, parent_pins) = pin_local_parent(parent)?;
         check_space(&parent, unpacked)?;
         let user = CurrentUser::get().map_err(|_| "Could not identify private staging owner.")?;
         let mut nonce = [0u8; 16];
@@ -139,6 +144,10 @@ impl Stage {
         canceled(cancel)?;
         let relative = safe_name(&entry.name, entry.directory)?;
         if entry.directory { return self.directory(relative); }
+        self.write_named_file(relative, entry, reader, cancel)
+    }
+
+    fn write_named_file(&mut self, relative: &str, entry: &Entry, reader: &mut impl Read, cancel: &AtomicBool) -> Result<()> {
         if let Some((parent, _)) = relative.rsplit_once('/') { self.directory(parent)?; }
         if self.files.contains_key(relative) { return Err("Duplicate staged file."); }
         let path = self.root.join(relative);
@@ -218,6 +227,39 @@ impl Stage {
         Ok(format!("{:x}", tree.finalize()))
     }
 
+    /// Convert writable extraction handles into read-only deny-write/delete
+    /// handles before the candidate can be launched. The bridging handle
+    /// denies delete while the original writer is released; full readback
+    /// happens after every final read-only pin is acquired, so modified
+    /// bytes during the access transition cannot become verified.
+    fn seal(&mut self, cancel: &AtomicBool) -> Result<String> {
+        for (relative, staged) in &mut self.files {
+            canceled(cancel)?;
+            let path = self.root.join(relative);
+            let bridge = OpenOptions::new().read(true).share_mode(3)
+                .custom_flags(OPEN_REPARSE_POINT).open(&path)
+                .map_err(|_| "Could not seal staged file.")?;
+            staged.file = bridge;
+            let pinned = OpenOptions::new().read(true).share_mode(1)
+                .custom_flags(OPEN_REPARSE_POINT).open(&path)
+                .map_err(|_| "Could not pin sealed staged file.")?;
+            staged.file = pinned;
+        }
+        self.verify_contents(cancel)
+    }
+
+    fn installed_marker(&mut self, cancel: &AtomicBool) -> Result<()> {
+        // This is the single deterministic conversion of the verified
+        // portable layout into the existing native installed layout. The
+        // package's .portable entry was verified but never extracted.
+        let bytes = b"TSUGI-INSTALLATION-1\n";
+        let name = ".tsugi-installed";
+        let entry = Entry { name:name.into(), directory:false, flags:0, method:0,
+            crc:crc32fast::hash(bytes), compressed:bytes.len() as u64,
+            size:bytes.len() as u64, offset:0, data:0 };
+        self.write_named_file(name, &entry, &mut &bytes[..], cancel)
+    }
+
     fn cleanup(&mut self) -> Result<()> {
         if self.closed { return Ok(()); }
         self.closed = true;
@@ -250,8 +292,8 @@ impl Drop for Stage {
     }
 }
 
-pub(super) fn probe_source<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &str,
-                                        expected_commit: &str, cancel: &AtomicBool) -> Result<StagingReport> {
+fn extract_source<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &str,
+    expected_commit: &str, cancel: &AtomicBool, installed: Option<&Path>) -> Result<(Stage, StagingReport)> {
     // Full validation comes first, retaining the same immutable package handle.
     let package = verify(&mut source, expected_bytes, expected_sha256, expected_commit, cancel)?;
     let (entries, unpacked) = directory(&mut source, package.package_bytes, cancel)?;
@@ -260,7 +302,10 @@ pub(super) fn probe_source<R: Read + Seek>(mut source: R, expected_bytes: u64, e
     }
     let mut archive = ZipArchive::new(&mut source).map_err(|_| "Could not reopen verified package.")?;
     if archive.len() != entries.len() { return Err("Verified package index changed."); }
-    let mut stage = Stage::new(unpacked)?;
+    let mut stage = match installed {
+        Some(parent) => Stage::new_in(parent, unpacked)?,
+        None => Stage::new(unpacked)?,
+    };
     for (index, entry) in entries.iter().enumerate() {
         canceled(cancel)?;
         let mut file = archive.by_index(index).map_err(|_| "Could not reopen verified entry.")?;
@@ -270,10 +315,21 @@ pub(super) fn probe_source<R: Read + Seek>(mut source: R, expected_bytes: u64, e
             file.compression() != method || file.is_dir() != entry.directory || file.data_start() != Some(entry.data) {
             return Err("Staging entry differs from reviewed ZIP index.");
         }
-        stage.write_entry(entry, &mut file, cancel)?;
+        if installed.is_none() || entry.name != ".portable" {
+            stage.write_entry(entry, &mut file, cancel)?;
+        }
     }
-    let tree_sha256 = stage.verify_contents(cancel)?;
+    let tree_sha256 = if installed.is_some() {
+        stage.installed_marker(cancel)?;
+        stage.seal(cancel)?
+    } else { stage.verify_contents(cancel)? };
     let report = StagingReport { package, files:stage.files.len(), directories:stage.directories.len(), tree_sha256 };
+    Ok((stage, report))
+}
+
+pub(super) fn probe_source<R: Read + Seek>(source: R, expected_bytes: u64, expected_sha256: &str,
+    expected_commit: &str, cancel: &AtomicBool) -> Result<StagingReport> {
+    let (mut stage, report) = extract_source(source, expected_bytes, expected_sha256, expected_commit, cancel, None)?;
     stage.cleanup()?;
     Ok(report)
 }
@@ -284,6 +340,53 @@ pub(super) fn probe_source<R: Read + Seek>(mut source: R, expected_bytes: u64, e
 pub fn probe_stage_package(path: &Path, expected_bytes: u64, expected_sha256: &str,
                            expected_commit: &str, cancel: &AtomicBool) -> Result<StagingReport> {
     probe_source(open_package(path)?,expected_bytes,expected_sha256,expected_commit,cancel)
+}
+
+/// Owns the independently verified immutable installed candidate and all
+/// ancestor/file pins. The future update controller must keep this object
+/// alive from preparation through proof of actual application startup.
+/// Failed/cancelled preparation only removes exact objects this stage created.
+pub struct PreparedVersion {
+    stage: Stage,
+    report: StagingReport,
+    version: Version,
+}
+
+impl PreparedVersion {
+    pub fn version(&self) -> &Version { &self.version }
+    pub fn report(&self) -> &StagingReport { &self.report }
+    pub fn executable(&self) -> PathBuf { self.stage.root.join("current").join("Tsugi.exe") }
+
+    /// Retain the directory only after the same locked journal has committed
+    /// this exact candidate. Existing installed data is never part of Stage.
+    pub fn retain(mut self, store: &JournalStore) -> Result<()> {
+        if self.stage.root.parent() != Some(store.root()) ||
+            store.load()?.as_ref().is_none_or(|journal| journal.active() != &self.version) {
+            return Err("Verified candidate has not been committed.");
+        }
+        self.stage.closed = true;
+        Ok(())
+    }
+}
+
+pub(super) fn prepare_source<R: Read + Seek>(source: R, expected_bytes: u64,
+    expected_sha256: &str, expected_commit: &str, cancel: &AtomicBool,
+    store: &JournalStore) -> Result<PreparedVersion> {
+    let (stage, report) = extract_source(source, expected_bytes, expected_sha256,
+        expected_commit, cancel, Some(store.root()))?;
+    let nonce = stage.root.file_name().and_then(|v| v.to_str())
+        .and_then(|v| v.strip_prefix("tsugi-package-stage-"))
+        .filter(|v| hex(v, 32)).ok_or("Invalid verified stage identity.")?.to_owned();
+    let version = Version::Staged { commit:report.package.source_commit.clone(), nonce,
+        package_sha256:report.package.sha256.clone(), tree_sha256:report.tree_sha256.clone() };
+    Ok(PreparedVersion { stage, report, version })
+}
+
+/// Prepare only under an exclusively locked, previously admitted private
+/// version-state root. Source and digest come from the trusted release check.
+pub fn prepare_version(path: &Path, expected_bytes: u64, expected_sha256: &str,
+    expected_commit: &str, cancel: &AtomicBool, store: &JournalStore) -> Result<PreparedVersion> {
+    prepare_source(open_package(path)?, expected_bytes, expected_sha256, expected_commit, cancel, store)
 }
 
 #[cfg(test)]
