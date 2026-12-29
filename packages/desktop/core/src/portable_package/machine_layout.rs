@@ -5,7 +5,7 @@ use super::{Result,hex,safe_component};
 use super::machine_storage::{MachineStorage,StorageScope,protected_install_pin};
 use super::version_layout::{VersionedInstallation,LAUNCHER};
 use std::{ffi::c_void,fs::{self,File,OpenOptions},io::Read,
-    os::windows::{ffi::{OsStrExt,OsStringExt},fs::OpenOptionsExt},
+    os::windows::{ffi::{OsStrExt,OsStringExt},fs::OpenOptionsExt,io::AsRawHandle},
     path::{Path,PathBuf,Component,Prefix},ptr::null_mut};
 use windows_sys::Win32::System::Registry::{RegGetValueW,HKEY_LOCAL_MACHINE,RRF_RT_REG_SZ};
 
@@ -18,6 +18,10 @@ pub const MACHINE_UPDATER:&str="TsugiMachineUpdater.exe";
 const INSTALL_KEY:&str=r"Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1";
 const INVALID:&str="Machine installation protection or registration is invalid.";
 const OPEN_REPARSE_POINT:u32=0x0020_0000;
+#[link(name="kernel32")]
+unsafe extern "system"{
+    fn GetFinalPathNameByHandleW(file:*mut c_void,path:*mut u16,size:u32,flags:u32)->u32;
+}
 
 #[repr(C)]
 struct Guid { d1:u32,d2:u16,d3:u16,d4:[u8;8] }
@@ -207,13 +211,32 @@ pub fn shared_gate(root:&Path)->Result<File>{
     Ok(file)
 }
 pub fn exclusive_gate(root:&Path)->Result<File>{
-    let file=OpenOptions::new().read(true).share_mode(0).custom_flags(OPEN_REPARSE_POINT)
+    let file=OpenOptions::new().read(true).write(true).share_mode(0).custom_flags(OPEN_REPARSE_POINT)
         .open(root.join(MACHINE_GATE)).map_err(|_|"Another machine installation session or maintenance is active.")?;
     MachineStorage.verify_handle(&file,false,true)?;
     if file.metadata().map_err(|_|INVALID)?.len()!=0{return Err(INVALID)}
     Ok(file)
 }
-pub fn setup_gate_held(root:&Path)->Result<()>{
+/// Only a duplicate of the actual elevated Setup parent's existing
+/// writable gate handle authorizes maintenance. Sharing violation alone is
+/// NOT evidence: a standard user may hold an exclusive read-only handle.
+pub fn verify_maintenance_gate(root:&Path,file:&File)->Result<()>{
+    MachineStorage.verify_handle(file,false,true)?;
+    if file.metadata().map_err(|_|INVALID)?.len()!=0{return Err(INVALID)}
+    let mut buffer=vec![0u16;32768];
+    let len=unsafe{GetFinalPathNameByHandleW(file.as_raw_handle(),buffer.as_mut_ptr(),buffer.len() as u32,0)} as usize;
+    if len==0||len>=buffer.len(){return Err(INVALID)}
+    let actual=PathBuf::from(std::ffi::OsString::from_wide(&buffer[..len]));
+    let expected=root.join(MACHINE_GATE);
+    // Compare canonical root with the fixed single filename. A held gate
+    // may deny reopening by path, so canonicalize only its parent.
+    if actual.file_name()!=expected.file_name()||!actual.parent().is_some_and(|p|same_path(p,root)){return Err(INVALID)}
+    // FlushFileBuffers is a zero-byte mutation-free proof of a writable
+    // handle. A standard read-only handle cannot satisfy it.
+    file.sync_all().map_err(|_|INVALID)?;
+    setup_gate_held(root)
+}
+fn setup_gate_held(root:&Path)->Result<()>{
     MachineStorage.verify_descendant(&root.join(MACHINE_GATE),false)?;
     match OpenOptions::new().read(true).share_mode(1|2).custom_flags(OPEN_REPARSE_POINT).open(root.join(MACHINE_GATE)){
         Err(e) if e.raw_os_error()==Some(32)=>Ok(()),
@@ -222,6 +245,45 @@ pub fn setup_gate_held(root:&Path)->Result<()>{
 }
 /// Renderer/runtime metadata separately establishes machine compatibility;
 /// protocol 1's user-staged clients remain unaffected.
+/// Secure machine-owned cache for the independent official download.
+/// Every existing descendant is checked under its exact machine policy;
+/// the elevated helper must also set its default token owner to BA before
+/// the legacy transfer creates inherited objects inside this protected root.
+pub fn prepare_cache_root(root:&Path)->Result<PathBuf>{
+    exact_registered(root)?;
+    let _pins=pin_ancestors(root)?;
+    let cache=root.join(MACHINE_CACHE_DIR);
+    MachineStorage.create_root(&cache)?;
+    MachineStorage.verify(&cache,true)?;
+    fn children(path:&Path,depth:u8,count:&mut usize)->Result<()>{
+        if depth>8{return Err(INVALID)}
+        for entry in fs::read_dir(path).map_err(|_|INVALID)?{
+            let entry=entry.map_err(|_|INVALID)?;
+            if !entry.file_name().to_str().is_some_and(safe_component){return Err(INVALID)}
+            *count+=1;if *count>4096{return Err(INVALID)}
+            let path=entry.path();
+            let directory=fs::symlink_metadata(&path).map_err(|_|INVALID)?.is_dir();
+            MachineStorage.verify_descendant(&path,directory)?;
+            if directory{children(&path,depth+1,count)?}
+        }
+        Ok(())
+    }
+    children(&cache,0,&mut 0)?;
+    Ok(cache)
+}
+
+/// A live privileged writer with a pending journal blocks normal launch.
+/// An abandoned trial without any writer cannot promote itself and ordinary
+/// startup can still select the previous committed payload.
+pub fn pending_writer(root:&Path)->Result<bool>{
+    let lock=root.join(MACHINE_STATE_DIR).join("version-transaction.lock");
+    MachineStorage.verify_descendant(&lock,false)?;
+    match OpenOptions::new().read(true).share_mode(0).custom_flags(OPEN_REPARSE_POINT).open(lock){
+        Ok(_)=>Ok(false),
+        Err(e) if e.raw_os_error()==Some(32)=>Ok(true),
+        _=>Err(INVALID),
+    }
+}
 pub fn machine_protocol(root:&Path)->Option<u64>{
     let (_,bytes)=read_pin(root,"BUILD-INFO.json",64*1024,None).ok()?;
     let value:serde_json::Value=serde_json::from_slice(&bytes).ok()?;
@@ -274,9 +336,10 @@ mod tests{
         setup_preflight().unwrap(); // safe interrupted-fresh retry
         let gate=shared_gate(&root).unwrap();
         assert!(exclusive_gate(&root).is_err());
+        assert!(verify_maintenance_gate(&root,&gate).is_err());
         drop(gate);
         let gate=exclusive_gate(&root).unwrap();
-        setup_gate_held(&root).unwrap();
+        verify_maintenance_gate(&root,&gate).unwrap();
         drop(gate);
         assert!(setup_gate_held(&root).is_err());
         std::fs::remove_file(root.join(MACHINE_GATE)).unwrap();

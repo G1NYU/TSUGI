@@ -191,6 +191,16 @@ impl VersionedInstallation {
         super::version_inventory::delete_pinned(root_pin)
     }
 
+    /// Only the exact pending machine trial may be launched by the
+    /// originating unelevated supervisor. The ordinary launcher never calls
+    /// this with a transaction supplied by a renderer or command line.
+    pub fn trial_executable(&self,transaction:&str)->Result<LaunchPin>{
+        if self.scope!=StorageScope::Machine{return Err("Machine trial requires machine state.")}
+        let state=self.journal.load()?.ok_or("Missing installed version journal.")?;
+        let (path,file,pins)=pin_committed_executable(&self.journal,state.trial(transaction)?)?;
+        Ok(LaunchPin{path,_file:file,_pins:pins})
+    }
+
     /// The active record always remains the last committed version. A
     /// pending launch cannot be selected here, even after an interrupted update.
     pub fn active_executable(&self) -> Result<LaunchPin> {

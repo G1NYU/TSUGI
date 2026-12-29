@@ -100,6 +100,7 @@ impl Journal {
     /// a terminated updater. Uncommitted trials must never auto-promote.
     pub fn active(&self) -> &Version { &self.active }
     pub fn previous(&self) -> Option<&Version> { self.previous.as_ref() }
+    pub fn has_trial(&self)->bool { self.trial.is_some() }
     pub(super) fn references(&self, version: &Version) -> bool {
         self.active.same_slot(version) ||
             self.previous.as_ref().is_some_and(|v| v.same_slot(version)) ||
