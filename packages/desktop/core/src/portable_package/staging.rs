@@ -281,11 +281,6 @@ impl Stage {
         Ok(format!("{:x}", tree.finalize()))
     }
 
-    /// Convert writable extraction handles into read-only deny-write/delete
-    /// handles before the candidate can be launched. The bridging handle
-    /// denies delete while the original writer is released; full readback
-    /// happens after every final read-only pin is acquired, so modified
-    /// bytes during the access transition cannot become verified.
     // Individual FlushFileBuffers calls are mandatory before exposing a
     // prepared version. They are independent on these private write-pinned
     // files, so issue bounded concurrent requests rather than serially
@@ -298,18 +293,23 @@ impl Stage {
         if concurrency == 0 { return Ok(()); }
         std::thread::scope(|scope| {
             let mut workers = Vec::with_capacity(concurrency);
+            let mut outcome = Ok(());
             for lane in 0..concurrency {
                 let files = &files;
-                let worker = std::thread::Builder::new().spawn_scoped(scope, move || {
+                match std::thread::Builder::new().spawn_scoped(scope, move || {
                     for file in files.iter().skip(lane).step_by(concurrency) {
                         canceled(cancel)?;
                         file.sync_all().map_err(|_| "Could not flush staged package file.")?;
                     }
                     Ok(())
-                }).map_err(|_| "Could not schedule staged package flush.")?;
-                workers.push(worker);
+                }) {
+                    Ok(worker) => workers.push(worker),
+                    Err(_) => {
+                        outcome = Err("Could not schedule staged package flush.");
+                        break;
+                    }
+                }
             }
-            let mut outcome = Ok(());
             for worker in workers {
                 if let Err(error) = worker.join().unwrap_or(Err("Staged package flush worker failed.")) {
                     outcome = Err(error);
@@ -319,6 +319,11 @@ impl Stage {
         })
     }
 
+    /// Convert writable extraction handles into read-only deny-write/delete
+    /// handles before the candidate can be launched. The bridging handle
+    /// denies delete while the original writer is released; full readback
+    /// happens after every final read-only pin is acquired, so modified
+    /// bytes during the access transition cannot become verified.
     fn seal(&mut self, cancel: &AtomicBool) -> Result<String> {
         self.flush_files(cancel)?;
         for (relative, staged) in &mut self.files {
@@ -549,6 +554,19 @@ mod tests {
     fn entry(name: &str, data: &[u8]) -> Entry {
         Entry {name:name.into(), directory:false, flags:0, method:0, crc:crc32fast::hash(data),
             compressed:data.len() as u64, size:data.len() as u64, offset:0, data:0}
+    }
+
+    #[test]
+    fn bounded_flush_cancellation_cannot_seal_a_stage() {
+        let cancel=AtomicBool::new(false);
+        let mut stage=Stage::new(32).unwrap();
+        let root=stage.root.clone();
+        let bytes=b"fixture";
+        stage.write_entry(&entry("current/web/fixture.txt",bytes),&mut Cursor::new(bytes),&cancel).unwrap();
+        cancel.store(true, std::sync::atomic::Ordering::Release);
+        assert!(stage.seal(&cancel).is_err());
+        drop(stage);
+        assert!(!root.exists());
     }
 
     #[test]
