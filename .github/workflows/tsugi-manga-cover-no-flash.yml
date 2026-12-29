@@ -14,7 +14,7 @@ jobs:
       TSUGI_VERSION: '1.1.8'
       TSUGI_READER_WEBVIEW_TRIAL: '1'
       TSUGI_MEDIA_PLANNER_PREVIEW: '1'
-      TSUGI_BROWSER_VERIFIERS: verifyReaderHeroBrowser,verifyReaderResumeBrowser,verifyReaderReturnScrollBrowser,verifyMangaDownloadPresetsBrowser,verifyLightNovelShelfBrowser
+      TSUGI_BROWSER_VERIFIERS: verifyReaderHeroBrowser,verifyReaderResumeBrowser,verifyReaderReturnScrollBrowser,verifyMangaDownloadPresetsBrowser,verifyLightNovelShelfBrowser,verifyLightNovelExtensionsBrowser
     steps:
       - uses: actions/checkout@v7
         with:

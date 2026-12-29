@@ -442,6 +442,9 @@
     grid-template-columns:minmax(0,1fr); grid-template-areas:'header' 'cover' 'copy'; grid-template-rows:auto auto 1fr;
   }
 }
+/* Avoid pushing the chapter panel down for a transient morph status. */
+:root[data-manga-morph] .manga-detail-header > [role='status'] { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); }
+
 /* Same rail-span treatment as the approved Manga Library and Movies hub. */
 :root[data-host='desktop'][data-edition='kai'] .yomi-workspace[data-page='read'][data-read-view='series']:has([data-ui='manga-detail-panel']) .tsugi-reading-content {
   grid-column:1/-1;
