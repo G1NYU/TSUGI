@@ -1,9 +1,14 @@
 # Verify the fresh same-run Kai portable stage before installer creation.
 param(
     [Parameter(Mandatory)][string]$Stage,
-    [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version
+    [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version,
+    [string]$MachineUpdater,
+    [string]$MachineUpdaterManifest,
+    [switch]$MachineFixtureLab
 )
 $ErrorActionPreference = 'Stop'
+if ([bool]$MachineUpdater -ne [bool]$MachineUpdaterManifest) { throw 'Machine updater and its exact same-run provenance receipt must be supplied together.' }
+if ($MachineFixtureLab -and (-not $MachineUpdater -or $env:GITHUB_REF -cnotmatch '^refs/heads/research/tsugi-machine-fixture-[a-z0-9-]+$')) { throw 'Machine diagnostic packaging is restricted to private fixture branches.' }
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'Kai source revision mismatch.' }
 $root = (Resolve-Path -LiteralPath $Stage).Path
 $current = Join-Path $root 'current'
@@ -17,7 +22,7 @@ function Check-Hash([string]$Path, [string]$Hash) {
     Require-File $Path
     if ($Hash -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Hash) { throw "Kai package checksum mismatch: $Path" }
 }
-foreach ($path in @('data','.tsugi-installed','.tsugi-kai-installed','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions','TsugiLauncher.exe','current/Tsugi-Kai.exe','current/aiostreams-desktop.exe','current/read-tools')) {
+foreach ($path in @('data','.tsugi-installed','.tsugi-kai-installed','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions','TsugiLauncher.exe','TsugiMachineUpdater.exe','.tsugi-versioned-machine','.tsugi-machine-gate','.tsugi-machine-versions','current/TsugiMachineUpdater.exe','current/Tsugi-Kai.exe','current/aiostreams-desktop.exe','current/read-tools')) {
     if (Test-Path -LiteralPath (Join-Path $root $path)) { throw "Unexpected separate-edition or mutable payload: $path" }
 }
 foreach ($path in @('.portable','LICENSE','current/Tsugi.exe','current/libmpv-2.dll','current/vulkan/vulkan-1.dll','current/web/index.html','current/read-launcher/TsugiReadLauncher.class','current/read-launcher/fetch-read-tools.ps1','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/reader-redo/tsugi-redo-gate.jar','current/reader-redo-source/PACKAGE-MANIFEST.json')) { Require-File (Join-Path $root $path) }
@@ -33,6 +38,28 @@ $identity = [ordered]@{
     releaseVersion = $Version
     edition = 'kai'
     distribution = 'tsugi'
+}
+# Stamp machine protocol only after actual same-run app/helper capability
+# probes and independently pinned helper bytes. The privileged helper itself
+# is installer-only and never enters the portable payload.
+if ($MachineUpdater) {
+    $helper=Get-Item -LiteralPath (Resolve-Path -LiteralPath $MachineUpdater).Path
+    if ($helper.PSIsContainer -or ($helper.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $helper.Name -cne 'TsugiMachineUpdater.exe') { throw 'Unexpected machine helper file' }
+    $receipt=Get-Content -LiteralPath (Resolve-Path -LiteralPath $MachineUpdaterManifest).Path -Raw | ConvertFrom-Json
+    foreach ($field in @('repository','commit','run_id','run_attempt','ref','architecture','releaseVersion')) {
+        if ($null -eq $receipt.$field -or [string]$receipt.$field -cne [string]$identity[$field]) { throw "Machine helper provenance mismatch: $field" }
+    }
+    if ($receipt.machine_fixture_only -isnot [bool] -or $receipt.machine_fixture_only -ne [bool]$MachineFixtureLab) { throw 'Machine helper receipt fixture admission mismatch' }
+    Check-Hash $helper.FullName $receipt.machine_updater_sha256
+    Probe '--check-machine-launcher-protocol 1'
+    $expectedFixture = if ($MachineFixtureLab) { 2 } else { 0 }
+    Probe '--check-machine-fixture-disabled' $expectedFixture
+    $p=Start-Process -FilePath $helper.FullName -ArgumentList '--check-machine-launcher-protocol 1' -Wait -PassThru
+    if ($p.ExitCode -ne 0) { throw 'Machine helper does not implement protocol 1' }
+    $p=Start-Process -FilePath $helper.FullName -ArgumentList '--check-machine-fixture-disabled' -Wait -PassThru
+    if ($p.ExitCode -ne $expectedFixture) { throw 'Machine helper fixture capability does not match exact build lane' }
+    $identity['machine_launcher_protocol']=1
+    if ($MachineFixtureLab) { $identity['machine_fixture_only']=$true }
 }
 $identity | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Encoding utf8
 @'

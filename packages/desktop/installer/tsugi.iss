@@ -311,6 +311,9 @@ begin
 end;
 
 #include "tsugi-legacy-renderer-v1.1.7.iss"
+#ifdef MachineUpdater
+#include "tsugi-legacy-renderer-v1.1.9.iss"
+#endif
 
 function RendererHex(Value: String; Width: Integer): Boolean;
 var I: Integer;
@@ -1150,6 +1153,9 @@ begin
       end;
       { Only after the native commit selected the newly installed payload. }
       RetireLegacyRendererFiles(ExpandConstant('{app}'));
+#ifdef MachineUpdater
+      if VersionedMachineScope then RetireLegacyMachineRendererFiles(ExpandConstant('{app}'));
+#endif
       if not CommitRendererInventory(ExpandConstant('{app}')) then begin
         VersionedCommitFailed := True;
         Log('TSUGI could not record the committed renderer inventory. Repair Setup before continuing.');
