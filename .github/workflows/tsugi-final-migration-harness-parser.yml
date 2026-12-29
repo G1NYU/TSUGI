@@ -1,0 +1,30 @@
+name: TSUGI final non-diagnostic migration harness parser only
+on:
+  push:
+    branches: [research/tsugi-final-migration-harness]
+permissions:
+  contents: read
+jobs:
+  parser:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Parse standalone non-diagnostic migration fixture and support files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach ($file in @('final-installed-migration.ps1','versioned-acceptance-common.ps1','pin-test-installer.ps1')) {
+            $tokens=$null; $errors=$null
+            $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "tools/tsugi-updater-qa/$file"),[ref]$tokens,[ref]$errors)
+            if ($errors.Count -ne 0) { $errors | Format-List; throw "PowerShell parser failed: $file" }
+            if ($file -ceq 'final-installed-migration.ps1') {
+              $names=@($ast.ParamBlock.Parameters | ForEach-Object {$_.Name.VariablePath.UserPath})
+              foreach($required in @('Installer','InstallerSha256','PortableZip','PortableZipSha256','PreviousInstaller','PreviousVersion','ExpectedCommit','ExpectedRunId','ExpectedVersion','EvidenceDir')) {
+                if ($names -cnotcontains $required) { throw "Missing final harness parameter $required" }
+              }
+            }
+          }
+          Write-Host 'PASS final standalone non-diagnostic migration harness parses; no candidate build or runtime tested.'
