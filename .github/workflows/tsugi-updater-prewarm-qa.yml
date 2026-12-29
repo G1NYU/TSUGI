@@ -1,0 +1,118 @@
+name: Updater prewarm regression (isolated)
+on:
+  push:
+    branches: [research/tsugi-updater-prewarm-qa]
+permissions:
+  contents: read
+jobs:
+  locks:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prove live locks, changed inventory, and safe cold fallback on Windows
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = Get-Content packages/desktop/app/src/tsugi_update_handoff.ps1 -Raw
+          $class = [regex]::Match($source, '(?s)public sealed class TsugiFileLocks : IDisposable \{.*?(?=\r?\n''@)').Value
+          if (-not $class) { throw 'Lock class not found' }
+          Add-Type -TypeDefinition ("using System; using System.ComponentModel; using System.Collections.Generic; using System.IO; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text; using System.Threading; using System.Threading.Tasks; " + $class)
+          $root = Join-Path $env:RUNNER_TEMP 'lock-regression'
+          New-Item -ItemType Directory -Path "$root/current" | Out-Null
+          $file = "$root/current/a.txt"
+          [IO.File]::WriteAllText($file, 'a')
+          function Prepare {
+            $warm = [TsugiFileLocks]::Warm($root)
+            if (-not $warm.Wait(60000) -or $null -eq $warm.Result) { throw 'Could not pre-register fixture' }
+            return $warm
+          }
+          function Hold-Lock([string]$path) {
+            $ready = Join-Path $env:RUNNER_TEMP ("hold-" + [Guid]::NewGuid().ToString('N'))
+            $code = '$stream = [IO.File]::Open(''' + $path + ''', ''Open'', ''ReadWrite'', ''None''); [IO.File]::WriteAllText(''' + $ready + ''', ''ready''); try { Start-Sleep 60 } finally { $stream.Dispose() }'
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+            $child = Start-Process -FilePath powershell.exe -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $encoded" -PassThru
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            while (-not (Test-Path -LiteralPath $ready)) {
+              if ($child.HasExited -or $sw.ElapsedMilliseconds -gt 10000) { throw 'Lock holder failed to start' }
+              Start-Sleep -Milliseconds 50
+            }
+            return $child
+          }
+          $warm = Prepare
+          if (-not [TsugiFileLocks]::WaitUntilClear($root, $warm)) { throw 'Clean warmed fixture blocked' }
+          [TsugiFileLocks]::ReleaseWarm($warm)
+          if (-not [TsugiFileLocks]::WaitUntilClear($root, $null)) { throw 'Clean cold fixture blocked' }
+          # Registration must not cache lock state: a lock acquired after warm-up is rejected.
+          $warm = Prepare
+          $child = Hold-Lock $file
+          try {
+            if ([TsugiFileLocks]::WaitUntilClear($root, $warm)) { throw 'Lock acquired after warm registration was missed' }
+          } finally { $child.Kill(); $child.WaitForExit(); [TsugiFileLocks]::ReleaseWarm($warm) }
+          # A new filename between download and closure must force full re-registration.
+          $warm = Prepare
+          $new = "$root/current/new.txt"
+          [IO.File]::WriteAllText($new, 'new')
+          $child = Hold-Lock $new
+          try {
+            if ([TsugiFileLocks]::WaitUntilClear($root, $warm)) { throw 'Lock on changed inventory was missed' }
+          } finally { $child.Kill(); $child.WaitForExit(); [TsugiFileLocks]::ReleaseWarm($warm) }
+          # Restart Manager registers filenames, not an earlier lock result.
+          # Replacing a file at an unchanged name also must not evade it.
+          $warm = Prepare
+          Remove-Item -LiteralPath $file
+          [IO.File]::WriteAllText($file, 'replacement')
+          $child = Hold-Lock $file
+          try {
+            if ([TsugiFileLocks]::WaitUntilClear($root, $warm)) { throw 'Lock on same-name replacement was missed' }
+          } finally { $child.Kill(); $child.WaitForExit(); [TsugiFileLocks]::ReleaseWarm($warm) }
+          if (-not [TsugiFileLocks]::WaitUntilClear($root, $null)) { throw 'Released locks did not clear' }
+          Write-Host 'PASS: fresh lock after registration, added path, replacement path, cold fallback, and cleanup.'
+  real:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Pin both released Windows installers and v1.1.7 portable fixture
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($version in @('1.1.6','1.1.7')) {
+            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/v$version" -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+            $commit = if ($version -eq '1.1.6') { 'bc5071cb4b91b9cacbc03c147dac457a91fc45d9' } else { 'cc76a6478a7bff236f82fdf638f1d326402568a9' }
+            if ($release.tag_name -cne "v$version" -or $release.draft -or $release.prerelease -or $release.target_commitish -cne $commit) { throw 'Wrong immutable release identity' }
+            $names = if ($version -eq '1.1.6') { @('Tsugi-windows-x64-setup.exe') } else { @('Tsugi-windows-x64-setup.exe','Tsugi-windows-x64.zip') }
+            $dest = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/v$version"
+            foreach ($name in $names) {
+              $asset = @($release.assets | Where-Object { $_.name -ceq $name -and $_.state -ceq 'uploaded' })
+              if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Release digest unavailable' }
+              if ($version -eq '1.1.6' -and $asset[0].digest -cne 'sha256:87401e8ffb18ac787ab47ec9fbe4b64108e26f71b8ca9b20895bf211f7fc88e2') { throw 'Wrong predecessor digest' }
+              $file = Join-Path $dest $name
+              curl.exe --fail --location --silent --show-error --retry 2 -o $file $asset[0].browser_download_url
+              if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $asset[0].digest.Substring(7)) { throw 'Fixture download or checksum failed' }
+              if ($name -like '*.exe') { @{ installer_sha256 = $asset[0].digest.Substring(7) } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dest 'INSTALLER-INFO.json') }
+              Write-Host "$version $name checksum OK"
+            }
+          }
+      - name: Rehearse exact candidate helper on real pinned upgrade fixtures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:TSUGI_QA_HELPER_SHA = '9399b6d44f6c595cdd40b6a8142b6a2348fc03ba'
+          $env:GITHUB_SHA = 'cc76a6478a7bff236f82fdf638f1d326402568a9'
+          # Only substitute the helper source commit in the QA script; the
+          # actual installed and portable identity checks stay on v1.1.7.
+          $test = 'packages/desktop/scripts/test-tsugi-installer.ps1'
+          $source = Get-Content -LiteralPath $test -Raw
+          $before = '$helperCommit = if ($CurrentHelper) { $env:GITHUB_SHA } else { $oldCommit }'
+          $after = '$helperCommit = if ($CurrentHelper) { $env:TSUGI_QA_HELPER_SHA } else { $oldCommit }'
+          if (-not $source.Contains($before)) { throw 'Cannot substitute exact QA helper commit' }
+          $source.Replace($before,$after) | Set-Content -LiteralPath $test
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer "$env:RUNNER_TEMP/v1.1.7/Tsugi-windows-x64-setup.exe" -PortableZip "$env:RUNNER_TEMP/v1.1.7/Tsugi-windows-x64.zip" -Version '1.1.7' -PreviousInstaller "$env:RUNNER_TEMP/v1.1.6/Tsugi-windows-x64-setup.exe" -PreviousVersion '1.1.6' -UpdaterMode -CurrentHelper
