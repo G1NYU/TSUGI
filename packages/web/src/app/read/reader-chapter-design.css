@@ -62,14 +62,5 @@
   }
 }
 
-/* Shared artwork frame: resize a contained picture, never stretch text. */
-[data-ui='manga-morph-overlay'] {
-  position:fixed; z-index:210; pointer-events:none; overflow:hidden; border-radius:8px;
-  background:var(--tsugi-canvas,#111519); border:1px solid #ffffff50; box-shadow:0 12px 32px #0005;
-  will-change:width,height,left,top,opacity;
-}
-[data-ui='manga-morph-overlay'] canvas { display:block; inline-size:100%; block-size:100%; object-fit:cover; }
-[data-manga-morph-target] { pointer-events:none; }
-
 .manga-chapter-jump-grid > button:disabled:not([data-current]) { opacity:.45; cursor:not-allowed; }
 .manga-jump-pager span { white-space:nowrap; }
