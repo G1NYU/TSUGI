@@ -107,12 +107,17 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
     await capture('63-series-brush-title-desktop');
     const mangaEdges = () => read.evaluate(root => {
       const content = root.querySelector('.tsugi-reading-content');
-      const style = getComputedStyle(content);
-      const right = selector => root.querySelector(selector).getBoundingClientRect().right;
+      const rail = root.querySelector('.tsugi-reading-rail').getBoundingClientRect();
+      const bounds = content.getBoundingClientRect();
+      const hero = root.querySelector('.reader-manga-edition .reader-edition-hero');
+      const body = root.querySelector('.reader-manga-edition .yomi-series-body').getBoundingClientRect();
+      const search = root.querySelector('.tsugi-manga-global-search').getBoundingClientRect();
+      // The approved Kai rail-spanning hero includes the rail's width in content
+      // padding. Measure actual clearance from the rail and aligned inner edges.
       return {
-        start: parseFloat(style.paddingInlineStart), end: parseFloat(style.paddingInlineEnd),
+        start: Math.round(body.left - rail.right), end: Math.round(bounds.right - body.right),
         overflow: content.scrollWidth - content.clientWidth,
-        edges: ['.tsugi-manga-global-search', '.reader-manga-edition .reader-edition-hero', '.reader-manga-edition .yomi-series-body'].map(right),
+        edges: [search.right, hero.getBoundingClientRect().right - parseFloat(getComputedStyle(hero).paddingInlineEnd), body.right],
       };
     });
     const checkSearchDisc = async (width, direction = 'ltr') => {
@@ -137,7 +142,7 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
     await page.setViewportSize({ width: 2048, height: 1124 });
     const wide = await mangaEdges();
     assert.equal(wide.start, 32, 'Series keeps the desktop sidebar inset');
-    assert.equal(wide.end, 16, 'Series uses a compact right gutter at the reported desktop size');
+    assert.equal(wide.end, 32, 'Series shares the desktop reading gutter at the reported desktop size');
     assert.ok(wide.edges.every(edge => Math.abs(edge - wide.edges[0]) <= 1), 'Series search, hero and chapter body share the right edge');
     assert.ok(wide.overflow <= 1, 'Series does not scroll horizontally at desktop width');
     await checkSearchDisc(2048);

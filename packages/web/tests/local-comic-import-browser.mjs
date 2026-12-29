@@ -58,6 +58,13 @@ function installLocalComicImportFixture() {
     if ((action.kind === 'cached-manga' || action.kind === 'manga') && action.id === manga.id) {
       return emit(message.request, { manga: structuredClone(manga), chapters: [structuredClone(chapter)] });
     }
+    if (action.kind === 'chapter' && action.id === chapter.id) {
+      // The shared generic fixture assumes manga 1 for any unknown chapter.
+      // Return the reviewed local comic's actual native chapter identity so
+      // the Reader's exact ownership guard accepts this session.
+      base.activeChapter = { id: chapter.id, session: 'chapter-' + ++base.serial };
+      return emit(message.request, { ...base.activeChapter, mangaId: manga.id, pageCount: chapter.pageCount, lastPageRead: chapter.lastPageRead, isRead: chapter.isRead });
+    }
     if (action.kind === 'chapter-flags' && action.ids.includes(chapter.id)) {
       if (typeof action.bookmarked === 'boolean') chapter.isBookmarked = action.bookmarked;
       if (typeof action.read === 'boolean') chapter.isRead = action.read;
@@ -149,6 +156,7 @@ export async function verifyLocalComicImportBrowser({ browser, origin, installDe
     assert.equal((await calls('cached-manga')).filter(action => action.id === 91).length, 0);
     await dialog.getByRole('button', { name: 'Open existing comic', exact: true }).click();
     await reader.locator('[data-reader-page="0"] img').waitFor();
+    assert.equal((await calls('chapter')).filter(action=>action.id===901).length,1,'explicit open uses the reviewed local chapter identity');
     assert.equal(await reader.getAttribute('data-mode'), 'single');
     assert.equal((await calls('cached-manga')).filter(action => action.id === 91).length, 1);
     assert.equal((await calls('manga')).filter(action => action.id === 91).length, 0, 'opening a local comic uses cached metadata');
