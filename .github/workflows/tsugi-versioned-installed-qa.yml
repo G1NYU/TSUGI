@@ -71,8 +71,10 @@ jobs:
       a_name: ${{ steps.validate.outputs.a_name }}
       b_run: ${{ steps.validate.outputs.b_run }}
       b_name: ${{ steps.validate.outputs.b_name }}
-      repack_run: ${{ steps.validate.outputs.repack_run }}
-      repack_name: ${{ steps.validate.outputs.repack_name }}
+      a_repack_run: ${{ steps.validate.outputs.a_repack_run }}
+      a_repack_name: ${{ steps.validate.outputs.a_repack_name }}
+      b_repack_run: ${{ steps.validate.outputs.b_repack_run }}
+      b_repack_name: ${{ steps.validate.outputs.b_repack_name }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -114,14 +116,16 @@ jobs:
             "$($key)_name=$($row.artifact_name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           }
           if ([version]$json.migration.version -le [version]'1.1.7' -or [version]$json.next.version -le [version]$json.migration.version -or $json.migration.commit -ceq $json.next.commit -or $json.migration.zip_sha256 -ceq $json.next.zip_sha256) { throw 'Fixture must represent distinct sequential versions' }
-          $repack=$json.migration_setup_repack
-          if ([string]$repack.run_id -cnotmatch '^[1-9][0-9]+$' -or [string]$repack.artifact_id -cnotmatch '^[1-9][0-9]+$' -or $repack.artifact_name -cnotmatch '^[A-Za-z0-9._-]+$' -or $repack.artifact_archive_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $repack.setup_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $repack.payload_zip_sha256 -cne $json.migration.zip_sha256 -or $repack.setup_sha256 -ceq $json.migration.setup_sha256) { throw 'Corrected migration Setup pin missing or not distinct' }
-          $run=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($repack.run_id)" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $repack.workflow_commit -or $run.head_branch -cne 'research/tsugi-versioned-migration-setup-repack' -or $run.path -cne '.github/workflows/tsugi-versioned-migration-setup-repack.yml' -or $run.conclusion -cne 'success') { throw 'Corrected migration Setup run mismatch' }
-          $artifact=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($repack.run_id)/artifacts?per_page=100" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or @($artifact.artifacts | Where-Object { $_.name -ceq $repack.artifact_name -and [string]$_.id -ceq [string]$repack.artifact_id -and $_.digest -ceq "sha256:$($repack.artifact_archive_sha256)" -and -not $_.expired }).Count -ne 1) { throw 'Corrected migration Setup artifact mismatch' }
-          "repack_run=$($repack.run_id)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "repack_name=$($repack.artifact_name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          foreach ($pair in @(@('a',$json.migration,$json.setup_repacks.migration),@('b',$json.next,$json.setup_repacks.next))) {
+            $key,$payload,$repack=$pair
+            if ([string]$repack.run_id -cnotmatch '^[1-9][0-9]+$' -or [string]$repack.artifact_id -cnotmatch '^[1-9][0-9]+$' -or $repack.artifact_name -cnotmatch '^[A-Za-z0-9._-]+$' -or $repack.artifact_archive_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $repack.setup_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $repack.payload_zip_sha256 -cne $payload.zip_sha256 -or $repack.setup_sha256 -ceq $payload.setup_sha256) { throw 'Corrected installer-only repack pin missing or not distinct' }
+            $run=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($repack.run_id)" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $repack.workflow_commit -or $run.head_branch -cne 'research/tsugi-versioned-owned-inventory-setup-repack' -or $run.path -cne '.github/workflows/tsugi-versioned-owned-inventory-setup-repack.yml' -or $run.conclusion -cne 'success') { throw 'Corrected owned-inventory Setup run mismatch' }
+            $artifact=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($repack.run_id)/artifacts?per_page=100" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or @($artifact.artifacts | Where-Object { $_.name -ceq $repack.artifact_name -and [string]$_.id -ceq [string]$repack.artifact_id -and $_.digest -ceq "sha256:$($repack.artifact_archive_sha256)" -and -not $_.expired }).Count -ne 1) { throw 'Corrected owned-inventory Setup artifact mismatch' }
+            "$($key)_repack_run=$($repack.run_id)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "$($key)_repack_name=$($repack.artifact_name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
           'ready=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append
   native:
     needs: [harness, manifest, standard-token]
@@ -151,10 +155,16 @@ jobs:
           path: candidate-b
       - uses: actions/download-artifact@v5
         with:
-          name: ${{ needs.manifest.outputs.repack_name }}
-          run-id: ${{ needs.manifest.outputs.repack_run }}
+          name: ${{ needs.manifest.outputs.a_repack_name }}
+          run-id: ${{ needs.manifest.outputs.a_repack_run }}
           github-token: ${{ github.token }}
           path: corrected-a
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.manifest.outputs.b_repack_name }}
+          run-id: ${{ needs.manifest.outputs.b_repack_run }}
+          github-token: ${{ github.token }}
+          path: corrected-b
       - name: Actual Windows acceptance using independently verified package files
         shell: pwsh
         run: |
@@ -173,20 +183,25 @@ jobs:
                 [string]$info.run_id -cne [string]$pin.run_id -or $info.architecture -cne 'windows-x64' -or
                 $info.installer_sha256 -cne $pin.setup_sha256 -or $info.portable_payload_sha256 -cne $pin.zip_sha256) { throw 'Fixture INSTALLER-INFO package/run identity mismatch' }
           }
-          $rp=$m.migration_setup_repack
-          $w=Get-Content -LiteralPath 'corrected-a/MIGRATION-REPACK-INFO.json' -Raw | ConvertFrom-Json
-          $i=Get-Content -LiteralPath 'corrected-a/INSTALLER-INFO.json' -Raw | ConvertFrom-Json
-          if (-not $w.fixture_only -or -not $w.publish_forbidden -or $w.payload_source_commit -cne $m.migration.commit -or [string]$w.payload_run -cne [string]$m.migration.run_id -or [string]$w.payload_artifact_id -cne [string]$m.migration.artifact_id -or $w.payload_archive_sha256 -cne $m.migration.artifact_archive_sha256 -or $w.payload_zip_sha256 -cne $m.migration.zip_sha256 -or $w.previous_setup_sha256 -cne $m.migration.setup_sha256 -or $w.installer_source_commit -cne $rp.installer_source_commit -or $w.installer_source_blob -cne $rp.installer_source_blob -or $w.obsolete_inventory_blob -cne $rp.obsolete_inventory_blob -or $w.repack_workflow_commit -cne $rp.workflow_commit -or [string]$w.repack_run -cne [string]$rp.run_id -or $w.setup_sha256 -cne $rp.setup_sha256 -or $i.commit -cne $m.migration.commit -or $i.portable_payload_sha256 -cne $m.migration.zip_sha256 -or $i.installer_sha256 -cne $rp.setup_sha256) { throw 'Corrected Setup provenance does not match exact original payload and approved packaging source' }
+          foreach ($pair in @(@('corrected-a',$m.migration,$m.setup_repacks.migration),@('corrected-b',$m.next,$m.setup_repacks.next))) {
+            $dir,$payload,$rp=$pair
+            $w=Get-Content -LiteralPath "$dir/INSTALLER-REPACK-INFO.json" -Raw | ConvertFrom-Json -AsHashtable
+            $i=Get-Content -LiteralPath "$dir/INSTALLER-INFO.json" -Raw | ConvertFrom-Json
+            $expectedBlobs=$rp.packaging_blobs.PSObject.Properties
+            if ($w.packaging_blobs.Count -ne @($expectedBlobs).Count) { throw 'Packaging blob inventory count mismatch' }
+            foreach ($b in $expectedBlobs) { if ($w.packaging_blobs[$b.Name] -cne $b.Value) { throw 'Exact approved packaging blob mismatch' } }
+            if (-not $w.fixture_only -or -not $w.publish_forbidden -or $w.payload_source_commit -cne $payload.commit -or [string]$w.payload_run -cne [string]$payload.run_id -or [string]$w.payload_artifact_id -cne [string]$payload.artifact_id -or $w.payload_archive_sha256 -cne $payload.artifact_archive_sha256 -or $w.payload_zip_sha256 -cne $payload.zip_sha256 -or $w.previous_setup_sha256 -cne $payload.setup_sha256 -or $w.installer_source_commit -cne $rp.installer_source_commit -or $w.repack_workflow_commit -cne $rp.workflow_commit -or [string]$w.repack_run -cne [string]$rp.run_id -or $w.setup_sha256 -cne $rp.setup_sha256 -or $i.commit -cne $payload.commit -or $i.portable_payload_sha256 -cne $payload.zip_sha256 -or $i.installer_sha256 -cne $rp.setup_sha256) { throw 'Owned-inventory Setup provenance does not match exact original payload and approved packaging source' }
+          }
           $settings=@{
             Lane='${{ matrix.lane }}'
             MigrationInstaller='corrected-a/Tsugi-windows-x64-setup.exe'
-            MigrationInstallerSha=$m.migration_setup_repack.setup_sha256
+            MigrationInstallerSha=$m.setup_repacks.migration.setup_sha256
             MigrationZip='candidate-a/Tsugi-windows-x64.zip'
             MigrationZipSha=$m.migration.zip_sha256
             MigrationCommit=$m.migration.commit
             MigrationVersion=$m.migration.version
-            NextInstaller='candidate-b/Tsugi-windows-x64-setup.exe'
-            NextInstallerSha=$m.next.setup_sha256
+            NextInstaller='corrected-b/Tsugi-windows-x64-setup.exe'
+            NextInstallerSha=$m.setup_repacks.next.setup_sha256
             NextZip='candidate-b/Tsugi-windows-x64.zip'
             NextZipSha=$m.next.zip_sha256
             NextCommit=$m.next.commit

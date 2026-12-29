@@ -85,7 +85,44 @@ function Assert-LegacyScope {
         if (Test-Path -LiteralPath (Join-Path $root $name)) { throw "Non-versioned installation unexpectedly enabled fast layout: $name" }
     }
 }
+function Assert-RendererInventoryAbsent {
+    $key='HKCU:\Software\G1NYU\TSUGI\InstallerState'
+    if (Test-Path -LiteralPath $key) {
+        $props=Get-ItemProperty -LiteralPath $key
+        if ($null -ne $props.PSObject.Properties['RendererInventoryV1']) { throw 'Renderer ownership inventory unexpectedly retained' }
+    }
+}
+function Assert-RendererInventory([string]$Root,$Witness) {
+    $key='HKCU:\Software\G1NYU\TSUGI\InstallerState'
+    $value=Get-ItemPropertyValue -LiteralPath $key -Name 'RendererInventoryV1'
+    if ($value -isnot [string] -or $value.Length -lt 100 -or $value.Length -gt 263168 -or $value[64] -ne "`n") { throw 'Invalid installer-owned renderer inventory envelope' }
+    $digest=$value.Substring(0,64)
+    $payload=$value.Substring(65)
+    $actual=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::Unicode.GetBytes($payload))).ToLowerInvariant()
+    if ($digest -cnotmatch '^[0-9a-f]{64}$' -or $digest -cne $actual) { throw 'Renderer inventory envelope checksum mismatch' }
+    $lines=$payload.Split("`n")
+    if ($lines.Count -lt 7 -or -not (Same-Path $lines[0] $Root) -or $lines[1] -cne 'TSUGI-RENDERER-INVENTORY-1' -or $lines[2] -cne $Witness.Version -or $lines[3] -cne $Witness.Commit -or $lines[4] -cne $Witness.Files['BUILD-INFO.json'] -or $lines[5] -cnotmatch '^(0|[1-9][0-9]*)$' -or $lines[-1] -cne '') { throw 'Renderer inventory exact legacy payload identity mismatch' }
+    $count=[int]$lines[5]
+    if ($count -gt 1024 -or $lines.Count -ne ($count+7)) { throw 'Renderer inventory count mismatch' }
+    $expected=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($path in $Witness.Files.Keys) {
+        if ($path -cmatch '^current/web/static/(?:(?:js|css)/(?:async/)?[a-z0-9_-]+\.[0-9a-f]{10}\.(?:js|css)|licenses\.[0-9a-f]{8}\.json)$') {
+            if (($path.StartsWith('current/web/static/js/') -and -not $path.EndsWith('.js')) -or ($path.StartsWith('current/web/static/css/') -and -not $path.EndsWith('.css'))) { continue }
+            $null=$expected.Add($path)
+        }
+    }
+    if ($count -ne $expected.Count -or $count -lt 10) { throw 'Renderer inventory is incomplete versus exact shipped hashed asset names' }
+    for ($i=6;$i -lt ($lines.Count-1);$i++) {
+        $parts=$lines[$i].Split('|')
+        if ($parts.Count -ne 3 -or $parts[1] -cnotmatch '^(0|[1-9][0-9]*)$' -or $parts[2] -cnotmatch '^[0-9a-f]{64}$') { throw 'Malformed renderer inventory row' }
+        $relative=$parts[0].Replace('\','/')
+        if (-not $expected.Remove($relative) -or $parts[2] -cne $Witness.Files[$relative] -or [long]$parts[1] -ne (Get-Item -LiteralPath (Join-Path $Root $relative)).Length) { throw "Renderer inventory differs from exact installed package: $relative" }
+    }
+    if ($expected.Count -ne 0) { throw 'Renderer inventory omitted exact shipped hashed assets' }
+    Write-Host "PASS exact installer-owned renderer inventory for legacy $($Witness.Version), $count files, envelope hash $digest"
+}
 function Assert-Uninstalled([switch]$AllUsers) {
+    Assert-RendererInventoryAbsent
     if ((Test-Path -LiteralPath $script:UserReg) -or (Test-Path -LiteralPath $script:MachineReg)) { throw 'Uninstall left a registration' }
     foreach($link in Get-Links -AllUsers:$AllUsers) { if (Test-Path -LiteralPath $link) { throw "Uninstall left shortcut: $link" } }
     foreach($name in @('current/Tsugi.exe','.tsugi-installed','TsugiLauncher.exe','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions')) {
@@ -373,6 +410,7 @@ try {
         $info=Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
         if ($info.repository -cne 'G1NYU/TSUGI' -or $info.commit -cne $script:OldCommit -or $info.releaseVersion -cne $script:OldVersion) { throw 'Wrong official starting build' }
         Assert-LegacyScope
+        Assert-RendererInventoryAbsent
         $migrationSentinel=Join-Path $root "Unowned migration QA directory $id"
         New-Item -ItemType Directory -Path $migrationSentinel | Out-Null
         $migrationSentinelFile=Join-Path $migrationSentinel 'user-owned.txt'
@@ -390,6 +428,7 @@ try {
         Assert-AppId $legacyExe
         Assert-Profile $profile
         Assert-Hash $migrationSentinelFile $migrationSentinelSha
+        Assert-RendererInventory $root $A
         Pass 'exact official v1.1.7 helper READY and migration Setup; exact current inventory, unknown root file, profile and stable shortcuts preserved'
         Close-ExactApp $old $legacyExe
         $old=Start-Stable $root $A $old.Id
@@ -542,6 +581,7 @@ try {
         if ($null -eq $j.previous -or $j.previous.commit -cne $A.Commit -or $j.previous.layout -cne 'legacy') { throw 'Previous verified legacy payload not retained for rollback' }
         Assert-Payload $activeRoot $B
         Assert-Payload $root $A
+        Assert-RendererInventory $root $A
         Assert-Registration $root $B.Version
         Assert-Links $root
         Assert-StableLayout
@@ -603,6 +643,7 @@ try {
         $unknownHash=File-Sha $unknownFile
         $null=Install-Verified $NextInstaller $NextInstallerSha $root
         Assert-Payload $root $B
+        Assert-RendererInventory $root $B
         Assert-Hash $launcher $B.Files['current/Tsugi.exe']
         Assert-Registration $root $B.Version
         Assert-Links $root
