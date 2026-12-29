@@ -26,7 +26,7 @@ pub struct StagingReport {
     pub tree_sha256: String,
 }
 
-fn pin_directory(path: &Path) -> Result<File> {
+pub(super) fn pin_directory(path: &Path) -> Result<File> {
     // No delete sharing: while this handle lives the directory itself cannot
     // be renamed out from under descendant path operations.
     let file = OpenOptions::new().access_mode(0x80).share_mode(3)
