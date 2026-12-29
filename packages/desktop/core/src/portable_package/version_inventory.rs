@@ -147,28 +147,36 @@ impl Inventory {
 /// launch still validates its executable against the exact durable tree's
 /// inventory, plus the installed marker and source identity. The update
 /// trial itself keeps the entire tree immutable through readiness.
+fn pin_known_file(path: &Path, row: &InventoryFile, user: &CurrentUser) -> Result<File> {
+    let mut file = OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
+        .open(path).map_err(|_|"Could not pin committed stage file.")?;
+    user.verify_descendant(path,false)?;
+    let meta = file.metadata().map_err(|_|"Could not inspect committed stage file.")?;
+    if !meta.is_file() || meta.file_attributes() & REPARSE_POINT != 0 || meta.len() != row.bytes ||
+        hash(&mut file,row.bytes,&AtomicBool::new(false))? != row.digest {
+        return Err("Committed stage file differs from verified inventory.");
+    }
+    Ok(file)
+}
+
 pub(super) fn pin_committed_executable(store: &JournalStore, version: &Version) -> Result<(PathBuf, File, Vec<File>)> {
     let inventory = Inventory::read(store,version)?;
     let root = stage_root(store,version)?;
-    let (parent, pins) = pin_local_parent(&root.join("current"))?;
+    let (parent, mut pins) = pin_local_parent(&root.join("current"))?;
     let user = CurrentUser::get()?;
     user.verify(&root,true)?;
     user.verify_descendant(&parent,true)?;
+    for name in [".tsugi-installed","BUILD-INFO.json"] {
+        let row = inventory.files.iter().find(|r| r.path == name).ok_or("Missing staged identity file.")?;
+        pins.push(pin_known_file(&root.join(name),row,&user)?);
+    }
     if crate::release_check::local_identity(&root).1.as_deref() != Some(version.commit()) ||
-        fs::read(root.join(".tsugi-installed")).ok().as_deref() != Some(b"TSUGI-INSTALLATION-1\n") ||
         root.join(".portable").exists() {
         return Err("Committed installed stage identity differs.");
     }
     let path = parent.join("Tsugi.exe");
     let row = inventory.files.iter().find(|r| r.path == "current/Tsugi.exe").ok_or("Missing staged executable.")?;
-    let mut file = OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
-        .open(&path).map_err(|_|"Could not pin committed executable.")?;
-    user.verify_descendant(&path,false)?;
-    let meta = file.metadata().map_err(|_|"Could not inspect committed executable.")?;
-    if !meta.is_file() || meta.file_attributes() & REPARSE_POINT != 0 || meta.len() != row.bytes ||
-        hash(&mut file,row.bytes,&AtomicBool::new(false))? != row.digest {
-        return Err("Committed executable differs from verified inventory.");
-    }
+    let file = pin_known_file(&path,row,&user)?;
     Ok((path,file,pins))
 }
 
