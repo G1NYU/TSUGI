@@ -271,12 +271,12 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
         }
     }).map_err(|_|"update-setup-unavailable")?;
     let date=Instant::now();
-    let (prepared,tag,sha,mode)=if let Some(fixture)=fixture{
+    let (prepared,tag,sha,mode,admitted_at)=if let Some(fixture)=fixture{
         phase.store(1,Ordering::Release);
         emit(&json!({"phase":"verifying-hash","bytes_downloaded":fixture.bytes,"total_bytes":fixture.bytes,"speed":0}))?;
         emit(&json!({"phase":"verifying-stage","bytes_downloaded":fixture.bytes,"total_bytes":fixture.bytes,"speed":0}))?;
         let prepared=portable_package::prepare_version(&fixture.path,fixture.bytes,&fixture.sha,&fixture.commit,&cancel,&lease).map_err(stage_error)?;
-        (prepared,fixture.tag,fixture.sha,fixture.mode)
+        (prepared,fixture.tag,fixture.sha,fixture.mode,date)
     }else{
         let release=release_check::check(&package_root).map_err(|_|"update-network")?;
         let tag=release["latestTag"].as_str().ok_or("update-not-ready")?.to_owned();
@@ -294,19 +294,23 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
         let prepared=portable_package::prepare_version(package.path(),bytes,&sha,&commit,&cancel,&lease).map_err(stage_error)?;
         // Refresh exact admitted release while the old app remains usable,
         // before reporting ready. Delayed user consent is rechecked natively.
-        let current=release_check::check(&package_root).map_err(|_|"update-network")?;
-        if current["latestTag"]!=tag||current["latestCommit"]!=commit||
-            current["portablePackage"]["sha256"]!=sha||current["portablePackage"]["bytes"].as_u64()!=Some(bytes)||
-            current["canDownload"]!=true{return Err("update-release-changed")}
-        (prepared,tag,sha,Mode::Normal)
+        let admitted_at=if date.elapsed()>=Duration::from_secs(60){
+            let current=release_check::check(&package_root).map_err(|_|"update-network")?;
+            if current["latestTag"]!=tag||current["latestCommit"]!=commit||
+                current["portablePackage"]["sha256"]!=sha||current["portablePackage"]["bytes"].as_u64()!=Some(bytes)||
+                current["canDownload"]!=true{return Err("update-release-changed")}
+            Instant::now()
+        }else{date};
+        (prepared,tag,sha,Mode::Normal,admitted_at)
     };
     let target=prepared.version().clone();
     let prepared_root=prepared.executable().parent().and_then(Path::parent).ok_or("update-integrity")?.to_path_buf();
     if release_check::local_identity(&prepared_root).0.as_deref()!=Some(tag.trim_start_matches('v')){return Err("update-integrity")}
+    if release_check::launcher_protocol(&prepared_root)!=Some(1){return Err("update-manual-setup-required")}
     if cancel.load(Ordering::Acquire){return Ok(())}
     let mut prepared=Some(prepared);
     phase.store(2,Ordering::Release);
-    emit(&json!({"phase":"ready","tag":tag,"commit":target.commit(),"sha256":sha,"prepared_ms":date.elapsed().as_millis()}))?;
+    emit(&json!({"phase":"ready","tag":tag,"commit":target.commit(),"sha256":sha,"prepared_ms":date.elapsed().as_millis(),"checked_age_ms":admitted_at.elapsed().as_millis()}))?;
     let mut permit=[0];
     let mut input=std::io::stdin().lock();
     if input.read_exact(&mut permit).is_err()||permit[0]!=1{return Ok(())}
@@ -387,7 +391,7 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
     // Old rollback payload remains owned by the journal. Retire only the
     // prior previous version, after the new visible app has been committed.
     if let Some(version @ Version::Staged{..})=baseline.previous(){
-        let _=portable_package::version_inventory::retire(store,version,&AtomicBool::new(false));
+        if portable_package::version_inventory::retire(store,version,&AtomicBool::new(false)).is_err(){log::warn!("TSUGI retained a retired version for explicit review.");}
     }
     log::info!("TSUGI versioned updater close-to-ready ms={}",started.elapsed().as_millis());
     Ok(())
@@ -410,6 +414,13 @@ fn stage_error(error:&'static str)->&'static str{
 fn launch_committed(root:&Path,args:&[OsString])->Result<i32>{
     registered(root)?;
     let _gate=gate(root)?;
+    // Existing profile activation need not acquire the launch journal.
+    // The existing listener validates links/files and delivers them only
+    // after renderer readiness. No duplicate old process is launched.
+    if args.iter().all(|v|!v.to_string_lossy().starts_with("--"))&&crate::platform::profile_in_use(&crate::installed_data_dir())?{
+        let args=crate::args();
+        if crate::platform::claim_instance(&crate::installed_data_dir(),args.link.as_deref(),args.music_file.as_deref()).is_none(){return Ok(0)}
+    }
     let install=VersionedInstallation::open(root).map_err(|_|"update-setup-unavailable")?;
     let selected=install.active_executable().map_err(|_|"update-integrity")?;
     let state=install.journal().load().map_err(|_|"update-integrity")?.ok_or("update-integrity")?;
