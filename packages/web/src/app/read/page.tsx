@@ -4,7 +4,7 @@ import { useWorkspaceScrollMemory, useBrowseChoice } from '@/lib/workspace-sessi
 import { localGradientArtwork } from '@/components/local-gradient-art';
 import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
 import { MangaChapterJump, MangaReadingPosition } from './manga-chapter-jump';
-import { morphMangaPanel } from './manga-panel-motion';
+import { flushSync } from 'react-dom';
 import { DetailBackButton } from '@/components/detail-back-button';
 import { motion } from 'motion/react';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
@@ -740,7 +740,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     try { await requestMangaCatalogue({ kind: 'catalogue', source: item.id, mode: 'popular', page: 1 }, item, () => active.current); }
     catch { /* The same source row shows the checked outcome. */ }
   }
-  async function showManga(manga: Manga, cached = false, previewToken?:number, transition?: (update:()=>void)=>Promise<void>) {
+  async function showManga(manga: Manga, cached = false, previewToken?:number, commit?: (update:()=>void)=>void) {
     const id = Number(manga.id);
     if (!Number.isSafeInteger(id) || id < 1) throw new Error(t({ id: "Invalid manga identifier.", message: "Invalid manga identifier." }));
     const owner = cached ? undefined : sources.find(item => item.id === manga.sourceId);
@@ -773,7 +773,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       if (details && same) setSelectedChapters(ids => ids.filter(id => sameChapterSnapshot(data.chapters.find(row => row.id === id), details.chapters.find(row => row.id === id))));
       setCatchUp(null); setImportedTitleKey(null); setDetails(data);
     };
-    if(transition) await transition(apply); else apply();
+    if(commit) commit(apply); else apply();
     return data;
   }
   async function openActivity(entry: Activity) {
@@ -1215,17 +1215,13 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   function selectFeatured(manga: Manga) {
     setSpotlightChoice({anchor:spotlightAnchor,id:String(manga.id)});
   }
-  function featuredCover(id:string) {
-    const poster=Array.from(featuredShelf.current?.querySelectorAll<HTMLButtonElement>('[data-reader-featured-id]')??[]).find(button=>button.dataset.readerFeaturedId===id);
-    return poster?.querySelector<HTMLElement>('.tsugi-manga-cover')??null;
-  }
   function openFeaturedDetails(manga: Manga, fromShelf: boolean) {
     selectFeatured(manga);
     const target = {id:String(manga.id),top:content.current?.scrollTop ?? 0,left:featuredShelf.current?.scrollLeft ?? 0,fromShelf,restore:false};
     void run(async () => {
-      await showManga(manga,true,undefined,async update => {
-        const from=fromShelf?featuredCover(target.id):content.current?.querySelector<HTMLElement>('.tsugi-spotlight-source-cover')??null;
-        await morphMangaPanel(from,()=>{featuredReturn.current=target;update();},()=>content.current?.querySelector<HTMLElement>('[data-ui="manga-detail-panel"]')??null);
+      await showManga(manga,true,undefined,update => {
+        featuredReturn.current=target;
+        update();
       });
     });
   }
@@ -1238,14 +1234,13 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         setDetails(null);setError('');
         if(!restore) content.current?.scrollTo(0,0);
       };
-      if(restore) await morphMangaPanel(content.current?.querySelector<HTMLElement>('[data-ui="manga-detail-panel"]')??null,update,()=>{
-        // Capture the returning poster at its actual prior scroll position.
-        // Focus is restored by the existing layout effect after the refresh.
+      if(restore){
+        // Commit the returning shelf and its saved scroll position before paint;
+        // the layout effect restores focus again after library refresh.
+        flushSync(update);
         if(featuredShelf.current)featuredShelf.current.scrollLeft=target!.left;
         content.current?.scrollTo({top:target!.top,behavior:'instant'});
-        return target!.fromShelf?featuredCover(target!.id):content.current?.querySelector<HTMLElement>('.tsugi-spotlight-source-cover')??null;
-      });
-      else update();
+      }else update();
       if(tab==='library')await loadLibrary(); else if(tab==='history')await loadHistory(); else if(tab==='updates')await loadUpdates();
     });
   }

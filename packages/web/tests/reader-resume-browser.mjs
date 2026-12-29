@@ -496,6 +496,41 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
   await verifyMangaChapterGrid({browser,origin,installDesktopFixture,screenshotDir});
 }
 
+// Observe every rendered frame through the duration of the retired full-hero
+// morph. This catches an artwork-only flash even when the final screenshot is fine.
+export async function assertStableReaderNavigation(page,action,selector,{detail=false,screenshot}={}){
+  const observed=page.evaluate(({selector,detail})=>new Promise(resolve=>{
+    const deadline=performance.now()+6000;
+    let first=null,frames=0,hidden=0,overlayFrames=0,missing=0;
+    const visible=element=>{
+      if(!element||!element.getClientRects().length)return false;
+      for(let node=element;node;node=node.parentElement){
+        const style=getComputedStyle(node);
+        if(Number(style.opacity)<.95||style.visibility!=='visible'||style.display==='none')return false;
+      }
+      return true;
+    };
+    function frame(now){
+      const target=document.querySelector(selector);
+      if(document.querySelector('[data-ui="manga-morph-overlay"]')||document.documentElement.hasAttribute('data-manga-morph'))overlayFrames++;
+      if(target){
+        first??=now;frames++;
+        const controls=detail?[target.querySelector('h2'),target.querySelector('[data-ui="detail-back"]'),target.querySelector('.tsugi-series-primary')]:[target];
+        if(!visible(target)||controls.some(control=>!visible(control)))hidden++;
+      }else if(first!==null)missing++;
+      if((first!==null&&now-first>=420)||now>=deadline)resolve({frames,hidden,overlayFrames,missing});
+      else requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }),{selector,detail});
+  await action();
+  await page.locator(selector).waitFor();
+  if(screenshot)await page.screenshot({path:screenshot,animations:'allow'});
+  const frames=await observed;
+  assert.ok(frames.frames>=2&&frames.hidden===0&&frames.overlayFrames===0&&frames.missing===0,
+    'every painted navigation frame keeps its content visible, with no detached artwork overlay: '+JSON.stringify(frames));
+}
+
 async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,screenshotDir}) {
   const page=await browser.newPage({viewport:{width:1861,height:1096},locale:'en-GB',reducedMotion:'no-preference'});
   try {
@@ -517,16 +552,9 @@ async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,scre
     await poster.focus();
     const scroll=await read.locator('.tsugi-reading-content').evaluate(el=>el.scrollTop);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manga-chapter-before-expand.png')});
-    const during=page.waitForFunction(()=>document.querySelector('[data-ui="manga-morph-overlay"]')?.getAnimations().length,null,{timeout:5000});
-    await poster.press('Enter');
-    await during;
-    const motion=await page.evaluate(()=>{
-      const panel=document.querySelector('[data-ui="manga-morph-overlay"]');
-      const animation=panel.getAnimations()[0];
-      return animation?.effect.getKeyframes().map(k=>({width:parseFloat(k.width),height:parseFloat(k.height)}));
-    });
-    assert.ok(motion?.[0]?.width>0&&motion?.at(-1)?.width>motion[0].width*3&&motion.at(-1).height>motion[0].height,'real shared artwork frame expands from the selected cover to the detail panel');
-    await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-manga-morph'));
+    const detailSelector='[data-ui="manga-detail-panel"]',featuredSelector='[data-reader-featured-id="1"]';
+    await assertStableReaderNavigation(page,()=>poster.click(),detailSelector,{detail:true,
+      screenshot:screenshotDir&&join(screenshotDir,'manga-chapter-detail-first-paint.png')});
     const grid=read.locator('[data-ui="manga-chapter-jump"]');
     await grid.waitFor();
     await grid.getByRole('button',{name:'Later chapters',exact:true}).waitFor();
@@ -564,21 +592,43 @@ async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,scre
     await page.setViewportSize({width:440,height:900});
     assert.ok(await grid.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'chapter grid does not overflow a compact window');
     await page.setViewportSize({width:1861,height:1096});
-    const reversing=page.waitForFunction(()=>document.querySelector('[data-ui="manga-morph-overlay"]')?.getAnimations().length,null,{timeout:5000});
-    await read.getByRole('button',{name:'Back',exact:true}).click();
-    await reversing;
-    const collapse=await page.evaluate(()=>document.querySelector('[data-ui="manga-morph-overlay"]').getAnimations()[0].effect.getKeyframes().map(k=>parseFloat(k.width)));
-    assert.ok(collapse[0]>collapse.at(-1)*3,'returning collapses the same artwork frame into its prior portrait');
-    await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-manga-morph')&&document.activeElement?.dataset.readerFeaturedId==='1');
-    assert.ok(Math.abs((await read.locator('.tsugi-reading-content').evaluate(el=>el.scrollTop))-scroll)<=3,'reverse returns to exact shelf position');
-    await page.emulateMedia({reducedMotion:'reduce'});
+    const back=read.getByRole('button',{name:'Back',exact:true});
+    await assertStableReaderNavigation(page,()=>back.click(),featuredSelector,{
+      screenshot:screenshotDir&&join(screenshotDir,'manga-chapter-return-first-paint.png')});
+    await page.waitForFunction(()=>document.activeElement?.dataset.readerFeaturedId==='1');
+    assert.ok(Math.abs((await read.locator('.tsugi-reading-content').evaluate(el=>el.scrollTop))-scroll)<=3,'return restores exact shelf position');
+
+    // The collection tile uses its own detail entry; it must retain the same
+    // stable first paint without introducing a snapshot or changing the title.
+    const collection=read.locator('[data-ui="unified-manga-library"] .tsugi-manga-card').filter({hasText:'Tsugi Original Fixture'}).first();
+    await assertStableReaderNavigation(page,()=>collection.click(),detailSelector,{detail:true,
+      screenshot:screenshotDir&&join(screenshotDir,'manga-collection-detail-first-paint.png')});
+    assert.equal(await read.locator(detailSelector+' h2').textContent(),'Tsugi Original Fixture');
+    await back.click();
+    const heroDetails=read.locator('[data-ui="manga-feature-details"]');
+    await assertStableReaderNavigation(page,()=>heroDetails.click(),detailSelector,{detail:true});
+    await assertStableReaderNavigation(page,()=>back.click(),'[data-ui="manga-feature-details"]');
+    await page.waitForFunction(()=>document.activeElement?.dataset.ui==='manga-feature-details');
+
+    // Rapid mouse/keyboard reversal used to leave the full-size overlay on
+    // screen until the animation completed. Navigation no longer waits on it.
+    await poster.click();
+    await grid.waitFor();
+    await back.click();
+    await poster.waitFor();
     await poster.press('Enter');
     await grid.waitFor();
-    assert.equal(await page.locator('html').getAttribute('data-manga-morph'),null,'reduced motion skips the snapshot');
+    assert.equal(await read.locator(detailSelector+' h2').textContent(),'Tsugi Original Fixture');
+    assert.equal(await page.locator('[data-ui="manga-morph-overlay"]').count(),0);
+    await back.click();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await assertStableReaderNavigation(page,()=>poster.press('Enter'),detailSelector,{detail:true});
+    await grid.waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-manga-morph'),null,'reduced motion also has no snapshot');
     await grid.getByRole('button',{name:'Jump to Chapter 50',exact:true}).click();
     await page.locator('.tsugi-chapter-reader').waitFor();
     assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.id),150,'chapter jump starts only the exact selected chapter');
-    console.log('PASS: shared-element detail expansion, exact chapter grid with gaps and alternate releases, compact width, reverse focus, reduced motion and smaller resume hit area.');
+    console.log('PASS: stable Manga details from both library routes, exact chapter grid with gaps and alternate releases, compact width, rapid reversal, reverse focus, reduced motion and smaller resume hit area.');
   }finally{await page.close();}
 }
 

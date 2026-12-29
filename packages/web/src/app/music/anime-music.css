@@ -155,7 +155,10 @@
 .oto-anime-music[data-mode=music] .mast{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
 .oto-anime-music[data-mode=video] .navbar{margin-bottom:20px}
 .oto-anime-music[data-mode=video] .mast{align-items:flex-end;margin-bottom:24px}
-.oto-anime-music .hero-art{position:absolute;z-index:-1;inset:0 0 auto;height:var(--hero-height);background:var(--bg);overflow:hidden;pointer-events:none}
+.oto-anime-music .hero-art{position:absolute;z-index:-1;inset:0 0 auto;height:var(--hero-height);background:var(--bg);overflow:hidden;pointer-events:none;
+  /* Fade the entire painted layer (including the canvas and scrims) into the live workspace. */
+  mask-image:linear-gradient(to bottom,#000 52%,#000f 58%,#000d 68%,#0008 79%,#0003 89%,#0001 94%,transparent 98%);
+}
 @keyframes oto-anime-draw-banner{from{opacity:.42}to{opacity:1}}
 .oto-anime-music .hero-art::after{content:"";position:absolute;inset:0}
 .oto-anime-music .feature{position:relative;margin-top:calc(-1 * var(--nav-y))}
@@ -272,7 +275,7 @@
 }
 .oto-anime-music .hero-art>img[data-art=cover]{object-fit:contain;object-position:72% center}
 .oto-anime-music .hero-art::after{
-  background:linear-gradient(0deg,var(--bg) 0%,transparent 27%),linear-gradient(90deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 97%,transparent) 14%,color-mix(in srgb,var(--bg) 76%,transparent) 31%,#0004 56%,#0001 100%),linear-gradient(180deg,#0009,transparent 28%);
+  background:linear-gradient(90deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 97%,transparent) 14%,color-mix(in srgb,var(--bg) 76%,transparent) 31%,#0004 56%,#0001 100%),linear-gradient(180deg,#0009,transparent 28%);
 }
 .oto-anime-music .series-card::before{display:none}
 .oto-anime-music .series-card>img{position:absolute;inset:0;z-index:-1;width:100%;height:100%;object-fit:cover;object-position:center 55%}
@@ -311,7 +314,7 @@
 .oto-anime-music input[type=range]:not(.tsugi-music-fader)::-webkit-slider-thumb{background:color-mix(in srgb,var(--accent) 58%,white)}
 .oto-anime-music input[type=range]:not(.tsugi-music-fader)::-moz-range-thumb{background:color-mix(in srgb,var(--accent) 58%,white)}
 @media(max-width:520px){
-  .oto-anime-music .hero-art>img{mask-image:none;inset-inline-start:-12%;width:130%;object-position:var(--compact-position,50% 50%)}
+  .oto-anime-music .hero-art>img{mask-image:none;inset-inline-start:-12%;width:130%;max-width:none;object-position:var(--compact-position,50% 50%)}
   .oto-anime-music .hero-art::after{background:linear-gradient(0deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 92%,transparent) 17%,#0007 53%,#0002 72%,#000b 100%),linear-gradient(90deg,#0003,transparent 70%)}
 
   .oto-anime-music .stage[data-issue=true]{min-height:252px}

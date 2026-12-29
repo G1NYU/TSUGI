@@ -153,7 +153,7 @@
 .oto-discover-row-link svg{width:15px;height:15px;flex:none}
 .tsugi-discovery-workspace .oto-discover-pick-viewport{margin-inline:0;scroll-padding-inline:0}
 .tsugi-discovery-workspace .oto-discover-pick-viewport[data-discover-scroll='covers']>.oto-discover-pick-grid{grid-auto-columns:clamp(130px,12vw,224px);grid-auto-rows:1fr;gap:16px;padding:4px 0 8px}
-.oto-discover-pick{min-width:0;position:relative;scroll-snap-align:start;overflow:visible;transition:translate 180ms var(--tsugi-feedback-ease)}
+.oto-discover-pick{min-width:0;position:relative;scroll-snap-align:start;overflow:visible}
 .oto-discover-pick-target{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:8px;width:100%;min-width:0;padding:0;border:0;border-radius:8px;background:transparent;color:var(--tsugi-ink);text-align:start}
 .oto-discover-pick-art{display:block;flex:none;width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px}
 span.oto-discover-pick-art{display:grid;place-items:center}
@@ -165,8 +165,6 @@ span.oto-discover-pick-art{display:grid;place-items:center}
 .oto-discover-pick:hover .oto-discover-pick-more,.oto-discover-pick:focus-within .oto-discover-pick-more,.oto-discover-pick:has([data-state=open]) .oto-discover-pick-more{opacity:1}
 .oto-discover-pick-target:focus-visible{outline-offset:-2px!important}
 .tsugi-discovery-workspace .tsugi-catalog-lane{scroll-margin-block-start:calc(var(--tsugi-window-strip,0px) + 18px)}
-@media(hover:hover) and (pointer:fine){.oto-discover-pick:hover .oto-discover-pick-target{background:var(--tsugi-row-hover,transparent)}}
-@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){.oto-discover-pick:hover{translate:0 -2px}}
 @media(hover:none),(pointer:coarse){.oto-discover-pick-more{opacity:1}}
 @media(max-width:1023px){
   :root[data-host='desktop'][data-edition='kai'] .tsugi-oto .tsugi-discovery-workspace>.oto-discover-editorial:not([data-start-state=true]){
@@ -205,7 +203,7 @@ span.oto-discover-pick-art{display:grid;place-items:center}
     --discover-hero-height:540px;padding-block-start:100px;
   }
 }
-@media(prefers-reduced-motion:reduce){.oto-discover-feature-dots i,.oto-discover-pick,.oto-discover-hero-actions button{transition:none}}
+@media(prefers-reduced-motion:reduce){.oto-discover-feature-dots i,.oto-discover-hero-actions button{transition:none}}
 /* Imported light palettes retain their own legible foreground and canvas. */
 :root[data-tsugi-tone='light'][data-host='desktop'][data-edition='kai'] .tsugi-oto[data-music-view='discover']:has(.tsugi-music-workspace:not([hidden]) .oto-discover-editorial:not([data-start-state=true])){
   background-image:linear-gradient(to bottom,color-mix(in srgb,var(--tsugi-canvas) 72%,transparent),var(--tsugi-canvas)),var(--oto-discover-wash,var(--tsugi-ambient-field))!important;

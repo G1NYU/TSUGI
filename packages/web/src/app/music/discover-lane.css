@@ -85,6 +85,8 @@
 .tsugi-discovery-workspace .oto-discover-tile-cover {
   position:relative; display:block; aspect-ratio:1; overflow:hidden;
   border-radius:var(--tsugi-radius-small,6px); background:var(--tsugi-panel);
+}
+.tsugi-discovery-workspace :is(.oto-discover-tile-cover,.oto-discover-pick-art) {
   transition:transform 180ms cubic-bezier(.2,.8,.2,1),box-shadow 180ms ease;
 }
 .tsugi-discovery-workspace .oto-discover-tile-cover > :is(img,.tsugi-discovery-cover,.tsugi-library-cover) {
@@ -98,7 +100,8 @@
   transition:opacity 150ms ease, transform 180ms cubic-bezier(.2,.8,.2,1);
 }
 .tsugi-discovery-workspace .oto-discover-tile-play > svg { inline-size:14px; block-size:14px; }
-.tsugi-discovery-workspace :is(.oto-discover-tile:is(:hover,:focus-visible),.oto-discover-tile-group:is(:hover,:focus-within)) .oto-discover-tile-cover {
+.tsugi-discovery-workspace :is(.oto-discover-tile:is(:hover,:focus-visible),.oto-discover-tile-group:is(:hover,:focus-within)) .oto-discover-tile-cover,
+.tsugi-discovery-workspace .oto-discover-pick:is(:hover,:focus-within) .oto-discover-pick-art {
   transform:translateY(-3px); box-shadow:0 4px 12px color-mix(in srgb,var(--tsugi-accent) 24%,transparent);
 }
 .tsugi-discovery-workspace .oto-discover-tile:is(:hover,:focus-visible) .oto-discover-tile-play { opacity:1; transform:none; }
@@ -149,8 +152,9 @@
   .tsugi-discovery-workspace .oto-discover-collection-play { pointer-events:auto; opacity:1; transform:none; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .tsugi-discovery-workspace :is(.oto-discover-lane-arrow,.oto-discover-text-action,.oto-discover-tile-cover,.oto-discover-tile-play) { transition:none; }
+  .tsugi-discovery-workspace :is(.oto-discover-lane-arrow,.oto-discover-text-action,.oto-discover-tile-cover,.oto-discover-pick-art,.oto-discover-tile-play) { transition:none; }
   .tsugi-discovery-workspace .oto-discover-lane-arrow[aria-disabled='false']:active { transform:none; }
   .tsugi-discovery-workspace .oto-discover-tile-cover,
+  .tsugi-discovery-workspace .oto-discover-pick-art,
   .tsugi-discovery-workspace .oto-discover-tile-play { transform:none !important; }
 }

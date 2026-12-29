@@ -4,6 +4,48 @@ import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 import { verifyCinematicPillMotion, verifyCinematicTileAndMenuMotion } from './cinematic-motion-browser.mjs';
 
+// Compare painted pixels with the actual uncovered workspace, not a guessed
+// canvas colour. A warmer/lighter shell is a regression stress case for the
+// clipped opaque backdrop; the normal renderer is captured separately.
+async function assertAnimeMusicBottomFade(page,hub,width,label,screenshotDir) {
+  const art=hub.locator('.hero-art');
+  const img=art.locator('img');
+  await img.evaluate(node=>node.decode());
+  if(width===390)assert.ok(await img.evaluate(node=>{const frame=node.parentElement.getBoundingClientRect(),box=node.getBoundingClientRect();return box.left<=frame.left+1&&box.right>=frame.right-1;}),'compact banner overscan covers both physical edges');
+  await page.mouse.move(0,0);
+  const oldHub=await hub.getAttribute('style'), oldArt=await art.getAttribute('style');
+  const path=tag=>join(screenshotDir,`anime-music-fade-${label}-${width}${tag}.png`);
+  if(screenshotDir)await page.screenshot({path:path(''),animations:'disabled'});
+  try {
+    await hub.evaluate(node=>node.style.background='linear-gradient(110deg,#273e50,#503a31)');
+    const painted=await page.screenshot({animations:'disabled',...(screenshotDir?{path:path('-stress')}: {})});
+    const bounds=await art.boundingBox();
+    assert.ok(bounds && bounds.y+bounds.height>16 && bounds.y+bounds.height<900-4,'hero edge is within the viewport');
+    await art.evaluate(node=>node.style.visibility='hidden');
+    const uncovered=await page.screenshot({animations:'disabled'});
+    const result=await page.evaluate(async({painted,uncovered,bounds})=>{
+      const decode=async png=>{
+        const image=new Image();image.src='data:image/png;base64,'+png;await image.decode();
+        const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);
+        return (x,y)=>ctx.getImageData(Math.round(x*image.width/innerWidth),Math.round(y*image.height/innerHeight),1,1).data;
+      };
+      const a=await decode(painted),b=await decode(uncovered);
+      const delta=(x,y)=>Math.max(...[0,1,2].map(c=>Math.abs(a(x,y)[c]-b(x,y)[c])));
+      const left=Math.max(0,bounds.x),right=Math.min(innerWidth,bounds.x+bounds.width),bottom=bounds.y+bounds.height;
+      const seam=[.12,.5,.88].map(f=>[-12,-8,-2,2].map(d=>delta(left+(right-left)*f,bottom+d)));
+      const artwork=delta(left+(right-left)*.8,bounds.y+bounds.height*.38);
+      return {seam,artwork};
+    },{painted:painted.toString('base64'),uncovered:uncovered.toString('base64'),bounds});
+    assert.ok(result.seam.flat().every(d=>d<=6),`${label} ${width}: the entire hero must fade into the active page surface: ${JSON.stringify(result)}`);
+    assert.ok(result.artwork>=14,`${label} ${width}: the visible banner must not be erased: ${JSON.stringify(result)}`);
+    console.log('PASS Anime Music bottom fade',label,width,JSON.stringify(result));
+  } finally {
+    await art.evaluate((node,saved)=>saved===null?node.removeAttribute('style'):node.setAttribute('style',saved),oldArt);
+    await hub.evaluate((node,saved)=>saved===null?node.removeAttribute('style'):node.setAttribute('style',saved),oldHub);
+  }
+}
+
 export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDesktopFixture,screenshotDir }) {
   const page=await browser.newPage({viewport:{width:2560,height:1400},locale:'en-GB',reducedMotion:'no-preference'});
   page.setDefaultTimeout(12_000);
@@ -174,6 +216,11 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
       const headers = { 'access-control-allow-origin': '*' };
+      if (url.hostname === 's4.anilist.co' && url.pathname.includes('/banner/')) {
+        const dark=url.pathname.includes('/banner/16498-');
+        const colors=dark?['#0a1429','#243164','#0c4e59']:['#fff1c7','#ffe2d6','#b5dded'];
+        return route.fulfill({ contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600"><defs><linearGradient id="g"><stop stop-color="${colors[0]}"/><stop offset=".46" stop-color="${colors[1]}"/><stop offset="1" stop-color="${colors[2]}"/></linearGradient></defs><rect width="1600" height="600" fill="url(#g)"/><circle cx="1280" cy="210" r="160" fill="${colors[2]}"/></svg>` });
+      }
       if (url.hostname === 's4.anilist.co' || url.hostname.endsWith('.mzstatic.com') || url.origin === 'https://images.animethemes.moe' || url.hostname === 'cdn.myanimelist.net') {
         return route.fulfill({ contentType:'image/gif', body:Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','base64') });
       }
@@ -337,6 +384,14 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
       });
       assert.ok(layout.fits&&layout.art&&!layout.empty&&layout.order,`approved hero/sections fit at ${width}: ${JSON.stringify(layout)}`);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`anime-music-cinematic-${width}.png`),animations:'disabled'});
+      if(width===2048||width===390){
+        for(const [title,label] of [['One Piece','bright'],['Attack on Titan','dark']]){
+          await hub.getByRole('button',{name:'Feature '+title,exact:true}).click();
+          await hub.getByRole('heading',{name:title,exact:true}).waitFor();
+          await assertAnimeMusicBottomFade(page,hub,width,label,screenshotDir);
+        }
+        await hub.getByRole('button',{name:'Feature One Piece',exact:true}).click();
+      }
     }
     await page.setViewportSize({width:1440,height:900});
     await chooseSeries();await search.fill('Twin Anime');await submit.click();
