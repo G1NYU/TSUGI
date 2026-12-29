@@ -1,0 +1,289 @@
+//! Stable current-user launcher and verified versioned update controller.
+//! The existing Setup helper remains the migration/fallback path. A staged
+//! trial never overwrites the active payload or changes ordinary launch
+//! selection until the exact new process acknowledges renderer readiness.
+use aiostreams_desktop_core::{portable_package,
+    portable_package::version_layout::{self, VersionedInstallation},
+    portable_package::version_journal::{Journal,Version},
+    release_check, release_download};
+use serde_json::{Value,json};
+use std::{ffi::OsString, fs::{File,OpenOptions},
+    io::{BufRead,BufReader,Read,Write}, os::windows::{ffi::{OsStrExt,OsStringExt}, fs::{MetadataExt,OpenOptionsExt},io::{AsRawHandle,FromRawHandle,OwnedHandle},process::CommandExt},
+    path::{Path,PathBuf}, process::{Child,Command,Stdio}, sync::{OnceLock,atomic::{AtomicBool,Ordering}}, time::{Duration,Instant}};
+use windows_sys::Win32::{
+    Foundation::{GetLastError,ERROR_SHARING_VIOLATION,WAIT_OBJECT_0},
+    Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION,GetFileInformationByHandle},
+    System::{Registry::{RegGetValueW,RegSetKeyValueW,HKEY_CURRENT_USER,HKEY_LOCAL_MACHINE,RRF_RT_REG_SZ,REG_SZ},
+        Threading::{OpenProcess,QueryFullProcessImageNameW,PROCESS_QUERY_LIMITED_INFORMATION,SYNCHRONIZE,WaitForSingleObject}},
+};
+
+type Result<T> = std::result::Result<T,&'static str>;
+const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1";
+const GATE: &str = ".tsugi-versioned-gate";
+const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+const TRIAL_ENV: &str = "TSUGI_VERSION_TRIAL_TOKEN";
+const FIXTURE_FAIL_ENV: &str = "TSUGI_VERSION_TRIAL_FAIL";
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+static TRIAL: OnceLock<Option<String>> = OnceLock::new();
+static ACKNOWLEDGED: AtomicBool = AtomicBool::new(false);
+
+fn wide(value:&std::ffi::OsStr) -> Vec<u16> { value.encode_wide().chain([0]).collect() }
+fn hex(value:&str,count:usize)->bool { value.len()==count && value.bytes().all(|b|b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) }
+fn nonce()->Result<String> {
+    let mut bytes=[0u8;16];getrandom::fill(&mut bytes).map_err(|_|"update-setup-unavailable")?;
+    Ok(bytes.iter().map(|b|format!("{b:02x}")).collect())
+}
+fn fixture_build()->bool { option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE") == Some("1") }
+
+fn registry_value(local:bool,name:&str)->Option<String> {
+    let key=wide(std::ffi::OsStr::new(KEY));let name=wide(std::ffi::OsStr::new(name));
+    let mut buffer=vec![0u16;32768];let mut bytes=(buffer.len()*2) as u32;
+    // Explicit 64-bit uninstall view; current TSUGI is x64.
+    let result=unsafe{RegGetValueW(if local{HKEY_CURRENT_USER}else{HKEY_LOCAL_MACHINE},key.as_ptr(),name.as_ptr(),
+        RRF_RT_REG_SZ|0x0001_0000,std::ptr::null_mut(),buffer.as_mut_ptr().cast(),&mut bytes)};
+    if result!=0||bytes<2||bytes as usize>buffer.len()*2||bytes%2!=0{return None}
+    let units=&buffer[..bytes as usize/2];
+    let end=units.iter().position(|v|*v==0)?;
+    if units[end..].iter().any(|v|*v!=0){return None}
+    String::from_utf16(&units[..end]).ok()
+}
+fn same_path(a:&Path,b:&Path)->bool {
+    match (a.canonicalize(),b.canonicalize()) {
+        (Ok(a),Ok(b))=>a.as_os_str().to_string_lossy().eq_ignore_ascii_case(&b.as_os_str().to_string_lossy()),
+        _=>false,
+    }
+}
+fn registered(root:&Path)->Result<()> {
+    let path=registry_value(true,"InstallLocation").ok_or("update-setup-unavailable")?;
+    if registry_value(false,"InstallLocation").is_some() || !same_path(Path::new(&path),root) {
+        return Err("update-setup-unavailable");
+    }
+    Ok(())
+}
+fn display_version(version:&str)->Result<()> {
+    let key=wide(std::ffi::OsStr::new(KEY));let name=wide(std::ffi::OsStr::new("DisplayVersion"));
+    let value=wide(std::ffi::OsStr::new(version));
+    let code=unsafe{RegSetKeyValueW(HKEY_CURRENT_USER,key.as_ptr(),name.as_ptr(),REG_SZ,value.as_ptr().cast(),(value.len()*2) as u32)};
+    if code!=0 {Err("update-setup-unavailable")}else{Ok(())}
+}
+fn gate(root:&Path)->Result<File>{
+    let file=OpenOptions::new().read(true).share_mode(3).custom_flags(OPEN_REPARSE_POINT)
+        .open(root.join(GATE)).map_err(|_|"update-setup-unavailable")?;
+    let mut info:BY_HANDLE_FILE_INFORMATION=unsafe{std::mem::zeroed()};
+    let meta=file.metadata().map_err(|_|"update-setup-unavailable")?;
+    if !meta.is_file()||meta.len()!=0||meta.file_attributes()&0x400!=0 ||
+        unsafe{GetFileInformationByHandle(file.as_raw_handle() as _ ,&mut info)}==0||info.nNumberOfLinks!=1{
+        return Err("update-integrity")
+    }
+    Ok(file)
+}
+fn setup_gate_held(root:&Path)->Result<()>{
+    match OpenOptions::new().read(true).share_mode(3).custom_flags(OPEN_REPARSE_POINT).open(root.join(GATE)){
+        Err(error) if error.raw_os_error()==Some(ERROR_SHARING_VIOLATION as i32)=>Ok(()),
+        _=>Err("update-setup-unavailable"),
+    }
+}
+
+/// Installed application holds the same gate for its entire life. Direct
+/// invocation of current/Tsugi.exe therefore cannot race Setup repair.
+pub fn application_gate(package_root:&Path)->Result<Option<File>> {
+    if let Some(root)=version_layout::locate(package_root){
+        registered(&root)?;
+        return gate(&root).map(Some);
+    }
+    if package_root.join(version_layout::MARKER).exists() ||
+        package_root.parent().and_then(Path::file_name).and_then(|v|v.to_str())==Some(version_layout::STATE_DIR){
+        return Err("update-integrity");
+    }
+    Ok(None)
+}
+
+pub fn launcher_for(package_root:&Path)->Option<PathBuf>{
+    let root=version_layout::locate(package_root)?;
+    registered(&root).ok()?;
+    Some(root.join(version_layout::LAUNCHER))
+}
+
+/// Read trial nonce before any worker starts; remove the private environment
+/// input before native playback/reader helpers inherit their environment.
+pub fn initialize_trial() {
+    let token=std::env::var(TRIAL_ENV).ok().filter(|v|hex(v,32));
+    let fail=fixture_build()&&std::env::var(FIXTURE_FAIL_ENV).ok().as_deref()==Some("1");
+    // SAFETY: main calls this before starting background threads.
+    unsafe{std::env::remove_var(TRIAL_ENV);std::env::remove_var(FIXTURE_FAIL_ENV);}
+    let _=TRIAL.set(token);
+    if fail{std::process::exit(19)}
+}
+
+/// Called on the existing renderer LinksReady/native window-ready event.
+/// An uncommitted candidate may not remain running if its controller dies.
+pub fn acknowledge_trial()->bool {
+    let Some(token)=TRIAL.get().and_then(Option::as_ref) else{return true};
+    if ACKNOWLEDGED.swap(true,Ordering::AcqRel){return true}
+    let Some(root)=crate::installed_root() else{return false};
+    let Some(commit)=release_check::local_identity(&root).1 else{return false};
+    if writeln!(std::io::stdout().lock(),"READY {token} {commit}").and_then(|_|std::io::stdout().flush()).is_err(){return false}
+    let (send,recv)=std::sync::mpsc::channel();
+    if std::thread::Builder::new().name("tsugi-version-ack".into()).spawn(move||{
+        let mut byte=[0];
+        let ok=std::io::stdin().read_exact(&mut byte).is_ok()&&byte[0]==1;
+        let _=send.send(ok);
+    }).is_err(){return false}
+    recv.recv_timeout(Duration::from_secs(20)).unwrap_or(false)
+}
+
+fn parent_process(pid:u32,expected:&Path)->Result<OwnedHandle>{
+    if pid==0||pid==std::process::id(){return Err("update-integrity")}
+    let raw=unsafe{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|SYNCHRONIZE,0,pid)};
+    if raw.is_null(){return Err("update-shutdown-blocked")}
+    let handle=unsafe{OwnedHandle::from_raw_handle(raw as _)};
+    let mut path=vec![0u16;32768];let mut size=path.len() as u32;
+    if unsafe{QueryFullProcessImageNameW(handle.as_raw_handle() as _,0,path.as_mut_ptr(),&mut size)}==0{return Err("update-integrity")}
+    let actual=PathBuf::from(OsString::from_wide(&path[..size as usize]));
+    if !same_path(&actual,expected){return Err("update-integrity")}
+    Ok(handle)
+}
+
+fn wait_parent(handle:&OwnedHandle)->Result<()>{
+    if unsafe{WaitForSingleObject(handle.as_raw_handle() as _,45000)}!=WAIT_OBJECT_0{return Err("update-shutdown-blocked")}
+    Ok(())
+}
+
+fn emit(value:&Value)->Result<()>{
+    let mut out=std::io::stdout().lock();
+    writeln!(out,"{value}").and_then(|_|out.flush()).map_err(|_|"update-setup-unavailable")
+}
+
+enum Mode {Normal,FailChild,PauseAfterTrial}
+struct Fixture{path:PathBuf,bytes:u64,sha:String,commit:String,tag:String,mode:Mode}
+impl Fixture {
+    fn parse(args:&[OsString])->Result<Self>{
+        if !fixture_build()||args.len()!=6{return Err("update-setup-unavailable")}
+        let text=|i:usize|args[i].to_str().ok_or("update-integrity");
+        let bytes=text(1)?.parse().map_err(|_|"update-integrity")?;
+        let sha=text(2)?.to_owned();let commit=text(3)?.to_owned();let tag=text(4)?.to_owned();
+        if !hex(&sha,64)||!hex(&commit,40)||!tag.starts_with('v')||tag.len()>32{return Err("update-integrity")}
+        let mode=match text(5)?{"normal"=>Mode::Normal,"fail-child"=>Mode::FailChild,"pause-after-trial"=>Mode::PauseAfterTrial,_=>return Err("update-integrity")};
+        Ok(Self{path:PathBuf::from(&args[0]),bytes,sha,commit,tag,mode})
+    }
+}
+
+fn ready_child(child:&mut Child,token:&str,commit:&str)->Result<()>{
+    let stdout=child.stdout.take().ok_or("update-setup-unavailable")?;
+    let expected=format!("READY {token} {commit}");
+    let (send,recv)=std::sync::mpsc::channel();
+    if std::thread::Builder::new().name("tsugi-version-ready".into()).spawn(move||{
+        let mut line=Vec::new();
+        let _=BufReader::new(stdout).take(160).read_until(b'\n',&mut line);
+        let text=String::from_utf8_lossy(&line);
+        let _=send.send(text.trim_end_matches(['\r','\n'])==expected);
+    }).is_err(){return Err("update-setup-unavailable")}
+    match recv.recv_timeout(Duration::from_secs(30)){
+        Ok(true) if child.try_wait().ok().flatten().is_none()=>Ok(()),
+        _=>Err("update-launch-failed"),
+    }
+}
+
+fn start_old(old:&Path)->Result<()>{
+    Command::new(old).current_dir(old.parent().ok_or("update-integrity")?)
+        .env_remove(TRIAL_ENV).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .spawn().map(|_|()).map_err(|_|"update-launch-failed")
+}
+
+fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
+    registered(root)?;
+    let _gate=gate(root)?;
+    let install=VersionedInstallation::open(root).map_err(|_|"update-setup-unavailable")?;
+    let store=install.journal();
+    let old=install.active_executable().map_err(|_|"update-integrity")?;
+    let parent=parent_process(pid,old.path())?;
+    let package_root=old.path().parent().and_then(Path::parent).ok_or("update-integrity")?;
+    let original=store.load().map_err(|_|"update-integrity")?.ok_or("update-integrity")?;
+    // The exact committed application currently owns the profile, so any
+    // pending candidate from a dead controller cannot also be active.
+    let mut baseline=original.clone();
+    baseline.recover_abandoned();
+    if baseline!=original{store.replace(Some(&original),&baseline).map_err(|_|"update-integrity")?;}
+    let cancel=AtomicBool::new(false);
+    let date=Instant::now();
+    let (prepared,tag,sha,mode)=if let Some(fixture)=fixture{
+        emit(&json!({"phase":"verifying-stage","bytes_downloaded":fixture.bytes,"total_bytes":fixture.bytes,"speed":0}))?;
+        let prepared=portable_package::prepare_version(&fixture.path,fixture.bytes,&fixture.sha,&fixture.commit,&cancel,store).map_err(|_|"update-integrity")?;
+        (prepared,fixture.tag,fixture.sha,fixture.mode)
+    }else{
+        let release=release_check::check(package_root).map_err(|_|"update-network")?;
+        let tag=release["latestTag"].as_str().ok_or("update-not-ready")?.to_owned();
+        let commit=release["latestCommit"].as_str().ok_or("update-integrity")?.to_owned();
+        let sha=release["portablePackage"]["sha256"].as_str().ok_or("update-not-ready")?.to_owned();
+        let bytes=release["portablePackage"]["bytes"].as_u64().ok_or("update-not-ready")?;
+        let package=release_download::download_portable(&release,&crate::installed_data_dir(),|event|{
+            let phase=if event.phase=="downloading"{"downloading"}else{"verifying-hash"};
+            if emit(&json!({"phase":phase,"bytes_downloaded":event.bytes_downloaded,"total_bytes":event.total_bytes,"speed":event.speed})).is_err(){
+                cancel.store(true,Ordering::Relaxed);
+            }
+        })?;
+        emit(&json!({"phase":"verifying-stage","bytes_downloaded":bytes,"total_bytes":bytes,"speed":0}))?;
+        let prepared=portable_package::prepare_version(package.path(),bytes,&sha,&commit,&cancel,store).map_err(|_|"update-integrity")?;
+        (prepared,tag,sha,Mode::Normal)
+    };
+    let target=prepared.version().clone();
+    emit(&json!({"phase":"ready","tag":tag,"commit":target.commit(),"sha256":sha,"prepared_ms":date.elapsed().as_millis()}))?;
+    let mut permit=[0];
+    let mut input=std::io::stdin().lock();
+    if input.read_exact(&mut permit).is_err()||permit[0]!=1{return Ok(())}
+    wait_parent(&parent)?;
+    let started=Instant::now();
+    let transaction=nonce()?;
+    let mut pending=baseline.clone();
+    pending.begin(transaction.clone(),target.clone()).map_err(|_|"update-integrity")?;
+    store.replace(Some(&baseline),&pending).map_err(|_|"update-integrity")?;
+    if matches!(mode,Mode::PauseAfterTrial){
+        emit(&json!({"phase":"trial"}))?;
+        if input.read_exact(&mut permit).is_err()||permit[0]!=1{
+            store.replace(Some(&pending),&baseline).map_err(|_|"update-integrity")?;
+            start_old(old.path())?;return Err("update-launch-failed")
+        }
+    }
+    let prior_version=registry_value(true,"DisplayVersion");
+    let mut child:Option<Child>=None;
+    let outcome=(||{
+        prepared.verify_for_launch().map_err(|_|"update-integrity")?;
+        let path=prepared.executable();
+        let mut command=Command::new(&path);
+        command.current_dir(path.parent().ok_or("update-integrity")?)
+            .env(TRIAL_ENV,&transaction).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        if matches!(mode,Mode::FailChild){command.env(FIXTURE_FAIL_ENV,"1");}
+        child=Some(command.spawn().map_err(|_|"update-launch-failed")?);
+        let child=child.as_mut().expect("started exact child");
+        ready_child(child,&transaction,target.commit())?;
+        // Journal becomes active only after the actual renderer responds.
+        prepared.confirm(store,&transaction,&target).map_err(|_|"update-integrity")?;
+        display_version(tag.trim_start_matches('v'))?;
+        child.stdin.take().ok_or("update-launch-failed")?.write_all(&[1]).map_err(|_|"update-launch-failed")?;
+        Ok(())
+    })();
+    if let Err(error)=outcome{
+        // Never start the old app while the exact owned trial still runs.
+        // Closing the readiness pipe asks the trial to exit gracefully.
+        if let Some(mut child)=child{
+            drop(child.stdin.take());
+            let deadline=Instant::now()+Duration::from_secs(30);
+            while child.try_wait().map_err(|_|"update-launch-failed")?.is_none(){
+                if Instant::now()>=deadline{return Err("update-launch-failed")}
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        let current=store.load().map_err(|_|"update-integrity")?.ok_or("update-integrity")?;
+        store.replace(Some(&current),&baseline).map_err(|_|"update-integrity")?;
+        if let Some(version)=prior_version{let _=display_version(&version);}
+        start_old(old.path())?;
+        return Err(error)
+    }
+    // Old rollback payload remains owned by the journal. Retire only the
+    // prior previous version, after the new visible app has been committed.
+    if let Some(version @ Version::Staged{..})=baseline.previous(){
+        let _=portable_package::version_inventory::retire(store,version,&AtomicBool::new(false));
+    }
+    log::info!("TSUGI versioned updater close-to-ready ms={}",started.elapsed().as_millis());
+    Ok(())
+}
