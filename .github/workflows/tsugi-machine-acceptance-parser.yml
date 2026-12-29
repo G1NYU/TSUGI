@@ -1,4 +1,4 @@
-name: TSUGI machine acceptance harness parser and pinned legacy inventory
+name: TSUGI machine acceptance harness parser
 on:
   push:
     branches:
@@ -15,32 +15,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $files=@(Get-ChildItem tools/tsugi-machine-qa/*.ps1 -File) + @(Get-Item packages/desktop/scripts/build-tsugi-installer.ps1)
+          $files=@(Get-ChildItem tools/tsugi-machine-qa/*.ps1 -File) + @(Get-Item packages/desktop/scripts/build-tsugi-installer.ps1) + @(Get-Item packages/desktop/scripts/verify-kai-stage.ps1)
           foreach($f in $files){
             $tokens=$null; $errors=$null
             $null=[Management.Automation.Language.Parser]::ParseFile($f.FullName,[ref]$tokens,[ref]$errors)
             if($errors.Count){$errors|ForEach-Object{Write-Host $_};throw "Parser failed: $($f.Name)"}
             Write-Host "PASS parsed $($f.Name)"
           }
-      - name: Verify published 1.1.9 renderer ownership inventory
-        shell: pwsh
-        run: |
-          $ErrorActionPreference='Stop'
-          $ProgressPreference='SilentlyContinue'
-          $zip=Join-Path $env:RUNNER_TEMP 'public-1.1.9.zip'
-          curl.exe --fail --location --retry 2 -o $zip 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.9/Tsugi-windows-x64.zip'
-          if($LASTEXITCODE -ne 0){throw 'Public ZIP download failed'}
-          if((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne '9327db7e9b8ef0f20b006136067f873e0a77fe25ac77e3c0603e74a829142d49'){throw 'Public ZIP SHA mismatch'}
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $archive=[IO.Compression.ZipFile]::OpenRead($zip)
-          try {
-            $paths=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-            foreach($e in $archive.Entries){
-              if(-not $paths.Add($e.FullName.TrimEnd('/'))){throw 'Duplicate ZIP path'}
-              if($e.FullName -match '^current/web/static/(licenses\.[a-f0-9]{8}\.json|(css|js)/(async/)?[a-z0-9_-]+\.[a-f0-9]{10}\.(css|js))$'){
-                $stream=$e.Open()
-                try{$sha=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()}finally{$stream.Dispose()}
-                Write-Host "LEGACY_119|$($e.FullName)|$($e.Length)|$sha"
-              }
-            }
-          }finally{$archive.Dispose()}

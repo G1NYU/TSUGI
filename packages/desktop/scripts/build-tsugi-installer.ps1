@@ -7,6 +7,7 @@ param(
     [string]$AcceptedEvaluationManifest,
     [string]$MachineUpdater,
     [string]$MachineUpdaterManifest,
+    [switch]$MachineFixtureLab,
     [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$')][string]$DisplayVersion
 )
 $ErrorActionPreference = 'Stop'
@@ -15,6 +16,7 @@ if ($DisplayVersion -and (-not $DisplayVersion.StartsWith("$Version-beta.", [Str
     throw 'Preview display version must match the numeric version and a same-run payload'
 }
 if ([bool]$MachineUpdater -ne [bool]$MachineUpdaterManifest) { throw 'Machine updater and its exact same-run provenance receipt must be supplied together.' }
+if ($MachineFixtureLab -and (-not $MachineUpdater -or $env:GITHUB_REF -cnotmatch '^refs/heads/research/tsugi-machine-fixture-[a-z0-9-]+$')) { throw 'Machine diagnostic packaging is restricted to private fixture branches.' }
 $installVersion = if ($DisplayVersion) { $DisplayVersion } else { $Version }
 $zip = (Resolve-Path -LiteralPath $PortableZip).Path
 $compilerPath = (Resolve-Path -LiteralPath $Compiler).Path
@@ -48,6 +50,9 @@ try {
     foreach ($name in @('.tsugi-installed','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions','TsugiLauncher.exe','TsugiMachineUpdater.exe','.tsugi-versioned-machine','.tsugi-machine-gate','.tsugi-machine-versions','current/TsugiMachineUpdater.exe')) {
         if (Test-Path -LiteralPath (Join-Path $stage $name)) { throw "Portable input contains installed state: $name" }
     }
+    if ([bool]$MachineUpdater -ne ($null -ne $identity.PSObject.Properties['machine_launcher_protocol'])) { throw 'Installer machine helper does not match verified payload protocol stamp' }
+    if ($MachineUpdater -and (($identity.machine_launcher_protocol -isnot [int] -and $identity.machine_launcher_protocol -isnot [long]) -or $identity.machine_launcher_protocol -ne 1)) { throw 'Expected numeric machine launcher protocol 1' }
+    if ([bool]$MachineFixtureLab -ne ($null -ne $identity.PSObject.Properties['machine_fixture_only'] -and $identity.machine_fixture_only -eq $true)) { throw 'Installer fixture admission differs from verified payload' }
     $machinePath = $null
     $machineHash = $null
     if ($MachineUpdater) {
@@ -58,6 +63,7 @@ try {
         foreach ($field in @('repository','commit','run_id','run_attempt','ref','architecture','releaseVersion')) {
             if ($null -eq $receipt.$field -or [string]$receipt.$field -cne [string]$identity.$field) { throw "Machine helper provenance mismatch: $field" }
         }
+        if ($receipt.machine_fixture_only -isnot [bool] -or $receipt.machine_fixture_only -ne [bool]$MachineFixtureLab) { throw 'Machine helper receipt fixture admission mismatch' }
         $machineHash=(Get-FileHash -LiteralPath $helper.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($receipt.machine_updater_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $machineHash -cne $receipt.machine_updater_sha256) { throw 'Machine updater SHA-256 mismatch.' }
         $bytes=[IO.File]::ReadAllBytes($helper.FullName)
@@ -178,7 +184,11 @@ The executable and installer are unsigned. Verify the published SHA-256.
         portable_payload_sha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
         installer_sha256 = $hash
     }
-    if ($machineHash) { $installerInfo['machine_updater_sha256'] = $machineHash }
+    if ($machineHash) {
+        $installerInfo['machine_updater_sha256'] = $machineHash
+        $installerInfo['machine_launcher_protocol'] = 1
+        if ($MachineFixtureLab) { $installerInfo['machine_fixture_only'] = $true }
+    }
     if ($DisplayVersion) {
         $installerInfo['windows_version'] = $Version
         $installerInfo['display_version'] = $DisplayVersion

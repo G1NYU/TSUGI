@@ -10,7 +10,7 @@ $signals=Join-Path $lab "$role-evidence"
 $commands=Join-Path $lab "$role-commands"
 $session=[Diagnostics.Process]::GetCurrentProcess().SessionId
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-if($sid -cne $Config.workerSid -or $mode -cnotin @('migration','success','cancel','rollback','other-user')){throw 'Wrong disposable worker'}
+if($sid -cne $Config.workerSid -or $mode -cnotin @('migration','success','cancel','rollback','interrupted','other-user')){throw 'Wrong disposable worker'}
 function Signal([string]$Kind,[hashtable]$Fields=@{}) {
     Write-MachineSignal (Join-Path $signals "$Kind.json") $Kind $nonce $Fields
 }
@@ -65,7 +65,7 @@ if($B.Commit -ceq $A.Commit -or $B.Files['current/Tsugi.exe'] -ceq $A.Files['cur
 $null=Command 'begin-fixture' 120000
 $journalPath=Join-Path $root '.tsugi-machine-versions/active-version.json'
 $before=File-Sha $journalPath
-$fixtureMode=if($mode -ceq 'rollback'){'fail-child'}else{'normal'}
+$fixtureMode=if($mode -ceq 'rollback'){'fail-child'}elseif($mode -ceq 'interrupted'){'pause-after-trial'}else{'normal'}
 $psi=[Diagnostics.ProcessStartInfo]::new()
 $psi.FileName=$launcher
 $psi.WorkingDirectory=$root
@@ -111,11 +111,20 @@ if($phase.phase -ceq 'error' -and $mode -ceq 'other-user'){
         if($mode -cne 'other-user'){throw "Unexpected machine prepare failure: $($phase.error)"}
         Wait-Controller $false
     } else {
-        if($mode -ceq 'other-user'){throw 'Unsafe: machine reached READY despite another actual user session'}
         if($phase.tag -cne "v$($B.Version)" -or $phase.commit -cne $B.Commit -or $phase.sha256 -cne $B.Digest){throw 'READY proof mismatches independent candidate'}
         $app.Refresh()
         if($app.HasExited -or -not [TsugiAcceptanceWin]::IsWindowVisible($app.MainWindowHandle)){throw 'Old app unavailable at READY'}
         Assert-Hash $journalPath $before
+        if($mode -ceq 'other-user'){
+            # A package may stage while another user is viewing the old
+            # application; the protected final permit MUST refuse before
+            # this actual old app can close.
+            $controller.StandardInput.BaseStream.WriteByte(1)
+            $controller.StandardInput.BaseStream.Flush()
+            $denied=Read-Phase 120000
+            if($denied.phase -cne 'error'){throw 'Unsafe: another user did not block final permit before old app closure'}
+            Wait-Controller $false
+        } else {
         Signal 'prepared' @{pid=$app.Id;prepareMs=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($prepareAt).TotalMilliseconds,1)}
         $null=Command 'authorize-close'
         if($mode -ceq 'cancel'){
@@ -127,7 +136,28 @@ if($phase.phase -ceq 'error' -and $mode -ceq 'other-user'){
             $requestedAt=[Diagnostics.Stopwatch]::GetTimestamp()
             $controller.StandardInput.BaseStream.WriteByte(1)
             $controller.StandardInput.BaseStream.Flush()
+            $permitted=Read-Phase 120000
+            if($permitted.phase -cne 'permit-accepted'){throw 'Protected helper did not accept final permit before old app closure'}
+            $app.Refresh()
+            if($app.HasExited -or -not [TsugiAcceptanceWin]::IsWindowVisible($app.MainWindowHandle)){throw 'Old app unavailable at final permit acknowledgement'}
             if(-not $app.CloseMainWindow()){throw 'Could not gracefully request exact old close'}
+            if($mode -ceq 'interrupted'){
+                if(-not $app.WaitForExit(45000)){throw 'Exact old app did not close for interrupted trial'}
+                $trial=Read-Phase 120000
+                if($trial.phase -cne 'trial' -or $trial.transaction -cnotmatch '^[0-9a-f]{32}$'){throw 'No actual durable diagnostic trial interruption boundary'}
+                $j=Read-Journal $root
+                if(-not $j.trial -or $j.active.commit -cne $A.Commit -or $j.trial.target.commit -cne $B.Commit -or $j.trial.target.package_sha256 -cne $B.Digest){throw 'Wrong durable trial before interruption'}
+                Signal 'trial-paused' @{transaction=$trial.transaction;oldPid=$app.Id}
+                $null=Command 'helper-interrupted'
+                $controller.StandardInput.BaseStream.WriteByte(1)
+                $controller.StandardInput.BaseStream.Flush()
+                Wait-Controller $false
+                $null=Assert-Committed $root $A -Legacy
+                $restored=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe'] $app.Id
+                Assert-Profile $profile
+                Signal 'interrupted-restored' @{restoredPid=$restored.Id;sid=$sid;session=$session}
+                $app=$restored
+            } else {
             $goneAt=$null;$exitAt=$null;$visibleAt=$null;$commitAt=$null;$newProcess=$null;$selected=$null
             $clock=[Diagnostics.Stopwatch]::StartNew()
             do {
@@ -180,6 +210,8 @@ if($phase.phase -ceq 'error' -and $mode -ceq 'other-user'){
                 $app=$current
                 $legacyExe=Join-Path $active 'current/Tsugi.exe'
             }
+            }
+        }
         }
     }
 }
@@ -194,4 +226,14 @@ if($mode -cin @('cancel','other-user')){
 $null=Command 'close-final' 180000
 Close-ExactApp $app $legacyExe
 Assert-Profile $profile
-Signal 'complete' @{profile=$profile}
+# Prove normal stable launcher selection after success or restored prior
+# state, not just the transient controller-launched process.
+$selectedWitness=if($mode -ceq 'success'){$B}else{$A}
+$selectedRoot=if($mode -ceq 'success'){Assert-Committed $root $B}else{Assert-Committed $root $A -Legacy}
+Assert-NoStandardWrites $root $(if($mode -ceq 'success'){$selectedRoot}else{$null})
+$stable=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
+$again=Wait-ExactApp (Join-Path $selectedRoot 'current/Tsugi.exe') $selectedWitness.Files['current/Tsugi.exe'] $app.Id
+if(-not $stable.WaitForExit(45000) -or $stable.ExitCode -ne 0){throw 'Normal stable launcher did not complete readiness'}
+Assert-Profile $profile
+Close-ExactApp $again (Join-Path $selectedRoot 'current/Tsugi.exe')
+Signal 'complete' @{profile=$profile;stableReopened=$true}

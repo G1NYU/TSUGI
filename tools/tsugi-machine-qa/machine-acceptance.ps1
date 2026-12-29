@@ -1,7 +1,7 @@
 # Windows machine updater acceptance. Actual elevated host + ordinary visible
 # workers, not an automation of UAC's secure desktop. Private diagnostic A/B
 # is never a release package. Requires exact input pins from reviewed producer.
-param([Parameter(Mandatory)][string]$InputManifest,[Parameter(Mandatory)][ValidateSet('migration','success','cancel','rollback','other-user')][string]$Mode,[Parameter(Mandatory)][string]$Evidence)
+param([Parameter(Mandatory)][string]$InputManifest,[Parameter(Mandatory)][ValidateSet('migration','success','cancel','rollback','interrupted','other-user')][string]$Mode,[Parameter(Mandatory)][string]$Evidence)
 . (Join-Path $PSScriptRoot 'machine-common.ps1')
 if($env:RUNNER_ENVIRONMENT -cne 'github-hosted'){throw 'Disposable hosted Windows CI only'}
 $hostIdentity=[Security.Principal.WindowsIdentity]::GetCurrent()
@@ -155,7 +155,7 @@ try{
             $psi.WorkingDirectory=$root
             $psi.UseShellExecute=$false
             $psi.CreateNoWindow=$true
-            $fixtureMode=if($Mode -ceq 'rollback'){'fail-child'}else{'normal'}
+            $fixtureMode=if($Mode -ceq 'rollback'){'fail-child'}elseif($Mode -ceq 'interrupted'){'pause-after-trial'}else{'normal'}
             foreach($arg in @('--machine-update-fixture',[string]$broker.Id,[string]$oldApp.Id,[string]$request.requestNonce,$bPath,[string]$B.Bytes,$B.Digest,$B.Commit,"v$($B.Version)",$fixtureMode)){$psi.ArgumentList.Add($arg)}
             $helper=[Diagnostics.Process]::Start($psi)
             $null=Assert-ExactProcessOwner $helper.Id $psi.FileName $m.a.helper_sha256 $hostIdentity.User.Value $hostSession -AllowHidden -Elevated
@@ -192,6 +192,21 @@ try{
                 $null=Assert-ExactProcessOwner ([int]$done.restoredPid) (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession
                 Pass 'actual visible candidate rejected and prior ordinary app/profile restored'
               }
+              'interrupted' {
+                $paused=Signal-From $primary 'trial-paused' 120000
+                $j=Read-Journal $root
+                if(-not $j.trial -or $j.active.commit -cne $A.Commit -or $j.trial.target.commit -cne $B.Commit -or $j.trial.target.package_sha256 -cne $B.Digest){throw 'Wrong actual trial before helper interruption'}
+                # Interrupt only the exact disposable admin helper that this
+                # harness itself started. No app or unrelated process killed.
+                $null=Assert-ExactProcessOwner $helper.Id (Join-Path $root 'TsugiMachineUpdater.exe') $m.a.helper_sha256 $hostIdentity.User.Value $hostSession -AllowHidden -Elevated
+                $helper.Kill()
+                if(-not $helper.WaitForExit(30000)){throw 'Exact interrupted helper did not exit'}
+                Signal-To $primary 'helper-interrupted'
+                $done=Signal-From $primary 'interrupted-restored' 120000
+                $null=Assert-Committed $root $A -Legacy
+                $null=Assert-ExactProcessOwner ([int]$done.restoredPid) (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession
+                Pass 'actual exact protected helper interrupted during durable trial; prior ordinary app restored without wrong promotion'
+              }
               'cancel' {
                 $done=Signal-From $primary 'refused-or-canceled' 120000
                 $null=Assert-ExactProcessOwner ([int]$done.pid) (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession
@@ -200,12 +215,14 @@ try{
             }
         }
         if($helper -and -not $helper.WaitForExit(90000)){throw 'Protected helper did not release transaction after actual outcome'}
+        if($Mode -ceq 'success' -and (-not $helper -or $helper.ExitCode -ne 0)){throw 'Successful protected helper did not exit zero'}
         Signal-To $primary 'close-final'
     }
     $complete=Signal-From $primary 'complete'
     if(-not $primary.Process.WaitForExit(45000) -or $primary.Process.ExitCode -ne 0){throw 'Actual ordinary worker failed'}
     if($secondary -and (-not $secondary.Process.WaitForExit(45000) -or $secondary.Process.ExitCode -ne 0)){throw 'Second actual ordinary worker failed'}
     Assert-WorkerProfile $primary $complete.profile
+    if($Mode -cne 'migration' -and -not $complete.stableReopened){throw 'Missing actual normal stable launcher relaunch after transaction'}
     Remove-VerifiedInstall $root -AllUsers
     Assert-WorkerProfile $primary $complete.profile
     foreach($name in @('TsugiLauncher.exe','TsugiMachineUpdater.exe','.tsugi-versioned-machine','.tsugi-machine-gate','.tsugi-machine-versions','current/Tsugi.exe')){if(Test-Path -LiteralPath (Join-Path $root $name)){throw "Owned installed file remains: $name"}}

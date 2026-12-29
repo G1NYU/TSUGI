@@ -339,7 +339,7 @@ public static class TsugiMachineAccessProbe {
   }
 }
 '@ }
-function Assert-NoStandardWrites([string]$Root) {
+function Assert-NoStandardWrites([string]$Root,[string]$Stage) {
     # Probe the effective ordinary user's rights without writing any bytes,
     # renaming or deleting files. Test before any app/helper holds machine
     # handles; a sharing violation is not acceptable as ACL evidence.
@@ -355,6 +355,16 @@ function Assert-NoStandardWrites([string]$Root) {
         $path=Join-Path $Root $relative
         foreach($mask in @([uint32]2,[uint32]4,[uint32]64,[uint32]65536,[uint32]262144,[uint32]524288)) {
             if ([TsugiMachineAccessProbe]::Open($path,$mask) -ne 5) { throw "Directory ACL did not explicitly deny access=$mask on $relative" }
+        }
+    }
+    if($Stage){
+        foreach($relative in @('current/Tsugi.exe','BUILD-INFO.json')){
+            $path=Join-Path $Stage $relative
+            if([TsugiMachineAccessProbe]::Open($path,[uint32]2147483648) -ne 0){throw 'Ordinary user cannot read committed stage'}
+            foreach($mask in @([uint32]1073741824,[uint32]65536,[uint32]262144,[uint32]524288)){if([TsugiMachineAccessProbe]::Open($path,$mask) -ne 5){throw 'Committed stage file ACL permits mutation'}}
+        }
+        foreach($path in @($Stage,(Join-Path $Stage 'current'))){
+            foreach($mask in @([uint32]2,[uint32]4,[uint32]64,[uint32]65536,[uint32]262144,[uint32]524288)){if([TsugiMachineAccessProbe]::Open($path,$mask) -ne 5){throw 'Committed stage directory ACL permits mutation'}}
         }
     }
     Write-Host 'PASS actual ordinary account read plus explicit ACL denial of write/delete/ownership/security changes on protected root, gate, helper, launcher, journal and payload.'
