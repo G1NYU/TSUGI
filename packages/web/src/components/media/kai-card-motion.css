@@ -39,7 +39,7 @@
     :is(.tsugi-anime-rank-card,.tsugi-anime-season-cover,.tsugi-discover-mood,.tsugi-drama-landscape):focus-visible,
     .tsugi-discover-feature:not(:where(.tsugi-discover-hero > .tsugi-discover-feature)):has(.tsugi-discover-feature-hit:focus-visible),
     .tsugi-discover-tile:has(.tsugi-discover-tile-main:focus-visible)
-  ) {translate:0 -4px;}
+  ):not(.tsugi-anime-poster-focus *) {translate:0 -4px;}
 
   @media (hover:hover) and (pointer:fine) {
     :root[data-host='desktop'][data-edition='kai'] .tsugi-video-shell :is(
@@ -49,7 +49,7 @@
       :is(.tsugi-anime-rank-card,.tsugi-anime-season-cover,.tsugi-discover-mood,.tsugi-drama-landscape):hover:not(:disabled),
       .tsugi-discover-feature:not(:where(.tsugi-discover-hero > .tsugi-discover-feature)):has(.tsugi-discover-feature-hit:hover:not(:disabled)),
       .tsugi-discover-tile:has(.tsugi-discover-tile-main:hover:not(:disabled))
-    ) {translate:0 -4px;}
+    ):not(.tsugi-anime-poster-focus *) {translate:0 -4px;}
   }
 
   /* Art scales inside its existing crop, as it does on the shared poster.

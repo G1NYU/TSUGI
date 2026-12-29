@@ -10,7 +10,7 @@ import { watchLandscapeSources, watchPosterSources } from '@/lib/watch-poster-pa
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { MediaRow } from '@/components/media/media-row';
-import { AnimePosterGlide } from './anime-poster-glide';
+import { AnimePosterFocus } from './anime-poster-focus';
 import { Artwork, PosterArtworkOverlay } from '@/components/media/cards';
 import { CardContextMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { MovieGlyph } from '@/components/movie-icons';
@@ -97,12 +97,13 @@ export function parsePublicAnime(value:unknown,films=false,maxRows=25):PublicAni
     return [{id:'mal:'+id,mediaType:type==='Movie'?'movie':'series',name,malRating,format:type,airing:typeof item.airing==='boolean'?item.airing:undefined,genres,year,season,broadcast,...(year?{releaseInfo:String(year)}:{}),...(poster?{poster}:{}),...(posterAlternatives.length?{posterAlternatives}:{}),...(description?{description}:{})}];
   });
 }
-async function load(feed:Feed,signal:AbortSignal):Promise<PublicAnimeItem[]>{
-  const hit=cache.get(feed);
+async function load(feed:Feed,signal:AbortSignal,seasonHighlights=false):Promise<PublicAnimeItem[]>{
+  const key=seasonHighlights?'season-highlights':feed,hit=cache.get(key);
   if(hit&&hit.expires>Date.now())return hit.items;
-  const endpoint=feed==='airing'?'seasons/now?sfw=true&limit=25':feed==='popular'?'top/anime?filter=bypopularity&sfw=true&limit=25':feed==='films'?'top/anime?type=movie&sfw=true&limit=25':'seasons/upcoming?sfw=true&limit=25';
-  const items=await requestPublicAnime(endpoint,feed==='films',signal);
-  if(!signal.aborted)cache.set(feed,{items,expires:Date.now()+600000});
+  // MAL membership measures seasonal interest, even when a show has finished airing.
+  const endpoint=seasonHighlights?'seasons/now?sfw=true&limit=100&order_by=members&sort=desc':feed==='airing'?'seasons/now?sfw=true&limit=25':feed==='popular'?'top/anime?filter=bypopularity&sfw=true&limit=25':feed==='films'?'top/anime?type=movie&sfw=true&limit=25':'seasons/upcoming?sfw=true&limit=25';
+  const items=seasonHighlights?(await requestPublicAnimePage(endpoint,false,signal,100)).items.slice(0,16):await requestPublicAnime(endpoint,feed==='films',signal);
+  if(!signal.aborted)cache.set(key,{items,expires:Date.now()+600000});
   return items;
 }
 export async function loadPublicAnimeGenre(genre:string,signal:AbortSignal):Promise<PublicAnimeItem[]>{
@@ -260,11 +261,11 @@ function AiringRows({items,preview=false,canFollow=false,followed,onFollow,broad
 function RankedAnime({items,onBrowse,...shared}:Shared&{items:PublicAnimeItem[];onBrowse():void}){
   if(!items.length)return null;
   return <section className="tsugi-anime-ranked" data-ui="anime-ranked"><header className="tsugi-discover-section-head"><h2><Trans>Popular anime</Trans></h2><button type="button" className="tsugi-watch-text-action" onClick={onBrowse}><Trans>View all</Trans><MovieGlyph name="forward"/></button></header>
-    <AnimePosterGlide className="tsugi-anime-rank-grid" data-count={Math.min(items.length,5)}>{items.slice(0,5).map((item,index)=><CardContextMenu key={item.id} title={item.name} actions={shared.cardActions?.(item)} disabled={shared.busy}><button type="button" aria-label={item.name} className="tsugi-anime-rank-card" data-rank={index+1} disabled={shared.busy} onClick={()=>shared.openTitle(item)}>
+    <AnimePosterFocus className="tsugi-anime-rank-grid" data-count={Math.min(items.length,5)}>{items.slice(0,5).map((item,index)=><CardContextMenu key={item.id} title={item.name} actions={shared.cardActions?.(item)} disabled={shared.busy}><button type="button" aria-label={item.name} className="tsugi-anime-rank-card" data-rank={index+1} disabled={shared.busy} onClick={()=>shared.openTitle(item)}>
       <div className="tsugi-anime-rank-art"><Artwork eager src={watchPosterSources(item,shared.posterPattern)} alt=""/></div><span className="tsugi-anime-rank-number" aria-hidden="true">{String(index+1).padStart(2,'0')}</span>
       <PosterArtworkOverlay caption={<div className="tsugi-anime-rank-copy"><strong>{item.name}</strong><small>{[item.format,item.genres?.[0],item.year].filter(Boolean).join(' · ')}</small></div>}
         badges={<WatchRatingBadges item={item} onArtwork base={shared.showMalBadges!==false&&item.malRating!==undefined?<span className="tsugi-anime-rank-score"><ProviderRating provider="mal" label={t`MAL`} value={item.malRating.toFixed(1)}/></span>:undefined}/>} />
-    </button></CardContextMenu>)}</AnimePosterGlide>
+    </button></CardContextMenu>)}</AnimePosterFocus>
   </section>;
 }
 function seasonTitle(item?:PublicAnimeItem){
@@ -337,7 +338,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
           }catch{if(!controller.signal.aborted)setDaily({day,items:[],error:true});}
         }else{
           try{
-            const items=await load(feed,controller.signal);
+            const items=await load(feed,controller.signal,hasOverview&&feed==='airing');
             if(!controller.signal.aborted){setRows(old=>({...old,[feed]:items}));setErrors(old=>old.filter(key=>key!==feed));}
           }catch{if(!controller.signal.aborted)setErrors(old=>old.includes(feed)?old:[...old,feed]);}
         }
@@ -371,9 +372,8 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
     })();
     return()=>controller.abort();
   },[active,catalogueEndpoint,catalogueRetry]);
-  // Reuse every confirmed airing title in the bounded current-season page.
-  // The hero does not need another provider request or invented filler.
-  React.useEffect(()=>{if(active&&onFeatured&&rows.airing!==undefined)onFeatured(rows.airing.filter(item=>item.airing===true));},[active,onFeatured,rows.airing]);
+  // The seasonal shelf is the provider-ranked lineup, not an airing-only subset.
+  React.useEffect(()=>{if(active&&onFeatured&&rows.airing!==undefined)onFeatured(rows.airing);},[active,onFeatured,rows.airing]);
   const shared={posterPattern,showMalBadges,busy,openTitle,cardActions};
   const basePool=uniqueItems(feeds.flatMap(feed=>rows[feed]??[]));
   const chosenGenre=remoteGenre&&genreResult?.genre===genre?genreResult:null;
@@ -424,7 +424,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
     <section data-ui="anime-genre-discovery"><header className="tsugi-discover-section-head"><h2><Trans>Browse by genre</Trans></h2></header>
       <BeuiNavigation<string> className="tsugi-anime-genre-actions" label={t`Browse by genre`} value="" choices={[{value:"",label:t`All genres`,disabled:busy},...options.map(option=>({value:option.name,label:option.label,disabled:busy}))]} onChange={overview.openGenre}/>
     </section>
-    {(['films','upcoming'] as const).filter(feed=>rows[feed]?.length!==0).map(feed=><AnimePosterGlide key={feed}><MediaRow id={'anime-overview-'+feed} contained animateCards={false} shape="poster" title={feed==='films'?t`Anime films`:t`Upcoming season`} action={feed==='films'?<button type="button" className="tsugi-watch-text-action" onClick={overview.openFilms}><Trans>View all</Trans><MovieGlyph name="forward"/></button>:undefined} loading={!rows[feed]&&!errors.includes(feed)}>{rows[feed]?.map(item=><PublicPoster key={item.id} item={item} {...shared}/>)}</MediaRow></AnimePosterGlide>)}
+    {(['films','upcoming'] as const).filter(feed=>rows[feed]?.length!==0).map(feed=><AnimePosterFocus key={feed}><MediaRow id={'anime-overview-'+feed} contained animateCards={false} shape="poster" title={feed==='films'?t`Anime films`:t`Upcoming season`} action={feed==='films'?<button type="button" className="tsugi-watch-text-action" onClick={overview.openFilms}><Trans>View all</Trans><MovieGlyph name="forward"/></button>:undefined} loading={!rows[feed]&&!errors.includes(feed)}>{rows[feed]?.map(item=><PublicPoster key={item.id} item={item} {...shared}/>)}</MediaRow></AnimePosterFocus>)}
     </>:schedule?<><header className="tsugi-discover-intro"><h1><Trans>Airing schedule</Trans></h1><select className="tsugi-menu-select" aria-label={t`Broadcast day`} value={scheduleDay} onChange={event=>setScheduleDay(event.target.value as AnimeScheduleDay|'today')}><option value="today"><Trans>Today</Trans></option>{animeScheduleDays.map(value=><option key={value} value={value}>{weekdayLabels[value]}</option>)}</select></header>
       {onFollow&&<div className="tsugi-watch-text-tabs" role="group" data-selection-glide="border" data-glide-finish="cinematic" aria-label={t`Schedule view`}>
         <button type="button" aria-pressed={!showFollowed} onClick={()=>setShowFollowed(false)}><Trans>All broadcasts</Trans></button>
@@ -452,7 +452,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
           {!seasonal&&controls}
         </header>
         {!!genres.length&&<nav className="tsugi-anime-genre-actions" aria-label={t`Anime genres`}><BeuiNavigation<string> label={t`Anime genres`} value={genre} onChange={setGenre} choices={[{value:"",label:t`All genres`},...genres.map(value=>({value,label:options.find(option=>option.name===value)?.label??value}))]}/></nav>}
-        <AnimePosterGlide className={layout==='poster'?'tsugi-anime-poster-grid':seasonal?'tsugi-anime-season-grid':'tsugi-anime-mosaic'} data-layout={layout}>{results.slice(0,visible).map(item=>layout==='poster'?<PublicPoster key={item.id} item={item} {...shared}/>:<PublicTile key={item.id} item={item} {...shared}/>)}</AnimePosterGlide>
+        <AnimePosterFocus className={layout==='poster'?'tsugi-anime-poster-grid':seasonal?'tsugi-anime-season-grid':'tsugi-anime-mosaic'} data-layout={layout}>{results.slice(0,visible).map(item=>layout==='poster'?<PublicPoster key={item.id} item={item} {...shared}/>:<PublicTile key={item.id} item={item} {...shared}/>)}</AnimePosterFocus>
         {!results.length&&!pending&&!(remoteCatalogue&&catalogueResult?.error)&&<p className="tsugi-anime-empty"><Trans>No anime in this selection.</Trans></p>}
         {visible<results.length&&<button type="button" className="tsugi-discover-button tsugi-discover-more" onClick={()=>setVisible(n=>n+24)}><Trans>Load more anime</Trans><MovieGlyph name="forward"/></button>}
       </section>

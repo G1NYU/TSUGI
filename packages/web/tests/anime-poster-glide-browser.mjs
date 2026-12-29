@@ -3,33 +3,21 @@ import {join} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {installStremioFixture} from './stremio-addons-browser.mjs';
 
-// The reference's moving outline must be one real, non-intercepting frame,
-// not separate fading borders. Test the actual overview shelf, including the
-// shared carousel's keyboard-driven scroll at compact width.
+// Keep the real poster hitboxes and carousel stationary on hover. Explicit
+// keyboard navigation and hero buttons still select/reveal exact identities.
 export async function assertFeaturedPosterGlide(page,screenshotDir){
   const shelf=page.locator('[data-ui="anime-featured-shelf"]');
   const posters=shelf.getByRole('button',{name:/^Kai anime fixture(?: \d+| two)?$/});
-  const marker=shelf.locator('.tsugi-anime-glide-marker');
   const measure=()=>shelf.evaluate(el=>{
     const rect=node=>{const r=node.getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
-    const selected=el.querySelector('[data-anime-selected] [data-ui="poster-card"]');
-    const active=el.querySelector('[data-anime-glide-current]');
-    const ring=el.querySelector('.tsugi-anime-glide-marker');
-    const viewport=el.querySelector('.tsugi-anime-glide-clip');
-    return {selected:selected?.getAttribute('aria-label'),active:active?.getAttribute('aria-label'),
+    const track=el.querySelector('.UI-Carousel__innerContent');
+    const view=el.querySelector('.UI-Carousel__content');
+    return {selected:el.querySelector('[data-anime-selected] [data-ui="poster-card"]')?.getAttribute('aria-label'),
       hero:document.querySelector('.tsugi-anime-hero')?.getAttribute('data-feature-id'),
-      ring:rect(ring),art:active?rect(active.querySelector('[data-ui="poster-card-image"]')):null,
-      card:active?[active.offsetWidth,active.offsetHeight]:null,clip:rect(viewport),pointer:getComputedStyle(viewport).pointerEvents,
-      animation:ring.getAnimations().length,visible:!viewport.hidden};
+      boxes:[...el.querySelectorAll('[data-ui="poster-card"]')].map(rect),
+      track:track?.getAttribute('style'),scroll:view?.scrollLeft};
   });
-  const aligned=async()=>{
-    await page.waitForFunction(()=>{const shelf=document.querySelector('[data-ui="anime-featured-shelf"]');
-      const art=shelf?.querySelector('[data-anime-glide-current] [data-ui="poster-card-image"]'),ring=shelf?.querySelector('.tsugi-anime-glide-marker');
-      if(!art||!ring)return false;
-      const a=art.getBoundingClientRect(),b=ring.getBoundingClientRect();
-      return Math.abs(a.x-b.x)<1.5&&Math.abs(a.y-b.y)<1.5&&Math.abs(a.width-b.width)<1.5&&Math.abs(a.height-b.height)<1.5&&!ring.getAnimations().length;
-    });
-  };
+  const selected=async poster=>{await page.waitForFunction(name=>document.querySelector('[data-ui="anime-featured-shelf"] [data-anime-selected] [data-ui="poster-card"]')?.getAttribute('aria-label')===name,await poster.getAttribute('aria-label'));};
   for(const [width,height] of [[1861,1096],[440,900]]){
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.setViewportSize({width,height});
@@ -80,60 +68,42 @@ export async function assertFeaturedPosterGlide(page,screenshotDir){
     await posters.first().scrollIntoViewIfNeeded();
     await page.keyboard.press('Tab');
     await posters.first().focus();
-    await aligned();
+    await selected(posters.first());
     const before=await measure();
-    assert.equal(before.selected,await posters.first().getAttribute('aria-label'));
-    assert.equal(before.pointer,'none','outline never intercepts the existing poster button');
-    assert.equal(before.visible,true);
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-poster-glide-before-'+width+'.png')});
-    // Observe real animation on the next key, freeze at mid-flight to capture
-    // the frame reliably even when screenshot readback is slow.
-    await marker.evaluate(ring=>{window.__animePosterMotion=new Promise(resolve=>{
-      let n=0;
-      const sample=()=>{
-        const animation=ring.getAnimations()[0];
-        if(animation){animation.pause();animation.currentTime=85;requestAnimationFrame(()=>resolve(true));}
-        else if(++n<90)requestAnimationFrame(sample);else resolve(false);
-      };requestAnimationFrame(sample);
-    });});
+    assert.equal(await shelf.locator('.tsugi-anime-glide-marker,.tsugi-anime-glide-clip').count(),0,'no travelling overlay exists');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-stationary-cover-before-'+width+'.png')});
     await page.keyboard.press('ArrowRight');
-    await posters.nth(1).waitFor();
-    assert.ok(await page.evaluate(()=>window.__animePosterMotion),'one marker animates between actual poster targets');
-    const mid=await measure();
-    assert.equal(mid.selected,await posters.nth(1).getAttribute('aria-label'),'keyboard preview changes exact featured identity');
-    assert.equal(mid.active,mid.selected,'highlight and selected hero agree');
-    assert.ok(Math.abs(mid.ring[0]-mid.art[0])>3,'mid-flight outline is visibly between the artwork edges: '+JSON.stringify(mid));
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-poster-glide-mid-'+width+'.png')});
-    await marker.evaluate(el=>el.getAnimations().forEach(animation=>animation.finish()));
-    await aligned();
-    const after=await measure();
-    assert.equal(after.hero,await posters.nth(1).evaluate(el=>el.closest('[data-anime-feature-id]').dataset.animeFeatureId));
-    assert.ok(after.art[0]>=after.clip[0]-2&&after.art[0]+after.art[2]<=after.clip[0]+after.clip[2]+2,'shared carousel glides the keyboard target into its scroll viewport: '+JSON.stringify(after));
-    assert.deepEqual(after.card,before.card,'glide does not resize card hit targets');
+    await selected(posters.nth(1));
+    assert.equal(await posters.nth(1).evaluate(el=>document.activeElement===el),true);
     if(width>760){
-      // A real mouse move must override a previous keyboard preview without
-      // stealing its focus, and the marker must survive a quick reversal.
       const third=posters.nth(2),second=posters.nth(1);
       const point=await third.evaluate(el=>{const r=el.querySelector('[data-ui="poster-card-image"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
+      const stationary=await measure();
       await page.mouse.move(point.x,point.y);
-      await page.waitForFunction(()=>document.querySelector('[data-ui="anime-featured-shelf"] [data-anime-selected] [data-ui="poster-card"]')===document.querySelectorAll('[data-ui="anime-featured-shelf"] [data-ui="poster-card"]')[2]);
+      await page.waitForFunction(()=>{const card=document.querySelector('[data-ui="anime-featured-shelf"] button[data-ui="poster-card"]:hover');return card&&getComputedStyle(card.querySelector('[data-ui="poster-card-image"]')).outlineStyle==='solid';});
+      await page.waitForTimeout(300);
       assert.equal(await third.evaluate(el=>el.matches(':hover')),true);
-      assert.equal(await second.evaluate(el=>document.activeElement===el),true,'hover preview never steals keyboard focus');
-      const reverse=await second.evaluate(el=>{const r=el.querySelector('[data-ui="poster-card-image"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
+      assert.equal(await second.evaluate(el=>document.activeElement===el),true,'hover never steals focus');
+      const hovered=await measure();
+      assert.equal(hovered.hero,stationary.hero,'hover does not change the hero');
+      assert.deepEqual(hovered.boxes,stationary.boxes,'hover never moves a poster or neighboring hitbox');
+      assert.equal(hovered.track,stationary.track,'hover does not drive the carousel');
+      assert.equal(hovered.scroll,stationary.scroll);
+      const local=await third.evaluate(el=>{const art=el.querySelector('[data-ui="artwork"]'),frame=el.querySelector('[data-ui="poster-card-image"]');return {transform:getComputedStyle(art).transform,scale:getComputedStyle(art).scale,outline:getComputedStyle(frame).outlineStyle};});
+      assert.ok(local.outline==='solid'&&(local.transform!=='none'||local.scale!=='none'),'only the hovered artwork responds '+JSON.stringify(local));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-stationary-cover-hover-'+width+'.png')});
+      const reverse=await posters.first().evaluate(el=>{const r=el.querySelector('[data-ui="poster-card-image"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
       await page.mouse.move(reverse.x,reverse.y);
-      await aligned();
-      assert.equal((await measure()).selected,await second.getAttribute('aria-label'),'rapid reversal lands on the latest real artwork');
+      await page.mouse.move(point.x,point.y);
+      assert.equal((await measure()).hero,stationary.hero,'rapid passes never switch featured identity');
       await page.mouse.move(2,2);
     }
-
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-poster-glide-after-'+width+'.png')});
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.keyboard.press('ArrowLeft');
-    await aligned();
-    const reduced=await measure();
-    assert.equal(reduced.selected,before.selected,'reduced-motion keyboard selection still changes the featured title');
-    assert.equal(reduced.animation,0,'reduced motion does not animate the outline');
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-poster-glide-reduced-'+width+'.png')});
+    await selected(posters.first());
+    assert.equal((await measure()).selected,before.selected,'reduced-motion keyboard selection still changes the featured title');
+    assert.equal(await posters.first().evaluate(el=>{const art=el.querySelector('[data-ui="artwork"]');return getComputedStyle(art).transform==='none'&&getComputedStyle(art).scale==='none';}),true,'reduced motion keeps the artwork stationary');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-stationary-cover-reduced-'+width+'.png')});
     // Explicit hero controls can wrap to an offscreen title. Reveal that item
     // without stealing focus or changing the poster's click target.
     const hero=page.locator('.tsugi-anime-hero');
@@ -141,7 +111,6 @@ export async function assertFeaturedPosterGlide(page,screenshotDir){
     const next=hero.getByRole('button',{name:'Next featured title'});
     await previous.focus();
     await previous.press('Enter');
-    const last=posters.last();
     await page.waitForFunction(()=>{const shelf=document.querySelector('[data-ui="anime-featured-shelf"]');
       const selected=shelf?.querySelector('[data-anime-selected] [data-ui="poster-card-image"]');
       const clip=shelf?.querySelector('.UI-Carousel__content');
@@ -149,26 +118,26 @@ export async function assertFeaturedPosterGlide(page,screenshotDir){
       const a=selected.getBoundingClientRect(),b=clip.getBoundingClientRect();
       return a.left>=b.left-1&&a.right<=b.right+1;
     });
-    assert.equal((await measure()).selected,await last.getAttribute('aria-label'),'hero previous wraps to and reveals the last actual poster');
+    assert.notEqual((await measure()).selected,before.selected,'explicit hero previous reveals another actual poster');
     assert.equal(await previous.evaluate(el=>document.activeElement===el),true,'hero reveal does not steal focus');
     await next.press('Enter');
     await page.waitForFunction(()=>{const shelf=document.querySelector('[data-ui="anime-featured-shelf"]');
-      const first=shelf?.querySelector('[data-ui="poster-card-image"]'),clip=shelf?.querySelector('.UI-Carousel__content');
+      const first=shelf?.querySelector('[data-anime-selected] [data-ui="poster-card-image"]'),clip=shelf?.querySelector('.UI-Carousel__content');
       return first&&clip&&first.getBoundingClientRect().left>=clip.getBoundingClientRect().left-1;
     });
-
+    assert.equal((await measure()).selected,before.selected,'explicit next returns to exact prior hero');
   }
   await page.evaluate(()=>document.activeElement?.blur());
   await page.mouse.move(2,2);
   await page.emulateMedia({reducedMotion:'no-preference'});
-  console.log('PASS real Anime poster outline and shared carousel glide at desktop and compact widths, including reduced motion');
+  console.log('PASS stationary Anime poster hover, stable hitboxes and exact keyboard/hero selection at desktop and compact widths, including reduced motion');
 }
 
 export async function verifyAnimePosterGlideBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1861,height:1096},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(18000);
   const art=await Promise.all(['art-train.webp','art-neon.webp','art-torii.webp','hero-kagezora.webp'].map(name=>readFile(new URL('../public/design/anime/'+name,import.meta.url))));
-  const titles=Array.from({length:12},(_,i)=>({mal_id:57000+i,title:'Kai anime fixture '+(i+1),type:'TV',year:2026,season:'fall',rating:'PG-13 - Teens 13 or older',airing:true,score:8.5,genres:[{name:'Fantasy'}],synopsis:'Synthetic anime catalogue synopsis.',images:{jpg:{image_url:`https://cdn.myanimelist.net/images/anime/7/${57000+i}.jpg`}}}));
+  const titles=Array.from({length:20},(_,i)=>({mal_id:57000+i,title:'Kai anime fixture '+(i+1),type:'TV',year:2026,season:'fall',rating:'PG-13 - Teens 13 or older',airing:i<3,members:20000-i*500,score:8.5,genres:[{name:'Fantasy'}],synopsis:'Synthetic anime catalogue synopsis.',images:{jpg:{image_url:`https://cdn.myanimelist.net/images/anime/7/${57000+i}.jpg`}}}));
   let seasonRequests=0;
   const airingRequests=[],seasonalRequests=[];
   let failSecondPage=true,failSeasonPage=true;
@@ -217,6 +186,13 @@ export async function verifyAnimePosterGlideBrowser({browser,origin,installDeskt
           const data=number===1?airing.slice(0,100):[...airing.slice(100),airing[0],{...airing[0],mal_id:58999,airing:false},{...airing[0],mal_id:58998,rating:'Rx - Hentai'}];
           return json({data,pagination:{has_next_page:number===1}});
         }
+        if(path.endsWith('/seasons/now')&&url.searchParams.get('order_by')==='members'){
+          seasonRequests++;
+          assert.equal(url.searchParams.get('sort'),'desc');
+          assert.equal(url.searchParams.get('limit'),'100');
+          assert.equal(url.searchParams.has('status'),false,'seasonal popularity is not limited to still-airing shows');
+          return json({data:[...titles.slice(0,4),{...titles[0],mal_id:57999,rating:'Rx - Hentai'},...titles.slice(4)],pagination:{has_next_page:false}});
+        }
         if(path.endsWith('/seasons/now')&&url.searchParams.get('limit')==='100'){
           const number=Number(url.searchParams.get('page'));lineupRequests.push(number);
           if(number===2&&failSeasonPage){failSeasonPage=false;return route.fulfill({status:503,headers,json:{error:'fixture outage'}});}
@@ -239,7 +215,9 @@ export async function verifyAnimePosterGlideBrowser({browser,origin,installDeskt
     await page.goto(origin);
     await page.locator('[data-ui="tsugi-desktop-rail"]:visible').getByRole('button',{name:'Anime',exact:true}).click();
     await page.locator('[data-kai-pane="anime"] [data-ui="anime-featured-shelf"]').waitFor({timeout:20000});
-    assert.equal(await page.locator('[data-ui="anime-featured-shelf"] [data-ui="poster-card"]').count(),titles.length);
+    const featuredNames=await page.locator('[data-ui="anime-featured-shelf"] [data-ui="poster-card"]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label')));
+    assert.deepEqual(featuredNames,titles.slice(0,16).map(item=>item.title),'ranked seasonal shelf includes completed titles and excludes unsafe filler');
+    assert.equal(await page.locator('[data-ui="anime-featured-shelf"] [data-ui="poster-card"]').count(),16);
     await assertFeaturedPosterGlide(page,screenshotDir);
     assert.equal(seasonRequests,1,'previewing titles in the shared season shelf does not fetch another season');
     assert.ok(await page.evaluate(()=>!window.__stremioFixture.calls.some(c=>['stream','catalog','watch-history','prepare-playback'].includes(c.action?.kind))), 'selection only previews metadata, never starts retired Watch playback');
@@ -311,6 +289,7 @@ export async function verifyAnimePosterGlideBrowser({browser,origin,installDeskt
     console.log('PASS: full Airing catalogue paginates, retains partial results, retries, deduplicates, filters, and reuses the successful cache.');
     // Seasonal is a different provider lineup, not the Discover debut-season filter.
     await page.locator('[data-kai-pane="anime"] .tsugi-anime-nav').getByRole('button',{name:'Overview',exact:true}).click();
+    assert.deepEqual(await page.locator('[data-ui="anime-featured-shelf"] [data-ui="poster-card"]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),featuredNames,'overview revisit never reshuffles ranked row');
     await page.locator('[data-ui="anime-featured-shelf"]').getByRole('button',{name:'View all',exact:true}).click();
     const stats=page.locator('.tsugi-anime-stat-grid');
     await catalogue.getByText('25 titles loaded',{exact:true}).waitFor();

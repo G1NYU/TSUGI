@@ -808,7 +808,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       const data=genreId&&genreNames[genreId]?[extra(91000+Number(genreId),genreNames[genreId]+' genre fixture',genreNames[genreId]),extra(91999,'Mismatched genre fixture','Drama')]:
         url.searchParams.get('filter')==='bypopularity'?[base,...['Fantasy','Mystery','Drama','Action'].map((genre,i)=>extra(90040+i,'Popular anime fixture '+(i+2),genre))]:
         url.pathname.endsWith('/seasons/upcoming')?[extra(90044,'Upcoming anime fixture','Fantasy')]:
-        url.pathname.endsWith('/seasons/now')?[base,extra(90046,'Completed seasonal fixture','Action')]:[base];
+        url.pathname.endsWith('/seasons/now')?(url.searchParams.get('order_by')==='members'?[base]:[base,extra(90046,'Completed seasonal fixture','Action')]):[base];
       return route.fulfill({json:{data},headers:{'access-control-allow-origin':'*'}});
     });
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){

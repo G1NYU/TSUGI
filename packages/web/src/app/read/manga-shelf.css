@@ -214,8 +214,7 @@
 
 .reader-catch-up { background:var(--tsugi-surface); border:1px solid var(--tsugi-border); }
 
-/* A portrait reading shelf, with one travelling selection rim over the
-   actual jacket rather than a frame around the whole row. */
+/* Continue reading: fixed jackets with local highlight and artwork-only motion. */
 :root[data-host='desktop'] [data-page='read'] .tsugi-reading-resume .manga-featured-posters {
   --manga-feature-width:clamp(112px,12vw,176px);
   --manga-feature-gap:clamp(10px,1vw,16px);
@@ -271,27 +270,22 @@
   display:-webkit-box;
   font:620 clamp(15px,1.3vw,20px)/1.28 var(--offcut-reference-font,var(--tsugi-font));
 }
-.manga-featured-rim {
-  position:absolute;
-  pointer-events:none;
-  z-index:2;
-  inset-block-start:4px;
-  inset-inline-start:1px;
-  inline-size:calc(var(--manga-feature-width) - 2px);
-  block-size:calc(var(--manga-feature-width) * 1.5 - 2px);
-  border:2px solid color-mix(in srgb,var(--tsugi-accent) 72%,var(--tsugi-ink));
-  border-radius:var(--tsugi-radius-small,6px);
-  transform:translateX(calc(var(--manga-feature-index) * (var(--manga-feature-width) + var(--manga-feature-gap))));
-  transition:transform 300ms cubic-bezier(.22,1,.36,1);
+.manga-featured-poster[aria-current='location'] .tsugi-manga-cover {
+  outline:2px solid var(--tsugi-focus,var(--tsugi-accent));
+  outline-offset:-2px;
 }
-[dir=rtl] .manga-featured-rim {
-  transform:translateX(calc(-1 * var(--manga-feature-index) * (var(--manga-feature-width) + var(--manga-feature-gap))));
+@media (hover:hover) and (pointer:fine) {
+  .manga-featured-poster:not(:disabled):hover .tsugi-manga-cover {
+    outline:2px solid color-mix(in srgb,var(--tsugi-focus,#fff) 78%,transparent);
+    outline-offset:-2px;
+  }
 }
-@media (prefers-reduced-motion:reduce) {
-  .manga-featured-rim { transition:none; }
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .manga-featured-poster .tsugi-manga-cover > img {transition:transform 180ms cubic-bezier(.16,1,.3,1)}
+  .manga-featured-poster:not(:disabled):hover .tsugi-manga-cover > img {transform:scale(1.04)}
 }
 @media (forced-colors:active) {
-  .manga-featured-rim { border-color:Highlight; }
+  .manga-featured-poster[aria-current='location'] .tsugi-manga-cover {outline-color:Highlight}
 }
 .manga-feature-author,.manga-feature-chapter { display:block; line-height:1.55; }
 .manga-feature-chapter { font-weight:550; }

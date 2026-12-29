@@ -228,19 +228,19 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-closed-desktop.png'),animations:'allow'});
     assert.ok(Math.abs(closedHero[1]-initialHero[1])<=1,'closing the dialog preserves hero height within rounding');
     assert.ok(Math.abs(closedHero[0]-initialHero[0])<=8,'closing the dialog changes hero width by at most the 8px scrollbar: '+JSON.stringify({initialHero,closedHero}));
-    assert.match(await hero.locator('.tsugi-anime-hero-controls').textContent(),/1\s*\/\s*15/,'the bounded season feed contributes all 15 confirmed titles, not four');
+    assert.match(await hero.locator('.tsugi-anime-hero-controls').textContent(),/1\s*\/\s*16/,'the bounded season feed contributes all 16 ranked seasonal titles, including a completed title');
     const nav=hero.getByRole('group',{name:'Featured titles',exact:true});
     const first=await current();
     await previous.press('Enter');
-    assert.match(await nav.textContent(),/15\s*\/\s*15/,'previous wraps to the last shuffled entry');
+    assert.match(await nav.textContent(),/16\s*\/\s*16/,'previous wraps to the last shuffled entry');
     await next.press('Enter');
     assert.equal(await current(),first,'next wraps back to the first shuffled entry');
     const visited=[first];
-    for(let i=1;i<titles.length;i++){
+    for(let i=1;i<16;i++){
       await next.press('Enter');
       visited.push(await current());
     }
-    assert.deepEqual([...visited].sort(),titles.map(item=>`mal:${item.mal_id}`).sort(),'the complete deck visits each eligible title once');
+    assert.deepEqual([...visited].sort(),[...titles.map(item=>`mal:${item.mal_id}`),'mal:56900'].sort(),'the complete deck visits each eligible title once');
     await next.press('Enter');
     assert.equal(await current(),first,'finishing the loop returns to the first tile');
     await page.clock.runFor(6200);
