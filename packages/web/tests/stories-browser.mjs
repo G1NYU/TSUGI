@@ -690,10 +690,36 @@ export async function verifyStoriesFloatingGlassBrowser({browser,origin,installD
     skin=await material();
     assert.equal(skin.filter,'none');assert.notEqual(skin.fill,'rgba(0, 0, 0, 0)');assert.equal(skin.width,'1px');
     await doc.detach();
+    const beforeStories=await page.evaluate(()=>window.__readerFixture.nativeRequest);
+    assert.ok(beforeStories,'the exact native music request is active');
+    await page.evaluate(()=>new Promise(resolve=>{
+      window.__readerFixture.emitNativeMusicPosition(47);
+      requestAnimationFrame(()=>requestAnimationFrame(resolve));
+    }));
     await manga.locator('.tsugi-reading-rail').getByRole('button',{name:'AI Slop Stories',exact:true}).click();
-    await page.locator('[data-page="stories"]').waitFor({state:'visible'});
-    await dock.getByRole('button',{name:'Play',exact:true}).waitFor();
-    assert.equal(await loads(),1,'Stories still reserves the video environment and opens no second audio decoder');
+    const stories=page.locator('[data-page="stories"]');
+    await stories.waitFor({state:'visible'});
+    // The video-reserved Stories workspace hides controls which cannot play.
+    // Prove actual audio suspension, rather than a paused-looking button.
+    await dock.waitFor({state:'hidden'});
+    await page.waitForFunction(request=>{
+      const f=window.__readerFixture;
+      return !f.nativeRequest&&f.nativeMessages.some(m=>m.type==='music-audio-control'&&m.request===request&&m.action==='stop');
+    },beforeStories);
+    assert.equal(await loads(),1,'Stories reserves the video environment and opens no second audio decoder');
+    await stories.locator('.tsugi-rail-media button[data-name=music]').click();
+    const player=music.getByRole('region',{name:'Music player',exact:true});
+    const play=player.getByRole('button',{name:'Play',exact:true});
+    await play.waitFor();
+    assert.equal(await loads(),1,'returning to Music retains paused state without automatic restart');
+    await play.click();
+    await page.waitForFunction(oldRequest=>{
+      const f=window.__readerFixture,request=f.nativeRequest;
+      return !!request&&request!==oldRequest&&f.nativeMessages.some(m=>m.type==='music-audio-control'&&m.request===request&&m.action==='seek'&&m.value===47);
+    },beforeStories);
+    const resumed=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load'));
+    assert.equal(resumed.length,2,'only explicit resume opens a new native decoder');
+    assert.equal(resumed[0].url,resumed[1].url,'Stories preserves the exact recording');
   }finally{await page.close();}
   const floating=await browser.newPage({viewport:{width:340,height:280},locale:'en-GB',reducedMotion:'reduce'});
   floating.setDefaultTimeout(13_000);
