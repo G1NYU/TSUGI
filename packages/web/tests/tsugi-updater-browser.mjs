@@ -200,12 +200,12 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     assert.equal(await popup.getByText(/SHA-256 verified/).count(),0);
     assert.equal(await popup.getByRole('button',{name:'Retry installation',exact:true}).count(),0);
     await capture('06-error');
-    await popup.getByRole('button',{name:'Retry download',exact:true}).click();
+    await popup.getByRole('button',{name:'Retry download and install',exact:true}).click();
     await popup.getByRole('heading',{name:'Downloading update',exact:true}).waitFor();
     await page.evaluate(()=>window.__updaterFixture.emitResult(null,'c'.repeat(64)));
     await popup.getByRole('alert').filter({hasText:/didn’t pass verification/}).waitFor();
     assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),2,'a checksum mismatch never starts setup');
-    await popup.getByRole('button',{name:'Retry download',exact:true}).click();
+    await popup.getByRole('button',{name:'Retry download and install',exact:true}).click();
     await page.evaluate(()=>{window.__updaterFixture.installError=null;window.__updaterFixture.emitResult();});
     await popup.getByRole('heading',{name:'Installing update',exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),3,'successful retry runs verified setup without another click');
@@ -340,12 +340,12 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     await page.evaluate(()=>window.__updaterFixture.emitResult()); // Setup digest cannot substitute after ZIP stage.
     await popup.getByRole('alert').filter({hasText:/didn’t pass verification/}).waitFor();
     assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0);
-    await popup.getByRole('button',{name:'Retry download',exact:true}).click();
+    await popup.getByRole('button',{name:'Retry download and install',exact:true}).click();
     await prepareFast();
     await emitFastResult('update-integrity');
     await popup.getByRole('alert').filter({hasText:/didn’t pass verification/}).waitFor();
     assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0,'failed stage never starts Setup or restart');
-    await popup.getByRole('button',{name:'Retry download',exact:true}).click();
+    await popup.getByRole('button',{name:'Retry download and install',exact:true}).click();
     await prepareFast();
     await emitFastResult();
     await popup.getByRole('button',{name:'Retry installation',exact:true}).waitFor();
@@ -368,7 +368,7 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     await emitFastResult();
     await popup.getByRole('alert').filter({hasText:/didn’t pass verification/}).waitFor();
     assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0,'ZIP proof cannot substitute after explicit Setup fallback');
-    await popup.getByRole('button',{name:'Retry download',exact:true}).click();
+    await popup.getByRole('button',{name:'Retry download and install',exact:true}).click();
     await prepareFast();
     await page.evaluate(()=>{
       const f=window.__updaterFixture;
@@ -389,6 +389,11 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     await page.waitForFunction(()=>window.__updaterFixture.downloads.length===1);
     assert.equal(await popup.count(),0,'fast background preparation never opens the popup');
     await region.getByRole('button',{name:'View update progress',exact:true}).click();
+    await prepareFast();
+    await emitFastResult('update-storage');
+    await popup.getByRole('alert').filter({hasText:/couldn’t be saved/}).waitFor();
+    assert.equal(await popup.getByRole('button',{name:'Retry download and install',exact:true}).count(),0,'background failure retains download-only retry');
+    await popup.getByRole('button',{name:'Retry download',exact:true}).click();
     await prepareFast();
     await emitFastResult();
     await popup.getByRole('button',{name:'Install update',exact:true}).waitFor();

@@ -99,7 +99,7 @@ function UpdateDialog({update,onClose}:{update:TsugiUpdate;onClose:()=>void}){
     {update.phase==='error'&&<p role="alert">{updateError(update.error)}</p>}
     {(ready||(update.phase==='error'&&update.error!=='update-release-changed'))&&<footer>
       {ready?<button type="button" className="tsugi-read-action tsugi-update-primary" data-focus="own" onClick={()=>void installTsugiUpdate()}>{ready.retryError?<Trans>Retry installation</Trans>:<Trans>Install update</Trans>}</button>:
-        <button type="button" className="tsugi-read-action tsugi-update-primary" data-focus="own" onClick={()=>void downloadTsugiUpdate()}><Trans>Retry download</Trans></button>}
+        <button type="button" className="tsugi-read-action tsugi-update-primary" data-focus="own" onClick={()=>void downloadTsugiUpdate(update.phase==='error'&&update.installWhenReady)}>{update.phase==='error'&&update.installWhenReady?<Trans>Retry download and install</Trans>:<Trans>Retry download</Trans>}</button>}
     </footer>}
   </dialog>;
 }

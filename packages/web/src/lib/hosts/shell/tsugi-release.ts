@@ -18,7 +18,7 @@ export type TsugiUpdate =
   | ({ phase:'downloading'|'verifying-hash'|'verifying-stage' } & TransferProgress)
   | ({ phase:'ready-to-restart'; retryError?:UpdateFailure } & ReadyUpdate)
   | { phase:'installing' }
-  | { phase:'error'; error:UpdateFailure };
+  | { phase:'error'; error:UpdateFailure; installWhenReady:boolean };
 
 const TAG=/^v(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})$/;
 const SHA=/^[a-f\d]{40}$/;
@@ -186,21 +186,25 @@ export async function downloadTsugiUpdate(installWhenReady=true){
   });
   try {
     const reply=await ask({type:'tsugi-update-download',request},'tsugi-update-result',{timeoutMs:45*60*1000,matches:message=>message.request===request});
-    if(reply.error){setUpdate({phase:'error',error:failure(reply.error)});return;}
+    if(reply.error){setUpdate({phase:'error',error:failure(reply.error),installWhenReady});return;}
     const proof=reply.data;
     if(proof&&typeof proof==='object'&&'stage' in proof&&proof.stage==='ready-to-restart'&&'tag' in proof&&
       typeof proof.tag==='string'&&TAG.test(proof.tag)&&proof.tag!==release.latestTag){
-      setUpdate({phase:'error',error:'update-release-changed'});return;
+      setUpdate({phase:'error',error:'update-release-changed',installWhenReady});return;
     }
-    const verified=proof&&typeof proof==='object'&&'stage' in proof&&proof.stage==='ready-to-restart'&&
-      'tag' in proof&&proof.tag===release.latestTag&&'sha256' in proof&&typeof proof.sha256==='string'&&
-      matchesUpdate(release,{tag:proof.tag,sha256:proof.sha256})&&matchesUpdate(lastRelease,{tag:proof.tag,sha256:proof.sha256})&&
-      (selected.offer==='setup'?proof.sha256===release.sha256:selected.offer==='portable'?proof.sha256===portable?.sha256:true);
-    if(!verified){setUpdate({phase:'error',error:'update-integrity'});return;}
-    setUpdate({phase:'ready-to-restart',tag:release.latestTag,sha256:proof.sha256});
+    if(!proof||typeof proof!=='object'||!('stage' in proof)||proof.stage!=='ready-to-restart'||
+      !('tag' in proof)||proof.tag!==release.latestTag||!('sha256' in proof)||typeof proof.sha256!=='string'){
+      setUpdate({phase:'error',error:'update-integrity',installWhenReady});return;
+    }
+    const ready={tag:release.latestTag,sha256:proof.sha256};
+    if(!matchesUpdate(release,ready)||!matchesUpdate(lastRelease,ready)||
+      (selected.offer==='setup'&&ready.sha256!==release.sha256)||(selected.offer==='portable'&&ready.sha256!==portable?.sha256)){
+      setUpdate({phase:'error',error:'update-integrity',installWhenReady});return;
+    }
+    setUpdate({phase:'ready-to-restart',...ready});
     if(installWhenReady)await installTsugiUpdate();
   } catch {
-    setUpdate({phase:'error',error:'update-network'});
+    setUpdate({phase:'error',error:'update-network',installWhenReady});
   } finally {stop();}
 }
 
@@ -216,9 +220,9 @@ export async function installTsugiUpdate(){
       if(error==='update-shutdown-blocked'||error==='update-setup-unavailable'||error==='update-busy'){
         setUpdate({phase:'ready-to-restart',tag,sha256,retryError:error});return;
       }
-      setUpdate({phase:'error',error});return;
+      setUpdate({phase:'error',error,installWhenReady:true});return;
     }
     const result=reply.data;
-    if(!result||typeof result!=='object'||!('stage' in result)||result.stage!=='installing')setUpdate({phase:'error',error:'update-not-ready'});
-  } catch {setUpdate({phase:'error',error:'update-setup-unavailable'});}
+    if(!result||typeof result!=='object'||!('stage' in result)||result.stage!=='installing')setUpdate({phase:'error',error:'update-not-ready',installWhenReady:true});
+  } catch {setUpdate({phase:'error',error:'update-setup-unavailable',installWhenReady:true});}
 }
