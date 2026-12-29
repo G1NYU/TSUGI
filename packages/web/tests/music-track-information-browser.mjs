@@ -220,7 +220,14 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     await page.keyboard.press('Escape');
     await queueMenu.waitFor({state:'hidden'});
     assert.equal(await queueButton.getAttribute('aria-expanded'),'false');
-    assert.ok(await queueButton.evaluate(button=>document.activeElement===button),'shared explicit menu restores focus to its actual visible button');
+    // Menu expanded state changes before Radix's close-autofocus lifecycle.
+    // Wait for that actual exact opener focus, never accept a different row.
+    const queueFocusRestored=await queueButton.evaluate(async button=>{
+      const deadline=performance.now()+3500;
+      while(document.activeElement!==button&&performance.now()<deadline)await new Promise(resolve=>requestAnimationFrame(resolve));
+      return document.activeElement===button;
+    });
+    assert.ok(queueFocusRestored,'shared explicit menu restores focus to its actual visible button');
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue),beforeLarge,'open/dismiss does not alter queue');
     await queueButton.click();
     await queueMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
