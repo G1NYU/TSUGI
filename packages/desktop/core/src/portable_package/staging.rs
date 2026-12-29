@@ -357,15 +357,20 @@ impl PreparedVersion {
     pub fn report(&self) -> &StagingReport { &self.report }
     pub fn executable(&self) -> PathBuf { self.stage.root.join("current").join("Tsugi.exe") }
 
-    /// Retain the directory only after the same locked journal has committed
-    /// this exact candidate. Existing installed data is never part of Stage.
-    pub fn retain(mut self, store: &JournalStore) -> Result<()> {
-        if self.stage.root.parent() != Some(store.root()) ||
-            store.load()?.as_ref().is_none_or(|journal| journal.active() != &self.version) {
-            return Err("Verified candidate has not been committed.");
+    /// Commit only after the controller receives proof of readiness from
+    /// the exact launched process. Disarm deletion *before* attempting
+    /// atomic commit: a failed/ambiguous commit or panic must never remove
+    /// the now possibly-active version. Unknown/uncommitted stages are left
+    /// for separately authenticated cleanup, not recursively deleted.
+    pub fn confirm(mut self, store: &JournalStore, transaction: &str, launched: &Version) -> Result<()> {
+        if self.stage.root.parent() != Some(store.root()) || launched != &self.version {
+            return Err("Started candidate does not match the verified stage.");
         }
+        let prior = store.load()?.ok_or("Missing version journal.")?;
+        let mut next = prior.clone();
+        next.confirm(transaction, launched)?;
         self.stage.closed = true;
-        Ok(())
+        store.replace(Some(&prior), &next)
     }
 }
 
