@@ -5,6 +5,7 @@ param(
     [switch]$UpstreamLayout
 )
 $ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
 $runtimeRoot = (Resolve-Path -LiteralPath $Runtime).Path
 $java = Join-Path $runtimeRoot 'jre/bin/java.exe'
 # Preserve the known-working upstream relative layout for both staging paths.
@@ -103,12 +104,32 @@ server.globalUpdateInterval = 0
                 $status = [int]$response.StatusCode
                 $body = $null
                 $content = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-                if ($status -eq 200 -or $response.Content.Headers.ContentType.MediaType -match 'json' -or $content.TrimStart().StartsWith('{')) {
-                    $body = $content | ConvertFrom-Json
+                $contentType = $response.Content.Headers.ContentType
+                if ($status -eq 200 -or ($null -ne $contentType -and $contentType.MediaType -match 'json') -or $content.TrimStart().StartsWith('{')) {
+                    $body = $content | ConvertFrom-Json -AsHashtable
+                }
+                # GraphQL omits errors on success and can omit data on refusal.
+                # Dictionary indexing and explicit shape checks keep those valid
+                # responses usable even when the caller uses StrictMode Latest.
+                $errors = $null
+                $responseData = $null
+                $version = $null
+                $sources = $null
+                if ($body -is [Collections.IDictionary]) {
+                    $errors = $body['errors']
+                    $responseData = $body['data']
+                    if ($responseData -is [Collections.IDictionary]) {
+                        $sources = $responseData['sources']
+                        $about = $responseData['aboutServer']
+                        if ($about -is [Collections.IDictionary]) { $version = $about['version'] }
+                    }
                 }
                 return @{
                     Status = $status
-                    Body = $body
+                    Errors = $errors
+                    Data = $responseData
+                    Version = $version
+                    Sources = $sources
                     BasicChallenge = @($response.Headers.WwwAuthenticate | Where-Object { $_.Scheme -eq 'Basic' }).Count -gt 0
                 }
             } finally { $response.Dispose() }
@@ -128,10 +149,9 @@ server.globalUpdateInterval = 0
             $result = Invoke-ReadingProbe 'valid'
             $last = "HTTP $($result.Status)"
             if ($result.Status -eq 200) {
-                $body = $result.Body
-                if ($body.errors) {
-                    $last += ': GraphQL errors (' + @($body.errors).Count + ')'
-                } elseif ($body.data.aboutServer.version -and $null -ne $body.data.sources) {
+                if ($result.Errors) {
+                    $last += ': GraphQL errors (' + @($result.Errors).Count + ')'
+                } elseif ($result.Version -and $null -ne $result.Sources) {
                     $ready = $true
                     break
                 } else {
@@ -153,7 +173,7 @@ server.globalUpdateInterval = 0
         throw "Authenticated reading GraphQL startup probe failed ($last; loopback port bound: $portBound)"
     }
     # Upstream getTachideskVersion() returns "v2.4.<commit count>".
-    if ([string]$result.Body.data.aboutServer.version -cne 'v2.4.2373') {
+    if ([string]$result.Version -cne 'v2.4.2373') {
         throw 'Unexpected reading server version'
     }
     Write-Host 'PASS: authenticated GraphQL query and exact upstream version v2.4.2373.'
@@ -168,29 +188,29 @@ server.globalUpdateInterval = 0
     $negative = @{}
     foreach ($mode in @('missing', 'invalid')) {
         $probe = Invoke-ReadingProbe $mode
-        $hasSources = $null -ne $probe.Body.data.sources
-        $errorCount = if ($probe.Body.errors) { @($probe.Body.errors).Count } else { 0 }
+        $hasSources = $null -ne $probe.Sources
+        $errorCount = if ($probe.Errors) { @($probe.Errors).Count } else { 0 }
         Write-Host "Reading auth ($mode): HTTP $($probe.Status); Basic challenge: $($probe.BasicChallenge); protected data: $hasSources; GraphQL errors: $errorCount"
         $negative[$mode] = $probe
     }
     foreach ($mode in @('missing', 'invalid')) {
         $probe = $negative[$mode]
-        if ($null -ne $probe.Body.data.sources) {
+        if ($null -ne $probe.Sources) {
             throw "Protected source query accepted $mode credentials"
         }
         # The pinned runtime returns 404 plus WWW-Authenticate: Basic for
         # both negative probes (run 45381568224). A bare 404, redirect, or
         # arbitrary error does not prove rejection; require the challenge.
-        if ($probe.Status -notin @(401, 404) -or -not $probe.BasicChallenge -or $null -ne $probe.Body.data) {
+        if ($probe.Status -notin @(401, 404) -or -not $probe.BasicChallenge -or $null -ne $probe.Data) {
             throw "Unexpected reading auth response ($mode): HTTP $($probe.Status); Basic challenge: $($probe.BasicChallenge)"
         }
     }
     # Prove the same endpoint is still available with the correct credential,
     # ruling out a missing route or a server that stopped during the probes.
     $again = Invoke-ReadingProbe 'valid'
-    if ($again.Status -ne 200 -or $again.Body.errors -or
-        $again.Body.data.aboutServer.version -cne 'v2.4.2373' -or
-        $null -eq $again.Body.data.sources) {
+    if ($again.Status -ne 200 -or $again.Errors -or
+        $again.Version -cne 'v2.4.2373' -or
+        $null -eq $again.Sources) {
         throw 'Authenticated reading endpoint failed after negative probes'
     }
     Write-Host 'PASS: bundled Java, pinned Suwayomi version, authenticated GraphQL sources, missing and invalid credentials rejected, loopback-only binding.'
