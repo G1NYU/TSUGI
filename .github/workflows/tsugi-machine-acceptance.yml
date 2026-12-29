@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [migration, success, cancel, rollback, interrupted, other-user]
+        mode: [fresh, migration, success, cancel, rollback, interrupted, other-user]
     steps:
       - uses: actions/checkout@v7
       - name: Fetch independently pinned private fixture and public predecessor
@@ -63,7 +63,7 @@ jobs:
           Check-Hash $oldSetup $old.setup_sha256
           Check-Hash $oldZip $old.zip_sha256
           $a=Fetch-Fixture $pins.a 'a'
-          $b=if('${{ matrix.mode }}' -cne 'migration'){Fetch-Fixture $pins.b 'b'}else{$null}
+          $b=if('${{ matrix.mode }}' -cnotin @('fresh','migration')){Fetch-Fixture $pins.b 'b'}else{$null}
           @{format=1;fixture_only=$true;old=$old;a=$a;b=$b}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $root 'input.json') -Encoding utf8
           "TSUGI_MACHINE_INPUT=$(Join-Path $root 'input.json')"|Out-File -LiteralPath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Real protected machine migration and native cross-token acceptance

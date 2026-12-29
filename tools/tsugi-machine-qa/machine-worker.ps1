@@ -10,7 +10,7 @@ $signals=Join-Path $lab "$role-evidence"
 $commands=Join-Path $lab "$role-commands"
 $session=[Diagnostics.Process]::GetCurrentProcess().SessionId
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-if($sid -cne $Config.workerSid -or $mode -cnotin @('migration','success','cancel','rollback','interrupted','other-user')){throw 'Wrong disposable worker'}
+if($sid -cne $Config.workerSid -or $mode -cnotin @('fresh','migration','success','cancel','rollback','interrupted','other-user')){throw 'Wrong disposable worker'}
 function Signal([string]$Kind,[hashtable]$Fields=@{}) {
     Write-MachineSignal (Join-Path $signals "$Kind.json") $Kind $nonce $Fields
 }
@@ -32,6 +32,8 @@ if($role -ceq 'secondary') {
     Signal 'secondary-closed'
     return
 }
+$profile=$null
+if($mode -cne 'fresh'){
 $old=Get-ZipWitness $Config.old.zip $Config.old.zip_sha256 $Config.old.commit $Config.old.version
 Assert-Registration $root $old.Version -AllUsers
 $start=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
@@ -42,17 +44,26 @@ $null=Command 'close-old'
 Close-ExactApp $app $legacyExe
 Signal 'old-closed'
 $null=Command 'migration-complete' 600000
+}
 Assert-Payload $root $A
 Assert-Registration $root $A.Version -AllUsers
 Assert-MachineLayout $root $A $Config.a.helper_sha256
 $null=Assert-Committed $root $A -Legacy
 Assert-NoStandardWrites $root
-Assert-Profile $profile
-# Old v1.1.9 Setup handoff directly reopens current/Tsugi.exe after migration.
-$start=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
-$app=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe']
+if($profile){Assert-Profile $profile}
+# Fresh installs use the actual stable shortcut. Legacy v1.1.9 handoff
+# directly reopens current/Tsugi.exe after the first machine migration.
+if($mode -ceq 'fresh'){
+    $start=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
+    $app=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe']
+    if(-not $start.WaitForExit(45000) -or $start.ExitCode -ne 0){throw 'Fresh machine stable launcher readiness failed'}
+    $profile=New-ProfileWitness $data $nonce
+} else {
+    $start=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
+    $app=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe']
+}
 Signal 'a-visible' @{pid=$app.Id;sid=$sid;session=$session}
-if($mode -ceq 'migration'){
+if($mode -cin @('fresh','migration')){
     $null=Command 'close-a'
     Close-ExactApp $app $legacyExe
     Assert-Profile $profile

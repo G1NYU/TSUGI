@@ -1,7 +1,7 @@
 # Windows machine updater acceptance. Actual elevated host + ordinary visible
 # workers, not an automation of UAC's secure desktop. Private diagnostic A/B
 # is never a release package. Requires exact input pins from reviewed producer.
-param([Parameter(Mandatory)][string]$InputManifest,[Parameter(Mandatory)][ValidateSet('migration','success','cancel','rollback','interrupted','other-user')][string]$Mode,[Parameter(Mandatory)][string]$Evidence)
+param([Parameter(Mandatory)][string]$InputManifest,[Parameter(Mandatory)][ValidateSet('fresh','migration','success','cancel','rollback','interrupted','other-user')][string]$Mode,[Parameter(Mandatory)][string]$Evidence)
 . (Join-Path $PSScriptRoot 'machine-common.ps1')
 if($env:RUNNER_ENVIRONMENT -cne 'github-hosted'){throw 'Disposable hosted Windows CI only'}
 $hostIdentity=[Security.Principal.WindowsIdentity]::GetCurrent()
@@ -22,7 +22,7 @@ $A=Get-ZipWitness $m.a.zip $m.a.zip_sha256 $m.a.commit $m.a.version
 Assert-MachineProtocol $A
 if($m.a.helper_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $A.Commit -ceq $old.Commit -or [version]$A.Version -le [version]$old.Version){throw 'Wrong exact machine migration identity'}
 $B=$null
-if($Mode -cne 'migration'){
+if($Mode -cnotin @('fresh','migration')){
     $B=Get-ZipWitness $m.b.zip $m.b.zip_sha256 $m.b.commit $m.b.version
     Assert-MachineProtocol $B
     if($B.Commit -ceq $A.Commit -or $B.Files['current/Tsugi.exe'] -ceq $A.Files['current/Tsugi.exe'] -or [version]$B.Version -le [version]$A.Version){throw 'Separate actual B machine fixture required'}
@@ -90,11 +90,13 @@ function Signal-To($Worker,[string]$Kind,[hashtable]$Fields=@{}){
 function Signal-From($Worker,[string]$Kind,[int]$TimeoutMs=120000){
     return Wait-MachineSignal (Join-Path $lab "$($Worker.Role)-evidence/$Kind.json") $Kind $id $TimeoutMs $Worker.Process
 }
-function Install-Default([string]$Path,[string]$Digest){
+function Install-Default([string]$Path,[string]$Digest,[switch]$FreshAllUsers){
     Assert-Hash $Path $Digest
     # No scope and no destination override. Old public default is ALLUSERS;
     # next Setup must reuse existing HKLM scope and canonical folder.
-    $p=Start-Process -FilePath $Path -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=desktopicon' -Wait -PassThru
+    $args='/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=desktopicon'
+    if($FreshAllUsers){$args='/ALLUSERS '+$args}
+    $p=Start-Process -FilePath $Path -ArgumentList $args -Wait -PassThru
     if($p.ExitCode -ne 0){throw "Default Setup exited $($p.ExitCode)"}
 }
 function Assert-WorkerProfile($Worker,$Profile){
@@ -111,6 +113,7 @@ $report=[ordered]@{format=1;fixture_only=$true;mode=$Mode;result='pending';old_c
 $primary=$null;$secondary=$null;$helper=$null
 function Pass([string]$Message){$report.checks+=@($Message);Write-Host "PASS $Message"}
 try{
+    if($Mode -cne 'fresh'){
     Install-Default $oldSetupPath $oldSetup
     Assert-Registration $root $old.Version -AllUsers
     Assert-Payload $root $old
@@ -123,16 +126,22 @@ try{
     Signal-To $primary 'close-old'
     $null=Signal-From $primary 'old-closed'
     Install-Default $aSetupPath $m.a.setup_sha256
+    } else {
+        Install-Default $aSetupPath $m.a.setup_sha256 -FreshAllUsers
+        Pass 'fresh explicit All Users Setup installed canonical protected machine scope, no scope ambiguity'
+    }
     Assert-Registration $root $A.Version -AllUsers
     Assert-Payload $root $A
     Assert-MachineLayout $root $A $m.a.helper_sha256
     Assert-Links $root -AllUsers -Machine
     $null=Assert-Committed $root $A -Legacy
-    Signal-To $primary 'migration-complete'
+    if($Mode -ceq 'fresh'){$primary=Create-Standard 'primary'}
+    else{Signal-To $primary 'migration-complete'}
     $v=Signal-From $primary 'a-visible'
     $oldApp=Assert-ExactProcessOwner ([int]$v.pid) (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession
-    Pass 'actual scope-preserving machine migration reopened ordinary original-user direct current app, stable shortcuts/marker/gate and protected root'
-    if($Mode -ceq 'migration'){Signal-To $primary 'close-a'}
+    if($Mode -ceq 'fresh'){Pass 'fresh machine stable launcher opened actual ordinary-account window and protected root'}
+    else{Pass 'actual scope-preserving machine migration reopened ordinary original-user direct current app, stable shortcuts/marker/gate and protected root'}
+    if($Mode -cin @('fresh','migration')){Signal-To $primary 'close-a'}
     else{
         if($Mode -ceq 'other-user'){
             $secondary=Create-Standard 'secondary' $oldApp.Id
@@ -222,7 +231,7 @@ try{
     if(-not $primary.Process.WaitForExit(45000) -or $primary.Process.ExitCode -ne 0){throw 'Actual ordinary worker failed'}
     if($secondary -and (-not $secondary.Process.WaitForExit(45000) -or $secondary.Process.ExitCode -ne 0)){throw 'Second actual ordinary worker failed'}
     Assert-WorkerProfile $primary $complete.profile
-    if($Mode -cne 'migration' -and -not $complete.stableReopened){throw 'Missing actual normal stable launcher relaunch after transaction'}
+    if($Mode -cnotin @('fresh','migration') -and -not $complete.stableReopened){throw 'Missing actual normal stable launcher relaunch after transaction'}
     Remove-VerifiedInstall $root -AllUsers
     Assert-WorkerProfile $primary $complete.profile
     foreach($name in @('TsugiLauncher.exe','TsugiMachineUpdater.exe','.tsugi-versioned-machine','.tsugi-machine-gate','.tsugi-machine-versions','current/Tsugi.exe')){if(Test-Path -LiteralPath (Join-Path $root $name)){throw "Owned installed file remains: $name"}}
