@@ -285,7 +285,9 @@ function Assert-MachineProtocol($Witness) {
     if ($Witness.Build.launcher_protocol -ne 1 -or
         $null -eq $Witness.Build.PSObject.Properties['machine_launcher_protocol'] -or
         ($Witness.Build.machine_launcher_protocol -isnot [int] -and $Witness.Build.machine_launcher_protocol -isnot [long]) -or
-        $Witness.Build.machine_launcher_protocol -ne 1) { throw 'Expected exact machine protocol 1 candidate' }
+        $Witness.Build.machine_launcher_protocol -ne 1 -or
+        $null -eq $Witness.Build.PSObject.Properties['machine_fixture_only'] -or $Witness.Build.machine_fixture_only -ne $true -or
+        $Witness.Build.ref -cnotmatch '^refs/heads/research/tsugi-machine-fixture-[a-z0-9-]+$') { throw 'Expected exact private diagnostic machine protocol 1 candidate' }
 }
 function Assert-MachineLayout([string]$Root,$Witness,[string]$HelperSha) {
     Assert-Marker (Join-Path $Root '.tsugi-versioned-machine') ("TSUGI-VERSIONED-MACHINE-1" + [char]10)
