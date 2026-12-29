@@ -169,6 +169,8 @@ function OpenVersionedGate(const Path: String; Access, Sharing, Security, Dispos
   external 'CreateFileW@kernel32.dll stdcall';
 function CloseVersionedGate(Handle: THandle): Integer;
   external 'CloseHandle@kernel32.dll stdcall';
+function SetGateDisposition(Handle: THandle; InfoClass: Cardinal; var DeletePending: Byte; InfoSize: Cardinal): Integer;
+  external 'SetFileInformationByHandle@kernel32.dll stdcall';
 
 function VersionedUserScope: Boolean;
 begin
@@ -842,9 +844,10 @@ begin
   if not OrdinaryFilePath(Root) then Exit;
   Gate := AddBackslash(Root) + '.tsugi-versioned-gate';
   if ExistsAt(Gate) and not OrdinaryFilePath(Gate) then Exit;
-  { OPEN_ALWAYS, never truncate; exclusive read/write (no sharing or delete).
+  { OPEN_ALWAYS, never truncate; exclusive read/write/DELETE access
+    with no sharing. DELETE permits handle-bound retirement at uninstall.
     FILE_FLAG_OPEN_REPARSE_POINT prevents following a swapped final symlink. }
-  Handle := OpenVersionedGate(Gate, $C0000000, 0, 0, 4, $00200080, 0);
+  Handle := OpenVersionedGate(Gate, $C0010000, 0, 0, 4, $00200080, 0);
   if Handle = THandle($FFFFFFFF) then Exit;
   try
     if WinFileInfo(Handle, Info) = 0 then Exit;
@@ -953,6 +956,13 @@ var
   Target, Previous: String;
 begin
   Result := '';
+  { A /CURRENTUSER Setup explicitly launched elevated can create an elevated
+    uninstaller and execute files writable by the ordinary user. Do not mix
+    the token and per-user update boundary; restart normally instead. }
+  if VersionedUserScope and IsAdmin then begin
+    Result := 'Install for me must run without administrator privileges. Close Setup and start it normally, or choose Install for all users.';
+    Exit;
+  end;
   { Do not silently change the scope of an existing installation. }
   if (IsAdminInstallMode and RegKeyExists(HKCU64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1')) or
      (not IsAdminInstallMode and RegKeyExists(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1')) then
@@ -1045,6 +1055,7 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Root: String;
+  DeletePending: Byte;
 begin
   if (CurUninstallStep = usUninstall) and VersionedUserScope then begin
     Root := ExpandConstant('{app}');
@@ -1062,12 +1073,13 @@ begin
     end else if HasVersionedResidue(Root) then Abort;
   end;
   if (CurUninstallStep = usPostUninstall) and (VersionedGateHandle <> 0) then begin
-    Root := VersionedGateRoot;
+    { Mark the exact still-held gate for deletion, never close then delete
+      by path. If Windows refuses, retain the harmless empty gate; do not
+      retry using a path that might now refer to somebody else's file. }
+    DeletePending := 1;
+    if SetGateDisposition(VersionedGateHandle, 4, DeletePending, 1) = 0 then
+      Log('TSUGI gate disposition failed; leaving the exact empty gate.');
     ReleaseVersionedGate;
-    { Delete only the exact empty gate we owned. There is no recursive
-      cleanup of the installation root or user profile. }
-    DeleteFile(AddBackslash(Root) + '.tsugi-versioned-gate');
-    RemoveDir(Root);
   end;
 end;
 
