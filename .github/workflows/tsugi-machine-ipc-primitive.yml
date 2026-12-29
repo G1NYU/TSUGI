@@ -1,0 +1,35 @@
+name: TSUGI machine IPC primitive research QA
+on:
+  push:
+    branches: [research/tsugi-machine-ipc-primitive]
+permissions:
+  contents: read
+jobs:
+  ipc:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test real Windows process witnesses, local pipe endpoint identity, frames, cancellation and SQOS
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'tsugi-machine-ipc-primitive'
+          New-Item -ItemType Directory -Path "$root/src" -Force | Out-Null
+          Copy-Item packages/desktop/app/src/machine_ipc.rs "$root/src/lib.rs"
+          @'
+          [package]
+          name = "tsugi-machine-ipc-primitive"
+          version = "0.1.0"
+          edition = "2024"
+          [dependencies]
+          serde_json = "1"
+          [dev-dependencies]
+          getrandom = "0.4"
+          '@ | Set-Content "$root/Cargo.toml"
+          Set-Location $root
+          cargo test -- --test-threads=1 --nocapture
+          exit $LASTEXITCODE
