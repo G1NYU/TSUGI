@@ -25,7 +25,7 @@ describe('bounded AutoMix continuation',()=>{
     expect(other.search).not.toHaveBeenCalled();
     expect((await fetchEclipseRecommendations(source([]),seed,undefined,undefined,'A',undefined,'related',{deezer:async()=>[suggestion],alternatives:[{id:'B',provider:source([wrong])}]})).tracks).toEqual([]);
   });
-  it('may queue the native provider's exact radio ID without a second catalogue match only when explicitly connected',async()=>{
+  it("may queue the native provider's exact radio ID without a second catalogue match only when explicitly connected",async()=>{
     const first=source([]),native=source([]);
     const owned={...suggestion,id:'fixtureJp01'};
     const metadata={...source([seed]),radio:vi.fn(async()=>[owned])};
