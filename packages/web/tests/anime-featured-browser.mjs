@@ -6,7 +6,211 @@ import { readFile } from 'node:fs/promises';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 import { verifyWatchBrowseHero } from './watch-browse-hero-check.mjs';
 
+
+/** The current TSUGI distribution hosts Anime inside the connected Kai AIO
+ * shell. The legacy Direct Watch fixture below remains intact for the legacy
+ * edition; this verifier exercises the real current route and its identities. */
+async function verifyKaiAnimeFeaturedBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  const page=await browser.newPage({viewport:{width:2048,height:1124},locale:'en-GB',reducedMotion:'no-preference'});
+  page.setDefaultTimeout(18000);
+  const art=await Promise.all(['art-train.webp','art-neon.webp','art-torii.webp','hero-kagezora.webp'].map(name=>readFile(new URL('../public/design/anime/'+name,import.meta.url))));
+  const titles=Array.from({length:16},(_,i)=>({mal_id:56000+i,title:'Seasonal fixture '+(i+1),type:'TV',year:2026,season:'fall',
+    rating:'PG-13 - Teens 13 or older',airing:i<15,members:20000-i*500,score:8.5,genres:[{name:'Fantasy'}],synopsis:'Reference catalogue synopsis.',
+    images:{jpg:{image_url:`https://cdn.myanimelist.net/images/anime/7/${56000+i}.jpg`}}}));
+  const expected=titles.map(item=>'mal:'+item.mal_id).sort();
+  let seasonRequests=0,hasSeason=true;
+  try {
+    await page.clock.install();
+    await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')(false);('+function(){
+      const base=location.origin+'/fixture-api';
+      localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      localStorage.setItem('tsugi-startup-area-v1','"auto"');
+      localStorage.setItem('tsugi-streaming-destination-v1','"home"');
+      localStorage.setItem('tsugi-sidebar-v1','expanded');
+      localStorage.setItem('aiostreams-web-servers',JSON.stringify([{base,name:'Fixture AIO',logo:null,lastUsed:Date.now()}]));
+      localStorage.setItem('aiostreams-web-server',JSON.stringify(base));
+      localStorage.setItem('jellyfin_credentials',JSON.stringify({Servers:[{Id:'fixture',ManualAddress:base,AccessToken:'fixture-token',UserId:'fixture-user',DateLastAccessed:Date.now(),LastConnectionMode:2}]}));
+      localStorage.setItem('aiostreams-web-picked-user:'+base,JSON.stringify('fixture-user'));
+      window.__featuredHidden=false;
+      window.__featuredTimers=0;
+      const schedule=window.setTimeout.bind(window);
+      window.setTimeout=(task,delay,...args)=>{if(delay===6000)window.__featuredTimers++;return schedule(task,delay,...args);};
+      Object.defineProperty(document,'hidden',{configurable:true,get:()=>window.__featuredHidden});
+    }.toString()+')();'});
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url()),path=url.pathname,headers={'access-control-allow-origin':'*'};
+      const json=data=>route.fulfill({json:data,headers});
+      if(url.origin===origin&&!path.startsWith('/fixture-api'))return route.continue();
+      if(path.includes('/fixture-api')){
+        if(path.endsWith('/Users/Me'))return json({Id:'fixture-user',Name:'Fixture',Policy:{IsAdministrator:true},Configuration:{}});
+        if(path.endsWith('/System/Info/Public'))return json({Id:'fixture',ServerName:'Fixture AIO',aiostreams:{features:{}}});
+        if(path.includes('/Images/'))return route.fulfill({contentType:'image/webp',body:art[0],headers});
+        if(path.includes('/Items')||path.includes('/Views')||path.includes('/NextUp'))return json({Items:[],TotalRecordCount:0});
+        return json({});
+      }
+      if(url.hostname==='api.tenrai.org'){
+        const season=path.endsWith('/seasons/now');
+        if(season&&url.searchParams.get('order_by')==='members'){
+          seasonRequests++;
+          assert.equal(url.searchParams.get('sort'),'desc');
+          assert.equal(url.searchParams.get('limit'),'100');
+          assert.equal(url.searchParams.has('status'),false,'season preview includes completed titles');
+        }
+        const data=season&&hasSeason?[...titles.slice(0,4),{...titles[0],mal_id:56999,rating:'Rx - Hentai'},...titles.slice(4),titles[0]]:[];
+        return json({data,pagination:{has_next_page:false}});
+      }
+      if(url.hostname==='cdn.myanimelist.net'){
+        const id=Number(path.match(/(\d+)\.jpg$/)?.[1]??0);
+        return route.fulfill({contentType:'image/webp',body:art[id%art.length],headers});
+      }
+      return route.abort();
+    });
+    const pane=page.locator('[data-kai-pane="anime"]');
+    const hero=pane.locator('.tsugi-anime-hero[data-feature-id]');
+    const tabs=pane.locator('.tsugi-anime-nav');
+    const deck=pane.locator('[data-ui="anime-featured-shelf"]');
+    const current=()=>hero.getAttribute('data-feature-id');
+    const next=hero.getByRole('button',{name:'Next featured title',exact:true});
+    const previous=hero.getByRole('button',{name:'Previous featured title',exact:true});
+    const hold=hero.getByRole('button',{name:'Pause featured rotation',exact:true});
+    const resume=hero.getByRole('button',{name:'Resume featured rotation',exact:true});
+    const open=async()=>{
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      await page.locator('[data-ui="tsugi-desktop-rail"]:visible').getByRole('button',{name:'Anime',exact:true}).click();
+      await hero.waitFor({timeout:20000});
+      await deck.waitFor();
+    };
+    await open();
+    const ranked=await deck.locator('[data-ui="poster-card"]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label')));
+    assert.deepEqual(ranked,titles.map(item=>item.title),'ranked seasonal deck includes the completed title, deduplicates and excludes unsafe filler');
+    assert.equal(seasonRequests,1);
+    const heading=hero.getByRole('heading');
+    const assertIdentity=async()=>{
+      const id=await current();
+      const item=titles.find(entry=>'mal:'+entry.mal_id===id);
+      assert.ok(item,'hero uses an actual eligible seasonal identity');
+      assert.equal((await heading.textContent()).trim(),item.title,'hero heading agrees with the exact selected identity');
+      return id;
+    };
+    await hold.click();
+    await resume.waitFor();
+    const first=await assertIdentity();
+    const visited=[first];
+    await previous.press('Enter');
+    const last=await assertIdentity();
+    assert.notEqual(last,first,'manual previous selects a distinct final identity');
+    await next.press('Enter');
+    assert.equal(await assertIdentity(),first,'next wraps across the exact prior identity');
+    for(let i=1;i<16;i++){
+      await next.press('Enter');
+      visited.push(await assertIdentity());
+    }
+    assert.deepEqual([...visited].sort(),expected,'manual navigation visits each ranked eligible title exactly once');
+    assert.equal(visited.at(-1),last,'previous from first selects the actual final item');
+    await next.press('Enter');
+    assert.equal(await assertIdentity(),first,'complete traversal wraps to the initial identity');
+    await page.mouse.move(2,2);
+    await page.evaluate(()=>document.activeElement?.blur());
+    await page.clock.runFor(6200);
+    assert.equal(await assertIdentity(),first,'explicit pause survives pointer and focus leaving');
+    await resume.press('Enter');
+    await hold.waitFor();
+    await next.focus();
+    await page.clock.runFor(6200);
+    assert.equal(await assertIdentity(),first,'keyboard focus holds a selected title');
+    const generation=await page.evaluate(()=>window.__featuredTimers);
+    await page.mouse.move(2,2);
+    await page.evaluate(()=>document.activeElement?.blur());
+    await page.waitForFunction(previous=>window.__featuredTimers>previous,generation,{timeout:3500});
+    await page.clock.runFor(6100);
+    assert.equal(await assertIdentity(),visited[1],'visible idle carousel advances to the exact next title');
+    await heading.hover();
+    await page.clock.runFor(6200);
+    assert.equal(await assertIdentity(),visited[1],'hovering hero copy holds its current identity');
+    await page.mouse.move(2,2);
+    await page.evaluate(()=>{window.__featuredHidden=true;document.dispatchEvent(new Event('visibilitychange'));document.activeElement?.blur();});
+    await page.clock.runFor(6200);
+    assert.equal(await assertIdentity(),visited[1],'rotation suspends while window is hidden');
+    const visibleGeneration=await page.evaluate(()=>window.__featuredTimers);
+    await page.evaluate(()=>{window.__featuredHidden=false;document.dispatchEvent(new Event('visibilitychange'));});
+    await page.waitForFunction(previous=>window.__featuredTimers>previous,visibleGeneration,{timeout:3500});
+    await page.clock.runFor(6100);
+    assert.equal(await assertIdentity(),visited[2],'returning to visible starts a fresh interval and selects the exact next item');
+    await hold.click();
+    await resume.waitFor();
+    const shown=await assertIdentity();
+    await chooseAnimeSection(tabs,'Seasonal');
+    await hero.waitFor({state:'hidden'});
+    await tabs.getByRole('button',{name:'Overview',exact:true}).press('Enter');
+    await hero.waitFor();
+    assert.deepEqual(await deck.locator('[data-ui="poster-card"]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),ranked,'revisiting Overview keeps the ranked row in provider order');
+    assert.notEqual(await assertIdentity(),shown,'reopening Overview avoids the last displayed hero');
+    assert.equal(seasonRequests,1,'expanding, rotating and revisiting reuse the cached popularity preview');
+    // Keep the actual backdrop setting functional in the current route.
+    const blurTrigger=hero.getByRole('button',{name:'Background blur',exact:true});
+    const blurDialog=page.getByRole('dialog',{name:'Background blur',exact:true});
+    const slider=blurDialog.getByRole('slider',{name:'Background blur',exact:true});
+    const auto=blurDialog.getByRole('button',{name:'Auto background blur',exact:true});
+    const poster=hero.locator('.tsugi-anime-feature-poster img[src]');
+    await poster.waitFor();
+    const beforePoster=await poster.getAttribute('src');
+    const beforeBlur=await assertIdentity();
+    await blurTrigger.press('Enter');await slider.waitFor();
+    await slider.press('Home');assert.equal(await slider.inputValue(),'0');
+    await slider.press('ArrowRight');assert.equal(await slider.inputValue(),'1');
+    await slider.press('End');assert.equal(await slider.inputValue(),'20');
+    assert.match(await hero.locator('.tsugi-anime-title-art').evaluate(el=>getComputedStyle(el).filter),/blur\(20px\)/);
+    assert.equal(await auto.getAttribute('aria-pressed'),'false');
+    assert.equal(await poster.getAttribute('src'),beforePoster,'custom blur retains the selected poster');
+    assert.equal(await poster.evaluate(el=>getComputedStyle(el).filter),'none');
+    await page.clock.runFor(6200);
+    assert.equal(await assertIdentity(),beforeBlur,'focused blur control retains the identity');
+    await slider.press('Escape');await blurDialog.waitFor({state:'hidden'});
+    await page.clock.runFor(32);
+    await page.waitForFunction(()=>document.activeElement?.classList.contains('tsugi-anime-blur-trigger'));
+    await chooseAnimeSection(tabs,'Settings');
+    const settingBlur=pane.getByRole('slider',{name:'Featured background blur',exact:true});
+    assert.equal(await settingBlur.inputValue(),'20','current artwork settings reflect the hero control');
+    await settingBlur.press('Home');await tabs.getByRole('button',{name:'Overview',exact:true}).press('Enter');
+    await hero.waitFor();
+    await blurTrigger.press('Enter');await slider.waitFor();assert.equal(await slider.inputValue(),'0','hero reflects the settings choice');
+    await auto.click();
+    assert.equal(await auto.getAttribute('aria-pressed'),'true');
+    await slider.press('Escape');await blurDialog.waitFor({state:'hidden'});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const still=await assertIdentity();
+    await page.clock.runFor(6200);
+    assert.equal(await assertIdentity(),still,'reduced motion stops automatic navigation');
+    await next.press('Enter');
+    assert.notEqual(await assertIdentity(),still,'manual keyboard navigation remains accessible');
+    // The true Kai header is full bleed, rather than the retired Direct Watch
+    // topbar: navigation, exact heading, poster and controls remain separate.
+    for(const [width,height] of [[2048,1124],[440,850]]){
+      await page.setViewportSize({width,height});
+      await page.mouse.move(2,2);
+      await page.evaluate(()=>document.activeElement?.blur());
+      await hero.evaluate(node=>{for(let p=node;p;p=p.parentElement)p.scrollTop=0;});
+      await page.waitForFunction(()=>{const h=document.querySelector('[data-kai-pane="anime"] .tsugi-anime-hero');return h&&Math.abs(h.getBoundingClientRect().top)<2;});
+      const shape=await hero.evaluate(node=>{
+        const r=node.getBoundingClientRect(),nav=node.parentElement.querySelector('.tsugi-anime-nav')?.getBoundingClientRect()??document.querySelector('[data-kai-pane="anime"] .tsugi-anime-nav').getBoundingClientRect();
+        const copy=node.querySelector('.tsugi-anime-hero-copy').getBoundingClientRect(),tools=node.querySelector('.tsugi-anime-hero-tools').getBoundingClientRect();
+        return {left:r.left,right:r.right,top:r.top,navTop:nav.top,navBottom:nav.bottom,copyTop:copy.top,copyBottom:copy.bottom,toolsTop:tools.top};
+      });
+      assert.ok(Math.abs(shape.left)<2&&Math.abs(shape.right-width)<2&&shape.navTop>=36&&shape.copyTop>=shape.navBottom-1&&shape.toolsTop>=shape.copyBottom-1,'current Anime hero remains full bleed with clear independent header and tools: '+JSON.stringify(shape));
+      await assertIdentity();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'kai-anime-featured-'+width+'.png'),animations:'disabled'});
+    }
+    assert.ok(await page.evaluate(()=>!window.__stremioFixture.calls.some(c=>['stream','catalog','watch-history','prepare-playback'].includes(c.action?.kind))),'metadata-only Anime carousel never opens retired Direct Watch or playback');
+    console.log('PASS: current connected Kai Anime ranked seasonal deck, complete identity wrap, pause, focused/hovered/hidden rotation, cache, last identity, reduced motion and responsive hero controls.');
+  } catch(error) {
+    console.log('Kai Anime featured failure',await page.evaluate(()=>({hash:location.hash,body:document.body.innerText.slice(0,2000)})));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'kai-anime-featured-failed.png')});
+    throw error;
+  } finally {await page.close();}
+}
+
 export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  if(process.env.TSUGI_EDITION==='kai')return verifyKaiAnimeFeaturedBrowser({browser,origin,installDesktopFixture,screenshotDir});
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'no-preference'});
   page.setDefaultTimeout(18000);
   const seasonRequests=[];
