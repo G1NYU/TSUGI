@@ -197,7 +197,7 @@ impl VersionedInstallation {
     pub fn trial_executable(&self,transaction:&str)->Result<LaunchPin>{
         if self.scope!=StorageScope::Machine{return Err("Machine trial requires machine state.")}
         let state=self.journal.load()?.ok_or("Missing installed version journal.")?;
-        let (path,file,pins)=pin_committed_executable(&self.journal,state.trial(transaction)?)?;
+        let (path,file,pins)=super::version_inventory::pin_machine_trial_executable(&self.journal,state.trial(transaction)?)?;
         Ok(LaunchPin{path,_file:file,_pins:pins})
     }
 

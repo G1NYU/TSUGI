@@ -306,9 +306,26 @@ pub fn locate(package_root:&Path)->Option<PathBuf>{
 /// Read-only launch or privileged writer. This never trusts a per-user
 /// registry path. An orphaned pending trial is never ordinary selection.
 pub fn open(writable:bool,initialize:bool)->Result<VersionedInstallation>{
+    open_inner(writable,initialize,true)
+}
+/// Valid only after established protected Setup/initial controller
+/// admission, while holding the machine shared/exclusive gate. No ordinary
+/// process can modify the admitted directory tree. Avoid rewalking the
+/// complete legacy payload after the old window has closed.
+pub fn open_fast(writable:bool)->Result<VersionedInstallation>{
+    open_inner(writable,false,false)
+}
+fn open_inner(writable:bool,initialize:bool,full:bool)->Result<VersionedInstallation>{
     let root=canonical_root()?;
     exact_registered(&root)?;
-    let mut pins=verify_root_tree(&root,true)?;
+    let mut pins=if full{verify_root_tree(&root,true)?}else{
+        let mut pins=pin_ancestors(&root)?;
+        MachineStorage.verify_descendant(&root.join(MACHINE_GATE),false)?;
+        MachineStorage.verify(&root.join(MACHINE_STATE_DIR),true)?;
+        pins.push(protected_install_pin(&root.join("current"),true,false)?);
+        pins.push(protected_install_pin(&root.join("current").join("Tsugi.exe"),false,false)?);
+        pins
+    };
     pins.push(read_pin(&root,MACHINE_MARKER,MACHINE_MARKER_BYTES.len(),Some(MACHINE_MARKER_BYTES))?.0);
     pins.push(read_pin(&root,".tsugi-installed",32,Some(b"TSUGI-INSTALLATION-1\n"))?.0);
     pins.push(protected_install_pin(&root.join(LAUNCHER),false,false)?);

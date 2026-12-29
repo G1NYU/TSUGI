@@ -108,6 +108,14 @@ fn setup_gate_held(root:&Path)->Result<()>{
 /// Installed application holds the same gate for its entire life. Direct
 /// invocation of current/Tsugi.exe therefore cannot race Setup repair.
 pub fn application_gate(package_root:&Path)->Result<Option<File>> {
+    use aiostreams_desktop_core::portable_package::machine_layout;
+    if let Some(root)=machine_layout::locate(package_root){
+        return crate::machine_supervisor::application_gate(&root,TRIAL.get().and_then(Option::as_deref)).map(Some)
+    }
+    if package_root.join(machine_layout::MACHINE_MARKER).exists()||
+        package_root.parent().and_then(Path::file_name).and_then(|v|v.to_str())==Some(machine_layout::MACHINE_STATE_DIR){
+        return Err("update-integrity")
+    }
     if let Some(root)=version_layout::locate(package_root){
         registered(&root)?;
         let gate=gate(&root)?;
@@ -142,7 +150,28 @@ pub fn launcher_for(package_root:&Path)->Option<PathBuf>{
 
 /// Local-only policy: Setup is admitted only at its exact singly registered
 /// in-place root; a staged package directory must use the official repair.
+pub fn machine_launcher_for(package_root:&Path)->Option<PathBuf>{
+    use aiostreams_desktop_core::portable_package::machine_layout;
+    let root=machine_layout::locate(package_root)?;
+    let me=crate::machine_ipc::ProcessWitness::current().ok()?;
+    if !me.medium()||registry_value(true,"InstallLocation").is_some(){return None}
+    let _admitted=machine_layout::open_fast(false).ok()?;
+    Some(root.join(version_layout::LAUNCHER))
+}
 pub fn install_offer(package_root:&Path,portable:bool)->(&'static str,&'static str,bool){
+    use aiostreams_desktop_core::portable_package::machine_layout;
+    if let Some(root)=machine_layout::locate(package_root){
+        let setup=machine_layout::same_path(&root,package_root);
+        return if machine_launcher_for(package_root).is_some(){
+            if portable{("fast","machine-eligible",setup)}
+            else if setup{("setup","package-unavailable",true)}
+            else{("manual","repair",false)}
+        }else{("manual","repair",false)}
+    }
+    if package_root.join(machine_layout::MACHINE_MARKER).exists()||
+        package_root.parent().and_then(Path::file_name).and_then(|v|v.to_str())==Some(machine_layout::MACHINE_STATE_DIR){
+        return ("manual","repair",false)
+    }
     let user=registry_value(true,"InstallLocation");
     let machine=registry_value(false,"InstallLocation");
     let launcher=launcher_for(package_root);
@@ -558,6 +587,23 @@ pub fn launcher_entry()->Option<i32>{
     let root=exe.parent()?;
     let args:Vec<_>=std::env::args_os().skip(1).collect();
     let mode=args.first().and_then(|v|v.to_str()).unwrap_or("");
+    use aiostreams_desktop_core::portable_package::machine_layout;
+    if root.join(machine_layout::MACHINE_MARKER).exists(){
+        let is_helper=mode=="--machine-supervise-update";
+        let result=if is_helper{
+            if args.len()!=2{Err("update-integrity")}
+            else{args[1].to_str().and_then(|v|v.parse().ok()).ok_or("update-integrity")
+                .and_then(|pid|crate::machine_supervisor::supervise(root,pid))}
+        }else{crate::machine_supervisor::launch_active(root,&args)};
+        return Some(match result{
+            Ok(code)=>code,
+            Err(error)=>{
+                if is_helper{let _=emit(&json!({"phase":"error","error":error}));}
+                else{crate::platform::fatal("TSUGI could not open the protected machine installation. If an update is active, wait for it to finish; otherwise repair TSUGI with official Setup.");}
+                1
+            }
+        })
+    }
     let helper=matches!(mode,"--versioned-prepare-update"|"--versioned-prepare-update-fixture");
     let maintenance=matches!(mode,"--versioned-setup-check"|"--versioned-setup-commit"|"--versioned-uninstall");
     let result=if helper{

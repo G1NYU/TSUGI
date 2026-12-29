@@ -158,9 +158,25 @@ pub fn download_portable(release: &Value, cache_root: &Path,
     transfer(&package, cache_root, progress).map(VerifiedPortable)
 }
 
+/// Privileged machine transfer: the caller has independently admitted the
+/// canonical release and supplied a protected BA-owned machine cache. Never
+/// consume environment-supplied proxy settings or ordinary user cache paths.
+#[cfg(windows)]
+pub fn download_portable_machine(release:&Value,cache_root:&Path,
+    progress:impl FnMut(Progress))->Result<VerifiedPortable>{
+    let package=Package::portable_from_release(release)?;
+    transfer_direct(&package,cache_root,progress,true).map(VerifiedPortable)
+}
+
 fn transfer(package: &Package<'_>, cache_root: &Path,
     progress: impl FnMut(Progress)) -> Result<VerifiedInstaller> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    transfer_direct(package,cache_root,progress,false)
+}
+fn transfer_direct(package: &Package<'_>, cache_root: &Path,
+    progress: impl FnMut(Progress),direct:bool) -> Result<VerifiedInstaller> {
+    let builder=ureq::Agent::config_builder();
+    let builder=if direct{builder.proxy(None)}else{builder};
+    let agent: ureq::Agent = builder
         .https_only(true)
         .max_redirects(0)
         .http_status_as_error(false)

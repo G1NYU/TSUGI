@@ -110,7 +110,7 @@ impl State {
                     log::warn!("TSUGI updater: release recheck failed ({error})");
                 })?;
                 let checked_at = Instant::now();
-                let (offered,_,setup)=crate::versioned_update::install_offer(&this.install_root,release["portablePackage"].is_object());
+                let (offered,reason,setup)=crate::versioned_update::install_offer(&this.install_root,release["portablePackage"].is_object());
                 if release["canDownload"]!=true{return Err("update-release-changed")}
                 if mode=="fast"&&offered!="fast"{return Err(if setup{"update-fast-unavailable"}else{"update-manual-setup-required"})}
                 if mode=="setup"&&!setup{return Err("update-manual-setup-required")}
@@ -118,8 +118,10 @@ impl State {
                 let sha256 = release["sha256"].as_str().ok_or("update-integrity")?.to_owned();
                 let commit = release["latestCommit"].as_str().ok_or("update-integrity")?.to_owned();
                 if mode=="fast" {
-                    let launcher=crate::versioned_update::launcher_for(&this.install_root).ok_or("update-fast-unavailable")?;
-                    match download_versioned(&launcher,&release,|bytes_downloaded,total_bytes,speed,phase|{
+                    let machine=reason=="machine-eligible";
+                    let launcher=if machine{crate::versioned_update::machine_launcher_for(&this.install_root)}
+                        else{crate::versioned_update::launcher_for(&this.install_root)}.ok_or("update-fast-unavailable")?;
+                    match download_versioned(&launcher,&release,machine,|bytes_downloaded,total_bytes,speed,phase|{
                         let _=reply.send_event(UserEvent::Emit(receive_script(&Outbound::TsugiUpdateProgress{
                             request:job.clone(),bytes_downloaded,total_bytes,speed,phase,
                         })));
@@ -284,14 +286,15 @@ impl Handoff {
     }
 }
 
-fn download_versioned(launcher:&Path,release:&Value,
+fn download_versioned(launcher:&Path,release:&Value,machine:bool,
     mut progress:impl FnMut(u64,u64,u64,&'static str))->Result<(Child,String,Instant),&'static str>{
     let tag=release["latestTag"].as_str().ok_or("update-not-ready")?;
     let commit=release["latestCommit"].as_str().ok_or("update-integrity")?;
     let sha=release["portablePackage"]["sha256"].as_str().ok_or("update-integrity")?;
     let total=release["portablePackage"]["bytes"].as_u64().ok_or("update-integrity")?;
+    if machine{progress(0,total,0,"authorizing");}
     let mut child=Command::new(launcher)
-        .arg("--versioned-prepare-update").arg(std::process::id().to_string())
+        .arg(if machine{"--machine-supervise-update"}else{"--versioned-prepare-update"}).arg(std::process::id().to_string())
         .current_dir(launcher.parent().ok_or("update-setup-unavailable")?)
         .creation_flags(0x0800_0000)
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
@@ -324,6 +327,9 @@ fn download_versioned(launcher:&Path,release:&Value,
                 Some("update-rate-limit")=>"update-rate-limit",
                 Some("update-manual-setup-required")=>"update-manual-setup-required",
                 Some("update-integrity")=>"update-integrity",
+                Some("update-authorization-cancelled")=>"update-authorization-cancelled",
+                Some("update-authorization-unavailable")=>"update-authorization-unavailable",
+                Some("update-other-session-active")=>"update-other-session-active",
                 _=>"update-setup-unavailable",
             }),
             Some(phase @ ("downloading"|"verifying-hash"|"verifying-stage"))=>{

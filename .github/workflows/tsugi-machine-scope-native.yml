@@ -25,6 +25,10 @@ jobs:
         working-directory: packages/desktop
         run: |
           if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Real elevated test token required' }
+          cargo check --locked -p aiostreams-desktop --bin aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo check --locked -p aiostreams-desktop --bin TsugiMachineUpdater --features machine-updater
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked -p aiostreams-desktop-core --lib machine_ -- --ignored --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked -p aiostreams-desktop-core --lib portable_package

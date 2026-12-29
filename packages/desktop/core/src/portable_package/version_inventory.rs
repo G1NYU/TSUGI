@@ -255,6 +255,30 @@ pub(super) fn pin_committed_executable(store: &JournalStore, version: &Version) 
     Ok((path,file,pins))
 }
 
+/// Pending machine trial only: the elevated transaction holds the full
+/// immutable package's verified sealed handles and an exclusive writer
+/// lock. The ordinary supervisor revalidates the exact critical executable
+/// and identities without a second full-tree hash/ACL pass after closure.
+pub(super) fn pin_machine_trial_executable(store:&JournalStore,version:&Version)->Result<(PathBuf,File,Vec<File>)>{
+    if store.scope()!=super::machine_storage::StorageScope::Machine{return Err("Machine trial requires protected state.")}
+    let inventory=Inventory::read(store,version)?;
+    let root=stage_root(store,version)?;
+    let (parent,mut pins)=pin_local_parent(&root.join("current"))?;
+    let user=store.scope().policy()?;
+    user.verify(&root,true)?;
+    user.verify_descendant(&parent,true)?;
+    for name in [".tsugi-installed","BUILD-INFO.json"]{
+        let row=inventory.files.iter().find(|r|r.path==name).ok_or("Missing staged identity file.")?;
+        pins.push(pin_known_file(&root.join(name),row,&user)?);
+    }
+    if crate::release_check::local_identity(&root).1.as_deref()!=Some(version.commit())||
+        root.join(".portable").exists(){return Err("Committed installed stage identity differs.")}
+    let path=parent.join("Tsugi.exe");
+    let row=inventory.files.iter().find(|r|r.path=="current/Tsugi.exe").ok_or("Missing staged executable.")?;
+    let file=pin_known_file(&path,row,&user)?;
+    Ok((path,file,pins))
+}
+
 /// Enumerate only independently validated, exact recorded stage identities.
 /// Unrelated entries are never adopted or deleted. Malformed inventory names
 /// or missing stage roots require manual repair rather than guessing ownership.
