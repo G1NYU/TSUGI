@@ -252,6 +252,18 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
     baseline.recover_abandoned();
     if baseline!=original{store.replace(Some(&original),&baseline).map_err(|_|"update-integrity")?;}
     let lease=store.preparation_lease().map_err(|_|"update-busy")?;
+    // Collect only exact known unreferenced stages left by interrupted
+    // preparation or failed retirement. Never remove the committed or
+    // retained rollback payload, or adopt an unknown directory.
+    match portable_package::version_inventory::recorded_versions(store){
+        Ok(versions)=>for version in versions{
+            if baseline.active()==&version||baseline.previous()==Some(&version){continue}
+            if portable_package::version_inventory::retire(store,&version,&AtomicBool::new(false)).is_err(){
+                log::warn!("TSUGI retained an unverified orphaned version for explicit review.");
+            }
+        },
+        Err(_)=>log::warn!("TSUGI retained unrecognized version state; no unknown content removed."),
+    }
     // A long download or READY waiting for consent must not block ordinary
     // relaunch. Only the separate preparation lease remains exclusive.
     drop(install);
@@ -292,6 +304,7 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
         phase.store(1,Ordering::Release);
         emit(&json!({"phase":"verifying-stage","bytes_downloaded":bytes,"total_bytes":bytes,"speed":0}))?;
         let prepared=portable_package::prepare_version(package.path(),bytes,&sha,&commit,&cancel,&lease).map_err(stage_error)?;
+        if package.retire_after_stage().is_err(){log::warn!("TSUGI retained an uncertain verified ZIP cache object.");}
         // Refresh exact admitted release while the old app remains usable,
         // before reporting ready. Delayed user consent is rechecked natively.
         let admitted_at=if date.elapsed()>=Duration::from_secs(60){
