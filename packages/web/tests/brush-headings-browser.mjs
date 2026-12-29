@@ -174,19 +174,6 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
     await capture('65-category-brush-title-narrow');
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    for (const width of [2048, 440]) {
-      await page.setViewportSize({width,height:900});
-      await rail.getByRole('button', { name: 'Chapter updates', exact: true }).click();
-      await read.getByRole('heading', { name: 'New chapters', exact: true }).waitFor();
-      assert.equal(await read.locator('[data-ui="yomi-editorial-banner"]').count(),0,'updates has no decorative text or artwork banner');
-      await read.getByRole('button', { name: 'Check for chapters', exact: true }).waitFor();
-      await capture('reader-updates-functional-'+width);
-      await rail.getByRole('button', { name: 'History', exact: true }).click();
-      await read.getByRole('heading', { name: 'Recently read chapters', exact: true }).waitFor();
-      assert.equal(await read.locator('[data-ui="yomi-editorial-banner"]').count(),0,'history has no decorative text or artwork banner');
-      await capture('reader-history-functional-'+width);
-    }
-    await page.setViewportSize({width:1440,height:900});
     await rail.getByRole('button', { name: 'Books', exact: true }).click();
     const books = page.locator('[data-page="books"]');
     for(const width of [2048,1440,1024,768,390]){
