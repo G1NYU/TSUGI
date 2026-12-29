@@ -81,10 +81,11 @@ The executable and installer are unsigned. Verify the published SHA-256.
     $bundleNames = @('music-tools', 'vault-tools', 'media-tools', 'reader-redo', '')
     $manifestLines = @(
         'function PinToolBundle(Index: Integer; Dir: String): Boolean;',
-        'var Relative, Prefix: String;',
+        'var Relative, Prefix, Filename: String;',
         'begin', '  Result := False;', '  Prefix := AddBackslash(Dir);',
-        '  if CompareText(Copy(CurrentFilename, 1, Length(Prefix)), Prefix) <> 0 then Exit;',
-        '  Relative := Copy(CurrentFilename, Length(Prefix) + 1, Length(CurrentFilename));',
+        '  Filename := CurrentFilename;', '  if Pos(''{app}'', Filename) = 1 then Filename := ExpandConstant(Filename);',
+        '  if CompareText(Copy(Filename, 1, Length(Prefix)), Prefix) <> 0 then Exit;',
+        '  Relative := Copy(Filename, Length(Prefix) + 1, Length(Filename));',
         '  case Index of'
     )
     for ($index = 0; $index -lt $bundleNames.Count; $index++) {

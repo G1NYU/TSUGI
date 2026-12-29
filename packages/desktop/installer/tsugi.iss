@@ -726,6 +726,7 @@ begin
     malformed and fresh installs copy the complete payload as before. }
   if LaunchedManually or IsAdminInstallMode or not IsTsugiInstall(ExpandConstant('{app}')) then Exit;
   Filename := CurrentFilename;
+  if Pos('{app}', Filename) = 1 then Filename := ExpandConstant(Filename);
   if Filename = '' then Exit;
   if not Assigned(CheckedUpdateFiles) then begin
     CheckedUpdateFiles := TStringList.Create;
