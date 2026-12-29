@@ -168,16 +168,22 @@ async function verifyKaiAnimeFeaturedBrowser({browser,origin,installDesktopFixtu
     await slider.press('Escape');await blurDialog.waitFor({state:'hidden'});
     await page.clock.runFor(32);
     await page.waitForFunction(()=>document.activeElement?.classList.contains('tsugi-anime-blur-trigger'));
-    await chooseAnimeSection(tabs,'Settings');
-    const settingBlur=pane.getByRole('slider',{name:'Featured background blur',exact:true});
-    assert.equal(await settingBlur.inputValue(),'20','current artwork settings reflect the hero control');
-    await settingBlur.press('Home');await tabs.getByRole('button',{name:'Overview',exact:true}).press('Enter');
-    await hero.waitFor();
-    await blurTrigger.press('Enter');await slider.waitFor();assert.equal(await slider.inputValue(),'0','hero reflects the settings choice');
+    // The current Kai Anime menu has no separate Artwork Settings page.
+    // Reopen the real route to prove the same setting is persisted, then
+    // change it from the actual current control rather than an obsolete tab.
+    await open();
+    await blurTrigger.press('Enter');await slider.waitFor();
+    assert.equal(await slider.inputValue(),'20','hero blur choice survives reopening the current Anime route');
+    assert.match(await hero.locator('.tsugi-anime-title-art').evaluate(el=>getComputedStyle(el).filter),/blur\(20px\)/);
+    await slider.press('Home');assert.equal(await slider.inputValue(),'0','the current UI can restore an unblurred backdrop');
+    assert.match(await hero.locator('.tsugi-anime-title-art').evaluate(el=>getComputedStyle(el).filter),/blur\(0px\)/);
     await auto.click();
     assert.equal(await auto.getAttribute('aria-pressed'),'true');
     await slider.press('Escape');await blurDialog.waitFor({state:'hidden'});
     await page.emulateMedia({reducedMotion:'reduce'});
+    await hero.getByRole('button',{name:/^(?:Pause|Resume) featured rotation$/}).waitFor({state:'hidden'});
+    await page.mouse.move(2,2);
+    await page.evaluate(()=>document.activeElement?.blur());
     const still=await assertIdentity();
     await page.clock.runFor(6200);
     assert.equal(await assertIdentity(),still,'reduced motion stops automatic navigation');
