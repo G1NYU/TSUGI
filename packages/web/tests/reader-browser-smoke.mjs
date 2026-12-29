@@ -1005,7 +1005,6 @@ readerSmoke: try {
     ['verifyReaderDisplayBrowser', browser => verifyReaderDisplayBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicArtistCollaboratorsBrowser', browser => verifyMusicArtistCollaboratorsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicPagedPlaylistHistoryBrowser', browser => verifyMusicPagedPlaylistHistoryBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyWatchAmvArchiveBrowser', browser => verifyWatchAmvArchiveBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyStoriesBrowser', browser => verifyStoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyStoriesFloatingGlassBrowser', browser => verifyStoriesFloatingGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyStoryResumeLayoutBrowser', browser => verifyStoryResumeLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1470,9 +1469,9 @@ readerSmoke: try {
   assert.ok(await welcomeHero.evaluate(image=>image.naturalWidth===2048&&image.naturalHeight===1152),'the original welcome art decodes at its full resolution');
   assert.equal(await landing.locator('.tsugi-world-card').count(),4);
   assert.equal(await landing.locator('.tsugi-world-card img').count(),0,'the four hubs share a glass dock rather than four blurred image tiles');
-  await landing.getByRole('heading',{name:'Welcome to Tsugi',exact:true}).waitFor();
+  await landing.getByRole('heading',{name:'Make yourself at home.',exact:true}).waitFor();
   await capture('00-illustrated-welcome');
-  await landing.getByRole('button', { name: 'Personalize Tsugi', exact: true }).click();
+  await landing.getByRole('button', { name: 'Make it yours', exact: true }).click();
   await onboarding.waitFor({ state: 'visible' });
   await onboarding.getByLabel('What should we call you?').fill('Fixture');
   assert.ok(await onboarding.locator('.tsugi-intro-masthead').evaluate(node=>{

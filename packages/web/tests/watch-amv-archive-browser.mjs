@@ -277,7 +277,7 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
       { url: 'https://youtu.be/abcd1234XY7', title: 'All the ways home', creator: 'Aoi', anime: 'Spirited Away', song: 'Last Light' },
     ];
     for (const item of items) await save(item);
-    const selection = archive.getByRole('complementary', { name: 'Featured AMVs' });
+    const selection = archive.getByRole('complementary', { name: 'The selection' });
     assert.equal(await selection.getByRole('button').count(), 3);
     await selection.getByRole('button', { name: /Blue hour in motion/ }).click();
     const featured = archive.getByRole('region', { name: 'Featured edit' });
@@ -294,7 +294,7 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await featured.getByRole('heading', { name: 'All the ways home' }).waitFor();
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('.tsugi-amv-feature-art img')).visibility==='hidden');
     assert.equal(await featured.locator('.tsugi-amv-archive-art > svg').evaluate(svg=>getComputedStyle(svg).visibility),'visible');
-    assert.equal(await archive.getByRole('region', { name: 'More AMVs' }).getByRole('listitem').count(), 4);
+    assert.equal(await archive.getByRole('region', { name: 'In rotation' }).getByRole('listitem').count(), 4);
     for (const width of [1440, 1024, 768, 390]) {
       await page.setViewportSize({ width, height: width <= 768 ? 844 : 900 });
       await archive.getByRole('heading', { name: 'AMV archive' }).evaluate(el => el.scrollIntoView({ block: 'center' }));
@@ -306,7 +306,7 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
       assert.equal(reelAndFeature.columns, reelAndFeature.archiveWidth <= 710 ? 1 : 2);
       if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'amv-archive-' + width + '.png'), animations: 'disabled' });
     }
-    const browse = archive.getByRole('region', { name: 'Browse AMVs' });
+    const browse = archive.getByRole('region', { name: 'Find your cut' });
     const matches = browse.getByRole('list', { name: 'Matching AMVs' });
     await browse.getByLabel('Sort by').selectOption('title');
     assert.equal(await matches.getByRole('listitem').first().getByRole('link').getAttribute('aria-label'),'Open saved edit on YouTube: A city on pause');
@@ -314,7 +314,7 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     assert.equal(await matches.getByRole('listitem').first().getByRole('link').getAttribute('aria-label'),'Open saved edit on YouTube: All the ways home');
     await archive.getByRole('searchbox',{name:'Search AMVs',exact:true}).fill('Moonlit Walk');
     await page.keyboard.press('Enter');
-    assert.equal(await browse.getByRole('heading', { name: 'Browse AMVs' }).evaluate(el => document.activeElement === el), true);
+    assert.equal(await browse.getByRole('heading', { name: 'Find your cut' }).evaluate(el => document.activeElement === el), true);
     assert.equal(await matches.getByRole('listitem').count(), 1);
     await matches.getByRole('link', { name: /Afterimage/ }).waitFor();
     await browse.getByRole('button', { name: 'Clear filters' }).click();
@@ -326,7 +326,7 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await browse.getByRole('button', { name: 'Clear filters' }).click();
     if (screenshotDir) {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await browse.getByRole('heading', { name: 'Browse AMVs' }).evaluate(el => el.scrollIntoView({ block: 'center' }));
+      await browse.getByRole('heading', { name: 'Find your cut' }).evaluate(el => el.scrollIntoView({ block: 'center' }));
       await page.screenshot({ path: join(screenshotDir, 'amv-archive-browse-1440.png'), animations: 'disabled' });
     }
 
