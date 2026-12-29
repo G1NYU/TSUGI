@@ -181,7 +181,7 @@ impl Stage {
         Ok(())
     }
 
-    fn verify_contents(&mut self, cancel: &AtomicBool) -> Result<String> {
+    fn verify_inventory(&self, cancel: &AtomicBool, verify_acl: bool) -> Result<()> {
         self.user.verify(&self.root, true)?;
         if self.root_pin.is_none() { return Err("Staging root is not pinned."); }
         let mut seen_files = BTreeSet::new();
@@ -198,10 +198,10 @@ impl Stage {
                 let meta = fs::symlink_metadata(item.path()).map_err(|_| "Could not inspect staged entry.")?;
                 if meta.file_attributes() & REPARSE_POINT != 0 { return Err("Redirected staged entry."); }
                 if meta.is_dir() && self.directories.get(&relative).is_some_and(Option::is_some) {
-                    self.user.verify_descendant(&item.path(), true)?;
+                    if verify_acl { self.user.verify_descendant(&item.path(), true)?; }
                     if !seen_dirs.insert(relative) { return Err("Duplicate staged directory."); }
                 } else if meta.is_file() && self.files.contains_key(&relative) {
-                    self.user.verify_descendant(&item.path(), false)?;
+                    if verify_acl { self.user.verify_descendant(&item.path(), false)?; }
                     if !seen_files.insert(relative) { return Err("Duplicate staged file."); }
                 } else { return Err("Unexpected staged content."); }
             }
@@ -209,6 +209,11 @@ impl Stage {
         if seen_files.len() != self.files.len() || seen_dirs.len() != self.directories.len() {
             return Err("Staged inventory is incomplete.");
         }
+        Ok(())
+    }
+
+    fn verify_contents(&mut self, cancel: &AtomicBool) -> Result<String> {
+        self.verify_inventory(cancel,true)?;
         let mut tree = Sha256::new();
         tree.update(b"tsugi-package-stage-v1");
         for relative in self.directories.keys() {
@@ -369,6 +374,13 @@ impl PreparedVersion {
     pub fn version(&self) -> &Version { &self.version }
     pub fn report(&self) -> &StagingReport { &self.report }
     pub fn executable(&self) -> PathBuf { self.stage.root.join("current").join("Tsugi.exe") }
+
+    /// Final exact shape check immediately before process creation. Every
+    /// known byte remains protected by sealed read-only deny-write/delete
+    /// handles since full hash readback; reject any inserted unknown name.
+    pub fn verify_for_launch(&self) -> Result<()> {
+        self.stage.verify_inventory(&AtomicBool::new(false),false)
+    }
 
     /// Commit only after the controller receives proof of readiness from
     /// the exact launched process. Disarm deletion *before* attempting
