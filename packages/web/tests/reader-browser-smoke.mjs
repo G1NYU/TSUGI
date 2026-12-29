@@ -96,7 +96,7 @@ import { verifyAioEpisodeRangeBrowser } from './aio-episode-range-browser.mjs';
 import { verifyKaiDownloadFoldersBrowser, verifyAioNamedDownloadsBrowser } from './kai-download-folders-browser.mjs';
 import { verifyVaultVisibleControlsBrowser, verifyVaultFolderBrowser, verifyVaultSharedMenuBrowser } from './vault-visible-controls-browser.mjs';
 import { verifyVaultVideoBrowser } from './vault-offline-video-browser.mjs';
-import { verifyReaderCategoryCardBrowser } from './reader-category-card-browser.mjs';
+import { verifyReaderCategoryCardBrowser, verifyReaderFunctionalCopyBrowser } from './reader-category-card-browser.mjs';
 import { verifyVaultYouTubePlaylistBrowser } from './vault-youtube-playlist-browser.mjs';
 import { verifyVaultYouTubeSessionBrowser } from './vault-youtube-session-browser.mjs';
 import { verifyMusicReactivityBrowser } from './music-reactivity-browser.mjs';
@@ -1092,6 +1092,7 @@ readerSmoke: try {
     ['verifySharedPalette', browser => verifySharedPalette({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyLocalLibrarySearchBrowser', browser => verifyLocalLibrarySearchBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyVaultVideoBrowser', browser => verifyVaultVideoBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyReaderFunctionalCopyBrowser', browser => verifyReaderFunctionalCopyBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderCategoryCardBrowser', browser => verifyReaderCategoryCardBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultYouTubePlaylistBrowser', browser => verifyVaultYouTubePlaylistBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultYouTubeSessionBrowser', browser => verifyVaultYouTubeSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

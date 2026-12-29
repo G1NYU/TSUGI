@@ -43,7 +43,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
       if (mode === 'inactive') {
         await read.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button', { name: 'All media', exact: true }).click();
         await page.locator('[data-page="desktop-landing"]').waitFor();
-        assert.equal(await hero.count(), 1, 'the inactive Library hero remains mounted');
+        assert.equal(await hero.count(), 0, 'the inactive Library hero unmounts');
         assert.equal(await hero.isVisible(), false);
       } else {
         // Supply scroll room without replacing IntersectionObserver or the real
@@ -58,7 +58,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
           node.scrollTo(0, node.scrollHeight);
         });
       }
-      await outside();
+      if (mode === 'offscreen') await outside();
     };
     const show = async () => {
       if (mode === 'inactive') {
@@ -82,7 +82,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
           started();
           await failureReleased;
         }
-        try { if (!page.isClosed()) await route.fulfill({ status: 404, headers: { 'cache-control': 'no-store' } }); }
+        try { if (!page.isClosed()) await route.fulfill({ status: 404, headers: { 'cache-control': 'no-store' } }).catch(error => { if (mode !== 'inactive') throw error; }); }
         finally { finished(); }
       });
       await page.route(readyUrl, async route => {
@@ -126,10 +126,17 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
       const loaded = await decoration.locator('[data-artwork-provider="kitsu"]').elementHandle();
       const loadedRequests = [...requests];
       await hide();
-      assert.equal(await loaded.evaluate(node => node.isConnected && node.complete && node.naturalWidth === 1600), true, 'already loaded artwork remains mounted while inactive');
-      await show();
-      assert.equal(await loaded.evaluate(node => node === document.querySelector('.tsugi-landscape-spotlight [data-artwork-provider="kitsu"]') && getComputedStyle(node).opacity === '1'), true, 'returning preserves the decoded artwork');
-      assert.deepEqual(requests, loadedRequests, 'loaded artwork hide/show does not start a fresh remote request');
+      if (mode === 'offscreen') {
+        assert.equal(await loaded.evaluate(node => node.isConnected && node.complete && node.naturalWidth === 1600), true, 'already loaded artwork remains mounted while offscreen');
+        await show();
+        assert.equal(await loaded.evaluate(node => node === document.querySelector('.tsugi-landscape-spotlight [data-artwork-provider="kitsu"]') && getComputedStyle(node).opacity === '1'), true, 'returning preserves the decoded artwork');
+        assert.deepEqual(requests, loadedRequests, 'loaded artwork hide/show does not start a fresh remote request');
+      } else {
+        assert.equal(await loaded.evaluate(node => node.isConnected), false, 'inactive artwork is discarded with the Library hero');
+        await show();
+        await decoration.locator('[data-artwork-provider="kitsu"]').waitFor();
+        assert.equal(requests.filter(item => item === 'candidates').length, 1, 'remount reuses the candidate pool');
+      }
       assert.deepEqual(errors, []);
     } finally {
       releaseFailure();
@@ -138,7 +145,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
   }
   await verifyLandscapeRotation({ browser, origin, installDesktopFixture });
   await verifyMusicArtworkContext({ browser, origin, installDesktopFixture, screenshotDir });
-  console.log('PASS: pending decorative image failures and timeouts pause while Read is inactive/offscreen, resume only when visible, and preserve already loaded artwork without fresh requests.');
+  console.log('PASS: pending decorative image failures and timeouts do not request new candidates while Read is inactive/offscreen, resume only when visible, and preserve decoded offscreen artwork without fresh requests.');
 }
 
 const artworkSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600"><rect width="1600" height="600" fill="#37495b"/><circle cx="1200" cy="230" r="170" fill="#abbea6"/></svg>';
