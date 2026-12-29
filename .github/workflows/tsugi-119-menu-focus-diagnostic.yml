@@ -17,6 +17,10 @@ jobs:
   focus:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        replay: [0,1,2,3]
     steps:
       - uses: actions/checkout@v7
         with:
