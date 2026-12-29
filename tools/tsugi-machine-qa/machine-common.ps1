@@ -142,7 +142,14 @@ function Remove-VerifiedInstall([string]$Root,[switch]$AllUsers,[switch]$ExpectF
     if (-not (Same-Path $entry.InstallLocation $Root)) { throw 'Refusing uninstaller for a different install root' }
     $uninstallers = @(Get-ChildItem -LiteralPath $Root -File -Filter 'unins*.exe')
     if ($uninstallers.Count -ne 1) { throw 'Expected one known Inno uninstaller' }
-    $p = Start-Process -FilePath $uninstallers[0].FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+    $uninstallLog=Join-Path $env:RUNNER_TEMP ("tsugi-machine-uninstall-"+[guid]::NewGuid().ToString('N')+'.log')
+    $p = Start-Process -FilePath $uninstallers[0].FullName -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="'+$uninstallLog+'"') -PassThru -Wait
+    Write-Host "Actual uninstaller exit=$($p.ExitCode)"
+    if(Test-Path -LiteralPath $uninstallLog){Get-Content -LiteralPath $uninstallLog -Tail 160|Write-Host}
+    if(-not $ExpectFailure -and (Test-Path -LiteralPath (Join-Path $Root 'TsugiLauncher.exe'))){
+        $states=Join-Path $Root '.tsugi-machine-versions'
+        if(Test-Path -LiteralPath $states){Get-ChildItem -LiteralPath $states -Force|ForEach-Object{Write-Host "Remaining owned state name=$($_.Name) type=$($_.PSIsContainer)"}; $j=Join-Path $states 'active-version.json';if(Test-Path -LiteralPath $j){Get-Content -LiteralPath $j -Raw|Write-Host}}
+    }
     if ($ExpectFailure) {
         if ($p.ExitCode -eq 0) { throw 'Uninstall unexpectedly accepted a locked/tampered install.' }
     } elseif ($p.ExitCode -ne 0) { throw "Uninstall failed: $($p.ExitCode)" }

@@ -249,10 +249,21 @@ try{
                 $retryInfo.WorkingDirectory=$root
                 $retryInfo.UseShellExecute=$false
                 $retryInfo.CreateNoWindow=$true
+                $retryInfo.RedirectStandardError=$true
+                $retryInfo.RedirectStandardOutput=$true
                 foreach($arg in @('--machine-update-fixture',[string]$newBroker.Id,[string]$restored.Id,[string]$retry.requestNonce,$bPath,[string]$B.Bytes,$B.Digest,$B.Commit,"v$($B.Version)",'normal')){$retryInfo.ArgumentList.Add($arg)}
                 Assert-Hash $retryInfo.FileName $m.a.helper_sha256
                 $helper=[Diagnostics.Process]::Start($retryInfo)
-                $null=Assert-ExactProcessOwner $helper.Id $retryInfo.FileName $m.a.helper_sha256 $hostIdentity.User.Value $hostSession -AllowHidden -Elevated
+                $retryStderr=$helper.StandardError.ReadToEndAsync()
+                $retryStdout=$helper.StandardOutput.ReadToEndAsync()
+                try {
+                    $null=Assert-ExactProcessOwner $helper.Id $retryInfo.FileName $m.a.helper_sha256 $hostIdentity.User.Value $hostSession -AllowHidden -Elevated
+                } catch {
+                    $helper.Refresh()
+                    Write-Host "Recovery helper pid=$($helper.Id) hasExited=$($helper.HasExited)"
+                    if($helper.HasExited){Write-Host "Recovery helper exit=$($helper.ExitCode)";if($retryStderr.Wait(1500)){Write-Host "Recovery helper stderr: $($retryStderr.Result)"};if($retryStdout.Wait(1500)){Write-Host "Recovery helper stdout: $($retryStdout.Result)"}}
+                    throw
+                }
                 Authorize-FixtureObserver $primary $helper 'recovery-'
                 $clear=Signal-From $primary 'recovery-cleared' 660000
                 $null=Assert-Committed $root $A -Legacy
