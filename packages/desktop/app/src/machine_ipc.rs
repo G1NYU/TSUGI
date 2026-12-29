@@ -267,9 +267,11 @@ fn pipe_name(nonce:&str)->Result<Vec<u16>>{
 fn server_pipe(nonce:&str,caller_sid:&str)->Result<OwnedHandle>{
     if !sid_valid(caller_sid){return Err(INTEGRITY)}
     let name=pipe_name(nonce)?;
-    // Explicit caller data/sync rights only: GENERIC_WRITE includes
+    // Explicit caller data/sync/read-attributes rights only: CreateFileW
+    // requires FILE_READ_ATTRIBUTES for a genuine cross-account open.
+    // GENERIC_WRITE includes
     // FILE_CREATE_PIPE_INSTANCE via the FILE_APPEND_DATA alias.
-    let sddl=format!("O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x00100003;;;{caller_sid})S:(ML;;NW;;;ME)");
+    let sddl=format!("O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x00100083;;;{caller_sid})S:(ML;;NW;;;ME)");
     let text=wide(OsStr::new(&sddl))?;
     let mut descriptor=null_mut();
     if unsafe{ConvertStringSecurityDescriptorToSecurityDescriptorW(text.as_ptr(),1,&mut descriptor,null_mut())}==0||
@@ -287,7 +289,7 @@ fn client_pipe(nonce:&str,deadline:Instant,alive:impl Fn()->bool)->Result<OwnedH
         // Never allow an elevated client token to be impersonated by a
         // (potentially spoofed) server; identification only even if peer
         // authentication fails. No server-instance rights requested.
-        let handle=unsafe{CreateFileW(name.as_ptr(),0x3|SYNCHRONIZE,0,null(),3,
+        let handle=unsafe{CreateFileW(name.as_ptr(),0x83|SYNCHRONIZE,0,null(),3,
             FILE_FLAG_OVERLAPPED|SECURITY_SQOS_PRESENT|SECURITY_IDENTIFICATION,null_mut())};
         if !handle.is_null()&&handle as isize != -1{return owned(handle)}
         if !matches!(io::Error::last_os_error().raw_os_error(),Some(ERROR_FILE_NOT_FOUND|ERROR_PIPE_BUSY)){return Err(UNAVAILABLE)}
