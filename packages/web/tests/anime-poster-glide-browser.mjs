@@ -222,6 +222,21 @@ export async function verifyAnimePosterGlideBrowser({browser,origin,installDeskt
     assert.deepEqual(featuredNames,titles.slice(0,16).map(item=>item.title),'ranked seasonal shelf includes completed titles and excludes unsafe filler');
     assert.equal(await page.locator('[data-ui="anime-featured-shelf"] [data-ui="poster-card"]').count(),16);
     await assertFeaturedPosterGlide(page,screenshotDir);
+    // Exercise the current Kai hero rotation from the real Anime route.
+    // The historical Direct Watch hero verifier belongs to the retired shell.
+    await page.setViewportSize({width:1861,height:1096});
+    const hero=page.locator('.tsugi-anime-hero[data-feature-id]');
+    await hero.evaluate(el=>{for(let node=el;node;node=node.parentElement)if(node.scrollTop!==0)node.scrollTo({top:0,behavior:'instant'});});
+    await hero.getByRole('button',{name:'Pause featured rotation',exact:true}).click();
+    const pausedId=await hero.getAttribute('data-feature-id');
+    await page.mouse.move(2,2);
+    await page.evaluate(()=>document.activeElement?.blur());
+    await page.waitForTimeout(6200);
+    assert.equal(await hero.getAttribute('data-feature-id'),pausedId,'explicit pause holds the real ranked seasonal deck');
+    await hero.getByRole('button',{name:'Resume featured rotation',exact:true}).click();
+    await page.mouse.move(2,2);
+    await page.evaluate(()=>document.activeElement?.blur());
+    await page.waitForFunction(id=>document.querySelector('.tsugi-anime-hero')?.getAttribute('data-feature-id')!==id,pausedId,{timeout:12000});
     assert.equal(seasonRequests,1,'previewing titles in the shared season shelf does not fetch another season');
     assert.ok(await page.evaluate(()=>!window.__stremioFixture.calls.some(c=>['stream','catalog','watch-history','prepare-playback'].includes(c.action?.kind))), 'selection only previews metadata, never starts retired Watch playback');
     // Real Discover must query all airing entries, not filter the 12-item
