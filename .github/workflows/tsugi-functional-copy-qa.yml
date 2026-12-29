@@ -1,0 +1,50 @@
+name: TSUGI functional copy QA
+on:
+  push:
+    branches: [research/tsugi-functional-ui-copy-check]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TSUGI_EDITION: kai
+      TSUGI_DISTRIBUTION: tsugi
+      TSUGI_VERSION: 1.1.7
+      TSUGI_READER_WEBVIEW_TRIAL: 1
+      TSUGI_MEDIA_PLANNER_PREVIEW: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web lint
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Verify functional copy and related surfaces
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/kai-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/kai-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/kai-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/kai-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/copy-previews"
+          export TSUGI_BROWSER_VERIFIERS=verifyBrushHeadingsBrowser,verifyReaderCategoryCardBrowser,verifyReaderDownloadsBrowser,verifyLandscapeDecorationBrowser,verifyLocalComicImportBrowser,verifyReaderHeroBrowser,verifyReaderSetupBrowser,verifyBooksHeroBrowser,verifyStoriesBrowser,verifyLightNovelShelfBrowser,verifySourceFeedBrowser,verifyWatchAmvArchiveBrowser,verifyHomeDeskBrowser,verifyVideoTextBrowser,verifyVaultVisibleControlsBrowser,verifyAppearancePickerBrowser
+          node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: functional-copy-renderer-evidence
+          path: ${{ runner.temp }}/copy-previews/
+          if-no-files-found: warn
+          retention-days: 7
