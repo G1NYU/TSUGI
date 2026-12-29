@@ -17,7 +17,7 @@ use std::{
 use zip::{CompressionMethod, ZipArchive};
 mod staging;
 pub mod version_journal;
-pub use staging::{probe_stage_package, StagingReport};
+pub use staging::{prepare_version, probe_stage_package, PreparedVersion, StagingReport};
 
 pub const MAX_PACKAGE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_UNPACKED: u64 = 4 * 1024 * 1024 * 1024;
@@ -517,6 +517,72 @@ mod tests {
         assert_eq!(first.package.sha256,digest);
         cancel.store(true,Ordering::Relaxed);
         assert!(staging::probe_source(Cursor::new(bytes),length,&digest,COMMIT,&cancel).is_err());
+    }
+
+    #[test]
+    fn prepared_installed_version_pins_bytes_and_commits_only_exact_trial() {
+        use version_journal::{Journal, JournalStore, Version};
+        let user = crate::read_runtime::private_storage::CurrentUser::get().unwrap();
+        let mut nonce = [0u8; 16];
+        getrandom::fill(&mut nonce).unwrap();
+        let name: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
+        let root = std::env::temp_dir().join(format!("tsugi-version-stage-test-{name}"));
+        assert!(user.create_root(&root).unwrap());
+        let store = JournalStore::open(&root).unwrap();
+        let old = Journal::migration(Version::Legacy { commit:"b".repeat(40) }).unwrap();
+        store.replace(None, &old).unwrap();
+        let bytes = fixture(None,None,COMMIT,false);
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let length = bytes.len() as u64;
+        let cancel = AtomicBool::new(false);
+        assert!(staging::prepare_source(Cursor::new(bytes.clone()),length,&"0".repeat(64),COMMIT,&cancel,&store).is_err());
+        let prepared = staging::prepare_source(Cursor::new(bytes.clone()),length,&digest,COMMIT,&cancel,&store).unwrap();
+        let executable = prepared.executable();
+        let stage = executable.parent().unwrap().parent().unwrap().to_path_buf();
+        assert!(!stage.join(".portable").exists());
+        assert_eq!(fs::read(stage.join(".tsugi-installed")).unwrap(), b"TSUGI-INSTALLATION-1\n");
+        assert!(OpenOptions::new().write(true).open(&executable).is_err());
+        assert!(fs::remove_file(&executable).is_err());
+        assert_eq!(store.load().unwrap().unwrap().active(), old.active());
+        // Abandon an uncommitted prepared stage, leaving old version intact.
+        drop(prepared);
+        assert!(!stage.exists());
+        let prepared = staging::prepare_source(Cursor::new(bytes),length,&digest,COMMIT,&cancel,&store).unwrap();
+        let stage = prepared.executable().parent().unwrap().parent().unwrap().to_path_buf();
+        let target = prepared.version().clone();
+        let mut pending = old.clone();
+        let transaction = "1".repeat(32);
+        pending.begin(transaction.clone(),target.clone()).unwrap();
+        store.replace(Some(&old),&pending).unwrap();
+        assert_eq!(store.load().unwrap().unwrap().active(), old.active());
+        prepared.confirm(&store,&transaction,&target).unwrap();
+        let committed = store.load().unwrap().unwrap();
+        assert_eq!(committed.active(), &target);
+        assert_eq!(committed.previous(), Some(old.active()));
+        assert!(stage.join("current/Tsugi.exe").exists());
+        // Only this test's known, exact synthetic package paths are removed.
+        let mut dirs = BTreeSet::new();
+        let files = REQUIRED.iter().chain(DESIGN).filter(|v| **v != ".portable").map(|v| (*v).to_owned())
+            .chain(std::iter::once(".tsugi-installed".to_owned()))
+            .chain(FONTS.iter().map(|v| format!("current/web/assets/{v}-fixture.woff2")));
+        for relative in files {
+            let path = stage.join(relative);
+            fs::remove_file(&path).unwrap();
+            let mut parent = path.parent();
+            while let Some(dir) = parent {
+                if dir == stage { break; }
+                dirs.insert(dir.to_path_buf());
+                parent = dir.parent();
+            }
+        }
+        let mut dirs: Vec<_> = dirs.into_iter().collect();
+        dirs.sort_by_key(|v| std::cmp::Reverse(v.components().count()));
+        for dir in dirs { fs::remove_dir(dir).unwrap(); }
+        fs::remove_dir(stage).unwrap();
+        drop(store);
+        fs::remove_file(root.join("active-version.json")).unwrap();
+        fs::remove_file(root.join("version-transaction.lock")).unwrap();
+        fs::remove_dir(root).unwrap();
     }
 
     #[test]
