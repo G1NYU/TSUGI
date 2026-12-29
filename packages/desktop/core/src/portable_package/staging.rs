@@ -4,7 +4,7 @@
 use super::*;
 use super::version_journal::{JournalStore, PreparationLease, Version};
 use super::version_inventory::{Inventory, InventoryFile, retirement_pin, delete_pinned};
-use crate::read_runtime::private_storage::CurrentUser;
+use super::machine_storage::{StorageScope, VersionStorage};
 use std::{io::Write, os::windows::{ffi::OsStrExt, io::AsRawHandle}};
 use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
 
@@ -56,18 +56,18 @@ fn pinned_identity(file: &File, directory: bool) -> Result<FileIdentity> {
     Ok((info.dwVolumeSerialNumber,info.nFileIndexHigh,info.nFileIndexLow))
 }
 
-fn verify_stage_owner(user: &CurrentUser, path: &Path, directory: bool, root: bool) -> Result<()> {
+fn verify_stage_owner(user: &VersionStorage, path: &Path, directory: bool, root: bool) -> Result<()> {
     if root { user.verify(path,directory) } else { user.verify_descendant(path,directory) }
 }
 
-fn dispose_identity(user:&CurrentUser,path:&Path,identity:FileIdentity,directory:bool,root:bool)->Result<()> {
+fn dispose_identity(user:&VersionStorage,path:&Path,identity:FileIdentity,directory:bool,root:bool)->Result<()> {
     let pin = retirement_pin(path,directory)?;
     if pinned_identity(&pin,directory)? != identity { return Err("Owned staged object identity changed."); }
     verify_stage_owner(user,path,directory,root)?;
     delete_pinned(pin)
 }
 
-fn dispose_exact(user:&CurrentUser,path:&Path,pin:File,directory:bool,root:bool)->Result<()> {
+fn dispose_exact(user:&VersionStorage,path:&Path,pin:File,directory:bool,root:bool)->Result<()> {
     let identity=pinned_identity(&pin,directory)?;
     verify_stage_owner(user,path,directory,root)?;
     drop(pin);
@@ -122,7 +122,7 @@ struct StagedFile {
 
 struct Stage {
     root: PathBuf,
-    user: CurrentUser,
+    user: VersionStorage,
     _parent_pins: Vec<File>,
     root_pin: Option<File>,
     directories: BTreeMap<String, Option<File>>,
@@ -132,13 +132,13 @@ struct Stage {
 
 impl Stage {
     fn new(unpacked: u64) -> Result<Self> {
-        Self::new_in(&std::env::temp_dir(), unpacked)
+        Self::new_in(&std::env::temp_dir(), unpacked,StorageScope::CurrentUser)
     }
 
-    fn new_in(parent: &Path, unpacked: u64) -> Result<Self> {
+    fn new_in(parent: &Path, unpacked: u64, scope:StorageScope) -> Result<Self> {
         let (parent, parent_pins) = pin_local_parent(parent)?;
         check_space(&parent, unpacked)?;
-        let user = CurrentUser::get().map_err(|_| "Could not identify private staging owner.")?;
+        let user = scope.policy().map_err(|_| "Could not identify private staging owner.")?;
         let mut nonce = [0u8; 16];
         getrandom::fill(&mut nonce).map_err(|_| "Could not allocate private staging identity.")?;
         let nonce: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
@@ -168,7 +168,7 @@ impl Stage {
             }
             if self.directories.len() >= STAGE_DIRECTORY_LIMIT { return Err("Too many staging directories."); }
             let path = self.root.join(&prefix);
-            fs::create_dir(&path).map_err(|_| "Could not exclusively create staging directory.")?;
+            self.user.create_dir(&path)?;
             self.directories.insert(prefix.clone(), None);
             self.user.verify_descendant(&path, true)?;
             self.directories.insert(prefix.clone(), Some(pin_directory(&path)?));
@@ -198,9 +198,7 @@ impl Stage {
         if let Some((parent, _)) = relative.rsplit_once('/') { self.directory(parent)?; }
         if self.files.contains_key(relative) { return Err("Duplicate staged file."); }
         let path = self.root.join(relative);
-        let file = OpenOptions::new().read(true).write(true).create_new(true)
-            .share_mode(1).custom_flags(OPEN_REPARSE_POINT)
-            .open(&path).map_err(|_| "Could not exclusively create staged file.")?;
+        let file = self.user.create_file(&path,true,1).map_err(|_| "Could not exclusively create staged file.")?;
         // Keep the original file handle throughout extraction/readback. Other
         // processes cannot write or delete it while staged verification runs.
         self.files.insert(relative.to_owned(), StagedFile{file, bytes:entry.size, digest:String::new()});
@@ -391,7 +389,7 @@ fn check_empty_entry(entry:&Entry,reader:&mut impl Read,cancel:&AtomicBool)->Res
 }
 
 fn extract_source<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &str,
-    expected_commit: &str, cancel: &AtomicBool, installed: Option<&Path>) -> Result<(Stage, StagingReport)> {
+    expected_commit: &str, cancel: &AtomicBool, installed: Option<&PreparationLease>) -> Result<(Stage, StagingReport)> {
     // Authenticate the COMPLETE compressed package and review every header,
     // path, bound and required inventory before creating private files.
     // Instead of decoding all bytes then decoding again, validate each
@@ -403,7 +401,7 @@ fn extract_source<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_s
     let mut archive = ZipArchive::new(&mut source).map_err(|_| "Could not reopen verified package.")?;
     if archive.len() != entries.len() { return Err("Verified package index changed."); }
     let mut stage = match installed {
-        Some(parent) => Stage::new_in(parent, unpacked)?,
+        Some(lease) => Stage::new_in(lease.root(),unpacked,lease.scope())?,
         None => Stage::new(unpacked)?,
     };
     for (index, entry) in entries.iter().enumerate() {
@@ -516,7 +514,7 @@ pub(super) fn prepare_source<R: Read + Seek>(source: R, expected_bytes: u64,
     expected_sha256: &str, expected_commit: &str, cancel: &AtomicBool,
     lease: &PreparationLease) -> Result<PreparedVersion> {
     let (stage, report) = extract_source(source, expected_bytes, expected_sha256,
-        expected_commit, cancel, Some(lease.root()))?;
+        expected_commit, cancel, Some(lease))?;
     let nonce = stage.root.file_name().and_then(|v| v.to_str())
         .and_then(|v| v.strip_prefix("tsugi-package-stage-"))
         .filter(|v| hex(v, 32)).ok_or("Invalid verified stage identity.")?.to_owned();

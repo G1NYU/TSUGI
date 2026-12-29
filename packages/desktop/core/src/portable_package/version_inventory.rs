@@ -4,6 +4,8 @@
 use super::{hex, safe_name, hash, Result, MAX_UNPACKED, MAX_ENTRIES, MAX_ENTRY};
 use super::staging::{pin_local_parent, pin_directory};
 use super::version_journal::{JournalStore, PreparationLease, Version};
+use super::machine_storage::VersionStorage;
+#[cfg(test)]
 use crate::read_runtime::private_storage::CurrentUser;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -152,9 +154,8 @@ impl Inventory {
         let path = lease.root().join(format!("stage-{}.json",stage_id(&self.version)?));
         let bytes = serde_json::to_vec(self).map_err(|_| "Could not encode installed stage inventory.")?;
         if bytes.len() as u64 > MAX_MANIFEST { return Err("Installed stage inventory is too large."); }
-        let user = CurrentUser::get()?;
-        let mut file = OpenOptions::new().write(true).create_new(true).share_mode(1)
-            .custom_flags(OPEN_REPARSE_POINT).open(&path)
+        let user = lease.scope().policy()?;
+        let mut file = user.create_file(&path,false,1)
             .map_err(|_| "Could not exclusively create installed stage inventory.")?;
         let result = user.verify_descendant(&path,false).and_then(|_| {
             file.write_all(&bytes).and_then(|_|file.sync_all()).map_err(|_| "Could not flush installed stage inventory.")
@@ -164,8 +165,8 @@ impl Inventory {
         result.map(|_| path)
     }
 
-    fn read_at(path: &Path, mut file: File) -> Result<(Self, File)> {
-        CurrentUser::get()?.verify_descendant(path,false)?;
+    fn read_at(path: &Path, mut file: File, user:&VersionStorage) -> Result<(Self, File)> {
+        user.verify_descendant(path,false)?;
         let meta = file.metadata().map_err(|_| "Could not inspect installed stage inventory.")?;
         if !meta.is_file() || meta.file_attributes() & REPARSE_POINT != 0 || meta.len() > MAX_MANIFEST {
             return Err("Invalid installed stage inventory file.");
@@ -182,7 +183,7 @@ impl Inventory {
         let path = manifest_path(store,version)?;
         let file = OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
             .open(&path).map_err(|_| "Could not open installed stage inventory.")?;
-        let (inventory, _pin) = Self::read_at(&path,file)?;
+        let (inventory, _pin) = Self::read_at(&path,file,&store.scope().policy()?)?;
         if &inventory.version != version { return Err("Installed stage inventory identity differs."); }
         Ok(inventory)
     }
@@ -193,7 +194,7 @@ impl Inventory {
 /// launch still validates its executable against the exact durable tree's
 /// inventory, plus the installed marker and source identity. The update
 /// trial itself keeps the entire tree immutable through readiness.
-fn pin_known_file(path: &Path, row: &InventoryFile, user: &CurrentUser) -> Result<File> {
+fn pin_known_file(path: &Path, row: &InventoryFile, user: &VersionStorage) -> Result<File> {
     let mut file = OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
         .open(path).map_err(|_|"Could not pin committed stage file.")?;
     user.verify_descendant(path,false)?;
@@ -209,7 +210,7 @@ pub(super) fn pin_committed_executable(store: &JournalStore, version: &Version) 
     let inventory = Inventory::read(store,version)?;
     let root = stage_root(store,version)?;
     let (parent, mut pins) = pin_local_parent(&root.join("current"))?;
-    let user = CurrentUser::get()?;
+    let user = store.scope().policy()?;
     user.verify(&root,true)?;
     user.verify_descendant(&parent,true)?;
     // Ordinary installed startup retains the existing same-user trust
@@ -258,7 +259,7 @@ pub(super) fn pin_committed_executable(store: &JournalStore, version: &Version) 
 /// Unrelated entries are never adopted or deleted. Malformed inventory names
 /// or missing stage roots require manual repair rather than guessing ownership.
 pub fn recorded_versions(store: &JournalStore) -> Result<Vec<Version>> {
-    let user = CurrentUser::get()?;
+    let user = store.scope().policy()?;
     let mut versions = BTreeMap::new();
     for entry in fs::read_dir(store.root()).map_err(|_|"Could not inspect recorded stages.")? {
         let entry = entry.map_err(|_|"Could not inspect recorded stages.")?;
@@ -270,7 +271,7 @@ pub fn recorded_versions(store: &JournalStore) -> Result<Vec<Version>> {
         let path = entry.path();
         let file = OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
             .open(&path).map_err(|_|"Could not open recorded stage manifest.")?;
-        let (inventory, _pin) = Inventory::read_at(&path,file)?;
+        let (inventory, _pin) = Inventory::read_at(&path,file,&user)?;
         if stage_id(&inventory.version)? != nonce {
             return Err("Recorded stage identity differs from manifest name.");
         }
@@ -293,13 +294,13 @@ struct RetirementPins {
 
 fn retirement_preflight(store: &JournalStore, version: &Version, cancel: &AtomicBool) -> Result<RetirementPins> {
     let manifest = manifest_path(store,version)?;
-    let (inventory, manifest_pin) = Inventory::read_at(&manifest,retirement_pin(&manifest,false)?)?;
+    let (inventory, manifest_pin) = Inventory::read_at(&manifest,retirement_pin(&manifest,false)?,&store.scope().policy()?)?;
     if &inventory.version != version { return Err("Installed stage inventory identity differs."); }
     let root = stage_root(store,version)?;
     // JournalStore already pins the private root and all ancestors. Pin the
     // exact child directory with DELETE access, without a drop/reopen window.
     let root_pin = retirement_pin(&root,true)?;
-    let user = CurrentUser::get()?;
+    let user = store.scope().policy()?;
     user.verify(&root,true)?;
     let mut directories = BTreeMap::<String,File>::new();
     for relative in &inventory.directories {
@@ -358,6 +359,7 @@ pub fn verify_retirable(store: &JournalStore, version: &Version, cancel: &Atomic
 /// recorded tree; retain active, rollback and trial versions. Tampered,
 /// redirected or unfamiliar content is never recursively deleted.
 pub fn retire(store: &JournalStore, version: &Version, cancel: &AtomicBool) -> Result<()> {
+    store.require_writer()?;
     let journal = store.load()?.ok_or("Missing version journal.")?;
     if journal.references(version) { return Err("Installed version is still referenced."); }
     let RetirementPins { files, directories, root_pin, manifest_pin } =

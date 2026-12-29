@@ -216,6 +216,8 @@ mod tests {
 // The on-disk journal is owned by a private, pre-admitted version-state
 // directory under the stable install root. This layer does not decide whether
 // a manually chosen directory is a TSUGI install, nor whether a stage is trusted.
+use super::machine_storage::{StorageScope, VersionStorage};
+#[cfg(test)]
 use crate::read_runtime::private_storage::CurrentUser;
 use super::staging::pin_local_parent;
 use std::{fs::{self, File, OpenOptions}, io::{Read, Write},
@@ -239,29 +241,42 @@ unsafe extern "system" {
 /// supplied by the trusted installation locator, never renderer input.
 pub struct JournalStore {
     root: PathBuf,
-    user: CurrentUser,
+    user: VersionStorage,
+    scope: StorageScope,
     _pins: Vec<File>,
-    _lock: File,
+    _lock: Option<File>,
 }
 
 pub struct PreparationLease {
     root:PathBuf,
+    scope: StorageScope,
     _pins:Vec<File>,
     _lock:File,
 }
 impl PreparationLease {
     pub(super) fn root(&self)->&Path { &self.root }
+    pub(super) fn scope(&self)->StorageScope {self.scope}
 }
 
 impl JournalStore {
     /// This does not create/adopt the root. Migration must create and
     /// authenticate the private version-state root separately.
     pub fn open(root: &Path) -> Result<Self> {
+        Self::open_scoped(root,StorageScope::CurrentUser,true)
+    }
+
+    /// The machine launcher may read only. It never creates or locks (writes)
+    /// any machine state and cannot mutate selection through this store.
+    pub(super) fn open_scoped(root:&Path,scope:StorageScope,writable:bool)->Result<Self>{
         let (root, pins) = pin_local_parent(root)?;
-        let user = CurrentUser::get()?;
+        let user = scope.policy()?;
         user.verify(&root, true)?;
-        let lock = open_lock(&root,&user,LOCK)?;
-        Ok(Self { root, user, _pins: pins, _lock: lock })
+        let lock = if writable { Some(open_lock(&root,&user,LOCK)?) } else {None};
+        Ok(Self {root,user,scope,_pins:pins,_lock:lock})
+    }
+    pub(super) fn scope(&self)->StorageScope {self.scope}
+    pub(super) fn require_writer(&self)->Result<()> {
+        self._lock.as_ref().map(|_|()).ok_or("Read-only version state cannot be modified.")
     }
 
     pub(super) fn root(&self) -> &Path { &self.root }
@@ -270,9 +285,10 @@ impl JournalStore {
     /// its launch-selection lock while transfer/READY waits without allowing
     /// a second preparation controller to stage for the same installation.
     pub fn preparation_lease(&self) -> Result<PreparationLease> {
+        self.require_writer()?;
         let (root,pins)=pin_local_parent(&self.root)?;
         let lock=open_lock(&root,&self.user,PREPARATION_LOCK)?;
-        Ok(PreparationLease{root,_pins:pins,_lock:lock})
+        Ok(PreparationLease{root,scope:self.scope,_pins:pins,_lock:lock})
     }
 
     pub fn load(&self) -> Result<Option<Journal>> {
@@ -299,6 +315,7 @@ impl JournalStore {
     /// No active record is ever edited in place. A failure leaves either
     /// the complete old record or complete new record, not mixed fields.
     pub fn replace(&self, expected: Option<&Journal>, next: &Journal) -> Result<()> {
+        self.require_writer()?;
         if self.load()?.as_ref() != expected { return Err("Version journal changed."); }
         let bytes = next.encode()?;
         let mut nonce = [0u8; 16];
@@ -306,8 +323,7 @@ impl JournalStore {
         let nonce: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
         let temp = self.root.join(format!("journal-{nonce}.tmp"));
         let target = self.root.join(JOURNAL);
-        let file = OpenOptions::new().write(true).create_new(true).share_mode(1)
-            .custom_flags(OPEN_REPARSE_POINT).open(&temp)
+        let file = self.user.create_file(&temp,false,1)
             .map_err(|_| "Could not create version journal replacement.")?;
         let result = (|| {
             let mut file = file;
@@ -336,11 +352,9 @@ impl JournalStore {
     }
 }
 
-fn open_lock(root:&Path,user:&CurrentUser,name:&str)->Result<File>{
+fn open_lock(root:&Path,user:&VersionStorage,name:&str)->Result<File>{
         let lock_path = root.join(name);
-        let lock = match OpenOptions::new().read(true).write(true)
-            .create_new(true).share_mode(3).custom_flags(OPEN_REPARSE_POINT)
-            .open(&lock_path)
+        let lock = match user.create_file(&lock_path,true,3)
         {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -371,6 +385,30 @@ fn wide(path: &Path) -> Result<Vec<u16>> {
 #[cfg(test)]
 mod disk_tests {
     use super::*;
+    #[test]
+    #[ignore = "requires actual elevated Windows test token"]
+    fn machine_journal_writer_and_readonly_selection_do_not_share_write_authority(){
+        let mut nonce=[0u8;16];getrandom::fill(&mut nonce).unwrap();
+        let name=nonce.iter().map(|b|format!("{b:02x}")).collect::<String>();
+        let root=std::env::temp_dir().join(format!("tsugi-machine-journal-{name}"));
+        let policy=StorageScope::Machine.policy().unwrap();
+        assert!(policy.create_root(&root).unwrap());
+        let original=Journal::migration(Version::Legacy{commit:"a".repeat(40)}).unwrap();
+        {
+            let writer=JournalStore::open_scoped(&root,StorageScope::Machine,true).unwrap();
+            writer.replace(None,&original).unwrap();
+            let reader=JournalStore::open_scoped(&root,StorageScope::Machine,false).unwrap();
+            assert_eq!(reader.load().unwrap(),Some(original.clone()));
+            assert!(reader.replace(Some(&original),&original).is_err());
+            assert!(reader.preparation_lease().is_err());
+            assert!(JournalStore::open_scoped(&root,StorageScope::CurrentUser,true).is_err());
+            policy.verify_descendant(&root.join(JOURNAL),false).unwrap();
+            policy.verify_descendant(&root.join(LOCK),false).unwrap();
+        }
+        fs::remove_file(root.join(JOURNAL)).unwrap();
+        fs::remove_file(root.join(LOCK)).unwrap();
+        fs::remove_dir(&root).unwrap();
+    }
     #[test]
     fn exclusive_owner_durable_replace_and_interrupted_trial() {
         let mut nonce = [0u8; 16];

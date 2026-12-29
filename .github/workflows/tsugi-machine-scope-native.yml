@@ -25,7 +25,7 @@ jobs:
         working-directory: packages/desktop
         run: |
           if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Real elevated test token required' }
-          cargo test --locked -p aiostreams-desktop-core --lib machine_policy_creates_protected_root_and_rejects_noncanonical_acl -- --ignored --nocapture
+          cargo test --locked -p aiostreams-desktop-core --lib machine_ -- --ignored --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked -p aiostreams-desktop-core --lib portable_package
           exit $LASTEXITCODE
