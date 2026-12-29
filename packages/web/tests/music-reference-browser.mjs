@@ -234,7 +234,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     }
     await page.setViewportSize(viewport);
     const wideRail=music.locator('[data-ui="tsugi-desktop-rail"]');
-    if(await wideRail.getAttribute('data-kai-rail')==='true'){
+    const fixedRail=await wideRail.getAttribute('data-kai-rail')==='true';
+    if(fixedRail){
       // The shipped Kai renderer has a fixed icon rail, not an expand toggle.
       assert.equal(await wideRail.getAttribute('data-expanded'),'false');
       assert.equal(await wideRail.getByRole('button',{name:'Expand sidebar',exact:true}).count(),0);
@@ -286,7 +287,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       // The latest annotated request supersedes only the reference’s duplicate
       // settings shortcut; retain exact remaining button and gap geometry.
       closeTo(actual.shortcuts.width,approved.shortcuts.width-approved.settingsShortcut.width-approved.shortcuts.columnGap,1,name+' title-strip shortcuts');
-      closeTo(actual.rail.width,approved.rail.width,1,name+' sidebar');
+      // The current Kai rail is fixed at the published 72px collapsed token.
+      closeTo(actual.rail.width,fixedRail?72:approved.rail.width,1,name+' sidebar');
       // OFFCUT supersedes the earlier small cover and boxed action styling.
       // Keep rail, dock, row and transport measurements intact.
       if(actual.art.width<112||actual.art.width>249||Math.abs(actual.art.width-actual.art.height)>1||actual.title.x<actual.art.x+actual.art.width+12)differences.push(name+' Offcut sleeve/title geometry: '+JSON.stringify({art:actual.art,title:actual.title}));
