@@ -192,14 +192,15 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
           </div>
           <section aria-label={layout === 'junction' ? t`Listening desk` : t`Track lyrics`} className="oto-reference-desk oto-lyrics-focus" data-ui={layout === 'junction' ? 'junction-glass-desk' : 'lyrics-focus-desk'}
             onKeyDown={event => {
-              if (layout === 'junction' || event.key !== 'Escape' || event.defaultPrevented) return;
+              if (event.key !== 'Escape' || event.defaultPrevented) return;
+              // Portal descendants bubble through LyricsPanel, not its target.
+              if (lyricDetailsOpen && event.target instanceof Node && lyricControlsTarget?.contains(event.target)) {
+                event.preventDefault(); event.stopPropagation(); closeDetails(); return;
+              }
+              if (layout === 'junction') return;
               event.preventDefault(); event.stopPropagation(); closePane();
             }}>
-            <div ref={setLyricControlsTarget} id={lyricDetailsId} hidden={!lyricDetailsOpen} className="oto-lyrics-control-content" role="region" aria-label={t`Lyrics details`} tabIndex={-1}
-              onKeyDown={event => {
-                if (event.key !== 'Escape' || event.defaultPrevented) return;
-                event.preventDefault(); event.stopPropagation(); closeDetails();
-              }} />
+            <div ref={setLyricControlsTarget} id={lyricDetailsId} hidden={!lyricDetailsOpen} className="oto-lyrics-control-content" role="region" aria-label={t`Lyrics details`} tabIndex={-1} />
             <div className="oto-reference-desk-body" {...deskViewport}>{lyricPanel}</div>
           </section>
         </> : layout === 'default' ? <>

@@ -1191,7 +1191,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const box=await geometry();
         await titleSpacing();
         assert.equal(box.columns,width<=620||layout==='default'?1:2,layout+': approved responsive column structure');
-        assert.ok(box.scrollWidth<=width+1 && Math.abs(box.art.width-box.art.height)<1,layout+': responsive square artwork without horizontal clipping');
+        assert.ok(box.scrollWidth<=width+1 && Math.abs(box.art.width-box.art.height)<1,layout+': responsive square artwork without horizontal clipping at '+width+'x'+height+' '+JSON.stringify(box));
         assert.ok(box.art.x>=0 && box.art.right<=width+1 && box.transport.x>=0 && box.transport.right<=width+1,layout+': artwork and controls horizontally visible at '+width+'x'+height+' '+JSON.stringify({art:box.art,transport:box.transport}));
         if(width>620 && (layout!=='default'||height>=680)) assert.ok(box.transport.bottom<=height+1 && box.timeline.bottom<=height+1,layout+': desktop transport remains in view');
         if(layout!=='default') {
