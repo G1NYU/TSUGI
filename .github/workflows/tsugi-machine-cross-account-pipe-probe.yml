@@ -1,0 +1,16 @@
+name: TSUGI exact cross-account Windows pipe access probe
+on:
+  push:
+    branches:
+      - research/tsugi-machine-cross-account-pipe-probe
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Probe actual distinct standard SID exact production pipe masks
+        shell: pwsh
+        run: ./tools/tsugi-machine-qa/cross-account-pipe-probe.ps1
