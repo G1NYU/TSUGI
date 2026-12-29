@@ -1,0 +1,41 @@
+name: Music shared keyline renderer
+on:
+  push:
+    branches: [research/qa-tsugi-music-shared-gutter]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TSUGI_EDITION: kai
+      TSUGI_DISTRIBUTION: tsugi
+      TSUGI_VERSION: 1.1.7
+      TSUGI_READER_WEBVIEW_TRIAL: '1'
+      TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+      TSUGI_BROWSER_VERIFIERS: verifyMusicDiscoverEntryBrowser,verifyMusicLibraryLayoutBrowser,verifyAnimeMusicBrowser,verifyAnimeMusicShowcaseBrowser
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F crypto run build && pnpm -F core run build
+      - run: pnpm -F web run typecheck && pnpm -F web run lint && pnpm -F web run build:standalone
+      - run: |
+          npm install --prefix /tmp/tsugi-pw playwright@1.58.2
+          /tmp/tsugi-pw/node_modules/.bin/playwright install --with-deps chromium
+      - name: Render real application with deterministic fixture
+        run: |
+          mkdir -p "$RUNNER_TEMP/tsugi-shared-keylines"
+          python3 -m http.server 4179 --directory packages/web/dist >/tmp/tsugi-music-server.log 2>&1 &
+          sleep 2
+          export TSUGI_READER_PLAYWRIGHT=/tmp/tsugi-pw/node_modules/playwright/index.mjs
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-shared-keylines"
+          node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: music-shared-keyline-rendered-evidence
+          path: ${{ runner.temp }}/tsugi-shared-keylines
