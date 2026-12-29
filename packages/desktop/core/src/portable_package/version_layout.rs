@@ -99,6 +99,53 @@ impl VersionedInstallation {
     pub fn root(&self) -> &Path { &self.root }
     pub fn journal(&self) -> &JournalStore { &self.journal }
 
+    /// Called only from the registered Setup maintenance mode, under its
+    /// exclusive launch gate. The new legacy payload is already installed.
+    /// Reset the selection atomically, then retire only independently
+    /// verified owned stages. Damaged/unknown material is preserved.
+    pub fn commit_setup(&self)->Result<()> {
+        let versions=super::version_inventory::recorded_versions(&self.journal)?;
+        let prior=self.journal.load()?.ok_or("Missing installed version journal.")?;
+        let next=Journal::migration(Version::Legacy{commit:self.legacy_commit.clone()})?;
+        if prior!=next{self.journal.replace(Some(&prior),&next)?;}
+        let cancel=std::sync::atomic::AtomicBool::new(false);
+        for version in versions {
+            if super::version_inventory::retire(&self.journal,&version,&cancel).is_err(){
+                log::warn!("TSUGI manual repair retained an unverified retired stage.");
+            }
+        }
+        Ok(())
+    }
+
+    /// Explicit uninstallation is the sole path that may retire active and
+    /// rollback versions. Preflight every exact authenticated inventory
+    /// before resetting selection. Unknown or damaged files fail closed.
+    pub fn uninstall_versions(self)->Result<()> {
+        let versions=super::version_inventory::recorded_versions(&self.journal)?;
+        let cancel=std::sync::atomic::AtomicBool::new(false);
+        for version in &versions{super::version_inventory::verify_retirable(&self.journal,version,&cancel)?;}
+        let prior=self.journal.load()?.ok_or("Missing installed version journal.")?;
+        let fallback=Journal::migration(Version::Legacy{commit:self.legacy_commit.clone()})?;
+        if prior!=fallback{self.journal.replace(Some(&prior),&fallback)?;}
+        for version in &versions{super::version_inventory::retire(&self.journal,version,&cancel)?;}
+        let state=self.root.join(STATE_DIR);
+        for item in fs::read_dir(&state).map_err(|_|"Could not inspect version state during uninstall.")?{
+            let name=item.map_err(|_|"Could not inspect version state during uninstall.")?.file_name();
+            if name!="active-version.json"&&name!="version-transaction.lock"{
+                return Err("Unknown version state preserved; manual review is required.")
+            }
+        }
+        drop(self);
+        let user=CurrentUser::get()?;
+        user.verify(&state,true)?;
+        for name in ["active-version.json","version-transaction.lock"]{
+            let path=state.join(name);user.verify_descendant(&path,false)?;
+            fs::remove_file(path).map_err(|_|"Could not remove owned version state.")?;
+        }
+        fs::remove_dir(&state).map_err(|_|"Could not remove empty owned version root.")?;
+        Ok(())
+    }
+
     /// The active record always remains the last committed version. A
     /// pending launch cannot be selected here, even after an interrupted update.
     pub fn active_executable(&self) -> Result<LaunchPin> {
