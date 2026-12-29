@@ -1754,7 +1754,7 @@ pub fn run(app: App) {
             Event::UserEvent(UserEvent::LinksReady) => {
                 #[cfg(windows)]
                 if !crate::versioned_update::acknowledge_trial(){
-                    let _=proxy.send_event(UserEvent::Close);
+                    if proxy.send_event(UserEvent::ForceClose).is_err(){*flow=ControlFlow::Exit;}
                     return;
                 }
                 for link in inbox.borrow_mut().ready() {
