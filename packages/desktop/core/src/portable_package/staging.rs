@@ -3,6 +3,7 @@
 //! not the persistent replacement transaction or an independent trust check.
 use super::*;
 use super::version_journal::{JournalStore, Version};
+use super::version_inventory::{Inventory, InventoryFile};
 use crate::read_runtime::private_storage::CurrentUser;
 use std::{io::Write, os::windows::ffi::OsStrExt};
 
@@ -350,6 +351,18 @@ pub struct PreparedVersion {
     stage: Stage,
     report: StagingReport,
     version: Version,
+    manifest: PathBuf,
+}
+
+impl Drop for PreparedVersion {
+    fn drop(&mut self) {
+        if self.stage.closed { return; }
+        // Failed trial may leave a locked stage; retain its exact inventory
+        // for explicit review rather than losing ownership evidence.
+        if self.stage.cleanup().is_ok() && self.stage.user.verify_descendant(&self.manifest,false).is_ok() {
+            let _ = fs::remove_file(&self.manifest);
+        }
+    }
 }
 
 impl PreparedVersion {
@@ -384,7 +397,11 @@ pub(super) fn prepare_source<R: Read + Seek>(source: R, expected_bytes: u64,
         .filter(|v| hex(v, 32)).ok_or("Invalid verified stage identity.")?.to_owned();
     let version = Version::Staged { commit:report.package.source_commit.clone(), nonce,
         package_sha256:report.package.sha256.clone(), tree_sha256:report.tree_sha256.clone() };
-    Ok(PreparedVersion { stage, report, version })
+    let inventory = Inventory { version:version.clone(),
+        directories:stage.directories.keys().cloned().collect(),
+        files:stage.files.iter().map(|(path,file)| InventoryFile {path:path.clone(),bytes:file.bytes,digest:file.digest.clone()}).collect() };
+    let manifest = inventory.write(store)?;
+    Ok(PreparedVersion { stage, report, version, manifest })
 }
 
 /// Prepare only under an exclusively locked, previously admitted private
