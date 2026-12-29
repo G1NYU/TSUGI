@@ -1,0 +1,184 @@
+name: Actual Velopack 1.2.161 TSUGI apply benchmark (experimental)
+on:
+  push:
+    branches: [research/tsugi-updater-velopack-benchmark]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '8.0.x'
+      - name: Pin both immutable published portable archives
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($version in @('1.1.6','1.1.7')) {
+            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/v$version" -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+            $commit = if ($version -eq '1.1.6') { 'bc5071cb4b91b9cacbc03c147dac457a91fc45d9' } else { 'cc76a6478a7bff236f82fdf638f1d326402568a9' }
+            if ($release.tag_name -cne "v$version" -or $release.draft -or $release.prerelease -or $release.target_commitish -cne $commit) { throw 'Wrong immutable release identity' }
+            $asset = @($release.assets | Where-Object { $_.name -ceq 'Tsugi-windows-x64.zip' -and $_.state -ceq 'uploaded' })
+            if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Release digest unavailable' }
+            if ($version -eq '1.1.7' -and $asset[0].digest -cne 'sha256:a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Wrong published v1.1.7 ZIP' }
+            $file = "$env:RUNNER_TEMP/v$version.zip"
+            curl.exe --fail --location --silent --show-error --retry 2 -o $file $asset[0].browser_download_url
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $asset[0].digest.Substring(7)) { throw 'Fixture download or checksum failed' }
+            [IO.Compression.ZipFile]::ExtractToDirectory($file,"$env:RUNNER_TEMP/official-$version")
+            $info = Get-Content -LiteralPath "$env:RUNNER_TEMP/official-$version/BUILD-INFO.json" -Raw | ConvertFrom-Json
+            if ($info.commit -cne $commit -or $info.repository -cne 'G1NYU/TSUGI') { throw 'Wrong ZIP identity' }
+            Write-Host "$version official payload checksum and source identity OK"
+          }
+      - name: Pack exact unchanged application files with pinned upstream Velopack version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet tool install -g vpk --version 1.2.161
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Velopack CLI install failed' }
+          $vpk = Join-Path $env:USERPROFILE '.dotnet/tools/vpk.exe'
+          & $vpk --version
+          $controller="$env:RUNNER_TEMP/bench-controller"
+          dotnet new console -o $controller -f net8.0
+          if ($LASTEXITCODE -ne 0) { throw 'Controller project creation failed' }
+          dotnet add "$controller/bench-controller.csproj" package Velopack --version 1.2.161
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Velopack SDK install failed' }
+          @'
+          using Velopack;
+          using System.Diagnostics;
+          using System.Linq;
+          var timer = Stopwatch.StartNew();
+          var manager = new UpdateManager(args[0], new UpdateOptions { ExplicitChannel = "win-x64" });
+          var info = await manager.CheckForUpdatesAsync() ?? throw new Exception("No exact target found");
+          if (info.TargetFullRelease.Version.ToString() != "1.1.7") throw new Exception("Wrong update version");
+          Console.WriteLine($"TARGET {info.TargetFullRelease.FileName} SHA256={info.TargetFullRelease.SHA256} Size={info.TargetFullRelease.Size}");
+          Console.WriteLine($"DELTA count={info.DeltasToTarget.Count()} bytes={info.DeltasToTarget.Sum(x=>x.Size)}");
+          await manager.DownloadUpdatesAsync(info);
+          Console.WriteLine($"VELOP_PREPARED_MS={timer.ElapsedMilliseconds} pending={manager.UpdatePendingRestart?.Version}");
+          '@ | Set-Content -LiteralPath "$controller/Program.cs"
+          dotnet publish "$controller/bench-controller.csproj" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o "$controller/out"
+          if ($LASTEXITCODE -ne 0) { throw 'Controller compile failed' }
+          $feed=New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/velo-feed"
+          foreach ($version in @('1.1.6','1.1.7')) {
+            $source = "$env:RUNNER_TEMP/official-$version/current"
+            $pack = "$env:RUNNER_TEMP/pack-$version"
+            Copy-Item -LiteralPath $source -Destination $pack -Recurse
+            Copy-Item -LiteralPath "$controller/out/bench-controller.exe" -Destination $pack
+            # This extra test-only metadata witness is copied to the lab root
+            # between apply and relaunch because exact original Tsugi binaries
+            # expect BUILD-INFO outside Velopack's replaceable current folder.
+            Copy-Item -LiteralPath "$env:RUNNER_TEMP/official-$version/BUILD-INFO.json" -Destination "$pack/__bench-root-BUILD-INFO.json"
+            $clock=[Diagnostics.Stopwatch]::StartNew()
+            & $vpk pack --packId TsugiUpdaterBench --packVersion $version --packDir $pack --mainExe Tsugi.exe --packTitle TsugiUpdaterBench --packAuthors TsugiUpdaterBench --channel win-x64 --runtime win-x64 --outputDir $feed.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Velopack pack $version failed" }
+            Write-Host "PACK $version ms=$($clock.ElapsedMilliseconds)"
+            if ($version -eq '1.1.6') {
+              Copy-Item -LiteralPath (Join-Path $feed 'TsugiUpdaterBench-win-x64-Setup.exe') -Destination "$env:RUNNER_TEMP/predecessor-velo-setup.exe"
+            }
+          }
+          Get-ChildItem -LiteralPath $feed -Filter '*.nupkg' | ForEach-Object { Write-Host "VELOPACK ASSET $($_.Name) bytes=$($_.Length)" }
+      - name: Actual installed predecessor, SDK preparation while app usable, real apply and reopen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'veloupdater-lab'
+          $marker = Join-Path $root '.tsugi-installed'
+          $data=Join-Path $env:LOCALAPPDATA 'TSUGI'
+          $registry='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+          if ((Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $data)) { throw 'Requires disposable fresh lab paths' }
+          if (Test-Path -LiteralPath (Join-Path $registry 'G1NYU.TSUGI.Windows_is1')) { throw 'Do not run benchmark alongside existing TSUGI' }
+          $installer = Start-Process -FilePath "$env:RUNNER_TEMP/predecessor-velo-setup.exe" -ArgumentList "--silent --installto `"$root`"" -PassThru -Wait
+          if ($installer.ExitCode -ne 0 -or -not (Test-Path -LiteralPath "$root/current/Tsugi.exe")) { throw 'Velopack actual setup failed' }
+          # Original TSUGI retains installed profile outside current. The lab
+          # root is separate from any real Inno registration; simulate only
+          # its marker/build-info compatibility before launching exact binary.
+          [IO.File]::WriteAllText($marker,"TSUGI-INSTALLATION-1" + [char]10)
+          Copy-Item -LiteralPath "$root/current/__bench-root-BUILD-INFO.json" -Destination "$root/BUILD-INFO.json"
+          New-Item -ItemType Directory -Path $data | Out-Null
+          $sentinel = Join-Path $data 'veloupdater-bench-profile.txt'
+          [IO.File]::WriteAllText($sentinel,'preserve profile across actual update')
+          function Wait-Visible($p) {
+            $watch=[Diagnostics.Stopwatch]::StartNew()
+            do {
+              $p.Refresh()
+              if ($p.HasExited) { throw "App quit early: $($p.ExitCode)" }
+              if ($p.MainWindowHandle -ne [IntPtr]::Zero -and $p.MainWindowTitle -match '^(?i:TSUGI)$') { return }
+              Start-Sleep -Milliseconds 30
+            } while ($watch.ElapsedMilliseconds -lt 45000)
+            throw 'Actual TSUGI did not display a window'
+          }
+          $exe="$root/current/Tsugi.exe"
+          $old=Start-Process -FilePath $exe -WorkingDirectory "$root/current" -PassThru
+          Wait-Visible $old
+          $profile = Join-Path $data 'WebView2'
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          while (-not (Test-Path -LiteralPath $profile -PathType Container)) {
+            if ($clock.ElapsedMilliseconds -gt 30000) { throw 'Actual old app did not create its installed profile' }
+            Start-Sleep -Milliseconds 100
+          }
+          $profileSentinel = Join-Path $profile 'veloupdater-profile.txt'
+          [IO.File]::WriteAllText($profileSentinel,'preserve webview profile')
+          $prep = [Diagnostics.Stopwatch]::StartNew()
+          & "$root/current/bench-controller.exe" "$env:RUNNER_TEMP/velo-feed"
+          if ($LASTEXITCODE -ne 0) { throw 'Actual Velopack SDK preparation failed' }
+          if ($old.HasExited) { throw 'Old app unexpectedly exited during preparation' }
+          $prepared=@(Get-ChildItem -LiteralPath "$root/packages" -Filter '*1.1.7*full.nupkg' -File)
+          if ($prepared.Count -ne 1) { throw 'Prepared full nupkg not found' }
+          # Validate every original TSUGI payload file in the actual prepared
+          # package before close, not only the SDK-reported checksum.
+          $archive=[IO.Compression.ZipFile]::OpenRead($prepared[0].FullName)
+          $expected="$env:RUNNER_TEMP/official-1.1.7/current"
+          try {
+            $entry=@($archive.Entries | Where-Object { $_.FullName -match '(^|/)Tsugi\.exe$' })
+            if ($entry.Count -ne 1) { throw 'Prepared package has wrong executable inventory' }
+            $prefix=$entry[0].FullName.Substring(0,$entry[0].FullName.Length-'Tsugi.exe'.Length)
+            foreach($file in Get-ChildItem -LiteralPath $expected -Recurse -File) {
+              $relative=[IO.Path]::GetRelativePath($expected,$file.FullName).Replace('\','/')
+              $row=$archive.GetEntry($prefix+$relative)
+              if(-not $row) { throw "Prepared package lacks $relative" }
+              $stream=$row.Open()
+              try { $sha=[Security.Cryptography.SHA256]::Create(); try { $actual=[Convert]::ToHexString($sha.ComputeHash($stream)) } finally { $sha.Dispose() } } finally { $stream.Dispose() }
+              if ($actual -cne (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) { throw "Prepared package differs: $relative" }
+            }
+          } finally { $archive.Dispose() }
+          Write-Host "VELOP_PREPARED_AND_PAYLOAD_VERIFIED_MS=$($prep.ElapsedMilliseconds)"
+          $publicFull=@(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/velo-feed" -Filter '*1.1.7*full.nupkg' -File)
+          Write-Host "VELOP prepared exact full package bytes=$($prepared[0].Length) digest=$((Get-FileHash -LiteralPath $prepared[0].FullName -Algorithm SHA256).Hash) full_digest=$((Get-FileHash -LiteralPath $publicFull[0].FullName -Algorithm SHA256).Hash)"
+          $log="$env:RUNNER_TEMP/velo-apply.log"
+          $arguments="--silent --rootDir `"$root`" --packageDir `"$root/packages`" --log `"$log`" apply --waitPid $($old.Id) --package `"$($prepared[0].FullName)`" --norestart"
+          $apply=Start-Process -FilePath "$root/Update.exe" -ArgumentList $arguments -PassThru
+          $clock=[Diagnostics.Stopwatch]::StartNew()
+          if (-not $old.CloseMainWindow() -or -not $old.WaitForExit(45000)) { throw 'Actual old Tsugi did not close gracefully' }
+          Write-Host "VELOP_OLD_EXIT_MS=$($clock.ElapsedMilliseconds)"
+          if (-not $apply.WaitForExit(120000)) { throw 'Actual Velopack apply exceeded two minutes' }
+          if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | Write-Host }
+          if ($apply.ExitCode -ne 0) { throw "Actual Velopack apply failed $($apply.ExitCode)" }
+          Write-Host "VELOP_APPLY_RETURN_MS=$($clock.ElapsedMilliseconds)"
+          # Exact original apps expect metadata at root. This is a timed
+          # benchmark-only migration compatibility step, not production logic.
+          Copy-Item -LiteralPath "$root/current/__bench-root-BUILD-INFO.json" -Destination "$root/BUILD-INFO.json" -Force
+          $new=Start-Process -FilePath $exe -WorkingDirectory "$root/current" -PassThru
+          Wait-Visible $new
+          Write-Host "VELOP_CLOSE_TO_VISIBLE_MS=$($clock.ElapsedMilliseconds) old=$($old.Id) new=$($new.Id)"
+          if ($new.Id -eq $old.Id -or (Get-Content -LiteralPath "$root/BUILD-INFO.json" -Raw | ConvertFrom-Json).commit -cne 'cc76a6478a7bff236f82fdf638f1d326402568a9') { throw 'Wrong updated app identity' }
+          if ((Get-Content -LiteralPath $sentinel -Raw) -cne 'preserve profile across actual update' -or (Get-Content -LiteralPath $profileSentinel -Raw) -cne 'preserve webview profile') { throw 'Profile was modified' }
+          foreach($file in Get-ChildItem -LiteralPath $expected -Recurse -File) {
+            $relative=[IO.Path]::GetRelativePath($expected,$file.FullName)
+            $installed=Join-Path "$root/current" $relative
+            if (-not (Test-Path -LiteralPath $installed -PathType Leaf) -or (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) { throw "Updated installed payload differs: $relative" }
+          }
+          [void]$new.CloseMainWindow()
+          if (-not $new.WaitForExit(45000)) { throw 'Updated app did not close' }
+          $lab=@(Get-ItemProperty "$registry/*" | Where-Object { $_.DisplayName -eq 'TsugiUpdaterBench' })
+          if ($lab.Count -ne 1) { throw 'Velopack lab uninstall registration not found' }
+          Write-Host "VELOP_LAB_REGISTRATION $($lab[0].PSChildName) version=$($lab[0].DisplayVersion) scope=HKCU"
+          $remove=Start-Process -FilePath "$root/Update.exe" -ArgumentList "--silent --rootDir `"$root`" uninstall" -PassThru -Wait
+          if ($remove.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $registry $lab[0].PSChildName))) { throw 'Velopack lab uninstall failed' }
+          if ((Get-Content -LiteralPath $sentinel -Raw) -cne 'preserve profile across actual update') { throw 'Uninstall modified profile' }
+          Write-Host 'PASS: actual pinned Velopack SDK preparation, Windows apply, exact TSUGI app payload, visible reopen, profile preserved and separate lab uninstall.'
