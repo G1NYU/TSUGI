@@ -97,17 +97,29 @@ function CardMenuEntries({title,actions=[],disabled,confirmation,select}:{title:
 function SharedCardMenuHost({children}:{children:React.ReactNode}){
   const [target,setTarget]=React.useState<{source:SharedTarget;menu:CardMenuProps}|null>(null);
   const trigger=React.useRef<HTMLSpanElement>(null);
+  const owner=React.useRef<SharedTarget|null>(null);
+  const releaseOwner=React.useCallback((source:SharedTarget)=>{
+    if(owner.current!==source)return;
+    source.opener.removeAttribute('data-shared-menu-owner');
+    owner.current=null;
+  },[]);
+  React.useEffect(()=>()=>{if(owner.current)releaseOwner(owner.current);},[releaseOwner]);
   const portalContainer=React.useContext(CardContextMenuPortal);
   const confirmation=useActionConfirmation();
   const open=React.useCallback((source:SharedTarget,at:{clientX:number;clientY:number})=>{
     const menu=source.read();
     if(menu.disabled||!menu.actions?.length||!source.opener.isConnected)return;
+    // Keep only the actual keyboard opener rendered during menu ownership.
+    // Deferring a distant row again before FocusScope closes can lose focus.
+    if(owner.current)releaseOwner(owner.current);
+    owner.current=source;
+    if(source.keyboard)source.opener.setAttribute('data-shared-menu-owner','');
     // The trigger must have its menu content before Radix opens it.
     flushSync(()=>setTarget({source,menu}));
     trigger.current?.dispatchEvent(new MouseEvent('contextmenu',{
       bubbles:true,cancelable:true,clientX:at.clientX,clientY:at.clientY,
     }));
-  },[]);
+  },[releaseOwner]);
   const title=target?.menu.title??'';
   return <OpenCardMenu.Provider value={open}>
     {children}
@@ -115,10 +127,28 @@ function SharedCardMenuHost({children}:{children:React.ReactNode}){
       <ContextMenuTrigger ref={trigger} className="hidden" data-ui="watch-catalogue-menu-host"/>
       {target&&<ContextMenuContent portalContainer={portalContainer}
         onCloseAutoFocus={event=>{
+          const source=target.source;
+          // A stale close must never return focus to a different menu opener.
+          if(owner.current!==source){event.preventDefault();return;}
           confirmation.restoreFocus(event);
-          if(!event.defaultPrevented&&target.source.keyboard&&target.source.opener.isConnected){
-            event.preventDefault();target.source.opener.focus({preventScroll:true});
-          }
+          if(event.defaultPrevented||!source.keyboard){releaseOwner(source);return;}
+          event.preventDefault();
+          const closingMenu=event.target;
+          const restoreOwner=()=>{
+            const opener=source.opener;
+            if(owner.current!==source||!opener.isConnected||opener.matches(':disabled,[aria-disabled="true"]'))return;
+            const active=document.activeElement;
+            if(active===opener)return;
+            // Do not steal meaningful focus from a different control/surface.
+            if(active&&active!==document.body&&active!==document.documentElement&&active.isConnected&&
+              !(closingMenu instanceof Element&&closingMenu.contains(active)))return;
+            if(opener.getClientRects().length)opener.focus({preventScroll:true});
+          };
+          restoreOwner();
+          // FocusScope/modal cleanup can finish in this same frame. Give the
+          // exact same still-owned opener one post-cleanup attempt if focus
+          // is still on the document, then release the rendering guard.
+          requestAnimationFrame(()=>{restoreOwner();releaseOwner(source);});
         }}
         onFocus={event=>{
           if(target.source.keyboard&&event.target===event.currentTarget)
