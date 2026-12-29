@@ -4,11 +4,13 @@
 param(
     [Parameter(Mandatory)][string]$Compiler,
     [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version,
-    [switch]$LifecycleOnly
+    [switch]$LifecycleOnly,
+    [switch]$MachineCompileOnly
 )
 $ErrorActionPreference = 'Stop'
 $compilerPath = (Resolve-Path -LiteralPath $Compiler).Path
 $script = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../installer/tsugi.iss')).Path
+if ($MachineCompileOnly -and -not $LifecycleOnly) { throw 'Machine compile fixture may only run the isolated lifecycle harness.' }
 if ($LifecycleOnly -and $env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'LifecycleOnly must run on a disposable hosted Windows account' }
 # A standard worker must be able to validate every ancestor of its test
 # install without touching the parent administrator's private profile.
@@ -70,6 +72,15 @@ class MaintenanceFixture {
     if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) { throw 'Fixture C# compiler missing' }
     & $csc /nologo /target:winexe /reference:System.Web.Extensions.dll "/out:$(Join-Path $stage 'current/Tsugi.exe')" $source
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile inert lifecycle fixture' }
+    $machineDefinitions = @()
+    if ($MachineCompileOnly) {
+        # Only compile machine-specific Pascal branches. The fixture cannot
+        # run machine maintenance and the lifecycle uses noncanonical custom
+        # all-users folders. Real native machine tests are separate.
+        $fixtureMachine = Join-Path $root 'TsugiMachineUpdater.exe'
+        Copy-Item -LiteralPath (Join-Path $stage 'current/Tsugi.exe') -Destination $fixtureMachine
+        $machineDefinitions = @("/DMachineUpdater=$fixtureMachine","/DMachineUpdaterSha256=$((Get-FileHash -LiteralPath $fixtureMachine).Hash.ToLowerInvariant())")
+    }
     # Keep the native extraction window long enough for the existing visual
     # harness without shipping or executing a real application.
     if (-not $LifecycleOnly) {
@@ -108,7 +119,7 @@ end;
     }
     & (Join-Path $PSScriptRoot 'write-tsugi-renderer-inventory.ps1') -Stage $stage -Version $Version -Commit ('0'*40)
 
-    & $compilerPath "/DStageDir=$stage" "/DOutputDir=$out" "/DAppVersion=$Version" $script
+    & $compilerPath "/DStageDir=$stage" "/DOutputDir=$out" "/DAppVersion=$Version" @machineDefinitions $script
     if ($LASTEXITCODE -ne 0) { throw "Pinned Inno full-script compile gate failed: $LASTEXITCODE" }
     if (-not (Test-Path -LiteralPath (Join-Path $out 'Tsugi-windows-x64-setup.exe') -PathType Leaf)) { throw 'Compile-only gate produced no output' }
     Write-Host 'PASS: full production installer script compiled with pinned Inno 6.7.4.'
@@ -125,7 +136,7 @@ end;
         $fixtureBuild.commit='1'*40
         $fixtureBuild | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Encoding utf8
         & (Join-Path $PSScriptRoot 'write-tsugi-renderer-inventory.ps1') -Stage $stage -Version $Version -Commit ('1'*40)
-        & $compilerPath "/DStageDir=$stage" "/DOutputDir=$outB" "/DAppVersion=$Version" $script
+        & $compilerPath "/DStageDir=$stage" "/DOutputDir=$outB" "/DAppVersion=$Version" @machineDefinitions $script
         if ($LASTEXITCODE -ne 0) { throw 'Renderer B Setup compile failed' }
         $setupB=Join-Path $outB 'Tsugi-windows-x64-setup.exe'
 
@@ -204,6 +215,27 @@ Source: "$stage\.tsugi-installed"; DestDir: "{app}"
             $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
             if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Per-user fixture must be genuinely unelevated' }
             if ((Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Per-user worker needs a clean installation account' }
+
+            # Fresh default: no /CURRENTUSER, /ALLUSERS or /DIR. A real
+            # standard account must land in the user Programs directory,
+            # register HKCU only and install the fast-update marker.
+            $profileDir=Join-Path $env:LOCALAPPDATA 'TSUGI'
+            New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
+            $defaultSentinel=Join-Path $profileDir 'installer-scope-test.txt'
+            [IO.File]::WriteAllText($defaultSentinel,'preserve scope migration data')
+            $defaultArgs='/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=desktopicon'
+            Check-Exit (Start-Process -FilePath $setup -ArgumentList $defaultArgs -Wait -PassThru).ExitCode $true 'Fresh default Setup'
+            if ((Test-Path $hklm) -or -not (Test-Path $hkcu)) { throw 'Fresh default did not select per-user scope' }
+            $defaultRoot=(Get-ItemProperty -LiteralPath $hkcu).InstallLocation.TrimEnd('\')
+            if ($defaultRoot -ine (Join-Path $env:LOCALAPPDATA 'Programs\TSUGI')) { throw "Fresh default uses unexpected root: $defaultRoot" }
+            if (-not (Test-Path (Join-Path $defaultRoot '.tsugi-versioned-user')) -or
+                -not (Test-Path (Join-Path $defaultRoot 'TsugiLauncher.exe'))) { throw 'Fresh default not fast-update-capable' }
+            Check-Shortcut $defaultRoot $true
+            Check-Exit (Start-Process -FilePath $setup -ArgumentList $defaultArgs -Wait -PassThru).ExitCode $true 'Existing per-user default repair'
+            if ((Test-Path $hklm) -or (Get-ItemProperty -LiteralPath $hkcu).InstallLocation.TrimEnd('\') -ine $defaultRoot) { throw 'Default repair changed per-user scope/root' }
+            Check-Exit (Remove-Fixture $defaultRoot) $true 'Fresh default uninstall'
+            if ((Test-Path $hkcu) -or (Test-Path $hklm) -or [IO.File]::ReadAllText($defaultSentinel) -cne 'preserve scope migration data') { throw 'Default uninstall changed user data or retained registration' }
+            Write-Host 'PASS: fresh no-override Setup defaults to user Programs, HKCU, stable launcher; default repair preserves scope and uninstall preserves profile.'
 
             # Real standard legacy Setup creates its own registry and valid log.
             $legacyArgs="/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`""
@@ -400,7 +432,20 @@ Write-Host "Standard token profile: $profilePath"
         if ((Test-Path $hkcu) -or $allEntry.InstallLocation.TrimEnd('\') -ne $allTarget.TrimEnd('\')) { throw 'All-users registration mismatch' }
         foreach ($name in @('TsugiLauncher.exe','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions')) { if (Test-Path -LiteralPath (Join-Path $allTarget $name)) { throw "All-users install contains $name" } }
         Check-Shortcut $allTarget $false
-        Check-Exit (Remove-Fixture $allTarget) $true 'All-users uninstall'
+        # The lowest default must not convert an existing all-users install.
+        # No explicit scope flag and no /DIR: Inno uses its previous registry scope/root.
+        $allProfile=Join-Path $env:LOCALAPPDATA 'TSUGI'
+        New-Item -ItemType Directory -Path $allProfile -Force | Out-Null
+        $allSentinel=Join-Path $allProfile ('scope-profile-'+[Guid]::NewGuid().ToString('N')+'.txt')
+        [IO.File]::WriteAllText($allSentinel,'preserve original user profile')
+        try {
+            Check-Exit (Start-Process -FilePath $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=desktopicon' -Wait -PassThru).ExitCode $true 'Existing all-users default repair'
+            if ((Test-Path $hkcu) -or (Get-ItemProperty -LiteralPath $hklm).InstallLocation.TrimEnd('\') -ine $allTarget.TrimEnd('\')) { throw 'Default repair changed existing all-users scope/root' }
+            Check-Shortcut $allTarget $false
+            Check-Exit (Remove-Fixture $allTarget) $true 'All-users uninstall'
+            if ([IO.File]::ReadAllText($allSentinel) -cne 'preserve original user profile') { throw 'All-users maintenance modified user profile' }
+            Write-Host 'PASS: explicit All Users remains supported; no-override repair retains existing all-users scope; profile preserved.'
+        } finally { Remove-Item -LiteralPath $allSentinel -ErrorAction SilentlyContinue }
         if ((Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'All-users registration remains' }
         Write-Host 'PASS: actual Setup lifecycle, per-user gate/marker/launcher/shortcuts, blocked competing maintenance and missing marker, explicit failed commit, safe retry/uninstall, refusal of elevated current-user Setup and unchanged all-users scope.'
     } else {

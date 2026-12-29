@@ -9,6 +9,12 @@
   #error AppVersion must be specified
 #endif
 
+#ifdef MachineUpdater
+  #ifndef MachineUpdaterSha256
+    #error Machine helper must have a verified SHA-256
+  #endif
+#endif
+
 [Setup]
 #ifdef WindowsVersion
 VersionInfoVersion={#WindowsVersion}
@@ -30,7 +36,9 @@ DisableProgramGroupPage=yes
 UsePreviousAppDir=yes
 AllowRootDirectory=no
 AllowUNCPath=no
-PrivilegesRequired=admin
+; New installations default to the current user's fast-update-capable scope.
+; Inno preserves prior installation scope; /ALLUSERS remains an explicit option.
+PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog commandline
 UsePreviousPrivileges=yes
 ArchitecturesAllowed=x64compatible
@@ -80,10 +88,18 @@ Source: "{#StageDir}\current\music-tools\*"; DestDir: "{app}\current\music-tools
 Source: "{#StageDir}\current\vault-tools\*"; DestDir: "{app}\current\vault-tools"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak; Check: InstallToolBundle(1, 'vault-tools')
 Source: "{#StageDir}\current\media-tools\*"; DestDir: "{app}\current\media-tools"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak; Check: InstallToolBundle(2, 'media-tools')
 Source: "{#StageDir}\current\reader-redo\*"; DestDir: "{app}\current\reader-redo"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak skipifsourcedoesntexist; Check: InstallToolBundle(3, 'reader-redo')
-; Per-user only: stable entrypoint and exact marker are tracked by Inno's
-; uninstall inventory. The portable ZIP and all-user installation stay legacy.
-Source: "{#StageDir}\current\Tsugi.exe"; DestDir: "{app}"; DestName: "TsugiLauncher.exe"; Flags: ignoreversion; Check: VersionedUserScope
+; Stable entrypoint and exact scope marker are tracked by Inno's uninstall
+; inventory. Machine support is enabled only with the separately built helper.
+Source: "{#StageDir}\current\Tsugi.exe"; DestDir: "{app}"; DestName: "TsugiLauncher.exe"; Flags: ignoreversion; Check: VersionedInstallScope
 Source: "tsugi-versioned-user.marker"; DestDir: "{app}"; DestName: ".tsugi-versioned-user"; Flags: ignoreversion; Check: VersionedUserScope
+#ifdef MachineUpdater
+; First run the trusted packaged helper from Setup's private temporary folder
+; to verify protected machine ownership. Never execute an old root helper
+; before protected root admission.
+Source: "{#MachineUpdater}"; Flags: dontcopy
+Source: "{#MachineUpdater}"; DestDir: "{app}"; DestName: "TsugiMachineUpdater.exe"; Flags: ignoreversion; Check: VersionedMachineScope
+Source: "tsugi-versioned-machine.marker"; DestDir: "{app}"; DestName: ".tsugi-versioned-machine"; Flags: ignoreversion; Check: VersionedMachineScope
+#endif
 
 [Icons]
 Name: "{autoprograms}\TSUGI\TSUGI"; Filename: "{code:InstalledLauncherPath}"; WorkingDir: "{code:InstalledLauncherDirectory}"; IconFilename: "{code:InstalledLauncherPath}"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.Windows"
@@ -105,6 +121,24 @@ type
     Attributes, CreateLow, CreateHigh, AccessLow, AccessHigh, WriteLow, WriteHigh,
     Serial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow: Cardinal;
   end;
+#ifdef MachineUpdater
+  TSidAuthority = record
+    Value: array[0..5] of Byte;
+  end;
+  TTokenOwner = record
+    Owner: THandle;
+  end;
+  TTokenOwnerBuffer = record
+    Owner: THandle;
+    SidStorage: array[0..67] of Byte;
+  end;
+  TAclSizeInfo = record
+    AceCount, BytesInUse, BytesFree: Cardinal;
+  end;
+  TAclBytes = record
+    Value: array[0..255] of Byte;
+  end;
+#endif
 
 { Native dark palette matching the app's reference: foreground pill/fill,
   muted rounded track, stage caption below. TColor uses BGR order. }
@@ -140,6 +174,9 @@ var
   VersionedCommitFailed: Boolean;
   OldRendererRows, NewRendererRows: TStringList;
   NewRendererInventoryBody, RendererUninstallRecord: String;
+#ifdef MachineUpdater
+  MachineTempPins: array of THandle;
+#endif
 
 function AddPrivateFont(const Path: String; Flags: Cardinal; Reserved: Integer): Integer;
   external 'AddFontResourceExW@gdi32.dll stdcall';
@@ -190,15 +227,37 @@ begin
   Result := not IsAdminInstallMode;
 end;
 
+function VersionedMachineScope: Boolean;
+begin
+#ifdef MachineUpdater
+  Result := IsAdminInstallMode and
+    (CompareText(RemoveBackslashUnlessRoot(ExpandConstant('{app}')),
+      RemoveBackslashUnlessRoot(ExpandConstant('{commonpf64}\TSUGI'))) = 0);
+#else
+  Result := False;
+#endif
+end;
+
+function VersionedInstallScope: Boolean;
+begin
+  Result := VersionedUserScope or VersionedMachineScope;
+end;
+
+function InstallerInventoryRoot: Integer;
+begin
+  if VersionedMachineScope then Result := HKLM64
+  else Result := HKCU64;
+end;
+
 function InstalledLauncherDirectory(Param: String): String;
 begin
-  if VersionedUserScope then Result := ExpandConstant('{app}')
+  if VersionedInstallScope then Result := ExpandConstant('{app}')
   else Result := ExpandConstant('{app}\current');
 end;
 
 function InstalledLauncherPath(Param: String): String;
 begin
-  if VersionedUserScope then Result := ExpandConstant('{app}\TsugiLauncher.exe')
+  if VersionedInstallScope then Result := ExpandConstant('{app}\TsugiLauncher.exe')
   else Result := ExpandConstant('{app}\current\Tsugi.exe');
 end;
 
@@ -273,6 +332,9 @@ begin
 end;
 
 #include "tsugi-legacy-renderer-v1.1.7.iss"
+#ifdef MachineUpdater
+#include "tsugi-legacy-renderer-v1.1.9.iss"
+#endif
 
 function RendererHex(Value: String; Width: Integer): Boolean;
 var I: Integer;
@@ -424,9 +486,9 @@ var
 begin
   Result := False;
   Rows.Clear;
-  if not RegQueryStringValue(HKCU64, LegacyUninstallKey, 'Inno Setup: App Path', Registered) or
+  if not RegQueryStringValue(InstallerInventoryRoot, LegacyUninstallKey, 'Inno Setup: App Path', Registered) or
      (CompareText(RemoveBackslashUnlessRoot(Registered), RemoveBackslashUnlessRoot(Root)) <> 0) then Exit;
-  if not RegQueryStringValue(HKCU64, RendererInventoryKey, RendererInventoryValue, Value) then Exit;
+  if not RegQueryStringValue(InstallerInventoryRoot, RendererInventoryKey, RendererInventoryValue, Value) then Exit;
   if (Length(Value) > 263168) or (Length(Value) < 65) or (Value[65] <> #10) then Exit;
   Expected := Copy(Value, 1, 64);
   Payload := Copy(Value, 66, Length(Value));
@@ -485,10 +547,10 @@ begin
       RetireVerifiedLegacyRendererFile(Root, Path, Hash, Cardinal(Size));
     end;
     { Store the last successfully committed setup inventory atomically as one
-      reserved per-user registry value. Inno recreates its uninstall key on
+      reserved installation-scope registry value. Inno recreates its uninstall key on
       upgrade, so this value lives in its separate installer-state key. }
     Payload := Root + #10 + Body;
-    Result := RegWriteStringValue(HKCU64, RendererInventoryKey, RendererInventoryValue,
+    Result := RegWriteStringValue(InstallerInventoryRoot, RendererInventoryKey, RendererInventoryValue,
       Lowercase(GetSHA256OfUnicodeString(Payload)) + #10 + Payload);
   finally
     CheckRows.Free;
@@ -505,7 +567,7 @@ begin
       still present. Delete this exact unchanged value only in usPostUninstall. }
     RendererUninstallRecord := '';
     if RendererReadPrevious(Root, Rows) then
-      RegQueryStringValue(HKCU64, RendererInventoryKey, RendererInventoryValue, RendererUninstallRecord);
+      RegQueryStringValue(InstallerInventoryRoot, RendererInventoryKey, RendererInventoryValue, RendererUninstallRecord);
   finally
     Rows.Free;
   end;
@@ -545,6 +607,256 @@ begin
   except
     Log('TSUGI could not start the versioned maintenance command.');
   end;
+end;
+
+#ifdef MachineUpdater
+function CurrentSetupProcess: THandle;
+  external 'GetCurrentProcess@kernel32.dll stdcall';
+function OpenSetupToken(Process: THandle; DesiredAccess: Cardinal; var Token: THandle): Integer;
+  external 'OpenProcessToken@advapi32.dll stdcall';
+function AllocateSetupSid(var Authority: TSidAuthority; Count: Byte;
+  Sub0, Sub1, Sub2, Sub3, Sub4, Sub5, Sub6, Sub7: Cardinal; var Sid: THandle): Integer;
+  external 'AllocateAndInitializeSid@advapi32.dll stdcall';
+function FreeSetupSid(Sid: THandle): THandle;
+  external 'FreeSid@advapi32.dll stdcall';
+function SetSetupTokenOwner(Token: THandle; InfoClass: Cardinal; var Owner: TTokenOwner; Size: Cardinal): Integer;
+  external 'SetTokenInformation@advapi32.dll stdcall';
+function GetSetupTokenOwner(Token: THandle; InfoClass: Cardinal; var Owner: TTokenOwnerBuffer; Size: Cardinal; var Written: Cardinal): Integer;
+  external 'GetTokenInformation@advapi32.dll stdcall';
+function SameSetupSid(A, B: THandle): Integer;
+  external 'EqualSid@advapi32.dll stdcall';
+function SetupSddl(const Text: String; Revision: Cardinal; var Descriptor: THandle; var Size: Cardinal): Integer;
+  external 'ConvertStringSecurityDescriptorToSecurityDescriptorW@advapi32.dll stdcall';
+function SetupDescriptorOwner(Descriptor: THandle; var Owner: THandle; var Defaulted: Integer): Integer;
+  external 'GetSecurityDescriptorOwner@advapi32.dll stdcall';
+function SetupDescriptorDacl(Descriptor: THandle; var Present: Integer; var Dacl: THandle; var Defaulted: Integer): Integer;
+  external 'GetSecurityDescriptorDacl@advapi32.dll stdcall';
+function SetupSetSecurity(Handle: THandle; ObjectType, SecurityInfo: Cardinal; Owner, Group, Dacl, Sacl: THandle): Cardinal;
+  external 'SetSecurityInfo@advapi32.dll stdcall';
+function SetupGetSecurity(Handle: THandle; ObjectType, SecurityInfo: Cardinal; var Owner, Group, Dacl, Sacl, Descriptor: THandle): Cardinal;
+  external 'GetSecurityInfo@advapi32.dll stdcall';
+function SetupSecurityControl(Descriptor: THandle; var Control: Word; var Revision: Cardinal): Integer;
+  external 'GetSecurityDescriptorControl@advapi32.dll stdcall';
+function SetupAclSize(Acl: THandle; var Info: TAclSizeInfo; Size, InfoClass: Cardinal): Integer;
+  external 'GetAclInformation@advapi32.dll stdcall';
+procedure CopySetupAcl(var Target: TAclBytes; Source: THandle; Size: Cardinal);
+  external 'RtlMoveMemory@kernel32.dll stdcall';
+function SetupLocalFree(Buffer: THandle): THandle;
+  external 'LocalFree@kernel32.dll stdcall';
+
+function EstablishMachineTokenOwner: Boolean;
+var
+  Authority: TSidAuthority;
+  I: Integer;
+  Token, AdminSid: THandle;
+  Wanted: TTokenOwner;
+  Actual: TTokenOwnerBuffer;
+  Written: Cardinal;
+begin
+  Result := False;
+  if not IsAdmin then Exit;
+  for I := 0 to 4 do Authority.Value[I] := 0;
+  Authority.Value[5] := 5; { SECURITY_NT_AUTHORITY }
+  AdminSid := 0;
+  Token := 0;
+  if AllocateSetupSid(Authority, 2, 32, 544, 0, 0, 0, 0, 0, 0, AdminSid) = 0 then Exit;
+  try
+    { TOKEN_QUERY | TOKEN_ADJUST_DEFAULT. Default owner must be BA,
+      not an individual split-token user's SID, before creating any
+      machine files. Independently query the effective owner after set. }
+    if OpenSetupToken(CurrentSetupProcess, $88, Token) = 0 then Exit;
+    try
+      Wanted.Owner := AdminSid;
+      if SetSetupTokenOwner(Token, 4, Wanted, SizeOf(Wanted)) = 0 then Exit;
+      Written := 0;
+      if GetSetupTokenOwner(Token, 4, Actual, SizeOf(Actual), Written) = 0 then Exit;
+      Result := (Written <= SizeOf(Actual)) and (Actual.Owner <> 0) and
+        (SameSetupSid(Actual.Owner, AdminSid) <> 0);
+    finally
+      CloseVersionedGate(Token);
+    end;
+  finally
+    FreeSetupSid(AdminSid);
+  end;
+end;
+
+function ExactMachineTempAcl(Handle: THandle; Directory: Boolean): Boolean;
+var
+  WantedSD, ActualSD, WantedOwner, WantedDacl, ActualOwner, ActualDacl, ActualGroup, ActualSacl: THandle;
+  Size, Revision: Cardinal;
+  Defaulted, Present, I: Integer;
+  Control: Word;
+  WantedSize, ActualSize: TAclSizeInfo;
+  WantedBytes, ActualBytes: TAclBytes;
+  Sddl: String;
+begin
+  Result := False;
+  WantedSD := 0;
+  ActualSD := 0;
+  { Only the current Setup's own temporary helper directory/file is touched.
+    Restricted owner and DACL prevent a same-account filtered token from
+    granting itself write access through ownership. No recursive chmod of
+    installed payload or other user data. }
+  if Directory then Sddl := 'O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)'
+  else Sddl := 'O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)';
+  Size := 0;
+  if SetupSddl(Sddl, 1, WantedSD, Size) = 0 then Exit;
+  try
+    if SetupDescriptorOwner(WantedSD, WantedOwner, Defaulted) = 0 then Exit;
+    if SetupDescriptorDacl(WantedSD, Present, WantedDacl, Defaulted) = 0 then Exit;
+    if (Present = 0) or (WantedOwner = 0) or (WantedDacl = 0) then Exit;
+    { SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION
+      | PROTECTED_DACL_SECURITY_INFORMATION, on the exact held handle. }
+    if SetupSetSecurity(Handle, 1, $80000005, WantedOwner, 0, WantedDacl, 0) <> 0 then Exit;
+    if SetupGetSecurity(Handle, 1, 5, ActualOwner, ActualGroup, ActualDacl, ActualSacl, ActualSD) <> 0 then Exit;
+    if (ActualOwner = 0) or (ActualDacl = 0) or (ActualSD = 0) or
+       (SameSetupSid(WantedOwner, ActualOwner) = 0) then Exit;
+    if (SetupSecurityControl(ActualSD, Control, Revision) = 0) or ((Control and $1000) = 0) then Exit;
+    if (SetupAclSize(WantedDacl, WantedSize, SizeOf(WantedSize), 2) = 0) or
+       (SetupAclSize(ActualDacl, ActualSize, SizeOf(ActualSize), 2) = 0) then Exit;
+    if (WantedSize.AceCount <> 2) or (ActualSize.AceCount <> 2) or
+       (WantedSize.BytesInUse <> ActualSize.BytesInUse) or
+       (WantedSize.BytesInUse < 8) or (WantedSize.BytesInUse > 256) then Exit;
+    CopySetupAcl(WantedBytes, WantedDacl, WantedSize.BytesInUse);
+    CopySetupAcl(ActualBytes, ActualDacl, ActualSize.BytesInUse);
+    { Compare ACE bytes exactly, excluding size/slack fields of ACL header. }
+    for I := 8 to WantedSize.BytesInUse - 1 do
+      if WantedBytes.Value[I] <> ActualBytes.Value[I] then Exit;
+    Result := True;
+  finally
+    if ActualSD <> 0 then SetupLocalFree(ActualSD);
+    SetupLocalFree(WantedSD);
+  end;
+end;
+
+procedure ReleaseMachineTempPins;
+var
+  I: Integer;
+begin
+  for I := GetArrayLength(MachineTempPins) - 1 downto 0 do
+    CloseVersionedGate(MachineTempPins[I]);
+  SetArrayLength(MachineTempPins, 0);
+end;
+
+function PinMachineTempDirectory(Path: String): Boolean;
+var
+  Parts: TStringList;
+  Parent: String;
+  I, Slot: Integer;
+  Handle: THandle;
+  Access: Cardinal;
+  Info: TBundleFileInfo;
+begin
+  Result := False;
+  ReleaseMachineTempPins;
+  Parts := TStringList.Create;
+  try
+    repeat
+      Parts.Add(Path);
+      Parent := ExtractFileDir(Path);
+      if (Parent = '') or (Parent = Path) then Break;
+      Path := Parent;
+    until False;
+    { Open and hold every ordinary ancestor root-to-leaf, denying deletion
+      or rename, while the verified temporary helper is extracted/copied,
+      pinned and executed. The final own temp directory also gets explicit
+      protected ownership/DACL. }
+    for I := Parts.Count - 1 downto 0 do begin
+      if I = 0 then Access := $000E0080 else Access := $00020080;
+      Handle := OpenVersionedGate(Parts[I], Access, 3, 0, 3, $02200000, 0);
+      if Handle = THandle($FFFFFFFF) then Exit;
+      Slot := GetArrayLength(MachineTempPins);
+      SetArrayLength(MachineTempPins, Slot + 1);
+      MachineTempPins[Slot] := Handle;
+      if (WinFileInfo(Handle, Info) = 0) or ((Info.Attributes and $410) <> $10) then Exit;
+    end;
+    Result := ExactMachineTempAcl(MachineTempPins[GetArrayLength(MachineTempPins)-1], True);
+  finally
+    Parts.Free;
+    if not Result then ReleaseMachineTempPins;
+  end;
+end;
+#endif
+
+function RunMachineMaintenance(Uninstalling: Boolean; Mode: String): Boolean;
+var
+  Helper, Directory, Installed: String;
+  Status: Integer;
+  Args: String;
+  Stream: TFileStream;
+  HelperStream: THandleStream;
+  HelperHandle: THandle;
+  Info: TBundleFileInfo;
+begin
+  Result := False;
+#ifdef MachineUpdater
+  if not (VersionedMachineScope and IsAdmin) then Exit;
+  try
+    try
+    if not EstablishMachineTokenOwner then begin
+      Log('TSUGI could not establish the protected machine token owner.');
+      Exit;
+    end;
+    Directory := ExpandConstant('{tmp}');
+    if not PinMachineTempDirectory(Directory) then Exit;
+    Helper := AddBackslash(Directory) + 'TsugiMachineUpdater.exe';
+    if not FileExists(Helper) then begin
+      if Uninstalling then begin
+        { Never launch a machine helper from a potentially modified install
+          directory. Copy its compile-time verified bytes to Inno's protected
+          elevated temporary directory and verify/pin that copy again. }
+        Installed := ExpandConstant('{app}\TsugiMachineUpdater.exe');
+        if not OrdinaryFilePath(Installed) then Exit;
+        Stream := TFileStream.Create(Installed, $20);
+        try
+          if (WinFileInfo(Stream.Handle, Info) = 0) or (Info.Links <> 1) or
+             ((Info.Attributes and $410) <> 0) or
+             (CompareText(GetSHA256OfStream(Stream), '{#MachineUpdaterSha256}') <> 0) then Exit;
+          if not CopyFile(Installed, Helper, True) then Exit;
+        finally
+          Stream.Free;
+        end;
+      end else
+        ExtractTemporaryFile('TsugiMachineUpdater.exe');
+    end;
+    if not OrdinaryFilePath(Helper) then Exit;
+    HelperHandle := OpenVersionedGate(Helper, $800E0000, 1, 0, 3, $00200080, 0);
+    if HelperHandle = THandle($FFFFFFFF) then Exit;
+    try
+      if (WinFileInfo(HelperHandle, Info) = 0) or (Info.Links <> 1) or
+         ((Info.Attributes and $410) <> 0) or not OrdinaryFilePath(Helper) or
+         not ExactMachineTempAcl(HelperHandle, False) then Exit;
+      HelperStream := THandleStream.Create(HelperHandle);
+      try
+        if CompareText(GetSHA256OfStream(HelperStream), '{#MachineUpdaterSha256}') <> 0 then Exit;
+      finally
+        HelperStream.Free;
+      end;
+      Args := Mode;
+      if (Mode = '--machine-setup-check') or (Mode = '--machine-setup-commit') or
+         (Mode = '--machine-uninstall') then begin
+        if VersionedGateHandle = 0 then Exit;
+        Args := Mode + ' ' + IntToStr(Int64(VersionedGateHandle));
+      end;
+      Status := -1;
+      Result := Exec(Helper, Args, Directory, SW_HIDE, ewWaitUntilTerminated, Status) and (Status = 0);
+      Log('TSUGI protected machine maintenance ' + Mode + ': exit ' + IntToStr(Status));
+    finally
+      CloseVersionedGate(HelperHandle);
+    end;
+    except
+      Log('TSUGI could not start protected machine maintenance.');
+    end;
+  finally
+    ReleaseMachineTempPins;
+  end;
+#endif
+end;
+
+function RunSetupCommit: Boolean;
+begin
+  if VersionedMachineScope then Result := RunMachineMaintenance(False, '--machine-setup-commit')
+  else Result := RunVersionedMaintenance(ExpandConstant('{app}'), '--versioned-setup-commit', False);
 end;
 
 function LaunchedManually: Boolean;
@@ -1032,11 +1344,11 @@ begin
   { A full file bar is not a completion signal while Setup still runs its
     other operations. Collapse only once the real post-install step starts. }
   if CurStep = ssPostInstall then begin
-    if VersionedUserScope then begin
+    if VersionedInstallScope then begin
       { Inno has written payload, registry, stable executable and marker.
         A failed native commit must not launch an incomplete installation. }
       if (VersionedGateHandle = 0) or
-         not RunVersionedMaintenance(ExpandConstant('{app}'), '--versioned-setup-commit', False) then begin
+         not RunSetupCommit then begin
         VersionedCommitFailed := True;
         Log('TSUGI versioned setup commit failed; returning a nonzero exit and disabling launch.');
         if not WizardSilent then begin
@@ -1048,6 +1360,9 @@ begin
       end;
       { Only after the native commit selected the newly installed payload. }
       RetireLegacyRendererFiles(ExpandConstant('{app}'));
+#ifdef MachineUpdater
+      if VersionedMachineScope then RetireLegacyMachineRendererFiles(ExpandConstant('{app}'));
+#endif
       if not CommitRendererInventory(ExpandConstant('{app}')) then begin
         VersionedCommitFailed := True;
         Log('TSUGI could not record the committed renderer inventory. Repair Setup before continuing.');
@@ -1100,19 +1415,27 @@ begin
     ExistsAt(AddBackslash(Root) + '.tsugi-versions');
 end;
 
-function IsOrdinaryGateOnlyDirectory(Root: String): Boolean;
+function HasMachineResidue(Root: String): Boolean;
+begin
+  Result := ExistsAt(AddBackslash(Root) + '.tsugi-versioned-machine') or
+    ExistsAt(AddBackslash(Root) + '.tsugi-machine-gate') or
+    ExistsAt(AddBackslash(Root) + '.tsugi-machine-versions') or
+    ExistsAt(AddBackslash(Root) + 'TsugiMachineUpdater.exe');
+end;
+
+function IsOrdinaryGateOnlyDirectory(Root, GateName: String): Boolean;
 var
   Entry: TFindRec;
   Gate: String;
 begin
   Result := False;
-  Gate := AddBackslash(Root) + '.tsugi-versioned-gate';
+  Gate := AddBackslash(Root) + GateName;
   if not OrdinaryFilePath(Gate) then Exit;
   if not FindFirst(AddBackslash(Root) + '*', Entry) then Exit;
   try
     repeat
       if (Entry.Name <> '.') and (Entry.Name <> '..') and
-         (CompareText(Entry.Name, '.tsugi-versioned-gate') <> 0) then Exit;
+         (CompareText(Entry.Name, GateName) <> 0) then Exit;
     until not FindNext(Entry);
   finally
     FindClose(Entry);
@@ -1271,6 +1594,7 @@ end;
 function AcquireVersionedGate(Root: String): Boolean;
 var
   Gate: String;
+  Disposition: Cardinal;
   Handle: THandle;
   Info: TBundleFileInfo;
 begin
@@ -1280,12 +1604,21 @@ begin
     Exit;
   end;
   if not OrdinaryFilePath(Root) then Exit;
-  Gate := AddBackslash(Root) + '.tsugi-versioned-gate';
-  if ExistsAt(Gate) and not OrdinaryFilePath(Gate) then Exit;
+  if VersionedMachineScope then begin
+    Gate := AddBackslash(Root) + '.tsugi-machine-gate';
+    { The trusted elevated preflight creates this protected file. Do not
+      silently create a machine gate with an arbitrary inherited ACL. }
+    Disposition := 3;
+    if not OrdinaryFilePath(Gate) then Exit;
+  end else begin
+    Gate := AddBackslash(Root) + '.tsugi-versioned-gate';
+    Disposition := 4;
+    if ExistsAt(Gate) and not OrdinaryFilePath(Gate) then Exit;
+  end;
   { OPEN_ALWAYS, never truncate; exclusive read/write/DELETE access
     with no sharing. DELETE permits handle-bound retirement at uninstall.
     FILE_FLAG_OPEN_REPARSE_POINT prevents following a swapped final symlink. }
-  Handle := OpenVersionedGate(Gate, $C0010000, 0, 0, 4, $00200080, 0);
+  Handle := OpenVersionedGate(Gate, $C0010000, 0, 0, Disposition, $00200080, 0);
   if Handle = THandle($FFFFFFFF) then Exit;
   try
     if WinFileInfo(Handle, Info) = 0 then Exit;
@@ -1428,15 +1761,45 @@ begin
     Exit;
   end;
   if DirExists(Target) and ContainsFiles(Target) and not IsTsugiInstall(Target) and
-     not (VersionedUserScope and IsOrdinaryGateOnlyDirectory(Target)) then
+     not ((VersionedUserScope and IsOrdinaryGateOnlyDirectory(Target, '.tsugi-versioned-gate')) or
+          (VersionedMachineScope and IsOrdinaryGateOnlyDirectory(Target, '.tsugi-machine-gate'))) then
   begin
     Result := 'Choose a new or empty folder, or your existing installed TSUGI folder.';
     Exit;
   end;
+  if VersionedMachineScope then begin
+    if ExistsAt(AddBackslash(Target) + '.tsugi-versioned-user') or
+       ExistsAt(AddBackslash(Target) + '.tsugi-versioned-gate') or
+       ExistsAt(AddBackslash(Target) + '.tsugi-versions') then begin
+      Result := 'A per-user versioned installation exists in this folder. Repair it in its original scope first.';
+      Exit;
+    end;
+    { All machine root ownership/ACL admission is performed by the new,
+      independently packaged trusted helper, not the existing installation. }
+    if not RunMachineMaintenance(False, '--machine-setup-preflight') or
+       not RunMachineMaintenance(False, '--machine-setup-initialize') then begin
+      Result := 'TSUGI could not verify the protected all-users installation folder. Repair permissions or select a suitable separate installation folder.';
+      Exit;
+    end;
+    if not AcquireVersionedGate(Target) then begin
+      Result := 'TSUGI is running, updating, or the protected installation gate is unavailable. Close every TSUGI instance and retry.';
+      Exit;
+    end;
+    if not RunMachineMaintenance(False, '--machine-setup-check') or not PrepareRendererInventories(Target) then begin
+      ReleaseVersionedGate;
+      Result := 'TSUGI could not check the protected installation. Close TSUGI and retry a trusted Setup.';
+    end;
+    Exit;
+  end;
   if not VersionedUserScope then begin
-    if HasVersionedResidue(Target) or ExistsAt(AddBackslash(Target) + '.tsugi-versioned-user') or
+    if HasVersionedResidue(Target) or HasMachineResidue(Target) or
+       ExistsAt(AddBackslash(Target) + '.tsugi-versioned-user') or
        ExistsAt(AddBackslash(Target) + '.tsugi-versioned-gate') then
-      Result := 'A per-user versioned installation or interrupted maintenance exists in this folder. Repair that installation in its original scope first.';
+      Result := 'A versioned installation or interrupted maintenance exists in this folder. Repair it in its original scope first.';
+    Exit;
+  end;
+  if HasMachineResidue(Target) then begin
+    Result := 'A machine versioned installation or interrupted maintenance exists in this folder. Repair it in its original scope first.';
     Exit;
   end;
   if HasVersionedResidue(Target) and not ExistsAt(AddBackslash(Target) + '.tsugi-versioned-user') then begin
@@ -1487,7 +1850,13 @@ var
   Root: String;
 begin
   Root := ExpandConstant('{app}');
-  if IsAdmin and (HasVersionedResidue(Root) or ExistsAt(AddBackslash(Root) + '.tsugi-versioned-user')) then
+  if VersionedMachineScope and HasMachineResidue(Root) then
+    Result := IsAdmin and ExistsAt(AddBackslash(Root) + '.tsugi-versioned-machine') and
+      not ExistsAt(AddBackslash(Root) + '.tsugi-versioned-user') and
+      not ExistsAt(AddBackslash(Root) + '.tsugi-versioned-gate') and
+      not ExistsAt(AddBackslash(Root) + '.tsugi-versions')
+  else if HasMachineResidue(Root) then Result := False
+  else if IsAdmin and (HasVersionedResidue(Root) or ExistsAt(AddBackslash(Root) + '.tsugi-versioned-user')) then
     Result := False
   else if not VersionedUserScope then
     Result := not HasVersionedResidue(Root) and
@@ -1511,6 +1880,17 @@ var
   DeletePending: Byte;
   CurrentInventory: String;
 begin
+  if (CurUninstallStep = usUninstall) and VersionedMachineScope and HasMachineResidue(ExpandConstant('{app}')) then begin
+    Root := ExpandConstant('{app}');
+    if not (AcquireVersionedGate(Root) and RunMachineMaintenance(True, '--machine-uninstall')) then begin
+      ReleaseVersionedGate;
+      Log('TSUGI machine uninstall blocked; application/update active or unsafe installation metadata.');
+      if not UninstallSilent then
+        MsgBox('TSUGI could not safely remove the protected installation. Close every TSUGI instance and retry. Personal data is unchanged.', mbError, MB_OK);
+      Abort;
+    end;
+    CaptureRendererInventoryForUninstall(Root);
+  end;
   if (CurUninstallStep = usUninstall) and VersionedUserScope then begin
     Root := ExpandConstant('{app}');
     if ExistsAt(AddBackslash(Root) + '.tsugi-versioned-user') then begin
@@ -1529,9 +1909,9 @@ begin
   end;
   if (CurUninstallStep = usPostUninstall) and (VersionedGateHandle <> 0) then begin
     if (RendererUninstallRecord <> '') and
-       RegQueryStringValue(HKCU64, RendererInventoryKey, RendererInventoryValue, CurrentInventory) and
+       RegQueryStringValue(InstallerInventoryRoot, RendererInventoryKey, RendererInventoryValue, CurrentInventory) and
        (CurrentInventory = RendererUninstallRecord) then
-      RegDeleteValue(HKCU64, RendererInventoryKey, RendererInventoryValue);
+      RegDeleteValue(InstallerInventoryRoot, RendererInventoryKey, RendererInventoryValue);
     { Mark the exact still-held gate for deletion, never close then delete
       by path. If Windows refuses, retain the harmless empty gate; do not
       retry using a path that might now refer to somebody else's file. }
