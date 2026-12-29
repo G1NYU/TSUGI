@@ -1,4 +1,4 @@
-name: Strict single-pass native stage A/B performance (experimental)
+name: Strict bounded-flush native stage A/B performance (experimental)
 on:
   push:
     branches: [research/tsugi-single-pass-verified-stage-performance]
@@ -20,7 +20,7 @@ jobs:
           run-id: 52526685140
           github-token: ${{ github.token }}
           path: candidate-b
-      - name: Build exact baseline and single-pass native modules with release optimization and QA-only timing instrumentation
+      - name: Build exact baseline and bounded-flush native modules with release optimization and QA-only timing instrumentation
         env:
           TSUGI_VERSIONED_UPDATE_FIXTURE: '1'
         shell: pwsh
@@ -28,7 +28,7 @@ jobs:
           $ErrorActionPreference='Stop'
           $source=(Resolve-Path 'packages/desktop/core/src').Path
           $base='0bf86057811d9f9dfbb943f3de500f7f20a0c006'
-          $work=Join-Path $env:RUNNER_TEMP 'single-pass-stage-bench'
+          $work=Join-Path $env:RUNNER_TEMP 'bounded-flush-stage-bench'
           New-Item -ItemType Directory -Force $work | Out-Null
           $runtime=Get-Content -LiteralPath "$source/read_runtime.rs" -Raw
           $start=$runtime.IndexOf('pub(crate) mod private_storage {')
@@ -98,7 +98,7 @@ jobs:
           }
           '@
           $env:CARGO_TARGET_DIR=Join-Path $work 'target'
-          foreach ($variant in @('baseline','single-pass')) {
+          foreach ($variant in @('baseline','bounded-flush')) {
             $lab=Join-Path $work $variant
             New-Item -ItemType Directory -Path "$lab/src/portable_package" -Force | Out-Null
             foreach($relative in @('portable_package.rs','release_check.rs','release_download.rs','portable_package/staging.rs','portable_package/version_journal.rs','portable_package/version_inventory.rs','portable_package/version_layout.rs')){
@@ -137,19 +137,21 @@ jobs:
             $text=$text.Replace('        staged.file.sync_all().map_err(|_| "Could not flush staged package file.")?;','        let flush_clock=std::time::Instant::now(); staged.file.sync_all().map_err(|_| "Could not flush staged package file.")?; PROFILE_FLUSH_US.fetch_add(flush_clock.elapsed().as_micros() as u64,std::sync::atomic::Ordering::Relaxed);')
             $text=$text.Replace('const STAGE_MARGIN:', 'static PROFILE_FLUSH_US:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);' + "`n" + 'const STAGE_MARGIN:')
             $text=$text.Replace('PHASE extraction_write_flush_ms={}",extract_clock.elapsed().as_millis()', 'PHASE extraction_write_flush_ms={} cumulative_file_flush_us={}",extract_clock.elapsed().as_millis(),PROFILE_FLUSH_US.load(std::sync::atomic::Ordering::Relaxed)')
+            $text=$text.Replace('        self.flush_files(cancel)?;', '        let flush_batch_clock=std::time::Instant::now(); self.flush_files(cancel)?; eprintln!("PHASE durable_flush_batch_ms={} cumulative_file_flush_us={} file_count={}",flush_batch_clock.elapsed().as_millis(),PROFILE_FLUSH_US.load(std::sync::atomic::Ordering::Relaxed),self.files.len());')
+            $text=$text.Replace('                        file.sync_all().map_err(|_| "Could not flush staged package file.")?;', '                        let flush_clock=std::time::Instant::now(); file.sync_all().map_err(|_| "Could not flush staged package file.")?; PROFILE_FLUSH_US.fetch_add(flush_clock.elapsed().as_micros() as u64,std::sync::atomic::Ordering::Relaxed);')
             $text | Set-Content -LiteralPath $stage
             cargo build --release --manifest-path "$lab/Cargo.toml"
             if($LASTEXITCODE -ne 0){throw "$variant release benchmark compile failed"}
             Copy-Item -LiteralPath "$env:CARGO_TARGET_DIR/release/tsugi-stage-bench.exe" -Destination "$work/$variant.exe"
           }
           # Exact candidate source regression tests, no timing substitution.
-          cargo test --manifest-path "$work/single-pass/Cargo.toml" --lib -- --test-threads=1
+          cargo test --manifest-path "$work/bounded-flush/Cargo.toml" --lib -- --test-threads=1
           if ($LASTEXITCODE -ne 0) {throw 'Single-pass package/staging regression failed'}
       - name: Repeat same pinned B stage on actual isolated standard-user account
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $work=Join-Path $env:RUNNER_TEMP 'single-pass-stage-bench'
+          $work=Join-Path $env:RUNNER_TEMP 'bounded-flush-stage-bench'
           $zip=(Resolve-Path 'candidate-b/Tsugi-windows-x64.zip').Path
           $sha='ded7d4e1b97d38edeaf4b2f27fb43976c5a513678770096afe7e5edaf795f2de'
           $commit='dc922067e0c5864d95db0924a4d1dd5eecb4da17'
@@ -171,7 +173,7 @@ jobs:
           New-Item -ItemType Directory -Path $workerTemp | Out-Null
           & icacls.exe $workerTemp /grant:r "*${sid}:(OI)(CI)M" | Out-Null
           if ($LASTEXITCODE -ne 0) {throw 'Could not grant private worker temp'}
-          Copy-Item -LiteralPath "$work/baseline.exe","$work/single-pass.exe" -Destination $workerRoot
+          Copy-Item -LiteralPath "$work/baseline.exe","$work/bounded-flush.exe" -Destination $workerRoot
           Copy-Item -LiteralPath $zip -Destination "$workerRoot/B.zip"
           if ((Get-FileHash -LiteralPath "$workerRoot/B.zip" -Algorithm SHA256).Hash.ToLowerInvariant() -cne $sha) {throw 'Worker B artifact changed'}
           @{ root=$workerRoot;bytes=$bytes;sha=$sha;commit=$commit } | ConvertTo-Json | Set-Content -LiteralPath "$workerRoot/input.json"
@@ -184,7 +186,7 @@ jobs:
           $env:TMP=$env:TEMP
           $log=Join-Path $env:TEMP 'bench.log'
           "PASS genuine standard-user token" | Set-Content -LiteralPath $log
-          foreach($variant in @('baseline','single-pass','single-pass','baseline')){
+          foreach($variant in @('baseline','bounded-flush','bounded-flush','baseline')){
             "BENCH_START variant=$variant" | Add-Content -LiteralPath $log
             & (Join-Path $config.root "$variant.exe") (Join-Path $config.root 'B.zip') ([string]$config.bytes) $config.sha $config.commit $variant *>> $log
             if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
