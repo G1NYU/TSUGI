@@ -1,0 +1,54 @@
+name: Deterministic complete Vault source archive witness
+on:
+  push:
+    branches: [research/tsugi-updater-deterministic-source-qa]
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: AnInsomniacy/aria2-next
+          ref: 2a13a664edb5314d86bfd7d488305266be6688e8
+          path: upstream-aria2-next
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          source=upstream-aria2-next
+          expected=2a13a664edb5314d86bfd7d488305266be6688e8
+          test "$(git -C "$source" rev-parse HEAD)" = "$expected"
+          test -z "$(git -C "$source" status --porcelain)"
+          git -C "$source" ls-files --stage > "$RUNNER_TEMP/aria2-index.txt"
+          if grep '^160000 ' "$RUNNER_TEMP/aria2-index.txt"; then exit 1; fi
+          epoch="$(git -C "$source" show -s --format=%ct "$expected")"
+          archive() {
+            tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner --format=gnu --exclude="$source/.git" -cf - "$source" | gzip -n > "$1"
+          }
+          archive "$RUNNER_TEMP/source-a.tar.gz"
+          find "$source" -path "$source/.git" -prune -o -type f -exec touch -m -d '2010-01-03T00:00:00Z' {} +
+          test -z "$(git -C "$source" status --porcelain)"
+          archive "$RUNNER_TEMP/source-b.tar.gz"
+          cmp "$RUNNER_TEMP/source-a.tar.gz" "$RUNNER_TEMP/source-b.tar.gz"
+          sha256sum "$RUNNER_TEMP/source-a.tar.gz" "$RUNNER_TEMP/source-b.tar.gz"
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/release.zip" 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.7/Tsugi-windows-x64.zip'
+          echo "a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8  $RUNNER_TEMP/release.zip" | sha256sum -c -
+          python - <<'PY'
+          import hashlib, os, tarfile, zipfile
+          root=os.environ['RUNNER_TEMP']
+          def inventory(stream):
+              out={}
+              with tarfile.open(fileobj=stream,mode='r|gz') as t:
+                  for e in t:
+                      if e.isfile():
+                          out[e.name]=(e.mode, hashlib.file_digest(t.extractfile(e),'sha256').hexdigest())
+                      else:
+                          out[e.name]=(e.type,e.linkname)
+              return out
+          with open(root+'/source-a.tar.gz','rb') as f: new=inventory(f)
+          with zipfile.ZipFile(root+'/release.zip') as z, z.open('current/vault-tools/source/aria2-next-3.1.2-source.tar.gz') as f: old=inventory(f)
+          assert new==old, (len(new),len(old),list(new.keys()-old.keys())[:5],list(old.keys()-new.keys())[:5])
+          print('PASS: identical logical complete source inventory from official prior package and deterministic rebuild:',len(new))
+          PY
