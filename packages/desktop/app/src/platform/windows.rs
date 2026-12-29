@@ -991,3 +991,19 @@ mod maximized_geometry_tests {
         assert!(restored, "restore returns normal geometry and clears the marker");
     }
 }
+
+#[cfg(test)]
+mod versioned_profile_gate_tests {
+    use super::*;
+    #[test]
+    fn exact_existing_profile_mutex_is_detected_and_release_is_observed(){
+        let mut nonce=[0u8;16];getrandom::fill(&mut nonce).unwrap();
+        let name:String=nonce.iter().map(|b|format!("{b:02x}")).collect();
+        let path=std::env::temp_dir().join(format!("tsugi-profile-mutex-{name}"));
+        assert!(!profile_in_use(&path).unwrap());
+        let instance=claim_instance(&path,None,None).expect("fixture owns actual profile mutex");
+        assert!(profile_in_use(&path).unwrap());
+        drop(instance);
+        assert!(!profile_in_use(&path).unwrap());
+    }
+}
