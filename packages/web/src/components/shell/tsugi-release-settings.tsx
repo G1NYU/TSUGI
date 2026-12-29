@@ -39,8 +39,8 @@ function updateError(error:string){
     case 'update-integrity':return t`The download didn’t pass verification. Download it again.`;
     case 'update-storage':return t`The update couldn’t be saved. Check free disk space and try again.`;
     case 'update-shutdown-blocked':return t`TSUGI couldn’t close safely. Close the player or reader, or pause active downloads, then try again.`;
-    case 'update-setup-unavailable':return t`The installer couldn’t start. Try again or open the release on GitHub.`;
-    case 'update-not-ready':return t`The installer is no longer ready. Download the update again.`;
+    case 'update-setup-unavailable':return t`The update couldn’t start. Try again or open the release on GitHub.`;
+    case 'update-not-ready':return t`The update is no longer ready. Download it again.`;
     case 'update-busy':return t`An update is already in progress. Try again in a moment.`;
     case 'update-rate-limit':return t`GitHub has limited update requests. Try again in a few minutes.`;
     default:return t`The update couldn’t finish. Check your connection and try again.`;
@@ -50,6 +50,7 @@ function updateTitle(update:TsugiUpdate){
   switch(update.phase){
     case 'downloading':return t`Downloading update`;
     case 'verifying-hash':return t`Verifying download`;
+    case 'verifying-stage':return t`Preparing update`;
     case 'ready-to-restart':return t`Ready to install`;
     case 'installing':return t`Installing update`;
     case 'error':return t`Update couldn’t finish`;
@@ -63,7 +64,7 @@ function UpdateDialog({update,onClose}:{update:TsugiUpdate;onClose:()=>void}){
     const node=dialog.current;
     if(node&&!node.open)node.showModal();
   },[]);
-  const progress=update.phase==='downloading'||update.phase==='verifying-hash'?update:null;
+  const progress=update.phase==='downloading'||update.phase==='verifying-hash'||update.phase==='verifying-stage'?update:null;
   const ready=update.phase==='ready-to-restart'?update:null;
   const downloaded=progress?mib(progress.bytesDownloaded):'';
   const total=progress?mib(progress.totalBytes):'';
@@ -78,19 +79,20 @@ function UpdateDialog({update,onClose}:{update:TsugiUpdate;onClose:()=>void}){
       <button type="button" className="tsugi-update-close" data-focus="own" aria-label={t`Close update progress`} onClick={onClose}><FiX aria-hidden/></button>
     </header>
     {progress&&<>
-      {progress.phase==='downloading'?<p><Trans>You can close this window. The download will continue while you use TSUGI.</Trans></p>:<p><Trans>Checking the installer against the published SHA-256 checksum.</Trans></p>}
+      {progress.phase==='downloading'?<p>{progress.fallback?<Trans>Using the Windows installer instead. You can keep using TSUGI.</Trans>:<Trans>You can close this window. The download will continue while you use TSUGI.</Trans>}</p>:
+        progress.phase==='verifying-stage'?<p><Trans>Preparing and checking the new version while TSUGI stays open.</Trans></p>:<p><Trans>Checking the download against the published SHA-256 checksum.</Trans></p>}
       <StagedProgressBar stages={stages} current={progress.phase==='downloading'?0:1} label={label}
-        value={progress.phase==='downloading'?progress.bytesDownloaded:undefined} max={progress.totalBytes}
-        valueText={progress.phase==='downloading'?t`${downloaded} of ${total} MiB`:label}/>
-      <div className="tsugi-update-transfer" aria-hidden="true">
+        value={progress.phase==='downloading'&&progress.totalBytes>0?progress.bytesDownloaded:undefined} max={progress.totalBytes}
+        valueText={progress.phase==='downloading'&&progress.totalBytes>0?t`${downloaded} of ${total} MiB`:label}/>
+      {progress.phase!=='verifying-stage'&&progress.totalBytes>0&&<div className="tsugi-update-transfer" aria-hidden="true">
         <span><Trans>{downloaded} of {total} MiB</Trans></span>
         {progress.phase==='downloading'&&progress.speed>0&&<span><Trans>{speed} MiB/s</Trans></span>}
-      </div>
+      </div>}
     </>}
     {ready&&<>
       <StagedProgressBar stages={stages} current={2} label={label} state={ready.retryError?'error':'queued'}/>
       <p className="tsugi-release-verified"><Trans>{verifiedTag} · SHA-256 verified</Trans></p>
-      <p><Trans>TSUGI will close to run Windows Setup.</Trans></p>
+      <p><Trans>TSUGI will close to apply the verified update, then reopen.</Trans></p>
       {ready.retryError&&<p role="alert">{updateError(ready.retryError)}</p>}
     </>}
     {update.phase==='installing'&&<><StagedProgressBar stages={stages} current={2} label={label}/><p role="status"><Trans>Preparing to close TSUGI safely.</Trans></p></>}
@@ -116,7 +118,7 @@ export function TsugiReleaseSettings(){
   const packageSize=release?mib(release.packageBytes):'';
   const downloadable=offered&&release.canDownload===true&&supportsTsugiReleaseInstall();
   const active=update.phase!=='idle';
-  const updating=update.phase==='downloading'||update.phase==='verifying-hash'||update.phase==='installing';
+  const updating=update.phase==='downloading'||update.phase==='verifying-hash'||update.phase==='verifying-stage'||update.phase==='installing';
   const installed=readTsugiInstalledBuild();
   const version=installed.version??release?.currentVersion??(release?.status==='same-build'?release.latestTag.slice(1):null);
   const installedCommit=installed.commit??release?.currentCommit;
@@ -138,7 +140,7 @@ export function TsugiReleaseSettings(){
       <div role={error?'alert':'status'} aria-atomic="true">
         <strong>{title}</strong>
         {error?<p>{error==='rate-limit'?<Trans>GitHub is limiting update checks. Try again later.</Trans>:<Trans>Check your connection and try again.</Trans>}</p>:
-          offered?<p>{latestTag} · <Trans>{packageSize} MiB</Trans></p>:
+          offered?<p>{latestTag}{!release.portablePackage&&<> · <Trans>{packageSize} MiB</Trans></>}</p>:
           release&&release.status!=='same-build'?<p><Trans>Latest stable: {latestTag}. Automatic installation isn’t available for this build.</Trans></p>:null}
       </div>
       {currentLabel&&<p className="tsugi-release-version"><Trans>Installed {currentLabel}</Trans></p>}

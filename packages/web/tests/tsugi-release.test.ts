@@ -44,6 +44,16 @@ describe('Tsugi installer session',()=>{
     for(const invalid of [{...newer,status:'different-build'},{...newer,packageName:'Tsugi-windows-x64.zip'},{...newer,currentVersion:'0.0.9-preview'},{...newer,canDownload:'true'}])
       expect(()=>parseTsugiRelease(invalid)).toThrow('release-response');
   });
+  it('accepts a separately pinned canonical ZIP alongside the legacy Setup offer',()=>{
+    const newer={...row,currentCommit:'c'.repeat(40),status:'newer-release',canDownload:true,packageName:'Tsugi-windows-x64-setup.exe'};
+    const portablePackage={name:'Tsugi-windows-x64.zip',bytes:12000,sha256:'d'.repeat(64)};
+    expect(parseTsugiRelease({...newer,portablePackage}).portablePackage).toEqual(portablePackage);
+    expect(parseTsugiRelease(newer).portablePackage).toBeUndefined();
+    for(const invalid of [null,[],{...portablePackage,name:'untrusted.zip'},{...portablePackage,name:'Tsugi-Kai-windows-x64.zip'},
+      {...portablePackage,bytes:0},{...portablePackage,bytes:2*1024*1024*1024+1},{...portablePackage,bytes:12.5},
+      {...portablePackage,sha256:'bad'},{...portablePackage,url:'https://example.test/evil.zip'}])
+      expect(()=>parseTsugiRelease({...newer,portablePackage:invalid})).toThrow('release-response');
+  });
 });
 
 it('allows release notes links only in the current edition repository',()=>{

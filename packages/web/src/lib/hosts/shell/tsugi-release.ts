@@ -6,15 +6,16 @@ export type TsugiRelease={
   status:'same-build'|'different-build'|'unknown-build'|'newer-release';
   packageBytes:number; sha256:string; notes:string; canDownload?:boolean;
   packageName?:'Tsugi-windows-x64-setup.exe'|'Tsugi-windows-x64.zip'|'Tsugi-Kai-windows-x64-setup.exe'|'Tsugi-Kai-windows-x64.zip';
+  portablePackage?:{name:'Tsugi-windows-x64.zip'|'Tsugi-Kai-windows-x64.zip';bytes:number;sha256:string};
 };
 
-type TransferProgress={bytesDownloaded:number; totalBytes:number; speed:number};
+type TransferProgress={bytesDownloaded:number; totalBytes:number; speed:number; fallback?:boolean};
 type ReadyUpdate={tag:string; sha256:string};
 type UpdateFailure='update-release-changed'|'update-busy'|'update-not-ready'|'update-shutdown-blocked'|'update-setup-unavailable'|'update-integrity'|'update-storage'|'update-rate-limit'|'update-network';
 
 export type TsugiUpdate =
   | { phase:'idle' }
-  | ({ phase:'downloading'|'verifying-hash' } & TransferProgress)
+  | ({ phase:'downloading'|'verifying-hash'|'verifying-stage' } & TransferProgress)
   | ({ phase:'ready-to-restart'; retryError?:UpdateFailure } & ReadyUpdate)
   | { phase:'installing' }
   | { phase:'error'; error:UpdateFailure };
@@ -24,12 +25,21 @@ const SHA=/^[a-f\d]{40}$/;
 const DIGEST=/^[a-f\d]{64}$/;
 const AUTO_CHECK='tsugi-update-auto-check-v1';
 const AUTO_DOWNLOAD='tsugi-update-auto-download-v1';
-const RELEASE_FIELDS=new Set(['latestTag','latestCommit','currentCommit','status','packageBytes','sha256','notes','currentVersion','canDownload','packageName']);
+const RELEASE_FIELDS=new Set(['latestTag','latestCommit','currentCommit','status','packageBytes','sha256','notes','currentVersion','canDownload','packageName','portablePackage']);
 const UPDATE_ERRORS=new Set<UpdateFailure>(['update-busy','update-not-ready','update-shutdown-blocked','update-setup-unavailable','update-integrity','update-storage','update-rate-limit','update-network']);
 export const TSUGI_RELEASES=kaiDistribution?'https://github.com/G1NYU/TSUGI-KAI/releases':'https://github.com/G1NYU/TSUGI/releases';
 const SETUP_PACKAGE=kaiDistribution?'Tsugi-Kai-windows-x64-setup.exe':'Tsugi-windows-x64-setup.exe';
 const PORTABLE_PACKAGE=kaiDistribution?'Tsugi-Kai-windows-x64.zip':'Tsugi-windows-x64.zip';
 
+function validPackageBytes(value:unknown):value is number {
+  return typeof value==='number'&&Number.isSafeInteger(value)&&value>=1&&value<=2*1024*1024*1024;
+}
+function validPortablePackage(value:unknown){
+  if(!value||typeof value!=='object'||Array.isArray(value))return false;
+  const row=value as Record<string,unknown>;
+  return Object.keys(row).length===3&&row.name===PORTABLE_PACKAGE&&validPackageBytes(row.bytes)&&
+    typeof row.sha256==='string'&&DIGEST.test(row.sha256);
+}
 export function parseTsugiRelease(value:unknown):TsugiRelease {
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('release-response');
   const row=value as Record<string,unknown>;
@@ -38,12 +48,13 @@ export function parseTsugiRelease(value:unknown):TsugiRelease {
     typeof row.latestCommit!=='string'||!SHA.test(row.latestCommit)||
     !(row.currentCommit===null||(typeof row.currentCommit==='string'&&SHA.test(row.currentCommit)))||
     (row.status!==(row.currentCommit===null?'unknown-build':row.currentCommit===row.latestCommit?'same-build':'different-build')&&!(row.status==='newer-release'&&row.currentCommit!==null&&row.currentCommit!==row.latestCommit))||
-    typeof row.packageBytes!=='number'||!Number.isSafeInteger(row.packageBytes)||row.packageBytes<1||row.packageBytes>2*1024*1024*1024||
+    !validPackageBytes(row.packageBytes)||
     typeof row.sha256!=='string'||!DIGEST.test(row.sha256)||typeof row.notes!=='string'||[...row.notes].length>12000||
     (row.currentVersion!==undefined&&(typeof row.currentVersion!=='string'||!TAG.test('v'+row.currentVersion)))||
     (row.canDownload!==undefined&&typeof row.canDownload!=='boolean')||
     (row.packageName!==undefined&&row.packageName!==PORTABLE_PACKAGE&&row.packageName!==SETUP_PACKAGE)||
-    (row.canDownload===true&&(row.packageName!==SETUP_PACKAGE||row.status!=='newer-release')))throw Error('release-response');
+    (row.canDownload===true&&(row.packageName!==SETUP_PACKAGE||row.status!=='newer-release'))||
+    (row.portablePackage!==undefined&&!validPortablePackage(row.portablePackage)))throw Error('release-response');
   return row as TsugiRelease;
 }
 
@@ -130,7 +141,8 @@ function setUpdate(next:TsugiUpdate){
   updateListeners.forEach(listener=>listener());
 }
 function matchesUpdate(release:TsugiRelease|null,proof:ReadyUpdate){
-  return release?.canDownload===true&&proof.tag===release.latestTag&&proof.sha256===release.sha256;
+  return release?.canDownload===true&&proof.tag===release.latestTag&&
+    (proof.sha256===release.sha256||proof.sha256===release.portablePackage?.sha256);
 }
 function failure(value:unknown):UpdateFailure{
   return typeof value==='string'&&UPDATE_ERRORS.has(value as UpdateFailure)?value as UpdateFailure:'update-network';
@@ -143,14 +155,34 @@ export function prepareTsugiUpdateInBackground(){
 export async function downloadTsugiUpdate(installWhenReady=true){
   const release=lastRelease, bridge=appBridge();
   if(!bridge||!supportsTsugiReleaseInstall()||!release?.canDownload||(update.phase!=='idle'&&update.phase!=='error'))return;
-  const request=requestId(), totalBytes=release.packageBytes;
-  setUpdate({phase:'downloading',bytesDownloaded:0,totalBytes,speed:0});
+  const request=requestId(), portable=release.portablePackage;
+  // Until native admission selects a package, two possible totals mean no measured transfer.
+  const selected:{offer?:'setup'|'portable'}={offer:portable?undefined:'setup'};
+  setUpdate({phase:'downloading',bytesDownloaded:0,totalBytes:portable?0:release.packageBytes,speed:0});
   const stop=bridge.subscribe(event=>{
-    if(event.type!=='tsugi-update-progress'||event.request!==request||event.totalBytes!==totalBytes)return;
-    const {bytesDownloaded,speed,phase}=event;
-    if(!Number.isSafeInteger(bytesDownloaded)||bytesDownloaded<0||bytesDownloaded>totalBytes||!Number.isFinite(speed)||speed<0)return;
-    if(phase==='verifying-hash'&&bytesDownloaded===totalBytes)setUpdate({phase,bytesDownloaded,totalBytes,speed:0});
-    if(phase==='downloading'&&update.phase==='downloading')setUpdate({phase,bytesDownloaded,totalBytes,speed});
+    if(event.type!=='tsugi-update-progress'||event.request!==request)return;
+    if(update.phase!=='downloading'&&update.phase!=='verifying-hash'&&update.phase!=='verifying-stage')return;
+    const {bytesDownloaded,totalBytes,speed,phase}=event;
+    const isSetup=totalBytes===release.packageBytes, isPortable=!!portable&&totalBytes===portable.bytes;
+    if(!validPackageBytes(totalBytes)||(!isSetup&&!isPortable)||!Number.isSafeInteger(bytesDownloaded)||bytesDownloaded<0||bytesDownloaded>totalBytes||
+      !Number.isFinite(speed)||speed<0)return;
+    const candidate=isSetup===isPortable?undefined:isSetup?'setup':'portable';
+    const sameTotal=update.totalBytes===0||update.totalBytes===totalBytes;
+    if(phase==='downloading'){
+      // Native may fall back to Setup before any restart. No other regression is accepted.
+      const fallback=!!portable&&isSetup&&selected.offer!=='setup'&&(!sameTotal||update.phase!=='downloading');
+      if(!fallback&&(update.phase!=='downloading'||!sameTotal))return;
+      if(fallback)selected.offer='setup';
+      else if(candidate)selected.offer=candidate;
+      setUpdate({phase,bytesDownloaded,totalBytes,speed,fallback:fallback||update.fallback});
+    }else if(phase==='verifying-hash'&&sameTotal&&update.phase!=='verifying-stage'&&bytesDownloaded===totalBytes){
+      if(candidate)selected.offer=candidate;
+      setUpdate({phase,bytesDownloaded,totalBytes,speed:0});
+    }else if(phase==='verifying-stage'&&isPortable&&sameTotal&&selected.offer!=='setup'&&
+      (update.phase==='verifying-hash'||update.phase==='verifying-stage')&&bytesDownloaded===totalBytes){
+      selected.offer='portable';
+      setUpdate({phase,bytesDownloaded,totalBytes,speed:0});
+    }
   });
   try {
     const reply=await ask({type:'tsugi-update-download',request},'tsugi-update-result',{timeoutMs:45*60*1000,matches:message=>message.request===request});
@@ -161,9 +193,11 @@ export async function downloadTsugiUpdate(installWhenReady=true){
       setUpdate({phase:'error',error:'update-release-changed'});return;
     }
     const verified=proof&&typeof proof==='object'&&'stage' in proof&&proof.stage==='ready-to-restart'&&
-      'tag' in proof&&proof.tag===release.latestTag&&'sha256' in proof&&proof.sha256===release.sha256&&matchesUpdate(lastRelease,{tag:release.latestTag,sha256:release.sha256});
+      'tag' in proof&&proof.tag===release.latestTag&&'sha256' in proof&&typeof proof.sha256==='string'&&
+      matchesUpdate(release,{tag:proof.tag,sha256:proof.sha256})&&matchesUpdate(lastRelease,{tag:proof.tag,sha256:proof.sha256})&&
+      (selected.offer==='setup'?proof.sha256===release.sha256:selected.offer==='portable'?proof.sha256===portable?.sha256:true);
     if(!verified){setUpdate({phase:'error',error:'update-integrity'});return;}
-    setUpdate({phase:'ready-to-restart',tag:release.latestTag,sha256:release.sha256});
+    setUpdate({phase:'ready-to-restart',tag:release.latestTag,sha256:proof.sha256});
     if(installWhenReady)await installTsugiUpdate();
   } catch {
     setUpdate({phase:'error',error:'update-network'});
