@@ -293,6 +293,12 @@ impl VersionStorage {
     pub(super) fn verify_descendant(&self,path:&Path,directory:bool)->Result<()>{
         match self { Self::User(v)=>v.verify_descendant(path,directory), Self::Machine(v)=>v.verify_descendant(path,directory) }
     }
+    pub(super) fn verify_opened(&self,path:&Path,file:&File,directory:bool)->Result<()>{
+        match self {
+            Self::User(v)=>v.verify_descendant(path,directory),
+            Self::Machine(v)=>v.verify_handle(file,directory,true),
+        }
+    }
 }
 
 #[cfg(test)]

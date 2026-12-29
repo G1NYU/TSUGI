@@ -23,6 +23,8 @@ mod versioned_update;
 mod machine_ipc;
 #[cfg(windows)]
 mod machine_supervisor;
+#[cfg(windows)]
+mod machine_fixture;
 
 use std::cell::RefCell;
 use std::path::{Component, Path, PathBuf};
@@ -417,8 +419,15 @@ fn bridge_script(reading: bool, reading_setup: bool, backup_store: bool, tsugi_r
 fn main() {
     #[cfg(windows)]
     {
+        let machine_args=std::env::args_os().skip(1).collect::<Vec<_>>();
+        if machine_args.len()==2&&machine_args[0]=="--check-machine-launcher-protocol"{
+            std::process::exit(if machine_args[1]=="1"{0}else{2})
+        }
+        if machine_args.len()==1&&machine_args[0]=="--check-machine-fixture-disabled"{
+            std::process::exit(if crate::machine_fixture::enabled(){2}else{0})
+        }
         if let Some(code)=versioned_update::launcher_entry(){std::process::exit(code);}
-        if std::env::args_os().skip(1).any(|arg|arg.to_str().is_some_and(|v|v.starts_with("--versioned-"))){std::process::exit(2);}
+        if std::env::args_os().skip(1).any(|arg|arg.to_str().is_some_and(|v|v.starts_with("--versioned-")||v.starts_with("--machine-"))){std::process::exit(2);}
         versioned_update::initialize_trial();
     }
     // Check the actual process AppUserModelID without opening a window,

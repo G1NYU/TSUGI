@@ -589,11 +589,17 @@ pub fn launcher_entry()->Option<i32>{
     let mode=args.first().and_then(|v|v.to_str()).unwrap_or("");
     use aiostreams_desktop_core::portable_package::machine_layout;
     if root.join(machine_layout::MACHINE_MARKER).exists(){
-        let is_helper=mode=="--machine-supervise-update";
+        let is_helper=matches!(mode,"--machine-supervise-update"|"--machine-supervise-fixture");
         let result=if is_helper{
-            if args.len()!=2{Err("update-integrity")}
-            else{args[1].to_str().and_then(|v|v.parse().ok()).ok_or("update-integrity")
-                .and_then(|pid|crate::machine_supervisor::supervise(root,pid))}
+            (||{
+                let pid=args.get(1).and_then(|v|v.to_str()).and_then(|v|v.parse().ok()).ok_or("update-integrity")?;
+                let fixture=if mode=="--machine-supervise-fixture"{
+                    if !crate::machine_fixture::enabled()||args.len()!=8{return Err("update-integrity")}
+                    let values=args[2..].iter().map(|v|v.to_str().map(str::to_owned).ok_or("update-integrity")).collect::<Result<Vec<_>>>()?;
+                    Some(crate::machine_fixture::Fixture::parse(&values)?)
+                }else{if args.len()!=2{return Err("update-integrity")}None};
+                crate::machine_supervisor::supervise(root,pid,fixture)
+            })()
         }else{crate::machine_supervisor::launch_active(root,&args)};
         return Some(match result{
             Ok(code)=>code,

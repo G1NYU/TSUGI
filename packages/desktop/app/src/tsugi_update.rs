@@ -41,6 +41,7 @@ struct Ready {
     sha256: String,
     commit: String,
     checked_at: Instant,
+    machine: bool,
     helper: Mutex<Option<Child>>,
 }
 
@@ -129,7 +130,7 @@ impl State {
                         Ok((helper,portable_sha,checked_at))=>{
                             let data=json!({"stage":"ready-to-restart","mode":"fast","tag":tag,"sha256":portable_sha});
                             *this.stage.lock().map_err(|_|"update-setup-unavailable")?=Some(Arc::new(Ready{
-                                file:None,tag,sha256:portable_sha,commit,checked_at,helper:Mutex::new(Some(helper))
+                                file:None,tag,sha256:portable_sha,commit,checked_at,machine,helper:Mutex::new(Some(helper))
                             }));
                             return Ok(data);
                         },
@@ -152,7 +153,7 @@ impl State {
                 }).inspect_err(|error| log::warn!("TSUGI updater: download failed ({error})"))?;
                 let data = json!({"stage":"ready-to-restart","mode":"setup","tag":tag,"sha256":sha256});
                 *this.stage.lock().map_err(|_| "update-setup-unavailable")? =
-                    Some(Arc::new(Ready { file: Some(installer), tag, sha256, commit, checked_at, helper: Mutex::new(helper) }));
+                    Some(Arc::new(Ready { file: Some(installer), tag, sha256, commit, checked_at, machine:false,helper: Mutex::new(helper) }));
                 Ok(data)
             })();
             drop(lease);
@@ -279,11 +280,43 @@ impl Handoff {
             HandoffKind::Versioned(ready)=>{
                 let mut child=ready.helper.lock().map_err(|_|"update-setup-unavailable")?.take().ok_or("update-not-ready")?;
                 if !matches!(child.try_wait(),Ok(None)){return Err("update-not-ready")}
+                if ready.machine{return await_machine_permit(child)}
                 child.stdin.take().ok_or("update-setup-unavailable")?
             },
         };
         permit.write_all(&[1]).map_err(|_| "update-setup-unavailable")
     }
+}
+
+/// The privileged machine helper must acknowledge the exact fresh offer
+/// and other-session preflight before native shutdown. Unlike the existing
+/// per-user raw permit, a failed/expired machine permit leaves the old app
+/// fully visible and running.
+fn await_machine_permit(mut child:Child)->Result<(),&'static str>{
+    use std::io::Read;
+    let stdout=child.stdout.take().ok_or("update-authorization-unavailable")?;
+    let mut permit=child.stdin.take().ok_or("update-authorization-unavailable")?;
+    permit.write_all(&[1]).map_err(|_|"update-authorization-unavailable")?;
+    drop(permit);
+    let (send,recv)=std::sync::mpsc::channel();
+    std::thread::Builder::new().name("tsugi-machine-permit-ready".into()).spawn(move||{
+        let mut line=Vec::new();
+        let _=BufReader::new(stdout).take(4097).read_until(b'\n',&mut line);
+        let value=if line.len()<=4096&&line.ends_with(b"\n"){serde_json::from_slice::<Value>(&line).ok()}else{None};
+        let result=match value.as_ref().and_then(|v|v["phase"].as_str()){
+            Some("permit-accepted")=>Ok(()),
+            Some("error")=>Err(match value.as_ref().and_then(|v|v["error"].as_str()){
+                Some("update-other-session-active")=>"update-other-session-active",
+                Some("update-release-changed")=>"update-release-changed",
+                Some("update-network")=>"update-network",
+                Some("update-shutdown-blocked")=>"update-shutdown-blocked",
+                _=>"update-authorization-unavailable"
+            }),
+            _=>Err("update-authorization-unavailable")
+        };
+        let _=send.send(result);
+    }).map_err(|_|"update-authorization-unavailable")?;
+    recv.recv_timeout(Duration::from_secs(3)).map_err(|_|"update-authorization-unavailable")?
 }
 
 fn download_versioned(launcher:&Path,release:&Value,machine:bool,
@@ -316,6 +349,7 @@ fn download_versioned(launcher:&Path,release:&Value,machine:bool,
                     !matches!(child.try_wait(),Ok(None)){return Err("update-integrity")}
                 let age=value["checked_age_ms"].as_u64().filter(|n|*n<=60_000).ok_or("update-integrity")?;
                 let checked_at=Instant::now().checked_sub(Duration::from_millis(age)).ok_or("update-integrity")?;
+                if machine{child.stdout=Some(reader.into_inner());}
                 return Ok((sha.to_owned(),checked_at))
             }
             Some("error")=>return Err(match value["error"].as_str(){

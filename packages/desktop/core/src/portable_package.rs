@@ -427,8 +427,12 @@ fn build_identity(bytes: &[u8], expected: &str, legacy: bool) -> Result<()> {
     let production_ref=production_build_ref(&value);
     let fixture_ref=option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE")==Some("1") &&
         value["ref"].as_str().is_some_and(|v|v.starts_with("refs/heads/research/tsugi-") && v.len()<=200);
+    let machine_fixture=value["machine_fixture_only"]==true;
+    let machine_fixture_ref=option_env!("TSUGI_MACHINE_UPDATE_FIXTURE")==Some("1")&&machine_fixture&&
+        value["ref"].as_str().is_some_and(|v|v.starts_with("refs/heads/research/tsugi-machine-fixture-")&&v.len()<=200);
     if value["repository"] != "G1NYU/TSUGI" || value["commit"] != expected ||
-        !numeric("run_id") || !numeric("run_attempt") || !(production_ref||fixture_ref) {
+        !numeric("run_id") || !numeric("run_attempt") ||
+        (machine_fixture&&!machine_fixture_ref) || !(production_ref||fixture_ref||machine_fixture_ref) {
         return Err("Portable package build identity disagrees with release.");
     }
     if !legacy && (value["package_format"] != 1 || value["architecture"] != "windows-x64") {
@@ -564,6 +568,18 @@ mod tests {
         let digest = format!("{:x}", Sha256::digest(&bytes));
         let length = bytes.len() as u64;
         verify(Cursor::new(bytes),length,&digest,COMMIT,&AtomicBool::new(false))
+    }
+
+    #[test]
+    fn machine_fixture_ref_is_not_public_admission(){
+        let mut fixture=serde_json::json!({"repository":"G1NYU/TSUGI","commit":COMMIT,
+            "run_id":"123","run_attempt":"1","package_format":1,"architecture":"windows-x64",
+            "launcher_protocol":1,"machine_launcher_protocol":1,"machine_fixture_only":true,
+            "releaseVersion":"1.1.10","ref":"refs/heads/research/tsugi-machine-fixture-a"});
+        let enabled=option_env!("TSUGI_MACHINE_UPDATE_FIXTURE")==Some("1");
+        assert_eq!(build_identity(&serde_json::to_vec(&fixture).unwrap(),COMMIT,false).is_ok(),enabled);
+        fixture["ref"]=serde_json::json!("refs/heads/research/tsugi-1.1.10-test");
+        assert!(build_identity(&serde_json::to_vec(&fixture).unwrap(),COMMIT,false).is_err());
     }
 
     #[test]

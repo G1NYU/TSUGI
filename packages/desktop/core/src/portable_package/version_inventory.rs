@@ -166,7 +166,7 @@ impl Inventory {
     }
 
     fn read_at(path: &Path, mut file: File, user:&VersionStorage) -> Result<(Self, File)> {
-        user.verify_descendant(path,false)?;
+        user.verify_opened(path,&file,false)?;
         let meta = file.metadata().map_err(|_| "Could not inspect installed stage inventory.")?;
         if !meta.is_file() || meta.file_attributes() & REPARSE_POINT != 0 || meta.len() > MAX_MANIFEST {
             return Err("Invalid installed stage inventory file.");
@@ -197,7 +197,7 @@ impl Inventory {
 fn pin_known_file(path: &Path, row: &InventoryFile, user: &VersionStorage) -> Result<File> {
     let mut file = OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
         .open(path).map_err(|_|"Could not pin committed stage file.")?;
-    user.verify_descendant(path,false)?;
+    user.verify_opened(path,&file,false)?;
     let meta = file.metadata().map_err(|_|"Could not inspect committed stage file.")?;
     if !meta.is_file() || meta.file_attributes() & REPARSE_POINT != 0 || meta.len() != row.bytes ||
         hash(&mut file,row.bytes,&AtomicBool::new(false))? != row.digest {

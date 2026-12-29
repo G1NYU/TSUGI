@@ -32,4 +32,11 @@ jobs:
           cargo test --locked -p aiostreams-desktop-core --lib machine_ -- --ignored --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked -p aiostreams-desktop-core --lib portable_package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop machine_fixture_parser_is_compile_time_only
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:TSUGI_MACHINE_UPDATE_FIXTURE='1'
+          cargo test --locked -p aiostreams-desktop --bin TsugiMachineUpdater --features machine-updater machine_fixture_parser_is_compile_time_only
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p aiostreams-desktop-core --lib machine_fixture_ref_is_not_public_admission
           exit $LASTEXITCODE

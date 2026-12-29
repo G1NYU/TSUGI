@@ -55,6 +55,32 @@ impl Version {
 struct Trial {
     transaction: String,
     target: Version,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    machine: Option<MachineTrialOwner>,
+}
+
+/// Numeric process handles are never serialized. The protected machine
+/// journal binds the exact original ordinary broker and then the exact
+/// launched child by immutable kernel process identity, not secret nonce.
+#[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachineTrialOwner {
+    pub broker_pid:u32,
+    pub broker_created:u64,
+    pub session:u32,
+    pub user_sid:String,
+    pub child:Option<MachineTrialChild>,
+}
+#[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachineTrialChild {pub pid:u32,pub created:u64}
+impl MachineTrialOwner {
+    fn valid(&self)->bool{
+        self.broker_pid>0&&self.broker_created>0&&self.session>0&&
+        self.user_sid.len()<=184&&self.user_sid.starts_with("S-1-")&&
+        self.user_sid[4..].split('-').all(|v|!v.is_empty()&&v.bytes().all(|b|b.is_ascii_digit()))&&
+        self.child.as_ref().is_none_or(|v|v.pid>0&&v.pid!=self.broker_pid&&v.created>=self.broker_created)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +118,7 @@ impl Journal {
         self.previous.as_ref().is_none_or(|v| v.valid() && v.commit() != self.active.commit() && !v.same_slot(&self.active)) &&
         self.trial.as_ref().is_none_or(|t| hex(&t.transaction, 32) &&
             t.target.valid() && matches!(t.target, Version::Staged { .. }) &&
+            t.machine.as_ref().is_none_or(MachineTrialOwner::valid) &&
             t.target.commit() != self.active.commit() && !t.target.same_slot(&self.active) &&
             self.previous.as_ref().is_none_or(|v| v.commit() != t.target.commit() && !v.same_slot(&t.target)))
     }
@@ -117,10 +144,29 @@ impl Journal {
         {
             return Err("Invalid or conflicting version trial.");
         }
-        self.trial = Some(Trial { transaction, target });
+        self.trial = Some(Trial { transaction, target, machine:None });
         Ok(())
     }
 
+    pub fn begin_machine(&mut self,transaction:String,target:Version,owner:MachineTrialOwner)->Result<()>{
+        if !owner.valid()||owner.child.is_some(){return Err("Invalid machine trial owner.")}
+        self.begin(transaction,target)?;
+        self.trial.as_mut().expect("begun trial").machine=Some(owner);
+        Ok(())
+    }
+    pub fn machine_trial_owner(&self,transaction:&str)->Result<&MachineTrialOwner>{
+        self.trial.as_ref().filter(|v|v.transaction==transaction).and_then(|v|v.machine.as_ref())
+            .ok_or("Machine trial owner is not authenticated.")
+    }
+    pub fn bind_machine_child(&mut self,transaction:&str,child:MachineTrialChild)->Result<()>{
+        let owner=self.trial.as_mut().filter(|v|v.transaction==transaction).and_then(|v|v.machine.as_mut())
+            .ok_or("Machine trial owner is not authenticated.")?;
+        if owner.child.is_some()||child.pid==0||child.pid==owner.broker_pid||child.created<owner.broker_created{
+            return Err("Invalid or conflicting machine trial child.")
+        }
+        owner.child=Some(child);
+        Ok(())
+    }
     pub fn trial(&self, transaction: &str) -> Result<&Version> {
         self.trial.as_ref().filter(|t| t.transaction == transaction)
             .map(|t| &t.target).ok_or("Version trial does not belong to this transaction.")
@@ -129,7 +175,8 @@ impl Journal {
     /// Only call after a trusted launch-readiness acknowledgment from the
     /// exact new child, while its immutable stage remains verified.
     pub fn confirm(&mut self, transaction: &str, launched: &Version) -> Result<()> {
-        if self.trial(transaction)? != launched {
+        if self.trial(transaction)? != launched ||
+            self.trial.as_ref().and_then(|v|v.machine.as_ref()).is_some_and(|v|v.child.is_none()) {
             return Err("Started version differs from verified trial.");
         }
         let target = self.trial.take().expect("checked trial").target;
@@ -161,6 +208,24 @@ mod tests {
         }
     }
     fn token() -> String { "1".repeat(32) }
+
+    #[test]
+    fn machine_trial_must_bind_exact_child_before_commit(){
+        let mut state=Journal::migration(legacy()).unwrap();
+        let owner=MachineTrialOwner{broker_pid:10,broker_created:100,session:2,
+            user_sid:"S-1-5-21-123".into(),child:None};
+        state.begin_machine(token(),staged('b'),owner.clone()).unwrap();
+        assert_eq!(state.machine_trial_owner(&token()).unwrap(),&owner);
+        assert!(state.confirm(&token(),&staged('b')).is_err());
+        assert!(state.bind_machine_child(&token(),MachineTrialChild{pid:10,created:110}).is_err());
+        assert!(state.bind_machine_child(&token(),MachineTrialChild{pid:11,created:99}).is_err());
+        state.bind_machine_child(&token(),MachineTrialChild{pid:11,created:120}).unwrap();
+        assert!(state.bind_machine_child(&token(),MachineTrialChild{pid:12,created:121}).is_err());
+        let decoded=Journal::decode(&state.encode().unwrap()).unwrap();
+        assert_eq!(decoded.machine_trial_owner(&token()).unwrap().child.as_ref().unwrap().pid,11);
+        state.confirm(&token(),&staged('b')).unwrap();
+        assert_eq!(state.active(),&staged('b'));
+    }
 
     #[test]
     fn trial_is_never_the_default_on_restart() {
@@ -294,14 +359,18 @@ impl JournalStore {
 
     pub fn load(&self) -> Result<Option<Journal>> {
         let path = self.root.join(JOURNAL);
-        let file = match OpenOptions::new().read(true).share_mode(1)
+        // Machine readers may observe the old or the complete new durable
+        // record while the privileged writer atomically replaces it.
+        // Never block the writer's CAS with a read-only machine handle.
+        let share=if self.scope==StorageScope::Machine{1|4}else{1};
+        let file = match OpenOptions::new().read(true).share_mode(share)
             .custom_flags(OPEN_REPARSE_POINT).open(&path)
         {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(_) => return Err("Could not open version journal."),
         };
-        self.user.verify_descendant(&path, false)?;
+        self.user.verify_opened(&path,&file,false)?;
         let meta = file.metadata().map_err(|_| "Could not inspect version journal.")?;
         if !meta.is_file() || meta.len() > 4096 || meta.file_attributes() & REPARSE_POINT != 0 {
             return Err("Invalid version journal file.");
@@ -328,7 +397,7 @@ impl JournalStore {
             .map_err(|_| "Could not create version journal replacement.")?;
         let result = (|| {
             let mut file = file;
-            self.user.verify_descendant(&temp, false)?;
+            self.user.verify_opened(&temp,&file,false)?;
             file.write_all(&bytes).and_then(|_| file.sync_all())
                 .map_err(|_| "Could not flush version journal replacement.")?;
             drop(file);

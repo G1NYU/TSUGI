@@ -3,7 +3,9 @@
 //! No user profile access, renderer execution, inherited IPC handles or
 //! caller-selected root/URL. Authenticated ordinary supervisor performs
 //! every actual application launch in its originating interactive session.
-use aiostreams_desktop_core::{portable_package::{self,machine_layout as layout,version_inventory},release_check,release_download};
+use aiostreams_desktop_core::{portable_package::{self,machine_layout as layout,version_inventory,
+    version_journal::{MachineTrialOwner,MachineTrialChild},version_layout::LAUNCHER},release_check,release_download};
+use crate::machine_fixture::Fixture;
 use crate::machine_ipc::{self,Pipe,ProcessWitness};
 use serde_json::{json,Value};
 use std::{ffi::{c_void,OsString},fs::File,os::windows::{ffi::OsStrExt,io::{AsRawHandle,FromRawHandle,OwnedHandle}},
@@ -127,8 +129,9 @@ fn duplicate_setup_gate(raw:usize)->Result<File>{
     let (parent,handle)=setup_parent()?;
     let mut dupe=null_mut();
     if unsafe{DuplicateHandle(handle.as_raw_handle(),raw as *mut c_void,GetCurrentProcess(),
-        &mut dupe,0,0,2)}==0||dupe.is_null()||!parent.alive(){return Err(AUTH)}
+        &mut dupe,0,0,2)}==0||dupe.is_null(){return Err(AUTH)}
     let file=unsafe{File::from_raw_handle(dupe)};
+    if !parent.alive(){return Err(AUTH)}
     layout::verify_maintenance_gate(&layout::canonical_root().map_err(|_|AUTH)?,&file).map_err(|_|AUTH)?;
     Ok(file)
 }
@@ -216,17 +219,22 @@ fn tx_child(broker:&ProcessWitness,pid:u32,path:&Path)->Result<ProcessWitness>{
     Ok(child)
 }
 
-pub fn update(broker_pid:u32,parent_pid:u32,nonce:&str)->Result<()>{
+pub fn update(broker_pid:u32,parent_pid:u32,nonce:&str,fixture:Option<Fixture>)->Result<()>{
+    if fixture.is_some()&&!crate::machine_fixture::enabled(){return Err(INVALID)}
     if !hex(nonce,32){return Err(INVALID)}
     let root=layout::canonical_root().map_err(|_|AUTH)?;
     let me=elevated()?;
     if !layout::same_path(me.path(),&root.join(layout::MACHINE_UPDATER)){return Err(INVALID)}
     let broker=ProcessWitness::open(broker_pid)?;
     let parent=ProcessWitness::open(parent_pid)?;
+    let _admission=layout::open_fast(false).map_err(|_|INVALID)?;
     if !same_caller(&broker,&parent)||me.session_id()!=broker.session_id()||
-        machine_ipc::actual_parent(broker_pid)?!=parent_pid||!broker.alive()||!parent.alive(){return Err(INVALID)}
+        !layout::same_path(broker.path(),&_admission.root().join(LAUNCHER))||
+        (fixture.is_none()&&machine_ipc::actual_parent(broker_pid)?!=parent_pid)||
+        !broker.alive()||!parent.alive(){return Err(INVALID)}
     let pipe=Pipe::serve(nonce,&broker,IO)?;
-    match transaction(&root,&broker,&parent,&pipe){
+    drop(_admission);
+    match transaction(&root,&broker,&parent,&pipe,fixture){
         Ok(())=>Ok(()),
         Err(error)=>{
             if error!=AUTH{let _=pipe.send(&json!({"phase":"error","error":error}),Duration::from_secs(2));}
@@ -235,7 +243,7 @@ pub fn update(broker_pid:u32,parent_pid:u32,nonce:&str)->Result<()>{
     }
 }
 
-fn transaction(root:&Path,broker:&ProcessWitness,parent:&ProcessWitness,pipe:&Pipe)->Result<()>{
+fn transaction(root:&Path,broker:&ProcessWitness,parent:&ProcessWitness,pipe:&Pipe,fixture:Option<Fixture>)->Result<()>{
     let shared=layout::shared_gate(root).map_err(|_|"update-busy")?;
     let install=layout::open(true,false).map_err(|_|INVALID)?;
     let old=install.active_executable().map_err(|_|INVALID)?;
@@ -259,6 +267,8 @@ fn transaction(root:&Path,broker:&ProcessWitness,parent:&ProcessWitness,pipe:&Pi
     let cancel=Arc::new(AtomicBool::new(false));
     let phase=Arc::new(AtomicU8::new(0));
     let watcher=ProcessWitness::open(broker.pid())?;
+    if !broker.alive()||watcher.creation_time()!=broker.creation_time()||
+        !layout::same_path(watcher.path(),broker.path()){return Err(INVALID)}
     let watcher_cancel=cancel.clone();let watcher_phase=phase.clone();
     std::thread::Builder::new().name("tsugi-machine-caller-watch".into()).spawn(move||{
         while watcher.alive(){std::thread::sleep(Duration::from_millis(100));}
@@ -266,6 +276,15 @@ fn transaction(root:&Path,broker:&ProcessWitness,parent:&ProcessWitness,pipe:&Pi
         if watcher_phase.load(Ordering::Acquire)==0{std::process::exit(0)}
     }).map_err(|_|AUTH)?;
     let date=Instant::now();
+    let diagnostic=fixture.is_some();
+    let (stage,tag,commit,sha,bytes,mut checked_at)=if let Some(fixture)=fixture{
+        if !crate::machine_fixture::enabled(){return Err(INVALID)}
+        phase.store(1,Ordering::Release);
+        pipe.send(&json!({"phase":"verifying-hash","bytes_downloaded":fixture.bytes,"total_bytes":fixture.bytes,"speed":0}),IO)?;
+        pipe.send(&json!({"phase":"verifying-stage","bytes_downloaded":fixture.bytes,"total_bytes":fixture.bytes,"speed":0}),IO)?;
+        let stage=portable_package::prepare_version(&fixture.path,fixture.bytes,&fixture.sha,&fixture.commit,&cancel,&lease).map_err(|_|INVALID)?;
+        (stage,fixture.tag,fixture.commit,fixture.sha,fixture.bytes,Instant::now())
+    }else{
     let release=release_check::check_machine(&package_root).map_err(|_|"update-network")?;
     if release["canDownload"]!=true||release["status"]!="newer-release"{return Err("update-not-ready")}
     let tag=release["latestTag"].as_str().ok_or(INVALID)?.to_owned();
@@ -285,15 +304,17 @@ fn transaction(root:&Path,broker:&ProcessWitness,parent:&ProcessWitness,pipe:&Pi
     pipe.send(&json!({"phase":"verifying-stage","bytes_downloaded":bytes,"total_bytes":bytes,"speed":0}),IO)?;
     let stage=portable_package::prepare_version(package.path(),bytes,&sha,&commit,&cancel,&lease).map_err(|_|INVALID)?;
     let _=package.retire_after_stage();
-    let prepared_root=stage.executable().parent().and_then(Path::parent).ok_or(INVALID)?.to_path_buf();
-    if layout::machine_protocol(&prepared_root)!=Some(1)||
-        release_check::local_identity(&prepared_root).0.as_deref()!=Some(tag.trim_start_matches('v')){return Err("update-manual-setup-required")}
     let checked_at=if date.elapsed()>=Duration::from_secs(60){
         let now=release_check::check_machine(&package_root).map_err(|_|"update-network")?;
         if now["latestTag"]!=tag||now["latestCommit"]!=commit||now["portablePackage"]["sha256"]!=sha||
             now["portablePackage"]["bytes"].as_u64()!=Some(bytes)||now["canDownload"]!=true{return Err("update-release-changed")}
         Instant::now()
     }else{date};
+        (stage,tag,commit,sha,bytes,checked_at)
+    };
+    let prepared_root=stage.executable().parent().and_then(Path::parent).ok_or(INVALID)?.to_path_buf();
+    if layout::machine_protocol(&prepared_root)!=Some(1)||
+        release_check::local_identity(&prepared_root).0.as_deref()!=Some(tag.trim_start_matches('v')){return Err("update-manual-setup-required")}
     if cancel.load(Ordering::Acquire){return Ok(())}
     machine_processes(root,Some(parent.pid()))?;
     phase.store(2,Ordering::Release);
@@ -302,14 +323,36 @@ fn transaction(root:&Path,broker:&ProcessWitness,parent:&ProcessWitness,pipe:&Pi
     loop {
         let command=pipe.recv(IO)?;
         if !exact_fields(&command,&["phase"]){return Err(INVALID)}
-        match command["phase"].as_str(){
-            Some("waiting")=>{if cancel.load(Ordering::Acquire){return Ok(())}},
-            Some("cancel")=>return Ok(()),
-            Some("permit")=>break,
+        let phase_name=command["phase"].as_str().ok_or(INVALID)?;
+        if phase_name=="waiting"&&!diagnostic&&checked_at.elapsed()>=Duration::from_secs(35){
+            let now=release_check::check_machine(&package_root).map_err(|_|"update-network")?;
+            if now["latestTag"]!=tag||now["latestCommit"]!=commit||
+                now["portablePackage"]["sha256"]!=sha||now["portablePackage"]["bytes"].as_u64()!=Some(bytes)||
+                now["canDownload"]!=true{return Err("update-release-changed")}
+            checked_at=Instant::now();
+        }
+        match phase_name{
+            "waiting"=>{
+                if cancel.load(Ordering::Acquire){return Ok(())}
+                pipe.send(&json!({"phase":"waiting"}),IO)?;
+            },
+            "cancel"=>return Ok(()),
+            "permit"=>{
+                // Never start a network operation on the native UI's
+                // final close authorization. Regular waiting heartbeats
+                // proactively refresh the privileged offer.
+                if !diagnostic&&checked_at.elapsed()>=Duration::from_secs(60){return Err("update-release-changed")}
+                break
+            },
             _=>return Err(INVALID)
         }
     }
-    if !pipe.peer_alive()||!broker.alive(){return Err(INVALID)}
+    if !pipe.peer_alive()||!broker.alive()||!parent.alive(){return Err(INVALID)}
+    machine_processes(root,Some(parent.pid()))?;
+    // Only this pre-close acknowledgment allows the real application to
+    // shut down. Fresh direct canonical authority and existing session
+    // checks are complete; no network request will delay relaunch.
+    pipe.send(&json!({"phase":"permit-accepted"}),IO)?;
     phase.store(3,Ordering::Release);
     // The old application closes itself after permit. Release only this
     // controller's shared gate; never kill or suspend the old process.
@@ -322,7 +365,10 @@ fn transaction(root:&Path,broker:&ProcessWitness,parent:&ProcessWitness,pipe:&Pi
     if store.load().map_err(|_|INVALID)?.as_ref()!=Some(&baseline){return Err("update-release-changed")}
     let transaction=nonce()?;
     let mut pending=baseline.clone();
-    pending.begin(transaction.clone(),stage.version().clone()).map_err(|_|INVALID)?;
+    pending.begin_machine(transaction.clone(),stage.version().clone(),MachineTrialOwner{
+        broker_pid:broker.pid(),broker_created:broker.creation_time(),session:broker.session_id(),
+        user_sid:broker.user_sid().to_owned(),child:None,
+    }).map_err(|_|INVALID)?;
     stage.verify_for_launch().map_err(|_|INVALID)?;
     store.replace(Some(&baseline),&pending).map_err(|_|INVALID)?;
     let mut stage=Some(stage);
@@ -337,17 +383,25 @@ fn transaction(root:&Path,broker:&ProcessWitness,parent:&ProcessWitness,pipe:&Pi
         let pid=started["pid"].as_u64().and_then(|v|u32::try_from(v).ok()).ok_or(INVALID)?;
         let expected=stage.as_ref().ok_or(INVALID)?.executable();
         child=Some(tx_child(broker,pid,&expected)?);
+        let witness=child.as_ref().ok_or(INVALID)?;
+        let prior=store.load().map_err(|_|INVALID)?.ok_or(INVALID)?;
+        let mut bound=prior.clone();
+        bound.bind_machine_child(&transaction,MachineTrialChild{pid,created:witness.creation_time()}).map_err(|_|INVALID)?;
+        store.replace(Some(&prior),&bound).map_err(|_|INVALID)?;
         let ready=pipe.recv(IO)?;
         if !exact_fields(&ready,&["phase","transaction","pid","commit"])||ready["phase"]!="trial-ready"||ready["transaction"]!=transaction||
             ready["commit"]!=commit||ready["pid"]!=pid{return Err(INVALID)}
         let witness=child.as_ref().ok_or(INVALID)?;
         let now=tx_child(broker,pid,&expected)?;
         if !pipe.peer_alive()||!broker.alive()||!witness.alive()||now.creation_time()!=witness.creation_time(){return Err(INVALID)}
+        machine_processes(root,Some(pid))?;
         stage.as_ref().ok_or(INVALID)?.verify_for_launch().map_err(|_|INVALID)?;
         let prepared=stage.take().ok_or(INVALID)?;
         let selection=prepared.version().clone();
         prepared.confirm(store,&transaction,&selection).map_err(|_|INVALID)?;
-        display_version(tag.trim_start_matches('v'))?;
+        // The journal is already durably committed. A registry display
+        // repair failure cannot reject a successfully launched renderer.
+        let _=display_version(tag.trim_start_matches('v'));
         pipe.send(&json!({"phase":"committed","transaction":transaction,"commit":commit}),IO)?;
         Ok(())
     })();
