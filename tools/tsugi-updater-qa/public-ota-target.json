@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "fixture_only": true,
+  "target_version": "1.1.9",
+  "commit": "6f9630ef8d07460fccd123c4ffadcbcb22308713",
+  "setup_sha256": "08b86fca3199f9736dc2e8a98d68f8bfcdca2054123d20bbd0860870835e1da4",
+  "zip_sha256": "9327db7e9b8ef0f20b006136067f873e0a77fe25ac77e3c0603e74a829142d49",
+  "manifest_sha256": "3e225809ca387891c7b61303bf1605f1d7140133d5d3adc47dc2af47aeab63eb",
+  "producer_run": 52580039527,
+  "artifact_id": 18172101119,
+  "artifact_archive_sha256": "142f5f407614d611a362b50135c74d729c12bf5befaad972069f288a8c5bfe85",
+  "artifact_name": "tsugi-v1.1.9-test-windows-x64"
+}
