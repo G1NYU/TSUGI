@@ -163,11 +163,40 @@ if($phase.phase -ceq 'error' -and $mode -ceq 'other-user'){
                 $controller.StandardInput.BaseStream.WriteByte(1)
                 $controller.StandardInput.BaseStream.Flush()
                 Wait-Controller $false
-                $null=Assert-Committed $root $A -Legacy
+                $null=Assert-Committed $root $A -Legacy -AllowTrial
                 $restored=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe'] $app.Id
                 Assert-Profile $profile
                 Signal 'interrupted-restored' @{restoredPid=$restored.Id;sid=$sid;session=$session}
                 $app=$restored
+                # Ordinary launcher cannot write protected journal; abandoned
+                # pending trial may remain while prior active app is usable.
+                # Exercise a second authenticated elevated preparation, then
+                # cancel before closure. It must retire abandoned pending.
+                $null=Command 'recover-pending' 120000
+                $retry=[Diagnostics.ProcessStartInfo]::new()
+                $retry.FileName=$launcher
+                $retry.WorkingDirectory=$root
+                $retry.UseShellExecute=$false
+                $retry.CreateNoWindow=$true
+                $retry.RedirectStandardInput=$true
+                $retry.RedirectStandardOutput=$true
+                $retry.RedirectStandardError=$true
+                foreach($arg in @('--machine-supervise-fixture',[string]$app.Id,$B.Path,[string]$B.Bytes,$B.Digest,$B.Commit,"v$($B.Version)",'normal')){$retry.ArgumentList.Add($arg)}
+                $controller=[Diagnostics.Process]::Start($retry)
+                $errors=$controller.StandardError.ReadToEndAsync()
+                $phase=Read-Phase 30000
+                if($phase.phase -cne 'fixture-authorize' -or [int]$phase.broker_pid -ne $controller.Id -or [int]$phase.parent_pid -ne $app.Id -or [string]$phase.nonce -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid elevated recovery preparation request'}
+                Signal 'recovery-authorization' @{brokerPid=$controller.Id;parentPid=$app.Id;requestNonce=[string]$phase.nonce}
+                $auth=Command 'recovery-helper-started' 120000
+                $controller.StandardInput.WriteLine([string]$auth.pid);$controller.StandardInput.Flush()
+                do{$phase=Read-Phase 600000}while($phase.phase -cnotin @('ready','error'))
+                if($phase.phase -cne 'ready' -or $phase.tag -cne "v$($B.Version)" -or $phase.commit -cne $B.Commit -or $phase.sha256 -cne $B.Digest){throw 'Protected recovery did not prepare exact candidate'}
+                $controller.StandardInput.Close()
+                if(-not $controller.WaitForExit(90000)){throw 'Canceled recovery controller remains alive'}
+                $null=Assert-Committed $root $A -Legacy
+                $app.Refresh()
+                if($app.HasExited -or -not [TsugiAcceptanceWin]::IsWindowVisible($app.MainWindowHandle)){throw 'Protected pending recovery disturbed prior app'}
+                Signal 'recovery-cleared' @{pid=$app.Id;sid=$sid;session=$session}
             } else {
             $goneAt=$null;$exitAt=$null;$visibleAt=$null;$commitAt=$null;$newProcess=$null;$selected=$null
             $clock=[Diagnostics.Stopwatch]::StartNew()

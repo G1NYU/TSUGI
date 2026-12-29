@@ -22,3 +22,33 @@ jobs:
             if($errors.Count){$errors|ForEach-Object{Write-Host $_};throw "Parser failed: $($f.Name)"}
             Write-Host "PASS parsed $($f.Name)"
           }
+
+      - name: Parse actual embedded Windows workflow scripts before expensive fixture build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach($path in @('.github/workflows/tsugi-machine-fixture-producer.yml','.github/workflows/tsugi-machine-acceptance.yml')){
+            $lines=Get-Content -LiteralPath $path
+            $job=''
+            $count=0
+            for($i=0;$i -lt $lines.Count;$i++){
+              if($lines[$i] -match '^  ([a-z0-9-]+):$'){$job=$Matches[1]}
+              if($lines[$i] -notmatch '^(\s*)run: \|\s*$'){continue}
+              if($path -like '*producer*' -and $job -cnotin @('native','package')){continue}
+              $indent=$Matches[1].Length
+              $script=@()
+              for($j=$i+1;$j -lt $lines.Count;$j++){
+                $line=$lines[$j]
+                if($line.Trim().Length -eq 0){$script+='';continue}
+                if($line.Length-$line.TrimStart().Length -le $indent){break}
+                $script+=$line.Substring($indent+2)
+              }
+              $input=($script -join "`n") -replace '\$\{\{[^}]+\}\}','fixture'
+              $tokens=$null;$errors=$null
+              $null=[Management.Automation.Language.Parser]::ParseInput($input,[ref]$tokens,[ref]$errors)
+              if($errors.Count){$errors|ForEach-Object{Write-Host $_};throw "Windows workflow parser failed: $path line $($i+1)"}
+              $count++
+            }
+            if($count -lt 2){throw 'Workflow parser did not inspect meaningful Windows scripts'}
+            Write-Host "PASS parsed $count embedded Windows scripts in $path"
+          }

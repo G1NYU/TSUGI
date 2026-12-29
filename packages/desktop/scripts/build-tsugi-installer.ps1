@@ -64,6 +64,7 @@ try {
             if ($null -eq $receipt.$field -or [string]$receipt.$field -cne [string]$identity.$field) { throw "Machine helper provenance mismatch: $field" }
         }
         if ($receipt.machine_fixture_only -isnot [bool] -or $receipt.machine_fixture_only -ne [bool]$MachineFixtureLab) { throw 'Machine helper receipt fixture admission mismatch' }
+        if (@($receipt.machine_static_imports).Count -lt 2 -or @($receipt.machine_static_imports | Where-Object { $_ -cnotmatch '^[a-z0-9_.-]+\.dll$' -or $_ -match 'mpv|ffmpeg|vulkan|webview|vcruntime|msvcp[0-9]|libssl|libcrypto' }).Count -ne 0) { throw 'Machine helper receipt lacks admitted actual static PE import proof' }
         $machineHash=(Get-FileHash -LiteralPath $helper.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($receipt.machine_updater_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $machineHash -cne $receipt.machine_updater_sha256) { throw 'Machine updater SHA-256 mismatch.' }
         $bytes=[IO.File]::ReadAllBytes($helper.FullName)

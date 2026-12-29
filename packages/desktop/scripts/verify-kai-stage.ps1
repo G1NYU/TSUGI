@@ -50,6 +50,7 @@ if ($MachineUpdater) {
         if ($null -eq $receipt.$field -or [string]$receipt.$field -cne [string]$identity[$field]) { throw "Machine helper provenance mismatch: $field" }
     }
     if ($receipt.machine_fixture_only -isnot [bool] -or $receipt.machine_fixture_only -ne [bool]$MachineFixtureLab) { throw 'Machine helper receipt fixture admission mismatch' }
+    if (@($receipt.machine_static_imports).Count -lt 2 -or @($receipt.machine_static_imports | Where-Object { $_ -cnotmatch '^[a-z0-9_.-]+\.dll$' -or $_ -match 'mpv|ffmpeg|vulkan|webview|vcruntime|msvcp[0-9]|libssl|libcrypto' }).Count -ne 0) { throw 'Machine helper receipt lacks admitted actual static PE import proof' }
     Check-Hash $helper.FullName $receipt.machine_updater_sha256
     Probe '--check-machine-launcher-protocol 1'
     $expectedFixture = if ($MachineFixtureLab) { 2 } else { 0 }

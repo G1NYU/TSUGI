@@ -212,9 +212,27 @@ try{
                 if(-not $helper.WaitForExit(30000)){throw 'Exact interrupted helper did not exit'}
                 Signal-To $primary 'helper-interrupted'
                 $done=Signal-From $primary 'interrupted-restored' 120000
-                $null=Assert-Committed $root $A -Legacy
-                $null=Assert-ExactProcessOwner ([int]$done.restoredPid) (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession
+                $null=Assert-Committed $root $A -Legacy -AllowTrial
+                $restored=Assert-ExactProcessOwner ([int]$done.restoredPid) (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession
                 Pass 'actual exact protected helper interrupted during durable trial; prior ordinary app restored without wrong promotion'
+                Signal-To $primary 'recover-pending'
+                $retry=Signal-From $primary 'recovery-authorization'
+                if([int]$retry.parentPid -ne $restored.Id -or $retry.requestNonce -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid elevated recovery request'}
+                $newBroker=Assert-ExactProcessOwner ([int]$retry.brokerPid) (Join-Path $root 'TsugiLauncher.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession -AllowHidden
+                $retryInfo=[Diagnostics.ProcessStartInfo]::new()
+                $retryInfo.FileName=Join-Path $root 'TsugiMachineUpdater.exe'
+                $retryInfo.WorkingDirectory=$root
+                $retryInfo.UseShellExecute=$false
+                $retryInfo.CreateNoWindow=$true
+                foreach($arg in @('--machine-update-fixture',[string]$newBroker.Id,[string]$restored.Id,[string]$retry.requestNonce,$bPath,[string]$B.Bytes,$B.Digest,$B.Commit,"v$($B.Version)",'normal')){$retryInfo.ArgumentList.Add($arg)}
+                Assert-Hash $retryInfo.FileName $m.a.helper_sha256
+                $helper=[Diagnostics.Process]::Start($retryInfo)
+                $null=Assert-ExactProcessOwner $helper.Id $retryInfo.FileName $m.a.helper_sha256 $hostIdentity.User.Value $hostSession -AllowHidden -Elevated
+                Signal-To $primary 'recovery-helper-started' @{pid=$helper.Id}
+                $clear=Signal-From $primary 'recovery-cleared' 660000
+                $null=Assert-Committed $root $A -Legacy
+                $null=Assert-ExactProcessOwner ([int]$clear.pid) (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession
+                Pass 'next genuinely authenticated elevated preparation cleared abandoned pending trial; cancellation preserved prior visible ordinary app'
               }
               'cancel' {
                 $done=Signal-From $primary 'refused-or-canceled' 120000
