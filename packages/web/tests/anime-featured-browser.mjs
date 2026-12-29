@@ -181,12 +181,16 @@ async function verifyKaiAnimeFeaturedBrowser({browser,origin,installDesktopFixtu
     assert.equal(await auto.getAttribute('aria-pressed'),'true');
     await slider.press('Escape');await blurDialog.waitFor({state:'hidden'});
     await page.emulateMedia({reducedMotion:'reduce'});
-    await hero.getByRole('button',{name:/^(?:Pause|Resume) featured rotation$/}).waitFor({state:'hidden'});
+    await open();
+    assert.equal(await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches),true);
     await page.mouse.move(2,2);
     await page.evaluate(()=>document.activeElement?.blur());
     const still=await assertIdentity();
+    await page.clock.runFor(64);
+    const reducedGeneration=await page.evaluate(()=>window.__featuredTimers);
     await page.clock.runFor(6200);
     assert.equal(await assertIdentity(),still,'reduced motion stops automatic navigation');
+    assert.equal(await page.evaluate(()=>window.__featuredTimers),reducedGeneration,'idle reduced-motion route does not schedule another automatic rotation');
     await next.press('Enter');
     assert.notEqual(await assertIdentity(),still,'manual keyboard navigation remains accessible');
     // The true Kai header is full bleed, rather than the retired Direct Watch
