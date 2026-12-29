@@ -99,7 +99,7 @@ jobs:
           foreach($script in @('public-ota-acceptance.ps1','public-ota-standard-worker.ps1','public-ota-standard-worker-entry.ps1','versioned-acceptance-common.ps1')) {
             $tokens=$null; $errors=$null
             $null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "tools/tsugi-updater-qa/$script"),[ref]$tokens,[ref]$errors)
-            if($errors.Count -ne 0){$errors|Format-List;throw "PowerShell parse error $script"}
+            if($errors.Count -ne 0){foreach($e in $errors){Write-Host ("{0}:{1}: {2}" -f $script,$e.Extent.StartLineNumber,$e.Message)};throw "PowerShell parse error $script"}
           }
           node --check tools/tsugi-updater-qa/public-ota-webview.mjs
           if($LASTEXITCODE -ne 0){throw 'Node CDP harness parse failed'}
