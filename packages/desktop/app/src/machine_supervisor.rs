@@ -66,10 +66,28 @@ fn reject_child(child:&mut Child)->bool{
     // do not open another app against the still-running profile.
     matches!(child.try_wait(),Ok(Some(_)))
 }
-fn reopen(root:&Path)->Result<()>{
+fn reopen(root:&Path)->Result<Child>{
     let canonical=layout::canonical_root().map_err(|_|INVALID)?;
     if !layout::same_path(root,&canonical){return Err(INVALID)}
-    Command::new(canonical.join(LAUNCHER)).current_dir(root).spawn().map(|_|()).map_err(|_|"update-launch-failed")
+    Command::new(canonical.join(LAUNCHER)).current_dir(root).spawn().map_err(|_|"update-launch-failed")
+}
+fn exited_cleanly(child:&mut Child,timeout:Duration)->bool{
+    let until=Instant::now()+timeout;
+    loop {
+        match child.try_wait(){
+            Ok(Some(status))=>return status.success(),
+            Err(_)=>return false,
+            Ok(None) if Instant::now()>=until=>return false,
+            Ok(None)=>std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+}
+fn restore(root:&Path)->Result<()>{
+    // Wait for this exact ordinary launcher to finish its real renderer
+    // READY/ACK handshake. Never kill a launcher or its profile on timeout.
+    let mut launcher=reopen(root)?;
+    if exited_cleanly(&mut launcher,IO+Duration::from_secs(6)){Ok(())}
+    else{Err("update-launch-failed")}
 }
 
 /// Ordinary machine stable launcher. Never opens a write journal or starts
@@ -90,6 +108,11 @@ pub fn launch_active(root:&Path,args:&[OsString])->Result<i32>{
     let token=nonce()?;
     let mut child=start_child(selected.path(),&token,args)?;
     if let Err(error)=await_ready(&mut child,&token,state.active().commit()).and_then(|_|accept_child(&mut child)){
+        // A user can close a visible ordinary window before LinksReady or
+        // before ACK reaches its stdin. EOF can precede process termination.
+        // Observe the exact child's own clean exit *before* sending rejection;
+        // never mistake an induced ForceClose for a successful startup.
+        if exited_cleanly(&mut child,Duration::from_secs(1)){return Ok(0)}
         reject_child(&mut child);return Err(error)
     }
     Ok(0)
@@ -277,8 +300,23 @@ fn supervise_connected(root:&Path,parent:&ProcessWitness,helper:&ElevatedProcess
         let candidate_exited=trial_child.as_mut().is_none_or(reject_child);
         let _=pipe.send(&json!({"phase":"trial-failed"}),Duration::from_secs(2));
         let _=helper.wait_exit(Duration::from_secs(35));
-        if authorized_close&&candidate_exited&&parent.wait_exit(Duration::from_secs(30)).is_ok(){let _=reopen(root);}
+        if authorized_close&&candidate_exited&&parent.wait_exit(Duration::from_secs(30)).is_ok(){restore(root)?;}
         return Err(error)
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ordinary_close_requires_actual_clean_child_exit(){
+        let system=std::env::var_os("SystemRoot").expect("Windows system root");
+        let cmd=PathBuf::from(system).join("System32").join("cmd.exe");
+        let mut closed=Command::new(&cmd).args(["/d","/c","exit","0"]).creation_flags(NO_WINDOW).spawn().unwrap();
+        assert!(exited_cleanly(&mut closed,Duration::from_secs(3)));
+        let mut failed=Command::new(&cmd).args(["/d","/c","exit","7"]).creation_flags(NO_WINDOW).spawn().unwrap();
+        assert!(!exited_cleanly(&mut failed,Duration::from_secs(3)));
+        assert_eq!(failed.try_wait().unwrap().unwrap().code(),Some(7));
+    }
 }
