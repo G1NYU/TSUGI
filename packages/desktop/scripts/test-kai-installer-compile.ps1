@@ -98,6 +98,16 @@ begin
   Result := False;
 end;
 '@ | Set-Content -LiteralPath (Join-Path $stage 'tsugi-bundle-manifest.iss') -Encoding ascii
+
+    if ($LifecycleOnly) {
+        $rendererDir=Join-Path $stage 'current/web/static/js'
+        New-Item -ItemType Directory -Path $rendererDir -Force | Out-Null
+        foreach ($name in @('a-only.1111111111.js','modified.2222222222.js','shared.3333333333.js')) {
+            [IO.File]::WriteAllText((Join-Path $rendererDir $name), 'fixture A ' + $name)
+        }
+    }
+    & (Join-Path $PSScriptRoot 'write-tsugi-renderer-inventory.ps1') -Stage $stage -Version $Version -Commit ('0'*40)
+
     & $compilerPath "/DStageDir=$stage" "/DOutputDir=$out" "/DAppVersion=$Version" $script
     if ($LASTEXITCODE -ne 0) { throw "Pinned Inno full-script compile gate failed: $LASTEXITCODE" }
     if (-not (Test-Path -LiteralPath (Join-Path $out 'Tsugi-windows-x64-setup.exe') -PathType Leaf)) { throw 'Compile-only gate produced no output' }
@@ -105,6 +115,20 @@ end;
     if ($LifecycleOnly) {
         if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'LifecycleOnly must run on a disposable hosted Windows account' }
         $setup = Join-Path $out 'Tsugi-windows-x64-setup.exe'
+
+        $outB=Join-Path $root 'out-b'
+        New-Item -ItemType Directory -Path $outB | Out-Null
+        Remove-Item -LiteralPath (Join-Path $rendererDir 'a-only.1111111111.js'),(Join-Path $rendererDir 'modified.2222222222.js')
+        [IO.File]::WriteAllText((Join-Path $rendererDir 'shared.3333333333.js'),'fixture B same name')
+        [IO.File]::WriteAllText((Join-Path $rendererDir 'new.4444444444.js'),'fixture B new asset')
+        $fixtureBuild=(Get-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Raw | ConvertFrom-Json)
+        $fixtureBuild.commit='1'*40
+        $fixtureBuild | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Encoding utf8
+        & (Join-Path $PSScriptRoot 'write-tsugi-renderer-inventory.ps1') -Stage $stage -Version $Version -Commit ('1'*40)
+        & $compilerPath "/DStageDir=$stage" "/DOutputDir=$outB" "/DAppVersion=$Version" $script
+        if ($LASTEXITCODE -ne 0) { throw 'Renderer B Setup compile failed' }
+        $setupB=Join-Path $outB 'Tsugi-windows-x64-setup.exe'
+
         $target = Join-Path $root 'Custom per user folder'
         $allTarget = Join-Path $root 'Custom all users folder'
         $hkcu = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
@@ -213,6 +237,52 @@ Source: "$stage\.tsugi-installed"; DestDir: "{app}"
             $entry=Get-ItemProperty -LiteralPath $hkcu
             if (Test-Path $hklm) { throw 'Per-user Setup registered All Users' }
             if ($entry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\')) { throw 'Per-user registration does not retain selected folder' }
+
+            $stateKey='HKCU:\Software\G1NYU\TSUGI\InstallerState'
+            $stateName='RendererInventoryV1'
+            $inventoryA=Get-ItemPropertyValue -LiteralPath $stateKey -Name $stateName
+            if ($inventoryA -notmatch 'a-only\.1111111111\.js' -or $inventoryA -notmatch ('0'*40)) { throw 'A ownership missing after successful Setup' }
+            $assetA=Join-Path $target 'current/web/static/js/a-only.1111111111.js'
+            $assetModified=Join-Path $target 'current/web/static/js/modified.2222222222.js'
+            $assetShared=Join-Path $target 'current/web/static/js/shared.3333333333.js'
+            $assetUnknown=Join-Path $target 'current/web/static/js/unknown.5555555555.js'
+            $modifiedBytes=[IO.File]::ReadAllBytes($assetModified)
+            $modifiedBytes[0]=$modifiedBytes[0] -bxor 1
+            [IO.File]::WriteAllBytes($assetModified,$modifiedBytes)
+            $modifiedHash=(Get-FileHash $assetModified).Hash
+            [IO.File]::WriteAllText($assetUnknown,'unknown user content')
+            $unknownHash=(Get-FileHash $assetUnknown).Hash
+            $setup=$setupB
+            # First corrupt the digest; a successful B repair must keep A extras
+            # because no trustworthy prior inventory can be parsed.
+            $corruptPrefix=if ($inventoryA[0] -eq '0') {'1'} else {'0'}
+            Set-ItemProperty -LiteralPath $stateKey -Name $stateName -Value ($corruptPrefix + $inventoryA.Substring(1))
+            Check-Exit (Install-Fixture $target) $true 'Repair with corrupt renderer inventory'
+            if (-not (Test-Path $assetA)) { throw 'Corrupt inventory allowed obsolete deletion' }
+            # A syntactically valid digest with a path escaping the allowed
+            # renderer namespace also cannot claim ownership.
+            $payload=$inventoryA.Substring(65).Replace('current\web\static\js\a-only.1111111111.js','current\music-tools\compile-only.txt')
+            $forgedDigest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::Unicode.GetBytes($payload))).ToLowerInvariant()
+            Set-ItemProperty -LiteralPath $stateKey -Name $stateName -Value ($forgedDigest + "`n" + $payload)
+            Check-Exit (Install-Fixture $target) $true 'Repair with out-of-scope inventory entry'
+            if (-not (Test-Path $assetA) -or -not (Test-Path (Join-Path $target 'current/music-tools/compile-only.txt'))) { throw 'Invalid inventory allowed out-of-scope deletion' }
+            # Restore the verified prior committed A record to reproduce the
+            # failed-B-commit then successful retry pathway.
+            Set-ItemProperty -LiteralPath $stateKey -Name $stateName -Value $inventoryA
+            $refuse=Join-Path $target 'fixture-refuse-commit'
+            New-Item -ItemType File -Path $refuse | Out-Null
+            $failedB=Install-Fixture $target
+            if ($failedB -ne 100 -or -not (Test-Path $assetA) -or
+                (Get-ItemPropertyValue -LiteralPath $stateKey -Name $stateName) -cne $inventoryA) { throw 'Failed B commit discarded prior ownership or payload' }
+            Remove-Item -LiteralPath $refuse
+            Check-Exit (Install-Fixture $target) $true 'A to B renderer repair retry'
+            if ((Test-Path $assetA) -or (Get-FileHash $assetModified).Hash -cne $modifiedHash -or
+                (Get-FileHash $assetUnknown).Hash -cne $unknownHash -or
+                [IO.File]::ReadAllText($assetShared) -cne 'fixture B same name') { throw 'Renderer retirement did not preserve modified, shared or unknown content' }
+            $inventoryB=Get-ItemPropertyValue -LiteralPath $stateKey -Name $stateName
+            if ($inventoryB -match 'a-only\.1111111111\.js' -or $inventoryB -notmatch 'new\.4444444444\.js' -or $inventoryB -notmatch ('1'*40)) { throw 'B ownership record did not replace A after commit' }
+            Write-Host 'PASS: A to B persisted renderer inventory; corrupt/out-of-scope record preserved files; failed commit retained A record; retry retired exact A-only file and preserved tampered/shared/unknown'
+
             $gate=Join-Path $target '.tsugi-versioned-gate'
             $marker=Join-Path $target '.tsugi-versioned-user'
             $launcher=Join-Path $target 'TsugiLauncher.exe'
@@ -246,6 +316,8 @@ Source: "$stage\.tsugi-installed"; DestDir: "{app}"
             New-Item -ItemType Directory -Path $keep | Out-Null
             'Retain me' | Set-Content -LiteralPath (Join-Path $keep 'keep.txt') -Encoding ascii
             Check-Exit (Remove-Fixture $target) $true 'Per-user uninstall'
+            if (Get-ItemProperty -LiteralPath $stateKey -Name $stateName -ErrorAction SilentlyContinue) { throw 'Installer renderer ownership value survived uninstall' }
+            if ((Get-FileHash $assetUnknown).Hash -cne $unknownHash) { throw 'Unknown renderer content removed by uninstaller' }
             foreach ($file in @($gate,$marker,$launcher)) { if (Test-Path -LiteralPath $file) { throw "Owned file not removed: $file" } }
             if (-not (Test-Path -LiteralPath (Join-Path $keep 'keep.txt'))) { throw 'Unknown directory was removed' }
             if ((Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Per-user registration remains' }
@@ -272,7 +344,7 @@ Source: "$stage\.tsugi-installed"; DestDir: "{app}"
             New-Item -ItemType Directory -Path $work -Force | Out-Null
             $worker=Join-Path $root 'worker.ps1'
             $workerHeader=@'
-param([string]$root,[string]$setup,[string]$legacy,[string]$stickyLog)
+param([string]$root,[string]$setup,[string]$legacy,[string]$stickyLog,[string]$setupB)
 $ErrorActionPreference='Stop'
 # Start-Process credentials use a new profile; don't reuse an administrator's
 # inherited environment paths when invoking per-user Windows components.
@@ -306,7 +378,7 @@ Write-Host "Standard token profile: $profilePath"
             $creds=[PSCredential]::new("$env:COMPUTERNAME\$userName",$password)
             $stdout=Join-Path $work 'worker.log'
             $stderr=Join-Path $work 'worker-errors.log'
-            $args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$worker`" -root `"$work`" -setup `"$setup`" -legacy `"$legacy`" -stickyLog `"$stickyLog`""
+            $args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$worker`" -root `"$work`" -setup `"$setup`" -legacy `"$legacy`" -stickyLog `"$stickyLog`" -setupB `"$setupB`""
             $process=Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -Credential $creds -LoadUserProfile -ArgumentList $args -WorkingDirectory $work -RedirectStandardOutput $stdout -RedirectStandardError $stderr -Wait -PassThru
             if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | Write-Host }
             if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | Write-Host }

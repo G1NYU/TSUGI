@@ -435,8 +435,8 @@ fn build_identity(bytes: &[u8], expected: &str, legacy: bool) -> Result<()> {
     Ok(())
 }
 
-fn verify<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &str,
-                          expected_commit: &str, cancel: &AtomicBool) -> Result<PackageReport> {
+fn review_package<R: Read + Seek>(source: &mut R, expected_bytes: u64, expected_sha256: &str,
+                          expected_commit: &str, cancel: &AtomicBool) -> Result<(PackageReport, Vec<Entry>, bool)> {
     if expected_bytes == 0 || expected_bytes > MAX_PACKAGE_BYTES ||
         !hex(expected_sha256,64) || !hex(expected_commit,40) {
         return Err("Invalid expected package identity.");
@@ -444,11 +444,30 @@ fn verify<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &
     canceled(cancel)?;
     let length = source.seek(SeekFrom::End(0)).map_err(|_| "Could not measure package.")?;
     if length != expected_bytes { return Err("Package byte count disagrees with release."); }
-    let digest = hash(&mut source, length, cancel)?;
+    let digest = hash(source, length, cancel)?;
     if digest != expected_sha256 { return Err("Package SHA-256 disagrees with release."); }
     let legacy = expected_commit == LEGACY_COMMIT && digest == LEGACY_SHA256 && length == LEGACY_BYTES;
-    let (entries, unpacked) = directory(&mut source, length, cancel)?;
+    let (entries, unpacked) = directory(source, length, cancel)?;
     inventory(&entries, legacy)?;
+    let report=PackageReport {source_commit:expected_commit.to_owned(), sha256:digest,
+        package_bytes:length, unpacked_bytes:unpacked, entries:entries.len()};
+    Ok((report,entries,legacy))
+}
+
+fn entry_capture(entry:&Entry)->usize{
+    if entry.name=="BUILD-INFO.json"{MAX_BUILD_INFO as usize}
+    else if PE_FILES.contains(&entry.name.as_str()){MAX_PE_HEADER}
+    else{0}
+}
+fn entry_identity(entry:&Entry,prefix:&[u8],expected_commit:&str,legacy:bool)->Result<()>{
+    if entry.name=="BUILD-INFO.json"{build_identity(prefix,expected_commit,legacy)?;}
+    else if entry_capture(entry)!=0&&!pe64(prefix){return Err("Portable executable or DLL is not Windows x64.");}
+    Ok(())
+}
+
+fn verify<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &str,
+                          expected_commit: &str, cancel: &AtomicBool) -> Result<PackageReport> {
+    let (report,entries,legacy)=review_package(&mut source,expected_bytes,expected_sha256,expected_commit,cancel)?;
     // Use the pinned ZIP crate for actual decompression, while requiring it to
     // agree with the bounded, non-ambiguous header/index review above.
     let mut archive = ZipArchive::new(source).map_err(|_| "Invalid portable ZIP package.")?;
@@ -463,8 +482,7 @@ fn verify<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &
             file.data_start() != Some(entry.data) {
             return Err("ZIP parser and reviewed entry disagree.");
         }
-        let capture = if entry.name == "BUILD-INFO.json" { MAX_BUILD_INFO as usize }
-            else if PE_FILES.contains(&entry.name.as_str()) { MAX_PE_HEADER } else { 0 };
+        let capture = entry_capture(entry);
         let mut prefix = Vec::with_capacity(capture.min(entry.size as usize));
         let mut count = 0u64;
         let mut crc = crc32fast::Hasher::new();
@@ -480,11 +498,9 @@ fn verify<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &
             prefix.extend_from_slice(&buffer[..keep]);
         }
         if count != entry.size || crc.finalize() != entry.crc { return Err("ZIP entry size or CRC disagrees."); }
-        if entry.name == "BUILD-INFO.json" { build_identity(&prefix, expected_commit, legacy)?; }
-        else if capture != 0 && !pe64(&prefix) { return Err("Portable executable or DLL is not Windows x64."); }
+        entry_identity(entry,&prefix,expected_commit,legacy)?;
     }
-    Ok(PackageReport {source_commit:expected_commit.to_owned(), sha256:digest,
-        package_bytes:length, unpacked_bytes:unpacked, entries:entries.len()})
+    Ok(report)
 }
 
 /// Read-only verification against the exact trusted package size, digest and
@@ -765,6 +781,25 @@ mod tests {
             assert!(inspect(fixture(Some((alias,data)),Some(missing),COMMIT,false)).is_err(),"{alias}");
         }
         assert!(inspect(fixture(None,Some(NATIVE_FONTS[0]),COMMIT,false)).is_err());
+    }
+
+    #[test]
+    fn single_pass_stage_refuses_identity_pe_and_payload_corruption() {
+        let cancel=AtomicBool::new(false);
+        let mut corrupt=fixture(None,None,COMMIT,false);
+        let at=corrupt.windows(b"fixture".len()).position(|v|v==b"fixture").unwrap();
+        corrupt[at]^=1;
+        for bytes in [
+            fixture(None,None,&"b".repeat(40),false),
+            fixture(None,None,COMMIT,true),
+            corrupt,
+            fixture(Some(("current/../data/x",b"x")),None,COMMIT,false),
+        ] {
+            let digest=format!("{:x}",Sha256::digest(&bytes));
+            let length=bytes.len() as u64;
+            assert!(verify(Cursor::new(bytes.clone()),length,&digest,COMMIT,&cancel).is_err());
+            assert!(staging::probe_source(Cursor::new(bytes),length,&digest,COMMIT,&cancel).is_err());
+        }
     }
 
     #[test]
