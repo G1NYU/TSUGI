@@ -1,7 +1,7 @@
 name: Windows versioned update journal (isolated source proof)
 on:
   push:
-    branches: [research/tsugi-versioned-updater-transaction]
+    branches: [research/tsugi-handle-bound-retirement-qa]
 permissions:
   contents: read
 jobs:
