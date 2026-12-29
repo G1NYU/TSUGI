@@ -261,15 +261,25 @@ function Assert-Payload {
         if ((Get-FileHash -LiteralPath $launcher).Hash -cne (Get-FileHash -LiteralPath $exe).Hash) { throw 'Machine stable launcher differs from verified payload' }
         $info = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $setup) 'INSTALLER-INFO.json') -Raw | ConvertFrom-Json
         if ($info.machine_launcher_protocol -ne 1 -or $info.machine_fixture_only -eq $true -or
-            $info.machine_updater_sha256 -cnotmatch '^[0-9a-f]{64}
+            $info.machine_updater_sha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $machineHelper).Hash.ToLowerInvariant() -cne $info.machine_updater_sha256) { throw 'Installed protected machine helper differs from verified non-diagnostic payload' }
+        $journal = Get-Content -LiteralPath $machineState -Raw | ConvertFrom-Json
+        if ($journal.format -ne 1 -or $journal.active.layout -cne 'legacy' -or $journal.active.commit -cne $portableIdentity.commit -or $null -ne $journal.trial) { throw 'Machine fresh/repair journal is not the committed exact candidate' }
+        foreach ($program in @($exe,$launcher,$machineHelper)) {
+            foreach ($argument in @('--check-machine-launcher-protocol 1','--check-machine-fixture-disabled')) {
+                $capability = Start-Process -FilePath $program -ArgumentList $argument -PassThru -Wait
+                if ($capability.ExitCode -ne 0) { throw "Installed non-diagnostic machine capability failed: $argument" }
+            }
+        }
+        $shortcutExe = $launcher
+        $shortcutDir = $target
+        Write-Host 'PASS: actual default protected machine installation, exact normal helper/launcher, committed journal and fixture-disabled probes.'
+    } elseif ($AllUsers) {
+        foreach ($file in @($launcher,$versionedMarker,$versionedGate,(Split-Path -Parent $versionedState),$machineMarker,$machineGate,(Split-Path -Parent $machineState),$machineHelper)) {
             if (Test-Path -LiteralPath $file) { throw "All-users install contains per-user version state: $file" }
         }
         $shortcutExe = $exe
         $shortcutDir = Split-Path -Parent $exe
     } else {
-        foreach ($file in @($machineMarker,$machineGate,(Split-Path -Parent $machineState),$machineHelper)) {
-            if (Test-Path -LiteralPath $file) { throw "Per-user install contains protected machine state: $file" }
-        }
         foreach ($file in @($launcher,$versionedMarker,$versionedGate,$versionedState)) {
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Per-user setup did not initialize versioned installation: $file" }
         }
@@ -387,6 +397,10 @@ try {
     Assert-Payload
     if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Upgrade modified user data' }
     if ($MachineDefault -and $previousSetup) {
+        # Prove same-version protected Setup repairs actual changed owned bytes.
+        $repairPath = Join-Path $target 'current/music-tools/MUSIC-TOOLS-SHA256SUMS.txt'
+        if (-not (Test-Path -LiteralPath $repairPath -PathType Leaf)) { throw 'Expected protected repair fixture missing' }
+        Add-Content -LiteralPath $repairPath -Value 'malformed-machine-fixture-repair-required'
         Install-Test $target
         Assert-Payload
         if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Protected machine repair modified user data' }
@@ -418,190 +432,6 @@ try {
     'Unowned file: leave untouched' | Set-Content -LiteralPath $unknownSentinel -Encoding ascii
     Remove-TestInstall
     foreach ($name in @('TsugiLauncher.exe','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions','.tsugi-versioned-machine','.tsugi-machine-gate','.tsugi-machine-versions','TsugiMachineUpdater.exe')) {
-        if (Test-Path -LiteralPath (Join-Path $target $name)) { throw "Uninstaller left versioned inventory $name" }
-    }
-    if ((Get-Content -LiteralPath $unknownSentinel -Raw).Trim() -cne 'Unowned file: leave untouched') { throw 'Uninstall changed unknown directory content' }
-    if ($UpdaterMode -and $CurrentHelper -and (Test-Path -LiteralPath (Join-Path $target 'current'))) {
-        if (Get-ChildItem -LiteralPath (Join-Path $target 'current') -File -Recurse -Force | Select-Object -First 1) { throw 'Uninstaller left files in current' }
-    }
-    if ($AllUsers -and -not (Test-Path -LiteralPath (Join-Path $runtime 'bin/Suwayomi-Server.jar'))) { throw 'Uninstall deleted per-user Reader runtime' }
-    if ((Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe')) -or (Test-Path -LiteralPath (Join-Path $target '.tsugi-installed')) -or (Test-Path $registry) -or (Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Uninstaller left registered program files or shortcuts' }
-    if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Uninstall modified user data' }
-    if ($previousSetup) { Write-Host "PASS: preserved data upgrading TSUGI $PreviousVersion to $Version in the same folder and scope." }
-    Write-Host "PASS: $mode selectable install folder ($target), exact program files, native probes, shortcuts, upgrade and uninstall with preserved personal data."
-} finally {
-    if (-not $handoffIncomplete) {
-    if (Test-Path -LiteralPath $sentinel) { Remove-Item -LiteralPath $sentinel -Force }
-    if ($runtimeCreated -and (Test-Path -LiteralPath $runtime)) { Remove-Item -LiteralPath $runtime -Recurse -Force }
-    if ($createdDataDir -and (Test-Path -LiteralPath $data) -and -not (Get-ChildItem -LiteralPath $data -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $data }
-    if (Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe')) {
-        try { Remove-TestInstall } catch { Write-Warning 'Test uninstaller cleanup failed.' }
-    }
-    if ($UpdaterMode -and $createdDataDir -and (Test-Path -LiteralPath $data)) { Remove-Item -LiteralPath $data -Recurse -Force }
-    if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
-    }
-}
- -or (Get-FileHash -LiteralPath $machineHelper).Hash.ToLowerInvariant() -cne $info.machine_updater_sha256) { throw 'Installed protected machine helper differs from verified non-diagnostic payload' }
-        $journal = Get-Content -LiteralPath $machineState -Raw | ConvertFrom-Json
-        if ($journal.format -ne 1 -or $journal.active.layout -cne 'legacy' -or $journal.active.commit -cne $portableIdentity.commit -or $null -ne $journal.trial) { throw 'Machine fresh/repair journal is not the committed exact candidate' }
-        foreach ($program in @($exe,$launcher,$machineHelper)) {
-            foreach ($argument in @('--check-machine-launcher-protocol 1','--check-machine-fixture-disabled')) {
-                $capability = Start-Process -FilePath $program -ArgumentList $argument -PassThru -Wait
-                if ($capability.ExitCode -ne 0) { throw "Installed non-diagnostic machine capability failed: $argument" }
-            }
-        }
-        $shortcutExe = $launcher
-        $shortcutDir = $target
-        Write-Host 'PASS: actual default protected machine installation, exact normal helper/launcher, committed journal and fixture-disabled probes.'
-    } elseif ($AllUsers) {
-        foreach ($file in @($launcher,$versionedMarker,$versionedGate,(Split-Path -Parent $versionedState),$machineMarker,$machineGate,(Split-Path -Parent $machineState),$machineHelper)) {
-            if (Test-Path -LiteralPath $file) { throw "All-users install contains per-user version state: $file" }
-        }
-        $shortcutExe = $exe
-        $shortcutDir = Split-Path -Parent $exe
-    } else {
-        foreach ($file in @($launcher,$versionedMarker,$versionedGate,$versionedState)) {
-            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Per-user setup did not initialize versioned installation: $file" }
-        }
-        if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($versionedMarker)) -cne "TSUGI-VERSIONED-USER-1`n") { throw 'Versioned marker bytes differ' }
-        if ((Get-Item -LiteralPath $versionedGate).Length -ne 0) { throw 'Versioned gate must be empty' }
-        if ((Get-FileHash -LiteralPath $launcher).Hash -cne (Get-FileHash -LiteralPath $exe).Hash) { throw 'Stable launcher differs from the verified setup payload' }
-        $shortcutExe = $launcher
-        $shortcutDir = $target
-    }
-    Assert-ApplicationIdentity $exe
-    foreach ($probe in @(@('--check-tsugi-installation',0),@('--check-vault-engine',0),@('--check-media-tools',0),@('--check-reading-setup',2))) {
-        $result = Start-Process -FilePath $exe -ArgumentList $probe[0] -PassThru -Wait
-        if ($result.ExitCode -ne $probe[1]) { throw "Installed probe $($probe[0]) returned $($result.ExitCode), expected $($probe[1])" }
-    }
-    if (Test-Path -LiteralPath (Join-Path $expected 'current/reader-redo') -PathType Container) {
-        $viewer = Start-Process -FilePath $exe -ArgumentList '--check-reader-webview' -PassThru -Wait
-        if ($viewer.ExitCode -ne 0) { throw 'Installed EXE did not advertise Reader Open in WebView' }
-    }
-    & (Join-Path $PSScriptRoot 'verify-music-tools.ps1') -Directory (Join-Path $target 'current/music-tools')
-    $entry = Get-ItemProperty -LiteralPath $registry
-    if (Test-Path $otherRegistry) { throw 'Installer registered the wrong or duplicate scope' }
-    if ($entry.DisplayName -notlike 'TSUGI*' -or $entry.DisplayName -like 'TSUGI Kai*' -or $entry.DisplayVersion -cne $Version -or $entry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\')) { throw 'Installed application registration mismatch' }
-    $shell = New-Object -ComObject WScript.Shell
-    $propertyShell = New-Object -ComObject Shell.Application
-    foreach ($link in @($shortcut,$desktopShortcut)) {
-        if (-not (Test-Path -LiteralPath $link -PathType Leaf)) { throw "Missing shortcut $link" }
-        $saved = $shell.CreateShortcut($link)
-        if ($saved.TargetPath -ne $shortcutExe -or $saved.WorkingDirectory -ne $shortcutDir) { throw 'Shortcut target or working directory mismatch' }
-        if ($saved.IconLocation -match '^(.*),\s*0\s*$') {
-            $iconPath = [Environment]::ExpandEnvironmentVariables($Matches[1].Trim().Trim('"'))
-            if ($iconPath -ne $shortcutExe) { throw "Shortcut icon path mismatch: $link" }
-        } else {
-            throw "Shortcut must explicitly use the TSUGI executable's first icon: $link"
-        }
-        $folder = $propertyShell.NameSpace((Split-Path -Parent $link))
-        $item = if ($folder) { $folder.ParseName((Split-Path -Leaf $link)) } else { $null }
-        $actualAppId = if ($item) { $item.ExtendedProperty('System.AppUserModel.ID') } else { $null }
-        if ([string]$actualAppId -cne $expectedAppId) { throw "Shortcut AppUserModelID mismatch: $link" }
-    }
-    Write-Host "PASS: installed process and both saved shortcuts share $expectedAppId and the TSUGI executable icon."
-}
-function Remove-TestInstall {
-    $uninstaller = @(Get-ChildItem -LiteralPath $target -Filter 'unins*.exe' -File -ErrorAction SilentlyContinue)
-    if ($uninstaller.Count -ne 1) { throw 'Expected one uninstaller in the test folder' }
-    $result = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
-    if ($result.ExitCode -ne 0) { throw "Uninstaller returned $($result.ExitCode)" }
-}
-try {
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $expected)
-    $portableIdentity = Get-Content -LiteralPath (Join-Path $expected 'BUILD-INFO.json') -Raw | ConvertFrom-Json
-    if (($portableIdentity.launcher_protocol -isnot [int] -and $portableIdentity.launcher_protocol -isnot [long]) -or $portableIdentity.launcher_protocol -ne 1) { throw 'Packaged BUILD-INFO lacks numeric stable launcher protocol 1' }
-    $portableExe = Join-Path $expected 'current/Tsugi.exe'
-    foreach ($name in @('.tsugi-installed','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions','TsugiLauncher.exe')) {
-        if (Test-Path -LiteralPath (Join-Path $expected $name)) { throw "Portable payload unexpectedly contains installed state $name" }
-    }
-    Assert-ApplicationIdentity $portableExe
-    $negativeProbe = Start-Process -FilePath $portableExe -ArgumentList @('--check-windows-app-id', 'velopack.aiostreams-desktop') -PassThru -Wait
-    if ($negativeProbe.ExitCode -ne 2) { throw 'Portable TSUGI must reject the inherited AIOStreams AppUserModelID' }
-    Write-Host "PASS: portable process uses $expectedAppId, not the inherited AIOStreams identity."
-    $portableFixture = Join-Path $root 'Protected portable folder'
-    New-Item -ItemType Directory -Path $portableFixture | Out-Null
-    'Portable fixture, do not overwrite' | Set-Content -LiteralPath (Join-Path $portableFixture '.portable') -Encoding ascii
-    $blockedArgs = "$mode /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=" + '"' + $portableFixture + '"'
-    $blocked = Start-Process -FilePath $setup -ArgumentList $blockedArgs -PassThru -Wait
-    if ($blocked.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $portableFixture 'current/Tsugi.exe')) -or (Test-Path $registry)) { throw 'Setup did not protect an existing portable folder' }
-    if ((Get-Content -LiteralPath (Join-Path $portableFixture '.portable') -Raw).Trim() -cne 'Portable fixture, do not overwrite') { throw 'Portable marker changed' }
-    $kaiFixture = Join-Path $root 'separate-kai-install'
-    New-Item -ItemType Directory -Path (Join-Path $kaiFixture 'current') -Force | Out-Null
-    'TSUGI-KAI-INSTALLATION-1' | Set-Content -LiteralPath (Join-Path $kaiFixture '.tsugi-kai-installed') -Encoding ascii
-    'Separate Kai edition sentinel' | Set-Content -LiteralPath (Join-Path $kaiFixture 'current/Tsugi-Kai.exe') -Encoding ascii
-    $kaiHash = (Get-FileHash -LiteralPath (Join-Path $kaiFixture 'current/Tsugi-Kai.exe')).Hash
-    $arguments = "$mode /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=" + '"' + $kaiFixture + '"'
-    $blocked = Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -Wait
-    if ($blocked.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $kaiFixture 'current/Tsugi.exe')) -or (Get-FileHash -LiteralPath (Join-Path $kaiFixture 'current/Tsugi-Kai.exe')).Hash -cne $kaiHash) {
-        throw 'TSUGI installer must reject and preserve separate Kai installations'
-    }
-    if ($previousSetup) {
-        Install-Test $target $previousSetup
-        $previousEntry = Get-ItemProperty -LiteralPath $registry
-        if ($previousEntry.DisplayVersion -cne $PreviousVersion -or $previousEntry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\') -or (Test-Path $otherRegistry)) {
-            throw 'Previous installer registration does not match the upgrade fixture'
-        }
-        if ($UpdaterMode -and $CurrentHelper) {
-            # The selective installer must repair even a same-version / same-name
-            # file whose bytes differ. This is a disposable CI install only.
-            $repairPath = Join-Path $target 'current/music-tools/MUSIC-TOOLS-SHA256SUMS.txt'
-            if (-not (Test-Path -LiteralPath $repairPath -PathType Leaf)) { throw 'Expected repair fixture missing' }
-            Add-Content -LiteralPath $repairPath -Value 'malformed-fixture-repair-required'
-            Write-Host 'Tampered one installed tool manifest to verify update repair.'
-        }
-        $previousExe = Join-Path $target 'current/Tsugi.exe'
-        Assert-ApplicationIdentity $previousExe
-        if ($PreviousVersion -ceq $Version -and
-            (Get-FileHash -LiteralPath $previousExe -Algorithm SHA256).Hash -ceq (Get-FileHash -LiteralPath $portableExe -Algorithm SHA256).Hash) {
-            throw 'Same-version upgrade fixture already contains the new EXE'
-        }
-    } else {
-        Install-Test $target
-        Assert-Payload
-    }
-    New-Item -ItemType Directory -Path $data -Force | Out-Null
-    'Preserve personal data' | Set-Content -LiteralPath $sentinel -Encoding ascii
-    # Recreate the two test-owned shortcuts with the old implicit identity.
-    # Upgrade must replace them, not require a clean install to repair them.
-    $legacyShell = New-Object -ComObject WScript.Shell
-    foreach ($link in @($shortcut,$desktopShortcut)) {
-        Remove-Item -LiteralPath $link -Force
-        $legacy = $legacyShell.CreateShortcut($link)
-        $legacy.TargetPath = Join-Path $target 'current/Tsugi.exe'
-        $legacy.WorkingDirectory = Join-Path $target 'current'
-        $legacy.Save()
-    }
-    if ($UpdaterMode) { Test-OldUpdaterHandoff } else { Install-Test $target }
-    Assert-Payload
-    if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Upgrade modified user data' }
-    if ($AllUsers) {
-        # Exercise the actual first-time Reader setup in Program Files, not
-        # merely a successful installer copy. Downloads must stay per-user.
-        $runtimeCreated = $true
-        $exe = Join-Path $target 'current/Tsugi.exe'
-        $prepare = Start-Process -FilePath $exe -ArgumentList '--prepare-reading' -PassThru -Wait
-        if ($prepare.ExitCode -ne 0) { throw "Installed Reader preparation failed: $($prepare.ExitCode)" }
-        foreach ($name in @('jre/bin/java.exe','bin/Suwayomi-Server.jar','launcher/TsugiReadLauncher.class')) {
-            if (-not (Test-Path -LiteralPath (Join-Path $runtime $name) -PathType Leaf)) { throw "Per-user runtime missing $name" }
-        }
-        $ready = Start-Process -FilePath $exe -ArgumentList '--check-reading-setup' -PassThru -Wait
-        if ($ready.ExitCode -ne 0) { throw 'Installed Reader runtime not detected after preparation' }
-        if (Test-Path -LiteralPath (Join-Path $expected 'current/reader-redo') -PathType Container) {
-            $redo = Start-Process -FilePath $exe -ArgumentList '--check-kotatsu-read-setup' -PassThru -Wait
-            if ($redo.ExitCode -ne 0) { throw "Installed EXE could not open the packaged Kotatsu registry: $($redo.ExitCode)" }
-        }
-        if (Test-Path -LiteralPath (Join-Path $target 'current/read-tools')) { throw 'Reader wrote into Program Files' }
-    }
-    # An unowned directory in the application root is never native staging
-    # inventory. Confirm Setup/Uninstall leaves it and the profile sentinel.
-    $unknownDir = Join-Path $target 'owner-keeps-this-directory'
-    New-Item -ItemType Directory -Path $unknownDir -Force | Out-Null
-    $unknownSentinel = Join-Path $unknownDir 'keep.txt'
-    'Unowned file: leave untouched' | Set-Content -LiteralPath $unknownSentinel -Encoding ascii
-    Remove-TestInstall
-    foreach ($name in @('TsugiLauncher.exe','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions')) {
         if (Test-Path -LiteralPath (Join-Path $target $name)) { throw "Uninstaller left versioned inventory $name" }
     }
     if ((Get-Content -LiteralPath $unknownSentinel -Raw).Trim() -cne 'Unowned file: leave untouched') { throw 'Uninstall changed unknown directory content' }

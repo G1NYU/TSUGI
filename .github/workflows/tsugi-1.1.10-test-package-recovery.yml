@@ -1,0 +1,333 @@
+name: TSUGI v1.1.10 normal package-only QA recovery
+on:
+  push:
+    branches: [research/tsugi-1.1.10-test-package-recovery-2]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_VERSION: '1.1.10'
+  TSUGI_EDITION: 'kai'
+  TSUGI_DISTRIBUTION: 'tsugi'
+  TSUGI_READER_WEBVIEW_TRIAL: '1'
+  TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+  TSUGI_TRAKT_REFRESH_URI: ${{ vars.TSUGI_TRAKT_REFRESH_URI || 'https://g1nyu.github.io/TSUGI/trakt-device.html' }}
+  TSUGI_TRAKT_CLIENT_ID: ${{ vars.TSUGI_TRAKT_CLIENT_ID || 'La7Lrok_5H9YZuItFJNL1py05owg8PcpoFFHOX-8Bac' }}
+  BASELINE_COMMIT: '6f9630ef8d07460fccd123c4ffadcbcb22308713'
+  BASELINE_ZIP_SHA: '9327db7e9b8ef0f20b006136067f873e0a77fe25ac77e3c0603e74a829142d49'
+  BASELINE_SETUP_SHA: '08b86fca3199f9736dc2e8a98d68f8bfcdca2054123d20bbd0860870835e1da4'
+  BASELINE_SUMS_SHA: '3e225809ca387891c7b61303bf1605f1d7140133d5d3adc47dc2af47aeab63eb'
+  MEDIA_SOURCE: '1c86d883ddc2741b07ac944802d8e53814ffc455'
+  MEDIA_RUN: '52539086425'
+  MEDIA_ARTIFACT: '18151809542'
+  MEDIA_SHA: '81753571d529d9371174ce81a60ce4daea889abe63366b1a421f79851d4e61c6'
+  TSUGI_GISCUS_CONFIG: ${{ vars.TSUGI_GISCUS_CONFIG }}
+
+  ORIGINAL_SOURCE: '8b79133b7e371519ff51ea87fbfff5c75145109b'
+  ORIGINAL_TREE: '31d642892e1cfde272fdbbbd186eee2198707cd1'
+  ORIGINAL_REF: 'refs/heads/research/tsugi-1.1.10-test'
+  ORIGINAL_RUN: '52622803350'
+  ORIGINAL_ATTEMPT: '1'
+  ORIGINAL_TEST_BLOB: '719edee597a9b32756f15fbb9f9e80bd2fc4e5a6'
+  FIXED_TEST_BLOB: 'cae20d8c94573152789d15ba1810a24558fed803'
+  NATIVE_ID: '18189996433'
+  NATIVE_DIGEST: 'sha256:b830251572b4b2c39803b5aa319816e62fc05cffc331bacae64549a1867d65c1'
+  HELPER_ID: '18188940980'
+  HELPER_DIGEST: 'sha256:b627a3a16482bc391b4a67f66478141f24faac59fb1bc4a16fac4da52ca0bfac'
+  RENDERER_ID: '18187439275'
+  RENDERER_DIGEST: 'sha256:db593f4f564f2fd94b93e6c52f12d938b47652674e7ceaf68f4d349f802261f3'
+  SOURCE_ID: '18188441624'
+  SOURCE_DIGEST: 'sha256:a68c3e377bf09dde2424ff7559a121001fcb42682fab444542b4e197552e7a96'
+
+jobs:
+  parse-gate:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-1.1.10-test-package-recovery-2'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the original immutable green build inputs and public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA -or (git rev-parse "HEAD^").Trim() -cne $env:ORIGINAL_SOURCE -or (git rev-parse "${env:ORIGINAL_SOURCE}^{tree}").Trim() -cne $env:ORIGINAL_TREE) { throw 'Wrong recovery parent or compiled source tree' }
+          $changes=@(git diff --name-status $env:ORIGINAL_SOURCE HEAD)
+          $expected=@("A`t.github/workflows/tsugi-1.1.10-test-package-recovery.yml","M`tpackages/desktop/scripts/test-tsugi-installer.ps1")
+          if (@(Compare-Object $expected $changes).Count -ne 0 -or $changes.Count -ne 2) { throw "Recovery changes contain more than test correction and its independent recipe: $changes" }
+          if ((git rev-parse "${env:ORIGINAL_SOURCE}:packages/desktop/scripts/test-tsugi-installer.ps1").Trim() -cne $env:ORIGINAL_TEST_BLOB -or (git rev-parse "HEAD:packages/desktop/scripts/test-tsugi-installer.ps1").Trim() -cne $env:FIXED_TEST_BLOB) { throw 'Incorrect original/fixed harness' }
+          if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE)) { throw 'Fixture flags forbidden' }
+          $run=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:ORIGINAL_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $env:ORIGINAL_SOURCE -or $run.head_branch -cne 'research/tsugi-1.1.10-test' -or [string]$run.run_attempt -cne $env:ORIGINAL_ATTEMPT -or $run.status -cne 'completed' -or $run.conclusion -cne 'failure') { throw 'Wrong original normal candidate run' }
+          $jobs=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:ORIGINAL_RUN/jobs?per_page=100" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $jobs.total_count -ne 12 -or @($jobs.jobs | Where-Object {$_.name -ceq 'package' -and $_.conclusion -ceq 'failure' -and [string]$_.id -ceq '162855326094'}).Count -ne 1 -or @($jobs.jobs | Where-Object {$_.name -cne 'package' -and $_.conclusion -ceq 'success'}).Count -ne 11) { throw 'Original build/test prerequisites did not all succeed' }
+          $latest=gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $latest.tag_name -cne 'v1.1.9' -or $latest.target_commitish -cne $env:BASELINE_COMMIT -or $latest.draft -or $latest.prerelease -or $latest.assets.Count -ne 3) { throw 'Public release changed before artifact recovery' }
+          foreach ($entry in @(@('Tsugi-windows-x64.zip',$env:BASELINE_ZIP_SHA),@('Tsugi-windows-x64-setup.exe',$env:BASELINE_SETUP_SHA),@('SHA256SUMS.txt',$env:BASELINE_SUMS_SHA))) {
+            if (@($latest.assets|Where-Object {$_.name -ceq $entry[0] -and $_.digest -ceq "sha256:$($entry[1])" -and $_.state -ceq 'uploaded'}).Count -ne 1) {throw 'Public asset identity changed'}
+          }
+          $tags=gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/v1.1.10" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or @($tags|Where-Object {$_.ref -ceq 'refs/tags/v1.1.10'}).Count -ne 0) { throw 'v1.1.10 tag already exists' }
+          Write-Host 'PASS exact original immutable candidate, 11 green prerequisites, unchanged public release'
+      - name: Parse corrected Windows harness and every package test entry before package recovery
+        run: |
+          $ErrorActionPreference='Stop'
+          $paths=@('packages/desktop/scripts/test-tsugi-installer.ps1','packages/desktop/scripts/test-tsugi-standard-installer.ps1','packages/desktop/scripts/test-tsugi-standard-installer-entry.ps1','packages/desktop/scripts/test-kai-native-launch.ps1','packages/desktop/scripts/test-kai-installer-visual.ps1','packages/desktop/scripts/verify-kai-stage.ps1','packages/desktop/scripts/build-tsugi-installer.ps1','tools/tsugi-updater-qa/final-installed-migration.ps1')
+          foreach ($path in $paths) {
+            $tokens=$null;$errors=$null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path).Path,[ref]$tokens,[ref]$errors)
+            if ($errors.Count -ne 0) { throw ("PowerShell AST errors in $path : " + ($errors -join '; ')) }
+            Write-Host "PASS Windows AST parse: $path"
+          }
+          $tokens=$null;$errors=$null
+          $ast=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'packages/desktop/scripts/test-tsugi-installer.ps1').Path,[ref]$tokens,[ref]$errors)
+          $repair=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text.Trim() -ceq '$MachineDefault -and $previousSetup'},$true))
+          if ($repair.Count -ne 1) {throw 'Exact same-version machine repair branch not present'}
+          $body=$repair[0].Clauses[0].Item2.Extent.Text
+          foreach ($assertion in @('Add-Content -LiteralPath $repairPath','Install-Test $target','Assert-Payload','Protected machine repair modified user data','PASS same-version normal protected machine repair')) {
+            if (-not $body.Contains($assertion)) { throw "Protected same-version repair branch omits $assertion" }
+          }
+          Write-Host 'PASS AST confirms actual same-version protected owned-file repair and full payload/profile checks'
+
+  package:
+    needs: parse-gate
+    runs-on: windows-latest
+    timeout-minutes: 115
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # exact v1.1.7 helper rehearsal needs the published ancestor
+          persist-credentials: false
+      - name: Restore exact verified product source and only the parsed QA harness correction
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $recovery=$env:GITHUB_SHA
+          $recoveryRun=$env:GITHUB_RUN_ID
+          $recoveryRef=$env:GITHUB_REF
+          $recoveryAttempt=$env:GITHUB_RUN_ATTEMPT
+          $recoveryTree=(git rev-parse "HEAD^{tree}").Trim()
+          if ((git rev-parse HEAD).Trim() -cne $recovery -or (git rev-parse "HEAD^").Trim() -cne $env:ORIGINAL_SOURCE) { throw 'Wrong recovery source parent' }
+          $test='packages/desktop/scripts/test-tsugi-installer.ps1'
+          if ((git rev-parse "HEAD:$test").Trim() -cne $env:FIXED_TEST_BLOB) { throw 'Wrong parsed test correction' }
+          git checkout --detach $env:ORIGINAL_SOURCE
+          if ($LASTEXITCODE -ne 0 -or (git rev-parse HEAD).Trim() -cne $env:ORIGINAL_SOURCE -or (git rev-parse "HEAD^{tree}").Trim() -cne $env:ORIGINAL_TREE) { throw 'Wrong original compiled product checkout' }
+          git checkout $recovery -- $test
+          if ($LASTEXITCODE -ne 0 -or (git rev-parse ":$test").Trim() -cne $env:FIXED_TEST_BLOB) { throw 'QA-only test correction checkout failed' }
+          $changes=@(git diff --name-only HEAD)
+          if ($changes.Count -ne 1 -or $changes[0] -cne $test) { throw 'Recovery must not modify any executable/product source or packaging inputs' }
+          $tokens=$null; $errors=$null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $test).Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count -ne 0) { throw ("Recovery parser errors: " + ($errors -join '; ')) }
+          @{format=1; repository=$env:GITHUB_REPOSITORY; original_source_commit=$env:ORIGINAL_SOURCE; original_source_tree=$env:ORIGINAL_TREE; original_source_ref=$env:ORIGINAL_REF;
+            original_run=$env:ORIGINAL_RUN; original_run_attempt=$env:ORIGINAL_ATTEMPT; original_packaging_job='162855326094';
+            recovery_commit=$recovery; recovery_tree=$recoveryTree; recovery_run=$recoveryRun; recovery_run_attempt=$recoveryAttempt; recovery_ref=$recoveryRef;
+            original_test_blob=$env:ORIGINAL_TEST_BLOB; corrected_test_blob=$env:FIXED_TEST_BLOB; product_source_unchanged=$true; windows_ast_parsed=$true;
+            native_artifact_id=$env:NATIVE_ID; native_artifact_sha256=$env:NATIVE_DIGEST; machine_helper_artifact_id=$env:HELPER_ID; machine_helper_artifact_sha256=$env:HELPER_DIGEST;
+            renderer_artifact_id=$env:RENDERER_ID; renderer_artifact_sha256=$env:RENDERER_DIGEST; corresponding_source_artifact_id=$env:SOURCE_ID; corresponding_source_artifact_sha256=$env:SOURCE_DIGEST
+          } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath 'PACKAGE-RECOVERY-INFO.json' -Encoding utf8
+          Write-Host "PASS exact original product source checkout; only corrected QA test blob $env:FIXED_TEST_BLOB"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Independently authenticate fresh native and renderer outputs and exact immutable media input
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $env:GITHUB_SHA=$env:ORIGINAL_SOURCE
+          $env:GITHUB_REF=$env:ORIGINAL_REF
+          $env:GITHUB_RUN_ID=$env:ORIGINAL_RUN
+          $env:GITHUB_RUN_ATTEMPT=$env:ORIGINAL_ATTEMPT
+          $ErrorActionPreference='Stop'
+          function Fetch-ExactArtifact([string]$Id,[string]$Name,[string]$Digest,[string]$Run,[string]$Commit,[string]$Destination) {
+            $Digest=$Digest -replace '^sha256:',''
+            if ($Digest -cnotmatch '^[0-9a-f]{64}$') { throw 'Artifact digest missing' }
+            $metadata=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$Id" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or [string]$metadata.id -cne $Id -or $metadata.name -cne $Name -or $metadata.digest -cne "sha256:$Digest" -or $metadata.expired -or [string]$metadata.workflow_run.id -cne $Run -or $metadata.workflow_run.head_sha -cne $Commit) { throw "Wrong immutable artifact identity $Name" }
+            $archive=Join-Path $env:RUNNER_TEMP "$Id.zip"
+            curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H 'Accept: application/vnd.github+json' -o $archive "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$Id/zip"
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant() -cne $Digest) { throw "Immutable artifact archive hash mismatch $Name" }
+            [IO.Compression.ZipFile]::ExtractToDirectory($archive,[IO.Path]::GetFullPath($Destination))
+            Write-Host "PASS exact immutable $Name id=$Id source=$Commit run=$Run SHA256=$Digest"
+          }
+          if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE)) { throw 'Diagnostic fixture flags are forbidden in normal packaging' }
+          Fetch-ExactArtifact $env:NATIVE_ID 'kai-native-stage' $env:NATIVE_DIGEST $env:GITHUB_RUN_ID $env:GITHUB_SHA 'stage'
+          Fetch-ExactArtifact $env:HELPER_ID 'kai-normal-machine-helper' $env:HELPER_DIGEST $env:GITHUB_RUN_ID $env:GITHUB_SHA 'machine-helper'
+          $helperReceipt=Get-Content -LiteralPath 'machine-helper/MACHINE-HELPER-INFO.json' -Raw | ConvertFrom-Json
+          if ($helperReceipt.repository -cne $env:GITHUB_REPOSITORY -or $helperReceipt.commit -cne $env:GITHUB_SHA -or
+              [string]$helperReceipt.run_id -cne $env:GITHUB_RUN_ID -or [string]$helperReceipt.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or
+              $helperReceipt.ref -cne $env:GITHUB_REF -or $helperReceipt.architecture -cne 'windows-x64' -or
+              $helperReceipt.releaseVersion -cne $env:TSUGI_VERSION -or $helperReceipt.machine_fixture_only -isnot [bool] -or $helperReceipt.machine_fixture_only -ne $false -or
+              (Get-FileHash -LiteralPath 'machine-helper/TsugiMachineUpdater.exe' -Algorithm SHA256).Hash.ToLowerInvariant() -cne $helperReceipt.machine_updater_sha256) { throw 'Wrong normal same-run machine helper receipt' }
+          Fetch-ExactArtifact $env:MEDIA_ARTIFACT 'kai-media-tools' $env:MEDIA_SHA $env:MEDIA_RUN $env:MEDIA_SOURCE 'original-media'
+          $media=(Resolve-Path 'original-media').Path
+          $stagedMedia=(Resolve-Path 'stage/current/media-tools').Path
+          $mediaFiles=@(Get-ChildItem -LiteralPath $media -Recurse -File -Force)
+          $stagedFiles=@(Get-ChildItem -LiteralPath $stagedMedia -Recurse -File -Force)
+          if ($mediaFiles.Count -eq 0 -or $mediaFiles.Count -ne $stagedFiles.Count) { throw 'Media artifact inventory differs from fresh native stage' }
+          foreach ($file in $mediaFiles) {
+            $relative=[IO.Path]::GetRelativePath($media,$file.FullName)
+            $staged=Join-Path $stagedMedia $relative
+            if (-not (Test-Path -LiteralPath $staged -PathType Leaf) -or (Get-FileHash -LiteralPath $file.FullName).Hash -cne (Get-FileHash -LiteralPath $staged).Hash) {throw "Media artifact differs from native stage: $relative"}
+          }
+          if (Test-Path -LiteralPath 'stage/BUILD-INFO.json') {throw 'Fresh native stage unexpectedly source-stamped already'}
+          Fetch-ExactArtifact $env:RENDERER_ID 'kai-validated-renderer' $env:RENDERER_DIGEST $env:GITHUB_RUN_ID $env:GITHUB_SHA 'stage/current/web'
+          Fetch-ExactArtifact $env:SOURCE_ID 'kai-aria2-corresponding-source' $env:SOURCE_DIGEST $env:GITHUB_RUN_ID $env:GITHUB_SHA 'stage/current/vault-tools/source'
+          @{format=1; repository=$env:GITHUB_REPOSITORY; source_commit=$env:GITHUB_SHA; run=$env:GITHUB_RUN_ID;
+            native_artifact_id=$env:NATIVE_ID; native_artifact_sha256=($env:NATIVE_DIGEST -replace '^sha256:','');
+            machine_helper_artifact_id=$env:HELPER_ID; machine_helper_artifact_sha256=($env:HELPER_DIGEST -replace '^sha256:','');
+            machine_helper_sha256=$helperReceipt.machine_updater_sha256; machine_fixture_only=$false;
+            renderer_artifact_id=$env:RENDERER_ID; renderer_artifact_sha256=($env:RENDERER_DIGEST -replace '^sha256:','');
+            corresponding_source_artifact_id=$env:SOURCE_ID; corresponding_source_artifact_sha256=($env:SOURCE_DIGEST -replace '^sha256:','');
+            media_source_commit=$env:MEDIA_SOURCE; media_source_run=$env:MEDIA_RUN; media_artifact_id=$env:MEDIA_ARTIFACT; media_artifact_sha256=$env:MEDIA_SHA; verified_media_files=$mediaFiles.Count;
+            fresh_native_and_renderer=$true; browser_shards=@(0,1,2,3,4,5)
+          } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath 'PACKAGE-INPUTS-INFO.json' -Encoding utf8
+      - name: Stamp the verified source and validate packaged tools
+        run: |
+          $env:GITHUB_SHA=$env:ORIGINAL_SOURCE
+          $env:GITHUB_REF=$env:ORIGINAL_REF
+          $env:GITHUB_RUN_ID=$env:ORIGINAL_RUN
+          $env:GITHUB_RUN_ATTEMPT=$env:ORIGINAL_ATTEMPT
+          ./packages/desktop/scripts/verify-kai-stage.ps1 -Stage stage -Version $env:TSUGI_VERSION -MachineUpdater machine-helper/TsugiMachineUpdater.exe -MachineUpdaterManifest machine-helper/MACHINE-HELPER-INFO.json
+      - name: Build the verified portable and installer artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $env:GITHUB_SHA=$env:ORIGINAL_SOURCE
+          $env:GITHUB_REF=$env:ORIGINAL_REF
+          $env:GITHUB_RUN_ID=$env:ORIGINAL_RUN
+          $env:GITHUB_RUN_ATTEMPT=$env:ORIGINAL_ATTEMPT
+          $ErrorActionPreference = 'Stop'
+          if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE)) { throw 'Diagnostic updater fixture is forbidden in this candidate' }
+          $zip = [IO.Path]::GetFullPath('Tsugi-windows-x64.zip')
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path stage).Path, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+          $compiler = Join-Path $env:RUNNER_TEMP 'kai-inno'
+          ./packages/desktop/scripts/prepare-kai-inno.ps1 -Destination $compiler
+          ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip $zip -OutputDir installer-output -Compiler (Join-Path $compiler 'ISCC.exe') -Version $env:TSUGI_VERSION -MachineUpdater machine-helper/TsugiMachineUpdater.exe -MachineUpdaterManifest machine-helper/MACHINE-HELPER-INFO.json
+          Copy-Item -LiteralPath 'machine-helper/MACHINE-HELPER-INFO.json','machine-helper/MACHINE-IMPORTS.txt' -Destination installer-output
+          Copy-Item -LiteralPath 'PACKAGE-INPUTS-INFO.json','PACKAGE-RECOVERY-INFO.json' -Destination installer-output
+          $setup = 'installer-output/Tsugi-windows-x64-setup.exe'
+          ./packages/desktop/scripts/test-kai-installer-visual.ps1 -Installer $setup -EvidenceDir kai-installer-visual-evidence
+          New-Item -ItemType Directory -Force -Path installer-output/native-visual | Out-Null
+          Copy-Item -LiteralPath 'kai-installer-visual-evidence/INSTALLER-VISUAL-INFO.json','kai-installer-visual-evidence/kai-installer-actual-installing.png' -Destination installer-output/native-visual
+          # Exact old updater helper first, with clean installed WebView2 data.
+          # Retain fresh-install/same-version and manual cross-version checks.
+          $previous = Join-Path $env:RUNNER_TEMP 'Tsugi-v1.1.7-setup.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.7/Tsugi-windows-x64-setup.exe' -OutFile $previous
+          $prior = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/v1.1.7" -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          if ($prior.tag_name -cne 'v1.1.7' -or $prior.draft -or $prior.prerelease -or $prior.target_commitish -cne 'cc76a6478a7bff236f82fdf638f1d326402568a9') { throw 'Wrong predecessor release identity' }
+          $asset = @($prior.assets | Where-Object { $_.name -ceq 'Tsugi-windows-x64-setup.exe' -and $_.state -ceq 'uploaded' })
+          if ($asset.Count -ne 1 -or $asset[0].digest -cne 'sha256:575f4d8ccb01c16be19ea5fe60e360935fd14e0792c0d074c6d5afedd27d93b5') { throw 'Missing predecessor installer digest' }
+          if ((Get-FileHash -LiteralPath $previous -Algorithm SHA256).Hash.ToLowerInvariant() -cne $asset[0].digest.Substring(7)) { throw 'Previous published installer checksum mismatch' }
+          # Exact old and candidate helper handoffs require a genuine standard
+          # account, never an elevated process with CURRENTUSER selected.
+          $worker = './packages/desktop/scripts/test-tsugi-standard-installer.ps1'
+          & $worker -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $previous -PreviousVersion '1.1.7' -FinalMigration -EvidenceDir installer-output/native-install-migration
+          & $worker -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $previous -PreviousVersion '1.1.7' -UpdaterMode -CurrentHelper -EvidenceDir installer-output/native-install-current-helper
+          & $worker -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -EvidenceDir installer-output/native-install-fresh-repair
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $previous -PreviousVersion '1.1.7' -AllUsers
+          & $worker -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $previous -PreviousVersion '1.1.7' -EvidenceDir installer-output/native-install-manual
+          # Exact current published predecessor: standard-account full Setup repair.
+          $currentPrior = Join-Path $env:RUNNER_TEMP 'Tsugi-v1.1.8-setup.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.8/Tsugi-windows-x64-setup.exe' -OutFile $currentPrior
+          $currentRelease = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/v1.1.8" -Headers @{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          if ($currentRelease.tag_name -cne 'v1.1.8' -or $currentRelease.draft -or $currentRelease.prerelease -or $currentRelease.target_commitish -cne '75940ec1c64102354e8897980eda114d3730a72f') {throw 'Wrong current predecessor release identity'}
+          $currentAsset=@($currentRelease.assets | Where-Object {$_.name -ceq 'Tsugi-windows-x64-setup.exe' -and $_.state -ceq 'uploaded'})
+          if ($currentAsset.Count -ne 1 -or $currentAsset[0].digest -cne 'sha256:ddfd2d9015e9c25da2a7f7e8a4ca54d7cb7ac09b84df23a59ddf222719ad681b' -or (Get-FileHash -LiteralPath $currentPrior -Algorithm SHA256).Hash.ToLowerInvariant() -cne $currentAsset[0].digest.Substring(7)) {throw 'Current predecessor checksum mismatch'}
+          & $worker -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $currentPrior -PreviousVersion '1.1.8' -EvidenceDir installer-output/native-install-1.1.8-repair
+          # Actual latest published predecessor, not a private diagnostic Setup.
+          $currentPrior = Join-Path $env:RUNNER_TEMP 'Tsugi-v1.1.9-setup.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.9/Tsugi-windows-x64-setup.exe' -OutFile $currentPrior
+          $currentRelease = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/v1.1.9" -Headers @{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          if ($currentRelease.tag_name -cne 'v1.1.9' -or $currentRelease.draft -or $currentRelease.prerelease -or $currentRelease.target_commitish -cne $env:BASELINE_COMMIT) {throw 'Wrong latest predecessor release identity'}
+          $currentAsset=@($currentRelease.assets | Where-Object {$_.name -ceq 'Tsugi-windows-x64-setup.exe' -and $_.state -ceq 'uploaded'})
+          if ($currentAsset.Count -ne 1 -or $currentAsset[0].digest -cne "sha256:$env:BASELINE_SETUP_SHA" -or (Get-FileHash -LiteralPath $currentPrior -Algorithm SHA256).Hash.ToLowerInvariant() -cne $env:BASELINE_SETUP_SHA) {throw 'Latest predecessor checksum mismatch'}
+          & $worker -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $currentPrior -PreviousVersion '1.1.9' -EvidenceDir installer-output/native-install-current-repair
+          # On a disposable hosted runner only: exact default Program Files
+          # migration, stable machine helper/launcher and normal repair/uninstall.
+          New-Item -ItemType Directory -Force -Path installer-output/native-machine-install | Out-Null
+          & ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $currentPrior -PreviousVersion '1.1.9' -AllUsers -MachineDefault 6>&1 | Tee-Object -FilePath installer-output/native-machine-install/normal-machine-install.log
+          $older = Join-Path $env:RUNNER_TEMP 'Tsugi-v1.0.6-setup.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v1.0.6/Tsugi-windows-x64-setup.exe' -OutFile $older
+          if ((Get-FileHash -LiteralPath $older -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'ad78a3433d70d186bda411dedac1838462dd2be3af6cba0381e3229d605e53bf') { throw 'Earlier published installer checksum mismatch' }
+          & $worker -Installer $setup -PortableZip $zip -Version $env:TSUGI_VERSION -PreviousInstaller $older -PreviousVersion '1.0.6' -EvidenceDir installer-output/native-install-older
+          ./packages/desktop/scripts/test-kai-native-launch.ps1 -PortableZip $zip -Version $env:TSUGI_VERSION -EvidenceDir installer-output/native-launch
+          Copy-Item -LiteralPath $zip -Destination installer-output
+          $zipHash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$zipHash  Tsugi-windows-x64.zip" | Add-Content -LiteralPath installer-output/SHA256SUMS.txt -Encoding ascii
+      - name: Check exact artifact identities and candidate bytes
+        run: |
+          $actualRecoverySha=$env:GITHUB_SHA
+          $actualRecoveryRun=$env:GITHUB_RUN_ID
+          $actualRecoveryAttempt=$env:GITHUB_RUN_ATTEMPT
+          $actualRecoveryRef=$env:GITHUB_REF
+          $env:GITHUB_SHA=$env:ORIGINAL_SOURCE
+          $env:GITHUB_REF=$env:ORIGINAL_REF
+          $env:GITHUB_RUN_ID=$env:ORIGINAL_RUN
+          $env:GITHUB_RUN_ATTEMPT=$env:ORIGINAL_ATTEMPT
+          $ErrorActionPreference = 'Stop'
+          $proof=Get-Content -LiteralPath 'installer-output/PACKAGE-RECOVERY-INFO.json' -Raw | ConvertFrom-Json
+          if ($proof.recovery_commit -cne $actualRecoverySha -or $proof.recovery_run -cne $actualRecoveryRun -or $proof.recovery_run_attempt -cne $actualRecoveryAttempt -or $proof.recovery_ref -cne $actualRecoveryRef -or $proof.original_source_commit -cne $env:GITHUB_SHA -or $proof.original_run -cne $env:GITHUB_RUN_ID -or $proof.corrected_test_blob -cne $env:FIXED_TEST_BLOB -or -not $proof.product_source_unchanged -or -not $proof.windows_ast_parsed) { throw 'Packaging recovery provenance mismatch' }
+          $info = Get-Content -LiteralPath 'installer-output/INSTALLER-INFO.json' -Raw | ConvertFrom-Json
+          if ($info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $env:GITHUB_SHA -or $info.tag -cne 'v1.1.10' -or [string]$info.run_id -cne $env:GITHUB_RUN_ID -or [string]$info.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $info.architecture -cne 'windows-x64') { throw 'Incorrect official candidate source identity' }
+          $expected = @('Tsugi-windows-x64-setup.exe','Tsugi-windows-x64.zip')
+          $seen = @{}
+          foreach ($line in Get-Content -LiteralPath 'installer-output/SHA256SUMS.txt') {
+            $hash,$name = $line -split '  ',2
+            if ($hash -cnotmatch '^[0-9a-f]{64}$' -or $name -cnotin $expected -or $seen.ContainsKey($name)) { throw 'Invalid official candidate checksum inventory' }
+            $seen[$name] = $hash
+            if ((Get-FileHash -LiteralPath (Join-Path 'installer-output' $name) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) { throw 'Candidate checksum mismatch' }
+          }
+          if ($seen.Count -ne $expected.Count) { throw 'Incomplete candidate checksum inventory' }
+          $zipArchive=[IO.Compression.ZipFile]::OpenRead((Resolve-Path 'installer-output/Tsugi-windows-x64.zip').Path)
+          try {
+            $buildEntry=@($zipArchive.Entries | Where-Object {$_.FullName -ceq 'BUILD-INFO.json'})
+            if ($buildEntry.Count -ne 1) {throw 'Missing exact portable build identity'}
+            if (@($zipArchive.Entries | Where-Object {$_.FullName -match '(?i)(^|/)TsugiMachineUpdater\.exe$|(^|/)\.tsugi-machine-|(^|/)\.tsugi-versioned-machine$'}).Count -ne 0) { throw 'Privileged helper or protected installed state leaked into portable ZIP' }
+            $reader=[IO.StreamReader]::new($buildEntry[0].Open())
+            try {$build=$reader.ReadToEnd() | ConvertFrom-Json} finally {$reader.Dispose()}
+          } finally {$zipArchive.Dispose()}
+          if ($build.repository -cne $env:GITHUB_REPOSITORY -or $build.commit -cne $env:GITHUB_SHA -or $build.ref -cne 'refs/heads/research/tsugi-1.1.10-test' -or $build.releaseVersion -cne $env:TSUGI_VERSION -or $build.launcher_protocol -ne 1 -or $build.package_format -ne 1 -or $build.architecture -cne 'windows-x64' -or [string]$build.run_id -cne $env:GITHUB_RUN_ID) {throw 'Wrong production fast-update package identity'}
+          $helperReceipt=Get-Content -LiteralPath 'installer-output/MACHINE-HELPER-INFO.json' -Raw | ConvertFrom-Json
+          if (($build.machine_launcher_protocol -isnot [int] -and $build.machine_launcher_protocol -isnot [long]) -or $build.machine_launcher_protocol -ne 1 -or
+              $build.machine_fixture_only -eq $true -or $info.machine_fixture_only -eq $true -or $info.machine_launcher_protocol -ne 1 -or
+              $helperReceipt.machine_fixture_only -isnot [bool] -or $helperReceipt.machine_fixture_only -ne $false -or $info.machine_updater_sha256 -cne $helperReceipt.machine_updater_sha256) { throw 'Normal release package lacks exact protected helper or contains diagnostic admission' }
+          $machineLog=Get-Content -LiteralPath 'installer-output/native-machine-install/normal-machine-install.log' -Raw
+          if ($machineLog -notmatch 'PASS: actual default protected machine installation' -or $machineLog -notmatch 'PASS same-version normal protected machine repair' -or $machineLog -notmatch 'PASS: preserved data upgrading TSUGI 1\.1\.9 to 1\.1\.10') { throw 'Missing actual normal protected machine migration and repair evidence' }
+          $inputs=Get-Content -LiteralPath 'installer-output/PACKAGE-INPUTS-INFO.json' -Raw | ConvertFrom-Json
+          if ($inputs.source_commit -cne $env:GITHUB_SHA -or $inputs.run -cne $env:GITHUB_RUN_ID -or -not $inputs.fresh_native_and_renderer -or $inputs.media_artifact_id -cne $env:MEDIA_ARTIFACT -or $inputs.media_artifact_sha256 -cne $env:MEDIA_SHA -or $inputs.verified_media_files -le 0 -or $inputs.browser_shards.Count -ne 6 -or $inputs.machine_fixture_only -ne $false -or $inputs.machine_helper_sha256 -cne $helperReceipt.machine_updater_sha256) {throw 'Package provenance proof mismatch'}
+
+          if ($info.installer_sha256 -cne $seen['Tsugi-windows-x64-setup.exe'] -or $info.portable_payload_sha256 -cne $seen['Tsugi-windows-x64.zip']) { throw 'Official installer witness disagrees with candidate bytes' }
+          $visual = Get-Content -LiteralPath 'installer-output/native-visual/INSTALLER-VISUAL-INFO.json' -Raw | ConvertFrom-Json
+          if ($visual.sourceCommit -cne $env:GITHUB_SHA -or $visual.installerSha256 -cne $seen['Tsugi-windows-x64-setup.exe'] -or -not $visual.actualInteractiveInstaller -or $visual.dpi -lt 96 -or $visual.percent -lt 25 -or $visual.percent -gt 85) { throw 'Wrong interactive installer witness' }
+          $launch = Get-Content -LiteralPath 'installer-output/native-launch/NATIVE-LAUNCH-INFO.json' -Raw | ConvertFrom-Json
+          if ($launch.sourceCommit -cne $env:GITHUB_SHA -or $launch.releaseVersion -cne $env:TSUGI_VERSION -or $launch.edition -cne 'kai' -or $launch.distribution -cne 'tsugi' -or $launch.payloadSha256 -cne $seen['Tsugi-windows-x64.zip'] -or -not $launch.visibleNativeWindow -or -not $launch.freshPortableProfile) { throw 'Wrong migration native launch evidence' }
+          $migration = Get-Content -LiteralPath 'installer-output/native-install-migration/final-nondiagnostic-migration.json' -Raw | ConvertFrom-Json
+          if ($migration.result -cne 'passed' -or $migration.source_commit -cne $env:GITHUB_SHA -or $migration.source_ref -cne $env:GITHUB_REF -or $migration.source_run -cne $env:GITHUB_RUN_ID -or $migration.version -cne $env:TSUGI_VERSION -or $migration.stable_ready_ms -le 0 -or $migration.native_pid -le 0) { throw 'Final non-diagnostic migration evidence mismatch' }
+          foreach ($lane in @('migration','current-helper','fresh-repair','manual','1.1.8-repair','current-repair','older')) {
+            $proof=Get-Content -LiteralPath "installer-output/native-install-$lane/standard-token.json" -Raw | ConvertFrom-Json
+            if ($proof.admin -or $proof.sid -notmatch '^S-1-5-21-' -or $proof.station -cne 'WinSta0' -or $proof.desktop -cne 'Default' -or -not $proof.profile -or -not $proof.localAppData) { throw "Missing genuine standard-account installer witness: $lane" }
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: kai-installer-visual-evidence
+          path: kai-installer-visual-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-v1.1.10-test-windows-x64
+          path: installer-output/
+          if-no-files-found: error
+          retention-days: 14
