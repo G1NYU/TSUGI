@@ -89,6 +89,17 @@ describe('Tsugi installer session',()=>{
     await checkTsugiRelease();
     expect(getTsugiUpdateSnapshot()).toEqual({phase:'idle'});
   });
+  it('never requests administrator authorization from background pre-download',async()=>{
+    bridge.appBridge.mockReturnValue({platform:'windows',tsugiReleaseCheck:true,tsugiReleaseInstall:true,subscribe:()=>()=>{}});
+    const portablePackage={name:'Tsugi-windows-x64.zip',bytes:12000,sha256:'d'.repeat(64)};
+    const machine={...row,currentCommit:'c'.repeat(40),status:'newer-release',canDownload:true,packageName:'Tsugi-windows-x64-setup.exe',portablePackage,installMode:'fast',installReason:'machine-eligible',setupAvailable:true};
+    bridge.ask.mockResolvedValueOnce({data:machine});
+    await checkTsugiRelease();
+    const calls=bridge.ask.mock.calls.length;
+    await downloadTsugiUpdate(false,'fast');
+    expect(bridge.ask.mock.calls.length).toBe(calls);
+    expect(getTsugiUpdateSnapshot()).toEqual({phase:'idle'});
+  });
 });
 
 it('allows release notes links only in the current edition repository',()=>{

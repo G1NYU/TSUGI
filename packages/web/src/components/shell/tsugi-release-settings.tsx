@@ -35,7 +35,10 @@ export function TsugiReleaseShortcut({className='',disabled=false}:{className?:s
 const mib=(bytes:number)=>new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(bytes/1048576);
 function updateError(error:string){
   switch(error){
-    case 'update-fast-unavailable':return t`Fast preparation couldn’t finish. TSUGI is still open; retry or choose the Windows installer separately.`;
+    case 'update-authorization-cancelled':return t`Windows administrator approval was canceled. TSUGI is still open; retry when you’re ready.`;
+    case 'update-authorization-unavailable':return t`Windows administrator approval couldn’t start. TSUGI is still open. Check your Windows account and retry.`;
+    case 'update-other-session-active':return t`Another Windows session is using TSUGI. Close that copy before trying again.`;
+    case 'update-fast-unavailable':return t`Fast preparation couldn’t finish. TSUGI is still open. Retry or check for an update again.`;
     case 'update-release-changed':return t`The release changed while downloading. Close this window and check for updates again.`;
     case 'update-integrity':return t`The update didn’t pass verification. Download it again.`;
     case 'update-manual-setup-required':return t`This update needs the official Windows installer. Open the release on GitHub.`;
@@ -50,6 +53,7 @@ function updateError(error:string){
 }
 function updateTitle(update:TsugiUpdate){
   switch(update.phase){
+    case 'authorizing':return t`Waiting for Windows approval`;
     case 'downloading':return t`Downloading update`;
     case 'verifying-hash':return t`Verifying download`;
     case 'verifying-stage':return t`Preparing update`;
@@ -66,7 +70,7 @@ function UpdateDialog({update,release,releaseUrl,onClose}:{update:TsugiUpdate;re
     const node=dialog.current;
     if(node&&!node.open)node.showModal();
   },[]);
-  const progress=update.phase==='downloading'||update.phase==='verifying-hash'||update.phase==='verifying-stage'?update:null;
+  const progress=update.phase==='authorizing'||update.phase==='downloading'||update.phase==='verifying-hash'||update.phase==='verifying-stage'?update:null;
   const ready=update.phase==='ready-to-restart'?update:null;
   const downloaded=progress?mib(progress.bytesDownloaded):'';
   const total=progress?mib(progress.totalBytes):'';
@@ -84,12 +88,12 @@ function UpdateDialog({update,release,releaseUrl,onClose}:{update:TsugiUpdate;re
     </header>
     {update.phase!=='idle'&&<small className="tsugi-release-version">{setup?<Trans>Windows installer</Trans>:<Trans>Fast update</Trans>}</small>}
     {progress&&<>
-      {progress.phase==='downloading'?<p>{setup?<Trans>Downloading the Windows installer. Installation will take longer after TSUGI closes.</Trans>:<Trans>You can close this window. The download will continue while you use TSUGI.</Trans>}</p>:
+      {progress.phase==='authorizing'?<p><Trans>Approve Windows administrator access when prompted. TSUGI stays open.</Trans></p>:progress.phase==='downloading'?<p>{setup?<Trans>Downloading the Windows installer. Installation will take longer after TSUGI closes.</Trans>:<Trans>You can close this window. The download will continue while you use TSUGI.</Trans>}</p>:
         progress.phase==='verifying-stage'?<p><Trans>Preparing and checking the new version while TSUGI stays open.</Trans></p>:<p>{setup?<Trans>Checking the Windows installer against the published SHA-256 checksum.</Trans>:<Trans>Checking the download against the published SHA-256 checksum.</Trans>}</p>}
-      <StagedProgressBar stages={stages} current={progress.phase==='downloading'?0:1} label={label}
+      <StagedProgressBar stages={stages} current={progress.phase==='authorizing'||progress.phase==='downloading'?0:1} label={label}
         value={progress.phase==='downloading'&&progress.totalBytes>0?progress.bytesDownloaded:undefined} max={progress.totalBytes}
         valueText={progress.phase==='downloading'&&progress.totalBytes>0?t`${downloaded} of ${total} MiB`:label}/>
-      {progress.phase!=='verifying-stage'&&progress.totalBytes>0&&<div className="tsugi-update-transfer" aria-hidden="true">
+      {progress.phase!=='authorizing'&&progress.phase!=='verifying-stage'&&progress.totalBytes>0&&<div className="tsugi-update-transfer" aria-hidden="true">
         <span><Trans>{downloaded} of {total} MiB</Trans></span>
         {progress.phase==='downloading'&&progress.speed>0&&<span><Trans>{speed} MiB/s</Trans></span>}
       </div>}
@@ -127,7 +131,8 @@ export function TsugiReleaseSettings(){
   const downloadable=offered&&release.canDownload===true&&supportsTsugiReleaseInstall()&&(release.installMode==='fast'||release.installMode==='setup');
   const setupOnly=release?.installMode==='setup';
   const active=update.phase!=='idle';
-  const updating=update.phase==='downloading'||update.phase==='verifying-hash'||update.phase==='verifying-stage'||update.phase==='installing';
+  const displaySetup=active?update.mode==='setup':setupOnly;
+  const updating=update.phase==='authorizing'||update.phase==='downloading'||update.phase==='verifying-hash'||update.phase==='verifying-stage'||update.phase==='installing';
   const installed=readTsugiInstalledBuild();
   const version=installed.version??release?.currentVersion??(release?.status==='same-build'?release.latestTag.slice(1):null);
   const installedCommit=installed.commit??release?.currentCommit;
@@ -149,11 +154,11 @@ export function TsugiReleaseSettings(){
       <div role={error?'alert':'status'} aria-atomic="true">
         <strong>{title}</strong>
         {error?<p>{error==='rate-limit'?<Trans>GitHub is limiting update checks. Try again later.</Trans>:<Trans>Check your connection and try again.</Trans>}</p>:
-          offered?<p>{latestTag}{setupOnly&&<> · <Trans>{packageSize} MiB</Trans></>}</p>:
+          offered?<p>{latestTag}{displaySetup&&<> · <Trans>{packageSize} MiB</Trans></>}</p>:
           release&&release.status!=='same-build'?<p><Trans>Latest stable: {latestTag}. Automatic installation isn’t available for this build.</Trans></p>:null}
       </div>
-      {offered&&release.installMode==='fast'&&<p>{release.installReason==='machine-eligible'?<Trans>Fast update · approve Windows administrator access before restart</Trans>:<Trans>Fast update · prepares before restart</Trans>}</p>}
-      {offered&&setupOnly&&<p><Trans>Windows installer · longer installation after closing</Trans></p>}
+      {offered&&!displaySetup&&release.installMode==='fast'&&<p>{release.installReason==='machine-eligible'?<Trans>Fast update · approve Windows administrator access before restart</Trans>:<Trans>Fast update · prepares before restart</Trans>}</p>}
+      {offered&&displaySetup&&<p><Trans>Windows installer · longer installation after closing</Trans></p>}
       {offered&&release.installMode==='manual'&&<p><Trans>Open the official release for installer repair. TSUGI cannot safely apply this update automatically.</Trans></p>}
       {currentLabel&&<p className="tsugi-release-version"><Trans>Installed {currentLabel}</Trans></p>}
     </div>
@@ -162,7 +167,7 @@ export function TsugiReleaseSettings(){
         setPopup(true);
         if(update.phase==='ready-to-restart'&&!update.retryError)void installTsugiUpdate();
         else if(!active)void downloadTsugiUpdate(true,setupOnly?'setup':'fast');
-      }}>{active?(update.phase==='ready-to-restart'?(update.retryError?<Trans>View downloaded update</Trans>:<Trans>Install update</Trans>):<Trans>View update progress</Trans>):setupOnly?<Trans>Download and install (Windows installer)</Trans>:<Trans>Download and install</Trans>}</button>}
+      }}>{active?(update.phase==='ready-to-restart'?(update.retryError?<Trans>View downloaded update</Trans>:update.mode==='setup'?<Trans>Install Windows update</Trans>:<Trans>Install update</Trans>):<Trans>View update progress</Trans>):setupOnly?<Trans>Download and install (Windows installer)</Trans>:<Trans>Download and install</Trans>}</button>}
       <button type="button" className="tsugi-read-action" disabled={busy||updating} onClick={()=>{
         setBusy(true);setError(null);
         void checkTsugiRelease().catch((reason:unknown)=>setError(
@@ -187,7 +192,7 @@ export function TsugiReleaseSettings(){
       }}/>
     </label>
     {supportsTsugiReleaseInstall()&&<label className="tsugi-reader-setting-toggle">
-      <span><strong><Trans>Download updates in the background</Trans></strong><small><Trans>Requires startup checks. Prepares fast updates automatically; restart only when you choose Install update. Full Windows installers require a separate choice. Turning off stops future background downloads.</Trans></small></span>
+      <span><strong><Trans>Download updates in the background</Trans></strong><small><Trans>Requires startup checks. Prepares fast updates when no administrator approval is needed. Restart only when you choose Install update. Full Windows installers and administrator approval require a separate choice.</Trans></small></span>
       <input className="tsugi-settings-switch" type="checkbox" checked={background} disabled={!automatic} onChange={event=>{
         setPreferenceError(false);
         try{writeTsugiAutoDownload(event.currentTarget.checked);setBackground(event.currentTarget.checked);void prepareTsugiUpdateInBackground();}
