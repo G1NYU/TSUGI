@@ -18,6 +18,7 @@ use zip::{CompressionMethod, ZipArchive};
 mod staging;
 pub mod version_journal;
 pub mod version_inventory;
+pub mod version_layout;
 pub use staging::{prepare_version, probe_stage_package, PreparedVersion, StagingReport};
 
 pub const MAX_PACKAGE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
