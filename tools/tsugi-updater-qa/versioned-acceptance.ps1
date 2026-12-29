@@ -130,7 +130,7 @@ function Read-Ready($Controller,$Target) {
             # This is an isolated local diagnostic fixture; record the actual
             # controller reason and stderr, not merely its generic phase.
             $detail=$row | ConvertTo-Json -Compress -Depth 6
-            $stderr=if($Controller.Process.WaitForExit(5000)) { $Controller.Errors.Result } else { '<controller still exiting>' }
+            $stderr=if($Controller.Process.WaitForExit(5000) -and $Controller.Errors.Wait(1000)) { $Controller.Errors.Result } else { '<stderr not closed>' }
             throw "Fixture controller preparation error: $detail; stderr: $stderr"
         } else { throw "Unexpected preparation phase: $($row.phase)" }
     } while ($true)
@@ -143,10 +143,16 @@ function Send-Permit($Controller) {
 function Await-Exit($Controller,[switch]$ExpectFailure) {
     if (-not $Controller.Process.WaitForExit(90000)) { throw 'Versioned controller still running; leave disposable runner intact.' }
     $code=$Controller.Process.ExitCode
-    $err=$Controller.Errors.Result
+    Write-Host "Fixture controller exact process pid=$($Controller.Process.Id) exit=$code"
     if ($ExpectFailure) {
         if ($code -eq 0) { throw 'Controller unexpectedly reported success' }
-    } elseif ($code -ne 0) { throw "Versioned controller failed ($code): $err" }
+    } elseif ($code -ne 0) {
+        # The exact controller has exited. A real spawned child can retain a
+        # duplicated stderr pipe handle; do not make test completion wait for
+        # descendant EOF. The process exit code and journal remain authoritative.
+        $err=if($Controller.Errors.Wait(1000)) {$Controller.Errors.Result} else {'<stderr pipe still held by descendant>'}
+        throw "Versioned controller failed ($code): $err"
+    }
     $Controller.Process.Dispose()
 }
 function Assert-Denied($Controller,$Old,[switch]$NoJournal) {
@@ -249,12 +255,24 @@ try {
         $normal=New-Controller $launcher $old $B
         Read-Ready $normal $B
         Assert-OldVisible $old
+        $report.prepared_ms=[Math]::Round($normal.PreparedMs,1)
+        $permitAt=[Diagnostics.Stopwatch]::GetTimestamp()
         Send-Permit $normal
+        $closeAt=[Diagnostics.Stopwatch]::GetTimestamp()
+        $oldId=$old.Id
+        Write-Host 'Fixture permitted; requesting actual old window graceful close'
         Close-ExactApp $old $legacyExe
-        $chosen=Wait-StageSelection $A.Commit $B
+        Write-Host 'Fixture exact old process exited; observing actual new window and durable commit'
+        $outcome=Wait-FastOutcome $A.Commit $B $oldId
+        $chosen=$outcome.Root
+        $new=$outcome.Process
         $newExe=Join-Path $chosen 'current/Tsugi.exe'
-        $new=Wait-ExactApp $newExe $B.Files['current/Tsugi.exe'] $old.Id
+        $report.close_to_visible_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($closeAt,$outcome.VisibleAt).TotalMilliseconds,1)
+        $report.permit_to_visible_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($permitAt,$outcome.VisibleAt).TotalMilliseconds,1)
+        $report.close_to_committed_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($closeAt,$outcome.CommittedAt).TotalMilliseconds,1)
+        Write-Host "FAST_CLOSE_TO_VISIBLE_MS=$($report.close_to_visible_ms) FAST_PERMIT_TO_VISIBLE_MS=$($report.permit_to_visible_ms) FAST_COMMITTED_MS=$($report.close_to_committed_ms) PREPARED_LOCAL_MS=$($report.prepared_ms) old=$oldId new=$($new.Id)"
         Await-Exit $normal
+        $report.close_to_controller_exit_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($closeAt).TotalMilliseconds,1)
         $activeRoot=Assert-Committed $root $B
         if (-not (Same-Path $activeRoot $chosen)) { throw 'Active stage does not match exact visible B' }
         Assert-Payload $activeRoot $B
@@ -291,7 +309,9 @@ try {
         Read-Ready $failed $B
         Assert-OldVisible $old
         Send-Permit $failed
+        Write-Host 'Fixture rejected trial permitted; requesting old window graceful close'
         Close-ExactApp $old $legacyExe
+        Write-Host 'Fixture exact old process exited; observing actual rejected trial child'
         $trialRoot=Wait-StageSelection $A.Commit $B
         $trialExe=Join-Path $trialRoot 'current/Tsugi.exe'
         $trialApp=Wait-ExactApp $trialExe $B.Files['current/Tsugi.exe'] $old.Id
@@ -599,7 +619,7 @@ try {
         Assert-Profile $profile
         Pass 'complete versioned uninstall removes only owned paths; user profile/unknown directory survive'
     }
-    if ($Lane -eq 'migration' -and ($report.close_to_visible_ms -gt 5000 -or $report.close_to_committed_ms -gt 5000)) { throw 'Fast handoff exceeded the five-second visible/committed acceptance limit.' }
+    if ($Lane -in @('migration','staged-uninstall') -and ($report.close_to_visible_ms -gt 5000 -or $report.close_to_committed_ms -gt 5000)) { throw 'Fast handoff exceeded the five-second visible/committed acceptance limit.' }
     $report.result='passed'
 } catch {
     $report.result='failed'

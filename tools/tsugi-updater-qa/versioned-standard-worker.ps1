@@ -87,7 +87,21 @@ $pwsh=(Get-Command pwsh).Source
 # restored tray-app descendants in the separate failure lane.
 $worker=Start-Process -FilePath $pwsh -ArgumentList @('-NoLogo','-NoProfile','-File',('"' + $entry + '"'),'-InputFile',('"' + $inputPath + '"')) -Credential $credential -LoadUserProfile -WorkingDirectory (Join-Path $root 'scripts') -PassThru
 $timeout=if ($ProbeOnly) {60000} else {30*60*1000}
-if (-not $worker.WaitForExit($timeout)) { throw 'Standard worker still running. Leave disposable runner intact.' }
+# Emit only concise fixture milestones while the exact disposable child runs.
+# The complete transcript is still copied after its exit.
+$workerClock=[Diagnostics.Stopwatch]::StartNew()
+$printed=0
+$workerLog=Join-Path $root 'worker-evidence/standard-worker.log'
+while (-not $worker.WaitForExit(5000)) {
+    if (Test-Path -LiteralPath $workerLog) {
+        $lines=@(Get-Content -LiteralPath $workerLog -ErrorAction SilentlyContinue)
+        for ($i=$printed; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^(PASS|Fixture controller phase:|Stable launcher pid=|FAST_CLOSE_TO_VISIBLE_MS=|Fixture permitted;|Fixture exact old process exited;|Fixture rejected trial permitted;|WORKER FAILURE:)') { Write-Host $lines[$i] }
+        }
+        $printed=$lines.Count
+    }
+    if ($workerClock.ElapsedMilliseconds -gt $timeout) { throw 'Standard worker still running. Leave disposable runner intact.' }
+}
 $evidence=if ($ProbeOnly) {Join-Path $env:RUNNER_TEMP 'standard-worker-proof'} else {$Settings.Evidence}
 New-Item -ItemType Directory -Path $evidence -Force | Out-Null
 foreach ($item in Get-ChildItem -LiteralPath (Join-Path $root 'worker-evidence') -File) {

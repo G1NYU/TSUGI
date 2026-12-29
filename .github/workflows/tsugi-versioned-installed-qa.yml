@@ -129,7 +129,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [migration]
+        lane: [staged-uninstall, failed-trial-close-to-tray]
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
