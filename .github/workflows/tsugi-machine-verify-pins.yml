@@ -1,0 +1,88 @@
+name: TSUGI independently verify private machine fixture pins
+on:
+  push:
+    branches:
+      - research/tsugi-machine-verify-pins-*
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [a,b]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Independently verify immutable artifact, nested ZIP and exact private receipts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          pins=tools/tsugi-machine-qa/fixture-pins.json
+          jq -e '.format == 1 and .fixture_only == true' "$pins" >/dev/null
+          id="$(jq -er --arg lane "$LANE" '.[$lane].artifact_id | tostring' "$pins")"
+          run="$(jq -er --arg lane "$LANE" '.[$lane].run_id | tostring' "$pins")"
+          commit="$(jq -er --arg lane "$LANE" '.[$lane].commit' "$pins")"
+          digest="$(jq -er --arg lane "$LANE" '.[$lane].artifact_sha256' "$pins")"
+          [[ "$id" =~ ^[0-9]+$ && "$run" =~ ^[0-9]+$ && "$commit" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/G1NYU/TSUGI/actions/artifacts/$id" | jq -e --arg id "$id" --arg run "$run" --arg commit "$commit" --arg digest "sha256:$digest" '
+            (.id|tostring) == $id and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$commit and .digest==$digest and (.expired|not)
+          ' >/dev/null
+          gh api "repos/G1NYU/TSUGI/actions/runs/$run" | jq -e --arg commit "$commit" '.conclusion=="success" and .head_sha==$commit and (.head_branch|startswith("research/tsugi-machine-fixture-"))' >/dev/null
+          archive="$RUNNER_TEMP/fixture.zip"
+          curl --fail --location --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' -o "$archive" "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$id/zip"
+          printf '%s  %s\n' "$digest" "$archive" | sha256sum --check
+          python3 - "$pins" "$LANE" "$archive" <<'PY'
+          import hashlib, json, pathlib, re, shutil, sys, tempfile, zipfile
+          pins=json.load(open(sys.argv[1])); lane=sys.argv[2]; pin=pins[lane]
+          with zipfile.ZipFile(sys.argv[3]) as outer:
+              names=outer.namelist()
+              assert len({n.lower() for n in names})==len(names), 'duplicate artifact paths'
+              def unique(leaf):
+                  p=[n for n in names if pathlib.PurePosixPath(n).name==leaf and not n.endswith('/')]
+                  assert len(p)==1,(leaf,p)
+                  return p[0]
+              def j(leaf):
+                  return json.loads(outer.read(unique(leaf)).decode('utf-8-sig'))
+              def sha(name,dest=None):
+                  h=hashlib.sha256()
+                  with outer.open(name) as stream:
+                      for chunk in iter(lambda:stream.read(1024*1024),b''):
+                          h.update(chunk)
+                          if dest: dest.write(chunk)
+                  return h.hexdigest()
+              assert sha(unique('Tsugi-windows-x64-setup.exe'))==pin['setup_sha256']
+              assert outer.read(unique('SHA256SUMS.txt')).decode('ascii').splitlines()==[
+                  pin['setup_sha256']+'  Tsugi-windows-x64-setup.exe',
+                  pin['zip_sha256']+'  Tsugi-windows-x64.zip']
+              fixture=j('FIXTURE-ONLY.json'); installer=j('INSTALLER-INFO.json'); helper=j('MACHINE-HELPER-INFO.json'); launch=j('NATIVE-LAUNCH-INFO.json')
+              assert fixture['fixture_only'] is True and fixture['publish_forbidden'] is True and fixture['fixture_compile_flag']=='TSUGI_MACHINE_UPDATE_FIXTURE=1'
+              assert fixture['sourceCommit']==pin['commit'] and fixture['version']==pin['version'] and str(fixture['run_id'])==str(pin['run_id'])
+              assert fixture['setup_sha256']==pin['setup_sha256'] and fixture['zip_sha256']==pin['zip_sha256'] and fixture['helper_sha256']==pin['helper_sha256']
+              assert installer['repository']=='G1NYU/TSUGI' and installer['commit']==pin['commit'] and installer['tag']=='v'+pin['version'] and str(installer['run_id'])==str(pin['run_id'])
+              assert installer['installer_sha256']==pin['setup_sha256'] and installer['portable_payload_sha256']==pin['zip_sha256'] and installer['machine_updater_sha256']==pin['helper_sha256']
+              assert installer['machine_launcher_protocol']==1 and installer['machine_fixture_only'] is True
+              assert helper['repository']=='G1NYU/TSUGI' and helper['commit']==pin['commit'] and helper['releaseVersion']==pin['version'] and str(helper['run_id'])==str(pin['run_id'])
+              assert helper['machine_fixture_only'] is True and helper['machine_updater_sha256']==pin['helper_sha256'] and helper['architecture']=='windows-x64'
+              assert len(helper['machine_static_imports'])>=2 and all(re.fullmatch(r'[a-z0-9_.-]+\.dll',x) and not re.search(r'mpv|ffmpeg|vulkan|webview|vcruntime|msvcp[0-9]|libssl|libcrypto',x) for x in helper['machine_static_imports'])
+              assert launch['sourceCommit']==pin['commit'] and launch['releaseVersion']==pin['version'] and launch['payloadSha256']==pin['zip_sha256'] and launch['visibleNativeWindow'] and launch['freshPortableProfile']
+              with tempfile.TemporaryFile() as temp:
+                  assert sha(unique('Tsugi-windows-x64.zip'),temp)==pin['zip_sha256']
+                  temp.seek(0)
+                  with zipfile.ZipFile(temp) as inner:
+                      files=inner.namelist()
+                      assert len({n.rstrip('/').lower() for n in files})==len(files)
+                      b=json.loads(inner.read('BUILD-INFO.json').decode('utf-8-sig'))
+                      assert b['repository']=='G1NYU/TSUGI' and b['commit']==pin['commit'] and b['releaseVersion']==pin['version'] and str(b['run_id'])==str(pin['run_id'])
+                      assert b['machine_fixture_only'] is True and type(b['machine_launcher_protocol']) is int and b['machine_launcher_protocol']==1 and type(b['launcher_protocol']) is int and b['launcher_protocol']==1
+                      assert b['ref'].startswith('refs/heads/research/tsugi-machine-fixture-') and b['architecture']=='windows-x64' and b['distribution']=='tsugi'
+                      assert inner.read('.portable')==b'' and not {'TsugiMachineUpdater.exe','current/TsugiMachineUpdater.exe','.tsugi-versioned-machine','.tsugi-machine-gate','.tsugi-machine-versions','.tsugi-installed'}.intersection(files)
+          print('PASS independently verified private-only exact fixture', lane, pin['commit'], pin['version'], pin['setup_sha256'], pin['zip_sha256'], pin['helper_sha256'])
+          PY

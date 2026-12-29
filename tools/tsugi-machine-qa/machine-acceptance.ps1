@@ -114,8 +114,10 @@ function Install-Default([string]$Path,[string]$Digest,[switch]$FreshAllUsers){
     # next Setup must reuse existing HKLM scope and canonical folder.
     $args='/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=desktopicon'
     if($FreshAllUsers){$args='/ALLUSERS '+$args}
+    $clock=[Diagnostics.Stopwatch]::StartNew()
     $p=Start-Process -FilePath $Path -ArgumentList $args -Wait -PassThru
     if($p.ExitCode -ne 0){throw "Default Setup exited $($p.ExitCode)"}
+    return [Math]::Round($clock.Elapsed.TotalMilliseconds,1)
 }
 function Assert-WorkerProfile($Worker,$Profile){
     $token=Get-Content -LiteralPath (Join-Path $lab "$($Worker.Role)-evidence/standard-token.json") -Raw|ConvertFrom-Json
@@ -127,12 +129,12 @@ function Assert-WorkerProfile($Worker,$Profile){
     if(-not (Same-Path $Profile.Data (Join-Path $expectedRoot "installed-updater-$id.txt")) -or -not (Same-Path $Profile.WebView (Join-Path $expectedRoot "WebView2/installed-updater-$id.txt"))){throw 'Untrusted profile witness path'}
     Assert-Profile $Profile
 }
-$report=[ordered]@{format=1;fixture_only=$true;mode=$Mode;result='pending';old_commit=$old.Commit;a_commit=$A.Commit;b_commit=if($B){$B.Commit}else{$null};uac_secure_desktop_exercised=$false;real_separate_admin_token=$false;fixture_observation_grants=0;checks=@();timings=$null}
+$report=[ordered]@{format=1;fixture_only=$true;mode=$Mode;result='pending';old_commit=$old.Commit;a_commit=$A.Commit;b_commit=if($B){$B.Commit}else{$null};uac_secure_desktop_exercised=$false;real_separate_admin_token=$false;fixture_observation_grants=0;checks=@();setupTimings=@{};timings=$null}
 $primary=$null;$secondary=$null;$helper=$null
 function Pass([string]$Message){$report.checks+=@($Message);Write-Host "PASS $Message"}
 try{
     if($Mode -cne 'fresh'){
-    Install-Default $oldSetupPath $oldSetup
+    $report.setupTimings.legacySetupMs=Install-Default $oldSetupPath $oldSetup
     Assert-Registration $root $old.Version -AllUsers
     Assert-Payload $root $old
     Assert-Links $root -AllUsers -Legacy
@@ -140,12 +142,13 @@ try{
     Pass 'actual public1.1.9 Setup no override installed canonical HKLM legacy'
     $primary=Create-Standard 'primary'
     $v=Signal-From $primary 'old-visible'
+    $report.setupTimings.legacyVisibleMs=$v.visibleMs
     $null=Assert-ExactProcessOwner ([int]$v.pid) (Join-Path $root 'current/Tsugi.exe') $old.Files['current/Tsugi.exe'] $primary.Sid $hostSession
     Signal-To $primary 'close-old'
     $null=Signal-From $primary 'old-closed'
-    Install-Default $aSetupPath $m.a.setup_sha256
+    $report.setupTimings.machineMigrationSetupMs=Install-Default $aSetupPath $m.a.setup_sha256
     } else {
-        Install-Default $aSetupPath $m.a.setup_sha256 -FreshAllUsers
+        $report.setupTimings.machineFreshSetupMs=Install-Default $aSetupPath $m.a.setup_sha256 -FreshAllUsers
         Pass 'fresh explicit All Users Setup installed canonical protected machine scope, no scope ambiguity'
     }
     Assert-Registration $root $A.Version -AllUsers
@@ -156,6 +159,9 @@ try{
     if($Mode -ceq 'fresh'){$primary=Create-Standard 'primary'}
     else{Signal-To $primary 'migration-complete'}
     $v=Signal-From $primary 'a-visible'
+    $report.setupTimings.machineVisibleMs=$v.visibleMs
+    $report.setupTimings.machineStableReadyMs=$v.readyMs
+    Write-Host "MACHINE_SETUP_TIMINGS=$($report.setupTimings|ConvertTo-Json -Compress)"
     $oldApp=Assert-ExactProcessOwner ([int]$v.pid) (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession
     if($Mode -ceq 'fresh'){Pass 'fresh machine stable launcher opened actual ordinary-account window and protected root'}
     else{Pass 'actual scope-preserving machine migration reopened ordinary original-user direct current app, stable shortcuts/marker/gate and protected root'}

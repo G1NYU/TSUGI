@@ -46,10 +46,11 @@ $profile=$null
 if($mode -cne 'fresh'){
 $old=Get-ZipWitness $Config.old.zip $Config.old.zip_sha256 $Config.old.commit $Config.old.version
 Assert-Registration $root $old.Version -AllUsers
+$launchAt=[Diagnostics.Stopwatch]::GetTimestamp()
 $start=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
 $app=Wait-ExactApp $legacyExe $old.Files['current/Tsugi.exe']
 $profile=New-ProfileWitness $data $nonce
-Signal 'old-visible' @{pid=$app.Id;sid=$sid;session=$session}
+Signal 'old-visible' @{pid=$app.Id;sid=$sid;session=$session;visibleMs=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($launchAt,$app.TsugiObservedAt).TotalMilliseconds,1)}
 $null=Command 'close-old'
 Close-ExactApp $app $legacyExe
 Signal 'old-closed'
@@ -63,16 +64,19 @@ Assert-NoStandardWrites $root
 if($profile){Assert-Profile $profile}
 # Fresh installs use the actual stable shortcut. Legacy v1.1.9 handoff
 # directly reopens current/Tsugi.exe after the first machine migration.
+$launchAt=[Diagnostics.Stopwatch]::GetTimestamp()
+$readyMs=$null
 if($mode -ceq 'fresh'){
     $start=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
     $app=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe']
     if(-not $start.WaitForExit(45000) -or $start.ExitCode -ne 0){throw 'Fresh machine stable launcher readiness failed'}
+    $readyMs=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($launchAt).TotalMilliseconds,1)
     $profile=New-ProfileWitness $data $nonce
 } else {
     $start=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
     $app=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe']
 }
-Signal 'a-visible' @{pid=$app.Id;sid=$sid;session=$session}
+Signal 'a-visible' @{pid=$app.Id;sid=$sid;session=$session;visibleMs=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($launchAt,$app.TsugiObservedAt).TotalMilliseconds,1);readyMs=$readyMs}
 if($mode -cin @('fresh','migration')){
     $null=Command 'close-a'
     Close-ExactApp $app $legacyExe
@@ -123,8 +127,9 @@ if($phase.phase -ceq 'error' -and $mode -ceq 'other-user'){
     # arguments after this explicit authorization. This is a lab stand-in
     # for successful UAC approval, not automation of the secure desktop.
     $helperPid=Receive-ExactHelperPid
-    $controller.StandardInput.WriteLine([string]$helperPid)
-    $controller.StandardInput.Flush()
+$pidReport=[Text.UTF8Encoding]::new($false).GetBytes((@{helper_pid=$helperPid}|ConvertTo-Json -Compress)+"`n")
+    $controller.StandardInput.BaseStream.Write($pidReport,0,$pidReport.Length)
+    $controller.StandardInput.BaseStream.Flush()
     $prepareAt=[Diagnostics.Stopwatch]::GetTimestamp()
     do{$phase=Read-Phase 600000}while($phase.phase -cnotin @('ready','error'))
     if($phase.phase -ceq 'error'){
@@ -197,7 +202,9 @@ if($phase.phase -ceq 'error' -and $mode -ceq 'other-user'){
                 if($phase.phase -cne 'fixture-authorize' -or [int]$phase.broker_pid -ne $controller.Id -or [int]$phase.parent_pid -ne $app.Id -or [string]$phase.nonce -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid elevated recovery preparation request'}
                 Signal 'recovery-authorization' @{brokerPid=$controller.Id;parentPid=$app.Id;requestNonce=[string]$phase.nonce}
                 $helperPid=Receive-ExactHelperPid 'recovery-'
-                $controller.StandardInput.WriteLine([string]$helperPid);$controller.StandardInput.Flush()
+                $pidReport=[Text.UTF8Encoding]::new($false).GetBytes((@{helper_pid=$helperPid}|ConvertTo-Json -Compress)+"`n")
+                $controller.StandardInput.BaseStream.Write($pidReport,0,$pidReport.Length)
+                $controller.StandardInput.BaseStream.Flush()
                 do{$phase=Read-Phase 600000}while($phase.phase -cnotin @('ready','error'))
                 if($phase.phase -cne 'ready' -or $phase.tag -cne "v$($B.Version)" -or $phase.commit -cne $B.Commit -or $phase.sha256 -cne $B.Digest){throw 'Protected recovery did not prepare exact candidate'}
                 $controller.StandardInput.Close()
