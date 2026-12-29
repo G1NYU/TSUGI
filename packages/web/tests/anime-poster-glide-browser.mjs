@@ -137,7 +137,7 @@ export async function assertFeaturedPosterGlide(page,screenshotDir){
 }
 
 export async function verifyAnimePosterGlideBrowser({browser,origin,installDesktopFixture,screenshotDir}){
-  const page=await browser.newPage({viewport:{width:1861,height:1096},locale:'en-GB',reducedMotion:'reduce'});
+  const page=await browser.newPage({viewport:{width:1861,height:1096},locale:'en-GB',reducedMotion:'no-preference'});
   page.setDefaultTimeout(18000);
   const art=await Promise.all(['art-train.webp','art-neon.webp','art-torii.webp','hero-kagezora.webp'].map(name=>readFile(new URL('../public/design/anime/'+name,import.meta.url))));
   const titles=Array.from({length:20},(_,i)=>({mal_id:57000+i,title:'Kai anime fixture '+(i+1),type:'TV',year:2026,season:'fall',rating:'PG-13 - Teens 13 or older',airing:i<3,members:20000-i*500,score:8.5,genres:[{name:'Fantasy'}],synopsis:'Synthetic anime catalogue synopsis.',images:{jpg:{image_url:`https://cdn.myanimelist.net/images/anime/7/${57000+i}.jpg`}}}));
@@ -221,12 +221,9 @@ export async function verifyAnimePosterGlideBrowser({browser,origin,installDeskt
     const featuredNames=await page.locator('[data-ui="anime-featured-shelf"] [data-ui="poster-card"]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label')));
     assert.deepEqual(featuredNames,titles.slice(0,16).map(item=>item.title),'ranked seasonal shelf includes completed titles and excludes unsafe filler');
     assert.equal(await page.locator('[data-ui="anime-featured-shelf"] [data-ui="poster-card"]').count(),16);
-    await assertFeaturedPosterGlide(page,screenshotDir);
-    // Exercise the current Kai hero rotation from the real Anime route.
-    // The historical Direct Watch hero verifier belongs to the retired shell.
-    await page.setViewportSize({width:1861,height:1096});
+    // Exercise autoplay before toggling the emulated OS motion preference;
+    // the initial mount uses normal motion, matching the actual startup.
     const hero=page.locator('.tsugi-anime-hero[data-feature-id]');
-    await hero.evaluate(el=>{for(let node=el;node;node=node.parentElement)if(node.scrollTop!==0)node.scrollTo({top:0,behavior:'instant'});});
     await hero.getByRole('button',{name:'Pause featured rotation',exact:true}).click();
     const pausedId=await hero.getAttribute('data-feature-id');
     await page.mouse.move(2,2);
@@ -236,7 +233,9 @@ export async function verifyAnimePosterGlideBrowser({browser,origin,installDeskt
     await hero.getByRole('button',{name:'Resume featured rotation',exact:true}).click();
     await page.mouse.move(2,2);
     await page.evaluate(()=>document.activeElement?.blur());
-    await page.waitForFunction(id=>document.querySelector('.tsugi-anime-hero')?.getAttribute('data-feature-id')!==id,pausedId,{timeout:12000});
+    await page.waitForFunction(id=>{const next=document.querySelector('.tsugi-anime-hero')?.getAttribute('data-feature-id');return !!next&&next!==id;},pausedId,{timeout:12000});
+    await hero.getByRole('button',{name:'Pause featured rotation',exact:true}).click();
+    await assertFeaturedPosterGlide(page,screenshotDir);
     assert.equal(seasonRequests,1,'previewing titles in the shared season shelf does not fetch another season');
     assert.ok(await page.evaluate(()=>!window.__stremioFixture.calls.some(c=>['stream','catalog','watch-history','prepare-playback'].includes(c.action?.kind))), 'selection only previews metadata, never starts retired Watch playback');
     // Real Discover must query all airing entries, not filter the 12-item
