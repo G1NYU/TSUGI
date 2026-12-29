@@ -175,7 +175,7 @@ impl ProcessWitness{
     pub fn integrity_rid(&self)->u32{self.integrity}
     pub fn medium(&self)->bool{!self.elevated&&(0x2000..0x3000).contains(&self.integrity)}
     pub fn creation_time(&self)->u64{self.creation}
-    pub fn alive(&self)->bool{unsafe{WaitForSingleObject(raw(&self.handle),0)}==WAIT_TIMEOUT}
+    pub fn alive(&self)->bool{(unsafe{WaitForSingleObject(raw(&self.handle),0)})==WAIT_TIMEOUT}
     pub fn wait_exit(&self,timeout:Duration)->Result<()>{
         if unsafe{WaitForSingleObject(raw(&self.handle),millis(timeout))}!=WAIT_OBJECT_0{return Err(BUSY)}
         Ok(())
@@ -231,7 +231,7 @@ impl ElevatedProcess{
         Ok(Self{handle,pid})
     }
     pub fn pid(&self)->u32{self.pid}
-    pub fn alive(&self)->bool{unsafe{WaitForSingleObject(raw(&self.handle),0)}==WAIT_TIMEOUT}
+    pub fn alive(&self)->bool{(unsafe{WaitForSingleObject(raw(&self.handle),0)})==WAIT_TIMEOUT}
     pub fn wait_exit(&self,timeout:Duration)->Result<()>{
         if unsafe{WaitForSingleObject(raw(&self.handle),millis(timeout))}!=WAIT_OBJECT_0{return Err(BUSY)}Ok(())
     }
@@ -282,11 +282,15 @@ fn bound_peer(pipe:&OwnedHandle,server:bool,expected:u32,alive:impl Fn()->bool)-
 /// One overlapped operation owns its event, buffer and OVERLAPPED until
 /// completion. Cancellation is drained before returning so no kernel IO
 /// can access stack/buffer memory after any timeout, failure or disconnect.
-fn operation(handle:&OwnedHandle,deadline:Instant,connect:bool,start:impl FnOnce(*mut Overlapped,*mut u32)->i32)->Result<u32>{
+fn operation(handle:&OwnedHandle,deadline:Instant,connect:bool,start:impl FnOnce(*mut Overlapped)->i32)->Result<u32>{
     let event=owned(unsafe{CreateEventW(null(),1,0,null())})?;
     let mut overlapped=Overlapped{internal:0,internal_high:0,offset:0,offset_high:0,event:raw(&event)};
     let mut count=0;
-    if start(&mut overlapped,&mut count)!=0{return Ok(count)}
+    if start(&mut overlapped)!=0{
+        if connect{return Ok(0)}
+        if unsafe{GetOverlappedResult(raw(handle),&mut overlapped,&mut count,0)}!=0{return Ok(count)}
+        return Err(UNAVAILABLE)
+    }
     match io::Error::last_os_error().raw_os_error(){
         Some(ERROR_PIPE_CONNECTED) if connect=>return Ok(0),
         Some(ERROR_IO_PENDING)=>{},
@@ -311,7 +315,7 @@ impl Pipe{
             current.session_id()!=caller.session_id()||!caller.alive(){return Err(INTEGRITY)}
         let handle=server_pipe(nonce,caller.user_sid())?;
         let deadline=Instant::now()+timeout;
-        operation(&handle,deadline,true,|overlapped,_|unsafe{ConnectNamedPipe(raw(&handle),overlapped)})?;
+        operation(&handle,deadline,true,|overlapped|unsafe{ConnectNamedPipe(raw(&handle),overlapped)})?;
         bound_peer(&handle,false,caller.pid(),||caller.alive())?;
         Ok(Self{handle})
     }
@@ -325,8 +329,8 @@ impl Pipe{
     fn write_all(&self,mut bytes:&[u8],deadline:Instant)->Result<()>{
         while !bytes.is_empty(){
             remaining(deadline)?;
-            let n=operation(&self.handle,deadline,false,|ol,count|unsafe{
-                WriteFile(raw(&self.handle),bytes.as_ptr().cast(),bytes.len() as u32,count,ol)
+            let n=operation(&self.handle,deadline,false,|ol|unsafe{
+                WriteFile(raw(&self.handle),bytes.as_ptr().cast(),bytes.len() as u32,null_mut(),ol)
             })? as usize;
             if n==0||n>bytes.len(){return Err(INTEGRITY)}
             bytes=&bytes[n..];
@@ -336,8 +340,8 @@ impl Pipe{
     fn read_exact(&self,mut bytes:&mut[u8],deadline:Instant)->Result<()>{
         while !bytes.is_empty(){
             remaining(deadline)?;
-            let n=operation(&self.handle,deadline,false,|ol,count|unsafe{
-                ReadFile(raw(&self.handle),bytes.as_mut_ptr().cast(),bytes.len() as u32,count,ol)
+            let n=operation(&self.handle,deadline,false,|ol|unsafe{
+                ReadFile(raw(&self.handle),bytes.as_mut_ptr().cast(),bytes.len() as u32,null_mut(),ol)
             })? as usize;
             if n==0||n>bytes.len(){return Err(INTEGRITY)}
             bytes=&mut bytes[n..];
@@ -382,7 +386,7 @@ mod tests{
         let server=server_pipe(&token,now.user_sid()).unwrap();
         assert!(server_pipe(&token,now.user_sid()).is_err(),"existing server must reject first-instance spoof");
         let client=client_pipe(&token,Instant::now()+Duration::from_secs(3),||true).unwrap();
-        operation(&server,Instant::now()+Duration::from_secs(3),true,|ol,_|unsafe{ConnectNamedPipe(raw(&server),ol)}).unwrap();
+        operation(&server,Instant::now()+Duration::from_secs(3),true,|ol|unsafe{ConnectNamedPipe(raw(&server),ol)}).unwrap();
         assert_eq!(bound_peer(&server,false,now.pid()+1,||true),Err(INTEGRITY),"wrong endpoint rejected");
         assert_eq!(bound_peer(&client,true,now.pid(),||false),Err(INTEGRITY),"stale endpoint rejected");
         bound_peer(&server,false,now.pid(),||now.alive()).unwrap();
