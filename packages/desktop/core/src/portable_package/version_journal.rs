@@ -35,6 +35,14 @@ impl Version {
         }
     }
 
+    fn same_slot(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Legacy { .. }, Self::Legacy { .. }) => true,
+            (Self::Staged { nonce:a, .. }, Self::Staged { nonce:b, .. }) => a == b,
+            _ => false,
+        }
+    }
+
     pub fn commit(&self) -> &str {
         match self {
             Self::Legacy { commit } | Self::Staged { commit, .. } => commit,
@@ -81,25 +89,30 @@ impl Journal {
 
     fn valid(&self) -> bool {
         self.format == 1 && self.active.valid() &&
-        self.previous.as_ref().is_none_or(|v| v.valid() && v.commit() != self.active.commit()) &&
+        self.previous.as_ref().is_none_or(|v| v.valid() && v.commit() != self.active.commit() && !v.same_slot(&self.active)) &&
         self.trial.as_ref().is_none_or(|t| hex(&t.transaction, 32) &&
             t.target.valid() && matches!(t.target, Version::Staged { .. }) &&
-            t.target.commit() != self.active.commit() &&
-            self.previous.as_ref().is_none_or(|v| v.commit() != t.target.commit()))
+            t.target.commit() != self.active.commit() && !t.target.same_slot(&self.active) &&
+            self.previous.as_ref().is_none_or(|v| v.commit() != t.target.commit() && !v.same_slot(&t.target)))
     }
 
     /// The only selection ordinary launch may use, including recovery after
     /// a terminated updater. Uncommitted trials must never auto-promote.
     pub fn active(&self) -> &Version { &self.active }
     pub fn previous(&self) -> Option<&Version> { self.previous.as_ref() }
+    pub(super) fn references(&self, version: &Version) -> bool {
+        self.active.same_slot(version) ||
+            self.previous.as_ref().is_some_and(|v| v.same_slot(version)) ||
+            self.trial.as_ref().is_some_and(|t| t.target.same_slot(version))
+    }
 
     /// The exclusive update owner selects an exact verified candidate. The
     /// independent release check is responsible for preventing downgrades.
     pub fn begin(&mut self, transaction: String, target: Version) -> Result<()> {
         if self.trial.is_some() || !hex(&transaction, 32) || !target.valid() ||
             !matches!(target, Version::Staged { .. }) ||
-            target.commit() == self.active.commit() ||
-            self.previous.as_ref().is_some_and(|v| v.commit() == target.commit())
+            target.commit() == self.active.commit() || target.same_slot(&self.active) ||
+            self.previous.as_ref().is_some_and(|v| v.commit() == target.commit() || v.same_slot(&target))
         {
             return Err("Invalid or conflicting version trial.");
         }
@@ -142,7 +155,7 @@ mod tests {
     fn legacy() -> Version { Version::Legacy { commit: "a".repeat(40) } }
     fn staged(commit: char) -> Version {
         Version::Staged {
-            commit: commit.to_string().repeat(40), nonce: "d".repeat(32),
+            commit: commit.to_string().repeat(40), nonce: commit.to_string().repeat(32),
             package_sha256: "e".repeat(64), tree_sha256: "f".repeat(64),
         }
     }
