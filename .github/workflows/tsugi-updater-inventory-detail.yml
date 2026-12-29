@@ -1,0 +1,66 @@
+name: Exact upstream source archive inventory
+on:
+  push:
+    branches: [research/tsugi-updater-inventory-detail]
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Compare exact release ZIP entry identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, urllib.request, subprocess, zipfile
+          commits = {'1.1.6':'bc5071cb4b91b9cacbc03c147dac457a91fc45d9','1.1.7':'cc76a6478a7bff236f82fdf638f1d326402568a9'}
+          def inventory(v):
+              u=f'https://api.github.com/repos/G1NYU/TSUGI/releases/tags/v{v}'
+              req=urllib.request.Request(u, headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+              release=json.load(urllib.request.urlopen(req))
+              assert release['target_commitish']==commits[v] and not release['draft'] and not release['prerelease']
+              a=next(x for x in release['assets'] if x['name']=='Tsugi-windows-x64.zip')
+              p=f'{v}.zip'
+              subprocess.run(['curl','-fsSL','--retry','2',a['browser_download_url'],'-o',p],check=True)
+              with open(p,'rb') as f: assert 'sha256:'+hashlib.file_digest(f,'sha256').hexdigest()==a['digest']
+              out={}
+              with zipfile.ZipFile(p) as z:
+                  for e in z.infolist():
+                      if e.is_dir(): continue
+                      with z.open(e) as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+                      assert e.filename not in out
+                      out[e.filename]=(digest,e.file_size,e.compress_size)
+              return out
+          a,b=inventory('1.1.6'),inventory('1.1.7')
+          same={k for k in a.keys()&b.keys() if a[k][0]==b[k][0]}
+          diff=(b.keys()-same)
+          removed=a.keys()-b.keys()
+          print('Old/new files',len(a),len(b),'unchanged',len(same),'changed/added',len(diff),'removed',len(removed))
+          for label, keys in [('unchanged',same),('changed/added',diff),('all',b.keys())]:
+              print(label,'uncompressed bytes',sum(b[k][1] for k in keys),'ZIP compressed bytes',sum(b[k][2] for k in keys))
+          groups={}
+          for k in diff:
+              parts=k.split('/')
+              group='/'.join(parts[:2])
+              groups[group]=groups.get(group,0)+b[k][2]
+          print('Changed compressed groups',json.dumps(groups,sort_keys=True))
+          for k in sorted(diff,key=lambda k:b[k][2],reverse=True)[:30]:
+              print('Changed file',k,b[k][2], 'old', a.get(k,('absent',0,0))[2])
+          import tarfile, io
+          def tar_inventory(zip_path,name):
+              out={}
+              with zipfile.ZipFile(zip_path) as z, z.open(name) as stream, tarfile.open(fileobj=stream,mode='r|gz') as t:
+                  for e in t:
+                      if e.isfile():
+                          f=t.extractfile(e)
+                          out[e.name]=(e.mode, hashlib.file_digest(f,'sha256').hexdigest())
+                      else:
+                          out[e.name]=(e.type,e.linkname)
+              return out
+          for k in sorted(diff):
+              if k in a and k.endswith('.tar.gz'):
+                  x=tar_inventory('1.1.6.zip',k);y=tar_inventory('1.1.7.zip',k)
+                  print('Archive logical content comparison',k,'same=',x==y,'files',len(x),len(y))
+          PY
