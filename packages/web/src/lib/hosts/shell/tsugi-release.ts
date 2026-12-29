@@ -119,7 +119,10 @@ export async function checkTsugiRelease():Promise<TsugiRelease>{
       if(reply.error==='release-rate-limit'||reply.error==='GitHub is limiting update checks. Try again later.')throw Error('release-rate-limit');
       if(reply.error||!reply.data)throw Error('release-unavailable');
       const release=parseTsugiRelease(reply.data);
-      if((update.phase==='ready-to-restart'&&!matchesUpdate(release,update))||(update.phase==='error'&&update.error==='update-release-changed'))setUpdate({phase:'idle'});
+      const changedOffer=lastRelease?.latestCommit!==release.latestCommit||lastRelease?.latestTag!==release.latestTag||
+        lastRelease?.sha256!==release.sha256||lastRelease?.portablePackage?.sha256!==release.portablePackage?.sha256;
+      if((update.phase==='ready-to-restart'&&!matchesUpdate(release,update))||(update.phase==='error'&&
+        (update.error==='update-release-changed'||(update.error==='update-manual-setup-required'&&changedOffer))))setUpdate({phase:'idle'});
       lastRelease=release;
       releaseListeners.forEach(listener=>listener());
       void prepareTsugiUpdateInBackground();

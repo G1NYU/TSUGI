@@ -75,6 +75,15 @@ describe('Tsugi installer session',()=>{
     bridge.ask.mockResolvedValueOnce({data:{...newer,portablePackage:{...portablePackage,sha256:'e'.repeat(64)}}});
     await checkTsugiRelease();
     expect(getTsugiUpdateSnapshot()).toEqual({phase:'idle'});
+    bridge.ask.mockResolvedValueOnce({error:'update-manual-setup-required'});
+    await downloadTsugiUpdate(false);
+    expect(getTsugiUpdateSnapshot()).toEqual({phase:'error',error:'update-manual-setup-required',installWhenReady:false});
+    bridge.ask.mockResolvedValueOnce({data:{...newer,portablePackage:{...portablePackage,sha256:'e'.repeat(64)}}});
+    await checkTsugiRelease();
+    expect(getTsugiUpdateSnapshot()).toMatchObject({phase:'error',error:'update-manual-setup-required'});
+    bridge.ask.mockResolvedValueOnce({data:{...newer,portablePackage:{...portablePackage,sha256:'f'.repeat(64)}}});
+    await checkTsugiRelease();
+    expect(getTsugiUpdateSnapshot()).toEqual({phase:'idle'});
   });
 });
 
