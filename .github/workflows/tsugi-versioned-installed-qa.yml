@@ -41,6 +41,7 @@ jobs:
           if (-not $failed) { throw 'Harness did not reject extra installed file' }
           $failed=$false;try { Get-ZipWitness $zip ('0'*64) $commit '1.1.8' | Out-Null } catch {$failed=$true}
           if (-not $failed) { throw 'Harness did not reject wrong expected checksum' }
+          if ((Get-ProfileMutexName 'C:\Users\runneradmin\AppData\Local\TSUGI') -cne 'Local\AIOStreamsDesktop-466666797a8e4551') { throw 'FNV profile-mutex name does not match native fixture' }
           Write-Host 'PASS: harness parser and exact digest/inventory helper positive and negative self-tests; no native app tested in this job.'
   manifest:
     runs-on: windows-latest
@@ -77,7 +78,7 @@ jobs:
                 $row.setup_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $row.zip_sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid fixture pin' }
             $run=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($row.run_id)" | ConvertFrom-Json
             if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $row.commit -or $run.status -cne 'completed' -or $run.conclusion -cne 'success' -or
-                $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY -or $run.head_branch -notlike 'research/tsugi-*') { throw 'Fixture run source/status does not match pin' }
+                $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY -or $run.head_branch -cne "research/tsugi-versioned-fixture-$($row.version)" -or $run.path -cne '.github/workflows/tsugi-versioned-fixture-producer.yml') { throw 'Fixture run source/status does not match pin' }
             $artifact=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($row.run_id)/artifacts?per_page=100" | ConvertFrom-Json
             if ($LASTEXITCODE -ne 0 -or @($artifact.artifacts | Where-Object { $_.name -ceq $row.artifact_name -and -not $_.expired }).Count -ne 1) { throw 'Fixture artifact missing or not unique' }
             "$($key)_run=$($row.run_id)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
@@ -91,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [migration, fresh-user, all-users, portable]
+        lane: [migration, fresh-user, all-users, portable, failed-trial-close-to-tray]
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -118,6 +119,11 @@ jobs:
           $m=Get-Content -LiteralPath 'tools/tsugi-updater-qa/versioned-fixtures.json' -Raw | ConvertFrom-Json
           foreach ($pair in @(@('candidate-a',$m.migration),@('candidate-b',$m.next))) {
             $dir=$pair[0];$pin=$pair[1]
+            $fixture=Get-Content -LiteralPath "$dir/FIXTURE-ONLY.json" -Raw | ConvertFrom-Json
+            if ($fixture.fixture_only -ne $true -or $fixture.publish_forbidden -ne $true -or $fixture.fixture_compile_flag -cne 'TSUGI_VERSIONED_UPDATE_FIXTURE=1' -or
+                $fixture.sourceCommit -cne $pin.commit -or $fixture.version -cne $pin.version -or [string]$fixture.run_id -cne [string]$pin.run_id -or
+                $fixture.setup_sha256 -cne $pin.setup_sha256 -or $fixture.zip_sha256 -cne $pin.zip_sha256 -or
+                $fixture.reused_official_tool_payload_sha256 -cne 'a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Diagnostic-only/reused payload witness missing' }
             $info=Get-Content -LiteralPath "$dir/INSTALLER-INFO.json" -Raw | ConvertFrom-Json
             if ($info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $pin.commit -or $info.tag -cne "v$($pin.version)" -or
                 [string]$info.run_id -cne [string]$pin.run_id -or $info.architecture -cne 'windows-x64' -or

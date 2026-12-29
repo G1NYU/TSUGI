@@ -2,7 +2,7 @@
 # artifact-only candidate bundles. Production builds must NOT enable fixture CLI.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('migration','fresh-user','all-users','portable')][string]$Lane,
+    [Parameter(Mandatory)][ValidateSet('migration','fresh-user','all-users','portable','failed-trial-close-to-tray')][string]$Lane,
     [Parameter(Mandatory)][string]$MigrationInstaller,
     [Parameter(Mandatory)][string]$MigrationInstallerSha,
     [Parameter(Mandatory)][string]$MigrationZip,
@@ -172,6 +172,39 @@ try {
         Assert-LegacyScope
         if ((Test-Path -LiteralPath $script:UserReg) -or (Test-Path -LiteralPath $script:MachineReg) -or (Test-Path -LiteralPath $data)) { throw 'Portable changed installed scope/profile' }
         Pass 'portable actual launch and isolated profile; versioned mode refused'
+    } elseif ($Lane -eq 'failed-trial-close-to-tray') {
+        $null=Install-Verified $MigrationInstaller $MigrationInstallerSha $root
+        Assert-Payload $root $A
+        Assert-Registration $root $A.Version
+        Assert-Links $root
+        Assert-StableLayout
+        $old=Start-Stable $root $A
+        $profile=New-ProfileWitness $data $id
+        $null=Assert-Committed $root $A -Legacy
+        # The old process started with default close-to-tray false. Persist the
+        # setting now so the trial child and restored prior profile load true,
+        # without making the already-running old process hide on ordinary close.
+        $trayFile=Join-Path $data 'music-desktop.json'
+        [IO.File]::WriteAllText($trayFile,'{"closeToTray":true}')
+        $failed=New-Controller $launcher $old $B -Mode 'fail-child'
+        Read-Ready $failed $B
+        Assert-OldVisible $old
+        Send-Permit $failed
+        Close-ExactApp $old $legacyExe
+        Await-Exit $failed -ExpectFailure
+        $restored=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe'] $old.Id
+        $null=Assert-Committed $root $A -Legacy
+        Assert-Payload $root $A
+        Assert-Registration $root $A.Version
+        Assert-Profile $profile
+        $setting=Get-Content -LiteralPath $trayFile -Raw | ConvertFrom-Json
+        if ($setting.closeToTray -ne $true) { throw 'Trial rollback changed user close-to-tray setting' }
+        $restored.Refresh()
+        if ($restored.HasExited -or -not [TsugiAcceptanceWin]::IsWindowVisible($restored.MainWindowHandle)) { throw 'Restored prior app not visible' }
+        # The restored app itself loaded close-to-tray=true. Do not send an
+        # ordinary close or kill it; the fresh disposable Windows runner ends.
+        # All other lanes independently verify graceful repair/uninstall.
+        Pass 'actual visible candidate with close-to-tray=true rejected before commit; force-close trial and real previous app restored with user setting/profile'
     } elseif ($Lane -in @('fresh-user','all-users')) {
         $all=$Lane -eq 'all-users'
         $null=Install-Verified $MigrationInstaller $MigrationInstallerSha $root -AllUsers:$all
@@ -351,6 +384,23 @@ try {
         Pass 'running staged app blocks manual repair and uninstall without mutation'
         Close-ExactApp $new $newExe
 
+        # A real named profile mutex, with no running TSUGI app or stage controller,
+        # independently blocks maintenance. Release the exact external handle
+        # before later manual repair; successful repair proves recovery.
+        $mutexName=Get-ProfileMutexName $data
+        $created=$false
+        $mutex=[System.Threading.Mutex]::new($true,$mutexName,[ref]$created)
+        if (-not $created) { $mutex.Dispose(); throw 'Profile mutex remains held by exited app; no maintenance allowed' }
+        try {
+            $null=Install-Verified $NextInstaller $NextInstallerSha $root -ExpectFailure
+            Assert-Hash $journalPath $journalHash
+            Remove-VerifiedInstall $root -ExpectFailure
+            Assert-Hash $journalPath $journalHash
+            Assert-Registration $root $B.Version
+            Assert-Payload $activeRoot $B
+            Assert-Profile $profile
+        } finally { $mutex.ReleaseMutex(); $mutex.Dispose() }
+        Pass 'actual external profile mutex holder prevents maintenance; released without altering committed payload'
         # No recursive/unknown deletion. First provoke unowned content in owned stage,
         # then remove only our exact test file and perform same-identity B repair.
         $unknownStage=Join-Path $activeRoot "qa-unowned-$id.txt"

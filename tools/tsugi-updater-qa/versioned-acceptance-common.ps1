@@ -281,3 +281,16 @@ function Invoke-PublishedHandoff([string]$Root,$Old,[string]$Setup,[string]$Setu
         return $next
     } finally { if ($pin) { $pin.Dispose() }; if ($helper.HasExited) { $helper.Dispose() } }
 }
+
+# Independent computation from the production FNV-1a profile mutex contract.
+# Use BigInteger to model unsigned 64-bit wrapping deterministically in pwsh.
+function Get-ProfileMutexName([string]$Path) {
+    $dataPath=[IO.Path]::GetFullPath($Path).ToLowerInvariant()
+    $hash=[System.Numerics.BigInteger]::Parse('14695981039346656037')
+    $prime=[System.Numerics.BigInteger]::Parse('1099511628211')
+    $mask=[System.Numerics.BigInteger]::Parse('18446744073709551615')
+    foreach ($byte in [Text.Encoding]::UTF8.GetBytes($dataPath)) {
+        $hash=(($hash -bxor [System.Numerics.BigInteger]$byte) * $prime) -band $mask
+    }
+    return ('Local\AIOStreamsDesktop-' + ([uint64]$hash).ToString('x16'))
+}
