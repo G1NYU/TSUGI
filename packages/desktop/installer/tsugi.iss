@@ -109,7 +109,7 @@ const
 
 var
   PinnedBundleFiles: array of TFileStream;
-  CheckedUpdateFiles, ReusableUpdateFiles: TStringList;
+  CheckedUpdateFiles, ReusableUpdateFiles, VerifiedFileManifest: TStringList;
   SetupProgress, SetupStageLabel, SetupFilename: TNewStaticText;
   SetupPill: TPanel;
   SetupTrack, SetupTetris: TBitmapImage;
@@ -730,7 +730,9 @@ begin
   if Filename = '' then Exit;
   if not Assigned(CheckedUpdateFiles) then begin
     CheckedUpdateFiles := TStringList.Create;
+    CheckedUpdateFiles.Sorted := True;
     ReusableUpdateFiles := TStringList.Create;
+    ReusableUpdateFiles.Sorted := True;
   end;
   { Inno calls wildcard checks multiple times. Only hash and pin a file once. }
   if CheckedUpdateFiles.IndexOf(Filename) >= 0 then begin
@@ -761,6 +763,7 @@ begin
     ReusableUpdateFiles.Free;
     CheckedUpdateFiles.Free;
   end;
+  if Assigned(VerifiedFileManifest) then VerifiedFileManifest.Free;
   ReleaseBundleFiles(0);
   if OutfitRegistered then RemovePrivateFont(OutfitPath, $10, 0);
   if OnestRegistered then RemovePrivateFont(OnestPath, $10, 0);
