@@ -9,7 +9,7 @@ use aiostreams_desktop_core::{portable_package,
 use serde_json::{Value,json};
 use std::{ffi::OsString, fs::{File,OpenOptions},
     io::{BufRead,BufReader,Read,Write}, os::windows::{ffi::{OsStrExt,OsStringExt}, fs::{MetadataExt,OpenOptionsExt},io::{AsRawHandle,FromRawHandle,OwnedHandle},process::CommandExt},
-    path::{Path,PathBuf}, process::{Child,Command,Stdio}, sync::{OnceLock,atomic::{AtomicBool,Ordering}}, time::{Duration,Instant}};
+    path::{Path,PathBuf}, process::{Child,Command,Stdio}, sync::{OnceLock,atomic::{AtomicBool,AtomicU8,Ordering}}, time::{Duration,Instant}};
 use windows_sys::Win32::{
     Foundation::{ERROR_SHARING_VIOLATION,WAIT_OBJECT_0},
     Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION,GetFileInformationByHandle},
@@ -25,7 +25,7 @@ const TRIAL_ENV: &str = "TSUGI_VERSION_TRIAL_TOKEN";
 const FIXTURE_FAIL_ENV: &str = "TSUGI_VERSION_TRIAL_FAIL";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 static TRIAL: OnceLock<Option<String>> = OnceLock::new();
-static ACKNOWLEDGED: AtomicBool = AtomicBool::new(false);
+static ACKNOWLEDGED: AtomicU8 = AtomicU8::new(0);
 
 fn wide(value:&std::ffi::OsStr) -> Vec<u16> { value.encode_wide().chain([0]).collect() }
 fn hex(value:&str,count:usize)->bool { value.len()==count && value.bytes().all(|b|b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) }
@@ -89,7 +89,22 @@ fn setup_gate_held(root:&Path)->Result<()>{
 pub fn application_gate(package_root:&Path)->Result<Option<File>> {
     if let Some(root)=version_layout::locate(package_root){
         registered(&root)?;
-        return gate(&root).map(Some);
+        let gate=gate(&root)?;
+        if TRIAL.get().and_then(Option::as_ref).is_none(){
+            // Reject a direct launch during an exclusive version trial.
+            // Old pinned shortcuts that still point to current/Tsugi.exe
+            // forward via the stable launcher rather than selecting stale code.
+            let install=VersionedInstallation::open(&root).map_err(|_|"update-shutdown-blocked")?;
+            let active=install.active_executable().map_err(|_|"update-integrity")?;
+            let current=std::env::current_exe().map_err(|_|"update-integrity")?;
+            if !same_path(&current,active.path()){
+                let launcher=root.join(version_layout::LAUNCHER);
+                drop(active);drop(install);drop(gate);
+                Command::new(launcher).args(std::env::args_os().skip(1)).spawn().map_err(|_|"update-launch-failed")?;
+                std::process::exit(0);
+            }
+        }
+        return Ok(Some(gate));
     }
     if package_root.join(version_layout::MARKER).exists() ||
         package_root.parent().and_then(Path::file_name).and_then(|v|v.to_str())==Some(version_layout::STATE_DIR){
@@ -119,7 +134,7 @@ pub fn initialize_trial() {
 /// An uncommitted candidate may not remain running if its controller dies.
 pub fn acknowledge_trial()->bool {
     let Some(token)=TRIAL.get().and_then(Option::as_ref) else{return true};
-    if ACKNOWLEDGED.swap(true,Ordering::AcqRel){return true}
+    if ACKNOWLEDGED.compare_exchange(0,1,Ordering::AcqRel,Ordering::Acquire).is_err(){return ACKNOWLEDGED.load(Ordering::Acquire)==2}
     let Some(root)=crate::installed_root() else{return false};
     let Some(commit)=release_check::local_identity(&root).1 else{return false};
     if writeln!(std::io::stdout().lock(),"READY {token} {commit}").and_then(|_|std::io::stdout().flush()).is_err(){return false}
@@ -129,7 +144,9 @@ pub fn acknowledge_trial()->bool {
         let ok=std::io::stdin().read_exact(&mut byte).is_ok()&&byte[0]==1;
         let _=send.send(ok);
     }).is_err(){return false}
-    recv.recv_timeout(Duration::from_secs(20)).unwrap_or(false)
+    let success=recv.recv_timeout(Duration::from_secs(20)).unwrap_or(false);
+    ACKNOWLEDGED.store(if success{2}else{3},Ordering::Release);
+    success
 }
 
 fn parent_process(pid:u32,expected:&Path)->Result<OwnedHandle>{
@@ -227,6 +244,9 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
         (prepared,tag,sha,Mode::Normal)
     };
     let target=prepared.version().clone();
+    let prepared_root=prepared.executable().parent().and_then(Path::parent).ok_or("update-integrity")?.to_path_buf();
+    if release_check::local_identity(&prepared_root).0.as_deref()!=Some(tag.trim_start_matches('v')){return Err("update-integrity")}
+    let mut prepared=Some(prepared);
     emit(&json!({"phase":"ready","tag":tag,"commit":target.commit(),"sha256":sha,"prepared_ms":date.elapsed().as_millis()}))?;
     let mut permit=[0];
     let mut input=std::io::stdin().lock();
@@ -247,8 +267,9 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
     let prior_version=registry_value(true,"DisplayVersion");
     let mut child:Option<Child>=None;
     let outcome=(||{
-        prepared.verify_for_launch().map_err(|_|"update-integrity")?;
-        let path=prepared.executable();
+        let candidate=prepared.as_ref().ok_or("update-integrity")?;
+        candidate.verify_for_launch().map_err(|_|"update-integrity")?;
+        let path=candidate.executable();
         let mut command=Command::new(&path);
         command.current_dir(path.parent().ok_or("update-integrity")?)
             .env(TRIAL_ENV,&transaction).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -257,7 +278,7 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
         let child=child.as_mut().expect("started exact child");
         ready_child(child,&transaction,target.commit())?;
         // Journal becomes active only after the actual renderer responds.
-        prepared.confirm(store,&transaction,&target).map_err(|_|"update-integrity")?;
+        prepared.take().ok_or("update-integrity")?.confirm(store,&transaction,&target).map_err(|_|"update-integrity")?;
         display_version(tag.trim_start_matches('v'))?;
         child.stdin.take().ok_or("update-launch-failed")?.write_all(&[1]).map_err(|_|"update-launch-failed")?;
         Ok(())
@@ -269,10 +290,16 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
             drop(child.stdin.take());
             let deadline=Instant::now()+Duration::from_secs(30);
             while child.try_wait().map_err(|_|"update-launch-failed")?.is_none(){
-                if Instant::now()>=deadline{return Err("update-launch-failed")}
+                if Instant::now()>=deadline{
+                    // The exact trial process is still alive; preserve its
+                    // immutable staged directory rather than unlinking files.
+                    if let Some(candidate)=prepared.take(){candidate.preserve();}
+                    return Err("update-launch-failed")
+                }
                 std::thread::sleep(Duration::from_millis(50));
             }
         }
+        drop(prepared.take());
         let current=store.load().map_err(|_|"update-integrity")?.ok_or("update-integrity")?;
         store.replace(Some(&current),&baseline).map_err(|_|"update-integrity")?;
         if let Some(version)=prior_version{let _=display_version(&version);}
@@ -294,6 +321,9 @@ fn launch_committed(root:&Path,args:&[OsString])->Result<i32>{
     let install=VersionedInstallation::open(root).map_err(|_|"update-setup-unavailable")?;
     let selected=install.active_executable().map_err(|_|"update-integrity")?;
     let state=install.journal().load().map_err(|_|"update-integrity")?.ok_or("update-integrity")?;
+    if let Some(version)=selected.path().parent().and_then(Path::parent).and_then(|root|release_check::local_identity(root).0){
+        if registry_value(true,"DisplayVersion").as_deref()!=Some(&version){let _=display_version(&version);}
+    }
     let token=nonce()?;
     let mut child=Command::new(selected.path())
         .current_dir(selected.path().parent().ok_or("update-integrity")?)
