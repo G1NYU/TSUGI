@@ -37,7 +37,7 @@ fn pin_directory(path: &Path) -> Result<File> {
     Ok(file)
 }
 
-fn pin_local_parent(path: &Path) -> Result<(PathBuf, Vec<File>)> {
+pub(super) fn pin_local_parent(path: &Path) -> Result<(PathBuf, Vec<File>)> {
     let path = std::path::absolute(path).map_err(|_| "Invalid staging parent.")?;
     let mut current = PathBuf::new();
     let mut pins = Vec::new();
