@@ -17,7 +17,7 @@ function Check-Hash([string]$Path, [string]$Hash) {
     Require-File $Path
     if ($Hash -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Hash) { throw "Kai package checksum mismatch: $Path" }
 }
-foreach ($path in @('data','.tsugi-installed','.tsugi-kai-installed','current/Tsugi-Kai.exe','current/aiostreams-desktop.exe','current/read-tools')) {
+foreach ($path in @('data','.tsugi-installed','.tsugi-kai-installed','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions','TsugiLauncher.exe','current/Tsugi-Kai.exe','current/aiostreams-desktop.exe','current/read-tools')) {
     if (Test-Path -LiteralPath (Join-Path $root $path)) { throw "Unexpected separate-edition or mutable payload: $path" }
 }
 foreach ($path in @('.portable','LICENSE','current/Tsugi.exe','current/libmpv-2.dll','current/vulkan/vulkan-1.dll','current/web/index.html','current/read-launcher/TsugiReadLauncher.class','current/read-launcher/fetch-read-tools.ps1','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/reader-redo/tsugi-redo-gate.jar','current/reader-redo-source/PACKAGE-MANIFEST.json')) { Require-File (Join-Path $root $path) }
@@ -28,6 +28,7 @@ $identity = [ordered]@{
     run_attempt = $env:GITHUB_RUN_ATTEMPT
     ref = $env:GITHUB_REF
     package_format = 1
+    launcher_protocol = 1
     architecture = 'windows-x64'
     releaseVersion = $Version
     edition = 'kai'
