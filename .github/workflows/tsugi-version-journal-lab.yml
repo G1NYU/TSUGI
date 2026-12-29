@@ -20,7 +20,7 @@ jobs:
           $lab = Join-Path $env:RUNNER_TEMP 'version-journal-lab'
           New-Item -ItemType Directory -Path "$lab/src/portable_package" -Force | Out-Null
           Copy-Item -LiteralPath "$source/portable_package.rs","$source/release_check.rs","$source/release_download.rs" -Destination "$lab/src"
-          Copy-Item -LiteralPath "$source/portable_package/staging.rs","$source/portable_package/version_journal.rs","$source/portable_package/version_inventory.rs" -Destination "$lab/src/portable_package"
+          Copy-Item -LiteralPath "$source/portable_package/staging.rs","$source/portable_package/version_journal.rs","$source/portable_package/version_inventory.rs","$source/portable_package/version_layout.rs" -Destination "$lab/src/portable_package"
           $runtime = Get-Content -LiteralPath "$source/read_runtime.rs" -Raw
           $start = $runtime.IndexOf('pub(crate) mod private_storage {')
           $end = $runtime.IndexOf('/// A native-owned reading data directory.', $start)
