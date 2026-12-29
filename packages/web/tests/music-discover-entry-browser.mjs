@@ -122,7 +122,7 @@ async function verifyFeaturedCollectionsLane({browser,origin,installDesktopFixtu
     await entry.getByRole('button',{name:'Browse catalogue',exact:true}).waitFor();
     await next.press('Enter');
     await page.waitForFunction(()=>document.querySelector('.oto-discover-pick-viewport').scrollLeft>0);
-    assert.equal(await previous.getAttribute('aria-disabled'),'false');
+    await page.waitForFunction(()=>document.querySelector('.oto-discover-entry [aria-label="Scroll back"]').getAttribute('aria-disabled')==='false');
     await page.waitForFunction(()=>document.querySelector('.oto-discover-entry [aria-label="Scroll forward"]').getAttribute('aria-disabled')==='true');
     await previous.press('Enter');
     await page.waitForFunction(()=>document.querySelector('.oto-discover-pick-viewport').scrollLeft<=2);
@@ -188,8 +188,8 @@ async function verifyConnectedAioSettingsHeader({browser,origin,installDesktopFi
 
 export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   await verifyDisconnectedDiscover({browser,origin,installDesktopFixture,screenshotDir});
-  await verifyFeaturedCollectionsLane({browser,origin,installDesktopFixture,screenshotDir});
   await verifyConnectedAioSettingsHeader({browser,origin,installDesktopFixture,screenshotDir});
+  await verifyFeaturedCollectionsLane({browser,origin,installDesktopFixture,screenshotDir});
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(13_000);
   const yt='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
