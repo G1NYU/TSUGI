@@ -65,7 +65,19 @@ const PE_FILES: &[&str] = &[
     "current/vault-tools/aria2-next.exe", "current/media-tools/ffmpeg.exe",
     "current/media-tools/ffprobe.exe",
 ];
-const FONTS: &[&str] = &["amanojaku", "interface-regular", "interface-medium", "interface-semibold", "noto-jp"];
+// Protocol-1 release payload's actual bundled font families. Keep the
+// native TTFs exact and the web font stems bound to the bundler's static
+// font directory/hash convention (not arbitrary substring matches).
+const NATIVE_FONTS: &[&str] = &[
+    "current/web/native-fonts/Onest-Regular.ttf",
+    "current/web/native-fonts/Outfit-SemiBold.ttf",
+];
+const FONTS: &[(&str, &str)] = &[
+    ("default","woff2"), ("onest-latin","woff2"), ("outfit-latin","woff2"),
+    ("inter-latin-400-normal","woff2"), ("inter-latin-500-normal","woff2"),
+    ("inter-latin-600-normal","woff2"), ("inter-latin-700-normal","woff2"),
+    ("noto-jp","otf"),
+];
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -362,14 +374,23 @@ fn inventory(entries: &[Entry], legacy: bool) -> Result<()> {
     if files.get("BUILD-INFO.json").copied().unwrap_or(0) > MAX_BUILD_INFO {
         return Err("Package build identity exceeds limit.");
     }
-    for font in if legacy { &[][..] } else { FONTS } {
-        let found = files.keys().any(|path| {
-            let lower = path.to_ascii_lowercase();
-            lower.starts_with("current/web/") &&
-                (lower.ends_with(".otf") || lower.ends_with(".woff2")) &&
-                (lower.contains(&format!("{font}-")) || lower.contains(&format!("{font}.")))
-        });
-        if !found { return Err("Required portable font missing."); }
+    if !legacy {
+        for path in NATIVE_FONTS {
+            if files.get(path).is_none_or(|size| *size == 0) {
+                return Err("Required portable native font missing.");
+            }
+        }
+        for (font, extension) in FONTS {
+            let prefix = format!("{font}.");
+            let found = files.iter().any(|(path,size)| {
+                if *size == 0 { return false; }
+                let Some(name) = path.strip_prefix("current/web/static/font/")
+                    .and_then(|path| path.strip_prefix(&prefix)) else { return false };
+                let Some((digest, ext)) = name.rsplit_once('.') else { return false };
+                ext == *extension && hex(digest,10)
+            });
+            if !found { return Err("Required portable font missing."); }
+        }
     }
     Ok(())
 }
@@ -381,13 +402,27 @@ fn pe64(bytes: &[u8]) -> bool {
     at >= 64 && &header[..4] == b"PE\0\0" && u16_at(header, 4) == 0x8664 &&
         u16_at(header, 20) >= 2 && u16_at(header, 24) == 0x20b
 }
+fn production_build_ref(value: &serde_json::Value) -> bool {
+    if matches!(value["ref"].as_str(), Some("refs/heads/feature/tsugi-read-runtime" | "refs/heads/main")) {
+        return true;
+    }
+    // Official stable releases are promoted byte-for-byte from their exact
+    // versioned candidate branch. This is only provenance-shape admission:
+    // the caller still supplies the independently admitted commit/digest,
+    // and the update controller compares the staged releaseVersion to the
+    // exact published tag before READY. No generic research ref is trusted.
+    let Some(version) = value["releaseVersion"].as_str()
+        .filter(|version| crate::release_check::tag(&format!("v{version}"))) else { return false };
+    value["ref"].as_str() == Some(format!("refs/heads/research/tsugi-{version}-test").as_str())
+}
+
 fn build_identity(bytes: &[u8], expected: &str, legacy: bool) -> Result<()> {
     if bytes.len() as u64 > MAX_BUILD_INFO { return Err("Package build identity exceeds limit."); }
     let value: serde_json::Value = serde_json::from_slice(bytes.strip_prefix(&[0xef,0xbb,0xbf]).unwrap_or(bytes))
         .map_err(|_| "Invalid package build identity.")?;
     let numeric = |key: &str| value[key].as_str().is_some_and(|s|
         !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit()) && !s.starts_with('0'));
-    let production_ref=matches!(value["ref"].as_str(),Some("refs/heads/feature/tsugi-read-runtime" | "refs/heads/main"));
+    let production_ref=production_build_ref(&value);
     let fixture_ref=option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE")==Some("1") &&
         value["ref"].as_str().is_some_and(|v|v.starts_with("refs/heads/research/tsugi-") && v.len()<=200);
     if value["repository"] != "G1NYU/TSUGI" || value["commit"] != expected ||
@@ -493,8 +528,15 @@ mod tests {
                 else if PE_FILES.contains(name) && !bad_pe { pe() } else { b"fixture".to_vec() };
             writer.write_all(&data).unwrap();
         }
-        for font in FONTS {
-            writer.start_file(format!("current/web/assets/{font}-fixture.woff2"), options).unwrap();
+        for native in NATIVE_FONTS {
+            if Some(*native) == omit { continue; }
+            writer.start_file(*native, options).unwrap();
+            writer.write_all(b"font").unwrap();
+        }
+        for (font,extension) in FONTS {
+            let path=format!("current/web/static/font/{font}.0123456789.{extension}");
+            if Some(path.as_str()) == omit { continue; }
+            writer.start_file(path, options).unwrap();
             writer.write_all(b"font").unwrap();
         }
         if let Some((name,data)) = extra { writer.start_file(name,options).unwrap(); writer.write_all(data).unwrap(); }
@@ -507,6 +549,48 @@ mod tests {
     }
 
     #[test]
+    fn production_admits_exact_versioned_candidate_ref_only() {
+        let good = serde_json::json!({"repository":"G1NYU/TSUGI","commit":COMMIT,
+            "run_id":"123","run_attempt":"1","package_format":1,"architecture":"windows-x64",
+            "launcher_protocol":1,"releaseVersion":"1.1.9","ref":"refs/heads/research/tsugi-1.1.9-test"});
+        assert!(production_build_ref(&good));
+        assert!(build_identity(&serde_json::to_vec(&good).unwrap(),COMMIT,false).is_ok());
+        assert!(build_identity(&serde_json::to_vec(&good).unwrap(),&"b".repeat(40),false).is_err());
+        let invalid = [
+            ("1.1.8","refs/heads/research/tsugi-1.1.9-test"),
+            ("1.1.9","refs/heads/research/tsugi-1.1.9-test-extra"),
+            ("1.1.9","refs/heads/research/tsugi-1.1.9-versioned-fixture"),
+            ("1.1.9","refs/heads/research/tsugi-versioned-fixture-a"),
+            ("1.1.9","refs/heads/research/tsugi-1.1.9-test/other"),
+            ("01.1.9","refs/heads/research/tsugi-01.1.9-test"),
+            ("1.1.9-beta","refs/heads/research/tsugi-1.1.9-beta-test"),
+            ("v1.1.9","refs/heads/research/tsugi-v1.1.9-test"),
+            ("1.1","refs/heads/research/tsugi-1.1-test"),
+            ("1.1.9","refs/tags/v1.1.9"),
+            ("1.1.9","refs/heads/research/other"),
+        ];
+        for (version,reference) in invalid {
+            let mut bad=good.clone();
+            bad["releaseVersion"]=serde_json::json!(version);
+            bad["ref"]=serde_json::json!(reference);
+            assert!(!production_build_ref(&bad),"{version}: {reference}");
+            if option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE")!=Some("1") {
+                assert!(build_identity(&serde_json::to_vec(&bad).unwrap(),COMMIT,false).is_err(),"{version}: {reference}");
+            }
+        }
+        let mut missing=good.clone();
+        missing.as_object_mut().unwrap().remove("releaseVersion");
+        assert!(!production_build_ref(&missing));
+        if option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE")!=Some("1") {
+            assert!(build_identity(&serde_json::to_vec(&missing).unwrap(),COMMIT,false).is_err());
+        }
+        for reference in ["refs/heads/main","refs/heads/feature/tsugi-read-runtime"] {
+            let mut old=good.clone();old["ref"]=serde_json::json!(reference);
+            assert!(production_build_ref(&old));
+        }
+    }
+
+    #[test]
     fn stages_complete_package_and_rechecks_every_file() {
         let bytes = fixture(None,None,COMMIT,false);
         let digest = format!("{:x}", Sha256::digest(&bytes));
@@ -515,7 +599,7 @@ mod tests {
         let first = staging::probe_source(Cursor::new(bytes.clone()),length,&digest,COMMIT,&cancel).unwrap();
         let second = staging::probe_source(Cursor::new(bytes.clone()),length,&digest,COMMIT,&cancel).unwrap();
         assert_eq!(first,second,"staged tree identity is independent of disposable directory");
-        assert_eq!(first.files,REQUIRED.len()+DESIGN.len()+FONTS.len());
+        assert_eq!(first.files,REQUIRED.len()+DESIGN.len()+NATIVE_FONTS.len()+FONTS.len());
         assert!(first.directories > 0);
         assert_eq!(first.tree_sha256.len(),64);
         assert_eq!(first.package.sha256,digest);
@@ -668,12 +752,28 @@ mod tests {
     }
 
     #[test]
+    fn production_font_inventory_requires_actual_bundled_family_and_path() {
+        let missing="current/web/static/font/onest-latin.0123456789.woff2";
+        assert!(inspect(fixture(None,Some(missing),COMMIT,false)).is_err());
+        for (alias,data) in [
+            ("current/web/static/font/onest-latin.invalid.woff2",&b"font"[..]),
+            ("current/web/static/font/onest-latin.0123456789.otf",&b"font"[..]),
+            ("current/web/assets/onest-latin.0123456789.woff2",&b"font"[..]),
+            ("current/web/static/font/not-onest-latin.0123456789.woff2",&b"font"[..]),
+            ("current/web/static/font/onest-latin.0123456789.woff2",&b""[..]),
+        ] {
+            assert!(inspect(fixture(Some((alias,data)),Some(missing),COMMIT,false)).is_err(),"{alias}");
+        }
+        assert!(inspect(fixture(None,Some(NATIVE_FONTS[0]),COMMIT,false)).is_err());
+    }
+
+    #[test]
     fn accepts_complete_matching_read_only_package() {
         let bytes = fixture(None,None,COMMIT,false);
         let report = inspect(bytes.clone()).unwrap();
         assert_eq!(report.source_commit,COMMIT);
         assert_eq!(report.package_bytes,bytes.len() as u64);
-        assert_eq!(report.entries,REQUIRED.len()+DESIGN.len()+FONTS.len());
+        assert_eq!(report.entries,REQUIRED.len()+DESIGN.len()+NATIVE_FONTS.len()+FONTS.len());
         assert!(report.unpacked_bytes > 0);
     }
     #[test]
