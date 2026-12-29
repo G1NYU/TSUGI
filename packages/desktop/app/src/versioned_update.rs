@@ -192,16 +192,42 @@ fn actual_parent(pid:u32)->bool{
     false
 }
 
-fn parent_process(pid:u32,expected:&Path)->Result<OwnedHandle>{
+fn parent_handle(pid:u32)->Result<OwnedHandle>{
     if pid==0||pid==std::process::id(){return Err("update-integrity")}
     let raw=unsafe{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|0x0010_0000,0,pid)};
     if raw.is_null(){return Err("update-shutdown-blocked")}
-    let handle=unsafe{OwnedHandle::from_raw_handle(raw as _)};
+    Ok(unsafe{OwnedHandle::from_raw_handle(raw as _)})
+}
+
+fn verify_parent_path(handle:&OwnedHandle,expected:&Path)->Result<()>{
     let mut path=vec![0u16;32768];let mut size=path.len() as u32;
     if unsafe{QueryFullProcessImageNameW(handle.as_raw_handle() as _,0,path.as_mut_ptr(),&mut size)}==0{return Err("update-integrity")}
     let actual=PathBuf::from(OsString::from_wide(&path[..size as usize]));
     if !same_path(&actual,expected){return Err("update-integrity")}
-    Ok(handle)
+    Ok(())
+}
+
+/// The stable launcher briefly owns the journal until actual renderer READY.
+/// A background offer can arrive just as that window becomes visible, before
+/// the launcher has released its lock. Retry ONLY the exact known contention,
+/// while the original parent process handle remains live and the setup gate
+/// is already held. A different lock or admission failure is never bypassed.
+fn open_initial_installation(root:&Path,parent:&OwnedHandle,timeout:Duration)->Result<VersionedInstallation>{
+    let deadline=Instant::now()+timeout;
+    loop{
+        // WAIT_TIMEOUT=258 means the exact opened process is still alive.
+        if unsafe{WaitForSingleObject(parent.as_raw_handle() as _,0)}!=258{
+            return Err("update-shutdown-blocked")
+        }
+        match VersionedInstallation::open(root){
+            Ok(install)=>return Ok(install),
+            Err("Another version transaction is active.") if Instant::now()<deadline=>{
+                std::thread::sleep(Duration::from_millis(50));
+            },
+            Err("Another version transaction is active.")=>return Err("update-busy"),
+            Err(_)=>return Err("update-setup-unavailable"),
+        }
+    }
 }
 
 fn wait_parent(handle:&OwnedHandle)->Result<()>{
@@ -260,10 +286,11 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
     registered(root)?;
     if fixture.is_none()&&!actual_parent(pid){return Err("update-integrity")}
     let _gate=gate(root)?;
-    let install=VersionedInstallation::open(root).map_err(|_|"update-setup-unavailable")?;
+    let parent=parent_handle(pid)?;
+    let install=open_initial_installation(root,&parent,Duration::from_secs(8))?;
     let store=install.journal();
     let old=install.active_executable().map_err(|_|"update-integrity")?;
-    let parent=parent_process(pid,old.path())?;
+    verify_parent_path(&parent,old.path())?;
     let package_root=old.path().parent().and_then(Path::parent).ok_or("update-integrity")?.to_path_buf();
     let original=store.load().map_err(|_|"update-integrity")?.ok_or("update-integrity")?;
     // The exact committed application currently owns the profile, so any
@@ -524,4 +551,46 @@ pub fn launcher_entry()->Option<i32>{
             1
         }
     })
+}
+
+#[cfg(test)]
+mod initial_journal_tests{
+    use super::*;
+    #[test]
+    fn retries_only_live_startup_journal_contention_and_stops_at_bound(){
+        let root=std::env::temp_dir().join(format!("tsugi-startup-journal-test-{}",nonce().unwrap()));
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(root.join("current")).unwrap();
+        std::fs::write(root.join(version_layout::LAUNCHER),b"launcher fixture").unwrap();
+        std::fs::write(root.join("current/Tsugi.exe"),b"legacy fixture").unwrap();
+        std::fs::write(root.join(version_layout::MARKER),version_layout::MARKER_BYTES).unwrap();
+        std::fs::write(root.join(".tsugi-installed"),b"TSUGI-INSTALLATION-1\n").unwrap();
+        std::fs::write(root.join("BUILD-INFO.json"),json!({"repository":"G1NYU/TSUGI","commit":"a".repeat(40),"launcher_protocol":1}).to_string()).unwrap();
+        let held=VersionedInstallation::open(&root).unwrap();
+        assert_eq!(VersionedInstallation::open(&root).err(),Some("Another version transaction is active."));
+        let raw=unsafe{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|0x0010_0000,0,std::process::id())};
+        assert!(!raw.is_null());
+        let parent=unsafe{OwnedHandle::from_raw_handle(raw as _)};
+        let started=Instant::now();
+        assert_eq!(open_initial_installation(&root,&parent,Duration::from_millis(120)).err(),Some("update-busy"));
+        assert!(started.elapsed()>=Duration::from_millis(100));
+        let release=std::thread::spawn(move||{
+            std::thread::sleep(Duration::from_millis(150));
+            drop(held);
+        });
+        let started=Instant::now();
+        let installation=open_initial_installation(&root,&parent,Duration::from_secs(2)).unwrap();
+        assert!(started.elapsed()>=Duration::from_millis(100));
+        release.join().unwrap();
+        // Non-lock errors fail immediately without repeated filesystem work.
+        let started=Instant::now();
+        assert_eq!(open_initial_installation(&root.join("missing"),&parent,Duration::from_secs(2)).err(),Some("update-setup-unavailable"));
+        assert!(started.elapsed()<Duration::from_secs(1));
+        installation.uninstall_versions().unwrap();
+        for path in ["current/Tsugi.exe",version_layout::LAUNCHER,version_layout::MARKER,".tsugi-installed","BUILD-INFO.json"]{
+            std::fs::remove_file(root.join(path)).unwrap();
+        }
+        std::fs::remove_dir(root.join("current")).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
 }
