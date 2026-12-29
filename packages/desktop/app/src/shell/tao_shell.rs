@@ -1752,6 +1752,11 @@ pub fn run(app: App) {
                 }
             }
             Event::UserEvent(UserEvent::LinksReady) => {
+                #[cfg(windows)]
+                if !crate::versioned_update::acknowledge_trial(){
+                    let _=proxy.send_event(UserEvent::Close);
+                    return;
+                }
                 for link in inbox.borrow_mut().ready() {
                     emit(Outbound::Link { url: link });
                 }
