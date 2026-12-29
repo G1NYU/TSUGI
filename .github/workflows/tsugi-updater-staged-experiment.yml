@@ -54,6 +54,40 @@ jobs:
           $gate = '  { Do not silently change the scope of an existing installation. }'
           if (-not $source.Contains($gate)) { throw 'Cannot add experiment-only stage guard' }
           $source = $source.Replace($gate, "  if LaunchedManually or not DirExists(ExpandConstant('{param:TSUGISTAGE|}')) then begin Result := 'Experimental stub requires prepared update.'; Exit; end;`n" + $gate)
+          # An external entry has no source filename known to the compiler.
+          # Pass its exact relative path/hash directly rather than rely upon
+          # CurrentFilename resolution in the staged external check.
+          $reuse = @'
+          function InstallStagedFile(Relative, ExpectedHash: String): Boolean;
+          var Dir, Filename: String; First: Integer;
+          begin
+            Result := True;
+            if LaunchedManually or IsAdminInstallMode or not IsTsugiInstall(ExpandConstant('{app}')) then Exit;
+            Dir := ExpandConstant('{app}\current');
+            Filename := AddBackslash(Dir) + Relative;
+            if not Assigned(CheckedUpdateFiles) then begin
+              CheckedUpdateFiles := TStringList.Create;
+              ReusableUpdateFiles := TStringList.Create;
+            end;
+            if CheckedUpdateFiles.IndexOf(Filename) >= 0 then begin
+              Result := ReusableUpdateFiles.IndexOf(Filename) < 0;
+              Exit;
+            end;
+            CheckedUpdateFiles.Add(Filename);
+            First := GetArrayLength(PinnedBundleFiles);
+            try
+              if PinBundleFile(Dir, Relative, ExpectedHash) then begin
+                ReusableUpdateFiles.Add(Filename);
+                Result := False;
+              end;
+            except
+              Log('Could not reuse verified staged destination; using exact external copy.');
+            end;
+            if Result then ReleaseBundleFiles(First);
+          end;
+          '@
+          if (-not $source.Contains('procedure DeinitializeSetup;')) { throw 'No exact installer lifetime boundary' }
+          $source = $source.Replace('procedure DeinitializeSetup;', $reuse + "`nprocedure DeinitializeSetup;")
           [IO.File]::WriteAllText((Resolve-Path $iss).Path,$source)
           # Insert a local-only builder hook after exact production checksum
           # generation and before compiling. Every external entry has the
@@ -78,7 +112,8 @@ jobs:
                   $destination = '{app}\current'
                   if ($parent) { $destination += '\' + $parent }
                   $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-                  $lines += ('Source: "{param:TSUGISTAGE|}\current\{0}"; DestDir: "{1}"; Flags: external ignoreversion; ExternalSize: {2}; Hash: "{3}"; Check: InstallToolBundle({4}, ''{5}'')' -f $rel,$destination,$file.Length,$hash,$index,$top)
+                  $escaped = $rel.Replace("'", "''")
+                  $lines += ('Source: "{param:TSUGISTAGE|}\current\{0}"; DestDir: "{1}"; Flags: external ignoreversion; ExternalSize: {2}; Hash: "{3}"; Check: InstallStagedFile(''{4}'', ''{3}'')' -f $rel,$destination,$file.Length,$hash,$escaped)
               }
               foreach ($name in @('BUILD-INFO.json','LICENSE','.tsugi-installed','README-INSTALL.txt')) {
                   $file=Get-Item -LiteralPath (Join-Path $stage $name)
@@ -138,6 +173,8 @@ jobs:
               Get-Content -LiteralPath $log | Where-Object { $_ -match 'Kept SHA-256 verified files|Beginning the installation process|Installation process succeeded|Setup version|Setup exit code|Installation log started|Log closed|Starting the installation|Registering|Saving uninstall|Preparing to install' } | Write-Host
               Get-Content -LiteralPath $log -TotalCount 20 | Write-Host
               Get-Content -LiteralPath $log -Tail 35 | Write-Host
+              $reuse = Get-Content -LiteralPath $log | Where-Object { $_ -match 'Kept SHA-256 verified files: (\d+)' } | Select-Object -Last 1
+              if (-not $reuse -or $reuse -notmatch 'Kept SHA-256 verified files: (\d+)' -or [int]$Matches[1] -lt 800) { throw 'Selective external Setup did not prove exact file reuse' }
             }
           }
 
