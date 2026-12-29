@@ -162,8 +162,29 @@ pub fn retire(store: &JournalStore, version: &Version, cancel: &AtomicBool) -> R
         let (_, pins) = pin_local_parent(&path)?;
         directories.insert(relative.clone(),pins);
     }
-    // Complete read-only preflight before removing any file. Unexpected
-    // names remain untouched; final remove_dir refuses non-empty folders.
+    // Complete exact inventory preflight before removing any file. Unknown
+    // content causes refusal before the first deletion. Removal still uses
+    // only these known files and empty dirs if an entry appears afterward.
+    let expected_files: BTreeSet<_> = inventory.files.iter().map(|r|r.path.as_str()).collect();
+    let expected_dirs: BTreeSet<_> = inventory.directories.iter().map(String::as_str).collect();
+    let mut seen_files = BTreeSet::new();
+    let mut seen_dirs = BTreeSet::new();
+    for relative in std::iter::once("").chain(expected_dirs.iter().copied()) {
+        for entry in fs::read_dir(root.join(relative)).map_err(|_|"Could not inspect retired stage inventory.")? {
+            super::canceled(cancel)?;
+            let entry = entry.map_err(|_|"Could not inspect retired stage inventory.")?;
+            let name = entry.file_name().into_string().map_err(|_|"Unexpected retired stage path.")?;
+            let path = if relative.is_empty() { name } else { format!("{relative}/{name}") };
+            let meta = fs::symlink_metadata(entry.path()).map_err(|_|"Could not inspect retired stage entry.")?;
+            if meta.file_attributes() & REPARSE_POINT != 0 { return Err("Redirected retired stage entry."); }
+            if meta.is_file() && expected_files.contains(path.as_str()) { seen_files.insert(path); }
+            else if meta.is_dir() && expected_dirs.contains(path.as_str()) { seen_dirs.insert(path); }
+            else { return Err("Unknown retired stage content; nothing removed."); }
+        }
+    }
+    if seen_files.len() != expected_files.len() || seen_dirs.len() != expected_dirs.len() {
+        return Err("Retired stage inventory is incomplete; nothing removed.");
+    }
     let mut files = Vec::new();
     for row in &inventory.files {
         super::canceled(cancel)?;
