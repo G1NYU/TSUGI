@@ -17,6 +17,16 @@ function Signal([string]$Kind,[hashtable]$Fields=@{}) {
 function Command([string]$Kind,[int]$TimeoutMs=120000) {
     return Wait-MachineSignal (Join-Path $commands "$Kind.json") $Kind $nonce $TimeoutMs
 }
+function Receive-ExactHelperPid([string]$Prefix=''){
+    $probe=Command ($Prefix+'helper-probe') 120000
+    if([int]$probe.pid -le 0){throw 'Wrong disposable helper PID'}
+    $access=[TsugiMachineAccessProbe]::Observe([int]$probe.pid)
+    Signal ($Prefix+'helper-probe-result') @{pid=[int]$probe.pid;win32=$access}
+    $authorized=Command ($Prefix+'helper-started') 120000
+    if([int]$authorized.pid -ne [int]$probe.pid -or [TsugiMachineAccessProbe]::Observe([int]$probe.pid) -ne 0){throw 'Fixture observer did not obtain exact query/sync handle'}
+    return [int]$probe.pid
+}
+
 $A=Get-ZipWitness $Config.a.zip $Config.a.zip_sha256 $Config.a.commit $Config.a.version
 Assert-MachineProtocol $A
 $legacyExe=Join-Path $root 'current/Tsugi.exe'
@@ -112,9 +122,8 @@ if($phase.phase -ceq 'error' -and $mode -ceq 'other-user'){
     # Admin host starts only fixed protected helper + independent pinned B
     # arguments after this explicit authorization. This is a lab stand-in
     # for successful UAC approval, not automation of the secure desktop.
-    $auth=Command 'helper-started' 120000
-    if([int]$auth.pid -le 0){throw 'Wrong fixture elevated helper PID'}
-    $controller.StandardInput.WriteLine([string]$auth.pid)
+    $helperPid=Receive-ExactHelperPid
+    $controller.StandardInput.WriteLine([string]$helperPid)
     $controller.StandardInput.Flush()
     $prepareAt=[Diagnostics.Stopwatch]::GetTimestamp()
     do{$phase=Read-Phase 600000}while($phase.phase -cnotin @('ready','error'))
@@ -187,8 +196,8 @@ if($phase.phase -ceq 'error' -and $mode -ceq 'other-user'){
                 $phase=Read-Phase 30000
                 if($phase.phase -cne 'fixture-authorize' -or [int]$phase.broker_pid -ne $controller.Id -or [int]$phase.parent_pid -ne $app.Id -or [string]$phase.nonce -cnotmatch '^[0-9a-f]{32}$'){throw 'Invalid elevated recovery preparation request'}
                 Signal 'recovery-authorization' @{brokerPid=$controller.Id;parentPid=$app.Id;requestNonce=[string]$phase.nonce}
-                $auth=Command 'recovery-helper-started' 120000
-                $controller.StandardInput.WriteLine([string]$auth.pid);$controller.StandardInput.Flush()
+                $helperPid=Receive-ExactHelperPid 'recovery-'
+                $controller.StandardInput.WriteLine([string]$helperPid);$controller.StandardInput.Flush()
                 do{$phase=Read-Phase 600000}while($phase.phase -cnotin @('ready','error'))
                 if($phase.phase -cne 'ready' -or $phase.tag -cne "v$($B.Version)" -or $phase.commit -cne $B.Commit -or $phase.sha256 -cne $B.Digest){throw 'Protected recovery did not prepare exact candidate'}
                 $controller.StandardInput.Close()

@@ -320,6 +320,11 @@ public static class TsugiMachineAccessProbe {
   [DllImport("kernel32.dll", SetLastError=true)] static extern SafeFileHandle OpenProcess(uint access, bool inherit, int pid);
   [DllImport("advapi32.dll", SetLastError=true)] static extern bool OpenProcessToken(SafeFileHandle process, uint access, out SafeFileHandle token);
   [DllImport("advapi32.dll", SetLastError=true)] static extern bool GetTokenInformation(SafeFileHandle token, int cls, out int value, uint length, out uint needed);
+  public static int Observe(int pid) {
+    using(var process=OpenProcess(0x00101000,false,pid)) {
+      return process.IsInvalid ? Marshal.GetLastWin32Error() : 0;
+    }
+  }
   public static bool Elevated(int pid) {
     using(var process=OpenProcess(0x1000,false,pid)) {
       if(process.IsInvalid) throw new InvalidOperationException("Cannot query process");
@@ -369,3 +374,72 @@ function Assert-NoStandardWrites([string]$Root,[string]$Stage) {
     }
     Write-Host 'PASS actual ordinary account read plus explicit ACL denial of write/delete/ownership/security changes on protected root, gate, helper, launcher, journal and payload.'
 }
+
+# Test-only, minimal simulation of the process handle returned by production
+# ShellExecuteEx. Run only if the genuine ordinary fixture account proved
+# ACCESS_DENIED reading the exact disposable admin helper's query/sync handle.
+if (-not ('TsugiFixtureObserverGrant' -as [type])) { Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+public static class TsugiFixtureObserverGrant {
+  const uint ObserveOnly=0x00101000;
+  [StructLayout(LayoutKind.Sequential)]
+  struct Trustee { public IntPtr multiple; public int op,form,type; public IntPtr name; }
+  [StructLayout(LayoutKind.Sequential)]
+  struct Entry { public uint permissions; public int mode; public uint inheritance; public Trustee trustee; }
+  [StructLayout(LayoutKind.Sequential)]
+  struct AclSize { public uint Count,Used,Free; }
+  [DllImport("advapi32.dll",SetLastError=true)]
+  static extern uint GetSecurityInfo(IntPtr handle,int type,uint info,out IntPtr owner,out IntPtr group,out IntPtr dacl,out IntPtr sacl,out IntPtr sd);
+  [DllImport("advapi32.dll",SetLastError=true)]
+  static extern uint SetSecurityInfo(IntPtr handle,int type,uint info,IntPtr owner,IntPtr group,IntPtr dacl,IntPtr sacl);
+  [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+  static extern uint SetEntriesInAclW(uint count,ref Entry entry,IntPtr oldAcl,out IntPtr newAcl);
+  [DllImport("advapi32.dll",SetLastError=true)]
+  static extern bool GetAclInformation(IntPtr acl,out AclSize size,uint length,int cls);
+  [DllImport("advapi32.dll",SetLastError=true)]
+  static extern bool GetAce(IntPtr acl,uint index,out IntPtr ace);
+  [DllImport("kernel32.dll")]
+  static extern IntPtr LocalFree(IntPtr p);
+  static uint Allowed(IntPtr acl,SecurityIdentifier sid) {
+    AclSize info;
+    if(acl==IntPtr.Zero || !GetAclInformation(acl,out info,(uint)Marshal.SizeOf<AclSize>(),2))
+      throw new InvalidOperationException("Cannot inspect process DACL");
+    uint result=0;
+    for(uint i=0;i<info.Count;i++) {
+      IntPtr ace;
+      if(!GetAce(acl,i,out ace)) throw new InvalidOperationException("Cannot inspect ACE");
+      if(Marshal.ReadByte(ace)==0 && new SecurityIdentifier(IntPtr.Add(ace,8)).Equals(sid))
+        result|=unchecked((uint)Marshal.ReadInt32(ace,4));
+    }
+    return result;
+  }
+  public static void Grant(IntPtr exactOwnedProcess,string callerSid) {
+    var sid=new SecurityIdentifier(callerSid);
+    IntPtr owner,group,dacl,sacl,sd=IntPtr.Zero,newAcl=IntPtr.Zero,sidMemory=IntPtr.Zero,readback=IntPtr.Zero;
+    try {
+      if(GetSecurityInfo(exactOwnedProcess,6,4,out owner,out group,out dacl,out sacl,out sd)!=0 || dacl==IntPtr.Zero)
+        throw new InvalidOperationException("Cannot read exact process DACL");
+      uint previous=Allowed(dacl,sid);
+      byte[] bytes=new byte[sid.BinaryLength];
+      sid.GetBinaryForm(bytes,0);
+      sidMemory=Marshal.AllocHGlobal(bytes.Length);
+      Marshal.Copy(bytes,0,sidMemory,bytes.Length);
+      var entry=new Entry { permissions=ObserveOnly,mode=1,inheritance=0,
+        trustee=new Trustee{multiple=IntPtr.Zero,op=0,form=0,type=1,name=sidMemory} };
+      if(SetEntriesInAclW(1,ref entry,dacl,out newAcl)!=0 || newAcl==IntPtr.Zero ||
+        SetSecurityInfo(exactOwnedProcess,6,4,IntPtr.Zero,IntPtr.Zero,newAcl,IntPtr.Zero)!=0)
+        throw new InvalidOperationException("Exact fixture observation grant failed");
+      if(GetSecurityInfo(exactOwnedProcess,6,4,out owner,out group,out dacl,out sacl,out readback)!=0 ||
+        Allowed(dacl,sid)!=(previous|ObserveOnly))
+        throw new InvalidOperationException("Fixture process DACL readback differs from observation-only grant");
+    } finally {
+      if(readback!=IntPtr.Zero)LocalFree(readback);
+      if(newAcl!=IntPtr.Zero)LocalFree(newAcl);
+      if(sd!=IntPtr.Zero)LocalFree(sd);
+      if(sidMemory!=IntPtr.Zero)Marshal.FreeHGlobal(sidMemory);
+    }
+  }
+}
+'@ }

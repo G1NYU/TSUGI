@@ -90,6 +90,24 @@ function Signal-To($Worker,[string]$Kind,[hashtable]$Fields=@{}){
 function Signal-From($Worker,[string]$Kind,[int]$TimeoutMs=120000){
     return Wait-MachineSignal (Join-Path $lab "$($Worker.Role)-evidence/$Kind.json") $Kind $id $TimeoutMs $Worker.Process
 }
+function Authorize-FixtureObserver($Worker,[Diagnostics.Process]$ExactHelper,[string]$Prefix=''){
+    Signal-To $Worker ($Prefix+'helper-probe') @{pid=$ExactHelper.Id}
+    $probe=Signal-From $Worker ($Prefix+'helper-probe-result')
+    if([int]$probe.pid -ne $ExactHelper.Id -or $ExactHelper.HasExited){throw 'Wrong actual disposable helper observation probe'}
+    if([int]$probe.win32 -eq 5){
+        # Host-only narrow DACL grant substitutes the process handle that
+        # production ShellExecuteEx returns to the ordinary supervisor.
+        # This is not a production permission change or general elevation.
+        $null=Assert-ExactProcessOwner $ExactHelper.Id (Join-Path $root 'TsugiMachineUpdater.exe') $m.a.helper_sha256 $hostIdentity.User.Value $hostSession -AllowHidden -Elevated
+        [TsugiFixtureObserverGrant]::Grant($ExactHelper.Handle,$Worker.Sid)
+        $report.fixture_observation_grants+=1
+        Write-Host 'PASS actual ordinary fixture observation access denied; exact owned helper DACL gained only query-limited/synchronize ACE for original SID (fixture only).'
+    } elseif([int]$probe.win32 -ne 0){
+        throw "Fixture observation probe returned unexpected Win32 error $($probe.win32)"
+    }
+    Signal-To $Worker ($Prefix+'helper-started') @{pid=$ExactHelper.Id}
+}
+
 function Install-Default([string]$Path,[string]$Digest,[switch]$FreshAllUsers){
     Assert-Hash $Path $Digest
     # No scope and no destination override. Old public default is ALLUSERS;
@@ -109,7 +127,7 @@ function Assert-WorkerProfile($Worker,$Profile){
     if(-not (Same-Path $Profile.Data (Join-Path $expectedRoot "installed-updater-$id.txt")) -or -not (Same-Path $Profile.WebView (Join-Path $expectedRoot "WebView2/installed-updater-$id.txt"))){throw 'Untrusted profile witness path'}
     Assert-Profile $Profile
 }
-$report=[ordered]@{format=1;fixture_only=$true;mode=$Mode;result='pending';old_commit=$old.Commit;a_commit=$A.Commit;b_commit=if($B){$B.Commit}else{$null};uac_secure_desktop_exercised=$false;real_separate_admin_token=$false;checks=@();timings=$null}
+$report=[ordered]@{format=1;fixture_only=$true;mode=$Mode;result='pending';old_commit=$old.Commit;a_commit=$A.Commit;b_commit=if($B){$B.Commit}else{$null};uac_secure_desktop_exercised=$false;real_separate_admin_token=$false;fixture_observation_grants=0;checks=@();timings=$null}
 $primary=$null;$secondary=$null;$helper=$null
 function Pass([string]$Message){$report.checks+=@($Message);Write-Host "PASS $Message"}
 try{
@@ -169,7 +187,7 @@ try{
             $helper=[Diagnostics.Process]::Start($psi)
             $null=Assert-ExactProcessOwner $helper.Id $psi.FileName $m.a.helper_sha256 $hostIdentity.User.Value $hostSession -AllowHidden -Elevated
             $report.real_separate_admin_token=$true
-            Signal-To $primary 'helper-started' @{pid=$helper.Id}
+            Authorize-FixtureObserver $primary $helper
             Pass 'actual protected helper started by explicit admin test permit while old ordinary app still visible'
         } elseif($Mode -cne 'other-user'){throw 'Unexpected refusal before helper consent'}
         if($Mode -ceq 'other-user'){
@@ -228,7 +246,7 @@ try{
                 Assert-Hash $retryInfo.FileName $m.a.helper_sha256
                 $helper=[Diagnostics.Process]::Start($retryInfo)
                 $null=Assert-ExactProcessOwner $helper.Id $retryInfo.FileName $m.a.helper_sha256 $hostIdentity.User.Value $hostSession -AllowHidden -Elevated
-                Signal-To $primary 'recovery-helper-started' @{pid=$helper.Id}
+                Authorize-FixtureObserver $primary $helper 'recovery-'
                 $clear=Signal-From $primary 'recovery-cleared' 660000
                 $null=Assert-Committed $root $A -Legacy
                 $null=Assert-ExactProcessOwner ([int]$clear.pid) (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession
