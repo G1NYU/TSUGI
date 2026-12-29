@@ -269,7 +269,7 @@ fn server_pipe(nonce:&str,caller_sid:&str)->Result<OwnedHandle>{
     let name=pipe_name(nonce)?;
     // Explicit caller data/sync rights only: GENERIC_WRITE includes
     // FILE_CREATE_PIPE_INSTANCE via the FILE_APPEND_DATA alias.
-    let sddl=format!("D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x00100003;;;{caller_sid})S:(ML;;NW;;;ME)");
+    let sddl=format!("O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x00100003;;;{caller_sid})S:(ML;;NW;;;ME)");
     let text=wide(OsStr::new(&sddl))?;
     let mut descriptor=null_mut();
     if unsafe{ConvertStringSecurityDescriptorToSecurityDescriptorW(text.as_ptr(),1,&mut descriptor,null_mut())}==0||
@@ -331,8 +331,25 @@ fn operation(handle:&OwnedHandle,deadline:Instant,connect:bool,start:impl FnOnce
     if status==WAIT_TIMEOUT{Err(TIMEOUT)}else{Err(UNAVAILABLE)}
 }
 
-pub struct Pipe{handle:OwnedHandle}
+pub struct Pipe{
+    handle:OwnedHandle,peer:OwnedHandle,peer_pid:u32,peer_is_server:bool,
+    send_lock:std::sync::Mutex<()>,recv_lock:std::sync::Mutex<()>,
+}
 impl Pipe{
+    fn bound(handle:OwnedHandle,peer:&OwnedHandle,peer_pid:u32,peer_is_server:bool)->Result<Self>{
+        let peer=peer.try_clone().map_err(|_|INTEGRITY)?;
+        let pipe=Self{handle,peer,peer_pid,peer_is_server,send_lock:std::sync::Mutex::new(()),recv_lock:std::sync::Mutex::new(())};
+        if !pipe.peer_alive(){return Err(INTEGRITY)}Ok(pipe)
+    }
+    /// Recheck before any security-critical phase. The pipe retains the
+    /// exact originally authenticated process object even if the caller's
+    /// own witness is dropped. A duplicated endpoint cannot keep an exited
+    /// peer alive. Terminal acknowledgements can still be drained after
+    /// orderly exit; no privilege mutation may rely on a dead peer.
+    pub fn peer_alive(&self)->bool{
+        (unsafe{WaitForSingleObject(raw(&self.peer),0)})==WAIT_TIMEOUT&&
+            endpoint_pid(&self.handle,self.peer_is_server).ok()==Some(self.peer_pid)
+    }
     pub fn serve(nonce:&str,caller:&ProcessWitness,timeout:Duration)->Result<Self>{
         let current=ProcessWitness::current()?;
         if !current.elevated()||current.integrity_rid()<0x3000||!caller.medium()||
@@ -341,14 +358,14 @@ impl Pipe{
         let deadline=Instant::now()+timeout;
         operation(&handle,deadline,true,|overlapped|unsafe{ConnectNamedPipe(raw(&handle),overlapped)})?;
         bound_peer(&handle,false,caller.pid(),||caller.alive())?;
-        Ok(Self{handle})
+        Self::bound(handle,&caller.handle,caller.pid(),false)
     }
     pub fn connect(nonce:&str,helper:&ElevatedProcess,timeout:Duration)->Result<Self>{
         let current=ProcessWitness::current()?;
         if !current.medium(){return Err(INTEGRITY)}
         let handle=client_pipe(nonce,Instant::now()+timeout,||helper.alive())?;
         bound_peer(&handle,true,helper.pid(),||helper.alive())?;
-        Ok(Self{handle})
+        Self::bound(handle,&helper.handle,helper.pid(),true)
     }
     fn write_all(&self,mut bytes:&[u8],deadline:Instant)->Result<()>{
         while !bytes.is_empty(){
@@ -373,6 +390,7 @@ impl Pipe{
         Ok(())
     }
     pub fn send(&self,value:&Value,timeout:Duration)->Result<()>{
+        let _frame=self.send_lock.try_lock().map_err(|_|INTEGRITY)?;
         let body=serde_json::to_vec(value).map_err(|_|INTEGRITY)?;
         if body.is_empty()||body.len()>MAX_FRAME{return Err(INTEGRITY)}
         let deadline=Instant::now()+timeout;
@@ -381,6 +399,7 @@ impl Pipe{
         self.write_all(&body,deadline)
     }
     pub fn recv(&self,timeout:Duration)->Result<Value>{
+        let _frame=self.recv_lock.try_lock().map_err(|_|INTEGRITY)?;
         let deadline=Instant::now()+timeout;
         let mut header=[0u8;4];self.read_exact(&mut header,deadline)?;
         let size=u32::from_le_bytes(header) as usize;
@@ -415,7 +434,7 @@ mod tests{
         assert_eq!(bound_peer(&client,true,now.pid(),||false),Err(INTEGRITY),"stale endpoint rejected");
         bound_peer(&server,false,now.pid(),||now.alive()).unwrap();
         bound_peer(&client,true,now.pid(),||now.alive()).unwrap();
-        (Pipe{handle:server},Pipe{handle:client})
+        (Pipe::bound(server,&now.handle,now.pid(),false).unwrap(),Pipe::bound(client,&now.handle,now.pid(),true).unwrap())
     }
     #[test]fn exact_process_witness_and_bounded_parent(){
         let one=ProcessWitness::current().unwrap();let two=ProcessWitness::open(one.pid()).unwrap();
@@ -425,8 +444,14 @@ mod tests{
         assert!(ProcessWitness::open(0).is_err());assert!(one.wait_exit(Duration::from_millis(10)).is_err());
         assert!(ElevatedProcess::from_fixture(one.pid(),one.path()).is_err());
     }
-    #[test]fn local_authenticated_pipe_frames_and_identification_only(){
+    #[test]
+    #[ignore="requires elevated Windows test token for explicit BA-owned server"]
+    fn local_authenticated_pipe_frames_and_identification_only(){
+        assert!(ProcessWitness::current().unwrap().elevated());
         let (server,client)=pair();let timeout=Duration::from_secs(3);
+        assert!(server.peer_alive()&&client.peer_alive());
+        let guard=client.send_lock.lock().unwrap();
+        assert_eq!(client.send(&json!(1),timeout),Err(INTEGRITY));drop(guard);
         client.send(&json!({"phase":"ready"}),timeout).unwrap();
         assert_eq!(server.recv(timeout).unwrap(),json!({"phase":"ready"}));
         // Opening a client must cap impersonation at Identification. The
