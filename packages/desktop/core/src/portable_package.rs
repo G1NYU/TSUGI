@@ -17,6 +17,7 @@ use std::{
 use zip::{CompressionMethod, ZipArchive};
 mod staging;
 pub mod version_journal;
+pub mod version_inventory;
 pub use staging::{prepare_version, probe_stage_package, PreparedVersion, StagingReport};
 
 pub const MAX_PACKAGE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -560,6 +561,7 @@ mod tests {
         assert_eq!(committed.active(), &target);
         assert_eq!(committed.previous(), Some(old.active()));
         assert!(stage.join("current/Tsugi.exe").exists());
+        assert!(version_inventory::retire(&store,&target,&cancel).is_err());
         // Only this test's known, exact synthetic package paths are removed.
         let mut dirs = BTreeSet::new();
         let files = REQUIRED.iter().chain(DESIGN).filter(|v| **v != ".portable").map(|v| (*v).to_owned())
@@ -579,6 +581,7 @@ mod tests {
         dirs.sort_by_key(|v| std::cmp::Reverse(v.components().count()));
         for dir in dirs { fs::remove_dir(dir).unwrap(); }
         fs::remove_dir(stage).unwrap();
+        if let Version::Staged {nonce,..} = &target { fs::remove_file(root.join(format!("stage-{nonce}.json"))).unwrap(); }
         drop(store);
         fs::remove_file(root.join("active-version.json")).unwrap();
         fs::remove_file(root.join("version-transaction.lock")).unwrap();
