@@ -113,7 +113,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     const currentHeading=()=>hero.getByRole('heading');
     const next=hero.getByRole('button',{name:'Next featured title',exact:true});
     const previous=hero.getByRole('button',{name:'Previous featured title',exact:true});
-    await currentHeading().filter({hasText:/^Seasonal fixture \d+$/}).waitFor();
+    await currentHeading().filter({hasText:/^(?:Seasonal fixture \d+|Completed fixture)$/}).waitFor();
     const blurTrigger=hero.getByRole('button',{name:'Background blur',exact:true});
     const blurStrip=page.getByRole('dialog',{name:'Background blur',exact:true});
     const openBlur=async()=>{await blurTrigger.click();await blurStrip.waitFor();};
@@ -341,7 +341,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-setting.png'),animations:'disabled'});
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.reload({waitUntil:'domcontentloaded'});
-    await currentHeading().filter({hasText:/^Seasonal fixture \d+$/}).waitFor();
+    await currentHeading().filter({hasText:/^(?:Seasonal fixture \d+|Completed fixture)$/}).waitFor();
     const still=await current();
     assert.match(await artworkFilter(),/blur\(20px\)/,'the Art settings choice survives reload');
     await openBlur();
@@ -354,7 +354,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     assert.notEqual(await current(),still,'manual navigation remains available in reduced motion');
     await page.evaluate(()=>localStorage.setItem('tsugi-anime-feature-blur-v1',JSON.stringify('frosted')));
     await page.reload({waitUntil:'domcontentloaded'});
-    await currentHeading().filter({hasText:/^Seasonal fixture \d+$/}).waitFor();
+    await currentHeading().filter({hasText:/^(?:Seasonal fixture \d+|Completed fixture)$/}).waitFor();
     await openBlur();
     assert.equal(await heroBlur.inputValue(),'12','the old Frosted preset migrates to the matching slider position');
     assert.equal(await auto.getAttribute('aria-pressed'),'false','a legacy manual preset does not turn into Auto');
@@ -377,7 +377,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     await page.evaluate(()=>localStorage.setItem('tsugi-global-accent-v1',JSON.stringify('graphite')));
     await page.setViewportSize({width:1440,height:940});
     await page.reload({waitUntil:'domcontentloaded'});
-    await currentHeading().filter({hasText:/^Seasonal fixture \d+$/}).waitFor();
+    await currentHeading().filter({hasText:/^(?:Seasonal fixture \d+|Completed fixture)$/}).waitFor();
     const graphiteButton=hero.getByRole('button',{name:'Anime details',exact:true});
     const graphiteFace=await graphiteButton.evaluate(node=>{
       const style=getComputedStyle(node);
@@ -388,7 +388,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-graphite.png'),animations:'disabled'});
     await page.evaluate(()=>localStorage.setItem('tsugi-global-accent-v1',JSON.stringify('crimson')));
     await page.reload({waitUntil:'domcontentloaded'});
-    await currentHeading().filter({hasText:/^Seasonal fixture \d+$/}).waitFor();
+    await currentHeading().filter({hasText:/^(?:Seasonal fixture \d+|Completed fixture)$/}).waitFor();
     const crimsonFace=await graphiteButton.evaluate(node=>{
       const style=getComputedStyle(node);
       return [style.backgroundColor,style.color];
@@ -404,7 +404,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     visualProof=true;
     await page.emulateMedia({reducedMotion:'no-preference'});
     if(!proofOnly)await page.reload({waitUntil:'domcontentloaded'});
-    await currentHeading().filter({hasText:/^Seasonal fixture \d+$/}).waitFor();
+    await currentHeading().filter({hasText:/^(?:Seasonal fixture \d+|Completed fixture)$/}).waitFor();
     const explore=page.locator('.tsugi-anime-editorial-grid');
     const card=explore.locator('[data-magic-card]').first();
     // The local provider fixture supplies exactly three distinct editorial
