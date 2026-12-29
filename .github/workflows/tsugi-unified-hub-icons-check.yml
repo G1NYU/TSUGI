@@ -1,0 +1,54 @@
+name: TSUGI Final Reader stack and unified hub verification
+on:
+  push:
+    branches: [research/tsugi-unified-hub-icons-final-check]
+permissions:
+  contents: read
+concurrency:
+  group: tsugi-unified-hub-icons-final-check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  TSUGI_EDITION: kai
+  TSUGI_DISTRIBUTION: tsugi
+  TSUGI_READER_WEBVIEW_TRIAL: '1'
+  TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+jobs:
+  web:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web lint
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm exec vitest run packages/web/tests/reader-utils.test.ts packages/web/tests/desktop-area.test.ts packages/web/tests/media-owner.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/komikku-progress-compatibility.test.ts packages/web/tests/reader-downloads.test.ts
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Verify filled Home icons, neighboring dock and combined features
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/kai-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/kai-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/kai-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/kai-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/filled-home-dock-evidence"
+          export TSUGI_BROWSER_VERIFIERS=verifyHomeHubDockBrowser,verifyKaiRetainedHubs,verifyKaiProfileGlassDock,verifyHomeBackgroundBrowser,verifyReaderDeviceSyncBrowser,verifyMangaDownloadPresetsBrowser,verifyReaderDownloadsBrowser,verifyAioMusicContinuityBrowser,verifyNativeMusicOutputBrowser,verifyMusicPortableResumeBrowser,verifyReaderResumeBrowser,verifyReaderHeroBrowser
+          node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: filled-home-dock-browser-evidence
+          path: ${{ runner.temp }}/filled-home-dock-evidence/
+          if-no-files-found: warn
+          retention-days: 7
