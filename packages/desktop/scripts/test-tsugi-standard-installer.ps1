@@ -58,7 +58,7 @@ foreach ($dir in @('worker-temp','worker-evidence')) {
     & icacls.exe (Join-Path $root $dir) /grant:r "*$($sid):(OI)(CI)M" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Could not grant private worker data directory' }
 }
-foreach ($scriptName in @('test-tsugi-installer.ps1','test-tsugi-standard-installer-entry.ps1')) {
+foreach ($scriptName in @('test-tsugi-installer.ps1','test-tsugi-standard-installer-entry.ps1','verify-music-tools.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $scriptName) -Destination (Join-Path $root "packages/desktop/scripts/$scriptName")
 }
 foreach ($scriptName in @('pin-test-installer.ps1','final-installed-migration.ps1','versioned-acceptance-common.ps1')) {
