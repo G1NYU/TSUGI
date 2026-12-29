@@ -1,7 +1,7 @@
-name: TSUGI installed versioned updater acceptance (artifact-only)
+name: Actual stable launcher READY-only diagnostic
 on:
   push:
-    branches: [research/tsugi-versioned-installed-qa]
+    branches: [research/tsugi-stable-ready-only-diagnosis]
 permissions:
   contents: read
   actions: read
@@ -114,14 +114,14 @@ jobs:
           if ([version]$json.migration.version -le [version]'1.1.7' -or [version]$json.next.version -le [version]$json.migration.version -or $json.migration.commit -ceq $json.next.commit -or $json.migration.zip_sha256 -ceq $json.next.zip_sha256) { throw 'Fixture must represent distinct sequential versions' }
           'ready=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append
   native:
-    needs: [harness, manifest, standard-token]
+    needs: [manifest]
     if: needs.manifest.outputs.ready == 'true'
     strategy:
       fail-fast: false
       matrix:
-        lane: [failed-trial-close-to-tray, staged-uninstall]
+        lane: [staged-uninstall]
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
         with:
