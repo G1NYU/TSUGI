@@ -1005,6 +1005,7 @@ readerSmoke: try {
     ['verifyReaderDisplayBrowser', browser => verifyReaderDisplayBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicArtistCollaboratorsBrowser', browser => verifyMusicArtistCollaboratorsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicPagedPlaylistHistoryBrowser', browser => verifyMusicPagedPlaylistHistoryBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyWatchAmvArchiveBrowser', browser => verifyWatchAmvArchiveBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyStoriesBrowser', browser => verifyStoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyStoriesFloatingGlassBrowser', browser => verifyStoriesFloatingGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyStoryResumeLayoutBrowser', browser => verifyStoryResumeLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
