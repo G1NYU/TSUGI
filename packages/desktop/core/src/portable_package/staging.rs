@@ -560,7 +560,7 @@ mod tests {
         use crate::portable_package::{machine_layout,version_journal::Journal};
         let zip=PathBuf::from(std::env::var_os("TSUGI_MACHINE_B_ZIP").unwrap());
         let bytes=fs::metadata(&zip).unwrap().len();
-        let digest="41a35e8b940bf5607409d50ede49b471ceb80b76b5b52d95f70f57da74db4d";
+        let digest="41a35e8b940bf5607409d50ede49b471ceb80b76b6a7b52d95f70f57da74db4d";
         let commit="41673b240ebc852c5c89d0a4efc19b92c616d569";
         let mut nonce=[0u8;16];getrandom::fill(&mut nonce).unwrap();
         let suffix=nonce.iter().map(|b|format!("{b:02x}")).collect::<String>();
