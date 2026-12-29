@@ -303,7 +303,8 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
         let current=store.load().map_err(|_|"update-integrity")?.ok_or("update-integrity")?;
         store.replace(Some(&current),&baseline).map_err(|_|"update-integrity")?;
         if let Some(version)=prior_version{let _=display_version(&version);}
-        start_old(old.path())?;
+        let path=old.path().to_path_buf();drop(old);drop(install);
+        start_old(&path)?;
         return Err(error)
     }
     // Old rollback payload remains owned by the journal. Retire only the
@@ -322,7 +323,7 @@ fn launch_committed(root:&Path,args:&[OsString])->Result<i32>{
     let selected=install.active_executable().map_err(|_|"update-integrity")?;
     let state=install.journal().load().map_err(|_|"update-integrity")?.ok_or("update-integrity")?;
     if let Some(version)=selected.path().parent().and_then(Path::parent).and_then(|root|release_check::local_identity(root).0){
-        if registry_value(true,"DisplayVersion").as_deref()!=Some(&version){let _=display_version(&version);}
+        if registry_value(true,"DisplayVersion").as_deref()!=Some(version.as_str()){let _=display_version(&version);}
     }
     let token=nonce()?;
     let mut child=Command::new(selected.path())
