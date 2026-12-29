@@ -1,0 +1,57 @@
+name: TSUGI combined lower measurement QA
+on:
+  push:
+    branches: [research/qa-tsugi-combined-lower-measurement]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: lower-viewport
+            verifiers: verifyMusicDiscoverLowerBrowser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TSUGI_EDITION: kai
+      TSUGI_DISTRIBUTION: tsugi
+      TSUGI_VERSION: '1.1.7'
+      TSUGI_READER_WEBVIEW_TRIAL: '1'
+      TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+      TSUGI_BROWSER_VERIFIERS: ${{ matrix.verifiers }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F crypto run build && pnpm -F core run build
+      - run: pnpm -F @aiostreams/web lint && pnpm -F @aiostreams/web typecheck
+      - if: matrix.group == 'anime-and-reader'
+        run: pnpm exec vitest run packages/web/tests --exclude '**/lnreader-worker-runtime.test.mjs' --exclude '**/watch-standard-resize-benchmark.test.mjs' --maxWorkers=4
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Verify combined exact source renderer
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/tsugi-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/tsugi-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/tsugi-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/combined-previews"
+          node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: combined-${{ matrix.group }}-renderer-evidence
+          path: ${{ runner.temp }}/combined-previews/
+          if-no-files-found: warn
+          retention-days: 7
