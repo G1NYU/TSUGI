@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const API:&str="https://api.github.com/repos/G1NYU/TSUGI";
-const ASSET:&str="Tsugi-windows-x64.zip"; // earlier stable releases
+const ASSET:&str="Tsugi-windows-x64.zip";
 const INSTALLER:&str="Tsugi-windows-x64-setup.exe";
 const CHECKSUM:&str="SHA256SUMS.txt";
 const LIMIT:u64=512*1024;
@@ -149,10 +149,22 @@ fn project_release(release:&Value,reference:&Value,current:Option<String>)->Resu
         .filter(|c|!c.is_control()||matches!(c,'\n'|'\t')).take(12_000).collect();
     let same=current.as_deref()==Some(commit);
     let status=if same{"same-build"}else if current.is_some(){"different-build"}else{"unknown-build"};
-    Ok(json!({
+    let mut projected = json!({
         "latestTag":name,"latestCommit":commit,"currentCommit":current,"status":status,
         "packageBytes":package["size"],"packageName":package_name,"sha256":digest,"notes":notes
-    }))
+    });
+    // The existing installer remains the canonical fallback. An optional
+    // portable update candidate has its own exact asset identity and digest;
+    // a bad/ambiguous ZIP may not be substituted for an admitted installer.
+    if package_name == INSTALLER {
+        if let Ok(portable) = asset(release,ASSET,name,2*1024*1024*1024) {
+            if let Some(sha) = portable["digest"].as_str().and_then(|v|v.strip_prefix("sha256:"))
+                .filter(|value|hex(value,64)) {
+                projected["portablePackage"] = json!({"name":ASSET,"bytes":portable["size"],"sha256":sha});
+            }
+        }
+    }
+    Ok(projected)
 }
 // Advertise an upgrade only when the stable release is a proven descendant.
 // Unpublished, divergent or large comparisons may be unavailable. In that
@@ -249,6 +261,23 @@ mod tests{
         bad["assets"].as_array_mut().unwrap().push(legacy["assets"][0].clone());
         assert!(project_release(&bad,&reference,None).is_err());
         assert!(project_release(&legacy,&reference,None).is_ok());
+    }
+    #[test]
+    fn optional_portable_asset_does_not_weaken_installer_preference() {
+        let (mut release, reference) = fixture();
+        let mut installer = release["assets"][0].clone();
+        installer["name"] = json!(INSTALLER);
+        installer["digest"] = json!(format!("sha256:{}","d".repeat(64)));
+        installer["browser_download_url"] = json!(format!("https://github.com/G1NYU/TSUGI/releases/download/v0.1.0/{INSTALLER}"));
+        release["assets"].as_array_mut().unwrap().push(installer);
+        let projected = project_release(&release,&reference,None).unwrap();
+        assert_eq!(projected["packageName"],INSTALLER);
+        assert_eq!(projected["sha256"],"d".repeat(64));
+        assert_eq!(projected["portablePackage"]["sha256"],"b".repeat(64));
+        assert_eq!(projected["portablePackage"]["bytes"],1000);
+        let duplicate = release["assets"][0].clone();
+        release["assets"].as_array_mut().unwrap().push(duplicate);
+        assert!(project_release(&release,&reference,None).unwrap().get("portablePackage").is_none());
     }
     #[test]
     fn newer_release_requires_proven_ancestry(){
