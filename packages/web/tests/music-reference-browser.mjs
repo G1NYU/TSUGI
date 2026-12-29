@@ -233,7 +233,12 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       }
     }
     await page.setViewportSize(viewport);
-    await music.getByRole('button',{name:'Expand sidebar',exact:true}).click();
+    const wideRail=music.locator('[data-ui="tsugi-desktop-rail"]');
+    if(await wideRail.getAttribute('data-kai-rail')==='true'){
+      // The shipped Kai renderer has a fixed icon rail, not an expand toggle.
+      assert.equal(await wideRail.getAttribute('data-expanded'),'false');
+      assert.equal(await wideRail.getByRole('button',{name:'Expand sidebar',exact:true}).count(),0);
+    }else await music.getByRole('button',{name:'Expand sidebar',exact:true}).click();
     await dockToggle.click();
     await dock.waitFor();
     assert.equal(await dock.getAttribute('data-mode'),'now');
