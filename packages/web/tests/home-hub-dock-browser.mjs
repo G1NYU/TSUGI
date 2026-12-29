@@ -152,7 +152,7 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
           const [x,y,w,h]=icon.bounds;
           assert.ok(w>=18&&h>=14&&x>=1&&y>=1&&x+w<=23&&y+h<=23,'optically balanced icon on 24px grid');
         }
-        assert.equal(await home.getByRole('button', { name: 'Make it yours', exact: true }).count(), 0);
+        assert.equal(await home.getByRole('button', { name: 'Personalize Tsugi', exact: true }).count(), 0);
         assert.equal(await home.getByRole('button', { name: 'Introduction', exact: true }).count(), 1);
         assert.ok(await nav.evaluate(node => {
           const center = el => { const r = el.getBoundingClientRect(); return (r.left + r.right) / 2; };

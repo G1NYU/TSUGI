@@ -42,7 +42,8 @@ export async function verifyReaderCategoryCardBrowser({ browser, origin, install
     const categoryList = read.getByRole('navigation', { name: 'Custom categories' });
     const category = categoryList.getByRole('button', { name: /^Reincarnation/ });
     const long = categoryList.getByRole('button', { name: /^JourneysAcrossFrontiers/ });
-    const hero = read.locator('.yomi-banner h2');
+    const hero = read.locator('.tsugi-reading-header h1');
+    assert.equal(await read.locator('[data-ui="yomi-editorial-banner"]').count(),0,'category management has no redundant banner');
     await category.waitFor();
     assert.ok(await page.evaluate(async () => (await document.fonts.load('800 48px "Outfit"')).some(font => font.status === 'loaded')), 'the bundled Outfit cut loaded');
     const layout = node => node.evaluate(card => {
@@ -70,7 +71,7 @@ export async function verifyReaderCategoryCardBrowser({ browser, origin, install
     // distinguishes the category artwork from the surrounding workspace.
     const heroType = await hero.evaluate(node => ({family:getComputedStyle(node).fontFamily, weight:Number(getComputedStyle(node).fontWeight)}));
     assert.equal(heroType.family, wide.family, 'Reader display headings share the existing Outfit family');
-    assert.ok(heroType.weight < wide.weight, 'category cards retain their distinct heavier weight');
+    assert.ok(heroType.weight <= wide.weight, 'category cards retain their display weight');
     if (screenshotDir) await category.screenshot({ path: join(screenshotDir, 'reader-category-card-wide.png'), animations: 'disabled' });
 
     await page.setViewportSize({ width: 390, height: 870 });

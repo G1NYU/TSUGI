@@ -27,7 +27,7 @@ export async function verifyVideoTextBrowser({ browser, origin, installDesktopFi
       await page.goto(origin);
       const home = page.locator('[data-page="desktop-landing"]');
       const watch = page.locator('[data-ui="watch-hub-picker"]');
-      const welcomeTitle = home.getByRole('heading', { name: 'Make yourself at home.', exact: true });
+      const welcomeTitle = home.getByRole('heading', { name: 'Welcome to Tsugi', exact: true });
       const streamingTitle = watch.getByRole('heading', { name: 'Streaming hubs', exact: true });
       const check = async (heading, scene) => {
         await heading.waitFor();

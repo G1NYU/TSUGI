@@ -221,9 +221,9 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
   return <section className="tsugi-watch-amv" aria-labelledby={titleId} data-ui="watch-amv-library">
     <header className="tsugi-amv-mast">
       <div>
-        <p className="tsugi-amv-mast-kicker"><Trans>Screening room</Trans></p>
+        
         <h1 id={titleId}><Trans>AMV archive</Trans></h1>
-        <p><Trans>Anime, music and the art of the cut.</Trans></p>
+        
       </div>
       <div className="tsugi-amv-toolbar">
         {!!rows.length && <label className="tsugi-amv-search" data-tsugi-search="compact">
@@ -322,9 +322,9 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
             onClick={() => setFeaturedId(reel[(featuredIndex + 1) % reel.length].id)}><MovieGlyph name="forward" /></button>
         </div>}
       </section>
-      {!!reel.length && <aside className="tsugi-amv-reel" aria-label={t`The selection`}>
+      {!!reel.length && <aside className="tsugi-amv-reel" aria-label={t`Featured AMVs`}>
         <div className="tsugi-amv-reel-heading">
-          <h2><Trans>The selection</Trans></h2>
+          <h2><Trans>Featured AMVs</Trans></h2>
           {!!reel.length && <span className="tsugi-amv-index" aria-hidden>{String(reel.length).padStart(2, '0')}</span>}
         </div>
         <ul>
@@ -337,8 +337,8 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
       </aside>}
     </div>}
 
-    {!!rotation.length && <section className="tsugi-amv-section" aria-label={t`In rotation`}>
-      <h2><Trans>In rotation</Trans></h2>
+    {!!rotation.length && <section className="tsugi-amv-section" aria-label={t`More AMVs`}>
+      <h2><Trans>More AMVs</Trans></h2>
       <ul className="tsugi-amv-rotation">
         {rotation.map(row => <CardContextMenu key={row.id} title={row.title} actions={rowActions(row)}><li>
           <h3 className="tsugi-amv-rotation-title"><VideoTitleLink row={row} showArtwork /></h3>
@@ -349,7 +349,7 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
 
     {!!rows.length && <div className="tsugi-amv-section tsugi-amv-browse-layout">
       <section className="tsugi-amv-browse" aria-labelledby={browseHeadingId}>
-        <h2 ref={browseHeading} id={browseHeadingId} tabIndex={-1}><Trans>Find your cut</Trans></h2>
+        <h2 ref={browseHeading} id={browseHeadingId} tabIndex={-1}><Trans>Browse AMVs</Trans></h2>
         <p className="tsugi-amv-subhead"><Trans>Browse the edits you’ve saved on this device.</Trans></p>
         <div className="tsugi-amv-filters">
           {!!animeFilters.length && <label><Trans>Filter by anime</Trans>
@@ -389,7 +389,7 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
     </div>}
 
     {collection.writable && !!rows.length && <section className="tsugi-amv-section tsugi-amv-screening" aria-labelledby={savedHeadingId}>
-      <h2 ref={screeningHeading} tabIndex={-1} id={savedHeadingId}><Trans>Your screening room</Trans></h2>
+      <h2 ref={screeningHeading} tabIndex={-1} id={savedHeadingId}><Trans>Saved AMVs</Trans></h2>
       <p className="tsugi-amv-subhead"><Trans>Manage your saved edits. Removing a link doesn’t change the original video.</Trans></p>
       <ul className="tsugi-amv-saved-list" aria-label={t`Saved AMVs`}>
         {rows.map(row => {

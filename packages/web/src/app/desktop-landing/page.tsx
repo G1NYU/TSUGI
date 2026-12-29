@@ -139,14 +139,14 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
     </div></header>
     <div className="shell">
       <div className="titlebar"><div><h1><Trans>Home</Trans><span className="dot" aria-hidden>.</span></h1>
-        <p>{welcome?<Trans>Start with the media you came for.</Trans>:displayName?<Trans>Welcome back, {displayName}.</Trans>:<Trans>Your library, right where you left it.</Trans>}</p></div></div>
+        <p>{welcome?<Trans>Choose a hub to get started.</Trans>:displayName?<Trans>Welcome back, {displayName}.</Trans>:<Trans>Your recent media</Trans>}</p></div></div>
       {!welcome&&compact&&dock}
       {library.priority==='vault'&&vaultActivity}
       {welcome?<section className="firstrun tsugi-world-hero" data-ui="tsugi-world-hero" aria-labelledby="home-welcome-title">
         <img src={deskOceanArt} alt="" decoding="async" className="home-welcome-art"/>
-        <div><span className="kicker"><Trans>Welcome to Tsugi.</Trans></span><h2 id="home-welcome-title"><VideoText scene="welcome" still={preferences.stillArtwork}><Trans>Make yourself at home.</Trans></VideoText></h2>
+        <div><h2 id="home-welcome-title"><VideoText scene="welcome" still={preferences.stillArtwork}><Trans>Welcome to Tsugi</Trans></VideoText></h2>
           <p><Trans>Start in Movies &amp; TV, Music, Read or Vault. What you play or open will appear here next time.</Trans></p>
-          <div className="actions"><button type="button" className="primary" onClick={personalize}><Trans>Make it yours</Trans><FiArrowRight aria-hidden/></button>
+          <div className="actions"><button type="button" className="primary" onClick={personalize}><Trans>Personalize Tsugi</Trans><FiArrowRight aria-hidden/></button>
             <button type="button" className="secondary" onClick={()=>{explore();requestAnimationFrame(()=>hubsNav.current?.querySelector('button')?.focus());}}><Trans>Explore first</Trans></button></div></div>
       </section>:<HomeMediaDesk hasVault={!!openVault} still={preferences.stillArtwork} library={library} onMovies={enterMovies} onOpen={desktopArea?.openResume} onUpNext={openUpNext}/>}
       {(welcome||!compact)&&dock}

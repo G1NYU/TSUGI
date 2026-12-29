@@ -1391,7 +1391,7 @@ readerSmoke: try {
     await emptyHome.goto(origin, { waitUntil: 'domcontentloaded' });
     const desk = emptyHome.locator('[data-ui="home-media-desk"]');
     await desk.getByText('No recent media yet.', { exact: true }).waitFor();
-    await desk.getByRole('heading', { name: 'Pick up where you left off.', exact: true }).waitFor();
+    await desk.getByRole('heading', { name: 'No recent media', exact: true }).waitFor();
     await desk.getByRole('button', { name: 'Open Movies & TV', exact: true }).click();
     await emptyHome.locator('.tsugi-video-entry').getByRole('textbox', { name: /Server address/ }).waitFor();
   } finally { await emptyHome.close(); }
@@ -1468,9 +1468,9 @@ readerSmoke: try {
   assert.ok(await welcomeHero.evaluate(image=>image.naturalWidth===2048&&image.naturalHeight===1152),'the original welcome art decodes at its full resolution');
   assert.equal(await landing.locator('.tsugi-world-card').count(),4);
   assert.equal(await landing.locator('.tsugi-world-card img').count(),0,'the four hubs share a glass dock rather than four blurred image tiles');
-  await landing.getByRole('heading',{name:'Make yourself at home.',exact:true}).waitFor();
+  await landing.getByRole('heading',{name:'Welcome to Tsugi',exact:true}).waitFor();
   await capture('00-illustrated-welcome');
-  await landing.getByRole('button', { name: 'Make it yours', exact: true }).click();
+  await landing.getByRole('button', { name: 'Personalize Tsugi', exact: true }).click();
   await onboarding.waitFor({ state: 'visible' });
   await onboarding.getByLabel('What should we call you?').fill('Fixture');
   assert.ok(await onboarding.locator('.tsugi-intro-masthead').evaluate(node=>{
@@ -2217,7 +2217,7 @@ readerSmoke: try {
   await hero.getByRole('button',{name:'Find title artwork',exact:true}).click();
   await page.evaluate(()=>window.__readerFixture.heroFeatured=false);
   await page.getByRole('button',{name:'Refresh library',exact:true}).click();
-  await hero.getByRole('heading',{name:'A world between pages.',exact:true}).waitFor();
+  await hero.getByRole('heading',{name:'Browse manga',exact:true}).waitFor();
   assert.deepEqual(coverQueries, []);
   await rail.getByRole('button', { name: 'Categories', exact: true }).click();
   await page.getByRole('textbox', { name: 'New category', exact: true }).fill('Seinen');
@@ -2287,7 +2287,7 @@ readerSmoke: try {
   assert.deepEqual(coverQueries,['ZZ Missing Fixture'],'featured cover reuses the exact saved-title metadata cache');
   await page.evaluate(()=>window.__readerFixture.heroFeatured=false);
   await page.getByRole('button',{name:'Refresh library',exact:true}).click();
-  await hero.getByRole('heading',{name:'A world between pages.',exact:true}).waitFor();
+  await hero.getByRole('heading',{name:'Browse manga',exact:true}).waitFor();
   await rail.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: /Trackers See tracking services/ }).click();
   await page.getByText('MyAnimeList', { exact: true }).waitFor();

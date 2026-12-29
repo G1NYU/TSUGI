@@ -134,7 +134,7 @@ export function IllustratedSettingsArtwork({showCopy=true}:{showCopy?:boolean}={
   return <div className="tsugi-intro-art" aria-hidden="true">
     <img src="/design/launch/personalization-autumn.webp" alt="" decoding="async"/>
     <div className="tsugi-intro-art-shade"/>
-    {showCopy&&<div className="tsugi-world-setup-copy"><span lang="ja">あなたの世界。</span><h2><Trans>A little more you.</Trans></h2><p><Trans>The stories you return to. The sounds you carry with you.</Trans></p></div>}
+    {showCopy&&<div className="tsugi-world-setup-copy"><h2><Trans>Appearance</Trans></h2></div>}
     <div className="tsugi-intro-art-signature"><TsugiBrand/></div>
   </div>;
 }

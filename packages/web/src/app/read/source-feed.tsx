@@ -113,7 +113,7 @@ export function SourceFeed({ feed, busy, renderManga, onOpen, onRequest }: {
   }
   return <section data-ui="source-feed" aria-label={t({ id: 'Source Feed', message: 'Source Feed' })}>
     <div className="tsugi-source-feed-intro mb-6 flex flex-wrap items-start justify-between gap-4">
-      <div className="max-w-2xl"><h2 className="text-xl font-semibold"><Trans id="Discover at your own pace">Discover at your own pace</Trans></h2>
+      <div className="max-w-2xl"><h2 className="text-xl font-semibold"><Trans id="Source feed">Source feed</Trans></h2>
         <p className="mt-2 text-sm text-[--tsugi-muted]"><Trans id="Choose up to eight sources, then refresh Popular or Latest when you want new suggestions. Chapter updates for your library stay in Updates.">Choose up to eight sources, then refresh Popular or Latest when you want new suggestions. Chapter updates for your library stay in Updates.</Trans></p>
       </div>
       <div className="flex flex-wrap gap-2">

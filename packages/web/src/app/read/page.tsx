@@ -65,7 +65,6 @@ import { MangaTracking, type Tracker } from './tracking';
 import { AutomaticTrackerAccounts } from './auto-tracking';
 import { readEffectiveReaderPreferences, readReaderPreferences, saveReaderPreferences, isReaderIdentity } from './reader-preferences';
 import { chapterGroups, neighboringChapter, readerResumeChapter, nextUnreadChapter, previousUnreadChapters, cleanSynopsis, type ReadingChapter } from './reader-utils';
-import { YomiBanner } from './yomi-banner';
 import { BrushHeading } from '@/components/brush-heading';
 import './yomi.css';
 import './manga-shelf.css';
@@ -1524,7 +1523,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
 
   const libraryHero=visible&&!details&&!previewManga&&!importedEntry&&!reader&&tab==='library';
   const readingHeader=<header className="tsugi-reading-header">
-        <div>{tab !== 'browse' && <p className="yomi-eyebrow"><Trans id="Your reading space">Your reading space</Trans></p>}<h1 tabIndex={-1}>{details || previewManga || importedEntry ? t({ id: "Series", message: "Series" }) : tab==='browse'&&browseTab==='web-sources'?t({ id: "Web sources", message: "Web sources" }):tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
+        <div><h1 tabIndex={-1}>{details || previewManga || importedEntry ? t({ id: "Series", message: "Series" }) : tab==='browse'&&browseTab==='web-sources'?t({ id: "Web sources", message: "Web sources" }):tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
           {!details && tab === 'settings' && settingsPage === null && <p className="yomi-settings-summary"><Trans id="Set up your sources, reading layout and connected trackers.">Set up your sources, reading layout and connected trackers.</Trans></p>}
           {!details && !importedEntry && tab === 'library' && (library || collectionItems.length>0) && <p className="tsugi-library-summary"><Trans id="Saved titles">Saved titles</Trans> <strong data-count-badge="compact">{collectionItems.length}</strong><span aria-hidden="true"> · </span><Trans id="Unread chapters">Unread chapters</Trans> <strong data-count-badge="compact">{allLibrary.reduce((sum, manga) => sum + (manga.unreadCount || 0), 0)}</strong></p>}
         </div>
@@ -1585,22 +1584,19 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     {libraryHero && <LandscapeSpotlight
       readingHeader={{area:'library',content:readingHeader}}
       designArea="read" localArtwork="/design/yomi/hero-torii.webp"
-      title={featured?.title || t({ id: 'A world between pages.', message: 'A world between pages.' })}
-      eyebrow={featured ? t({ id: 'Continue reading', message: 'Continue reading' }) : t({ id: 'Reading room', message: 'Reading room' })}
+      title={featured?.title || t({ id: 'Browse manga', message: 'Browse manga' })}
+      eyebrow={featured ? t({ id: 'Continue reading', message: 'Continue reading' }) : t({ id: 'Manga', message: 'Manga' })}
       description={featured ? <>
         {featured.author && <span className="manga-feature-author">{featured.author}</span>}
         <span className="manga-feature-chapter">{featuredChapter?.name}{featuredProgress && <> · {t({ id: 'Page {featuredPage} of {featuredPageCount}', message: `Page ${featuredPage} of ${featuredPageCount}` })}</>}</span>
         {featuredProgress && <progress className="manga-feature-progress" value={featuredPage} max={featuredPageCount} aria-label={t({id:'Chapter progress',message:'Chapter progress'})}/>}
-      </> : t({ id: 'Find your next story or return to your collection.', message: 'Find your next story or return to your collection.' })}
+      </> : t({ id: 'Explore installed sources to add manga.', message: 'Explore installed sources to add manga.' })}
       actionFeedback={featured && <button type="button" className="tsugi-read-action manga-feature-details" data-ui="manga-feature-details" disabled={busy} onClick={() => openFeaturedDetails(featured,false)}><Trans id="Open details">Open details</Trans></button>}
       actionLabel={featured ? t({ id: 'Resume reading', message: 'Resume reading' }) : t({ id: 'Explore sources', message: 'Explore sources' })}
       featuredKey={featured ? String(featured.id) : undefined}
       featuredPresentation={featured ? <SeriesArtwork key={String(featured.id)} manga={featured} imported={catalogueEntry(featured)} featured visible={visible} fallbackEnabled={visible && coverFallback} /> : undefined}
       onNextFeatured={featured && continuing.length>1 ? ()=>selectFeatured(continuing[(continuing.indexOf(featured)+1)%continuing.length]) : undefined}
       onAction={() => { if (featured) void run(() => resumeManga(featured)); else switchBrowse('sources'); }} disabled={busy} />}
-    {!details && (tab === 'history' || tab === 'updates') && <YomiBanner eyebrow={tab === 'history' ? t({ id: 'The path so far', message: 'The path so far' }) : t({ id: 'Back on the shelf', message: 'Back on the shelf' })} title={tab === 'history' ? t({ id: 'Your reading journal.', message: 'Your reading journal.' }) : t({ id: 'One chapter becomes another.', message: 'One chapter becomes another.' })} description={tab === 'history' ? t({ id: 'Return to the exact chapter you opened.', message: 'Return to the exact chapter you opened.' }) : t({ id: 'Newly discovered unread chapters from your library.', message: 'Newly discovered unread chapters from your library.' })} />}
-    {!details && tab === 'categories' && <YomiBanner eyebrow={t({ id: 'Collected by you', message: 'Collected by you' })} title={t({ id: 'A home for every story.', message: 'A home for every story.' })} description={t({ id: 'Create shelves for the stories you want to keep together.', message: 'Create shelves for the stories you want to keep together.' })} artwork="/design/shared/hero-train.webp" />}
-    {!details && tab === 'downloads' && <YomiBanner eyebrow={t({ id: 'Stories to take with you', message: 'Stories to take with you' })} title={t({ id: 'Ready for the next chapter.', message: 'Ready for the next chapter.' })} description={t({ id: 'Manage your chapter queue and check the latest download status.', message: 'Manage your chapter queue and check the latest download status.' })} artwork="/design/shared/hero-train.webp" />}
     {!details&&readingFeedback}
     {importedEntry ? <ImportedMangaDetail key={importedEntry.key} entry={importedEntry} collection={malCollection} categories={categories} onShelves={async names=>{saveImportedShelves(importedTitleKeys(importedEntry),names);}} visible={visible} busy={busy} run={run} onBack={closeImportedManga} onRemove={()=>removeImportedManga(importedEntry)} onOpen={async manga=>{await loadLibrary();await showManga(manga,true);}} openExtensions={()=>switchBrowse('extensions')}/> : previewManga ? <section aria-label={t({id:"Opening manga",message:"Opening manga"})}>
       <DetailBackButton className="mb-6" label={t({id:"Back",message:"Back"})} onClick={()=>{clearPreview();setError('');}}/>

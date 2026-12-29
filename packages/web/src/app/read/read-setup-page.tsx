@@ -35,8 +35,8 @@ export function ReadSetupPage({ openWelcome, onReady, openBooks, openLightNovels
       <LandscapeSpotlight
         designArea="read" localArtwork="/design/yomi/hero-torii.webp"
         readingHeader={{area:'setup',content:<header className="tsugi-reading-header"><h1><Trans id="Read">Read</Trans></h1></header>}}
-        eyebrow={t({ id: 'Your reading space', message: 'Your reading space' })}
-        title={t({ id: 'A world between pages.', message: 'A world between pages.' })}
+        eyebrow={t({ id: "Manga", message: "Manga" })}
+        title={t({ id: 'Reading setup', message: 'Reading setup' })}
         description={t({ id: 'Set up manga reading or open your local book collection.', message: 'Set up manga reading or open your local book collection.' })}
         actionLabel={setupLabel} onAction={() => void setup()} disabled={busy}
         actionFeedback={<div className="yomi-setup-feedback">

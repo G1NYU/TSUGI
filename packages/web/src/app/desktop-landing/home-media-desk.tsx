@@ -96,7 +96,7 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies,still,hasVault}:
         {row&&<span className="chip" data-surface-finish="glass-pill"><TsugiMediaIcon area={world(row)} aria-hidden/>{resumeMediaLabel(row)}</span>}
       </div>
       <div className="story">
-        <h2 id="home-feature-title" aria-live="polite">{row?.title??<Trans>Pick up where you left off.</Trans>}</h2>
+        <h2 id="home-feature-title" aria-live="polite">{row?.title??<Trans>No recent media</Trans>}</h2>
         <p>{row?<>{numbers?<Trans>S{season} E{episode}</Trans>:row.subtitle||resumeMediaLabel(row)}</>:<Trans>Your recently played and opened media will appear here.</Trans>}</p>
         <div className="story-foot">
           {row?.progress!==undefined&&<><progress className="track" max={100} value={row.progress*100} aria-label={t`Saved progress`}/>
