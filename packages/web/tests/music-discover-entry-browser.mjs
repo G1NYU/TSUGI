@@ -172,10 +172,21 @@ async function verifyConnectedAioSettingsHeader({browser,origin,installDesktopFi
     for(const width of [2048,440]){
       await page.setViewportSize({width,height:width===2048?1124:850});
       if(width===440)await page.goto(origin+'/#/settings',{waitUntil:'domcontentloaded'});
-      await header.waitFor();
-      const shape=await header.evaluate(node=>({rule:getComputedStyle(node).borderBlockEndWidth,spill:node.scrollWidth-node.clientWidth,search:!!node.querySelector('[data-ui="settings-search"]')}));
-      assert.equal(shape.rule,'0px','the AIO title and search header has no decorative divider');
-      assert.ok(shape.spill<=1&&shape.search,'existing search stays inside the content width: '+JSON.stringify(shape));
+      if(width===2048){
+        await header.waitFor();
+        const shape=await header.evaluate(node=>({rule:getComputedStyle(node).borderBlockEndWidth,spill:node.scrollWidth-node.clientWidth,search:!!node.querySelector('[data-ui="settings-search"]')}));
+        assert.equal(shape.rule,'0px','the AIO title and search header has no decorative divider');
+        assert.ok(shape.spill<=1&&shape.search,'existing search stays inside the content width: '+JSON.stringify(shape));
+      }else{
+        // NarrowSettings intentionally renders the title and search as
+        // separate rows; it does not mount the wide header wrapper.
+        const title=page.locator('.tsugi-hub-settings [data-ui="page-title"]:visible').first();
+        const search=page.locator('.tsugi-hub-settings [data-ui="settings-search"]:visible').first();
+        await title.waitFor();await search.waitFor();
+        const bounds=await Promise.all([title,search].map(node=>node.evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,rule:getComputedStyle(el).borderBlockEndWidth}))));
+        assert.ok(bounds.every(box=>box.left>=0&&box.right<=width+1),'compact title and search fit the viewport');
+        assert.equal(bounds[0].rule,'0px','compact title is likewise unruled');
+      }
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'aio-settings-header-no-divider-'+width+'.png'),animations:'disabled'});
       const panel=page.locator('[data-ui="settings-panel"]:visible');
       if(!await panel.count())await page.locator('[data-ui="settings-tab"][data-name="playback"]:visible').first().press('Enter');
