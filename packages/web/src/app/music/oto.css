@@ -1395,7 +1395,7 @@
 }
 /* Focus/hover are always laid out and painted, including their real outlines.
  * An existing divider must sit inside the paint containment, not 2px outside. */
-:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-tracks[data-long-tracks] > .tsugi-collection-row:is(:hover,:focus-within) {
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-tracks[data-long-tracks] > .tsugi-collection-row:is(:hover,:focus-within,:has([data-shared-menu-owner])) {
   content-visibility:visible;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .oto-library-track-table .tsugi-collection-tracks[data-long-tracks] > .tsugi-collection-row:not(:last-child)::after {
