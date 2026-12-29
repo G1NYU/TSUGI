@@ -520,6 +520,22 @@ async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,scre
     const during=page.waitForFunction(()=>document.querySelector('[data-ui="manga-morph-overlay"]')?.getAnimations().length,null,{timeout:5000});
     await poster.press('Enter');
     await during;
+    // Freeze a real observed bad frame, not a synthetic animation position.
+    await page.waitForFunction(()=>{
+      const hero=document.querySelector('[data-ui="manga-detail-panel"]');
+      const overlay=document.querySelector('[data-ui="manga-morph-overlay"]');
+      if(!hero||!overlay||Number(getComputedStyle(hero).opacity)>.08||overlay.getBoundingClientRect().width<innerWidth*.5)return false;
+      for(const animation of [...hero.getAnimations(),...overlay.getAnimations()])animation.pause();
+      return true;
+    },null,{timeout:5000});
+    const flash=await page.evaluate(()=>{
+      const hero=document.querySelector('[data-ui="manga-detail-panel"]');
+      const overlay=document.querySelector('[data-ui="manga-morph-overlay"]');
+      return {opacity:Number(getComputedStyle(hero).opacity),overlayWidth:overlay.getBoundingClientRect().width,viewport:innerWidth,title:hero.querySelector('h2')?.textContent};
+    });
+    console.log('Reproduced original artwork-only frame: '+JSON.stringify(flash));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manga-cover-flash-baseline.png'),animations:'allow'});
+    assert.ok(flash.opacity>=.95,'the real detail panel must never hide title and controls behind a full-bleed cover: '+JSON.stringify(flash));
     const motion=await page.evaluate(()=>{
       const panel=document.querySelector('[data-ui="manga-morph-overlay"]');
       const animation=panel.getAnimations()[0];
