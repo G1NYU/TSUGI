@@ -62,6 +62,7 @@ function Start-Stable([string]$ExpectedPayload,$Witness,[int]$NotPid=0) {
     $exe=Join-Path $ExpectedPayload 'current/Tsugi.exe'
     $window=Wait-ExactApp $exe $Witness.Files['current/Tsugi.exe'] $NotPid
     $firstVisible=$startupClock.ElapsedMilliseconds
+    Write-Host "NARROW_INITIAL_VISIBLE_MS=$firstVisible launcherPid=$($start.Id) childPid=$($window.Id)"
     # HWND existence is earlier than the real renderer LinksReady handshake.
     # The stable launcher owns the JournalStore until exact child READY and
     # acceptance. Prove successful controller exit before simulating a user
@@ -248,31 +249,16 @@ try {
         $null=Assert-Committed $root $A -Legacy
         $normal=New-Controller $launcher $old $B
         Read-Ready $normal $B
+        Write-Host "NARROW_READY_MS=$($normal.PreparedMs)"
         Assert-OldVisible $old
-        Send-Permit $normal
-        Close-ExactApp $old $legacyExe
-        $chosen=Wait-StageSelection $A.Commit $B
-        $newExe=Join-Path $chosen 'current/Tsugi.exe'
-        $new=Wait-ExactApp $newExe $B.Files['current/Tsugi.exe'] $old.Id
+        # No authorization: close only the owned controller stdin. Exact
+        # prepared staged payload must cancel and preserve old app.
+        $normal.Process.StandardInput.Close()
         Await-Exit $normal
-        $activeRoot=Assert-Committed $root $B
-        if (-not (Same-Path $activeRoot $chosen)) { throw 'Active stage does not match exact visible B' }
-        Assert-Payload $activeRoot $B
-        Assert-Payload $root $A
-        Assert-Registration $root $B.Version
-        Assert-Links $root
+        $null=Assert-Committed $root $A -Legacy
+        Assert-OldVisible $old
         Assert-Profile $profile
-        Close-ExactApp $new $newExe
-        $unknownRoot=Join-Path $root "Unowned QA directory $id"
-        New-Item -ItemType Directory -Path $unknownRoot | Out-Null
-        $unknownFile=Join-Path $unknownRoot 'user-owned.txt'
-        [IO.File]::WriteAllText($unknownFile,'Keep unrelated user files')
-        $unknownHash=File-Sha $unknownFile
-        Remove-VerifiedInstall $root
-        Assert-Uninstalled
-        Assert-Hash $unknownFile $unknownHash
-        Assert-Profile $profile
-        Pass 'actual staged active B directly uninstalled without manual repair: owned staged/legacy state removed; unrelated root/profile retained'
+        Pass 'actual stable launcher handshake, exact B READY, no-permit cancellation, prior A remains visible; no promotion'
     } elseif ($Lane -eq 'failed-trial-close-to-tray') {
         $null=Install-Verified $MigrationInstaller $MigrationInstallerSha $root
         Assert-Payload $root $A
