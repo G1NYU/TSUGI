@@ -178,7 +178,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     assert.equal(await companion.locator('[data-mascot-character="tsugi-ink-cat"]').count(),1,'Music uses the shared character');
     assert.equal(await companion.locator('.book').count(),0,'the book is only a Reader prop');
     for(const view of ['lyrics','queue']){
-      if(view==='queue') await expanded.getByRole('button',{name:'Queue desk',exact:true}).click();
+      if(view==='queue') await expanded.getByRole('button',{name:'Queue',exact:true}).click();
       for(const [width,height] of [[2048,1124],[1440,900],[440,800]]){
         await page.setViewportSize({width,height});
         if(width<1000) await companion.waitFor({state:'hidden'});
@@ -209,7 +209,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     for(const layout of ['default','junction','nocturne','offcut']){
       await chooseLayout(layout);
       if(layout==='junction'){
-        await expanded.getByRole('button',{name:'Queue desk',exact:true}).click();
+        await expanded.getByRole('button',{name:'Queue',exact:true}).click();
       }else if(layout==='default'){
         // Selecting the already active layout can retain its current pane.
         const closeLyrics=expanded.getByRole('button',{name:'Close lyrics',exact:true});
@@ -468,34 +468,32 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     assert.equal(await offcutBadges.getByText('Provider-reported',{exact:true}).count(),0);
     assert.equal(await offcutBadges.getAttribute('aria-label'),'Contains provider-reported audio details');
     const measure=()=>offcut.evaluate(node=>{
-      const rect=selector=>node.querySelector(selector).getBoundingClientRect();
-      const art=rect('.oto-reference-cover'),close=rect('.oto-lyrics-focus-actions .oto-reference-icon'),details=rect('.oto-lyric-details-toggle');
-      return {delta:close.left-art.left,closeWidth:close.width,closeHeight:close.height,detailsRight:details.right,
-        gap:details.left-close.right,centerDelta:(details.top+details.bottom-close.top-close.bottom)/2};
+      const rect=selector=>node.querySelector(selector).getBoundingClientRect().toJSON();
+      const art=rect('.oto-reference-cover'),trigger=rect('.oto-lyric-details-toggle'),panel=rect('.oto-lyrics-control-content');
+      const disjoint=(a,b)=>a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1;
+      const button=node.querySelector('.oto-lyric-details-toggle');
+      return {art,trigger,panel,triggerOutside:disjoint(art,trigger),panelOutside:disjoint(art,panel),
+        transport:!!button.closest('[data-ui="native-listening-dock"]'),duplicate:node.querySelectorAll('.oto-reference-desk-tabs,.oto-lyrics-controls').length,
+        accessible:button.getAttribute('aria-label')==='Lyrics details'&&button.title==='Lyrics details'&&button.textContent.trim()==='',fits:node.scrollWidth<=node.clientWidth+1};
     });
     for(const [width,height] of [[1904,1076],[1440,680],[440,900],[390,844]]){
       await page.setViewportSize({width,height});
-      for(const open of [false,true]){
-        if(open){
-          if(width>620)await details().press('Enter');
-          else{
-            await details().hover();
-            await details().click();
-          }
-        }
-        assert.equal(await details().getAttribute('aria-expanded'),String(open));
-        await page.waitForFunction(()=>{
-          const actions=document.querySelector('[data-layout="offcut"] .oto-lyrics-focus-actions');
-          const cover=document.querySelector('[data-layout="offcut"] .oto-reference-cover');
-          return actions&&cover&&Math.abs(actions.firstElementChild.getBoundingClientRect().left-cover.getBoundingClientRect().left)<=1;
-        },null,{timeout:4000});
-        const placement=await measure();
-        assert.ok(Math.abs(placement.delta)<=1&&placement.closeWidth>=40&&placement.closeHeight>=40&&
-          placement.detailsRight<=width&&placement.gap>=8&&Math.abs(placement.centerDelta)<=1,
-          'Offcut lyrics controls align to the sleeve and keep their targets: '+JSON.stringify(placement));
-        if(!open&&screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listening-room-'+width+'.png'),animations:'disabled'});
-        if(open)await details().press('Enter');
-      }
+      const closed=await measure();
+      assert.equal(closed.duplicate,0,'cover has no duplicated controls');
+      assert.ok(closed.transport&&closed.triggerOutside&&closed.accessible&&closed.fits&&closed.trigger.width>=24&&closed.trigger.height>=24,
+        'coherent icon is accessible in the transport without obstructing artwork: '+JSON.stringify(closed));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listening-room-'+width+'.png'),animations:'disabled'});
+      await details().press('Enter');
+      assert.equal(await details().getAttribute('aria-expanded'),'true');
+      const open=await measure();
+      assert.ok(open.panelOutside&&open.fits&&open.panel.width>0&&open.panel.height>0,'open details stay in lyrics column outside art: '+JSON.stringify(open));
+      assert.ok(Math.abs(open.art.width-closed.art.width)<=1&&Math.abs(open.art.height-closed.art.height)<=1,'opening lyrics details never resizes the sleeve');
+      const panel=offcut.getByRole('region',{name:'Lyrics details',exact:true});
+      assert.ok(await panel.evaluate(node=>document.activeElement===node),'keyboard opening focuses the actual disclosure');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listening-details-'+width+'.png'),animations:'disabled'});
+      await panel.press('Escape');
+      assert.equal(await details().getAttribute('aria-expanded'),'false');
+      assert.ok(await details().evaluate(node=>document.activeElement===node),'Escape closes details and restores the icon without closing lyrics');
     }
     await closeLyrics.press('Escape');
     assert.ok(await lyricsTrigger.evaluate(node=>document.activeElement===node),'Escape closes Offcut lyrics and restores the trigger');
@@ -503,6 +501,51 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
       'Offcut lyrics layout and controls retain the active playback request');
     assert.ok(await playingMedia.evaluate((node,position)=>node.paused&&Math.abs(node.currentTime-position)<.05,playbackPosition),
       'Offcut lyrics controls leave paused playback at its original time');
+    // All five built-in fullscreen layouts share the real lyric disclosure.
+    // The imported Studio controls below are a separate existing template.
+    for(const layout of ['default','junction','nocturne','offcut','tape']){
+      await page.setViewportSize({width:1861,height:1096});
+      await chooseLayout(layout);
+      const stage=expanded.locator('[data-layout="'+layout+'"]');
+      if(await stage.getAttribute('data-lyrics-open')!=='true')await stage.getByRole('button',{name:'Lyrics',exact:true}).click();
+      await stage.locator('.oto-lyrics-sleeve .oto-reference-cover').waitFor();
+      for(const [width,height] of [[1861,1096],[440,900]]){
+        await page.setViewportSize({width,height});
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const icon=stage.getByRole('button',{name:'Lyrics details',exact:true});
+        assert.equal(await icon.count(),1,layout+' has one lyrics details trigger');
+        const closed=await stage.evaluate(node=>{
+          const cover=node.querySelector('.oto-reference-cover').getBoundingClientRect().toJSON();
+          const control=node.querySelector('.oto-lyric-details-toggle'),rect=control.getBoundingClientRect();
+          return {cover,inTransport:!!control.closest('[data-ui="native-listening-dock"]'),
+            outside:rect.bottom<=cover.top||rect.top>=cover.bottom||rect.right<=cover.left||rect.left>=cover.right,
+            noTabs:!node.querySelector('.oto-reference-desk-tabs,.oto-lyrics-controls'),
+            title:control.title,fit:node.scrollWidth<=node.clientWidth+1&&rect.left>=0&&rect.right<=innerWidth+1};
+        });
+        assert.ok(closed.inTransport&&closed.outside&&closed.noTabs&&closed.fit&&closed.title==='Lyrics details',layout+' '+width+' clear artwork and reachable tool: '+JSON.stringify(closed));
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'lyrics-clear-'+layout+'-'+width+'.png'),animations:'disabled'});
+        await icon.press('Enter');
+        const panel=stage.getByRole('region',{name:'Lyrics details',exact:true});
+        await panel.waitFor();
+        const open=await stage.evaluate(node=>{
+          const cover=node.querySelector('.oto-reference-cover').getBoundingClientRect().toJSON(),region=node.querySelector('.oto-lyrics-control-content');
+          const rect=region.getBoundingClientRect();
+          return {cover,outside:rect.bottom<=cover.top||rect.top>=cover.bottom||rect.right<=cover.left||rect.left>=cover.right,
+            fit:region.scrollWidth<=region.clientWidth+1,visible:rect.height>0&&rect.width>0&&rect.top>=0&&rect.bottom<=innerHeight+1,focused:document.activeElement===region};
+        });
+        assert.ok(open.outside&&open.fit&&open.visible&&open.focused&&Math.abs(open.cover.width-closed.cover.width)<=1&&Math.abs(open.cover.height-closed.cover.height)<=1,
+          layout+' '+width+' disclosure neither covers nor resizes art: '+JSON.stringify(open));
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'lyrics-details-'+layout+'-'+width+'.png'),animations:'disabled'});
+        await panel.press('Escape');
+        assert.equal(await icon.getAttribute('aria-expanded'),'false');
+        assert.ok(await icon.evaluate(node=>document.activeElement===node),layout+' Escape restores the lyric details trigger');
+      }
+      await stage.getByRole('button',{name:'Queue',exact:true}).click();
+      await stage.getByRole('region',{name:'Playback queue',exact:true}).waitFor();
+      assert.equal(await stage.getByRole('button',{name:'Lyrics details',exact:true}).count(),0,layout+' queue does not expose unrelated lyric controls');
+      await stage.getByRole('button',{name:'Close queue',exact:true}).click();
+      assert.equal(await playingMedia.getAttribute('data-audio-request'),playbackRequest,layout+' lyric/queue navigation retains actual playback');
+    }
     await page.setViewportSize({width:1440,height:1000});
     await chooseLayout('default');
     const beforeStudio=requests.length;

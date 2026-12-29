@@ -1158,15 +1158,15 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         assert.ok(await stage.locator('[data-ui="junction-glass-desk"]').evaluate(node=>{
           const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';
         }),'Junction lyrics remain unframed in reduced transparency');
-        assert.equal(await stage.getByRole('button',{name:'Lyrics desk',exact:true}).getAttribute('aria-pressed'),'true');
+        assert.equal(await stage.getByRole('button',{name:'Lyrics',exact:true}).getAttribute('aria-pressed'),'true');
         await stage.locator('.oto-lyric-line').first().waitFor();
         const lyricsIdentity=await stage.locator('.oto-lyric-line').evaluateAll(lines=>lines.map(line=>{
           const style=getComputedStyle(line);return {family:style.fontFamily,weight:Number(style.fontWeight),lineHeight:style.lineHeight};
         }));
         assert.ok(lyricsIdentity.length>1&&lyricsIdentity.every(line=>line.family.includes('Outfit')&&line.weight===500&&line.lineHeight===lyricsIdentity[0].lineHeight),'lyrics use reference typography with stable active-line metrics');
-        await stage.getByRole('button',{name:'Queue desk',exact:true}).click();
+        await stage.getByRole('button',{name:'Queue',exact:true}).click();
         await stage.getByRole('region',{name:'Playback queue',exact:true}).waitFor();
-        await stage.getByRole('button',{name:'Lyrics desk',exact:true}).click();
+        await stage.getByRole('button',{name:'Lyrics',exact:true}).click();
       }else{
         assert.ok(box.art.width>=440 && box.art.width<=541 && box.copy.right<=box.art.x-24 && box.next,'wide Nocturne left title and next track, right artwork');
         assert.ok(box.footer && box.footer.y>=box.composition.bottom-1 && box.footer.x>=24 && box.footer.right<=box.width-24,'Nocturne inset bottom transport');
@@ -1446,10 +1446,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       assert.ok(Math.abs(focusGeometry.art.x+focusGeometry.art.width/2-focusGeometry.meta.x-focusGeometry.meta.width/2)<=2,'metadata centered under sleeve');
       assert.equal(focusGeometry.stamp,'none','timestamps do not clutter the transcript');
       assert.ok(await stage.evaluate(node=>{
-        const controls=node.querySelector('.oto-lyrics-controls')?.getBoundingClientRect(),art=node.querySelector('.oto-lyrics-sleeve > .oto-reference-art')?.getBoundingClientRect();
+        const controls=node.querySelector('.oto-lyric-details-toggle')?.getBoundingClientRect(),art=node.querySelector('.oto-lyrics-sleeve > .oto-reference-art')?.getBoundingClientRect();
         const badges=node.querySelector('[data-ui="lyric-audio-badges"]')?.getBoundingClientRect(),artist=node.querySelector('.oto-lyrics-track .oto-reference-artist')?.getBoundingClientRect();
-        return controls&&art&&badges&&artist&&controls.bottom<=art.top+1&&badges.top>=artist.bottom-1;
-      }),'lyric controls sit above the sleeve and genuine source metadata below the artist');
+        return controls&&art&&badges&&artist&&controls.top>=art.bottom-1&&badges.top>=artist.bottom-1&&!!node.querySelector('[data-ui="native-listening-dock"] .oto-lyric-details-toggle')&&node.querySelectorAll('.oto-reference-desk-tabs,.oto-lyrics-controls').length===0;
+      }),'lyrics details belongs to the lower transport, not above the sleeve, and genuine metadata stays below the artist');
       assert.ok(await view.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'lyric view remains horizontally contained');
       const bounds = await stage.locator('.oto-lyrics-track').boundingBox();
       assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width,'Lyrics title stays inside the viewport');

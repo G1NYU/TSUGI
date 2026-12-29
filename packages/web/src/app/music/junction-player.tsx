@@ -1,8 +1,7 @@
 import { CompactSearch } from '@/components/shell/search-controls';
-import { BrushHeart, BrushList, BrushLyrics, BrushDisc, BrushClose, BrushBookmark } from '@/components/tsugi-icons';
+import { BrushHeart, BrushList, BrushLyrics, BrushDisc, BrushSliders, BrushBookmark } from '@/components/tsugi-icons';
 import { PlaybackRecoveryActions } from './playback-recovery-actions';
 import React from 'react';
-import { FiChevronDown } from 'react-icons/fi';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { VolumeControl } from './volume-control';
@@ -74,39 +73,24 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
   const queueViewport = usePanelViewport<HTMLElement>(pane === 'queue' ? 'queue' : null, false);
   const lyricTrigger = React.useRef<HTMLButtonElement>(null);
   const queueTrigger = React.useRef<HTMLButtonElement>(null);
-  const deskLyricsTrigger = React.useRef<HTMLButtonElement>(null);
-  const closeLyricsTrigger = React.useRef<HTMLButtonElement>(null);
-  const lyricSleeve = React.useRef<HTMLDivElement>(null);
-  const hasTrack = !!song;
-  React.useLayoutEffect(() => {
-    const sleeve = lyricSleeve.current;
-    const art = sleeve?.querySelector('.oto-reference-art');
-    const actions = closeLyricsTrigger.current?.parentElement;
-    if (layout !== 'offcut' || pane !== 'lyrics' || !sleeve || !art || !actions) return;
-    // The square cover is height-constrained, so its edge can sit inside its wrapper.
-    const align = () => {
-      const cover = art.querySelector('.oto-reference-cover')?.getBoundingClientRect();
-      if (!cover) return;
-      const row = actions.getBoundingClientRect();
-      const inset = getComputedStyle(actions).direction === 'rtl' ? row.right - cover.right : cover.left - row.left;
-      actions.style.setProperty('--lyric-cover-inset', Math.max(0, inset) + 'px');
-    };
-    align();
-    const observer = new ResizeObserver(align);
-    observer.observe(art);
-    observer.observe(actions, { box: 'border-box' });
-    return () => observer.disconnect();
-  }, [layout, pane, hasTrack]);
   const restoreTrigger = React.useRef<'lyrics' | 'queue' | null>(null);
   React.useLayoutEffect(() => {
     const restore = restoreTrigger.current;
     restoreTrigger.current = null;
     if (restore) {
-      (layout === 'junction' ? deskLyricsTrigger.current : restore === 'queue' ? queueTrigger.current : lyricTrigger.current)?.focus({ preventScroll: true });
+      (layout === 'junction' || restore === 'lyrics' ? lyricTrigger.current : queueTrigger.current)?.focus({ preventScroll: true });
     } else if (pane === 'lyrics' && layout !== 'junction') {
-      closeLyricsTrigger.current?.focus({ preventScroll: true });
+      lyricTrigger.current?.focus({ preventScroll: true });
     }
   }, [pane, layout]);
+  // Controls now live in the lyric column, before their transport trigger in
+  // document order. Move keyboard focus into the disclosure once it opens.
+  React.useLayoutEffect(() => {
+    if (lyricDetailsOpen && pane === 'lyrics' && lyricControlsTarget) {
+      lyricControlsTarget.focus({ preventScroll: true });
+      lyricControlsTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [lyricDetailsOpen, pane, lyricControlsTarget]);
   const [findQuery, setFindQuery] = React.useState('');
   const findInput = React.useRef<HTMLInputElement>(null);
   React.useLayoutEffect(() => {
@@ -137,12 +121,27 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
     else setPane(value);
   };
   const buttonClass = 'tsugi-control oto-reference-icon';
+  const lyricLabel = pane === 'lyrics' && layout !== 'junction' ? t`Close lyrics` : t`Lyrics`;
+  const closeDetails = () => {
+    setLyricDetailsOpen(false);
+    lyricDetailsTrigger.current?.focus({ preventScroll: true });
+  };
   const favorite = <button type="button" className={buttonClass} aria-label={t`Favorite`} aria-pressed={p.isFavorite}
     disabled={!p.canFavorite} onClick={p.onFavorite}><BrushHeart aria-hidden fill={p.isFavorite ? palette.accent : 'none'} /></button>;
   const tools = <div className="oto-reference-tools">
     {layout !== 'default' && layout !== 'offcut' && favorite}
-    <button ref={lyricTrigger} type="button" className={buttonClass} aria-label={t`Lyrics`} aria-pressed={pane === 'lyrics'} onClick={() => selectPane('lyrics')}><BrushLyrics aria-hidden /></button>
-    <button ref={queueTrigger} type="button" className={buttonClass} aria-label={t`Queue`} aria-expanded={pane === 'queue'} onClick={() => selectPane('queue')}><BrushList aria-hidden /></button>
+    <button ref={lyricTrigger} type="button" className={buttonClass} title={lyricLabel} aria-label={lyricLabel} aria-pressed={pane === 'lyrics'} onClick={() => selectPane('lyrics')}
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || layout === 'junction' || pane !== 'lyrics') return;
+        event.preventDefault(); event.stopPropagation(); closePane();
+      }}><BrushLyrics aria-hidden /></button>
+    {pane === 'lyrics' && <button ref={lyricDetailsTrigger} type="button" className={buttonClass+" oto-lyric-details-toggle"} title={t`Lyrics details`} aria-label={t`Lyrics details`} aria-expanded={lyricDetailsOpen} aria-controls={lyricDetailsId}
+      onClick={() => lyricDetailsOpen ? closeDetails() : setLyricDetailsOpen(true)}
+      onKeyDown={event => {
+        if (!lyricDetailsOpen || event.key !== 'Escape' || event.defaultPrevented) return;
+        event.preventDefault(); event.stopPropagation(); closeDetails();
+      }}><BrushSliders aria-hidden /></button>}
+    <button ref={queueTrigger} type="button" className={buttonClass} title={t`Queue`} aria-label={t`Queue`} aria-expanded={pane === 'queue'} onClick={() => selectPane('queue')}><BrushList aria-hidden /></button>
   </div>;
   const deskCompanion = pane === 'lyrics' || layout === 'junction';
   const art = <div className="oto-reference-art">
@@ -179,29 +178,11 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
     <div className="oto-reference-body">
       <div className="oto-reference-composition" data-composition={layout} data-lyrics-focus={pane === 'lyrics' || undefined}>
         {pane === 'lyrics' ? <>
-          <div className="oto-reference-left oto-lyrics-sleeve" ref={lyricSleeve}
+          <div className="oto-reference-left oto-lyrics-sleeve"
             onKeyDown={event => {
               if (layout === 'junction' || event.key !== 'Escape' || event.defaultPrevented) return;
               event.preventDefault(); event.stopPropagation(); closePane();
             }}>
-            <div className="oto-lyrics-controls">
-              <header className="oto-reference-desk-head oto-lyrics-focus-actions">
-                {layout === 'junction' ? <div className="oto-reference-desk-tabs">
-                  <button ref={deskLyricsTrigger} type="button" aria-label={t`Lyrics desk`} aria-pressed={true} onClick={() => setPane('lyrics')}><Trans>Lyrics</Trans></button>
-                  <button type="button" aria-label={t`Queue desk`} aria-pressed={false} onClick={() => setPane('queue')}><Trans>Queue</Trans></button>
-                </div> : <button ref={closeLyricsTrigger} type="button" className={buttonClass} aria-label={t`Close lyrics`} onClick={closePane}><BrushClose aria-hidden /></button>}
-                <button ref={lyricDetailsTrigger} type="button" className="oto-lyric-details-toggle" aria-expanded={lyricDetailsOpen}
-                  aria-controls={lyricDetailsId} onClick={() => setLyricDetailsOpen(value => !value)}>
-                  <Trans>Lyrics details</Trans><FiChevronDown aria-hidden />
-                </button>
-              </header>
-              <div ref={setLyricControlsTarget} id={lyricDetailsId} hidden={!lyricDetailsOpen} className="oto-lyrics-control-content"
-                onKeyDown={event => {
-                  if (event.key !== 'Escape' || event.defaultPrevented) return;
-                  event.preventDefault(); event.stopPropagation();
-                  setLyricDetailsOpen(false); lyricDetailsTrigger.current?.focus({preventScroll:true});
-                }} />
-            </div>
             {art}
             <div className="oto-reference-meta oto-lyrics-track">
               <h2 className="tsugi-track-title tsugi-two-line-title" data-fit-title={fittedTitle} title={song.title}>{song.title}</h2>
@@ -214,6 +195,11 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
               if (layout === 'junction' || event.key !== 'Escape' || event.defaultPrevented) return;
               event.preventDefault(); event.stopPropagation(); closePane();
             }}>
+            <div ref={setLyricControlsTarget} id={lyricDetailsId} hidden={!lyricDetailsOpen} className="oto-lyrics-control-content" role="region" aria-label={t`Lyrics details`} tabIndex={-1}
+              onKeyDown={event => {
+                if (event.key !== 'Escape' || event.defaultPrevented) return;
+                event.preventDefault(); event.stopPropagation(); closeDetails();
+              }} />
             <div className="oto-reference-desk-body" {...deskViewport}>{lyricPanel}</div>
           </section>
         </> : layout === 'default' ? <>
@@ -232,10 +218,6 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
         </> : layout === 'junction' ? <>
           <div className="oto-reference-left">{art}<div className="oto-reference-meta-row">{metadata}</div>{quality}</div>
           <section aria-label={t`Listening desk`} className="oto-reference-desk" data-ui="junction-glass-desk">
-            <header className="oto-reference-desk-head"><div className="oto-reference-desk-tabs">
-              <button ref={deskLyricsTrigger} type="button" aria-label={t`Lyrics desk`} aria-pressed={false} onClick={() => setPane('lyrics')}><Trans>Lyrics</Trans></button>
-              <button type="button" aria-label={t`Queue desk`} aria-pressed={pane === 'queue'} onClick={() => setPane('queue')}><Trans>Queue</Trans></button>
-            </div></header>
             <div className="oto-reference-desk-body" {...deskViewport}>{queuePanel}</div>
           </section>
         </> : layout === 'tape' ? <TapeDeck p={p} artwork={art} metadata={metadata} source={quality} status={status}

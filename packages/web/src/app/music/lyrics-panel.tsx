@@ -7,7 +7,7 @@ import { lyricFollowTop, lyricBrowseTop, plainLyricScrollTop } from '@/lib/music
 import type { TrackLyricsState } from './use-track-lyrics';
 import './lyrics.css';
 
-/** Move the existing controls into the sleeve without duplicating playback state. */
+/** Move the existing controls into the owning lyrics disclosure without duplicating playback state. */
 function LyricsControls({ target, children }: { target?: HTMLElement | null; children: React.ReactNode }) {
   // undefined means an inline consumer (dock/Studio). null means an
   // expanded-player portal has not mounted yet: never flash controls inline.
