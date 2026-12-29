@@ -116,6 +116,15 @@ end;
         if ((Get-Item -LiteralPath $gate).Length -ne 0) { throw 'Gate not empty' }
         if ((Get-FileHash $launcher).Hash -cne (Get-FileHash (Join-Path $target 'current/Tsugi.exe')).Hash) { throw 'Launcher differs from packaged application' }
         Check-Shortcut $target $true
+        # The marker is a scope and ownership boundary. A missing marker must
+        # never let Setup overwrite or uninstall orphaned version inventory.
+        $markerBytes = [IO.File]::ReadAllBytes($marker)
+        Remove-Item -LiteralPath $marker
+        try {
+            Check-Exit (Install-Fixture $target) $false 'Repair with missing marker'
+            Check-Exit (Remove-Fixture $target) $false 'Uninstall with missing marker'
+            if (-not (Test-Path -LiteralPath $launcher)) { throw 'Malformed installation lost its stable launcher' }
+        } finally { [IO.File]::WriteAllBytes($marker,$markerBytes) }
         $hold=[IO.File]::Open($gate,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
         try {
             Check-Exit (Install-Fixture $target) $false 'Concurrent repair'
@@ -136,12 +145,19 @@ end;
         foreach ($file in @($gate,$marker,$launcher)) { if (Test-Path -LiteralPath $file) { throw "Owned file not removed: $file" } }
         if (-not (Test-Path -LiteralPath (Join-Path $keep 'keep.txt'))) { throw 'Unknown directory was removed' }
         if ((Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Per-user registration remains' }
+        # Real elevated Setup token with /CURRENTUSER must fail before it
+        # creates installation state or invokes a writable launcher.
+        $elevatedTarget=Join-Path $root 'Elevated current user must refuse'
+        $elevatedArgs="/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$elevatedTarget`" /LOG=`"$(Join-Path $root 'setup.log')`""
+        $elevated=Start-Process -FilePath $setup -Verb RunAs -ArgumentList $elevatedArgs -Wait -PassThru
+        Check-Exit $elevated.ExitCode $false 'Explicitly elevated current-user Setup'
+        if ((Test-Path -LiteralPath (Join-Path $elevatedTarget 'current/Tsugi.exe')) -or (Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Elevated current-user Setup wrote installation state' }
         Check-Exit (Install-Fixture $allTarget '/ALLUSERS') $true 'All-users Setup'
         foreach ($name in @('TsugiLauncher.exe','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions')) { if (Test-Path -LiteralPath (Join-Path $allTarget $name)) { throw "All-users install contains $name" } }
         Check-Shortcut $allTarget $false
         Check-Exit (Remove-Fixture $allTarget) $true 'All-users uninstall'
         if ((Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'All-users registration remains' }
-        Write-Host 'PASS: actual Setup lifecycle, per-user gate/marker/launcher/shortcuts, blocked competing maintenance, explicit failed commit, safe retry/uninstall and unchanged all-users scope.'
+        Write-Host 'PASS: actual Setup lifecycle, per-user gate/marker/launcher/shortcuts, blocked competing maintenance and missing marker, explicit failed commit, safe retry/uninstall, refusal of elevated current-user Setup and unchanged all-users scope.'
     } else {
         # Use the exact same strict native visual check as the real package.
         # The artifacts here are temporary and do not become test builds.
