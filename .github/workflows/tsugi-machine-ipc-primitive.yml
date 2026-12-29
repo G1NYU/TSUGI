@@ -31,5 +31,5 @@ jobs:
           getrandom = "0.4"
           '@ | Set-Content "$root/Cargo.toml"
           Set-Location $root
-          cargo test -- --test-threads=1 --nocapture
+          cargo test -- --include-ignored --test-threads=1 --nocapture
           exit $LASTEXITCODE
