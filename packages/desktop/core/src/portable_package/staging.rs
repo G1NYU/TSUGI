@@ -371,6 +371,10 @@ impl Drop for PreparedVersion {
 }
 
 impl PreparedVersion {
+    /// Keep a stranded known stage intact if an exact trial process cannot
+    /// be proven exited. Its inventory stays available for later retirement.
+    pub fn preserve(mut self) { self.stage.closed = true; }
+
     pub fn version(&self) -> &Version { &self.version }
     pub fn report(&self) -> &StagingReport { &self.report }
     pub fn executable(&self) -> PathBuf { self.stage.root.join("current").join("Tsugi.exe") }
