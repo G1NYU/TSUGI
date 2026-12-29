@@ -69,6 +69,7 @@ with zipfile.ZipFile(archive) as outer:
     m=re.fullmatch(r'([0-9a-f]{64})  Tsugi-windows-x64\.zip',declared[1]); assert m
     zip_sha=m.group(1)
     if pins.get('setup_sha256'): assert setup_sha==pins['setup_sha256']
+    if pins.get('sums_sha256'): assert sums_sha==pins['sums_sha256']
     if pins.get('zip_sha256'): assert zip_sha==pins['zip_sha256']
     assert not any(P(n).name in ['FIXTURE-ONLY.json','NATIVE-FIXTURE-INFO.json'] for n in names)
     info=byname('INSTALLER-INFO.json'); helper=byname('MACHINE-HELPER-INFO.json'); inputs=byname('PACKAGE-INPUTS-INFO.json')
@@ -124,6 +125,7 @@ with zipfile.ZipFile(archive) as outer:
             assert b['architecture']=='windows-x64' and b['distribution']=='tsugi' and b['edition']=='kai' and b['package_format']==1 and inner.read('.portable')==b''
             assert not any(P(n).name.lower()=='tsugimachineupdater.exe' or P(n).name.startswith('.tsugi-machine-') or P(n).name in ('.tsugi-versioned-machine','.tsugi-installed','.tsugi-versions') for n in files)
             app_sha=hashlib.sha256(inner.read('current/Tsugi.exe')).hexdigest()
+            if pins.get('app_sha256'): assert app_sha==pins['app_sha256']
     with tempfile.TemporaryDirectory() as td:
         hpath=str(pathlib.Path(td)/'helper.zip')
         ha=artifact(inputs['machine_helper_artifact_id'],'kai-normal-machine-helper',inputs['machine_helper_artifact_sha256'])

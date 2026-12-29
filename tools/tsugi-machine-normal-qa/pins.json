@@ -11,5 +11,9 @@
   "artifact_job_name": "package",
   "artifact_name": "tsugi-v1.1.10-test-windows-x64",
   "artifact_sha256": "bbe208b237c7e9f6c4106059c690dc6459dc730d7d9ed251e659ca1f2e792d56",
-  "setup_sha256": "93939388ae71c6f7d071e4d176b858d181ca7f9e53ee55823db52d8f2b4af344"
+  "setup_sha256": "93939388ae71c6f7d071e4d176b858d181ca7f9e53ee55823db52d8f2b4af344",
+  "zip_sha256": "1de20ea467a28428e3a9dc9422701f770a2861a2398d7aa1db381c10dee6f08d",
+  "helper_sha256": "fbf305e57f9d5066a9723f3125d36c80b3b29861af35f220e3fb38ea02ce66e6",
+  "sums_sha256": "2b129b0029041d0081fd4618be457307546ccd3c71b77a4cbb06f5d58d6da76f",
+  "app_sha256": "b0dd1bba1e831f0544ccbfdb8bc6345a68ff658b010bf0753b3f93d2f2fc6a01"
 }
