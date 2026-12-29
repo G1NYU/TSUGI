@@ -421,6 +421,11 @@
   }
 }
 
+/* The AIO title and search are a single header, not a bordered card. */
+:root[data-host='desktop'] .tsugi-video-shell .tsugi-aio-settings-header {
+  border-block-end:0;
+}
+
 /* Explicit Kai Theme option: erase the settings containers, not their content
    or hit targets. No additional backdrop layers/readback. Forced colours keep
    the ordinary accessible surfaces and indicators. */

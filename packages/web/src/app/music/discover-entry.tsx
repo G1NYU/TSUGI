@@ -14,6 +14,7 @@ import { moveCinematicCarousel, useCinematicDirections } from './cinematic-inter
 import { MusicArtwork } from './music-artwork';
 import { GRID_H, GRID_W, WASH_H, WASH_W, makeWash, drawWash } from '@/lib/artwork/wash';
 import { BrushDisc, BrushFolder, BrushFolderPlus } from '@/components/tsugi-icons';
+import { DiscoverLane } from './discover-lane';
 import './discover-entry.css';
 
 export type LiveDiscoverPick={key:string;item:EclipseCatalogItem;open:()=>void;actions?:CardContextAction[]};
@@ -149,12 +150,10 @@ export function DiscoverEditorialEntry({picks,onCatalogue}:{
   const title=!picks.length?t`Explore music`:picks.every(pick=>pick.item.type==='album')?t`Featured albums`
     :picks.every(pick=>pick.item.type==='track')?t`Featured tracks`:t`Featured collections`;
   return <section className="oto-discover-entry" aria-labelledby="oto-discover-entry-title">
-    <div className="oto-discover-row-head">
-      <h3 id="oto-discover-entry-title" className="oto-discover-section-title">{title}</h3>
+    <DiscoverLane featured heading={title} actions={()=>
       <button type="button" className="oto-discover-row-link" onClick={onCatalogue}><Trans>Browse catalogue</Trans><FiArrowRight aria-hidden/></button>
-    </div>
-    {picks.length>0&&<>
-      <div className="oto-discover-pick-grid" style={{'--discover-pick-count':picks.length} as React.CSSProperties}>{picks.map(({key,item,open,actions})=>{
+    }>
+      {picks.map(({key,item,open,actions})=>{
         const title=item.title;
         return <CardContextMenu key={key} title={title} actions={actions} cinematic>
           <div className="oto-discover-pick">
@@ -168,7 +167,7 @@ export function DiscoverEditorialEntry({picks,onCatalogue}:{
             {!!actions?.length&&<AnimeCollectionMenu title={title} actions={actions} className="oto-discover-pick-more" cinematic/>}
           </div>
         </CardContextMenu>;
-      })}</div>
-    </>}
+      })}
+    </DiscoverLane>
   </section>;
 }

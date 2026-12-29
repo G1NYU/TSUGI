@@ -6,6 +6,7 @@ import './discover-lane.css';
 type LaneProps = {
   heading: React.ReactNode; level?: 'h3' | 'h4' | 'h5'; caption?: React.ReactNode;
   actions?: (viewportId: string) => React.ReactNode; children?: React.ReactNode;
+  featured?: boolean;
 };
 
 function laneScrollBehavior(): ScrollBehavior {
@@ -14,9 +15,9 @@ function laneScrollBehavior(): ScrollBehavior {
 
 /** Keep native touch/trackpad scrolling. Controls and edge cues reflect
  * actual overflow, not item counts or a hardcoded viewport. */
-export function DiscoverLane({ heading, level: Heading = 'h3', caption, actions, children }: LaneProps) {
+export function DiscoverLane({ heading, level: Heading = 'h3', caption, actions, children, featured = false }: LaneProps) {
   const id = React.useId();
-  const headingId = id + '-heading';
+  const headingId = featured ? 'oto-discover-entry-title' : id + '-heading';
   const viewport = React.useRef<HTMLDivElement>(null);
   const track = React.useRef<HTMLDivElement>(null);
   const controls = React.useRef<HTMLDivElement>(null);
@@ -53,9 +54,9 @@ export function DiscoverLane({ heading, level: Heading = 'h3', caption, actions,
   }
 
   return <>
-    <header className="oto-discover-lane-header">
+    <header className={featured ? "oto-discover-lane-header oto-discover-row-head" : "oto-discover-lane-header"}>
       <div className="oto-discover-lane-heading">
-        <Heading id={headingId}>{heading}</Heading>
+        <Heading id={headingId} className={featured ? "oto-discover-section-title" : undefined}>{heading}</Heading>
         {(edges.before || edges.after) && <div ref={controls} className="oto-discover-lane-controls">
           <button type="button" className="oto-discover-lane-arrow" aria-controls={id} aria-label={t({ id: "Scroll back", message: "Scroll back" })}
             aria-disabled={!edges.before} tabIndex={edges.before ? undefined : -1} onClick={() => scroll(-1)}><FiChevronLeft aria-hidden/></button>
@@ -68,7 +69,7 @@ export function DiscoverLane({ heading, level: Heading = 'h3', caption, actions,
     </header>
     {populated && <div ref={viewport} id={id} role="group" aria-labelledby={headingId}
       data-discover-scroll="covers" data-lane-after={edges.after ? 'true' : undefined}
-      className="oto-discover-lane-viewport" tabIndex={edges.before || edges.after ? 0 : -1}
+      className={featured ? "oto-discover-lane-viewport oto-discover-pick-viewport" : "oto-discover-lane-viewport"} tabIndex={edges.before || edges.after ? 0 : -1}
       onKeyDown={event => {
         if (event.target !== event.currentTarget || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
           (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') || !(edges.before || edges.after)) return;
@@ -77,7 +78,7 @@ export function DiscoverLane({ heading, level: Heading = 'h3', caption, actions,
         event.preventDefault();
         event.currentTarget.scrollBy({ left: event.key === 'ArrowRight' ? 44 : -44, behavior: laneScrollBehavior() });
       }}>
-      <div ref={track} className="oto-discover-lane-track">{children}</div>
+      <div ref={track} className={featured ? "oto-discover-lane-track oto-discover-pick-grid" : "oto-discover-lane-track"}>{children}</div>
     </div>}
   </>;
 }
