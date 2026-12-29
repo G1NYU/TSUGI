@@ -283,6 +283,14 @@ try {
         if ($previousEntry.DisplayVersion -cne $PreviousVersion -or $previousEntry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\') -or (Test-Path $otherRegistry)) {
             throw 'Previous installer registration does not match the upgrade fixture'
         }
+        if ($UpdaterMode -and $CurrentHelper) {
+            # The selective installer must repair even a same-version / same-name
+            # file whose bytes differ. This is a disposable CI install only.
+            $repairPath = Join-Path $target 'current/music-tools/MUSIC-TOOLS-SHA256SUMS.txt'
+            if (-not (Test-Path -LiteralPath $repairPath -PathType Leaf)) { throw 'Expected repair fixture missing' }
+            Add-Content -LiteralPath $repairPath -Value 'malformed-fixture-repair-required'
+            Write-Host 'Tampered one installed tool manifest to verify update repair.'
+        }
         $previousExe = Join-Path $target 'current/Tsugi.exe'
         Assert-ApplicationIdentity $previousExe
         if ($PreviousVersion -ceq $Version -and
@@ -327,6 +335,9 @@ try {
         if (Test-Path -LiteralPath (Join-Path $target 'current/read-tools')) { throw 'Reader wrote into Program Files' }
     }
     Remove-TestInstall
+    if ($UpdaterMode -and $CurrentHelper -and (Test-Path -LiteralPath (Join-Path $target 'current'))) {
+        if (Get-ChildItem -LiteralPath (Join-Path $target 'current') -File -Recurse -Force | Select-Object -First 1) { throw 'Uninstaller left files in current' }
+    }
     if ($AllUsers -and -not (Test-Path -LiteralPath (Join-Path $runtime 'bin/Suwayomi-Server.jar'))) { throw 'Uninstall deleted per-user Reader runtime' }
     if ((Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe')) -or (Test-Path -LiteralPath (Join-Path $target '.tsugi-installed')) -or (Test-Path $registry) -or (Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Uninstaller left registered program files or shortcuts' }
     if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Uninstall modified user data' }
