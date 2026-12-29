@@ -1,0 +1,197 @@
+# Disposable genuine standard-user machine updater acceptance worker.
+param([Parameter(Mandatory)]$Config)
+. (Join-Path $PSScriptRoot 'machine-common.ps1')
+$lab=[string]$Config.root
+$root=[string]$Config.installRoot
+$nonce=[string]$Config.nonce
+$mode=[string]$Config.mode
+$role=[string]$Config.role
+$signals=Join-Path $lab "$role-evidence"
+$commands=Join-Path $lab "$role-commands"
+$session=[Diagnostics.Process]::GetCurrentProcess().SessionId
+$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+if($sid -cne $Config.workerSid -or $mode -cnotin @('migration','success','cancel','rollback','other-user')){throw 'Wrong disposable worker'}
+function Signal([string]$Kind,[hashtable]$Fields=@{}) {
+    Write-MachineSignal (Join-Path $signals "$Kind.json") $Kind $nonce $Fields
+}
+function Command([string]$Kind,[int]$TimeoutMs=120000) {
+    return Wait-MachineSignal (Join-Path $commands "$Kind.json") $Kind $nonce $TimeoutMs
+}
+$A=Get-ZipWitness $Config.a.zip $Config.a.zip_sha256 $Config.a.commit $Config.a.version
+Assert-MachineProtocol $A
+$legacyExe=Join-Path $root 'current/Tsugi.exe'
+$launcher=Join-Path $root 'TsugiLauncher.exe'
+$data=Join-Path $env:LOCALAPPDATA 'TSUGI'
+if($role -ceq 'secondary') {
+    $start=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
+    $app=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe'] ([int]$Config.primaryPid)
+    if(-not $start.WaitForExit(45000) -or $start.ExitCode -ne 0){throw 'Second actual user launcher failed'}
+    Signal 'secondary-visible' @{pid=$app.Id;sid=$sid;session=$session}
+    $null=Command 'close-secondary' 900000
+    Close-ExactApp $app $legacyExe
+    Signal 'secondary-closed'
+    return
+}
+$old=Get-ZipWitness $Config.old.zip $Config.old.zip_sha256 $Config.old.commit $Config.old.version
+Assert-Registration $root $old.Version -AllUsers
+$start=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
+$app=Wait-ExactApp $legacyExe $old.Files['current/Tsugi.exe']
+$profile=New-ProfileWitness $data $nonce
+Signal 'old-visible' @{pid=$app.Id;sid=$sid;session=$session}
+$null=Command 'close-old'
+Close-ExactApp $app $legacyExe
+Signal 'old-closed'
+$null=Command 'migration-complete' 600000
+Assert-Payload $root $A
+Assert-Registration $root $A.Version -AllUsers
+Assert-MachineLayout $root $A $Config.a.helper_sha256
+$null=Assert-Committed $root $A -Legacy
+Assert-NoStandardWrites $root
+Assert-Profile $profile
+# Old v1.1.9 Setup handoff directly reopens current/Tsugi.exe after migration.
+$start=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
+$app=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe']
+Signal 'a-visible' @{pid=$app.Id;sid=$sid;session=$session}
+if($mode -ceq 'migration'){
+    $null=Command 'close-a'
+    Close-ExactApp $app $legacyExe
+    Assert-Profile $profile
+    Signal 'complete' @{profile=$profile}
+    return
+}
+$B=Get-ZipWitness $Config.b.zip $Config.b.zip_sha256 $Config.b.commit $Config.b.version
+Assert-MachineProtocol $B
+if($B.Commit -ceq $A.Commit -or $B.Files['current/Tsugi.exe'] -ceq $A.Files['current/Tsugi.exe'] -or [version]$B.Version -le [version]$A.Version){throw 'Distinct newer exact candidate required'}
+$null=Command 'begin-fixture' 120000
+$journalPath=Join-Path $root '.tsugi-machine-versions/active-version.json'
+$before=File-Sha $journalPath
+$fixtureMode=if($mode -ceq 'rollback'){'fail-child'}else{'normal'}
+$psi=[Diagnostics.ProcessStartInfo]::new()
+$psi.FileName=$launcher
+$psi.WorkingDirectory=$root
+$psi.UseShellExecute=$false
+$psi.CreateNoWindow=$true
+$psi.RedirectStandardInput=$true
+$psi.RedirectStandardOutput=$true
+$psi.RedirectStandardError=$true
+foreach($arg in @('--machine-supervise-fixture',[string]$app.Id,$B.Path,[string]$B.Bytes,$B.Digest,$B.Commit,"v$($B.Version)",$fixtureMode)){$psi.ArgumentList.Add($arg)}
+$controller=[Diagnostics.Process]::Start($psi)
+$errors=$controller.StandardError.ReadToEndAsync()
+function Read-Phase([int]$TimeoutMs=600000){
+    $task=$controller.StandardOutput.ReadLineAsync()
+    if(-not $task.Wait($TimeoutMs) -or $null -eq $task.Result){throw 'Fixture supervisor produced no bounded JSON phase'}
+    $line=$task.Result
+    if($line.Length -gt 16384){throw 'Oversized fixture phase'}
+    $event=$line | ConvertFrom-Json
+    if($null -eq $event.PSObject.Properties['phase'] -or $event.phase -cnotmatch '^[a-z-]+$'){throw 'Malformed native fixture phase'}
+    Write-Host "Fixture supervisor phase: $($event.phase)"
+    return $event
+}
+function Wait-Controller([bool]$Success){
+    if(-not $controller.WaitForExit(90000)){throw 'Exact supervisor failed to exit, leave disposable runner intact'}
+    if(($controller.ExitCode -eq 0) -ne $Success){$detail=if($errors.Wait(1000)){$errors.Result}else{'<stderr still open>'};throw "Wrong fixture supervisor exit $($controller.ExitCode): $detail"}
+}
+$phase=Read-Phase 30000
+if($phase.phase -ceq 'error' -and $mode -ceq 'other-user'){
+    Signal 'authorization' @{refused=$true}
+    Wait-Controller $false
+} else {
+    if($phase.phase -cne 'fixture-authorize' -or [int]$phase.broker_pid -ne $controller.Id -or [int]$phase.parent_pid -ne $app.Id -or [string]$phase.nonce -cnotmatch '^[0-9a-f]{32}$'){throw 'Untrusted fixture authorization request'}
+    Signal 'authorization' @{refused=$false;brokerPid=$controller.Id;parentPid=$app.Id;requestNonce=[string]$phase.nonce}
+    # Admin host starts only fixed protected helper + independent pinned B
+    # arguments after this explicit authorization. This is a lab stand-in
+    # for successful UAC approval, not automation of the secure desktop.
+    $auth=Command 'helper-started' 120000
+    if([int]$auth.pid -le 0){throw 'Wrong fixture elevated helper PID'}
+    $controller.StandardInput.WriteLine([string]$auth.pid)
+    $controller.StandardInput.Flush()
+    $prepareAt=[Diagnostics.Stopwatch]::GetTimestamp()
+    do{$phase=Read-Phase 600000}while($phase.phase -cnotin @('ready','error'))
+    if($phase.phase -ceq 'error'){
+        if($mode -cne 'other-user'){throw "Unexpected machine prepare failure: $($phase.error)"}
+        Wait-Controller $false
+    } else {
+        if($mode -ceq 'other-user'){throw 'Unsafe: machine reached READY despite another actual user session'}
+        if($phase.tag -cne "v$($B.Version)" -or $phase.commit -cne $B.Commit -or $phase.sha256 -cne $B.Digest){throw 'READY proof mismatches independent candidate'}
+        $app.Refresh()
+        if($app.HasExited -or -not [TsugiAcceptanceWin]::IsWindowVisible($app.MainWindowHandle)){throw 'Old app unavailable at READY'}
+        Assert-Hash $journalPath $before
+        Signal 'prepared' @{pid=$app.Id;prepareMs=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($prepareAt).TotalMilliseconds,1)}
+        $null=Command 'authorize-close'
+        if($mode -ceq 'cancel'){
+            $controller.StandardInput.Close()
+            # Cancellation may exit cleanly or report canceled; require exit
+            # and unchanged committed record, never a successful promotion.
+            if(-not $controller.WaitForExit(90000)){throw 'Canceled controller still alive'}
+        } else {
+            $requestedAt=[Diagnostics.Stopwatch]::GetTimestamp()
+            $controller.StandardInput.BaseStream.WriteByte(1)
+            $controller.StandardInput.BaseStream.Flush()
+            if(-not $app.CloseMainWindow()){throw 'Could not gracefully request exact old close'}
+            $goneAt=$null;$exitAt=$null;$visibleAt=$null;$commitAt=$null;$newProcess=$null;$selected=$null
+            $clock=[Diagnostics.Stopwatch]::StartNew()
+            do {
+                $now=[Diagnostics.Stopwatch]::GetTimestamp()
+                $app.Refresh()
+                if($app.HasExited){if($null -eq $exitAt){$exitAt=$now};if($null -eq $goneAt){$goneAt=$now}}
+                elseif($null -eq $goneAt -and ($app.MainWindowHandle -eq [IntPtr]::Zero -or -not [TsugiAcceptanceWin]::IsWindowVisible($app.MainWindowHandle))){$goneAt=$now}
+                $j=Read-Journal $root
+                $candidate=if($j.active.commit -ceq $B.Commit){$j.active}elseif($j.trial -and $j.trial.target.commit -ceq $B.Commit){$j.trial.target}else{$null}
+                if($candidate){
+                    if($candidate.package_sha256 -cne $B.Digest){throw 'Wrong actual trial package digest'}
+                    $stage=Get-StageRoot $root $candidate
+                    if($selected -and -not (Same-Path $selected $stage)){throw 'Trial changed stage'}
+                    $selected=$stage
+                    if($j.active.commit -ceq $B.Commit -and -not $j.trial -and $null -eq $commitAt){$commitAt=$now}
+                    if($null -eq $visibleAt){
+                        $exe=Join-Path $stage 'current/Tsugi.exe'
+                        $apps=@(Get-Process -Name Tsugi -ErrorAction SilentlyContinue|Where-Object{$_.Id -ne $app.Id -and $_.Path -and (Same-Path $_.Path $exe)})
+                        if($apps.Count -gt 1){throw 'Multiple exact candidate app processes'}
+                        if($apps.Count -eq 1){$p=$apps[0];$p.Refresh();if(-not $p.HasExited -and $p.MainWindowHandle -ne [IntPtr]::Zero -and [TsugiAcceptanceWin]::IsWindowVisible($p.MainWindowHandle) -and [TsugiAcceptanceWin]::ClassName($p.MainWindowHandle) -cne '#32770'){$visibleAt=$now;$newProcess=$p}}
+                    }
+                } elseif($j.active.commit -cne $A.Commit){throw 'Unexpected active source'}
+                if($controller.HasExited -and $goneAt -and $exitAt -and $visibleAt){if($mode -ceq 'rollback' -or $commitAt){break}}
+                Start-Sleep -Milliseconds 20
+            } while($clock.ElapsedMilliseconds -lt 90000)
+            if(-not ($goneAt -and $exitAt -and $visibleAt -and $newProcess)){throw 'Exact close/new visible window proof absent'}
+            if($mode -ceq 'rollback'){
+                Wait-Controller $false
+                if(-not $newProcess.WaitForExit(45000)){throw 'Rejected visible trial still alive'}
+                $null=Assert-Committed $root $A -Legacy
+                $restored=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe'] $app.Id
+                Assert-Profile $profile
+                Signal 'rolled-back' @{oldPid=$app.Id;trialPid=$newProcess.Id;restoredPid=$restored.Id;sid=$sid;session=$session}
+                $app=$restored
+            } else {
+                Wait-Controller $true
+                if(-not $commitAt){throw 'Durable commit not observed'}
+                $active=Assert-Committed $root $B
+                if(-not (Same-Path $active $selected)){throw 'Committed candidate not actual visible payload'}
+                Assert-Payload $active $B
+                Assert-Payload $root $A
+                Assert-Registration $root $B.Version -AllUsers
+                Assert-Links $root -AllUsers -Machine
+                Assert-Profile $profile
+                $current=$newProcess
+                $metrics=@{oldWindowGoneToVisibleMs=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($goneAt,$visibleAt).TotalMilliseconds,1);oldWindowGoneToCommittedMs=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($goneAt,$commitAt).TotalMilliseconds,1);oldExitToVisibleMs=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($exitAt,$visibleAt).TotalMilliseconds,1);pid=$current.Id;sid=$sid;session=$session}
+                Signal 'committed' $metrics
+                Write-Host "MACHINE_WINDOW_GONE_TO_VISIBLE_MS=$($metrics.oldWindowGoneToVisibleMs) DURABLE_COMMIT_MS=$($metrics.oldWindowGoneToCommittedMs)"
+                if($metrics.oldWindowGoneToVisibleMs -gt 5000 -or $metrics.oldWindowGoneToCommittedMs -gt 5000){throw 'Actual machine handoff exceeded five seconds'}
+                $app=$current
+                $legacyExe=Join-Path $active 'current/Tsugi.exe'
+            }
+        }
+    }
+}
+if($mode -cin @('cancel','other-user')){
+    $app.Refresh()
+    if($app.HasExited -or -not [TsugiAcceptanceWin]::IsWindowVisible($app.MainWindowHandle)){throw 'Canceled/refused update closed original app'}
+    $null=Assert-Committed $root $A -Legacy
+    Assert-Hash $journalPath $before
+    Assert-Profile $profile
+    Signal 'refused-or-canceled' @{pid=$app.Id;sid=$sid;session=$session}
+}
+$null=Command 'close-final' 180000
+Close-ExactApp $app $legacyExe
+Assert-Profile $profile
+Signal 'complete' @{profile=$profile}
