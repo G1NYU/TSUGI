@@ -64,6 +64,7 @@ unsafe extern "system" {
     fn IsWellKnownSid(sid: *mut c_void, kind: i32) -> i32;
     fn GetLengthSid(sid:*mut c_void)->u32;
     fn IsValidSid(sid:*mut c_void)->i32;
+    fn ConvertSidToStringSidW(sid:*mut c_void,text:*mut *mut u16)->i32;
 }
 struct LocalAllocation(*mut c_void);
 impl Drop for LocalAllocation {
@@ -188,6 +189,69 @@ impl MachineStorage {
         if found!=7 { return Err(INVALID); }
         Ok(())
     }
+}
+
+// Existing official all-user Setup inherits Program Files ACLs. The
+// immutable updater state itself always uses the exact policy above. For
+// legacy installation ancestors/payload, permit standard read-only ACEs
+// only; any effective untrusted write/ownership/deletion authority refuses
+// migration. TrustedInstaller is a fixed Windows service SID, not a name.
+fn trusted_owner(sid:*mut c_void)->bool {
+    if sid.is_null(){return false}
+    if unsafe{IsWellKnownSid(sid,WELL_KNOWN_ADMINISTRATORS)}!=0 ||
+        unsafe{IsWellKnownSid(sid,WELL_KNOWN_SYSTEM)}!=0{return true}
+    let mut raw=std::ptr::null_mut();
+    if unsafe{ConvertSidToStringSidW(sid,&mut raw)}==0||raw.is_null(){return false}
+    let _allocation=LocalAllocation(raw.cast());
+    let mut n=0;
+    while n<256 && unsafe{*raw.add(n)}!=0{n+=1;}
+    if n==256{return false}
+    String::from_utf16(unsafe{std::slice::from_raw_parts(raw,n)}).ok().as_deref()==
+        Some("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464")
+}
+
+/// Verify existing secured Program Files layout; not used to adopt machine
+/// state. Caller must retain path pins and verify every ancestor.
+pub(super) fn verify_protected_install_handle(file:&File,directory:bool,volume_root:bool)->Result<()> {
+    let metadata=file.metadata().map_err(|_|INVALID)?;
+    if metadata.file_attributes()&REPARSE_POINT!=0 ||
+        (directory&&!metadata.is_dir())||(!directory&&!metadata.is_file()){return Err(INVALID)}
+    let mut fi:BY_HANDLE_FILE_INFORMATION=unsafe{std::mem::zeroed()};
+    if unsafe{GetFileInformationByHandle(file.as_raw_handle() as _,&mut fi)}==0||
+        (!directory&&fi.nNumberOfLinks!=1){return Err(INVALID)}
+    let mut owner=null_mut();let mut acl=null_mut();let mut raw=null_mut();
+    let code=unsafe{GetSecurityInfo(file.as_raw_handle(),1,OWNER_AND_DACL,&mut owner,null_mut(),&mut acl,null_mut(),&mut raw)};
+    let _allocation=LocalAllocation(raw);
+    if code!=0||raw.is_null()||acl.is_null()||!trusted_owner(owner){return Err(INVALID)}
+    let mut control=0;let mut revision=0;
+    if unsafe{GetSecurityDescriptorControl(raw,&mut control,&mut revision)}==0||control&0x0004==0{return Err(INVALID)}
+    let count=unsafe{(*acl).count};
+    if count==0||count>128{return Err(INVALID)}
+    for index in 0..count {
+        let mut raw_ace=null_mut();
+        if unsafe{GetAce(acl,index as u32,&mut raw_ace)}==0||raw_ace.is_null(){return Err(INVALID)}
+        let ace=raw_ace.cast::<AllowedAce>();
+        let kind=unsafe{(*ace).kind};let flags=unsafe{(*ace).flags};let mask=unsafe{(*ace).mask};
+        if unsafe{(*ace).size}<16||!matches!(kind,0|1)||flags&!0x1f!=0{return Err(INVALID)}
+        let sid=unsafe{std::ptr::addr_of_mut!((*ace).sid_start).cast()};
+        if unsafe{IsValidSid(sid)}==0||unsafe{GetLengthSid(sid)}+8!=unsafe{(*ace).size as u32}{return Err(INVALID)}
+        // Deny ACEs cannot introduce write authority. Inherit-only ACEs
+        // only apply to children, all of which are inspected separately.
+        if kind==1||flags&0x08!=0||trusted_owner(sid){continue}
+        // Drive roots often grant creation of unrelated directory names.
+        // Never allow delete-child or any write/owner/DACL rights on an
+        // installed ancestor. All descendants receive the strict rule.
+        let allowed=FILE_READ_EXECUTE|0xa0000000|if volume_root{0x00000006}else{0};
+        if mask&!allowed!=0{return Err(INVALID)}
+    }
+    Ok(())
+}
+pub(super) fn protected_install_pin(path:&Path,directory:bool,volume_root:bool)->Result<File>{
+    let file=OpenOptions::new().access_mode(READ_CONTROL|FILE_READ_ATTRIBUTES)
+        .share_mode(1|2).custom_flags(OPEN_REPARSE_POINT|BACKUP_SEMANTICS)
+        .open(path).map_err(|_|INVALID)?;
+    verify_protected_install_handle(&file,directory,volume_root)?;
+    Ok(file)
 }
 
 // The per-user policy is unchanged. The scope comes from an admitted

@@ -17,6 +17,7 @@ use std::{
 use zip::{CompressionMethod, ZipArchive};
 mod staging;
 mod machine_storage;
+pub mod machine_layout;
 pub mod version_journal;
 pub mod version_inventory;
 pub mod version_layout;

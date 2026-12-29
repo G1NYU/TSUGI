@@ -5,7 +5,7 @@ use super::{hex, Result};
 use super::staging::pin_local_parent;
 use super::version_inventory::pin_committed_executable;
 use super::version_journal::{Journal, JournalStore, Version};
-use crate::read_runtime::private_storage::CurrentUser;
+use super::machine_storage::StorageScope;
 use std::{fs::{self, File, OpenOptions}, io::Read,
     os::windows::fs::{MetadataExt, OpenOptionsExt}, path::{Path, PathBuf}};
 
@@ -70,6 +70,7 @@ pub struct VersionedInstallation {
     root: PathBuf,
     journal: JournalStore,
     legacy_commit: String,
+    scope: StorageScope,
     _root_pins: Vec<File>,
 }
 
@@ -86,12 +87,27 @@ impl VersionedInstallation {
         if root.join(".portable").exists() { return Err("Portable installations use their existing update flow."); }
         if crate::release_check::launcher_protocol(&root)!=Some(1){return Err("Stable launcher protocol requires official Setup migration.")}
         let legacy_commit = crate::release_check::local_identity(&root).1.ok_or("Invalid legacy installed identity.")?;
-        let state = root.join(STATE_DIR);
-        let user = CurrentUser::get()?;
-        user.create_root(&state)?;
+        Self::open_scoped(root,legacy_commit,pins,StorageScope::CurrentUser,true,true)
+    }
+
+    /// The caller has pinned and independently admitted its installation
+    /// root and trusted metadata. Read-only machine launch never initializes
+    /// state or creates locks, even if a stale journal is absent.
+    pub(super) fn open_scoped(root:PathBuf,legacy_commit:String,pins:Vec<File>,
+        scope:StorageScope,writable:bool,initialize:bool)->Result<Self>{
+        let state = root.join(match scope{
+            StorageScope::CurrentUser=>STATE_DIR,
+            StorageScope::Machine=>super::machine_layout::MACHINE_STATE_DIR,
+        });
+        let user=scope.policy()?;
+        if initialize{
+            if !writable{return Err("Read-only version state cannot be initialized.")}
+            user.create_root(&state)?;
+        }
         user.verify(&state,true)?;
-        let journal = JournalStore::open(&state)?;
-        if journal.load()?.is_none() {
+        let journal=JournalStore::open_scoped(&state,scope,writable)?;
+        if journal.load()?.is_none(){
+            if !initialize{return Err("Missing installed version journal.")}
             for item in fs::read_dir(&state).map_err(|_|"Could not inspect new version state root.")? {
                 if item.map_err(|_|"Could not inspect new version state root.")?.file_name() != "version-transaction.lock" {
                     return Err("Unrecognized version state; manual repair is required.");
@@ -99,7 +115,7 @@ impl VersionedInstallation {
             }
             journal.replace(None,&Journal::migration(Version::Legacy {commit:legacy_commit.clone()})?)?;
         }
-        Ok(Self {root,journal,legacy_commit,_root_pins:pins})
+        Ok(Self{root,journal,legacy_commit,scope,_root_pins:pins})
     }
 
     pub fn root(&self) -> &Path { &self.root }
@@ -133,7 +149,8 @@ impl VersionedInstallation {
         let preparation=self.journal.preparation_lease()?;
         let versions=super::version_inventory::recorded_versions(&self.journal)?;
         let cancel=std::sync::atomic::AtomicBool::new(false);
-        let state=self.root.join(STATE_DIR);
+        let state=self.journal.root().to_path_buf();
+        let user=self.scope.policy()?;
         let mut allowed=std::collections::BTreeSet::from(["active-version.json".to_owned(),"version-transaction.lock".to_owned(),"version-preparation.lock".to_owned()]);
         for version in &versions{
             super::version_inventory::verify_retirable(&self.journal,version,&cancel)?;
@@ -153,7 +170,6 @@ impl VersionedInstallation {
         let (_, _parent_pins)=pin_local_parent(&self.root)?;
         drop(preparation);
         drop(self);
-        let user=CurrentUser::get()?;
         let root_pin=super::version_inventory::retirement_pin(&state,true)?;
         user.verify(&state,true)?;
         let mut files=Vec::new();
