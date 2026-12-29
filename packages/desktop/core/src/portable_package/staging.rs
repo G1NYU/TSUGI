@@ -176,14 +176,25 @@ impl Stage {
         Ok(())
     }
 
+    #[cfg(test)]
     fn write_entry(&mut self, entry: &Entry, reader: &mut impl Read, cancel: &AtomicBool) -> Result<()> {
-        canceled(cancel)?;
-        let relative = safe_name(&entry.name, entry.directory)?;
-        if entry.directory { return self.directory(relative); }
-        self.write_named_file(relative, entry, reader, cancel)
+        self.write_entry_capture(entry,reader,cancel,0).map(|_|())
     }
 
-    fn write_named_file(&mut self, relative: &str, entry: &Entry, reader: &mut impl Read, cancel: &AtomicBool) -> Result<()> {
+    fn write_entry_capture(&mut self, entry: &Entry, reader: &mut impl Read, cancel: &AtomicBool,
+        capture:usize) -> Result<Vec<u8>> {
+        canceled(cancel)?;
+        let relative = safe_name(&entry.name, entry.directory)?;
+        if entry.directory {
+            check_empty_entry(entry,reader,cancel)?;
+            self.directory(relative)?;
+            return Ok(Vec::new());
+        }
+        self.write_named_file(relative, entry, reader, cancel,capture)
+    }
+
+    fn write_named_file(&mut self, relative: &str, entry: &Entry, reader: &mut impl Read, cancel: &AtomicBool,
+        capture:usize) -> Result<Vec<u8>> {
         if let Some((parent, _)) = relative.rsplit_once('/') { self.directory(parent)?; }
         if self.files.contains_key(relative) { return Err("Duplicate staged file."); }
         let path = self.root.join(relative);
@@ -200,6 +211,7 @@ impl Stage {
         let mut count = 0u64;
         let mut crc = crc32fast::Hasher::new();
         let mut digest = Sha256::new();
+        let mut prefix=Vec::with_capacity(capture.min(entry.size as usize));
         loop {
             canceled(cancel)?;
             let n = limited.read(&mut buffer).map_err(|_| "Could not decode staged package entry.")?;
@@ -209,11 +221,13 @@ impl Stage {
             staged.file.write_all(&buffer[..n]).map_err(|_| "Could not write staged package (disk may be full).")?;
             crc.update(&buffer[..n]);
             digest.update(&buffer[..n]);
+            let keep=n.min(capture.saturating_sub(prefix.len()));
+            prefix.extend_from_slice(&buffer[..keep]);
         }
         if count != entry.size || crc.finalize() != entry.crc { return Err("Staged entry size or CRC disagrees."); }
         staged.file.sync_all().map_err(|_| "Could not flush staged package file.")?;
         staged.digest = format!("{:x}", digest.finalize());
-        Ok(())
+        Ok(prefix)
     }
 
     fn verify_inventory(&self, cancel: &AtomicBool, verify_acl: bool) -> Result<()> {
@@ -298,7 +312,7 @@ impl Stage {
         let entry = Entry { name:name.into(), directory:false, flags:0, method:0,
             crc:crc32fast::hash(bytes), compressed:bytes.len() as u64,
             size:bytes.len() as u64, offset:0, data:0 };
-        self.write_named_file(name, &entry, &mut &bytes[..], cancel)
+        self.write_named_file(name, &entry, &mut &bytes[..], cancel,0).map(|_|())
     }
 
     fn cleanup(&mut self) -> Result<()> {
@@ -328,14 +342,26 @@ impl Drop for Stage {
     }
 }
 
+fn check_empty_entry(entry:&Entry,reader:&mut impl Read,cancel:&AtomicBool)->Result<()>{
+    canceled(cancel)?;
+    let mut buffer=[0u8;1];
+    if entry.size!=0||entry.crc!=crc32fast::hash(&[])||
+        reader.read(&mut buffer).map_err(|_|"Could not decode empty staged package entry.")?!=0{
+        return Err("Empty staged package entry size or CRC disagrees.");
+    }
+    Ok(())
+}
+
 fn extract_source<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &str,
     expected_commit: &str, cancel: &AtomicBool, installed: Option<&Path>) -> Result<(Stage, StagingReport)> {
-    // Full validation comes first, retaining the same immutable package handle.
-    let package = verify(&mut source, expected_bytes, expected_sha256, expected_commit, cancel)?;
-    let (entries, unpacked) = directory(&mut source, package.package_bytes, cancel)?;
-    if unpacked != package.unpacked_bytes || entries.len() != package.entries {
-        return Err("Staging directory changed after verification.");
-    }
+    // Authenticate the COMPLETE compressed package and review every header,
+    // path, bound and required inventory before creating private files.
+    // Instead of decoding all bytes then decoding again, validate each
+    // entry's CRC/size and PE/build identity during its only extraction.
+    // No staged path is exposed or executable until all entries seal and
+    // the complete inventory readback succeeds.
+    let (package,entries,legacy)=review_package(&mut source,expected_bytes,expected_sha256,expected_commit,cancel)?;
+    let unpacked=package.unpacked_bytes;
     let mut archive = ZipArchive::new(&mut source).map_err(|_| "Could not reopen verified package.")?;
     if archive.len() != entries.len() { return Err("Verified package index changed."); }
     let mut stage = match installed {
@@ -351,9 +377,16 @@ fn extract_source<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_s
             file.compression() != method || file.is_dir() != entry.directory || file.data_start() != Some(entry.data) {
             return Err("Staging entry differs from reviewed ZIP index.");
         }
-        if installed.is_none() || entry.name != ".portable" {
-            stage.write_entry(entry, &mut file, cancel)?;
-        }
+        let prefix=if installed.is_none()||entry.name!=".portable"{
+            stage.write_entry_capture(entry,&mut file,cancel,entry_capture(entry))?
+        }else{
+            // The sole deterministic installed-layout conversion skips
+            // writing the original zero-length portable marker; still read
+            // and check the actual entry, exactly as read-only verification.
+            check_empty_entry(entry,&mut file,cancel)?;
+            Vec::new()
+        };
+        entry_identity(entry,&prefix,expected_commit,legacy)?;
     }
     let tree_sha256 = if installed.is_some() {
         stage.installed_marker(cancel)?;
