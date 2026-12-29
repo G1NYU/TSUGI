@@ -132,6 +132,12 @@ type
     Owner: THandle;
     SidStorage: array[0..67] of Byte;
   end;
+  TAclSizeInfo = record
+    AceCount, BytesInUse, BytesFree: Cardinal;
+  end;
+  TAclBytes = record
+    Value: array[0..255] of Byte;
+  end;
 #endif
 
 { Native dark palette matching the app's reference: foreground pill/fill,
@@ -168,6 +174,9 @@ var
   VersionedCommitFailed: Boolean;
   OldRendererRows, NewRendererRows: TStringList;
   NewRendererInventoryBody, RendererUninstallRecord: String;
+#ifdef MachineUpdater
+  MachineTempPins: array of THandle;
+#endif
 
 function AddPrivateFont(const Path: String; Flags: Cardinal; Reserved: Integer): Integer;
   external 'AddFontResourceExW@gdi32.dll stdcall';
@@ -616,6 +625,24 @@ function GetSetupTokenOwner(Token: THandle; InfoClass: Cardinal; var Owner: TTok
   external 'GetTokenInformation@advapi32.dll stdcall';
 function SameSetupSid(A, B: THandle): Integer;
   external 'EqualSid@advapi32.dll stdcall';
+function SetupSddl(const Text: String; Revision: Cardinal; var Descriptor: THandle; var Size: Cardinal): Integer;
+  external 'ConvertStringSecurityDescriptorToSecurityDescriptorW@advapi32.dll stdcall';
+function SetupDescriptorOwner(Descriptor: THandle; var Owner: THandle; var Defaulted: Integer): Integer;
+  external 'GetSecurityDescriptorOwner@advapi32.dll stdcall';
+function SetupDescriptorDacl(Descriptor: THandle; var Present: Integer; var Dacl: THandle; var Defaulted: Integer): Integer;
+  external 'GetSecurityDescriptorDacl@advapi32.dll stdcall';
+function SetupSetSecurity(Handle: THandle; ObjectType, SecurityInfo: Cardinal; Owner, Group, Dacl, Sacl: THandle): Cardinal;
+  external 'SetSecurityInfo@advapi32.dll stdcall';
+function SetupGetSecurity(Handle: THandle; ObjectType, SecurityInfo: Cardinal; var Owner, Group, Dacl, Sacl, Descriptor: THandle): Cardinal;
+  external 'GetSecurityInfo@advapi32.dll stdcall';
+function SetupSecurityControl(Descriptor: THandle; var Control: Word; var Revision: Cardinal): Integer;
+  external 'GetSecurityDescriptorControl@advapi32.dll stdcall';
+function SetupAclSize(Acl: THandle; var Info: TAclSizeInfo; Size, InfoClass: Cardinal): Integer;
+  external 'GetAclInformation@advapi32.dll stdcall';
+procedure CopySetupAcl(var Target: TAclBytes; Source: THandle; Size: Cardinal);
+  external 'RtlMoveMemory@kernel32.dll stdcall';
+function SetupLocalFree(Buffer: THandle): THandle;
+  external 'LocalFree@kernel32.dll stdcall';
 
 function EstablishMachineTokenOwner: Boolean;
 var
@@ -652,6 +679,103 @@ begin
     FreeSetupSid(AdminSid);
   end;
 end;
+
+function ExactMachineTempAcl(Handle: THandle; Directory: Boolean): Boolean;
+var
+  WantedSD, ActualSD, WantedOwner, WantedDacl, ActualOwner, ActualDacl, ActualGroup, ActualSacl: THandle;
+  Size, Revision: Cardinal;
+  Defaulted, Present, I: Integer;
+  Control: Word;
+  WantedSize, ActualSize: TAclSizeInfo;
+  WantedBytes, ActualBytes: TAclBytes;
+  Sddl: String;
+begin
+  Result := False;
+  WantedSD := 0;
+  ActualSD := 0;
+  { Only the current Setup's own temporary helper directory/file is touched.
+    Restricted owner and DACL prevent a same-account filtered token from
+    granting itself write access through ownership. No recursive chmod of
+    installed payload or other user data. }
+  if Directory then Sddl := 'O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)'
+  else Sddl := 'O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)';
+  Size := 0;
+  if SetupSddl(Sddl, 1, WantedSD, Size) = 0 then Exit;
+  try
+    if SetupDescriptorOwner(WantedSD, WantedOwner, Defaulted) = 0 then Exit;
+    if SetupDescriptorDacl(WantedSD, Present, WantedDacl, Defaulted) = 0 then Exit;
+    if (Present = 0) or (WantedOwner = 0) or (WantedDacl = 0) then Exit;
+    { SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION
+      | PROTECTED_DACL_SECURITY_INFORMATION, on the exact held handle. }
+    if SetupSetSecurity(Handle, 1, $80000005, WantedOwner, 0, WantedDacl, 0) <> 0 then Exit;
+    if SetupGetSecurity(Handle, 1, 5, ActualOwner, ActualGroup, ActualDacl, ActualSacl, ActualSD) <> 0 then Exit;
+    if (ActualOwner = 0) or (ActualDacl = 0) or (ActualSD = 0) or
+       (SameSetupSid(WantedOwner, ActualOwner) = 0) then Exit;
+    if (SetupSecurityControl(ActualSD, Control, Revision) = 0) or ((Control and $1000) = 0) then Exit;
+    if (SetupAclSize(WantedDacl, WantedSize, SizeOf(WantedSize), 2) = 0) or
+       (SetupAclSize(ActualDacl, ActualSize, SizeOf(ActualSize), 2) = 0) then Exit;
+    if (WantedSize.AceCount <> 2) or (ActualSize.AceCount <> 2) or
+       (WantedSize.BytesInUse <> ActualSize.BytesInUse) or
+       (WantedSize.BytesInUse < 8) or (WantedSize.BytesInUse > 256) then Exit;
+    CopySetupAcl(WantedBytes, WantedDacl, WantedSize.BytesInUse);
+    CopySetupAcl(ActualBytes, ActualDacl, ActualSize.BytesInUse);
+    { Compare ACE bytes exactly, excluding size/slack fields of ACL header. }
+    for I := 8 to WantedSize.BytesInUse - 1 do
+      if WantedBytes.Value[I] <> ActualBytes.Value[I] then Exit;
+    Result := True;
+  finally
+    if ActualSD <> 0 then SetupLocalFree(ActualSD);
+    SetupLocalFree(WantedSD);
+  end;
+end;
+
+procedure ReleaseMachineTempPins;
+var
+  I: Integer;
+begin
+  for I := GetArrayLength(MachineTempPins) - 1 downto 0 do
+    CloseVersionedGate(MachineTempPins[I]);
+  SetArrayLength(MachineTempPins, 0);
+end;
+
+function PinMachineTempDirectory(Path: String): Boolean;
+var
+  Parts: TStringList;
+  Parent: String;
+  I, Slot: Integer;
+  Handle: THandle;
+  Access: Cardinal;
+  Info: TBundleFileInfo;
+begin
+  Result := False;
+  ReleaseMachineTempPins;
+  Parts := TStringList.Create;
+  try
+    repeat
+      Parts.Add(Path);
+      Parent := ExtractFileDir(Path);
+      if (Parent = '') or (Parent = Path) then Break;
+      Path := Parent;
+    until False;
+    { Open and hold every ordinary ancestor root-to-leaf, denying deletion
+      or rename, while the verified temporary helper is extracted/copied,
+      pinned and executed. The final own temp directory also gets explicit
+      protected ownership/DACL. }
+    for I := Parts.Count - 1 downto 0 do begin
+      if I = 0 then Access := $000E0080 else Access := $00020080;
+      Handle := OpenVersionedGate(Parts[I], Access, 3, 0, 3, $02200000, 0);
+      if Handle = THandle($FFFFFFFF) then Exit;
+      Slot := GetArrayLength(MachineTempPins);
+      SetArrayLength(MachineTempPins, Slot + 1);
+      MachineTempPins[Slot] := Handle;
+      if (WinFileInfo(Handle, Info) = 0) or ((Info.Attributes and $410) <> $10) then Exit;
+    end;
+    Result := ExactMachineTempAcl(MachineTempPins[GetArrayLength(MachineTempPins)-1], True);
+  finally
+    Parts.Free;
+    if not Result then ReleaseMachineTempPins;
+  end;
+end;
 #endif
 
 function RunMachineMaintenance(Uninstalling: Boolean; Mode: String): Boolean;
@@ -660,18 +784,21 @@ var
   Status: Integer;
   Args: String;
   Stream: TFileStream;
+  HelperStream: THandleStream;
+  HelperHandle: THandle;
   Info: TBundleFileInfo;
 begin
   Result := False;
 #ifdef MachineUpdater
   if not (VersionedMachineScope and IsAdmin) then Exit;
   try
+    try
     if not EstablishMachineTokenOwner then begin
       Log('TSUGI could not establish the protected machine token owner.');
       Exit;
     end;
     Directory := ExpandConstant('{tmp}');
-    if not OrdinaryFilePath(Directory) then Exit;
+    if not PinMachineTempDirectory(Directory) then Exit;
     Helper := AddBackslash(Directory) + 'TsugiMachineUpdater.exe';
     if not FileExists(Helper) then begin
       if Uninstalling then begin
@@ -693,11 +820,18 @@ begin
         ExtractTemporaryFile('TsugiMachineUpdater.exe');
     end;
     if not OrdinaryFilePath(Helper) then Exit;
-    Stream := TFileStream.Create(Helper, $20);
+    HelperHandle := OpenVersionedGate(Helper, $800E0000, 1, 0, 3, $00200080, 0);
+    if HelperHandle = THandle($FFFFFFFF) then Exit;
     try
-      if (WinFileInfo(Stream.Handle, Info) = 0) or (Info.Links <> 1) or
+      if (WinFileInfo(HelperHandle, Info) = 0) or (Info.Links <> 1) or
          ((Info.Attributes and $410) <> 0) or not OrdinaryFilePath(Helper) or
-         (CompareText(GetSHA256OfStream(Stream), '{#MachineUpdaterSha256}') <> 0) then Exit;
+         not ExactMachineTempAcl(HelperHandle, False) then Exit;
+      HelperStream := THandleStream.Create(HelperHandle);
+      try
+        if CompareText(GetSHA256OfStream(HelperStream), '{#MachineUpdaterSha256}') <> 0 then Exit;
+      finally
+        HelperStream.Free;
+      end;
       Args := Mode;
       if (Mode = '--machine-setup-check') or (Mode = '--machine-setup-commit') or
          (Mode = '--machine-uninstall') then begin
@@ -708,10 +842,13 @@ begin
       Result := Exec(Helper, Args, Directory, SW_HIDE, ewWaitUntilTerminated, Status) and (Status = 0);
       Log('TSUGI protected machine maintenance ' + Mode + ': exit ' + IntToStr(Status));
     finally
-      Stream.Free;
+      CloseVersionedGate(HelperHandle);
     end;
-  except
-    Log('TSUGI could not start protected machine maintenance.');
+    except
+      Log('TSUGI could not start protected machine maintenance.');
+    end;
+  finally
+    ReleaseMachineTempPins;
   end;
 #endif
 end;
