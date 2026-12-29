@@ -63,7 +63,13 @@ jobs:
           $commit='dc922067e0c5864d95db0924a4d1dd5eecb4da17'
           $bytes=(Get-Item -LiteralPath $zip).Length
           if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $sha) { throw 'Wrong immutable B ZIP digest' }
-          $info=Get-Content 'candidate-b/BUILD-INFO.json' -Raw | ConvertFrom-Json
+          $archive=[IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $entry=$archive.GetEntry('BUILD-INFO.json')
+            if (-not $entry -or $entry.Length -gt 8192) { throw 'B manifest missing' }
+            $reader=[IO.StreamReader]::new($entry.Open())
+            try { $info=$reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+          } finally { $archive.Dispose() }
           if ($info.commit -cne $commit -or $info.releaseVersion -cne '1.1.9' -or $info.launcher_protocol -ne 1) { throw 'Wrong B identity' }
           Write-Host "B fixture sha256=$sha bytes=$bytes source=$commit version=$($info.releaseVersion) ref=$($info.ref)"
           @'
