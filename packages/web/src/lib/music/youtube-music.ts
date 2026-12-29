@@ -683,7 +683,9 @@ async function openNativePages<T>(
           const raw = obj(await request('page-next', scope, controller.signal));
           if (closed || controller.signal.aborted) throw new DOMException('', 'AbortError');
           const tracks = collect(decodeRows(raw.rows));
-          more = raw.more === true && tracks.length > 0 && seen.size < limit + (kind === 'radio' ? 1 : 0);
+          // Native owns the finite page budget and distinct cursors. A radio page
+          // containing only the seed/duplicates must not hide a later page.
+          more = raw.more === true && (kind === 'radio' || tracks.length > 0) && seen.size < limit + (kind === 'radio' ? 1 : 0);
           if (!more) close();
           return { tracks, more };
         } finally { busy = false; }

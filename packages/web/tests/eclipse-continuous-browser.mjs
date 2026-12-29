@@ -25,6 +25,10 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
   const rock=[{id:'rock-1',title:'Empty Stage',artist:'Distant Shore',duration:12},
     {id:'rock-2',title:'Night Stage',artist:'Paper Walls',duration:12}];
   const chainSeed={...aiyou,id:'chain-seed',title:'Radio test seed'};
+  const japaneseSeed={id:'japanese-seed',title:'架空の歌 - Fixture song',artist:'架空 Eve',duration:12};
+  const japaneseNext={id:'japanese-next-b',title:'星の歌 - Fixture stars',artist:'架空 Duo',duration:12};
+  const nativeSeed={id:'native-radio-seed',title:'架空の曲 - Native fixture song',artist:'架空 Native',duration:12};
+  const nativeRelated={id:'native-radio-related',title:'月の歌 - Fixture moon',artist:'架空 Quartet',duration:12};
   const chain=[chainSeed,...Array.from({length:15},(_,i)=>({id:'chain-'+(i+1),title:'Fresh song '+(i+1),
     artist:'Radio artist '+(i+1),album:'Radio album',duration:12}))];
   const wav = Buffer.alloc(44 + 16000 * 12);
@@ -64,12 +68,14 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
             ['mulan',[mulan]], ['Mulan soundtrack',[mulan,rock[0],reflection]],
             ['Disney soundtrack',[mulan,rock[0],aladdin]], ['A Whole New World Aladdin',[aladdin]],
             ['Part of Your World The Little Mermaid',[]], ['guitar rock',rock], ['radio test seed',[chainSeed]],
+            ['native fixture song',[nativeSeed]],['架空 Native 架空の曲 - Native fixture song',[nativeSeed]],['架空 Native',[]],['架空 Quartet 月の歌 - Fixture moon',[]],['架空 Quartet 月の歌',[]],['架空 Quartet Fixture moon',[]],['fixture song',[japaneseSeed]],['架空 Eve 架空の歌 - Fixture song',[japaneseSeed]],['架空 Eve',[]],
+            ['架空 Duo 星の歌 - Fixture stars',[]],['架空 Duo 星の歌',[]],['架空 Duo Fixture stars',[]],
             ['aiyou',[aiyou,{...aiyou,id:'eve-duplicate'}, {...aiyou,id:'cover',artist:'Someone else',isrc:undefined}]],
             ['Eve AIYOU',[aiyou,{...aiyou,id:'eve-other'}]], ['Eve',[aiyou,encoreEve]],
           ]);
           const radioMatch=chain.find(row=>q===row.artist+' '+row.title && row!==chainSeed);
           const tracks = i===0 ? (radioMatch?[radioMatch]:soundtrackAndRock.get(q) ?? (q==='Another artist New radio fixture' ? [related] : [seed]))
-            : q==='Another artist New radio fixture' ? [alt] : q==='Another artist' ? [alt,encore] : [];
+            : q==='架空 Duo 星の歌 - Fixture stars' ? [japaneseNext] : q==='Another artist New radio fixture' ? [alt] : q==='Another artist' ? [alt,encore] : [];
           if(width===480&&i===0&&q==='Tail artist Slow unrelated match'){
             slowTailStarted=true;
             await slowTail;
@@ -184,7 +190,7 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         assert.equal(await autoMix.getAttribute('data-automix-state'),'on');
         await autoMix.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {}))));
         assert.notEqual(await autoMix.evaluate(node => getComputedStyle(node).backgroundColor), inactiveColor, 'active AutoMix is visibly tinted');
-        await queue.getByText('Related songs join Up Next. Audio stays on Eclipse.',{exact:true}).waitFor();
+        await queue.getByText('Related songs join Up Next. Uses connected sources if needed.',{exact:true}).waitFor();
         assert.equal(await queue.getByText(related.title,{exact:true}).count(),1,'queued tracks are not duplicated in the recommendations immediately below');
 
         assert.ok(!(await autoMix.innerText()).includes('Standby'),'shuffle does not suspend Eclipse AutoMix');
@@ -361,7 +367,34 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         assert.ok(await page.evaluate(()=>window.__readerFixture.musicMetadataRequests.filter(m=>m.operation==='radio'&&m.value.startsWith('chain')).length>=3),
           'Up Next refills from successive metadata batches');
         if(screenshotDir)await page.screenshot({path:join(screenshotDir,'eclipse-fifteen-skips-480.png'),animations:'disabled'});
+        // Catalogue miss, not a stream error: the selected addon has no upcoming
+        // recording; the exact Japanese/romanized candidate exists on B.
+        await page.evaluate(rows=>{window.__readerFixture.eclipseRadioChain=rows;},[japaneseSeed,japaneseNext]);
+        const beforeMiss=streams.filter(id=>id===japaneseSeed.id).length;
+        await select('fixture song',japaneseSeed.title);
+        await page.waitForFunction(()=>Number(document.querySelector('[data-ui="mini-queue"] .tsugi-mini-queue-count')?.textContent)>1);
+        assert.equal(streams.filter(id=>id===japaneseSeed.id).length,beforeMiss+1,'the selected recording remains active while recommendations fill');
+        assert.equal(streams.includes(japaneseNext.id),false,'queue discovery does not resolve alternate audio');
+        await next.press('Enter');
+        await playing(japaneseNext.title);
+        assert.equal(streams.at(-1),japaneseNext.id);
+        assert.ok(searches.length>0);
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'eclipse-japanese-alternate-480.png'),animations:'disabled'});
         assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),0);
+        // No Eclipse catalogue owns this recording. The user's explicitly
+        // connected native provider already supplies the exact radio video ID.
+        await page.evaluate(rows=>{window.__readerFixture.eclipseRadioChain=rows;},[nativeSeed,nativeRelated]);
+        await select('native fixture song',nativeSeed.title);
+        await queue.locator('summary').click();
+        assert.equal(await autoMix.getAttribute('aria-pressed'),'false','explicit source change does not transfer the previous source opt-in');
+        await autoMix.click();
+        assert.equal(await autoMix.getAttribute('aria-pressed'),'true');
+        await queue.locator('summary').click();
+        await page.waitForFunction(()=>Number(document.querySelector('[data-ui="mini-queue"] .tsugi-mini-queue-count')?.textContent)>1);
+        assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),0,'queue metadata does not start native audio');
+        await next.press('Enter');
+        await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-load'&&m.url==='https://www.youtube.com/watch?v=chain000001'));
+        assert.equal(await mini.locator('.tsugi-mini-title').textContent(),nativeRelated.title);
       }
       assert.deepEqual(errors,[]);
     } catch (error) {

@@ -117,7 +117,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         const editorial=destination==='Discover';
         const title=editorial?'Start listening':label;
         const family='Outfit';
-        const weight='700';
+        // The published editorial hero uses the approved 720 weight, unlike the section headings.
+        const weight=editorial?'720':'700';
         const heading=editorial?music.getByRole('region',{name:'Featured music',exact:true}).getByRole('heading',{name:title,exact:true,level:2}):
           music.getByRole('heading',{name:title,exact:true,level:1});
         await heading.waitFor();
@@ -232,7 +233,13 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       }
     }
     await page.setViewportSize(viewport);
-    await music.getByRole('button',{name:'Expand sidebar',exact:true}).click();
+    const wideRail=music.locator('[data-ui="tsugi-desktop-rail"]');
+    const fixedRail=await wideRail.getAttribute('data-kai-rail')==='true';
+    if(fixedRail){
+      // The shipped Kai renderer has a fixed icon rail, not an expand toggle.
+      assert.equal(await wideRail.getAttribute('data-expanded'),'false');
+      assert.equal(await wideRail.getByRole('button',{name:'Expand sidebar',exact:true}).count(),0);
+    }else await music.getByRole('button',{name:'Expand sidebar',exact:true}).click();
     await dockToggle.click();
     await dock.waitFor();
     assert.equal(await dock.getAttribute('data-mode'),'now');
@@ -280,7 +287,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       // The latest annotated request supersedes only the reference’s duplicate
       // settings shortcut; retain exact remaining button and gap geometry.
       closeTo(actual.shortcuts.width,approved.shortcuts.width-approved.settingsShortcut.width-approved.shortcuts.columnGap,1,name+' title-strip shortcuts');
-      closeTo(actual.rail.width,approved.rail.width,1,name+' sidebar');
+      // The current Kai rail is fixed at the published 72px collapsed token.
+      closeTo(actual.rail.width,fixedRail?72:approved.rail.width,1,name+' sidebar');
       // OFFCUT supersedes the earlier small cover and boxed action styling.
       // Keep rail, dock, row and transport measurements intact.
       if(actual.art.width<112||actual.art.width>249||Math.abs(actual.art.width-actual.art.height)>1||actual.title.x<actual.art.x+actual.art.width+12)differences.push(name+' Offcut sleeve/title geometry: '+JSON.stringify({art:actual.art,title:actual.title}));
@@ -374,22 +382,23 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
           const column=parseFloat(cs.gridTemplateColumns);
           const art=node.querySelector('.oto-reference-cover').getBoundingClientRect();
           const title=node.querySelector('.oto-lyrics-track').getBoundingClientRect();
-          const controls=node.querySelector('.oto-lyrics-controls').getBoundingClientRect();
+          const stage=node.closest('[data-ui="tsugi-junction"]');
+          const controls=stage.querySelector('[data-ui="native-listening-dock"] .oto-lyric-details-toggle').getBoundingClientRect();
           const sleeve=node.querySelector('.oto-lyrics-sleeve');
           const gap=parseFloat(getComputedStyle(sleeve).rowGap);
           const slot=node.querySelector('.oto-lyrics-sleeve > .oto-reference-art').getBoundingClientRect();
           const sleeveStyle=getComputedStyle(sleeve);
           const sleeveHeight=sleeve.getBoundingClientRect().height-parseFloat(sleeveStyle.paddingTop)-parseFloat(sleeveStyle.paddingBottom)-parseFloat(sleeveStyle.borderTopWidth)-parseFloat(sleeveStyle.borderBottomWidth);
-          const rowHeight=parseFloat(sleeveStyle.gridTemplateRows.split(/\s+/)[1]);
-          const occupied=controls.height+slot.height+title.height+gap*2;
-          return {expected:Math.min(slot.width,slot.height),slotHeight:slot.height,rowHeight,sleeveHeight,occupied,bodyHeight:height,slotWidth:slot.width,expectedSlotWidth:Math.min(column,innerWidth*.33,520),controlsAbove:controls.bottom<=art.top+1,centerDelta:Math.abs(art.x+art.width/2-title.x-title.width/2),titleBelow:title.y>=art.bottom,detailsHidden:node.querySelector('.oto-lyrics-control-content').hidden};
+          const rowHeight=parseFloat(sleeveStyle.gridTemplateRows.split(/\s+/)[0]);
+          const occupied=slot.height+title.height+gap;
+          return {expected:Math.min(slot.width,slot.height),slotHeight:slot.height,rowHeight,sleeveHeight,occupied,bodyHeight:height,slotWidth:slot.width,expectedSlotWidth:Math.min(column,innerWidth*.33,520),controlsOutside:controls.top>=art.bottom-1&&!node.querySelector('.oto-reference-desk-tabs,.oto-lyrics-controls'),centerDelta:Math.abs(art.x+art.width/2-title.x-title.width/2),titleBelow:title.y>=art.bottom,detailsHidden:node.querySelector('.oto-lyrics-control-content').hidden};
         });
         closeTo(focus.slotHeight,focus.rowHeight,2,'Lyrics artwork fills the actual allocated grid track');
         assert.ok(focus.occupied<=focus.sleeveHeight+2&&focus.sleeveHeight<=Math.min(focus.bodyHeight,720)+2,'lyrics sleeve rows fit within its actual available height');
         assert.ok(focus.detailsHidden,'lyrics details are collapsed in the listening reference');
         assert.ok(focus.slotWidth>0&&focus.slotWidth<=focus.expectedSlotWidth+2,'Lyrics sleeve slot stays inside the available column');
         closeTo(actual.art.width,focus.expected,2,'Lyrics reference sleeve width');
-        assert.ok(focus.controlsAbove,'lyrics controls occupy a separate rail above artwork');
+        assert.ok(focus.controlsOutside,'lyrics details is in the existing lower transport, clear of the art');
         assert.ok(Math.abs(actual.art.width-actual.art.height)<1&&focus.centerDelta<=2&&focus.titleBelow,'square sleeve with centered metadata underneath');
         closeTo(parseFloat(actual.title.fontSize),28,1,'Lyrics reference title size');
         assert.ok(await expanded.locator('.oto-reference-meta .tsugi-track-title').evaluate(node=>{
