@@ -34,6 +34,7 @@ pub struct State {
     cache: PathBuf,
 }
 
+#[derive(Debug)]
 struct Ready {
     file: Option<VerifiedInstaller>,
     tag: String,
@@ -50,19 +51,19 @@ impl Ready {
     }
     fn cancel(&self)->Result<(),&'static str>{
         let helper=self.helper.lock().map_err(|_|"update-setup-unavailable")?.take();
-        if let Some(mut child)=helper{
-            // Closing the exact owned helper's permit pipe cancels staging;
-            // it may need to remove verified temporary objects before the next
-            // helper can acquire the same journal lock. Never kill a process.
-            drop(child.stdin.take());
-            let deadline=Instant::now()+Duration::from_secs(15);
-            loop{
-                if child.try_wait().map_err(|_|"update-setup-unavailable")?.is_some(){break}
-                if Instant::now()>=deadline{return Err("update-busy")}
-                std::thread::sleep(Duration::from_millis(50));
-            }
-        }
-        Ok(())
+        helper.map(cancel_child).unwrap_or(Ok(()))
+    }
+}
+
+fn cancel_child(mut child:Child)->Result<(),&'static str>{
+    // Close only our exact owned controller's permit. Its cleanup may need
+    // a moment to release the journal; no unrelated process is terminated.
+    drop(child.stdin.take());
+    let deadline=Instant::now()+Duration::from_secs(15);
+    loop{
+        if child.try_wait().map_err(|_|"update-setup-unavailable")?.is_some(){return Ok(())}
+        if Instant::now()>=deadline{return Err("update-busy")}
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
 
@@ -103,16 +104,36 @@ impl State {
                 let commit = release["latestCommit"].as_str().ok_or("update-integrity")?.to_owned();
                 if let Some(launcher)=crate::versioned_update::launcher_for(&this.install_root){
                     if release["portablePackage"].is_object(){
-                        let (helper,portable_sha)=download_versioned(&launcher,&release,|bytes_downloaded,total_bytes,speed,phase|{
+                        match download_versioned(&launcher,&release,|bytes_downloaded,total_bytes,speed,phase|{
                             let _=reply.send_event(UserEvent::Emit(receive_script(&Outbound::TsugiUpdateProgress{
                                 request:job.clone(),bytes_downloaded,total_bytes,speed,phase,
                             })));
-                        })?;
-                        let data=json!({"stage":"ready-to-restart","tag":tag,"sha256":portable_sha});
-                        *this.stage.lock().map_err(|_|"update-setup-unavailable")?=Some(Arc::new(Ready{
-                            file:None,tag,sha256:portable_sha,commit,checked_at,helper:Mutex::new(Some(helper))
-                        }));
-                        return Ok(data);
+                        }){
+                            Ok((helper,portable_sha))=>{
+                                let data=json!({"stage":"ready-to-restart","tag":tag,"sha256":portable_sha});
+                                *this.stage.lock().map_err(|_|"update-setup-unavailable")?=Some(Arc::new(Ready{
+                                    file:None,tag,sha256:portable_sha,commit,checked_at,helper:Mutex::new(Some(helper))
+                                }));
+                                return Ok(data);
+                            },
+                            Err(error @ ("update-busy"|"update-shutdown-blocked"))=>return Err(error),
+                            Err(_) if launcher.parent()!=Some(this.install_root.as_path())=>return Err("update-manual-setup-required"),
+                            Err(error)=>{
+                                // This is the exact registered legacy in-place
+                                // root only. No permit was issued; independently
+                                // re-admit the canonical Setup before falling back.
+                                log::warn!("Versioned preparation unavailable ({error}); rechecking canonical Setup.");
+                                let fallback=release_check::check(&this.install_root)?;
+                                if fallback["canDownload"]!=true||fallback["latestTag"]!=tag||
+                                    fallback["latestCommit"]!=commit||fallback["sha256"]!=sha256{
+                                    return Err("update-release-changed")
+                                }
+                                let total_bytes=fallback["packageBytes"].as_u64().ok_or("update-integrity")?;
+                                let _=reply.send_event(UserEvent::Emit(receive_script(&Outbound::TsugiUpdateProgress{
+                                    request:job.clone(),bytes_downloaded:0,total_bytes,speed:0,phase:"downloading",
+                                })));
+                            }
+                        }
                     }
                     // A previously staged application's original Setup helper
                     // cannot safely apply an in-place installer to its version
@@ -190,7 +211,12 @@ impl State {
 /// without starting the installer; the running app and its profile stay open.
 #[derive(Debug)]
 pub struct Handoff {
-    permit: ChildStdin,
+    kind: HandoffKind,
+}
+#[derive(Debug)]
+enum HandoffKind {
+    Installer(ChildStdin),
+    Versioned(Arc<Ready>),
 }
 
 impl Handoff {
@@ -232,18 +258,28 @@ impl Handoff {
         // Closing the pipe on failure leaves the helper without the permit byte.
         await_ready(&mut child)?;
         log::info!("TSUGI updater handoff: helper_prewarmed={prewarmed} ready_ms={}", started.elapsed().as_millis());
-        Ok(Self { permit })
+        Ok(Self { kind:HandoffKind::Installer(permit) })
     }
 
-    fn versioned(ready:&Ready)->Result<Self,&'static str>{
-        let mut child=ready.helper.lock().map_err(|_|"update-setup-unavailable")?.take().ok_or("update-not-ready")?;
+    fn versioned(ready:&Arc<Ready>)->Result<Self,&'static str>{
+        let mut guard=ready.helper.lock().map_err(|_|"update-setup-unavailable")?;
+        let child=guard.as_mut().ok_or("update-not-ready")?;
         if !matches!(child.try_wait(),Ok(None)){return Err("update-not-ready")}
-        let permit=child.stdin.take().ok_or("update-setup-unavailable")?;
-        Ok(Self{permit})
+        // Keep the prepared controller in State until the very last native
+        // close guard approves. A Reader/Vault refusal does not consume READY.
+        Ok(Self{kind:HandoffKind::Versioned(ready.clone())})
     }
 
-    pub fn commit(mut self) -> Result<(), &'static str> {
-        self.permit.write_all(&[1]).map_err(|_| "update-setup-unavailable")
+    pub fn commit(self) -> Result<(), &'static str> {
+        let mut permit=match self.kind{
+            HandoffKind::Installer(permit)=>permit,
+            HandoffKind::Versioned(ready)=>{
+                let mut child=ready.helper.lock().map_err(|_|"update-setup-unavailable")?.take().ok_or("update-not-ready")?;
+                if !matches!(child.try_wait(),Ok(None)){return Err("update-not-ready")}
+                child.stdin.take().ok_or("update-setup-unavailable")?
+            },
+        };
+        permit.write_all(&[1]).map_err(|_| "update-setup-unavailable")
     }
 }
 
@@ -259,6 +295,7 @@ fn download_versioned(launcher:&Path,release:&Value,
         .creation_flags(0x0800_0000)
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
         .spawn().map_err(|_|"update-setup-unavailable")?;
+    let outcome=(||{
     let stdout=child.stdout.take().ok_or("update-setup-unavailable")?;
     let mut reader=BufReader::new(stdout);
     let mut phase_rank=0;
@@ -273,7 +310,7 @@ fn download_versioned(launcher:&Path,release:&Value,
             Some("ready")=>{
                 if phase_rank!=3||value["tag"]!=tag||value["commit"]!=commit||value["sha256"]!=sha||
                     !matches!(child.try_wait(),Ok(None)){return Err("update-integrity")}
-                return Ok((child,sha.to_owned()))
+                return Ok(sha.to_owned())
             }
             Some("error")=>return Err(match value["error"].as_str(){
                 Some("update-network")=>"update-network",
@@ -296,6 +333,11 @@ fn download_versioned(launcher:&Path,release:&Value,
             }
             _=>return Err("update-integrity"),
         }
+    }
+    })();
+    match outcome{
+        Ok(sha)=>Ok((child,sha)),
+        Err(error)=>{cancel_child(child)?;Err(error)},
     }
 }
 
