@@ -104,11 +104,14 @@ impl VersionedInstallation {
     /// Reset the selection atomically, then retire only independently
     /// verified owned stages. Damaged/unknown material is preserved.
     pub fn commit_setup(&self)->Result<()> {
-        let versions=super::version_inventory::recorded_versions(&self.journal)?;
         let prior=self.journal.load()?.ok_or("Missing installed version journal.")?;
         let next=Journal::migration(Version::Legacy{commit:self.legacy_commit.clone()})?;
         if prior!=next{self.journal.replace(Some(&prior),&next)?;}
         let cancel=std::sync::atomic::AtomicBool::new(false);
+        let versions=match super::version_inventory::recorded_versions(&self.journal){
+            Ok(versions)=>versions,
+            Err(_)=>{log::warn!("TSUGI manual repair retained unrecognized version state.");return Ok(())}
+        };
         for version in versions {
             if super::version_inventory::retire(&self.journal,&version,&cancel).is_err(){
                 log::warn!("TSUGI manual repair retained an unverified retired stage.");
@@ -123,27 +126,45 @@ impl VersionedInstallation {
     pub fn uninstall_versions(self)->Result<()> {
         let versions=super::version_inventory::recorded_versions(&self.journal)?;
         let cancel=std::sync::atomic::AtomicBool::new(false);
-        for version in &versions{super::version_inventory::verify_retirable(&self.journal,version,&cancel)?;}
+        let state=self.root.join(STATE_DIR);
+        let mut allowed=std::collections::BTreeSet::from(["active-version.json".to_owned(),"version-transaction.lock".to_owned(),"version-preparation.lock".to_owned()]);
+        for version in &versions{
+            super::version_inventory::verify_retirable(&self.journal,version,&cancel)?;
+            if let Version::Staged{nonce,..}=version{
+                allowed.insert(format!("stage-{nonce}.json"));
+                allowed.insert(format!("tsugi-package-stage-{nonce}"));
+            }
+        }
+        for item in fs::read_dir(&state).map_err(|_|"Could not inspect version state during uninstall.")?{
+            let name=item.map_err(|_|"Could not inspect version state during uninstall.")?.file_name().into_string().map_err(|_|"Unknown version state preserved.")?;
+            if !allowed.contains(&name){return Err("Unknown version state preserved; nothing removed.")}
+        }
         let prior=self.journal.load()?.ok_or("Missing installed version journal.")?;
         let fallback=Journal::migration(Version::Legacy{commit:self.legacy_commit.clone()})?;
         if prior!=fallback{self.journal.replace(Some(&prior),&fallback)?;}
         for version in &versions{super::version_inventory::retire(&self.journal,version,&cancel)?;}
-        let state=self.root.join(STATE_DIR);
-        for item in fs::read_dir(&state).map_err(|_|"Could not inspect version state during uninstall.")?{
-            let name=item.map_err(|_|"Could not inspect version state during uninstall.")?.file_name();
-            if name!="active-version.json"&&name!="version-transaction.lock"{
-                return Err("Unknown version state preserved; manual review is required.")
-            }
-        }
+        let (_, _parent_pins)=pin_local_parent(&self.root)?;
         drop(self);
         let user=CurrentUser::get()?;
+        let root_pin=super::version_inventory::retirement_pin(&state,true)?;
         user.verify(&state,true)?;
-        for name in ["active-version.json","version-transaction.lock"]{
-            let path=state.join(name);user.verify_descendant(&path,false)?;
-            fs::remove_file(path).map_err(|_|"Could not remove owned version state.")?;
+        let mut files=Vec::new();
+        for name in ["active-version.json","version-transaction.lock","version-preparation.lock"]{
+            let path=state.join(name);
+            if name=="version-preparation.lock"&&!path.exists(){continue}
+            let mut file=super::version_inventory::retirement_pin(&path,false)?;
+            user.verify_descendant(&path,false)?;
+            if name=="active-version.json"{
+                let mut bytes=Vec::new();
+                (&mut file).take(4097).read_to_end(&mut bytes).map_err(|_|"Could not verify final version journal.")?;
+                if Journal::decode(&bytes)?!=fallback{return Err("Version journal changed during uninstall.")}
+            }else if file.metadata().map_err(|_|"Could not inspect version lock.")?.len()!=0{
+                return Err("Invalid owned version lock.")
+            }
+            files.push(file);
         }
-        fs::remove_dir(&state).map_err(|_|"Could not remove empty owned version root.")?;
-        Ok(())
+        for file in files{super::version_inventory::delete_pinned(file)?;}
+        super::version_inventory::delete_pinned(root_pin)
     }
 
     /// The active record always remains the last committed version. A
