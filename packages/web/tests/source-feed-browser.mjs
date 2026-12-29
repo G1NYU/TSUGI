@@ -138,15 +138,25 @@ export async function verifySourceFeedBrowser({ browser, origin, installDesktopF
     })));
     assert.notEqual(tones[0].background, tones[1].background, 'selected sources use alternating tonal rows');
     assert.ok(tones.every(row => row.border === '0px'), 'source choices have no separator rules');
-    await choice('12345').getByRole('combobox').focus();
-    // A native select can keep the keyboard highlight pending until Enter
-    // on Chromium/Linux. Commit the selected option explicitly with the keyboard.
-    await page.keyboard.press('End');
-    if (await choice('12345').getByRole('combobox').inputValue() !== 'latest') await page.keyboard.press('Enter');
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('tsugi-reader-feed-v1')).sources[0].mode === 'latest');
-    await page.keyboard.press('Home');
-    if (await choice('12345').getByRole('combobox').inputValue() !== 'popular') await page.keyboard.press('Enter');
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('tsugi-reader-feed-v1')).sources[0].mode === 'popular');
+    const mode=choice('12345').getByRole('combobox');
+    assert.equal(await mode.isEnabled(),true,'saved source mode stays operable after adding choices');
+    assert.equal(await mode.locator('option[value="latest"]').isEnabled(),true,'this source really supports Latest');
+    const selectModeWithKeyboard=async (target,key,direction)=>{
+      await mode.focus();
+      assert.equal(await mode.evaluate(node=>document.activeElement===node),true,'keyboard focus reaches native mode selector');
+      // Type-ahead is a native keyboard-select operation; some platforms open
+      // the popup for the arrows instead, in which case commit it with Enter.
+      await mode.press(key);
+      if(await mode.inputValue()!==target){
+        await mode.press('Space');
+        await mode.press(direction);
+        await mode.press('Enter');
+      }
+      assert.equal(await mode.inputValue(),target,'native keyboard changed the selected mode');
+      await page.waitForFunction(target=>JSON.parse(localStorage.getItem('tsugi-reader-feed-v1')).sources.find(source=>source.sourceId==='12345')?.mode===target,target);
+    };
+    await selectModeWithKeyboard('latest','l','ArrowDown');
+    await selectModeWithKeyboard('popular','p','ArrowUp');
     await page.keyboard.press('Tab');
     assert.match(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? ''), /Remove Alpha fixture from Feed/);
     if (screenshotDir) { await mkdir(screenshotDir, { recursive: true }); await page.screenshot({ path: join(screenshotDir, 'source-feed-choices.png'), animations: 'disabled' }); }
