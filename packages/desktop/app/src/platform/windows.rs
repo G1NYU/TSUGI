@@ -113,7 +113,7 @@ pub enum Launch {
 
 /// Read the exact profile instance mutex without activating or killing its owner.
 pub fn profile_in_use(data_dir:&Path)->Result<bool,&'static str>{
-    let name=wide(&format!(r"Local\\{}",instance_key(data_dir)));
+    let name=wide(&format!(r"Local\{}",instance_key(data_dir)));
     let handle=unsafe{OpenMutexW(0x0010_0000,0,name.as_ptr())};
     if !handle.is_null(){unsafe{CloseHandle(handle)};return Ok(true)}
     if unsafe{GetLastError()}==2{Ok(false)}else{Err("update-shutdown-blocked")}
