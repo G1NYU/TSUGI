@@ -1,0 +1,154 @@
+name: Combined machine scope and Music renderer acceptance
+on:
+  push:
+    branches: [research/tsugi-combined-machine-music-web-qa]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_VERSION: '1.1.9'
+  TSUGI_EDITION: 'kai'
+  TSUGI_DISTRIBUTION: 'tsugi'
+  TSUGI_READER_WEBVIEW_TRIAL: '1'
+  TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+  RECOVERY_BROWSER_VERIFIERS: 'verifyMainDistributionMigrationBrowser,verifyKaiEdition,verifyAnimePosterGlideBrowser,verifyKaiImportedWatchRows,verifyKaiAioCohesionBrowser,verifyKaiRetainedHubs,verifyKaiEditorialCalendar,verifyAioRefractBrowser,verifyAioRefractAutoNextBrowser,verifyAioRefractAnimeEntryBrowser,verifyAioRefractAnimeHashedBrowser,verifyAioPauseSynopsisBrowser,verifyAioContentAdvisoryBrowser,verifyMusicDefaultsBrowser,verifyTsugiWhatsNewBrowser,verifyAioVersionFilterMemoryBrowser,verifyAioPlaybackDiagnosticsBrowser,verifyAioHomeResumeBrowser,verifyUpNextBrowser,verifyMusicPlayerLayoutBrowser,verifyReaderHeroBrowser,verifyReaderDownloadsBrowser,verifyMusicSettingsDrawerDensityBrowser,verifyReaderSetupBrowser,verifyKaiAioWorkspaceHandoff,verifyKaiHeroVisualBrowser,verifyKaiVersionSelectorAio,verifyKaiVersionSelectorStock,verifyKaiItemActionsMenu,verifyKaiEpisodeBadgesBrowser,verifyKaiVaultGlassSearch,verifyKaiDockedScroll,verifyTsugiUpdaterBrowser,verifyBooksHeroBrowser,verifyBooksReaderDeskBrowser,verifyMusicDiscoverEntryBrowser,verifyMusicAudioBrowser,verifyYouTubeManualNextBrowser,verifyYouTubeSessionBrowser,verifyEclipseContinuousBrowser,verifyLandscapeDecorationBrowser,verifyStoriesFloatingGlassBrowser,verifyStoriesBrowser,verifyStoryResumeLayoutBrowser,verifyReaderGlobalSearchBrowser,verifyBooksCarouselBrowser,verifyExpressiveSettingsSlidersBrowser,verifyKaiDownloadFoldersBrowser,verifyKaiVaultFolderBrowser,verifyLiveTvWorkspaceBrowser,verifyKaiDetailReadability,verifyKaiPageFiltersBrowser,verifyKaiPlaylistDrawerBrowser,verifyKaiProfileGlassDock,verifyHomeHubDockBrowser,verifyAioMusicContinuityBrowser,verifyReaderDeviceSyncBrowser,verifyMangaDownloadPresetsBrowser,verifyHomePointerGlowBrowser,verifyHomeBackgroundBrowser,verifySleepTimerBrowser,verifyWorkspaceMemoryBrowser,verifySharedPalette,verifyQueuePlaylistBrowser,verifyMusicTrackInformationBrowser,verifyMusicPlaybackFallbackBrowser,verifyNativeMusicOutputBrowser,verifyMusicPortableResumeBrowser,verifyReaderDisplayBrowser,verifyReaderCategoryCardBrowser,verifyMusicSearchHistoryBrowser,verifyMusicLibraryLayoutBrowser,verifyMusicDiscoverLowerBrowser,verifyWorkspaceSettingsSearchBrowser,verifyAppearancePickerBrowser,verifyVaultSharedMenuBrowser,verifyMusicFolderRecoveryBrowser,verifyMusicSearchSourceBrowser,verifyReaderResumeBrowser,verifyLightNovelExtensionsBrowser,verifyReaderReturnScrollBrowser,verifyVaultQueueControlBrowser,verifyVaultVideoBrowser,verifyVaultYouTubeSessionBrowser,verifyPortableCataloguesBrowser,verifyAppSettingsGlassBrowser,verifyWebSourcesBrowser,verifyAioEngineDownloadBrowser,verifyAioContinuationBrowser,verifyAioNativeStreamEngineBrowser,verifyAioDirectLinkBrowser,verifyAioEpisodeRangeBrowser,verifyAioSubtitleGroupingBrowser,verifyAioNamedDownloadsBrowser,verifyAioVideoFailoverBrowser,verifyPlayerSettingsDrawer,verifyAnimeFeaturedBrowser,verifyAnimeMusicBrowser,verifyAnimeMusicShowcaseBrowser,verifyReaderFunctionalCopyBrowser,verifyBrushHeadingsBrowser,verifySourceFeedBrowser,verifyMusicArtworkBrowser,verifyReaderContinuousBrowser,verifyLocalComicImportBrowser,verifyLightNovelShelfBrowser'
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify exact combined source and unchanged machine ancestry
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = f4ef1d18d96a07a4508d10566fc1788abb51dd6b
+          test "$(git rev-parse HEAD^^)" = ad60464565a8c6ab86bd3a454b0646527b77ed0a
+          test "$(git rev-parse 'ad60464565a8c6ab86bd3a454b0646527b77ed0a^{tree}')" = 1fc5e815626fcd690ed080424967eaf44faa37c5
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/tsugi-combined-machine-music-web-qa.yml'
+          test -z "$(git diff --name-only HEAD^^ HEAD^ | grep -v '^packages/web/' || true)"
+          test "$(git rev-parse HEAD^:packages/web)" = "$(git rev-parse HEAD:packages/web)"
+          test "$(git rev-parse HEAD:packages/web/src/app/music/automix-control.tsx)" = 9e9f5bd833ae0c3776d19605997a9f558379fea6
+          test "$(git rev-parse HEAD:packages/web/src/app/music/page.tsx)" = 3a762702b73fc2c6f1b0ac79cf6e29c99d9d4c4a
+          test "$(git rev-parse HEAD:packages/web/src/app/music/use-music-suggestions.ts)" = 839e1f6f56b6c12dc8c65ed59697b657c285e77d
+          test "$(git rev-parse HEAD:packages/web/src/lib/music/deezer-radio.ts)" = cbdd057361103677dbd73524f194035f5b904160
+          test "$(git rev-parse HEAD:packages/web/src/lib/music/suggestions.ts)" = 8379f5019e3e95058b05ab9cd0c7b89d99df076e
+          test "$(git rev-parse HEAD:packages/web/src/lib/music/youtube-music.ts)" = be1dd3d325ef9b3bad20559eb680af8db89859a3
+          test "$(git rev-parse HEAD:packages/web/tests/eclipse-continuous-browser.mjs)" = a6e02b61b997dc681e5f17f8b9b6598ab4b86109
+          test "$(git rev-parse HEAD:packages/web/tests/youtube-session-browser.mjs)" = 456fdf6d1f54610bc918954de9bdeb7406899441
+          test "$(git rev-parse HEAD:packages/web/tests/automix-continuation.test.ts)" = 91aa042b076373fd270820ef262c678c4ff30bdc
+          test "$(git rev-parse HEAD:packages/web/src/app/music/junction-player.tsx)" = 77cd3446dc34759f0f3cb6cc38eee39d35221121
+          test "$(git rev-parse HEAD:packages/web/src/app/music/lyrics-focus.css)" = 22f8395ee9531482a63ca12e91de0e02470c92bc
+          test "$(git rev-parse HEAD:packages/web/src/app/music/lyrics-panel.tsx)" = 66dca1f289abea0da9136ff9553aa3379f9e403c
+          test "$(git rev-parse HEAD:packages/web/tests/music-lyrics-browser.mjs)" = cc00ea0acf36e664cc9e4d9d9290e840b476b550
+          test "$(git rev-parse HEAD:packages/web/tests/music-player-layout-browser.mjs)" = fd7fa5fd331603b356f19140d613eb4852184839
+          test "$(git rev-parse HEAD:packages/web/tests/music-reference-browser.mjs)" = f3c0571a53f6cefb15a1aa7daca074ff3ca443b9
+  web:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    outputs:
+      renderer_id: ${{ steps.renderer.outputs.artifact-id }}
+      renderer_digest: ${{ steps.renderer.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Record exact source provenance
+        run: |
+          git rev-parse HEAD HEAD^ HEAD:packages/web HEAD^:packages/web
+          test "$(git rev-parse HEAD:packages/web)" = "$(git rev-parse HEAD^:packages/web)"
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web lint
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm exec vitest run packages/web/tests --exclude '**/lnreader-worker-runtime.test.mjs' --exclude '**/watch-standard-resize-benchmark.test.mjs' --maxWorkers=4
+      - run: pnpm -F @aiostreams/web build:standalone
+      - run: node --test packages/web/tests/watch-standard-resize-benchmark.test.mjs packages/web/tests/lnreader-worker-runtime.test.mjs
+      - uses: actions/upload-artifact@v7
+        id: renderer
+        with:
+          name: kai-validated-renderer
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 7
+
+  renderer-shards:
+    needs: [gate, web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - name: Download exact same built renderer and run assigned real browser checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RENDERER_ID: ${{ needs.web.outputs.renderer_id }}
+          RENDERER_DIGEST: ${{ needs.web.outputs.renderer_digest }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          digest="${RENDERER_DIGEST#sha256:}"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$RENDERER_ID" | jq -e --arg id "$RENDERER_ID" --arg sha "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg digest "sha256:$digest" '(.id|tostring)==$id and .name=="kai-validated-renderer" and .digest==$digest and (.expired|not) and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha' >/dev/null
+          curl --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -o "$RUNNER_TEMP/renderer.zip" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$RENDERER_ID/zip"
+          echo "$digest  $RUNNER_TEMP/renderer.zip" | sha256sum -c
+          mkdir -p packages/web/dist-standalone
+          unzip -q "$RUNNER_TEMP/renderer.zip" -d packages/web/dist-standalone
+          npm install --prefix "$RUNNER_TEMP/kai-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/kai-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/kai-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/kai-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/kai-release-previews"
+          mkdir -p "$TSUGI_DESIGN_SCREENSHOTS"
+          if [[ "$SHARD" == 5 ]]; then
+            export TSUGI_BROWSER_VERIFIERS=verifyMusicLyricsBrowser,verifyMusicReferenceBrowser
+            node packages/web/tests/reader-browser-smoke.mjs | tee "$TSUGI_DESIGN_SCREENSHOTS/fullscreen-verification.log"
+            grep -Fx 'Selected independent browser verifiers (not full smoke): verifyMusicLyricsBrowser, verifyMusicReferenceBrowser' "$TSUGI_DESIGN_SCREENSHOTS/fullscreen-verification.log"
+            echo 'PASS supplemental fullscreen verifiers'
+          elif [[ "$SHARD" == 4 ]]; then
+            echo "Assigned shard 4: Reader runtime smoke + verifyAppPerformanceBrowser, verifyMusicPerformanceBrowser"
+            env -u TSUGI_BROWSER_VERIFIERS TSUGI_REDO_READER_ONLY=1 node packages/web/tests/reader-browser-smoke.mjs | tee "$TSUGI_DESIGN_SCREENSHOTS/reader-runtime.log"
+            echo "PASS assigned Reader runtime smoke"
+            TSUGI_APP_PERF_QUICK=1 TSUGI_APP_PERF_REVISION="$GITHUB_SHA" TSUGI_APP_PERF_RENDERER=production-standalone TSUGI_BROWSER_VERIFIERS=verifyAppPerformanceBrowser,verifyMusicPerformanceBrowser node packages/web/tests/reader-browser-smoke.mjs | tee "$TSUGI_DESIGN_SCREENSHOTS/qol-performance.log"
+            grep -Fx 'Selected independent browser verifiers (not full smoke): verifyAppPerformanceBrowser, verifyMusicPerformanceBrowser' "$TSUGI_DESIGN_SCREENSHOTS/qol-performance.log"
+            echo "PASS assigned verifyAppPerformanceBrowser, verifyMusicPerformanceBrowser"
+          else
+            export TSUGI_BROWSER_VERIFIERS="$(node -e 'const all=process.env.RECOVERY_BROWSER_VERIFIERS.split(","); if(all.length!==106||new Set(all).size!==106)throw Error("Wrong complete browser inventory"); console.log(all.filter((_,i)=>i%4===Number(process.env.SHARD)).join(","))')"
+            expected="$(node -e 'console.log(process.env.TSUGI_BROWSER_VERIFIERS.split(",").join(", "))')"
+            echo "Assigned shard $SHARD: $expected"
+            node packages/web/tests/reader-browser-smoke.mjs | tee "$TSUGI_DESIGN_SCREENSHOTS/browser-verification.log"
+            grep -Fx "Selected independent browser verifiers (not full smoke): $expected" "$TSUGI_DESIGN_SCREENSHOTS/browser-verification.log"
+            echo "PASS all assigned shard $SHARD: $expected"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: kai-browser-evidence-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/kai-release-previews/
+          if-no-files-found: warn
+          retention-days: 14
+
