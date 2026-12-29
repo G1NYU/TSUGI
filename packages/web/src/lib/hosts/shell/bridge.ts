@@ -31,7 +31,7 @@ export type ShellMessage =
   | { type: 'web-source-result'; request: string; data: unknown; error: string | null }
   | { type: 'backup-result'; request: string; data: unknown; error: string | null }
   | { type: 'tsugi-release-result'; request: string; data: unknown; error: string | null }
-  | { type: 'tsugi-update-progress'; request: string; bytesDownloaded: number; totalBytes: number; speed: number; phase: 'downloading' | 'verifying-hash' }
+  | { type: 'tsugi-update-progress'; request: string; bytesDownloaded: number; totalBytes: number; speed: number; phase: 'downloading' | 'verifying-hash' | 'verifying-stage' }
   | { type: 'tsugi-update-result'; request: string; data: unknown; error: string | null }
   | { type: 'subtitle-font-result'; request: string; data: unknown; error: string | null }
   | { type: 'reader-pocket-result'; request: string; data: unknown; error: string | null }

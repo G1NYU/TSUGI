@@ -1,7 +1,7 @@
 import { describe,expect,it,vi } from 'vitest';
 const bridge=vi.hoisted(()=>({appBridge:vi.fn(),ask:vi.fn()}));
 vi.mock('../src/lib/hosts/shell/bridge',()=>bridge);
-import { parseTsugiRelease,tsugiReleasePage,safeTsugiReleaseNotesLink,checkTsugiRelease,getTsugiReleaseSnapshot,subscribeTsugiRelease } from '../src/lib/hosts/shell/tsugi-release';
+import { parseTsugiRelease,tsugiReleasePage,safeTsugiReleaseNotesLink,checkTsugiRelease,getTsugiReleaseSnapshot,subscribeTsugiRelease,downloadTsugiUpdate,getTsugiUpdateSnapshot,installTsugiUpdate } from '../src/lib/hosts/shell/tsugi-release';
 const row={latestTag:'v0.1.0',latestCommit:'a'.repeat(40),currentCommit:'a'.repeat(40),status:'same-build',packageBytes:1000,sha256:'b'.repeat(64),notes:'Official release'};
 describe('Tsugi release discovery',()=>{
   it('shares confirmed metadata with subscribers and preserves it when a later check fails',async()=>{
@@ -43,6 +43,38 @@ describe('Tsugi installer session',()=>{
     expect(parseTsugiRelease(newer).canDownload).toBe(true);
     for(const invalid of [{...newer,status:'different-build'},{...newer,packageName:'Tsugi-windows-x64.zip'},{...newer,currentVersion:'0.0.9-preview'},{...newer,canDownload:'true'}])
       expect(()=>parseTsugiRelease(invalid)).toThrow('release-response');
+  });
+  it('accepts a separately pinned canonical ZIP alongside the legacy Setup offer',()=>{
+    const newer={...row,currentCommit:'c'.repeat(40),status:'newer-release',canDownload:true,packageName:'Tsugi-windows-x64-setup.exe'};
+    const portablePackage={name:'Tsugi-windows-x64.zip',bytes:12000,sha256:'d'.repeat(64)};
+    expect(parseTsugiRelease({...newer,portablePackage}).portablePackage).toEqual(portablePackage);
+    expect(parseTsugiRelease(newer).portablePackage).toBeUndefined();
+    for(const invalid of [null,[],{...portablePackage,name:'untrusted.zip'},{...portablePackage,name:'Tsugi-Kai-windows-x64.zip'},
+      {...portablePackage,bytes:0},{...portablePackage,bytes:2*1024*1024*1024+1},{...portablePackage,bytes:12.5},
+      {...portablePackage,sha256:'bad'},{...portablePackage,url:'https://example.test/evil.zip'}])
+      expect(()=>parseTsugiRelease({...newer,portablePackage:invalid})).toThrow('release-response');
+  });
+  it('invalidates an exact staged proof if the checked release changes before explicit restart',async()=>{
+    bridge.appBridge.mockReturnValue({platform:'windows',tsugiReleaseCheck:true,tsugiReleaseInstall:true,subscribe:()=>()=>{}});
+    const portablePackage={name:'Tsugi-windows-x64.zip',bytes:12000,sha256:'d'.repeat(64)};
+    const newer={...row,currentCommit:'c'.repeat(40),status:'newer-release',canDownload:true,packageName:'Tsugi-windows-x64-setup.exe',portablePackage};
+    bridge.ask.mockResolvedValueOnce({data:newer});
+    await checkTsugiRelease();
+    bridge.ask.mockResolvedValueOnce({data:{stage:'ready-to-restart',tag:newer.latestTag,sha256:portablePackage.sha256}});
+    await downloadTsugiUpdate(false);
+    expect(getTsugiUpdateSnapshot()).toEqual({phase:'ready-to-restart',tag:newer.latestTag,sha256:portablePackage.sha256});
+    bridge.ask.mockResolvedValueOnce({data:{...newer,portablePackage:{...portablePackage,sha256:'e'.repeat(64)}}});
+    await checkTsugiRelease();
+    expect(getTsugiUpdateSnapshot()).toEqual({phase:'idle'});
+    const calls=bridge.ask.mock.calls.length;
+    await installTsugiUpdate();
+    expect(bridge.ask.mock.calls.length).toBe(calls);
+    bridge.ask.mockResolvedValueOnce({error:'update-release-changed'});
+    await downloadTsugiUpdate(false);
+    expect(getTsugiUpdateSnapshot()).toEqual({phase:'error',error:'update-release-changed',installWhenReady:false});
+    bridge.ask.mockResolvedValueOnce({data:{...newer,portablePackage:{...portablePackage,sha256:'e'.repeat(64)}}});
+    await checkTsugiRelease();
+    expect(getTsugiUpdateSnapshot()).toEqual({phase:'idle'});
   });
 });
 

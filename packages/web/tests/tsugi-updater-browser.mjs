@@ -16,11 +16,11 @@ function installUpdaterFixture(kai){
   host.tsugiReleaseInstall=!new URLSearchParams(location.search).has('portable');
   host.tsugiInstalledVersion='0.9.2';
   host.tsugiInstalledCommit='b'.repeat(40);
-  const fixture=window.__updaterFixture={checks:0,status:new URLSearchParams(location.search).has('background')?'newer-release':'same-build',downloads:[],installs:[],last:null,installError:'update-shutdown-blocked'};
-  const total=120*1048576,tag='v0.9.3',sha256='a'.repeat(64);
+  const fixture=window.__updaterFixture={checks:0,status:new URLSearchParams(location.search).has('background')?'newer-release':'same-build',downloads:[],installs:[],last:null,fast:new URLSearchParams(location.search).has('fast'),installError:'update-shutdown-blocked'};
+  const total=120*1048576,portableTotal=143*1048576,tag='v0.9.3',sha256='a'.repeat(64),portableSha256='d'.repeat(64);
   const repository=kai?'TSUGI-KAI':'TSUGI';
-  fixture.emitProgress=(phase,bytesDownloaded,request=fixture.last)=>emit({
-    type:'tsugi-update-progress',request,phase,bytesDownloaded,totalBytes:total,speed:14*1048576,
+  fixture.emitProgress=(phase,bytesDownloaded,request=fixture.last,totalBytes=total)=>emit({
+    type:'tsugi-update-progress',request,phase,bytesDownloaded,totalBytes,speed:phase==='downloading'?14*1048576:0,
   });
   fixture.emitResult=(error=null,sha=sha256)=>emit({
     type:'tsugi-update-result',request:fixture.last,error,data:error?null:{stage:'ready-to-restart',tag,sha256:sha},
@@ -36,6 +36,7 @@ function installUpdaterFixture(kai){
         latestTag:same?'v0.9.2':tag,latestCommit:'a'.repeat(40),currentCommit:(same?'a':'b').repeat(40),
         currentVersion:'0.9.2',status:fixture.status,packageBytes:total,sha256,canDownload:!same,
         packageName:kai?'Tsugi-Kai-windows-x64-setup.exe':'Tsugi-windows-x64-setup.exe',
+        ...(fixture.fast?{portablePackage:{name:kai?'Tsugi-Kai-windows-x64.zip':'Tsugi-windows-x64.zip',bytes:portableTotal,sha256:portableSha256}}:{}),
         notes:'### What changed\n\n- **Fixed** background updates.\n- [Release details](https://github.com/G1NYU/'+repository+'/releases/tag/v0.9.3)\n\n<img src="https://example.test/a">\n\n[No outside link](https://example.test/escape)\n[Unsafe scheme](javascript:window.__bad=1)',
       }});return;
     }
@@ -199,12 +200,12 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     assert.equal(await popup.getByText(/SHA-256 verified/).count(),0);
     assert.equal(await popup.getByRole('button',{name:'Retry installation',exact:true}).count(),0);
     await capture('06-error');
-    await popup.getByRole('button',{name:'Retry download',exact:true}).click();
+    await popup.getByRole('button',{name:'Retry download and install',exact:true}).click();
     await popup.getByRole('heading',{name:'Downloading update',exact:true}).waitFor();
     await page.evaluate(()=>window.__updaterFixture.emitResult(null,'c'.repeat(64)));
     await popup.getByRole('alert').filter({hasText:/didn’t pass verification/}).waitFor();
     assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),2,'a checksum mismatch never starts setup');
-    await popup.getByRole('button',{name:'Retry download',exact:true}).click();
+    await popup.getByRole('button',{name:'Retry download and install',exact:true}).click();
     await page.evaluate(()=>{window.__updaterFixture.installError=null;window.__updaterFixture.emitResult();});
     await popup.getByRole('heading',{name:'Installing update',exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),3,'successful retry runs verified setup without another click');
@@ -290,7 +291,140 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     await shortcut.click();
     await region.getByText('Update available',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.__updaterFixture.downloads.length),0,'turning off prevents future background transfers');
+    // Fast preparation is real pre-close work. The native offer authorises a
+    // different exact ZIP digest/size without changing the existing Setup route.
+    const zipBytes=143*1048576,setupBytes=120*1048576;
+    const openFast=async(fast=true)=>{
+      await page.goto(origin+(fast?'/?fast':'/'));
+      await page.waitForFunction(()=>window.__updaterFixture.checks===1);
+      await shortcut.click();
+      await page.evaluate(()=>{window.__updaterFixture.status='newer-release';});
+      await region.getByRole('button',{name:'Check for updates',exact:true}).click();
+      await region.getByText('Update available',{exact:true}).waitFor();
+      await region.getByRole('button',{name:'Download and install',exact:true}).click();
+      await popup.getByRole('heading',{name:'Downloading update',exact:true}).waitFor();
+      assert.equal(await popup.getByRole('progressbar').getAttribute('aria-valuenow'),fast?null:'0','only a known selected package starts with a measured total');
+    };
+    const prepareFast=async()=>{
+      await page.evaluate(bytes=>{
+        const f=window.__updaterFixture;
+        f.emitProgress('downloading',bytes,f.last,bytes);
+        f.emitProgress('verifying-hash',bytes,f.last,bytes);
+        f.emitProgress('verifying-stage',bytes,f.last,bytes);
+      },zipBytes);
+      await popup.getByRole('heading',{name:'Preparing update',exact:true}).waitFor();
+      assert.equal(await popup.getByRole('progressbar').getAttribute('aria-valuenow'),null,'staging does not invent a percent');
+      assert.equal(await popup.locator('.tsugi-update-transfer').count(),0,'staging never displays transfer bytes or speed');
+      assert.ok(Math.abs(await stageCheck('verify',null)-1/3)<.01,'stage remains within verification until native ready');
+      assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0,'never restarts during stage');
+    };
+    const emitFastResult=async(error=null)=>page.evaluate(error=>window.__updaterFixture.emitResult(error,'d'.repeat(64)),error);
+    await openFast();
+    await page.evaluate(bytes=>window.__updaterFixture.emitProgress('downloading',64*1048576,window.__updaterFixture.last,bytes+1),zipBytes);
+    assert.equal(await popup.getByRole('progressbar').getAttribute('aria-valuenow'),null,'unoffered total is rejected');
+    await page.evaluate(bytes=>window.__updaterFixture.emitProgress('downloading',64*1048576,window.__updaterFixture.last,bytes),zipBytes);
+    await popup.getByText('64 of 143 MiB',{exact:true}).waitFor();
+    assert.equal(await popup.getByRole('progressbar').getAttribute('aria-valuemax'),String(zipBytes));
+    await prepareFast();
+    await capture('10-preparing-fast');
+    await page.setViewportSize({width:390,height:844});
+    await stageCheck('verify',null);
+    assert.ok(await popup.evaluate(node=>node.scrollWidth<=node.clientWidth),'compact preparation dialog fits');
+    await capture('10-preparing-fast-compact');
+    await page.keyboard.press('Escape');
+    await popup.waitFor({state:'detached'});
+    assert.equal(await region.getByRole('button',{name:'Check for updates',exact:true}).isEnabled(),false,'cannot replace release during stage');
+    await region.getByRole('button',{name:'View update progress',exact:true}).click();
+    await popup.getByRole('heading',{name:'Preparing update',exact:true}).waitFor();
+    await page.setViewportSize({width:1440,height:900});
+    await page.evaluate(()=>window.__updaterFixture.emitResult()); // Setup digest cannot substitute after ZIP stage.
+    await popup.getByRole('alert').filter({hasText:/didn’t pass verification/}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0);
+    await popup.getByRole('button',{name:'Retry download and install',exact:true}).click();
+    await prepareFast();
+    await emitFastResult('update-integrity');
+    await popup.getByRole('alert').filter({hasText:/didn’t pass verification/}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0,'failed stage never starts Setup or restart');
+    await popup.getByRole('button',{name:'Retry download and install',exact:true}).click();
+    await prepareFast();
+    await emitFastResult();
+    await popup.getByRole('button',{name:'Retry installation',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),1,'explicit download-and-install consent applies exact staged proof');
+    await page.evaluate(()=>{window.__updaterFixture.installError=null;});
+    await popup.getByRole('button',{name:'Retry installation',exact:true}).click();
+    await popup.getByRole('heading',{name:'Installing update',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),2,'blocked closure can be retried with exact staged proof');
+
+    await openFast();
+    await prepareFast();
+    await page.evaluate(bytes=>window.__updaterFixture.emitProgress('downloading',14*1048576,window.__updaterFixture.last,bytes),setupBytes);
+    await popup.getByText('14 of 120 MiB',{exact:true}).waitFor();
+    await popup.getByText(/Using the Windows installer instead/).waitFor();
+    assert.equal(await popup.getByRole('progressbar').getAttribute('aria-valuemax'),String(setupBytes));
+    await page.evaluate(bytes=>window.__updaterFixture.emitProgress('verifying-stage',bytes,window.__updaterFixture.last,bytes),zipBytes);
+    assert.equal(await popup.getByRole('heading',{name:'Downloading update',exact:true}).count(),1,'late ZIP stage cannot replace fallback progress');
+    await page.evaluate(()=>window.__updaterFixture.emitProgress('verifying-hash',120*1048576));
+    await popup.getByRole('heading',{name:'Verifying download',exact:true}).waitFor();
+    await emitFastResult();
+    await popup.getByRole('alert').filter({hasText:/didn’t pass verification/}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0,'ZIP proof cannot substitute after explicit Setup fallback');
+    await popup.getByRole('button',{name:'Retry download and install',exact:true}).click();
+    await prepareFast();
+    await page.evaluate(()=>{
+      const f=window.__updaterFixture;
+      // A cached Setup skips transfer and reports a different exact total at hash verification.
+      f.emitProgress('verifying-hash',120*1048576);
+      f.installError=null;
+    });
+    await popup.getByRole('heading',{name:'Verifying download',exact:true}).waitFor();
+    await popup.getByText(/Checking the Windows installer/).waitFor();
+    assert.equal(await popup.getByRole('progressbar').getAttribute('aria-valuenow'),null,'cached fallback still verifies without invented progress');
+    await page.evaluate(()=>window.__updaterFixture.emitResult());
+    await popup.getByRole('heading',{name:'Installing update',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),1,'verified cached Setup fallback retains manual consent');
+
+    // Production can choose the normal installer before any ZIP attempt.
+    await openFast();
+    await page.evaluate(()=>{
+      const f=window.__updaterFixture;
+      f.installError=null;
+      f.emitProgress('verifying-hash',120*1048576);
+    });
+    await popup.getByRole('heading',{name:'Verifying download',exact:true}).waitFor();
+    await page.evaluate(()=>window.__updaterFixture.emitResult());
+    await popup.getByRole('heading',{name:'Installing update',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),1,'initial cached legacy offer works without any ZIP transfer');
+
+    await openFast(false); // Staged-active native installation may require manual Setup if the new ZIP is absent.
+    await page.evaluate(()=>window.__updaterFixture.emitResult('update-manual-setup-required'));
+    await popup.getByRole('alert').filter({hasText:/needs the official Windows installer/}).waitFor();
+    assert.equal(await popup.getByRole('link',{name:'View release on GitHub',exact:true}).getAttribute('href'),releasePage);
+    assert.equal(await popup.getByRole('button',{name:/Retry download/}).count(),0,'manual Setup requirement offers a release link, not an unsafe retry');
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0);
+
+    await page.goto(origin+'/?fast&background');
+    await page.waitForFunction(()=>window.__updaterFixture.checks===1);
+    await shortcut.click();
+    await region.getByText('Update available',{exact:true}).waitFor();
+    await region.getByRole('checkbox',{name:/Download updates in the background/}).check();
+    await page.waitForFunction(()=>window.__updaterFixture.downloads.length===1);
+    assert.equal(await popup.count(),0,'fast background preparation never opens the popup');
+    await region.getByRole('button',{name:'View update progress',exact:true}).click();
+    await prepareFast();
+    await emitFastResult('update-storage');
+    await popup.getByRole('alert').filter({hasText:/couldn’t be saved/}).waitFor();
+    assert.equal(await popup.getByRole('button',{name:'Retry download and install',exact:true}).count(),0,'background failure retains download-only retry');
+    await popup.getByRole('button',{name:'Retry download',exact:true}).click();
+    await prepareFast();
+    await emitFastResult();
+    await popup.getByRole('button',{name:'Install update',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0,'exact background ready remains open until explicit consent');
+    await page.evaluate(()=>{window.__updaterFixture.installError=null;});
+    await popup.getByRole('button',{name:'Install update',exact:true}).click();
+    await popup.getByRole('heading',{name:'Installing update',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),1,'explicit restart installs prepared background version');
+    assert.ok(await page.evaluate(()=>[...window.__updaterFixture.downloads,...window.__updaterFixture.installs].every(message=>Object.keys(message).sort().join(',')==='request,type')),'fast renderer never selects paths or passes hashes to the native installer');
     assert.deepEqual(errors,[]);
-    console.log('PASS: quiet checks, exact origin release link, safe Markdown, explicit popup, dismiss/reopen, real progress binding, verification, errors and retries, install IPC and portable fallback.');
+    console.log('PASS: quiet checks, exact origin release link, safe Markdown, explicit popup, dismiss/reopen, real progress binding, legacy Setup, staged ZIP, checked fallback, errors and retries, consent and install IPC.');
   }finally{await page.close();}
 }
