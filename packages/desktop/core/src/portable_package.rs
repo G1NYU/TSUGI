@@ -599,6 +599,67 @@ mod tests {
     }
 
     #[test]
+    fn stable_launcher_selects_committed_version_and_refuses_tampered_executable() {
+        use version_layout::{VersionedInstallation, LAUNCHER, STATE_DIR, MARKER, MARKER_BYTES};
+        use version_journal::{Journal, Version};
+        let user = crate::read_runtime::private_storage::CurrentUser::get().unwrap();
+        let mut nonce = [0u8; 16];
+        getrandom::fill(&mut nonce).unwrap();
+        let name: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
+        let root = std::env::temp_dir().join(format!("tsugi-version-layout-test-{name}"));
+        assert!(user.create_root(&root).unwrap());
+        fs::create_dir(root.join("current")).unwrap();
+        fs::write(root.join("current/Tsugi.exe"),b"legacy fixture").unwrap();
+        fs::write(root.join(LAUNCHER),b"launcher fixture").unwrap();
+        fs::write(root.join(".tsugi-installed"),b"TSUGI-INSTALLATION-1\n").unwrap();
+        fs::write(root.join("BUILD-INFO.json"),serde_json::json!({"repository":"G1NYU/TSUGI","commit":"b".repeat(40)}).to_string()).unwrap();
+        assert!(version_layout::locate(&root).is_none());
+        fs::write(root.join(MARKER),MARKER_BYTES).unwrap();
+        assert_eq!(version_layout::locate(&root).unwrap(),root);
+        let installed = VersionedInstallation::open(&root).unwrap();
+        assert_eq!(installed.active_executable().unwrap().path(),root.join("current/Tsugi.exe"));
+        let store = installed.journal();
+        let old = store.load().unwrap().unwrap();
+        let bytes = fixture(None,None,COMMIT,false);
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let length = bytes.len() as u64;
+        let cancel = AtomicBool::new(false);
+        let prepared = staging::prepare_source(Cursor::new(bytes),length,&digest,COMMIT,&cancel,store).unwrap();
+        let expected = prepared.executable();
+        let stage = expected.parent().unwrap().parent().unwrap().to_path_buf();
+        assert_eq!(version_layout::locate(&stage).unwrap(),root);
+        let target = prepared.version().clone();
+        let mut trial = old.clone();
+        let tx = "9".repeat(32);
+        trial.begin(tx.clone(),target.clone()).unwrap();
+        store.replace(Some(&old),&trial).unwrap();
+        assert_eq!(installed.active_executable().unwrap().path(),root.join("current/Tsugi.exe"));
+        prepared.confirm(store,&tx,&target).unwrap();
+        {
+            let launch = installed.active_executable().unwrap();
+            assert_eq!(launch.path(),expected);
+            assert!(OpenOptions::new().write(true).open(&expected).is_err());
+        }
+        let bytes = fs::read(&expected).unwrap();
+        fs::write(&expected,b"tampered").unwrap();
+        assert!(installed.active_executable().is_err());
+        fs::write(&expected,bytes).unwrap();
+        assert_eq!(installed.active_executable().unwrap().path(),expected);
+        // Model the completed manual repair transition for this disposable
+        // fixture; the separate installer integration must authenticate it.
+        let current = store.load().unwrap().unwrap();
+        let repaired = Journal::migration(Version::Legacy {commit:"b".repeat(40)}).unwrap();
+        store.replace(Some(&current),&repaired).unwrap();
+        version_inventory::retire(store,&target,&cancel).unwrap();
+        drop(installed);
+        for file in ["active-version.json","version-transaction.lock"] { fs::remove_file(root.join(STATE_DIR).join(file)).unwrap(); }
+        fs::remove_dir(root.join(STATE_DIR)).unwrap();
+        for file in ["current/Tsugi.exe",LAUNCHER,".tsugi-installed","BUILD-INFO.json",MARKER] {fs::remove_file(root.join(file)).unwrap();}
+        fs::remove_dir(root.join("current")).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
     fn accepts_complete_matching_read_only_package() {
         let bytes = fixture(None,None,COMMIT,false);
         let report = inspect(bytes.clone()).unwrap();
