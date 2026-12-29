@@ -50,7 +50,7 @@ $report=[ordered]@{
     next_setup_sha256=if ($B) {$NextInstallerSha} else {$null}
     next_zip_sha256=if ($B) {$B.Digest} else {$null}
     disposable_hosted_windows=$true; public_ota_exercised=$false; checks=[Collections.Generic.List[string]]::new()
-    close_to_visible_ms=$null; permit_to_visible_ms=$null; close_to_committed_ms=$null; prepared_ms=$null; result='running'; error=$null
+    close_to_visible_ms=$null; permit_to_visible_ms=$null; close_to_committed_ms=$null; close_to_controller_exit_ms=$null; prepared_ms=$null; result='running'; error=$null
 }
 function Pass([string]$Check) { $report.checks.Add($Check); Write-Host "PASS $Check" }
 function Save-Report { $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $Evidence "versioned-$Lane.json") -Encoding utf8 }
@@ -148,6 +148,47 @@ function Wait-StageSelection([string]$NotCommit,$Target) {
         Start-Sleep -Milliseconds 20
     } while ($clock.ElapsedMilliseconds -lt 45000)
     throw 'Controller never selected exact verified version'
+}
+
+# Observe visible exact child and durable journal commit independently in the
+# same tight loop. Capture timestamps BEFORE expensive post-observation hashes
+# or controller cleanup/wait, while allowing atomic DELETE sharing on reads.
+function Wait-FastOutcome([string]$PriorCommit,$Target,[int]$OldPid) {
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    $visibleAt=$null;$committedAt=$null;$selected=$null;$visibleProcess=$null
+    do {
+        $j=Read-Journal $root
+        $candidate=if ($j.active.commit -ceq $Target.Commit) {$j.active} elseif ($null -ne $j.trial -and $j.trial.target.commit -ceq $Target.Commit) {$j.trial.target} else {$null}
+        if ($candidate) {
+            if ($candidate.package_sha256 -cne $Target.Digest) { throw 'Fast outcome selected different package digest' }
+            $path=Get-StageRoot $root $candidate
+            if ($selected -and -not (Same-Path $selected $path)) { throw 'Fast outcome changed stage identity' }
+            $selected=$path
+            if ($j.active.commit -ceq $Target.Commit -and $null -eq $j.trial -and $null -eq $committedAt) {
+                $committedAt=[Diagnostics.Stopwatch]::GetTimestamp()
+            }
+            if ($null -eq $visibleAt) {
+                $exe=Join-Path $selected 'current/Tsugi.exe'
+                $apps=@(Get-Process -Name 'Tsugi' -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $OldPid -and $_.Path -and (Same-Path $_.Path $exe) })
+                if ($apps.Count -gt 1) { throw 'Multiple exact candidate app processes' }
+                if ($apps.Count -eq 1) {
+                    $p=$apps[0];$p.Refresh()
+                    if (-not $p.HasExited -and $p.MainWindowHandle -ne [IntPtr]::Zero -and [TsugiAcceptanceWin]::IsWindowVisible($p.MainWindowHandle) -and $p.MainWindowTitle -match '^(?i:TSUGI)$') {
+                        $visibleAt=[Diagnostics.Stopwatch]::GetTimestamp()
+                        $visibleProcess=$p
+                    }
+                }
+            }
+        } elseif ($j.active.commit -cne $PriorCommit) { throw 'Unexpected journal selection during actual fast outcome' }
+        if ($visibleAt -and $committedAt) {
+            $visibleProcess.Refresh()
+            if ($visibleProcess.HasExited) { throw 'Candidate exited before durable commit was observed' }
+            Assert-Hash $visibleProcess.Path $Target.Files['current/Tsugi.exe']
+            return [pscustomobject]@{Root=$selected;Process=$visibleProcess;VisibleAt=$visibleAt;CommittedAt=$committedAt}
+        }
+        Start-Sleep -Milliseconds 20
+    } while ($clock.ElapsedMilliseconds -lt 45000)
+    throw 'Exact candidate visible window or durable committed journal absent'
 }
 function Assert-OldVisible($Old) {
     $Old.Refresh()
@@ -436,13 +477,15 @@ try {
         $closeAt=[Diagnostics.Stopwatch]::GetTimestamp()
         $oldId=$old.Id
         Close-ExactApp $old $legacyExe
-        $chosen=Wait-StageSelection $A.Commit $B
+        $outcome=Wait-FastOutcome $A.Commit $B $oldId
+        $chosen=$outcome.Root
+        $new=$outcome.Process
         $newExe=Join-Path $chosen 'current/Tsugi.exe'
-        $new=Wait-ExactApp $newExe $B.Files['current/Tsugi.exe'] $oldId
-        $report.close_to_visible_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($closeAt,$new.TsugiObservedAt).TotalMilliseconds,1)
-        $report.permit_to_visible_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($permitAt,$new.TsugiObservedAt).TotalMilliseconds,1)
+        $report.close_to_visible_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($closeAt,$outcome.VisibleAt).TotalMilliseconds,1)
+        $report.permit_to_visible_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($permitAt,$outcome.VisibleAt).TotalMilliseconds,1)
+        $report.close_to_committed_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($closeAt,$outcome.CommittedAt).TotalMilliseconds,1)
         Await-Exit $normal
-        $report.close_to_committed_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($closeAt).TotalMilliseconds,1)
+        $report.close_to_controller_exit_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($closeAt).TotalMilliseconds,1)
         $activeRoot=Assert-Committed $root $B
         if (-not (Same-Path $activeRoot $chosen)) { throw 'Commited stage differs from exact visible process' }
         $j=Read-Journal $root
@@ -453,7 +496,7 @@ try {
         Assert-Links $root
         Assert-StableLayout
         Assert-Profile $profile
-        Write-Host "FAST_CLOSE_TO_VISIBLE_MS=$($report.close_to_visible_ms) FAST_PERMIT_TO_VISIBLE_MS=$($report.permit_to_visible_ms) FAST_COMMITTED_MS=$($report.close_to_committed_ms) PREPARED_LOCAL_MS=$($report.prepared_ms) old=$oldId new=$($new.Id)"
+        Write-Host "FAST_CLOSE_TO_VISIBLE_MS=$($report.close_to_visible_ms) FAST_PERMIT_TO_VISIBLE_MS=$($report.permit_to_visible_ms) FAST_COMMITTED_MS=$($report.close_to_committed_ms) CONTROLLER_EXIT_MS=$($report.close_to_controller_exit_ms) PREPARED_LOCAL_MS=$($report.prepared_ms) old=$oldId new=$($new.Id)"
         Pass 'actual verified staged native payload selected only after exact child readiness; profile/registry/shortcut preserved'
         # Prove a normal future shell shortcut uses committed B, not root/current A.
         Close-ExactApp $new $newExe

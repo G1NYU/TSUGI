@@ -29,6 +29,7 @@ jobs:
           [IO.File]::WriteAllText("$payload/.portable",'')
           [IO.File]::WriteAllText("$payload/current/Tsugi.exe",'test harness only')
           [IO.File]::WriteAllText("$payload/LICENSE",'test harness only')
+          [IO.File]::WriteAllText("$payload/README-TEST.txt",'test harness only')
           $commit='a'*40
           $identity=@{repository='G1NYU/TSUGI';commit=$commit;releaseVersion='1.1.8';distribution='tsugi';edition='kai';architecture='windows-x64';package_format=1;launcher_protocol=1}
           $identity | ConvertTo-Json | Set-Content -LiteralPath "$payload/BUILD-INFO.json" -Encoding utf8
