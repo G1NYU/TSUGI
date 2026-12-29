@@ -26,5 +26,17 @@
     "commit": "dc922067e0c5864d95db0924a4d1dd5eecb4da17",
     "setup_sha256": "4ffa6e3b5b96dba5ad760c8f4c6cde367894f9639a09a9da8669d969117ae40e",
     "zip_sha256": "ded7d4e1b97d38edeaf4b2f27fb43976c5a513678770096afe7e5edaf795f2de"
+  },
+  "migration_setup_repack": {
+    "run_id": 52530341270,
+    "artifact_name": "tsugi-v1.1.8-migration-setup-repack",
+    "artifact_id": 18149220435,
+    "artifact_archive_sha256": "7029cfe2ac142f3146a3687db78a6b7d00f0cd40c986aa3deb1fd373dd276a2f",
+    "workflow_commit": "63401e6e37a8d815bc3b46842ff0ad92b7aeed55",
+    "installer_source_commit": "6dc342ab930f3b9e9ad8b2020a1901b0b2f77f82",
+    "installer_source_blob": "0dbac4090c262ae27b101dcd179f39ff8090ca95",
+    "obsolete_inventory_blob": "22a0e67d87fbfd9bbf91654278ee92a7e3b0a8bd",
+    "setup_sha256": "e64ee250759470b6908f3f7b2800da992145d6e1193fdcad9e53e33e2e5ca51d",
+    "payload_zip_sha256": "6c639520ee88a7cd9fff38eacd7c6744413e8f68b35906b6b360ecb2ec27ab00"
   }
 }

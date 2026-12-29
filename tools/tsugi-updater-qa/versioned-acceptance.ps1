@@ -353,6 +353,11 @@ try {
         $info=Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
         if ($info.repository -cne 'G1NYU/TSUGI' -or $info.commit -cne $script:OldCommit -or $info.releaseVersion -cne $script:OldVersion) { throw 'Wrong official starting build' }
         Assert-LegacyScope
+        $migrationSentinel=Join-Path $root "Unowned migration QA directory $id"
+        New-Item -ItemType Directory -Path $migrationSentinel | Out-Null
+        $migrationSentinelFile=Join-Path $migrationSentinel 'user-owned.txt'
+        [IO.File]::WriteAllText($migrationSentinelFile,'Keep unrelated user files through actual migration')
+        $migrationSentinelSha=File-Sha $migrationSentinelFile
         $oldSha=File-Sha $legacyExe
         $start=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
         $old=Wait-ExactApp $legacyExe $oldSha
@@ -364,7 +369,8 @@ try {
         Assert-StableLayout
         Assert-AppId $legacyExe
         Assert-Profile $profile
-        Pass 'exact official v1.1.7 helper READY and migration Setup; reopened custom-path installed app with preserved profile and stable shortcuts'
+        Assert-Hash $migrationSentinelFile $migrationSentinelSha
+        Pass 'exact official v1.1.7 helper READY and migration Setup; exact current inventory, unknown root file, profile and stable shortcuts preserved'
         Close-ExactApp $old $legacyExe
         $old=Start-Stable $root $A $old.Id
         $null=Assert-Committed $root $A -Legacy
