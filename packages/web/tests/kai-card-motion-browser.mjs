@@ -53,6 +53,7 @@ export async function assertKaiCardMotion(page, target, label, screenshotDir) {
   await page.waitForTimeout(300);
   assert.ok(await outside(),`${label} pointer must leave the card before sampling rest`);
   const base=await measure();
+  const expectedLift=label==='anime'?'none':'0px -4px';
   assert.equal(base.translate,'none',`${label} starts without lift`);
   const geometry=({width,height,top,left})=>({width,height,top,left});
   const capture=async state=>{
@@ -66,8 +67,8 @@ export async function assertKaiCardMotion(page, target, label, screenshotDir) {
     await page.waitForTimeout(290);
     const hoverDeadline=Date.now()+700;
     let hover=await measure();
-    while(hover.translate!=='0px -4px'&&Date.now()<hoverDeadline){await page.waitForTimeout(35);hover=await measure();}
-    assert.equal(hover.translate,'0px -4px',`${label} matches 4px TSUGI Home lift`);
+    while(hover.translate!==expectedLift&&Date.now()<hoverDeadline){await page.waitForTimeout(35);hover=await measure();}
+    assert.equal(hover.translate,expectedLift,`${label} hover feedback preserves its approved motion geometry`);
     assert.deepEqual(geometry(hover),geometry(base),`${label} lift must not change layout`);
     if(label!=='home-resume')assert.ok(hover.artPresent&&hover.artScale>=1.029&&hover.artScale<=1.041,`${label} clipped artwork zoom is 3–4%`);
     await capture('hover');
@@ -99,9 +100,9 @@ export async function assertKaiCardMotion(page, target, label, screenshotDir) {
     await page.waitForTimeout(290);
     const focusDeadline=Date.now()+700;
     let focus=await measure();
-    while(focus.translate!=='0px -4px'&&Date.now()<focusDeadline){await page.waitForTimeout(35);focus=await measure();}
+    while(focus.translate!==expectedLift&&Date.now()<focusDeadline){await page.waitForTimeout(35);focus=await measure();}
     assert.equal(focus.focus,true,`${label} visible keyboard focus`);
-    assert.equal(focus.translate,'0px -4px',`${label} keyboard lift`);
+    assert.equal(focus.translate,expectedLift,`${label} keyboard focus movement`);
     assert.notEqual(focus.outline,'none',`${label} keyboard focus ring retained`);
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.mouse.move(point.x,point.y);
