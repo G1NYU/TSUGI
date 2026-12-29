@@ -77,10 +77,13 @@ export async function assertFeaturedPosterGlide(page,screenshotDir){
     assert.equal(await posters.nth(1).evaluate(el=>document.activeElement===el),true);
     if(width>760){
       const third=posters.nth(2),second=posters.nth(1);
+      // Let the intentional keyboard-driven carousel movement settle first.
+      await third.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
       const point=await third.evaluate(el=>{const r=el.querySelector('[data-ui="poster-card-image"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
       const stationary=await measure();
       await page.mouse.move(point.x,point.y);
-      await page.waitForFunction(()=>{const card=document.querySelector('[data-ui="anime-featured-shelf"] button[data-ui="poster-card"]:hover');return card&&getComputedStyle(card.querySelector('[data-ui="poster-card-image"]')).outlineStyle==='solid';});
+      await page.waitForFunction(name=>{const card=document.querySelector('[data-ui="anime-featured-shelf"] button[data-ui="poster-card"]:hover');return card?.getAttribute('aria-label')===name&&getComputedStyle(card.querySelector('[data-ui="poster-card-image"]')).outlineStyle==='solid';},await third.getAttribute('aria-label'));
       await page.waitForTimeout(300);
       assert.equal(await third.evaluate(el=>el.matches(':hover')),true);
       assert.equal(await second.evaluate(el=>document.activeElement===el),true,'hover never steals focus');
