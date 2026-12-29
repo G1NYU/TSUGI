@@ -201,10 +201,16 @@ fn ready_child(child:&mut Child,token:&str,commit:&str)->Result<()>{
     }
 }
 
-fn start_old(old:&Path)->Result<()>{
-    Command::new(old).current_dir(old.parent().ok_or("update-integrity")?)
-        .env_remove(TRIAL_ENV).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
-        .spawn().map(|_|()).map_err(|_|"update-launch-failed")
+fn reopen_old(old:&Path,commit:&str)->Result<()>{
+    let token=nonce()?;
+    // The existing controller still owns the version lock, so the exact
+    // prior child uses the private readiness handshake rather than a direct
+    // launch that would refuse the active transaction.
+    let mut child=Command::new(old).current_dir(old.parent().ok_or("update-integrity")?)
+        .env(TRIAL_ENV,&token).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+        .spawn().map_err(|_|"update-launch-failed")?;
+    ready_child(&mut child,&token,commit)?;
+    child.stdin.take().ok_or("update-launch-failed")?.write_all(&[1]).map_err(|_|"update-launch-failed")
 }
 
 fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
@@ -253,20 +259,17 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
     if input.read_exact(&mut permit).is_err()||permit[0]!=1{return Ok(())}
     wait_parent(&parent)?;
     let started=Instant::now();
-    let transaction=nonce()?;
-    let mut pending=baseline.clone();
-    pending.begin(transaction.clone(),target.clone()).map_err(|_|"update-integrity")?;
-    store.replace(Some(&baseline),&pending).map_err(|_|"update-integrity")?;
-    if matches!(mode,Mode::PauseAfterTrial){
-        emit(&json!({"phase":"trial"}))?;
-        if input.read_exact(&mut permit).is_err()||permit[0]!=1{
-            store.replace(Some(&pending),&baseline).map_err(|_|"update-integrity")?;
-            start_old(old.path())?;return Err("update-launch-failed")
-        }
-    }
     let prior_version=registry_value(true,"DisplayVersion");
     let mut child:Option<Child>=None;
     let outcome=(||{
+        let transaction=nonce()?;
+        let mut pending=baseline.clone();
+        pending.begin(transaction.clone(),target.clone()).map_err(|_|"update-integrity")?;
+        store.replace(Some(&baseline),&pending).map_err(|_|"update-integrity")?;
+        if matches!(mode,Mode::PauseAfterTrial){
+            emit(&json!({"phase":"trial"}))?;
+            if input.read_exact(&mut permit).is_err()||permit[0]!=1{return Err("update-launch-failed")}
+        }
         let candidate=prepared.as_ref().ok_or("update-integrity")?;
         candidate.verify_for_launch().map_err(|_|"update-integrity")?;
         let path=candidate.executable();
@@ -300,11 +303,16 @@ fn controller(root:&Path,pid:u32,fixture:Option<Fixture>)->Result<()>{
             }
         }
         drop(prepared.take());
+        // A failed post-exit journal write must still relaunch the prior
+        // exact binary if the committed active selection remains old.
         let current=store.load().map_err(|_|"update-integrity")?.ok_or("update-integrity")?;
-        store.replace(Some(&current),&baseline).map_err(|_|"update-integrity")?;
+        if current!=baseline {
+            let replaced=store.replace(Some(&current),&baseline);
+            if replaced.is_err() && store.load().map_err(|_|"update-integrity")?.as_ref()
+                .is_none_or(|v|v.active()!=baseline.active()){return Err("update-integrity")}
+        }
         if let Some(version)=prior_version{let _=display_version(&version);}
-        let path=old.path().to_path_buf();drop(old);drop(install);
-        start_old(&path)?;
+        reopen_old(old.path(),baseline.active().commit())?;
         return Err(error)
     }
     // Old rollback payload remains owned by the journal. Retire only the
