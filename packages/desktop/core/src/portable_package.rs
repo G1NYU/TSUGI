@@ -562,26 +562,35 @@ mod tests {
         assert_eq!(committed.previous(), Some(old.active()));
         assert!(stage.join("current/Tsugi.exe").exists());
         assert!(version_inventory::retire(&store,&target,&cancel).is_err());
-        // Only this test's known, exact synthetic package paths are removed.
-        let mut dirs = BTreeSet::new();
-        let files = REQUIRED.iter().chain(DESIGN).filter(|v| **v != ".portable").map(|v| (*v).to_owned())
-            .chain(std::iter::once(".tsugi-installed".to_owned()))
-            .chain(FONTS.iter().map(|v| format!("current/web/assets/{v}-fixture.woff2")));
-        for relative in files {
-            let path = stage.join(relative);
-            fs::remove_file(&path).unwrap();
-            let mut parent = path.parent();
-            while let Some(dir) = parent {
-                if dir == stage { break; }
-                dirs.insert(dir.to_path_buf());
-                parent = dir.parent();
-            }
-        }
-        let mut dirs: Vec<_> = dirs.into_iter().collect();
-        dirs.sort_by_key(|v| std::cmp::Reverse(v.components().count()));
-        for dir in dirs { fs::remove_dir(dir).unwrap(); }
-        fs::remove_dir(stage).unwrap();
-        if let Version::Staged {nonce,..} = &target { fs::remove_file(root.join(format!("stage-{nonce}.json"))).unwrap(); }
+        let next = Version::Staged { commit:"c".repeat(40),nonce:"1".repeat(32),
+            package_sha256:"d".repeat(64),tree_sha256:"e".repeat(64) };
+        let mut next_record = committed.clone();
+        next_record.begin("2".repeat(32),next.clone()).unwrap();
+        next_record.confirm(&"2".repeat(32),&next).unwrap();
+        store.replace(Some(&committed),&next_record).unwrap();
+        assert!(version_inventory::retire(&store,&target,&cancel).is_err(), "rollback version retained");
+        let later = Version::Staged { commit:"d".repeat(40),nonce:"3".repeat(32),
+            package_sha256:"e".repeat(64),tree_sha256:"f".repeat(64) };
+        let mut latest_record = next_record.clone();
+        latest_record.begin("4".repeat(32),later.clone()).unwrap();
+        latest_record.confirm(&"4".repeat(32),&later).unwrap();
+        store.replace(Some(&next_record),&latest_record).unwrap();
+
+        // Unknown content must be refused before a single known byte is removed.
+        fs::write(stage.join("unreviewed.txt"),b"preserve").unwrap();
+        assert!(version_inventory::retire(&store,&target,&cancel).is_err());
+        assert_eq!(fs::read(stage.join("unreviewed.txt")).unwrap(),b"preserve");
+        assert!(stage.join("current/Tsugi.exe").exists());
+        fs::remove_file(stage.join("unreviewed.txt")).unwrap();
+        let executable = stage.join("current/Tsugi.exe");
+        let original = fs::read(&executable).unwrap();
+        fs::write(&executable,b"tampered").unwrap();
+        assert!(version_inventory::retire(&store,&target,&cancel).is_err());
+        assert_eq!(fs::read(&executable).unwrap(),b"tampered");
+        assert!(stage.join("current/web/index.html").exists());
+        fs::write(&executable,original).unwrap();
+        version_inventory::retire(&store,&target,&cancel).unwrap();
+        assert!(!stage.exists());
         drop(store);
         fs::remove_file(root.join("active-version.json")).unwrap();
         fs::remove_file(root.join("version-transaction.lock")).unwrap();
