@@ -173,6 +173,20 @@ try{
             $otherApp=Assert-ExactProcessOwner ([int]$other.pid) (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $secondary.Sid $hostSession
             Pass 'second genuine ordinary account has a real simultaneous visible TSUGI window in the hosted desktop session'
         }
+        if($Mode -ceq 'success'){
+            # Actual privileged repair/uninstall refusal while original
+            # standard-user process holds its lifetime gate. Verify no
+            # registered or payload mutation, not merely a status code.
+            $null=Install-Verified $aSetupPath $m.a.setup_sha256 $root -AllUsers -ExpectFailure
+            Assert-Registration $root $A.Version -AllUsers
+            Assert-MachineLayout $root $A $m.a.helper_sha256
+            $null=Assert-ExactProcessOwner $oldApp.Id (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession
+            Remove-VerifiedInstall $root -AllUsers -ExpectFailure
+            Assert-Registration $root $A.Version -AllUsers
+            Assert-Payload $root $A
+            $null=Assert-ExactProcessOwner $oldApp.Id (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession
+            Pass 'actual machine repair and uninstall both refused while exact ordinary application held lifetime gate, without changing installation'
+        }
         Signal-To $primary 'begin-fixture'
         $request=Signal-From $primary 'authorization'
         if(-not $request.refused){

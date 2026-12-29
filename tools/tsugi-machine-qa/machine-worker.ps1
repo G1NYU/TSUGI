@@ -120,7 +120,12 @@ function Await-RestorationLauncher([Diagnostics.Process]$Restored) {
     if($parent -and -not $parent.HasExited){
         if(-not $parent.Path -or -not (Same-Path $parent.Path $launcher) -or $parent.SessionId -ne $session){throw 'Restored app has unexpected parent launcher'}
         Assert-Hash $parent.Path $A.Files['current/Tsugi.exe']
-        if(-not $parent.WaitForExit(45000) -or $parent.ExitCode -ne 0){throw 'Detached restoration launcher failed real renderer readiness'}
+        # Acquire exact live process handle while it exists. Get-Process may
+        # otherwise lose the exit status when process object was not spawned by us.
+        $null=$parent.SafeHandle
+        if(-not $parent.WaitForExit(45000)){throw 'Detached restoration launcher failed real renderer readiness timeout'}
+        $code=$parent.ExitCode
+        if($null -eq $code -or $code -ne 0){throw "Detached restoration launcher failed real renderer readiness exit=$code"}
         Write-Host "PASS exact restoration launcher $parentId completed renderer readiness"
     }else{
         Write-Host "Restoration launcher $parentId already exited before visible window witness"
@@ -314,6 +319,16 @@ Assert-Profile $profile
 $selectedWitness=if($mode -ceq 'success'){$B}else{$A}
 $selectedRoot=if($mode -ceq 'success'){Assert-Committed $root $B}else{Assert-Committed $root $A -Legacy}
 Assert-NoStandardWrites $root $(if($mode -ceq 'success'){$selectedRoot}else{$null})
+if($mode -ceq 'rollback'){
+    # Exercise an ordinary user immediately closing the next real window
+    # without waiting for restoration/launcher complete; no process kill.
+    $earlyLauncher=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
+    $earlyApp=Wait-ExactApp (Join-Path $selectedRoot 'current/Tsugi.exe') $selectedWitness.Files['current/Tsugi.exe'] $app.Id
+    $launcherStillLive=-not $earlyLauncher.HasExited
+    if(-not $earlyApp.CloseMainWindow() -or -not $earlyApp.WaitForExit(45000)){throw 'Actual early-close app did not exit gracefully'}
+    if(-not $earlyLauncher.WaitForExit(45000) -or $earlyLauncher.ExitCode -ne 0){throw 'Actual early close left stable launcher running or fatal'}
+    Write-Host "PASS actual visible app early close leaves no fatal/orphan launcher (launcher live before close=$launcherStillLive)"
+}
 $stable=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
 $again=Wait-ExactApp (Join-Path $selectedRoot 'current/Tsugi.exe') $selectedWitness.Files['current/Tsugi.exe'] $app.Id
 if(-not $stable.WaitForExit(45000) -or $stable.ExitCode -ne 0){throw 'Normal stable launcher did not complete readiness'}

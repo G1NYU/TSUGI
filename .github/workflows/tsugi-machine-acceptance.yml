@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [rollback, interrupted]
+        mode: [success, rollback, interrupted]
     steps:
       - uses: actions/checkout@v7
       - name: Fetch independently pinned private fixture and public predecessor

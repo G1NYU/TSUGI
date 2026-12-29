@@ -80,7 +80,7 @@ jobs:
                   assert reuse['sourceRendererCommit']=='a78d639f068aa564ba8800acdc39aa3acd8a35f2' and reuse['sourceRendererRun']=='52601292239'
                   assert reuse['rendererArtifactId']=='18178651908' and reuse['rendererArchiveSha256']=='d9e2080d3f3cf85ed8f3950d4ec06cedb8b2d3f02f4a9edfa3493c7c3135580e'
                   assert reuse['newSourceCommit']==pin['commit'] and str(reuse['newRun'])==str(pin['run_id'])
-                  assert set(reuse['changedPaths'])=={'.github/workflows/tsugi-machine-fixture-a-rebuild.yml','packages/desktop/app/src/machine_ipc.rs','packages/desktop/scripts/build-tsugi-installer.ps1','packages/desktop/scripts/verify-kai-stage.ps1'}
+                  assert set(reuse['changedPaths'])=={'.github/workflows/tsugi-machine-fixture-a-rebuild.yml','packages/desktop/app/src/machine_ipc.rs','packages/desktop/app/src/machine_supervisor.rs','packages/desktop/app/src/machine_controller.rs','packages/desktop/scripts/build-tsugi-installer.ps1','packages/desktop/scripts/verify-kai-stage.ps1'}
                   assert native['sourceCommit']==pin['commit'] and str(native['run_id'])==str(pin['run_id']) and native['version']==pin['version'] and native['fixture_compile_flag']=='1'
               else:
                   recovery=j('RECOVERY-INFO.json')
