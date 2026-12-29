@@ -1,0 +1,400 @@
+# Actual installed/portable Windows acceptance against two independently pinned,
+# artifact-only candidate bundles. Production builds must NOT enable fixture CLI.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidateSet('migration','fresh-user','all-users','portable')][string]$Lane,
+    [Parameter(Mandatory)][string]$MigrationInstaller,
+    [Parameter(Mandatory)][string]$MigrationInstallerSha,
+    [Parameter(Mandatory)][string]$MigrationZip,
+    [Parameter(Mandatory)][string]$MigrationZipSha,
+    [Parameter(Mandatory)][string]$MigrationCommit,
+    [Parameter(Mandatory)][string]$MigrationVersion,
+    [Parameter(Mandatory)][string]$NextInstaller,[Parameter(Mandatory)][string]$NextInstallerSha,
+    [Parameter(Mandatory)][string]$NextZip,[Parameter(Mandatory)][string]$NextZipSha,
+    [Parameter(Mandatory)][string]$NextCommit,[Parameter(Mandatory)][string]$NextVersion,
+    [Parameter(Mandatory)][string]$Evidence
+)
+. (Join-Path $PSScriptRoot 'versioned-acceptance-common.ps1')
+Assert-FreshAccount
+New-Item -ItemType Directory -Path $Evidence -Force | Out-Null
+$A=Get-ZipWitness (Resolve-Path -LiteralPath $MigrationZip).Path $MigrationZipSha $MigrationCommit $MigrationVersion
+$MigrationInstaller=(Resolve-Path -LiteralPath $MigrationInstaller).Path
+Assert-Hash $MigrationInstaller $MigrationInstallerSha
+if ([version]$A.Version -le [version]$script:OldVersion -or $A.Commit -ceq $script:OldCommit) { throw 'Migration candidate must be genuinely newer than official v1.1.7' }
+$B=Get-ZipWitness (Resolve-Path -LiteralPath $NextZip).Path $NextZipSha $NextCommit $NextVersion
+    $NextInstaller=(Resolve-Path -LiteralPath $NextInstaller).Path
+    Assert-Hash $NextInstaller $NextInstallerSha
+    if ([version]$B.Version -le [version]$A.Version -or $B.Commit -ceq $A.Commit -or $B.Digest -ceq $A.Digest -or
+        $B.Files['current/Tsugi.exe'] -ceq $A.Files['current/Tsugi.exe']) {
+        throw 'Second artifact must carry a genuinely distinct next native binary and build identity'
+    }
+$id=[Guid]::NewGuid().ToString('N')
+$lab=Join-Path $env:RUNNER_TEMP "versioned-installed-$Lane-$id"
+New-Item -ItemType Directory -Path $lab | Out-Null
+$root=Join-Path $lab 'Custom TSUGI folder'
+if ($Lane -eq 'all-users') {
+    $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'All-users lane requires elevated Windows runner' }
+    $root=Join-Path $env:ProgramFiles "TSUGI Versioned QA $id"
+}
+$launcher=Join-Path $root 'TsugiLauncher.exe'
+$legacyExe=Join-Path $root 'current/Tsugi.exe'
+$journalPath=Join-Path $root '.tsugi-versions/active-version.json'
+$gate=Join-Path $root '.tsugi-versioned-gate'
+$data=Join-Path $env:LOCALAPPDATA 'TSUGI'
+$report=[ordered]@{
+    lane=$Lane; old_official_commit=$script:OldCommit; old_official_setup_sha256=$script:OldDigest
+    migration_commit=$A.Commit; migration_version=$A.Version; migration_setup_sha256=$MigrationInstallerSha; migration_zip_sha256=$A.Digest
+    next_commit=if ($B) {$B.Commit} else {$null}
+    next_version=if ($B) {$B.Version} else {$null}
+    next_setup_sha256=if ($B) {$NextInstallerSha} else {$null}
+    next_zip_sha256=if ($B) {$B.Digest} else {$null}
+    disposable_hosted_windows=$true; public_ota_exercised=$false; checks=[Collections.Generic.List[string]]::new()
+    close_to_visible_ms=$null; permit_to_visible_ms=$null; close_to_committed_ms=$null; prepared_ms=$null; result='running'; error=$null
+}
+function Pass([string]$Check) { $report.checks.Add($Check); Write-Host "PASS $Check" }
+function Save-Report { $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $Evidence "versioned-$Lane.json") -Encoding utf8 }
+function Start-Stable([string]$ExpectedPayload,$Witness,[int]$NotPid=0) {
+    Assert-Hash $launcher $A.Files['current/Tsugi.exe']
+    # Launch the actual stable executable with no fixture arguments.
+    $start=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
+    $exe=Join-Path $ExpectedPayload 'current/Tsugi.exe'
+    return Wait-ExactApp $exe $Witness.Files['current/Tsugi.exe'] $NotPid
+}
+function Assert-StableLayout {
+    Assert-Marker (Join-Path $root '.tsugi-versioned-user') ("TSUGI-VERSIONED-USER-1" + [char]10)
+    Assert-Hash $launcher $A.Files['current/Tsugi.exe']
+    if (-not (Test-Path -LiteralPath $gate -PathType Leaf) -or (Get-Item -LiteralPath $gate).Length -ne 0) { throw 'Owned versioned installation gate missing/invalid' }
+}
+function Assert-LegacyScope {
+    foreach ($name in @('TsugiLauncher.exe','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions')) {
+        if (Test-Path -LiteralPath (Join-Path $root $name)) { throw "Non-versioned installation unexpectedly enabled fast layout: $name" }
+    }
+}
+function Assert-Uninstalled([switch]$AllUsers) {
+    if ((Test-Path -LiteralPath $script:UserReg) -or (Test-Path -LiteralPath $script:MachineReg)) { throw 'Uninstall left a registration' }
+    foreach($link in Get-Links -AllUsers:$AllUsers) { if (Test-Path -LiteralPath $link) { throw "Uninstall left shortcut: $link" } }
+    foreach($name in @('current/Tsugi.exe','.tsugi-installed','TsugiLauncher.exe','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions')) {
+        if (Test-Path -LiteralPath (Join-Path $root $name)) { throw "Uninstall left owned installation path: $name" }
+    }
+}
+# Start the actual stable launcher/controller with the explicitly compiled
+# fixture-only entry point. Production candidates must be built separately.
+function New-Controller([string]$Exe,$Old,$Target,[string]$Mode='normal',[string]$ZipOverride='') {
+    $path=if ($ZipOverride) {$ZipOverride} else {$Target.Path}
+    $psi=[Diagnostics.ProcessStartInfo]::new()
+    $psi.FileName=$Exe; $psi.WorkingDirectory=(Split-Path -Parent $Exe); $psi.UseShellExecute=$false; $psi.CreateNoWindow=$true
+    $psi.RedirectStandardInput=$true; $psi.RedirectStandardOutput=$true; $psi.RedirectStandardError=$true
+    foreach($arg in @('--versioned-prepare-update-fixture',[string]$Old.Id,$path,[string]$Target.Bytes,$Target.Digest,$Target.Commit,"v$($Target.Version)",$Mode)) { $psi.ArgumentList.Add($arg) }
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    $p=[Diagnostics.Process]::Start($psi)
+    return [pscustomobject]@{Process=$p;Clock=$clock;Errors=$p.StandardError.ReadToEndAsync();Ready=$false;Verifying=$false;PreparedMs=$null}
+}
+function Read-ControllerLine($Controller,[int]$Ms=180000) {
+    $task=$Controller.Process.StandardOutput.ReadLineAsync()
+    if (-not $task.Wait($Ms)) { throw 'Controller protocol timed out. No arbitrary process termination or promotion.' }
+    if ($null -eq $task.Result) { return $null }
+    try { return $task.Result | ConvertFrom-Json } catch { throw "Unexpected fixture protocol line: $($task.Result)" }
+}
+function Read-Ready($Controller,$Target) {
+    do {
+        $row=Read-ControllerLine $Controller
+        if ($null -eq $row) { throw 'Controller exited before READY' }
+        if ($row.phase -ceq 'verifying-stage') {
+            if ($row.bytes_downloaded -ne $Target.Bytes -or $row.total_bytes -ne $Target.Bytes) { throw 'Stage progress did not carry exact candidate bytes' }
+            $Controller.Verifying=$true
+        } elseif ($row.phase -ceq 'ready') {
+            if (-not $Controller.Verifying -or $row.commit -cne $Target.Commit -or $row.tag -cne "v$($Target.Version)" -or $row.sha256 -cne $Target.Digest) { throw 'READY disagrees with independently pinned package or missing actual verification phase' }
+            $Controller.Ready=$true
+            $Controller.PreparedMs=$Controller.Clock.Elapsed.TotalMilliseconds
+            return
+        } else { throw "Unexpected preparation phase: $($row.phase)" }
+    } while ($true)
+}
+function Send-Permit($Controller) {
+    if (-not $Controller.Ready) { throw 'Never permit an unverified stage' }
+    $Controller.Process.StandardInput.BaseStream.WriteByte(1)
+    $Controller.Process.StandardInput.BaseStream.Flush()
+}
+function Await-Exit($Controller,[switch]$ExpectFailure) {
+    if (-not $Controller.Process.WaitForExit(90000)) { throw 'Versioned controller still running; leave disposable runner intact.' }
+    $code=$Controller.Process.ExitCode
+    $err=$Controller.Errors.Result
+    if ($ExpectFailure) {
+        if ($code -eq 0) { throw 'Controller unexpectedly reported success' }
+    } elseif ($code -ne 0) { throw "Versioned controller failed ($code): $err" }
+    $Controller.Process.Dispose()
+}
+function Assert-Denied($Controller,$Old,[switch]$NoJournal) {
+    do {
+        $row=Read-ControllerLine $Controller
+        if ($null -ne $row -and $row.phase -ceq 'ready') { throw 'Unadmitted fixture unexpectedly reached READY' }
+    } while ($null -ne $row)
+    Await-Exit $Controller -ExpectFailure
+    $Old.Refresh()
+    if ($Old.HasExited) { throw 'Denied fixture closed the old app' }
+    if (-not $NoJournal) { $null=Assert-Committed $root $A -Legacy }
+}
+function Wait-StageSelection([string]$NotCommit,$Target) {
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    do {
+        $j=Read-Journal $root
+        $candidate=if ($j.active.commit -ceq $Target.Commit) {$j.active} elseif ($null -ne $j.trial -and $j.trial.target.commit -ceq $Target.Commit) {$j.trial.target} else {$null}
+        if ($candidate) {
+            if ($candidate.package_sha256 -cne $Target.Digest) { throw 'Selected stage differs from exact package' }
+            return Get-StageRoot $root $candidate
+        }
+        if ($j.active.commit -cne $NotCommit) { throw 'Unexpected selection during fast restart' }
+        Start-Sleep -Milliseconds 20
+    } while ($clock.ElapsedMilliseconds -lt 45000)
+    throw 'Controller never selected exact verified version'
+}
+function Assert-OldVisible($Old) {
+    $Old.Refresh()
+    if ($Old.HasExited -or $Old.MainWindowHandle -eq [IntPtr]::Zero -or -not [TsugiAcceptanceWin]::IsWindowVisible($Old.MainWindowHandle)) { throw 'Old app unavailable during preparation' }
+    $null=Assert-Committed $root $A -Legacy
+}
+try {
+    if ($Lane -eq 'portable') {
+        [IO.Compression.ZipFile]::ExtractToDirectory($A.Path,$root)
+        Assert-Payload $root $A -Portable
+        Assert-LegacyScope
+        Assert-AppId $legacyExe
+        $start=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
+        $old=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe']
+        $profile=New-ProfileWitness (Join-Path $root 'data') $id
+        # Even the diagnostic build cannot bypass portable layout admission.
+        $denied=New-Controller $legacyExe $old $B
+        Assert-Denied $denied $old -NoJournal
+        Assert-Profile $profile
+        Close-ExactApp $old $legacyExe
+        Assert-Payload $root $A -Portable
+        Assert-LegacyScope
+        if ((Test-Path -LiteralPath $script:UserReg) -or (Test-Path -LiteralPath $script:MachineReg) -or (Test-Path -LiteralPath $data)) { throw 'Portable changed installed scope/profile' }
+        Pass 'portable actual launch and isolated profile; versioned mode refused'
+    } elseif ($Lane -in @('fresh-user','all-users')) {
+        $all=$Lane -eq 'all-users'
+        $null=Install-Verified $MigrationInstaller $MigrationInstallerSha $root -AllUsers:$all
+        Assert-Payload $root $A
+        Assert-Registration $root $A.Version -AllUsers:$all
+        Assert-Links $root -AllUsers:$all
+        Assert-AppId $legacyExe
+        if ($all) {
+            Assert-LegacyScope
+            $start=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
+            $old=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe']
+            $denied=New-Controller $legacyExe $old $B
+            Assert-Denied $denied $old -NoJournal
+            Pass 'all-user fast mode refused; legacy path and machine registration intact'
+        } else {
+            Assert-StableLayout
+            $old=Start-Stable $root $A
+            $null=Assert-Committed $root $A -Legacy
+            Pass 'fresh per-user stable launcher selected actual installed legacy payload'
+        }
+        $profile=New-ProfileWitness $data $id
+        Close-ExactApp $old $legacyExe
+        $null=Install-Verified $MigrationInstaller $MigrationInstallerSha $root -AllUsers:$all
+        Assert-Payload $root $A
+        Assert-Registration $root $A.Version -AllUsers:$all
+        Assert-Links $root -AllUsers:$all
+        Assert-Profile $profile
+        Remove-VerifiedInstall $root -AllUsers:$all
+        Assert-Uninstalled -AllUsers:$all
+        Assert-Profile $profile
+        Pass 'same-version manual repair and uninstall preserve native user profile'
+    } else {
+        $oldInstaller=Join-Path $lab 'official-v1.1.7.exe'
+        curl.exe --fail --location --silent --show-error --retry 2 -o $oldInstaller 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.7/Tsugi-windows-x64-setup.exe'
+        if ($LASTEXITCODE -ne 0) { throw 'Official predecessor unavailable' }
+        $null=Install-Verified $oldInstaller $script:OldDigest $root
+        Assert-Registration $root $script:OldVersion
+        Assert-Links $root -Legacy
+        $info=Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+        if ($info.repository -cne 'G1NYU/TSUGI' -or $info.commit -cne $script:OldCommit -or $info.releaseVersion -cne $script:OldVersion) { throw 'Wrong official starting build' }
+        Assert-LegacyScope
+        $oldSha=File-Sha $legacyExe
+        $start=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
+        $old=Wait-ExactApp $legacyExe $oldSha
+        $profile=New-ProfileWitness $data $id
+        $old=Invoke-PublishedHandoff $root $old $MigrationInstaller $MigrationInstallerSha $A
+        Assert-Payload $root $A
+        Assert-Registration $root $A.Version
+        Assert-Links $root
+        Assert-StableLayout
+        Assert-AppId $legacyExe
+        Assert-Profile $profile
+        Pass 'exact official v1.1.7 helper READY and migration Setup; reopened custom-path installed app with preserved profile and stable shortcuts'
+        Close-ExactApp $old $legacyExe
+        $old=Start-Stable $root $A $old.Id
+        $null=Assert-Committed $root $A -Legacy
+        Pass 'actual stable launcher reopens committed migration payload'
+
+        # A corrupt ZIP must fail before permit, leave old visible, and not change journal.
+        $bad=Join-Path $lab 'bit-flipped-next.zip'
+        Copy-Item -LiteralPath $B.Path -Destination $bad
+        $file=[IO.File]::Open($bad,'Open','ReadWrite','None')
+        try {
+            $file.Position=[Math]::Floor($file.Length/2)
+            $at=$file.Position; $byte=$file.ReadByte()
+            if ($byte -lt 0) { throw 'Invalid corruption fixture' }
+            $file.Position=$at; $file.WriteByte([byte]($byte -bxor 1)); $file.Flush($true)
+        } finally {$file.Dispose()}
+        if ((File-Sha $bad) -ceq $B.Digest -or (Get-Item -LiteralPath $bad).Length -ne $B.Bytes) { throw 'Corruption fixture not constructed' }
+        $journalHash=File-Sha $journalPath
+        $denied=New-Controller $launcher $old $B -ZipOverride $bad
+        Assert-Denied $denied $old
+        Assert-Hash $journalPath $journalHash
+        Assert-Profile $profile
+        Pass 'same-length corrupted candidate refused before close; active journal unchanged'
+
+        # A real external exclusive gate holder prevents preparation, not a simulated error.
+        $hold=[IO.File]::Open($gate,'Open','ReadWrite','None')
+        try {
+            $denied=New-Controller $launcher $old $B
+            Assert-Denied $denied $old
+        } finally {$hold.Dispose()}
+        Assert-Hash $journalPath $journalHash
+        Assert-Profile $profile
+        Pass 'external lock refusal leaves old app and committed journal intact'
+
+        # EOF at verified READY represents canceled user approval.
+        $cancel=New-Controller $launcher $old $B
+        Read-Ready $cancel $B
+        Assert-OldVisible $old
+        $cancel.Process.StandardInput.Close()
+        if (-not $cancel.Process.WaitForExit(90000)) { throw 'Canceled preparation did not return' }
+        $cancel.Process.Dispose()
+        Assert-OldVisible $old
+        Assert-Profile $profile
+        Pass 'verified stage canceled before permit; app did not close or promote'
+
+        # Crash only the exact disposable controller, while it is voluntarily paused
+        # after a real pending journal trial and before starting any child.
+        $pause=New-Controller $launcher $old $B -Mode 'pause-after-trial'
+        Read-Ready $pause $B
+        Assert-OldVisible $old
+        Send-Permit $pause
+        Close-ExactApp $old $legacyExe
+        $line=Read-ControllerLine $pause
+        if ($null -eq $line -or $line.phase -cne 'trial') { throw 'Expected actual journal trial pause' }
+        $pending=Read-Journal $root
+        if ($pending.active.commit -cne $A.Commit -or $null -eq $pending.trial -or $pending.trial.target.commit -cne $B.Commit -or $pending.trial.target.package_sha256 -cne $B.Digest) { throw 'Pending real trial changed committed identity or differs from trusted package' }
+        $pendingRoot=Get-StageRoot $root $pending.trial.target
+        Assert-Payload $pendingRoot $B
+        $pause.Process.Refresh()
+        if ($pause.Process.HasExited -or -not (Same-Path $pause.Process.MainModule.FileName $launcher)) { throw 'Refusing to terminate any process other than the exact paused fixture controller' }
+        $pause.Process.Kill()
+        if (-not $pause.Process.WaitForExit(10000)) { throw 'Paused fixture controller did not exit' }
+        $pause.Process.Dispose()
+        $old=Start-Stable $root $A $old.Id
+        $null=Assert-Committed $root $A -Legacy -AllowTrial
+        Assert-Profile $profile
+        Pass 'interrupted real transaction before new startup recovered last committed visible version'
+
+        # Start actual next binary but intentionally refuse/exit before readiness.
+        $failed=New-Controller $launcher $old $B -Mode 'fail-child'
+        Read-Ready $failed $B
+        Assert-OldVisible $old
+        Send-Permit $failed
+        Close-ExactApp $old $legacyExe
+        Await-Exit $failed -ExpectFailure
+        $old=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe'] $old.Id
+        $null=Assert-Committed $root $A -Legacy
+        Assert-Profile $profile
+        Pass 'failed real candidate startup/acknowledgment rolls back to visible prior binary'
+
+        # Actual fast production controller flow, local pinned artifact only.
+        $normal=New-Controller $launcher $old $B
+        Read-Ready $normal $B
+        Assert-OldVisible $old
+        $report.prepared_ms=[Math]::Round($normal.PreparedMs,1)
+        $permitAt=[Diagnostics.Stopwatch]::GetTimestamp()
+        Send-Permit $normal
+        $closeAt=[Diagnostics.Stopwatch]::GetTimestamp()
+        $oldId=$old.Id
+        Close-ExactApp $old $legacyExe
+        $chosen=Wait-StageSelection $A.Commit $B
+        $newExe=Join-Path $chosen 'current/Tsugi.exe'
+        $new=Wait-ExactApp $newExe $B.Files['current/Tsugi.exe'] $oldId
+        $report.close_to_visible_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($closeAt,$new.TsugiObservedAt).TotalMilliseconds,1)
+        $report.permit_to_visible_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($permitAt,$new.TsugiObservedAt).TotalMilliseconds,1)
+        Await-Exit $normal
+        $report.close_to_committed_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($closeAt).TotalMilliseconds,1)
+        $activeRoot=Assert-Committed $root $B
+        if (-not (Same-Path $activeRoot $chosen)) { throw 'Commited stage differs from exact visible process' }
+        $j=Read-Journal $root
+        if ($null -eq $j.previous -or $j.previous.commit -cne $A.Commit -or $j.previous.layout -cne 'legacy') { throw 'Previous verified legacy payload not retained for rollback' }
+        Assert-Payload $activeRoot $B
+        Assert-Payload $root $A
+        Assert-Registration $root $B.Version
+        Assert-Links $root
+        Assert-StableLayout
+        Assert-Profile $profile
+        Write-Host "FAST_CLOSE_TO_VISIBLE_MS=$($report.close_to_visible_ms) FAST_PERMIT_TO_VISIBLE_MS=$($report.permit_to_visible_ms) FAST_COMMITTED_MS=$($report.close_to_committed_ms) PREPARED_LOCAL_MS=$($report.prepared_ms) old=$oldId new=$($new.Id)"
+        Pass 'actual verified staged native payload selected only after exact child readiness; profile/registry/shortcut preserved'
+        # Prove a normal future shell shortcut uses committed B, not root/current A.
+        Close-ExactApp $new $newExe
+        $new=Start-Stable $activeRoot $B $new.Id
+        Assert-Profile $profile
+        Pass 'stable launcher starts committed staged exact native binary after normal close/reopen'
+
+        # A real running staged process must block destructive Setup/uninstaller.
+        $journalHash=File-Sha $journalPath
+        $null=Install-Verified $NextInstaller $NextInstallerSha $root -ExpectFailure
+        Assert-Hash $journalPath $journalHash
+        Remove-VerifiedInstall $root -ExpectFailure
+        Assert-Hash $journalPath $journalHash
+        Assert-Payload $activeRoot $B
+        $new.Refresh()
+        if ($new.HasExited) { throw 'Blocked maintenance closed running staged app' }
+        Pass 'running staged app blocks manual repair and uninstall without mutation'
+        Close-ExactApp $new $newExe
+
+        # No recursive/unknown deletion. First provoke unowned content in owned stage,
+        # then remove only our exact test file and perform same-identity B repair.
+        $unknownStage=Join-Path $activeRoot "qa-unowned-$id.txt"
+        [IO.File]::WriteAllText($unknownStage,'Must never be deleted by updater')
+        $unknownHash=File-Sha $unknownStage
+        Remove-VerifiedInstall $root -ExpectFailure
+        Assert-Hash $unknownStage $unknownHash
+        Assert-Hash $journalPath $journalHash
+        Assert-Registration $root $B.Version
+        Assert-Payload $activeRoot $B
+        Assert-Profile $profile
+        Remove-Item -LiteralPath $unknownStage -Force
+        Pass 'unrecognized staged file triggers fail-closed uninstall and remains untouched'
+        $unknownRoot=Join-Path $root "Unowned QA directory $id"
+        New-Item -ItemType Directory -Path $unknownRoot | Out-Null
+        $unknownFile=Join-Path $unknownRoot 'user-owned.txt'
+        [IO.File]::WriteAllText($unknownFile,'Keep unrelated user files')
+        $unknownHash=File-Sha $unknownFile
+        $null=Install-Verified $NextInstaller $NextInstallerSha $root
+        Assert-Payload $root $B
+        Assert-Hash $launcher $B.Files['current/Tsugi.exe']
+        Assert-Registration $root $B.Version
+        Assert-Links $root
+        $A=$B
+        $repaired=Start-Stable $root $B
+        $null=Assert-Committed $root $B -Legacy
+        Assert-Profile $profile
+        Assert-Hash $unknownFile $unknownHash
+        Close-ExactApp $repaired $legacyExe
+        Pass 'same-version B manual repair reconciles staged state into exact legacy payload and preserves profile/unknown root data'
+        Remove-VerifiedInstall $root
+        Assert-Uninstalled
+        Assert-Hash $unknownFile $unknownHash
+        Assert-Profile $profile
+        Pass 'complete versioned uninstall removes only owned paths; user profile/unknown directory survive'
+    }
+    if ($Lane -eq 'migration' -and ($report.close_to_visible_ms -gt 5000 -or $report.close_to_committed_ms -gt 5000)) { throw 'Fast handoff exceeded the five-second visible/committed acceptance limit.' }
+    $report.result='passed'
+} catch {
+    $report.result='failed'
+    $report.error=$_.Exception.Message
+    # Deliberately do not kill Setup or recursively delete arbitrary roots on failure.
+    # This runner is disposable. Preserve evidence and fail the lane.
+    throw
+} finally {
+    Save-Report
+}
