@@ -1,0 +1,104 @@
+name: TSUGI private migration installer-only repack
+# Exact tested payload bytes, independently pinned installer-source correction.
+# Never rebuilds, restamps, relabels or publishes the portable payload.
+on:
+  push:
+    branches: [research/tsugi-versioned-migration-setup-repack]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repack:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PAYLOAD_SOURCE_COMMIT: 'e99d720304d5472185c0979dae2e58e411ddd1bb'
+      PAYLOAD_SOURCE_REF: 'refs/heads/research/tsugi-versioned-fixture-1.1.8'
+      PAYLOAD_RUN: '52526685140'
+      PAYLOAD_ARTIFACT_ID: '18148075104'
+      PAYLOAD_ARTIFACT_ARCHIVE_SHA: 'bd5e86e8192ca963196c1c7d3296385c234ec07cb9471c732eb8016bcc1c18bf'
+      PAYLOAD_WORKFLOW_COMMIT: 'f6c4524ab0bd1870700374600b9b47425eeeb07b'
+      PAYLOAD_ZIP_SHA: '6c639520ee88a7cd9fff38eacd7c6744413e8f68b35906b6b360ecb2ec27ab00'
+      PREVIOUS_SETUP_SHA: '45510cdccaf015c7aa938d0300920e6255ab0299cb4bfc5d39d29e1c2ebd71d7'
+      INSTALLER_SOURCE_COMMIT: '6dc342ab930f3b9e9ad8b2020a1901b0b2f77f82'
+      INSTALLER_SOURCE_BLOB: '0dbac4090c262ae27b101dcd179f39ff8090ca95'
+      CLEANUP_SOURCE_BLOB: '22a0e67d87fbfd9bbf91654278ee92a7e3b0a8bd'
+      REPACK_WORKFLOW_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 'e99d720304d5472185c0979dae2e58e411ddd1bb'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Acquire the exact immutable previously verified private A portable ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD).Trim() -cne $env:PAYLOAD_SOURCE_COMMIT) { throw 'Incorrect payload source checkout' }
+          $run=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:PAYLOAD_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $env:PAYLOAD_WORKFLOW_COMMIT -or $run.conclusion -cne 'success' -or $run.path -cne '.github/workflows/tsugi-versioned-fixture-package-recovery.yml') { throw 'Wrong immutable A package run' }
+          $artifact=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:PAYLOAD_ARTIFACT_ID" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $artifact.name -cne 'tsugi-v1.1.8-versioned-fixture-windows-x64' -or $artifact.digest -cne "sha256:$env:PAYLOAD_ARTIFACT_ARCHIVE_SHA" -or $artifact.expired -or [string]$artifact.workflow_run.id -cne $env:PAYLOAD_RUN) { throw 'Wrong immutable A package artifact' }
+          $archive=Join-Path $env:RUNNER_TEMP 'immutable-a-artifact.zip'
+          curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H 'Accept: application/vnd.github+json' -o $archive "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:PAYLOAD_ARTIFACT_ID/zip"
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $env:PAYLOAD_ARTIFACT_ARCHIVE_SHA) { throw 'Original complete A artifact bytes mismatch' }
+          [IO.Compression.ZipFile]::ExtractToDirectory($archive,(Join-Path $PWD 'original-a'))
+          if ((Get-FileHash -LiteralPath 'original-a/Tsugi-windows-x64.zip' -Algorithm SHA256).Hash.ToLowerInvariant() -cne $env:PAYLOAD_ZIP_SHA -or (Get-FileHash -LiteralPath 'original-a/Tsugi-windows-x64-setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant() -cne $env:PREVIOUS_SETUP_SHA) { throw 'Original exact A package bytes mismatch' }
+          $f=Get-Content -LiteralPath 'original-a/FIXTURE-ONLY.json' -Raw | ConvertFrom-Json
+          if (-not $f.fixture_only -or -not $f.publish_forbidden -or $f.sourceCommit -cne $env:PAYLOAD_SOURCE_COMMIT -or [string]$f.run_id -cne $env:PAYLOAD_RUN -or $f.setup_sha256 -cne $env:PREVIOUS_SETUP_SHA -or $f.zip_sha256 -cne $env:PAYLOAD_ZIP_SHA) { throw 'Original exact A fixture metadata mismatch' }
+      - name: Apply only the two exact verified installer-source blobs to original source checkout
+        run: |
+          $ErrorActionPreference='Stop'
+          $files=@(@('packages/desktop/installer/tsugi.iss',$env:INSTALLER_SOURCE_BLOB),@('packages/desktop/installer/tsugi-legacy-renderer-v1.1.7.iss',$env:CLEANUP_SOURCE_BLOB))
+          foreach ($row in $files) {
+            $file,$blob=$row
+            if ((git rev-parse "$($env:INSTALLER_SOURCE_COMMIT):$file").Trim() -cne $blob) { throw "Installer source blob mismatch: $file" }
+            git checkout $env:INSTALLER_SOURCE_COMMIT -- $file
+            if ($LASTEXITCODE -ne 0 -or (git hash-object -- $file).Trim() -cne $blob) { throw "Exact installer source overlay failed: $file" }
+          }
+          $changed=@(git diff --cached --name-only)
+          if ($changed.Count -ne 2 -or @($files | ForEach-Object { if ($changed -cnotcontains $_[0]) { $_[0] } }).Count -ne 0 -or @(git diff --name-only).Count -ne 0) { throw 'Repack overlay changed more than exact two approved installer source files' }
+          Write-Host "Verified exact packaging source $env:INSTALLER_SOURCE_COMMIT; unchanged payload source $env:PAYLOAD_SOURCE_COMMIT"
+      - name: Compile corrected Setup from the exact previous immutable payload, no source rebuild
+        run: |
+          $ErrorActionPreference='Stop'
+          $actualRepackRun=$env:GITHUB_RUN_ID
+          $actualRepackAttempt=$env:GITHUB_RUN_ATTEMPT
+          $actualRepackSha=$env:GITHUB_SHA
+          $zip=[IO.Path]::GetFullPath('original-a/Tsugi-windows-x64.zip')
+          . ./tools/tsugi-updater-qa/versioned-acceptance-common.ps1
+          $payload=Get-ZipWitness $zip $env:PAYLOAD_ZIP_SHA $env:PAYLOAD_SOURCE_COMMIT '1.1.8'
+          if ($payload.Build.ref -cne $env:PAYLOAD_SOURCE_REF -or [string]$payload.Build.run_id -cne $env:PAYLOAD_RUN) { throw 'Immutable portable package source lineage mismatch' }
+          # The unchanged installer script validates the original immutable
+          # payload source stamp. Actual repack run/source remain in separate
+          # evidence below; this private workflow is never a release gate.
+          $env:GITHUB_SHA=$env:PAYLOAD_SOURCE_COMMIT
+          $env:GITHUB_REF=$env:PAYLOAD_SOURCE_REF
+          $env:GITHUB_RUN_ID=$env:PAYLOAD_RUN
+          $env:GITHUB_RUN_ATTEMPT=[string]$payload.Build.run_attempt
+          $compiler=Join-Path $env:RUNNER_TEMP 'migration-repack-inno'
+          pwsh -NoLogo -NoProfile -File ./packages/desktop/scripts/prepare-kai-inno.ps1 -Destination $compiler
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Inno preparation failed' }
+          pwsh -NoLogo -NoProfile -File ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip $zip -OutputDir repack-output -Compiler (Join-Path $compiler 'ISCC.exe') -Version 1.1.8
+          if ($LASTEXITCODE -ne 0) { throw 'Actual corrected installer compile failed' }
+          $env:GITHUB_SHA=$actualRepackSha
+          $env:GITHUB_RUN_ID=$actualRepackRun
+          $env:GITHUB_RUN_ATTEMPT=$actualRepackAttempt
+          Assert-Hash $zip $env:PAYLOAD_ZIP_SHA
+          $setupHash=File-Sha 'repack-output/Tsugi-windows-x64-setup.exe'
+          if ($setupHash -ceq $env:PREVIOUS_SETUP_SHA) { throw 'Corrected installer unexpectedly equals old Setup' }
+          $info=Get-Content -LiteralPath 'repack-output/INSTALLER-INFO.json' -Raw | ConvertFrom-Json
+          if ($info.commit -cne $env:PAYLOAD_SOURCE_COMMIT -or [string]$info.run_id -cne $env:PAYLOAD_RUN -or $info.portable_payload_sha256 -cne $env:PAYLOAD_ZIP_SHA -or $info.installer_sha256 -cne $setupHash) { throw 'Installer no longer proves exact immutable A payload identity' }
+          @{fixture_only=$true;publish_forbidden=$true;payload_source_commit=$env:PAYLOAD_SOURCE_COMMIT;payload_run=$env:PAYLOAD_RUN;payload_artifact_id=$env:PAYLOAD_ARTIFACT_ID;payload_archive_sha256=$env:PAYLOAD_ARTIFACT_ARCHIVE_SHA;payload_zip_sha256=$env:PAYLOAD_ZIP_SHA;previous_setup_sha256=$env:PREVIOUS_SETUP_SHA;installer_source_commit=$env:INSTALLER_SOURCE_COMMIT;installer_source_blob=$env:INSTALLER_SOURCE_BLOB;obsolete_inventory_blob=$env:CLEANUP_SOURCE_BLOB;repack_workflow_commit=$env:REPACK_WORKFLOW_COMMIT;repack_run=$actualRepackRun;setup_sha256=$setupHash;version='1.1.8'} | ConvertTo-Json | Set-Content -LiteralPath 'repack-output/MIGRATION-REPACK-INFO.json' -Encoding utf8
+          Write-Host "PRIVATE MIGRATION REPACK ONLY setup=$setupHash unchanged_zip=$env:PAYLOAD_ZIP_SHA"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-v1.1.8-migration-setup-repack
+          path: repack-output/
+          if-no-files-found: error
+          retention-days: 7
