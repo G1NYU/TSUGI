@@ -281,42 +281,13 @@ impl Stage {
         Ok(format!("{:x}", tree.finalize()))
     }
 
-    // Individual FlushFileBuffers calls are mandatory before exposing a
-    // prepared version. They are independent on these private write-pinned
-    // files, so issue bounded concurrent requests rather than serially
-    // waiting for each file's storage round trip. Every worker is joined
-    // before sealing, and any cancellation/failure leaves no ready stage.
-    fn flush_files(&self, cancel: &AtomicBool) -> Result<()> {
+    /// Duplicate only an already-created, exact write-pinned file. The
+    /// worker flushes its original kernel object, never a reopened path.
+    fn queue_flush(&self, relative:&str, sender:&std::sync::mpsc::SyncSender<File>, cancel:&AtomicBool)->Result<()> {
         canceled(cancel)?;
-        let files: Vec<_> = self.files.values().map(|file| &file.file).collect();
-        let concurrency = files.len().min(8);
-        if concurrency == 0 { return Ok(()); }
-        std::thread::scope(|scope| {
-            let mut workers = Vec::with_capacity(concurrency);
-            let mut outcome = Ok(());
-            for lane in 0..concurrency {
-                let files = &files;
-                match std::thread::Builder::new().spawn_scoped(scope, move || {
-                    for file in files.iter().skip(lane).step_by(concurrency) {
-                        canceled(cancel)?;
-                        file.sync_all().map_err(|_| "Could not flush staged package file.")?;
-                    }
-                    Ok(())
-                }) {
-                    Ok(worker) => workers.push(worker),
-                    Err(_) => {
-                        outcome = Err("Could not schedule staged package flush.");
-                        break;
-                    }
-                }
-            }
-            for worker in workers {
-                if let Err(error) = worker.join().unwrap_or(Err("Staged package flush worker failed.")) {
-                    outcome = Err(error);
-                }
-            }
-            outcome
-        })
+        let file=self.files.get(relative).ok_or("Missing staged package file.")?;
+        let pin=file.file.try_clone().map_err(|_|"Could not duplicate staged package file.")?;
+        sender.send(pin).map_err(|_|"Could not flush staged package file.")
     }
 
     /// Convert writable extraction handles into read-only deny-write/delete
@@ -324,8 +295,7 @@ impl Stage {
     /// denies delete while the original writer is released; full readback
     /// happens after every final read-only pin is acquired, so modified
     /// bytes during the access transition cannot become verified.
-    fn seal(&mut self, cancel: &AtomicBool) -> Result<String> {
-        self.flush_files(cancel)?;
+    fn seal_pins(&mut self, cancel: &AtomicBool) -> Result<String> {
         for (relative, staged) in &mut self.files {
             canceled(cancel)?;
             let path = self.root.join(relative);
@@ -390,6 +360,47 @@ fn check_empty_entry(entry:&Entry,reader:&mut impl Read,cancel:&AtomicBool)->Res
     Ok(())
 }
 
+// Keep only a fixed-size queue of already-validated file handles. All
+// scoped workers are joined before their source stage can seal or drop,
+// including cancellation, worker errors, and partial thread creation.
+fn with_flush_workers(cancel:&AtomicBool, work:impl FnOnce(&std::sync::mpsc::SyncSender<File>)->Result<()>)->Result<()>{
+    use std::sync::{Arc,Mutex,mpsc::sync_channel};
+    canceled(cancel)?;
+    let (sender,receiver)=sync_channel::<File>(16);
+    let receiver=Arc::new(Mutex::new(receiver));
+    std::thread::scope(|scope|{
+        let mut workers=Vec::with_capacity(8);
+        let mut outcome=Ok(());
+        for _ in 0..8{
+            let receiver=Arc::clone(&receiver);
+            match std::thread::Builder::new().spawn_scoped(scope,move||->Result<()>{
+                loop{
+                    canceled(cancel)?;
+                    let file=match receiver.lock().map_err(|_|"Staged package flush worker failed.")?.recv(){
+                        Ok(file)=>file,Err(_)=>return Ok(()),
+                    };
+                    canceled(cancel)?;
+                    file.sync_all().map_err(|_|"Could not flush staged package file.")?;
+                }
+            }){
+                Ok(worker)=>workers.push(worker),
+                Err(_)=>{outcome=Err("Could not schedule staged package flush.");break;}
+            }
+        }
+        // Only worker-owned receivers remain. If they have all failed,
+        // queueing cannot deadlock on an abandoned receiver.
+        drop(receiver);
+        if outcome.is_ok(){outcome=work(&sender);}
+        drop(sender);
+        for worker in workers{
+            if let Err(error)=worker.join().unwrap_or(Err("Staged package flush worker failed.")){
+                if outcome.is_ok(){outcome=Err(error);}
+            }
+        }
+        outcome
+    })
+}
+
 fn extract_source<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &str,
     expected_commit: &str, cancel: &AtomicBool, installed: Option<&Path>) -> Result<(Stage, StagingReport)> {
     // Authenticate the COMPLETE compressed package and review every header,
@@ -406,30 +417,43 @@ fn extract_source<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_s
         Some(parent) => Stage::new_in(parent, unpacked)?,
         None => Stage::new(unpacked)?,
     };
-    for (index, entry) in entries.iter().enumerate() {
-        canceled(cancel)?;
-        let mut file = archive.by_index(index).map_err(|_| "Could not reopen verified entry.")?;
-        let method = if entry.method == 0 { CompressionMethod::Stored } else { CompressionMethod::Deflated };
-        if file.name() != entry.name || file.size() != entry.size ||
-            file.compressed_size() != entry.compressed || file.crc32() != entry.crc ||
-            file.compression() != method || file.is_dir() != entry.directory || file.data_start() != Some(entry.data) {
-            return Err("Staging entry differs from reviewed ZIP index.");
+    let mut extract=|sender:Option<&std::sync::mpsc::SyncSender<File>>|->Result<()>{
+        for (index, entry) in entries.iter().enumerate() {
+            canceled(cancel)?;
+            let mut file = archive.by_index(index).map_err(|_| "Could not reopen verified entry.")?;
+            let method = if entry.method == 0 { CompressionMethod::Stored } else { CompressionMethod::Deflated };
+            if file.name() != entry.name || file.size() != entry.size ||
+                file.compressed_size() != entry.compressed || file.crc32() != entry.crc ||
+                file.compression() != method || file.is_dir() != entry.directory || file.data_start() != Some(entry.data) {
+                return Err("Staging entry differs from reviewed ZIP index.");
+            }
+            let prefix=if installed.is_none()||entry.name!=".portable"{
+                stage.write_entry_capture(entry,&mut file,cancel,entry_capture(entry))?
+            }else{
+                // The sole deterministic installed-layout conversion skips
+                // writing the original zero-length portable marker; still read
+                // and check the actual entry, exactly as read-only verification.
+                check_empty_entry(entry,&mut file,cancel)?;
+                Vec::new()
+            };
+            entry_identity(entry,&prefix,expected_commit,legacy)?;
+            if let Some(sender)=sender{
+                if !entry.directory&&entry.name!=".portable"{stage.queue_flush(&entry.name,sender,cancel)?;}
+            }
         }
-        let prefix=if installed.is_none()||entry.name!=".portable"{
-            stage.write_entry_capture(entry,&mut file,cancel,entry_capture(entry))?
-        }else{
-            // The sole deterministic installed-layout conversion skips
-            // writing the original zero-length portable marker; still read
-            // and check the actual entry, exactly as read-only verification.
-            check_empty_entry(entry,&mut file,cancel)?;
-            Vec::new()
-        };
-        entry_identity(entry,&prefix,expected_commit,legacy)?;
-    }
+            if let Some(sender)=sender{
+            stage.installed_marker(cancel)?;
+            stage.queue_flush(".tsugi-installed",sender,cancel)?;
+        }
+        Ok(())
+    };
     let tree_sha256 = if installed.is_some() {
-        stage.installed_marker(cancel)?;
-        stage.seal(cancel)?
-    } else { stage.verify_contents(cancel)? };
+        with_flush_workers(cancel,|sender|extract(Some(sender)))?;
+        stage.seal_pins(cancel)?
+    } else {
+        extract(None)?;
+        stage.verify_contents(cancel)?
+    };
     let report = StagingReport { package, files:stage.files.len(), directories:stage.directories.len(), tree_sha256 };
     Ok((stage, report))
 }
@@ -564,7 +588,24 @@ mod tests {
         let bytes=b"fixture";
         stage.write_entry(&entry("current/web/fixture.txt",bytes),&mut Cursor::new(bytes),&cancel).unwrap();
         cancel.store(true, std::sync::atomic::Ordering::Release);
-        assert!(stage.seal(&cancel).is_err());
+        assert!(with_flush_workers(&cancel,|sender|stage.queue_flush("current/web/fixture.txt",sender,&cancel)).is_err());
+        drop(stage);
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn pipeline_drains_exact_queued_handles_and_refuses_cancelled_work() {
+        let cancel=AtomicBool::new(false);
+        let mut stage=Stage::new(32).unwrap();
+        let root=stage.root.clone();
+        let bytes=b"fixture";
+        let result=with_flush_workers(&cancel,|sender|{
+            stage.write_entry(&entry("current/web/fixture.txt",bytes),&mut Cursor::new(bytes),&cancel)?;
+            stage.queue_flush("current/web/fixture.txt",sender,&cancel)?;
+            cancel.store(true,std::sync::atomic::Ordering::Release);
+            canceled(&cancel)
+        });
+        assert!(result.is_err());
         drop(stage);
         assert!(!root.exists());
     }
