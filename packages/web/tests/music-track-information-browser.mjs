@@ -233,7 +233,7 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     // then require its original connected, visible owner to regain focus.
     await queueMenu.waitFor({state:'detached'});
     assert.equal(await queueButton.getAttribute('aria-expanded'),'false');
-    await page.waitForFunction(button=>button.isConnected&&document.activeElement===button,queueOpener,{timeout:3500});
+    try{await page.waitForFunction(button=>button.isConnected&&document.activeElement===button,queueOpener,{timeout:3500});}catch(error){const detail=await queueOpener.evaluate(button=>({button:button.outerHTML,active:document.activeElement?.outerHTML?.slice(0,500),connected:button.isConnected,rect:button.getBoundingClientRect().toJSON(),rowContent:getComputedStyle(button.closest('.tsugi-collection-row')).contentVisibility,hiddenAncestor:button.closest('[aria-hidden=true]')?.outerHTML?.slice(0,200)}));console.log('FOCUS FAILURE',JSON.stringify(detail));throw error;}
     assert.ok(await queueOpener.isVisible(),'shared explicit menu restores focus to its actual visible button');
     await queueOpener.dispose();
     await firstItem.dispose();
