@@ -31,7 +31,7 @@ use windows_sys::Win32::System::Registry::{
 use windows_sys::Win32::System::SystemInformation::{
     GetLocalTime, GlobalMemoryStatusEx, MEMORYSTATUSEX,
 };
-use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::System::Threading::{CreateMutexW,OpenMutexW};
 use windows_sys::Win32::UI::Controls::Dialogs::{
     GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
 };
@@ -109,6 +109,14 @@ pub enum Launch {
     Activate,
     Link(String),
     Music(PathBuf),
+}
+
+/// Read the exact profile instance mutex without activating or killing its owner.
+pub fn profile_in_use(data_dir:&Path)->Result<bool,&'static str>{
+    let name=wide(&format!(r"Local\\{}",instance_key(data_dir)));
+    let handle=unsafe{OpenMutexW(0x0010_0000,0,name.as_ptr())};
+    if !handle.is_null(){unsafe{CloseHandle(handle)};return Ok(true)}
+    if unsafe{GetLastError()}==2{Ok(false)}else{Err("update-shutdown-blocked")}
 }
 
 /// Keep the profile isolated and target that profile's listener rather than
@@ -246,6 +254,8 @@ pub fn register_links() {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
+    // Stable launcher remains the URL target after a versioned update.
+    let exe = crate::installed_root().as_deref().and_then(crate::versioned_update::launcher_for).unwrap_or(exe);
     let exe = exe.display().to_string();
     let root = scheme_key();
     let set = |key: &str, name: Option<&str>, value: &str| {
