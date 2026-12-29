@@ -135,6 +135,44 @@ end;
             $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dir 'TSUGI/TSUGI.lnk'))
             if ($shortcut.TargetPath -ne $exe -or $shortcut.WorkingDirectory -ne (Split-Path -Parent $exe)) { throw 'Fixture shortcut target or directory mismatch' }
         }
+
+        # Produce authentic pre-migration uninstall logs with pinned Inno.
+        # This small legacy setup uses the same AppId and installed layout.
+        $legacyScript=Join-Path $root 'legacy.iss'
+        @"
+[Setup]
+AppId=G1NYU.TSUGI.Windows
+AppName=TSUGI
+AppVersion=1.1.7
+DefaultDirName={autopf}\TSUGI
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=commandline
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=$out
+OutputBaseFilename=legacy
+SetupLogging=yes
+[Files]
+Source: "$stage\current\Tsugi.exe"; DestDir: "{app}\current"
+Source: "$stage\BUILD-INFO.json"; DestDir: "{app}"
+Source: "$stage\.tsugi-installed"; DestDir: "{app}"
+"@ | Set-Content -LiteralPath $legacyScript -Encoding utf8
+        & $compilerPath $legacyScript
+        if ($LASTEXITCODE -ne 0) { throw 'Legacy setup fixture failed to compile' }
+        $legacy=Join-Path $out 'legacy.exe'
+        $oldElevated=Join-Path $root 'Authentic elevated legacy'
+        $oldArgs="/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$oldElevated`""
+        $old=Start-Process -FilePath $legacy -Verb RunAs -ArgumentList $oldArgs -Wait -PassThru
+        Check-Exit $old.ExitCode $true 'Elevated legacy per-user Setup'
+        if (-not (Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Legacy elevated fixture scope incorrect' }
+        $stickyLog=Join-Path $root 'elevated-original.dat'
+        $oldLog=@(Get-ChildItem -LiteralPath $oldElevated -Filter 'unins*.dat' -File)
+        if ($oldLog.Count -ne 1) { throw 'Elevated legacy log missing' }
+        Copy-Item -LiteralPath $oldLog[0].FullName -Destination $stickyLog
+        if (([BitConverter]::ToUInt32([IO.File]::ReadAllBytes($stickyLog),332) -band 1) -eq 0) { throw 'Legacy elevated actual log has no sticky admin flag' }
+        Check-Exit (Remove-Fixture $oldElevated) $true 'Original elevated legacy uninstaller'
+        if (Test-Path $hkcu) { throw 'Elevated old registration remained' }
+
         function Test-PerUserFixture {
             $target = Join-Path $root 'Custom per user folder'
             $hkcu = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
@@ -142,7 +180,36 @@ end;
             $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
             if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Per-user fixture must be genuinely unelevated' }
             if ((Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Per-user worker needs a clean installation account' }
-            Check-Exit (Install-Fixture $target) $true 'Initial per-user Setup'
+
+            # Real standard legacy Setup creates its own registry and valid log.
+            $legacyArgs="/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`""
+            Check-Exit (Start-Process -FilePath $legacy -ArgumentList $legacyArgs -Wait -PassThru).ExitCode $true 'Standard legacy Setup'
+            $oldDat=@(Get-ChildItem -LiteralPath $target -Filter 'unins*.dat' -File)
+            if ($oldDat.Count -ne 1) { throw 'Standard old log is ambiguous' }
+            $logPath=$oldDat[0].FullName
+            $normalBytes=[IO.File]::ReadAllBytes($logPath)
+            if (([BitConverter]::ToUInt32($normalBytes,332) -band 65) -ne 0) { throw 'Standard legacy log requires unexpected elevation' }
+            $payloadHash=(Get-FileHash (Join-Path $target 'current/Tsugi.exe')).Hash
+            $profileSentinel=Join-Path $env:LOCALAPPDATA 'TSUGI-migration-user-profile-test.txt'
+            Set-Content -LiteralPath $profileSentinel -Value 'preserve me'
+            foreach ($case in @('elevated','malformed')) {
+                if ($case -eq 'elevated') { $badBytes=[IO.File]::ReadAllBytes($stickyLog) }
+                else { $badBytes=[byte[]]$normalBytes.Clone(); $badBytes[444]=$badBytes[444] -bxor 1 }
+                [IO.File]::WriteAllBytes($logPath,$badBytes)
+                $logHash=(Get-FileHash $logPath).Hash
+                Check-Exit (Install-Fixture $target) $false "Legacy $case migration"
+                $setupLog=Get-Content -LiteralPath (Join-Path $root 'setup.log') -Raw
+                $expected=if ($case -eq 'elevated') { 'requires administrator privileges to uninstall' } else { 'could not verify the original per-user uninstall log' }
+                if ($setupLog -notmatch [regex]::Escape($expected)) { throw "Legacy $case did not refuse for expected reason" }
+                if ((Get-FileHash $logPath).Hash -cne $logHash -or (Get-FileHash (Join-Path $target 'current/Tsugi.exe')).Hash -cne $payloadHash -or
+                    -not (Test-Path $profileSentinel)) { throw "Legacy $case refusal mutated existing files" }
+                foreach ($name in @('TsugiLauncher.exe','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions')) { if (Test-Path -LiteralPath (Join-Path $target $name)) { throw "Legacy $case refusal created $name" } }
+            }
+            [IO.File]::WriteAllBytes($logPath,$normalBytes)
+            Check-Exit (Install-Fixture $target) $true 'Genuine standard old-to-versioned migration'
+            if (-not (Test-Path $profileSentinel)) { throw 'Standard migration lost profile' }
+            Write-Host 'PASS: elevated original Inno log and malformed CRC rejected before mutation; genuine standard legacy migrated'
+
             $entry=Get-ItemProperty -LiteralPath $hkcu
             if (Test-Path $hklm) { throw 'Per-user Setup registered All Users' }
             if ($entry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\')) { throw 'Per-user registration does not retain selected folder' }
@@ -205,7 +272,7 @@ end;
             New-Item -ItemType Directory -Path $work -Force | Out-Null
             $worker=Join-Path $root 'worker.ps1'
             $workerHeader=@'
-param([string]$root,[string]$setup)
+param([string]$root,[string]$setup,[string]$legacy,[string]$stickyLog)
 $ErrorActionPreference='Stop'
 # Start-Process credentials use a new profile; don't reuse an administrator's
 # inherited environment paths when invoking per-user Windows components.
@@ -239,7 +306,7 @@ Write-Host "Standard token profile: $profilePath"
             $creds=[PSCredential]::new("$env:COMPUTERNAME\$userName",$password)
             $stdout=Join-Path $work 'worker.log'
             $stderr=Join-Path $work 'worker-errors.log'
-            $args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$worker`" -root `"$work`" -setup `"$setup`""
+            $args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$worker`" -root `"$work`" -setup `"$setup`" -legacy `"$legacy`" -stickyLog `"$stickyLog`""
             $process=Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -Credential $creds -LoadUserProfile -ArgumentList $args -WorkingDirectory $work -RedirectStandardOutput $stdout -RedirectStandardError $stderr -Wait -PassThru
             if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | Write-Host }
             if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | Write-Host }
