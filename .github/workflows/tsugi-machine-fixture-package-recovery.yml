@@ -101,7 +101,12 @@ jobs:
             'packages/desktop/scripts/verify-kai-stage.ps1'='0e41526828d938bb1cdb7693790c8d6e4bddb73b'
             'packages/desktop/scripts/build-tsugi-installer.ps1'='45d3f9c55c06f9f8f7cbf51d6d5d40205b8d443d'
           }
+          $prior=[ordered]@{
+            'packages/desktop/scripts/verify-kai-stage.ps1'='43d9ba3b823aee81257c0bfdc0aca52d4ae45243'
+            'packages/desktop/scripts/build-tsugi-installer.ps1'='e44ea2d76e28b122a2fa4cac98d79543be92894f'
+          }
           foreach($path in $corrected.Keys){
+            if((git rev-parse "HEAD:$path").Trim() -cne $prior[$path]){throw 'Wrong exact original packaging blob'}
             $file=Join-Path (Resolve-Path ../recovery).Path $path
             if((git hash-object -- $file).Trim() -cne $corrected[$path]){throw 'Wrong exact reviewed packaging correction blob'}
             Copy-Item -LiteralPath $file -Destination $path -Force
@@ -117,10 +122,13 @@ jobs:
           $expectedLabRef = if ($Version -ceq '1.1.10') { 'refs/heads/research/tsugi-machine-fixture-a-1.1.10' } elseif ($Version -ceq '1.1.11') { 'refs/heads/research/tsugi-machine-fixture-b-1.1.11' } else { $null }
           if ($MachineFixtureLab -and (-not $MachineUpdater -or -not $expectedLabRef -or $env:GITHUB_REF -cne $expectedLabRef)) { throw 'Machine diagnostic packaging is restricted to the exact reviewed private fixture branch/version pair.' }
           '@
+          $newGateLines=@($newGate -split '\r?\n'|Where-Object{$_.Length -gt 0})
           foreach($path in $corrected.Keys){
-            $before=(git show "HEAD:$path") -join "`n"
-            $after=(Get-Content -LiteralPath $path -Raw).Replace("`r`n","`n").TrimEnd("`n")
-            if($before.Replace($oldGate,$newGate.TrimEnd("`n")) -cne $after){throw "Unexpected correction beyond exact gate: $path"}
+            $diff=@(git diff --no-color --unified=0 -- $path)
+            $removed=@($diff|Where-Object{$_.StartsWith('-') -and -not $_.StartsWith('---')}|ForEach-Object{$_.Substring(1)})
+            $added=@($diff|Where-Object{$_.StartsWith('+') -and -not $_.StartsWith('+++')}|ForEach-Object{$_.Substring(1)})
+            if($LASTEXITCODE -ne 0 -or $removed.Count -ne 1 -or $removed[0] -cne $oldGate -or $added.Count -ne 2 -or $newGateLines.Count -ne 2 -or $added[0] -cne $newGateLines[0] -or $added[1] -cne $newGateLines[1]){throw "Unexpected correction beyond exact gate: $path"}
+            Write-Host "PASS exact old/new blobs and only one line replaced by two exact reviewed branch/version lines: $path"
           }
           # Build metadata must continue to identify the exact original
           # compiled source and original run/attempt, never the recovery
