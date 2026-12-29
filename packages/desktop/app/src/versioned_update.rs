@@ -54,7 +54,27 @@ fn same_path(a:&Path,b:&Path)->bool {
         _=>false,
     }
 }
+fn standard_user_token()->Result<()>{
+    use std::ffi::c_void;
+    #[link(name="kernel32")]
+    unsafe extern "system"{fn GetCurrentProcess()->*mut c_void;}
+    #[link(name="advapi32")]
+    unsafe extern "system"{
+        fn OpenProcessToken(process:*mut c_void,access:u32,token:*mut *mut c_void)->i32;
+        fn GetTokenInformation(token:*mut c_void,class:i32,buffer:*mut c_void,len:u32,needed:*mut u32)->i32;
+    }
+    let mut raw=std::ptr::null_mut();
+    // TOKEN_QUERY and TokenElevation. The writable per-user launcher
+    // must not start staged payloads or maintenance under an elevated token.
+    if unsafe{OpenProcessToken(GetCurrentProcess(),8,&mut raw)}==0||raw.is_null(){return Err("update-setup-unavailable")}
+    let token=unsafe{OwnedHandle::from_raw_handle(raw)};
+    let mut elevated=0u32;let mut size=0u32;
+    if unsafe{GetTokenInformation(token.as_raw_handle(),20,(&mut elevated as *mut u32).cast(),4,&mut size)}==0||
+        size!=4||elevated!=0{return Err("update-setup-unavailable")}
+    Ok(())
+}
 fn registered(root:&Path)->Result<()> {
+    standard_user_token()?;
     let path=registry_value(true,"InstallLocation").ok_or("update-setup-unavailable")?;
     if registry_value(false,"InstallLocation").is_some() || !same_path(Path::new(&path),root) {
         return Err("update-setup-unavailable");
