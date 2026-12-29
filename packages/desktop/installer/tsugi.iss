@@ -30,7 +30,9 @@ DisableProgramGroupPage=yes
 UsePreviousAppDir=yes
 AllowRootDirectory=no
 AllowUNCPath=no
-PrivilegesRequired=admin
+; New installations default to the current user's fast-update-capable scope.
+; Inno preserves prior installation scope; /ALLUSERS remains an explicit option.
+PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog commandline
 UsePreviousPrivileges=yes
 ArchitecturesAllowed=x64compatible
