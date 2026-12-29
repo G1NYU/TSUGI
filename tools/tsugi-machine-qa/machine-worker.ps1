@@ -322,12 +322,18 @@ Assert-NoStandardWrites $root $(if($mode -ceq 'success'){$selectedRoot}else{$nul
 if($mode -ceq 'rollback'){
     # Exercise an ordinary user immediately closing the next real window
     # without waiting for restoration/launcher complete; no process kill.
-    $earlyLauncher=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
-    $earlyApp=Wait-ExactApp (Join-Path $selectedRoot 'current/Tsugi.exe') $selectedWitness.Files['current/Tsugi.exe'] $app.Id
-    $launcherStillLive=-not $earlyLauncher.HasExited
-    if(-not $earlyApp.CloseMainWindow() -or -not $earlyApp.WaitForExit(45000)){throw 'Actual early-close app did not exit gracefully'}
-    if(-not $earlyLauncher.WaitForExit(45000) -or $earlyLauncher.ExitCode -ne 0){throw 'Actual early close left stable launcher running or fatal'}
-    Write-Host "PASS actual visible app early close leaves no fatal/orphan launcher (launcher live before close=$launcherStillLive)"
+    $witnessedEarly=$false
+    for($attempt=0;$attempt -lt 3 -and -not $witnessedEarly;$attempt++){
+        $earlyLauncher=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
+        $earlyApp=Wait-ExactApp (Join-Path $selectedRoot 'current/Tsugi.exe') $selectedWitness.Files['current/Tsugi.exe'] $app.Id
+        $launcherStillLive=-not $earlyLauncher.HasExited
+        if(-not $earlyApp.CloseMainWindow() -or -not $earlyApp.WaitForExit(45000)){throw 'Actual early-close app did not exit gracefully'}
+        if(-not $earlyLauncher.WaitForExit(45000) -or $earlyLauncher.ExitCode -ne 0){throw 'Actual early close left stable launcher running or fatal'}
+        if($launcherStillLive){$witnessedEarly=$true}
+    }
+    if(-not $witnessedEarly){throw 'No actual visible window observed before launcher readiness; early-close test not witnessed'}
+    Write-Host 'PASS actual visible app early close while exact stable launcher live; launcher exited zero with no fatal/orphan'
+
 }
 $stable=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
 $again=Wait-ExactApp (Join-Path $selectedRoot 'current/Tsugi.exe') $selectedWitness.Files['current/Tsugi.exe'] $app.Id
