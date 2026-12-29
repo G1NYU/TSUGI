@@ -79,6 +79,14 @@ export async function captureConnectedSettings({page,screenshotDir,baseline=fals
     await page.setViewportSize(size);
     const narrow=size.width<1024;
     if(narrow)await page.goto(new URL('/#/settings',page.url()).href);
+    const header=page.locator('.tsugi-aio-settings-header:visible').first();
+    if(!baseline&&!narrow){
+      await header.waitFor();
+      const shape=await header.evaluate(node=>({rule:getComputedStyle(node).borderBlockEndWidth,spill:node.scrollWidth-node.clientWidth}));
+      assert.equal(shape.rule,'0px','the AIO title/search header has no decorative divider');
+      assert.ok(shape.spill<=1,'header stays inside the content width');
+      if(screenshotDir)await capture(page,screenshotDir,'aio-settings-header-no-divider',false);
+    }
     for(const id of picks){
       const tab=settings.locator(`[data-ui="settings-tab"][data-name="${id}"]:visible`).first();
       // Some tabs are native-feature gated by the desktop bridge.

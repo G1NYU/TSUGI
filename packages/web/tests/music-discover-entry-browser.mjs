@@ -80,8 +80,67 @@ function installDiscoverBadgeFixture(pack) {
   };
 }
 
+
+async function verifyFeaturedCollectionsLane({browser,origin,installDesktopFixture,screenshotDir}) {
+  const page=await browser.newPage({viewport:{width:2048,height:1124},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(15000);
+  try {
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})(false,'Lane fixture track',true);
+      localStorage.setItem('tsugi-startup-area-v1','"music"');
+      localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      localStorage.setItem('tsugi.landscape.local-only','true');
+      localStorage.setItem('aiostreams-desktop-music-remember-v1','true');
+      localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9',kind:'youtube-music',url:'https://music.youtube.com/'}]));
+      const bridge=window.aiostreamsApp,subscribe=bridge.subscribe.bind(bridge);
+      bridge.subscribe=listener=>subscribe(message=>{
+        const shelf=message.type==='youtube-music-result'&&message.data?.musicCarouselShelfRenderer;
+        const template=shelf?.contents?.find(item=>item.musicTwoRowItemRenderer)?.musicTwoRowItemRenderer;
+        if(template)message={...message,data:{...message.data,musicCarouselShelfRenderer:{...shelf,contents:[...shelf.contents,
+          ...Array.from({length:7},(_,i)=>({musicTwoRowItemRenderer:{...template,title:{runs:[{text:'Lane collection '+(i+1)}]},
+            navigationEndpoint:{browseEndpoint:{browseId:'VLfixturelane'+i}}}}))]}}};
+        listener(message);
+      });`});
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.origin===origin)return route.continue();
+      if(url.hostname==='lh3.googleusercontent.com')return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><rect width="640" height="640" fill="#ddb89b"/></svg>'});
+      return route.abort();
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const entry=page.locator('.oto-discover-entry');
+    const lane=entry.locator('.oto-discover-pick-viewport');
+    const cards=lane.locator('.oto-discover-pick');
+    const next=entry.getByRole('button',{name:'Scroll forward',exact:true});
+    const previous=entry.getByRole('button',{name:'Scroll back',exact:true});
+    await next.waitFor();
+    assert.equal(await cards.count(),12,'the lane shows actual provider collections, without filler');
+    assert.equal(await previous.getAttribute('aria-disabled'),'true');
+    assert.equal(await next.getAttribute('aria-disabled'),'false');
+    assert.equal(await lane.evaluate(node=>getComputedStyle(node).scrollbarWidth),'none','no visible horizontal scrollbar');
+    assert.equal(await next.getAttribute('aria-controls'),await lane.getAttribute('id'));
+    await entry.getByRole('button',{name:'Browse catalogue',exact:true}).waitFor();
+    await next.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('.oto-discover-pick-viewport').scrollLeft>0);
+    assert.equal(await previous.getAttribute('aria-disabled'),'false');
+    await page.waitForFunction(()=>document.querySelector('.oto-discover-entry [aria-label="Scroll forward"]').getAttribute('aria-disabled')==='true');
+    await previous.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('.oto-discover-pick-viewport').scrollLeft<=2);
+    await lane.press('ArrowRight');
+    await page.waitForFunction(()=>document.querySelector('.oto-discover-pick-viewport').scrollLeft>0);
+    await lane.evaluate(node=>node.scrollTo({left:0,behavior:'instant'}));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-featured-collection-arrows-2048.png'),animations:'disabled'});
+    await page.setViewportSize({width:440,height:850});
+    await next.waitFor({state:'hidden'});
+    const compact=await lane.evaluate(node=>({width:node.clientWidth,scroll:node.scrollWidth,first:node.querySelector('.oto-discover-pick').getBoundingClientRect().width}));
+    assert.ok(compact.scroll<=compact.width+1&&Math.abs(compact.first-compact.width)<1,'compact lane uses full-width rows: '+JSON.stringify(compact));
+    assert.equal(await cards.count(),12);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-featured-collections-440.png'),animations:'disabled'});
+  } finally {await page.close();}
+}
+
 export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   await verifyDisconnectedDiscover({browser,origin,installDesktopFixture,screenshotDir});
+  await verifyFeaturedCollectionsLane({browser,origin,installDesktopFixture,screenshotDir});
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(13_000);
   const yt='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
@@ -211,8 +270,8 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         const right=selector=>node.querySelector(selector).getBoundingClientRect().right;
         return {area:[area.left,area.right],railRight:rail.right,hero:[hero.left,hero.right],
           left:['.oto-breadcrumb','.oto-discover-hero-copy','.oto-discover-row-head h3',
-            '.oto-discover-pick-grid','.oto-discover-pick-art'].map(left),
-          right:['.oto-topbar[data-discover-available]','.oto-discover-pick-grid','.oto-source-status'].map(right),
+            '.oto-discover-pick-viewport','.oto-discover-pick-art'].map(left),
+          right:['.oto-topbar[data-discover-available]','.oto-discover-pick-viewport','.oto-source-status'].map(right),
           divider:getComputedStyle(source).borderBlockEndWidth};
       });
       assert.ok(edges.left.every(x=>Math.abs(x-edges.area[0])<1)&&edges.right.every(x=>Math.abs(x-edges.area[1])<1),
