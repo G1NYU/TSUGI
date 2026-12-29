@@ -717,11 +717,14 @@ export function MusicPage({
   const radioProbe = React.useRef<{ controller: AbortController; intent: NonNullable<typeof radioEnd> } | null>(null);
   const [unavailableRadio,setUnavailableRadio] = React.useState<{ request: number; ids: string[] }>();
   const dismissedRadio = React.useRef<{ request: number; tracks: Set<string> }>({request:-1,tracks:new Set()});
-  function eclipseRadioCandidates(tracks: SuggestedTrack[]) {
+  function eligibleRadioOwner(source:MusicConnection) {
+    return eclipseSource(source) || source.kind==='youtube-music'&&appBridge()?.platform==='windows'&&!!appBridge()?.nativeMusicAudio&&supportsYouTubeMusic();
+  }
+  function availableRadioCandidates(tracks: SuggestedTrack[]) {
     const dismissed=dismissedRadio.current;
     const request=playbackRequest.current;
-    return tracks.filter(track=>(!track.suggestionSourceId||(fallbackEnabled&&connections.some(source=>source.id===track.suggestionSourceId&&eclipseSource(source)))) &&
-      (dismissed.request!==request||!dismissed.tracks.has(track.id)) &&
+    return tracks.filter(track=>(!track.suggestionSourceId||(fallbackEnabled&&connections.some(source=>source.id===track.suggestionSourceId&&eligibleRadioOwner(source)))) &&
+      (dismissed.request!==request||!dismissed.tracks.has(JSON.stringify([track.suggestionSourceId??playingSourceId,track.id]))) &&
       (unavailableRadio?.request!==request||!unavailableRadio.ids.includes(JSON.stringify([track.suggestionSourceId??playingSourceId,track.id]))));
   }
 
@@ -766,7 +769,7 @@ export function MusicPage({
     rootTrack?.queueSourceId===animeSearchSeed.current?.sourceId;
   const suggestionSeed=anchorTrack??playing??recent.find(entry=>entry.sourceId===suggestionSource?.id)?.track??null;
   const prefetchRadio=(autoMix||sameCollection)&&(!shuffle||eclipsePlaying)&&repeat==='off'&&queueIndex>=0&&queue.length-queueIndex-1<=3;
-  const radioAlternates=React.useMemo(()=>fallbackEnabled&&eclipseAutoMix?connections.filter(source=>source.id!==playingSource?.id&&eclipseSource(source)&&source.manifest.resources.includes('search')):[],[connections,playingSource?.id,fallbackEnabled,eclipseAutoMix]);
+  const radioAlternates=React.useMemo(()=>fallbackEnabled&&eclipseAutoMix?connections.filter(source=>source.id!==playingSource?.id&&eligibleRadioOwner(source)&&source.manifest.resources.includes('search')).sort((a,b)=>Number(!eclipseSource(a))-Number(!eclipseSource(b))):[],[connections,playingSource?.id,fallbackEnabled,eclipseAutoMix]);
   const queuedMixSong=React.useCallback((track:EclipseTrack)=>queueRef.current.some(entry=>sameMixSong(entry,track)),[]);
   const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&
     (eclipseAutoMix || (!resolving&&!playError&&((visible&&(tab==='discover'||tab==='listen'||eclipsePlaying))||prefetchRadio))),
@@ -1911,7 +1914,7 @@ export function MusicPage({
     nativeMeter.current = null;
     setNativeMeterAvailable(false);
     setPlayingSourceId(source.id);
-    if(eclipseOnly&&eclipseSource(source)&&queueRef.current[at]?.autoMix)setAutoMixSource(current=>current?source.id:current);
+    if(fromQueue&&(eclipseSource(source)||source.kind==='youtube-music')&&queueRef.current[at]?.autoMix)setAutoMixSource(current=>current?source.id:current);
     setSearching(false);
     setStreamUrl('');
     setPlayError('');
@@ -2758,16 +2761,16 @@ export function MusicPage({
   React.useEffect(()=>{
     if(!eclipseAutoMix||!playingSource||!playing||!playbackAllowed||
       themeVideoActiveRef.current||importedSelection.current||queueRef.current!==queue||
-      !suggestions||suggestions.sourceId!==playingSource.id||suggestions.seedId!==suggestionSeed?.id||
+      (queueRemoval?.after===queue&&queueRemoval.request===playbackRequest.current)||!suggestions||suggestions.sourceId!==playingSource.id||suggestions.seedId!==suggestionSeed?.id||
       queue.length-queueIndex-1>3)return;
-    const extra=eclipseAutoMixTracks(queue,queueIndex,playingSource.id,playing.id,eclipseRadioCandidates(suggestions.tracks),true);
+    const extra=eclipseAutoMixTracks(queue,queueIndex,playingSource.id,playing.id,availableRadioCandidates(suggestions.tracks),true);
     if(extra.length){
       if(!radioEnd&&!resolving&&!playError&&confirmedPlayback===playbackRequest.current)setQueue([...queue,...extra]);
     }else if(!suggestions.loading&&anchorTrack&&anchorTrack!==playing){
       setMixAnchor({sourceId:playingSource.id,track:playing});
     }
   },[eclipseAutoMix,radioEnd,playingSource,playing,resolving,playError,playbackAllowed,confirmedPlayback,suggestions,suggestionSeed,
-    anchorTrack,queue,queueIndex,setQueue,unavailableRadio]);
+    anchorTrack,queue,queueIndex,setQueue,unavailableRadio,queueRemoval]);
   // YouTube radio is prepared as soon as the current recording is confirmed,
   // not deferred until the listener reaches an empty tail. Existing manual
   // entries remain ahead of the disposable recommendations.
@@ -2777,14 +2780,14 @@ export function MusicPage({
       themeVideoActiveRef.current||importedSelection.current||queueRef.current!==queue||
       !suggestions||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id||
       queue.length-queueIndex-1>3||suggestions.loading||suggestions.loadingMore)return;
-    const extra=radioContinuation(queue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{
+    const extra=radioContinuation(queue,queueIndex,playingSource.id,playing.id,availableRadioCandidates(suggestions.tracks),{
       automatic:true,enabled:true,shuffle:false,repeat:'off',distinctRecordings:true,prefill:true,
     }).map(track=>({...track,autoMix:true as const}));
     if(extra.length)setQueue([...queue,...extra]);
     else if(suggestions.more&&!suggestions.pageError&&suggestions.loadMore)suggestions.loadMore();
     else suggestions.loadFallback?.();
   },[autoMix,eclipsePlaying,playingSource,playing,shuffle,repeat,playbackAllowed,radioEnd,resolving,playError,
-    confirmedPlayback,suggestions,queue,queueIndex,setQueue]);
+    confirmedPlayback,suggestions,queue,queueIndex,setQueue,queueRemoval]);
   // Consume the manual-next or natural-end intent after React has committed pending manual
   // queue edits. A manual addition in the same batch always wins over radio;
   // a new playback session or disabled opt-in invalidates the intent.
@@ -2810,8 +2813,8 @@ export function MusicPage({
     if(radioEnd.collection&&suggestions.kind==='artist'&&!suggestions.loading){noNextTrack();return;}
     if((!eclipseContinuation||(!radioEnd.manual&&!radioEnd.collection))&&(suggestions.loading||suggestions.loadingMore))return;
     const extra=eclipseContinuation
-      ? eclipseAutoMixTracks(currentQueue,queueIndex,playingSource.id,playing.id,eclipseRadioCandidates(suggestions.tracks))
-      : radioContinuation(currentQueue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{automatic:true,enabled:autoMix,shuffle,repeat,distinctRecordings:true}).map(track=>({...track,autoMix:true as const}));
+      ? eclipseAutoMixTracks(currentQueue,queueIndex,playingSource.id,playing.id,availableRadioCandidates(suggestions.tracks))
+      : radioContinuation(currentQueue,queueIndex,playingSource.id,playing.id,availableRadioCandidates(suggestions.tracks),{automatic:true,enabled:autoMix,shuffle,repeat,distinctRecordings:true}).map(track=>({...track,autoMix:true as const}));
     if(!extra.length&&(suggestions.loading||suggestions.loadingMore))return;
     if(!extra.length && suggestions.more && !suggestions.pageError && suggestions.loadMore){
       suggestions.loadMore();return;
@@ -2830,7 +2833,7 @@ export function MusicPage({
       void (async()=>{
         try {
           let source=connections.find(item=>item.id===candidate.queueSourceId),track:EclipseTrack=candidate,stream:EclipseStream;
-          if(!source||!eclipseSource(source)||(source.id!==playingSource.id&&!fallbackEnabled))throw new Error('AutoMix source unavailable.');
+          if(!source||!eligibleRadioOwner(source)||(source.id!==playingSource.id&&!fallbackEnabled))throw new Error('AutoMix source unavailable.');
           try {
             stream=await resolveMusicStream(source,track,AbortSignal.any([controller.signal,AbortSignal.timeout(18_000)]));
           } catch (reason) {
@@ -2848,10 +2851,10 @@ export function MusicPage({
           setRadioEnd(null);
           const flags=radioEnd.collection?{autoMix:undefined,eclipseOnly:true as const}:{autoMix:true as const};
           setQueue([...currentQueue,{...track,queueSourceId:source.id,...flags},...rest.map(row=>({...row,...flags}))]);
-          void play(track,currentQueue.length,source,true,0,undefined,stream,true);
+          void play(track,currentQueue.length,source,true,0,undefined,stream,eclipseSource(source));
         } catch {
           if(!controller.signal.aborted)setUnavailableRadio(previous=>({request:radioEnd.request,ids:[
-            ...(previous?.request===radioEnd.request?previous.ids:[ ]),JSON.stringify([candidate.queueSourceId,candidate.id]),
+            ...(previous?.request===radioEnd.request?previous.ids:[]),JSON.stringify([candidate.queueSourceId,candidate.id]),
           ]}));
         } finally {
           if(radioProbe.current===probe)radioProbe.current=null;
@@ -3861,8 +3864,8 @@ export function MusicPage({
           let wasDismissed=false;
           if (entry.autoMix) {
             if (dismissedRadio.current.request!==request) dismissedRadio.current={request,tracks:new Set()};
-            wasDismissed=dismissedRadio.current.tracks.has(entry.id);
-            dismissedRadio.current.tracks.add(entry.id);
+            wasDismissed=dismissedRadio.current.tracks.has(JSON.stringify([entry.queueSourceId,entry.id]));
+            dismissedRadio.current.tracks.add(JSON.stringify([entry.queueSourceId,entry.id]));
           }
           revokeNativeTransition();
           setQueueRemoval({before,after,entry,request,wasDismissed});
@@ -3874,7 +3877,7 @@ export function MusicPage({
           undo() {
             if (resolving || queueRef.current!==queueRemoval.after || playbackRequest.current!==queueRemoval.request) return false;
             if (queueRemoval.entry?.autoMix&&!queueRemoval.wasDismissed&&dismissedRadio.current.request===queueRemoval.request)
-              dismissedRadio.current.tracks.delete(queueRemoval.entry.id);
+              dismissedRadio.current.tracks.delete(JSON.stringify([queueRemoval.entry.queueSourceId,queueRemoval.entry.id]));
             revokeNativeTransition();
             setQueueRemoval(null);
             setQueue(queueRemoval.replaced ? [...queueRef.current.slice(0,queueIndex+1),...queueRemoval.before] : queueRemoval.before);

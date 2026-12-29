@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { eclipseAutoMixTracks, fetchEclipseRecommendations, fetchVerifiedRadioFallback, radioContinuation } from '../src/lib/music/suggestions';
+import { deezerRadio } from '../src/lib/music/deezer-radio';
 import type { EclipseTrack } from '../src/lib/music/eclipse';
 
 const seed:EclipseTrack={id:'seed',title:'架空の歌 - Fixture song',artist:'架空 Eve',duration:180};
@@ -24,11 +25,36 @@ describe('bounded AutoMix continuation',()=>{
     expect(other.search).not.toHaveBeenCalled();
     expect((await fetchEclipseRecommendations(source([]),seed,undefined,undefined,'A',undefined,'related',{deezer:async()=>[suggestion],alternatives:[{id:'B',provider:source([wrong])}]})).tracks).toEqual([]);
   });
+  it('may queue the native provider's exact radio ID without a second catalogue match only when explicitly connected',async()=>{
+    const first=source([]),native=source([]);
+    const owned={...suggestion,id:'fixtureJp01'};
+    const metadata={...source([seed]),radio:vi.fn(async()=>[owned])};
+    const context={alternatives:[{id:'YT',provider:native}],metadataOwner:'YT'};
+    const found=await fetchEclipseRecommendations(first,seed,metadata,undefined,'A',undefined,'related',context);
+    expect(found.tracks).toEqual([{...owned,suggestionSourceId:'YT'}]);
+    expect(native.search).not.toHaveBeenCalled();
+    const absent=await fetchEclipseRecommendations(first,seed,metadata,undefined,'A',undefined,'related',{});
+    expect(absent.tracks).toEqual([]);
+  });
+  it('resolves localized Deezer artist ownership through exact compatible ISRC rather than a guessed name',async()=>{
+    const nativeSeed={...seed,isrc:'JPABC2600001'};
+    const read=vi.fn(async (lookup:{kind:string;artist?:number})=>lookup.kind==='search'?
+      [{id:1,title:'Localized title',artist:'Localized artist',artistId:11,duration:180,isrc:nativeSeed.isrc},
+       {id:2,title:nativeSeed.title,artist:nativeSeed.artist,artistId:22,duration:180}]:
+      lookup.kind==='related'?[{id:33}]:[{id:3,title:'Related fixture',artist:'Related artist',duration:180}]);
+    expect((await deezerRadio(nativeSeed,read,new AbortController().signal)).map(row=>row.id)).toEqual(['deezer:3']);
+    expect(read).toHaveBeenCalledWith({kind:'related',artist:11},expect.any(AbortSignal));
+  });
   it('only accepts YouTube artist search if the chosen seed is verified',async()=>{
     const same={...seed,id:'other',title:'Different verified song'};
     const unrelated={...same,id:'other-artist',artist:'Unrelated'};
     expect((await fetchVerifiedRadioFallback(source([same,unrelated]),seed)).tracks).toEqual([]);
     expect((await fetchVerifiedRadioFallback(source([seed,same,unrelated]),seed)).tracks).toEqual([same]);
+    const link={provider:'youtube-music' as const,kind:'artist' as const,id:'UCfixture',title:seed.artist};
+    const linked={...seed,artistLinks:[link]};
+    const verified={...same,artistLinks:[link]};
+    const collision={...same,id:'collision',title:'Same name unrelated',artistLinks:[{...link,id:'UCother'}]};
+    expect((await fetchVerifiedRadioFallback(source([linked,verified,collision,same]),linked)).tracks).toEqual([verified]);
   });
   it('follows an exact YouTube album link and rejects unrelated tracks',async()=>{
     const linked={...seed,album:'Fixture album',albumLink:{provider:'youtube-music' as const,kind:'album' as const,id:'MPREfixture123',title:'Fixture album'}};

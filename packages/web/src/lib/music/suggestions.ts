@@ -45,6 +45,12 @@ export async function fetchVerifiedRadioFallback(provider:SearchProvider,seed:Ec
   const safe=safeCatalogueLinks(seed);
   const links={albumLink:safe.albumLink?.provider==='youtube-music'?safe.albumLink:undefined,artistLinks:safe.artistLinks?.filter(link=>link.provider==='youtube-music')};
   const knownArtistIds=new Set(links.artistLinks?.map(link=>link.id));
+  const matchesKnownArtist=(row:EclipseTrack,scoped=false)=>{
+    const ids=safeCatalogueLinks(row).artistLinks;
+    if(!knownArtistIds.size)return artistKey(row.artist)===artistKey(seed.artist);
+    if(ids?.length)return ids.some(artist=>knownArtistIds.has(artist.id));
+    return scoped&&artistKey(row.artist)===artistKey(seed.artist);
+  };
   const distinct=(rows:EclipseTrack[])=>uniqueSuggestions(rows.filter(row=>automaticAudio(row)&&!sameMixSong(row,seed)),seed)
     .filter((row,i,all)=>!all.slice(0,i).some(prior=>sameMixSong(prior,row))).slice(0,8);
   const detail=async (link:NonNullable<typeof links.albumLink>|NonNullable<typeof links.artistLinks>[number])=>{
@@ -54,7 +60,7 @@ export async function fetchVerifiedRadioFallback(provider:SearchProvider,seed:Ec
       if(data.id!==link.id)return [];
       return distinct(data.tracks.filter(row=>link.kind==='album'?
         row.albumLink?.id===link.id||artistKey(row.album??'')===artistKey(link.title):
-        safeCatalogueLinks(row).artistLinks?.some(artist=>knownArtistIds.has(artist.id))||artistKey(row.artist)===artistKey(link.title)));
+        matchesKnownArtist(row,true)));
     }catch{signal?.throwIfAborted();return [];}
   };
   if(links.albumLink){const tracks=await detail(links.albumLink);if(tracks.length)return {kind:'artist',tracks};}
@@ -66,7 +72,7 @@ export async function fetchVerifiedRadioFallback(provider:SearchProvider,seed:Ec
     const verified=rows.some(row=>row.id===seed.id||!!seed.isrc&&!!row.isrc&&seed.isrc.toUpperCase()===row.isrc.toUpperCase()&&sameRecording(row,seed));
     // With no provider link, exact seed presence proves the catalogue result,
     // but unrelated catalogue entries bearing another artist name are excluded.
-    return {kind:'artist',tracks:verified?distinct(rows.filter(row=>artistKey(row.artist)===artistKey(name))):[]};
+    return {kind:'artist',tracks:verified?distinct(rows.filter(row=>matchesKnownArtist(row))):[]};
   }catch{signal?.throwIfAborted();return {kind:'artist',tracks:[]};}
 }
 
@@ -160,19 +166,24 @@ async function bounded<T>(task: (signal: AbortSignal) => Promise<T>, parent: Abo
   }
 }
 
-async function fetchEclipseArtistSuggestions(addon: SearchProvider, seed: EclipseTrack, signal: AbortSignal, sourceId?: string): Promise<MusicSuggestions> {
+async function fetchEclipseArtistSuggestions(addon: SearchProvider, seed: EclipseTrack, signal: AbortSignal, sourceId?: string, requireSeed=false): Promise<MusicSuggestions> {
   const fallback = (tracks: EclipseTrack[]): MusicSuggestions => ({ kind: 'artist', tracks });
   if (!metadataQuery(seed)) return fallback([]);
   const name = artistKey(seed.artist);
   const known = seed.artistLinks?.filter(link => link.provider === 'eclipse' && link.sourceId === sourceId &&
     link.kind === 'artist' && artistKey(link.title) === name && isEclipseCatalogueId(link.id)) ?? [];
-  const otherTracks = (tracks: EclipseTrack[]) => uniqueSuggestions(
-    tracks.filter(track => automaticAudio(track) && !sameMixSong(track, seed)), seed, name);
+  const matchesOwner=(track:EclipseTrack,scoped=false)=>{
+    const explicit=track.artistLinks?.filter(link=>link.provider==='eclipse'&&link.sourceId===sourceId&&link.kind==='artist');
+    return !known.length||explicit?.some(link=>known.some(artist=>artist.id===link.id))||scoped&&!explicit?.length;
+  };
+  const acceptsSeed=(track:EclipseTrack)=>artistKey(track.artist)===name&&(track.id===seed.id||!!track.isrc&&!!seed.isrc&&track.isrc.toUpperCase()===seed.isrc.toUpperCase());
+  const otherTracks = (tracks: EclipseTrack[],scoped=false) => uniqueSuggestions(
+    tracks.filter(track => automaticAudio(track) && !sameMixSong(track, seed)&&matchesOwner(track,scoped)), seed, name);
   if (addon.detail && known.length === 1) {
     const link = known[0];
     try {
       const detail = await addon.detail({ id: link.id, title: link.title, type: 'artist' }, signal);
-      const tracks = detail.id === link.id ? otherTracks(detail.tracks) : [];
+      const tracks = detail.id === link.id ? otherTracks(detail.tracks,true) : [];
       if (tracks.length) return fallback(tracks);
     } catch { signal.throwIfAborted(); }
   }
@@ -182,15 +193,13 @@ async function fetchEclipseArtistSuggestions(addon: SearchProvider, seed: Eclips
     artistKey(item.title) === name && isEclipseCatalogueId(item.id)).map(item => [item.id, item])).values()];
   // Track-only add-ons have no artist catalogue. Keep their existing suggestions.
   if (!candidates.length) {
-    const tracks = otherTracks(result.tracks);
-    return fallback(tracks.length ? tracks : otherTracks(await albumSuggestions(addon,seed,signal)));
+    const tracks = !requireSeed||result.tracks.some(acceptsSeed)?otherTracks(result.tracks):[];
+    return fallback(tracks.length ? tracks : otherTracks(await albumSuggestions(addon,seed,signal),true));
   }
   // An artist label is not an identity. Verify the catalogue contains the
   // actual seed recording before choosing between same-name artists.
   if (!addon.detail) return fallback([]);
   const detail = addon.detail.bind(addon);
-  const acceptsSeed = (track: EclipseTrack) => artistKey(track.artist) === name &&
-    (track.id === seed.id || (!!track.isrc && !!seed.isrc && track.isrc.toUpperCase() === seed.isrc.toUpperCase()));
   const checked = await Promise.all(candidates.slice(0, 5).map(async item => {
     try {
       const owned = await detail(item, signal);
@@ -207,7 +216,7 @@ async function fetchEclipseArtistSuggestions(addon: SearchProvider, seed: Eclips
     matched.every(item => trackIds(item.tracks) === trackIds(exact.tracks));
   const owner = matched.length === 1 ? matched[0] : alias ? exact : undefined;
   if (owner) {
-    const tracks = otherTracks(owner.tracks);
+    const tracks = otherTracks(owner.tracks,true);
     if (tracks.length) return fallback(tracks);
   }
   // Some artist pages only expose a preview, but the same source indexes more
@@ -223,7 +232,7 @@ type SoundtrackMode = 'same' | 'related';
 // Connected addons can take 10–15s to search; stream a match forward without waiting for sibling searches.
 const ECLIPSE_SEARCH_BUDGET = 18_000;
 type SuggestionProgress = (tracks: SuggestedTrack[], kind?: 'soundtrack') => void;
-export type RecommendationAddon = { id: string; provider: SearchProvider };
+export type RecommendationAddon = { id: string; provider: SearchProvider; native?:boolean };
 
 async function soundtrackSuggestions(addon: SearchProvider, seed: EclipseTrack, mode: SoundtrackMode,
   signal?: AbortSignal, onMatch?: SuggestionProgress, excluded: (track:EclipseTrack)=>boolean = ()=>false): Promise<MusicSuggestions> {
@@ -296,7 +305,7 @@ async function animeSuggestions(addon:SearchProvider,seed:EclipseTrack,signal:Ab
 async function matchEclipseRadio(addon:SearchProvider,seed:EclipseTrack,
   load:(signal:AbortSignal)=>Promise<EclipseTrack[]>,signal:AbortSignal|undefined,
   onMatch:SuggestionProgress|undefined,excluded:(track:EclipseTrack)=>boolean,varied:boolean,budget:number,
-  alternatives:readonly RecommendationAddon[]=[]):Promise<SuggestedTrack[]> {
+  alternatives:readonly RecommendationAddon[]=[], metadataOwner?:string):Promise<SuggestedTrack[]> {
   const result: SuggestedTrack[] = [];
   try {
     await bounded(async inner => {
@@ -321,11 +330,13 @@ async function matchEclipseRadio(addon:SearchProvider,seed:EclipseTrack,
           // Prefer the selected source. Only a catalogue miss/error should
           // fan out to other connected sources; do not replace a slow but
           // valid selected-source result just because a sibling is faster.
-          for(const owner of owners){
-            if(inner.aborted)break;
+          const lookup=async(owner:typeof owners[number],attemptSignal:AbortSignal)=>{
+            if(attemptSignal.aborted)return null;
             let found:EclipseTrack|null;
             try {
-              found=await bounded(async attempt=>{
+              // A valid video ID from the connected native provider's own
+              // radio does not need to be rediscovered by a second search.
+              found=owner.id&&owner.id===metadataOwner&&/^[\w-]{11}$/.test(track.id)?track:await bounded(async attempt=>{
                 const variants=track.title.split(' - ');
                 for(const title of [track.title,...variants.filter(part=>part&&part!==track.title)]){
                   const target={...track,title};
@@ -336,13 +347,36 @@ async function matchEclipseRadio(addon:SearchProvider,seed:EclipseTrack,
                   if(match)return match;
                 }
                 return null;
-              },inner,ECLIPSE_SEARCH_BUDGET);
-            }catch{continue;}
-            if(inner.aborted||!found||!automaticAudio(found)||(!owner.id&&found.id===seed.id)||sameMixSong(found,seed)||excluded(found)||
-              result.some(item=>!!item&&((item.suggestionSourceId===owner.id&&item.id===found!.id)||sameMixSong(item,found!))))continue;
-            result[index]=owner.id?{...found,suggestionSourceId:owner.id}:found;
+              },attemptSignal,ECLIPSE_SEARCH_BUDGET);
+            }catch{return null;}
+            if(attemptSignal.aborted||!found||!automaticAudio(found)||(!owner.id&&found.id===seed.id)||sameMixSong(found,seed)||excluded(found)||
+              result.some(item=>!!item&&((item.suggestionSourceId===owner.id&&item.id===found!.id)||sameMixSong(item,found!))))return null;
+            return owner.id?{...found,suggestionSourceId:owner.id}:found;
+          };
+          let found=await lookup(owners[0]!,inner);
+          // Keep the selected source's valid hit. On a miss, search the other
+          // Eclipse catalogues in a small worker pool so one slow addon cannot
+          // serially block all others. Native audio owner is the final option.
+          if(!found&&!inner.aborted){
+            const peers=alternatives.filter(owner=>!owner.native);
+            const phase=new AbortController();
+            const attempt=AbortSignal.any([inner,phase.signal]);
+            let at=0;
+            async function peer(){
+              while(!attempt.aborted&&at<peers.length){
+                const matched=await lookup(peers[at++]!,attempt);
+                if(matched&&!found){found=matched;phase.abort();}
+              }
+            }
+            await Promise.all(Array.from({length:Math.min(3,peers.length)},peer));
+            if(!found&&!inner.aborted)for(const owner of alternatives.filter(owner=>owner.native)){
+              found=await lookup(owner,inner);
+              if(found||inner.aborted)break;
+            }
+          }
+          if(found&&!inner.aborted&&!excluded(found)&&!result.some(item=>!!item&&((item.suggestionSourceId===found!.suggestionSourceId&&item.id===found!.id)||sameMixSong(item,found!)))){
+            result[index]=found;
             if(!varied||artistKey(found.artist)!==artistKey(seed.artist))onMatch?.(result.filter(Boolean));
-            break;
           }
         }
       }
@@ -356,13 +390,14 @@ async function matchEclipseRadio(addon:SearchProvider,seed:EclipseTrack,
 
 /** Eclipse itself generates radio outside the addon protocol. On explicit
  * AutoMix opt-in, try Deezer metadata, then existing fallback providers, and match
- * each identity back to the original addon. Never load a YouTube audio URL
- * or queue a foreign ID; skip unavailable or nonmatching recordings.
+ * each identity to its exact connected owner, preferring Eclipse. Native radio
+ * IDs are usable only when that provider is explicitly connected and enabled.
+ * Never run a stream resolver at recommendation-discovery time.
  * Without metadata capability or matches, use honest same-artist results. */
 export async function fetchEclipseRecommendations(addon: SearchProvider, seed: EclipseTrack,
   metadata: MetadataRadio | undefined, signal?: AbortSignal, sourceId?: string,
   onMatch?: SuggestionProgress, soundtracks?: SoundtrackMode,
-  context?: {excluded?: (track:EclipseTrack)=>boolean; anime?:boolean; deezer?: (seed:EclipseTrack,signal:AbortSignal)=>Promise<EclipseTrack[]>; alternatives?:readonly RecommendationAddon[]}): Promise<MusicSuggestions> {
+  context?: {excluded?: (track:EclipseTrack)=>boolean; anime?:boolean; deezer?: (seed:EclipseTrack,signal:AbortSignal)=>Promise<EclipseTrack[]>; alternatives?:readonly RecommendationAddon[];metadataOwner?:string}): Promise<MusicSuggestions> {
   const excluded=context?.excluded??(()=>false);
   const query = metadataQuery(seed);
   if(soundtracks){
@@ -383,12 +418,12 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
       const seeds=(await metadata.search(query,inner)).tracks;
       const matched=exactDiscoveryTrack(seed,seeds)??exactDiscoveryTrack({...seed,album:undefined},seeds);
       return matched&&!inner.aborted?metadata.radio!(matched,inner):[];
-    },signal,onMatch,excluded,soundtracks==='related',context?.alternatives?.length?45_000:30_000,context?.alternatives);
+    },signal,onMatch,excluded,soundtracks==='related',context?.alternatives?.length?45_000:30_000,context?.alternatives,context?.metadataOwner);
     if(tracks.length)return {kind:'related',tracks};
   }
   if (soundtracks === 'related') {
     const [artist, album] = await Promise.all([
-      bounded(inner => fetchEclipseArtistSuggestions(addon, seed, inner, sourceId), signal, ECLIPSE_SEARCH_BUDGET)
+      bounded(inner => fetchEclipseArtistSuggestions(addon, seed, inner, sourceId,true), signal, ECLIPSE_SEARCH_BUDGET)
         .catch(():MusicSuggestions => ({kind:'artist',tracks:[]})),
       albumSuggestions(addon,seed,signal),
     ]);
@@ -407,7 +442,7 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
           const matches=(await bounded(inner=>owner.provider.search(query!,inner),signal,ECLIPSE_SEARCH_BUDGET)).tracks;
           const match=exactDiscoveryTrack(seed,matches)??exactDiscoveryTrack({...seed,album:undefined},matches);
           if(!match)continue;
-          const verified=await bounded(inner=>fetchEclipseArtistSuggestions(owner.provider,match,inner,owner.id),signal,ECLIPSE_SEARCH_BUDGET);
+          const verified=await bounded(inner=>owner.id===context!.metadataOwner?fetchVerifiedRadioFallback(owner.provider,match,inner):fetchEclipseArtistSuggestions(owner.provider,match,inner,owner.id,true),signal,ECLIPSE_SEARCH_BUDGET);
           for(const row of verified.tracks){
             if(!sameMixSong(seed,row)&&!excluded(row)&&!result.some(track=>sameMixSong(track,row)))result.push({...row,suggestionSourceId:owner.id});
           }
@@ -467,7 +502,7 @@ export function radioContinuation<T extends { id: string } & RecordingIdentity>(
   const result: QueueEntry<T>[] = [];
   for (const item of suggestions) {
     if (!item.id || seen.has(item.id) || (options.distinctRecordings &&
-      (previous.some(entry => sameRecording(entry, item)) || result.some(entry => sameRecording(entry, item))))) continue;
+      (queue.some(entry => sameRecording(entry, item)) || result.some(entry => sameRecording(entry, item))))) continue;
     seen.add(item.id);
     result.push({ ...item, queueSourceId: sourceId });
     if (result.length >= limit) break;

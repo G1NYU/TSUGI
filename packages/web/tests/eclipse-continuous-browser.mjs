@@ -27,6 +27,8 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
   const chainSeed={...aiyou,id:'chain-seed',title:'Radio test seed'};
   const japaneseSeed={id:'japanese-seed',title:'架空の歌 - Fixture song',artist:'架空 Eve',duration:12};
   const japaneseNext={id:'japanese-next-b',title:'星の歌 - Fixture stars',artist:'架空 Duo',duration:12};
+  const nativeSeed={id:'native-radio-seed',title:'架空の曲 - Native fixture song',artist:'架空 Native',duration:12};
+  const nativeRelated={id:'native-radio-related',title:'月の歌 - Fixture moon',artist:'架空 Quartet',duration:12};
   const chain=[chainSeed,...Array.from({length:15},(_,i)=>({id:'chain-'+(i+1),title:'Fresh song '+(i+1),
     artist:'Radio artist '+(i+1),album:'Radio album',duration:12}))];
   const wav = Buffer.alloc(44 + 16000 * 12);
@@ -66,7 +68,7 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
             ['mulan',[mulan]], ['Mulan soundtrack',[mulan,rock[0],reflection]],
             ['Disney soundtrack',[mulan,rock[0],aladdin]], ['A Whole New World Aladdin',[aladdin]],
             ['Part of Your World The Little Mermaid',[]], ['guitar rock',rock], ['radio test seed',[chainSeed]],
-            ['fixture song',[japaneseSeed]],['架空 Eve 架空の歌 - Fixture song',[japaneseSeed]],['架空 Eve',[]],
+            ['native fixture song',[nativeSeed]],['架空 Native 架空の曲 - Native fixture song',[nativeSeed]],['架空 Native',[]],['架空 Quartet 月の歌 - Fixture moon',[]],['架空 Quartet 月の歌',[]],['架空 Quartet Fixture moon',[]],['fixture song',[japaneseSeed]],['架空 Eve 架空の歌 - Fixture song',[japaneseSeed]],['架空 Eve',[]],
             ['架空 Duo 星の歌 - Fixture stars',[]],['架空 Duo 星の歌',[]],['架空 Duo Fixture stars',[]],
             ['aiyou',[aiyou,{...aiyou,id:'eve-duplicate'}, {...aiyou,id:'cover',artist:'Someone else',isrc:undefined}]],
             ['Eve AIYOU',[aiyou,{...aiyou,id:'eve-other'}]], ['Eve',[aiyou,encoreEve]],
@@ -368,16 +370,26 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         // Catalogue miss, not a stream error: the selected addon has no upcoming
         // recording; the exact Japanese/romanized candidate exists on B.
         await page.evaluate(rows=>{window.__readerFixture.eclipseRadioChain=rows;},[japaneseSeed,japaneseNext]);
-        const beforeMiss=streams.length;
+        const beforeMiss=streams.filter(id=>id===japaneseSeed.id).length;
         await select('fixture song',japaneseSeed.title);
         await page.waitForFunction(()=>Number(document.querySelector('[data-ui="mini-queue"] .tsugi-mini-queue-count')?.textContent)>1);
-        assert.equal(streams.length,beforeMiss+1,'queue fills before playback of the alternate candidate');
+        assert.equal(streams.filter(id=>id===japaneseSeed.id).length,beforeMiss+1,'the selected recording remains active while recommendations fill');
+        assert.equal(streams.includes(japaneseNext.id),false,'queue discovery does not resolve alternate audio');
         await next.press('Enter');
         await playing(japaneseNext.title);
         assert.equal(streams.at(-1),japaneseNext.id);
         assert.ok(searches.length>0);
         if(screenshotDir)await page.screenshot({path:join(screenshotDir,'eclipse-japanese-alternate-480.png'),animations:'disabled'});
         assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),0);
+        // No Eclipse catalogue owns this recording. The user's explicitly
+        // connected native provider already supplies the exact radio video ID.
+        await page.evaluate(rows=>{window.__readerFixture.eclipseRadioChain=rows;},[nativeSeed,nativeRelated]);
+        await select('native fixture song',nativeSeed.title);
+        await page.waitForFunction(()=>Number(document.querySelector('[data-ui="mini-queue"] .tsugi-mini-queue-count')?.textContent)>1);
+        assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),0,'queue metadata does not start native audio');
+        await next.press('Enter');
+        await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-load'&&m.url==='https://www.youtube.com/watch?v=chain000001'));
+        assert.equal(await mini.locator('.tsugi-mini-title').textContent(),nativeRelated.title);
       }
       assert.deepEqual(errors,[]);
     } catch (error) {

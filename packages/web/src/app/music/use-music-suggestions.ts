@@ -35,20 +35,34 @@ export function useMusicSuggestions(source:MusicConnection|undefined,seed:Eclips
       fallbackStarted=true;session?.close();session=null;
       update(value=>({...value,loadingMore:true,more:false,loadFallback:undefined,pageError:false,error:false}));
       void fetchVerifiedRadioFallback(providerFor(source),seed,controller.signal).then(result=>{
-        update(value=>({...value,kind:result.kind,tracks:[...value.tracks,...result.tracks],loading:false,loadingMore:false,more:false}));
+        update(value=>({...value,kind:value.tracks.length?value.kind:result.kind,tracks:[...value.tracks,...result.tracks],loading:false,loadingMore:false,more:false}));
       }).catch(()=>update(value=>({...value,loading:false,loadingMore:false,more:false,error:!value.tracks.length})));
     };
     const loadMore=()=>{
       if(controller.signal.aborted||busy||!session?.more)return;
       busy=true;
+      const active=session;
       update(value=>({...value,loadingMore:true,pageError:false}));
-      void session.next().then(page=>{
-        update(value=>({...value,tracks:[...value.tracks,...page.tracks],more:page.more,loadingMore:false}));
-        if(!page.more&&!page.tracks.length)fallback();
-      }).catch(()=>{
-        update(value=>({...value,loadingMore:false,pageError:true}));
-        fallback();
-      }).finally(()=>{busy=false;});
+      void (async()=>{
+        try{
+          let page:{tracks:EclipseTrack[];more:boolean}={tracks:[],more:active.more};
+          // The native cursor may return the seed/duplicate IDs alone before
+          // useful results. Drain bounded empty pages in the same request,
+          // rather than relying on a React render to schedule another fetch.
+          for(let index=0;index<10&&page.more&&!controller.signal.aborted;index++){
+            page=await active.next();
+            if(page.tracks.length)break;
+          }
+          if(!page.tracks.length&&page.more){active.close();page.more=false;}
+          busy=false;
+          update(value=>({...value,tracks:[...value.tracks,...page.tracks],more:page.more,loadingMore:false}));
+          if(!page.more&&!page.tracks.length)fallback();
+        }catch{
+          busy=false;
+          update(value=>({...value,loadingMore:false,pageError:true}));
+          fallback();
+        }
+      })();
     };
     setState({source,seed,scope,addonMode,autoMix,alternates,value:initial});
     void (async()=>{
@@ -62,7 +76,7 @@ export function useMusicSuggestions(source:MusicConnection|undefined,seed:Eclips
         }else{
           const result=provider.kind==='eclipse'
             ? await fetchEclipseRecommendations(provider,seed,addonMode==='related'&&supportsYouTubeMusic()?providerFor(youtubeMusicConnection()):undefined,controller.signal,source.id,
-              (tracks,kind)=>update(value=>({...value,kind:kind??'related',tracks})),addonMode==='artist'?undefined:addonMode,addonMode==='related'?{excluded,anime,alternatives:alternates.map(connection=>({id:connection.id,provider:providerFor(connection)})),deezer:supportsDeezerMetadata()?(track,signal)=>deezerRadio(track,readDeezerMetadata,signal):undefined}:undefined)
+              (tracks,kind)=>update(value=>({...value,kind:kind??'related',tracks})),addonMode==='artist'?undefined:addonMode,addonMode==='related'?{excluded,anime,alternatives:alternates.map(connection=>({id:connection.id,provider:providerFor(connection),native:connection.kind==='youtube-music'})),metadataOwner:alternates.find(connection=>connection.kind==='youtube-music')?.id,deezer:supportsDeezerMetadata()?(track,signal)=>deezerRadio(track,readDeezerMetadata,signal):undefined}:undefined)
             : await fetchMusicSuggestions(provider,seed,controller.signal);
           if(!controller.signal.aborted){
             setState({source,seed,scope,addonMode,autoMix,alternates,value:{...initial,...result,loadFallback:source.kind==='youtube-music'&&autoMix?fallback:undefined,loading:false}});

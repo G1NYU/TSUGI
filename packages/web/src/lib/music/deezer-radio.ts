@@ -35,14 +35,17 @@ export async function deezerRadio(seed:EclipseTrack,read:DeezerRead,signal:Abort
   if(new TextEncoder().encode(query).length>400)return [];
   signal.throwIfAborted();
   const search=rows(await read({kind:'search',query},signal));
-  const owners=new Set<number>();
+  const exactOwners=new Set<number>(), isrcOwners=new Set<number>();
   for(const row of search){
     const candidate=track(row);
-    if(!candidate||!id(row.artistId)||key(candidate.title)!==key(seed.title)||key(candidate.artist)!==key(seed.artist)||
-      (candidate.duration&&seed.duration&&Math.abs(candidate.duration-seed.duration)>8)||
+    if(!candidate||!id(row.artistId)||(candidate.duration&&seed.duration&&Math.abs(candidate.duration-seed.duration)>8)||
       (candidate.isrc&&seed.isrc&&candidate.isrc.toUpperCase()!==seed.isrc.toUpperCase()))continue;
-    owners.add(row.artistId);
+    if(candidate.isrc&&seed.isrc&&candidate.isrc.toUpperCase()===seed.isrc.toUpperCase())isrcOwners.add(row.artistId);
+    else if(key(candidate.title)===key(seed.title)&&key(candidate.artist)===key(seed.artist))exactOwners.add(row.artistId);
   }
+  // Japanese/romanized labels can differ; a proven compatible ISRC takes
+  // precedence, never a guess about transliteration or same-name artists.
+  const owners=isrcOwners.size?isrcOwners:exactOwners;
   if(owners.size!==1)return [];
   signal.throwIfAborted();
   const owner=[...owners][0]!;

@@ -54,7 +54,7 @@ function installYouTubeSessionFixture(radioMode='normal') {
         if(kind==='collection')return answer({more:true,contents:[{musicPlaylistShelfRenderer:{contents:Array.from({length:12},(_,i)=>collectionRow(i))}}]});
         fixture.radioRequests.push(seed);
         if(fixture.radioMode==='error')return answer(null,'Fixture radio unavailable');
-        if(fixture.radioMode==='duplicates')return answer({more:true,rows:[row(seed,'Current seed')]});
+        if(fixture.radioMode==='duplicates')return answer({more:true,contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[{tabRenderer:{content:{musicQueueRenderer:{content:{playlistPanelRenderer:{contents:[row(seed,'Current seed')]}}}}}]}}}}});
         if(['empty','all-fail'].includes(fixture.radioMode))return answer({more:false,rows:[]});
         const panel={contents:[row(seed,'Current seed'),row('abcdefghijl','Radio fixture first'),row('abcdefghijm','Radio fixture second'),
           row('abcdefghijo','Radio fixture third'),row('abcdefghijp','Radio fixture fourth'),row('abcdefghijq','Radio fixture fifth')]};
@@ -72,7 +72,7 @@ function installYouTubeSessionFixture(radioMode='normal') {
       return answer({more:false,rows:[row(scope.seed,'Current seed'),row('abcdefghijl','Radio fixture first'),row('abcdefghijn','Radio fixture extended')]});
     }
     if(message.type==='youtube-music-request'&&message.operation==='search'&&['empty','error','all-fail'].includes(fixture.radioMode)){
-      const answer=(id,title,artist)=>({musicResponsiveListItemRenderer:{playlistItemData:{videoId:id},flexColumns:[title,artist].map(text=>({musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text}]}}}))}});
+      const answer=(id,title,artist)=>({musicResponsiveListItemRenderer:{playlistItemData:{videoId:id},flexColumns:[title,artist].map((text,index)=>({musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text,...(index===1?{navigationEndpoint:{browseEndpoint:{browseId:artist==='Navigation fixture artist'?'UCfixtureNav':'UCunrelated'}}}:{})}]}}}))}});
       const data=fixture.radioMode==='all-fail'?[answer('fixtureJp02','Different artist','Unrelated')]:[answer('abcdefghijk','Native fixture track','Navigation fixture artist'),answer('fixtureJp01','星の歌 - Fixture stars','Navigation fixture artist'),answer('fixtureJp02','Different artist','Unrelated')];
       return queueMicrotask(()=>fixture.emit({type:'youtube-music-result',request:message.request,data,error:null}));
     }
@@ -136,6 +136,12 @@ export async function verifyYouTubeManualNextBrowser({browser,origin,installDesk
     assert.equal(await queue.getByText('Radio fixture second',{exact:true}).count(),1,'upcoming radio tracks retain unique provider identity');
     assert.equal(await count.textContent(),'6','all five real distinct radio recommendations fill the queue');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-automix-manual-next-1861.png'),animations:'disabled'});
+    await queue.locator('li').filter({hasText:'Radio fixture third'}).getByRole('button',{name:'Remove from queue',exact:true}).click();
+    await queue.getByText('Radio fixture third',{exact:true}).waitFor({state:'hidden'});
+    await queue.getByRole('button',{name:'Undo',exact:true}).click();
+    await queue.getByText('Radio fixture third',{exact:true}).waitFor();
+    await queue.locator('li').filter({hasText:'Radio fixture third'}).getByRole('button',{name:'Remove from queue',exact:true}).click();
+    await queue.getByText('Radio fixture third',{exact:true}).waitFor({state:'hidden'});
     await auto.click();
     await queue.getByText('Radio fixture second',{exact:true}).waitFor({state:'hidden'});
     assert.equal(await count.textContent(),'2','explicit opt-out removes only the upcoming automatic entries');
@@ -174,6 +180,8 @@ export async function verifyYouTubeManualNextBrowser({browser,origin,installDesk
       await test.evaluate(()=>window.__youtubeSessionFixture.finishTrack());
       const expected=mode==='duplicates'?'https://www.youtube.com/watch?v=abcdefghijl':'https://www.youtube.com/watch?v=fixtureJp01';
       await test.waitForFunction(expected=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').at(-1)?.url===expected,expected);
+    }catch(error){
+      console.error('AutoMix fallback mode',mode,await test.evaluate(()=>({pageRequests:window.__youtubeSessionFixture?.pageRequests, metadata:window.__readerFixture?.musicMetadataRequests, queue:document.querySelector('[data-ui="mini-queue"]')?.innerText, player:document.querySelector('.tsugi-mini-player')?.innerText})));throw error;
     }finally{await test.close();}
   }
 }
