@@ -98,6 +98,64 @@ begin
   Result := False;
 end;
 '@ | Set-Content -LiteralPath (Join-Path $stage 'tsugi-bundle-manifest.iss') -Encoding ascii
+
+    if (-not $env:TSUGI_OLD_RENDERER_ZIP) { throw 'No pinned old ZIP for migration test' }
+    $legacyZip=Get-Item -LiteralPath $env:TSUGI_OLD_RENDERER_ZIP
+    if ((Get-FileHash $legacyZip.FullName).Hash.ToLowerInvariant() -cne 'a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8') { throw 'Old ZIP mismatch' }
+    $legacyAssets=Join-Path $root 'old-assets'
+    $assetHashes=@{
+            'current/web/static/css/async/pg.bde05ec889.css' = '524b6e8f70a572e624c2fe5e05d56e4ddadc7d8825e41894b05d2e7d8e9f598b'
+            'current/web/static/css/async/u.366fdbdb29.css' = 'd0f29617f438ed8ece6d50da9af07990ddebffc0b3284cca26399220fc503a65'
+            'current/web/static/css/index.fc455ce603.css' = '65bdc1a56b5ac7f3c053f785e8dbe725e5eb0aca6068ef44756e9379fdf538b8'
+            'current/web/static/js/async/1.c7ee7d5886.js' = '6fc890e3a6ef2806c16470e20d05a34fa57bf943bd367bf979a32980ac4d7b01'
+            'current/web/static/js/async/12.a5b4c41736.js' = 'a901619ed467ae91efdfd264350aa2ed133449db5444c439c3bf08996b983d39'
+            'current/web/static/js/async/2q.027d5dbf08.js' = 'f252198d7d589677ba5dc61e5997bea6f92aa0fa279c884e3403ce68d7fe8156'
+            'current/web/static/js/async/4.b44b69ad5d.js' = '80f69161145e4a2203def7e2ab71aaa3f39303f2fa990ae55ba82db79910bba1'
+            'current/web/static/js/async/6.d950dd1d85.js' = 'a5c88b5a9fedabf62544591ccd1e390a3298852c4a4c4f015122500c17d38103'
+            'current/web/static/js/async/7r.b7859b309d.js' = '0b807d8a186e8aaa55a014979e5f6bf7b6c60e8dcc94f43616ff1913374745ff'
+            'current/web/static/js/async/8.e19a820526.js' = 'd5039addff777ccfdccc948ca9909d278e08ae9f345e4ee274caaa8ca448373a'
+            'current/web/static/js/async/8g.49b12b225d.js' = '49a27a970c0e3489f019693ebefcc286c4e9843ff8f9b43c58ea5f4e876b9eab'
+            'current/web/static/js/async/c.9b48b604ae.js' = 'c57c2d9c899292f02ffee485917f23d33aa0a0c76768d01c4de437b8a3b9cff5'
+            'current/web/static/js/async/e.a529cd5679.js' = 'd84e4a077a6ebab93261b945e8954a394bb01f297b6bf3b842890b0401fbee16'
+            'current/web/static/js/async/e2.ee83611d22.js' = '145b55c086aee30172450e5f18a621f22af5c37102bc5d0450401e1695870b97'
+            'current/web/static/js/async/e7.1d929195b1.js' = '24188370c1930fda826ff8db2e63687f8dea78e92043dcb137ba85f442df8759'
+            'current/web/static/js/async/fi.c6c9a10c97.js' = '9c0a12fda1d7f68add638e22c015d409122cb1441d9b8f4778182a66d39d4f48'
+            'current/web/static/js/async/gj.1e7593a0ab.js' = 'dab67b9b18df476c04bb7f30dd1f65245d1ef32b266370f271f3bcd6bdd605d4'
+            'current/web/static/js/async/k.a6b7542ee3.js' = 'ebfa434e8aa287dcf0717fb171812bebb22febf9325a1115fdc326b9bbeb80af'
+            'current/web/static/js/async/le.9ee1b9e293.js' = '7958a32fdf5383f439c6d770427cbe04bad8ef3c92b5d566856b47faadc2b321'
+            'current/web/static/js/async/lee.b425832c15.js' = '039354f2381455269905dc99a804d89573da14a7d32f3ee35ca122925bd8664f'
+            'current/web/static/js/async/lt.47d3f57a9a.js' = '958472924337dd10664605298ffbcfc80dc942316f793e7cafb796c1565fa060'
+            'current/web/static/js/async/nq.3db4136b9f.js' = '4dc13512e69a15e08c283685f7679a66096d9332edaf3d717322e4c4de0dbef1'
+            'current/web/static/js/async/pg.1df6a192ab.js' = 'b83dbc4bcf88a71d9bc34f11ca0e44c97b1877f0da60ef16ee781b75e4026b3c'
+            'current/web/static/js/async/q6.6fa1c1e633.js' = '405d04737ef5510a5747cd000e6394eeef2025a3735955387371553651871c3c'
+            'current/web/static/js/async/ra.647e8597fb.js' = '4fc3d25202e878453337c1a14ee777e1ef046ebb4183a1b400db24545bf03084'
+            'current/web/static/js/async/s.05f2dbf8c6.js' = '30940319a3b3e12d6b5d63ec410ab57c6a73df75cd2af246bcf891ffd0b7ded1'
+            'current/web/static/js/async/t.ee4f8906f3.js' = '4e5d7104507445a22460489bd3ba18ee669162649ee1e3676f65452618c671c0'
+            'current/web/static/js/async/u.23fc261a5f.js' = '76e26cc3a9a0a76029ae675c4fda5b5e6d21a1a04901d38bdd68a16c64c5f509'
+            'current/web/static/js/async/y.6b6e32b085.js' = '9e0b7688f0f314d4dcf514e4a3d6b0df6e5deb7683e419f6547d76dbb9649c04'
+            'current/web/static/js/async/yv.e56b7acce4.js' = '51200dee8612cfdf3923b06684ce8a85cc45a1e062fe89ccd4c870231f4f2e42'
+            'current/web/static/js/async/zm.5ebbaf99bb.js' = 'acf7c00e223bfa98c0ab701a1a0ed68ffbd5aa50d185fe1c589a9485880aa144'
+            'current/web/static/js/index.53a2089cca.js' = '45e3ddf0045b90fbc18a47a02aa2e18cdd4ceab37c56cf9ae2e05a7e1686a7c8'
+            'current/web/static/licenses.7cb8e106.json' = '7cb8e106b95fbf8a5c8009ae0eccbd5d9e6576d67841d8829c385d7928c58dbc'
+    }
+    $archive=[IO.Compression.ZipFile]::OpenRead($legacyZip.FullName)
+    try {
+        foreach ($name in $assetHashes.Keys) {
+            $entry=$archive.GetEntry($name)
+            if (-not $entry) { throw "Pinned old ZIP missing $name" }
+            $assetPath=Join-Path $legacyAssets $name
+            New-Item -ItemType Directory -Path (Split-Path -Parent $assetPath) -Force | Out-Null
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$assetPath,$false)
+            if ((Get-FileHash $assetPath).Hash.ToLowerInvariant() -cne $assetHashes[$name]) { throw "Old asset SHA mismatch: $name" }
+        }
+    } finally { $archive.Dispose() }
+    $packagedPath='current/web/static/css/async/pg.bde05ec889.css'
+    $packagedFile=Join-Path $stage $packagedPath
+    New-Item -ItemType Directory -Path (Split-Path -Parent $packagedFile) -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $legacyAssets $packagedPath) -Destination $packagedFile
+    $tamperedPath='current/web/static/js/async/1.c7ee7d5886.js'
+    $assetHashes | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'old-assets.json') -Encoding utf8
+
     & $compilerPath "/DStageDir=$stage" "/DOutputDir=$out" "/DAppVersion=$Version" $script
     if ($LASTEXITCODE -ne 0) { throw "Pinned Inno full-script compile gate failed: $LASTEXITCODE" }
     if (-not (Test-Path -LiteralPath (Join-Path $out 'Tsugi-windows-x64-setup.exe') -PathType Leaf)) { throw 'Compile-only gate produced no output' }
@@ -156,6 +214,7 @@ SetupLogging=yes
 Source: "$stage\current\Tsugi.exe"; DestDir: "{app}\current"
 Source: "$stage\BUILD-INFO.json"; DestDir: "{app}"
 Source: "$stage\.tsugi-installed"; DestDir: "{app}"
+Source: "$legacyAssets\current\web\*"; DestDir: "{app}\current\web"; Flags: recursesubdirs createallsubdirs
 "@ | Set-Content -LiteralPath $legacyScript -Encoding utf8
         & $compilerPath $legacyScript
         if ($LASTEXITCODE -ne 0) { throw 'Legacy setup fixture failed to compile' }
@@ -189,6 +248,21 @@ Source: "$stage\.tsugi-installed"; DestDir: "{app}"
             $logPath=$oldDat[0].FullName
             $normalBytes=[IO.File]::ReadAllBytes($logPath)
             if (([BitConverter]::ToUInt32($normalBytes,332) -band 65) -ne 0) { throw 'Standard legacy log requires unexpected elevation' }
+
+            $assetHashes=Get-Content -LiteralPath $assetsJson -Raw | ConvertFrom-Json -AsHashtable
+            $packagedPath='current/web/static/css/async/pg.bde05ec889.css'
+            $tamperedPath='current/web/static/js/async/1.c7ee7d5886.js'
+            $unknownPath='current/web/static/unknown-user.txt'
+            foreach ($name in $assetHashes.Keys) {
+                if ((Get-FileHash -LiteralPath (Join-Path $target $name)).Hash.ToLowerInvariant() -cne $assetHashes[$name]) { throw "Old asset missing from installed legacy fixture: $name" }
+            }
+            $tampered=Join-Path $target $tamperedPath
+            $bytes=[IO.File]::ReadAllBytes($tampered); $bytes[0]=$bytes[0] -bxor 1
+            [IO.File]::WriteAllBytes($tampered,$bytes)
+            $tamperedHash=(Get-FileHash $tampered).Hash
+            Set-Content -LiteralPath (Join-Path $target $unknownPath) -Value 'preserve unknown'
+            $unknownHash=(Get-FileHash (Join-Path $target $unknownPath)).Hash
+
             $payloadHash=(Get-FileHash (Join-Path $target 'current/Tsugi.exe')).Hash
             $profileSentinel=Join-Path $env:LOCALAPPDATA 'TSUGI-migration-user-profile-test.txt'
             Set-Content -LiteralPath $profileSentinel -Value 'preserve me'
@@ -206,7 +280,31 @@ Source: "$stage\.tsugi-installed"; DestDir: "{app}"
                 foreach ($name in @('TsugiLauncher.exe','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions')) { if (Test-Path -LiteralPath (Join-Path $target $name)) { throw "Legacy $case refusal created $name" } }
             }
             [IO.File]::WriteAllBytes($logPath,$normalBytes)
-            Check-Exit (Install-Fixture $target) $true 'Genuine standard old-to-versioned migration'
+            $blockCommit=Join-Path $target 'fixture-refuse-commit'
+            New-Item -ItemType File -Path $blockCommit | Out-Null
+            $failedInitialCommit=Install-Fixture $target
+            if ($failedInitialCommit -ne 100) { throw "Initial migration commit refusal returned $failedInitialCommit" }
+            foreach ($name in $assetHashes.Keys) {
+                if (-not (Test-Path -LiteralPath (Join-Path $target $name))) { throw "Obsolete old asset removed before successful commit: $name" }
+            }
+            Remove-Item -LiteralPath $blockCommit
+            Check-Exit (Install-Fixture $target) $true 'Genuine standard migration repaired after failed commit'
+
+            $retired=0
+            foreach ($name in $assetHashes.Keys) {
+                $path=Join-Path $target $name
+                if ($name -eq $packagedPath) {
+                    if ((Get-FileHash $path).Hash.ToLowerInvariant() -cne $assetHashes[$name]) { throw 'Still-packaged old asset removed incorrectly' }
+                } elseif ($name -eq $tamperedPath) {
+                    if ((Get-FileHash $path).Hash -cne $tamperedHash) { throw 'Tampered old asset removed or changed' }
+                } else {
+                    if (Test-Path -LiteralPath $path) { throw "Verified obsolete asset not retired: $name" }
+                    $retired++
+                }
+            }
+            if ((Get-FileHash (Join-Path $target $unknownPath)).Hash -cne $unknownHash) { throw 'Unknown asset was removed or altered' }
+            Write-Host "PASS: $retired genuine obsolete renderer assets retired, still-packaged/tampered/unknown assets preserved"
+
             if (-not (Test-Path $profileSentinel)) { throw 'Standard migration lost profile' }
             Write-Host 'PASS: elevated original Inno log and malformed CRC rejected before mutation; genuine standard legacy migrated'
 
@@ -246,6 +344,7 @@ Source: "$stage\.tsugi-installed"; DestDir: "{app}"
             New-Item -ItemType Directory -Path $keep | Out-Null
             'Retain me' | Set-Content -LiteralPath (Join-Path $keep 'keep.txt') -Encoding ascii
             Check-Exit (Remove-Fixture $target) $true 'Per-user uninstall'
+            if ((Get-FileHash (Join-Path $target $unknownPath)).Hash -cne $unknownHash) { throw 'Unknown renderer content lost during uninstall' }
             foreach ($file in @($gate,$marker,$launcher)) { if (Test-Path -LiteralPath $file) { throw "Owned file not removed: $file" } }
             if (-not (Test-Path -LiteralPath (Join-Path $keep 'keep.txt'))) { throw 'Unknown directory was removed' }
             if ((Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Per-user registration remains' }
@@ -272,7 +371,7 @@ Source: "$stage\.tsugi-installed"; DestDir: "{app}"
             New-Item -ItemType Directory -Path $work -Force | Out-Null
             $worker=Join-Path $root 'worker.ps1'
             $workerHeader=@'
-param([string]$root,[string]$setup,[string]$legacy,[string]$stickyLog)
+param([string]$root,[string]$setup,[string]$legacy,[string]$stickyLog,[string]$assetsJson)
 $ErrorActionPreference='Stop'
 # Start-Process credentials use a new profile; don't reuse an administrator's
 # inherited environment paths when invoking per-user Windows components.
@@ -306,7 +405,7 @@ Write-Host "Standard token profile: $profilePath"
             $creds=[PSCredential]::new("$env:COMPUTERNAME\$userName",$password)
             $stdout=Join-Path $work 'worker.log'
             $stderr=Join-Path $work 'worker-errors.log'
-            $args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$worker`" -root `"$work`" -setup `"$setup`" -legacy `"$legacy`" -stickyLog `"$stickyLog`""
+            $args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$worker`" -root `"$work`" -setup `"$setup`" -legacy `"$legacy`" -stickyLog `"$stickyLog`" -assetsJson `"$(Join-Path $root 'old-assets.json')`""
             $process=Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -Credential $creds -LoadUserProfile -ArgumentList $args -WorkingDirectory $work -RedirectStandardOutput $stdout -RedirectStandardError $stderr -Wait -PassThru
             if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | Write-Host }
             if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | Write-Host }
