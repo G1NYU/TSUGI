@@ -225,7 +225,6 @@ impl Stage {
             prefix.extend_from_slice(&buffer[..keep]);
         }
         if count != entry.size || crc.finalize() != entry.crc { return Err("Staged entry size or CRC disagrees."); }
-        staged.file.sync_all().map_err(|_| "Could not flush staged package file.")?;
         staged.digest = format!("{:x}", digest.finalize());
         Ok(prefix)
     }
@@ -287,7 +286,41 @@ impl Stage {
     /// denies delete while the original writer is released; full readback
     /// happens after every final read-only pin is acquired, so modified
     /// bytes during the access transition cannot become verified.
+    // Individual FlushFileBuffers calls are mandatory before exposing a
+    // prepared version. They are independent on these private write-pinned
+    // files, so issue bounded concurrent requests rather than serially
+    // waiting for each file's storage round trip. Every worker is joined
+    // before sealing, and any cancellation/failure leaves no ready stage.
+    fn flush_files(&self, cancel: &AtomicBool) -> Result<()> {
+        canceled(cancel)?;
+        let files: Vec<_> = self.files.values().map(|file| &file.file).collect();
+        let concurrency = files.len().min(8);
+        if concurrency == 0 { return Ok(()); }
+        std::thread::scope(|scope| {
+            let mut workers = Vec::with_capacity(concurrency);
+            for lane in 0..concurrency {
+                let files = &files;
+                let worker = std::thread::Builder::new().spawn_scoped(scope, move || {
+                    for file in files.iter().skip(lane).step_by(concurrency) {
+                        canceled(cancel)?;
+                        file.sync_all().map_err(|_| "Could not flush staged package file.")?;
+                    }
+                    Ok(())
+                }).map_err(|_| "Could not schedule staged package flush.")?;
+                workers.push(worker);
+            }
+            let mut outcome = Ok(());
+            for worker in workers {
+                if let Err(error) = worker.join().unwrap_or(Err("Staged package flush worker failed.")) {
+                    outcome = Err(error);
+                }
+            }
+            outcome
+        })
+    }
+
     fn seal(&mut self, cancel: &AtomicBool) -> Result<String> {
+        self.flush_files(cancel)?;
         for (relative, staged) in &mut self.files {
             canceled(cancel)?;
             let path = self.root.join(relative);
