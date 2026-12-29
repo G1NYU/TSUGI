@@ -87,64 +87,131 @@ end;
         $hkcu = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
         $hklm = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
         if ((Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Lifecycle fixture needs a clean installation account' }
-        function Install-Fixture([string]$Destination,[string]$Scope='/CURRENTUSER') {
+        function Install-Fixture {
+            param([string]$Destination,[string]$Scope='/CURRENTUSER')
             $arguments = "$Scope /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=desktopicon /DIR=`"$Destination`" /LOG=`"$(Join-Path $root 'setup.log')`""
             return (Start-Process -FilePath $setup -ArgumentList $arguments -Wait -PassThru).ExitCode
         }
-        function Remove-Fixture([string]$Destination) {
+        function Remove-Fixture {
+            param([string]$Destination)
             $u=@(Get-ChildItem -LiteralPath $Destination -Filter 'unins*.exe' -File)
             if ($u.Count -ne 1) { throw 'Fixture uninstaller missing or ambiguous' }
             return (Start-Process -FilePath $u[0].FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$(Join-Path $root 'uninstall.log')`"" -Wait -PassThru).ExitCode
         }
-        function Check-Exit([int]$ExitCode,[bool]$ExpectedSuccess,[string]$Label) {
+        function Check-Exit {
+            param([int]$ExitCode,[bool]$ExpectedSuccess,[string]$Label)
             if (($ExitCode -eq 0) -ne $ExpectedSuccess) {
                 foreach ($name in @('setup.log','uninstall.log')) { $log=Join-Path $root $name; if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 100 | Write-Host } }
                 throw "$Label returned $ExitCode"
             }
         }
-        function Check-Shortcut([string]$Destination,[bool]$PerUser) {
+        function Check-Shortcut {
+            param([string]$Destination,[bool]$PerUser)
             $dir = if ($PerUser) { [Environment]::GetFolderPath('Programs') } else { [Environment]::GetFolderPath('CommonPrograms') }
             $exe = if ($PerUser) { Join-Path $Destination 'TsugiLauncher.exe' } else { Join-Path $Destination 'current/Tsugi.exe' }
             $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dir 'TSUGI/TSUGI.lnk'))
             if ($shortcut.TargetPath -ne $exe -or $shortcut.WorkingDirectory -ne (Split-Path -Parent $exe)) { throw 'Fixture shortcut target or directory mismatch' }
         }
-        Check-Exit (Install-Fixture $target) $true 'Initial per-user Setup'
-        $gate=Join-Path $target '.tsugi-versioned-gate'
-        $marker=Join-Path $target '.tsugi-versioned-user'
-        $launcher=Join-Path $target 'TsugiLauncher.exe'
-        if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($marker)) -cne "TSUGI-VERSIONED-USER-1`n") { throw 'Marker not exact ASCII LF' }
-        if ((Get-Item -LiteralPath $gate).Length -ne 0) { throw 'Gate not empty' }
-        if ((Get-FileHash $launcher).Hash -cne (Get-FileHash (Join-Path $target 'current/Tsugi.exe')).Hash) { throw 'Launcher differs from packaged application' }
-        Check-Shortcut $target $true
-        # The marker is a scope and ownership boundary. A missing marker must
-        # never let Setup overwrite or uninstall orphaned version inventory.
-        $markerBytes = [IO.File]::ReadAllBytes($marker)
-        Remove-Item -LiteralPath $marker
+        function Test-PerUserFixture {
+            $target = Join-Path $root 'Custom per user folder'
+            $hkcu = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+            $hklm = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+            $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+            if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Per-user fixture must be genuinely unelevated' }
+            if ((Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Per-user worker needs a clean installation account' }
+            Check-Exit (Install-Fixture $target) $true 'Initial per-user Setup'
+            $gate=Join-Path $target '.tsugi-versioned-gate'
+            $marker=Join-Path $target '.tsugi-versioned-user'
+            $launcher=Join-Path $target 'TsugiLauncher.exe'
+            if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($marker)) -cne "TSUGI-VERSIONED-USER-1`n") { throw 'Marker not exact ASCII LF' }
+            if ((Get-Item -LiteralPath $gate).Length -ne 0) { throw 'Gate not empty' }
+            if ((Get-FileHash $launcher).Hash -cne (Get-FileHash (Join-Path $target 'current/Tsugi.exe')).Hash) { throw 'Launcher differs from packaged application' }
+            Check-Shortcut $target $true
+            # The marker is a scope and ownership boundary. A missing marker must
+            # never let Setup overwrite or uninstall orphaned version inventory.
+            $markerBytes = [IO.File]::ReadAllBytes($marker)
+            Remove-Item -LiteralPath $marker
+            try {
+                Check-Exit (Install-Fixture $target) $false 'Repair with missing marker'
+                Check-Exit (Remove-Fixture $target) $false 'Uninstall with missing marker'
+                if (-not (Test-Path -LiteralPath $launcher)) { throw 'Malformed installation lost its stable launcher' }
+            } finally { [IO.File]::WriteAllBytes($marker,$markerBytes) }
+            $hold=[IO.File]::Open($gate,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+            try {
+                Check-Exit (Install-Fixture $target) $false 'Concurrent repair'
+                Check-Exit (Remove-Fixture $target) $false 'Concurrent uninstall'
+                if (-not (Test-Path -LiteralPath $launcher)) { throw 'Blocked uninstall removed stable launcher' }
+            } finally { $hold.Dispose() }
+            $refusal=Join-Path $target 'fixture-refuse-commit'
+            'Do not delete' | Set-Content -LiteralPath $refusal -Encoding ascii
+            $failed=Install-Fixture $target
+            if ($failed -ne 100) { throw "Native commit refusal must be observable as exit 100, got $failed" }
+            if (-not (Test-Path $refusal)) { throw 'Failed Setup deleted unowned file' }
+            Remove-Item -LiteralPath $refusal
+            Check-Exit (Install-Fixture $target) $true 'Repair after failed commit'
+            $keep=Join-Path $target 'unknown-owner-directory'
+            New-Item -ItemType Directory -Path $keep | Out-Null
+            'Retain me' | Set-Content -LiteralPath (Join-Path $keep 'keep.txt') -Encoding ascii
+            Check-Exit (Remove-Fixture $target) $true 'Per-user uninstall'
+            foreach ($file in @($gate,$marker,$launcher)) { if (Test-Path -LiteralPath $file) { throw "Owned file not removed: $file" } }
+            if (-not (Test-Path -LiteralPath (Join-Path $keep 'keep.txt'))) { throw 'Unknown directory was removed' }
+            if ((Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Per-user registration remains' }
+                Write-Host 'PASS: genuinely unelevated per-user lifecycle and handle-bound gate cleanup'
+        }
+        # Hosted Windows runners may run as administrator with no split token.
+        # Execute the entire per-user test under a disposable standard account,
+        # not merely /CURRENTUSER on an elevated parent process. The trusted
+        # installer remains read-only to that account; only a test subdir is writable.
+        $parentPrincipal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+        if (-not $parentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'LifecycleOnly needs an administrative test parent for All Users and the elevated negative' }
+        $userName='tsugiqa'+[Guid]::NewGuid().ToString('N').Substring(0,10)
+        $password=ConvertTo-SecureString (([Guid]::NewGuid().ToString('N'))+'Aa1!') -AsPlainText -Force
+        $testUser=New-LocalUser -Name $userName -Password $password -AccountNeverExpires -PasswordNeverExpires -Description 'Disposable TSUGI installer QA standard user'
+        $accountSid=$testUser.SID.Value
         try {
-            Check-Exit (Install-Fixture $target) $false 'Repair with missing marker'
-            Check-Exit (Remove-Fixture $target) $false 'Uninstall with missing marker'
-            if (-not (Test-Path -LiteralPath $launcher)) { throw 'Malformed installation lost its stable launcher' }
-        } finally { [IO.File]::WriteAllBytes($marker,$markerBytes) }
-        $hold=[IO.File]::Open($gate,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
-        try {
-            Check-Exit (Install-Fixture $target) $false 'Concurrent repair'
-            Check-Exit (Remove-Fixture $target) $false 'Concurrent uninstall'
-            if (-not (Test-Path -LiteralPath $launcher)) { throw 'Blocked uninstall removed stable launcher' }
-        } finally { $hold.Dispose() }
-        $refusal=Join-Path $target 'fixture-refuse-commit'
-        'Do not delete' | Set-Content -LiteralPath $refusal -Encoding ascii
-        $failed=Install-Fixture $target
-        if ($failed -ne 100) { throw "Native commit refusal must be observable as exit 100, got $failed" }
-        if (-not (Test-Path $refusal)) { throw 'Failed Setup deleted unowned file' }
-        Remove-Item -LiteralPath $refusal
-        Check-Exit (Install-Fixture $target) $true 'Repair after failed commit'
-        $keep=Join-Path $target 'unknown-owner-directory'
-        New-Item -ItemType Directory -Path $keep | Out-Null
-        'Retain me' | Set-Content -LiteralPath (Join-Path $keep 'keep.txt') -Encoding ascii
-        Check-Exit (Remove-Fixture $target) $true 'Per-user uninstall'
-        foreach ($file in @($gate,$marker,$launcher)) { if (Test-Path -LiteralPath $file) { throw "Owned file not removed: $file" } }
-        if (-not (Test-Path -LiteralPath (Join-Path $keep 'keep.txt'))) { throw 'Unknown directory was removed' }
-        if ((Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Per-user registration remains' }
+            # Explicitly ensure the new account is a standard user, never an administrator.
+            $users=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+            $group=Get-LocalGroup -SID $users
+            if (-not (Get-LocalGroupMember -Group $group | Where-Object { $_.SID -eq $testUser.SID })) {
+                Add-LocalGroupMember -Group $group -Member $testUser
+            }
+            $work=Join-Path $root 'standard-user-work'
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            $worker=Join-Path $root 'worker.ps1'
+            $workerHeader=@'
+param([string]$root,[string]$setup)
+$ErrorActionPreference='Stop'
+# Start-Process credentials use a new profile; don't reuse an administrator's
+# inherited environment paths when invoking per-user Windows components.
+$env:USERPROFILE=[Environment]::GetFolderPath('UserProfile')
+$env:LOCALAPPDATA=[Environment]::GetFolderPath('LocalApplicationData')
+$env:APPDATA=[Environment]::GetFolderPath('ApplicationData')
+$env:TEMP=Join-Path $env:LOCALAPPDATA 'Temp'
+$env:TMP=$env:TEMP
+New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
+'@
+            $definitions=@('Install-Fixture','Remove-Fixture','Check-Exit','Check-Shortcut','Test-PerUserFixture') | ForEach-Object {
+                "function $_ {`n$((Get-Command $_ -CommandType Function).Definition)`n}"
+            }
+            ($workerHeader + "`n" + ($definitions -join "`n") + "`nTest-PerUserFixture`n") | Set-Content -LiteralPath $worker -Encoding utf8
+            & icacls.exe $root /grant "*${accountSid}:(OI)(CI)RX" /T /C | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Could not grant read-only fixture access to the standard worker' }
+            & icacls.exe $work /grant "*${accountSid}:(OI)(CI)M" /T /C | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Could not grant standard-user test directory access' }
+            $hashBefore=(Get-FileHash -LiteralPath $setup).Hash
+            $creds=[PSCredential]::new("$env:COMPUTERNAME\$userName",$password)
+            $stdout=Join-Path $work 'worker.log'
+            $stderr=Join-Path $work 'worker-errors.log'
+            $args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$worker`" -root `"$work`" -setup `"$setup`""
+            $process=Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -Credential $creds -LoadUserProfile -ArgumentList $args -WorkingDirectory $work -RedirectStandardOutput $stdout -RedirectStandardError $stderr -Wait -PassThru
+            if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | Write-Host }
+            if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | Write-Host }
+            if ($process.ExitCode -ne 0) { throw "Standard-user fixture exited $($process.ExitCode)" }
+            if ((Get-FileHash -LiteralPath $setup).Hash -cne $hashBefore) { throw 'Standard worker modified the trusted installer' }
+        } finally {
+            Remove-LocalUser -SID $testUser.SID -ErrorAction SilentlyContinue
+            Get-CimInstance Win32_UserProfile | Where-Object { $_.SID -eq $accountSid -and -not $_.Loaded -and -not $_.Special } | Remove-CimInstance -ErrorAction SilentlyContinue
+        }
         # Real elevated Setup token with /CURRENTUSER must fail before it
         # creates installation state or invokes a writable launcher.
         $elevatedTarget=Join-Path $root 'Elevated current user must refuse'
