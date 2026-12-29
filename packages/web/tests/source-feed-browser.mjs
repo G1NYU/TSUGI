@@ -156,6 +156,14 @@ export async function verifySourceFeedBrowser({ browser, origin, installDesktopF
       await page.waitForFunction(target=>JSON.parse(localStorage.getItem('tsugi-reader-feed-v1')).sources.find(source=>source.sourceId==='12345')?.mode===target,target);
     };
     await selectModeWithKeyboard('latest','l','ArrowDown');
+    await page.keyboard.press('Tab');
+    assert.match(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? ''), /Remove Alpha fixture from Feed/);
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await mode.evaluate(node=>document.activeElement===node),true,'reverse tab returns focus to the same mode selector');
+    // Chromium's native select typeahead accumulates letters for roughly one
+    // second even across focus transitions. Begin a fresh keyboard interaction
+    // instead of accidentally typing the nonexistent "lp" prefix.
+    await page.waitForTimeout(1200);
     await selectModeWithKeyboard('popular','p','ArrowUp');
     await page.keyboard.press('Tab');
     assert.match(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? ''), /Remove Alpha fixture from Feed/);
