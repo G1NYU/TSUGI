@@ -65,7 +65,19 @@ const PE_FILES: &[&str] = &[
     "current/vault-tools/aria2-next.exe", "current/media-tools/ffmpeg.exe",
     "current/media-tools/ffprobe.exe",
 ];
-const FONTS: &[&str] = &["amanojaku", "interface-regular", "interface-medium", "interface-semibold", "noto-jp"];
+// Protocol-1 release payload's actual bundled font families. Keep the
+// native TTFs exact and the web font stems bound to the bundler's static
+// font directory/hash convention (not arbitrary substring matches).
+const NATIVE_FONTS: &[&str] = &[
+    "current/web/native-fonts/Onest-Regular.ttf",
+    "current/web/native-fonts/Outfit-SemiBold.ttf",
+];
+const FONTS: &[(&str, &str)] = &[
+    ("default","woff2"), ("onest-latin","woff2"), ("outfit-latin","woff2"),
+    ("inter-latin-400-normal","woff2"), ("inter-latin-500-normal","woff2"),
+    ("inter-latin-600-normal","woff2"), ("inter-latin-700-normal","woff2"),
+    ("noto-jp","otf"),
+];
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -362,14 +374,23 @@ fn inventory(entries: &[Entry], legacy: bool) -> Result<()> {
     if files.get("BUILD-INFO.json").copied().unwrap_or(0) > MAX_BUILD_INFO {
         return Err("Package build identity exceeds limit.");
     }
-    for font in if legacy { &[][..] } else { FONTS } {
-        let found = files.keys().any(|path| {
-            let lower = path.to_ascii_lowercase();
-            lower.starts_with("current/web/") &&
-                (lower.ends_with(".otf") || lower.ends_with(".woff2")) &&
-                (lower.contains(&format!("{font}-")) || lower.contains(&format!("{font}.")))
-        });
-        if !found { return Err("Required portable font missing."); }
+    if !legacy {
+        for path in NATIVE_FONTS {
+            if files.get(path).is_none_or(|size| *size == 0) {
+                return Err("Required portable native font missing.");
+            }
+        }
+        for (font, extension) in FONTS {
+            let prefix = format!("{font}.");
+            let found = files.iter().any(|(path,size)| {
+                if *size == 0 { return false; }
+                let Some(name) = path.strip_prefix("current/web/static/font/")
+                    .and_then(|path| path.strip_prefix(&prefix)) else { return false };
+                let Some((digest, ext)) = name.rsplit_once('.') else { return false };
+                ext == *extension && hex(digest,10)
+            });
+            if !found { return Err("Required portable font missing."); }
+        }
     }
     Ok(())
 }
@@ -507,8 +528,15 @@ mod tests {
                 else if PE_FILES.contains(name) && !bad_pe { pe() } else { b"fixture".to_vec() };
             writer.write_all(&data).unwrap();
         }
-        for font in FONTS {
-            writer.start_file(format!("current/web/assets/{font}-fixture.woff2"), options).unwrap();
+        for native in NATIVE_FONTS {
+            if Some(*native) == omit { continue; }
+            writer.start_file(*native, options).unwrap();
+            writer.write_all(b"font").unwrap();
+        }
+        for (font,extension) in FONTS {
+            let path=format!("current/web/static/font/{font}.0123456789.{extension}");
+            if Some(path.as_str()) == omit { continue; }
+            writer.start_file(path, options).unwrap();
             writer.write_all(b"font").unwrap();
         }
         if let Some((name,data)) = extra { writer.start_file(name,options).unwrap(); writer.write_all(data).unwrap(); }
@@ -571,7 +599,7 @@ mod tests {
         let first = staging::probe_source(Cursor::new(bytes.clone()),length,&digest,COMMIT,&cancel).unwrap();
         let second = staging::probe_source(Cursor::new(bytes.clone()),length,&digest,COMMIT,&cancel).unwrap();
         assert_eq!(first,second,"staged tree identity is independent of disposable directory");
-        assert_eq!(first.files,REQUIRED.len()+DESIGN.len()+FONTS.len());
+        assert_eq!(first.files,REQUIRED.len()+DESIGN.len()+NATIVE_FONTS.len()+FONTS.len());
         assert!(first.directories > 0);
         assert_eq!(first.tree_sha256.len(),64);
         assert_eq!(first.package.sha256,digest);
@@ -724,12 +752,28 @@ mod tests {
     }
 
     #[test]
+    fn production_font_inventory_requires_actual_bundled_family_and_path() {
+        let missing="current/web/static/font/onest-latin.0123456789.woff2";
+        assert!(inspect(fixture(None,Some(missing),COMMIT,false)).is_err());
+        for (alias,data) in [
+            ("current/web/static/font/onest-latin.invalid.woff2",&b"font"[..]),
+            ("current/web/static/font/onest-latin.0123456789.otf",&b"font"[..]),
+            ("current/web/assets/onest-latin.0123456789.woff2",&b"font"[..]),
+            ("current/web/static/font/not-onest-latin.0123456789.woff2",&b"font"[..]),
+            ("current/web/static/font/onest-latin.0123456789.woff2",&b""[..]),
+        ] {
+            assert!(inspect(fixture(Some((alias,data)),Some(missing),COMMIT,false)).is_err(),"{alias}");
+        }
+        assert!(inspect(fixture(None,Some(NATIVE_FONTS[0]),COMMIT,false)).is_err());
+    }
+
+    #[test]
     fn accepts_complete_matching_read_only_package() {
         let bytes = fixture(None,None,COMMIT,false);
         let report = inspect(bytes.clone()).unwrap();
         assert_eq!(report.source_commit,COMMIT);
         assert_eq!(report.package_bytes,bytes.len() as u64);
-        assert_eq!(report.entries,REQUIRED.len()+DESIGN.len()+FONTS.len());
+        assert_eq!(report.entries,REQUIRED.len()+DESIGN.len()+NATIVE_FONTS.len()+FONTS.len());
         assert!(report.unpacked_bytes > 0);
     }
     #[test]
