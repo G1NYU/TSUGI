@@ -224,6 +224,7 @@ use std::{fs::{self, File, OpenOptions}, io::{Read, Write},
 
 const JOURNAL: &str = "active-version.json";
 const LOCK: &str = "version-transaction.lock";
+const PREPARATION_LOCK: &str = "version-preparation.lock";
 const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 const REPARSE_POINT: u32 = 0x400;
 const MOVEFILE_REPLACE_EXISTING: u32 = 1;
@@ -250,30 +251,16 @@ impl JournalStore {
         let (root, pins) = pin_local_parent(root)?;
         let user = CurrentUser::get()?;
         user.verify(&root, true)?;
-        let lock_path = root.join(LOCK);
-        let lock = match OpenOptions::new().read(true).write(true)
-            .create_new(true).share_mode(3).custom_flags(OPEN_REPARSE_POINT)
-            .open(&lock_path)
-        {
-            Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                user.verify_descendant(&lock_path, false)?;
-                OpenOptions::new().read(true).write(true).share_mode(3)
-                    .custom_flags(OPEN_REPARSE_POINT).open(&lock_path)
-                    .map_err(|_| "Could not open version transaction lock.")?
-            },
-            Err(_) => return Err("Could not create version transaction lock."),
-        };
-        user.verify_descendant(&lock_path, false)?;
-        let meta = lock.metadata().map_err(|_| "Could not inspect version transaction lock.")?;
-        if !meta.is_file() || meta.len() != 0 || meta.file_attributes() & REPARSE_POINT != 0 {
-            return Err("Invalid version transaction lock.");
-        }
-        lock.try_lock().map_err(|_| "Another version transaction is active.")?;
+        let lock = open_lock(&root,&user,LOCK)?;
         Ok(Self { root, user, _pins: pins, _lock: lock })
     }
 
     pub(super) fn root(&self) -> &Path { &self.root }
+
+    /// Separate private lock for preparation. The controller may release
+    /// its launch-selection lock while transfer/READY waits without allowing
+    /// a second preparation controller to stage for the same installation.
+    pub fn preparation_lease(&self) -> Result<File> { open_lock(&self.root,&self.user,PREPARATION_LOCK) }
 
     pub fn load(&self) -> Result<Option<Journal>> {
         let path = self.root.join(JOURNAL);
@@ -334,6 +321,31 @@ impl JournalStore {
         }
         result
     }
+}
+
+fn open_lock(root:&Path,user:&CurrentUser,name:&str)->Result<File>{
+        let lock_path = root.join(name);
+        let lock = match OpenOptions::new().read(true).write(true)
+            .create_new(true).share_mode(3).custom_flags(OPEN_REPARSE_POINT)
+            .open(&lock_path)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                user.verify_descendant(&lock_path, false)?;
+                OpenOptions::new().read(true).write(true).share_mode(3)
+                    .custom_flags(OPEN_REPARSE_POINT).open(&lock_path)
+                    .map_err(|_| "Could not open version transaction lock.")?
+            },
+            Err(_) => return Err("Could not create version transaction lock."),
+        };
+        user.verify_descendant(&lock_path, false)?;
+        let meta = lock.metadata().map_err(|_| "Could not inspect version transaction lock.")?;
+        if !meta.is_file() || meta.len() != 0 || meta.file_attributes() & REPARSE_POINT != 0 {
+            return Err("Invalid version transaction lock.");
+        }
+        lock.try_lock().map_err(|_| "Another version transaction is active.")?;
+
+        Ok(lock)
 }
 
 fn wide(path: &Path) -> Result<Vec<u16>> {
