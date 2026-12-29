@@ -127,6 +127,7 @@
   color: #fff;
   filter: drop-shadow(0 0 3px #ffffffb3) drop-shadow(0 0 7px #ffffff55);
 }
+.tsugi-hub-dock-button[data-preview=true][data-world] .tsugi-hub-dock-glyph { filter: none; }
 .tsugi-hub-dock-button[data-preview=true] .tsugi-hub-dock-label { opacity: 1; }
 .tsugi-hub-dock-button[data-world=video] .tsugi-hub-dock-label { font-size: 10px; }
 .tsugi-hub-dock .tsugi-hub-dock-button[data-focus=own]:focus-visible { outline: 2px solid #fff; outline-offset: -5px; }

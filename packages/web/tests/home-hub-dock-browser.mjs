@@ -135,6 +135,21 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
         }
         assert.equal(await home.getByRole('heading', { name: 'Media hubs', exact: true }).count(), 0);
         assert.equal(await nav.locator('.tsugi-hub-dock-label').count(), 4);
+        const filledGlyphs = await nav.locator('.tsugi-hub-dock-glyph > svg').evaluateAll(nodes => nodes.map(svg => {
+          const path = svg.querySelector('path');
+          const bounds = path.getBBox();
+          return { fill: getComputedStyle(path).fill, color: getComputedStyle(svg).color, stroke: getComputedStyle(path).stroke,
+            rule: getComputedStyle(path).fillRule, shape: path.getAttribute('d'), bounds: [bounds.x, bounds.y, bounds.width, bounds.height] };
+        }));
+        assert.equal(filledGlyphs.length,4,'each Home destination has a filled glyph');
+        assert.equal(new Set(filledGlyphs.map(icon=>icon.shape)).size,4,'four distinct silhouettes');
+        for (const icon of filledGlyphs) {
+          assert.equal(icon.fill,icon.color,'flat icon follows its current foreground');
+          assert.equal(icon.stroke,'none','no outline');
+          assert.equal(icon.rule,'evenodd','negative-space details remain transparent');
+          const [x,y,w,h]=icon.bounds;
+          assert.ok(w>=18&&h>=14&&x>=1&&y>=1&&x+w<=23&&y+h<=23,'optically balanced icon on 24px grid');
+        }
         assert.equal(await home.getByRole('button', { name: 'Make it yours', exact: true }).count(), 0);
         assert.equal(await home.getByRole('button', { name: 'Introduction', exact: true }).count(), 1);
         assert.ok(await nav.evaluate(node => {
