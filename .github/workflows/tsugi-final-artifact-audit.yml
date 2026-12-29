@@ -1,0 +1,38 @@
+name: Final private candidate artifact audit
+on:
+  push:
+    branches: [research/tsugi-1.1.8-final-artifact-audit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Independently verify immutable candidate archive and both released-format files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          artifact=18159607080
+          digest=f81fc42681604c916ffe9d137435aad991c8858cb61e2435cb04c3062c02e684
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" | jq -e --arg digest "sha256:$digest" '.name=="tsugi-v1.1.8-test-windows-x64" and .digest==$digest and .workflow_run.id==52554455336 and .workflow_run.head_sha=="75940ec1c64102354e8897980eda114d3730a72f"' >/dev/null
+          curl -fsSL --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -o candidate.zip "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip"
+          echo "$digest  candidate.zip" | sha256sum -c
+          mkdir artifact
+          unzip -q candidate.zip -d artifact
+          (cd artifact && sha256sum -c SHA256SUMS.txt && cat SHA256SUMS.txt)
+          cat artifact/INSTALLER-INFO.json
+          cat artifact/NATIVE-REUSE-INFO.json
+          cat artifact/native-install-migration/final-nondiagnostic-migration.json
+          python3 - <<'PY'
+          import json,zipfile
+          with zipfile.ZipFile("artifact/Tsugi-windows-x64.zip") as z:
+              build=json.loads(z.read("BUILD-INFO.json"))
+              assert build["commit"]=="75940ec1c64102354e8897980eda114d3730a72f"
+              assert str(build["run_id"])=="52554455336"
+              assert build["ref"]=="refs/heads/research/tsugi-1.1.8-test"
+              assert build["releaseVersion"]=="1.1.8" and build["launcher_protocol"]==1
+              print("PASS exact portable source, run, version and launcher protocol")
+          PY
