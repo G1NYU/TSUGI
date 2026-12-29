@@ -29,7 +29,7 @@ unsafe extern "system" {
 
 // Acquire DELETE access on the original verified handle; never reopen by
 // pathname after verifying and releasing it. Disallow delete/write sharing.
-fn retirement_pin(path: &Path, directory: bool) -> Result<File> {
+pub(super) fn retirement_pin(path: &Path, directory: bool) -> Result<File> {
     let access = DELETE | if directory { FILE_READ_ATTRIBUTES } else { GENERIC_READ };
     let flags = OPEN_REPARSE_POINT | if directory { BACKUP_SEMANTICS } else { 0 };
     let file = OpenOptions::new().access_mode(access).share_mode(if directory {3} else {1})
@@ -42,7 +42,7 @@ fn retirement_pin(path: &Path, directory: bool) -> Result<File> {
     Ok(file)
 }
 
-fn delete_pinned(file: File) -> Result<()> {
+pub(super) fn delete_pinned(file: File) -> Result<()> {
     // FileDispositionInfo (4) takes FILE_DISPOSITION_INFO, a BOOLEAN.
     // SAFETY: the live owned handle has DELETE access, and info is an
     // initialized one-byte structure for the duration of this call.
@@ -415,7 +415,8 @@ mod tests {
         let version = Version::Staged {commit:"b".repeat(40),nonce:nonce.clone(),
             package_sha256:"c".repeat(64),tree_sha256:format!("{:x}",tree.finalize())};
         let inventory = Inventory {version:version.clone(),directories,files};
-        let manifest = inventory.write(&store).unwrap();
+        let lease=store.preparation_lease().unwrap();
+        let manifest = inventory.write(&lease).unwrap();
         assert_eq!(recorded_versions(&store).unwrap(),vec![version.clone()]);
         let bad_manifest = root.join(format!("stage-{}.json","2".repeat(32)));
         fs::copy(&manifest,&bad_manifest).unwrap();
@@ -432,7 +433,9 @@ mod tests {
         assert!(!stage.exists());
         assert!(!manifest.exists());
         assert!(recorded_versions(&store).unwrap().is_empty());
+        drop(lease);
         drop(store);
+        fs::remove_file(root.join("version-preparation.lock")).unwrap();
         fs::remove_file(root.join("active-version.json")).unwrap();
         fs::remove_file(root.join("version-transaction.lock")).unwrap();
         fs::remove_dir(root).unwrap();
