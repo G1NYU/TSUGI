@@ -121,6 +121,18 @@ type
     Attributes, CreateLow, CreateHigh, AccessLow, AccessHigh, WriteLow, WriteHigh,
     Serial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow: Cardinal;
   end;
+#ifdef MachineUpdater
+  TSidAuthority = record
+    Value: array[0..5] of Byte;
+  end;
+  TTokenOwner = record
+    Owner: THandle;
+  end;
+  TTokenOwnerBuffer = record
+    Owner: THandle;
+    SidStorage: array[0..67] of Byte;
+  end;
+#endif
 
 { Native dark palette matching the app's reference: foreground pill/fill,
   muted rounded track, stage caption below. TColor uses BGR order. }
@@ -588,6 +600,60 @@ begin
   end;
 end;
 
+#ifdef MachineUpdater
+function CurrentSetupProcess: THandle;
+  external 'GetCurrentProcess@kernel32.dll stdcall';
+function OpenSetupToken(Process: THandle; DesiredAccess: Cardinal; var Token: THandle): Integer;
+  external 'OpenProcessToken@advapi32.dll stdcall';
+function AllocateSetupSid(var Authority: TSidAuthority; Count: Byte;
+  Sub0, Sub1, Sub2, Sub3, Sub4, Sub5, Sub6, Sub7: Cardinal; var Sid: THandle): Integer;
+  external 'AllocateAndInitializeSid@advapi32.dll stdcall';
+function FreeSetupSid(Sid: THandle): THandle;
+  external 'FreeSid@advapi32.dll stdcall';
+function SetSetupTokenOwner(Token: THandle; InfoClass: Cardinal; var Owner: TTokenOwner; Size: Cardinal): Integer;
+  external 'SetTokenInformation@advapi32.dll stdcall';
+function GetSetupTokenOwner(Token: THandle; InfoClass: Cardinal; var Owner: TTokenOwnerBuffer; Size: Cardinal; var Written: Cardinal): Integer;
+  external 'GetTokenInformation@advapi32.dll stdcall';
+function SameSetupSid(A, B: THandle): Integer;
+  external 'EqualSid@advapi32.dll stdcall';
+
+function EstablishMachineTokenOwner: Boolean;
+var
+  Authority: TSidAuthority;
+  I: Integer;
+  Token, AdminSid: THandle;
+  Wanted: TTokenOwner;
+  Actual: TTokenOwnerBuffer;
+  Written: Cardinal;
+begin
+  Result := False;
+  if not IsAdmin then Exit;
+  for I := 0 to 4 do Authority.Value[I] := 0;
+  Authority.Value[5] := 5; { SECURITY_NT_AUTHORITY }
+  AdminSid := 0;
+  Token := 0;
+  if AllocateSetupSid(Authority, 2, 32, 544, 0, 0, 0, 0, 0, 0, AdminSid) = 0 then Exit;
+  try
+    { TOKEN_QUERY | TOKEN_ADJUST_DEFAULT. Default owner must be BA,
+      not an individual split-token user's SID, before creating any
+      machine files. Independently query the effective owner after set. }
+    if OpenSetupToken(CurrentSetupProcess, $88, Token) = 0 then Exit;
+    try
+      Wanted.Owner := AdminSid;
+      if SetSetupTokenOwner(Token, 4, Wanted, SizeOf(Wanted)) = 0 then Exit;
+      Written := 0;
+      if GetSetupTokenOwner(Token, 4, Actual, SizeOf(Actual), Written) = 0 then Exit;
+      Result := (Written <= SizeOf(Actual)) and (Actual.Owner <> 0) and
+        (SameSetupSid(Actual.Owner, AdminSid) <> 0);
+    finally
+      CloseVersionedGate(Token);
+    end;
+  finally
+    FreeSetupSid(AdminSid);
+  end;
+end;
+#endif
+
 function RunMachineMaintenance(Uninstalling: Boolean; Mode: String): Boolean;
 var
   Helper, Directory, Installed: String;
@@ -600,6 +666,10 @@ begin
 #ifdef MachineUpdater
   if not (VersionedMachineScope and IsAdmin) then Exit;
   try
+    if not EstablishMachineTokenOwner then begin
+      Log('TSUGI could not establish the protected machine token owner.');
+      Exit;
+    end;
     Directory := ExpandConstant('{tmp}');
     if not OrdinaryFilePath(Directory) then Exit;
     Helper := AddBackslash(Directory) + 'TsugiMachineUpdater.exe';
