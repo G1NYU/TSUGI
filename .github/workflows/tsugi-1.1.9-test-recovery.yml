@@ -163,7 +163,7 @@ jobs:
         with:
           name: kai-browser-evidence-shard-0
           path: ${{ runner.temp }}/kai-release-previews/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
 
   package:
@@ -221,6 +221,11 @@ jobs:
           Fetch-ExactArtifact $env:RENDERER_ID 'kai-validated-renderer' $env:RENDERER_DIGEST $env:ORIGINAL_RUN $env:ORIGINAL_SOURCE 'stage/current/web'
           Fetch-ExactArtifact $env:SOURCE_ID 'kai-aria2-corresponding-source' $env:SOURCE_DIGEST $env:ORIGINAL_RUN $env:ORIGINAL_SOURCE 'stage/current/vault-tools/source'
           Fetch-ExactArtifact $env:SHARD0_ID 'kai-browser-evidence-shard-0' $env:SHARD0_DIGEST $env:GITHUB_RUN_ID $env:GITHUB_SHA 'current-browser-evidence'
+          $all=$env:RECOVERY_BROWSER_VERIFIERS.Split(',')
+          $assigned=@(for($i=0;$i -lt $all.Length;$i+=4){$all[$i]})
+          $selected="Selected independent browser verifiers (not full smoke): $($assigned -join ', ')"
+          $browserLog=Get-Content -LiteralPath 'current-browser-evidence/browser-verification.log'
+          if ($all.Length -ne 106 -or $assigned.Count -ne 27 -or $browserLog -cnotcontains $selected -or ($browserLog -match '^FAIL:')) {throw 'Exact recovered browser assignment evidence mismatch'}
           @{format=1; repository=$env:GITHUB_REPOSITORY; source_commit=$env:GITHUB_SHA; run=$env:GITHUB_RUN_ID;
             native_artifact_id=$env:NATIVE_ID; native_artifact_sha256=($env:NATIVE_DIGEST -replace '^sha256:','');
             renderer_artifact_id=$env:RENDERER_ID; renderer_artifact_sha256=($env:RENDERER_DIGEST -replace '^sha256:','');
