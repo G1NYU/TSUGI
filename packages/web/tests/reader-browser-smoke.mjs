@@ -138,7 +138,7 @@ import { verifyReaderProgressRaceBrowser } from './reader-progress-race-browser.
 import { verifyReaderPagedProgressBrowser } from './reader-paged-progress-browser.mjs';
 import { verifyReaderRepositoriesBrowser } from './reader-repositories-browser.mjs';
 import { verifySupportSummaryBrowser } from './support-summary-browser.mjs';
-import { verifyMangaChapterBandsBrowser, verifyReaderDownloadsBrowser } from './reader-downloads-browser.mjs';
+import { verifyMangaChapterBandsBrowser, verifyReaderDownloadsBrowser, verifyMangaDownloadPresetsBrowser } from './reader-downloads-browser.mjs';
 import { verifyLocalComicImportBrowser } from './local-comic-import-browser.mjs';
 import { verifyAddonConfigurationBrowser, verifyMoviesHomePerformanceBrowser, verifyMoviesRestoreBridgeBrowser, verifyStremioAddonsBrowser, verifyWatchSettingsEntryBrowser, verifyWatchSpotlightArtworkBrowser, verifyWatchDirectNextBrowser } from './stremio-addons-browser.mjs';
 import { verifySourceHealthBrowser } from './source-health-browser.mjs';
@@ -1148,6 +1148,7 @@ readerSmoke: try {
     ['verifyExplorerAudioBrowser', browser => verifyExplorerAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySupportSummaryBrowser', browser => verifySupportSummaryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMangaChapterBandsBrowser', browser => verifyMangaChapterBandsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMangaDownloadPresetsBrowser', browser => verifyMangaDownloadPresetsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderDownloadsBrowser', browser => verifyReaderDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLocalComicImportBrowser', browser => verifyLocalComicImportBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
   ];

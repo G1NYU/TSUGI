@@ -136,3 +136,38 @@ describe('explicit queue changes and uncertain outcomes', () => {
     controller.setActive(false);
   });
 });
+
+import { mangaDownloadReview, mangaReviewCanDownload, type MangaDownloadChapter } from '../src/app/read/manga-download-presets';
+
+const chapter = (id: number, patch: Partial<MangaDownloadChapter> = {}): MangaDownloadChapter => ({
+  id, chapterNumber: id, name: `Original ${id}`, lastPageRead: 0, pageCount: 8, isRead: false, ...patch,
+});
+describe('Manga download selection presets', () => {
+  it('takes oldest missing unread chapters in numeric order, excludes all completed/queued/locked/read versions, and never resolves ambiguous releases', () => {
+    const chapters = [chapter(8), chapter(7, { name: '🔒 Original 7' }), chapter(6, { isRead: true }), chapter(5),
+      chapter(105, { chapterNumber: 5, scanlator: 'Alternate' }), chapter(4), chapter(3, { isDownloaded: true }),
+      chapter(103, { chapterNumber: 3 }), chapter(2), chapter(1), ...Array.from({ length: 110 }, (_, index) => chapter(9 + index))];
+    // Alternate fixture IDs must be unique, even when chapter numbers match.
+    chapters[4].id = 205; chapters[7].id = 203;
+    for (const count of [10, 25, 50, 100] as const) {
+      const review = mangaDownloadReview(chapters, { kind: 'next', count }, [2], 1);
+      expect(review.chapters.map(row => row.id)).toEqual([1, 4, 8, ...Array.from({ length: count - 3 }, (_, index) => 9 + index)]);
+      expect(review.ambiguous).toBe(1); expect(review.unavailable).toBe(3);
+      expect(mangaReviewCanDownload(review)).toBe(true);
+    }
+  });
+  it('keeps All unread exact even above one batch and refuses insufficient global queue capacity', () => {
+    const chapters = Array.from({ length: 105 }, (_, index) => chapter(index + 1));
+    const review = mangaDownloadReview(chapters, { kind: 'unread' }, [], 0);
+    expect(review.chapters).toHaveLength(105); expect(mangaReviewCanDownload(review)).toBe(false);
+    expect(mangaReviewCanDownload(mangaDownloadReview(chapters, { kind: 'next', count: 25 }, [], 980))).toBe(false);
+  });
+  it('uses exact numeric inclusive ranges including decimals, can select read chapters explicitly and refuses inferred or ambiguous numbering', () => {
+    const chapters = [chapter(1), chapter(2, { chapterNumber: 1.5, isRead: true }), chapter(3, { chapterNumber: 2 }),
+      chapter(4, { chapterNumber: 2 }), chapter(5, { chapterNumber: undefined, name: 'Chapter 1.9' }), chapter(6, { chapterNumber: 3 })];
+    const review = mangaDownloadReview(chapters, { kind: 'range', from: 1.5, to: 2 }, [], 0);
+    expect(review.chapters.map(row => row.id)).toEqual([2]); expect(review.ambiguous).toBe(1);
+    for (const [from,to] of [[NaN,2],[0,Infinity],[2,1],[-1,2]]) expect(mangaDownloadReview(chapters,{kind:'range',from,to},[],0).chapters).toEqual([]);
+    expect(mangaDownloadReview(chapters, { kind: 'next', count: 10 }, [], 0).unknownOrder).toBe(true);
+  });
+});

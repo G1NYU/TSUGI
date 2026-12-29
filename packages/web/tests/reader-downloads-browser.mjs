@@ -368,3 +368,68 @@ export async function verifyReaderDownloadsBrowser({ browser, origin, installDes
     console.log('PASS: explicit bounded chapter downloads, cached status refresh, tonal queue progress, pause/resume, selected retry/cancel, visible-only polling, stale recovery, uncertainty without replay and preserved progress/media.');
   } finally { await page.close(); }
 }
+
+export async function verifyMangaDownloadPresetsBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+  const page = await browser.newPage({ viewport: { width: 2048, height: 1124 }, locale: 'en-GB', reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const read = page.locator('[data-page="read"]');
+  const tools = read.locator('[data-ui="manga-download-presets"]');
+  const choice = tools.getByRole('combobox', { name: 'Download chapters' });
+  const review = tools.getByRole('region', { name: 'Chapter download review' });
+  const exact = () => review.getByRole('list', { name: 'Exact chapters to download' }).locator('li').allTextContents();
+  const mutations = () => page.evaluate(() => window.__readerDownloadsFixture.mutations);
+  async function reviewChoice(value) {
+    await choice.selectOption(value);
+    await tools.getByRole('button', { name: 'Review chapters', exact: true }).click();
+    await review.waitFor();
+  }
+  try {
+    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installReaderDownloadsFixture.toString()})();
+      const chapters = window.__readerDownloadsFixture.chapters;
+      chapters.push({ ...chapters[9], id: 901, scanlator: 'Alternate fixture' });
+      for(let n=104;n<=120;n++)chapters.push({ ...chapters[6], id:n+10, chapterNumber:n, name:'Chapter '+n });` });
+    await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    await read.locator('.tsugi-manga-card').filter({ hasText: 'Tsugi Original Fixture' }).click();
+    await choice.waitFor();
+    await reviewChoice('10');
+    assert.deepEqual(await exact(), [1,4,5,7,8,9,11,12,13,14].map(n => 'Chapter '+n));
+    assert.deepEqual(await mutations(), [], 'review must not enqueue anything');
+    for (const width of [2048, 440]) {
+      await page.setViewportSize({ width, height: width===2048?1124:840 });
+      await tools.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+      const bounds = await tools.evaluate(node => ({ width:node.clientWidth, scroll:node.scrollWidth, controls:[...node.querySelectorAll('button,select')].map(control=>control.getBoundingClientRect().height) }));
+      assert.ok(bounds.scroll <= bounds.width + 2, `preset review fits ${width}px`);
+      assert.ok(bounds.controls.every(height=>height>=44), `review controls retain readable hit areas: ${JSON.stringify(bounds)}`);
+      if (screenshotDir) await page.screenshot({path:join(screenshotDir,`manga-download-presets-${width}.png`),animations:'disabled'});
+    }
+    for (const value of ['25','50','100']) {
+      await reviewChoice(value);
+      assert.equal((await exact()).length,Number(value));
+      assert.deepEqual(await mutations(),[]);
+    }
+    await reviewChoice('unread');
+    await review.getByText('A batch can contain at most 100 chapters. Choose Next 100 unread or a smaller chapter range.').waitFor();
+    assert.ok(await review.getByRole('button',{name:/Download reviewed chapters/}).isDisabled());
+    await choice.selectOption('range');
+    await tools.getByRole('spinbutton',{name:'First chapter number'}).fill('4');
+    await tools.getByRole('spinbutton',{name:'Last chapter number'}).fill('11');
+    await tools.getByRole('button',{name:'Review chapters',exact:true}).click();
+    await review.waitFor();
+    assert.deepEqual(await exact(), [4,5,7,8,9,11].map(n => 'Chapter '+n));
+    await page.evaluate(()=> { window.__readerDownloadsFixture.chapters.find(chapter=>chapter.id===14).isDownloaded=true; });
+    await review.getByRole('button',{name:/Download reviewed chapters/}).click();
+    await tools.getByText('Review chapters again before another download request.').waitFor();
+    assert.deepEqual(await mutations(), [], 'changed availability must not silently enqueue a new selection');
+    await tools.getByRole('button',{name:'Review chapters',exact:true}).click();
+    await review.waitFor();
+    assert.deepEqual(await exact(), [5,7,8,9,11].map(n => 'Chapter '+n));
+    await review.getByRole('button',{name:/Download reviewed chapters/}).click();
+    await page.waitForFunction(()=>window.__readerDownloadsFixture.mutations.length===1);
+    assert.deepEqual(await mutations(),[{kind:'enqueue-downloads',ids:[15,17,18,19,21]}]);
+    await page.waitForFunction(()=>{const choice=document.querySelector('[data-ui="manga-download-presets"] select');return choice?.value===''&&choice===document.activeElement;});
+    assert.deepEqual(errors,[]);
+    console.log('PASS: Manga quick download presets review exact chapter IDs, skip known duplicates, bound the queue, reject changed availability, and fit both wide and compact views.');
+  } finally { await page.close(); }
+}

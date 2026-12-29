@@ -46,6 +46,8 @@ import { DeviceSyncSettings, deviceSyncStatus, type DeviceSyncStatus } from './d
 import { ReaderImportMenu, ReaderTransferSettings, matchesTransferSettings, type ReaderTransferTarget } from './reader-transfer-settings';
 import { ReaderDownloads, DownloadFeedback, useReaderDownloads } from './reader-downloads';
 import { MAX_DOWNLOAD_SELECTION } from './reader-downloads-state';
+import { MangaDownloadTools } from './manga-download-tools';
+import { mangaDownloadLocked, mangaDownloadReview, mangaReviewCanDownload, type MangaDownloadPreset, type MangaDownloadReview } from './manga-download-presets';
 import { LocalComicImport, useLocalComicImport } from './local-comic-import';
 import type { LocalComicResult } from './local-comic-import-state';
 import { SourceFeed, useSourceFeed } from './source-feed';
@@ -97,7 +99,6 @@ function versionLabel(version: string, installed: boolean) {
 }
 type Manga = { id: number | string; sourceId?: string; readerIdentity?: string; categories?: { nodes: { id: number }[] }; title: string; author?: string | null; artist?: string | null; genre?: string[]; thumbnailUrl?: string | null; description?: string | null; inLibrary: boolean; unreadCount?: number; lastReadChapter?: { id: number; name: string; lastPageRead: number; pageCount: number; isRead: boolean; lastReadAt?: number | string } | null };
 type Chapter = ReadingChapter & { isDownloaded?: boolean };
-const mangaDownloadLocked = (chapter: Chapter) => /^🔒\s*/u.test(chapter.name);
 type Details = { manga: Manga; chapters: Chapter[]; refreshWarning?: string };
 function sameReaderTitle(a: Manga, b: Manga) {
   return String(a.id) === String(b.id) && a.sourceId === b.sourceId && a.readerIdentity === b.readerIdentity;
@@ -1015,6 +1016,31 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     if (await downloads.controller.change({ kind: 'enqueue-downloads', ids }) && clearSelection) setSelectedChapters([]);
     await run(() => refreshChapterDownloads(mangaId));
   }
+  async function freshMangaDownloadReview(preset: MangaDownloadPreset) {
+    if (!details || details.manga.sourceId === '0' || details.refreshWarning) throw Error(t({ id: 'Refresh title details before reviewing a download.', message: 'Refresh title details before reviewing a download.' }));
+    if (!await downloads.controller.refresh()) throw Error(t({ id: 'Download queue could not be refreshed. Open Downloads to check the queue.', message: 'Download queue could not be refreshed. Open Downloads to check the queue.' }));
+    const queue = downloads.controller.getSnapshot().status!.queue;
+    const fresh = await serializedRequest<Details>({ kind: 'cached-manga', id: Number(details.manga.id) });
+    if (!sameReaderTitle(fresh.manga, details.manga) || !Array.isArray(fresh.chapters) || fresh.refreshWarning) throw Error(t({ id: 'Refresh title details before reviewing a download.', message: 'Refresh title details before reviewing a download.' }));
+    return mangaDownloadReview(fresh.chapters, preset, queue.filter(row => row.mangaId === Number(fresh.manga.id)).map(row => row.id), queue.length);
+  }
+  async function prepareMangaDownload(preset: MangaDownloadPreset) {
+    try { return await freshMangaDownloadReview(preset); }
+    catch (reason) { if (active.current) setError(reason instanceof Error ? reason.message : t({ id: 'Reading request failed.', message: 'Reading request failed.' })); return null; }
+  }
+  async function confirmMangaDownload(review: MangaDownloadReview, preset: MangaDownloadPreset) {
+    if (!details || !mangaReviewCanDownload(review)) return false;
+    const fresh = await prepareMangaDownload(preset);
+    if (!fresh) return false;
+    if (!mangaReviewCanDownload(fresh) || fresh.chapters.length !== review.chapters.length || !fresh.chapters.every((chapter, i) => sameChapterSnapshot(chapter, review.chapters[i]))) {
+      setError(t({ id: 'Chapter availability changed. Review chapters again before downloading.', message: 'Chapter availability changed. Review chapters again before downloading.' }));
+      return false;
+    }
+    setDownloadSelectionAttempted(true);
+    const accepted = await downloads.controller.change({ kind: 'enqueue-downloads', ids: fresh.chapters.map(chapter => chapter.id) });
+    await run(() => refreshChapterDownloads(Number(details.manga.id)));
+    return accepted;
+  }
   function mangaDownloadIds(selection: readonly number[]) {
     if (!details || details.manga.sourceId === '0') return [];
     const snapshot = downloads.controller.getSnapshot();
@@ -1626,6 +1652,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       {!details.chapters.length && <p><Trans id="No chapters found.">No chapters found.</Trans></p>}
       {!chapterRows.length && details.chapters.length > 0 && <p className="py-6 text-[--tsugi-muted]"><Trans id="No chapters match your filters.">No chapters match your filters.</Trans></p>}
       {!!details.chapters.length && <div className="reader-chapter-download-tools"><button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy} onClick={() => void run(() => refreshChapterDownloads(Number(details.manga.id)))}><FiRefreshCw aria-hidden /><Trans id="Refresh download status">Refresh download status</Trans></button><button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy} onClick={() => switchTab('downloads')}><BrushDownload aria-hidden /><Trans id="View Downloads">View Downloads</Trans></button></div>}
+      {!!details.chapters.length && details.manga.sourceId !== '0' && <MangaDownloadTools key={JSON.stringify([details.manga.id,details.manga.sourceId,details.manga.readerIdentity])} disabled={busy || downloads.snapshot.busy || !!details.refreshWarning} prepare={prepareMangaDownload} download={confirmMangaDownload}/>}
       {(downloadSelectionAttempted || downloads.snapshot.notice === 'uncertain') && <div className="my-3"><DownloadFeedback snapshot={downloads.snapshot} /></div>}
       {!!chapterRows.length && <div className="tsugi-chapter-selection">
         <label><span className="reader-chapter-check-hit"><input type="checkbox"
