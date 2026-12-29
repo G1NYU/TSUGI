@@ -110,3 +110,43 @@ jobs:
           '@ | Set-Content -LiteralPath "$lab/src/main.rs"
           cargo run --manifest-path "$lab/Cargo.toml" -- "$zip" "$bytes" "$sha" "$commit"
           if ($LASTEXITCODE -ne 0) { throw 'Exact B native verification/staging failed' }
+          # Repeat with genuine isolated standard-user token and a parent-owned
+          # read-only fixture ZIP (same conditions as real acceptance).
+          $id=[Guid]::NewGuid().ToString('N')
+          $name='tsugib' + $id.Substring(0,12)
+          $password=ConvertTo-SecureString (([Guid]::NewGuid().ToString('N'))+'aA!9') -AsPlainText -Force
+          $user=New-LocalUser -Name $name -Password $password -Description 'Disposable TSUGI B-stage diagnosis'
+          $sid=$user.SID.Value
+          $usersSid=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+          if (@(Get-LocalGroupMember -SID $usersSid | Where-Object { $_.SID.Value -ceq $sid }).Count -eq 0) { Add-LocalGroupMember -SID $usersSid -Member $user }
+          $adminsSid=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+          if (@(Get-LocalGroupMember -SID $adminsSid | Where-Object { $_.SID.Value -ceq $sid }).Count -ne 0) { throw 'Worker account unexpectedly administrative' }
+          $credential=[System.Management.Automation.PSCredential]::new("$env:COMPUTERNAME\$name",$password)
+          $workerRoot=Join-Path $env:SystemDrive "TSUGI-B-QA-$id"
+          New-Item -ItemType Directory -Path $workerRoot | Out-Null
+          & icacls.exe $workerRoot /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*${sid}:(OI)(CI)RX" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Could not isolate worker root' }
+          $workerTemp=Join-Path $workerRoot 'worker-temp'
+          New-Item -ItemType Directory -Path $workerTemp | Out-Null
+          & icacls.exe $workerTemp /grant:r "*${sid}:(OI)(CI)M" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Could not grant private worker temp' }
+          Copy-Item -LiteralPath "$lab/target/debug/tsugi-version-journal-lab.exe" -Destination "$workerRoot/probe.exe"
+          Copy-Item -LiteralPath $zip -Destination "$workerRoot/B.zip"
+          if ((Get-FileHash -LiteralPath "$workerRoot/B.zip" -Algorithm SHA256).Hash.ToLowerInvariant() -cne $sha) { throw 'Worker B artifact changed' }
+          @{ root=$workerRoot;bytes=$bytes;sha=$sha;commit=$commit } | ConvertTo-Json | Set-Content -LiteralPath "$workerRoot/input.json"
+          @'
+          $ErrorActionPreference='Stop'
+          $config=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'input.json') -Raw | ConvertFrom-Json
+          $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+          if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Unexpected administrative standard diagnosis token' }
+          $env:TEMP=Join-Path $config.root 'worker-temp'
+          $env:TMP=$env:TEMP
+          $log=Join-Path $env:TEMP 'native-proof.log'
+          "PASS genuine standard-user token" | Set-Content -LiteralPath $log
+          & (Join-Path $config.root 'probe.exe') (Join-Path $config.root 'B.zip') ([string]$config.bytes) $config.sha $config.commit *>> $log
+          exit $LASTEXITCODE
+          '@ | Set-Content -LiteralPath "$workerRoot/run.ps1"
+          $worker=Start-Process -FilePath (Get-Command pwsh).Source -ArgumentList @('-NoLogo','-NoProfile','-File',('"'+"$workerRoot/run.ps1"+'"')) -Credential $credential -LoadUserProfile -WorkingDirectory $workerRoot -PassThru
+          if (-not $worker.WaitForExit(180000)) { throw 'Disposable standard worker still running' }
+          Get-Content -LiteralPath "$workerTemp/native-proof.log" | Write-Host
+          if ($worker.ExitCode -ne 0) { throw "Exact B standard-account native staging failed: $($worker.ExitCode)" }
