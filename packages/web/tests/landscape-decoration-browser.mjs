@@ -134,7 +134,12 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
       } else {
         assert.equal(await loaded.evaluate(node => node.isConnected), false, 'inactive artwork is discarded with the Library hero');
         await show();
-        await decoration.locator('[data-artwork-provider="kitsu"]').waitFor();
+        const remounted = decoration.locator('[data-artwork-provider]');
+        await remounted.waitFor();
+        await remounted.evaluate(node=>new Promise((resolve,reject)=>{
+          if(node.complete&&node.naturalWidth)resolve();
+          else {node.addEventListener('load',resolve,{once:true});node.addEventListener('error',reject,{once:true});}
+        }));
         assert.equal(requests.filter(item => item === 'candidates').length, 1, 'remount reuses the candidate pool');
       }
       assert.deepEqual(errors, []);

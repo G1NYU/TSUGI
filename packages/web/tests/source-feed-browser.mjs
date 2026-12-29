@@ -139,9 +139,13 @@ export async function verifySourceFeedBrowser({ browser, origin, installDesktopF
     assert.notEqual(tones[0].background, tones[1].background, 'selected sources use alternating tonal rows');
     assert.ok(tones.every(row => row.border === '0px'), 'source choices have no separator rules');
     await choice('12345').getByRole('combobox').focus();
-    await page.keyboard.press('ArrowDown');
+    // A native select can keep the keyboard highlight pending until Enter
+    // on Chromium/Linux. Commit the selected option explicitly with the keyboard.
+    await page.keyboard.press('End');
+    if (await choice('12345').getByRole('combobox').inputValue() !== 'latest') await page.keyboard.press('Enter');
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('tsugi-reader-feed-v1')).sources[0].mode === 'latest');
-    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Home');
+    if (await choice('12345').getByRole('combobox').inputValue() !== 'popular') await page.keyboard.press('Enter');
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('tsugi-reader-feed-v1')).sources[0].mode === 'popular');
     await page.keyboard.press('Tab');
     assert.match(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? ''), /Remove Alpha fixture from Feed/);
