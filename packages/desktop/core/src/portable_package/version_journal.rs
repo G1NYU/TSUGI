@@ -260,6 +260,8 @@ impl JournalStore {
         Ok(Self { root, user, _pins: pins, _lock: lock })
     }
 
+    pub(super) fn root(&self) -> &Path { &self.root }
+
     pub fn load(&self) -> Result<Option<Journal>> {
         let path = self.root.join(JOURNAL);
         let file = match OpenOptions::new().read(true).share_mode(1)
