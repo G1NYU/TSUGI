@@ -112,6 +112,24 @@ function Read-Phase([int]$TimeoutMs=600000){
     Write-Host "Fixture supervisor phase: $($event.phase)"
     return $event
 }
+function Await-RestorationLauncher([Diagnostics.Process]$Restored) {
+    $record=Get-CimInstance Win32_Process -Filter "ProcessId=$($Restored.Id)"
+    if(-not $record -or [int]$record.ParentProcessId -le 0){throw 'Missing restored application parent witness'}
+    $parentId=[int]$record.ParentProcessId
+    $parent=Get-Process -Id $parentId -ErrorAction SilentlyContinue
+    if($parent -and -not $parent.HasExited){
+        if(-not $parent.Path -or -not (Same-Path $parent.Path $launcher) -or $parent.SessionId -ne $session){throw 'Restored app has unexpected parent launcher'}
+        Assert-Hash $parent.Path $A.Files['current/Tsugi.exe']
+        if(-not $parent.WaitForExit(45000) -or $parent.ExitCode -ne 0){throw 'Detached restoration launcher failed real renderer readiness'}
+        Write-Host "PASS exact restoration launcher $parentId completed renderer readiness"
+    }else{
+        Write-Host "Restoration launcher $parentId already exited before visible window witness"
+    }
+    $remaining=@(Get-Process -Name TsugiLauncher -ErrorAction SilentlyContinue|Where-Object{$_.SessionId -eq $session -and $_.Path -and (Same-Path $_.Path $launcher)})
+    if($remaining.Count -ne 0){throw 'An exact restoration launcher remains live after prior app readiness'}
+    $Restored.Refresh()
+    if($Restored.HasExited -or -not [TsugiAcceptanceWin]::IsWindowVisible($Restored.MainWindowHandle)){throw 'Restored application not visible after launcher completion'}
+}
 function Wait-Controller([bool]$Success){
     if(-not $controller.WaitForExit(90000)){throw 'Exact supervisor failed to exit, leave disposable runner intact'}
     if(($controller.ExitCode -eq 0) -ne $Success){$detail=if($errors.Wait(1000)){$errors.Result}else{'<stderr still open>'};throw "Wrong fixture supervisor exit $($controller.ExitCode): $detail"}
@@ -184,6 +202,7 @@ $pidReport=[Text.UTF8Encoding]::new($false).GetBytes((@{helper_pid=$helperPid}|C
                 Wait-Controller $false
                 $null=Assert-Committed $root $A -Legacy -AllowTrial
                 $restored=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe'] $app.Id
+                Await-RestorationLauncher $restored
                 Assert-Profile $profile
                 Signal 'interrupted-restored' @{restoredPid=$restored.Id;sid=$sid;session=$session}
                 $app=$restored
@@ -250,6 +269,7 @@ $pidReport=[Text.UTF8Encoding]::new($false).GetBytes((@{helper_pid=$helperPid}|C
                 if(-not $newProcess.WaitForExit(45000)){throw 'Rejected visible trial still alive'}
                 $null=Assert-Committed $root $A -Legacy
                 $restored=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe'] $app.Id
+                Await-RestorationLauncher $restored
                 Assert-Profile $profile
                 Signal 'rolled-back' @{oldPid=$app.Id;trialPid=$newProcess.Id;restoredPid=$restored.Id;sid=$sid;session=$session}
                 $app=$restored

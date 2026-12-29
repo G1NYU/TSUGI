@@ -257,6 +257,12 @@ try{
                 $retryStderr=$helper.StandardError.ReadToEndAsync()
                 $retryStdout=$helper.StandardOutput.ReadToEndAsync()
                 try {
+                    $startup=[Diagnostics.Stopwatch]::StartNew()
+                    do {
+                        $helper.Refresh()
+                        if($helper.HasExited -or $helper.Path){break}
+                        Start-Sleep -Milliseconds 20
+                    } while($startup.ElapsedMilliseconds -lt 1000)
                     $null=Assert-ExactProcessOwner $helper.Id $retryInfo.FileName $m.a.helper_sha256 $hostIdentity.User.Value $hostSession -AllowHidden -Elevated
                 } catch {
                     $helper.Refresh()
