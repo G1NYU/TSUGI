@@ -560,6 +560,10 @@ mod tests {
         use crate::portable_package::{machine_layout,version_journal::Journal};
         let zip=PathBuf::from(std::env::var_os("TSUGI_MACHINE_B_ZIP").unwrap());
         let bytes=fs::metadata(&zip).unwrap().len();
+        let archive=zip::ZipArchive::new(File::open(&zip).unwrap()).unwrap();
+        let expected_files=archive.file_names().filter(|name|!name.ends_with('/')).count();
+        assert_eq!(expected_files,904);
+        drop(archive);
         let digest="41a35e8b940bf5607409d50ede49b471ceb80b76b6a7b52d95f70f57da74db4d";
         let commit="41673b240ebc852c5c89d0a4efc19b92c616d569";
         let mut nonce=[0u8;16];getrandom::fill(&mut nonce).unwrap();
@@ -576,7 +580,7 @@ mod tests {
         let cancel=AtomicBool::new(false);
         let stage=prepare_version(&zip,bytes,digest,commit,&cancel,&lease).unwrap();
         assert_eq!(stage.version().commit(),commit);
-        assert_eq!(stage.report().files,900);
+        assert_eq!(stage.report().files,expected_files);
         let exe=stage.executable();
         let package=exe.parent().unwrap().parent().unwrap();
         assert_eq!(machine_layout::machine_protocol(package),Some(1));
