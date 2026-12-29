@@ -136,6 +136,15 @@ fn duplicate_setup_gate(raw:usize)->Result<File>{
     Ok(file)
 }
 fn machine_processes(root:&Path,except:Option<u32>)->Result<()>{
+    scan_machine_processes(root,except,false)
+}
+fn maintenance_processes(root:&Path)->Result<()>{
+    // Maintenance runs from the authenticated protected Setup temp helper.
+    // Its own PID is excluded; a different live canonical helper/launcher
+    // must not be overwritten or leave an orphan during uninstall.
+    scan_machine_processes(root,Some(std::process::id()),true)
+}
+fn scan_machine_processes(root:&Path,except:Option<u32>,maintenance:bool)->Result<()>{
     let raw=unsafe{CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0)};
     if raw==INVALID_HANDLE_VALUE{return Err(AUTH)}
     let snapshot=unsafe{OwnedHandle::from_raw_handle(raw as _)};
@@ -145,13 +154,18 @@ fn machine_processes(root:&Path,except:Option<u32>)->Result<()>{
     loop {
         let n=entry.szExeFile.iter().position(|v|*v==0).unwrap_or(entry.szExeFile.len());
         let name=String::from_utf16_lossy(&entry.szExeFile[..n]);
-        if name.eq_ignore_ascii_case("Tsugi.exe")&&Some(entry.th32ProcessID)!=except{
+        let runtime=name.eq_ignore_ascii_case("Tsugi.exe");
+        let maintenance_binary=maintenance&&(name.eq_ignore_ascii_case(LAUNCHER)||
+            name.eq_ignore_ascii_case(layout::MACHINE_UPDATER));
+        if (runtime||maintenance_binary)&&Some(entry.th32ProcessID)!=except{
             let process=ProcessWitness::open(entry.th32ProcessID).map_err(|_|"update-other-session-active")?;
             if process.alive(){
                 let path=process.path();
                 let package=path.parent().and_then(Path::parent);
-                if layout::same_path(path,&root.join("current").join("Tsugi.exe"))||
-                    package.is_some_and(|v|layout::locate(v).is_some()){
+                if (runtime&&(layout::same_path(path,&root.join("current").join("Tsugi.exe"))||
+                    package.is_some_and(|v|layout::locate(v).is_some())))||
+                    (maintenance_binary&&(layout::same_path(path,&root.join(LAUNCHER))||
+                        layout::same_path(path,&root.join(layout::MACHINE_UPDATER)))){
                     return Err("update-other-session-active")
                 }
             }
@@ -183,7 +197,7 @@ pub fn maintenance(mode:&str,gate:Option<usize>)->Result<()>{
         },
         "--machine-setup-check"=>{
             let _gate=duplicate_setup_gate(gate.ok_or(INVALID)?)?;
-            machine_processes(&root,None)?;
+            maintenance_processes(&root)?;
             if root.join(layout::MACHINE_MARKER).exists(){
                 let _install=layout::open(true,false).map_err(|_|INVALID)?;
             }
@@ -191,13 +205,13 @@ pub fn maintenance(mode:&str,gate:Option<usize>)->Result<()>{
         },
         "--machine-setup-commit"=>{
             let _gate=duplicate_setup_gate(gate.ok_or(INVALID)?)?;
-            machine_processes(&root,None)?;
+            maintenance_processes(&root)?;
             let install=layout::open(true,true).map_err(|_|INVALID)?;
             install.commit_setup().map_err(|_|INVALID)
         },
         "--machine-uninstall"=>{
             let _gate=duplicate_setup_gate(gate.ok_or(INVALID)?)?;
-            machine_processes(&root,None)?;
+            maintenance_processes(&root)?;
             let install=layout::open(true,false).map_err(|_|INVALID)?;
             install.uninstall_versions().map_err(|_|INVALID)?;
             // Unrecognized cache data is deliberately preserved, never
@@ -426,4 +440,30 @@ fn transaction(root:&Path,broker:&ProcessWitness,parent:&ProcessWitness,pipe:&Pi
         return Err(error)
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod maintenance_tests {
+    use super::*;
+    use std::{io::Write,os::windows::process::CommandExt,process::{Command,Stdio}};
+    #[test]
+    fn maintenance_refuses_live_exact_launcher_and_helper_only(){
+        let root=std::env::temp_dir().join(format!("tsugi-maintenance-scan-{}",nonce().unwrap()));
+        std::fs::create_dir(&root).unwrap();
+        let other=root.join("other");std::fs::create_dir(&other).unwrap();
+        let cmd=PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32").join("cmd.exe");
+        for name in [LAUNCHER,layout::MACHINE_UPDATER] {
+            let exact=root.join(name);std::fs::copy(&cmd,&exact).unwrap();
+            let mut child=Command::new(&exact).args(["/d","/c","pause"]).creation_flags(0x0800_0000)
+                .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+            assert_eq!(maintenance_processes(&root),Err("update-other-session-active"));
+            assert!(maintenance_processes(&other).is_ok());
+            assert!(machine_processes(&root,None).is_ok());
+            if let Some(mut input)=child.stdin.take(){let _=input.write_all(b"\r\n");}
+            assert!(child.wait().unwrap().success());
+            assert!(maintenance_processes(&root).is_ok());
+            std::fs::remove_file(exact).unwrap();
+        }
+        std::fs::remove_dir(other).unwrap();std::fs::remove_dir(root).unwrap();
+    }
 }

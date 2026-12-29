@@ -1,4 +1,4 @@
-name: TSUGI machine A IPC-corrected private fixture rebuild
+name: TSUGI machine A lifecycle-corrected private fixture rebuild
 on:
   push:
     branches:
@@ -16,7 +16,7 @@ env:
   BASELINE_ZIP_SHA: 9327db7e9b8ef0f20b006136067f873e0a77fe25ac77e3c0603e74a829142d49
 jobs:
   gate:
-    if: github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Build TSUGI v1.1.10 machine IPC-corrected fixture [private fixture]'
+    if: github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Build TSUGI v1.1.10 machine lifecycle-corrected fixture [private fixture]'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -24,7 +24,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Require only exact IPC and packaging correction, no web changes
+      - name: Require only exact IPC, launcher lifecycle and packaging correction, no web changes
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -32,7 +32,7 @@ jobs:
           git diff --exit-code HEAD^ HEAD
           git merge-base --is-ancestor a78d639f068aa564ba8800acdc39aa3acd8a35f2 HEAD
           actual="$(git diff --name-only a78d639f068aa564ba8800acdc39aa3acd8a35f2 HEAD | sort)"
-          expected="$(printf '%s\n' .github/workflows/tsugi-machine-fixture-a-rebuild.yml packages/desktop/app/src/machine_ipc.rs packages/desktop/scripts/build-tsugi-installer.ps1 packages/desktop/scripts/verify-kai-stage.ps1 | sort)"
+          expected="$(printf '%s\n' .github/workflows/tsugi-machine-fixture-a-rebuild.yml packages/desktop/app/src/machine_ipc.rs packages/desktop/app/src/machine_supervisor.rs packages/desktop/app/src/machine_controller.rs packages/desktop/scripts/build-tsugi-installer.ps1 packages/desktop/scripts/verify-kai-stage.ps1 | sort)"
           test "$actual" = "$expected"
           git diff --exit-code a78d639f068aa564ba8800acdc39aa3acd8a35f2 HEAD -- packages/web packages/core pnpm-lock.yaml package.json
           git diff --exit-code a78d639f068aa564ba8800acdc39aa3acd8a35f2 HEAD -- packages/desktop/app/build.rs
@@ -86,6 +86,8 @@ jobs:
         run: |
           cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop machine_ipc
           if($LASTEXITCODE -ne 0){throw 'Focused machine IPC app tests failed'}
+          cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop machine_supervisor
+          if($LASTEXITCODE -ne 0){throw 'Focused machine supervisor lifecycle tests failed'}
           cargo build --locked --release -p aiostreams-desktop --bin aiostreams-desktop
           if($LASTEXITCODE -ne 0){throw 'Native app fixture rebuild failed'}
       - name: Record actual rebuilt app source and diagnostic proof
@@ -102,7 +104,7 @@ jobs:
           @{sourceCommit=$env:GITHUB_SHA;version=$env:TSUGI_VERSION;run_id=$env:GITHUB_RUN_ID;fixture_compile_flag=$env:TSUGI_MACHINE_UPDATE_FIXTURE;sha256=(Get-FileHash -LiteralPath 'native-output/Tsugi.exe' -Algorithm SHA256).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content -LiteralPath 'native-output/NATIVE-FIXTURE-INFO.json' -Encoding utf8
       - uses: actions/upload-artifact@v7
         with:
-          name: machine-corrected-A-native-app
+          name: machine-lifecycle-A-native-app
           path: native-output/
           if-no-files-found: error
           retention-days: 7
@@ -152,6 +154,8 @@ jobs:
       - name: Build exact dedicated static-CRT machine helper
         working-directory: packages/desktop
         run: |
+          cargo test --locked -p aiostreams-desktop --bin TsugiMachineUpdater --features machine-updater maintenance_refuses_live_exact_launcher_and_helper_only
+          if($LASTEXITCODE -ne 0){throw 'Focused machine maintenance exact process test failed'}
           cargo build --locked --release -p aiostreams-desktop --bin TsugiMachineUpdater --features machine-updater
           if($LASTEXITCODE -ne 0){throw 'Static machine helper fixture rebuild failed'}
       - name: Record actual helper source, imports, digest and diagnostic probe
@@ -180,7 +184,7 @@ jobs:
           @{repository=$env:GITHUB_REPOSITORY;commit=$env:GITHUB_SHA;run_id=$env:GITHUB_RUN_ID;run_attempt=$env:GITHUB_RUN_ATTEMPT;ref=$env:GITHUB_REF;architecture='windows-x64';releaseVersion=$env:TSUGI_VERSION;machine_updater_sha256=$helperHash;machine_fixture_only=$true;machine_static_imports=$imports} | ConvertTo-Json | Set-Content -LiteralPath 'native-output/MACHINE-HELPER-INFO.json' -Encoding utf8
       - uses: actions/upload-artifact@v7
         with:
-          name: machine-corrected-A-native-helper
+          name: machine-lifecycle-A-native-helper
           path: native-output/
           if-no-files-found: error
           retention-days: 7
@@ -201,11 +205,11 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@v5
         with:
-          name: machine-corrected-A-native-app
+          name: machine-lifecycle-A-native-app
           path: native-output
       - uses: actions/download-artifact@v5
         with:
-          name: machine-corrected-A-native-helper
+          name: machine-lifecycle-A-native-helper
           path: native-output
       - name: Independently fetch exact source-identical green original A renderer
         env:
@@ -221,7 +225,7 @@ jobs:
           if($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'd9e2080d3f3cf85ed8f3950d4ec06cedb8b2d3f02f4a9edfa3493c7c3135580e'){throw 'Exact source-identical renderer archive hash mismatch'}
           Expand-Archive -LiteralPath $archive -DestinationPath renderer-output
           $changes=@(git diff --name-only a78d639f068aa564ba8800acdc39aa3acd8a35f2 HEAD)
-          $expected=@('.github/workflows/tsugi-machine-fixture-a-rebuild.yml','packages/desktop/app/src/machine_ipc.rs','packages/desktop/scripts/build-tsugi-installer.ps1','packages/desktop/scripts/verify-kai-stage.ps1')
+          $expected=@('.github/workflows/tsugi-machine-fixture-a-rebuild.yml','packages/desktop/app/src/machine_ipc.rs','packages/desktop/app/src/machine_supervisor.rs','packages/desktop/app/src/machine_controller.rs','packages/desktop/scripts/build-tsugi-installer.ps1','packages/desktop/scripts/verify-kai-stage.ps1')
           if($LASTEXITCODE -ne 0 -or $changes.Count -ne $expected.Count -or @($changes|Where-Object{$_ -cnotin $expected}).Count -ne 0){throw 'Unexpected renderer source input change'}
           @{format=1;fixture_only=$true;sourceRendererCommit='a78d639f068aa564ba8800acdc39aa3acd8a35f2';sourceRendererRun='52601292239';rendererArtifactId='18178651908';rendererArchiveSha256='d9e2080d3f3cf85ed8f3950d4ec06cedb8b2d3f02f4a9edfa3493c7c3135580e';newSourceCommit=$env:GITHUB_SHA;newRun=$env:GITHUB_RUN_ID;changedPaths=$changes} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath RENDERER-REUSE-INFO.json -Encoding utf8
       - name: Verify actual rebuilt native and exact unchanged public tools, assemble same source diagnostic
@@ -295,7 +299,7 @@ jobs:
           Copy-Item -LiteralPath RENDERER-REUSE-INFO.json,'native-output/NATIVE-FIXTURE-INFO.json' -Destination fixture-output
       - uses: actions/upload-artifact@v7
         with:
-          name: tsugi-v1.1.10-machine-fixture-corrected-windows-x64
+          name: tsugi-v1.1.10-machine-fixture-lifecycle-windows-x64
           path: fixture-output/
           if-no-files-found: error
           retention-days: 7
