@@ -118,6 +118,7 @@ The executable and installer are unsigned. Verify the published SHA-256.
     }
     $manifestLines += @('  end;', 'end;')
     Set-Content -LiteralPath (Join-Path $stage 'tsugi-bundle-manifest.iss') -Value $manifestLines -Encoding utf8
+    & (Join-Path $PSScriptRoot 'write-tsugi-renderer-inventory.ps1') -Stage $stage -Version $Version -Commit $identity.commit
     $definitions = @("/DStageDir=$stage", "/DOutputDir=$out", "/DAppVersion=$installVersion")
     if ($DisplayVersion) { $definitions += "/DWindowsVersion=$Version" }
     & $compilerPath @definitions $script

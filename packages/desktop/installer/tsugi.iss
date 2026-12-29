@@ -66,6 +66,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 [Files]
 ; User-approved @yura Tetris loader frame sequence (native bitmap, no browser).
 Source: "tetris-frames.txt"; Flags: dontcopy
+Source: "{#StageDir}\tsugi-renderer-inventory.txt"; Flags: dontcopy
 ; Private process-local fonts for the interactive Setup wizard only. Keep the
 ; small entries first so ExtractTemporaryFile never decompresses the payload.
 Source: "{#StageDir}\current\web\native-fonts\Onest-Regular.ttf"; Flags: dontcopy skipifsourcedoesntexist
@@ -108,6 +109,8 @@ type
 { Native dark palette matching the app's reference: foreground pill/fill,
   muted rounded track, stage caption below. TColor uses BGR order. }
 const
+  RendererInventoryKey = 'Software\G1NYU\TSUGI\InstallerState';
+  RendererInventoryValue = 'RendererInventoryV1';
   LegacyUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1';
   LegacyRepair = ' Uninstall the original copy using Windows Installed apps, then run this Setup normally and choose Install for me. TSUGI personal data and downloads are preserved.';
   SetupCanvasColor = $00231C18;  { #181C23 }
@@ -135,6 +138,8 @@ var
   VersionedGateHandle: THandle;
   VersionedGateRoot: String;
   VersionedCommitFailed: Boolean;
+  OldRendererRows, NewRendererRows: TStringList;
+  NewRendererInventoryBody, RendererUninstallRecord: String;
 
 function AddPrivateFont(const Path: String; Flags: Cardinal; Reserved: Integer): Integer;
   external 'AddFontResourceExW@gdi32.dll stdcall';
@@ -268,6 +273,245 @@ begin
 end;
 
 #include "tsugi-legacy-renderer-v1.1.7.iss"
+
+function RendererHex(Value: String; Width: Integer): Boolean;
+var I: Integer;
+begin
+  Result := False;
+  if Length(Value) <> Width then Exit;
+  for I := 1 to Length(Value) do
+    if not ((Value[I] >= '0') and (Value[I] <= '9')) and
+       not ((Value[I] >= 'a') and (Value[I] <= 'f')) then Exit;
+  Result := True;
+end;
+
+function RendererDecimal(Value: String; Limit: Integer; var Number: Integer): Boolean;
+var I: Integer;
+begin
+  Result := False;
+  Number := -1;
+  if (Length(Value) < 1) or (Length(Value) > 9) or
+     ((Length(Value) > 1) and (Value[1] = '0')) then Exit;
+  for I := 1 to Length(Value) do
+    if (Value[I] < '0') or (Value[I] > '9') then Exit;
+  Number := StrToIntDef(Value, -1);
+  Result := (Number >= 0) and (Number <= Limit);
+end;
+
+function RendererVersion(Value: String): Boolean;
+var I, Dots, Digits: Integer;
+begin
+  Result := False;
+  Dots := 0;
+  Digits := 0;
+  if (Length(Value) < 5) or (Length(Value) > 24) then Exit;
+  for I := 1 to Length(Value) do begin
+    if Value[I] = '.' then begin
+      if Digits = 0 then Exit;
+      Dots := Dots + 1;
+      Digits := 0;
+    end else if (Value[I] >= '0') and (Value[I] <= '9') then
+      Digits := Digits + 1
+    else Exit;
+  end;
+  Result := (Dots = 2) and (Digits > 0);
+end;
+
+function RendererOwnedPath(Path: String): Boolean;
+var
+  Name, Prefix, Extension, Stem, Hash: String;
+  I, Dot: Integer;
+begin
+  Result := False;
+  if (Length(Path) > 220) or (Length(Path) < 25) then Exit;
+  Prefix := 'current\web\static\';
+  if Copy(Path, 1, Length(Prefix)) <> Prefix then Exit;
+  Name := Copy(Path, Length(Prefix) + 1, Length(Path));
+  if (Length(Name) = 22) and (Copy(Name, 1, 9) = 'licenses.') and
+     (Copy(Name, 18, 5) = '.json') then begin
+    Result := RendererHex(Copy(Name, 10, 8), 8);
+    Exit;
+  end;
+  if Copy(Name, 1, 3) = 'js\' then Extension := '.js'
+  else if Copy(Name, 1, 4) = 'css\' then Extension := '.css'
+  else Exit;
+  Name := Copy(Name, Length(Extension) + 1, Length(Name));
+  if Copy(Name, 1, 6) = 'async\' then Name := Copy(Name, 7, Length(Name));
+  if (Length(Name) <= Length(Extension) + 11) or
+     (Copy(Name, Length(Name) - Length(Extension) + 1, Length(Extension)) <> Extension) then Exit;
+  Dot := Length(Name) - Length(Extension) - 10;
+  if Name[Dot] <> '.' then Exit;
+  Hash := Copy(Name, Dot + 1, 10);
+  if not RendererHex(Hash, 10) then Exit;
+  Stem := Copy(Name, 1, Dot - 1);
+  if Stem = '' then Exit;
+  for I := 1 to Length(Stem) do
+    if not ((Stem[I] >= 'a') and (Stem[I] <= 'z')) and
+       not ((Stem[I] >= '0') and (Stem[I] <= '9')) and
+       (Stem[I] <> '-') and (Stem[I] <> '_') then Exit;
+  Result := True;
+end;
+
+function RendererFindRow(Rows: TStringList; Path: String): Integer;
+var I, Split: Integer;
+begin
+  Result := -1;
+  for I := 0 to Rows.Count - 1 do begin
+    Split := Pos('|', Rows[I]);
+    if (Split > 1) and (Copy(Rows[I], 1, Split - 1) = Path) then begin
+      Result := I;
+      Exit;
+    end;
+  end;
+end;
+
+function ParseRendererInventory(Body: String; Rows: TStringList; var BuildHash: String): Boolean;
+var
+  Lines: TStringList;
+  Rebuilt, Row, Path, Tail, Hash: String;
+  Count, I, Split, Size: Integer;
+begin
+  Result := False;
+  Rows.Clear;
+  BuildHash := '';
+  if (Length(Body) < 100) or (Length(Body) > 262144) then Exit;
+  Lines := TStringList.Create;
+  try
+    Lines.Text := Body;
+    if Lines.Count < 5 then Exit;
+    if Lines[0] <> 'TSUGI-RENDERER-INVENTORY-1' then Exit;
+    if not RendererVersion(Lines[1]) or not RendererHex(Lines[2], 40) or
+       not RendererHex(Lines[3], 64) then Exit;
+    if not RendererDecimal(Lines[4], 1024, Count) or (Lines.Count <> Count + 5) then Exit;
+    Rebuilt := '';
+    for I := 0 to Lines.Count - 1 do Rebuilt := Rebuilt + Lines[I] + #10;
+    if Rebuilt <> Body then Exit;
+    BuildHash := Lines[3];
+    for I := 5 to Lines.Count - 1 do begin
+      Row := Lines[I];
+      Split := Pos('|', Row);
+      if Split < 2 then Exit;
+      Path := Copy(Row, 1, Split - 1);
+      Tail := Copy(Row, Split + 1, Length(Row));
+      Split := Pos('|', Tail);
+      if Split < 2 then Exit;
+      Hash := Copy(Tail, Split + 1, Length(Tail));
+      if not RendererOwnedPath(Path) or not RendererHex(Hash, 64) or
+         not RendererDecimal(Copy(Tail, 1, Split - 1), 67108864, Size) or
+         (RendererFindRow(Rows, Path) >= 0) then Exit;
+      Rows.Add(Row);
+    end;
+    Result := True;
+  finally
+    Lines.Free;
+    if not Result then Rows.Clear;
+  end;
+end;
+
+procedure FreeRendererInventories;
+begin
+  if Assigned(OldRendererRows) then OldRendererRows.Free;
+  if Assigned(NewRendererRows) then NewRendererRows.Free;
+  OldRendererRows := nil;
+  NewRendererRows := nil;
+  NewRendererInventoryBody := '';
+end;
+
+function RendererReadPrevious(Root: String; Rows: TStringList): Boolean;
+var
+  Value, Payload, Expected, Registered, Body, BuildHash: String;
+  Split: Integer;
+begin
+  Result := False;
+  Rows.Clear;
+  if not RegQueryStringValue(HKCU64, LegacyUninstallKey, 'Inno Setup: App Path', Registered) or
+     (CompareText(RemoveBackslashUnlessRoot(Registered), RemoveBackslashUnlessRoot(Root)) <> 0) then Exit;
+  if not RegQueryStringValue(HKCU64, RendererInventoryKey, RendererInventoryValue, Value) then Exit;
+  if (Length(Value) > 263168) or (Length(Value) < 65) or (Value[65] <> #10) then Exit;
+  Expected := Copy(Value, 1, 64);
+  Payload := Copy(Value, 66, Length(Value));
+  if not RendererHex(Expected, 64) or
+     (CompareText(GetSHA256OfUnicodeString(Payload), Expected) <> 0) then Exit;
+  Split := Pos(#10, Payload);
+  if Split <= 1 then Exit;
+  if CompareText(Copy(Payload, 1, Split - 1), Root) <> 0 then Exit;
+  Body := Copy(Payload, Split + 1, Length(Payload));
+  Result := ParseRendererInventory(Body, Rows, BuildHash);
+end;
+
+function PrepareRendererInventories(Root: String): Boolean;
+var
+  Raw: AnsiString;
+  BuildHash: String;
+begin
+  Result := False;
+  FreeRendererInventories;
+  OldRendererRows := TStringList.Create;
+  NewRendererRows := TStringList.Create;
+  try
+    if not RendererReadPrevious(Root, OldRendererRows) then
+      Log('No valid prior renderer inventory; preserving unknown files.');
+    ExtractTemporaryFile('tsugi-renderer-inventory.txt');
+    if not LoadStringFromFile(ExpandConstant('{tmp}\tsugi-renderer-inventory.txt'), Raw) then Exit;
+    NewRendererInventoryBody := String(Raw);
+    Result := ParseRendererInventory(NewRendererInventoryBody, NewRendererRows, BuildHash);
+  except
+    Log('Could not read the packaged renderer inventory.');
+  end;
+end;
+
+function CommitRendererInventory(Root: String): Boolean;
+var
+  I, Split, Size: Integer;
+  Path, Tail, Hash, Body, BuildHash, Payload, Row: String;
+  CheckRows: TStringList;
+begin
+  Result := False;
+  if not Assigned(NewRendererRows) or not Assigned(OldRendererRows) then Exit;
+  CheckRows := TStringList.Create;
+  try
+    Body := NewRendererInventoryBody;
+    if not ParseRendererInventory(Body, CheckRows, BuildHash) then Exit;
+    if CompareText(GetSHA256OfFile(AddBackslash(Root) + 'BUILD-INFO.json'), BuildHash) <> 0 then Exit;
+    for I := 0 to OldRendererRows.Count - 1 do begin
+      Row := OldRendererRows[I];
+      Split := Pos('|', Row);
+      Path := Copy(Row, 1, Split - 1);
+      if RendererFindRow(NewRendererRows, Path) >= 0 then Continue;
+      Tail := Copy(Row, Split + 1, Length(Row));
+      Split := Pos('|', Tail);
+      if not RendererDecimal(Copy(Tail, 1, Split - 1), 67108864, Size) then Continue;
+      Hash := Copy(Tail, Split + 1, Length(Tail));
+      RetireVerifiedLegacyRendererFile(Root, Path, Hash, Cardinal(Size));
+    end;
+    { Store the last successfully committed setup inventory atomically as one
+      reserved per-user registry value. Inno recreates its uninstall key on
+      upgrade, so this value lives in its separate installer-state key. }
+    Payload := Root + #10 + Body;
+    Result := RegWriteStringValue(HKCU64, RendererInventoryKey, RendererInventoryValue,
+      Lowercase(GetSHA256OfUnicodeString(Payload)) + #10 + Payload);
+  finally
+    CheckRows.Free;
+  end;
+end;
+
+procedure CaptureRendererInventoryForUninstall(Root: String);
+var
+  Rows: TStringList;
+begin
+  Rows := TStringList.Create;
+  try
+    { Capture after native uninstall succeeds, while Inno registration is
+      still present. Delete this exact unchanged value only in usPostUninstall. }
+    RendererUninstallRecord := '';
+    if RendererReadPrevious(Root, Rows) then
+      RegQueryStringValue(HKCU64, RendererInventoryKey, RendererInventoryValue, RendererUninstallRecord);
+  finally
+    Rows.Free;
+  end;
+end;
+
+
 
 function RunVersionedMaintenance(Root, Mode: String; Uninstalling: Boolean): Boolean;
 var
@@ -804,6 +1048,13 @@ begin
       end;
       { Only after the native commit selected the newly installed payload. }
       RetireLegacyRendererFiles(ExpandConstant('{app}'));
+      if not CommitRendererInventory(ExpandConstant('{app}')) then begin
+        VersionedCommitFailed := True;
+        Log('TSUGI could not record the committed renderer inventory. Repair Setup before continuing.');
+        if not WizardSilent then
+          MsgBox('TSUGI could not record installation ownership. Close TSUGI and retry Setup. Your personal data has not been removed.', mbError, MB_OK);
+        Exit;
+      end;
       ReleaseVersionedGate;
     end;
     if Assigned(SetupTrack) then begin
@@ -1125,6 +1376,7 @@ end;
 
 procedure DeinitializeSetup;
 begin
+  FreeRendererInventories;
   ReleaseVersionedGate;
   StopSetupTetris;
   if Assigned(SetupTetrisFrames) then SetupTetrisFrames.Free;
@@ -1216,6 +1468,11 @@ begin
      not RunVersionedMaintenance(Target, '--versioned-setup-check', False) then begin
     ReleaseVersionedGate;
     Result := 'TSUGI could not check the existing versioned installation. Close TSUGI and retry Setup.';
+    Exit;
+  end;
+  if not PrepareRendererInventories(Target) then begin
+    ReleaseVersionedGate;
+    Result := 'TSUGI could not verify the packaged renderer inventory. Download a trusted Setup and retry.';
   end;
 end;
 
@@ -1252,6 +1509,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Root: String;
   DeletePending: Byte;
+  CurrentInventory: String;
 begin
   if (CurUninstallStep = usUninstall) and VersionedUserScope then begin
     Root := ExpandConstant('{app}');
@@ -1266,9 +1524,14 @@ begin
           MsgBox('TSUGI could not safely remove the versioned installation. Close TSUGI and retry. Personal data is unchanged.', mbError, MB_OK);
         Abort;
       end;
+      CaptureRendererInventoryForUninstall(Root);
     end else if HasVersionedResidue(Root) then Abort;
   end;
   if (CurUninstallStep = usPostUninstall) and (VersionedGateHandle <> 0) then begin
+    if (RendererUninstallRecord <> '') and
+       RegQueryStringValue(HKCU64, RendererInventoryKey, RendererInventoryValue, CurrentInventory) and
+       (CurrentInventory = RendererUninstallRecord) then
+      RegDeleteValue(HKCU64, RendererInventoryKey, RendererInventoryValue);
     { Mark the exact still-held gate for deletion, never close then delete
       by path. If Windows refuses, retain the harmless empty gate; do not
       retry using a path that might now refer to somebody else's file. }
