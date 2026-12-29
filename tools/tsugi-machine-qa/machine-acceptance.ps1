@@ -198,6 +198,7 @@ try{
         } elseif($Mode -cne 'other-user'){throw 'Unexpected refusal before helper consent'}
         if($Mode -ceq 'other-user'){
             $r=Signal-From $primary 'refused-or-canceled' 660000
+            if($r.error -cne 'update-other-session-active'){throw 'Missing exact other-user refusal reason'}
             $null=Assert-ExactProcessOwner ([int]$r.pid) (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $primary.Sid $hostSession
             $null=Assert-ExactProcessOwner $otherApp.Id (Join-Path $root 'current/Tsugi.exe') $A.Files['current/Tsugi.exe'] $secondary.Sid $hostSession
             Pass 'second simultaneous ordinary user prevents promotion/closure; both windows remain'

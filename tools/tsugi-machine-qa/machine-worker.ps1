@@ -118,7 +118,9 @@ function Wait-Controller([bool]$Success){
 }
 $phase=Read-Phase 30000
 if($phase.phase -ceq 'error' -and $mode -ceq 'other-user'){
-    Signal 'authorization' @{refused=$true}
+    if($phase.error -cne 'update-other-session-active'){throw "Wrong second-user refusal before authorization: $($phase.error)"}
+    $refusalCode=$phase.error
+    Signal 'authorization' @{refused=$true;error=$refusalCode}
     Wait-Controller $false
 } else {
     if($phase.phase -cne 'fixture-authorize' -or [int]$phase.broker_pid -ne $controller.Id -or [int]$phase.parent_pid -ne $app.Id -or [string]$phase.nonce -cnotmatch '^[0-9a-f]{32}$'){throw 'Untrusted fixture authorization request'}
@@ -134,6 +136,8 @@ $pidReport=[Text.UTF8Encoding]::new($false).GetBytes((@{helper_pid=$helperPid}|C
     do{$phase=Read-Phase 600000}while($phase.phase -cnotin @('ready','error'))
     if($phase.phase -ceq 'error'){
         if($mode -cne 'other-user'){throw "Unexpected machine prepare failure: $($phase.error)"}
+        if($phase.error -cne 'update-other-session-active'){throw "Wrong second-user refusal: $($phase.error)"}
+        $refusalCode=$phase.error
         Wait-Controller $false
     } else {
         if($phase.tag -cne "v$($B.Version)" -or $phase.commit -cne $B.Commit -or $phase.sha256 -cne $B.Digest){throw 'READY proof mismatches independent candidate'}
@@ -147,7 +151,8 @@ $pidReport=[Text.UTF8Encoding]::new($false).GetBytes((@{helper_pid=$helperPid}|C
             $controller.StandardInput.BaseStream.WriteByte(1)
             $controller.StandardInput.BaseStream.Flush()
             $denied=Read-Phase 120000
-            if($denied.phase -cne 'error'){throw 'Unsafe: another user did not block final permit before old app closure'}
+            if($denied.phase -cne 'error' -or $denied.error -cne 'update-other-session-active'){throw 'Unsafe/incorrect: actual second user did not specifically block final permit before old app closure'}
+            $refusalCode=$denied.error
             Wait-Controller $false
         } else {
         Signal 'prepared' @{pid=$app.Id;prepareMs=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($prepareAt).TotalMilliseconds,1)}
@@ -277,7 +282,9 @@ if($mode -cin @('cancel','other-user')){
     $null=Assert-Committed $root $A -Legacy
     Assert-Hash $journalPath $before
     Assert-Profile $profile
-    Signal 'refused-or-canceled' @{pid=$app.Id;sid=$sid;session=$session}
+    $status=@{pid=$app.Id;sid=$sid;session=$session}
+    if($mode -ceq 'other-user'){$status.error=$refusalCode}
+    Signal 'refused-or-canceled' $status
 }
 $null=Command 'close-final' 180000
 Close-ExactApp $app $legacyExe

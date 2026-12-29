@@ -39,9 +39,14 @@ jobs:
           gh api "repos/G1NYU/TSUGI/actions/artifacts/$id" | jq -e --arg id "$id" --arg run "$arun" --arg commit "$acommit" --arg digest "sha256:$digest" '
             (.id|tostring) == $id and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$commit and .digest==$digest and (.expired|not)
           ' >/dev/null
-          gh api "repos/G1NYU/TSUGI/actions/jobs/$ajob" | jq -e --arg run "$arun" --arg lane "package ($LANE," '.conclusion=="success" and (.run_id|tostring)==$run and (.name|startswith($lane))' >/dev/null
-          gh api "repos/G1NYU/TSUGI/actions/runs/$arun" | jq -e --arg commit "$acommit" '.head_sha==$commit and .head_branch=="research/tsugi-machine-fixture-package-recovery"' >/dev/null
-          gh api "repos/G1NYU/TSUGI/actions/runs/$run" | jq -e --arg commit "$commit" --arg ref "${ref#refs/heads/}" '.conclusion=="failure" and .head_sha==$commit and .head_branch==$ref' >/dev/null
+          if [[ "$LANE" == a && "$arun" == "$run" && "$acommit" == "$commit" ]]; then
+            gh api "repos/G1NYU/TSUGI/actions/jobs/$ajob" | jq -e --arg run "$arun" '.conclusion=="success" and (.run_id|tostring)==$run and .name=="package"' >/dev/null
+            gh api "repos/G1NYU/TSUGI/actions/runs/$run" | jq -e --arg commit "$commit" --arg ref "${ref#refs/heads/}" '.conclusion=="success" and .head_sha==$commit and .head_branch==$ref' >/dev/null
+          else
+            gh api "repos/G1NYU/TSUGI/actions/jobs/$ajob" | jq -e --arg run "$arun" --arg lane "package ($LANE," '.conclusion=="success" and (.run_id|tostring)==$run and (.name|startswith($lane))' >/dev/null
+            gh api "repos/G1NYU/TSUGI/actions/runs/$arun" | jq -e --arg commit "$acommit" '.head_sha==$commit and .head_branch=="research/tsugi-machine-fixture-package-recovery"' >/dev/null
+            gh api "repos/G1NYU/TSUGI/actions/runs/$run" | jq -e --arg commit "$commit" --arg ref "${ref#refs/heads/}" '.conclusion=="failure" and .head_sha==$commit and .head_branch==$ref' >/dev/null
+          fi
           archive="$RUNNER_TEMP/fixture.zip"
           curl --fail --location --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' -o "$archive" "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$id/zip"
           printf '%s  %s\n' "$digest" "$archive" | sha256sum --check
@@ -68,13 +73,23 @@ jobs:
               assert outer.read(unique('SHA256SUMS.txt')).decode('ascii').splitlines()==[
                   pin['setup_sha256']+'  Tsugi-windows-x64-setup.exe',
                   pin['zip_sha256']+'  Tsugi-windows-x64.zip']
-              fixture=j('FIXTURE-ONLY.json'); installer=j('INSTALLER-INFO.json'); helper=j('MACHINE-HELPER-INFO.json'); launch=j('NATIVE-LAUNCH-INFO.json'); recovery=j('RECOVERY-INFO.json')
-              assert recovery['fixture_only'] is True and recovery['publish_forbidden'] is True
-              assert recovery['original_source']==pin['commit'] and str(recovery['original_run'])==str(pin['run_id']) and recovery['original_ref']==pin['original_ref']
-              assert recovery['recovery_commit']==pin['artifact_commit'] and str(recovery['recovery_run'])==str(pin['artifact_run_id'])
-              assert recovery['native_artifact_id']==str(pin['native_artifact_id']) and recovery['native_artifact_sha256']==pin['native_artifact_sha256']
-              assert recovery['renderer_artifact_id']==str(pin['renderer_artifact_id']) and recovery['renderer_artifact_sha256']==pin['renderer_artifact_sha256']
-              assert recovery['corrected_blobs']=={'packages/desktop/scripts/verify-kai-stage.ps1':'0e41526828d938bb1cdb7693790c8d6e4bddb73b','packages/desktop/scripts/build-tsugi-installer.ps1':'45d3f9c55c06f9f8f7cbf51d6d5d40205b8d443d'}
+              fixture=j('FIXTURE-ONLY.json'); installer=j('INSTALLER-INFO.json'); helper=j('MACHINE-HELPER-INFO.json'); launch=j('NATIVE-LAUNCH-INFO.json')
+              if lane=='a' and pin['artifact_run_id']==pin['run_id'] and pin['artifact_commit']==pin['commit']:
+                  reuse=j('RENDERER-REUSE-INFO.json'); native=j('NATIVE-FIXTURE-INFO.json')
+                  assert reuse['format']==1 and reuse['fixture_only'] is True
+                  assert reuse['sourceRendererCommit']=='a78d639f068aa564ba8800acdc39aa3acd8a35f2' and reuse['sourceRendererRun']=='52601292239'
+                  assert reuse['rendererArtifactId']=='18178651908' and reuse['rendererArchiveSha256']=='d9e2080d3f3cf85ed8f3950d4ec06cedb8b2d3f02f4a9edfa3493c7c3135580e'
+                  assert reuse['newSourceCommit']==pin['commit'] and str(reuse['newRun'])==str(pin['run_id'])
+                  assert set(reuse['changedPaths'])=={'.github/workflows/tsugi-machine-fixture-a-rebuild.yml','packages/desktop/app/src/machine_ipc.rs','packages/desktop/scripts/build-tsugi-installer.ps1','packages/desktop/scripts/verify-kai-stage.ps1'}
+                  assert native['sourceCommit']==pin['commit'] and str(native['run_id'])==str(pin['run_id']) and native['version']==pin['version'] and native['fixture_compile_flag']=='1'
+              else:
+                  recovery=j('RECOVERY-INFO.json')
+                  assert recovery['fixture_only'] is True and recovery['publish_forbidden'] is True
+                  assert recovery['original_source']==pin['commit'] and str(recovery['original_run'])==str(pin['run_id']) and recovery['original_ref']==pin['original_ref']
+                  assert recovery['recovery_commit']==pin['artifact_commit'] and str(recovery['recovery_run'])==str(pin['artifact_run_id'])
+                  assert recovery['native_artifact_id']==str(pin['native_artifact_id']) and recovery['native_artifact_sha256']==pin['native_artifact_sha256']
+                  assert recovery['renderer_artifact_id']==str(pin['renderer_artifact_id']) and recovery['renderer_artifact_sha256']==pin['renderer_artifact_sha256']
+                  assert recovery['corrected_blobs']=={'packages/desktop/scripts/verify-kai-stage.ps1':'0e41526828d938bb1cdb7693790c8d6e4bddb73b','packages/desktop/scripts/build-tsugi-installer.ps1':'45d3f9c55c06f9f8f7cbf51d6d5d40205b8d443d'}
               assert fixture['fixture_only'] is True and fixture['publish_forbidden'] is True and fixture['fixture_compile_flag']=='TSUGI_MACHINE_UPDATE_FIXTURE=1'
               assert fixture['sourceCommit']==pin['commit'] and fixture['version']==pin['version'] and str(fixture['run_id'])==str(pin['run_id'])
               assert fixture['setup_sha256']==pin['setup_sha256'] and fixture['zip_sha256']==pin['zip_sha256'] and fixture['helper_sha256']==pin['helper_sha256']
@@ -90,6 +105,8 @@ jobs:
                   temp.seek(0)
                   with zipfile.ZipFile(temp) as inner:
                       files=inner.namelist()
+                      if lane=='a' and pin['artifact_run_id']==pin['run_id']:
+                          assert hashlib.sha256(inner.read('current/Tsugi.exe')).hexdigest()==native['sha256']
                       assert len({n.rstrip('/').lower() for n in files})==len(files)
                       b=json.loads(inner.read('BUILD-INFO.json').decode('utf-8-sig'))
                       assert b['repository']=='G1NYU/TSUGI' and b['commit']==pin['commit'] and b['releaseVersion']==pin['version'] and str(b['run_id'])==str(pin['run_id'])
