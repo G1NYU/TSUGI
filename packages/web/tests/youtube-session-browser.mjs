@@ -54,9 +54,8 @@ function installYouTubeSessionFixture(radioMode='normal') {
         if(kind==='collection')return answer({more:true,contents:[{musicPlaylistShelfRenderer:{contents:Array.from({length:12},(_,i)=>collectionRow(i))}}]});
         fixture.radioRequests.push(seed);
         if(fixture.radioMode==='error')return answer(null,'Fixture radio unavailable');
-        if(fixture.radioMode==='duplicates')return answer({more:true,contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[{tabRenderer:{content:{musicQueueRenderer:{content:{playlistPanelRenderer:{contents:[row(seed,'Current seed')]}}}}}]}}}}});
         if(['empty','all-fail'].includes(fixture.radioMode))return answer({more:false,rows:[]});
-        const panel={contents:[row(seed,'Current seed'),row('abcdefghijl','Radio fixture first'),row('abcdefghijm','Radio fixture second'),
+        const panel={contents:fixture.radioMode==='duplicates'?[row(seed,'Current seed')]:[row(seed,'Current seed'),row('abcdefghijl','Radio fixture first'),row('abcdefghijm','Radio fixture second'),
           row('abcdefghijo','Radio fixture third'),row('abcdefghijp','Radio fixture fourth'),row('abcdefghijq','Radio fixture fifth')]};
         return answer({more:true,contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[{tabRenderer:{content:{musicQueueRenderer:{content:{playlistPanelRenderer:panel}}}}}]}}}}});
       }
