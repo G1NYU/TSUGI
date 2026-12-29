@@ -9,6 +9,10 @@ use crate::read_runtime::private_storage::CurrentUser;
 use std::{fs::{self, File, OpenOptions}, io::Read,
     os::windows::fs::{MetadataExt, OpenOptionsExt}, path::{Path, PathBuf}};
 
+// Protocol 1: the stable launcher remains the migration build; fast payloads
+// must preserve compatible profile data for the previous-version rollback.
+// A future incompatible profile migration or controller protocol requires
+// a separately validated full Setup, not a fast version-pointer trial.
 pub const LAUNCHER: &str = "TsugiLauncher.exe";
 pub const STATE_DIR: &str = ".tsugi-versions";
 pub const MARKER: &str = ".tsugi-versioned-user";
@@ -48,6 +52,7 @@ pub fn locate(package_root: &Path) -> Option<PathBuf> {
     let _marker = marker(&root,MARKER,MARKER_BYTES).ok()?;
     let _installed = marker(&root,".tsugi-installed",b"TSUGI-INSTALLATION-1\n").ok()?;
     let _launcher = pin_file(&root.join(LAUNCHER)).ok()?;
+    if crate::release_check::launcher_protocol(&root)!=Some(1){return None}
     if root.join(".portable").exists() { return None; }
     Some(root)
 }
@@ -79,6 +84,7 @@ impl VersionedInstallation {
         pins.push(pin_file(&root.join(LAUNCHER))?);
         pins.push(pin_file(&root.join("BUILD-INFO.json"))?);
         if root.join(".portable").exists() { return Err("Portable installations use their existing update flow."); }
+        if crate::release_check::launcher_protocol(&root)!=Some(1){return Err("Stable launcher protocol requires official Setup migration.")}
         let legacy_commit = crate::release_check::local_identity(&root).1.ok_or("Invalid legacy installed identity.")?;
         let state = root.join(STATE_DIR);
         let user = CurrentUser::get()?;
