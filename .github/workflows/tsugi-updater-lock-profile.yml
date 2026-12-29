@@ -1,0 +1,45 @@
+name: Updater lock timing (isolated)
+on:
+  push:
+    branches: [research/tsugi-updater-lock-profile]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Time exact Windows Restart Manager calls on released installer inventory
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'tsugi-lock-profile'
+          $installer = Join-Path $env:RUNNER_TEMP 'Tsugi-v1.1.6-setup.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.6/Tsugi-windows-x64-setup.exe' -OutFile $installer
+          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant() -cne '87401e8ffb18ac787ab47ec9fbe4b64108e26f71b8ca9b20895bf211f7fc88e2') { throw 'Predecessor digest mismatch' }
+          $process = Start-Process -FilePath $installer -ArgumentList "/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$root`"" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw 'Predecessor installer failed' }
+          $source = Get-Content packages/desktop/app/src/tsugi_update_handoff.ps1 -Raw
+          $class = [regex]::Match($source, '(?s)public static class TsugiFileLocks \{.*?(?=\r?\n''@)').Value
+          if (-not $class) { throw 'Lock class not found' }
+          $class = $class.Replace('code = RmRegisterResources(session,', 'Console.WriteLine("start session: {0} ms", deadline.ElapsedMilliseconds); code = RmRegisterResources(session,').Replace('if (code != 0) throw new Win32Exception(code);\n            do {', 'if (code != 0) throw new Win32Exception(code);\n            do {')
+          $class = $class.Replace('do {\n', 'do {\n')
+          $class = $class.Replace('code = RmGetList(session,', 'Console.WriteLine("before GetList: {0} ms", deadline.ElapsedMilliseconds); code = RmGetList(session,').Replace('if (code == 0 && need == 0)', 'Console.WriteLine("after GetList: {0} ms, code {1} need {2}", deadline.ElapsedMilliseconds, code, need); if (code == 0 && need == 0)').Replace('RmEndSession(session);','RmEndSession(session); Console.WriteLine("end session: {0} ms", deadline.ElapsedMilliseconds);')
+          Add-Type -TypeDefinition ("using System; using System.ComponentModel; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text; using System.Threading; " + $class)
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          $files = @([IO.Directory]::EnumerateFiles((Join-Path $root 'current'), '*', 'AllDirectories'))
+          $files += @('BUILD-INFO.json','.tsugi-installed','README-INSTALL.txt','LICENSE') | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+          Write-Host "enumerated $($files.Count) paths in $($clock.ElapsedMilliseconds)ms"
+          if (-not [TsugiFileLocks]::WaitUntilClear([string[]]$files)) { throw 'Clean predecessor unexpectedly locked' }
+          Write-Host "lock check complete: $($clock.ElapsedMilliseconds)ms"
+          $lockpath = Join-Path $root 'current\verify-probe.txt'
+          [IO.File]::WriteAllText($lockpath, 'fixture')
+          $files += $lockpath
+          $lock = [IO.File]::Open($lockpath, 'Open', 'ReadWrite', 'None')
+          try {
+            if ([TsugiFileLocks]::WaitUntilClear([string[]]$files)) { throw 'Existing Restart Manager implementation missed ordinary exclusive file lock' }
+          } finally { $lock.Dispose() }
+          if (-not [TsugiFileLocks]::WaitUntilClear([string[]]$files)) { throw 'Lock check failed after owner closed' }
