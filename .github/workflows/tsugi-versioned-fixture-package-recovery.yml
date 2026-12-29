@@ -1,0 +1,173 @@
+name: TSUGI private diagnostic package recovery
+# Repackage exact immutable source-build inputs after isolated harness-scope error.
+# No source/native/web rebuild, no production script edits, no release permissions.
+on:
+  push:
+    branches: [research/tsugi-versioned-fixture-package-recovery]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_EDITION: 'kai'
+  TSUGI_DISTRIBUTION: 'tsugi'
+  TSUGI_READER_WEBVIEW_TRIAL: '1'
+  TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+  TSUGI_TRAKT_REFRESH_URI: ${{ vars.TSUGI_TRAKT_REFRESH_URI || 'https://g1nyu.github.io/TSUGI/trakt-device.html' }}
+  TSUGI_TRAKT_CLIENT_ID: ${{ vars.TSUGI_TRAKT_CLIENT_ID || 'La7Lrok_5H9YZuItFJNL1py05owg8PcpoFFHOX-8Bac' }}
+  TSUGI_GISCUS_CONFIG: ${{ vars.TSUGI_GISCUS_CONFIG }}
+  BASELINE_COMMIT: cc76a6478a7bff236f82fdf638f1d326402568a9
+  BASELINE_ZIP_SHA: a145646667e4d4b311d99a648994d2e81babb734a19ba7c12c7dce2a636dd2d8
+jobs:
+  package:
+    if: github.repository == 'G1NYU/TSUGI'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '1.1.8'
+            commit: 'e99d720304d5472185c0979dae2e58e411ddd1bb'
+            source_run: '52523408050'
+            native_id: '18144694311'
+            native_archive_sha: 'cfbbfafbbc03e5d89b11eafe20cdca2008178f029b98d1ba10ad0655c5258fa9'
+            native_sha: '4391b43ca939cb95c4ff57cece6ddab42260bcd709aca68a7ad32ad50d6e3efb'
+            web_id: '18144693147'
+            web_archive_sha: '0f8da3878692d533d760cc17e114833630f2c81670e30e9961ce98e858a3c0fe'
+          - version: '1.1.9'
+            commit: 'dc922067e0c5864d95db0924a4d1dd5eecb4da17'
+            source_run: '52523378334'
+            native_id: '18145553362'
+            native_archive_sha: '17de8eea8e0cc5622ce91080c3076252cad7880658ce21af8463d6773ff873d3'
+            native_sha: 'fa90ab15406f8a7e3b5a621c27bef23224760ecb6f9671589d5af2f2cceb93b9'
+            web_id: '18144917884'
+            web_archive_sha: '3188e658309fe7e6c685c132c31c67f137fa6aabc485500364eda32966e48062'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      TSUGI_VERSION: ${{ matrix.version }}
+      SOURCE_COMMIT: ${{ matrix.commit }}
+      SOURCE_RUN: ${{ matrix.source_run }}
+      SOURCE_NATIVE_ID: ${{ matrix.native_id }}
+      SOURCE_NATIVE_ARCHIVE_SHA: ${{ matrix.native_archive_sha }}
+      SOURCE_NATIVE_SHA: ${{ matrix.native_sha }}
+      SOURCE_WEB_ID: ${{ matrix.web_id }}
+      SOURCE_WEB_ARCHIVE_SHA: ${{ matrix.web_archive_sha }}
+      RECOVERY_WORKFLOW_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Download independently hashed exact completed native and web artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD).Trim() -cne $env:SOURCE_COMMIT) { throw 'Recovery source checkout mismatch' }
+          $run=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:SOURCE_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $env:SOURCE_COMMIT -or $run.head_branch -cne "research/tsugi-versioned-fixture-$env:TSUGI_VERSION" -or $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY -or $run.status -cne 'completed' -or $run.conclusion -cne 'failure' -or $run.path -cne '.github/workflows/tsugi-versioned-fixture-producer.yml') { throw 'Original source producer identity/status differs' }
+          $jobs=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:SOURCE_RUN/jobs?per_page=100" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot verify original source producer jobs' }
+          foreach ($kind in @('gate','native','web')) {
+            if (@($jobs.jobs | Where-Object { $_.name -ceq $kind -and $_.status -ceq 'completed' -and $_.conclusion -ceq 'success' }).Count -ne 1) { throw "Original source job not green: $kind" }
+          }
+          if (@($jobs.jobs | Where-Object { $_.name -ceq 'package' -and $_.conclusion -ceq 'failure' }).Count -ne 1) { throw 'Recovery expected isolated failed original package job' }
+          $artifacts=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:SOURCE_RUN/artifacts?per_page=100" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot verify source artifacts' }
+          foreach ($row in @(@($env:SOURCE_NATIVE_ID,'diagnostic-fixture-native',$env:SOURCE_NATIVE_ARCHIVE_SHA,'native-output'),@($env:SOURCE_WEB_ID,'diagnostic-fixture-renderer',$env:SOURCE_WEB_ARCHIVE_SHA,'renderer-output'))) {
+            $id,$name,$digest,$destination=$row
+            if (@($artifacts.artifacts | Where-Object { [string]$_.id -ceq $id -and $_.name -ceq $name -and $_.digest -ceq "sha256:$digest" -and -not $_.expired }).Count -ne 1) { throw "Original source artifact mismatch: $name" }
+            $zip=Join-Path $env:RUNNER_TEMP "$name.zip"
+            curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H 'Accept: application/vnd.github+json' -o $zip "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$id/zip"
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $digest) { throw "Original source artifact bytes mismatch: $name" }
+            [IO.Compression.ZipFile]::ExtractToDirectory($zip,(Join-Path $PWD $destination))
+            Write-Host "Verified exact original $name archive $digest"
+          }
+      - name: Verify official base ZIP, reuse only exact untouched independent tools, assemble exact current native/renderer
+        run: |
+          $ErrorActionPreference='Stop'
+          # Record the checked-out immutable source revision; actual package run ID stays this recovery run.
+          $env:GITHUB_SHA=$env:SOURCE_COMMIT
+          $env:GITHUB_REF="refs/heads/research/tsugi-versioned-fixture-$env:TSUGI_VERSION"
+          if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'Expected exact source checkout' }
+          . ./tools/tsugi-updater-qa/versioned-acceptance-common.ps1
+          $native=Get-Content -LiteralPath 'native-output/NATIVE-FIXTURE-INFO.json' -Raw | ConvertFrom-Json
+          $web=Get-Content -LiteralPath 'renderer-output/WEB-FIXTURE-INFO.json' -Raw | ConvertFrom-Json
+          foreach ($identity in @($native,$web)) {
+            if ($identity.sourceCommit -cne $env:GITHUB_SHA -or $identity.version -cne $env:TSUGI_VERSION -or [string]$identity.run_id -cne $env:SOURCE_RUN) { throw 'Mixed source fixture producer artifacts' }
+          }
+          if ($native.fixture_compile_flag -cne '1' -or $native.sha256 -cne $env:SOURCE_NATIVE_SHA) { throw 'Native fixture compile flag witness missing' }
+          Assert-Hash 'native-output/Tsugi.exe' $native.sha256
+          $base=Join-Path $env:RUNNER_TEMP 'official-v1.1.7-base.zip'
+          curl.exe --fail --location --silent --show-error --retry 2 -o $base 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.7/Tsugi-windows-x64.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned tool payload unavailable' }
+          $fixture=Get-ZipWitness $base $env:BASELINE_ZIP_SHA $env:BASELINE_COMMIT '1.1.7'
+          $stage=Join-Path $PWD 'stage'
+          if (Test-Path -LiteralPath $stage) { throw 'Expected fresh private staging directory' }
+          [IO.Compression.ZipFile]::ExtractToDirectory($base,$stage)
+          Assert-Payload $stage $fixture -Portable
+          # Only known exact paths in this new, verified disposable fixture
+          # stage are replaced. No production install is accessed.
+          Remove-Item -LiteralPath "$stage/current/web" -Recurse -Force
+          Copy-Item -LiteralPath 'renderer-output/web' -Destination "$stage/current/web" -Recurse
+          Copy-Item -LiteralPath 'native-output/Tsugi.exe' -Destination "$stage/current/Tsugi.exe" -Force
+          Assert-Hash "$stage/current/Tsugi.exe" $native.sha256
+          if ($native.sha256 -ceq $fixture.Files['current/Tsugi.exe']) { throw 'Native fixture did not actually rebuild' }
+          # Production script runs in a fresh normal process, not our strict helper scope.
+          pwsh -NoLogo -NoProfile -File ./packages/desktop/scripts/verify-kai-stage.ps1 -Stage $stage -Version $env:TSUGI_VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Unchanged production stage and Reader auth verification failed' }
+          $build=Get-Content -LiteralPath "$stage/BUILD-INFO.json" -Raw | ConvertFrom-Json
+          if ($null -eq $build.PSObject.Properties['launcher_protocol'] -or ($build.launcher_protocol -isnot [int] -and $build.launcher_protocol -isnot [long]) -or $build.launcher_protocol -ne 1) { throw 'Real producer stage metadata must declare numeric launcher_protocol:1' }
+          # Prove every retained tool, license and non-web program file still
+          # equals independently pinned official ZIP member bytes.
+          $reused=[ordered]@{}
+          $ignored=@('BUILD-INFO.json','README-TEST.txt','current/Tsugi.exe')
+          foreach ($name in $fixture.Files.Keys) {
+            if ($name -cin $ignored -or $name.StartsWith('current/web/')) { continue }
+            Assert-Hash (Join-Path $stage $name) $fixture.Files[$name]
+            $reused[$name]=$fixture.Files[$name]
+          }
+          foreach ($item in Get-ChildItem -LiteralPath $stage -Recurse -Force) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Fixture stage has a redirected path' }
+            if ($item.PSIsContainer) { continue }
+            $name=[IO.Path]::GetRelativePath($stage,$item.FullName).Replace('\','/')
+            if ($name -cnotin $ignored -and -not $name.StartsWith('current/web/') -and -not $reused.Contains($name)) { throw "Unexpected unpinned reused fixture path: $name" }
+          }
+          if ($reused.Count -lt 20) { throw 'Reused payload comparison ran no substantive checks' }
+          @{baselineCommit=$env:BASELINE_COMMIT;baselinePortableSha256=$env:BASELINE_ZIP_SHA;sourceCommit=$env:GITHUB_SHA;version=$env:TSUGI_VERSION;files=$reused} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath 'REUSED-PAYLOAD.json' -Encoding utf8
+      - name: Create canonical diagnostic Setup and portable ZIP from same exact stage
+        run: |
+          $ErrorActionPreference='Stop'
+          # Record the checked-out immutable source revision; actual package run ID stays this recovery run.
+          $env:GITHUB_SHA=$env:SOURCE_COMMIT
+          $env:GITHUB_REF="refs/heads/research/tsugi-versioned-fixture-$env:TSUGI_VERSION"
+          if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'Expected exact source checkout' }
+          $zip=[IO.Path]::GetFullPath('Tsugi-windows-x64.zip')
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path stage).Path,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
+          $compiler=Join-Path $env:RUNNER_TEMP 'fixture-inno'
+          ./packages/desktop/scripts/prepare-kai-inno.ps1 -Destination $compiler
+          ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip $zip -OutputDir fixture-output -Compiler (Join-Path $compiler 'ISCC.exe') -Version $env:TSUGI_VERSION
+          ./packages/desktop/scripts/test-kai-native-launch.ps1 -PortableZip $zip -Version $env:TSUGI_VERSION -EvidenceDir fixture-output/native-launch
+          Copy-Item -LiteralPath $zip -Destination fixture-output
+          $zipHash=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$zipHash  Tsugi-windows-x64.zip" | Add-Content -LiteralPath fixture-output/SHA256SUMS.txt -Encoding ascii
+          Copy-Item -LiteralPath 'REUSED-PAYLOAD.json' -Destination fixture-output
+          $setupHash=(Get-FileHash -LiteralPath 'fixture-output/Tsugi-windows-x64-setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          $info=Get-Content -LiteralPath 'fixture-output/INSTALLER-INFO.json' -Raw | ConvertFrom-Json
+          if ($info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $env:GITHUB_SHA -or $info.tag -cne "v$env:TSUGI_VERSION" -or [string]$info.run_id -cne $env:GITHUB_RUN_ID -or $info.architecture -cne 'windows-x64' -or $info.installer_sha256 -cne $setupHash -or $info.portable_payload_sha256 -cne $zipHash) { throw 'Fixture package metadata mismatch' }
+          $launch=Get-Content -LiteralPath 'fixture-output/native-launch/NATIVE-LAUNCH-INFO.json' -Raw | ConvertFrom-Json
+          if ($launch.sourceCommit -cne $env:GITHUB_SHA -or $launch.releaseVersion -cne $env:TSUGI_VERSION -or $launch.payloadSha256 -cne $zipHash -or -not $launch.visibleNativeWindow -or -not $launch.freshPortableProfile) { throw 'Exact fixture portable launch missing' }
+          @{fixture_only=$true;publish_forbidden=$true;fixture_compile_flag='TSUGI_VERSIONED_UPDATE_FIXTURE=1';sourceCommit=$env:GITHUB_SHA;version=$env:TSUGI_VERSION;run_id=$env:GITHUB_RUN_ID;source_build_run=$env:SOURCE_RUN;package_workflow_commit=$env:RECOVERY_WORKFLOW_COMMIT;source_native_artifact_id=$env:SOURCE_NATIVE_ID;source_native_artifact_sha256=$env:SOURCE_NATIVE_ARCHIVE_SHA;source_native_sha256=$env:SOURCE_NATIVE_SHA;source_web_artifact_id=$env:SOURCE_WEB_ID;source_web_artifact_sha256=$env:SOURCE_WEB_ARCHIVE_SHA;setup_sha256=$setupHash;zip_sha256=$zipHash;reused_official_tool_payload_sha256=$env:BASELINE_ZIP_SHA;note='Exact original diagnostic native/web build artifacts independently SHA-pinned and reused; package-only recovery in fresh production scope. Exact unchanged official 1.1.7 tools fully byte-checked. Not a production release.'} | ConvertTo-Json | Set-Content -LiteralPath 'fixture-output/FIXTURE-ONLY.json' -Encoding utf8
+          Write-Host "PRIVATE FIXTURE ONLY setup=$setupHash zip=$zipHash"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-v${{ env.TSUGI_VERSION }}-versioned-fixture-windows-x64
+          path: fixture-output/
+          if-no-files-found: error
+          retention-days: 7
