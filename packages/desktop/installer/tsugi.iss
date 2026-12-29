@@ -97,6 +97,9 @@ Filename: "{code:InstalledLauncherPath}"; WorkingDir: "{code:InstalledLauncherDi
 
 [Code]
 type
+  TLegacyLogHeader = record
+    Bytes: array[0..447] of Byte;
+  end;
   TBundleFileInfo = record
     Attributes, CreateLow, CreateHigh, AccessLow, AccessHigh, WriteLow, WriteHigh,
     Serial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow: Cardinal;
@@ -171,6 +174,9 @@ function CloseVersionedGate(Handle: THandle): Integer;
   external 'CloseHandle@kernel32.dll stdcall';
 function SetGateDisposition(Handle: THandle; InfoClass: Cardinal; var DeletePending: Byte; InfoSize: Cardinal): Integer;
   external 'SetFileInformationByHandle@kernel32.dll stdcall';
+
+function ReadLegacyLogHeader(Handle: THandle; var Header: TLegacyLogHeader; Size: Cardinal; var BytesRead: Cardinal; Overlapped: Cardinal): Integer;
+  external 'ReadFile@kernel32.dll stdcall';
 
 function VersionedUserScope: Boolean;
 begin
@@ -817,6 +823,141 @@ begin
   Result := True;
 end;
 
+
+{ Inno Setup 6.7.4's published source defines the 448-byte packed
+  TUninstallLogHeader (Setup.UninstallLog.pas; Shared.Struct.pas).
+  Older admin/power-user flags are sticky when appending, independent of
+  registry scope. Accept only the exact known format; never modify a log. }
+function LegacyHeaderWord(var Header: TLegacyLogHeader; Offset: Integer): Cardinal;
+begin
+  Result := Cardinal(Header.Bytes[Offset]) or
+    (Cardinal(Header.Bytes[Offset + 1]) shl 8) or
+    (Cardinal(Header.Bytes[Offset + 2]) shl 16) or
+    (Cardinal(Header.Bytes[Offset + 3]) shl 24);
+end;
+
+function LegacyHeaderText(var Header: TLegacyLogHeader; Offset, Width: Integer; Expected: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 0 to Width - 1 do begin
+    if I < Length(Expected) then begin
+      if Header.Bytes[Offset + I] <> Ord(Expected[I + 1]) then Exit;
+    end else if Header.Bytes[Offset + I] <> 0 then Exit;
+  end;
+  Result := True;
+end;
+
+function LegacyHeaderCrc(var Header: TLegacyLogHeader): Cardinal;
+var
+  I, Bit: Integer;
+  Crc: Cardinal;
+begin
+  Crc := $FFFFFFFF;
+  for I := 0 to 443 do begin
+    Crc := Crc xor Header.Bytes[I];
+    for Bit := 0 to 7 do begin
+      if (Crc and 1) <> 0 then Crc := (Crc shr 1) xor $EDB88320
+      else Crc := Crc shr 1;
+    end;
+  end;
+  Result := Crc xor $FFFFFFFF;
+end;
+
+function LegacySingleOrdinaryFile(Root, Pattern, ExpectedPath: String): Boolean;
+var
+  Entry: TFindRec;
+  Path: String;
+  Stream: TFileStream;
+  Info: TBundleFileInfo;
+  Count: Integer;
+begin
+  Result := False;
+  Count := 0;
+  if not FindFirst(AddBackslash(Root) + Pattern, Entry) then Exit;
+  try
+    repeat
+      Count := Count + 1;
+      Path := AddBackslash(Root) + Entry.Name;
+      if (Count <> 1) or (CompareText(Path, ExpectedPath) <> 0) or
+         not OrdinaryFilePath(Path) then Exit;
+    until not FindNext(Entry);
+  finally
+    FindClose(Entry);
+  end;
+  Stream := TFileStream.Create(ExpectedPath, $20);
+  try
+    Result := (WinFileInfo(Stream.Handle, Info) <> 0) and
+      (Info.Links = 1) and ((Info.Attributes and $410) = 0);
+  finally
+    Stream.Free;
+  end;
+end;
+
+function LegacyMigrationProblem(Root: String): String;
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1';
+  Repair = ' Uninstall the original copy using Windows Installed apps, then run this Setup normally and choose Install for me. TSUGI personal data and downloads are preserved.';
+var
+  RegisteredRoot, Command, Exe, LogPath, Name: String;
+  Stream: TFileStream;
+  Header: TLegacyLogHeader;
+  Info: TBundleFileInfo;
+  BytesRead, Flags, EndOffset: Cardinal;
+  Quote, I: Integer;
+begin
+  Result := 'TSUGI could not verify the original per-user uninstall log.' + Repair;
+  try
+    if not RegQueryStringValue(HKCU64, UninstallKey, 'Inno Setup: App Path', RegisteredRoot) or
+       (CompareText(RemoveBackslashUnlessRoot(RegisteredRoot), RemoveBackslashUnlessRoot(Root)) <> 0) or
+       not RegQueryStringValue(HKCU64, UninstallKey, 'UninstallString', Command) then Exit;
+    if (Length(Command) < 3) or (Command[1] <> '"') then Exit;
+    Quote := Pos('"', Copy(Command, 2, Length(Command))) + 1;
+    if Quote <= 2 then Exit;
+    if (Copy(Command, Quote + 1, Length(Command)) <> '') and
+       (CompareText(Copy(Command, Quote + 1, Length(Command)), ' /LOG') <> 0) then Exit;
+    Exe := Copy(Command, 2, Quote - 2);
+    Name := ExtractFileName(Exe);
+    if (CompareText(ExtractFileDir(Exe), RemoveBackslashUnlessRoot(Root)) <> 0) or
+       (Length(Name) <> 12) or (CompareText(Copy(Name, 1, 5), 'unins') <> 0) or
+       (CompareText(Copy(Name, 9, 4), '.exe') <> 0) then Exit;
+    for I := 6 to 8 do
+      if (Name[I] < '0') or (Name[I] > '9') then Exit;
+    LogPath := ChangeFileExt(Exe, '.dat');
+    if not LegacySingleOrdinaryFile(Root, 'unins*.exe', Exe) or
+       not LegacySingleOrdinaryFile(Root, 'unins*.dat', LogPath) then Exit;
+    Stream := TFileStream.Create(LogPath, $20);
+    try
+      if WinFileInfo(Stream.Handle, Info) = 0 then Exit;
+      if (Info.Links <> 1) or ((Info.Attributes and $410) <> 0) or
+         (Info.SizeHigh <> 0) or (Info.SizeLow < 448) then Exit;
+      BytesRead := 0;
+      if (ReadLegacyLogHeader(Stream.Handle, Header, 448, BytesRead, 0) = 0) or
+         (BytesRead <> 448) then Exit;
+      EndOffset := LegacyHeaderWord(Header, 328);
+      if not LegacyHeaderText(Header, 0, 64, 'Inno Setup Uninstall Log (b) 64-bit') or
+         not LegacyHeaderText(Header, 64, 128, 'G1NYU.TSUGI.Windows') or
+         (LegacyHeaderWord(Header, 320) <> 1054) or
+         (LegacyHeaderWord(Header, 324) = 0) or
+         (EndOffset <= 448) or (EndOffset <> Info.SizeLow) or
+         (LegacyHeaderWord(Header, 444) = $11111111) or
+         (LegacyHeaderWord(Header, 444) <> LegacyHeaderCrc(Header)) then Exit;
+      Flags := LegacyHeaderWord(Header, 332);
+      if (Flags and $80) <> 0 then Exit;
+      if (Flags and $41) <> 0 then begin
+        Result := 'The original TSUGI per-user installation requires administrator privileges to uninstall.' + Repair;
+        Exit;
+      end;
+      Result := '';
+    finally
+      Stream.Free;
+    end;
+  except
+    Log('TSUGI could not safely read the original uninstall log.');
+  end;
+end;
+
 function OrdinaryExistingAncestor(Path: String): Boolean;
 var
   Parent: String;
@@ -1008,6 +1149,10 @@ begin
     Result := 'The selected per-user installation folder has an unsafe path.';
     Exit;
   end;
+  if IsTsugiInstall(Target) and not ExistsAt(AddBackslash(Target) + '.tsugi-versioned-user') then begin
+    Result := LegacyMigrationProblem(Target);
+    if Result <> '' then Exit;
+  end;
   if not DirExists(Target) and not ForceDirectories(Target) then begin
     Result := 'TSUGI could not create the selected installation folder.';
     Exit;
@@ -1036,7 +1181,9 @@ var
   Root: String;
 begin
   Root := ExpandConstant('{app}');
-  if not VersionedUserScope then
+  if IsAdmin and (HasVersionedResidue(Root) or ExistsAt(AddBackslash(Root) + '.tsugi-versioned-user')) then
+    Result := False
+  else if not VersionedUserScope then
     Result := not HasVersionedResidue(Root) and
       not ExistsAt(AddBackslash(Root) + '.tsugi-versioned-user') and
       not ExistsAt(AddBackslash(Root) + '.tsugi-versioned-gate')
