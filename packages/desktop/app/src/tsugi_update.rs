@@ -79,7 +79,7 @@ impl State {
                 let commit = release["latestCommit"].as_str().ok_or("update-integrity")?.to_owned();
                 // Warm the trusted helper while the package is on the wire. It has
                 // no installer path or permission to act yet.
-                let helper = Handoff::warm().ok();
+                let helper = Handoff::warm(&this.install_root).ok();
                 let installer = release_download::download(&release, &this.cache, |event| {
                     let phase = if event.phase == "downloading" { "downloading" } else { "verifying-hash" };
                     let _ = reply.send_event(UserEvent::Emit(receive_script(&Outbound::TsugiUpdateProgress {
@@ -139,13 +139,14 @@ pub struct Handoff {
 }
 
 impl Handoff {
-    fn warm() -> Result<Child, &'static str> {
+    fn warm(root: &Path) -> Result<Child, &'static str> {
         let encoded = STANDARD.encode(include_str!("tsugi_update_bootstrap.ps1")
             .encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>());
         // The small bootstrap is the only script on the Windows command line.
         let script = STANDARD.encode(include_bytes!("tsugi_update_handoff.ps1"));
         Command::new(powershell().ok_or("update-setup-unavailable")?)
             .env("TSUGI_HANDOFF_SCRIPT", script)
+            .env("TSUGI_HANDOFF_ROOT", root)
             .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded])
             .current_dir(std::env::temp_dir()).creation_flags(0x0800_0000)
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
@@ -166,9 +167,9 @@ impl Handoff {
         let (mut child, prewarmed) = match warm {
             Some(mut child) => match child.try_wait() {
                 Ok(None) => (child, true),
-                _ => (Self::warm()?, false),
+                _ => (Self::warm(root)?, false),
             },
-            None => (Self::warm()?, false),
+            None => (Self::warm(root)?, false),
         };
         let mut permit = child.stdin.take().ok_or("update-setup-unavailable")?;
         writeln!(permit, "{payload}").map_err(|_| "update-setup-unavailable")?;

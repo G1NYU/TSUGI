@@ -157,7 +157,7 @@ public static class TsugiInstallerPin {
         } catch { stream.Dispose(); throw; }
     }
 }
-public static class TsugiFileLocks {
+public sealed class TsugiFileLocks : IDisposable {
     [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
     static extern int RmStartSession(out uint session, int flags, StringBuilder key);
     [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
@@ -166,24 +166,85 @@ public static class TsugiFileLocks {
     static extern int RmGetList(uint session, out uint need, ref uint provided, IntPtr entries, ref uint reasons);
     [DllImport("rstrtmgr.dll")]
     static extern int RmEndSession(uint session);
-    public static bool WaitUntilClear(string[] paths) {
-        var deadline = Stopwatch.StartNew();
-        uint session;
+
+    readonly string[] paths;
+    readonly uint session;
+    bool disposed;
+
+    static string[] InstalledFiles(string root) {
+        var files = new List<string>(Directory.EnumerateFiles(Path.Combine(root, "current"), "*", SearchOption.AllDirectories));
+        foreach (var name in new[] { "BUILD-INFO.json", ".tsugi-installed", "README-INSTALL.txt", "LICENSE" }) {
+            string path = Path.Combine(root, name);
+            if (File.Exists(path)) files.Add(path);
+        }
+        files.Sort(StringComparer.Ordinal);
+        return files.ToArray();
+    }
+    TsugiFileLocks(string[] paths) {
+        this.paths = paths;
+        var clock = Stopwatch.StartNew();
         int code = RmStartSession(out session, 0, new StringBuilder(33));
         if (code != 0) throw new Win32Exception(code);
         try {
-            // All TSUGI files belong to this one update. Avoid repeated registry writes.
+            // Restart Manager registration writes the Windows registry. Batch the entire inventory.
             code = RmRegisterResources(session, (uint)paths.Length, paths, 0, IntPtr.Zero, 0, IntPtr.Zero);
             if (code != 0) throw new Win32Exception(code);
-            do {
-                uint provided = 0, reasons = 0, need;
-                code = RmGetList(session, out need, ref provided, IntPtr.Zero, ref reasons);
-                if (code == 0 && need == 0) return true;
-                if (code != 0 && code != 234) throw new Win32Exception(code);
-                Thread.Sleep(250);
-            } while (deadline.ElapsedMilliseconds < 12000);
-            return false;
-        } finally { RmEndSession(session); }
+            Console.Error.WriteLine("TSUGI updater: registered {0} paths in {1}ms", paths.Length, clock.ElapsedMilliseconds);
+        } catch { Dispose(); throw; }
+    }
+
+    // Only register filenames during the existing download; never cache a lock result.
+    // The verified install root and current inventory are checked again after the old PID exits.
+    public static Task<TsugiFileLocks> Warm(string root) {
+        return Task.Factory.StartNew(() => {
+            try { return new TsugiFileLocks(InstalledFiles(root)); }
+            catch { return null; } // The real post-exit check still runs and fails closed.
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
+    public static void ReleaseWarm(Task<TsugiFileLocks> warm) {
+        if (warm == null) return;
+        try {
+            var probe = warm.GetAwaiter().GetResult();
+            if (probe != null) probe.Dispose();
+        } catch { }
+    }
+    public static bool WaitUntilClear(string root, Task<TsugiFileLocks> warm) {
+        var clock = Stopwatch.StartNew();
+        var prepared = warm == null ? null : warm.GetAwaiter().GetResult();
+        var current = InstalledFiles(root);
+        bool reused = prepared != null && !prepared.disposed && prepared.paths.Length == current.Length;
+        if (reused) {
+            for (int i = 0; i < current.Length; i++) {
+                if (!String.Equals(prepared.paths[i], current[i], StringComparison.Ordinal)) {
+                    reused = false;
+                    break;
+                }
+            }
+        }
+        if (!reused && prepared != null) prepared.Dispose();
+        using (var probe = reused ? prepared : new TsugiFileLocks(current)) {
+            var clear = probe.WaitUntilClear();
+            Console.Error.WriteLine("TSUGI updater: checked {0} paths, pre-registered={1}, clear={2}, elapsed={3}ms", current.Length, reused, clear, clock.ElapsedMilliseconds);
+            return clear;
+        }
+    }
+
+    bool WaitUntilClear() {
+        var deadline = Stopwatch.StartNew();
+        do {
+            uint provided = 0, reasons = 0, need;
+            int code = RmGetList(session, out need, ref provided, IntPtr.Zero, ref reasons);
+            if (code == 0 && need == 0 && reasons == 0) return true;
+            if (code != 0 && code != 234) throw new Win32Exception(code);
+            Thread.Sleep(250);
+        } while (deadline.ElapsedMilliseconds < 12000);
+        return false;
+    }
+
+    public void Dispose() {
+        if (disposed) return;
+        disposed = true;
+        RmEndSession(session);
     }
 }
 '@
@@ -322,8 +383,19 @@ function Set-UpdatePhase([string]$phase) {
 $bodyFace = $null
 $headingFace = $null
 $installerPin = $null
+$warmLocks = $null
+$key = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+# The warm helper is already running during the download. The root is only
+# useful if it is the real registered install; no installer or permission yet.
+try {
+    if ($env:TSUGI_HANDOFF_ROOT) {
+        $root = [IO.Path]::GetFullPath($env:TSUGI_HANDOFF_ROOT).TrimEnd('\')
+        $null = InstalledScope
+        $warmLocks = [TsugiFileLocks]::Warm($root)
+    }
+} catch { }
 $payload = [Console]::In.ReadLine()
-if ([string]::IsNullOrEmpty($payload)) { $progress.Dispose(); exit 0 }
+if ([string]::IsNullOrEmpty($payload)) { [TsugiFileLocks]::ReleaseWarm($warmLocks); $progress.Dispose(); exit 0 }
 try {
     $config = ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)))
     $parentProcess = [Diagnostics.Process]::GetProcessById([int]$config.parent)
@@ -336,7 +408,6 @@ try {
     # own deny-write/delete handle to the same identity before acknowledging READY.
     try { $installerPin = [TsugiInstallerPin]::Open($installer, [string]$config.fileIdentity) }
     catch { [Console]::WriteLine('INTEGRITY'); [Console]::Out.Flush(); throw }
-    $key = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
     $scope = InstalledScope
     $before = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
     if ($before -cnotmatch '^[0-9a-f]{40}$') { throw 'The installed build could not be verified.' }
@@ -379,11 +450,12 @@ try {
     [Console]::Out.Flush()
     $permission = [TsugiHandoffWindow]::ReadPermit()
     while (-not $permission.Wait(30)) { [Windows.Forms.Application]::DoEvents() }
-    if ($permission.Result -ne 1) { $installerPin.Dispose(); $progress.Dispose(); exit 0 }
-} catch { if ($installerPin) { $installerPin.Dispose() }; $progress.Dispose(); exit 1 }
+    if ($permission.Result -ne 1) { [TsugiFileLocks]::ReleaseWarm($warmLocks); $installerPin.Dispose(); $progress.Dispose(); exit 0 }
+} catch { [TsugiFileLocks]::ReleaseWarm($warmLocks); if ($installerPin) { $installerPin.Dispose() }; $progress.Dispose(); exit 1 }
 $originalExited = $false
 $installed = $false
 try {
+    $handoffClock = [Diagnostics.Stopwatch]::StartNew()
     Set-UpdatePhase 'closing'
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
     do {
@@ -394,21 +466,20 @@ try {
     if ((InstalledScope) -ne $scope) { throw 'The installation scope changed.' }
     $setupArguments = @($scope, ('/DIR="' + $root + '"'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1')
     $phases = [Collections.Concurrent.ConcurrentQueue[string]]::new()
+    [Console]::Error.WriteLine("TSUGI updater: old PID exited in $($handoffClock.ElapsedMilliseconds)ms")
     Set-UpdatePhase 'checking-locks'
     [Windows.Forms.Application]::DoEvents()
     $operation = [PowerShell]::Create()
     try {
         # Keep the progress form responsive during lock checks and Setup.
         [void]$operation.AddScript({
-            param($installer, $root, $identity, $setupArgs, $phases)
+            param($installer, $root, $identity, $setupArgs, $phases, $warmLocks)
             $ErrorActionPreference = 'Stop'
             # Confirm the launch path still points to the pinned file. No second hash.
             $handle = [TsugiInstallerPin]::Open($installer, $identity)
             try {
                 $phases.Enqueue('checking-locks')
-                $files = @([IO.Directory]::EnumerateFiles((Join-Path $root 'current'), '*', 'AllDirectories'))
-                $files += @('BUILD-INFO.json','.tsugi-installed','README-INSTALL.txt','LICENSE') | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
-                if (-not [TsugiFileLocks]::WaitUntilClear([string[]]$files)) {
+                if (-not [TsugiFileLocks]::WaitUntilClear($root, $warmLocks)) {
                     throw 'A TSUGI file is still in use. Close the other window or player and try again.'
                 }
                 $launchPin = [TsugiInstallerPin]::Open($installer, $identity)
@@ -417,7 +488,7 @@ try {
                     (Start-Process -FilePath $installer -ArgumentList $setupArgs -Wait -PassThru).ExitCode
                 } finally { $launchPin.Dispose() }
             } finally { $handle.Dispose() }
-        }.ToString()).AddArgument($installer).AddArgument($root).AddArgument([string]$config.fileIdentity).AddArgument($setupArguments).AddArgument($phases)
+        }.ToString()).AddArgument($installer).AddArgument($root).AddArgument([string]$config.fileIdentity).AddArgument($setupArguments).AddArgument($phases).AddArgument($warmLocks)
         $pending = $operation.BeginInvoke()
         [string]$phase = ''
         while (-not $pending.AsyncWaitHandle.WaitOne(30)) {
@@ -429,6 +500,7 @@ try {
             throw 'Windows Setup could not complete the update.'
         }
     } finally { $operation.Dispose() }
+    [Console]::Error.WriteLine("TSUGI updater: Setup returned after $($handoffClock.ElapsedMilliseconds)ms")
     $after = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
     if ($after -cne $config.commit) { throw 'Setup did not finish installing the selected update.' }
     $installed = $true
@@ -446,6 +518,7 @@ try {
     if ($reopened.MainWindowHandle -eq [IntPtr]::Zero) {
         throw 'Setup finished, but the new TSUGI window has not appeared yet.'
     }
+    [Console]::Error.WriteLine("TSUGI updater: visible window after $($handoffClock.ElapsedMilliseconds)ms")
 } catch {
     $pulse.Stop()
     $stage.Text = 'Update stopped'
@@ -460,6 +533,7 @@ try {
         Start-Process -FilePath $currentExe -WorkingDirectory (Split-Path -Parent $currentExe)
     }
 } finally {
+    [TsugiFileLocks]::ReleaseWarm($warmLocks)
     $installerPin.Dispose()
     $pulse.Dispose()
     if ($art.Image) { $art.Image.Dispose() }

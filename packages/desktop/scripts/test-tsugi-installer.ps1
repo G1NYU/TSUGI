@@ -141,6 +141,7 @@ function Test-OldUpdaterHandoff {
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true
         $psi.EnvironmentVariables['TSUGI_HANDOFF_SCRIPT'] = [Convert]::ToBase64String($helperBytes)
+        if ($CurrentHelper) { $psi.EnvironmentVariables['TSUGI_HANDOFF_ROOT'] = $target }
         $helper = [Diagnostics.Process]::Start($psi)
         $errors = $helper.StandardError.ReadToEndAsync()
         $payload = [ordered]@{
@@ -173,6 +174,11 @@ function Test-OldUpdaterHandoff {
         if (-not $old.CloseMainWindow() -or -not $old.WaitForExit(45000)) { throw 'Old installed app did not close gracefully after the permit' }
         if (-not $helper.WaitForExit(360000)) { throw 'Old helper did not finish setup/reopen within 6 minutes' }
         if ($helper.ExitCode -ne 0) { throw "Old helper returned $($helper.ExitCode): $($errors.Result)" }
+        if ($CurrentHelper) {
+            $timing = @($errors.Result -split "`r?`n" | Where-Object { $_ -like 'TSUGI updater:*' })
+            $timing | Write-Host
+            if (-not ($timing -match 'pre-registered=True, clear=True') -or -not ($timing -match 'visible window after \d+ms')) { throw 'Candidate did not prove pre-registered lock coverage and reopen timing' }
+        }
         $appProcesses = @(Get-Process -Name 'Tsugi' -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old.Id -and $_.Path -eq $exe })
         if ($appProcesses.Count -ne 1) { throw 'Exact old helper did not reopen one new app process from the registered install path' }
         $reopened = $appProcesses[0]
