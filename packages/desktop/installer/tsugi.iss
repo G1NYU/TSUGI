@@ -108,6 +108,8 @@ type
 { Native dark palette matching the app's reference: foreground pill/fill,
   muted rounded track, stage caption below. TColor uses BGR order. }
 const
+  LegacyUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1';
+  LegacyRepair = ' Uninstall the original copy using Windows Installed apps, then run this Setup normally and choose Install for me. TSUGI personal data and downloads are preserved.';
   SetupCanvasColor = $00231C18;  { #181C23 }
   SetupInkColor = $00CFE7F5;     { #F5E7CF }
   SetupTrackColor = $00483D36;   { #363D48 }
@@ -896,22 +898,19 @@ begin
 end;
 
 function LegacyMigrationProblem(Root: String): String;
-const
-  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1';
-  Repair = ' Uninstall the original copy using Windows Installed apps, then run this Setup normally and choose Install for me. TSUGI personal data and downloads are preserved.';
 var
   RegisteredRoot, Command, Exe, LogPath, Name: String;
   Stream: TFileStream;
   Header: TLegacyLogHeader;
   Info: TBundleFileInfo;
-  BytesRead, Flags, EndOffset: Cardinal;
+  BytesRead, Flags, EndOffset, RecordCount: Cardinal;
   Quote, I: Integer;
 begin
-  Result := 'TSUGI could not verify the original per-user uninstall log.' + Repair;
+  Result := 'TSUGI could not verify the original per-user uninstall log.' + LegacyRepair;
   try
-    if not RegQueryStringValue(HKCU64, UninstallKey, 'Inno Setup: App Path', RegisteredRoot) or
+    if not RegQueryStringValue(HKCU64, LegacyUninstallKey, 'Inno Setup: App Path', RegisteredRoot) or
        (CompareText(RemoveBackslashUnlessRoot(RegisteredRoot), RemoveBackslashUnlessRoot(Root)) <> 0) or
-       not RegQueryStringValue(HKCU64, UninstallKey, 'UninstallString', Command) then Exit;
+       not RegQueryStringValue(HKCU64, LegacyUninstallKey, 'UninstallString', Command) then Exit;
     if (Length(Command) < 3) or (Command[1] <> '"') then Exit;
     Quote := Pos('"', Copy(Command, 2, Length(Command))) + 1;
     if Quote <= 2 then Exit;
@@ -936,17 +935,19 @@ begin
       if (ReadLegacyLogHeader(Stream.Handle, Header, 448, BytesRead, 0) = 0) or
          (BytesRead <> 448) then Exit;
       EndOffset := LegacyHeaderWord(Header, 328);
+      RecordCount := LegacyHeaderWord(Header, 324);
       if not LegacyHeaderText(Header, 0, 64, 'Inno Setup Uninstall Log (b) 64-bit') or
          not LegacyHeaderText(Header, 64, 128, 'G1NYU.TSUGI.Windows') or
          (LegacyHeaderWord(Header, 320) <> 1054) or
-         (LegacyHeaderWord(Header, 324) = 0) or
+         (RecordCount = 0) or
          (EndOffset <= 448) or (EndOffset <> Info.SizeLow) or
          (LegacyHeaderWord(Header, 444) = $11111111) or
          (LegacyHeaderWord(Header, 444) <> LegacyHeaderCrc(Header)) then Exit;
+      if RecordCount > (EndOffset - 448) div 10 then Exit;
       Flags := LegacyHeaderWord(Header, 332);
-      if (Flags and $80) <> 0 then Exit;
+      if ((Flags and $FFFFC082) <> 0) or ((Flags and $20) = 0) then Exit;
       if (Flags and $41) <> 0 then begin
-        Result := 'The original TSUGI per-user installation requires administrator privileges to uninstall.' + Repair;
+        Result := 'The original TSUGI per-user installation requires administrator privileges to uninstall.' + LegacyRepair;
         Exit;
       end;
       Result := '';
@@ -1151,7 +1152,10 @@ begin
   end;
   if IsTsugiInstall(Target) and not ExistsAt(AddBackslash(Target) + '.tsugi-versioned-user') then begin
     Result := LegacyMigrationProblem(Target);
-    if Result <> '' then Exit;
+    if Result <> '' then begin
+      Log(Result);
+      Exit;
+    end;
   end;
   if not DirExists(Target) and not ForceDirectories(Target) then begin
     Result := 'TSUGI could not create the selected installation folder.';
