@@ -53,12 +53,13 @@ jobs:
           using Velopack;
           using System.Diagnostics;
           using System.Linq;
+          VelopackApp.Build().Run();
           var timer = Stopwatch.StartNew();
           var manager = new UpdateManager(args[0], new UpdateOptions { ExplicitChannel = "win-x64" });
           var info = await manager.CheckForUpdatesAsync() ?? throw new Exception("No exact target found");
           if (info.TargetFullRelease.Version.ToString() != "1.1.7") throw new Exception("Wrong update version");
           Console.WriteLine($"TARGET {info.TargetFullRelease.FileName} SHA256={info.TargetFullRelease.SHA256} Size={info.TargetFullRelease.Size}");
-          Console.WriteLine($"DELTA count={info.DeltasToTarget.Count()} bytes={info.DeltasToTarget.Sum(x=>x.Size)}");
+          Console.WriteLine($"DELTA count={(info.DeltasToTarget?.Count() ?? 0)} bytes={(info.DeltasToTarget?.Sum(x=>x.Size) ?? 0)}");
           await manager.DownloadUpdatesAsync(info);
           Console.WriteLine($"VELOP_PREPARED_MS={timer.ElapsedMilliseconds} pending={manager.UpdatePendingRestart?.Version}");
           '@ | Set-Content -LiteralPath "$controller/Program.cs"
