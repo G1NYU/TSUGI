@@ -9,7 +9,11 @@ param(
 $ErrorActionPreference = 'Stop'
 $compilerPath = (Resolve-Path -LiteralPath $Compiler).Path
 $script = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../installer/tsugi.iss')).Path
-$root = Join-Path ([IO.Path]::GetTempPath()) ('kai-compile-only-' + [Guid]::NewGuid().ToString('N'))
+if ($LifecycleOnly -and $env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'LifecycleOnly must run on a disposable hosted Windows account' }
+# A standard worker must be able to validate every ancestor of its test
+# install without touching the parent administrator's private profile.
+$fixtureParent = if ($LifecycleOnly) { $env:SystemDrive + '\' } else { [IO.Path]::GetTempPath() }
+$root = Join-Path $fixtureParent ('kai-compile-only-' + [Guid]::NewGuid().ToString('N'))
 $stage = Join-Path $root 'stage'
 $out = Join-Path $root 'out'
 try {
