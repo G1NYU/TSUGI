@@ -16,6 +16,7 @@ try {
     $principal=[Security.Principal.WindowsPrincipal]::new($id)
     $admin=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     $session=[Diagnostics.Process]::GetCurrentProcess().SessionId
+    Write-Host "Worker token admin=$admin session=$session expectedSession=$($config.parentSession)"
     if ($admin -or $id.User.Value -cne $config.workerSid -or $session -ne $config.parentSession) { throw 'Wrong/elevated/nonmatching standard worker token or session' }
     Add-Type -TypeDefinition @'
 using System;
@@ -41,6 +42,7 @@ public static class TsugiWorkerDesktop {
 '@
     $station=[TsugiWorkerDesktop]::Station()
     $desktop=[TsugiWorkerDesktop]::Desktop()
+    Write-Host "Worker station=$station desktop=$desktop"
     if ($station -cne 'WinSta0' -or $desktop -cne 'Default') { throw "Worker desktop not visible interactive WinSta0/Default: $station/$desktop" }
     # The worker may inherit the administrative parent's USERPROFILE/AppData
     # environment even though CreateProcessWithLogonW loaded a different hive.
@@ -81,4 +83,8 @@ public static class TsugiWorkerDesktop {
         foreach ($prop in $config.settings.PSObject.Properties) { $settings[$prop.Name]=$prop.Value }
         & (Join-Path $root 'scripts/versioned-acceptance.ps1') @settings
     }
+} catch {
+    Write-Host ('WORKER FAILURE: ' + $_.Exception.Message)
+    Write-Host $_.ScriptStackTrace
+    throw
 } finally { Stop-Transcript | Out-Null }
