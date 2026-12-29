@@ -27,8 +27,6 @@
 .oto-discover-top-actions button:hover{background:var(--music-cine-glaze);color:var(--tsugi-accent)}
 .oto-discover-top-actions svg{height:15px;width:15px;flex:none}
 :root[data-host='desktop'][data-edition='kai'] .tsugi-oto[data-music-view='discover']:has(.tsugi-music-workspace:not([hidden]) .oto-discover-editorial:not([data-start-state=true])) {
-  --oto-gap:clamp(48px,3.8vw,72px);--oto-end-gap:32px;
-  padding-inline-end:var(--oto-end-gap);
   background-color:var(--tsugi-canvas);
   background-image:var(--oto-discover-wash,var(--tsugi-ambient-field))!important;
   background-position:center!important;background-size:cover!important;background-attachment:fixed!important;
@@ -170,7 +168,6 @@ span.oto-discover-pick-art{display:grid;place-items:center}
 @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){.oto-discover-pick:hover{translate:0 -2px}}
 @media(hover:none),(pointer:coarse){.oto-discover-pick-more{opacity:1}}
 @media(max-width:1023px){
-  :root[data-host='desktop'][data-edition='kai'] .tsugi-oto[data-music-view='discover']:has(.tsugi-music-workspace:not([hidden]) .oto-discover-editorial:not([data-start-state=true])){--oto-gap:22px;--oto-end-gap:22px}
   :root[data-host='desktop'][data-edition='kai'] .tsugi-oto .tsugi-discovery-workspace>.oto-discover-editorial:not([data-start-state=true]){
     --discover-hero-height:520px;grid-template-columns:minmax(0,1fr);grid-template-areas:'copy' 'dots';grid-template-rows:minmax(min-content,1fr) minmax(32px,max-content);
     gap:16px;padding-block:90px 24px;
@@ -191,7 +188,6 @@ span.oto-discover-pick-art{display:grid;place-items:center}
   .oto-discover-playing-badges{margin-bottom:8px}
 }
 @media(max-width:639px){
-  :root[data-host='desktop'][data-edition='kai'] .tsugi-oto[data-music-view='discover']:has(.tsugi-music-workspace:not([hidden]) .oto-discover-editorial:not([data-start-state=true])){--oto-gap:12px;--oto-end-gap:12px}
   :root[data-host='desktop'][data-edition='kai'] .tsugi-oto .tsugi-discovery-workspace>.oto-discover-editorial:not([data-start-state=true]){--discover-hero-height:520px;padding-block-start:120px}
   .oto-discover-editorial h2{font-size:clamp(29px,7vw,36px)}
   .oto-discover-hero-actions{gap:6px}

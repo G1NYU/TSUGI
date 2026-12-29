@@ -224,7 +224,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     };
     for(const width of [2048,1600,1599]){
       await page.setViewportSize({width,height:1124});
-      await assertDiscoverEdges(Math.min(72,Math.max(48,width*.038)),32);
+      await assertDiscoverEdges(Math.min(64,Math.max(36,width*.032)));
     }
     await page.setViewportSize({width:1440,height:940});
     const artwork=feature.locator('img.oto-discover-banner-img');
@@ -250,10 +250,35 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.ok(await entry.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'the entry tiles fit at 390px with the real rail');
     assert.ok(await header.evaluate(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth;}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'TSUGI Music Discover compact.png'),animations:'disabled'});
+    // Each destination shares the same actual content keyline, including in compact mode.
+    for(const [width,height,expected] of [[2048,1124,64],[1440,940,46.08],[440,850,12]]) {
+      await page.setViewportSize({width,height});
+      await assertDiscoverEdges(expected);
+      await nav.getByRole('button',{name:'Anime Music',exact:true}).press('Enter');
+      await music.getByRole('region',{name:'Anime Music',exact:true}).waitFor();
+      const anime=await music.evaluate(node=>{
+        const box=s=>node.querySelector(s).getBoundingClientRect();
+        const rail=node.querySelector('.tsugi-desktop-rail');
+        const hero=box('.oto-anime-music .hero-art');
+        return {rail:rail.getBoundingClientRect().right,left:['.oto-anime-music .feature-copy','.oto-anime-music .discovery-grid','.oto-anime-music .navbar .locator'].map(s=>box(s).left),hero:[hero.left,hero.right],railFill:getComputedStyle(rail).backgroundColor};
+      });
+      assert.ok(anime.left.every(x=>Math.abs(x-anime.rail-expected)<1),'Anime Music shares Discover keyline: '+JSON.stringify(anime));
+      assert.ok(Math.abs(anime.hero[0])<1&&Math.abs(anime.hero[1]-width)<1,'Anime Music artwork paints behind the actual navigation rail: '+JSON.stringify(anime));
+      assert.equal(anime.railFill,'rgba(0, 0, 0, 0)','no opaque Anime Music sidebar slab');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-shared-anime-${width}.png`),animations:'disabled'});
+      await nav.getByRole('button',{name:'Library',exact:true}).press('Enter');
+      assert.equal(await music.getAttribute('data-music-view'),'library');
+      const library=await music.evaluate(node=>{
+        const rail=node.querySelector('.tsugi-desktop-rail').getBoundingClientRect();
+        const workspace=node.querySelector('.tsugi-music-workspace:not([hidden])').getBoundingClientRect();
+        return {rail:rail.right,workspace:workspace.left};
+      });
+      assert.ok(Math.abs(library.workspace-library.rail-expected)<1,'Library shares Discover keyline: '+JSON.stringify(library));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-shared-library-${width}.png`),animations:'disabled'});
+      await nav.getByRole('button',{name:'Discover',exact:true}).press('Enter');
+      await feature.getByRole('heading',{name:trackTitle,exact:true}).waitFor();
+    }
     await page.setViewportSize({width:1440,height:940});
-    await nav.getByRole('button',{name:'Anime Music',exact:true}).click();
-    await music.getByRole('region',{name:'Anime Music',exact:true}).waitFor();
-    await nav.getByRole('button',{name:'Discover',exact:true}).click();
     await feature.evaluate(node=>{window.__initialDiscoverHero=node;});
     await feature.getByRole('button',{name:'Play',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[aria-label="Featured music"]')?.dataset.spotlight==='playing');
@@ -730,7 +755,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
     assert.equal(state.primaryRadius,anime?'11px':'10px');
     if(anime){
       assert.equal(state.desk,state.panel,'Anime Music Listening Desk uses the active panel, not prototype brown');
-      assert.ok(state.gutters.every(gutter=>gutter>=14&&gutter<=61),'Anime Music spans the workspace with only the normal inset, including at 2560px');
+      assert.ok(state.gutters.every(gutter=>gutter>=12&&gutter<=64),'Anime Music spans the workspace with only the normal inset, including at 2560px');
       assert.ok(Math.abs(state.gutters[0]-state.rightGutter)<1,'anime hero and discovery share aligned left and right insets');
       assert.equal(state.divider,'none','the outlined Anime Music search field does not add a second decorative rule');
       assert.deepEqual(state.selectionRim,['1px','solid',state.silkRim],'filter selection uses a single subtle theme-accent rim');

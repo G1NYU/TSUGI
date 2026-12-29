@@ -4,7 +4,8 @@
 :root[data-host='desktop'] .tsugi-oto[data-page='music'] {
   --oto-player-lift:20px;
   --tsugi-player-height:calc(var(--oto-measured-player-height,96px) + var(--oto-player-lift));
-  --oto-gap:32px;
+  --oto-gap:clamp(36px,3.2vw,64px);
+  --oto-end-gap:var(--oto-gap);
   --tsugi-action-bg:var(--tsugi-glass-control-fill);
   --tsugi-action-hover:var(--tsugi-glass-control-hover);
   --oto-workspace-top:52px;
@@ -14,11 +15,6 @@
   background:var(--tsugi-canvas);
   font-family:var(--tsugi-font);
   isolation:isolate;
-}
-/* Give wide Discover pages one extra spacing step alongside the rail.
-   The editorial art cancels the gutter to stay full bleed. */
-@media(min-width:1600px) {
-  :root[data-host='desktop'] .tsugi-oto[data-page='music'][data-music-view='discover'] { --oto-gap:40px; }
 }
 :root[data-host='desktop'] .tsugi-oto[data-page='music']:has(.oto-mini-player) { padding-bottom:calc(var(--tsugi-player-height) + 40px); }
 :root[data-host='desktop'] .tsugi-oto[data-page='music']:has(.oto-mini-player > [role]) { --tsugi-player-height:calc(var(--oto-measured-player-height,132px) + var(--oto-player-lift)); }
@@ -382,8 +378,11 @@
   :root[data-host='desktop'] .oto-mini-player .tsugi-mini-volume .tsugi-volume-range { width:55px; }
   :root[data-host='desktop'] .oto-mini-player .oto-mini-settings { display:none; }
 }
+@media(max-width:1023px) {
+  :root[data-host='desktop'] .tsugi-oto[data-page='music'] { --oto-gap:22px; }
+}
 @media(max-width:1000px) {
-  :root[data-host='desktop'] .tsugi-oto[data-page='music'] { --tsugi-player-height:calc(var(--oto-measured-player-height,148px) + var(--oto-player-lift)); --oto-gap:22px; }
+  :root[data-host='desktop'] .tsugi-oto[data-page='music'] { --tsugi-player-height:calc(var(--oto-measured-player-height,148px) + var(--oto-player-lift)); }
   :root[data-host='desktop'] .tsugi-oto[data-page='music']:has(.oto-mini-player > [role]) { --tsugi-player-height:calc(var(--oto-measured-player-height,186px) + var(--oto-player-lift)); }
   :root[data-host='desktop'] .oto-mini-player .tsugi-mini-player-grid { grid-template-columns:minmax(0,1fr) auto; gap:10px 14px; padding:15px 20px; min-height:154px; }
   :root[data-host='desktop'] .oto-mini-player .tsugi-mini-track > :is(img,span:first-child) { width:44px; height:44px; }
@@ -484,8 +483,10 @@
   :root[data-host='desktop'] .oto-player .tsugi-stage-queue { inset:104px 12px 12px; width:auto; padding:20px; }
   :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet,:root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet { padding:50px 22px 32px; }
 }
-@media(max-width:480px) {
+@media(max-width:639px) {
   :root[data-host='desktop'] .tsugi-oto[data-page='music'] { --oto-gap:12px; }
+}
+@media(max-width:480px) {
   .tsugi-oto .oto-feature { min-height:330px; }
   .tsugi-oto .oto-feature-copy { padding:24px 18px; }
   .tsugi-oto .oto-feature[data-featured='true'] { align-items:flex-start; }
