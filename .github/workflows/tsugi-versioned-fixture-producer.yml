@@ -132,6 +132,29 @@ jobs:
           key: 'diagnostic-versioned-fixture-v1'
       - name: Verified pinned platform DLLs for native tests
         run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Embed exact verified Reader package manifest in native fixture
+        run: |
+          $ErrorActionPreference='Stop'
+          . ./tools/tsugi-updater-qa/versioned-acceptance-common.ps1
+          $base=Join-Path $env:RUNNER_TEMP 'native-official-v1.1.7-base.zip'
+          curl.exe --fail --location --silent --show-error --retry 2 -o $base 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.7/Tsugi-windows-x64.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Reader manifest unavailable' }
+          $fixture=Get-ZipWitness $base $env:BASELINE_ZIP_SHA $env:BASELINE_COMMIT '1.1.7'
+          $name='current/reader-redo-source/PACKAGE-MANIFEST.json'
+          $zip=[IO.Compression.ZipFile]::OpenRead($base)
+          try {
+            $entry=$zip.GetEntry($name)
+            if ($null -eq $entry -or -not $fixture.Files.ContainsKey($name)) { throw 'Pinned Reader manifest absent' }
+            $target=Join-Path $env:RUNNER_TEMP 'fixture-reader-package-manifest.json'
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$target,$false)
+          } finally { $zip.Dispose() }
+          Assert-Hash $target $fixture.Files[$name]
+          $manifest=(Get-Content -LiteralPath $target -Raw).Trim()
+          if ($manifest.Contains("`n") -or $manifest.Contains("`r")) { throw 'Expected compact verified Reader package manifest' }
+          $null=$manifest | ConvertFrom-Json
+          "TSUGI_REDO_PACKAGE_MANIFEST=$manifest" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "TSUGI_REDO_SESSION_PACKAGE=1" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          Write-Host "Embedded exact official Reader package manifest SHA256 $($fixture.Files[$name])"
       - name: Verify native core and application tests including fixture boundary
         working-directory: packages/desktop
         run: |
