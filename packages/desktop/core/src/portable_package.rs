@@ -16,7 +16,10 @@ use std::{
 };
 use zip::{CompressionMethod, ZipArchive};
 mod staging;
-pub use staging::{probe_stage_package, StagingReport};
+pub mod version_journal;
+pub mod version_inventory;
+pub mod version_layout;
+pub use staging::{prepare_version, probe_stage_package, PreparedVersion, StagingReport};
 
 pub const MAX_PACKAGE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_UNPACKED: u64 = 4 * 1024 * 1024 * 1024;
@@ -384,9 +387,11 @@ fn build_identity(bytes: &[u8], expected: &str, legacy: bool) -> Result<()> {
         .map_err(|_| "Invalid package build identity.")?;
     let numeric = |key: &str| value[key].as_str().is_some_and(|s|
         !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit()) && !s.starts_with('0'));
+    let production_ref=matches!(value["ref"].as_str(),Some("refs/heads/feature/tsugi-read-runtime" | "refs/heads/main"));
+    let fixture_ref=option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE")==Some("1") &&
+        value["ref"].as_str().is_some_and(|v|v.starts_with("refs/heads/research/tsugi-") && v.len()<=200);
     if value["repository"] != "G1NYU/TSUGI" || value["commit"] != expected ||
-        !numeric("run_id") || !numeric("run_attempt") ||
-        !matches!(value["ref"].as_str(), Some("refs/heads/feature/tsugi-read-runtime" | "refs/heads/main")) {
+        !numeric("run_id") || !numeric("run_attempt") || !(production_ref||fixture_ref) {
         return Err("Portable package build identity disagrees with release.");
     }
     if !legacy && (value["package_format"] != 1 || value["architecture"] != "windows-x64") {
@@ -476,7 +481,7 @@ mod tests {
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
         let info = serde_json::json!({"repository":"G1NYU/TSUGI", "commit":identity, "run_id":"123",
             "run_attempt":"1", "ref":"refs/heads/feature/tsugi-read-runtime",
-            "package_format":1,"architecture":"windows-x64"}).to_string();
+            "package_format":1,"architecture":"windows-x64","launcher_protocol":1}).to_string();
         for name in REQUIRED.iter().chain(DESIGN) {
             if Some(*name) == omit { continue; }
             let selected = if *name == "current/web/index.html" {
@@ -516,6 +521,150 @@ mod tests {
         assert_eq!(first.package.sha256,digest);
         cancel.store(true,Ordering::Relaxed);
         assert!(staging::probe_source(Cursor::new(bytes),length,&digest,COMMIT,&cancel).is_err());
+    }
+
+    #[test]
+    fn prepared_installed_version_pins_bytes_and_commits_only_exact_trial() {
+        use version_journal::{Journal, JournalStore, Version};
+        let user = crate::read_runtime::private_storage::CurrentUser::get().unwrap();
+        let mut nonce = [0u8; 16];
+        getrandom::fill(&mut nonce).unwrap();
+        let name: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
+        let root = std::env::temp_dir().join(format!("tsugi-version-stage-test-{name}"));
+        assert!(user.create_root(&root).unwrap());
+        let store = JournalStore::open(&root).unwrap();
+        let lease = store.preparation_lease().unwrap();
+        assert!(store.preparation_lease().is_err());
+        let old = Journal::migration(Version::Legacy { commit:"b".repeat(40) }).unwrap();
+        store.replace(None, &old).unwrap();
+        let bytes = fixture(None,None,COMMIT,false);
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let length = bytes.len() as u64;
+        let cancel = AtomicBool::new(false);
+        assert!(staging::prepare_source(Cursor::new(bytes.clone()),length,&"0".repeat(64),COMMIT,&cancel,&lease).is_err());
+        let prepared = staging::prepare_source(Cursor::new(bytes.clone()),length,&digest,COMMIT,&cancel,&lease).unwrap();
+        let executable = prepared.executable();
+        let stage = executable.parent().unwrap().parent().unwrap().to_path_buf();
+        assert!(!stage.join(".portable").exists());
+        assert_eq!(fs::read(stage.join(".tsugi-installed")).unwrap(), b"TSUGI-INSTALLATION-1\n");
+        assert!(OpenOptions::new().write(true).open(&executable).is_err());
+        assert!(fs::remove_file(&executable).is_err());
+        assert_eq!(store.load().unwrap().unwrap().active(), old.active());
+        // Abandon an uncommitted prepared stage, leaving old version intact.
+        drop(prepared);
+        assert!(!stage.exists());
+        let prepared = staging::prepare_source(Cursor::new(bytes),length,&digest,COMMIT,&cancel,&lease).unwrap();
+        let stage = prepared.executable().parent().unwrap().parent().unwrap().to_path_buf();
+        let target = prepared.version().clone();
+        let mut pending = old.clone();
+        let transaction = "1".repeat(32);
+        pending.begin(transaction.clone(),target.clone()).unwrap();
+        store.replace(Some(&old),&pending).unwrap();
+        assert_eq!(store.load().unwrap().unwrap().active(), old.active());
+        prepared.confirm(&store,&transaction,&target).unwrap();
+        let committed = store.load().unwrap().unwrap();
+        assert_eq!(committed.active(), &target);
+        assert_eq!(committed.previous(), Some(old.active()));
+        assert!(stage.join("current/Tsugi.exe").exists());
+        assert!(version_inventory::retire(&store,&target,&cancel).is_err());
+        let next = Version::Staged { commit:"c".repeat(40),nonce:"1".repeat(32),
+            package_sha256:"d".repeat(64),tree_sha256:"e".repeat(64) };
+        let mut next_record = committed.clone();
+        next_record.begin("2".repeat(32),next.clone()).unwrap();
+        next_record.confirm(&"2".repeat(32),&next).unwrap();
+        store.replace(Some(&committed),&next_record).unwrap();
+        assert!(version_inventory::retire(&store,&target,&cancel).is_err(), "rollback version retained");
+        let later = Version::Staged { commit:"d".repeat(40),nonce:"3".repeat(32),
+            package_sha256:"e".repeat(64),tree_sha256:"f".repeat(64) };
+        let mut latest_record = next_record.clone();
+        latest_record.begin("4".repeat(32),later.clone()).unwrap();
+        latest_record.confirm(&"4".repeat(32),&later).unwrap();
+        store.replace(Some(&next_record),&latest_record).unwrap();
+
+        // Unknown content must be refused before a single known byte is removed.
+        fs::write(stage.join("unreviewed.txt"),b"preserve").unwrap();
+        assert!(version_inventory::retire(&store,&target,&cancel).is_err());
+        assert_eq!(fs::read(stage.join("unreviewed.txt")).unwrap(),b"preserve");
+        assert!(stage.join("current/Tsugi.exe").exists());
+        fs::remove_file(stage.join("unreviewed.txt")).unwrap();
+        let executable = stage.join("current/Tsugi.exe");
+        let original = fs::read(&executable).unwrap();
+        fs::write(&executable,b"tampered").unwrap();
+        assert!(version_inventory::retire(&store,&target,&cancel).is_err());
+        assert_eq!(fs::read(&executable).unwrap(),b"tampered");
+        assert!(stage.join("current/web/index.html").exists());
+        fs::write(&executable,original).unwrap();
+        version_inventory::retire(&store,&target,&cancel).unwrap();
+        assert!(!stage.exists());
+        drop(lease);
+        drop(store);
+        fs::remove_file(root.join("version-preparation.lock")).unwrap();
+        fs::remove_file(root.join("active-version.json")).unwrap();
+        fs::remove_file(root.join("version-transaction.lock")).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn stable_launcher_selects_committed_version_and_refuses_tampered_executable() {
+        use version_layout::{VersionedInstallation, LAUNCHER, STATE_DIR, MARKER, MARKER_BYTES};
+        use version_journal::{Journal, Version};
+        let user = crate::read_runtime::private_storage::CurrentUser::get().unwrap();
+        let mut nonce = [0u8; 16];
+        getrandom::fill(&mut nonce).unwrap();
+        let name: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
+        let root = std::env::temp_dir().join(format!("tsugi-version-layout-test-{name}"));
+        assert!(user.create_root(&root).unwrap());
+        fs::create_dir(root.join("current")).unwrap();
+        fs::write(root.join("current/Tsugi.exe"),b"legacy fixture").unwrap();
+        fs::write(root.join(LAUNCHER),b"launcher fixture").unwrap();
+        fs::write(root.join(".tsugi-installed"),b"TSUGI-INSTALLATION-1\n").unwrap();
+        fs::write(root.join("BUILD-INFO.json"),serde_json::json!({"repository":"G1NYU/TSUGI","commit":"b".repeat(40),"launcher_protocol":1}).to_string()).unwrap();
+        assert!(version_layout::locate(&root).is_none());
+        fs::write(root.join(MARKER),MARKER_BYTES).unwrap();
+        assert_eq!(version_layout::locate(&root).unwrap(),root);
+        let installed = VersionedInstallation::open(&root).unwrap();
+        assert_eq!(installed.active_executable().unwrap().path(),root.join("current/Tsugi.exe"));
+        let store = installed.journal();
+        let lease = store.preparation_lease().unwrap();
+        let old = store.load().unwrap().unwrap();
+        let bytes = fixture(None,None,COMMIT,false);
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let length = bytes.len() as u64;
+        let cancel = AtomicBool::new(false);
+        let prepared = staging::prepare_source(Cursor::new(bytes),length,&digest,COMMIT,&cancel,&lease).unwrap();
+        let expected = prepared.executable();
+        let stage = expected.parent().unwrap().parent().unwrap().to_path_buf();
+        assert_eq!(version_layout::locate(&stage).unwrap(),root);
+        let target = prepared.version().clone();
+        let mut trial = old.clone();
+        let tx = "9".repeat(32);
+        trial.begin(tx.clone(),target.clone()).unwrap();
+        store.replace(Some(&old),&trial).unwrap();
+        assert_eq!(installed.active_executable().unwrap().path(),root.join("current/Tsugi.exe"));
+        prepared.confirm(store,&tx,&target).unwrap();
+        {
+            let launch = installed.active_executable().unwrap();
+            assert_eq!(launch.path(),expected);
+            assert!(OpenOptions::new().write(true).open(&expected).is_err());
+        }
+        let bytes = fs::read(&expected).unwrap();
+        fs::write(&expected,b"tampered").unwrap();
+        assert!(installed.active_executable().is_err());
+        fs::write(&expected,bytes).unwrap();
+        assert_eq!(installed.active_executable().unwrap().path(),expected);
+        // Model the completed manual repair transition for this disposable
+        // fixture; the separate installer integration must authenticate it.
+        let current = store.load().unwrap().unwrap();
+        let repaired = Journal::migration(Version::Legacy {commit:"b".repeat(40)}).unwrap();
+        store.replace(Some(&current),&repaired).unwrap();
+        version_inventory::retire(store,&target,&cancel).unwrap();
+        drop(lease);
+        drop(installed);
+        for file in ["active-version.json","version-transaction.lock","version-preparation.lock"] { fs::remove_file(root.join(STATE_DIR).join(file)).unwrap(); }
+        fs::remove_dir(root.join(STATE_DIR)).unwrap();
+        for file in ["current/Tsugi.exe",LAUNCHER,".tsugi-installed","BUILD-INFO.json",MARKER] {fs::remove_file(root.join(file)).unwrap();}
+        fs::remove_dir(root.join("current")).unwrap();
+        fs::remove_dir(root).unwrap();
     }
 
     #[test]

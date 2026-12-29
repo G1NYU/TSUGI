@@ -17,6 +17,8 @@ mod updates;
 mod reading;
 #[cfg(windows)]
 mod tsugi_update;
+#[cfg(windows)]
+mod versioned_update;
 
 use std::cell::RefCell;
 use std::path::{Component, Path, PathBuf};
@@ -409,6 +411,12 @@ fn bridge_script(reading: bool, reading_setup: bool, backup_store: bool, tsugi_r
 }
 
 fn main() {
+    #[cfg(windows)]
+    {
+        if let Some(code)=versioned_update::launcher_entry(){std::process::exit(code);}
+        if std::env::args_os().skip(1).any(|arg|arg.to_str().is_some_and(|v|v.starts_with("--versioned-"))){std::process::exit(2);}
+        versioned_update::initialize_trial();
+    }
     // Check the actual process AppUserModelID without opening a window,
     // changing user data, acquiring a lock or starting an updater.
     #[cfg(windows)]
@@ -507,6 +515,10 @@ fn main() {
     let app_id_claimed = platform::claim_app_id();
     let portable = portable_root();
     let installed = installed_root();
+    #[cfg(windows)]
+    let _versioned_application_gate=if let Some(root)=installed.as_deref(){
+        match versioned_update::application_gate(root){Ok(gate)=>gate,Err(_)=>std::process::exit(2)}
+    }else{None};
     let (config_dir, data_dir) = match (&portable, &installed) {
         (Some(root), _) => (root.join("data"), root.join("data")),
         (None, Some(_)) => {

@@ -1,4 +1,4 @@
-//! Installer-only transfer. URLs and trust decisions stay in the native shell.
+//! Verified installer and portable-package transfer. URLs and trust decisions stay in the native shell.
 use crate::release_check::{hex, tag as stable_tag};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -12,6 +12,7 @@ use ureq::{Body, http::Response};
 use url::Url;
 
 const INSTALLER: &str = "Tsugi-windows-x64-setup.exe";
+const PORTABLE: &str = "Tsugi-windows-x64.zip";
 const CHECKSUM: &str = "SHA256SUMS.txt";
 const MAX_INSTALLER: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_CHECKSUM: u64 = 16 * 1024;
@@ -72,6 +73,7 @@ impl VerifiedInstaller {
 }
 
 struct Package<'a> {
+    name: &'static str,
     tag: &'a str,
     digest: &'a str,
     size: u64,
@@ -88,7 +90,18 @@ impl<'a> Package<'a> {
         let tag = release["latestTag"].as_str().filter(|tag| stable_tag(tag)).ok_or(rejected)?;
         let digest = release["sha256"].as_str().filter(|digest| hex(digest, 64)).ok_or(rejected)?;
         let size = release["packageBytes"].as_u64().filter(|n| (1..=MAX_INSTALLER).contains(n)).ok_or(rejected)?;
-        Ok(Self { tag, digest, size })
+        Ok(Self { name: INSTALLER, tag, digest, size })
+    }
+    fn portable_from_release(release: &'a Value) -> Result<Self> {
+        let rejected = "update-not-ready";
+        if release["status"] != "newer-release" || release["packageName"] != INSTALLER ||
+            release["canDownload"] != true || release["portablePackage"]["name"] != PORTABLE {
+            return Err(rejected);
+        }
+        let tag = release["latestTag"].as_str().filter(|tag| stable_tag(tag)).ok_or(rejected)?;
+        let digest = release["portablePackage"]["sha256"].as_str().filter(|digest| hex(digest, 64)).ok_or(rejected)?;
+        let size = release["portablePackage"]["bytes"].as_u64().filter(|n| (1..=MAX_INSTALLER).contains(n)).ok_or(rejected)?;
+        Ok(Self { name: PORTABLE, tag, digest, size })
     }
 }
 
@@ -100,6 +113,53 @@ pub fn download(
     progress: impl FnMut(Progress),
 ) -> Result<VerifiedInstaller> {
     let package = Package::from_release(release)?;
+    transfer(&package, cache_root, progress)
+}
+
+/// Distinct type prevents a verified ZIP from ever being handed to the
+/// existing executable installer handoff.
+pub struct VerifiedPortable(VerifiedInstaller);
+impl VerifiedPortable {
+    pub fn path(&self) -> &Path { self.0.path() }
+
+    /// The complete staged payload is now independently verified and
+    /// immutable. Retire only this exact cached ZIP object; preserve a
+    /// replacement, redirected or otherwise uncertain byte stream.
+    #[cfg(windows)]
+    pub fn retire_after_stage(mut self) -> Result<()> {
+        use std::os::windows::{fs::OpenOptionsExt,io::AsRawHandle};
+        let original=self.0.pinned.take().ok_or(VERIFY)?;
+        let identity=windows_file_info(&original)?;
+        drop(original);
+        let file=OpenOptions::new().access_mode(0x8000_0000|0x0001_0000)
+            .share_mode(1).custom_flags(0x0020_0000).open(&self.0.path)
+            .map_err(|_|STORAGE)?;
+        let meta=check_file(&file)?;
+        let now=windows_file_info(&file)?;
+        if meta.len()!=self.0.size||identity.dwVolumeSerialNumber!=now.dwVolumeSerialNumber||
+            identity.nFileIndexHigh!=now.nFileIndexHigh||identity.nFileIndexLow!=now.nFileIndexLow{
+            return Err(VERIFY)
+        }
+        #[link(name="kernel32")]
+        unsafe extern "system"{
+            fn SetFileInformationByHandle(file:*mut std::ffi::c_void,kind:i32,info:*mut std::ffi::c_void,size:u32)->i32;
+        }
+        let mut delete=1u8;
+        // SAFETY: this live verified handle identifies the exact cache object
+        // and has DELETE access; FileDispositionInfo consumes a BOOLEAN.
+        if unsafe{SetFileInformationByHandle(file.as_raw_handle(),4,(&mut delete as *mut u8).cast(),1)}==0{return Err(STORAGE)}
+        Ok(())
+    }
+}
+
+pub fn download_portable(release: &Value, cache_root: &Path,
+    progress: impl FnMut(Progress)) -> Result<VerifiedPortable> {
+    let package = Package::portable_from_release(release)?;
+    transfer(&package, cache_root, progress).map(VerifiedPortable)
+}
+
+fn transfer(package: &Package<'_>, cache_root: &Path,
+    progress: impl FnMut(Progress)) -> Result<VerifiedInstaller> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
         .max_redirects(0)
@@ -108,7 +168,7 @@ pub fn download(
         .timeout_recv_response(Some(Duration::from_secs(15)))
         .timeout_recv_body(Some(Duration::from_secs(600)))
         .build().into();
-    download_with(&package, cache_root, progress, |name, range| {
+    download_with(package, cache_root, progress, |name, range| {
         asset(&agent, package.tag, name, range)
     })
 }
@@ -118,13 +178,13 @@ fn strong_etag(value: &str) -> bool {
         && value.as_bytes()[1..value.len() - 1].iter().all(|&b| b == 0x21 || (0x23..=0x7e).contains(&b))
 }
 
-fn checksum(text: &str, digest: &str) -> Result<()> {
+fn checksum_asset(text: &str, name_expected: &str, digest: &str) -> Result<()> {
     let mut matches = text.lines().filter_map(|line| {
         let mut fields = line.split_ascii_whitespace();
         let hash = fields.next()?;
         let name = fields.next()?;
         let name = name.strip_prefix('*').unwrap_or(name);
-        (name == INSTALLER).then_some((hash, fields.next().is_none()))
+        (name == name_expected).then_some((hash, fields.next().is_none()))
     });
     let matches_digest = matches.next().is_some_and(|(hash, exact)| exact && hex(hash, 64) && hash == digest);
     if !matches_digest || matches.next().is_some() {
@@ -356,7 +416,7 @@ fn download_with(
             let size = response.into_body().into_reader().take(MAX_CHECKSUM + 1)
                 .read_to_end(&mut bytes).map_err(|_| TRANSFER)?;
             if size as u64 != expected { return Err(VERIFY); }
-            checksum(std::str::from_utf8(&bytes).map_err(|_| VERIFY)?, package.digest)
+            checksum_asset(std::str::from_utf8(&bytes).map_err(|_| VERIFY)?, package.name, package.digest)
         });
         match checked {
             Ok(()) => break,
@@ -371,14 +431,14 @@ fn download_with(
 
     let folder = root.join("tsugi-updates");
     directory(&folder)?;
-    let folder = folder.join(format!("{}-{}", package.tag, package.digest));
+    let folder = folder.join(format!("{}{}-{}", if package.name == PORTABLE { "portable-" } else { "" }, package.tag, package.digest));
     directory(&folder)?;
     #[cfg(windows)]
     let _admission_lock = lock_stage(&folder.join("transfer.lock"))?;
-    let part = folder.join("installer.part");
+    let part = folder.join(if package.name == PORTABLE { "portable.part" } else { "installer.part" });
     let marker = folder.join("resume.json");
     let ready = VerifiedInstaller {
-        path: folder.join(INSTALLER),
+        path: folder.join(package.name),
         size: package.size,
         digest: package.digest.to_owned(),
         pinned: None,
@@ -397,7 +457,7 @@ fn download_with(
         let offset = verify_shape(&part)?.map_or(0, |meta| meta.len());
         let saved = checkpoint(&marker).filter(|_| offset > 0 && offset < package.size);
         let range = saved.as_ref().map(|saved| Range { from: offset, etag: &saved.etag });
-        let (response, representation) = match fetch(INSTALLER, range) {
+        let (response, representation) = match fetch(package.name, range) {
             Ok(asset) => asset,
             Err(TRANSFER) if attempt + 1 < MAX_ATTEMPTS => continue,
             Err(error) => return Err(error),
@@ -544,7 +604,7 @@ mod tests {
                 client.write_all(&response).unwrap();
             }
         });
-        let package = Package { tag: "v0.9.3", digest: expected, size: PAYLOAD.len() as u64 };
+        let package = Package { name: INSTALLER, tag: "v0.9.3", digest: expected, size: PAYLOAD.len() as u64 };
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .proxy(None).max_redirects(0).http_status_as_error(false)
             .timeout_global(Some(Duration::from_secs(4))).build().into();
@@ -561,14 +621,42 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
+    fn retire_exact_verified_portable_cache_object(){
+        let workspace=Workspace::new();
+        let path=workspace.0.join(PORTABLE);
+        fs::write(&path,PAYLOAD).unwrap();
+        let verified=VerifiedInstaller{path:path.clone(),size:PAYLOAD.len() as u64,digest:digest(PAYLOAD),pinned:None}.pin_verified().unwrap();
+        assert!(path.exists());
+        VerifiedPortable(verified).retire_after_stage().unwrap();
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn portable_uses_separate_exact_admission_and_checksum() {
+        let hash = digest(PAYLOAD);
+        let mut release = serde_json::json!({
+            "status":"newer-release","packageName":INSTALLER,"canDownload":true,
+            "latestTag":"v1.1.8","sha256":"1".repeat(64),"packageBytes":20,
+            "portablePackage":{"name":PORTABLE,"sha256":hash,"bytes":PAYLOAD.len()}
+        });
+        let package = Package::portable_from_release(&release).unwrap();
+        assert_eq!(package.name, PORTABLE);
+        assert!(checksum_asset(&checksums(&hash), PORTABLE, &hash).is_err());
+        assert!(checksum_asset(&format!("{}{}  {}\n", checksums(&"1".repeat(64)), hash, PORTABLE), PORTABLE, &hash).is_ok());
+        release["portablePackage"]["name"] = serde_json::json!(INSTALLER);
+        assert!(Package::portable_from_release(&release).is_err());
+        assert!(Package::from_release(&release).is_ok());
+    }
+    #[test]
     fn ambiguous_checksum_and_url_boundaries_fail_closed() {
         let hash = digest(PAYLOAD);
         let row = checksums(&hash);
-        assert!(checksum(&row, &hash).is_ok());
-        assert!(checksum(&format!("{row}{row}"), &hash).is_err());
-        assert!(checksum(&format!("{hash}  different.exe\n"), &hash).is_err());
-        assert!(checksum(&format!("{hash}  {INSTALLER} trailing\n"), &hash).is_err());
-        assert!(checksum(&row, &"f".repeat(64)).is_err());
+        assert!(checksum_asset(&row, INSTALLER, &hash).is_ok());
+        assert!(checksum_asset(&format!("{row}{row}"), INSTALLER, &hash).is_err());
+        assert!(checksum_asset(&format!("{hash}  different.exe\n"), INSTALLER, &hash).is_err());
+        assert!(checksum_asset(&format!("{hash}  {INSTALLER} trailing\n"), INSTALLER, &hash).is_err());
+        assert!(checksum_asset(&row, INSTALLER, &"f".repeat(64)).is_err());
         for url in [
             "http://release-assets.githubusercontent.com/asset?sig=example",
             "https://release-assets.githubusercontent.com.evil.example/asset",

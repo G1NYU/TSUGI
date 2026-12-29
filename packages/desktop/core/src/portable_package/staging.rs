@@ -2,8 +2,11 @@
 //! no executable is started. This is a package staging/readback diagnostic,
 //! not the persistent replacement transaction or an independent trust check.
 use super::*;
+use super::version_journal::{JournalStore, PreparationLease, Version};
+use super::version_inventory::{Inventory, InventoryFile, retirement_pin, delete_pinned};
 use crate::read_runtime::private_storage::CurrentUser;
-use std::{io::Write, os::windows::ffi::OsStrExt};
+use std::{io::Write, os::windows::{ffi::OsStrExt, io::AsRawHandle}};
+use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
 
 const STAGE_MARGIN: u64 = 32 * 1024 * 1024;
 const STAGE_DIRECTORY_LIMIT: usize = 8192;
@@ -24,7 +27,7 @@ pub struct StagingReport {
     pub tree_sha256: String,
 }
 
-fn pin_directory(path: &Path) -> Result<File> {
+pub(super) fn pin_directory(path: &Path) -> Result<File> {
     // No delete sharing: while this handle lives the directory itself cannot
     // be renamed out from under descendant path operations.
     let file = OpenOptions::new().access_mode(0x80).share_mode(3)
@@ -37,7 +40,41 @@ fn pin_directory(path: &Path) -> Result<File> {
     Ok(file)
 }
 
-fn pin_local_parent(path: &Path) -> Result<(PathBuf, Vec<File>)> {
+// Stage write/seal pins deliberately deny deletion and are not opened
+// with DELETE access. After releasing one, only a handle whose exact
+// filesystem identity still matches the live pin is eligible for disposal.
+type FileIdentity = (u32,u32,u32);
+
+fn pinned_identity(file: &File, directory: bool) -> Result<FileIdentity> {
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: this is an owned live file handle and an initialized out buffer.
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, &mut info) } == 0 ||
+        info.dwFileAttributes & REPARSE_POINT != 0 ||
+        (!directory && info.nNumberOfLinks != 1) {
+        return Err("Could not identify owned staged object.");
+    }
+    Ok((info.dwVolumeSerialNumber,info.nFileIndexHigh,info.nFileIndexLow))
+}
+
+fn verify_stage_owner(user: &CurrentUser, path: &Path, directory: bool, root: bool) -> Result<()> {
+    if root { user.verify(path,directory) } else { user.verify_descendant(path,directory) }
+}
+
+fn dispose_identity(user:&CurrentUser,path:&Path,identity:FileIdentity,directory:bool,root:bool)->Result<()> {
+    let pin = retirement_pin(path,directory)?;
+    if pinned_identity(&pin,directory)? != identity { return Err("Owned staged object identity changed."); }
+    verify_stage_owner(user,path,directory,root)?;
+    delete_pinned(pin)
+}
+
+fn dispose_exact(user:&CurrentUser,path:&Path,pin:File,directory:bool,root:bool)->Result<()> {
+    let identity=pinned_identity(&pin,directory)?;
+    verify_stage_owner(user,path,directory,root)?;
+    drop(pin);
+    dispose_identity(user,path,identity,directory,root)
+}
+
+pub(super) fn pin_local_parent(path: &Path) -> Result<(PathBuf, Vec<File>)> {
     let path = std::path::absolute(path).map_err(|_| "Invalid staging parent.")?;
     let mut current = PathBuf::new();
     let mut pins = Vec::new();
@@ -95,7 +132,11 @@ struct Stage {
 
 impl Stage {
     fn new(unpacked: u64) -> Result<Self> {
-        let (parent, parent_pins) = pin_local_parent(&std::env::temp_dir())?;
+        Self::new_in(&std::env::temp_dir(), unpacked)
+    }
+
+    fn new_in(parent: &Path, unpacked: u64) -> Result<Self> {
+        let (parent, parent_pins) = pin_local_parent(parent)?;
         check_space(&parent, unpacked)?;
         let user = CurrentUser::get().map_err(|_| "Could not identify private staging owner.")?;
         let mut nonce = [0u8; 16];
@@ -139,6 +180,10 @@ impl Stage {
         canceled(cancel)?;
         let relative = safe_name(&entry.name, entry.directory)?;
         if entry.directory { return self.directory(relative); }
+        self.write_named_file(relative, entry, reader, cancel)
+    }
+
+    fn write_named_file(&mut self, relative: &str, entry: &Entry, reader: &mut impl Read, cancel: &AtomicBool) -> Result<()> {
         if let Some((parent, _)) = relative.rsplit_once('/') { self.directory(parent)?; }
         if self.files.contains_key(relative) { return Err("Duplicate staged file."); }
         let path = self.root.join(relative);
@@ -171,7 +216,7 @@ impl Stage {
         Ok(())
     }
 
-    fn verify_contents(&mut self, cancel: &AtomicBool) -> Result<String> {
+    fn verify_inventory(&self, cancel: &AtomicBool, verify_acl: bool) -> Result<()> {
         self.user.verify(&self.root, true)?;
         if self.root_pin.is_none() { return Err("Staging root is not pinned."); }
         let mut seen_files = BTreeSet::new();
@@ -188,10 +233,10 @@ impl Stage {
                 let meta = fs::symlink_metadata(item.path()).map_err(|_| "Could not inspect staged entry.")?;
                 if meta.file_attributes() & REPARSE_POINT != 0 { return Err("Redirected staged entry."); }
                 if meta.is_dir() && self.directories.get(&relative).is_some_and(Option::is_some) {
-                    self.user.verify_descendant(&item.path(), true)?;
+                    if verify_acl { self.user.verify_descendant(&item.path(), true)?; }
                     if !seen_dirs.insert(relative) { return Err("Duplicate staged directory."); }
                 } else if meta.is_file() && self.files.contains_key(&relative) {
-                    self.user.verify_descendant(&item.path(), false)?;
+                    if verify_acl { self.user.verify_descendant(&item.path(), false)?; }
                     if !seen_files.insert(relative) { return Err("Duplicate staged file."); }
                 } else { return Err("Unexpected staged content."); }
             }
@@ -199,6 +244,11 @@ impl Stage {
         if seen_files.len() != self.files.len() || seen_dirs.len() != self.directories.len() {
             return Err("Staged inventory is incomplete.");
         }
+        Ok(())
+    }
+
+    fn verify_contents(&mut self, cancel: &AtomicBool) -> Result<String> {
+        self.verify_inventory(cancel,true)?;
         let mut tree = Sha256::new();
         tree.update(b"tsugi-package-stage-v1");
         for relative in self.directories.keys() {
@@ -218,6 +268,39 @@ impl Stage {
         Ok(format!("{:x}", tree.finalize()))
     }
 
+    /// Convert writable extraction handles into read-only deny-write/delete
+    /// handles before the candidate can be launched. The bridging handle
+    /// denies delete while the original writer is released; full readback
+    /// happens after every final read-only pin is acquired, so modified
+    /// bytes during the access transition cannot become verified.
+    fn seal(&mut self, cancel: &AtomicBool) -> Result<String> {
+        for (relative, staged) in &mut self.files {
+            canceled(cancel)?;
+            let path = self.root.join(relative);
+            let bridge = OpenOptions::new().read(true).share_mode(3)
+                .custom_flags(OPEN_REPARSE_POINT).open(&path)
+                .map_err(|_| "Could not seal staged file.")?;
+            staged.file = bridge;
+            let pinned = OpenOptions::new().read(true).share_mode(1)
+                .custom_flags(OPEN_REPARSE_POINT).open(&path)
+                .map_err(|_| "Could not pin sealed staged file.")?;
+            staged.file = pinned;
+        }
+        self.verify_contents(cancel)
+    }
+
+    fn installed_marker(&mut self, cancel: &AtomicBool) -> Result<()> {
+        // This is the single deterministic conversion of the verified
+        // portable layout into the existing native installed layout. The
+        // package's .portable entry was verified but never extracted.
+        let bytes = b"TSUGI-INSTALLATION-1\n";
+        let name = ".tsugi-installed";
+        let entry = Entry { name:name.into(), directory:false, flags:0, method:0,
+            crc:crc32fast::hash(bytes), compressed:bytes.len() as u64,
+            size:bytes.len() as u64, offset:0, data:0 };
+        self.write_named_file(name, &entry, &mut &bytes[..], cancel)
+    }
+
     fn cleanup(&mut self) -> Result<()> {
         if self.closed { return Ok(()); }
         self.closed = true;
@@ -227,19 +310,14 @@ impl Stage {
         let mut failed = false;
         for (relative, staged) in std::mem::take(&mut self.files) {
             let path = self.root.join(relative);
-            let owned = self.user.verify_descendant(&path, false).is_ok();
-            drop(staged);
-            if !owned || fs::remove_file(&path).is_err() { failed = true; }
+            if dispose_exact(&self.user,&path,staged.file,false,false).is_err() { failed = true; }
         }
         for (relative, pin) in std::mem::take(&mut self.directories).into_iter().rev() {
             let path = self.root.join(relative);
-            let owned = self.user.verify_descendant(&path, true).is_ok();
-            drop(pin);
-            if !owned || fs::remove_dir(&path).is_err() { failed = true; }
+            // No initial pin means identity could not be established.
+            if pin.is_none_or(|pin|dispose_exact(&self.user,&path,pin,true,false).is_err()) { failed = true; }
         }
-        let owned = self.user.verify(&self.root, true).is_ok();
-        self.root_pin.take();
-        if !owned || fs::remove_dir(&self.root).is_err() { failed = true; }
+        if self.root_pin.take().is_none_or(|pin|dispose_exact(&self.user,&self.root,pin,true,true).is_err()) { failed = true; }
         if failed { Err("Private staging cleanup incomplete; no unreviewed content removed.") } else { Ok(()) }
     }
 }
@@ -250,8 +328,8 @@ impl Drop for Stage {
     }
 }
 
-pub(super) fn probe_source<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &str,
-                                        expected_commit: &str, cancel: &AtomicBool) -> Result<StagingReport> {
+fn extract_source<R: Read + Seek>(mut source: R, expected_bytes: u64, expected_sha256: &str,
+    expected_commit: &str, cancel: &AtomicBool, installed: Option<&Path>) -> Result<(Stage, StagingReport)> {
     // Full validation comes first, retaining the same immutable package handle.
     let package = verify(&mut source, expected_bytes, expected_sha256, expected_commit, cancel)?;
     let (entries, unpacked) = directory(&mut source, package.package_bytes, cancel)?;
@@ -260,7 +338,10 @@ pub(super) fn probe_source<R: Read + Seek>(mut source: R, expected_bytes: u64, e
     }
     let mut archive = ZipArchive::new(&mut source).map_err(|_| "Could not reopen verified package.")?;
     if archive.len() != entries.len() { return Err("Verified package index changed."); }
-    let mut stage = Stage::new(unpacked)?;
+    let mut stage = match installed {
+        Some(parent) => Stage::new_in(parent, unpacked)?,
+        None => Stage::new(unpacked)?,
+    };
     for (index, entry) in entries.iter().enumerate() {
         canceled(cancel)?;
         let mut file = archive.by_index(index).map_err(|_| "Could not reopen verified entry.")?;
@@ -270,10 +351,21 @@ pub(super) fn probe_source<R: Read + Seek>(mut source: R, expected_bytes: u64, e
             file.compression() != method || file.is_dir() != entry.directory || file.data_start() != Some(entry.data) {
             return Err("Staging entry differs from reviewed ZIP index.");
         }
-        stage.write_entry(entry, &mut file, cancel)?;
+        if installed.is_none() || entry.name != ".portable" {
+            stage.write_entry(entry, &mut file, cancel)?;
+        }
     }
-    let tree_sha256 = stage.verify_contents(cancel)?;
+    let tree_sha256 = if installed.is_some() {
+        stage.installed_marker(cancel)?;
+        stage.seal(cancel)?
+    } else { stage.verify_contents(cancel)? };
     let report = StagingReport { package, files:stage.files.len(), directories:stage.directories.len(), tree_sha256 };
+    Ok((stage, report))
+}
+
+pub(super) fn probe_source<R: Read + Seek>(source: R, expected_bytes: u64, expected_sha256: &str,
+    expected_commit: &str, cancel: &AtomicBool) -> Result<StagingReport> {
+    let (mut stage, report) = extract_source(source, expected_bytes, expected_sha256, expected_commit, cancel, None)?;
     stage.cleanup()?;
     Ok(report)
 }
@@ -284,6 +376,104 @@ pub(super) fn probe_source<R: Read + Seek>(mut source: R, expected_bytes: u64, e
 pub fn probe_stage_package(path: &Path, expected_bytes: u64, expected_sha256: &str,
                            expected_commit: &str, cancel: &AtomicBool) -> Result<StagingReport> {
     probe_source(open_package(path)?,expected_bytes,expected_sha256,expected_commit,cancel)
+}
+
+/// Owns the independently verified immutable installed candidate and all
+/// ancestor/file pins. The future update controller must keep this object
+/// alive from preparation through proof of actual application startup.
+/// Failed/cancelled preparation only removes exact objects this stage created.
+pub struct PreparedVersion {
+    stage: Stage,
+    report: StagingReport,
+    version: Version,
+    manifest: PathBuf,
+    manifest_pin: Option<File>,
+}
+
+impl Drop for PreparedVersion {
+    fn drop(&mut self) {
+        if self.stage.closed { return; }
+        // Failed trial may leave a locked stage; retain its exact inventory
+        // for explicit review rather than losing ownership evidence.
+        if self.stage.cleanup().is_ok() {
+            if let Some(pin)=self.manifest_pin.take() {
+                if dispose_exact(&self.stage.user,&self.manifest,pin,false,false).is_err(){
+                    log::warn!("Private package staging manifest retained after cleanup.");
+                }
+            }
+        }
+    }
+}
+
+impl PreparedVersion {
+    /// Keep a stranded known stage intact if an exact trial process cannot
+    /// be proven exited. Its inventory stays available for later retirement.
+    pub fn preserve(mut self) { self.stage.closed = true; }
+
+    pub fn version(&self) -> &Version { &self.version }
+    pub fn report(&self) -> &StagingReport { &self.report }
+    pub fn executable(&self) -> PathBuf { self.stage.root.join("current").join("Tsugi.exe") }
+
+    /// Final exact shape check immediately before process creation. Every
+    /// known byte remains protected by sealed read-only deny-write/delete
+    /// handles since full hash readback; reject any inserted unknown name.
+    pub fn verify_for_launch(&self) -> Result<()> {
+        self.stage.verify_inventory(&AtomicBool::new(false),false)
+    }
+
+    /// Commit only after the controller receives proof of readiness from
+    /// the exact launched process. Disarm deletion *before* attempting
+    /// atomic commit: a failed/ambiguous commit or panic must never remove
+    /// the now possibly-active version. Unknown/uncommitted stages are left
+    /// for separately authenticated cleanup, not recursively deleted.
+    pub fn confirm(mut self, store: &JournalStore, transaction: &str, launched: &Version) -> Result<()> {
+        // A live child has reached readiness. Preserve its payload before
+        // any fallible journal/ownership step; retirement is separate.
+        self.stage.closed = true;
+        if self.stage.root.parent() != Some(store.root()) || launched != &self.version {
+            return Err("Started candidate does not match the verified stage.");
+        }
+        let prior = store.load()?.ok_or("Missing version journal.")?;
+        let mut next = prior.clone();
+        next.confirm(transaction, launched)?;
+        self.stage.closed = true;
+        store.replace(Some(&prior), &next)
+    }
+}
+
+pub(super) fn prepare_source<R: Read + Seek>(source: R, expected_bytes: u64,
+    expected_sha256: &str, expected_commit: &str, cancel: &AtomicBool,
+    lease: &PreparationLease) -> Result<PreparedVersion> {
+    let (stage, report) = extract_source(source, expected_bytes, expected_sha256,
+        expected_commit, cancel, Some(lease.root()))?;
+    let nonce = stage.root.file_name().and_then(|v| v.to_str())
+        .and_then(|v| v.strip_prefix("tsugi-package-stage-"))
+        .filter(|v| hex(v, 32)).ok_or("Invalid verified stage identity.")?.to_owned();
+    let version = Version::Staged { commit:report.package.source_commit.clone(), nonce,
+        package_sha256:report.package.sha256.clone(), tree_sha256:report.tree_sha256.clone() };
+    let inventory = Inventory { version:version.clone(),
+        directories:stage.directories.keys().cloned().collect(),
+        files:stage.files.iter().map(|(path,file)| InventoryFile {path:path.clone(),bytes:file.bytes,digest:file.digest.clone()}).collect() };
+    let manifest = inventory.write(lease)?;
+    // Bind cancellation cleanup to this exact verified manifest handle too.
+    let mut manifest_pin=OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
+        .open(&manifest).map_err(|_|"Could not pin installed stage inventory.")?;
+    stage.user.verify_descendant(&manifest,false)?;
+    let expected=serde_json::to_vec(&inventory).map_err(|_|"Could not encode installed stage inventory.")?;
+    let mut recorded=Vec::new();
+    (&mut manifest_pin).take(expected.len() as u64+1).read_to_end(&mut recorded)
+        .map_err(|_|"Could not read installed stage inventory.")?;
+    if recorded!=expected || pinned_identity(&manifest_pin,false).is_err(){
+        return Err("Installed stage inventory changed during preparation.");
+    }
+    Ok(PreparedVersion { stage, report, version, manifest, manifest_pin:Some(manifest_pin) })
+}
+
+/// Prepare only under an exclusively locked, previously admitted private
+/// version-state root. Source and digest come from the trusted release check.
+pub fn prepare_version(path: &Path, expected_bytes: u64, expected_sha256: &str,
+    expected_commit: &str, cancel: &AtomicBool, lease: &PreparationLease) -> Result<PreparedVersion> {
+    prepare_source(open_package(path)?, expected_bytes, expected_sha256, expected_commit, cancel, lease)
 }
 
 #[cfg(test)]
@@ -317,6 +507,31 @@ mod tests {
         staged.file.write_all(b"corrupt").unwrap();
         staged.file.sync_all().unwrap();
         assert!(stage.verify_contents(&cancel).is_err());
+        stage.cleanup().unwrap();
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn cancellation_disposal_refuses_same_name_replacement_after_pin_release() {
+        let mut stage=Stage::new(16).unwrap();
+        let root=stage.root.clone();
+        let original=root.join("original");
+        let saved=root.join("saved");
+        fs::write(&original,b"owned").unwrap();
+        let pin=OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
+            .open(&original).unwrap();
+        let identity=pinned_identity(&pin,false).unwrap();
+        drop(pin);
+        fs::rename(&original,&saved).unwrap();
+        fs::write(&original,b"unknown replacement").unwrap();
+        assert!(dispose_identity(&stage.user,&original,identity,false,false).is_err());
+        assert_eq!(fs::read(&original).unwrap(),b"unknown replacement");
+        assert_eq!(fs::read(&saved).unwrap(),b"owned");
+        let pin=OpenOptions::new().read(true).share_mode(1).custom_flags(OPEN_REPARSE_POINT)
+            .open(&saved).unwrap();
+        dispose_exact(&stage.user,&saved,pin,false,false).unwrap();
+        assert!(!saved.exists());
+        fs::remove_file(&original).unwrap();
         stage.cleanup().unwrap();
         assert!(!root.exists());
     }

@@ -34,13 +34,37 @@ pub struct State {
     cache: PathBuf,
 }
 
+#[derive(Debug)]
 struct Ready {
-    file: VerifiedInstaller,
+    file: Option<VerifiedInstaller>,
     tag: String,
     sha256: String,
     commit: String,
     checked_at: Instant,
     helper: Mutex<Option<Child>>,
+}
+
+impl Ready {
+    fn matches(&self,release:&Value)->bool{
+        let sha=if self.file.is_some(){&release["sha256"]}else{&release["portablePackage"]["sha256"]};
+        release["canDownload"]==true&&release["latestTag"]==self.tag&&release["latestCommit"]==self.commit&&*sha==self.sha256
+    }
+    fn cancel(&self)->Result<(),&'static str>{
+        let helper=self.helper.lock().map_err(|_|"update-setup-unavailable")?.take();
+        helper.map(cancel_child).unwrap_or(Ok(()))
+    }
+}
+
+fn cancel_child(mut child:Child)->Result<(),&'static str>{
+    // Close only our exact owned controller's permit. Its cleanup may need
+    // a moment to release the journal; no unrelated process is terminated.
+    drop(child.stdin.take());
+    let deadline=Instant::now()+Duration::from_secs(15);
+    loop{
+        if child.try_wait().map_err(|_|"update-setup-unavailable")?.is_some(){return Ok(())}
+        if Instant::now()>=deadline{return Err("update-busy")}
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 struct DownloadLease(Arc<AtomicBool>);
@@ -68,8 +92,9 @@ impl State {
         if std::thread::Builder::new().name("tsugi-update-download".into()).spawn(move || {
             let data = (|| {
                 let mut stage = this.stage.lock().map_err(|_| "update-setup-unavailable")?;
-                *stage = None;
+                let prior=stage.take();
                 drop(stage);
+                if let Some(prior)=prior{prior.cancel()?;}
                 let release = release_check::check(&this.install_root).inspect_err(|error| {
                     log::warn!("TSUGI updater: release recheck failed ({error})");
                 })?;
@@ -77,6 +102,48 @@ impl State {
                 let tag = release["latestTag"].as_str().ok_or("update-not-ready")?.to_owned();
                 let sha256 = release["sha256"].as_str().ok_or("update-integrity")?.to_owned();
                 let commit = release["latestCommit"].as_str().ok_or("update-integrity")?.to_owned();
+                if let Some(launcher)=crate::versioned_update::launcher_for(&this.install_root){
+                    if release["portablePackage"].is_object(){
+                        match download_versioned(&launcher,&release,|bytes_downloaded,total_bytes,speed,phase|{
+                            let _=reply.send_event(UserEvent::Emit(receive_script(&Outbound::TsugiUpdateProgress{
+                                request:job.clone(),bytes_downloaded,total_bytes,speed,phase,
+                            })));
+                        }){
+                            Ok((helper,portable_sha,checked_at))=>{
+                                let data=json!({"stage":"ready-to-restart","tag":tag,"sha256":portable_sha});
+                                *this.stage.lock().map_err(|_|"update-setup-unavailable")?=Some(Arc::new(Ready{
+                                    file:None,tag,sha256:portable_sha,commit,checked_at,helper:Mutex::new(Some(helper))
+                                }));
+                                return Ok(data);
+                            },
+                            Err(error @ ("update-integrity"|"update-release-changed"|"update-rate-limit"|"update-busy"|"update-shutdown-blocked"))=>return Err(error),
+                            Err(_) if launcher.parent()!=Some(this.install_root.as_path())=>return Err("update-manual-setup-required"),
+                            Err(error @ ("update-setup-unavailable"|"update-network"|"update-not-ready"|"update-manual-setup-required"))=>{
+                                // This is the exact registered legacy in-place
+                                // root only. No permit was issued; independently
+                                // re-admit the canonical Setup before falling back.
+                                log::warn!("Versioned preparation unavailable ({error}); rechecking canonical Setup.");
+                                let fallback=release_check::check(&this.install_root)?;
+                                if fallback["canDownload"]!=true||fallback["latestTag"]!=tag||
+                                    fallback["latestCommit"]!=commit||fallback["sha256"]!=sha256{
+                                    return Err("update-release-changed")
+                                }
+                                let total_bytes=fallback["packageBytes"].as_u64().ok_or("update-integrity")?;
+                                let _=reply.send_event(UserEvent::Emit(receive_script(&Outbound::TsugiUpdateProgress{
+                                    request:job.clone(),bytes_downloaded:0,total_bytes,speed:0,phase:"downloading",
+                                })));
+                            }
+                            Err(error)=>return Err(error),
+                        }
+                    }
+                    // A previously staged application's original Setup helper
+                    // cannot safely apply an in-place installer to its version
+                    // directory. Use official manual repair if a future release
+                    // omits the verified portable asset.
+                    if launcher.parent()!=Some(this.install_root.as_path()){
+                        return Err("update-manual-setup-required")
+                    }
+                }
                 // Warm the trusted helper while the package is on the wire. It has
                 // no installer path or permission to act yet.
                 let helper = Handoff::warm().ok();
@@ -89,7 +156,7 @@ impl State {
                 }).inspect_err(|error| log::warn!("TSUGI updater: download failed ({error})"))?;
                 let data = json!({"stage":"ready-to-restart","tag":tag,"sha256":sha256});
                 *this.stage.lock().map_err(|_| "update-setup-unavailable")? =
-                    Some(Arc::new(Ready { file: installer, tag, sha256, commit, checked_at, helper: Mutex::new(helper) }));
+                    Some(Arc::new(Ready { file: Some(installer), tag, sha256, commit, checked_at, helper: Mutex::new(helper) }));
                 Ok(data)
             })();
             drop(lease);
@@ -97,6 +164,16 @@ impl State {
         }).is_err() {
             let _ = proxy.send_event(UserEvent::Emit(receive_script(&result(request, Err("update-setup-unavailable")))));
         }
+    }
+
+    /// A trusted native release refresh invalidates any stale ready offer
+    /// and releases its owned controller lock before the next download.
+    pub fn reconcile_release(&self,release:&Value){
+        if self.busy.load(Ordering::Acquire){return;}
+        let stale=if let Ok(mut stage)=self.stage.lock(){
+            if stage.as_ref().is_some_and(|ready|!ready.matches(release)){stage.take()}else{None}
+        }else{None};
+        if let Some(stale)=stale{let _=stale.cancel();}
     }
 
     pub fn can_install(&self) -> Result<(), &'static str> {
@@ -115,15 +192,15 @@ impl State {
         // immediate handoff uses the release already checked for this download.
         if ready.checked_at.elapsed() >= RELEASE_RECHECK_AFTER {
             let release = release_check::check(&self.install_root)?;
-            if release["canDownload"] != true || release["latestTag"] != ready.tag
-                || release["sha256"] != ready.sha256 || release["latestCommit"] != ready.commit {
+            if !ready.matches(&release) {
                 if let Ok(mut stage) = self.stage.lock() { *stage = None; }
-                return Err("update-integrity");
+                let _=ready.cancel();
+                return Err("update-release-changed");
             }
         } else {
             log::info!("TSUGI updater: handing off with a fresh release check");
         }
-        let handoff = Handoff::start(&self.install_root, &ready);
+        let handoff = if ready.file.is_some(){Handoff::start(&self.install_root,&ready)}else{Handoff::versioned(&ready)};
         if matches!(handoff, Err("update-integrity")) {
             if let Ok(mut stage) = self.stage.lock() { *stage = None; }
         }
@@ -135,7 +212,12 @@ impl State {
 /// without starting the installer; the running app and its profile stay open.
 #[derive(Debug)]
 pub struct Handoff {
-    permit: ChildStdin,
+    kind: HandoffKind,
+}
+#[derive(Debug)]
+enum HandoffKind {
+    Installer(ChildStdin),
+    Versioned(Arc<Ready>),
 }
 
 impl Handoff {
@@ -154,11 +236,12 @@ impl Handoff {
 
     fn start(root: &Path, ready: &Ready) -> Result<Self, &'static str> {
         let started = Instant::now();
-        let installer = ready.file.path().to_str().ok_or("update-setup-unavailable")?;
+        let file=ready.file.as_ref().ok_or("update-integrity")?;
+        let installer = file.path().to_str().ok_or("update-setup-unavailable")?;
         let install_root = root.to_str().ok_or("update-setup-unavailable")?;
         // The native download holds the exact hashed file open. The helper must
         // acquire its own read-only pin to that Windows file identity before READY.
-        let identity = ready.file.file_identity().map_err(|_| "update-integrity")?;
+        let identity = file.file_identity().map_err(|_| "update-integrity")?;
         let payload = json!({"parent":std::process::id(),"installer":installer,
             "root":install_root,"fileIdentity":identity,"commit":ready.commit,"tag":ready.tag});
         let payload = STANDARD.encode(payload.to_string());
@@ -176,11 +259,93 @@ impl Handoff {
         // Closing the pipe on failure leaves the helper without the permit byte.
         await_ready(&mut child)?;
         log::info!("TSUGI updater handoff: helper_prewarmed={prewarmed} ready_ms={}", started.elapsed().as_millis());
-        Ok(Self { permit })
+        Ok(Self { kind:HandoffKind::Installer(permit) })
     }
 
-    pub fn commit(mut self) -> Result<(), &'static str> {
-        self.permit.write_all(&[1]).map_err(|_| "update-setup-unavailable")
+    fn versioned(ready:&Arc<Ready>)->Result<Self,&'static str>{
+        let mut guard=ready.helper.lock().map_err(|_|"update-setup-unavailable")?;
+        let child=guard.as_mut().ok_or("update-not-ready")?;
+        if !matches!(child.try_wait(),Ok(None)){return Err("update-not-ready")}
+        // Keep the prepared controller in State until the very last native
+        // close guard approves. A Reader/Vault refusal does not consume READY.
+        Ok(Self{kind:HandoffKind::Versioned(ready.clone())})
+    }
+
+    pub fn commit(self) -> Result<(), &'static str> {
+        let mut permit=match self.kind{
+            HandoffKind::Installer(permit)=>permit,
+            HandoffKind::Versioned(ready)=>{
+                let mut child=ready.helper.lock().map_err(|_|"update-setup-unavailable")?.take().ok_or("update-not-ready")?;
+                if !matches!(child.try_wait(),Ok(None)){return Err("update-not-ready")}
+                child.stdin.take().ok_or("update-setup-unavailable")?
+            },
+        };
+        permit.write_all(&[1]).map_err(|_| "update-setup-unavailable")
+    }
+}
+
+fn download_versioned(launcher:&Path,release:&Value,
+    mut progress:impl FnMut(u64,u64,u64,&'static str))->Result<(Child,String,Instant),&'static str>{
+    let tag=release["latestTag"].as_str().ok_or("update-not-ready")?;
+    let commit=release["latestCommit"].as_str().ok_or("update-integrity")?;
+    let sha=release["portablePackage"]["sha256"].as_str().ok_or("update-integrity")?;
+    let total=release["portablePackage"]["bytes"].as_u64().ok_or("update-integrity")?;
+    let mut child=Command::new(launcher)
+        .arg("--versioned-prepare-update").arg(std::process::id().to_string())
+        .current_dir(launcher.parent().ok_or("update-setup-unavailable")?)
+        .creation_flags(0x0800_0000)
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+        .spawn().map_err(|_|"update-setup-unavailable")?;
+    let outcome=(||{
+    let stdout=child.stdout.take().ok_or("update-setup-unavailable")?;
+    let mut reader=BufReader::new(stdout);
+    let mut phase_rank=0;
+    let mut previous_bytes=0;
+    loop{
+        use std::io::Read;
+        let mut line=Vec::new();
+        (&mut reader).take(4097).read_until(b'\n',&mut line).map_err(|_|"update-setup-unavailable")?;
+        if line.is_empty()||line.len()>4096||!line.ends_with(b"\n"){return Err("update-setup-unavailable")}
+        let value:Value=serde_json::from_slice(&line).map_err(|_|"update-integrity")?;
+        match value["phase"].as_str(){
+            Some("ready")=>{
+                if phase_rank!=3||value["tag"]!=tag||value["commit"]!=commit||value["sha256"]!=sha||
+                    !matches!(child.try_wait(),Ok(None)){return Err("update-integrity")}
+                let age=value["checked_age_ms"].as_u64().filter(|n|*n<=60_000).ok_or("update-integrity")?;
+                let checked_at=Instant::now().checked_sub(Duration::from_millis(age)).ok_or("update-integrity")?;
+                return Ok((sha.to_owned(),checked_at))
+            }
+            Some("error")=>return Err(match value["error"].as_str(){
+                Some("update-network")=>"update-network",
+                Some("update-not-ready")=>"update-not-ready",
+                Some("update-shutdown-blocked")=>"update-shutdown-blocked",
+                Some("update-busy")=>"update-busy",
+                Some("update-release-changed")=>"update-release-changed",
+                Some("update-rate-limit")=>"update-rate-limit",
+                Some("update-manual-setup-required")=>"update-manual-setup-required",
+                Some("update-integrity")=>"update-integrity",
+                _=>"update-setup-unavailable",
+            }),
+            Some(phase @ ("downloading"|"verifying-hash"|"verifying-stage"))=>{
+                let rank=match phase{"downloading"=>1,"verifying-hash"=>2,_=>3};
+                let bytes=value["bytes_downloaded"].as_u64().ok_or("update-integrity")?;
+                let speed=value["speed"].as_u64().ok_or("update-integrity")?;
+                if value["total_bytes"].as_u64()!=Some(total)||bytes>total||rank<phase_rank||
+                    (rank==3&&phase_rank<2)||
+                    (rank>1&&bytes!=total)||(rank==phase_rank&&rank>1&&bytes<previous_bytes){
+                    return Err("update-integrity")
+                }
+                phase_rank=rank;previous_bytes=bytes;
+                let phase=match rank{1=>"downloading",2=>"verifying-hash",_=>"verifying-stage"};
+                progress(bytes,total,speed,phase);
+            }
+            _=>return Err("update-integrity"),
+        }
+    }
+    })();
+    match outcome{
+        Ok((sha,checked_at))=>Ok((child,sha,checked_at)),
+        Err(error)=>{cancel_child(child)?;Err(error)},
     }
 }
 
