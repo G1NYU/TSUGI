@@ -10,7 +10,7 @@ param(
     [ValidateSet('1.1.7')][string]$PreviousVersion='1.1.7',
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedCommit,
     [Parameter(Mandatory)][ValidatePattern('^[1-9][0-9]+$')][string]$ExpectedRunId,
-    [ValidateSet('1.1.8','1.1.9')][string]$ExpectedVersion='1.1.8',
+    [ValidateSet('1.1.8','1.1.9','1.1.10')][string]$ExpectedVersion='1.1.8',
     [Parameter(Mandatory)][string]$EvidenceDir
 )
 . (Join-Path $PSScriptRoot 'versioned-acceptance-common.ps1')
