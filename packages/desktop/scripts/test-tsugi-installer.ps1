@@ -276,6 +276,8 @@ function Remove-TestInstall {
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $expected)
+    $portableIdentity = Get-Content -LiteralPath (Join-Path $expected 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+    if (($portableIdentity.launcher_protocol -isnot [int] -and $portableIdentity.launcher_protocol -isnot [long]) -or $portableIdentity.launcher_protocol -ne 1) { throw 'Packaged BUILD-INFO lacks numeric stable launcher protocol 1' }
     $portableExe = Join-Path $expected 'current/Tsugi.exe'
     foreach ($name in @('.tsugi-installed','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions','TsugiLauncher.exe')) {
         if (Test-Path -LiteralPath (Join-Path $expected $name)) { throw "Portable payload unexpectedly contains installed state $name" }

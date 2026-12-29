@@ -31,6 +31,9 @@ try {
     if ($identity.repository -cne $env:GITHUB_REPOSITORY -or $identity.commit -cne $expectedCommit -or $identity.run_id -cne $expectedRun -or $identity.run_attempt -cne $expectedAttempt -or $identity.ref -cne $expectedRef -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1 -or $identity.edition -cne 'kai' -or $identity.distribution -cne 'tsugi' -or $identity.releaseVersion -cne $Version) {
         throw 'Installer payload does not match the validated build'
     }
+    if (($identity.launcher_protocol -isnot [int] -and $identity.launcher_protocol -isnot [long]) -or $identity.launcher_protocol -ne 1) {
+        throw 'Installer payload lacks numeric stable launcher protocol 1'
+    }
     foreach ($name in @('current/Tsugi.exe','current/web/index.html','current/read-launcher/fetch-read-tools.ps1','current/read-launcher/TsugiReadLauncher.class','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/music-tools/MUSIC-TOOLS-SHA256SUMS.txt','LICENSE','BUILD-INFO.json','.portable')) {
         if (-not (Test-Path -LiteralPath (Join-Path $stage $name) -PathType Leaf)) { throw "Missing validated payload file $name" }
     }

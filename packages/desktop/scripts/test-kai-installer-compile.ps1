@@ -20,6 +20,18 @@ try {
         New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
         Set-Content -LiteralPath $path -Value 'Compile-only fixture; never install.' -Encoding ascii
     }
+    # The disposable identity uses the real protocol field, not a bypass of
+    # the protocol rule. Production stamps remain in verify-kai-stage.ps1.
+    [ordered]@{
+        repository='G1NYU/TSUGI'
+        commit='0000000000000000000000000000000000000000'
+        package_format=1
+        launcher_protocol=1
+        architecture='windows-x64'
+        releaseVersion=$Version
+        edition='kai'
+        distribution='tsugi'
+    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Encoding utf8
     # A disposable inert PE stands in for the native maintenance entrypoint.
     # It accepts only the three lifecycle modes and verifies the exact marker
     # and exclusive gate; it cannot start an application, alter profile data,
@@ -28,6 +40,8 @@ try {
     @'
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
 class MaintenanceFixture {
   static int Main(string[] args) {
     if (args.Length != 1 || (args[0] != "--versioned-setup-check" && args[0] != "--versioned-setup-commit" && args[0] != "--versioned-uninstall")) return 21;
@@ -35,6 +49,11 @@ class MaintenanceFixture {
     string marker = Path.Combine(root, ".tsugi-versioned-user");
     string gate = Path.Combine(root, ".tsugi-versioned-gate");
     if (!File.Exists(marker) || File.ReadAllText(marker) != "TSUGI-VERSIONED-USER-1\n" || !File.Exists(gate)) return 22;
+    string stamp = Path.Combine(root, "BUILD-INFO.json");
+    if (!File.Exists(stamp)) return 25;
+    var info = new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(stamp));
+    object protocol;
+    if (!info.TryGetValue("launcher_protocol", out protocol) || !(protocol is int) || (int)protocol != 1) return 25;
     try {
       using (var stream = new FileStream(gate, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { return 23; }
     } catch (IOException) { }
@@ -45,7 +64,7 @@ class MaintenanceFixture {
 '@ | Set-Content -LiteralPath $source -Encoding ascii
     $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) { throw 'Fixture C# compiler missing' }
-    & $csc /nologo /target:winexe "/out:$(Join-Path $stage 'current/Tsugi.exe')" $source
+    & $csc /nologo /target:winexe /reference:System.Web.Extensions.dll "/out:$(Join-Path $stage 'current/Tsugi.exe')" $source
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile inert lifecycle fixture' }
     # Keep the native extraction window long enough for the existing visual
     # harness without shipping or executing a real application.
@@ -107,7 +126,7 @@ end;
         }
         function Check-Shortcut {
             param([string]$Destination,[bool]$PerUser)
-            $dir = if ($PerUser) { [Environment]::GetFolderPath('Programs') } else { [Environment]::GetFolderPath('CommonPrograms') }
+            $dir = if ($PerUser) { Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs' } else { [Environment]::GetFolderPath('CommonPrograms') }
             $exe = if ($PerUser) { Join-Path $Destination 'TsugiLauncher.exe' } else { Join-Path $Destination 'current/Tsugi.exe' }
             $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dir 'TSUGI/TSUGI.lnk'))
             if ($shortcut.TargetPath -ne $exe -or $shortcut.WorkingDirectory -ne (Split-Path -Parent $exe)) { throw 'Fixture shortcut target or directory mismatch' }
@@ -120,6 +139,9 @@ end;
             if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Per-user fixture must be genuinely unelevated' }
             if ((Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Per-user worker needs a clean installation account' }
             Check-Exit (Install-Fixture $target) $true 'Initial per-user Setup'
+            $entry=Get-ItemProperty -LiteralPath $hkcu
+            if (Test-Path $hklm) { throw 'Per-user Setup registered All Users' }
+            if ($entry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\')) { throw 'Per-user registration does not retain selected folder' }
             $gate=Join-Path $target '.tsugi-versioned-gate'
             $marker=Join-Path $target '.tsugi-versioned-user'
             $launcher=Join-Path $target 'TsugiLauncher.exe'
@@ -183,12 +205,23 @@ param([string]$root,[string]$setup)
 $ErrorActionPreference='Stop'
 # Start-Process credentials use a new profile; don't reuse an administrator's
 # inherited environment paths when invoking per-user Windows components.
-$env:USERPROFILE=[Environment]::GetFolderPath('UserProfile')
-$env:LOCALAPPDATA=[Environment]::GetFolderPath('LocalApplicationData')
-$env:APPDATA=[Environment]::GetFolderPath('ApplicationData')
+$identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+$principal=[Security.Principal.WindowsPrincipal]::new($identity)
+if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Worker token unexpectedly elevated' }
+$pathKey='HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\'+$identity.User.Value
+$profilePath=[Environment]::ExpandEnvironmentVariables((Get-ItemProperty -LiteralPath $pathKey).ProfileImagePath)
+if (-not (Test-Path -LiteralPath $profilePath -PathType Container)) { throw 'Standard worker profile did not load' }
+$env:USERPROFILE=$profilePath
+$env:LOCALAPPDATA=Join-Path $profilePath 'AppData\Local'
+$env:APPDATA=Join-Path $profilePath 'AppData\Roaming'
 $env:TEMP=Join-Path $env:LOCALAPPDATA 'Temp'
 $env:TMP=$env:TEMP
+$env:HOME=$profilePath
+$env:USERNAME=$identity.Name.Split('\')[-1]
+$env:HOMEDRIVE=[IO.Path]::GetPathRoot($profilePath).TrimEnd('\')
+$env:HOMEPATH=$profilePath.Substring($env:HOMEDRIVE.Length)
 New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
+Write-Host "Standard token profile: $profilePath"
 '@
             $definitions=@('Install-Fixture','Remove-Fixture','Check-Exit','Check-Shortcut','Test-PerUserFixture') | ForEach-Object {
                 "function $_ {`n$((Get-Command $_ -CommandType Function).Definition)`n}"
@@ -220,6 +253,8 @@ New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
         Check-Exit $elevated.ExitCode $false 'Explicitly elevated current-user Setup'
         if ((Test-Path -LiteralPath (Join-Path $elevatedTarget 'current/Tsugi.exe')) -or (Test-Path $hkcu) -or (Test-Path $hklm)) { throw 'Elevated current-user Setup wrote installation state' }
         Check-Exit (Install-Fixture $allTarget '/ALLUSERS') $true 'All-users Setup'
+        $allEntry=Get-ItemProperty -LiteralPath $hklm
+        if ((Test-Path $hkcu) -or $allEntry.InstallLocation.TrimEnd('\') -ne $allTarget.TrimEnd('\')) { throw 'All-users registration mismatch' }
         foreach ($name in @('TsugiLauncher.exe','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions')) { if (Test-Path -LiteralPath (Join-Path $allTarget $name)) { throw "All-users install contains $name" } }
         Check-Shortcut $allTarget $false
         Check-Exit (Remove-Fixture $allTarget) $true 'All-users uninstall'
