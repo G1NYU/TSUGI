@@ -1,0 +1,316 @@
+name: TSUGI v1.1.9 verified draft stage
+# Recovery prep only: replace all __PIN_*__ values and release notes before an explicit
+# marker push to the dedicated final branch. Never publish or replace assets.
+on:
+  push:
+    branches: [research/tsugi-1.1.9-draft-stage-final]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tsugi-1.1.9-verified-draft-stage
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-1.1.9-draft-stage-final' && github.event.head_commit.message == 'Stage verified TSUGI v1.1.9 draft'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_SHA: '__PIN_CANDIDATE_SHA__'
+      CANDIDATE_TREE: '__PIN_CANDIDATE_TREE__'
+      CANDIDATE_RUN: '__PIN_CANDIDATE_RUN__'
+      CANDIDATE_WORKFLOW_ID: '__PIN_CANDIDATE_WORKFLOW_ID__'
+      EXACT_ARTIFACT_ID: '__PIN_ARTIFACT_ID__'
+      EXACT_ARTIFACT_SHA256: '__PIN_ARCHIVE_SHA256__'
+      EXACT_SETUP_SHA256: '__PIN_SETUP_SHA256__'
+      EXACT_ZIP_SHA256: '__PIN_PORTABLE_SHA256__'
+      EXACT_SUMS_SHA256: '__PIN_SUMS_SHA256__'
+      TAG: v1.1.9
+      CANDIDATE_BRANCH: research/tsugi-1.1.9-test
+      ARTIFACT_NAME: tsugi-v1.1.9-test-windows-x64
+      ORIGINAL_SHA: 41a45f10a20b42089c2f1929198a3ea5efc1fff6
+      ORIGINAL_TREE: 3351494026572569ef58362f46c05a1c2455cc30
+      ORIGINAL_RUN: '52573052816'
+      ORIGINAL_WORKFLOW_ID: '473265754'
+      ORIGINAL_NATIVE_ARTIFACT: '18167103327'
+      ORIGINAL_NATIVE_SHA: 939b30ce3105de9b6bea01d0c6c848f46891b4b348aff2a06c58dca8f885ab1d
+      ORIGINAL_RENDERER_ARTIFACT: '18165983457'
+      ORIGINAL_RENDERER_SHA: 80127538ba2fceff8b4fc1fba09eec613c7117e49821ca82ca2a522baca9e870
+      ORIGINAL_CORRESPONDING_ARTIFACT: '18166732259'
+      ORIGINAL_CORRESPONDING_SHA: 55b4b035de67b0965c5bb4af9030284a74ad0f5b42c1cce791a0cefcabbd4b00
+      CORRECTED_TEST_BLOB: 'bc638c4a0652dd339b550c2b5673c18727a6642e'
+      CORRECTED_SHARD0_ARTIFACT: '__PIN_SHARD0_ARTIFACT_ID__'
+      CORRECTED_SHARD0_SHA: '__PIN_SHARD0_ARTIFACT_SHA256__'
+      PREVIOUS_SHA: 75940ec1c64102354e8897980eda114d3730a72f
+      PREVIOUS_RELEASE_ID: '502694189'
+      PREVIOUS_SETUP_SHA: ddfd2d9015e9c25da2a7f7e8a4ca54d7cb7ac09b84df23a59ddf222719ad681b
+      PREVIOUS_ZIP_SHA: 99c4f35c76b416e22b5efc66ef4ea32e0e96d24c49cbabf71315571aedcf73c9
+      PREVIOUS_SUMS_SHA: ab0893e8053762b0ab3fbb1399291a5096328f89ecb1084fc051243ba988aa2b
+      MEDIA_SOURCE: 1c86d883ddc2741b07ac944802d8e53814ffc455
+      MEDIA_RUN: '52539086425'
+      MEDIA_ARTIFACT: '18151809542'
+      MEDIA_SHA: 81753571d529d9371174ce81a60ce4daea889abe63366b1a421f79851d4e61c6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require exact original build and corrected recovery gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pin in CANDIDATE_SHA CANDIDATE_TREE; do [[ "${!pin}" =~ ^[0-9a-f]{40}$ ]]; done
+          for pin in CANDIDATE_RUN CANDIDATE_WORKFLOW_ID EXACT_ARTIFACT_ID CORRECTED_SHARD0_ARTIFACT; do [[ "${!pin}" =~ ^[1-9][0-9]*$ ]]; done
+          for pin in EXACT_ARTIFACT_SHA256 EXACT_SETUP_SHA256 EXACT_ZIP_SHA256 EXACT_SUMS_SHA256 CORRECTED_SHARD0_SHA; do [[ "${!pin}" =~ ^[0-9a-f]{64}$ ]]; done
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "$CANDIDATE_SHA"
+          test "$(git rev-parse "$CANDIDATE_SHA^{tree}")" = "$CANDIDATE_TREE"
+          test "$(git diff --name-status "$CANDIDATE_SHA" HEAD)" = "$(printf 'A\t.github/workflows/tsugi-1.1.9-draft-stage.yml')"
+          git merge-base --is-ancestor "$PREVIOUS_SHA" "$CANDIDATE_SHA"
+          test "$(git rev-parse "$ORIGINAL_SHA^{tree}")" = "$ORIGINAL_TREE"
+          git merge-base --is-ancestor "$ORIGINAL_SHA" "$CANDIDATE_SHA"
+          test "$(git show -s --format=%s "$ORIGINAL_SHA")" = 'Build TSUGI v1.1.9 Windows test [package tsugi test]'
+          test "$(git rev-list --parents -n1 "$ORIGINAL_SHA" | wc -w)" -eq 2
+          git diff --exit-code "$ORIGINAL_SHA^" "$ORIGINAL_SHA"
+          test "$(git show -s --format=%s "$CANDIDATE_SHA")" = 'Recover TSUGI v1.1.9 Windows test [package verified browser]'
+          test "$(git rev-list --parents -n1 "$CANDIDATE_SHA" | wc -w)" -eq 2
+          git diff --exit-code "$CANDIDATE_SHA^" "$CANDIDATE_SHA"
+          # Only the corrected browser fixture and its recovery workflow may differ.
+          # The already-built renderer/native binaries thus retain identical production inputs.
+          expected_diff=$(printf '%s\n' '.github/workflows/tsugi-1.1.9-test-recovery.yml' 'packages/web/tests/music-track-information-browser.mjs' | LC_ALL=C sort)
+          test "$(git diff --name-only "$ORIGINAL_SHA" "$CANDIDATE_SHA" | LC_ALL=C sort)" = "$expected_diff"
+          git diff --exit-code "$ORIGINAL_SHA" "$CANDIDATE_SHA" -- . ':!.github/workflows/tsugi-1.1.9-test-recovery.yml' ':!packages/web/tests/music-track-information-browser.mjs'
+          test "$(git rev-parse "$CANDIDATE_SHA:packages/web/tests/music-track-information-browser.mjs")" = "$CORRECTED_TEST_BLOB"
+          git diff --exit-code "$MEDIA_SOURCE" "$CANDIDATE_SHA" -- packages/desktop/scripts/build-media-tools.sh
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CANDIDATE_BRANCH" --jq .object.sha)" = "$CANDIDATE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ORIGINAL_RUN" > "$RUNNER_TEMP/original.json"
+          jq -e --arg sha "$ORIGINAL_SHA" --arg branch "$CANDIDATE_BRANCH" --argjson workflow "$ORIGINAL_WORKFLOW_ID" --argjson run "$ORIGINAL_RUN" '
+            .id==$run and .head_sha==$sha and .head_branch==$branch and .workflow_id==$workflow and .path==".github/workflows/tsugi-1.1.9-test.yml" and .run_attempt==1 and .event=="push" and .status=="completed" and .conclusion=="failure"
+          ' "$RUNNER_TEMP/original.json" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ORIGINAL_RUN/jobs?filter=latest&per_page=100" > "$RUNNER_TEMP/original-jobs.json"
+          jq -e '
+            .total_count==10 and (.jobs|map(.name)|sort)==["gate","installer-compile","native","package","renderer-shards (0)","renderer-shards (1)","renderer-shards (2)","renderer-shards (3)","renderer-shards (4)","web"] and
+            all(.jobs[];.status=="completed") and
+            all(.jobs[]|select(.name!="renderer-shards (0)" and .name!="package");.conclusion=="success") and
+            any(.jobs[];.name=="renderer-shards (0)" and .conclusion=="failure") and
+            any(.jobs[];.name=="package" and .conclusion=="skipped") and
+            any(.jobs[];.name=="gate" and any(.steps[];.name=="Require exact marker, official ancestor and unchanged public channel" and .conclusion=="success")) and
+            any(.jobs[];.name=="installer-compile" and any(.steps[];.name=="Compile the complete installer script before expensive builds" and .conclusion=="success") and any(.steps[];.name=="Verify the updater worker\u0027s safe handoff contract" and .conclusion=="success")) and
+            any(.jobs[];.name=="web" and any(.steps[];.name=="Run pnpm -F @aiostreams/web build:standalone" and .conclusion=="success") and any(.steps[];.name=="Archive the exact independent Vault engine source" and .conclusion=="success")) and
+            all(.jobs[]|select(.name|test("^renderer-shards [(][1-4][)]$"));any(.steps[];.name=="Download exact same built renderer and run assigned real browser checks" and .conclusion=="success")) and
+            any(.jobs[];.name=="native" and any(.steps[];.name=="Build Windows desktop shell from this exact checkout" and .conclusion=="success") and any(.steps[];.name=="Create fresh official TSUGI native payload" and .conclusion=="success"))
+          ' "$RUNNER_TEMP/original-jobs.json" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > "$RUNNER_TEMP/candidate.json"
+          jq -e --arg sha "$CANDIDATE_SHA" --arg branch "$CANDIDATE_BRANCH" --argjson workflow "$CANDIDATE_WORKFLOW_ID" --argjson run "$CANDIDATE_RUN" '
+            .id==$run and .head_sha==$sha and .head_branch==$branch and .workflow_id==$workflow and .path==".github/workflows/tsugi-1.1.9-test-recovery.yml" and .run_attempt==1 and .event=="push" and .status=="completed" and .conclusion=="success"
+          ' "$RUNNER_TEMP/candidate.json" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs?filter=latest&per_page=100" > "$RUNNER_TEMP/jobs.json"
+          jq -e '
+            .total_count==3 and (.jobs|map(.name)|sort)==["gate","package","renderer-shard0"] and
+            all(.jobs[];.status=="completed" and .conclusion=="success") and
+            any(.jobs[];.name=="gate" and any(.steps[];.name=="Require exact marker, official ancestor and unchanged public channel" and .conclusion=="success")) and
+            any(.jobs[];.name=="renderer-shard0" and any(.steps[];.name=="Download exact same built renderer and run assigned real browser checks" and .conclusion=="success")) and
+            any(.jobs[];.name=="package" and any(.steps[];.name=="Independently authenticate fresh native and renderer outputs and exact immutable media input" and .conclusion=="success") and any(.steps[];.name=="Check exact artifact identities and candidate bytes" and .conclusion=="success"))
+          ' "$RUNNER_TEMP/jobs.json" >/dev/null
+          test "$(git rev-parse "$CANDIDATE_SHA:.github/workflows/tsugi-1.1.9-test-recovery.yml")" = '__PIN_RECOVERY_WORKFLOW_BLOB__'
+          echo "PASS: exact original native/web/installer and shards1–4, corrected browser shard0 and package gates."
+          # Original, independently green media job is the only permitted reuse.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$MEDIA_RUN" | jq -e --arg sha "$MEDIA_SOURCE" '.head_sha==$sha and .head_branch=="research/tsugi-1.1.8-test" and .status=="completed"' >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$MEDIA_RUN/jobs?per_page=100" | jq -es '[.[] | .jobs[] | select(.name=="media-tools" and .conclusion=="success")] | length==1' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v1.1.8
+      - name: Authenticate immutable archive, candidate and provenance witnesses
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$EXACT_ARTIFACT_ID" > "$RUNNER_TEMP/artifact.json"
+          jq -e --argjson id "$EXACT_ARTIFACT_ID" --arg name "$ARTIFACT_NAME" --arg sha "$CANDIDATE_SHA" --arg branch "$CANDIDATE_BRANCH" --argjson run "$CANDIDATE_RUN" --arg digest "sha256:$EXACT_ARTIFACT_SHA256" '
+            .id==$id and .name==$name and (.expired|not) and .digest==$digest and .workflow_run.id==$run and .workflow_run.head_sha==$sha and .workflow_run.head_branch==$branch
+          ' "$RUNNER_TEMP/artifact.json" >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/artifacts?per_page=100" | jq -es --arg name "$ARTIFACT_NAME" --argjson id "$EXACT_ARTIFACT_ID" '
+            [.[]|.artifacts[]|select(.name==$name)]|length==1 and .[0].id==$id
+          ' >/dev/null
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$EXACT_ARTIFACT_ID/zip" --output "$RUNNER_TEMP/candidate.zip"
+          printf '%s  %s\n' "$EXACT_ARTIFACT_SHA256" "$RUNNER_TEMP/candidate.zip" | sha256sum --check --strict
+          python3 -I - "$RUNNER_TEMP/candidate.zip" <<'PYTHON'
+          import hashlib, json, os, pathlib, re, stat, sys, zipfile
+          env=os.environ
+          root=pathlib.Path(env["RUNNER_TEMP"],"verified")
+          root.mkdir(exist_ok=False)
+          repo=env["GITHUB_REPOSITORY"]; sha=env["CANDIDATE_SHA"]; run=env["CANDIDATE_RUN"]
+          ref="refs/heads/"+env["CANDIDATE_BRANCH"]; tag=env["TAG"]; version=tag[1:]
+          setup="Tsugi-windows-x64-setup.exe"; portable="Tsugi-windows-x64.zip"; sums="SHA256SUMS.txt"
+          def sha256(path):
+              with path.open("rb") as f: return hashlib.file_digest(f,"sha256").hexdigest()
+          def read(name): return json.loads((root/name).read_text(encoding="utf-8-sig"))
+          def safe_archive(archive):
+              names=archive.namelist()
+              assert len(names)==len(set(names)), "duplicate archive entry"
+              assert all(not pathlib.PurePosixPath(n).is_absolute() and ".." not in pathlib.PurePosixPath(n).parts and "\\" not in n and ":" not in n for n in names)
+              assert not any(stat.S_ISLNK(i.external_attr>>16) for i in archive.infolist())
+              assert archive.testzip() is None, "archive CRC mismatch"
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              safe_archive(archive)
+              archive.extractall(root)
+          hashes={setup:env["EXACT_SETUP_SHA256"],portable:env["EXACT_ZIP_SHA256"],sums:env["EXACT_SUMS_SHA256"]}
+          rows=[line.split(None,1) for line in (root/sums).read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+          assert len(rows)==2 and len({name.strip() for _,name in rows})==2
+          assert {name.strip():digest for digest,name in rows}=={setup:hashes[setup],portable:hashes[portable]}
+          assert all((root/name).stat().st_size>0 and sha256(root/name)==digest for name,digest in hashes.items())
+          info=read("INSTALLER-INFO.json")
+          assert info["repository"]==repo and info["commit"]==sha and info["tag"]==tag and str(info["run_id"])==run and int(info["run_attempt"])==1 and info["architecture"]=="windows-x64"
+          assert info["installer_sha256"]==hashes[setup] and info["portable_payload_sha256"]==hashes[portable]
+          with zipfile.ZipFile(root/portable) as inner:
+              safe_archive(inner)
+              assert not {".tsugi-installed",".tsugi-versioned-user",".tsugi-versioned-gate",".tsugi-versions","TsugiLauncher.exe"} & set(inner.namelist())
+              build=json.loads(inner.read("BUILD-INFO.json"))
+              assert build["repository"]==repo and build["commit"]==sha and str(build["run_id"])==run and int(build["run_attempt"])==1 and build["ref"]==ref and build["releaseVersion"]==version
+              assert type(build["launcher_protocol"]) is int and build["launcher_protocol"]==1 and type(build["package_format"]) is int and build["package_format"]==1 and build["architecture"]=="windows-x64" and build["distribution"]=="tsugi" and build["edition"]=="kai"
+          inputs=read("PACKAGE-INPUTS-INFO.json")
+          assert inputs["format"]==1 and inputs["repository"]==repo and inputs["source_commit"]==sha and str(inputs["run"])==run
+          assert inputs["fresh_native_and_renderer"] is False and inputs["runtime_source_inputs_identical"] is True
+          assert inputs["original_source_commit"]==env["ORIGINAL_SHA"] and str(inputs["original_source_run"])==env["ORIGINAL_RUN"]
+          assert inputs["recovery_test_only_file"]=="packages/web/tests/music-track-information-browser.mjs" and inputs["corrected_test_blob"]==env["CORRECTED_TEST_BLOB"]
+          assert inputs["browser_shards"]==[0,1,2,3,4] and inputs["verified_media_files"]>0
+          assert inputs["media_source_commit"]==env["MEDIA_SOURCE"] and str(inputs["media_source_run"])==env["MEDIA_RUN"] and str(inputs["media_artifact_id"])==env["MEDIA_ARTIFACT"] and inputs["media_artifact_sha256"]==env["MEDIA_SHA"]
+          proven=[]
+          for prefix,kind,name in [("native","NATIVE","kai-native-stage"),("renderer","RENDERER","kai-validated-renderer"),("corresponding_source","CORRESPONDING","kai-aria2-corresponding-source")]:
+              aid=str(inputs[prefix+"_artifact_id"]); digest=inputs[prefix+"_artifact_sha256"]
+              assert aid==env["ORIGINAL_"+kind+"_ARTIFACT"] and digest==env["ORIGINAL_"+kind+"_SHA"]
+              proven.append({"id":aid,"digest":"sha256:"+digest,"name":name,"run":env["ORIGINAL_RUN"],"sha":env["ORIGINAL_SHA"]})
+          original_shards={
+              1:("18166979398","a389cbc089ec10c6103b3b809326a16c759cd5ec1ac333b1070eeb3323a96506"),
+              2:("18167536508","c02bd6d03f78c69d7b83e5a2a608fd106fffe1fc2d21e3f686dec624eb660436"),
+              3:("18168216399","8e760a2b4f4b15827fce8f753265c60bf9acc6485173a86fa153ca767fcbd4b5"),
+              4:("18166697125","ae05f3eee3756ad69b1c5084ab4bcb1744647fa93326b21c488517ae302c07de"),
+          }
+          assert len(inputs["original_browser_evidence"])==4
+          assert {e["shard"]:(str(e["artifact_id"]),e["artifact_sha256"]) for e in inputs["original_browser_evidence"]}==original_shards
+          for shard,(aid,digest) in original_shards.items():
+              proven.append({"id":aid,"digest":"sha256:"+digest,"name":"kai-browser-evidence-shard-"+str(shard),"run":env["ORIGINAL_RUN"],"sha":env["ORIGINAL_SHA"]})
+          assert str(inputs["current_browser_shard0_id"])==env["CORRECTED_SHARD0_ARTIFACT"] and inputs["current_browser_shard0_sha256"]==env["CORRECTED_SHARD0_SHA"]
+          proven.append({"id":env["CORRECTED_SHARD0_ARTIFACT"],"digest":"sha256:"+env["CORRECTED_SHARD0_SHA"],"name":"kai-browser-evidence-shard-0","run":run,"sha":sha})
+          proven.append({"id":env["MEDIA_ARTIFACT"],"digest":"sha256:"+env["MEDIA_SHA"],"name":"kai-media-tools","run":env["MEDIA_RUN"],"sha":env["MEDIA_SOURCE"]})
+          assert len({p["id"] for p in proven})==9
+          pathlib.Path(env["RUNNER_TEMP"],"provenance.json").write_text(json.dumps(proven))
+          visual=read("native-visual/INSTALLER-VISUAL-INFO.json")
+          assert visual["sourceCommit"]==sha and visual["installerSha256"]==hashes[setup] and visual["actualInteractiveInstaller"] is True and visual["dpi"]>=96 and 25<=visual["percent"]<=85
+          launch=read("native-launch/NATIVE-LAUNCH-INFO.json")
+          assert launch["sourceCommit"]==sha and launch["payloadSha256"]==hashes[portable] and launch["distribution"]=="tsugi" and launch["edition"]=="kai" and launch["releaseVersion"]==version and launch["visibleNativeWindow"] is True and launch["freshPortableProfile"] is True
+          migration=read("native-install-migration/final-nondiagnostic-migration.json")
+          assert migration["result"]=="passed" and migration["source_commit"]==sha and migration["source_ref"]==ref and str(migration["source_run"])==run and migration["version"]==version
+          assert migration["installer_sha256"]==hashes[setup] and migration["portable_zip_sha256"]==hashes[portable] and migration["previous_version"]=="1.1.7" and migration["previous_setup_sha256"]=="575f4d8ccb01c16be19ea5fe60e360935fd14e0792c0d074c6d5afedd27d93b5"
+          assert migration["stable_visible_ms"]>0 and migration["stable_ready_ms"]>0 and migration["native_pid"]>0
+          assert any("non-diagnostic binary explicitly refuses private fixture CLI" in c for c in migration["checks"])
+          assert any("final actual uninstall removes owned launcher" in c for c in migration["checks"])
+          for lane in ["migration","current-helper","fresh-repair","manual","current-repair","older"]:
+              proof=read(f"native-install-{lane}/standard-token.json")
+              assert proof["admin"] is False and re.match(r"^S-1-5-21-",proof["sid"]) and proof["station"]=="WinSta0" and proof["desktop"]=="Default" and proof["profile"] and proof["localAppData"]
+          assets={name:{"path":str(root/name),"size":(root/name).stat().st_size,"digest":"sha256:"+digest} for name,digest in hashes.items()}
+          pathlib.Path(env["RUNNER_TEMP"],"assets.json").write_text(json.dumps(assets))
+          print("PASS exact candidate archive digest and CRC, all three asset hashes, exact recovered source/build identity and migration/native witnesses")
+          PYTHON
+          while IFS= read -r proof; do
+            id=$(jq -er .id <<< "$proof")
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson p "$proof" '(.id|tostring)==$p.id and .name==$p.name and .digest==$p.digest and (.expired|not) and (.workflow_run.id|tostring)==$p.run and .workflow_run.head_sha==$p.sha' >/dev/null
+          done < <(jq -c '.[]' "$RUNNER_TEMP/provenance.json")
+          echo 'PASS exact original native/renderer/corresponding source, all five actual renderer shards and immutable pinned 1.1.8 media proof.'
+      - name: Stage only the exact verified draft and pin the source tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          __PIN_RELEASE_NOTES__
+          NOTES
+          ! grep -Fq '__PIN_' "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
+          printf '\n<!-- Intended tag: %s -->\n<!-- Verified candidate: https://github.com/%s/actions/runs/%s -->\n<!-- Source: %s -->\n<!-- Artifact ID: %s -->\n' "$TAG" "$GITHUB_REPOSITORY" "$CANDIDATE_RUN" "$CANDIDATE_SHA" "$EXACT_ARTIFACT_ID" >> "$RUNNER_TEMP/notes.md"
+          check_previous() {
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.1.8" | jq -e --arg sha "$PREVIOUS_SHA" '.ref=="refs/tags/v1.1.8" and .object.type=="commit" and .object.sha==$sha' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg sha "$PREVIOUS_SHA" --argjson id "$PREVIOUS_RELEASE_ID" '.id==$id and .tag_name=="v1.1.8" and .target_commitish==$sha and (.draft|not) and (.prerelease|not)' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.1.8" | jq -Se --arg sha "$PREVIOUS_SHA" --argjson id "$PREVIOUS_RELEASE_ID" --arg setup "sha256:$PREVIOUS_SETUP_SHA" --arg zip "sha256:$PREVIOUS_ZIP_SHA" --arg sums "sha256:$PREVIOUS_SUMS_SHA" '
+              if .id==$id and .tag_name=="v1.1.8" and .target_commitish==$sha and (.draft|not) and (.prerelease|not) and (.assets|map(.name)|sort)==["SHA256SUMS.txt","Tsugi-windows-x64-setup.exe","Tsugi-windows-x64.zip"] and
+                any(.assets[];.id==966235609 and .name=="SHA256SUMS.txt" and .digest==$sums and .size==184 and .state=="uploaded") and
+                any(.assets[];.id==966235731 and .name=="Tsugi-windows-x64-setup.exe" and .digest==$setup and .size==216433686 and .state=="uploaded") and
+                any(.assets[];.id==966236434 and .name=="Tsugi-windows-x64.zip" and .digest==$zip and .size==221027023 and .state=="uploaded")
+              then {id,tag_name,target_commitish,draft,prerelease,name,body,published_at,assets:(.assets|map({id,name,size,digest,state})|sort_by(.name))}
+              else error("v1.1.8 changed") end'
+          }
+          check_previous > "$RUNNER_TEMP/previous-before.json"
+          check_tag() {
+            gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" | jq -e --arg ref "refs/tags/$TAG" --arg sha "$CANDIDATE_SHA" '
+              [.[]|select(.ref==$ref)] | if length==0 then 0 elif length==1 and .[0].object.type=="commit" and .[0].object.sha==$sha then 1 else error("wrong existing tag") end'
+          }
+          check_tag >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CANDIDATE_BRANCH" --jq .object.sha)" = "$CANDIDATE_SHA"
+          # Include conflicting names/tags/markers, even if they point elsewhere.
+          # An ambiguous existing release fails closed, never create a second.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -es --arg tag "$TAG" '
+            [.[][]|select(.tag_name==$tag or .name==("TSUGI "+$tag) or ((.body//"")|contains("Intended tag: "+$tag)))] | if length<=1 then . else error("Ambiguous releases") end
+          ' > "$RUNNER_TEMP/matching.json"
+          if test "$(jq length "$RUNNER_TEMP/matching.json")" = 0; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f target_commitish="$CANDIDATE_SHA" -f name="TSUGI $TAG" -F draft=true -F prerelease=false -f "body=$(cat "$RUNNER_TEMP/notes.md")" > "$RUNNER_TEMP/release.json"
+          else
+            jq -e '.[0]' "$RUNNER_TEMP/matching.json" > "$RUNNER_TEMP/release.json"
+          fi
+          release_id=$(jq -er '.id|select(type=="number")' "$RUNNER_TEMP/release.json")
+          # Never modify a mismatched release, asset or tag, and never publish.
+          validate_draft() {
+            python3 -I - "$RUNNER_TEMP/assets.json" "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/notes.md" "$release_id" "$1" <<'PYTHON'
+          import json, os, pathlib, re, sys
+          expected=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          rel=json.loads(pathlib.Path(sys.argv[2]).read_text())
+          notes=pathlib.Path(sys.argv[3]).read_text().replace("\r\n","\n").strip()
+          assert rel["id"]==int(sys.argv[4]) and rel["draft"] is True and rel["prerelease"] is False
+          assert rel["name"]=="TSUGI "+os.environ["TAG"] and rel["target_commitish"]==os.environ["CANDIDATE_SHA"]
+          assert rel["tag_name"]==os.environ["TAG"] or re.fullmatch(r"untagged-[a-zA-Z0-9]+",rel["tag_name"])
+          assert (rel["body"] or "").replace("\r\n","\n").strip()==notes
+          assets=rel["assets"]
+          assert len({a["name"] for a in assets})==len(assets)
+          for asset in assets:
+              e=expected[asset["name"]]
+              assert asset["state"]=="uploaded" and asset["size"]==e["size"] and asset["digest"]==e["digest"]
+          if sys.argv[5]=="complete": assert {a["name"] for a in assets}==set(expected)
+          PYTHON
+          }
+          refresh_partial() {
+            for attempt in 1 2 3 4 5; do
+              gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/release.json"
+              if validate_draft partial; then return; fi
+              test "$attempt" != 5 || { echo 'Conflicting draft or incomplete digest; refusing further writes.' >&2; exit 1; }
+              sleep 3
+            done
+          }
+          refresh_partial
+          for asset in SHA256SUMS.txt Tsugi-windows-x64-setup.exe Tsugi-windows-x64.zip; do
+            refresh_partial
+            if ! jq -e --arg asset "$asset" 'any(.assets[];.name==$asset)' "$RUNNER_TEMP/release.json" >/dev/null; then
+              # No retry of an ambiguous POST. A subsequent explicit run
+              # checks the existing exact asset rather than replacing it.
+              curl --fail-with-body --silent --show-error --proto '=https' --request POST -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' --data-binary "@$(jq -er --arg asset "$asset" '.[$asset].path' "$RUNNER_TEMP/assets.json")" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$release_id/assets?name=$asset" > "$RUNNER_TEMP/upload-$asset.json"
+              jq -e --arg asset "$asset" '.name==$asset and .state=="uploaded"' "$RUNNER_TEMP/upload-$asset.json" >/dev/null
+            fi
+          done
+          for attempt in 1 2 3 4 5; do
+            gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/release.json"
+            if validate_draft complete; then break; fi
+            test "$attempt" != 5 || { echo 'Missing/different asset; no tag write.' >&2; exit 1; }
+            sleep 3
+          done
+          check_previous > "$RUNNER_TEMP/previous-before-tag.json"
+          cmp "$RUNNER_TEMP/previous-before.json" "$RUNNER_TEMP/previous-before-tag.json"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CANDIDATE_BRANCH" --jq .object.sha)" = "$CANDIDATE_SHA"
+          if test "$(check_tag)" = 0; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$CANDIDATE_SHA" >/dev/null
+          fi
+          test "$(check_tag)" = 1
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/release.json"
+          validate_draft complete
+          check_previous > "$RUNNER_TEMP/previous-after.json"
+          cmp "$RUNNER_TEMP/previous-before.json" "$RUNNER_TEMP/previous-after.json"
+          edit_tag=$(jq -er .tag_name "$RUNNER_TEMP/release.json")
+          echo "PASS: exact verified draft $release_id ready; source tag pinned, v1.1.8 unchanged; NOT PUBLISHED."
+          printf '### Verified draft ready (not published)\n\n[Review and Publish release](https://github.com/%s/releases/edit/%s)\n\n- Candidate: `%s`\n- Run: %s\n- Artifact: %s\n- Draft ID: %s\n' "$GITHUB_REPOSITORY" "$edit_tag" "$CANDIDATE_SHA" "$CANDIDATE_RUN" "$EXACT_ARTIFACT_ID" "$release_id" >> "$GITHUB_STEP_SUMMARY"
