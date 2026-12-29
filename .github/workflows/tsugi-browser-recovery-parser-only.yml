@@ -1,0 +1,32 @@
+name: Recovery workflow parser preflight
+on:
+  push:
+    branches: [research/tsugi-1.1.8-browser-recovery-prep]
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          import yaml,subprocess,pathlib
+          p=pathlib.Path('.github/workflows/tsugi-1.1.8-test-browser-recovery.yml')
+          wf=yaml.safe_load(p.read_text())
+          assert list(wf["jobs"]) == ["gate","renderer-shard0","package"]
+          count = 0
+          for name,job in wf["jobs"].items():
+              for step in job["steps"]:
+                  if "run" not in step: continue
+                  script=step["run"]
+                  if job["runs-on"]=="windows-latest":
+                      subprocess.run(["pwsh","-NoLogo","-NoProfile","-Command","$t=$null;$e=$null;[System.Management.Automation.Language.Parser]::ParseInput([Console]::In.ReadToEnd(),[ref]$t,[ref]$e)|Out-Null;if($e.Count){$e|Write-Host;exit 1}"],input=script,text=True,check=True)
+                  else:
+                      subprocess.run(["bash","-n"],input=script,text=True,check=True)
+                  count += 1
+          print("PASS recovery YAML and all",count,"shell/PowerShell step scripts parse")
+          PY
