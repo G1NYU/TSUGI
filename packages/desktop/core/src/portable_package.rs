@@ -784,6 +784,25 @@ mod tests {
     }
 
     #[test]
+    fn single_pass_stage_refuses_identity_pe_and_payload_corruption() {
+        let cancel=AtomicBool::new(false);
+        let mut corrupt=fixture(None,None,COMMIT,false);
+        let at=corrupt.windows(b"fixture".len()).position(|v|v==b"fixture").unwrap();
+        corrupt[at]^=1;
+        for bytes in [
+            fixture(None,None,&"b".repeat(40),false),
+            fixture(None,None,COMMIT,true),
+            corrupt,
+            fixture(Some(("current/../data/x",b"x")),None,COMMIT,false),
+        ] {
+            let digest=format!("{:x}",Sha256::digest(&bytes));
+            let length=bytes.len() as u64;
+            assert!(verify(Cursor::new(bytes.clone()),length,&digest,COMMIT,&cancel).is_err());
+            assert!(staging::probe_source(Cursor::new(bytes),length,&digest,COMMIT,&cancel).is_err());
+        }
+    }
+
+    #[test]
     fn accepts_complete_matching_read_only_package() {
         let bytes = fixture(None,None,COMMIT,false);
         let report = inspect(bytes.clone()).unwrap();
