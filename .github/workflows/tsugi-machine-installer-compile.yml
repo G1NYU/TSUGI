@@ -1,0 +1,32 @@
+name: TSUGI machine installer compile acceptance
+on:
+  push:
+    branches:
+      - research/tsugi-machine-installer-integration
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install pinned official Inno Setup compiler
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $file = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'inno-6.7.4'
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $file
+          $expected = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+          if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) { throw 'Inno Setup checksum mismatch' }
+          $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $dir + '"'
+          $result = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
+          if ($result.ExitCode -ne 0 -or -not (Test-Path (Join-Path $dir 'ISCC.exe'))) { throw 'Inno Setup compiler installation failed' }
+          "TSUGI_ISCC=$(Join-Path $dir 'ISCC.exe')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Verify default and preserved scope on actual Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./packages/desktop/scripts/test-kai-installer-compile.ps1 -Compiler $env:TSUGI_ISCC -Version 1.1.9 -LifecycleOnly -MachineCompileOnly

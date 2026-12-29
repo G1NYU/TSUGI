@@ -4,11 +4,13 @@
 param(
     [Parameter(Mandatory)][string]$Compiler,
     [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version,
-    [switch]$LifecycleOnly
+    [switch]$LifecycleOnly,
+    [switch]$MachineCompileOnly
 )
 $ErrorActionPreference = 'Stop'
 $compilerPath = (Resolve-Path -LiteralPath $Compiler).Path
 $script = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../installer/tsugi.iss')).Path
+if ($MachineCompileOnly -and -not $LifecycleOnly) { throw 'Machine compile fixture may only run the isolated lifecycle harness.' }
 if ($LifecycleOnly -and $env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'LifecycleOnly must run on a disposable hosted Windows account' }
 # A standard worker must be able to validate every ancestor of its test
 # install without touching the parent administrator's private profile.
@@ -70,6 +72,15 @@ class MaintenanceFixture {
     if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) { throw 'Fixture C# compiler missing' }
     & $csc /nologo /target:winexe /reference:System.Web.Extensions.dll "/out:$(Join-Path $stage 'current/Tsugi.exe')" $source
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile inert lifecycle fixture' }
+    $machineDefinitions = @()
+    if ($MachineCompileOnly) {
+        # Only compile machine-specific Pascal branches. The fixture cannot
+        # run machine maintenance and the lifecycle uses noncanonical custom
+        # all-users folders. Real native machine tests are separate.
+        $fixtureMachine = Join-Path $root 'TsugiMachineUpdater.exe'
+        Copy-Item -LiteralPath (Join-Path $stage 'current/Tsugi.exe') -Destination $fixtureMachine
+        $machineDefinitions = @("/DMachineUpdater=$fixtureMachine","/DMachineUpdaterSha256=$((Get-FileHash -LiteralPath $fixtureMachine).Hash.ToLowerInvariant())")
+    }
     # Keep the native extraction window long enough for the existing visual
     # harness without shipping or executing a real application.
     if (-not $LifecycleOnly) {
@@ -108,7 +119,7 @@ end;
     }
     & (Join-Path $PSScriptRoot 'write-tsugi-renderer-inventory.ps1') -Stage $stage -Version $Version -Commit ('0'*40)
 
-    & $compilerPath "/DStageDir=$stage" "/DOutputDir=$out" "/DAppVersion=$Version" $script
+    & $compilerPath "/DStageDir=$stage" "/DOutputDir=$out" "/DAppVersion=$Version" @machineDefinitions $script
     if ($LASTEXITCODE -ne 0) { throw "Pinned Inno full-script compile gate failed: $LASTEXITCODE" }
     if (-not (Test-Path -LiteralPath (Join-Path $out 'Tsugi-windows-x64-setup.exe') -PathType Leaf)) { throw 'Compile-only gate produced no output' }
     Write-Host 'PASS: full production installer script compiled with pinned Inno 6.7.4.'
@@ -125,7 +136,7 @@ end;
         $fixtureBuild.commit='1'*40
         $fixtureBuild | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Encoding utf8
         & (Join-Path $PSScriptRoot 'write-tsugi-renderer-inventory.ps1') -Stage $stage -Version $Version -Commit ('1'*40)
-        & $compilerPath "/DStageDir=$stage" "/DOutputDir=$outB" "/DAppVersion=$Version" $script
+        & $compilerPath "/DStageDir=$stage" "/DOutputDir=$outB" "/DAppVersion=$Version" @machineDefinitions $script
         if ($LASTEXITCODE -ne 0) { throw 'Renderer B Setup compile failed' }
         $setupB=Join-Path $outB 'Tsugi-windows-x64-setup.exe'
 

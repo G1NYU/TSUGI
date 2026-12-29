@@ -5,6 +5,8 @@ param(
     [Parameter(Mandatory)][string]$Compiler,
     [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version,
     [string]$AcceptedEvaluationManifest,
+    [string]$MachineUpdater,
+    [string]$MachineUpdaterManifest,
     [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$')][string]$DisplayVersion
 )
 $ErrorActionPreference = 'Stop'
@@ -12,6 +14,7 @@ $ProgressPreference = 'SilentlyContinue'
 if ($DisplayVersion -and (-not $DisplayVersion.StartsWith("$Version-beta.", [StringComparison]::Ordinal) -or $AcceptedEvaluationManifest)) {
     throw 'Preview display version must match the numeric version and a same-run payload'
 }
+if ([bool]$MachineUpdater -ne [bool]$MachineUpdaterManifest) { throw 'Machine updater and its exact same-run provenance receipt must be supplied together.' }
 $installVersion = if ($DisplayVersion) { $DisplayVersion } else { $Version }
 $zip = (Resolve-Path -LiteralPath $PortableZip).Path
 $compilerPath = (Resolve-Path -LiteralPath $Compiler).Path
@@ -42,8 +45,28 @@ try {
     # The portable input itself must not contain installed-version control data.
     # The temporary Setup stage owns the legacy install marker; the exact
     # per-user versioned marker is a checked-in installer-only companion file.
-    foreach ($name in @('.tsugi-installed','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions','TsugiLauncher.exe')) {
+    foreach ($name in @('.tsugi-installed','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions','TsugiLauncher.exe','TsugiMachineUpdater.exe','.tsugi-versioned-machine','.tsugi-machine-gate','.tsugi-machine-versions','current/TsugiMachineUpdater.exe')) {
         if (Test-Path -LiteralPath (Join-Path $stage $name)) { throw "Portable input contains installed state: $name" }
+    }
+    $machinePath = $null
+    $machineHash = $null
+    if ($MachineUpdater) {
+        $helper=(Get-Item -LiteralPath (Resolve-Path -LiteralPath $MachineUpdater).Path)
+        if ($helper.PSIsContainer -or ($helper.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            $helper.Name -cne 'TsugiMachineUpdater.exe' -or $helper.Length -lt 4096 -or $helper.Length -gt 67108864) { throw 'Machine updater is not the expected regular native helper.' }
+        $receipt=Get-Content -LiteralPath (Resolve-Path -LiteralPath $MachineUpdaterManifest).Path -Raw | ConvertFrom-Json
+        foreach ($field in @('repository','commit','run_id','run_attempt','ref','architecture','releaseVersion')) {
+            if ($null -eq $receipt.$field -or [string]$receipt.$field -cne [string]$identity.$field) { throw "Machine helper provenance mismatch: $field" }
+        }
+        $machineHash=(Get-FileHash -LiteralPath $helper.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($receipt.machine_updater_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $machineHash -cne $receipt.machine_updater_sha256) { throw 'Machine updater SHA-256 mismatch.' }
+        $bytes=[IO.File]::ReadAllBytes($helper.FullName)
+        if ([BitConverter]::ToUInt16($bytes,0) -ne 0x5a4d) { throw 'Machine updater PE header missing.' }
+        $pe=[BitConverter]::ToInt32($bytes,0x3c)
+        if ($pe -lt 64 -or $pe -gt $bytes.Length-24 -or [BitConverter]::ToUInt32($bytes,$pe) -ne 0x4550 -or [BitConverter]::ToUInt16($bytes,$pe+4) -ne 0x8664) { throw 'Machine updater must be a Windows x64 PE.' }
+        $machinePath=Join-Path $stage 'TsugiMachineUpdater.exe'
+        [IO.File]::WriteAllBytes($machinePath,$bytes)
+        if ((Get-FileHash -LiteralPath $machinePath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $machineHash) { throw 'Machine helper changed during staging.' }
     }
     [IO.File]::WriteAllText((Join-Path $stage '.tsugi-installed'), "TSUGI-INSTALLATION-1" + [char]10, [Text.UTF8Encoding]::new($false))
     @'
@@ -54,9 +77,10 @@ the application and its bundled tools. Preferences, libraries, history,
 backups and default downloads are under %LOCALAPPDATA%\TSUGI.
 The Vault download folder can be changed from the application.
 
-Choose Install for all users (administrator approval) to install into
-Program Files or another protected local folder. Install for me only is
-available without elevation and defaults to your user Programs directory.
+For new installs, Install for me is recommended and selected by default,
+without elevation, in your user Programs directory. Install for all users
+(administrator approval) remains available in Program Files or another local
+folder. Updates preserve your existing installation mode.
 Both modes allow a custom suitable local folder on another drive. Start
 TSUGI normally from the shortcut; administrator rights are not required
 for ordinary application use. Per-user Setup installs a stable launcher
@@ -85,6 +109,12 @@ you want to keep.
 
 The executable and installer are unsigned. Verify the published SHA-256.
 '@ | Set-Content -LiteralPath (Join-Path $stage 'README-INSTALL.txt') -Encoding utf8
+    if ($machinePath) {
+        $readme=Join-Path $stage 'README-INSTALL.txt'
+        $body=[IO.File]::ReadAllText($readme).Replace("all-users installations retain`r`nthe normal full Setup update path.","protected all-users installations in Program Files also use a staged`r`nupdate after administrator approval. Custom locations retain full Setup.")
+        $body=$body.Replace("all-users installations retain`nthe normal full Setup update path.","protected all-users installations in Program Files also use a staged`nupdate after administrator approval. Custom locations retain full Setup.")
+        [IO.File]::WriteAllText($readme,$body,[Text.UTF8Encoding]::new($false))
+    }
     $script = (Resolve-Path (Join-Path $PSScriptRoot '../installer/tsugi.iss')).Path
     # Embed the exact per-file checksums from the already-validated app payload.
     # Inno evaluates a wildcard Check once per destination file. Split out the
@@ -121,6 +151,7 @@ The executable and installer are unsigned. Verify the published SHA-256.
     & (Join-Path $PSScriptRoot 'write-tsugi-renderer-inventory.ps1') -Stage $stage -Version $Version -Commit $identity.commit
     $definitions = @("/DStageDir=$stage", "/DOutputDir=$out", "/DAppVersion=$installVersion")
     if ($DisplayVersion) { $definitions += "/DWindowsVersion=$Version" }
+    if ($machinePath) { $definitions += @("/DMachineUpdater=$machinePath","/DMachineUpdaterSha256=$machineHash") }
     & $compilerPath @definitions $script
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler failed: $LASTEXITCODE" }
     $exe = Join-Path $out 'Tsugi-windows-x64-setup.exe'
@@ -147,6 +178,7 @@ The executable and installer are unsigned. Verify the published SHA-256.
         portable_payload_sha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
         installer_sha256 = $hash
     }
+    if ($machineHash) { $installerInfo['machine_updater_sha256'] = $machineHash }
     if ($DisplayVersion) {
         $installerInfo['windows_version'] = $Version
         $installerInfo['display_version'] = $DisplayVersion
