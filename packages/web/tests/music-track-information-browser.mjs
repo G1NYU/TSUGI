@@ -213,6 +213,8 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     await page.keyboard.press('Escape');
     await rowMenu.waitFor({state:'hidden'});
     await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Large fixture track 1000');
+    await page.evaluate(()=>{window.__focusTrace=[]; for (const type of ['focusin','focusout','keydown','animationend'])document.addEventListener(type,event=>{const el=event.target; const a=document.activeElement;window.__focusTrace.push({type,key:event.key,target:el?.outerHTML?.slice(0,200),active:a?.outerHTML?.slice(0,200),at:performance.now()})},true);});
+    for(let i=0;i<12;i++){
     await queueButton.focus();await queueButton.press('Enter');
     const queueMenu=page.locator('[data-ui="music-queue-menu"][role="menu"]');
     await queueMenu.getByRole('menuitem',{name:'Play next',exact:true}).waitFor();
@@ -227,7 +229,9 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
       while(document.activeElement!==button&&performance.now()<deadline)await new Promise(resolve=>requestAnimationFrame(resolve));
       return document.activeElement===button;
     });
+    if(!queueFocusRestored){console.log('FOCUS FAILURE',await queueButton.evaluate(button=>({button:button.outerHTML,active:document.activeElement?.outerHTML?.slice(0,500),connected:button.isConnected,rect:button.getBoundingClientRect().toJSON(),rowContent:getComputedStyle(button.closest('.tsugi-collection-row')).contentVisibility,hiddenAncestor:button.closest('[aria-hidden=true]')?.outerHTML?.slice(0,200),trace:window.__focusTrace.slice(-100)})));}
     assert.ok(queueFocusRestored,'shared explicit menu restores focus to its actual visible button');
+    }
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue),beforeLarge,'open/dismiss does not alter queue');
     await queueButton.click();
     await queueMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
