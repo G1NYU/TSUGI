@@ -2,7 +2,7 @@
 # artifact-only candidate bundles. Production builds must NOT enable fixture CLI.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('migration','fresh-user','all-users','portable','failed-trial-close-to-tray')][string]$Lane,
+    [Parameter(Mandatory)][ValidateSet('migration','fresh-user','all-users','portable','failed-trial-close-to-tray','staged-uninstall')][string]$Lane,
     [Parameter(Mandatory)][string]$MigrationInstaller,
     [Parameter(Mandatory)][string]$MigrationInstallerSha,
     [Parameter(Mandatory)][string]$MigrationZip,
@@ -172,6 +172,42 @@ try {
         Assert-LegacyScope
         if ((Test-Path -LiteralPath $script:UserReg) -or (Test-Path -LiteralPath $script:MachineReg) -or (Test-Path -LiteralPath $data)) { throw 'Portable changed installed scope/profile' }
         Pass 'portable actual launch and isolated profile; versioned mode refused'
+    } elseif ($Lane -eq 'staged-uninstall') {
+        $null=Install-Verified $MigrationInstaller $MigrationInstallerSha $root
+        Assert-Payload $root $A
+        Assert-Registration $root $A.Version
+        Assert-Links $root
+        Assert-StableLayout
+        $old=Start-Stable $root $A
+        $profile=New-ProfileWitness $data $id
+        $null=Assert-Committed $root $A -Legacy
+        $normal=New-Controller $launcher $old $B
+        Read-Ready $normal $B
+        Assert-OldVisible $old
+        Send-Permit $normal
+        Close-ExactApp $old $legacyExe
+        $chosen=Wait-StageSelection $A.Commit $B
+        $newExe=Join-Path $chosen 'current/Tsugi.exe'
+        $new=Wait-ExactApp $newExe $B.Files['current/Tsugi.exe'] $old.Id
+        Await-Exit $normal
+        $activeRoot=Assert-Committed $root $B
+        if (-not (Same-Path $activeRoot $chosen)) { throw 'Active stage does not match exact visible B' }
+        Assert-Payload $activeRoot $B
+        Assert-Payload $root $A
+        Assert-Registration $root $B.Version
+        Assert-Links $root
+        Assert-Profile $profile
+        Close-ExactApp $new $newExe
+        $unknownRoot=Join-Path $root "Unowned QA directory $id"
+        New-Item -ItemType Directory -Path $unknownRoot | Out-Null
+        $unknownFile=Join-Path $unknownRoot 'user-owned.txt'
+        [IO.File]::WriteAllText($unknownFile,'Keep unrelated user files')
+        $unknownHash=File-Sha $unknownFile
+        Remove-VerifiedInstall $root
+        Assert-Uninstalled
+        Assert-Hash $unknownFile $unknownHash
+        Assert-Profile $profile
+        Pass 'actual staged active B directly uninstalled without manual repair: owned staged/legacy state removed; unrelated root/profile retained'
     } elseif ($Lane -eq 'failed-trial-close-to-tray') {
         $null=Install-Verified $MigrationInstaller $MigrationInstallerSha $root
         Assert-Payload $root $A
@@ -191,7 +227,13 @@ try {
         Assert-OldVisible $old
         Send-Permit $failed
         Close-ExactApp $old $legacyExe
+        $trialRoot=Wait-StageSelection $A.Commit $B
+        $trialExe=Join-Path $trialRoot 'current/Tsugi.exe'
+        $trialApp=Wait-ExactApp $trialExe $B.Files['current/Tsugi.exe'] $old.Id
+        Write-Host "Observed actual rejected trial native window pid=$($trialApp.Id)"
         Await-Exit $failed -ExpectFailure
+        $trialApp.Refresh()
+        if (-not $trialApp.HasExited) { throw 'Rejected trial native child remained alive' }
         $restored=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe'] $old.Id
         $null=Assert-Committed $root $A -Legacy
         Assert-Payload $root $A
@@ -281,16 +323,23 @@ try {
         Assert-Profile $profile
         Pass 'same-length corrupted candidate refused before close; active journal unchanged'
 
-        # A real external exclusive gate holder prevents preparation, not a simulated error.
+        # Legitimate running old app itself holds the shared maintenance gate.
+        # Prove it denies an external exclusive holder while visible, then test
+        # an actually held external gate after graceful close and release.
+        $blocked=$false
+        try { $test=[IO.File]::Open($gate,'Open','ReadWrite','None'); $test.Dispose() } catch [IO.IOException] {$blocked=$true}
+        if (-not $blocked) { throw 'Running committed app did not protect maintenance gate' }
+        Assert-OldVisible $old
+        Close-ExactApp $old $legacyExe
         $hold=[IO.File]::Open($gate,'Open','ReadWrite','None')
         try {
-            $denied=New-Controller $launcher $old $B
-            Assert-Denied $denied $old
+            $blockedLaunch=Start-Process -FilePath $launcher -WorkingDirectory $root -PassThru
+            if (-not $blockedLaunch.WaitForExit(10000) -or $blockedLaunch.ExitCode -eq 0) { throw 'Externally held maintenance gate did not refuse stable launch' }
         } finally {$hold.Dispose()}
+        $old=Start-Stable $root $A $old.Id
         Assert-Hash $journalPath $journalHash
         Assert-Profile $profile
-        Pass 'external lock refusal leaves old app and committed journal intact'
-
+        Pass 'actual externally held maintenance gate refuses launch; after release same committed old app visible'
         # EOF at verified READY represents canceled user approval.
         $cancel=New-Controller $launcher $old $B
         Read-Ready $cancel $B
@@ -301,6 +350,21 @@ try {
         Assert-OldVisible $old
         Assert-Profile $profile
         Pass 'verified stage canceled before permit; app did not close or promote'
+
+        # The preparation lock is independent of normal-launch selection and
+        # exists after prior attempted preparation. A real exclusive file
+        # holder must deny another controller without closing the old app.
+        $prepLock=Join-Path $root '.tsugi-versions/version-preparation.lock'
+        if (-not (Test-Path -LiteralPath $prepLock -PathType Leaf)) { throw 'Native preparation lease file was not created' }
+        $hold=[IO.File]::Open($prepLock,'Open','ReadWrite','None')
+        try {
+            $denied=New-Controller $launcher $old $B
+            Assert-Denied $denied $old
+        } finally {$hold.Dispose()}
+        Assert-Hash $journalPath $journalHash
+        Assert-Profile $profile
+        Pass 'actual external preparation lock holder refuses stage admission; old committed app remains visible'
+
 
         # Ordinary app closure without permit must not strand launch selection
         # while a prepared controller still owns the separate preparation lease.
@@ -350,7 +414,13 @@ try {
         Assert-OldVisible $old
         Send-Permit $failed
         Close-ExactApp $old $legacyExe
+        $trialRoot=Wait-StageSelection $A.Commit $B
+        $trialExe=Join-Path $trialRoot 'current/Tsugi.exe'
+        $trialApp=Wait-ExactApp $trialExe $B.Files['current/Tsugi.exe'] $old.Id
+        Write-Host "Observed actual rejected trial native window pid=$($trialApp.Id)"
         Await-Exit $failed -ExpectFailure
+        $trialApp.Refresh()
+        if (-not $trialApp.HasExited) { throw 'Rejected trial native child remained alive' }
         $old=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe'] $old.Id
         $null=Assert-Committed $root $A -Legacy
         Assert-Profile $profile
