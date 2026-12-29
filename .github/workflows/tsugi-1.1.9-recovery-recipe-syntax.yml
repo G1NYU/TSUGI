@@ -1,0 +1,76 @@
+name: TSUGI 1.1.9 recovery recipe syntax-only validation
+on:
+  push:
+    branches: [research/tsugi-1.1.9-recovery-recipe-validation]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bash:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check PyYAML==6.0.2
+      - name: Parse exact Bash and verify original job provenance without package build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git hash-object --no-filters .github/workflows/tsugi-1.1.9-test-recovery.yml)" = c7b74bcf6e3712d83cdbe31e4f39d73515ec3c8d
+          python - <<'PY'
+          import yaml, subprocess
+          wf=yaml.safe_load(open('.github/workflows/tsugi-1.1.9-test-recovery.yml'))
+          assert set(wf['jobs'])=={'gate','renderer-shard0','package'}
+          assert wf['jobs']['package']['needs']==['gate','renderer-shard0']
+          for name,job in wf['jobs'].items():
+              if job['runs-on']=='ubuntu-24.04':
+                  for step in job['steps']:
+                      if 'run' in step:
+                          subprocess.run(['bash','-n'],input=step['run'],text=True,check=True)
+                          print('PASS parsed',name,step.get('name','run'))
+          PY
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/52573052816/jobs?per_page=100" | jq -es '
+            [.[] | .jobs[]] as $jobs |
+            (["gate","installer-compile","web","native","renderer-shards (1)","renderer-shards (2)","renderer-shards (3)","renderer-shards (4)"] |
+             all(. as $name | [$jobs[]|select(.name==$name and .conclusion=="success")]|length==1)) and
+            ([$jobs[]|select(.conclusion=="failure")]|length==1 and .[0].name=="renderer-shards (0)")
+          ' >/dev/null
+          echo "PASS exact original job provenance (eight successes, only shard0 failure)"
+  powershell:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check PyYAML==6.0.2
+      - name: Parse all exact Windows recipe PowerShell without execution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $recipe='.github/workflows/tsugi-1.1.9-test-recovery.yml'
+          if ((git hash-object --no-filters $recipe) -cne 'c7b74bcf6e3712d83cdbe31e4f39d73515ec3c8d') {throw 'Wrong immutable workflow blob'}
+          $json=python -c "import yaml,json; obj=yaml.safe_load(open('.github/workflows/tsugi-1.1.9-test-recovery.yml',encoding='utf-8')); print(json.dumps([{'job':name,'step':i+1,'script':step['run']} for name,job in obj['jobs'].items() if job['runs-on']=='windows-latest' for i,step in enumerate(job['steps']) if 'run' in step]))"
+          if ($LASTEXITCODE -ne 0) {throw 'YAML parse failed'}
+          $scripts=@($json | ConvertFrom-Json)
+          if ($scripts.Count -ne 4) {throw 'Wrong Windows script coverage'}
+          foreach ($script in $scripts) {
+            $tokens=$null
+            $errors=$null
+            $null=[System.Management.Automation.Language.Parser]::ParseInput($script.script,[ref]$tokens,[ref]$errors)
+            if ($errors.Count -ne 0) {
+              $errors | Format-List | Out-String | Write-Host
+              throw "PowerShell parsing failed: $($script.job) step $($script.step)"
+            }
+            Write-Host "PASS parsed $($script.job) step $($script.step)"
+          }
+          Write-Host 'PASS syntax-only exact workflow; no builds, packages, tags or releases'
