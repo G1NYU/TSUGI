@@ -2,7 +2,7 @@
 //! Paths are relative to one authenticated private stage and bound to the
 //! journal's tree digest. Nobody recursively removes a version directory.
 use super::{hex, safe_name, hash, Result, MAX_UNPACKED, MAX_ENTRIES, MAX_ENTRY};
-use super::staging::pin_local_parent;
+use super::staging::{pin_local_parent, pin_directory};
 use super::version_journal::{JournalStore, Version};
 use crate::read_runtime::private_storage::CurrentUser;
 use serde::{Deserialize, Serialize};
@@ -154,13 +154,13 @@ pub fn retire(store: &JournalStore, version: &Version, cancel: &AtomicBool) -> R
     let (root, root_pins) = pin_local_parent(&root)?;
     let user = CurrentUser::get()?;
     user.verify(&root,true)?;
-    let mut directories = BTreeMap::<String,Vec<File>>::new();
+    let mut directories = BTreeMap::<String,File>::new();
     for relative in &inventory.directories {
         super::canceled(cancel)?;
         let path = root.join(relative);
+        let pin = pin_directory(&path)?;
         user.verify_descendant(&path,true)?;
-        let (_, pins) = pin_local_parent(&path)?;
-        directories.insert(relative.clone(),pins);
+        directories.insert(relative.clone(),pin);
     }
     // Complete exact inventory preflight before removing any file. Unknown
     // content causes refusal before the first deletion. Removal still uses
