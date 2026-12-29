@@ -141,3 +141,55 @@ jobs:
             }
           }
 
+      - name: Reject a corrupted late staged file and prove complete rollback
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'staged-negative'
+          $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+          if (Test-Path -LiteralPath $registry) { throw 'Upgrade fixture did not clean its test install' }
+          $previous = "$env:RUNNER_TEMP/v1.1.6/Tsugi-windows-x64-setup.exe"
+          $args = "/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$root`""
+          $old = Start-Process -FilePath $previous -ArgumentList $args -PassThru -Wait
+          if ($old.ExitCode -ne 0) { throw 'Could not install exact negative fixture predecessor' }
+          function Snapshot {
+            $result = [ordered]@{}
+            foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'current') -File -Recurse -Force | Sort-Object FullName) {
+              $rel = [IO.Path]::GetRelativePath($root, $file.FullName)
+              $result[$rel] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+            }
+            foreach ($name in @('BUILD-INFO.json','LICENSE','.tsugi-installed','README-INSTALL.txt')) { $result[$name] = (Get-FileHash -LiteralPath (Join-Path $root $name) -Algorithm SHA256).Hash }
+            return ($result | ConvertTo-Json -Compress)
+          }
+          $before = Snapshot
+          $entry = Get-ItemProperty -LiteralPath $registry
+          if ($entry.DisplayVersion -cne '1.1.6') { throw 'Unexpected negative fixture old registration' }
+          $data = Join-Path $env:LOCALAPPDATA 'TSUGI'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $sentinel = Join-Path $data 'staged-negative-profile.txt'
+          [IO.File]::WriteAllText($sentinel,'preserve me')
+          $stage = Join-Path $env:RUNNER_TEMP 'staged-update'
+          $damaged = Join-Path $stage 'BUILD-INFO.json'
+          $saved = [IO.File]::ReadAllBytes($damaged)
+          $log = Join-Path $env:RUNNER_TEMP 'staged-negative.log'
+          try {
+            [IO.File]::AppendAllText($damaged,'deliberately-corrupted-fixture')
+            $stub = "$env:RUNNER_TEMP/stub-setup/Tsugi-windows-x64-setup.exe"
+            $negative = Start-Process -FilePath $stub -ArgumentList ($args + " /NOCLOSEAPPLICATIONS /TSUGIUPDATER=1 /TSUGISTAGE=`"$stage`" /LOG=`"$log`"") -PassThru -Wait
+            if ($negative.ExitCode -eq 0) { throw 'Damaged staged payload was incorrectly installed' }
+            $logText = Get-Content -LiteralPath $log -Raw
+            if ($logText -notmatch '(?i:hash|checksum|verification)' -or $logText -notmatch 'BUILD-INFO.json') { throw 'Failure did not reach explicit corrupted file integrity check' }
+            Get-Content -LiteralPath $log | Where-Object { $_ -match '(?i:hash|checksum|verification)|BUILD-INFO.json|Rollback' } | Select-Object -Last 20 | Write-Host
+            if ((Snapshot) -cne $before) { throw 'Failed staged update did not restore exact old installed inventory' }
+            if ((Get-ItemProperty -LiteralPath $registry).DisplayVersion -cne '1.1.6') { throw 'Failed staged update changed old uninstall registration' }
+            if ((Get-Content -LiteralPath $sentinel -Raw) -cne 'preserve me') { throw 'Failed staged update modified profile data' }
+            Write-Host 'PASS: rejected tampered staged file using explicit SHA-256, rolled back exact installed files/registration, old profile untouched.'
+          } finally {
+            [IO.File]::WriteAllBytes($damaged,$saved)
+            $uninstall = Join-Path $root 'unins000.exe'
+            if (Test-Path -LiteralPath $uninstall -PathType Leaf) {
+              $removed = Start-Process -FilePath $uninstall -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+              if ($removed.ExitCode -ne 0) { throw 'Negative fixture uninstaller failed' }
+            }
+            Remove-Item -LiteralPath $sentinel -Force -ErrorAction SilentlyContinue
+          }
