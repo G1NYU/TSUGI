@@ -1,0 +1,52 @@
+name: AutoMix queue availability QA
+on:
+  push:
+    branches: [research/tsugi-automix-queue-availability-qa3]
+permissions:
+  contents: read
+env:
+  TSUGI_VERSION: '1.1.9'
+  TSUGI_EDITION: 'kai'
+  TSUGI_DISTRIBUTION: 'tsugi'
+  TSUGI_READER_WEBVIEW_TRIAL: '1'
+  TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+jobs:
+  focused:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD^)" = fbf09fb25d1439c6fc20006d8d6898c30a5f7aed
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm exec vitest run packages/web/tests/automix-continuation.test.ts packages/web/tests/deezer-radio.test.ts packages/web/tests/discover-suggestions.test.ts packages/web/tests/eclipse.test.ts packages/web/tests/music-playback-fallback.test.ts
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Verify actual AutoMix renderer
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/kai-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/kai-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/kai-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/kai-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/kai-release-previews"
+          export TSUGI_BROWSER_VERIFIERS=verifyYouTubeManualNextBrowser,verifyEclipseContinuousBrowser,verifyMusicAudioBrowser,verifyYouTubeSessionBrowser
+          node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: automix-queue-evidence
+          path: ${{ runner.temp }}/kai-release-previews/
+          if-no-files-found: warn
+          retention-days: 7
