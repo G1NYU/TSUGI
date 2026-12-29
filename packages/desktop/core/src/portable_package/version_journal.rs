@@ -199,3 +199,175 @@ mod tests {
         assert!(Journal::decode(&serde_json::to_vec(&value).unwrap()).is_err());
     }
 }
+
+// The on-disk journal is owned by a private, pre-admitted version-state
+// directory under the stable install root. This layer does not decide whether
+// a manually chosen directory is a TSUGI install, nor whether a stage is trusted.
+use crate::read_runtime::private_storage::CurrentUser;
+use super::staging::pin_local_parent;
+use std::{fs::{self, File, OpenOptions}, io::{Read, Write},
+    os::windows::{ffi::OsStrExt, fs::{MetadataExt, OpenOptionsExt}},
+    path::{Path, PathBuf}};
+
+const JOURNAL: &str = "active-version.json";
+const LOCK: &str = "version-transaction.lock";
+const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+const REPARSE_POINT: u32 = 0x400;
+const MOVEFILE_REPLACE_EXISTING: u32 = 1;
+const MOVEFILE_WRITE_THROUGH: u32 = 8;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn MoveFileExW(existing: *const u16, destination: *const u16, flags: u32) -> i32;
+}
+
+/// Holds a cross-process file lock and ancestor pins. The private root is
+/// supplied by the trusted installation locator, never renderer input.
+pub struct JournalStore {
+    root: PathBuf,
+    user: CurrentUser,
+    _pins: Vec<File>,
+    _lock: File,
+}
+
+impl JournalStore {
+    /// This does not create/adopt the root. Migration must create and
+    /// authenticate the private version-state root separately.
+    pub fn open(root: &Path) -> Result<Self> {
+        let (root, pins) = pin_local_parent(root)?;
+        let user = CurrentUser::get()?;
+        user.verify(&root, true)?;
+        let lock_path = root.join(LOCK);
+        let lock = match OpenOptions::new().read(true).write(true)
+            .create_new(true).share_mode(3).custom_flags(OPEN_REPARSE_POINT)
+            .open(&lock_path)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                user.verify_descendant(&lock_path, false)?;
+                OpenOptions::new().read(true).write(true).share_mode(3)
+                    .custom_flags(OPEN_REPARSE_POINT).open(&lock_path)
+                    .map_err(|_| "Could not open version transaction lock.")?
+            },
+            Err(_) => return Err("Could not create version transaction lock."),
+        };
+        user.verify_descendant(&lock_path, false)?;
+        let meta = lock.metadata().map_err(|_| "Could not inspect version transaction lock.")?;
+        if !meta.is_file() || meta.len() != 0 || meta.file_attributes() & REPARSE_POINT != 0 {
+            return Err("Invalid version transaction lock.");
+        }
+        lock.try_lock().map_err(|_| "Another version transaction is active.")?;
+        Ok(Self { root, user, _pins: pins, _lock: lock })
+    }
+
+    pub fn load(&self) -> Result<Option<Journal>> {
+        let path = self.root.join(JOURNAL);
+        let file = match OpenOptions::new().read(true).share_mode(1)
+            .custom_flags(OPEN_REPARSE_POINT).open(&path)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err("Could not open version journal."),
+        };
+        self.user.verify_descendant(&path, false)?;
+        let meta = file.metadata().map_err(|_| "Could not inspect version journal.")?;
+        if !meta.is_file() || meta.len() > 4096 || meta.file_attributes() & REPARSE_POINT != 0 {
+            return Err("Invalid version journal file.");
+        }
+        let mut bytes = Vec::new();
+        file.take(4097).read_to_end(&mut bytes).map_err(|_| "Could not read version journal.")?;
+        Journal::decode(&bytes).map(Some)
+    }
+
+    /// Compare-and-replace while retaining the exclusive cross-process
+    /// lock. Flush the complete replacement before same-volume rename.
+    /// No active record is ever edited in place. A failure leaves either
+    /// the complete old record or complete new record, not mixed fields.
+    pub fn replace(&self, expected: Option<&Journal>, next: &Journal) -> Result<()> {
+        if self.load()?.as_ref() != expected { return Err("Version journal changed."); }
+        let bytes = next.encode()?;
+        let mut nonce = [0u8; 16];
+        getrandom::fill(&mut nonce).map_err(|_| "Could not allocate version transaction identity.")?;
+        let nonce: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
+        let temp = self.root.join(format!("journal-{nonce}.tmp"));
+        let target = self.root.join(JOURNAL);
+        let file = OpenOptions::new().write(true).create_new(true).share_mode(1)
+            .custom_flags(OPEN_REPARSE_POINT).open(&temp)
+            .map_err(|_| "Could not create version journal replacement.")?;
+        let result = (|| {
+            let mut file = file;
+            self.user.verify_descendant(&temp, false)?;
+            file.write_all(&bytes).and_then(|_| file.sync_all())
+                .map_err(|_| "Could not flush version journal replacement.")?;
+            drop(file);
+            // Do not truncate or unlink the prior journal. Rename atomically
+            // inside its pinned local private directory, and request write-through.
+            let source = wide(&temp)?;
+            let destination = wide(&target)?;
+            let flags = MOVEFILE_WRITE_THROUGH |
+                if expected.is_some() { MOVEFILE_REPLACE_EXISTING } else { 0 };
+            // SAFETY: paths are NUL-terminated live local wide strings.
+            if unsafe { MoveFileExW(source.as_ptr(), destination.as_ptr(), flags) } == 0 {
+                return Err("Could not atomically replace version journal.");
+            }
+            Ok(())
+        })();
+        // Only the exact exclusively created temporary pathname is eligible;
+        // never recurse, remove unknown content, or remove the active record.
+        if result.is_err() && self.user.verify_descendant(&temp, false).is_ok() {
+            let _ = fs::remove_file(&temp);
+        }
+        result
+    }
+}
+
+fn wide(path: &Path) -> Result<Vec<u16>> {
+    let mut result: Vec<u16> = path.as_os_str().encode_wide().collect();
+    if result.contains(&0) { return Err("Invalid version journal path."); }
+    result.push(0);
+    Ok(result)
+}
+
+#[cfg(test)]
+mod disk_tests {
+    use super::*;
+    #[test]
+    fn exclusive_owner_durable_replace_and_interrupted_trial() {
+        let mut nonce = [0u8; 16];
+        getrandom::fill(&mut nonce).unwrap();
+        let name: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
+        let root = std::env::temp_dir().join(format!("tsugi-version-journal-test-{name}"));
+        let user = CurrentUser::get().unwrap();
+        assert!(user.create_root(&root).unwrap());
+        {
+            let store = JournalStore::open(&root).unwrap();
+            assert!(JournalStore::open(&root).is_err());
+            assert!(store.load().unwrap().is_none());
+            let legacy = Version::Legacy { commit: "a".repeat(40) };
+            let old = Journal::migration(legacy.clone()).unwrap();
+            store.replace(None, &old).unwrap();
+            assert!(store.replace(None, &old).is_err());
+            let mut trial = old.clone();
+            let candidate = Version::Staged { commit: "b".repeat(40), nonce: "c".repeat(32),
+                package_sha256: "d".repeat(64), tree_sha256: "e".repeat(64) };
+            trial.begin("f".repeat(32), candidate).unwrap();
+            store.replace(Some(&old), &trial).unwrap();
+            assert!(store.replace(Some(&old), &old).is_err());
+            assert_eq!(store.load().unwrap().unwrap().active(), &legacy);
+            // Drop this owner with its trial uncommitted (crash-equivalent
+            // lock release). Fresh launch selects previous active version.
+        }
+        {
+            let store = JournalStore::open(&root).unwrap();
+            let stranded = store.load().unwrap().unwrap();
+            assert!(matches!(stranded.active(), Version::Legacy { .. }));
+            let mut recovered = stranded.clone();
+            recovered.recover_abandoned();
+            store.replace(Some(&stranded), &recovered).unwrap();
+            assert_eq!(store.load().unwrap(), Some(recovered));
+        }
+        fs::remove_file(root.join(JOURNAL)).unwrap();
+        fs::remove_file(root.join(LOCK)).unwrap();
+        fs::remove_dir(&root).unwrap();
+    }
+}
