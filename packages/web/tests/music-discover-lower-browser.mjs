@@ -199,17 +199,19 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     await page.setViewportSize({width:1861,height:1096});
     await hero.locator('.oto-discover-banner-img').evaluate(img=>img.decode());
     await page.evaluate(()=>document.fonts.ready);
-    const featured=music.locator('.oto-discover-pick-grid');
+    const featured=music.locator('.oto-discover-pick-viewport');
     await featured.locator('.oto-discover-pick-target').last().waitFor({state:'attached'});
     assert.deepEqual(await featured.locator('.oto-discover-pick-copy strong').allTextContents(),Array.from({length:12},(_,i)=>'Mix programme '+(i+1)),'the featured row contains all twelve unique provider collections');
     const rowGeometry=await featured.evaluate(row=>{
       const r=row.getBoundingClientRect();const cards=[...row.querySelectorAll('.oto-discover-pick-art')].map(art=>art.getBoundingClientRect());
+      const track=row.querySelector('.oto-discover-pick-grid').getBoundingClientRect();
       return {left:r.left,right:r.right,width:r.width,scrollWidth:row.scrollWidth,clientWidth:row.clientWidth,first:cards[0].left,
+        trackWidth:track.width,viewportWidth:innerWidth,documentWidth:document.documentElement.scrollWidth,scrollbar:getComputedStyle(row).scrollbarWidth,
         visible:cards.filter(card=>card.right<=r.right+1).length,sameRow:cards.every(card=>Math.abs(card.top-cards[0].top)<1)};
     });
-    assert.ok(rowGeometry.visible>=6&&rowGeometry.sameRow&&Math.abs(rowGeometry.first-rowGeometry.left)<1&&rowGeometry.scrollWidth>rowGeometry.clientWidth,'Featured collections use the whole row and scroll to the rest: '+JSON.stringify(rowGeometry));
+    assert.ok(rowGeometry.visible>=6&&rowGeometry.sameRow&&Math.abs(rowGeometry.first-rowGeometry.left)<1&&rowGeometry.scrollWidth>rowGeometry.clientWidth&&Math.abs(rowGeometry.trackWidth-rowGeometry.scrollWidth)<2&&rowGeometry.right<=rowGeometry.viewportWidth&&rowGeometry.documentWidth<=rowGeometry.viewportWidth+1&&rowGeometry.scrollbar==='none','Featured collections use the whole row and scroll internally to the rest without visible scrollbar or page overflow: '+JSON.stringify(rowGeometry));
     await featured.locator('.oto-discover-pick-target').last().focus();
-    await page.waitForFunction(()=>document.querySelector('.oto-discover-pick-grid').scrollLeft>0);
+    await page.waitForFunction(()=>document.querySelector('.oto-discover-pick-viewport').scrollLeft>0);
     await featured.evaluate(row=>row.scrollLeft=0);
     await page.evaluate(()=>document.activeElement?.blur?.());
     await hero.evaluate(node=>{for(let p=node.parentElement;p;p=p.parentElement){p.scrollTop=0;}});
