@@ -130,6 +130,7 @@ impl VersionedInstallation {
     /// rollback versions. Preflight every exact authenticated inventory
     /// before resetting selection. Unknown or damaged files fail closed.
     pub fn uninstall_versions(self)->Result<()> {
+        let preparation=self.journal.preparation_lease()?;
         let versions=super::version_inventory::recorded_versions(&self.journal)?;
         let cancel=std::sync::atomic::AtomicBool::new(false);
         let state=self.root.join(STATE_DIR);
@@ -150,6 +151,7 @@ impl VersionedInstallation {
         if prior!=fallback{self.journal.replace(Some(&prior),&fallback)?;}
         for version in &versions{super::version_inventory::retire(&self.journal,version,&cancel)?;}
         let (_, _parent_pins)=pin_local_parent(&self.root)?;
+        drop(preparation);
         drop(self);
         let user=CurrentUser::get()?;
         let root_pin=super::version_inventory::retirement_pin(&state,true)?;
