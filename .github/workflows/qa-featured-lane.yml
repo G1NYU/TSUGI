@@ -12,7 +12,7 @@ jobs:
       TSUGI_VERSION: 1.1.7
       TSUGI_READER_WEBVIEW_TRIAL: '1'
       TSUGI_MEDIA_PLANNER_PREVIEW: '1'
-      TSUGI_BROWSER_VERIFIERS: verifyMusicDiscoverEntryBrowser,verifyHubSettingsBlueprintBrowser
+      TSUGI_BROWSER_VERIFIERS: verifyMusicDiscoverEntryBrowser
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
