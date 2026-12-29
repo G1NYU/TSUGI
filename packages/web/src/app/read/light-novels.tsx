@@ -303,7 +303,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, localErr
   const featuredSource=installedSources.find(source=>source.sourceKey===featuredLink?.sourceKey);
   const featuredBook=featured?.bookId?bookIndex.get(featured.bookId):undefined;
   const novelHeader=<div className="tsugi-novel-header">
-      <header className="tsugi-reading-header"><div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Light Novels</Trans></h1></div></header>
+      <header className="tsugi-reading-header"><div><h1><Trans>Light Novels</Trans></h1></div></header>
       <nav className="tsugi-library-shelves tsugi-novel-destinations" aria-label={t`Light Novels views`} data-selection-glide="border">
         <button type="button" aria-current={view==='shelf'?'page':undefined} onClick={() => show('shelf')}><BrushBookmark aria-hidden/><Trans>Your shelf</Trans></button>
         <button type="button" aria-current={view==='sources'?'page':undefined} disabled={!!draft} onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Sources</Trans></button>

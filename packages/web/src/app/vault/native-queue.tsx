@@ -783,7 +783,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         </nav>
       </div>
     </TsugiRail>
-    {!supported ? <div className="kura-unavailable"><BrushFolder aria-hidden/><h2><Trans>Your downloads, together.</Trans></h2><p><Trans>Native Vault downloads require the Windows desktop application.</Trans></p></div> : <>
+    {!supported ? <div className="kura-unavailable"><BrushFolder aria-hidden/><h2><Trans>Downloads</Trans></h2><p><Trans>Native Vault downloads require the Windows desktop application.</Trans></p></div> : <>
       <div className="kura-controls" role="group" aria-label={t`Vault controls`}>
         <div className="kura-control-group kura-add-controls" role="group" aria-label={t`Add downloads`}>
           <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake()}><BrushPlus aria-hidden/><span><Trans>New download</Trans></span></button>
@@ -887,7 +887,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         </section>)}</CardContextMenuHost>
 
         {showHelp&&<section className="tsugi-vault-onboarding" aria-label={t`Getting started with Vault`}>
-          <div><p className="tsugi-vault-overline"><Trans>Get started</Trans></p><h2><Trans>From a link to your library</Trans></h2><p><Trans>Paste an authorized media or file link, choose where it goes, and start the download. You can also use Download on the music player.</Trans></p></div>
+          <div><h2><Trans>Download from a link</Trans></h2><p><Trans>Paste an authorized media or file link, choose where it goes, and start the download. You can also use Download on the music player.</Trans></p></div>
           <div className="tsugi-vault-onboarding-steps"><span><strong>01</strong><Trans>Paste a link</Trans></span><span><strong>02</strong><Trans>Choose a destination</Trans></span><span><strong>03</strong><Trans>Download</Trans></span></div>
           <button type="button" className="tsugi-read-action" onClick={dismissHelp}><Trans>Got it</Trans><BrushCheck aria-hidden/></button>
         </section>}

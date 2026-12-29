@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { mkdir } from 'node:fs/promises';
 
 export async function verifyReaderCategoryCardBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 2048, height: 1124 }, locale: 'en-GB', reducedMotion: 'reduce' });
@@ -42,7 +43,8 @@ export async function verifyReaderCategoryCardBrowser({ browser, origin, install
     const categoryList = read.getByRole('navigation', { name: 'Custom categories' });
     const category = categoryList.getByRole('button', { name: /^Reincarnation/ });
     const long = categoryList.getByRole('button', { name: /^JourneysAcrossFrontiers/ });
-    const hero = read.locator('.yomi-banner h2');
+    const hero = read.locator('.tsugi-reading-header h1');
+    assert.equal(await read.locator('[data-ui="yomi-editorial-banner"]').count(),0,'category management has no redundant banner');
     await category.waitFor();
     assert.ok(await page.evaluate(async () => (await document.fonts.load('800 48px "Outfit"')).some(font => font.status === 'loaded')), 'the bundled Outfit cut loaded');
     const layout = node => node.evaluate(card => {
@@ -70,7 +72,7 @@ export async function verifyReaderCategoryCardBrowser({ browser, origin, install
     // distinguishes the category artwork from the surrounding workspace.
     const heroType = await hero.evaluate(node => ({family:getComputedStyle(node).fontFamily, weight:Number(getComputedStyle(node).fontWeight)}));
     assert.equal(heroType.family, wide.family, 'Reader display headings share the existing Outfit family');
-    assert.ok(heroType.weight < wide.weight, 'category cards retain their distinct heavier weight');
+    assert.ok(heroType.weight <= wide.weight, 'category cards retain their display weight');
     if (screenshotDir) await category.screenshot({ path: join(screenshotDir, 'reader-category-card-wide.png'), animations: 'disabled' });
 
     await page.setViewportSize({ width: 390, height: 870 });
@@ -109,5 +111,47 @@ export async function verifyReaderCategoryCardBrowser({ browser, origin, install
     await read.getByRole('button', { name: /^Tsugi Original Fixture/ }).waitFor();
     assert.deepEqual(errors, []);
     console.log('PASS: Category cards center their loaded Outfit titles, wrap long names at 390px, preserve artwork and keep the keyboard shelf flow.');
+  } finally { await page.close(); }
+}
+
+// Functional pages must start at their controls rather than a second editorial title.
+export async function verifyReaderFunctionalCopyBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+  const page = await browser.newPage({ viewport: { width: 2048, height: 1124 }, locale: 'en-GB', reducedMotion: 'reduce' });
+  page.setDefaultTimeout(20_000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.addInitScript({ content: '(' + installDesktopFixture.toString() + ')();(' + (() => {
+      if (window.top !== window) return;
+      localStorage.setItem('tsugi-startup-area-v1', JSON.stringify('read'));
+      localStorage.setItem('tsugi-onboarding-complete-v1', 'true');
+      window.__readerFixture.installed = true;
+    }).toString() + ')();' });
+    await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    const read = page.locator('[data-page="read"]');
+    const rail = read.getByRole('navigation', { name: 'Reading sections' });
+    await read.getByRole('button', { name: /^Tsugi Original Fixture/ }).first().waitFor({ timeout: 60_000 });
+    for (const width of [2048, 440]) {
+      await page.setViewportSize({width,height:900});
+      for (const [tab,heading,action] of [['Chapter updates','New chapters','Check for chapters'],['History','Recently read chapters','Refresh feed']]) {
+        await rail.getByRole('button', { name: tab, exact: true }).click();
+        await read.getByRole('heading', { name: tab, exact: true }).waitFor();
+        await read.getByRole('heading', { name: heading, exact: true }).waitFor();
+        await read.getByRole('button', { name: action, exact: true }).waitFor();
+        assert.equal(await read.locator('[data-ui="yomi-editorial-banner"]').count(),0,tab+' has no decorative text or artwork banner');
+        assert.equal(await read.getByText('Your reading space',{exact:true}).count(),0);
+        const title=await read.getByRole('heading',{name:tab,exact:true}).boundingBox();
+        const section=await read.getByRole('heading',{name:heading,exact:true}).boundingBox();
+        assert.ok(section.y-title.y-title.height<160,tab+' content starts near the page title');
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),tab+' fits the viewport');
+        if(screenshotDir) {
+          await mkdir(screenshotDir,{recursive:true});
+          await page.screenshot({path:join(screenshotDir,'reader-'+(tab==='History'?'history':'updates')+'-functional-'+width+'.png'),animations:'disabled'});
+        }
+      }
+    }
+    assert.deepEqual(errors,[]);
+    console.log('PASS: chapter updates and history begin with functional controls, no decorative banners or redundant tagline, across desktop and compact sizes.');
   } finally { await page.close(); }
 }

@@ -101,7 +101,7 @@ export async function verifyBooksHeroBrowser({browser,origin,installDesktopFixtu
     }
     await setWidth(2560);
     await manga.getByRole('button',{name:'Books',exact:true}).click();
-    await hero.getByRole('heading',{name:'Your Library.',exact:true}).waitFor();
+    await hero.getByRole('heading',{name:'Local books',exact:true}).waitFor();
     await books.getByText('Your library is empty',{exact:true}).waitFor();
     for(const width of widths){
       await setWidth(width);await assertPendingReaderArt(backdrop,width);

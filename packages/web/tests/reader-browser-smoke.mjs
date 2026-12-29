@@ -96,7 +96,7 @@ import { verifyAioEpisodeRangeBrowser } from './aio-episode-range-browser.mjs';
 import { verifyKaiDownloadFoldersBrowser, verifyAioNamedDownloadsBrowser } from './kai-download-folders-browser.mjs';
 import { verifyVaultVisibleControlsBrowser, verifyVaultFolderBrowser, verifyVaultSharedMenuBrowser } from './vault-visible-controls-browser.mjs';
 import { verifyVaultVideoBrowser } from './vault-offline-video-browser.mjs';
-import { verifyReaderCategoryCardBrowser } from './reader-category-card-browser.mjs';
+import { verifyReaderCategoryCardBrowser, verifyReaderFunctionalCopyBrowser } from './reader-category-card-browser.mjs';
 import { verifyVaultYouTubePlaylistBrowser } from './vault-youtube-playlist-browser.mjs';
 import { verifyVaultYouTubeSessionBrowser } from './vault-youtube-session-browser.mjs';
 import { verifyMusicReactivityBrowser } from './music-reactivity-browser.mjs';
@@ -1091,6 +1091,7 @@ readerSmoke: try {
     ['verifySharedPalette', browser => verifySharedPalette({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyLocalLibrarySearchBrowser', browser => verifyLocalLibrarySearchBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyVaultVideoBrowser', browser => verifyVaultVideoBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyReaderFunctionalCopyBrowser', browser => verifyReaderFunctionalCopyBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderCategoryCardBrowser', browser => verifyReaderCategoryCardBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultYouTubePlaylistBrowser', browser => verifyVaultYouTubePlaylistBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultYouTubeSessionBrowser', browser => verifyVaultYouTubeSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1391,7 +1392,7 @@ readerSmoke: try {
     await emptyHome.goto(origin, { waitUntil: 'domcontentloaded' });
     const desk = emptyHome.locator('[data-ui="home-media-desk"]');
     await desk.getByText('No recent media yet.', { exact: true }).waitFor();
-    await desk.getByRole('heading', { name: 'Pick up where you left off.', exact: true }).waitFor();
+    await desk.getByRole('heading', { name: 'No recent media', exact: true }).waitFor();
     await desk.getByRole('button', { name: 'Open Movies & TV', exact: true }).click();
     await emptyHome.locator('.tsugi-video-entry').getByRole('textbox', { name: /Server address/ }).waitFor();
   } finally { await emptyHome.close(); }
@@ -2217,7 +2218,7 @@ readerSmoke: try {
   await hero.getByRole('button',{name:'Find title artwork',exact:true}).click();
   await page.evaluate(()=>window.__readerFixture.heroFeatured=false);
   await page.getByRole('button',{name:'Refresh library',exact:true}).click();
-  await hero.getByRole('heading',{name:'A world between pages.',exact:true}).waitFor();
+  await hero.getByRole('heading',{name:'Browse manga',exact:true}).waitFor();
   assert.deepEqual(coverQueries, []);
   await rail.getByRole('button', { name: 'Categories', exact: true }).click();
   await page.getByRole('textbox', { name: 'New category', exact: true }).fill('Seinen');
@@ -2287,7 +2288,7 @@ readerSmoke: try {
   assert.deepEqual(coverQueries,['ZZ Missing Fixture'],'featured cover reuses the exact saved-title metadata cache');
   await page.evaluate(()=>window.__readerFixture.heroFeatured=false);
   await page.getByRole('button',{name:'Refresh library',exact:true}).click();
-  await hero.getByRole('heading',{name:'A world between pages.',exact:true}).waitFor();
+  await hero.getByRole('heading',{name:'Browse manga',exact:true}).waitFor();
   await rail.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: /Trackers See tracking services/ }).click();
   await page.getByText('MyAnimeList', { exact: true }).waitFor();

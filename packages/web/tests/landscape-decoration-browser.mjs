@@ -9,6 +9,7 @@ function installLandscapeFixture() {
   localStorage.setItem('tsugi-onboarding-complete-v1', 'true');
   localStorage.setItem('tsugi-startup-area-v1', JSON.stringify('read'));
   localStorage.setItem('tsugi.landscape.local-only', 'true');
+  window.__readerFixture.heroFeatured = false;
   Math.random = () => .999; // Keep the test deck deterministic without changing its rotation logic.
 }
 
@@ -19,7 +20,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
     const errors = [], requests = [];
     page.on('pageerror', error => errors.push(error.message));
     const read = page.locator('[data-page="read"]');
-    const hero = read.locator('[data-ui="yomi-editorial-banner"]');
+    const hero = read.locator('[data-ui="landscape-spotlight"]');
     const decoration = hero.locator('[data-ui="landscape-decoration"]');
     const pendingUrl = `https://media.kitsu.io/manga/cover_images/tsugi-${mode}-pending/large.jpg`;
     const readyUrl = `https://media.kitsu.io/manga/cover_images/tsugi-${mode}-ready/large.jpg`;
@@ -42,7 +43,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
       if (mode === 'inactive') {
         await read.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button', { name: 'All media', exact: true }).click();
         await page.locator('[data-page="desktop-landing"]').waitFor();
-        assert.equal(await hero.count(), 1, 'the inactive Categories banner remains mounted');
+        assert.equal(await hero.count(), 0, 'the inactive Library hero unmounts');
         assert.equal(await hero.isVisible(), false);
       } else {
         // Supply scroll room without replacing IntersectionObserver or the real
@@ -57,7 +58,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
           node.scrollTo(0, node.scrollHeight);
         });
       }
-      await outside();
+      if (mode === 'offscreen') await outside();
     };
     const show = async () => {
       if (mode === 'inactive') {
@@ -81,7 +82,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
           started();
           await failureReleased;
         }
-        try { if (!page.isClosed()) await route.fulfill({ status: 404, headers: { 'cache-control': 'no-store' } }); }
+        try { if (!page.isClosed()) await route.fulfill({ status: 404, headers: { 'cache-control': 'no-store' } }).catch(error => { if (mode !== 'inactive') throw error; }); }
         finally { finished(); }
       });
       await page.route(readyUrl, async route => {
@@ -93,7 +94,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
         await route.abort();
       });
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      await read.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Categories',exact:true}).click();
+      await read.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Library',exact:true}).click();
       const bundled = decoration.locator('img.tsugi-design-illustration');
       await bundled.waitFor();
       assert.equal(await bundled.evaluate(node => getComputedStyle(node).filter), 'blur(2px)', 'bundled Reader illustration is softened');
@@ -116,7 +117,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
 
       await show();
       await page.waitForFunction(url => {
-        const img = document.querySelector('.yomi-banner [data-artwork-provider="kitsu"]');
+        const img = document.querySelector('.tsugi-landscape-spotlight [data-artwork-provider="kitsu"]');
         return img?.currentSrc === url && img.complete && img.naturalWidth === 1600 && getComputedStyle(img).opacity === '1';
       }, readyUrl);
       await hero.getByText('Kitsu', { exact: true }).waitFor();
@@ -125,10 +126,22 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
       const loaded = await decoration.locator('[data-artwork-provider="kitsu"]').elementHandle();
       const loadedRequests = [...requests];
       await hide();
-      assert.equal(await loaded.evaluate(node => node.isConnected && node.complete && node.naturalWidth === 1600), true, 'already loaded artwork remains mounted while inactive');
-      await show();
-      assert.equal(await loaded.evaluate(node => node === document.querySelector('.yomi-banner [data-artwork-provider="kitsu"]') && getComputedStyle(node).opacity === '1'), true, 'returning preserves the decoded artwork');
-      assert.deepEqual(requests, loadedRequests, 'loaded artwork hide/show does not start a fresh remote request');
+      if (mode === 'offscreen') {
+        assert.equal(await loaded.evaluate(node => node.isConnected && node.complete && node.naturalWidth === 1600), true, 'already loaded artwork remains mounted while offscreen');
+        await show();
+        assert.equal(await loaded.evaluate(node => node === document.querySelector('.tsugi-landscape-spotlight [data-artwork-provider="kitsu"]') && getComputedStyle(node).opacity === '1'), true, 'returning preserves the decoded artwork');
+        assert.deepEqual(requests, loadedRequests, 'loaded artwork hide/show does not start a fresh remote request');
+      } else {
+        assert.equal(await loaded.evaluate(node => node.isConnected), false, 'inactive artwork is discarded with the Library hero');
+        await show();
+        const remounted = decoration.locator('[data-artwork-provider]');
+        await remounted.waitFor();
+        await remounted.evaluate(node=>new Promise((resolve,reject)=>{
+          if(node.complete&&node.naturalWidth)resolve();
+          else {node.addEventListener('load',resolve,{once:true});node.addEventListener('error',reject,{once:true});}
+        }));
+        assert.equal(requests.filter(item => item === 'candidates').length, 1, 'remount reuses the candidate pool');
+      }
       assert.deepEqual(errors, []);
     } finally {
       releaseFailure();
@@ -137,7 +150,7 @@ export async function verifyLandscapeDecorationBrowser({ browser, origin, instal
   }
   await verifyLandscapeRotation({ browser, origin, installDesktopFixture });
   await verifyMusicArtworkContext({ browser, origin, installDesktopFixture, screenshotDir });
-  console.log('PASS: pending decorative image failures and timeouts pause while Read is inactive/offscreen, resume only when visible, and preserve already loaded artwork without fresh requests.');
+  console.log('PASS: pending decorative image failures and timeouts do not request new candidates while Read is inactive/offscreen, resume only when visible, and preserve decoded offscreen artwork without fresh requests.');
 }
 
 const artworkSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600"><rect width="1600" height="600" fill="#37495b"/><circle cx="1200" cy="230" r="170" fill="#abbea6"/></svg>';
@@ -198,7 +211,9 @@ async function verifyLandscapeRotation({ browser, origin, installDesktopFixture 
     assert.notEqual(await decoded(), third, 'manual rotation still works with reduced motion');
 
     await rail.getByRole('button', { name: 'Categories', exact: true }).click();
-    const readHero = read.locator('[data-ui="yomi-editorial-banner"]');
+    assert.equal(await read.locator('[data-ui="yomi-editorial-banner"]').count(),0,'functional Categories does not show unrelated artwork');
+    await rail.getByRole('button', { name: 'Library', exact: true }).click();
+    const readHero = read.locator('[data-ui="landscape-spotlight"]');
     await readHero.getByRole('button', { name: 'Next illustration', exact: true }).waitFor();
     assert.equal(requests.filter(value => value === 'candidates').length, 1, 'another reading hero reuses the shared candidate pool');
     const remounted = await readHero.locator('[data-artwork-provider]').getAttribute('src');

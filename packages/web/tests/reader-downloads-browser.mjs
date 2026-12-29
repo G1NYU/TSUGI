@@ -210,25 +210,16 @@ export async function verifyReaderDownloadsBrowser({ browser, origin, installDes
     assert.match(await queueRow(13).innerText(), /Attempts: 8/);
     const tones = await downloads.locator('[data-download-id]').evaluateAll(rows => rows.map(row => ({ background: getComputedStyle(row).backgroundColor, border: getComputedStyle(row).borderBottomWidth })));
     assert.notEqual(tones[0].background, tones[1].background); assert.ok(tones.every(row => row.border === '0px'));
-    const downloadBanner=read.locator('[data-ui="yomi-editorial-banner"]');
-    const wideBanner=await downloadBanner.boundingBox();
-    assert.ok(wideBanner.height <= 165,'artwork leaves room for transfer rows on desktop: '+JSON.stringify(wideBanner));
+    assert.equal(await read.locator('[data-ui="yomi-editorial-banner"]').count(),0,'desktop queue has no redundant artwork banner');
     if (screenshotDir) { await mkdir(screenshotDir, { recursive: true }); await page.screenshot({ path: join(screenshotDir, 'reader-downloads-wide.png'), animations: 'disabled' }); }
     await page.setViewportSize({ width: 440, height: 1000 }); await frames();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'queue controls and rows fit a narrow window');
-    const compactBanner=await downloadBanner.boundingBox();
-    assert.ok(compactBanner.height <= 210,'artwork leaves room for transfer rows on compact windows: '+JSON.stringify(compactBanner));
-    const artworkDoesNotOverlap=()=>downloadBanner.evaluate(node=>{
-      const copy=node.querySelector('.yomi-banner-copy').getBoundingClientRect();
-      const controls=node.querySelector('[data-ui=landscape-artwork-controls]')?.getBoundingClientRect();
-      return !controls || controls.top>=copy.bottom-1;
-    });
-    assert.equal(await artworkDoesNotOverlap(),true,'compact artwork actions never cover copy');
+    assert.equal(await read.locator('[data-ui="yomi-editorial-banner"]').count(),0,'compact queue has no redundant artwork banner');
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'reader-downloads-narrow.png'), animations: 'disabled' });
     await page.setViewportSize({ width: 390, height: 844 }); await frames();
     assert.equal(await checkCapsules(),true,'compact task capsules stay inside their track');
     assert.equal(await checkCapsules(true),true,'compact task capsules mirror the measured anchor in RTL');
-    assert.equal(await artworkDoesNotOverlap(),true,'390px artwork actions never cover copy');
+    assert.equal(await read.locator('[data-ui="yomi-editorial-banner"]').count(),0,'390px queue has no redundant artwork banner');
     if (screenshotDir) {
       await page.screenshot({ path: join(screenshotDir, 'reader-downloads-390.png'), animations: 'disabled' });
       await queueRow(11).scrollIntoViewIfNeeded();
