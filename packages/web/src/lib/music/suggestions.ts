@@ -330,7 +330,7 @@ async function matchEclipseRadio(addon:SearchProvider,seed:EclipseTrack,
           // Prefer the selected source. Only a catalogue miss/error should
           // fan out to other connected sources; do not replace a slow but
           // valid selected-source result just because a sibling is faster.
-          const lookup=async(owner:typeof owners[number],attemptSignal:AbortSignal)=>{
+          const lookup=async(owner:typeof owners[number],attemptSignal:AbortSignal):Promise<SuggestedTrack|null>=>{
             if(attemptSignal.aborted)return null;
             let found:EclipseTrack|null;
             try {
