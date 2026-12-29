@@ -36,7 +36,8 @@ const mib=(bytes:number)=>new Intl.NumberFormat(undefined,{maximumFractionDigits
 function updateError(error:string){
   switch(error){
     case 'update-release-changed':return t`The release changed while downloading. Close this window and check for updates again.`;
-    case 'update-integrity':return t`The download didn’t pass verification. Download it again.`;
+    case 'update-integrity':return t`The update didn’t pass verification. Download it again.`;
+    case 'update-manual-setup-required':return t`This update needs the official Windows installer. Open the release on GitHub.`;
     case 'update-storage':return t`The update couldn’t be saved. Check free disk space and try again.`;
     case 'update-shutdown-blocked':return t`TSUGI couldn’t close safely. Close the player or reader, or pause active downloads, then try again.`;
     case 'update-setup-unavailable':return t`The update couldn’t start. Try again or open the release on GitHub.`;
@@ -58,7 +59,7 @@ function updateTitle(update:TsugiUpdate){
   }
 }
 
-function UpdateDialog({update,onClose}:{update:TsugiUpdate;onClose:()=>void}){
+function UpdateDialog({update,releaseUrl,onClose}:{update:TsugiUpdate;releaseUrl:string;onClose:()=>void}){
   const dialog=React.useRef<HTMLDialogElement>(null), title=React.useId();
   React.useEffect(()=>{
     const node=dialog.current;
@@ -80,7 +81,7 @@ function UpdateDialog({update,onClose}:{update:TsugiUpdate;onClose:()=>void}){
     </header>
     {progress&&<>
       {progress.phase==='downloading'?<p>{progress.fallback?<Trans>Using the Windows installer instead. You can keep using TSUGI.</Trans>:<Trans>You can close this window. The download will continue while you use TSUGI.</Trans>}</p>:
-        progress.phase==='verifying-stage'?<p><Trans>Preparing and checking the new version while TSUGI stays open.</Trans></p>:<p><Trans>Checking the download against the published SHA-256 checksum.</Trans></p>}
+        progress.phase==='verifying-stage'?<p><Trans>Preparing and checking the new version while TSUGI stays open.</Trans></p>:<p>{progress.fallback?<Trans>Checking the Windows installer against the published SHA-256 checksum.</Trans>:<Trans>Checking the download against the published SHA-256 checksum.</Trans>}</p>}
       <StagedProgressBar stages={stages} current={progress.phase==='downloading'?0:1} label={label}
         value={progress.phase==='downloading'&&progress.totalBytes>0?progress.bytesDownloaded:undefined} max={progress.totalBytes}
         valueText={progress.phase==='downloading'&&progress.totalBytes>0?t`${downloaded} of ${total} MiB`:label}/>
@@ -99,6 +100,7 @@ function UpdateDialog({update,onClose}:{update:TsugiUpdate;onClose:()=>void}){
     {update.phase==='error'&&<p role="alert">{updateError(update.error)}</p>}
     {(ready||(update.phase==='error'&&update.error!=='update-release-changed'))&&<footer>
       {ready?<button type="button" className="tsugi-read-action tsugi-update-primary" data-focus="own" onClick={()=>void installTsugiUpdate()}>{ready.retryError?<Trans>Retry installation</Trans>:<Trans>Install update</Trans>}</button>:
+        update.phase==='error'&&update.error==='update-manual-setup-required'?<a href={releaseUrl} target="_blank" rel="noopener noreferrer" className="tsugi-release-link"><Trans>View release on GitHub</Trans></a>:
         <button type="button" className="tsugi-read-action tsugi-update-primary" data-focus="own" onClick={()=>void downloadTsugiUpdate(update.phase==='error'&&update.installWhenReady)}>{update.phase==='error'&&update.installWhenReady?<Trans>Retry download and install</Trans>:<Trans>Retry download</Trans>}</button>}
     </footer>}
   </dialog>;
@@ -161,7 +163,7 @@ export function TsugiReleaseSettings(){
       {!release&&<a href={TSUGI_RELEASES} target="_blank" rel="noopener noreferrer" className="tsugi-release-link"><Trans>Browse GitHub releases</Trans></a>}
     </div>
     {downloadable&&!active&&<p id={installNote}><Trans>TSUGI will close to install the verified update, then reopen automatically.</Trans></p>}
-    {popup&&<UpdateDialog update={update} onClose={closePopup}/>}
+    {popup&&<UpdateDialog update={update} releaseUrl={release?tsugiReleasePage(release):TSUGI_RELEASES} onClose={closePopup}/>}
     <label className="tsugi-reader-setting-toggle">
       <span><strong><Trans>Check for updates at startup</Trans></strong><small><Trans>Checks in the background. Nothing installs without your approval.</Trans></small></span>
       <input className="tsugi-settings-switch" type="checkbox" checked={automatic} onChange={event=>{
