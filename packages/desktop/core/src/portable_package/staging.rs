@@ -2,7 +2,7 @@
 //! no executable is started. This is a package staging/readback diagnostic,
 //! not the persistent replacement transaction or an independent trust check.
 use super::*;
-use super::version_journal::{JournalStore, Version};
+use super::version_journal::{JournalStore, PreparationLease, Version};
 use super::version_inventory::{Inventory, InventoryFile};
 use crate::read_runtime::private_storage::CurrentUser;
 use std::{io::Write, os::windows::ffi::OsStrExt};
@@ -392,6 +392,9 @@ impl PreparedVersion {
     /// the now possibly-active version. Unknown/uncommitted stages are left
     /// for separately authenticated cleanup, not recursively deleted.
     pub fn confirm(mut self, store: &JournalStore, transaction: &str, launched: &Version) -> Result<()> {
+        // A live child has reached readiness. Preserve its payload before
+        // any fallible journal/ownership step; retirement is separate.
+        self.stage.closed = true;
         if self.stage.root.parent() != Some(store.root()) || launched != &self.version {
             return Err("Started candidate does not match the verified stage.");
         }
@@ -405,9 +408,9 @@ impl PreparedVersion {
 
 pub(super) fn prepare_source<R: Read + Seek>(source: R, expected_bytes: u64,
     expected_sha256: &str, expected_commit: &str, cancel: &AtomicBool,
-    store: &JournalStore) -> Result<PreparedVersion> {
+    lease: &PreparationLease) -> Result<PreparedVersion> {
     let (stage, report) = extract_source(source, expected_bytes, expected_sha256,
-        expected_commit, cancel, Some(store.root()))?;
+        expected_commit, cancel, Some(lease.root()))?;
     let nonce = stage.root.file_name().and_then(|v| v.to_str())
         .and_then(|v| v.strip_prefix("tsugi-package-stage-"))
         .filter(|v| hex(v, 32)).ok_or("Invalid verified stage identity.")?.to_owned();
@@ -416,15 +419,15 @@ pub(super) fn prepare_source<R: Read + Seek>(source: R, expected_bytes: u64,
     let inventory = Inventory { version:version.clone(),
         directories:stage.directories.keys().cloned().collect(),
         files:stage.files.iter().map(|(path,file)| InventoryFile {path:path.clone(),bytes:file.bytes,digest:file.digest.clone()}).collect() };
-    let manifest = inventory.write(store)?;
+    let manifest = inventory.write(lease)?;
     Ok(PreparedVersion { stage, report, version, manifest })
 }
 
 /// Prepare only under an exclusively locked, previously admitted private
 /// version-state root. Source and digest come from the trusted release check.
 pub fn prepare_version(path: &Path, expected_bytes: u64, expected_sha256: &str,
-    expected_commit: &str, cancel: &AtomicBool, store: &JournalStore) -> Result<PreparedVersion> {
-    prepare_source(open_package(path)?, expected_bytes, expected_sha256, expected_commit, cancel, store)
+    expected_commit: &str, cancel: &AtomicBool, lease: &PreparationLease) -> Result<PreparedVersion> {
+    prepare_source(open_package(path)?, expected_bytes, expected_sha256, expected_commit, cancel, lease)
 }
 
 #[cfg(test)]
