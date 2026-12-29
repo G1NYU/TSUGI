@@ -109,16 +109,16 @@ impl State {
                                 request:job.clone(),bytes_downloaded,total_bytes,speed,phase,
                             })));
                         }){
-                            Ok((helper,portable_sha))=>{
+                            Ok((helper,portable_sha,checked_at))=>{
                                 let data=json!({"stage":"ready-to-restart","tag":tag,"sha256":portable_sha});
                                 *this.stage.lock().map_err(|_|"update-setup-unavailable")?=Some(Arc::new(Ready{
                                     file:None,tag,sha256:portable_sha,commit,checked_at,helper:Mutex::new(Some(helper))
                                 }));
                                 return Ok(data);
                             },
-                            Err(error @ ("update-busy"|"update-shutdown-blocked"))=>return Err(error),
+                            Err(error @ ("update-integrity"|"update-release-changed"|"update-rate-limit"|"update-busy"|"update-shutdown-blocked"))=>return Err(error),
                             Err(_) if launcher.parent()!=Some(this.install_root.as_path())=>return Err("update-manual-setup-required"),
-                            Err(error)=>{
+                            Err(error @ ("update-setup-unavailable"|"update-network"|"update-not-ready"|"update-manual-setup-required"))=>{
                                 // This is the exact registered legacy in-place
                                 // root only. No permit was issued; independently
                                 // re-admit the canonical Setup before falling back.
@@ -133,6 +133,7 @@ impl State {
                                     request:job.clone(),bytes_downloaded:0,total_bytes,speed:0,phase:"downloading",
                                 })));
                             }
+                            Err(error)=>return Err(error),
                         }
                     }
                     // A previously staged application's original Setup helper
@@ -189,7 +190,7 @@ impl State {
             .as_ref().cloned().ok_or("update-not-ready")?;
         // A delayed retry or slow download must revalidate the offer; the normal
         // immediate handoff uses the release already checked for this download.
-        if ready.file.is_none() || ready.checked_at.elapsed() >= RELEASE_RECHECK_AFTER {
+        if ready.checked_at.elapsed() >= RELEASE_RECHECK_AFTER {
             let release = release_check::check(&self.install_root)?;
             if !ready.matches(&release) {
                 if let Ok(mut stage) = self.stage.lock() { *stage = None; }
@@ -284,7 +285,7 @@ impl Handoff {
 }
 
 fn download_versioned(launcher:&Path,release:&Value,
-    mut progress:impl FnMut(u64,u64,u64,&'static str))->Result<(Child,String),&'static str>{
+    mut progress:impl FnMut(u64,u64,u64,&'static str))->Result<(Child,String,Instant),&'static str>{
     let tag=release["latestTag"].as_str().ok_or("update-not-ready")?;
     let commit=release["latestCommit"].as_str().ok_or("update-integrity")?;
     let sha=release["portablePackage"]["sha256"].as_str().ok_or("update-integrity")?;
@@ -310,12 +311,18 @@ fn download_versioned(launcher:&Path,release:&Value,
             Some("ready")=>{
                 if phase_rank!=3||value["tag"]!=tag||value["commit"]!=commit||value["sha256"]!=sha||
                     !matches!(child.try_wait(),Ok(None)){return Err("update-integrity")}
-                return Ok(sha.to_owned())
+                let age=value["checked_age_ms"].as_u64().filter(|n|*n<=60_000).ok_or("update-integrity")?;
+                let checked_at=Instant::now().checked_sub(Duration::from_millis(age)).ok_or("update-integrity")?;
+                return Ok((sha.to_owned(),checked_at))
             }
             Some("error")=>return Err(match value["error"].as_str(){
                 Some("update-network")=>"update-network",
                 Some("update-not-ready")=>"update-not-ready",
                 Some("update-shutdown-blocked")=>"update-shutdown-blocked",
+                Some("update-busy")=>"update-busy",
+                Some("update-release-changed")=>"update-release-changed",
+                Some("update-rate-limit")=>"update-rate-limit",
+                Some("update-manual-setup-required")=>"update-manual-setup-required",
                 Some("update-integrity")=>"update-integrity",
                 _=>"update-setup-unavailable",
             }),
@@ -324,6 +331,7 @@ fn download_versioned(launcher:&Path,release:&Value,
                 let bytes=value["bytes_downloaded"].as_u64().ok_or("update-integrity")?;
                 let speed=value["speed"].as_u64().ok_or("update-integrity")?;
                 if value["total_bytes"].as_u64()!=Some(total)||bytes>total||rank<phase_rank||
+                    (rank==3&&phase_rank<2)||
                     (rank>1&&bytes!=total)||(rank==phase_rank&&rank>1&&bytes<previous_bytes){
                     return Err("update-integrity")
                 }
@@ -336,7 +344,7 @@ fn download_versioned(launcher:&Path,release:&Value,
     }
     })();
     match outcome{
-        Ok(sha)=>Ok((child,sha)),
+        Ok((sha,checked_at))=>Ok((child,sha,checked_at)),
         Err(error)=>{cancel_child(child)?;Err(error)},
     }
 }
