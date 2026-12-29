@@ -29,7 +29,7 @@ jobs:
       - name: Render real application with deterministic fixture
         run: |
           mkdir -p "$RUNNER_TEMP/tsugi-shared-keylines"
-          python3 -m http.server 4179 --directory packages/web/dist >/tmp/tsugi-music-server.log 2>&1 &
+          python3 -m http.server 4179 --directory packages/web/dist-standalone >/tmp/tsugi-music-server.log 2>&1 &
           sleep 2
           export TSUGI_READER_PLAYWRIGHT=/tmp/tsugi-pw/node_modules/playwright/index.mjs
           export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-shared-keylines"
