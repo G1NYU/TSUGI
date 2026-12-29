@@ -423,6 +423,12 @@ mod tests{
         let gate=exclusive_gate(&root).unwrap();
         verify_maintenance_gate(&root,&gate).unwrap();
         drop(gate);
+        // Inno also retains DELETE on this same handle for exact disposal.
+        let setup=OpenOptions::new().access_mode(0xc0010000).share_mode(0)
+            .custom_flags(OPEN_REPARSE_POINT).open(root.join(MACHINE_GATE)).unwrap();
+        verify_maintenance_gate(&root,&setup).unwrap();
+        verify_root_tree(&root,false).unwrap();
+        drop(setup);
         assert!(setup_gate_held(&root).is_err());
         std::fs::remove_file(root.join(MACHINE_GATE)).unwrap();
         std::fs::remove_dir(root).unwrap();

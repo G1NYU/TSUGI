@@ -136,7 +136,10 @@ impl MachineStorage {
 
     fn verify_policy(&self, path: &Path, directory: bool, descendant: bool) -> Result<()> {
         let pin = OpenOptions::new().access_mode(READ_CONTROL|FILE_READ_ATTRIBUTES)
-            .share_mode(1|2).custom_flags(OPEN_REPARSE_POINT|BACKUP_SEMANTICS)
+            // Security-only inspection can coexist with Setup's exact DELETE-
+            // capable, share-zero gate. No data read/write is requested.
+            // Mutations still verify and retain the original live handle.
+            .share_mode(1|2|4).custom_flags(OPEN_REPARSE_POINT|BACKUP_SEMANTICS)
             .open(path).map_err(|_|INVALID)?;
         self.verify_handle(&pin,directory,descendant)
     }
