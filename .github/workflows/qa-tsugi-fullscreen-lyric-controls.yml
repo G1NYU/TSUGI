@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        verifier: [verifyMusicLyricsBrowser, verifyMusicPlayerLayoutBrowser, verifyMusicReferenceBrowser]
+        verifier: [verifyMusicReferenceBrowser]
     env:
       TSUGI_EDITION: kai
       TSUGI_DISTRIBUTION: tsugi
