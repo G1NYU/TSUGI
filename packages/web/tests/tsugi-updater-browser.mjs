@@ -294,8 +294,8 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     // Fast preparation is real pre-close work. The native offer authorises a
     // different exact ZIP digest/size without changing the existing Setup route.
     const zipBytes=143*1048576,setupBytes=120*1048576;
-    const openFast=async()=>{
-      await page.goto(origin+'/?fast');
+    const openFast=async(fast=true)=>{
+      await page.goto(origin+(fast?'/?fast':'/'));
       await page.waitForFunction(()=>window.__updaterFixture.checks===1);
       await shortcut.click();
       await page.evaluate(()=>{window.__updaterFixture.status='newer-release';});
@@ -303,7 +303,7 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
       await region.getByText('Update available',{exact:true}).waitFor();
       await region.getByRole('button',{name:'Download and install',exact:true}).click();
       await popup.getByRole('heading',{name:'Downloading update',exact:true}).waitFor();
-      assert.equal(await popup.getByRole('progressbar').getAttribute('aria-valuenow'),null,'unknown selected package is initially indeterminate');
+      assert.equal(await popup.getByRole('progressbar').getAttribute('aria-valuenow'),fast?null:'0','only a known selected package starts with a measured total');
     };
     const prepareFast=async()=>{
       await page.evaluate(bytes=>{
@@ -372,14 +372,35 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     await prepareFast();
     await page.evaluate(()=>{
       const f=window.__updaterFixture;
-      f.emitProgress('downloading',0);
+      // A cached Setup skips transfer and reports a different exact total at hash verification.
       f.emitProgress('verifying-hash',120*1048576);
       f.installError=null;
     });
     await popup.getByRole('heading',{name:'Verifying download',exact:true}).waitFor();
+    await popup.getByText(/Checking the Windows installer/).waitFor();
+    assert.equal(await popup.getByRole('progressbar').getAttribute('aria-valuenow'),null,'cached fallback still verifies without invented progress');
     await page.evaluate(()=>window.__updaterFixture.emitResult());
     await popup.getByRole('heading',{name:'Installing update',exact:true}).waitFor();
-    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),1,'verified Setup fallback retains manual consent');
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),1,'verified cached Setup fallback retains manual consent');
+
+    // Production can choose the normal installer before any ZIP attempt.
+    await openFast();
+    await page.evaluate(()=>{
+      const f=window.__updaterFixture;
+      f.installError=null;
+      f.emitProgress('verifying-hash',120*1048576);
+    });
+    await popup.getByRole('heading',{name:'Verifying download',exact:true}).waitFor();
+    await page.evaluate(()=>window.__updaterFixture.emitResult());
+    await popup.getByRole('heading',{name:'Installing update',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),1,'initial cached legacy offer works without any ZIP transfer');
+
+    await openFast(false); // Staged-active native installation may require manual Setup if the new ZIP is absent.
+    await page.evaluate(()=>window.__updaterFixture.emitResult('update-manual-setup-required'));
+    await popup.getByRole('alert').filter({hasText:/needs the official Windows installer/}).waitFor();
+    assert.equal(await popup.getByRole('link',{name:'View release on GitHub',exact:true}).getAttribute('href'),releasePage);
+    assert.equal(await popup.getByRole('button',{name:/Retry download/}).count(),0,'manual Setup requirement offers a release link, not an unsafe retry');
+    assert.equal(await page.evaluate(()=>window.__updaterFixture.installs.length),0);
 
     await page.goto(origin+'/?fast&background');
     await page.waitForFunction(()=>window.__updaterFixture.checks===1);

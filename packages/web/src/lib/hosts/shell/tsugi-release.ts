@@ -11,7 +11,7 @@ export type TsugiRelease={
 
 type TransferProgress={bytesDownloaded:number; totalBytes:number; speed:number; fallback?:boolean};
 type ReadyUpdate={tag:string; sha256:string};
-type UpdateFailure='update-release-changed'|'update-busy'|'update-not-ready'|'update-shutdown-blocked'|'update-setup-unavailable'|'update-integrity'|'update-storage'|'update-rate-limit'|'update-network';
+type UpdateFailure='update-release-changed'|'update-busy'|'update-not-ready'|'update-shutdown-blocked'|'update-setup-unavailable'|'update-manual-setup-required'|'update-integrity'|'update-storage'|'update-rate-limit'|'update-network';
 
 export type TsugiUpdate =
   | { phase:'idle' }
@@ -26,7 +26,7 @@ const DIGEST=/^[a-f\d]{64}$/;
 const AUTO_CHECK='tsugi-update-auto-check-v1';
 const AUTO_DOWNLOAD='tsugi-update-auto-download-v1';
 const RELEASE_FIELDS=new Set(['latestTag','latestCommit','currentCommit','status','packageBytes','sha256','notes','currentVersion','canDownload','packageName','portablePackage']);
-const UPDATE_ERRORS=new Set<UpdateFailure>(['update-busy','update-not-ready','update-shutdown-blocked','update-setup-unavailable','update-integrity','update-storage','update-rate-limit','update-network']);
+const UPDATE_ERRORS=new Set<UpdateFailure>(['update-release-changed','update-manual-setup-required','update-busy','update-not-ready','update-shutdown-blocked','update-setup-unavailable','update-integrity','update-storage','update-rate-limit','update-network']);
 export const TSUGI_RELEASES=kaiDistribution?'https://github.com/G1NYU/TSUGI-KAI/releases':'https://github.com/G1NYU/TSUGI/releases';
 const SETUP_PACKAGE=kaiDistribution?'Tsugi-Kai-windows-x64-setup.exe':'Tsugi-windows-x64-setup.exe';
 const PORTABLE_PACKAGE=kaiDistribution?'Tsugi-Kai-windows-x64.zip':'Tsugi-windows-x64.zip';
@@ -175,9 +175,14 @@ export async function downloadTsugiUpdate(installWhenReady=true){
       if(fallback)selected.offer='setup';
       else if(candidate)selected.offer=candidate;
       setUpdate({phase,bytesDownloaded,totalBytes,speed,fallback:fallback||update.fallback});
-    }else if(phase==='verifying-hash'&&sameTotal&&update.phase!=='verifying-stage'&&bytesDownloaded===totalBytes){
-      if(candidate)selected.offer=candidate;
-      setUpdate({phase,bytesDownloaded,totalBytes,speed:0});
+    }else if(phase==='verifying-hash'&&bytesDownloaded===totalBytes){
+      // A cached Setup can jump directly to hash verification after a failed ZIP attempt.
+      // Equal-size offers remain ambiguous until native sends an explicit transfer transition.
+      const fallback=!!portable&&isSetup&&!isPortable&&selected.offer==='portable';
+      if(!fallback&&(!sameTotal||update.phase==='verifying-stage'))return;
+      if(fallback)selected.offer='setup';
+      else if(candidate)selected.offer=candidate;
+      setUpdate({phase,bytesDownloaded,totalBytes,speed:0,fallback:fallback||update.fallback});
     }else if(phase==='verifying-stage'&&isPortable&&sameTotal&&selected.offer!=='setup'&&
       (update.phase==='verifying-hash'||update.phase==='verifying-stage')&&bytesDownloaded===totalBytes){
       selected.offer='portable';
