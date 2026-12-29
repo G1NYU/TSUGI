@@ -381,13 +381,27 @@ fn pe64(bytes: &[u8]) -> bool {
     at >= 64 && &header[..4] == b"PE\0\0" && u16_at(header, 4) == 0x8664 &&
         u16_at(header, 20) >= 2 && u16_at(header, 24) == 0x20b
 }
+fn production_build_ref(value: &serde_json::Value) -> bool {
+    if matches!(value["ref"].as_str(), Some("refs/heads/feature/tsugi-read-runtime" | "refs/heads/main")) {
+        return true;
+    }
+    // Official stable releases are promoted byte-for-byte from their exact
+    // versioned candidate branch. This is only provenance-shape admission:
+    // the caller still supplies the independently admitted commit/digest,
+    // and the update controller compares the staged releaseVersion to the
+    // exact published tag before READY. No generic research ref is trusted.
+    let Some(version) = value["releaseVersion"].as_str()
+        .filter(|version| crate::release_check::tag(&format!("v{version}"))) else { return false };
+    value["ref"].as_str() == Some(format!("refs/heads/research/tsugi-{version}-test").as_str())
+}
+
 fn build_identity(bytes: &[u8], expected: &str, legacy: bool) -> Result<()> {
     if bytes.len() as u64 > MAX_BUILD_INFO { return Err("Package build identity exceeds limit."); }
     let value: serde_json::Value = serde_json::from_slice(bytes.strip_prefix(&[0xef,0xbb,0xbf]).unwrap_or(bytes))
         .map_err(|_| "Invalid package build identity.")?;
     let numeric = |key: &str| value[key].as_str().is_some_and(|s|
         !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit()) && !s.starts_with('0'));
-    let production_ref=matches!(value["ref"].as_str(),Some("refs/heads/feature/tsugi-read-runtime" | "refs/heads/main"));
+    let production_ref=production_build_ref(&value);
     let fixture_ref=option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE")==Some("1") &&
         value["ref"].as_str().is_some_and(|v|v.starts_with("refs/heads/research/tsugi-") && v.len()<=200);
     if value["repository"] != "G1NYU/TSUGI" || value["commit"] != expected ||
@@ -504,6 +518,48 @@ mod tests {
         let digest = format!("{:x}", Sha256::digest(&bytes));
         let length = bytes.len() as u64;
         verify(Cursor::new(bytes),length,&digest,COMMIT,&AtomicBool::new(false))
+    }
+
+    #[test]
+    fn production_admits_exact_versioned_candidate_ref_only() {
+        let good = serde_json::json!({"repository":"G1NYU/TSUGI","commit":COMMIT,
+            "run_id":"123","run_attempt":"1","package_format":1,"architecture":"windows-x64",
+            "launcher_protocol":1,"releaseVersion":"1.1.9","ref":"refs/heads/research/tsugi-1.1.9-test"});
+        assert!(production_build_ref(&good));
+        assert!(build_identity(&serde_json::to_vec(&good).unwrap(),COMMIT,false).is_ok());
+        assert!(build_identity(&serde_json::to_vec(&good).unwrap(),&"b".repeat(40),false).is_err());
+        let invalid = [
+            ("1.1.8","refs/heads/research/tsugi-1.1.9-test"),
+            ("1.1.9","refs/heads/research/tsugi-1.1.9-test-extra"),
+            ("1.1.9","refs/heads/research/tsugi-1.1.9-versioned-fixture"),
+            ("1.1.9","refs/heads/research/tsugi-versioned-fixture-a"),
+            ("1.1.9","refs/heads/research/tsugi-1.1.9-test/other"),
+            ("01.1.9","refs/heads/research/tsugi-01.1.9-test"),
+            ("1.1.9-beta","refs/heads/research/tsugi-1.1.9-beta-test"),
+            ("v1.1.9","refs/heads/research/tsugi-v1.1.9-test"),
+            ("1.1","refs/heads/research/tsugi-1.1-test"),
+            ("1.1.9","refs/tags/v1.1.9"),
+            ("1.1.9","refs/heads/research/other"),
+        ];
+        for (version,reference) in invalid {
+            let mut bad=good.clone();
+            bad["releaseVersion"]=serde_json::json!(version);
+            bad["ref"]=serde_json::json!(reference);
+            assert!(!production_build_ref(&bad),"{version}: {reference}");
+            if option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE")!=Some("1") {
+                assert!(build_identity(&serde_json::to_vec(&bad).unwrap(),COMMIT,false).is_err(),"{version}: {reference}");
+            }
+        }
+        let mut missing=good.clone();
+        missing.as_object_mut().unwrap().remove("releaseVersion");
+        assert!(!production_build_ref(&missing));
+        if option_env!("TSUGI_VERSIONED_UPDATE_FIXTURE")!=Some("1") {
+            assert!(build_identity(&serde_json::to_vec(&missing).unwrap(),COMMIT,false).is_err());
+        }
+        for reference in ["refs/heads/main","refs/heads/feature/tsugi-read-runtime"] {
+            let mut old=good.clone();old["ref"]=serde_json::json!(reference);
+            assert!(production_build_ref(&old));
+        }
     }
 
     #[test]
