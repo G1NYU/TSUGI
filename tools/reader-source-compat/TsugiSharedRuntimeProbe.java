@@ -38,8 +38,12 @@ public final class TsugiSharedRuntimeProbe {
         // Actual JVM has loaded from shared runtime; also resolve the actual
         // source-built host class without running its initializer.
         var host=Class.forName("mango.host.MainKt",false,TsugiSharedRuntimeProbe.class.getClassLoader());
-        Path origin=Path.of(host.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
-        if(!origin.startsWith(runtime.resolve("host").toRealPath())) throw new AssertionError("Wrong host code source");
+        Path origin=Path.of(host.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath().normalize();
+        // Native already holds exact canonical no-reparse origin FileId and
+        // hash. Java realpath requires unrelated traversal rights in AC;
+        // compare exact manifest-owned CodeSource, then actually read it.
+        if(!origin.equals(runtime.resolve("host/000-compat-1.0.jar").toAbsolutePath().normalize())) throw new AssertionError("Wrong host code source");
+        read(origin);
         Path file=data.resolve("probe-write");Files.writeString(file,"authored",StandardOpenOption.CREATE_NEW);
         if(!Files.readString(file).equals("authored")) throw new AssertionError("Own data readback");
         Files.delete(file);
