@@ -216,6 +216,21 @@ impl ReviewedSourceBroker{
         };
         self.broker.begin_routes(actor,outer_seq,ReaderOp::Pages,None,deadline,vec![route])
     }
+    pub(super) fn validate_dynamic_page_target(&self,actor:&ActorBinding,page:&StoredPageLocator<'_>)->Result<(),Failure>{
+        if self.pin.kind==ReviewedKind::Webnex||actor.source!=page.source||actor.package_sha256!=page.package_sha256||
+            actor.generation!=page.generation||page.generation==0||page.manga_handle<=0||page.chapter_handle<=0||
+            page.manifest_digest==[0;32]{return Err(Failure::Rejected)}
+        let target=StoredChapterTarget{manga:StoredMangaTarget{source:page.source,package_sha256:page.package_sha256,
+            generation:page.generation,manga_handle:page.manga_handle,manga_locator:page.manga_locator},
+            chapter_handle:page.chapter_handle,chapter_locator:page.chapter_locator};
+        self.check_chapter(actor,&target)?;Ok(())
+    }
+    // A native manifest-bound approved media URL uses the same source-wide
+    // rate/active scope as fixed metadata, but never fixed route redirects.
+    pub(super) fn begin_dynamic_media_route(&self,actor:ActorBinding,seq:u64,route:Route,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        if self.pin.kind==ReviewedKind::Webnex{return Err(Failure::Rejected)}
+        self.broker.begin_routes_mode(actor,seq,ReaderOp::Image,None,deadline,vec![route],true)
+    }
     pub(crate) fn begin_exact_page_image(&self,actor:ActorBinding,outer_seq:u64,page:StoredPageLocator<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
         if !self.supports(ReaderOp::Image)||actor.source!=page.source||actor.package_sha256!=page.package_sha256||
             actor.generation!=page.generation||page.generation==0||page.manga_handle<=0||page.chapter_handle<=0||

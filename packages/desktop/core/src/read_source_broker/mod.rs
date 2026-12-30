@@ -198,6 +198,7 @@ fn clean_headers(policy: &Policy, route: &Route, method: Method, headers: &[Head
                 if object.is_empty() || object.iter().any(|(k,v)| !route.post_keys.contains(&k.as_str()) || !scalar(v)) { return Err(Failure::Rejected); }
                 post_type = true;value="application/json".into();
             }
+            "origin" | "referer" if policy.canonical_query=>return Err(Failure::Rejected),
             "origin" | "referer" => {
                 let url = public_url(&h.value)?;
                 let host = url.host_str().ok_or(Failure::Rejected)?;

@@ -5,8 +5,8 @@
       "package": "eu.kanade.tachiyomi.extension.en.baetoon",
       "version_code": 106001,
       "jar_sha256": "2d6134afb1bbcf90a1c3c0f96ab5d4f9d430727c39ea12d64f365f57e41b1458",
-      "manifest_sha256": "924d7fc2ae3b43180fadc192327b871dd8c4f233fb3ebc63fb1aa4c69dec14fa",
-      "manifest_path": "manifests/924d7fc2ae3b43180fadc192327b871dd8c4f233fb3ebc63fb1aa4c69dec14fa.json",
+      "manifest_sha256": "64a0be4a8c1e51f2f39bc784321a572e36c7ec1aa5ac888c720ca17ac5f29af0",
+      "manifest_path": "manifests/64a0be4a8c1e51f2f39bc784321a572e36c7ec1aa5ac888c720ca17ac5f29af0.json",
       "source_ids": [
         "6907136690809864188"
       ]
@@ -15,8 +15,8 @@
       "package": "eu.kanade.tachiyomi.extension.en.mangarawclub",
       "version_code": 106003,
       "jar_sha256": "3159dccfb0f8d509ec914915145426ee15fe08fdab4b792ad6087043756c891d",
-      "manifest_sha256": "2f47375b5aee0be8025c700888524e752e1738f4a027b25832cdac542983a84c",
-      "manifest_path": "manifests/2f47375b5aee0be8025c700888524e752e1738f4a027b25832cdac542983a84c.json",
+      "manifest_sha256": "66fc7815d34edaf598239b9f9c6fdc423df71d06a0c4b805f9a2eb32f23657d0",
+      "manifest_path": "manifests/66fc7815d34edaf598239b9f9c6fdc423df71d06a0c4b805f9a2eb32f23657d0.json",
       "source_ids": [
         "734865402529567092"
       ]
@@ -25,8 +25,8 @@
       "package": "eu.kanade.tachiyomi.extension.en.webnex",
       "version_code": 106015,
       "jar_sha256": "058fcf325badd126e97beb147b34c3567f7862458acb72d76b37b4f78d381bd2",
-      "manifest_sha256": "2f8a0ce4ff5bf2fb68144c0958e89bc9b838a666b222861d372868647f33d309",
-      "manifest_path": "manifests/2f8a0ce4ff5bf2fb68144c0958e89bc9b838a666b222861d372868647f33d309.json",
+      "manifest_sha256": "d7bc1ce3186c9679963979a2d19acc11c6742a9993655bcc1ca15277f8e62fbd",
+      "manifest_path": "manifests/d7bc1ce3186c9679963979a2d19acc11c6742a9993655bcc1ca15277f8e62fbd.json",
       "source_ids": [
         "319678837350572744"
       ]
@@ -35,8 +35,8 @@
       "package": "eu.kanade.tachiyomi.extension.en.weebcentral",
       "version_code": 106030,
       "jar_sha256": "8a1df26de781dc53814d4fef85697c513eb468d66f2a09d1238892f4c46c66eb",
-      "manifest_sha256": "132a941fa58ba2bd5d583446c4877bbea24adcca3502a599406d4ebcc929ea18",
-      "manifest_path": "manifests/132a941fa58ba2bd5d583446c4877bbea24adcca3502a599406d4ebcc929ea18.json",
+      "manifest_sha256": "ad2c6140df31eb7171f2710e48d815ecd107987e294297d34a8d9456de85ef6a",
+      "manifest_path": "manifests/ad2c6140df31eb7171f2710e48d815ecd107987e294297d34a8d9456de85ef6a.json",
       "source_ids": [
         "2131019126180322627"
       ]

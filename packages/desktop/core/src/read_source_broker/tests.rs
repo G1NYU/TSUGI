@@ -819,14 +819,14 @@ fn actual_bundled_reviewed_catalog_preserves_exact_fixed_profile_without_real_me
     use sha2::{Digest,Sha256};
     use std::collections::BTreeSet;
     let catalog=include_str!("../../../reader-policies/catalog.json");
-    assert_eq!(format!("{:x}",Sha256::digest(catalog.as_bytes())),"d84d7b46b124093917af21b061c67185eeaf4cd54dd6df94f2541cca1c7e1056");
+    assert_eq!(format!("{:x}",Sha256::digest(catalog.as_bytes())),"661f9b077edd1ccbb7cca9c57b86411ce9cce739f96768a0fcb70c86ccb0a3e8");
     let doc:serde_json::Value=serde_json::from_str(catalog).unwrap();
     let entries=doc["entries"].as_array().unwrap();assert_eq!(doc["schema"],1);assert_eq!(entries.len(),4);
     let manifests=[
-        ("manifests/924d7fc2ae3b43180fadc192327b871dd8c4f233fb3ebc63fb1aa4c69dec14fa.json",include_str!("../../../reader-policies/manifests/924d7fc2ae3b43180fadc192327b871dd8c4f233fb3ebc63fb1aa4c69dec14fa.json")),
-        ("manifests/2f47375b5aee0be8025c700888524e752e1738f4a027b25832cdac542983a84c.json",include_str!("../../../reader-policies/manifests/2f47375b5aee0be8025c700888524e752e1738f4a027b25832cdac542983a84c.json")),
-        ("manifests/2f8a0ce4ff5bf2fb68144c0958e89bc9b838a666b222861d372868647f33d309.json",include_str!("../../../reader-policies/manifests/2f8a0ce4ff5bf2fb68144c0958e89bc9b838a666b222861d372868647f33d309.json")),
-        ("manifests/132a941fa58ba2bd5d583446c4877bbea24adcca3502a599406d4ebcc929ea18.json",include_str!("../../../reader-policies/manifests/132a941fa58ba2bd5d583446c4877bbea24adcca3502a599406d4ebcc929ea18.json")),
+        ("manifests/64a0be4a8c1e51f2f39bc784321a572e36c7ec1aa5ac888c720ca17ac5f29af0.json",include_str!("../../../reader-policies/manifests/64a0be4a8c1e51f2f39bc784321a572e36c7ec1aa5ac888c720ca17ac5f29af0.json")),
+        ("manifests/66fc7815d34edaf598239b9f9c6fdc423df71d06a0c4b805f9a2eb32f23657d0.json",include_str!("../../../reader-policies/manifests/66fc7815d34edaf598239b9f9c6fdc423df71d06a0c4b805f9a2eb32f23657d0.json")),
+        ("manifests/d7bc1ce3186c9679963979a2d19acc11c6742a9993655bcc1ca15277f8e62fbd.json",include_str!("../../../reader-policies/manifests/d7bc1ce3186c9679963979a2d19acc11c6742a9993655bcc1ca15277f8e62fbd.json")),
+        ("manifests/ad2c6140df31eb7171f2710e48d815ecd107987e294297d34a8d9456de85ef6a.json",include_str!("../../../reader-policies/manifests/ad2c6140df31eb7171f2710e48d815ecd107987e294297d34a8d9456de85ef6a.json")),
     ];
     for case in PROFILE_CASES{
         let entry=entries.iter().find(|row|row["package"]==case.package).unwrap();
@@ -842,6 +842,7 @@ fn actual_bundled_reviewed_catalog_preserves_exact_fixed_profile_without_real_me
         let caps=POPULAR|SEARCH|DETAILS|(if case.manifest.is_some(){PAGES}else{0});
         assert_eq!(d.capabilities(),caps);assert_eq!(d.metadata_origins(),[case.origin]);
         assert!(d.media_origins().is_empty()&&d.capabilities()&IMAGE==0);
+        assert_eq!(d.reviewable_media(),case.manifest.is_some());
         let origins=[case.origin.to_owned()];
         let make=|capabilities|SourceApproval{source:case.source,package:case.package,version_code:case.code,package_sha256:sha,
             catalog_digest:hash,metadata_origins:&origins,media_origins:&[],capabilities};
@@ -868,4 +869,59 @@ fn actual_bundled_reviewed_catalog_preserves_exact_fixed_profile_without_real_me
         assert!(load_reviewed_policy(&bad,badhash,case.package,case.code,sha,&ids).is_err());
     }
     println!("BROKER_ACTUAL_BUNDLED_FOUR_FIXED_REVIEWED_CATALOG_NO_MEDIA_PERMISSION_OK");
+}
+
+#[test]
+fn dynamic_media_origin_review_is_native_manifest_bound_and_no_redirect(){
+    use super::manifest::{load_reviewed_policy,ManifestSourceBroker,SourceApproval,MediaOriginApproval,POPULAR,SEARCH,DETAILS,PAGES,IMAGE};
+    use sha2::{Digest,Sha256};
+    use std::collections::BTreeSet;
+    let case=PROFILE_CASES.iter().find(|c|c.kind==ReviewedKind::BaeToon).unwrap();
+    let bytes=include_bytes!("../../../reader-policies/manifests/64a0be4a8c1e51f2f39bc784321a572e36c7ec1aa5ac888c720ca17ac5f29af0.json");
+    let catalog:[u8;32]=Sha256::digest(bytes).into();let sha=profile_digest(case);
+    let ids=BTreeSet::from([case.source.to_string()]);
+    let rows=load_reviewed_policy(bytes,catalog,case.package,case.code,sha,&ids).unwrap();
+    let d=&rows[0];assert!(d.reviewable_media());assert!(d.media_origins().is_empty()&&d.capabilities()&IMAGE==0);
+    let origins=[case.origin.to_owned()];
+    let broker=ManifestSourceBroker::from_approved(d,SourceApproval{source:case.source,package:case.package,version_code:case.code,
+        package_sha256:sha,catalog_digest:catalog,metadata_origins:&origins,media_origins:&[],capabilities:POPULAR|SEARCH|DETAILS|PAGES}).unwrap();
+    let actor=profile_actor(case);let media_origin=format!("https://{HOST}");
+    assert_ne!(media_origin,case.origin);
+    let first=format!("{media_origin}/images/ch-a/1.png");let adjacent=format!("{media_origin}/images/ch-a/2.png");
+    let pages=[serde_json::json!({"index":0,"imageUrl":first}),serde_json::json!({"index":1,"imageUrl":adjacent}),
+        serde_json::json!({"index":2,"imageUrl":"https://other.example.com/images/ch-a/3.png"})];
+    let review=broker.review_media_origin(&actor,stored(case,&actor,&pages)).unwrap();
+    assert_eq!(review.origin(),media_origin);assert_eq!(review.path_count(),2);assert_eq!(review.manga_handle(),11);assert_eq!(review.chapter_handle(),22);
+    assert_eq!(review.slot(),0);assert_eq!(review.manifest_digest(),[9;32]);assert_eq!(review.generation(),actor.generation);
+    let approval=||MediaOriginApproval{source:case.source,package_sha256:sha,catalog_digest:catalog,origin:&media_origin};
+    let deadline=Instant::now()+Duration::from_secs(8);
+    let mut bad=approval();bad.origin=case.origin;assert!(broker.begin_reviewed_page_image(actor.clone(),1,&review,bad,deadline).is_err());
+    let mut bad=approval();bad.catalog_digest=[3;32];assert!(broker.begin_reviewed_page_image(actor.clone(),1,&review,bad,deadline).is_err());
+    let mut stale=actor.clone();stale.generation+=1;assert!(broker.begin_reviewed_page_image(stale,1,&review,approval(),deadline).is_err());
+    let op=broker.begin_reviewed_page_image(actor.clone(),1,&review,approval(),deadline).unwrap();
+    assert!(op.broker.policy.route(&first,Method::Get).is_ok());
+    assert!(op.broker.policy.route(&adjacent,Method::Get).is_err());
+    assert!(op.broker.policy.route(&format!("{media_origin}/images/ch-a/other.png"),Method::Get).is_err());
+    let cancel=AtomicBool::new(false);
+    let frame=callback_frame(&actor,1,ReaderOp::Image,1,&profile_meta(&actor,1,&first,serde_json::json!([{"name":"Referer","value":case.origin}])),&[]);
+    assert_eq!(op.callback_with(&actor,&frame,&cancel,never).unwrap().refusal,Some(Failure::Rejected));
+    let png=hex_png();let mut image_plan=plan("GET /images/ch-a/1.png HTTP/1.1","200 OK","Content-Type: image/png\r\n",&png);
+    image_plan.required_headers=vec![("accept".into(),"image/png,image/jpeg,image/webp,image/gif,image/avif".into())];
+    let f=Fixture::start_for(HOST,vec![image_plan]);
+    let frame=callback_frame(&actor,1,ReaderOp::Image,2,&profile_meta(&actor,2,&first,serde_json::json!([])),&[]);
+    let reply=op.callback_with(&actor,&frame,&cancel,|h,d,l|f.agent(h,d,l)).unwrap();
+    assert_eq!(reply.refusal,None);assert!(reply.bytes.ends_with(&png));f.finish(1);drop(op);
+    let op=broker.begin_reviewed_page_image(actor.clone(),2,&review,approval(),deadline).unwrap();
+    let f=Fixture::start_for(HOST,vec![plan("GET /images/ch-a/1.png HTTP/1.1","302 Found","Location: /images/ch-a/1.png\r\n",b"")]);
+    let frame=callback_frame(&actor,2,ReaderOp::Image,1,&profile_meta(&actor,1,&first,serde_json::json!([])),&[]);
+    assert_eq!(op.callback_with(&actor,&frame,&cancel,|h,d,l|f.agent(h,d,l)).unwrap().refusal,Some(Failure::Rejected));f.finish(1);drop(op);
+    for url in ["https://127.0.0.1/image.png".to_owned(),format!("{first}?token=forbidden"),format!("{media_origin}/logout.png"),
+        format!("{media_origin}/images/%2fhidden.png"),"https://user:pass@fixture.example.com/image.png".into()]{
+        let bad=[serde_json::json!({"index":0,"imageUrl":url})];
+        assert!(broker.review_media_origin(&actor,stored(case,&actor,&bad)).is_err());
+    }
+    let mut bad=stored(case,&actor,&pages);bad.manifest_digest=[0;32];assert!(broker.review_media_origin(&actor,bad).is_err());
+    let invalid=[serde_json::json!({"index":0,"imageUrl":first}),serde_json::json!({"index":99,"imageUrl":adjacent})];
+    assert!(broker.review_media_origin(&actor,stored(case,&actor,&invalid)).is_err());
+    println!("BROKER_DYNAMIC_MEDIA_EXPLICIT_NEW_ORIGIN_EXACT_MANIFEST_PAGE_AUTHORED_TLS_OK");
 }
