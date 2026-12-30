@@ -1,0 +1,148 @@
+name: Private generic Reader signed admission gate
+on:
+  push:
+    branches: [research/qa-tsugi-generic-admission]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_NATIVE_READER_RUNTIME_MANIFEST_SHA256: fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345
+  TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256: 912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3
+jobs:
+  focused:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require exact private combined source and unchanged dependency lock
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^).Trim() -cne '4867154f783dffa2372c88fe5bb27caf80d7951e') {throw 'Wrong exact combined source'}
+          if (@(git diff HEAD^ HEAD -- packages/desktop).Count -ne 0) {throw 'QA marker changed product source'}
+          if (@(git diff db7b3980594105d9fc70be0a415d9070866b9de8 HEAD^ -- packages/desktop/Cargo.lock).Count -ne 0) {throw 'Dependency lock changed'}
+          if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_NATIVE_READER_AUTHORED_ADMISSION)) {throw 'Diagnostic production fixture flags forbidden'}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Exact successful static runtime and compiled catalog inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52797124786'
+          $a=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18260861785'
+          if ($run.head_sha -cne 'ad08f42d0d565124f0895217c0539350be352b0a' -or $run.conclusion -cne 'success' -or $a.name -cne 'thin-native-callback-runtime-static' -or $a.expired -or $a.size_in_bytes -ne 156131373 -or $a.digest -cne 'sha256:aedba0aea085f05ebf6f4e052a02ff45d87c7157517a1da6d171ba462c32a64a' -or $a.workflow_run.id -ne 52797124786) {throw 'Exact reviewed static runtime required'}
+          $archive=Join-Path $env:RUNNER_TEMP 'native-reader-runtime.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18260861785/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          $stage=Join-Path $env:RUNNER_TEMP 'native-reader-production-app'
+          python tools/reader-source-compat/stage-production-runtime.py $archive $stage packages/desktop/reader-policies
+          if ($LASTEXITCODE -ne 0) {throw 'Exact runtime and policy staging'}
+          "TSUGI_NATIVE_READER_RUNTIME_QA_ROOT=$stage/reader-runtime" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "TSUGI_NATIVE_READER_POLICY_QA_ROOT=$stage/reader-policies" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          python tools/tsugi-reader-native-registry/prepare.py
+          if ($LASTEXITCODE -ne 0) {throw 'Owned registry test fixture preparation'}
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Compile exact native-reader core and run focused authored-only admission tests
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          $messages=cargo test --locked -p aiostreams-desktop-core --lib --features native-reader --no-run --message-format json-render-diagnostics
+          if ($LASTEXITCODE -ne 0) {$messages|ForEach-Object {try {$msg=$_|ConvertFrom-Json;if($msg.reason -eq 'compiler-message' -and $msg.message.level -eq 'error') {$msg.message.rendered|Write-Host}}catch{}};throw 'Combined native core compile failed'}
+          $binaries=@($messages|ForEach-Object {try {$_|ConvertFrom-Json} catch {}}|Where-Object {$_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'aiostreams_desktop_core' -and $_.profile.test -eq $true -and $_.executable})
+          if ($binaries.Count -ne 1) {throw 'Expected one native core test executable'}
+          $exe=[string]$binaries[0].executable
+          foreach ($filter in @('generic_transfer_requires_exact_public_jar_no_artifact_fallback','native_registry_owned_signed_and_repository_dto')) {
+            $lines=@(& $exe $filter --nocapture --test-threads=1)
+            $code=$LASTEXITCODE;$lines|Write-Host
+            if ($code -ne 0 -or !($lines -match 'test result: ok\. [1-9][0-9]* passed;')) {throw "Required exact native test failed: $filter"}
+          }
+          foreach ($filter in @('actual_reviewed_policy_catalog_pins')) {
+            $lines=@(& $exe $filter --ignored --nocapture --test-threads=1)
+            $code=$LASTEXITCODE;$lines|Write-Host
+            if ($code -ne 0 -or !($lines -match 'test result: ok\. 1 passed;')) {throw "Required exact pinned authored test failed: $filter"}
+          }
+          "TSUGI_GENERIC_QA_TEST_EXE=$exe" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          Write-Host 'PASS transfer restrictions, global catalog identity reservation, existing registry atomic retention.'
+      - name: Actual ordinary standard-account passive owned JAR and native consent
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or -not $IsWindows) {throw 'Disposable hosted Windows only'}
+          $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+          $principal=[Security.Principal.WindowsPrincipal]::new($identity)
+          if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {throw 'Host must create isolated standard account'}
+          $id=[Guid]::NewGuid().ToString('N')
+          $name='tsugiq'+$id.Substring(0,12)
+          $password=ConvertTo-SecureString (([Guid]::NewGuid().ToString('N'))+'aA!9') -AsPlainText -Force
+          $user=New-LocalUser -Name $name -Password $password -Description 'Disposable TSUGI signed-reader QA'
+          $sid=$user.SID.Value
+          $groups=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+          if (@(Get-LocalGroupMember -SID $groups | Where-Object {$_.SID.Value -ceq $sid}).Count -eq 0) {Add-LocalGroupMember -SID $groups -Member $user}
+          $admins=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+          if (@(Get-LocalGroupMember -SID $admins | Where-Object {$_.SID.Value -ceq $sid}).Count -ne 0) {throw 'Worker unexpectedly administrative'}
+          $credential=[System.Management.Automation.PSCredential]::new("$env:COMPUTERNAME\$name",$password)
+          $root=Join-Path $env:SystemDrive "TQ-$($id.Substring(0,12))"
+          New-Item -ItemType Directory -Path $root | Out-Null
+          & icacls.exe $root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*$($sid):(OI)(CI)RX" | Out-Null
+          if ($LASTEXITCODE -ne 0) {throw 'Isolated fixture root ACL'}
+          foreach ($n in @('inputs','temp','evidence')) {New-Item -ItemType Directory -Path (Join-Path $root $n) | Out-Null}
+          foreach ($n in @('temp','evidence')) {
+            & icacls.exe (Join-Path $root $n) /grant:r "*$($sid):(OI)(CI)M" | Out-Null
+            if ($LASTEXITCODE -ne 0) {throw 'Worker private temp/evidence ACL'}
+          }
+          Copy-Item -LiteralPath $env:TSUGI_NATIVE_READER_RUNTIME_QA_ROOT -Destination (Join-Path $root 'inputs/reader-runtime') -Recurse -Force
+          Copy-Item -LiteralPath $env:TSUGI_NATIVE_READER_POLICY_QA_ROOT -Destination (Join-Path $root 'inputs/reader-policies') -Recurse -Force
+          Copy-Item -LiteralPath $env:TSUGI_REGISTRY_FIXTURE_ROOT -Destination (Join-Path $root 'inputs/registry') -Recurse -Force
+          Copy-Item -LiteralPath $env:TSUGI_GENERIC_QA_TEST_EXE -Destination (Join-Path $root 'inputs/core-tests.exe')
+          if ((Get-FileHash -LiteralPath $env:TSUGI_GENERIC_QA_TEST_EXE).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root 'inputs/core-tests.exe')).Hash) {throw 'Exact compiled test binary copy'}
+          $entry=Join-Path $root 'inputs/worker.ps1'
+          @'
+          param([string]$Root,[string]$ExpectedSid)
+          $ErrorActionPreference='Stop'
+          try {
+            $id=[Security.Principal.WindowsIdentity]::GetCurrent()
+            if ($id.User.Value -cne $ExpectedSid -or ([Security.Principal.WindowsPrincipal]::new($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {throw 'Genuine ordinary token required'}
+            $profile=(Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$ExpectedSid").ProfileImagePath
+            $profile=[Environment]::ExpandEnvironmentVariables($profile)
+            if (-not (Test-Path -LiteralPath $profile -PathType Container)) {throw 'Loaded worker profile unavailable'}
+            $env:USERPROFILE=$profile
+            $env:LOCALAPPDATA=Join-Path $profile 'AppData/Local'
+            $env:APPDATA=Join-Path $profile 'AppData/Roaming'
+            $env:TEMP=Join-Path $Root 'temp'
+            $env:TMP=$env:TEMP
+            $env:TSUGI_NATIVE_READER_RUNTIME_QA_ROOT=Join-Path $Root 'inputs/reader-runtime'
+            $env:TSUGI_NATIVE_READER_POLICY_QA_ROOT=Join-Path $Root 'inputs/reader-policies'
+            $env:TSUGI_REGISTRY_FIXTURE_ROOT=Join-Path $Root 'inputs/registry'
+            $log=Join-Path $Root 'evidence/test.log'
+            $lines=@(& (Join-Path $Root 'inputs/core-tests.exe') generic_passive_consent_does_not_activate_or_authorize_origins --ignored --nocapture --test-threads=1 2>&1)
+            $code=$LASTEXITCODE
+            $lines | Set-Content -LiteralPath $log
+            if ($code -ne 0 -or !($lines -match 'test result: ok\. 1 passed;')) {throw 'Exact owned passive test failed'}
+            'PASS genuine standard user token + actual pinned passive verifier; no origin authority or publisher classload.' | Add-Content -LiteralPath $log
+            exit 0
+          } catch {
+            $_ | Out-String | Add-Content -LiteralPath (Join-Path $Root 'evidence/test.log')
+            exit 1
+          }
+          '@ | Set-Content -LiteralPath $entry -Encoding utf8
+          $pwsh=(Get-Command pwsh).Source
+          $worker=Start-Process -FilePath $pwsh -ArgumentList @('-NoLogo','-NoProfile','-File',$entry,'-Root',$root,'-ExpectedSid',$sid) -Credential $credential -LoadUserProfile -WorkingDirectory (Join-Path $root 'inputs') -PassThru
+          if (-not $worker.WaitForExit(300000)) {throw 'Owned standard worker exceeded bound; disposable runner retained'}
+          Get-Content -LiteralPath (Join-Path $root 'evidence/test.log') | Write-Host
+          if ($worker.ExitCode -ne 0) {throw "Exact ordinary passive test failed: $($worker.ExitCode)"}
+
