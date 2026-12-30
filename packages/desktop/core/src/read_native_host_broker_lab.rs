@@ -5,6 +5,10 @@
 use super::{Op,FAILED};
 use crate::read_source_broker::{ActorBinding,BrokerOperation,ReaderOp};
 use crate::read_source_broker::manifest::ManifestSourceBroker;
+#[cfg(all(feature="native-reader",target_os="windows"))]
+use crate::read_source_broker::manifest::MediaOriginReview;
+#[cfg(all(feature="native-reader",target_os="windows"))]
+use crate::read_native_state::registry::artifact::production::NativeMediaOriginApproval;
 use crate::read_source_broker::profiles::{ReviewedSourceBroker,CatalogueMode,CatalogueTarget,
     StoredMangaTarget,StoredChapterTarget,StoredPageLocator};
 use serde_json::Value;
@@ -18,6 +22,8 @@ pub(crate) enum Target {
     Details(MangaTarget),
     Pages(ChapterTarget),
     Image{chapter:ChapterTarget,manifest_digest:[u8;32],pages:Vec<Value>,slot:usize},
+    #[cfg(all(feature="native-reader",target_os="windows"))]
+    DynamicImage{review:MediaOriginReview,approval:NativeMediaOriginApproval},
 }
 pub(crate) enum BrokerPlan {
     Reviewed{profile:Arc<ReviewedSourceBroker>,binding:ActorBinding,target:Target},
@@ -77,6 +83,9 @@ impl BrokerPlan{
                             source:binding.source,package_sha256:binding.package_sha256,generation:binding.generation,
                             manga_handle:chapter.manga.handle,chapter_handle:chapter.handle,manga_locator:&chapter.manga.locator,
                             chapter_locator:&chapter.locator,manifest_digest:*manifest_digest,pages,slot:*slot},deadline),
+                    #[cfg(all(feature="native-reader",target_os="windows"))]
+                    (Op::Page,Target::DynamicImage{review,approval})=>
+                        profile.begin_reviewed_page_image(binding.clone(),seq,review,approval.as_broker_approval(),deadline),
                     _=>return Err(FAILED),
                 }.map_err(|_|FAILED)?;
                 Ok(Scope{binding,operation,authored:false})
