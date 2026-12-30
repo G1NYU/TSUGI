@@ -16,7 +16,11 @@ use std::os::windows::{fs::{MetadataExt,OpenOptionsExt},ffi::OsStrExt,io::FromRa
 use std::ffi::{c_void,CString};
 use std::ptr::NonNull;
 use std::path::{Path,PathBuf};
-use std::sync::{mpsc,atomic::{AtomicBool,Ordering}};
+use std::sync::{Arc,mpsc,atomic::{AtomicBool,Ordering}};
+#[path="read_native_host_broker_lab.rs"]
+mod broker_lab;
+use broker_lab::BrokerPlan;
+use crate::read_source_broker::{CALLBACK_OP,MAX_CALLBACK_PAYLOAD};
 use std::thread;
 use std::time::{Duration,Instant};
 const PIN:Option<&str>=option_env!("TSUGI_NATIVE_READER_FIXTURE_MANIFEST_SHA256");
@@ -264,25 +268,44 @@ impl Op {
     fn kind(self)->u8 {if matches!(self,Self::Page|Self::Cover) {IMAGE}else{JSON}}
     fn limit(self)->usize {if matches!(self,Self::Page|Self::Cover) {IMAGE_MAX}else{JSON_MAX}}
 }
-struct Work {op:Op,seq:u64,src:i64,payload:Vec<u8>}
+struct Work {op:Op,seq:u64,src:i64,payload:Vec<u8>,broker:Option<BrokerPlan>,cancel:Arc<AtomicBool>,deadline:Instant}
 fn exchange(w:Work,input:&mut impl Write,output:&mut impl Read)->Result<Vec<u8>,&'static str>{
+    let scope=w.broker.as_ref().map(|plan|plan.begin(w.op,w.src,w.seq,w.deadline)).transpose()?;
     let length=18usize.checked_add(w.payload.len()).filter(|n|*n<=REQUEST_MAX).ok_or(FAILED)?;
+    if w.cancel.load(Ordering::Acquire)||Instant::now()>=w.deadline{return Err(FAILED)}
     input.write_all(&(length as u32).to_be_bytes()).map_err(|_|FAILED)?;
     input.write_all(&[VERSION,w.op as u8]).map_err(|_|FAILED)?;
     input.write_all(&w.seq.to_be_bytes()).map_err(|_|FAILED)?;
     input.write_all(&w.src.to_be_bytes()).map_err(|_|FAILED)?;
     input.write_all(&w.payload).map_err(|_|FAILED)?;
     input.flush().map_err(|_|FAILED)?;
-    let mut prefix=[0;4];output.read_exact(&mut prefix).map_err(|_|FAILED)?;
-    let size=u32::from_be_bytes(prefix) as usize;
-    if size<=HEADER||size>HEADER+w.op.limit(){return Err(FAILED)}
-    // Validate the fixed header before allocating or accepting response data.
-    let mut header=[0;HEADER];output.read_exact(&mut header).map_err(|_|FAILED)?;
-    if header[0]!=VERSION||header[1]!=w.op as u8||header[2..10]!=w.seq.to_be_bytes()
-        ||header[10..18]!=w.src.to_be_bytes()||header[18]!=w.op.kind(){return Err(FAILED)}
-    let mut bytes=vec![0;size-HEADER];output.read_exact(&mut bytes).map_err(|_|FAILED)?;
-    Ok(bytes)
+    loop{
+        if w.cancel.load(Ordering::Acquire)||Instant::now()>=w.deadline{return Err(FAILED)}
+        let mut prefix=[0;4];output.read_exact(&mut prefix).map_err(|_|FAILED)?;
+        let size=u32::from_be_bytes(prefix) as usize;
+        if size<=HEADER||size>(HEADER+w.op.limit()).max(MAX_CALLBACK_PAYLOAD){return Err(FAILED)}
+        // Validate exact outer operation identity before allocating response or callback.
+        let mut header=[0;HEADER];output.read_exact(&mut header).map_err(|_|FAILED)?;
+        if header[0]!=VERSION||header[2..10]!=w.seq.to_be_bytes()||header[10..18]!=w.src.to_be_bytes(){return Err(FAILED)}
+        if header[1]==CALLBACK_OP{
+            let scope=scope.as_ref().ok_or(FAILED)?;
+            if header[18]!=4||!(37..=MAX_CALLBACK_PAYLOAD).contains(&size){return Err(FAILED)}
+            let mut frame=vec![0;size];frame[..HEADER].copy_from_slice(&header);
+            output.read_exact(&mut frame[HEADER..]).map_err(|_|FAILED)?;
+            // The core validates nested seq/op, exact route and current native binding,
+            // then returns the complete length-prefixed reply. Never prefix it twice.
+            let reply=scope.callback(&frame,&w.cancel)?;
+            if w.cancel.load(Ordering::Acquire)||Instant::now()>=w.deadline{return Err(FAILED)}
+            input.write_all(&reply).map_err(|_|FAILED)?;input.flush().map_err(|_|FAILED)?;
+            continue;
+        }
+        if header[1]!=w.op as u8||header[18]!=w.op.kind()||size>HEADER+w.op.limit(){return Err(FAILED)}
+        let mut bytes=vec![0;size-HEADER];output.read_exact(&mut bytes).map_err(|_|FAILED)?;
+        if w.cancel.load(Ordering::Acquire)||Instant::now()>=w.deadline{return Err(FAILED)}
+        return Ok(bytes)
+    }
 }
+
 struct PipeHost {
     child:Option<ContainedChild>,
     errors:Option<thread::JoinHandle<()>>,
@@ -290,6 +313,7 @@ struct PipeHost {
     rx:mpsc::Receiver<Result<Vec<u8>,&'static str>>,
     worker:Option<thread::JoinHandle<()>>,
     seq:u64,
+    in_flight:Option<Arc<AtomicBool>>,
 }
 impl PipeHost {
     fn spawn(package:&mut Package,data_root:&Path)->Result<Self,&'static str>{
@@ -313,16 +337,20 @@ impl PipeHost {
                 if results.send(result).is_err()||failed{break}
             }
         }) {Ok(worker)=>worker,Err(_)=>{let _=child.cancel();let _=errors.join();return Err(FAILED)}};
-        Ok(Self{child:Some(child),errors:Some(errors),tx:Some(tx),rx,worker:Some(worker),seq:0})
+        Ok(Self{child:Some(child),errors:Some(errors),tx:Some(tx),rx,worker:Some(worker),seq:0,in_flight:None})
     }
     fn request(&mut self,op:Op,src:i64,payload:Vec<u8>,stop:&AtomicBool,timeout:Duration)->Result<Vec<u8>,&'static str>{
+        self.request_scoped(op,src,payload,stop,timeout,None)
+    }
+    fn request_scoped(&mut self,op:Op,src:i64,payload:Vec<u8>,stop:&AtomicBool,timeout:Duration,broker:Option<BrokerPlan>)->Result<Vec<u8>,&'static str>{
         if self.tx.is_none()||stop.load(Ordering::Acquire)||payload.len()>REQUEST_MAX-18 {
             self.abort();return Err(FAILED)
         }
         let Some(seq)=self.seq.checked_add(1).filter(|v|*v<=i64::MAX as u64) else{self.abort();return Err(FAILED)};
         self.seq=seq;
         let deadline=Instant::now()+timeout;
-        if self.tx.as_ref().unwrap().try_send(Work{op,seq,src,payload}).is_err(){self.abort();return Err(FAILED)}
+        let cancel=Arc::new(AtomicBool::new(false));self.in_flight=Some(cancel.clone());
+        if self.tx.as_ref().unwrap().try_send(Work{op,seq,src,payload,broker,cancel,deadline}).is_err(){self.abort();return Err(FAILED)}
         loop {
             let remaining=deadline.saturating_duration_since(Instant::now());
             if stop.load(Ordering::Acquire)||remaining.is_zero(){self.abort();return Err(FAILED)}
@@ -331,7 +359,7 @@ impl PipeHost {
                     if stop.load(Ordering::Acquire)||Instant::now()>=deadline||!self.child.as_ref().is_some_and(ContainedChild::alive){
                         self.abort();return Err(FAILED)
                     }
-                    return Ok(response)
+                    self.in_flight.take();return Ok(response)
                 }
                 Ok(Err(_))|Err(mpsc::RecvTimeoutError::Disconnected)=>{self.abort();return Err(FAILED)}
                 Err(mpsc::RecvTimeoutError::Timeout)=>if !self.child.as_ref().is_some_and(ContainedChild::alive){self.abort();return Err(FAILED)},
@@ -343,6 +371,7 @@ impl PipeHost {
         if let Some(errors)=self.errors.take(){let _=errors.join();}
     }
     fn abort(&mut self){
+        if let Some(cancel)=self.in_flight.take(){cancel.store(true,Ordering::Release);}
         drop(self.tx.take());
         if let Some(child)=self.child.take(){
             let cancelled=child.cancel();
@@ -352,6 +381,7 @@ impl PipeHost {
         self.join_workers();
     }
     fn close(&mut self){
+        if self.in_flight.is_some(){self.abort();return;}
         // No in-flight request: dropping channel causes stdin EOF. Native
         // controller checks exit0 and Job active0, otherwise cancels.
         drop(self.tx.take());
@@ -714,6 +744,103 @@ impl Drop for NativeHostLab{fn drop(&mut self){self.shutdown()}}
 #[cfg(test)]
 mod tests{
     use super::*;
+    fn framed_response(op:u8,source:i64,seq:u64,kind:u8,body:&[u8])->Vec<u8>{
+        let mut f=Vec::new();f.extend_from_slice(&((HEADER+body.len()) as u32).to_be_bytes());
+        f.extend_from_slice(&[VERSION,op]);f.extend_from_slice(&seq.to_be_bytes());f.extend_from_slice(&source.to_be_bytes());
+        f.push(kind);f.extend_from_slice(body);f
+    }
+    fn authored_callback(source:i64,outer:u64,nested:u64,url:&str,outer_op:Op)->Vec<u8>{
+        let meta=serde_json::to_vec(&json!({"version":1,"seq":nested,"source":source.to_string(),
+            "method":"GET","url":url,"headers":[],"body_len":0})).unwrap();
+        let mut body=vec![1,outer_op as u8];body.extend_from_slice(&nested.to_be_bytes());
+        body.extend_from_slice(&(meta.len() as u32).to_be_bytes());body.extend_from_slice(&0u32.to_be_bytes());body.extend_from_slice(&meta);
+        framed_response(CALLBACK_OP,source,outer,4,&body)
+    }
+    fn authored_plan()->BrokerPlan{
+        use crate::read_source_broker::{ActorBinding,Kind,Method,ReaderOp,RouteDefinition,SourceBroker};
+        let binding=ActorBinding{source:SOURCE.parse().unwrap(),package_sha256:[7;32],generation:19};
+        let broker=SourceBroker::from_registered(binding.source,binding.package_sha256,&["https://fixture.example.com".into()],&[],
+            vec![RouteDefinition{destination:0,relative_path:"/catalogue",methods:&[Method::Get],query_keys:&[],post_keys:&[],
+                kind:Kind::Document,max_response:1024,operations:&[ReaderOp::Catalogue],referrer_paths:&[],
+                allow_rsc:false,require_rsc:false,request_shape:None}],Duration::from_millis(250)).unwrap();
+        BrokerPlan::Authored{broker:Arc::new(broker),binding}
+    }
+    fn work(broker:Option<BrokerPlan>,source:i64)->Work{
+        Work{op:Op::Catalogue,seq:41,src:source,payload:br#"{"mode":"popular","page":1}"#.to_vec(),broker,
+            cancel:Arc::new(AtomicBool::new(false)),deadline:Instant::now()+Duration::from_secs(5)}
+    }
+    #[test]
+    fn actual_actor_nested_callback_framing_scope_and_no_network(){
+        let src=SOURCE.parse::<i64>().unwrap();let valid="https://fixture.example.com/catalogue";
+        let normal=framed_response(Op::Catalogue as u8,src,41,JSON,b"{\"mangas\":[]}");
+        // Existing direct fixture host does not issue callbacks, unchanged.
+        let mut sent=Vec::new();assert_eq!(exchange(work(None,src),&mut sent,&mut normal.as_slice()).unwrap(),b"{\"mangas\":[]}");
+        let mut reply=authored_callback(src,41,1,valid,Op::Catalogue);
+        // A well-framed denied path returns status0 and then permits the next
+        // monotonic accepted request, not network or an arbitrary reply.
+        reply.extend(authored_callback(src,41,2,"https://fixture.example.com/forbidden",Op::Catalogue));
+        reply.extend(authored_callback(src,41,3,valid,Op::Catalogue));reply.extend(&normal);
+        let mut sent=Vec::new();assert_eq!(exchange(work(Some(authored_plan()),src),&mut sent,&mut reply.as_slice()).unwrap(),b"{\"mangas\":[]}");
+        let req_size=u32::from_be_bytes(sent[..4].try_into().unwrap()) as usize+4;
+        let mut wire=&sent[req_size..];
+        for (nested,status,body) in [(1u64,200u16,br#"{"authored":true}"#.as_slice()),(2,0,b"".as_slice()),(3,200,br#"{"authored":true}"#.as_slice())]{
+            let size=u32::from_be_bytes(wire[..4].try_into().unwrap()) as usize;
+            let f=&wire[4..4+size];assert_eq!(f[0..2],[VERSION,CALLBACK_OP]);
+            assert_eq!(f[2..10],41u64.to_be_bytes());assert_eq!(f[10..18],src.to_be_bytes());
+            assert_eq!(f[18..20],[1,Op::Catalogue as u8]);assert_eq!(f[20..28],nested.to_be_bytes());
+            assert_eq!(f[28..30],status.to_be_bytes());
+            let mime_len=u16::from_be_bytes(f[30..32].try_into().unwrap()) as usize;
+            let body_len=u32::from_be_bytes(f[32..36].try_into().unwrap()) as usize;
+            assert_eq!(body_len,body.len());assert_eq!(&f[36+mime_len..],body);
+            assert_eq!(&f[36..36+mime_len],if status==200{b"application/json".as_slice()}else{b"".as_slice()});
+            wire=&wire[4+size..];
+        }
+        assert!(wire.is_empty(),"exact one length prefix per callback reply");
+        for bad in [authored_callback(src,41,2,valid,Op::Catalogue),authored_callback(src,41,1,valid,Op::Manga),
+            authored_callback(src+1,41,1,valid,Op::Catalogue),authored_callback(src,42,1,valid,Op::Catalogue),
+            framed_response(CALLBACK_OP,src,41,3,b"x"),(MAX_CALLBACK_PAYLOAD as u32+1).to_be_bytes().to_vec()]{
+            let mut input=Vec::new();assert!(exchange(work(Some(authored_plan()),src),&mut input,&mut bad.as_slice()).is_err());
+            // Only initial outer request; no nested reply on fatal scope/frame error.
+            assert_eq!(input.len(),u32::from_be_bytes(input[..4].try_into().unwrap()) as usize+4);
+        }
+        let mut callback=authored_callback(src,41,1,valid,Op::Catalogue);callback.extend(&normal);
+        assert!(exchange(work(None,src),&mut Vec::new(),&mut callback.as_slice()).is_err());
+        let w=work(Some(authored_plan()),src);w.cancel.store(true,Ordering::Release);
+        let mut input=Vec::new();assert!(exchange(w,&mut input,&mut callback.as_slice()).is_err()&&input.is_empty());
+        let mut w=work(Some(authored_plan()),src);w.deadline=Instant::now()-Duration::from_millis(1);
+        assert!(exchange(w,&mut Vec::new(),&mut callback.as_slice()).is_err());
+        // Final response identity is independent of valid callback sequence.
+        let mut wrong_final=authored_callback(src,41,1,valid,Op::Catalogue);
+        wrong_final.extend(framed_response(Op::Manga as u8,src,41,JSON,b"{}"));
+        assert!(exchange(work(Some(authored_plan()),src),&mut Vec::new(),&mut wrong_final.as_slice()).is_err());
+        // Actual reviewed profile plan: malformed native binding/target does
+        // not emit an outer request; a mismatched publisher route is denied
+        // by the core without invoking any real transport.
+        use crate::read_source_broker::{ActorBinding,profiles::{ReviewedSourceBroker,AdmittedSource}};
+        use broker_lab::Target;
+        let sha="058fcf325badd126e97beb147b34c3567f7862458acb72d76b37b4f78d381bd2";
+        let mut digest=[0;32];for (i,p) in sha.as_bytes().chunks_exact(2).enumerate(){
+            digest[i]=u8::from_str_radix(std::str::from_utf8(p).unwrap(),16).unwrap();
+        }
+        let source=319678837350572744i64;let origins=["https://webnex.cc".to_owned()];
+        let reviewed=Arc::new(ReviewedSourceBroker::from_admitted(AdmittedSource{source,package:"eu.kanade.tachiyomi.extension.en.webnex",
+            version_code:106015,package_sha256:digest,configured_base:"https://webnex.cc",approved_origins:&origins,
+            approved_page_origins:&[],approved_media_paths:&[]}).unwrap());
+        let plan=||BrokerPlan::Reviewed{profile:reviewed.clone(),binding:ActorBinding{source,package_sha256:digest,generation:7},
+            target:Target::Catalogue{page:1,search:Some("fixture".to_owned())}};
+        let mut bad_scope=work(Some(plan()),source+1);
+        let mut input=Vec::new();assert!(exchange(bad_scope,&mut input,&mut (&[][..])).is_err()&&input.is_empty());
+        bad_scope=work(Some(plan()),source);bad_scope.op=Op::Manga;
+        assert!(exchange(bad_scope,&mut input,&mut (&[][..])).is_err()&&input.is_empty());
+        // Query differs from exact native committed text; no live request.
+        let mut reply=authored_callback(source,41,1,"https://webnex.cc/browse?q=other",Op::Catalogue);
+        reply.extend(framed_response(Op::Catalogue as u8,source,41,JSON,b"{}"));
+        let mut input=Vec::new();assert_eq!(exchange(work(Some(plan()),source),&mut input,&mut reply.as_slice()).unwrap(),b"{}");
+        let req_size=u32::from_be_bytes(input[..4].try_into().unwrap()) as usize+4;
+        assert_eq!(&input[req_size+4+28..req_size+4+30],&0u16.to_be_bytes());
+        println!("NATIVE_READER_ACTUAL_ACTOR_NESTED_V2_AUTHORED_CALLBACK_SCOPE_OK");
+    }
+
     fn action(v:Value)->ReadAction{serde_json::from_value(v).unwrap()}
     fn val(lab:&mut NativeHostLab,v:Value,stop:&AtomicBool)->Value{
         match lab.execute(action(v),stop).unwrap(){LabResponse::Data{value,..}=>value,_=>panic!("expected metadata")}

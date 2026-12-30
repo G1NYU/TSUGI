@@ -327,6 +327,12 @@ impl Broker {
         self.execute_with(meta,body,cancel,public_agent)
     }
     fn execute_with(&self,meta:&[u8],body:&[u8],cancel:&AtomicBool,make:impl Fn(&str,Duration,usize)->Attempt)->Result<Reply,Failure> {
+        self.execute_with_send(meta,body,cancel,|admitted,method,body,time|{
+            let agent=make(&admitted.route.host,time,admitted.route.max_response);
+            cancellable_send(agent,admitted,method,body,cancel,self.deadline)
+        })
+    }
+    fn execute_with_send(&self,meta:&[u8],body:&[u8],cancel:&AtomicBool,send:impl Fn(&Admitted<'_>,Method,&[u8],Duration)->Result<Hop,Failure>)->Result<Reply,Failure> {
         remaining(cancel,self.deadline)?;
         if meta.is_empty()||meta.len()>MAX_META||body.len()>MAX_REQUEST_BODY{return Err(Failure::Rejected);}
         let req:WireRequest=serde_json::from_slice(meta).map_err(|_|Failure::Rejected)?;
@@ -341,8 +347,7 @@ impl Broker {
         let mut hops=0usize;
         loop {
             let time=before_send(&mut state,&mut last_send,self.source_rate.gap,cancel,self.deadline)?;
-            let agent=make(&admitted.route.host,time,admitted.route.max_response);
-            match cancellable_send(agent,&admitted,req.method,body,cancel,self.deadline)? {
+            match send(&admitted,req.method,body,time)? {
                 Hop::Reply{status,mime,body}=>return Ok(Reply{seq:req.seq,source:self.policy.source.clone(),status,mime,body}),
                 Hop::Redirect(location)=>{
                     if hops>=MAX_HOPS{return Err(Failure::Rejected);}hops+=1;
@@ -516,6 +521,18 @@ impl BrokerOperation<'_>{
         self.callback_with(current,payload,cancel,public_agent)
     }
     fn callback_with(&self,current:&ActorBinding,f:&[u8],cancel:&AtomicBool,make:impl Fn(&str,Duration,usize)->Attempt)->Result<CallbackReply,Failure>{
+        self.callback_execute(current,f,cancel,|meta,body|self.broker.execute_with(meta,body,cancel,make))
+    }
+    // Unit-only transport: exact inert authored endpoint and bytes, no socket or
+    // external host resolution. Reuse the real callback, policy and rate gates.
+    #[cfg(test)]
+    pub(crate) fn callback_authored(&self,current:&ActorBinding,f:&[u8],cancel:&AtomicBool)->Result<CallbackReply,Failure>{
+        self.callback_execute(current,f,cancel,|meta,body|self.broker.execute_with_send(meta,body,cancel,|admitted,method,body,_|{
+            if admitted.url.as_str()!="https://fixture.example.com/catalogue"||method!=Method::Get||!body.is_empty(){return Err(Failure::Rejected);}
+            Ok(Hop::Reply{status:200,mime:Some("application/json".into()),body:br#"{"authored":true}"#.to_vec()})
+        }))
+    }
+    fn callback_execute(&self,current:&ActorBinding,f:&[u8],cancel:&AtomicBool,execute:impl FnOnce(&[u8],&[u8])->Result<Reply,Failure>)->Result<CallbackReply,Failure>{
         remaining(cancel,self.broker.deadline)?;
         if current!=&self.actor || !(37..=MAX_CALLBACK_PAYLOAD).contains(&f.len())||
             f[0]!=2||f[1]!=CALLBACK_OP||frame_u64(&f[2..10])!=self.seq||
@@ -535,7 +552,7 @@ impl BrokerOperation<'_>{
         let mut next=self.next.try_lock().map_err(|_|Failure::Busy)?;
         if *next!=seq{return Err(Failure::Rejected);}
         *next=next.checked_add(1).ok_or(Failure::Rejected)?;
-        let result=self.broker.execute_with(meta,body,cancel,make);
+        let result=execute(meta,body);
         let (status,mime,body,refusal)=match result{
             Ok(r)=>{
                 if r.seq!=seq||r.source!=self.source.policy.source{return Err(Failure::Rejected);}

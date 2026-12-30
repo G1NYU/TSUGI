@@ -1,0 +1,78 @@
+//! Typed native operation plan carried by one existing V2 pipe Work item.
+//! No bridge deserialization, no package activation, no URL from renderer.
+//! The actor must derive this plan only after verified registry admission and
+//! matching current process generation, DB handle relationship and manifest.
+use super::{Op,FAILED};
+use crate::read_source_broker::{ActorBinding,BrokerOperation,ReaderOp};
+use crate::read_source_broker::profiles::{ReviewedSourceBroker,CatalogueMode,CatalogueTarget,
+    StoredMangaTarget,StoredChapterTarget,StoredPageLocator};
+use serde_json::Value;
+use std::sync::{Arc,atomic::AtomicBool};
+use std::time::Instant;
+
+pub(super) struct MangaTarget {pub(super) handle:i32,pub(super) locator:String}
+pub(super) struct ChapterTarget {pub(super) manga:MangaTarget,pub(super) handle:i32,pub(super) locator:String}
+pub(super) enum Target {
+    Catalogue{page:u32,search:Option<String>},
+    Details(MangaTarget),
+    Pages(ChapterTarget),
+    Image{chapter:ChapterTarget,manifest_digest:[u8;32],pages:Vec<Value>,slot:usize},
+}
+pub(super) enum BrokerPlan {
+    Reviewed{profile:Arc<ReviewedSourceBroker>,binding:ActorBinding,target:Target},
+    #[cfg(test)]
+    Authored{broker:Arc<crate::read_source_broker::SourceBroker>,binding:ActorBinding},
+}
+pub(super) struct Scope<'a>{
+    binding:&'a ActorBinding,
+    operation:BrokerOperation<'a>,
+    #[cfg(test)]
+    authored:bool,
+}
+impl MangaTarget{
+    fn stored<'a>(&'a self,b:&ActorBinding)->StoredMangaTarget<'a>{
+        StoredMangaTarget{source:b.source,package_sha256:b.package_sha256,generation:b.generation,
+            manga_handle:self.handle,manga_locator:&self.locator}
+    }
+}
+impl ChapterTarget{
+    fn stored<'a>(&'a self,b:&ActorBinding)->StoredChapterTarget<'a>{
+        StoredChapterTarget{manga:self.manga.stored(b),chapter_handle:self.handle,chapter_locator:&self.locator}
+    }
+}
+impl BrokerPlan{
+    pub(super) fn begin(&self,op:Op,source:i64,seq:u64,deadline:Instant)->Result<Scope<'_>,&'static str>{
+        match self{
+            Self::Reviewed{profile,binding,target}=>{
+                if binding.source!=source{return Err(FAILED)}
+                let operation=match (op,target){
+                    (Op::Catalogue,Target::Catalogue{page,search})=>
+                        profile.begin_catalogue(binding.clone(),seq,CatalogueTarget{
+                            mode:search.as_deref().map_or(CatalogueMode::Popular,CatalogueMode::Search),page:*page},deadline),
+                    (Op::Manga,Target::Details(manga))=>profile.begin_details(binding.clone(),seq,manga.stored(binding),deadline),
+                    (Op::Chapter,Target::Pages(chapter))=>profile.begin_pages(binding.clone(),seq,chapter.stored(binding),deadline),
+                    (Op::Page,Target::Image{chapter,manifest_digest,pages,slot})=>
+                        profile.begin_exact_page_image(binding.clone(),seq,StoredPageLocator{
+                            source:binding.source,package_sha256:binding.package_sha256,generation:binding.generation,
+                            manga_handle:chapter.manga.handle,chapter_handle:chapter.handle,manga_locator:&chapter.manga.locator,
+                            chapter_locator:&chapter.locator,manifest_digest:*manifest_digest,pages,slot:*slot},deadline),
+                    _=>return Err(FAILED),
+                }.map_err(|_|FAILED)?;
+                Ok(Scope{binding,operation,#[cfg(test)]authored:false})
+            },
+            #[cfg(test)]
+            Self::Authored{broker,binding}=>{
+                if source!=binding.source||!matches!(op,Op::Catalogue){return Err(FAILED)}
+                let operation=broker.begin(binding.clone(),seq,ReaderOp::Catalogue,deadline).map_err(|_|FAILED)?;
+                Ok(Scope{binding,operation,authored:true})
+            }
+        }
+    }
+}
+impl Scope<'_>{
+    pub(super) fn callback(&self,frame:&[u8],cancel:&AtomicBool)->Result<Vec<u8>,&'static str>{
+        #[cfg(test)]
+        if self.authored{return self.operation.callback_authored(self.binding,frame,cancel).map(|r|r.bytes).map_err(|_|FAILED)}
+        self.operation.callback(self.binding,frame,cancel).map(|r|r.bytes).map_err(|_|FAILED)
+    }
+}
