@@ -1,0 +1,94 @@
+
+name: Actual shared thin runtime and generic authored source boundary
+on:
+  push:
+    branches: [research/tsugi-thin-runtime-actual-boundary]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  actual-standard:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Exact successful static runtime and separate authored source artifacts
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52797124786'
+          if ($run.head_sha -cne 'ad08f42d0d565124f0895217c0539350be352b0a' -or $run.conclusion -cne 'success') {throw 'Exact reviewed static producer required'}
+          $expected=@(
+            @{id=18260861785;name='thin-native-callback-runtime-static';size=156131373;sha='aedba0aea085f05ebf6f4e052a02ff45d87c7157517a1da6d171ba462c32a64a';file='runtime.zip'},
+            @{id=18261365104;name='thin-native-callback-authored-source-static';size=9803;sha='1864329147ea1852a36e19231d233cf03c35bbb4faca3fe8fbf7e198514d0e88';file='authored.zip'}
+          )
+          foreach ($item in $expected) {
+            $uri="https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$($item.id)"
+            $a=Invoke-RestMethod -Headers $headers -Uri $uri
+            if ($a.name -cne $item.name -or $a.expired -or $a.size_in_bytes -ne $item.size -or $a.digest -cne ('sha256:'+$item.sha) -or $a.workflow_run.id -ne 52797124786) {throw 'Exact artifact provenance mismatch'}
+            $file=Join-Path $env:RUNNER_TEMP $item.file
+            Invoke-WebRequest -Headers $headers -Uri ($uri+'/zip') -OutFile $file
+            if ((Get-Item $file).Length -ne $item.size -or (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $item.sha) {throw 'Exact downloaded artifact bytes mismatch'}
+          }
+          Remove-Item Env:GH_TOKEN
+          python tools/reader-source-compat/stage-actual-shared-runtime.py (Join-Path $env:RUNNER_TEMP 'runtime.zip') (Join-Path $env:RUNNER_TEMP 'authored.zip') (Join-Path $env:RUNNER_TEMP 'actual-shared')
+          if ($LASTEXITCODE -ne 0) {throw 'Exact safe artifact extraction'}
+      - name: Authored probe compile, native exact controller and standard worker AST preflight
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $lab=Join-Path $PWD 'tools/reader-source-compat'
+          $native=Join-Path $PWD 'packages/desktop/core/src/native_reader_containment'
+          $stage=Join-Path $env:RUNNER_TEMP 'actual-shared'
+          $classes=Join-Path $stage 'probe-classes'
+          $probe=Join-Path $stage 'probe-source'
+          New-Item -ItemType Directory -Path $classes,$probe|Out-Null
+          & javac --release 17 -d $classes (Join-Path $lab 'TsugiSharedRuntimeProbe.java')
+          if ($LASTEXITCODE -ne 0) {throw 'Authored probe compile'}
+          & jar --create --file (Join-Path $probe 'probe.jar') -C $classes .
+          if ($LASTEXITCODE -ne 0) {throw 'Authored probe archive'}
+          $probeSha=(Get-FileHash (Join-Path $probe 'probe.jar') -Algorithm SHA256).Hash.ToLowerInvariant()
+          python (Join-Path $lab 'shared-probe-pins.py') (Join-Path $stage 'java-assets') $probe (Join-Path $stage 'shared_probe_pins.hpp') 'fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345' $probeSha
+          if ($LASTEXITCODE -ne 0) {throw 'Exact native static pins'}
+          Copy-Item (Join-Path $lab 'shared-runtime-standard-parent.ps1') (Join-Path $stage 'standard-parent.ps1')
+          Copy-Item (Join-Path $lab 'shared-runtime-standard-worker.ps1') (Join-Path $stage 'standard-worker.ps1')
+          foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $stage $script),[ref]$tokens,[ref]$errors)|Out-Null
+            if ($errors.Count -ne 0) {$errors|Format-List;throw 'PowerShell AST preflight failed'}
+          }
+          $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) {throw 'MSVC missing'}
+          $bat=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd.exe /s /c "`"$bat`" >nul && set" | ForEach-Object {if ($_ -match '^([^=]+)=(.*)$') {[Environment]::SetEnvironmentVariable($matches[1],$matches[2],'Process')}}
+          if ($LASTEXITCODE -ne 0) {throw 'VC environment'}
+          Push-Location $stage
+          try {
+            & cl /nologo /EHsc /std:c++17 /O2 /MT /DUNICODE /D_UNICODE /DTSUGI_READER_SHARED_RUNTIME_QA "/I$native" "/I$stage" (Join-Path $lab 'shared-runtime-probe.cpp') (Join-Path $native 'shared_runtime.cpp') (Join-Path $native 'native_source.cpp') /Fe:containment.exe
+            if ($LASTEXITCODE -ne 0) {throw 'Compile native shared/source controllers'}
+          } finally {Pop-Location}
+      - name: Actual genuine standard account shared runtime A/B/A and generic authored sources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          & (Join-Path $env:RUNNER_TEMP 'actual-shared/standard-parent.ps1')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-shared-runtime-standard-proof
+          path: |
+            ${{ runner.temp }}/actual-shared/containment.log
+            ${{ runner.temp }}/actual-shared/standard-token.json
+            ${{ runner.temp }}/actual-shared/shared_probe_pins.hpp
+          if-no-files-found: warn
+          retention-days: 7

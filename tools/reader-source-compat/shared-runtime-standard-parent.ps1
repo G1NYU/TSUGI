@@ -33,6 +33,7 @@ try {
     # Authored class + pinned jlinked runtime only, never a publisher JAR.
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'java-assets') -Destination (Join-Path $root 'java-assets') -Recurse
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'probe-source') -Destination (Join-Path $root 'probe-source') -Recurse
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'authored-source') -Destination (Join-Path $root 'authored-source') -Recurse
     $hash=(Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'containment.exe') -Algorithm SHA256).Hash
     if ((Get-FileHash -LiteralPath (Join-Path $root 'containment.exe') -Algorithm SHA256).Hash -cne $hash) { throw 'Fixture exe copied incorrectly' }
     $parent=[Diagnostics.Process]::GetCurrentProcess()

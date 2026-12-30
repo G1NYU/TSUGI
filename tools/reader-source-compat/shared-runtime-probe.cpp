@@ -4,7 +4,8 @@
 #endif
 #include "ordinary_controller.hpp"
 #include "shared_runtime.hpp"
-#include "shared_probe_pins.hpp" // generated from exact independently pinned final artifact
+#include "shared_probe_pins.hpp"
+#include "generic-native-probe.hpp" // generated from exact independently pinned final artifact
 #include <iostream>
 
 using namespace tsugi_reader_lab;
@@ -89,8 +90,8 @@ void exercise(const SharedPublicRuntime& runtime,const VerifiedBundle& source,PS
 // read-only independently downloaded verified artifacts, not arbitrary paths.
 int wmain(int argc,wchar_t**argv){
     try{
-        require(argc==5,"probe arguments");
-        const fs::path original(argv[1]),probeOriginal(argv[2]),root(argv[3]);
+        require(argc==6,"probe arguments");
+        const fs::path original(argv[1]),probeOriginal(argv[2]),root(argv[3]),authoredJar(argv[5]);
         const std::wstring mode(argv[4]);require(mode==L"first"||mode==L"reuse","exact probe mode");
         require(root.is_absolute()&&root==root.lexically_normal()&&root.filename()==L"shared-runtime-probe","owned probe root");
         Handle token;require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"standard probe token");
@@ -118,8 +119,9 @@ int wmain(int argc,wchar_t**argv){
         std::vector<ManifestEntry> entries=shared_probe_pins::runtime_manifest();
         std::vector<ManifestEntry> probe=shared_probe_pins::probe_manifest();
         VerifiedBundle jarInput(probeOriginal,probe);
+        const auto readerSources=root/L"reader-sources";
         if(mode==L"first"){
-            mkdir(runtimeParent,rootAcl);
+            mkdir(runtimeParent,rootAcl);mkdir(readerSources,rootAcl);
             publish(probeOriginal,sourceA,probe,jarA);publish(probeOriginal,sourceB,probe,jarB);
             mkdir(writableA,dataA);mkdir(writableA/L"tmp",dataA);mkdir(writableA/L"profile",dataA);
             mkdir(writableB,dataB);mkdir(writableB/L"tmp",dataB);mkdir(writableB/L"profile",dataB);
@@ -138,6 +140,8 @@ int wmain(int argc,wchar_t**argv){
         exercise(*runtime,sb,b.sid,writableB,sourceA/L"probe.jar",writableA,nativePrivate);
         exercise(*runtime,sa,a.sid,writableA,sourceB/L"probe.jar",writableB,nativePrivate);
         runtime->verify_retained();sa.recheck();sb.recheck();
+        std::vector<const wchar_t*> cp;for(auto p:shared_probe_pins::classpath)cp.push_back(p);
+        generic_probe::run(*runtime,readerSources,authoredJar,cp);
         // Confirm exact untouched peer/native sentinel bytes after all three
         // real children have reached Job0. No false successful denial.
         for(auto path:{writableA/L"peer-sentinel",writableB/L"peer-sentinel",nativePrivate}){

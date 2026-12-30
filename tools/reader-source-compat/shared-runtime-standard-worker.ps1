@@ -75,12 +75,14 @@ public static class TsugiWorkerDesktop {
     $probe=Join-Path $root 'probe-source'
     if ((Get-FileHash -LiteralPath (Join-Path $probe 'probe.jar') -Algorithm SHA256).Hash.ToLowerInvariant() -cne [string]$config.probe_sha256) { throw 'Authored probe hash mismatch' }
     $stageRoot=Join-Path $env:TEMP 'shared-runtime-probe'
+    $authoredJar=Join-Path $root 'authored-source/cdb803e573a0d80f59f8cdcc79a20752ef1203c60c90d8346c3347c39b869cab.jar'
+    if ((Get-FileHash -LiteralPath $authoredJar -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'cdb803e573a0d80f59f8cdcc79a20752ef1203c60c90d8346c3347c39b869cab' -or (Get-Item -LiteralPath $authoredJar).Length -ne 9658) {throw 'Exact authored generic source mismatch'}
     function Invoke-OwnedProbe([string]$mode,[bool]$shouldPass){
-        $lines=@(& $exe $javaRoot $probe $stageRoot $mode 2>&1 | ForEach-Object { "$_" })
+        $lines=@(& $exe $javaRoot $probe $stageRoot $mode $authoredJar 2>&1 | ForEach-Object { "$_" })
         $code=$LASTEXITCODE
         $lines|Write-Host
         if ($shouldPass) {
-            if ($code -ne 0 -or @($lines|Where-Object {$_ -ceq 'A_B_A_SHARED_RUNTIME_JOB0_GREEN'}).Count -ne 1 -or @($lines|Where-Object {$_ -ceq 'SHARED_RUNTIME_SOURCE_BOUNDARY_GREEN'}).Count -ne 3 -or @($lines|Where-Object {$_ -ceq 'ordinary fixture process exit0; Job active0 naturally'}).Count -ne 3) {throw 'Exact shared runtime A/B/A failure'}
+            if ($code -ne 0 -or @($lines|Where-Object {$_ -ceq 'A_B_A_SHARED_RUNTIME_JOB0_GREEN'}).Count -ne 1 -or @($lines|Where-Object {$_ -ceq 'SHARED_RUNTIME_SOURCE_BOUNDARY_GREEN'}).Count -ne 3 -or @($lines|Where-Object {$_ -ceq 'ordinary fixture process exit0; Job active0 naturally'}).Count -ne 6 -or @($lines|Where-Object {$_ -ceq 'ACTUAL_GENERIC_SIGNED_AUTHORED_FACTORY_AND_BOTH_SELECTED_CALLBACKS_JOB0_GREEN'}).Count -ne 1) {throw 'Exact shared runtime A/B/A failure'}
         } elseif ($code -eq 0 -or @($lines|Where-Object {$_ -ceq 'SHARED_RUNTIME_PROBE_REFUSED'}).Count -ne 1 -or @($lines|Where-Object {$_ -ceq 'A_B_A_SHARED_RUNTIME_JOB0_GREEN'}).Count -ne 0) {throw 'Tamper not refused'}
         return ,$lines
     }
