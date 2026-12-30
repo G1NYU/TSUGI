@@ -4,6 +4,8 @@ pub mod community;
 #[cfg(windows)]
 pub mod github_progress_export;
 pub mod read_engines;
+#[cfg(any(test,feature="native-reader-experiment"))]
+pub(crate) mod read_source_broker;
 #[cfg(feature="native-reader-experiment")]
 pub mod read_native_state;
 #[cfg(feature="native-reader-experiment")]

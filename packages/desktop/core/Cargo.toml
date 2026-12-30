@@ -30,7 +30,8 @@ serde.workspace = true
 serde_json.workspace = true
 url = "2"
 time = "0.3"
-ureq = "3.4"
+ureq = "=3.5.2" # Reader broker uses pinned unversioned transport API
+httparse = "=1.10.1" # Existing locked HTTP parser, raw response guard
 roxmltree = "0.20"
 getrandom = "0.4"
 base64 = "0.22"
@@ -46,3 +47,6 @@ zip = { version = "8.6", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.build-dependencies]
 cc = { version = "=1.8.0", optional = true }
+
+[dev-dependencies]
+rustls = { version = "=0.23.46", default-features = false, features = ["std", "ring", "tls12"] }
