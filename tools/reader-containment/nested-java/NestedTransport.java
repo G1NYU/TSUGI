@@ -99,7 +99,12 @@ public final class NestedTransport {
         if(mime.length!=mimeLen||data.length!=size)throw new EOFException();
         if(status==0)throw new IOException("native request refused");
         if(status<200||status>=300||mimeLen==0)throw new IOException("native response rejected");
+        // Only native bounded MIME/length, never arbitrary remote headers.
+        for(byte v:mime) if(v<32||v>126)throw new IOException("native MIME invalid");
+        String mimeValue=new String(mime,StandardCharsets.US_ASCII);
+        MediaType type=MediaType.get(mimeValue);
         return new Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(status).message("OK")
-            .body(ResponseBody.create(data,MediaType.get(new String(mime,StandardCharsets.US_ASCII)))).build();
+            .header("Content-Type",mimeValue).header("Content-Length",Integer.toString(data.length))
+            .body(ResponseBody.create(data,type)).build();
     }
 }

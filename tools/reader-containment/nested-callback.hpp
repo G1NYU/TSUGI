@@ -53,7 +53,7 @@ inline std::string response_for(const Callback& c,uint64_t seq){
       return reply(seq,200,"application/json",R"json({"filtered":true})json");
     case 3:
       require(c.meta==meta(seq,"GET",std::string(url)+"/redirect",h,0)&&c.body.empty(),"exact authored redirect fixture");
-      return reply(seq,200,"application/json",R"json({"redirected":true})json");
+      return reply(seq,200,"text/html; charset=utf-8","<p>Fixture redirect</p>");
     case 4:
       require(c.meta==meta(seq,"GET",std::string(url)+"/catalogue?q=Fixture%20Second",R"json({"name":"Authorization","value":"synthetic forbidden"},)json"+h,0)&&c.body.empty(),"exact rejected auth request");
       return reply(seq,0,"","");
@@ -133,10 +133,10 @@ inline void run(const VerifiedBundle& bundle,const fs::path& data,PSID sid){
       auto c=decode(pipes.read_frame(deadline),seq);
       pipes.send_small(response_for(c,seq));
     }
-    auto expected=header(OP);expected.push_back(1);expected+="NESTED_ASYNC_CALL_BINDING_OK";
+    auto expected=header(OP);expected.push_back(1);expected+="NESTED_ASYNC_NATIVE_MEDIA_HEADERS_OK";
     require(pipes.read_frame(deadline)==expected,"exact final V2 frame and stale callback denial");pipes.finish();
   }
-  std::printf("WINDOWS_CONTAINED_NESTED_ASYNC_CALL_BINDING_OK elapsed_ms=%llu\n",(unsigned long long)(GetTickCount64()-start));
+  std::printf("WINDOWS_CONTAINED_NESTED_ASYNC_NATIVE_MEDIA_HEADERS_OK elapsed_ms=%llu\n",(unsigned long long)(GetTickCount64()-start));
   for(const auto mode:{"bad-source","bad-op","bad-seq"}){
     OrdinaryChild child(bundle,sid,data,AuthoredFixture::NestedV2);Pipes pipes(child);pipes.send_outer(mode);
     auto frame=pipes.read_frame(GetTickCount64()+10000);bool rejected=false;

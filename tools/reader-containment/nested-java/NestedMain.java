@@ -10,7 +10,13 @@ public final class NestedMain {
     static final AtomicInteger dns=new AtomicInteger(),net=new AtomicInteger();
     static void req(boolean value){if(!value)throw new AssertionError();}
     static String body(OkHttpClient c,Request r)throws IOException{
-        try(Response res=c.newCall(r).execute()){return res.body().string();}
+        try(Response res=c.newCall(r).execute()){
+            req(res.headers().size()==2&&res.header("Content-Type").equals(res.body().contentType().toString()));
+            byte[] data=res.body().bytes();
+            req(res.header("Content-Length").equals(Integer.toString(data.length)));
+            if(r.url().encodedPath().equals("/redirect"))req(res.header("Content-Type").equals("text/html; charset=utf-8"));
+            return new String(data,StandardCharsets.UTF_8);
+        }
     }
     static String asyncBody(OkHttpClient c,Request r)throws Exception{
         Thread owner=Thread.currentThread();
@@ -21,7 +27,11 @@ public final class NestedMain {
             public void onResponse(Call received,Response response){
                 try(response){
                     if(received!=call||Thread.currentThread()==owner)throw new IOException("not actual async callback");
-                    completion.complete(response.body().string());
+                    if(response.headers().size()!=2||!response.header("Content-Type").equals("application/json")||
+                        !response.header("Content-Type").equals(response.body().contentType().toString()))throw new IOException("exact native MIME header");
+                    byte[] data=response.body().bytes();
+                    if(!response.header("Content-Length").equals(Integer.toString(data.length)))throw new IOException("exact native length header");
+                    completion.complete(new String(data,StandardCharsets.UTF_8));
                 }catch(Throwable e){completion.completeExceptionally(e);}
             }
         });
@@ -70,7 +80,7 @@ public final class NestedMain {
             req(mode.equals("normal"));
             req(asyncBody(client,request).equals("{\"title\":\"Fixture\"}"));
             req(asyncBody(client,new Request.Builder().url("https://fixture.example.com/search").post(RequestBody.create("{\"q\":\"Fixture Second\"}".getBytes(StandardCharsets.UTF_8),MediaType.get("application/json"))).build()).equals("{\"filtered\":true}"));
-            req(body(client,new Request.Builder().url("https://fixture.example.com/redirect").build()).equals("{\"redirected\":true}"));
+            req(body(client,new Request.Builder().url("https://fixture.example.com/redirect").build()).equals("<p>Fixture redirect</p>"));
             try{body(client,request.newBuilder().header("Authorization","synthetic forbidden").build());throw new AssertionError();}catch(IOException expected){}
             try{body(client,request.newBuilder().url("https://127.0.0.1/catalogue").build());throw new AssertionError();}catch(IOException expected){}
             req(dns.get()==0&&net.get()==0&&NoSocket.attempts.get()==0);
@@ -92,7 +102,7 @@ public final class NestedMain {
             try {body(client,request);throw new AssertionError();}catch(IOException expected){}
             base.dispatcher().executorService().shutdown();
             req(base.dispatcher().executorService().awaitTermination(2,java.util.concurrent.TimeUnit.SECONDS));
-            finalFrame(out,outer,source,"NESTED_ASYNC_CALL_BINDING_OK");
+            finalFrame(out,outer,source,"NESTED_ASYNC_NATIVE_MEDIA_HEADERS_OK");
         }finally{if(NestedTransport.isActive())NestedTransport.end();}
     }
 }
