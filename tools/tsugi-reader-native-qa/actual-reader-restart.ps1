@@ -217,7 +217,7 @@ function Assert-NoLegacyRuntime([Diagnostics.Process]$App,[switch]$RequireState)
   }
   if(@($actual|Where-Object {$_.CommandLine -match '(?i)Suwayomi-Server\.jar|suwayomi\.tachidesk'}).Count){throw 'Legacy heavy Reader server started'}
   if((Test-Path -LiteralPath (Join-Path $data 'reading/database.mv.db')) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'TSUGI/reading/database.mv.db'))){throw 'Legacy heavy database appeared in fresh native Reader profile'}
-  if($RequireState -and !(Test-Path -LiteralPath (Join-Path $data 'native-reader-fixture-v2') -PathType Container)){throw 'Actual native profile state absent'}
+  if($RequireState -and !(Test-Path -LiteralPath (Join-Path $data 'native-reader-fixture-v3') -PathType Container)){throw 'Actual native profile state absent'}
   if(@($actual|Where-Object {$_.Name -ieq 'msedgewebview2.exe'}).Count -lt 1){throw 'Actual bundled app WebView2 process missing'}
   return @($actual|ForEach-Object { $row=@{pid=[int]$_.ProcessId;name=$_.Name}; if($javaWitness.ContainsKey($row.pid)){$row.host=$javaWitness[$row.pid]};$row })
 }
@@ -293,7 +293,7 @@ function Invoke-ActualUi([string]$Mode,[string]$Output,[string]$Prior=''){
         if(!$fileChosen){$fileChosen=[TsugiOwnedLocalDialog]::Choose([uint32]$app.Id,$localFixturePath)}
         elseif(!$importConfirmed){$importConfirmed=[TsugiOwnedLocalDialog]::Confirm([uint32]$app.Id)}
       }
-      if(!$hostObserved -and $Mode -cin @('first','resume','local','local-restart') -and (Test-Path -LiteralPath "$Output.page-ready" -PathType Leaf)){
+      if(!$hostObserved -and $Mode -cin @('first','resume','local','local-restart','registry','registry-restart') -and (Test-Path -LiteralPath "$Output.page-ready" -PathType Leaf)){
         $actual=@(Assert-NoLegacyRuntime $app -RequireState)
         $expectedJava=if($Mode -ceq 'first'){1}else{0}
         if(@($actual|Where-Object {$_.name -match '^(?i:javaw?\.exe)$'}).Count -ne $expectedJava){throw 'Actual chapter Java process count differs from online/offline contract'}
@@ -303,7 +303,7 @@ function Invoke-ActualUi([string]$Mode,[string]$Output,[string]$Prior=''){
       }
       if($clock.ElapsedMilliseconds -gt 8*60*1000){throw 'Actual UI acceptance timed out'}
     }
-    if($p.ExitCode -eq 0 -and $Mode -cin @('first','resume','local','local-restart') -and !$hostObserved){throw 'Actual chapter host lifecycle witness absent'}
+    if($p.ExitCode -eq 0 -and $Mode -cin @('first','resume','local','local-restart','registry','registry-restart') -and !$hostObserved){throw 'Actual chapter host lifecycle witness absent'}
     if($Mode -ceq 'local' -and (!$fileChosen -or !$importConfirmed)){throw 'Exact owned native picker and confirmation were not both witnessed'}
     if($out.Wait(1000)){Write-Host $out.Result}
     if($p.ExitCode -ne 0){throw ('Actual UI failed: '+$(if($err.Wait(1000)){$err.Result}else{'no stderr'}))}
@@ -321,6 +321,25 @@ try{
   $homeWitness=Invoke-ActualUi 'home-first' (Join-Path $Evidence 'home-first.json')
   $localTree=@(Assert-HomeLocal $app)
   $report.iterations+=@(@{phase='home-first';pid=$firstPID;actual_ui=$homeWitness;processes=$localTree})
+  $registry=Invoke-ActualUi 'registry' (Join-Path $Evidence 'registry-first.json')
+  if(!$registry.phases.synthetic_add_refused -or !$registry.phases.passive_no_host_verified){throw 'Actual initial registry refusal/zero-host proof absent'}
+  $localTree=@(Assert-HomeLocal $app)
+  $report.iterations+=@(@{phase='registry-first';pid=$firstPID;actual_ui=$registry;processes=$localTree})
+  # Prove registry refusal persists across a genuine restart while the
+  # library is still empty: no eager saved-cover fetch can confound passive
+  # registry's no-host witness.
+  $registryPid=$app.Id
+  Close-ExactApp $app $exe
+  $app.Dispose()
+  $app=$null
+  Assert-Hash $exe $ExeSha256
+  $app=Start-Actual
+  if($app.Id -eq $registryPid){throw 'Registry persistence did not reopen an independent app process'}
+  $registry=Invoke-ActualUi 'registry-restart' (Join-Path $Evidence 'registry-restart.json')
+  if(!$registry.phases.refusal_persisted -or !$registry.phases.passive_no_host_verified){throw 'Actual durable registry refusal/zero-host proof absent'}
+  $localTree=@(Assert-HomeLocal $app)
+  $report.iterations+=@(@{phase='registry-restart';pid=$app.Id;actual_ui=$registry;processes=$localTree})
+  $firstPID=$app.Id; $firstStarted=$app.StartTime
   $first=Invoke-ActualUi 'first' $firstOutput
   $tree=Assert-NoLegacyRuntime $app -RequireState
   $report.iterations+=@(@{phase='first';pid=$firstPID;actual_ui=$first;processes=$tree})
@@ -363,7 +382,7 @@ try{
   $app=$null
   Assert-Hash $exe $ExeSha256
   $report.result='passed'
-  Write-Host 'PASS actual native Reader catalogue/details/library/download, offline exact resume without Java, local CBZ native picker/confirmation, decoded bytes and real restart.'
+  Write-Host 'PASS actual passive native registry refusal, exact admitted catalogue/details/library/download, offline exact resume without Java, local CBZ native picker/confirmation and real restart.'
 }catch{
   $report.result='failed'
   $report.error=$_.Exception.Message

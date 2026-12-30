@@ -1,7 +1,7 @@
 name: Native Reader actual bridge harness syntax
 on:
   push:
-    branches: [research/tsugi-native-reader-queue-bridge-qa]
+    branches: [research/tsugi-native-reader-registry-combined-qa]
     paths:
       - .github/workflows/native-reader-bridge-harness-syntax.yml
       - tools/tsugi-reader-native-qa/**

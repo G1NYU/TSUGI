@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 const [portStr, mode, fixturePath, evidencePath, firstEvidencePath] = process.argv.slice(2);
 const port = Number(portStr);
 if (!Number.isInteger(port) || port < 1024 || port > 65535 ||
-    !['first','resume','home-first','home-restart','local','local-restart'].includes(mode) || !fixturePath || !evidencePath || (['resume','local','local-restart'].includes(mode) && !firstEvidencePath)) throw new Error('Invalid Reader RAM test inputs');
+    !['first','resume','home-first','home-restart','local','local-restart','registry','registry-restart'].includes(mode) || !fixturePath || !evidencePath || (['resume','local','local-restart'].includes(mode) && !firstEvidencePath)) throw new Error('Invalid Reader RAM test inputs');
 const sleep = n => new Promise(resolve => setTimeout(resolve, n));
 const deadline = (ms) => Date.now()+ms;
 async function until(fn, ms, desc) { const end=deadline(ms); let last; do {
@@ -144,15 +144,65 @@ async function snap(tag){
  const png=await call('Page.captureScreenshot',{format:'png'});
  await fs.writeFile(evidencePath+'.'+tag+'.png',Buffer.from(png.data,'base64'));
 }
+
+async function verifyPassiveRegistry(retry=false) {
+   await click(landing+' .tsugi-world-card[data-world="read"]');
+   await until(()=>exists(rail),90000,'Actual Reader rail not visible for registry');
+   await click(rail+' button[title="Extensions"], '+rail+' button[aria-label="Extensions"]');
+   const ext=root+' [data-ui="extension-browser"]';
+   await until(()=>exists(ext+' p','No matching extensions.'),45000,'Passive empty extension catalogue did not load');
+   let counts=await evaluate("(()=>{const el=document.querySelector("+JSON.stringify(ext)+");return {rows:el.querySelectorAll('[data-extension-package]').length,install:[...el.querySelectorAll('button')].filter(x=>['Install','Update','Uninstall'].includes(x.textContent.trim())).length,stores:[...el.querySelector('select[aria-label=Repository]').options].map(x=>x.value)};})()");
+   assert.deepEqual(counts,{rows:0,install:0,stores:['']},'No unadmitted publisher or install action may be projected into actual UI');
+   report.phases.passive_extension_catalogue=counts;
+   await snap('empty-extension-catalogue');
+   await click(ext+' button','Manage repositories');
+   await until(()=>exists(root+' p','No repositories added yet.'),45000,'Passive repository view not ready');
+   assert.equal(await evaluate("document.querySelectorAll("+JSON.stringify(root+' .yomi-repository-list > li')+").length"),0,'No repository registered without verified consent');
+   if(!retry){
+     // This exact private actor has no acquisition/activation dispatcher.
+     // Use only an RFC-reserved .invalid synthetic URL; the native error must
+     // arrive before network acquisition/registration. Never test a real repo.
+     const field=root+' input[aria-label="Repository index URL"]';
+     await click(field);
+     const proposed='https://registry-fixture.invalid/index.json';
+     await call('Input.insertText',{text:proposed});
+     assert.equal(await evaluate("document.querySelector("+JSON.stringify(field)+").value"),proposed);
+     await click(root+' button','Add repository');
+     await until(()=>evaluate("Array.from(document.querySelectorAll('[data-page=read] [role=alert]')).some(el=>el.textContent.includes('This action is outside the private native Reader fixture scope.'))"),45000,'Explicit unadmitted repository action was not refused by native fixture');
+     assert.equal(await evaluate("document.querySelectorAll("+JSON.stringify(root+' .yomi-repository-list > li')+").length"),0,'Refused repository must not register');
+     report.phases.synthetic_add_refused=true;
+     report.phases.repository_url_retained=await evaluate("document.querySelector("+JSON.stringify(field)+").value=== "+JSON.stringify(proposed));
+     assert.equal(report.phases.repository_url_retained,true,'Refusal must not masquerade as successful submission');
+     await snap('unadmitted-repository-refused');
+   }else{
+     report.phases.refusal_persisted=await evaluate("document.querySelectorAll("+JSON.stringify(root+' .yomi-repository-list > li')+").length===0");
+     assert.equal(report.phases.refusal_persisted,true);
+     await snap('registry-restarted-empty');
+   }
+   await hostCheckpoint(false);
+   report.phases.passive_no_host_verified=true;
+   await click(rail+' button[aria-label="Library"]');
+   await until(async()=>await exists(root+' [data-ui="unified-manga-library"]')||await exists(root+' h2','Your library is empty'),45000,'Return to real library after registry');
+   await click(rail+' button[aria-label="All media"], '+rail+' button[title="All media"]');
+   await until(()=>exists(home),45000,'Actual Home not visible after registry');
+}
+
 try{
  if(mode!=='local')await detectHome();
  if(mode==='home-first'||mode==='home-restart'){
    if(mode==='home-restart'){await upNext();report.phases.home_resume_visible=true;}
    report.phases.home_only=true;await snap(mode);
+ }else if(mode==='registry'||mode==='registry-restart'){
+   await verifyPassiveRegistry(mode==='registry-restart');
  }else if(mode==='first'){
    await click(landing+' .tsugi-world-card[data-world="read"]');
    await until(()=>exists(rail),90000,'Actual Reader rail not visible');
    await click(root+' .tsugi-reading-empty button','Browse sources');
+   await until(()=>exists('[data-ui="source-browser"] button[data-source-id='+JSON.stringify(fixture.sourceId)+']'),90000,'Actual pinned source inventory absent');
+   const inventory=await evaluate("Array.from(document.querySelectorAll('[data-ui=source-browser] button[data-source-id]')).map(el=>el.dataset.sourceId).sort()");
+   assert.deepEqual(inventory,['-922337203685477000','0','922337203685477000'],'Only exact admitted synthetic source pair and native local source zero are visible');
+   report.phases.registry_source_ids=inventory;
+   await snap('admitted-source-inventory');
    await click('[data-ui="source-browser"] button[data-source-id='+JSON.stringify(fixture.sourceId)+']');
    await clickExpression(titleButton(root),'Exact catalogue title');
    await until(()=>evaluate('Boolean('+detailTitle+')'),90000,'Exact manga title missing in actual details');
@@ -163,6 +213,7 @@ try{
    await click(root+' [data-ui="manga-detail-panel"] button','Add to library');
    await until(()=>exists(root+' [data-ui="manga-detail-panel"] button','Remove from library'),45000,'Native add-to-library confirmation absent');
    report.phases.library_saved=true;
+   await snap('combined-series-detail');
    await click(root+' button[data-reader-chapter-id='+JSON.stringify(report.chapter_id)+']');
    report.phases.first_page=await readPage(0);
    await click(reader+' button[aria-label="Next page"]');
