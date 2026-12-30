@@ -348,9 +348,25 @@ static void run(const fs::path& root,Profile& profile,const std::wstring& regist
     const char* marker=tamper?"ZSTD_WINDOWS_TAMPER_REFUSED_PRE_LOAD":"ZSTD_WINDOWS_CODEC_ROUNDTRIP_OK";
     const auto deadline=GetTickCount64()+12000;
     while(preErrors.find(marker)==std::string::npos){
-      DWORD available=0;check(PeekNamedPipe(errRead.h,nullptr,0,nullptr,&available,nullptr)!=0,"peek codec proof");
+      DWORD available=0;
+      if(!PeekNamedPipe(errRead.h,nullptr,0,nullptr,&available,nullptr)){
+        auto saved=GetLastError();WaitForSingleObject(process.h,1000);DWORD ec=0;GetExitCodeProcess(process.h,&ec);
+        std::string startupOut;DWORD count=0;
+        while(PeekNamedPipe(outRead.h,nullptr,0,nullptr,&count,nullptr)&&count){
+          char buf[1024]{};DWORD got=0;check(startupOut.size()+count<=16384&&ReadFile(outRead.h,buf,min(count,(DWORD)sizeof(buf)),&got,nullptr)&&got>0,"startup stdout diagnostic");startupOut.append(buf,got);
+        }
+        std::printf("CODEC_STARTUP_EOF=%lu exit=0x%08lx stderr=%zu stdout=%zu\n%.*s\n%.*s\n",saved,ec,preErrors.size(),startupOut.size(),(int)preErrors.size(),preErrors.c_str(),(int)startupOut.size(),startupOut.c_str());std::fflush(stdout);
+        check(false,"peek codec proof");
+      }
       if(available){char b[1024]{};DWORD got=0;check(preErrors.size()+available<=16384&&ReadFile(errRead.h,b,min(available,(DWORD)sizeof(b)),&got,nullptr)&&got>0,"read codec proof");preErrors.append(b,got);}
-      else{check(GetTickCount64()<deadline&&WaitForSingleObject(process.h,0)==WAIT_TIMEOUT,"codec proof deadline");Sleep(20);}
+      else{
+        if(GetTickCount64()>=deadline||WaitForSingleObject(process.h,0)!=WAIT_TIMEOUT){
+          DWORD ec=0;GetExitCodeProcess(process.h,&ec);
+          std::printf("CODEC_STARTUP_NO_MARKER exit=0x%08lx stderr=%zu\n%.*s\n",ec,preErrors.size(),(int)preErrors.size(),preErrors.c_str());std::fflush(stdout);
+          check(false,"codec proof deadline");
+        }
+        Sleep(20);
+      }
     }
     HMODULE modules[512]{};DWORD bytes=0;
     check(EnumProcessModulesEx(process.h,modules,sizeof(modules),&bytes,LIST_MODULES_ALL)!=0&&bytes<=sizeof(modules),"exact child module witness");
