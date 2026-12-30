@@ -15,18 +15,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Gate exact accepted native registry baseline
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = b7f0ce072b535c45ce49a7c1a945f0ec327b65f8
+          git merge-base --is-ancestor b7f0ce072b535c45ce49a7c1a945f0ec327b65f8 HEAD
           test "$(git rev-parse HEAD:tools/tsugi-reader-registry-lab/Cargo.lock)" = 44d9d87b5657c90e3027135cb81b183f59d70d62
           test "$(git rev-parse HEAD:tools/tsugi-reader-registry-lab/VerifyJar.java)" = 37a611af2bb98f7a45a79503bd2b74dfa317999e
           test "$(git rev-parse HEAD:packages/desktop/core/src/read_extension_store_lab.rs)" = e2a21de96f349946108b9bc7aafb787d9e7541b9
-          git diff --name-only HEAD^ HEAD
-          test "$(git diff --name-only HEAD^ HEAD | grep -vcE '^tools/tsugi-reader-registry-lab/(prepare_komga_passive.py|VerifyKomga.java|src/lib.rs|KOMGA-PLAN.md)$|^\.github/workflows/tsugi-reader-komga-passive-admission.yml$')" = 0
+          git diff --name-only b7f0ce072b535c45ce49a7c1a945f0ec327b65f8 HEAD
+          test "$(git diff --name-only b7f0ce072b535c45ce49a7c1a945f0ec327b65f8 HEAD | grep -vcE '^tools/tsugi-reader-registry-lab/(prepare_komga_passive.py|VerifyKomga.java|src/lib.rs|KOMGA-PLAN.md)$|^\.github/workflows/tsugi-reader-komga-passive-admission.yml$')" = 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

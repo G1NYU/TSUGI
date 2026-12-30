@@ -17,9 +17,12 @@ public final class VerifyKomga {
     byte[] manifest=null;int classes=0,count=0;long total=0;
     boolean sf=false,block=false,mf=false;
     try(JarFile file=new JarFile(jar.toFile(),true)){
+      var attributes=file.getManifest().getMainAttributes();
+      for(String key:List.of("Class-Path","Premain-Class","Agent-Class","Launcher-Agent-Class"))
+        VerifyJar.require(attributes.getValue(key)==null,"unexpected JAR manifest loader attribute");
       for(var entries=file.entries();entries.hasMoreElements();){
         var entry=entries.nextElement();String n=entry.getName();
-        VerifyJar.require(++count<=4096&&VerifyJar.path(n)&&seen.add(n.toLowerCase(Locale.ROOT)),"archive paths/duplicates");
+        VerifyJar.require(++count<=4096&&VerifyJar.path(n)&&seen.add(n.toLowerCase(Locale.ROOT)),"archive path or duplicate: "+n);
         if(entry.isDirectory())continue;
         String lower=n.toLowerCase(Locale.ROOT);
         VerifyJar.require(!lower.endsWith(".jar")&&!lower.endsWith(".apk")&&!lower.endsWith(".dll")&&!lower.endsWith(".so")

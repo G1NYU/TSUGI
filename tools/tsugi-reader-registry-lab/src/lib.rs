@@ -269,6 +269,7 @@ mod passive_komga {
       .current_dir(&root).arg("-Xmx192m").arg("-Xlog:class+load=info:file=class-load.log").arg(format!("-Djava.io.tmpdir={}",root.display()))
       .arg("-cp").arg(root.join("verifier")).arg("VerifyKomga").arg(&jar.path);
     let result=command.output()?;
+    if !result.status.success(){eprintln!("Passive authored verifier exit={:?} stderr={}",result.status.code(),String::from_utf8_lossy(&result.stderr[..result.stderr.len().min(4096)]));}
     require(result.status.success()&&result.stdout.len()<4096,"Passive JAR verification failed")?;
     let receipt=std::str::from_utf8(&result.stdout)?.trim_end_matches(['\r','\n']);
     let wanted=format!("PASSIVE_KOMGA\t{SHA}\t{CERT}\t{PKG}\t106078\t1.6.78\t1.6\tkeiyoushi.source.Generated\t191\t204");
