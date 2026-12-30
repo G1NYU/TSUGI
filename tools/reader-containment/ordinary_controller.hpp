@@ -10,6 +10,9 @@
 #include <windows.h>
 #include <userenv.h>
 #include <bcrypt.h>
+#include <aclapi.h>
+#include <sddl.h>
+#include <winnt.h>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -46,6 +49,8 @@ inline bool relative(const std::wstring& s){
   while(start<s.size()){
     size_t end=s.find(L'/',start);if(end==std::wstring::npos)end=s.size();
     auto part=s.substr(start,end-start);if(part.empty()||part==L"."||part==L".."||part.back()==L'.')return false;
+    auto stem=part.substr(0,part.find(L'.'));for(auto& c:stem)if(c>=L'A'&&c<=L'Z')c+=L'a'-L'A';
+    if(stem==L"con"||stem==L"prn"||stem==L"aux"||stem==L"nul"||(stem.size()==4&&(stem.substr(0,3)==L"com"||stem.substr(0,3)==L"lpt")&&stem[3]>=L'1'&&stem[3]<=L'9'))return false;
     for(wchar_t c:part)if(!((c>=L'a'&&c<=L'z')||(c>=L'A'&&c<=L'Z')||(c>=L'0'&&c<=L'9')||c==L'.'||c==L'-'||c==L'_'||c==L'+'))return false;
     start=end+1;
   }
@@ -88,15 +93,51 @@ inline std::vector<ManifestEntry> load_manifest_tsv(const fs::path& path){
   require(input.eof()&&!output.empty(),"complete manifest");
   return output;
 }
-inline Handle pin_directory(const fs::path& path){
-  Handle pin(CreateFileW(path.c_str(),FILE_LIST_DIRECTORY|FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
+inline void final_identity(HANDLE h,const fs::path& path){
+  wchar_t name[32768]{};DWORD n=GetFinalPathNameByHandleW(h,name,32768,FILE_NAME_NORMALIZED|VOLUME_NAME_DOS);
+  require(n>0&&n<32768,"canonical final path");
+  auto expected=L"\\\\?\\"+fs::path(path.lexically_normal()).make_preferred().wstring();
+  require(CompareStringOrdinal(name,(int)n,expected.c_str(),(int)expected.size(),TRUE)==CSTR_EQUAL,"exact final path (no alias/reparse)");
+}
+inline void exact_acl(HANDLE h,PSID user,PSID app,bool writable){
+  PSID owner=nullptr;PACL acl=nullptr;PSECURITY_DESCRIPTOR sd=nullptr;
+  DWORD rc=GetSecurityInfo(h,SE_FILE_OBJECT,OWNER_SECURITY_INFORMATION|DACL_SECURITY_INFORMATION,&owner,nullptr,&acl,nullptr,&sd);
+  struct Free{PSECURITY_DESCRIPTOR p;~Free(){if(p)LocalFree(p);}}guard{sd};
+  require(rc==ERROR_SUCCESS&&owner&&EqualSid(owner,user)&&acl,"exact stage/data owner and DACL");
+  SECURITY_DESCRIPTOR_CONTROL control{};DWORD revision=0;
+  require(GetSecurityDescriptorControl(sd,&control,&revision)&& (control&SE_DACL_PROTECTED),"protected stage/data DACL");
+  BYTE sy[SECURITY_MAX_SID_SIZE]{},ba[SECURITY_MAX_SID_SIZE]{};DWORD sn=sizeof(sy),bn=sizeof(ba);
+  require(CreateWellKnownSid(WinLocalSystemSid,nullptr,sy,&sn)&&CreateWellKnownSid(WinBuiltinAdministratorsSid,nullptr,ba,&bn),"trusted ACL SID");
+  DWORD seen=0;
+  for(DWORD i=0;i<acl->AceCount;i++){
+    void* raw=nullptr;require(GetAce(acl,i,&raw),"ACL entry");auto* ace=(ACCESS_ALLOWED_ACE*)raw;
+    require(ace->Header.AceType==ACCESS_ALLOWED_ACE_TYPE&&!(ace->Header.AceFlags&(INHERIT_ONLY_ACE|INHERITED_ACE)),"explicit allow only");
+    PSID sid=&ace->SidStart;DWORD flag=EqualSid(sid,user)?1:EqualSid(sid,sy)?2:EqualSid(sid,ba)?4:EqualSid(sid,app)?8:0;
+    require(flag&&!(seen&flag),"exact ACL principals");seen|=flag;
+    GENERIC_MAPPING mapping{FILE_GENERIC_READ,FILE_GENERIC_WRITE,FILE_GENERIC_EXECUTE,FILE_ALL_ACCESS};
+    DWORD mask=ace->Mask;MapGenericMask(&mask,&mapping);
+    const DWORD appMask=writable?(FILE_GENERIC_READ|FILE_GENERIC_WRITE|FILE_GENERIC_EXECUTE|DELETE):(FILE_GENERIC_READ|FILE_GENERIC_EXECUTE);
+    require(mask==(flag==8?appMask:FILE_ALL_ACCESS),"exact ACL rights");
+  }
+  require(seen==15,"all and only four exact principals");
+  if(writable){
+    PACL label=nullptr;PSECURITY_DESCRIPTOR sdLabel=nullptr;
+    DWORD labelRc=GetSecurityInfo(h,SE_FILE_OBJECT,LABEL_SECURITY_INFORMATION,nullptr,nullptr,nullptr,&label,&sdLabel);
+    Free labelGuard{sdLabel};require(labelRc==ERROR_SUCCESS&&label&&label->AceCount==1,"explicit low mandatory label");
+    void* raw=nullptr;require(GetAce(label,0,&raw),"label entry");auto* ml=(SYSTEM_MANDATORY_LABEL_ACE*)raw;
+    PSID labelSid=&ml->SidStart;require(ml->Header.AceType==SYSTEM_MANDATORY_LABEL_ACE_TYPE&&ml->Mask==SYSTEM_MANDATORY_LABEL_NO_WRITE_UP&&IsValidSid(labelSid)&&*GetSidSubAuthority(labelSid,*GetSidSubAuthorityCount(labelSid)-1)==SECURITY_MANDATORY_LOW_RID,"exact low label");
+  }
+}
+inline Handle pin_directory(const fs::path& path,bool writable=true){
+  Handle pin(CreateFileW(path.c_str(),FILE_LIST_DIRECTORY|FILE_READ_ATTRIBUTES|READ_CONTROL,FILE_SHARE_READ|(writable?FILE_SHARE_WRITE:0),nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
   require(pin.valid(),"pin staged directory");BY_HANDLE_FILE_INFORMATION info{};
-  require(GetFileInformationByHandle(pin.h,&info)!=0&&(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)&&!(info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT),"ordinary directory");
+  require(GetFileInformationByHandle(pin.h,&info)!=0&&(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)&&!(info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT),"ordinary directory");final_identity(pin.h,path);
   return pin;
 }
 class VerifiedBundle {
   fs::path root_;std::map<std::wstring,ManifestEntry> exact_;std::set<std::wstring> dirs_;
   std::vector<Handle> pinned_;
+  std::vector<size_t> stagePins_;
   void compare_inventory()const{
     std::set<std::wstring> seen,seenDirs;
     for(const auto& item:fs::recursive_directory_iterator(root_)){
@@ -109,7 +150,7 @@ class VerifiedBundle {
   }
 public:
   VerifiedBundle(const fs::path& root,const std::vector<ManifestEntry>& expected):root_(fs::absolute(root).lexically_normal()){
-    require(root.is_absolute()&&root.root_name().native().size()==2&&root.root_name().native().back()==L':'&&!expected.empty()&&expected.size()<=2048,"absolute manifest-owned bundle");
+    require(root==root.lexically_normal()&&root.is_absolute()&&root.root_name().native().size()==2&&root.root_name().native().back()==L':'&&!expected.empty()&&expected.size()<=2048,"absolute manifest-owned bundle");
     std::set<std::wstring> aliases;uint64_t total=0;
     for(const auto& item:expected){
       require(relative(item.relative)&&hex_digest(item.sha256)&&item.bytes<=256ull*1024*1024&&total<=512ull*1024*1024-item.bytes,"manifest bounds");
@@ -121,17 +162,19 @@ public:
     require(dirs_.size()<=1024,"manifest directory bound");
     // All ancestors and stage directories deny rename/delete while held.
     std::vector<fs::path> chain;for(auto p=root_;p!=p.root_path();p=p.parent_path())chain.push_back(p);
-    for(auto at=chain.rbegin();at!=chain.rend();++at)pinned_.push_back(pin_directory(*at));
-    for(auto& d:dirs_)pinned_.push_back(pin_directory(root_/d));
+    for(auto at=chain.rbegin();at!=chain.rend();++at){
+      bool stage=*at==root_;if(stage)stagePins_.push_back(pinned_.size());pinned_.push_back(pin_directory(*at,!stage));
+    }
+    std::set<std::wstring> dirAliases;for(auto& d:dirs_){require(dirAliases.insert(folded(d)).second,"casefold unique stage directory");stagePins_.push_back(pinned_.size());pinned_.push_back(pin_directory(root_/d,false));}
     compare_inventory();
     for(const auto& pair:exact_){
       const auto& item=pair.second;
       Handle file(CreateFileW((root_/item.relative).c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
       require(file.valid(),"pin staged file");BY_HANDLE_FILE_INFORMATION info{};
-      require(GetFileInformationByHandle(file.h,&info)!=0&&!(info.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)),"ordinary pinned file");
+      require(GetFileInformationByHandle(file.h,&info)!=0&&!(info.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))&&info.nNumberOfLinks==1,"ordinary single-link pinned file");final_identity(file.h,root_/item.relative);
       const uint64_t bytes=(uint64_t(info.nFileSizeHigh)<<32)|info.nFileSizeLow;
       require(bytes==item.bytes&&digest_file(file.h,bytes)==item.sha256,"exact staged SHA-256");
-      pinned_.push_back(std::move(file));
+      stagePins_.push_back(pinned_.size());pinned_.push_back(std::move(file));
     }
     compare_inventory();std::printf("verified immutable authored bundle %zu files, %llu bytes\n",exact_.size(),(unsigned long long)total);std::fflush(stdout);
   }
@@ -140,6 +183,7 @@ public:
   fs::path directory(const std::wstring& relative)const{require(dirs_.count(relative)==1,"manifest-owned directory");return root_/relative;}
   std::string sha(const std::wstring& relative)const{auto it=exact_.find(relative);require(it!=exact_.end(),"manifest owned digest");return it->second.sha256;}
   void recheck()const{compare_inventory();}
+  void verify_acl(PSID user,PSID app)const{for(size_t i:stagePins_)exact_acl(pinned_[i].h,user,app,false);}
 };
 inline DWORD tokenword(HANDLE token,TOKEN_INFORMATION_CLASS c){
   DWORD value=0,n=0;require(GetTokenInformation(token,c,&value,sizeof(value),&n)!=0,"token flag");return value;
@@ -165,7 +209,7 @@ struct AttributeList {
   ~AttributeList(){if(ptr)DeleteProcThreadAttributeList(ptr);}
   void add(DWORD_PTR k,void* v,SIZE_T n){require(UpdateProcThreadAttribute(ptr,0,k,v,n,nullptr,nullptr)!=0,"attributes entry");}
 };
-enum class AuthoredFixture { PipeV1, MangoV2 };
+enum class AuthoredFixture { PipeV1, MangoV2, PipeNoRead, PipeStall };
 class OrdinaryChild {
   // Caller retains the verified immutable bundle and owning AppContainer
   // profile until this object, and all its IO transport handles, are closed.
@@ -185,22 +229,29 @@ class OrdinaryChild {
   void kill_owned()noexcept{
     if(!job_.valid()||finished_)return;
     TerminateJobObject(job_.h,14);if(process_.valid())WaitForSingleObject(process_.h,2000);
+    if(!drained(2000))std::fputs("owned Job failed to report active=0 before kill-on-close guard\n",stderr);
     // Last handle close is still a kernel kill-on-close guard.
   }
 public:
   OrdinaryChild(const VerifiedBundle& bundle,PSID exactProfile,const fs::path& privateData,AuthoredFixture fixture):bundle_(bundle){
     require(exactProfile&&IsValidSid(exactProfile)&&privateData.is_absolute(),"exact owned profile");
     Handle token;require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"parent token");
-    require(tokenword(token.h,TokenElevation)==0&&integrity(token.h)==SECURITY_MANDATORY_MEDIUM_RID&&!admin_enabled(token.h),"genuine non-elevated medium parent");
+    require(tokenword(token.h,TokenElevation)==0&&tokenword(token.h,TokenIsAppContainer)==0&&integrity(token.h)==SECURITY_MANDATORY_MEDIUM_RID&&!admin_enabled(token.h),"genuine non-elevated medium parent");
+    auto parentUser=tokeninfo(token.h,TokenUser);auto user=reinterpret_cast<TOKEN_USER*>(parentUser.data())->User.Sid;
+    const DWORD session=tokenword(token.h,TokenSessionId);require(session!=0,"interactive parent session");
+    bundle_.verify_acl(user,exactProfile);
     const auto bundleName=folded(bundle_.root().lexically_normal().generic_wstring())+L"/";
     const auto dataName=folded(privateData.lexically_normal().generic_wstring())+L"/";
     require(bundleName.rfind(dataName,0)!=0&&dataName.rfind(bundleName,0)!=0,"separate immutable/writable roots");
-    dataPins_.push_back(pin_directory(privateData));
+    require(privateData==privateData.lexically_normal()&&privateData.root_name().native().size()==2,"canonical data root");
+    std::vector<fs::path> chain;for(auto p=privateData;p!=p.root_path();p=p.parent_path())chain.push_back(p);
+    for(auto at=chain.rbegin();at!=chain.rend();++at)dataPins_.push_back(pin_directory(*at));
+    exact_acl(dataPins_.back().h,user,exactProfile,true);
     bundle_.recheck();
     const auto java=bundle_.file(L"jre/bin/java.exe");
     std::wstring classpath,mainAndArgs;
-    if(fixture==AuthoredFixture::PipeV1){
-      classpath=bundle_.directory(L"classes").wstring();mainAndArgs=L"TsugiPipeFixture normal";
+    if(fixture!=AuthoredFixture::MangoV2){
+      classpath=bundle_.directory(L"classes").wstring();mainAndArgs=L"TsugiPipeFixture "+std::wstring(fixture==AuthoredFixture::PipeNoRead?L"no-read":fixture==AuthoredFixture::PipeStall?L"stall":L"normal");
     }else{
       classpath=bundle_.file(L"host/tsugi-mango-pipe.jar").wstring()+L";"+bundle_.file(L"host/runtime.jar").wstring()+L";"+bundle_.file(L"host/bcprov.jar").wstring();
       const auto fixtureJar=bundle_.file(L"fixture.jar");
@@ -208,7 +259,7 @@ public:
       mainAndArgs=L"mango.host.MainKt tsugi-fixture-pipe "+quote(fixtureJar.wstring())+L" "+std::wstring(sha.begin(),sha.end());
     }
     const auto data=privateData.wstring();const auto tmp=(privateData/L"tmp").wstring(),profile=(privateData/L"profile").wstring();
-    dataPins_.push_back(pin_directory(tmp));dataPins_.push_back(pin_directory(profile));
+    dataPins_.push_back(pin_directory(tmp));exact_acl(dataPins_.back().h,user,exactProfile,true);dataPins_.push_back(pin_directory(profile));exact_acl(dataPins_.back().h,user,exactProfile,true);
     std::wstring command=quote(java.wstring())+L" -XX:+UseSerialGC -Xmx256m -Xss512k -XX:TieredStopAtLevel=1 -XX:-UsePerfData -Djava.awt.headless=true "+
       quote(L"-Djava.io.tmpdir="+tmp)+L" "+quote(L"-Duser.home="+profile)+L" -cp "+quote(classpath)+L" "+mainAndArgs;
     wchar_t system[32768]{};DWORD wn=GetWindowsDirectoryW(system,32768);require(wn>0&&wn<32768,"system directory");
@@ -222,7 +273,8 @@ public:
     decoy.h=CreateEventW(&inheritable,TRUE,FALSE,nullptr);require(decoy.valid(),"unlisted decoy");
     HANDLE allowed[]={inputRead.h,outputWrite.h,errorWrite.h};
     SECURITY_CAPABILITIES caps{};caps.AppContainerSid=exactProfile; // zero capabilities, ordinary only
-    AttributeList attributes(2);attributes.add(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,&caps,sizeof(caps));attributes.add(PROC_THREAD_ATTRIBUTE_HANDLE_LIST,allowed,sizeof(allowed));
+    ULONG64 mitigations=PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_REMOTE_ALWAYS_ON|PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_LOW_LABEL_ALWAYS_ON|PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_PREFER_SYSTEM32_ALWAYS_ON;
+    AttributeList attributes(3);attributes.add(PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY,&mitigations,sizeof(mitigations));attributes.add(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,&caps,sizeof(caps));attributes.add(PROC_THREAD_ATTRIBUTE_HANDLE_LIST,allowed,sizeof(allowed));
     STARTUPINFOEXW si{};si.StartupInfo.cb=sizeof(si);si.StartupInfo.dwFlags=STARTF_USESTDHANDLES;
     si.StartupInfo.hStdInput=inputRead.h;si.StartupInfo.hStdOutput=outputWrite.h;si.StartupInfo.hStdError=errorWrite.h;si.lpAttributeList=attributes.ptr;
     job_.h=CreateJobObjectW(nullptr,nullptr);require(job_.valid(),"owned job");JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim{};
@@ -234,7 +286,11 @@ public:
     try{
       if(!AssignProcessToJobObject(job_.h,process_.h)){TerminateProcess(process_.h,14);WaitForSingleObject(process_.h,2000);require(false,"assign owned job");}
       Handle childToken;require(OpenProcessToken(process_.h,TOKEN_QUERY,&childToken.h)!=0,"created token");
-      auto package=tokeninfo(childToken.h,TokenAppContainerSid),capabilities=tokeninfo(childToken.h,TokenCapabilities);
+      auto package=tokeninfo(childToken.h,TokenAppContainerSid),capabilities=tokeninfo(childToken.h,TokenCapabilities),childUser=tokeninfo(childToken.h,TokenUser);
+      require(EqualSid(reinterpret_cast<TOKEN_USER*>(childUser.data())->User.Sid,user)&&tokenword(childToken.h,TokenSessionId)==session,"exact same user SID and session");
+      PROCESS_MITIGATION_IMAGE_LOAD_POLICY imagePolicy{};
+      require(GetProcessMitigationPolicy(process_.h,ProcessImageLoadPolicy,&imagePolicy,sizeof(imagePolicy))&&imagePolicy.NoRemoteImages&&imagePolicy.NoLowMandatoryLabelImages&&imagePolicy.PreferSystem32Images,"actual image load mitigation flags");
+      std::puts("actual mitigation: NoRemote=1 NoLowLabel=1 PreferSystem32=1; same user SID/session");
       require(tokenword(childToken.h,TokenIsAppContainer)==1&&tokenword(childToken.h,TokenElevation)==0&&!admin_enabled(childToken.h)&&integrity(childToken.h)==SECURITY_MANDATORY_LOW_RID&&
         reinterpret_cast<TOKEN_GROUPS*>(capabilities.data())->GroupCount==0&&EqualSid(reinterpret_cast<TOKEN_APPCONTAINER_INFORMATION*>(package.data())->TokenAppContainer,exactProfile),"zero-cap exact low nonadmin child");
       using Compare=BOOL (WINAPI*)(HANDLE,HANDLE);auto module=GetModuleHandleW(L"kernelbase.dll");

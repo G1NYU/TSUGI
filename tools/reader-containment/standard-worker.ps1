@@ -75,8 +75,18 @@ public static class TsugiWorkerDesktop {
     Write-Host "Verified exact actual adapted Mango fixture bundle files: $($seen.Count)"
     $manifestTsv=Join-Path $env:TEMP 'owned-java-manifest.tsv'
     $manifest.files | ForEach-Object { '{0}' -f ($_.path + [char]9 + [string]$_.bytes + [char]9 + $_.sha256) } | Set-Content -LiteralPath $manifestTsv -Encoding ascii
-    & $exe --mango $javaRoot $manifestTsv 2>&1 | ForEach-Object { Write-Host $_ }
-    if ($LASTEXITCODE -ne 0) { throw "Containment returned $LASTEXITCODE" }
+    for($trial=1;$trial -le 3;$trial++){
+        Write-Host "BENCH trial=$trial"
+        if($trial -eq 2){
+            & $exe --mango $javaRoot $manifestTsv 2>&1 | ForEach-Object { Write-Host $_ }
+            if($LASTEXITCODE -ne 0){throw 'New fixture failed'}
+            & (Join-Path $root 'old-bench.ps1') -Runtime (Join-Path $root 'old-runtime')
+        }else{
+            & (Join-Path $root 'old-bench.ps1') -Runtime (Join-Path $root 'old-runtime')
+            & $exe --mango $javaRoot $manifestTsv 2>&1 | ForEach-Object { Write-Host $_ }
+            if($LASTEXITCODE -ne 0){throw 'New fixture failed'}
+        }
+    }
 } catch {
     Write-Host ('WORKER FAILURE: ' + $_.Exception.Message)
     Write-Host $_.ScriptStackTrace

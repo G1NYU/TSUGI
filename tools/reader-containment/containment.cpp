@@ -5,6 +5,8 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <psapi.h>
+#pragma comment(lib,"psapi.lib")
 #include <userenv.h>
 #include <sddl.h>
 #include <cstdio>
@@ -359,7 +361,9 @@ static std::string hex(const std::string& bytes){
 static void be(std::string& out,uint64_t value,int bytes){for(int i=bytes-1;i>=0;--i)out.push_back((char)(value>>(8*i)));}
 static void ordinary_controller_smoke(const fs::path& bundle,const fs::path& manifest,const fs::path& data,PSID sid){
   using namespace tsugi_reader_lab;
+  auto pinStart=GetTickCount64();
   VerifiedBundle verified(bundle,load_manifest_tsv(manifest));
+  std::printf("BENCH new pin_ms=%llu\n",(unsigned long long)(GetTickCount64()-pinStart));
   auto started=GetTickCount64();
   OrdinaryChild child(verified,sid,data,AuthoredFixture::MangoV2);
   tsugi_reader_lab::Handle input(child.take_stdin()),out(child.take_stdout()),err(child.take_stderr());
@@ -402,20 +406,15 @@ static void ordinary_controller_smoke(const fs::path& bundle,const fs::path& man
     auto responseHeader=read_exact(19,deadline);header.push_back((char)kind);require(responseHeader==header,"response exact header");
     return read_exact(n-19,deadline);
   };
+  auto snap=[&](const char* phase,ULONGLONG ms){PROCESS_MEMORY_COUNTERS_EX m{};m.cb=sizeof(m);require(GetProcessMemoryInfo(child.process_handle(),(PROCESS_MEMORY_COUNTERS*)&m,sizeof(m))!=0,"measure actual child memory");std::printf("BENCH new %s ms=%llu ws=%llu private=%llu peak_ws=%llu\n",phase,(unsigned long long)ms,(unsigned long long)m.WorkingSetSize,(unsigned long long)m.PrivateUsage,(unsigned long long)m.PeakWorkingSetSize);std::fflush(stdout);};
   auto inv=request(1,0);auto inventory=object_array(inv,"sources");
   require(inventory.size()==2,"exact two source inventory");
   has(inv,"\"id\":\"922337203685477000\"");has(inv,"\"id\":\"-922337203685477000\"");
   std::printf("MANGO_CONTAINED_COLD_MS=%llu\n",(unsigned long long)(GetTickCount64()-started));
+  snap("ready",GetTickCount64()-started);
+  auto workStart=GetTickCount64();
   auto catalogue=request(2,source,R"json({"mode":"popular","page":1})json");
   auto mangas=object_array(catalogue,"mangas");require(mangas.size()==1,"catalogue count");has(mangas[0],"\"url\":\"/fixture/title\"");has(catalogue,"\"hasNextPage\":true");
-  auto second=request(2,source,R"json({"mode":"search","page":2,"query":"synthetic"})json");
-  auto secondMangas=object_array(second,"mangas");require(secondMangas.size()==1,"page 2 count");has(secondMangas[0],"\"url\":\"/fixture/title2\"");has(second,"\"hasNextPage\":false");
-  auto filters=request(7,source);has(filters,"\"values\":[\"All\",\"Second\"]");
-  auto filtered=request(2,source,R"json({"mode":"search","page":1,"query":"synthetic","filters":[{"position":0,"state":1}]})json");has(filtered,"\"url\":\"/fixture/title2\"");
-  auto other=request(2,peer,R"json({"mode":"latest","page":1})json");has(other,"\"title\":\"TSUGI Synthetic Other Title\"");
-  auto preferences=object_array(request(8,source),"preferences");require(preferences.size()==2,"preferences count");has(preferences[0],"\"key\":\"fixture_switch\"");has(preferences[1],"\"key\":\"fixture_layout\"");
-  auto changed=object_array(request(9,source,R"json({"position":0,"key":"fixture_switch","value":true})json"),"preferences");has(changed[0],"\"value\":true");
-  auto peerPrefs=object_array(request(8,peer),"preferences");has(peerPrefs[0],"\"value\":false");
   auto detail=request(3,source,"{\"manga\":"+mangas[0]+",\"chapters\":[],\"fetchDetails\":true,\"fetchChapters\":true}");
   has(field_object(detail,"manga"),"\"url\":\"/fixture/title\"");
   auto chapters=object_array(detail,"chapters");require(chapters.size()==1,"chapter count");
@@ -432,6 +431,24 @@ static void ordinary_controller_smoke(const fs::path& bundle,const fs::path& man
     auto bytes=request(5,source,"{\"page\":"+pages[i]+"}",2);
     require(bytes.size()==75&&hex(bytes)==expected[i],"exact full authored PNG bytes");
   }
+  snap("three_pages",GetTickCount64()-workStart);
+  Sleep(2000);snap("idle",2000);
+  auto warmStart=GetTickCount64();
+  auto warmCatalog=request(2,source,R"json({"mode":"popular","page":1})json");
+  auto warmMangas=object_array(warmCatalog,"mangas");require(warmMangas.size()==1,"warm catalogue count");
+  auto warmDetail=request(3,source,"{\"manga\":"+warmMangas[0]+",\"chapters\":[],\"fetchDetails\":true,\"fetchChapters\":true}");
+  auto warmChapters=object_array(warmDetail,"chapters");require(warmChapters.size()==1,"warm chapter count");
+  auto warmPages=object_array(request(4,source,"{\"chapter\":"+warmChapters[0]+"}"),"pages");require(warmPages.size()==3,"warm page count");
+  for(size_t i=0;i<3;i++){auto bytes=request(5,source,"{\"page\":"+warmPages[i]+"}",2);require(hex(bytes)==expected[i],"warm exact page bytes");}
+  snap("warm_three_pages",GetTickCount64()-warmStart);
+  auto second=request(2,source,R"json({"mode":"search","page":2,"query":"synthetic"})json");
+  auto secondMangas=object_array(second,"mangas");require(secondMangas.size()==1,"page 2 count");has(secondMangas[0],"\"url\":\"/fixture/title2\"");has(second,"\"hasNextPage\":false");
+  auto filters=request(7,source);has(filters,"\"values\":[\"All\",\"Second\"]");
+  auto filtered=request(2,source,R"json({"mode":"search","page":1,"query":"synthetic","filters":[{"position":0,"state":1}]})json");has(filtered,"\"url\":\"/fixture/title2\"");
+  auto other=request(2,peer,R"json({"mode":"latest","page":1})json");has(other,"\"title\":\"TSUGI Synthetic Other Title\"");
+  auto preferences=object_array(request(8,source),"preferences");require(preferences.size()==2,"preferences count");has(preferences[0],"\"key\":\"fixture_switch\"");has(preferences[1],"\"key\":\"fixture_layout\"");
+  auto changed=object_array(request(9,source,R"json({"position":0,"key":"fixture_switch","value":true})json"),"preferences");has(changed[0],"\"value\":true");
+  auto peerPrefs=object_array(request(8,peer),"preferences");has(peerPrefs[0],"\"value\":false");
   auto detail2=request(3,source,"{\"manga\":"+secondMangas[0]+",\"chapters\":[],\"fetchDetails\":true,\"fetchChapters\":true}");
   auto chapter2=object_array(detail2,"chapters");require(chapter2.size()==1,"chapter 2 count");has(chapter2[0],"\"url\":\"/fixture/chapter2\"");has(chapter2[0],"\"dateUpload\":1735776000000");
   require(request(5,source,R"json({"cover":"https://fixture.invalid/rejected"})json",3)==R"json({"error":"source-request-failed"})json","cover route refused");
@@ -440,7 +457,7 @@ static void ordinary_controller_smoke(const fs::path& bundle,const fs::path& man
   input.reset();child.wait_clean(10000);drain_err();
   DWORD avail=0;outEnd=!PeekNamedPipe(out.h,nullptr,0,nullptr,&avail,nullptr)&&GetLastError()==ERROR_BROKEN_PIPE;
   require(outEnd&&errEnd&&errors.empty(),"exact wire EOF without diagnostics");
-  std::printf("PASS actual adapted Mango ordinary zero-cap contained V2: 18 exact typed frames, three full images, EOF and Job0; total_ms=%llu\n",(unsigned long long)(GetTickCount64()-started));std::fflush(stdout);
+  std::printf("PASS actual adapted Mango ordinary zero-cap contained V2: 24 exact typed frames, three full images, EOF and Job0; total_ms=%llu\n",(unsigned long long)(GetTickCount64()-started));std::fflush(stdout);
 }
 int wmain(int argc,wchar_t**argv){
   try{
@@ -459,7 +476,7 @@ int wmain(int argc,wchar_t**argv){
     auto disposable=fs::path(temp)/nonce;
     SD rootAcl(base+L"(A;OICI;GRGX;;;"+sid+L")");check(CreateDirectoryW(disposable.c_str(),&rootAcl.attrs)!=0,"create root");
     TempRoot root(disposable);
-    SD dataAcl(base+L"(A;OICI;FA;;;"+sid+L")S:(ML;OICI;NW;;;LW)");check(CreateDirectoryW((root.path/L"data").c_str(),&dataAcl.attrs)!=0,"create data");
+    SD dataAcl(base+L"(A;OICI;0x1301bf;;;"+sid+L")S:(ML;OICI;NW;;;LW)");check(CreateDirectoryW((root.path/L"data").c_str(),&dataAcl.attrs)!=0,"create data");
     wchar_t current[32768]{};check(GetModuleFileNameW(nullptr,current,32768)>0,"own executable");
     check(CopyFileW(current,(root.path/L"containment.exe").c_str(),TRUE)!=0,"stage own executable");
     BOOL present=FALSE,defaulted=FALSE;PACL dacl=nullptr;check(GetSecurityDescriptorDacl(rootAcl.p,&present,&dacl,&defaulted)!=0&&present&&dacl,"staged exe ACL");

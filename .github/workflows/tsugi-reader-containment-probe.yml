@@ -1,7 +1,7 @@
-name: TSUGI actual adapted Mango authored standard-account containment
+name: TSUGI paired old Reader vs contained Mango Windows benchmark
 on:
   push:
-    branches: [research/tsugi-reader-mango-contained-v2]
+    branches: [research/tsugi-reader-runtime-benchmark]
 permissions:
   contents: read
   actions: read
@@ -20,8 +20,8 @@ jobs:
         working-directory: tools/reader-containment
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '000fbecd25db68c3b7bd0aa8297c07280171011a' -or (git rev-parse HEAD^).Trim() -cne 'b9544a8968b0928a5fe1d04e2163606e793fbb1f') {throw 'Wrong controller source'}
-          foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
+          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne 'd82302f9aba6fdb15d32a90937a6dfb0ce28d808') {throw 'Wrong controller source'}
+          foreach ($script in @('standard-parent.ps1','standard-worker.ps1','old-bench.ps1')) {
             $tokens=$null; $errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
             if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
@@ -44,7 +44,18 @@ jobs:
           $env:TSUGI_MANGO_CONTAINED_ARCHIVE=$archive
           python tools/reader-containment/stage-mango.py
           if ($LASTEXITCODE -ne 0) {throw 'Exact fixture extraction failed'}
-      - name: Native gates and exact actual Mango V2 ordinary-only authored Java proof
+      - name: Fetch exact old public Reader runtime and compile exact launcher
+        shell: pwsh
+        working-directory: tools/reader-containment
+        run: |
+          $ErrorActionPreference='Stop'
+          & ./fetch-read-tools.ps1 -Destination (Join-Path $PWD 'old-runtime')
+          $javac=Join-Path $env:JAVA_HOME_21_X64 'bin/javac.exe'
+          New-Item -ItemType Directory -Path old-runtime/launcher | Out-Null
+          & $javac --release 21 -d old-runtime/launcher TsugiReadLauncher.java
+          if ($LASTEXITCODE -ne 0) {throw 'Exact old bootstrap compile failed'}
+          Write-Host "Old staged runtime bytes: $((Get-ChildItem old-runtime -Recurse -File | Measure-Object -Property Length -Sum).Sum)"
+      - name: Native gates and paired actual old/new benchmark, three interleaved process starts
         shell: pwsh
         working-directory: tools/reader-containment
         run: |
@@ -60,12 +71,12 @@ jobs:
           cl /nologo /EHsc /std:c++17 /O2 /MT /DUNICODE /D_UNICODE containment.cpp /Fe:containment.exe
           if ($LASTEXITCODE -ne 0) {throw 'Compile failed'}
           Get-FileHash containment.exe -Algorithm SHA256
-          foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
+          foreach ($script in @('standard-parent.ps1','standard-worker.ps1','old-bench.ps1')) {
             $tokens=$null; $errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
             if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
           }
-          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '000fbecd25db68c3b7bd0aa8297c07280171011a' -or (git rev-parse HEAD^).Trim() -cne 'b9544a8968b0928a5fe1d04e2163606e793fbb1f') {throw 'Reusable controller source changed'}
+          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne 'd82302f9aba6fdb15d32a90937a6dfb0ce28d808') {throw 'Reusable controller source changed'}
           & .\standard-parent.ps1
       - uses: actions/upload-artifact@v4
         if: always()
