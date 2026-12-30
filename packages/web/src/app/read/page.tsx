@@ -18,6 +18,10 @@ import { discordShareActions } from '@/components/media/discord-share';
 import { mangaShare } from '@/lib/discord-share-model';
 import { CardContextMenu, CardContextMenuHost, type CardContextAction } from '@/components/media/card-context-menu';
 import { ProviderMark } from '@/components/provider-mark';
+import { TsugiIcon } from '@/components/tsugi-icons';
+import { useReaderSeriesMetadata } from './use-reader-series-metadata';
+import { SeriesProviderLabel, SeriesRatings, SeriesMetadataExtras, seriesProviderName, seriesStatus, seriesCountry, seriesFormat } from './reader-series-metadata-ui';
+import type { ReaderSeriesMetadataIdentity } from './series-artwork';
 import { BrushBack as FiArrowLeft, BrushBook as FiBookOpen, BrushRight as FiChevronRight, BrushCompass as FiCompass, BrushGrid as FiGrid, BrushSearch as FiSearch, BrushHistory as FiClock, BrushRefresh as FiRefreshCw, BrushBookmark as FiBookmark, BrushFolder as FiFolder, BrushBell as FiBell, BrushPlus as FiPlus, BrushCheck as FiCheck } from '@/components/tsugi-icons';
 import mangaEmptyArt from '@/assets/design/resume/manga-volume.webp';
 import React from 'react';
@@ -27,7 +31,7 @@ import { Trans } from '@lingui/react/macro';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { TsugiWorkspaceSettingsIcon, BrushDownload, BrushSliders } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
-import { closeReadingChapter, readRequest, readImage, peekReaderCover, supportsSourceWebview, supportsDeviceSync, type ReadAction } from '@/lib/hosts/shell/reading';
+import { closeReadingChapter, readRequest, readImage, peekReaderCover, supportsSourceWebview, supportsDeviceSync, supportsNativeReaderRegistry, supportsNativeReaderTracking, type ReadAction } from '@/lib/hosts/shell/reading';
 import { ChapterReader } from './chapter-reader';
 import { RedoBrowser, RedoReader, RedoRepositoryPane, useRedoWorkspace } from './redo-workspace';
 import { ReaderRepositoryOrigin, repositoryAddress } from './repository-origin';
@@ -42,7 +46,7 @@ import { LandscapeSpotlight } from '@/components/landscape-spotlight';
 import { SeriesBackdrop, type HeroCover } from './series-backdrop';
 import { lookupMissingCover, mayLookUpCover, readCoverFallback, saveCoverFallback } from './cover-fallback';
 import { ReaderSettings } from './reader-settings';
-import { DeviceSyncSettings, deviceSyncStatus, type DeviceSyncStatus } from './device-sync';
+import { DeviceSyncSettings, deviceSyncStatus, checkedDeviceSyncStatus, type DeviceSyncStatus, type RemotePageOffset } from './device-sync';
 import { ReaderImportMenu, ReaderTransferSettings, matchesTransferSettings, type ReaderTransferTarget } from './reader-transfer-settings';
 import { ReaderDownloads, DownloadFeedback, useReaderDownloads } from './reader-downloads';
 import { MAX_DOWNLOAD_SELECTION } from './reader-downloads-state';
@@ -54,6 +58,8 @@ import { SourceFeed, useSourceFeed } from './source-feed';
 import type { FeedManga } from './source-feed-state';
 import { extensionSourceKey, groupInstalledSources, preferredSourceMember, readPreferredSourceLanguages, savePreferredSourceLanguage, READER_LANGUAGE_CHOICES, readReaderLanguages, readerLanguageMatches, saveReaderLanguages, normalizedContentWarning, readHiddenSourceLanguages, saveSourceLanguageEnabled, saveSourceLanguagePreset, sourceLanguageEnabled, sourceLanguages, sourceMatchesFilters, uniqueSourceLanguages, type ContentFilter, type SourceLanguagePreset, type SourceMetadata as Source } from './source-metadata';
 import { SourceSettings } from './source-settings';
+import { SourcePermissions } from './source-permissions';
+import { canInstallReaderExtension, canUpdateReaderExtension, canUninstallReaderExtension, checkedNativeExtensionResult, checkedNativeUninstallResult, type ExtensionAdmission } from './native-reader-registry';
 import { GlobalSearchExtensionSection, type GlobalSearchVariant } from './global-search-extension-section';
 import { ReaderLanguageToggle, SourceLanguageMenu, SourceLanguageSettings } from './source-language-controls';
 import { SourceIcon } from './source-icon';
@@ -68,12 +74,25 @@ import { chapterGroups, neighboringChapter, readerResumeChapter, nextUnreadChapt
 import { BrushHeading } from '@/components/brush-heading';
 import './yomi.css';
 import './manga-shelf.css';
+import './reader-series-polish.css';
 
 type Nodes<T> = { nodes: T[]; totalCount: number };
 type Store = { indexUrl: string; name: string };
-type Extension = { storeIndexUrl?: string | null; pkgName: string; name: string; lang: string; versionName: string; versionCodeLong?: string; isInstalled: boolean; isObsolete: boolean; hasUpdate?: boolean; contentWarning?: string | null };
+type Extension = { storeIndexUrl?: string | null; pkgName: string; name: string; lang: string; versionName: string; versionCodeLong?: string; isInstalled: boolean; isObsolete: boolean; hasUpdate?: boolean; contentWarning?: string | null; admission?: ExtensionAdmission; admissionReason?: string | null };
 type ExtensionUpdateResult = { package: string; status: 'updated' | 'rolled-back'; versionName: string; checkpointId: string; error?: string };
-type ExtensionUpdateNotice = { package: string; name: string; status: 'updated' | 'rolled-back' | 'failed'; message: string };
+type ExtensionUpdateNotice = { package: string; name: string; status: 'updated' | 'rolled-back' | 'failed' | 'cancelled'; message: string };
+function admissionLabel(admission: ExtensionAdmission | undefined) {
+  switch(admission) {
+    case 'review-required': return t({id:'Review required',message:'Review required'});
+    case 'metadata-only': return t({id:'Metadata only · Unsupported',message:'Metadata only · Unsupported'});
+    case 'untrusted': return t({id:'Publisher not trusted',message:'Publisher not trusted'});
+    case 'ambiguous': return t({id:'Conflicting repository offers',message:'Conflicting repository offers'});
+    case 'owned-elsewhere': return t({id:'Installed from another repository',message:'Installed from another repository'});
+    case 'obsolete': return t({id:'Obsolete',message:'Obsolete'});
+    case 'installed': return t({id:'Installed',message:'Installed'});
+    default: return t({id:'Admission unavailable',message:'Admission unavailable'});
+  }
+}
 function extensionUpdateLabel(name: string) { return t({ id: 'Select update for {name}', message: `Select update for ${name}` }); }
 function sourceSettingsLabel(name: string) { return t({ id: 'Settings for {name}', message: `Settings for ${name}` }); }
 function contentWarningLabel(value: unknown) {
@@ -183,6 +202,9 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [settingsPage, setSettingsPage] = React.useState<SettingsPage>(null);
   const [syncStatus,setSyncStatus]=React.useState<DeviceSyncStatus|null>(null);
   const syncSupported=supportsDeviceSync();
+  const nativeRegistry=supportsNativeReaderRegistry();
+  const nativeTracking=supportsNativeReaderTracking();
+  const trackingAvailable=!nativeRegistry||nativeTracking;
   const [settingsQuery, setSettingsQuery] = React.useState('');
   const [transferTarget,setTransferTarget]=React.useState<ReaderTransferTarget|null>(null);
   const [transferBusy,setTransferBusy]=React.useState(false);
@@ -223,6 +245,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [sourcesLoaded, setSourcesLoaded] = React.useState(false);
   const [sourceRefreshFailed, setSourceRefreshFailed] = React.useState(false);
   const [sourceSettings, setSourceSettings] = React.useState<Source | null>(null);
+  const [permissionSource, setPermissionSource] = React.useState<Source | null>(null);
   const [libraryFilter, setLibraryFilter] = useBrowseChoice('manga-query','');
   const [librarySort, setLibrarySort] = useBrowseChoice('manga-sort','title');
   const [libraryView, setLibraryView] = useBrowseChoice('manga-view','all');
@@ -359,7 +382,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   }, [visible, busy, localImportOpen, reader, vaultComicTarget, consumeVaultComic, localImport.controller]);
 
   const websiteStatus = useExtensionWebsiteStatus(extensions?.nodes,
-    visible && tab === 'browse' && browseTab === 'extensions' && !busy && checkVisibleExtensionSites);
+    !nativeRegistry && visible && tab === 'browse' && browseTab === 'extensions' && !busy && checkVisibleExtensionSites);
 
   async function run(work: () => Promise<void>) {
     if (lock.current) return;
@@ -370,11 +393,15 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   }
   function syncDevices() {
     void run(async()=>{
-      setSyncStatus(await readRequest<DeviceSyncStatus>({kind:'device-sync-now'}));
+      const status=checkedDeviceSyncStatus(await readRequest<unknown>({kind:'device-sync-now'}),nativeRegistry,nativeRegistry);
+      setSyncStatus(status);
       setSettingsReturn(null);
       await loadLibrary();
       await loadHistory();
-      if(tab!=='settings')toast.success(t({id:'Reading progress synced',message:'Reading progress synced'}));
+      if(tab!=='settings'){
+        if(status.nativeChapterSync&&(status.status==='synced-with-conflicts'||!!status.unverifiedPageOffsets))toast.info(t({id:'Sync finished with items to review. Open Device sync.',message:'Sync finished with items to review. Open Device sync.'}));
+        else toast.success(status.nativeChapterSync?t({id:'Chapter metadata synced',message:'Chapter metadata synced'}):t({id:'Reading progress synced',message:'Reading progress synced'}));
+      }
     });
   }
   React.useEffect(()=>{
@@ -449,7 +476,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       updatesOnly: state === 'updates', obsoleteOnly: state === 'obsolete', contentWarning: content || undefined,
     });
     setExtensions(result);
-    setSelectedExtensions(previous => previous.filter(pkg => result.nodes.some(extension => extension.pkgName === pkg && extension.isInstalled && extension.hasUpdate && !extension.isObsolete)));
+    setSelectedExtensions(previous => previous.filter(pkg => result.nodes.some(extension => extension.pkgName === pkg && canUpdateReaderExtension(extension,nativeRegistry))));
     setOffset(next);
     setAppliedFilter(term);
   }
@@ -497,7 +524,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       if (!current()) return;
       if (inventory.complete !== true) throw new Error(t({ id: 'The installed source list is incomplete. Retry global search.', message: 'The installed source list is incomplete. Retry global search.' }));
       const hidden = readHiddenSourceLanguages();
-      const available = inventory.nodes.filter(item => item.id !== '0' && sourceLanguageEnabled(item, hidden) && readerLanguageMatches(item.lang, enabled));
+      const available = inventory.nodes.filter(item => item.id !== '0' && (!nativeRegistry || item.permissionRecordedForVersion===true) && sourceLanguageEnabled(item, hidden) && readerLanguageMatches(item.lang, enabled));
       setGlobalSources(available);
       if (!available.length) return;
 
@@ -658,7 +685,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     setReader(null); setDetails(null); setImportedTitleKey(null); setTab('settings'); setSettingsPage(next); setSettingsQuery(initialQuery); setError('');
     content.current?.scrollTo(0, 0);
     if (next === 'reader') setReaderPreferences(readReaderPreferences());
-    if (next === 'trackers') void run(async () => setTrackers(await readRequest<Nodes<Tracker>>({ kind: 'trackers' })));
+    if (next === 'trackers' && trackingAvailable) void run(async () => setTrackers(await readRequest<Nodes<Tracker>>({ kind: 'trackers' })));
     if (next === 'repositories') void run(loadStores);
     if (next === 'device-sync') void run(async()=>setSyncStatus(await deviceSyncStatus()));
   }
@@ -870,7 +897,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       }
     });
   }
-  async function openChapter(chapter: Chapter, manga: Manga) {
+  async function openChapter(chapter: Chapter, manga: Manga, remotePageReview?:number) {
     if (!active.current) return;
     if (!reader) {
       // Only a matching mounted title can supply its original scroll position;
@@ -906,6 +933,23 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     const identity = isReaderIdentity(manga.readerIdentity) ? manga.readerIdentity : undefined;
     const index = result.isRead || !readEffectiveReaderPreferences(identity).resume ? 0 : Math.max(0, Math.min(result.lastPageRead, result.pageCount - 1));
     setReader({ chapter: { ...chapter, lastPageRead: result.lastPageRead, isRead: result.isRead }, count: result.pageCount, index, session: result.session, identity });
+    if(remotePageReview!==undefined){
+      const page=remotePageReview+1, pages=result.pageCount;
+      toast.info(page>pages?t({id:'Remote device reported page {page}, but this chapter has {pages} pages. Your saved local position was opened.',message:`Remote device reported page ${page}, but this chapter has ${pages} pages. Your saved local position was opened.`}):t({id:'Remote device reported page {page}. Compare the local artwork before navigating manually.',message:`Remote device reported page ${page}. Compare the local artwork before navigating manually.`}));
+    }
+  }
+  function reviewRemotePage(offset:RemotePageOffset) {
+    if(!syncStatus?.connected||!syncStatus.nativeChapterSync||!syncStatus.pendingOffsets?.some(row=>row.mangaId===offset.mangaId&&row.chapterId===offset.chapterId&&row.remotePageIndex===offset.remotePageIndex))return;
+    void run(async()=>{
+      // Open the exact native title/chapter at its locally saved position.
+      // No remote page offset is supplied to the native chapter/progress action.
+      const pending:{apply?:()=>void}={};
+      const data=await showManga({id:offset.mangaId,title:offset.title,inLibrary:true},true,undefined,update=>{pending.apply=update;});
+      const chapter=data?.chapters.find(item=>item.id===offset.chapterId&&item.name===offset.chapter);
+      if(!data?.manga.inLibrary||data.manga.title!==offset.title||!chapter||!pending.apply)throw Error(t({id:'The saved chapter changed. Refresh Device sync before reviewing this page.',message:'The saved chapter changed. Refresh Device sync before reviewing this page.'}));
+      setSettingsReturn(null);setSettingsPage(null);setTab('library');pending.apply();
+      await openChapter(chapter,data.manga,offset.remotePageIndex);
+    });
   }
   function showNextUnread() {
     if (!details) return;
@@ -1056,9 +1100,21 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     });
   }
   async function changeExtension(extension: Extension) {
+    // Capture what was selected before awaiting native review and refresh.
+    const uninstall=extension.isInstalled, packageName=extension.pkgName;
+    if (nativeRegistry && !(uninstall ? canUninstallReaderExtension(extension,true) : canInstallReaderExtension(extension,true))) return;
     setExtensionFailures((old) => { const next = { ...old }; delete next[extension.pkgName]; return next; });
     try {
-      await readRequest({ kind: extension.isInstalled ? 'uninstall-extension' : 'install-extension', package: extension.pkgName });
+      const response=await readRequest<unknown>({ kind: uninstall ? 'uninstall-extension' : 'install-extension', package: packageName });
+      if(nativeRegistry) {
+        const result=uninstall ? checkedNativeUninstallResult(response,packageName) : checkedNativeExtensionResult(response,packageName,'install');
+        if(result.status==='cancelled'){
+          toast.info(uninstall ? t({id:'Uninstall cancelled.',message:'Uninstall cancelled.'}) : t({id:'Installation cancelled.',message:'Installation cancelled.'}));
+          await loadExtensions(offset);
+          return;
+        }
+        if(result.status==='uninstalled')toast.success(t({id:'Extension uninstalled. Your reading data and downloads were kept.',message:'Extension uninstalled. Your reading data and downloads were kept.'}));
+      }
     } catch (error) {
       setExtensionFailures((old) => ({ ...old, [extension.pkgName]: error instanceof Error ? error.message : t({ id: "Extension operation failed.", message: "Extension operation failed." }) }));
       return;
@@ -1067,9 +1123,10 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     // A successful mutation can be followed by a failed list refresh. Keep
     // that error visible at page level even after stale rows are cleared.
     await loadExtensions(offset);
+    if(nativeRegistry) await loadSources();
   }
   async function updateExtensions(candidates: Extension[]) {
-    const batch = candidates.filter(extension => extension.isInstalled && extension.hasUpdate && !extension.isObsolete).slice(0, 100);
+    const batch = candidates.filter(extension => canUpdateReaderExtension(extension,nativeRegistry)).slice(0, 100);
     if (!batch.length) return;
     stopExtensionUpdates.current = false; setStoppingExtensions(false); setExtensionUpdateNotices([]);
     try {
@@ -1078,13 +1135,23 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         setUpdatingExtension(extension.name);
         setExtensionFailures(previous => { const next = { ...previous }; delete next[extension.pkgName]; return next; });
         try {
-          const result = await readRequest<ExtensionUpdateResult>({ kind: 'update-extension', package: extension.pkgName });
-          if (result.package !== extension.pkgName || !['updated', 'rolled-back'].includes(result.status)) throw Error(t({ id: "The extension update returned an invalid result. Check the installed version before retrying.", message: "The extension update returned an invalid result. Check the installed version before retrying." }));
-          const version = result.versionName;
-          const message = result.status === 'updated' ? t({ id: 'Updated to {version}.', message: `Updated to ${version}.` }) : result.error || t({ id: "The update failed. The previous Reader state was restored.", message: "The update failed. The previous Reader state was restored." });
+          const response = await readRequest<unknown>({ kind: 'update-extension', package: extension.pkgName });
+          let status: ExtensionUpdateNotice['status'], message: string;
+          if(nativeRegistry){
+            const result=checkedNativeExtensionResult(response,extension.pkgName,'update');
+            if(result.status==='cancelled'){status='cancelled';message=t({id:'Update cancelled.',message:'Update cancelled.'});}
+            else {status='updated';const version=result.versionName;message=t({id:'Updated to {version}.',message:`Updated to ${version}.`});}
+          }else{
+            const result=response as ExtensionUpdateResult;
+            if (result?.package !== extension.pkgName || !['updated', 'rolled-back'].includes(result.status)) throw Error(t({ id: "The extension update returned an invalid result. Check the installed version before retrying.", message: "The extension update returned an invalid result. Check the installed version before retrying." }));
+            status=result.status;
+            const version=result.versionName;
+            message=status==='updated' ? t({id:'Updated to {version}.',message:`Updated to ${version}.`}) : result.error || t({id:"The update failed. The previous Reader state was restored.",message:"The update failed. The previous Reader state was restored."});
+          }
           if (!active.current) break;
-          setExtensionUpdateNotices(previous => [...previous, { package: extension.pkgName, name: extension.name, status: result.status, message }]);
-          if (result.status === 'rolled-back') {
+          setExtensionUpdateNotices(previous => [...previous, { package: extension.pkgName, name: extension.name, status, message }]);
+          if(status==='cancelled') break;
+          if (status === 'rolled-back') {
             setExtensionFailures(previous => ({ ...previous, [extension.pkgName]: message }));
             break;
           }
@@ -1119,6 +1186,14 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     return bindings;
   },[importedTitles]);
   const catalogueEntry=(manga:Manga)=>importedBindings.get(JSON.stringify([String(manga.id),manga.sourceId,manga.readerIdentity]));
+  const detailCatalogue=details?catalogueEntry(details.manga):undefined;
+  const detailNativeFormat=details?.manga.genre?.find(genre=>/^(manga|manhwa|manhua|one shot|one-shot|oel)$/i.test(genre));
+  const detailIds=details?reviewedImportedTrackerIds(details.manga,detailCatalogue):undefined;
+  const detailMetadata=useReaderSeriesMetadata(visible&&details&&!reader&&!redoActive&&!previewManga&&!importedEntry?{
+    title:details.manga.title,author:details.manga.author,artist:details.manga.artist,
+    malId:detailIds?.get(1)?Number(detailIds.get(1)):undefined,anilistId:detailIds?.get(2)?Number(detailIds.get(2)):undefined,
+    format:detailNativeFormat?.toLowerCase().replace(' ','-') as ReaderSeriesMetadataIdentity['format'],
+  }:null,details?JSON.stringify([details.manga.id,details.manga.sourceId,details.manga.readerIdentity]):'');
   const collectionItems=React.useMemo(()=>projectReaderLibrary(library?.nodes??[],importedTitles),[library,importedTitles]);
   const collectionRows=React.useMemo(()=>filterReaderLibrary(collectionItems,libraryView,libraryFilter,categoryFilter,librarySort,categories.find(row=>row.id===categoryFilter)?.name),[collectionItems,libraryView,libraryFilter,categoryFilter,librarySort,categories]);
   const collectionWindow=libraryWindow(collectionRows,libraryPage,!!importedTitles.length);
@@ -1303,8 +1378,13 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     if (next) setHiddenSourceLanguages(next);
   }
   function browseInstalledSource(item: Source) {
+    if(nativeRegistry && item.permissionRecordedForVersion!==true){setPermissionSource(item);return;}
     setSource(item.id); setQuery(''); setBrowse(null);
     void run(() => catalogue('popular', 1, item.id, ''));
+  }
+  function permissionButton(item: Source) {
+    const name=item.displayName || item.name, language=languageLabel(item.lang);
+    return <button type="button" className="tsugi-read-action" aria-label={t({id:'Network permissions for {name} ({language})',message:`Network permissions for ${name} (${language})`})} aria-haspopup="dialog" disabled={busy} onClick={()=>setPermissionSource(item)}><Trans id="Permissions">Permissions</Trans></button>;
   }
   function renderSourceRow(item: Source, groupKey: string, languageCount: number, extensionName?: string) {
     const multiple = languageCount > 1;
@@ -1315,6 +1395,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         <span className="min-w-0 flex-1 text-left">
           <span className="yomi-source-directory-name">{multiple ? extensionName || item.name : item.displayName || item.name}</span>
           <span className="yomi-source-directory-meta"><span>{multiple ? <Trans id="{languageCount} languages">{languageCount} languages</Trans> : languageLabel(item.lang)}</span><span>{contentWarningLabel(item.contentWarning)}</span>{!multiple && item.supportsLatest && <span><Trans id="Latest supported">Latest supported</Trans></span>}{!multiple && item.isConfigurable && <span><Trans id="Configurable source">Configurable source</Trans></span>}</span>
+          {nativeRegistry && <span className="yomi-source-directory-meta" data-network-permission-recorded={item.permissionRecordedForVersion===true}>{item.permissionRecordedForVersion===true ? <Trans id="Network permission recorded">Network permission recorded</Trans> : <Trans id="Network access needs review">Network access needs review</Trans>}</span>}
           {item.extension && <>
             <span className="yomi-source-directory-meta"><span>{item.extension.name !== (multiple ? extensionName || item.name : item.displayName || item.name) && <>{item.extension.name} · </>}{versionLabel(item.extension.versionName, item.extension.isInstalled)}</span><span className="break-all">{item.extension.pkgName}</span>{item.extension.isObsolete ? <span><Trans id="Obsolete extension">Obsolete extension</Trans></span> : item.extension.hasUpdate && <span className="text-[--tsugi-accent]"><Trans id="Extension update available">Extension update available</Trans></span>}</span>
             <ReaderRepositoryOrigin index={item.extension.storeIndexUrl} name={stores.find(store => store.indexUrl === item.extension?.storeIndexUrl)?.name}/>
@@ -1322,7 +1403,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         </span><FiChevronRight className="shrink-0" aria-hidden />
       </button>
       <SourceHealthBadge source={mangaHealth(item)} announce />
-      <SourceHealthCheck source={mangaHealth(item)} disabled={busy || globalSearching} onCheck={() => void run(() => checkMangaSource(item))} />
+      {nativeRegistry && permissionButton(item)}
+      <SourceHealthCheck source={mangaHealth(item)} disabled={busy || globalSearching || nativeRegistry && item.permissionRecordedForVersion!==true} onCheck={() => void run(() => checkMangaSource(item))} />
       {item.isConfigurable && <button className="tsugi-read-action yomi-source-directory-settings" aria-label={sourceSettingsLabel(item.displayName || item.name)} disabled={busy} onClick={() => setSourceSettings(item)}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button>}
     </div>;
   }
@@ -1338,6 +1420,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   }
   function switchSourceLanguage(item: Source) {
     if (busy || !selectedSourceMembers.some(member => member.id === item.id)) return;
+    if(nativeRegistry && item.permissionRecordedForVersion!==true){setPermissionSource(item);return;}
     const saved = savePreferredSourceLanguage(preferredSourceLanguages, item);
     if (saved) setPreferredSourceLanguages(saved);
     if (item.id === source) return;
@@ -1375,8 +1458,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const visibleExtensions = (extensions?.nodes ?? []).map(extension => ({
     extension, health: extensionHealth.status(extension, extensionHealthLanguages, extensionHealthTime),
     website: websiteStatus.status(extension),
-  })).filter(row => !hideExtensionIssues || row.extension.isInstalled || (row.health !== 'recent-issue' && (row.health !== 'not-checked' || !isWebsiteWarning(row.website))));
-  const pageUpdateCount = extensions?.nodes.filter(item => item.isInstalled && item.hasUpdate && !item.isObsolete).length || 0;
+  })).filter(row => nativeRegistry || !hideExtensionIssues || row.extension.isInstalled || (row.health !== 'recent-issue' && (row.health !== 'not-checked' || !isWebsiteWarning(row.website))));
+  const pageUpdateCount = extensions?.nodes.filter(item => canUpdateReaderExtension(item,nativeRegistry)).length || 0;
   const chapterRows = details ? chapterGroups(details.chapters).map((group) => group.filter((chapter) => (chapter.name + ' ' + (chapter.scanlator || '')).toLowerCase().includes(chapterFilter.toLowerCase()) && (chapterState === 'all' || (chapterState === 'bookmarked' ? chapter.isBookmarked : (chapterState === 'read') === chapter.isRead)))).filter((group) => group.length) : [];
   if (chapterOrder === 'desc') chapterRows.reverse();
   const visibleChapters = chapterRows.flat();
@@ -1503,9 +1586,23 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     { id: 'transfer', label: t({ id: 'Import & export', message: 'Import & export' }) },
   ] as const;
 
-  const detailCatalogue=details?catalogueEntry(details.manga):undefined;
   const detailCoverKeys=details?customCoverKeys(detailCatalogue,details.manga):[];
   const detailSynopsis=details?.manga.description?cleanSynopsis(details.manga.description):'';
+  const detailRecords=detailMetadata.records;
+  const detailPrimary=detailRecords.find(row=>row.provider==='anilist'&&(row.status||row.year))??detailRecords.find(row=>row.status||row.year)??detailRecords[0];
+  const detailOrigin=detailRecords.find(row=>row.origin);
+  const detailStatus=seriesStatus(detailPrimary?.status);
+  const detailStaff=detailRecords.find(row=>row.provider==='anilist'&&row.staff.length)??detailRecords.find(row=>row.staff.length);
+  const heroStaff=detailStaff?[...new Map(detailStaff.staff.map(row=>[JSON.stringify([row.name,row.role]),row])).values()].slice(0,4):[];
+  // Source counts are computed from real source entries, not catalogue values.
+  const detailGroups=details?chapterGroups(details.chapters):[];
+  const detailReadCount=detailGroups.filter(group=>group.some(chapter=>chapter.isRead)).length;
+  const detailReleaseGroups=details?[...new Set(details.chapters.map(chapter=>chapter.scanlator?.trim()).filter((value):value is string=>!!value))]:[];
+  const detailSource=details?sources.find(item=>item.id===details.manga.sourceId):undefined;
+  const detailFormat=detailNativeFormat??seriesFormat(detailRecords.find(row=>row.provider==='mal'&&row.format)?.format??detailPrimary?.format);
+  const detailPublication=detailCatalogue?.mal?{provider:'MAL',total:detailCatalogue.mal.total,volumes:detailCatalogue.mal.volumesTotal,id:detailCatalogue.mal.malId}:
+    detailCatalogue?.anilist?{provider:'AniList',total:detailCatalogue.anilist.total,volumes:detailCatalogue.anilist.volumesTotal,id:detailCatalogue.anilist.anilistId}:undefined;
+
   const detailLibraryAction=details&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => {
     const inLibrary=!details.manga.inLibrary;
     const current=safeLoadMalCollection();
@@ -1615,27 +1712,44 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         <SeriesArtwork key={JSON.stringify([details.manga.id,details.manga.title,details.manga.author,details.manga.artist,details.manga.thumbnailUrl])} manga={details.manga} imported={catalogueEntry(details.manga)} visible={visible} fallbackEnabled={visible && coverFallback}/>
         <div className="min-w-0">
           <BrushHeading as="h2" className="text-3xl font-semibold tracking-tight">{details.manga.title}</BrushHeading>
-          {details.manga.author && <p className="mt-2 text-[--tsugi-muted]">{details.manga.author}</p>}
-          {details.manga.genre?.length ? <div className="my-3 flex flex-wrap gap-2 text-xs text-[--tsugi-muted]">{details.manga.genre.map((genre) => <span className="tsugi-manga-genre" key={genre}>{genre}</span>)}</div> : null}
+          {(heroStaff.length>0||details.manga.author||details.manga.artist)&&<div className="reader-series-credits">
+            <TsugiIcon name="people" className="reader-series-credit-icon" aria-hidden/>
+            {heroStaff.length&&detailStaff?<>{heroStaff.map(row=><span key={JSON.stringify([row.role,row.name])}>{row.role&&<small>{row.role}</small>} <strong><bdi>{row.name}</bdi></strong></span>)}<span className="reader-series-data-provider">{seriesProviderName(detailStaff.provider)}</span></>:<>{details.manga.author&&<span><small><Trans>Author</Trans></small> <strong>{details.manga.author}</strong></span>}
+            {details.manga.artist&&details.manga.artist!==details.manga.author&&<span><small><Trans>Artist</Trans></small> <strong>{details.manga.artist}</strong></span>}</>}
+          </div>}
+          <div className="reader-series-meta">
+            {detailFormat&&<span><TsugiIcon name="file" aria-hidden/>{detailFormat}</span>}
+            {detailStatus&&<span className="reader-series-status" data-status={detailStatus.tone} title={detailPrimary?seriesProviderName(detailPrimary.provider):undefined}><i aria-hidden/>{detailStatus.text}</span>}
+            {detailPrimary?.year&&<span title={seriesProviderName(detailPrimary.provider)}><TsugiIcon name="calendar" aria-hidden/>{detailPrimary.year}</span>}
+            <span className="reader-series-count"><TsugiIcon name="musicLibrary" aria-hidden/><strong>{detailGroups.length}</strong> <Trans>source chapters</Trans></span>
+            {details.manga.inLibrary&&<span className="reader-series-saved"><FiBookmark aria-hidden/><Trans>In library</Trans></span>}
+            {detailSource?.lang&&<span>{languageLabel(detailSource.lang)}</span>}
+            {detailSource&&<span>{detailSource.displayName||detailSource.name}</span>}
+          </div>
+          {details.manga.genre?.filter(genre=>genre!==detailFormat).length ? <div className="reader-series-genres">{details.manga.genre.filter(genre=>genre!==detailFormat).map((genre) => <span className="tsugi-manga-genre" key={genre}>{genre}</span>)}</div> : null}
+          <SeriesRatings records={detailRecords}/>
+          {detailSynopsis&&<div className="reader-series-intro"><a href="#reader-series-synopsis"><Trans>Full synopsis</Trans><FiChevronRight aria-hidden/></a></div>}
           <MangaReadingPosition chapters={details.chapters} lastChapterId={details.manga.lastReadChapter?.id}/>
           <div className="tsugi-series-actions">
             {details.chapters.length > 0 && <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void run(async () => { const target = readerResumeChapter(details.chapters, details.manga.lastReadChapter?.id); if (target) await openChapter(target, details.manga); else chooseReaderChapter(details.chapters); })}><FiBookOpen aria-hidden /><span><Trans id="Start or resume reading">Start or resume reading</Trans></span></button>}
             {!!nextUnread.choices.length && <button type="button" className="tsugi-read-action" disabled={busy} onClick={showNextUnread} title={nextUnread.chapter?.name}><Trans id="Next unread">Next unread</Trans></button>}
-            <button type="button" className="tsugi-read-action reader-manga-tracking" aria-expanded={trackingOpen} disabled={busy} onClick={() => setTrackingOpen(!trackingOpen)}><Trans id="Tracking">Tracking</Trans></button>
+            <button type="button" className="tsugi-read-action reader-manga-tracking" aria-expanded={trackingOpen} disabled={busy||!trackingAvailable} title={!trackingAvailable?t({id:'Tracker connections unavailable in this Reader build',message:'Tracker connections unavailable in this Reader build'}):undefined} onClick={() => setTrackingOpen(!trackingOpen)}><Trans id="Tracking">Tracking</Trans></button>
             {(!details.manga.inLibrary||!detailCoverKeys.length)&&detailLibraryAction}
           </div>
-          <MangaChapterJump key={String(details.manga.id)} chapters={details.chapters} lastChapterId={details.manga.lastReadChapter?.id} disabled={busy} onOpen={chapter=>void run(()=>openChapter(chapter,details.manga))} onVersions={jumpToChapterVersions}/>
           {details.manga.inLibrary&&<CustomCoverEditor keys={detailCoverKeys} disabled={busy} onRefresh={detailCatalogue?()=>refreshCatalogueJacket(detailCatalogue):undefined} trailingAction={detailLibraryAction}/>}
         </div>
       </aside>
       <div className="yomi-series-body">
       <div className="tsugi-series-chapters">
-      {trackingOpen && <MangaTracking key={details.manga.id} mangaId={Number(details.manga.id)} title={details.manga.title} importedTrackerIds={reviewedImportedTrackerIds(details.manga, catalogueEntry(details.manga))} busy={busy} run={run} openAccounts={() => openSettings('trackers')} />}
+      {trackingAvailable && trackingOpen && <MangaTracking key={details.manga.id} mangaId={Number(details.manga.id)} title={details.manga.title} importedTrackerIds={reviewedImportedTrackerIds(details.manga, catalogueEntry(details.manga))} busy={busy} run={run} openAccounts={() => openSettings('trackers')} />}
       <div className="tsugi-reading-list-header"><h3 className="reader-chapter-heading"><Trans id="Chapters">Chapters</Trans> <span data-count-badge="heading" className="reader-chapter-count">{chapterRows.length}</span></h3><div className="tsugi-reading-filters"><label className="tsugi-reading-global reader-manga-chapter-search" data-tsugi-search="compact"><FiSearch aria-hidden/><input data-reader-chapter-filter="" value={chapterFilter} onChange={(event) => setChapterFilter(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} /></label><select className="tsugi-read-input" aria-label={t({ id: "Chapter status", message: "Chapter status" })} value={chapterState} onChange={(event) => setChapterState(event.target.value as typeof chapterState)}><option value="all"><Trans id="All chapters">All chapters</Trans></option><option value="unread"><Trans id="Unread">Unread</Trans></option><option value="read"><Trans id="Read">Read</Trans></option><option value="bookmarked"><Trans id="Bookmarked">Bookmarked</Trans></option></select><button className="tsugi-read-action" onClick={() => setChapterOrder(chapterOrder === 'asc' ? 'desc' : 'asc')}>{chapterOrder === 'asc' ? t({ id: "Oldest first", message: "Oldest first" }) : t({ id: "Newest first", message: "Newest first" })}</button></div></div>
       {!details.chapters.length && <p><Trans id="No chapters found.">No chapters found.</Trans></p>}
       {!chapterRows.length && details.chapters.length > 0 && <p className="py-6 text-[--tsugi-muted]"><Trans id="No chapters match your filters.">No chapters match your filters.</Trans></p>}
+      {!!details.chapters.length&&<details className="reader-chapter-jump-disclosure" key={String(details.manga.id)}><summary><FiGrid aria-hidden/><Trans>Jump to chapter</Trans><span>{detailGroups.length}</span><FiChevronRight aria-hidden/></summary><MangaChapterJump key={String(details.manga.id)} chapters={details.chapters} lastChapterId={details.manga.lastReadChapter?.id} disabled={busy} onOpen={chapter=>void run(()=>openChapter(chapter,details.manga))} onVersions={jumpToChapterVersions}/></details>}
+      <div className="reader-chapter-operations">
       {!!details.chapters.length && <div className="reader-chapter-download-tools"><button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy} onClick={() => void run(() => refreshChapterDownloads(Number(details.manga.id)))}><FiRefreshCw aria-hidden /><Trans id="Refresh download status">Refresh download status</Trans></button><button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy} onClick={() => switchTab('downloads')}><BrushDownload aria-hidden /><Trans id="View Downloads">View Downloads</Trans></button></div>}
       {!!details.chapters.length && details.manga.sourceId !== '0' && <MangaDownloadTools key={JSON.stringify([details.manga.id,details.manga.sourceId,details.manga.readerIdentity])} disabled={busy || downloads.snapshot.busy || !!details.refreshWarning} prepare={prepareMangaDownload} download={confirmMangaDownload}/>}
+      </div>
       {(downloadSelectionAttempted || downloads.snapshot.notice === 'uncertain') && <div className="my-3"><DownloadFeedback snapshot={downloads.snapshot} /></div>}
       {!!chapterRows.length && <div className="tsugi-chapter-selection">
         <label><span className="reader-chapter-check-hit"><input type="checkbox"
@@ -1663,20 +1777,39 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <label className="reader-chapter-check-hit"><input type="checkbox" checked={selectedChapterIds.has(chapter.id)} disabled={busy}
             aria-label={t({ id: "Select chapter", message: "Select chapter" }) + ' ' + chapter.name}
             onChange={event=>setSelectedChapters(ids=>event.target.checked?[...ids,chapter.id]:ids.filter(id=>id!==chapter.id))} /></label>
-          <button data-reader-chapter-id={chapter.id} className="tsugi-read-row tsugi-chapter-row" disabled={busy} onClick={() => void run(() => openChapter(chapter, details.manga))}><span className="reader-chapter-main">{Number.isFinite(chapter.chapterNumber)&&<span className="reader-chapter-number" aria-hidden="true">{String(chapter.chapterNumber).padStart(2,'0')}</span>}<span><span className="block font-medium">{chapter.name}</span><span className="text-xs text-[--tsugi-muted]">{chapter.scanlator || (group.length > 1 ? t({ id: "Unknown translation group", message: "Unknown translation group" }) : '')}</span></span></span><span className="manga-chapter-status text-right text-xs text-[--tsugi-muted]">{chapter.isDownloaded === true && <span className="block" data-chapter-downloaded={chapter.id}><Trans id="Downloaded">Downloaded</Trans></span>}{chapter.isRead ? t({ id: "Read", message: "Read" }) : chapter.lastPageRead > 0 ? t({ id: "Resume", message: "Resume" }) : t({ id: "Unread", message: "Unread" })}</span></button>
+          <button data-reader-chapter-id={chapter.id} className="tsugi-read-row tsugi-chapter-row" disabled={busy} onClick={() => void run(() => openChapter(chapter, details.manga))}><span className="reader-chapter-main"><span className="reader-chapter-number" aria-hidden="true">{Number.isFinite(chapter.chapterNumber)?String(chapter.chapterNumber).padStart(2,'0'):''}</span><span className="reader-chapter-title font-medium">{chapter.name}</span><span className="reader-chapter-release text-xs text-[--tsugi-muted]">{chapter.scanlator&&<TsugiIcon name="people" aria-hidden/>}{chapter.scanlator || (group.length > 1 ? t({ id: "Unknown translation group", message: "Unknown translation group" }) : '')}</span></span><span className="manga-chapter-status text-right text-xs text-[--tsugi-muted]">{chapter.isDownloaded === true && <span className="reader-downloaded-mark" data-chapter-downloaded={chapter.id}><FiCheck aria-hidden/><Trans id="Downloaded">Downloaded</Trans></span>}<span className="reader-chapter-state">{chapter.isRead?<FiCheck aria-hidden/>:chapter.lastPageRead>0?<TsugiIcon name="play" aria-hidden/>:null}{chapter.isRead ? t({ id: "Read", message: "Read" }) : chapter.lastPageRead > 0 ? t({ id: "Resume", message: "Resume" }) : t({ id: "Unread", message: "Unread" })}</span>{!chapter.isRead&&chapter.lastPageRead>0&&chapter.pageCount>0&&<small>{Math.min(chapter.lastPageRead+1,chapter.pageCount)} / {chapter.pageCount}</small>}</span></button>
           <button className="tsugi-reader-icon" disabled={busy} aria-pressed={!!chapter.isBookmarked} aria-label={chapter.isBookmarked ? t({ id: "Remove bookmark", message: "Remove bookmark" }) : t({ id: "Bookmark chapter", message: "Bookmark chapter" })} onClick={() => void run(() => changeChapters([chapter.id], { bookmarked: !chapter.isBookmarked }))}><FiBookmark aria-hidden /></button>
           {details.manga.sourceId!=='0'&&<button type="button" className="tsugi-reader-icon" disabled={busy || downloads.snapshot.busy || chapter.isDownloaded === true || mangaDownloadLocked(chapter) || knownMangaDownloadQueue.has(chapter.id) || (downloads.snapshot.notice === 'uncertain' && !!downloads.snapshot.error)} aria-label={t({ id: "Download chapter", message: "Download chapter" }) + ' ' + chapter.name} onClick={() => void downloadSelected([chapter.id], false)}><BrushDownload aria-hidden /></button>}
         </div>;
         return group.length === 1 ? chapterRow(first) : <details key={first.id} className="tsugi-chapter-versions"><summary><span className="font-medium">{first.name}</span><span className="text-xs text-[--tsugi-muted]">{group.length} <Trans id="versions">versions</Trans></span></summary><div className="manga-version-rows">{group.map(chapterRow)}</div></details>;
       })}
       </div>
-      <aside className="yomi-series-summary">
+      <aside className="yomi-series-summary reader-series-inspector" id="reader-series-synopsis">
+        <section className="reader-series-progress"><h3><TsugiIcon name="history" aria-hidden/><Trans>Reading progress</Trans></h3><div><strong>{detailReadCount}<small> / {detailGroups.length}</small></strong><span>{detailGroups.length?Math.round(detailReadCount/detailGroups.length*100):0}%</span></div><progress value={detailReadCount} max={Math.max(1,detailGroups.length)} aria-label={t({id:'Chapter reading progress',message:'Chapter reading progress'})}/><p>{detailGroups.length-detailReadCount} <Trans>unread chapters</Trans></p></section>
         <h3><Trans id="About this story">About this story</Trans></h3>
         {detailSynopsis ? <div className="yomi-series-synopsis">
           <p className="whitespace-pre-wrap">{expandedSynopsis || detailSynopsis.length<=650 ? detailSynopsis : detailSynopsis.slice(0,650)+'…'}</p>
           {detailSynopsis.length > 650 && <button className="tsugi-library-action mt-2" onClick={() => setExpandedSynopsis(!expandedSynopsis)}>{expandedSynopsis ? t({ id: "Show less", message: "Show less" }) : t({ id: "Read more", message: "Read more" })}</button>}
         </div> : <p className="text-sm text-[--tsugi-muted]"><Trans id="No synopsis is available from this source.">No synopsis is available from this source.</Trans></p>}
-        <dl className="yomi-facts"><div><dt><Trans id="Chapters">Chapters</Trans></dt><dd>{chapterGroups(details.chapters).length}</dd></div><div><dt><Trans id="Read">Read</Trans></dt><dd>{chapterGroups(details.chapters).filter(group => group.some(chapter => chapter.isRead)).length}</dd></div>{details.manga.artist && <div><dt><Trans id="Artist">Artist</Trans></dt><dd>{details.manga.artist}</dd></div>}</dl>
+        <section className="reader-series-details">
+          <h3><Trans>Series details</Trans></h3>
+          <dl className="yomi-facts">
+            <div className="reader-series-fact-count"><dt><Trans>Source chapters</Trans></dt><dd>{detailGroups.length}</dd></div>
+            {detailPrimary&&(detailStatus||detailPrimary.year)&&<div className="reader-series-fact-year"><dt><Trans>Publication</Trans> · {seriesProviderName(detailPrimary.provider)}</dt><dd>{detailStatus?.text}{detailStatus&&detailPrimary.year?' · ':''}{detailPrimary.year}</dd></div>}
+            {detailOrigin?.origin&&<div><dt><Trans>Origin</Trans> · {seriesProviderName(detailOrigin.provider)}</dt><dd>{seriesCountry(detailOrigin.origin)}</dd></div>}
+            {detailRecords.map(row=><React.Fragment key={row.provider}>{row.publicationChapters!==undefined&&<div className="reader-series-fact-count"><dt>{seriesProviderName(row.provider)} <Trans>published chapters</Trans></dt><dd>{row.publicationChapters}</dd></div>}{row.publicationVolumes!==undefined&&<div className="reader-series-fact-count"><dt>{seriesProviderName(row.provider)} <Trans>volumes</Trans></dt><dd>{row.publicationVolumes}</dd></div>}</React.Fragment>)}
+            {details.chapters.length!==detailGroups.length&&<div><dt><Trans>Available releases</Trans></dt><dd>{details.chapters.length}</dd></div>}
+            {detailFormat&&<div><dt><Trans>Format</Trans></dt><dd>{detailFormat}</dd></div>}
+            {detailSource&&<div><dt><Trans>Source</Trans></dt><dd>{detailSource.displayName||detailSource.name}</dd></div>}
+            {detailSource?.lang&&<div><dt><Trans>Language</Trans></dt><dd>{languageLabel(detailSource.lang)}</dd></div>}
+            {detailReleaseGroups.length>0&&<div><dt><Trans>Release groups</Trans></dt><dd>{detailReleaseGroups.join(' · ')}</dd></div>}
+            {detailStaff?heroStaff.map(row=><div key={JSON.stringify([row.role,row.name])}><dt>{row.role||t({id:'Contributor',message:'Contributor'})} · {seriesProviderName(detailStaff.provider)}</dt><dd><bdi>{row.name}</bdi></dd></div>):<>
+            {details.manga.author&&<div><dt><Trans>Author</Trans></dt><dd>{details.manga.author}</dd></div>}
+            {details.manga.artist&&details.manga.artist!==details.manga.author&&<div><dt><Trans>Artist</Trans></dt><dd>{details.manga.artist}</dd></div>}</>}
+          </dl>
+          {detailPublication&&!detailRecords.some(row=>seriesProviderName(row.provider)===detailPublication.provider)&&<div className="reader-series-provider"><a href={detailPublication.provider==='MAL'?('https://myanimelist.net/manga/'+detailPublication.id):('https://anilist.co/manga/'+detailPublication.id)} target="_blank" rel="noopener noreferrer"><SeriesProviderLabel label={detailPublication.provider}/><Trans>Imported snapshot</Trans><FiChevronRight aria-hidden/></a>{detailPublication.total>0&&<span>{detailPublication.total} <Trans>published chapters</Trans></span>}{detailPublication.volumes>0&&<span>{detailPublication.volumes} <Trans>volumes</Trans></span>}</div>}
+        </section>
+        <SeriesMetadataExtras records={detailRecords} status={detailMetadata.status} title={details.manga.title}/>
       </aside>
       </div>
       </div>
@@ -1702,16 +1835,16 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {settingsSections.map(({ id, label }) => <button key={id} type="button" disabled={busy || transferBusy} aria-current={settingsPage === id ? 'page' : undefined} onClick={() => openSettings(id)}>{label}</button>)}
           <SelectionGlide kind="border" selection={settingsPage} keyboard/>
         </nav>}
-        {settingsPage === null ? <div className="tsugi-reading-settings-index">{settingRow(t({ id: "Extension repositories", message: "Extension repositories" }), t({ id: "Add or remove trusted extension stores.", message: "Add or remove trusted extension stores." }), 'repositories')}{settingRow(t({ id: "Reader", message: "Reader" }), t({ id: "Set the default reading layout, appearance and controls.", message: "Set the default reading layout, appearance and controls." }), 'reader')}{settingRow(t({ id: "Trackers", message: "Trackers" }), t({ id: "See tracking services available in the reading engine.", message: "See tracking services available in the reading engine." }), 'trackers')}{settingRow(t({ id: 'Import & export', message: 'Import & export' }), t({ id: 'Reader transfer settings description', message: 'Import manga lists and backups, or export your reading collection.' }), 'transfer')}{syncSupported&&settingRow(t({id:'Device sync',message:'Device sync'}),t({id:'Device sync settings description',message:'Sync manga chapter and page progress with Komikku.'}),'device-sync')}</div>
-          : settingsPage === 'device-sync' ? <DeviceSyncSettings status={syncStatus} busy={busy} run={run} onStatus={setSyncStatus} sync={syncDevices}/>
+        {settingsPage === null ? <div className="tsugi-reading-settings-index">{settingRow(t({ id: "Extension repositories", message: "Extension repositories" }), t({ id: "Add or remove trusted extension stores.", message: "Add or remove trusted extension stores." }), 'repositories')}{settingRow(t({ id: "Reader", message: "Reader" }), t({ id: "Set the default reading layout, appearance and controls.", message: "Set the default reading layout, appearance and controls." }), 'reader')}{settingRow(t({ id: "Trackers", message: "Trackers" }), nativeRegistry?nativeTracking?t({id:'Connect a tracker token and link existing series.',message:'Connect a tracker token and link existing series.'}):t({id:'Tracker connections unavailable in this Reader build',message:'Tracker connections unavailable in this Reader build'}):t({ id: "See tracking services available in the reading engine.", message: "See tracking services available in the reading engine." }), 'trackers')}{settingRow(t({ id: 'Import & export', message: 'Import & export' }), t({ id: 'Reader transfer settings description', message: 'Import manga lists and backups, or export your reading collection.' }), 'transfer')}{syncSupported&&settingRow(t({id:'Device sync',message:'Device sync'}),nativeRegistry?t({id:'Native device sync settings description',message:'Sync chapter metadata and review remote page suggestions.'}):t({id:'Device sync settings description',message:'Sync manga chapter and page progress with Komikku.'}),'device-sync')}</div>
+          : settingsPage === 'device-sync' ? <DeviceSyncSettings status={syncStatus} busy={busy} run={run} onStatus={setSyncStatus} sync={syncDevices} onReviewOffset={nativeRegistry?reviewRemotePage:undefined}/>
           : settingsPage === 'transfer' ? <ReaderTransferSettings target={transferTarget} onTarget={setTransferTarget} busy={busy || transferBusy} onBusyChange={setTransferBusy} run={run} onLocal={openLocalComicImport} onBatch={()=>switchTab('batch')} onMalShelf={openMalShelf} onAniListShelf={()=>{setCategoryFilter(0);setLibraryView('anilist');switchTab('library');}} onFullBackup={desktopArea?.openSettings} />
           : settingsPage === 'trackers' ? <section className="tsugi-reading-settings-index">
               <h2 className="text-xl font-semibold"><Trans id="Trackers">Trackers</Trans></h2>
-              <p className="text-sm text-[--tsugi-muted]"><Trans id="Connect MyAnimeList or AniList in your browser. Link individual manga from their detail pages. Other providers are listed but not yet enabled for login.">Connect MyAnimeList or AniList in your browser. Link individual manga from their detail pages. Other providers are listed but not yet enabled for login.</Trans></p>
-              {trackers?.nodes.map((tracker) => <div key={tracker.id} className="tsugi-read-row"><span><strong className="flex items-center gap-2"><ProviderMark provider={tracker.name}/>{tracker.name}</strong><small className="text-[--tsugi-muted]">{tracker.isLoggedIn ? t({ id: "Connected in reading engine", message: "Connected in reading engine" }) : t({ id: "Not connected", message: "Not connected" })}</small></span>{[1, 2].includes(tracker.id) ? <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: tracker.isLoggedIn ? 'tracker-logout' : 'tracker-login', id: tracker.id }); setTrackers(await readRequest<Nodes<Tracker>>({ kind: 'trackers' })); })}>{tracker.isLoggedIn ? t({ id: "Disconnect", message: "Disconnect" }) : t({ id: "Connect", message: "Connect" })}</button> : <small className="text-[--tsugi-muted]"><Trans id="Login not enabled yet">Login not enabled yet</Trans></small>}</div>)}
-              {busy && <p className="text-sm text-[--tsugi-muted]" role="status"><Trans id="If connecting an account, complete authorization in your browser and return to Tsugi.">If connecting an account, complete authorization in your browser and return to Tsugi.</Trans></p>}
-              <button className="tsugi-read-action self-start" disabled={busy} onClick={() => openSettings('trackers')}><Trans id="Refresh trackers">Refresh trackers</Trans></button>
-              <AutomaticTrackerAccounts busy={busy} run={run} />
+              <p className="text-sm text-[--tsugi-muted]">{nativeRegistry ? nativeTracking?<Trans id="Connect MyAnimeList or AniList using a verified access token below. Link an existing series from that account's manga list, then review each automatic tracking permission.">Connect MyAnimeList or AniList using a verified access token below. Link an existing series from that account's manga list, then review each automatic tracking permission.</Trans>:<Trans id="Tracker connections unavailable in this Reader build">Tracker connections unavailable in this Reader build</Trans> : <Trans id="Connect MyAnimeList or AniList in your browser. Link individual manga from their detail pages. Other providers are listed but not yet enabled for login.">Connect MyAnimeList or AniList in your browser. Link individual manga from their detail pages. Other providers are listed but not yet enabled for login.</Trans>}</p>
+              {trackers?.nodes.map((tracker) => <div key={tracker.id} className="tsugi-read-row"><span><strong className="flex items-center gap-2"><ProviderMark provider={tracker.name}/>{tracker.name}</strong><small className="text-[--tsugi-muted]">{tracker.isLoggedIn ? nativeTracking?t({id:'Token connected',message:'Token connected'}):t({ id: "Connected in reading engine", message: "Connected in reading engine" }) : t({ id: "Not connected", message: "Not connected" })}</small></span>{nativeRegistry ? null : [1, 2].includes(tracker.id) ? <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: tracker.isLoggedIn ? 'tracker-logout' : 'tracker-login', id: tracker.id }); setTrackers(await readRequest<Nodes<Tracker>>({ kind: 'trackers' })); })}>{tracker.isLoggedIn ? t({ id: "Disconnect", message: "Disconnect" }) : t({ id: "Connect", message: "Connect" })}</button> : <small className="text-[--tsugi-muted]"><Trans id="Login not enabled yet">Login not enabled yet</Trans></small>}</div>)}
+              {!nativeRegistry&&busy && <p className="text-sm text-[--tsugi-muted]" role="status"><Trans id="If connecting an account, complete authorization in your browser and return to Tsugi.">If connecting an account, complete authorization in your browser and return to Tsugi.</Trans></p>}
+              {trackingAvailable&&<><button className="tsugi-read-action self-start" disabled={busy} onClick={() => openSettings('trackers')}><Trans id="Refresh trackers">Refresh trackers</Trans></button>
+              <AutomaticTrackerAccounts busy={busy} run={run} onAccountsChanged={nativeTracking?async()=>setTrackers(await readRequest<Nodes<Tracker>>({kind:'trackers'})):undefined}/></>}
             </section>
           : settingsPage === 'reader' ? <><ReaderSettings value={readerPreferences} initialQuery={settingsQuery} onChange={(value) => { setReaderPreferences(value); saveReaderPreferences(value); }} /><div className="tsugi-reader-settings-content mt-8 border-t border-[--tsugi-line] pt-6"><h3 className="text-lg font-semibold"><Trans id="Library artwork">Library artwork</Trans></h3><label className="tsugi-reader-setting-toggle"><span><strong><Trans id="Find missing library covers">Find missing library covers</Trans></strong><small><Trans id="Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.">Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.</Trans></small></span><input className="tsugi-settings-switch" type="checkbox" checked={coverFallback} onChange={event => { saveCoverFallback(event.target.checked); setCoverFallback(event.target.checked); }} /></label></div></>
           : <div className="yomi-repository-settings" data-ui="reader-repositories" data-kotatsu={!!redo.capability?.inventory}>
@@ -1727,13 +1860,14 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
                     <img src="/reader-marks/komikku.png" alt="" width="24" height="24"/>
                     <Trans id="Mihon and compatible apps">Mihon and compatible apps</Trans>
                   </h3>
-                  <p className="yomi-repository-trust"><Trans id="Paste the HTTPS extension repository index URL you use with Mihon, Komikku or another compatible Tachiyomi fork. Adding a repository lists its extensions; install the ones you want from Extensions.">Paste the HTTPS extension repository index URL you use with Mihon, Komikku or another compatible Tachiyomi fork. Adding a repository lists its extensions; install the ones you want from Extensions.</Trans></p>
+                  <p className="yomi-repository-trust">{nativeRegistry ? <Trans id="Add an HTTPS index to view repository metadata. Adding an index never installs its extensions.">Add an HTTPS index to view repository metadata. Adding an index never installs its extensions.</Trans> : <Trans id="Paste the HTTPS extension repository index URL you use with Mihon, Komikku or another compatible Tachiyomi fork. Adding a repository lists its extensions; install the ones you want from Extensions.">Paste the HTTPS extension repository index URL you use with Mihon, Komikku or another compatible Tachiyomi fork. Adding a repository lists its extensions; install the ones you want from Extensions.</Trans>}</p>
                 </header>
                 <div className="yomi-repository-family-body">
                 <form className="yomi-repository-form" onSubmit={(event) => {
                   event.preventDefault();
                   void run(async () => {
-                    await readRequest({ kind: 'add-store', index: repository.trim() });
+                    const result=await readRequest<{status?:string}>({ kind: 'add-store', index: repository.trim() });
+                    if(nativeRegistry && result?.status==='cancelled'){toast.info(t({id:'Repository review cancelled.',message:'Repository review cancelled.'}));return;}
                     setRepository('');
                     await loadStores();
                     await readRequest({ kind: 'refresh-extensions' });
@@ -1749,10 +1883,10 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
                 {!!stores.length && <ul className="yomi-repository-list" aria-label={t({ id: "Extension repositories", message: "Extension repositories" })}>
                   {stores.map((store) => <li className="yomi-repository-row" key={store.indexUrl}>
                     <div className="yomi-repository-identity"><strong>{store.name}</strong><span>{store.indexUrl}</span></div>
-                    <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: 'remove-store', index: store.indexUrl }); if (storeFilter === store.indexUrl) setStoreFilter(''); await loadStores(); await readRequest({ kind: 'refresh-extensions' }); })}><Trans id="Remove">Remove</Trans></button>
+                    <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: 'remove-store', index: store.indexUrl }); if (storeFilter === store.indexUrl) setStoreFilter(''); await loadStores(); await readRequest({ kind: 'refresh-extensions' }); if(nativeRegistry)await loadSources(); })}><Trans id="Remove">Remove</Trans></button>
                   </li>)}
                 </ul>}
-                <p className="yomi-repository-trust"><Trans id="Only install extensions from publishers you trust. Extensions run with your Windows account permissions; their signatures are not independently verified.">Only install extensions from publishers you trust. Extensions run with your Windows account permissions; their signatures are not independently verified.</Trans></p>
+                <p className="yomi-repository-trust">{nativeRegistry ? <Trans id="Compatible extensions require a separate native artifact review. Network access is reviewed per source and version. Removing an index retains your library, reading progress and downloads.">Compatible extensions require a separate native artifact review. Network access is reviewed per source and version. Removing an index retains your library, reading progress and downloads.</Trans> : <Trans id="Only install extensions from publishers you trust. Extensions run with your Windows account permissions; their signatures are not independently verified.">Only install extensions from publishers you trust. Extensions run with your Windows account permissions; their signatures are not independently verified.</Trans>}</p>
                 </div>
               </section>
               {redo.capability?.inventory && <section className="yomi-repository-family">
@@ -1786,7 +1920,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         {tab === 'updates' && updateStatus && <div className="tsugi-reader-update-status" role="status">
           <span>{updateStatus.jobsInfo.isRunning ? <Trans id="Checking library">Checking library</Trans> : <Trans id="Library update idle">Library update idle</Trans>}</span>
           {updateStatus.jobsInfo.totalJobs > 0 && <><progress max={updateStatus.jobsInfo.totalJobs} value={updateStatus.jobsInfo.finishedJobs} aria-label={t({ id: "Library update progress", message: "Library update progress" })} /><span>{updateStatus.jobsInfo.finishedJobs}/{updateStatus.jobsInfo.totalJobs}</span></>}
-          {updateStatus.jobsInfo.skippedMangasCount > 0 && <small>{updateStatus.jobsInfo.skippedMangasCount} <Trans id="titles skipped by update preferences">titles skipped by update preferences</Trans></small>}
+          {updateStatus.jobsInfo.skippedMangasCount > 0 && <small>{updateStatus.jobsInfo.skippedMangasCount} {nativeRegistry?<Trans id="titles skipped or unavailable">titles skipped or unavailable</Trans>:<Trans id="titles skipped by update preferences">titles skipped by update preferences</Trans>}</small>}
         </div>}
         {(tab === 'history' ? history : updates)?.nodes.map(entry => <button key={entry.id} type="button" className="tsugi-read-row tsugi-reader-activity-row" disabled={busy} onClick={() => void run(() => openActivity(entry))}>
           <MangaCover manga={entry.manga} imported={catalogueEntry(entry.manga)} visible={visible} fallbackEnabled={visible && coverFallback} />
@@ -1882,7 +2016,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             <select className="tsugi-read-input" aria-label={t({ id: 'Extension content', message: 'Extension content' })} value={extensionContent} disabled={busy} onChange={event => { const value = event.target.value as ContentFilter; setExtensionContent(value); void run(() => loadExtensions(0, filter.trim(), storeFilter, extensionLanguage, extensionState, value)); }}><ContentFilterOptions /></select>
             <button className="tsugi-read-action" disabled={busy}><Trans id="Search">Search</Trans></button>
           </form>
-          <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[--tsugi-muted]">
+          {!nativeRegistry && <><div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[--tsugi-muted]">
             <label className="inline-flex items-center gap-2">
               <input type="checkbox" checked={checkVisibleExtensionSites} onChange={event => { const enabled = event.target.checked; saveVisibleWebsiteChecks(enabled); setCheckVisibleExtensionSites(enabled); }} />
               <Trans id="Check websites while browsing">Check websites while browsing</Trans>
@@ -1892,7 +2026,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
               <Trans id="Hide available extensions with recent issues">Hide available extensions with recent issues</Trans>
             </label>
           </div>
-          <p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Website checks contact visible sources only. A website responding does not mean chapters load.">Website checks contact visible sources only. A website responding does not mean chapters load.</Trans></p>
+          <p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Website checks contact visible sources only. A website responding does not mean chapters load.">Website checks contact visible sources only. A website responding does not mean chapters load.</Trans></p></>}
+          {nativeRegistry && <p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Repository listings may be metadata only. Only compatible reviewed extensions can be installed.">Repository listings may be metadata only. Only compatible reviewed extensions can be installed.</Trans></p>}
           <p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Content labels come from extensions. Not flagged does not guarantee suitability.">Content labels come from extensions. Not flagged does not guarantee suitability.</Trans></p>
           {extensions && <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-[--tsugi-muted]">
             <span>{extensions.totalCount.toLocaleString()} <Trans id="matching extensions">matching extensions</Trans></span>
@@ -1917,13 +2052,13 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {extensions && !extensions.nodes.length && !busy && <p className="py-6 text-[--tsugi-muted]"><Trans id="No matching extensions.">No matching extensions.</Trans></p>}
           {!!extensions?.nodes.length && !visibleExtensions.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="All extensions on this page have recent issues. Show those rows or go to the next page.">All extensions on this page have recent issues. Show those rows or go to the next page.</Trans></p>}
           {visibleExtensions.map(({extension, health, website}) => <div key={extension.pkgName} data-extension-package={extension.pkgName} className="tsugi-read-row flex-wrap">
-            {extension.isInstalled && extension.hasUpdate && !extension.isObsolete && <input type="checkbox" aria-label={extensionUpdateLabel(extension.name)} disabled={busy} checked={selectedExtensions.includes(extension.pkgName)} onChange={event => setSelectedExtensions(previous => event.target.checked ? [...previous, extension.pkgName] : previous.filter(pkg => pkg !== extension.pkgName))} />}
+            {canUpdateReaderExtension(extension,nativeRegistry) && <input type="checkbox" aria-label={extensionUpdateLabel(extension.name)} disabled={busy} checked={selectedExtensions.includes(extension.pkgName)} onChange={event => setSelectedExtensions(previous => event.target.checked ? [...previous, extension.pkgName] : previous.filter(pkg => pkg !== extension.pkgName))} />}
             <SourceIcon extension={extension} variant="extension" />
-            <span className="min-w-0 basis-56 flex-1"><span className="block break-words font-medium">{extension.name}{extension.isInstalled && extension.hasUpdate === true && !extension.isObsolete && <small className="ms-2 text-[--tsugi-accent]"><Trans id="Update available">Update available</Trans></small>}{extension.isInstalled && extension.isObsolete && <small className="ms-2 text-[--tsugi-muted]"><Trans id="Obsolete">Obsolete</Trans></small>}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{languageLabel(extension.lang)}</span><span>{contentWarningLabel(extension.contentWarning)}</span><span>{versionLabel(extension.versionName, extension.isInstalled)}</span></span><span className="block break-all text-xs text-[--tsugi-muted]">{extension.pkgName}</span><ReaderRepositoryOrigin index={extension.storeIndexUrl} name={stores.find(store => store.indexUrl === extension.storeIndexUrl)?.name}/></span>
-            {!extension.isInstalled && <ExtensionHealthBadge status={health === 'not-checked' && website ? website : health} />}
-            {extension.isInstalled && extension.hasUpdate && !extension.isObsolete && <button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => updateExtensions([extension]))}><Trans id="Update">Update</Trans></button>}
+            <span className="min-w-0 basis-56 flex-1"><span className="block break-words font-medium">{extension.name}{canUpdateReaderExtension(extension,nativeRegistry) && <small className="ms-2 text-[--tsugi-accent]"><Trans id="Update available">Update available</Trans></small>}{!nativeRegistry && extension.isInstalled && extension.isObsolete && <small className="ms-2 text-[--tsugi-muted]"><Trans id="Obsolete">Obsolete</Trans></small>}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{languageLabel(extension.lang)}</span><span>{contentWarningLabel(extension.contentWarning)}</span><span>{versionLabel(extension.versionName, extension.isInstalled)}</span></span>{nativeRegistry && <span className="mt-1 block break-words text-xs" data-admission={extension.admission ?? 'unavailable'}><strong className={extension.admission==='review-required' ? 'text-[--tsugi-accent]' : 'text-[--tsugi-ink]'}>{admissionLabel(extension.admission)}</strong>{extension.admissionReason && <span className="ml-2 text-[--tsugi-muted]">{extension.admissionReason}</span>}</span>}<span className="block break-all text-xs text-[--tsugi-muted]">{extension.pkgName}</span><ReaderRepositoryOrigin index={extension.storeIndexUrl} name={stores.find(store => store.indexUrl === extension.storeIndexUrl)?.name}/></span>
+            {!nativeRegistry && !extension.isInstalled && <ExtensionHealthBadge status={health === 'not-checked' && website ? website : health} />}
+            {canUpdateReaderExtension(extension,nativeRegistry) && <button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => updateExtensions([extension]))}><Trans id="Update">Update</Trans></button>}
             {extension.isInstalled && extension.lang === 'all' && <button type="button" className="tsugi-read-action" disabled={busy} aria-haspopup="dialog" onClick={event => revealExtensionLanguages(extension, event.currentTarget)}><Trans id="Languages">Languages</Trans></button>}
-            <button className="tsugi-read-action" disabled={busy || (!extension.isInstalled && extension.isObsolete)} onClick={() => void run(() => changeExtension(extension))}>{extension.isInstalled ? t({ id: "Uninstall", message: "Uninstall" }) : t({ id: "Install", message: "Install" })}</button>
+            {nativeRegistry ? extension.isInstalled ? <button className="tsugi-read-action" title={t({id:'Uninstall extension; keep reading data and downloads',message:'Uninstall extension; keep reading data and downloads'})} disabled={busy || !canUninstallReaderExtension(extension,true)} onClick={()=>void run(()=>changeExtension(extension))}><Trans id="Uninstall">Uninstall</Trans></button> : <button className="tsugi-read-action" disabled={busy || !canInstallReaderExtension(extension,true)} onClick={() => void run(() => changeExtension(extension))}><Trans id="Review and install">Review and install</Trans></button> : <button className="tsugi-read-action" disabled={busy || (!extension.isInstalled && extension.isObsolete)} onClick={() => void run(() => changeExtension(extension))}>{extension.isInstalled ? t({ id: "Uninstall", message: "Uninstall" }) : t({ id: "Install", message: "Install" })}</button>}
             {extensionFailures[extension.pkgName] && <p className="basis-full text-xs text-[--tsugi-muted]" role="alert">{extensionFailures[extension.pkgName]}</p>}
           </div>)}
           {!!extensions?.totalCount && <div className="mt-4 flex items-center justify-between gap-3"><button className="tsugi-read-action" disabled={busy || offset === 0} onClick={() => void run(() => loadExtensions(Math.max(0, offset - 100)))}><Trans id="Previous">Previous</Trans></button><span>{offset + extensions.nodes.length} / {extensions.totalCount}</span><button className="tsugi-read-action" disabled={busy || offset + 100 >= extensions.totalCount} onClick={() => void run(() => loadExtensions(offset + 100))}><Trans id="Next">Next</Trans></button></div>}
@@ -1980,7 +2115,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             </div>
             {selectedSource?.extension && <ReaderRepositoryOrigin index={selectedSource.extension.storeIndexUrl} name={stores.find(store => store.indexUrl === selectedSource.extension?.storeIndexUrl)?.name}/>}
             {selectedSource && <SourceHealthBadge source={mangaHealth(selectedSource)} announce />}
-            {selectedSource && selectedSourceMembers.length > 1 && <SourceHealthCheck source={mangaHealth(selectedSource)} disabled={busy || globalSearching} onCheck={() => void run(() => checkMangaSource(selectedSource))} />}
+            {selectedSource && selectedSourceMembers.length > 1 && <SourceHealthCheck source={mangaHealth(selectedSource)} disabled={busy || globalSearching || nativeRegistry && selectedSource.permissionRecordedForVersion!==true} onCheck={() => void run(() => checkMangaSource(selectedSource))} />}
+            {nativeRegistry && selectedSource && permissionButton(selectedSource)}
             {selectedSource?.isConfigurable && selectedSourceMembers.length > 1 && <button className="tsugi-read-action" aria-label={sourceSettingsLabel(selectedSource.displayName || selectedSource.name)} disabled={busy} onClick={() => setSourceSettings(selectedSource)}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button>}
             {selectedSource && supportsSourceWebview() && <button type="button" className="tsugi-read-action tsugi-series-primary" aria-description={t({ id: "Opens the source in a separate window", message: "Opens the source in a separate window" })} aria-busy={openingSourceWebview || undefined} disabled={busy} onClick={() => void run(async () => {
               setOpeningSourceWebview(true);
@@ -2057,6 +2193,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     </div>
     {languageSettings && <SourceLanguageSettings key={languageSettings.key} name={languageSettings.name} members={languageSettingsMembers} hidden={hiddenSourceLanguages}
       label={languageLabel} busy={busy} saveError={languageSaveError} onToggle={toggleSourceLanguage} onPreset={applySourceLanguagePreset} onClose={() => setLanguageSettings(null)} />}
+    {permissionSource && <SourcePermissions key={permissionSource.id} source={permissionSource} busy={busy} request={serializedRequest} onClose={()=>{setPermissionSource(null);void run(loadSources);}}/>}
     {sourceSettings && <SourceSettings key={sourceSettings.id} source={sourceSettings} busy={busy} request={serializedRequest} onClose={() => setSourceSettings(null)} />}
     {localImportOpen && <LocalComicImport localImport={localImport} busy={busy} vaultJobId={vaultImportId} onClose={() => { setLocalImportOpen(false); setVaultImportId(undefined); }} onImported={() => run(loadLibrary)} onOpen={openImportedComic} />}
   </main>;

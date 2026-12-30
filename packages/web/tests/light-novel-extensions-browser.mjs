@@ -1,4 +1,4 @@
-import { assertStableReaderNavigation } from './reader-resume-browser.mjs';
+import { assertStableReaderNavigation, assertReaderHeroSeam } from './reader-resume-browser.mjs';
 import { assertFlatDetailBack } from './flat-hero-icon-check.mjs';
 import { novelCardMenu } from './light-novel-browser.mjs';
 import assert from 'node:assert/strict';
@@ -321,10 +321,19 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await assertStableReaderNavigation(page,()=>page.keyboard.press('Enter'),detailSelector,{detail:true});
     await picker.getByText('Edition 42671',{exact:true}).waitFor();
     assert.equal(await picker.getByRole('button',{name:'Chapter 7, locked by source',exact:true}).isDisabled(),true);
+    const novelDisclosure=picker.locator('.reader-chapter-jump-disclosure');
+    assert.equal(await novelDisclosure.getAttribute('open'),null,'novel chapter jump starts collapsed');
+    await novelDisclosure.locator('summary').click();
     const novelJump=picker.locator('[data-ui="novel-chapter-jump"]');
+    await novelJump.waitFor();
     assert.equal(await novelJump.getByRole('button',{name:'Jump to Chapter 7, locked by source',exact:true}).isDisabled(),true,'the shared compact grid preserves source locks');
     assert.ok(await novelJump.getByRole('button',{name:'Jump to Chapter 2',exact:true}).count(),'light novel chapter jump retains the original named source chapter');
     assert.ok(!await page.evaluate(()=>window.__readerFixture.nativeMessages.some(msg=>msg.action?.url?.endsWith('/42671/7'))));
+    const series=picker.locator('.reader-novel-edition');
+    assert.ok(await series.locator('.reader-series-meta').getByText('Novel',{exact:true}).isVisible());
+    assert.equal(await series.locator('[data-ui="series-catalogue-details"]').count(),0,'novel uses exact source metadata, not manga catalogue enrichment');
+    const ruleWidths=await series.locator('.tsugi-novel-chapter-item,.tsugi-chapter-selection,.reader-series-details').evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).borderBottomWidth));
+    assert.ok(ruleWidths.every(width=>width==='0px'),'novel chapter rows and inspector use no horizontal rules');
     await picker.getByRole('button',{name:'Chapter 363',exact:true}).waitFor();
     const chapterFilter=picker.getByRole('searchbox',{name:'Find a chapter',exact:true});
     await chapterFilter.fill('Chapter 363');
@@ -332,6 +341,25 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await chapterFilter.fill('');
     await picker.locator('.reader-edition-hero [data-ui="series-backdrop"][data-artwork-provider="source"] img').waitFor();
     assert.deepEqual(artworkLookups(),beforeEditionArt,'working novel source cover is reused without a title lookup');
+    for(const width of [2048,440]){
+      await page.setViewportSize({width,height:width===2048?1124:920});
+      const titleTabs=await picker.locator('.novel-detail-header .tsugi-novel-header').evaluate(header=>{
+        const title=header.querySelector('h1'),nav=header.querySelector('[aria-label="Light Novels views"]');
+        const t=title.getBoundingClientRect(),n=nav.getBoundingClientRect(),css=getComputedStyle(nav);
+        return {vertical:n.top-t.bottom,left:n.left-t.left,columnGap:parseFloat(css.columnGap),rowGap:parseFloat(css.rowGap),overflow:nav.scrollWidth-nav.clientWidth,buttons:[...nav.querySelectorAll('button')].map(button=>button.getBoundingClientRect().height)};
+      });
+      assert.ok(titleTabs.vertical>=(width<=560?11:15)&&titleTabs.vertical<=34&&Math.abs(titleTabs.left)<=2,
+        'Light Novel detail title and tabs have deliberate aligned vertical spacing: '+JSON.stringify(titleTabs));
+      assert.ok(titleTabs.columnGap>=(width<=560?8:12)&&titleTabs.rowGap>=8&&titleTabs.overflow<=2&&titleTabs.buttons.every(h=>h>=40),
+        'Light Novel detail tabs keep readable wrap and hit areas: '+JSON.stringify(titleTabs));
+      console.log('Light Novel detail header spacing',width,JSON.stringify(titleTabs));
+      if(screenshotDir){
+        await picker.locator('.reader-edition-hero').evaluate(el=>el.scrollIntoView({block:'start'}));
+        await page.screenshot({path:join(screenshotDir,'light-novel-detail-title-spacing-'+width+'.png'),animations:'disabled'});
+      }
+      await assertReaderHeroSeam(page,picker.locator('.reader-edition-hero'));
+    }
+    await page.setViewportSize({width:1440,height:900});
     const back=picker.getByRole('button',{name:'Back to results',exact:true});
     const startReading=picker.getByRole('button',{name:'Start reading',exact:true});
     await page.emulateMedia({reducedMotion:'no-preference'});

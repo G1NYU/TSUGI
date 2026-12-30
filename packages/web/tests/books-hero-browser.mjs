@@ -144,8 +144,8 @@ export async function verifyBooksHeroBrowser({browser,origin,installDesktopFixtu
         const tx=db.transaction('books','readwrite'), store=tx.objectStore('books');
         for(const [index,title,coverId] of [[1,longTitle,91501],[2,'Unillustrated edition',91502]]){
           const id=String(index).padStart(32,'0');
-          store.put({id,name:title+'.pdf',title,format:'pdf',size:128,addedAt:4-index,
-            lastReadAt:4-index,position:1,fraction:.4,
+          store.put({id,name:title+'.pdf',title,format:'pdf',size:128,addedAt:Date.UTC(2026,11,5)-index*86400000,
+            lastReadAt:Date.UTC(2026,11,25)-index*86400000,position:1,fraction:.4,
             metadata:{source:'openlibrary',workId:'OL'+coverId+'W',title,authors:['Book fixture'],coverId}});
         }
         await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
@@ -258,7 +258,7 @@ export async function verifyBooksHeroBrowser({browser,origin,installDesktopFixtu
     await page.waitForFunction(()=>document.documentElement.dataset.tsugiEclipse!=='on');
     await page.route('https://openlibrary.org/search.json?*',route=>{
       assert.equal(new URL(route.request().url()).searchParams.get('q'),'A selected book');
-      return route.fulfill({json:{docs:[{key:'/works/OL91501W',title:'A selected book',author_name:['Original fixture'],cover_i:91501}]},headers:{'access-control-allow-origin':'*'}});
+      return route.fulfill({json:{docs:[{key:'/works/OL91501W',title:'A selected book',author_name:['Original fixture'],cover_i:91501,first_publish_year:2024}]},headers:{'access-control-allow-origin':'*'}});
     });
     await page.route('https://openlibrary.org/works/OL91501W.json',route=>route.fulfill({json:{key:'/works/OL91501W',description:'Selected catalogue description.'},headers:{'access-control-allow-origin':'*'}}));
     const card=books.locator('.tsugi-manga-card').filter({hasText:longTitle});
@@ -275,9 +275,28 @@ export async function verifyBooksHeroBrowser({browser,origin,installDesktopFixtu
     assert.equal(await lookup.getAttribute('open'),'');
     await lookup.locator('input').fill('A selected book');
     await lookup.getByRole('button',{name:'Find metadata',exact:true}).click();
+    const metadataRow=lookup.locator('.yomi-book-metadata-result');
+    await metadataRow.waitFor();
+    assert.equal(await metadataRow.evaluate(node=>getComputedStyle(node).borderBlockStartWidth),'0px','metadata results are separated by spacing, not a rule');
     await lookup.getByRole('button',{name:'Use metadata',exact:true}).click();
     await details.getByRole('heading',{name:'A selected book',exact:true}).waitFor();
     await details.getByText('Selected catalogue description.',{exact:true}).waitFor();
+    await details.locator('.book-detail-authors').getByText('Original fixture',{exact:true}).waitFor();
+    assert.equal(await details.locator('.book-detail-authors svg').count(),1);
+    assert.ok(await details.locator('.book-detail-kind').innerText().then(text=>text.includes('PDF')&&text.includes('2024')&&text.includes('In your library')));
+    assert.equal(await details.locator('.book-detail-kind svg').count(),3,'actual format, year, saved state each have their semantic icon');
+    const provider=details.getByRole('link',{name:'View on Open Library'});
+    assert.equal(await provider.getAttribute('href'),'https://openlibrary.org/works/OL91501W');
+    const mark=provider.locator('[data-provider-mark="openlibrary"]');
+    await mark.waitFor();
+    assert.equal(await mark.evaluate(image=>image.decode().then(()=>image.naturalWidth)),512,'genuine locally bundled Open Library mark');
+    assert.equal(await details.locator('.book-detail-scene').evaluate(node=>getComputedStyle(node).backgroundImage),'none','no enclosing hero slab');
+    assert.equal(await details.locator('.book-detail-body').evaluate(node=>getComputedStyle(node).borderBlockStartWidth),'0px');
+    // Keep metadata and its real controls, while showing the closed editorial detail.
+    await lookup.locator('summary').click();
+    assert.equal(await lookup.getAttribute('open'),null);
+    await details.evaluate(node=>{node.closest('.tsugi-reading-content').scrollTop=0;});
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'books-detail-linked-2048.png'),animations:'disabled'});
     const storage=async()=>await page.evaluate(async()=>{
       const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('tsugi-local-books-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
       try{return await new Promise((resolve,reject)=>{const r=db.transaction('books').objectStore('books').get('1'.padStart(32,'0'));r.onsuccess=()=>{const {name,title,position,fraction,metadata,customCover}=r.result;resolve({name,title,position,fraction,metadata,custom:customCover?.type??null});};r.onerror=()=>reject(r.error);});}finally{db.close();}
@@ -285,13 +304,48 @@ export async function verifyBooksHeroBrowser({browser,origin,installDesktopFixtu
     let persisted=await storage();
     assert.equal(persisted.title,longTitle);assert.equal(persisted.position,1);assert.equal(persisted.fraction,.4);
     assert.equal(persisted.metadata.title,'A selected book');
-    const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=160;canvas.height=240;const ctx=canvas.getContext('2d');ctx.fillStyle='#755544';ctx.fillRect(0,0,160,240);return canvas.toDataURL('image/png').split(',')[1];});
+    const coverControls=details.locator('.book-cover-actions');
+    const checkCoverIcons=async expected=>{
+      const buttons=await coverControls.getByRole('button').evaluateAll(nodes=>nodes.map(node=>({label:node.getAttribute('aria-label'),title:node.title,text:node.textContent.trim(),icons:node.querySelectorAll('svg').length,rect:node.getBoundingClientRect().toJSON()})));
+      assert.deepEqual(buttons.map(b=>b.label),expected,'exact accessible actions retained');
+      assert.ok(buttons.every(b=>b.title===b.label&&b.text===''&&b.icons===1&&b.rect.width>=44&&b.rect.height>=44),'icon-only target with native tooltip and sufficient hit area: '+JSON.stringify(buttons));
+      if(buttons.length===2)assert.ok(Math.abs(buttons[0].rect.y-buttons[1].rect.y)<=1&&buttons[1].rect.left>=buttons[0].rect.right+4,'cover actions stay adjacent in one row');
+      await coverControls.getByRole('button').first().focus();
+      assert.equal(await coverControls.getByRole('button').first().evaluate(node=>document.activeElement===node),true);
+      await coverControls.getByRole('button').first().blur();
+    };
+    await checkCoverIcons(['Choose local cover']);
+    const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=160;canvas.height=240;const ctx=canvas.getContext('2d');ctx.fillStyle='#755544';ctx.fillRect(0,0,160,240);ctx.fillStyle='#dca36e';ctx.beginPath();ctx.arc(116,78,27,0,Math.PI*2);ctx.fill();ctx.fillStyle='#382829';ctx.beginPath();ctx.moveTo(0,194);ctx.lineTo(59,104);ctx.lineTo(160,206);ctx.lineTo(160,240);ctx.lineTo(0,240);ctx.fill();ctx.fillStyle='#996743';ctx.beginPath();ctx.moveTo(0,214);ctx.lineTo(92,152);ctx.lineTo(160,217);ctx.lineTo(160,240);ctx.lineTo(0,240);ctx.fill();ctx.fillStyle='#f9e5cd';ctx.font='16px serif';ctx.fillText('The reading',12,28);ctx.fillText('room',12,48);ctx.font='8px sans-serif';ctx.fillText('BOOK FIXTURE',12,225);return canvas.toDataURL('image/png').split(',')[1];});
     const chooser=page.waitForEvent('filechooser');
     await details.getByRole('button',{name:'Choose local cover',exact:true}).click();
     await (await chooser).setFiles({name:'cover.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
     await details.locator('.book-detail-plate [data-cover-origin=custom]').waitFor();
     persisted=await storage();assert.equal(persisted.custom,'image/jpeg');assert.equal(persisted.title,longTitle);assert.equal(persisted.fraction,.4);
-    for(const width of widths){await setWidth(width);if(screenshotDir)await page.screenshot({path:join(screenshotDir,'books-cover-selected-'+width+'.png'),animations:'disabled'});}
+    await page.waitForFunction(()=>document.querySelector('.book-detail-page')?.style.getPropertyValue('--book-detail-art-light').startsWith('hsl('));
+    await page.getByText('Book cover updated.',{exact:true}).waitFor({state:'hidden',timeout:15000});
+    const detailAppearance=()=>details.evaluate(node=>{
+      const title=node.querySelector('h2'),author=node.querySelector('.book-detail-authors small'),accent=node.querySelector('.book-detail-kind > span'),action=node.querySelector('.book-detail-actions > button:first-child'),plate=node.querySelector('.book-detail-plate'),scene=node.querySelector('.book-detail-scene');
+      const box=el=>el.getBoundingClientRect().toJSON();
+      return {scope:node.style.getPropertyValue('--book-detail-art-light'),palette:getComputedStyle(node).getPropertyValue('--book-detail-accent'),title:getComputedStyle(title).color,author:getComputedStyle(author).color,meta:getComputedStyle(accent).color,button:getComputedStyle(action).backgroundColor,buttonText:getComputedStyle(action).color,titleBox:box(title),plate:box(plate),scene:box(scene),action:box(action),overflow:node.scrollWidth-node.clientWidth,bodyRules:[...node.querySelectorAll('.book-detail-body,.book-detail-copy,.yomi-book-metadata,.book-detail-lookup,.book-detail-filename')].map(e=>[getComputedStyle(e).borderBlockStartWidth,getComputedStyle(e).borderBlockEndWidth])};
+    });
+    for(const width of widths){
+      await setWidth(width);
+      await details.evaluate(node=>{node.closest('.tsugi-reading-content').scrollTop=0;});
+      await checkCoverIcons(['Choose local cover','Remove custom cover']);
+      const paint=await detailAppearance();
+      assert.ok(paint.scope&&paint.title!==paint.meta&&paint.author!==paint.title,'decoded local artwork produces restrained metadata accents, not a colored title: '+JSON.stringify(paint));
+      assert.ok(paint.overflow<=1&&paint.action.height>=44&&paint.plate.left>=paint.scene.left-1&&paint.plate.right<=paint.scene.right+1,'detail without overflow: '+JSON.stringify(paint));
+      assert.ok(paint.bodyRules.every(rule=>rule[0]==='0px'&&rule[1]==='0px'),'no decorative horizontal separators');
+      if(width>=2048)assert.ok(paint.plate.left>paint.titleBox.left+200,'hero jacket stays in a separate right column');
+      console.log('Books detail',width,JSON.stringify(paint));
+      if(screenshotDir){
+        await page.screenshot({path:join(screenshotDir,'books-cover-selected-'+width+'.png'),animations:'disabled'});
+        if(width===440){
+          await details.locator('.book-detail-body').evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
+          await page.screenshot({path:join(screenshotDir,'books-detail-inspector-440.png'),animations:'disabled'});
+        }
+      }
+    }
     await details.getByRole('button',{name:'Back',exact:true}).click();
     await hero.getByRole('heading',{name:'A selected book',exact:true}).waitFor();
     await hero.locator('.tsugi-spotlight-source-cover [data-cover-origin=custom]').waitFor();

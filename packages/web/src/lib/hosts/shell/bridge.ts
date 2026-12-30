@@ -329,6 +329,9 @@ interface ShellBridge {
   readingWebview?: boolean;
   readingSetup?: boolean;
   readingSync?: boolean;
+  /** Native extension registry with scoped network permissions. */
+  nativeReaderRegistry?: boolean;
+  nativeReaderTracking?: boolean;
   novelSources?: boolean;
   backupStore?: boolean;
   tsugiReleaseCheck?: boolean;

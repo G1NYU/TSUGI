@@ -3,7 +3,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FiArrowRight } from 'react-icons/fi';
-import { readRequest } from '@/lib/hosts/shell/reading';
+import { readRequest, supportsNativeReaderRegistry } from '@/lib/hosts/shell/reading';
 import type { ReadingChapter } from './reader-utils';
 import { batchTitles, deferredBatchDrafts, migrationPlan, migrationPagePatches, titleKey } from './collection-transfer-utils';
 import { loadLocalManga } from '@/lib/backup/manga';
@@ -42,6 +42,7 @@ function chunks(ids: number[]) {
   return groups;
 }
 export function MigrationWorkspace({ library, sources, busy, run, reload, initialTitle }: Props & {initialTitle?:Title}) {
+  const nativeRegistry=supportsNativeReaderRegistry();
   const [originalId, setOriginalId] = React.useState(initialTitle?String(initialTitle.id):'');
   const [source, setSource] = React.useState('');
   const [term, setTerm] = React.useState(initialTitle?.title??'');
@@ -108,7 +109,7 @@ export function MigrationWorkspace({ library, sources, busy, run, reload, initia
       const saved = await readRequest<{ manga: Title }>({ kind: 'set-library', id: idOf(to.manga), inLibrary: true });
       if (!saved.manga.inLibrary || idOf(saved.manga) !== idOf(to.manga))
         throw Error(t({ id: "Library addition not confirmed.", message: "Library addition not confirmed." }));
-      if (copyPages && next.pages.length) {
+      if (!nativeRegistry && copyPages && next.pages.length) {
         const old = await loadLocalManga(idOf(from.manga)), target = await loadLocalManga(idOf(to.manga));
         if (old.identity !== from.manga.readerIdentity || target.identity !== to.manga.readerIdentity ||
             old.sourceId !== from.manga.sourceId || target.sourceId !== to.manga.sourceId)
@@ -126,14 +127,14 @@ export function MigrationWorkspace({ library, sources, busy, run, reload, initia
       for (const ids of chunks(next.bookmarked)) await readRequest({ kind: 'chapter-flags', ids, bookmarked: true });
       for (const category of from.manga.categories?.nodes || []) if (category.id > 0 && !to.manga.categories?.nodes.some(item => item.id === category.id))
         await readRequest({ kind: 'assign-category', mangaId: idOf(to.manga), categoryId: category.id, assigned: true });
-      if(copyBindings&&bindings)for(const row of bindings){
+      if(!nativeRegistry&&copyBindings&&bindings)for(const row of bindings){
         const result=await readRequest<{verified:boolean}>({kind:'copy-tracker-binding',originalId:idOf(from.manga),replacementId:idOf(to.manga),
           originalIdentity:from.manga.readerIdentity!,replacementIdentity:to.manga.readerIdentity!,recordId:row.id,trackerId:row.trackerId,remoteId:String(row.remoteId)});
         if(result.verified!==true)throw Error(t({id:'Tracker copy unconfirmed',message:'The copied tracker binding could not be verified.'}));
       }
       const verified = await cached(idOf(to.manga));
       if (!verified.manga.inLibrary || !sameTitle(verified.manga, to.manga) ||
-          (copyPages && next.pages.some(page => !verified.chapters.some(chapter => chapter.id === page.targetId && !chapter.isRead && chapter.lastPageRead === page.page && chapter.pageCount === page.pageCount))) ||
+          (!nativeRegistry && copyPages && next.pages.some(page => !verified.chapters.some(chapter => chapter.id === page.targetId && !chapter.isRead && chapter.lastPageRead === page.page && chapter.pageCount === page.pageCount))) ||
           next.read.some(id => !verified.chapters.some(chapter => chapter.id === id && chapter.isRead)) ||
           next.bookmarked.some(id => !verified.chapters.some(chapter => chapter.id === id && chapter.isBookmarked)) ||
           (from.manga.categories?.nodes || []).some(category => category.id > 0 && !verified.manga.categories?.nodes.some(item => item.id === category.id)))
@@ -165,15 +166,16 @@ export function MigrationWorkspace({ library, sources, busy, run, reload, initia
       <div className="tsugi-transfer-stats">{[[plan.matched, t({ id: "Matched chapters", message: "Matched chapters" })], [plan.read.length, t({ id: "Mark read", message: "Mark read" })], [plan.bookmarked.length, t({ id: "Copy bookmarks", message: "Copy bookmarks" })], [plan.unmatched.length, t({ id: "Unmatched", message: "Unmatched" })], [plan.partial.length, t({ id: "Page progress retained on original", message: "Page progress retained on original" })]].map(([count, label]) => <div key={label}><strong>{count}</strong><small>{label}</small></div>)}</div>
       {!!plan.unmatched.length && <p><Trans id="Ambiguous or missing chapters">Ambiguous or missing chapters</Trans>: {plan.unmatched.join(', ')}</p>}
       {!!plan.partial.length && <p><Trans id="Migration page positions excluded">Unfinished page positions excluded from transfer</Trans>: {plan.partial.join(', ')}</p>}
-      {!!plan.pages.length && <div className="space-y-2">
+      {nativeRegistry&&!!plan.pages.length&&<p><Trans id="Native source migration keeps unfinished page positions on the original.">Native source migration keeps unfinished page positions on the original.</Trans></p>}
+      {!nativeRegistry&&!!plan.pages.length && <div className="space-y-2">
         <p><Trans id="Migration candidate pages">Eligible unfinished chapters (resume page / page count):</Trans></p>
         <ul>{plan.pages.map(page => <li key={page.targetId}>{page.originalName} · {page.scanlator} · {page.page + 1} / {page.pageCount}</li>)}</ul>
         <label className="flex items-center gap-2"><input type="checkbox" checked={copyPages} disabled={busy || plan.pages.length > 2000} onChange={event => setCopyPages(event.target.checked)} /><Trans id="Copy eligible unfinished page positions">Copy eligible unfinished page positions</Trans></label>
         <p><Trans id="Migration page layout warning">Only enable if you have verified that both editions have the same page layout. Matching names, scanlators and page counts do not prove identical pages. Previously visited replacements are refused.</Trans></p>
       </div>}
       {hasCustomCover&&<label className="flex items-center gap-2"><input type="checkbox" checked={copyCover} disabled={busy} onChange={event=>setCopyCover(event.target.checked)}/><Trans>Copy custom artwork if the replacement has none</Trans></label>}
-      <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void run(reviewBindings)}><Trans id="Review tracker bindings">Review tracker bindings</Trans></button>
-      {bindings!==null&&(bindings.length?<div className="space-y-2"><ul>{bindings.map(row=><li key={row.id}>{row.trackerId===1?'MyAnimeList':'AniList'} · {row.title} · {row.remoteId}</li>)}</ul>
+      {nativeRegistry?<p className="text-sm text-[--tsugi-muted]"><Trans id="Tracker links stay on the original title. Review and link the replacement separately.">Tracker links stay on the original title. Review and link the replacement separately.</Trans></p>:<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void run(reviewBindings)}><Trans id="Review tracker bindings">Review tracker bindings</Trans></button>}
+      {!nativeRegistry&&bindings!==null&&(bindings.length?<div className="space-y-2"><ul>{bindings.map(row=><li key={row.id}>{row.trackerId===1?'MyAnimeList':'AniList'} · {row.title} · {row.remoteId}</li>)}</ul>
         <label><input type="checkbox" checked={copyBindings} disabled={busy} onChange={event=>setCopyBindings(event.target.checked)}/> <Trans id="Copy reviewed tracker bindings">Copy these local tracker bindings</Trans></label></div>:
         <p><Trans id="No eligible tracker bindings">No tracker bindings can be added. Existing replacement bindings are kept.</Trans></p>)}
       {catalogueReview&&<label className="flex items-center gap-2"><input type="checkbox" checked={moveCatalogue} disabled={busy} onChange={event=>setMoveCatalogue(event.target.checked)}/><Trans id="Move catalogue identity with source">Move imported catalogue identity and artwork to the replacement</Trans></label>}

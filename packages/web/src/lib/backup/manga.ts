@@ -7,7 +7,7 @@ export type BackupChapter={identity:string;name:string;isRead:boolean;isBookmark
 export type BackupManga={identity:string;sourceId:string;title:string;categories:string[];chapters:BackupChapter[]};
 export type MangaBackup={format:'tsugi-manga-progress';version:1;manga:BackupManga[]}|{format:'tsugi-manga-progress';version:2;manga:BackupManga[];categories:string[]};
 export type LocalManga=Omit<BackupManga,'chapters'>&{id:number;chapters:(BackupChapter&{id:number})[]};
-export type MangaRestorePlan={rows:{identity:string;sourceId:string;title:string;state:'ready'|'missing'|'unchanged'|'limit';matched:number;unmatched:number;kept:number;categoryNames:string[]}[];changes:{id:number;identity:string;changes:MangaProgressPatch[]}[]};
+export type MangaRestorePlan={rows:{identity:string;sourceId:string;title:string;state:'ready'|'missing'|'unchanged'|'limit';matched:number;unmatched:number;kept:number;categoryNames:string[]}[];changes:{id:number;identity:string;changes:MangaProgressPatch[]}[];skippedPartialPages?:number};
 
 function object(value:unknown):Record<string,unknown>{
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('object');
@@ -104,7 +104,7 @@ export async function collectLocalManga(onProgress?:(done:number,total:number)=>
   }
   return distinct(local,x=>x.identity);
 }
-export function planMangaRestore(backup:MangaBackup,local:LocalManga[]):MangaRestorePlan{
+export function planMangaRestore(backup:MangaBackup,local:LocalManga[],allowPartialPages=true):MangaRestorePlan{
   const verified=parseMangaBackup(JSON.stringify(backup));
   const targets=new Map(distinct(local,x=>x.identity).map(x=>[x.identity,x]));
   const plan:MangaRestorePlan={rows:[],changes:[]};
@@ -124,7 +124,9 @@ export function planMangaRestore(backup:MangaBackup,local:LocalManga[]):MangaRes
       // cannot mark a more recently visited chapter read; bookmarks are unioned.
       const markRead=recent&&old.isRead&&!now.isRead;
       const bookmark=old.isBookmarked&&!now.isBookmarked;
-      const page=recent&&!now.isRead&&!old.isRead&&old.pageCount===now.pageCount&&old.lastPageRead>now.lastPageRead&&old.lastPageRead<now.pageCount?old.lastPageRead:undefined;
+      const candidatePage=recent&&!now.isRead&&!old.isRead&&old.pageCount===now.pageCount&&old.lastPageRead>now.lastPageRead&&old.lastPageRead<now.pageCount?old.lastPageRead:undefined;
+      if(!allowPartialPages&&candidatePage!==undefined)plan.skippedPartialPages=(plan.skippedPartialPages??0)+1;
+      const page=allowPartialPages?candidatePage:undefined;
       if((old.isRead&&!now.isRead&&!markRead)||(old.lastPageRead>now.lastPageRead&&!markRead&&page===undefined))report.kept++;
       if(markRead||bookmark||page!==undefined)changes.push({identity:now.identity,expectedRead:now.isRead,expectedBookmarked:now.isBookmarked,expectedLastPage:now.lastPageRead,expectedPageCount:now.pageCount,expectedLastReadAt:now.lastReadAt,markRead,bookmark,...(page!==undefined?{page}:{})});
     }

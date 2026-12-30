@@ -18,6 +18,14 @@ describe('manga progress backup',()=>{
     expect(plan.changes[0]).toMatchObject({id:9,identity:original.identity,changes:[{identity:chapter.identity,page:3,bookmark:true,markRead:false},{identity:hash(12),markRead:true,bookmark:true}]});
     expect(plan.changes[0].changes[1]).not.toHaveProperty('page');
   });
+  it('native metadata-only restore excludes otherwise eligible partial offsets but keeps exact bookmarks and read flags',()=>{
+    const local={...original,id:9,chapters:original.chapters.map((c,i)=>({...c,id:20+i,isRead:false,isBookmarked:false,lastPageRead:0,lastReadAt:'0'}))};
+    const plan=planMangaRestore(backup,[local],false);
+    expect(plan.skippedPartialPages).toBe(1);
+    expect(plan.changes[0].changes).toMatchObject([{identity:chapter.identity,bookmark:true,markRead:false},{identity:hash(12),markRead:true,bookmark:true}]);
+    expect(plan.changes.every(row=>row.changes.every(change=>!Object.hasOwn(change,'page')))).toBe(true);
+    expect(planMangaRestore(backup,[local]).changes[0].changes[0].page).toBe(3);
+  });
   it('keeps newer positions and never guesses identities or page counts',()=>{
     const local={...original,chapters:[{...chapter,lastPageRead:1,lastReadAt:'101',isBookmarked:false},{...original.chapters[1],identity:hash(99)}]};
     const plan=planMangaRestore(backup,[local]);

@@ -109,6 +109,8 @@ import { verifyMusicLyricsBrowser } from './music-lyrics-browser.mjs';
 import { verifyBrushHeadingsBrowser } from './brush-headings-browser.mjs';
 import { verifyRestoreSessionBrowser } from './restore-session-browser.mjs';
 import { verifyExtensionUpdatesBrowser } from './extension-updates-browser.mjs';
+import { verifyNativeReaderRegistryBrowser } from './native-reader-registry-browser.mjs';
+import { verifyNativeReaderDynamicMediaBrowser, verifyNativeMihonImportBrowser, verifyNativeReaderDeviceSyncBrowser, verifyNativePortableRestoreBrowser, verifyNativeReaderTrackingBrowser } from './native-reader-final-browser.mjs';
 import { verifyMihonImportBrowser } from './mihon-import-browser.mjs';
 import { verifyMalMangaBrowser, verifyMalMangaCoverBatchBrowser } from './mal-manga-browser.mjs';
 import { verifyMusicMiniMascotBrowser } from './music-mini-mascot-browser.mjs';
@@ -183,6 +185,7 @@ import { verifyMusicMoodBrowser } from './music-mood-browser.mjs';
 import { verifyMusicAlbumDiscsBrowser } from './music-album-discs-browser.mjs';
 import { verifyMusicTrackInformationBrowser } from './music-track-information-browser.mjs';
 import { verifyReaderHeroBrowser, verifyReaderResumeBrowser, verifyReaderReturnScrollBrowser } from './reader-resume-browser.mjs';
+import { verifySeriesMetadataBrowser } from './series-metadata-browser.mjs';
 import { verifyQueuePlaylistBrowser } from './music-queue-playlist-browser.mjs';
 import { verifyMusicLibraryHistoryBrowser } from './music-library-history-browser.mjs';
 import { verifyMusicLibraryLayoutBrowser } from './music-library-layout-browser.mjs';
@@ -975,6 +978,7 @@ readerSmoke: try {
     ['verifyReaderDeviceSyncBrowser', browser => verifyReaderDeviceSyncBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderSourceWebviewBrowser', browser => verifyReaderSourceWebviewBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderSetupBrowser', browser => verifyReaderSetupBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifySeriesMetadataBrowser', browser => verifySeriesMetadataBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderHeroBrowser', browser => verifyReaderHeroBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderResumeBrowser', browser => verifyReaderResumeBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderReturnScrollBrowser', browser => verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1108,6 +1112,12 @@ readerSmoke: try {
     ['verifyInkVideoSearchBrowser', browser => verifyInkVideoSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySoundCloudBrowser', browser => verifySoundCloudBrowser({ browser, origin, installDesktopFixture })],
     ['verifyRestoreSessionBrowser', browser => verifyRestoreSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyNativeReaderTrackingBrowser', browser=>verifyNativeReaderTrackingBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyNativeReaderDynamicMediaBrowser', browser=>verifyNativeReaderDynamicMediaBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyNativeReaderDeviceSyncBrowser', browser=>verifyNativeReaderDeviceSyncBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyNativePortableRestoreBrowser', browser=>verifyNativePortableRestoreBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyNativeMihonImportBrowser', browser=>verifyNativeMihonImportBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyNativeReaderRegistryBrowser', browser => verifyNativeReaderRegistryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyExtensionUpdatesBrowser', browser => verifyExtensionUpdatesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMihonImportBrowser', browser => verifyMihonImportBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMalMangaBrowser', browser => verifyMalMangaBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

@@ -11,7 +11,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 
 import { TsugiMediaIcon } from '@/components/tsugi-brand';
-import { closeReadingChapter, readImage, readRequest } from '@/lib/hosts/shell/reading';
+import { closeReadingChapter, readImage, readRequest, supportsNativeReaderRegistry } from '@/lib/hosts/shell/reading';
 import { readerWindow, nextPageIndex, visibleReadingPage, chapterGroups, readerKeyCommand, readerPageBoundary, initialReaderCoverage, readerDisplayedPages, readerGroupTurn, readerSpreadStart, readerClickCommand, readerViewportColumns, type ReaderColumns, type ReadingChapter } from './reader-utils';
 import { ReaderSettings } from './reader-settings';
 import './reader-settings-overlays.css';
@@ -46,7 +46,9 @@ type Props = {
   onSaved(index: number, finished: boolean): void;
   completedAt?: number;
 };
-type Page = { url: string; ratio?: number; shown?: boolean; error?: string };
+type Page = { url: string; ratio?: number; shown?: boolean; error?: string; reviewDeferred?: boolean };
+const MEDIA_REVIEW_DEFERRED='Network origin requires review on a selected page.';
+const MEDIA_REVIEW_CANCELLED='Media origin approval cancelled.';
 export function ChapterReader({ title, identity, commentSeries, visible, onMusic, onAppSettings, chapter, session, count, start, chapters, previous, next, onClose, onChapter, onSaved, completedAt, transport }: Props) {
   const [scope, setScope] = React.useState(() => {
     const local = readTitleReaderPreferences(identity);
@@ -159,6 +161,10 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
   const viewport = React.useRef<HTMLDivElement>(null);
   const pageElements = React.useRef(new Map<number, HTMLDivElement>());
   const memory = React.useRef<Record<number, Page>>({});
+  const nativeMediaReview=supportsNativeReaderRegistry() && !transport;
+  const declinedMediaPages=React.useRef(new Set<number>());
+  const explicitPageRetries=React.useRef(new Set<number>());
+  const [nativeReviewPage,setNativeReviewPage]=React.useState<number|null>(null);
   const observed=React.useRef<Set<number>>(initialReaderCoverage(start,count));
   const contiguousObserved = React.useRef(observed.current.size - 1);
   // A chapter opened in spread mode must not lose the missing-page guard
@@ -245,6 +251,21 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
     } else if (changedMode) root.scrollTop = 0;
   }, [preferences.mode, preferences.width, preferences.gap, preferences.gapSize, preferences.focus, settings, chapterMenu, visible]);
 
+  function pageCurrentlyVisible(page:number) {
+    const root=viewport.current;
+    const rect=pageElements.current.get(page)?.getBoundingClientRect();
+    if(!root || !rect || !visibleRef.current || !root.getClientRects().length)return false;
+    const bounds=root.getBoundingClientRect();
+    return rect.bottom>bounds.top && rect.top<bounds.bottom && rect.right>bounds.left && rect.left<bounds.right;
+  }
+  function mayReviewMediaPage(page:number) {
+    if(!nativeMediaReview || !pageCurrentlyVisible(page))return false;
+    if(explicitPageRetries.current.has(page))return true;
+    if(mode.current==='scroll')return page===current.current;
+    const {coverFirst,columns,fixedSpreads}=grouping.current;
+    return readerDisplayedPages(current.current,count,mode.current,coverFirst,columns,fixedSpreads).includes(page);
+  }
+
   function observeVisiblePages() {
     const root=viewport.current;
     if(!root||!visibleRef.current||!root.getClientRects().length)return;
@@ -327,6 +348,7 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
   React.useEffect(() => {
     const controller = new AbortController();
     const requestGeneration = ++generation.current;
+    declinedMediaPages.current.clear();explicitPageRetries.current.clear();setNativeReviewPage(null);
     let running = false;
     const alive = () => !controller.signal.aborted && generation.current === requestGeneration;
     function publish() { if (alive()) setPages({ ...memory.current }); }
@@ -432,16 +454,31 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
           }
         }
         if (evicted) publish();
-        const missing = wanted.find((number) => !memory.current[number]);
+        // A prefetch may discover an unreviewed origin, but only a real
+        // visible selected page (or explicit Retry on a visible page) can
+        // request native consent. Revisit deferred slots once selected.
+        const missing = (nativeMediaReview ? wanted.find(number=>mayReviewMediaPage(number) && (!memory.current[number] || memory.current[number].reviewDeferred)) : undefined)
+          ?? wanted.find(number=>!memory.current[number]);
         if (missing === undefined) return;
+        const interactive=mayReviewMediaPage(missing);
+        if(nativeMediaReview && declinedMediaPages.current.has(missing) && !explicitPageRetries.current.has(missing)){
+          memory.current[missing]={url:'',error:MEDIA_REVIEW_CANCELLED};publish();return;
+        }
+        if(interactive)setNativeReviewPage(missing);
         try {
-          const url = transport ? await transport.page(missing, controller.signal) : await readImage({ kind: 'page', chapterId: chapter.id, index: missing }, controller.signal);
+          const url = transport ? await transport.page(missing, controller.signal) : await readImage({ kind: 'page', chapterId: chapter.id, index: missing, ...(nativeMediaReview?{interactive}:{}) }, controller.signal);
           if (!alive()) { URL.revokeObjectURL(url); return; }
           if (!readerWindow(current.current, count, mode.current, grouping.current.columns).includes(missing)) { URL.revokeObjectURL(url); return; }
           memory.current[missing] = { url };
         } catch (error) {
-          if (!alive() || !readerWindow(current.current, count, mode.current, grouping.current.columns).includes(missing)) return;
-          memory.current[missing] = { url: '', error: error instanceof Error ? error.message : t({ id: "Could not load this page.", message: "Could not load this page." }) };
+          if(!alive())return;
+          const message=error instanceof Error ? error.message : t({ id: "Could not load this page.", message: "Could not load this page." });
+          if(nativeMediaReview && message===MEDIA_REVIEW_CANCELLED)declinedMediaPages.current.add(missing);
+          if(!readerWindow(current.current,count,mode.current,grouping.current.columns).includes(missing))return;
+          if(nativeMediaReview && !interactive && message===MEDIA_REVIEW_DEFERRED)memory.current[missing]={url:'',reviewDeferred:true};
+          else memory.current[missing]={url:'',error:message};
+        }finally{
+          if(interactive){explicitPageRetries.current.delete(missing);if(alive())setNativeReviewPage(null);}
         }
         publish();
       } finally { running = false; }
@@ -479,6 +516,7 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
     setPages({ ...memory.current });
   }
   function retry(page: number) {
+    if(nativeMediaReview){declinedMediaPages.current.delete(page);explicitPageRetries.current.add(page);}
     delete memory.current[page];
     setPages({ ...memory.current });
   }
@@ -659,7 +697,9 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
             </div>
               : <div className="tsugi-chapter-placeholder" style={{ aspectRatio: dimensions[page]?.ratio || (preferences.mode === 'scroll' ? 0.62 : 0.72) }}>
                 <span>{page + 1} / {count}</span>
-                {pages[page]?.error ? <><p className="max-w-xs text-center text-xs">{pages[page].error}</p><button className="tsugi-read-action" onClick={() => retry(page)}><Trans id="Retry page">Retry page</Trans></button></> : <Trans id="Loading page…">Loading page…</Trans>}
+                {pages[page]?.error ? <><p className="max-w-xs text-center text-xs">{pages[page].error}</p><button className="tsugi-read-action" onClick={() => retry(page)}><Trans id="Retry page">Retry page</Trans></button></>
+                  : pages[page]?.reviewDeferred && nativeReviewPage!==page ? <><p className="max-w-xs text-center text-xs"><Trans id="This page requires a media origin review.">This page requires a media origin review.</Trans></p><button className="tsugi-read-action" onClick={()=>retry(page)}><Trans id="Review page">Review page</Trans></button></>
+                  : <><Trans id="Loading page…">Loading page…</Trans>{nativeReviewPage===page && <p className="max-w-xs text-center text-xs"><Trans id="If prompted, review the media origin in the native window.">If prompted, review the media origin in the native window.</Trans></p>}</>}
               </div>}
           </div>)}
         </div>

@@ -25,7 +25,7 @@ export type ReadAction =
   | { kind: 'extensions'; offset: number; query?: string; store?: string; language?: string; languages?: string[]; installed?: boolean; updatesOnly?: boolean; obsoleteOnly?: boolean; contentWarning?: 'SAFE' | 'MIXED' | 'NSFW' }
   | { kind: 'install-extension' | 'update-extension' | 'uninstall-extension'; package: string }
   | { kind: 'extension-icon'; package: string }
-  | { kind: 'source-preferences' | 'open-source-webview'; source: string }
+  | { kind: 'source-preferences' | 'open-source-webview' | 'source-permissions' | 'review-source-permissions' | 'revoke-source-permissions'; source: string }
   | { kind: 'cancel-source-preferences'; reviewId: string }
   | { kind: 'apply-source-preference'; reviewId: string; controlId: string; value: boolean | number }
   | { kind: 'global-catalogue'; source: string; query: string }
@@ -45,7 +45,7 @@ export type ReadAction =
   | { kind: 'review-image-cache-cleanup' }
   | { kind: 'apply-image-cache-cleanup' | 'cancel-image-cache-cleanup'; reviewId: string }
   | { kind: 'set-library'; id: number; inLibrary: boolean }
-  | { kind: 'page'; chapterId: number; index: number }
+  | { kind: 'page'; chapterId: number; index: number; interactive?: boolean }
   | { kind: 'progress'; chapterId: number; session: string; index: number; finished: boolean }
   | { kind: 'chapter-flags'; ids: number[]; read?: boolean; bookmarked?: boolean }
   | { kind: 'tracker-login' | 'tracker-logout'; id: number }
@@ -66,6 +66,9 @@ export function supportsReadingSection(): boolean {
   return bridge?.platform === 'windows' && (bridge.reading === true || bridge.readingSetup === true);
 }
 
+export function supportsNativeReaderRegistry(): boolean { return appBridge()?.nativeReaderRegistry === true && supportsReading(); }
+export function supportsNativeReaderTracking(): boolean { return supportsNativeReaderRegistry() && appBridge()?.nativeReaderTracking===true; }
+
 export function supportsDeviceSync(): boolean { return appBridge()?.readingSync === true && supportsReading(); }
 
 export function supportsSourceWebview(): boolean {
@@ -85,12 +88,12 @@ let sequence = 0;
 const closingChapters = new Map<string, number>();
 export async function readRequest<T>(action: ReadAction): Promise<T> {
   if (action.kind === 'prepare' ? !supportsReadingSection() : !supportsReading()) throw new Error(t({ id: "Reading is not available in this app.", message: "Reading is not available in this app." }));
-  if (action.kind === 'device-sync-now' || action.kind === 'device-sync-pair' || action.kind === 'download-cleanup-candidates' || action.kind === 'review-download-cleanup' || action.kind === 'apply-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'source-preferences' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import') {
+  if (action.kind === 'device-sync-now' || action.kind === 'device-sync-pair' || action.kind === 'download-cleanup-candidates' || action.kind === 'review-download-cleanup' || action.kind === 'apply-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'source-preferences' || action.kind === 'review-source-permissions' || action.kind === 'revoke-source-permissions' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import') {
     for (const [session, chapterId] of [...closingChapters]) await closeReadingChapter(chapterId, session);
   }
   const request = 'read-' + Date.now() + '-' + ++sequence;
   const response = await ask({ type: 'read-request', request, action }, 'read-result', {
-    timeoutMs: action.kind === 'prepare' || action.kind === 'open-source-webview' ? 20 * 60_000 : action.kind === 'device-sync-now' || action.kind === 'device-sync-pair' || action.kind === 'update-extension' || action.kind === 'apply-download-cleanup' || action.kind === 'review-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import' ? 10 * 60_000 : action.kind === 'tracker-login' ? 240_000 : action.kind === 'global-catalogue' ? 10_000 : 180_000, matches: (message) => message.request === request,
+    timeoutMs: action.kind === 'prepare' || action.kind === 'open-source-webview' ? 20 * 60_000 : action.kind === 'device-sync-now' || action.kind === 'device-sync-pair' || action.kind === 'update-extension' || action.kind === 'review-source-permissions' || action.kind === 'page' && action.interactive === true || action.kind === 'apply-download-cleanup' || action.kind === 'review-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import' ? 10 * 60_000 : action.kind === 'tracker-login' ? 240_000 : action.kind === 'global-catalogue' ? 10_000 : 180_000, matches: (message) => message.request === request,
   });
   if (response.error || response.data == null) throw new Error(response.error || t({ id: "Reading request returned no data.", message: "Reading request returned no data." }));
   return response.data as T;

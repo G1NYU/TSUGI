@@ -2,16 +2,17 @@ import { ProviderMark } from '@/components/provider-mark';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { readRequest } from '@/lib/hosts/shell/reading';
+import { readRequest, supportsNativeReaderTracking } from '@/lib/hosts/shell/reading';
 import { AutomaticMangaTracking } from './auto-tracking';
 import { exactTrackerSearchMatch } from './library-items';
 
-export type Tracker = { id: number; name: string; isLoggedIn: boolean; supportsReadingDates: boolean; supportsPrivateTracking: boolean };
+export type Tracker = { id: number; name: string; isLoggedIn: boolean; supportsReadingDates: boolean; supportsPrivateTracking: boolean; nativeAccessTokenRequired?: boolean };
 type Record = { id: number; trackerId: number; title: string; lastChapterRead: number; totalChapters: number; displayScore?: string };
 type Match = { remoteId: string; title: string; totalChapters: number; publishingType: string; publishingStatus: string; startDate: string };
 type Props = { mangaId: number; title: string; importedTrackerIds: ReadonlyMap<number, string>; busy: boolean; run(work: () => Promise<void>): Promise<void>; openAccounts(): void };
 
 export function MangaTracking({ mangaId, title, importedTrackerIds, busy, run, openAccounts }: Props) {
+  const nativeTracking=supportsNativeReaderTracking();
   const [accounts, setAccounts] = React.useState<Tracker[]>([]);
   const [records, setRecords] = React.useState<Record[]>([]);
   const [loaded, setLoaded] = React.useState(false);
@@ -38,9 +39,9 @@ export function MangaTracking({ mangaId, title, importedTrackerIds, busy, run, o
   const available = accounts.filter((p) => p.isLoggedIn && [1, 2].includes(p.id) && !records.some((r) => r.trackerId === p.id));
   return <section className="tsugi-manga-tracking my-5 space-y-4 border-b border-[--tsugi-line] pb-5">
     <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-xl font-semibold"><Trans id="Tracking">Tracking</Trans></h3><div className="flex gap-2"><button className="tsugi-read-action" disabled={busy} onClick={openAccounts}><Trans id="Tracker accounts">Tracker accounts</Trans></button><button className="tsugi-read-action" disabled={busy} onClick={() => void run(refresh)}>{loaded ? t({id: "Refresh trackers", message: "Refresh trackers"}) : t({id: "Load tracking", message: "Load tracking"})}</button></div></div>
-    <p className="text-sm text-[--tsugi-muted]"><Trans id="Choose the exact series on your tracker before linking. Sync sends your completed chapter progress; unlinking keeps the remote list entry.">Choose the exact series on your tracker before linking. Sync sends your completed chapter progress; unlinking keeps the remote list entry.</Trans></p>
-    {loaded && records.map((record) => <div className="tsugi-read-row" key={record.id}><span><strong className="block">{record.title}</strong><small className="flex flex-wrap items-center gap-2 text-[--tsugi-muted]"><ProviderMark provider={accounts.find((account) => account.id === record.trackerId)?.name ?? ''}/>{accounts.find((account) => account.id === record.trackerId)?.name} · {record.lastChapterRead}{record.totalChapters > 0 ? ' / ' + record.totalChapters : ''}</small></span><button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: 'tracker-unbind', mangaId, recordId: record.id }); await refresh(); })}><Trans id="Unlink">Unlink</Trans></button></div>)}
-    {records.length > 0 && <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { setNotice(''); await readRequest({ kind: 'tracker-sync', mangaId }); await refresh(); setNotice(t({ id: "Sync requested. The displayed progress is the reading engine’s last known tracker state.", message: "Sync requested. The displayed progress is the reading engine’s last known tracker state." })); })}><Trans id="Sync completed chapters">Sync completed chapters</Trans></button>}
+    <p className="text-sm text-[--tsugi-muted]">{nativeTracking?<Trans id="Link an existing series in your verified tracker account. Search and review the exact match; TSUGI does not create remote list entries. Automatic updates require a separate approval for this title.">Link an existing series in your verified tracker account. Search and review the exact match; TSUGI does not create remote list entries. Automatic updates require a separate approval for this title.</Trans>:<Trans id="Choose the exact series on your tracker before linking. Sync sends your completed chapter progress; unlinking keeps the remote list entry.">Choose the exact series on your tracker before linking. Sync sends your completed chapter progress; unlinking keeps the remote list entry.</Trans>}</p>
+    {loaded && records.map((record) => <div className="tsugi-read-row" key={record.id}><span><strong className="block">{record.title}</strong><small className="flex flex-wrap items-center gap-2 text-[--tsugi-muted]"><ProviderMark provider={accounts.find((account) => account.id === record.trackerId)?.name ?? ''}/>{accounts.find((account) => account.id === record.trackerId)?.name} · {nativeTracking&&<Trans id="Progress at linking">Progress at linking</Trans>} {record.lastChapterRead}{record.totalChapters > 0 ? ' / ' + record.totalChapters : ''}</small></span><button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: 'tracker-unbind', mangaId, recordId: record.id }); await refresh(); })}><Trans id="Unlink">Unlink</Trans></button></div>)}
+    {!nativeTracking && records.length > 0 && <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { setNotice(''); await readRequest({ kind: 'tracker-sync', mangaId }); await refresh(); setNotice(t({ id: "Sync requested. The displayed progress is the reading engine’s last known tracker state.", message: "Sync requested. The displayed progress is the reading engine’s last known tracker state." })); })}><Trans id="Sync completed chapters">Sync completed chapters</Trans></button>}
     {notice && <p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     {loaded && <AutomaticMangaTracking mangaId={mangaId} records={records} busy={busy} run={run} />}
     {loaded && !available.length && !records.length && <p className="text-sm text-[--tsugi-muted]"><Trans id="Connect a supported tracker account to link this manga.">Connect a supported tracker account to link this manga.</Trans></p>}
@@ -51,6 +52,12 @@ export function MangaTracking({ mangaId, title, importedTrackerIds, busy, run, o
     </form>
     {orderedMatches?.map((match) => <button key={String(match.remoteId)} className="tsugi-read-row" aria-pressed={selected?.remoteId === match.remoteId} disabled={busy} onClick={() => setSelected(match)}><span><strong className="block">{match.title}</strong><small className="text-[--tsugi-muted]">{[match.publishingType, match.publishingStatus, match.startDate].filter(Boolean).join(' · ')}{match === exactMatch && <> · <Trans id="Matches imported tracker ID">Matches imported tracker ID</Trans></>}</small></span><span>{match.totalChapters || '—'}</span></button>)}
     {matches?.length === 0 && <p><Trans id="No tracker matches found.">No tracker matches found.</Trans></p>}
-    {selected && <div className="flex flex-wrap items-center gap-3"><strong>{selected.title}</strong><button className="tsugi-read-action" disabled={busy || !/^[1-9][0-9]{0,18}$/.test(selected.remoteId)} onClick={() => void run(async () => { await readRequest({ kind: 'tracker-bind', mangaId, id: provider, remoteId: selected.remoteId }); setSelected(null); setMatches(null); await refresh(); })}><Trans id="Link selected series">Link selected series</Trans></button></div>}</>}
+    {selected && <div className="flex flex-wrap items-center gap-3"><strong>{selected.title}</strong><button className="tsugi-read-action" disabled={busy || !/^[1-9][0-9]{0,18}$/.test(selected.remoteId)} onClick={() => void run(async () => { const remoteId=selected.remoteId, trackerId=provider;
+      const result=await readRequest<{status?:string;trackRecord?:{id:number;trackerId:number;remoteId:string}}>({ kind: 'tracker-bind', mangaId, id: trackerId, remoteId });
+      if(nativeTracking){
+        if(result?.status==='cancelled'){setNotice(t({id:'Tracker link cancelled.',message:'Tracker link cancelled.'}));return;}
+        if(result?.trackRecord?.trackerId!==trackerId||result.trackRecord.remoteId!==remoteId||!Number.isSafeInteger(result.trackRecord.id)||result.trackRecord.id<1)throw Error(t({id:'Tracker link could not be verified.',message:'Tracker link could not be verified.'}));
+      }
+      setSelected(null); setMatches(null); await refresh(); })}><Trans id="Link selected series">Link selected series</Trans></button></div>}</>}
   </section>;
 }
