@@ -75,7 +75,16 @@ void exercise(const SharedPublicRuntime& runtime,const VerifiedBundle& source,PS
     SharedProbeInputs inputs{source,cp,peerJar,peerData,nativePrivate};
     OrdinaryChild child(runtime.bundle(),sid,data,AuthoredFixture::SharedProbe,nullptr,&inputs);
     Handle in(child.take_stdin()),out(child.take_stdout()),err(child.take_stderr());
-    in.reset();child.wait_clean(15000);
+    in.reset();
+    try{child.wait_clean(15000);}catch(...){
+        DWORD code=0;GetExitCodeProcess(child.process_handle(),&code);
+        auto output=read_pipe(out.h,4096);auto stderrText=read_pipe(err.h,4096);
+        std::printf("AUTHORED_SHARED_PROBE_EXIT=%lu stdout_bytes=%zu stderr_bytes=%zu\n",code,output.size(),stderrText.size());
+        // Disposable authored fixture only, no publisher or user profile.
+        if(!output.empty())std::printf("AUTHORED_SHARED_PROBE_OUTPUT %.*s\n",(int)output.size(),output.data());
+        if(!stderrText.empty())std::printf("AUTHORED_SHARED_PROBE_DIAGNOSTIC %.*s\n",(int)stderrText.size(),stderrText.data());
+        throw;
+    }
     // Exact fixture emits under 4 KiB total, so waiting before read cannot
     // deadlock the pipe; timeout fails and kills the owned Job if it does.
     auto evidence=read_pipe(out.h,4096);auto stderrText=read_pipe(err.h,4096);
