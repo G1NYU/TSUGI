@@ -7,6 +7,8 @@ pub(crate) struct TrackerLocalMatch {
     pub(crate) local_title: String,
     pub(crate) remote_id: u32,
     pub(crate) remote_title: String,
+    // Legacy manual records have no direct account witness; native records do.
+    pub(crate) account_id: Option<u32>,
 }
 pub(crate) struct TrackerCompletion {
     pub(crate) manga_id: i32,
@@ -14,7 +16,7 @@ pub(crate) struct TrackerCompletion {
     pub(crate) chapter_id: i32,
     pub(crate) chapter: u32,
 }
-fn identity_bytes(raw: &str) -> Result<[u8;32], &'static str> {
+pub(crate) fn identity_bytes(raw: &str) -> Result<[u8;32], &'static str> {
     if raw.len()!=64 || !raw.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)) {
         return Err("Local manga identity could not be verified.");
     }
@@ -22,7 +24,7 @@ fn identity_bytes(raw: &str) -> Result<[u8;32], &'static str> {
     for (i,b) in bytes.iter_mut().enumerate() { *b=u8::from_str_radix(&raw[i*2..i*2+2],16).map_err(|_|"Local manga identity could not be verified.")?; }
     Ok(bytes)
 }
-fn whole_chapter(value: &Value) -> Option<u32> {
+pub(crate) fn whole_chapter(value: &Value) -> Option<u32> {
     let number=value.as_f64()?;
     (number.is_finite()&&number>=1.0&&number<=1_000_000.0&&number.fract()==0.0).then_some(number as u32)
 }
@@ -32,6 +34,14 @@ fn remote_id(value: &Value) -> Option<u32> {
         if n.to_string()!=raw { return None; } n
     } else { u32::try_from(value.as_u64()?).ok()? };
     (id>0&&id<=i32::MAX as u32).then_some(id)
+}
+pub(crate) trait TrackerLocalContext {
+    fn tracker_local_match(&self,manga_id:i32,record_id:i32,tracker_id:i32)->Result<TrackerLocalMatch,&'static str>;
+    fn tracker_pending_chapter(&self,manga_id:i32,identity:[u8;32],chapter_id:i32,chapter:u32)->Result<bool,&'static str>;
+}
+impl TrackerLocalContext for ReadRuntime {
+    fn tracker_local_match(&self,manga_id:i32,record_id:i32,tracker_id:i32)->Result<TrackerLocalMatch,&'static str>{ReadRuntime::tracker_local_match(self,manga_id,record_id,tracker_id)}
+    fn tracker_pending_chapter(&self,manga_id:i32,identity:[u8;32],chapter_id:i32,chapter:u32)->Result<bool,&'static str>{ReadRuntime::tracker_pending_chapter(self,manga_id,identity,chapter_id,chapter)}
 }
 impl ReadRuntime {
     pub(crate) fn tracker_local_match(&self,manga_id:i32,record_id:i32,tracker_id:i32)->Result<TrackerLocalMatch,&'static str> {
@@ -48,7 +58,7 @@ impl ReadRuntime {
         let row=matching.next().ok_or(INVALID)?;
         if matching.next().is_some()||rows.iter().filter(|r|r["trackerId"]==tracker_id).count()!=1 { return Err(INVALID); }
         Ok(TrackerLocalMatch{manga:identity,local_title:backup_text(&manga["title"],500)?.into(),
-            remote_id:remote_id(&row["remoteId"]).ok_or(INVALID)?,remote_title:backup_text(&row["title"],500)?.into()})
+            remote_id:remote_id(&row["remoteId"]).ok_or(INVALID)?,remote_title:backup_text(&row["title"],500)?.into(),account_id:None})
     }
     pub(crate) fn tracker_pending_chapter(&self,manga_id:i32,identity:[u8;32],chapter_id:i32,chapter:u32)->Result<bool,&'static str> {
         let cached=self.cached_manga(manga_id)?;

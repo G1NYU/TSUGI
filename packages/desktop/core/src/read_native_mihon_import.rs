@@ -176,6 +176,11 @@ impl NativeReaderState{
                     VALUES(?1,?2,?3,?4,'','','','[]',1) RETURNING id",
                     params![incoming.source_id,incoming.url,incoming.title,snapshot],|r|r.get(0)))?
             };
+            let previous_member=entry.manga.as_ref().is_some_and(|m|m.library);
+            super::updates::note_membership(&tx,manga,previous_member,true)?;
+            if !previous_member||entry.chapters.iter().any(Option::is_none){
+                super::updates::suppress_imported_title(&tx,manga)?;
+            }
             for name in &incoming.categories{
                 let id=*categories.get(name.as_str()).ok_or(STALE)?;
                 db(tx.execute("INSERT OR IGNORE INTO category_manga(manga_id,category_id) VALUES(?1,?2)",params![manga,id]))?;
@@ -185,6 +190,7 @@ impl NativeReaderState{
                 if let Some(old)=before{
                     if db(tx.execute("UPDATE chapter SET last_page=?2,is_read=?3,bookmarked=?4,last_read_at=?5 WHERE id=?1 AND manga_id=?6 AND locator=?7",
                         params![old.id,p.page,p.read,p.bookmark,p.at,manga,c.url]))?!=1{return Err(STALE)}
+                    if p.read{super::updates::clear_read_update(&tx,old.id)?;}
                 }else{
                     // Same chapter number may have multiple distinct uploads;
                     // retain each exact locator; do not infer scanlator/date.

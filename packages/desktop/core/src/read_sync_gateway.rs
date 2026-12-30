@@ -48,6 +48,76 @@ pub(super) fn check(base: &str, token: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+// Direct native Reader client. The old loopback JVM gateway remains
+// unchanged. This client never gives the key to a child or the renderer.
+#[cfg(feature="native-reader")]
+pub(crate) mod native{
+    use super::*;
+    pub(crate) const KNOWN:&str="manga=1,2,106,109;chapter=1,11,12;history=1,2";
+    pub(crate) struct Reply{pub cursor:u64,pub changed:bool,pub full_requested:bool,pub bytes:Vec<u8>}
+    pub(crate) fn validate_pair(base:&str,token:&str)->Result<String,&'static str>{
+        let base=endpoint(base)?;
+        if !token_valid(token){return Err("Enter the SyncYomi device API key.");}
+        Ok(base)
+    }
+    fn direct()->ureq::Agent{
+        ureq::Agent::config_builder().https_only(true).max_redirects(0).proxy(None)
+            .http_status_as_error(false).timeout_global(Some(Duration::from_secs(60))).build().into()
+    }
+    pub(crate) fn capabilities(base:&str,token:&str)->Result<(),&'static str>{
+        let base=validate_pair(base,token)?;
+        let mut reply=direct().get(format!("{base}/api/sync/v2/capabilities"))
+            .header("X-API-Token",token).header("Accept-Encoding","identity").call().map_err(|_|UNAVAILABLE)?;
+        if matches!(reply.status().as_u16(),401|403){return Err("SyncYomi rejected this device key.");}
+        if reply.status()!=200{return Err("A SyncYomi v2 service with known-fields support is required.");}
+        let mut bytes=Vec::new();reply.body_mut().as_reader().take(16385).read_to_end(&mut bytes).map_err(|_|UNAVAILABLE)?;
+        if bytes.len()>16384{return Err(UNAVAILABLE);}
+        let v:Value=serde_json::from_slice(&bytes).map_err(|_|UNAVAILABLE)?;
+        let features=v["features"].as_array().ok_or("A SyncYomi v2 service with known-fields support is required.")?;
+        let kinds=v["knownFields"]["kinds"].as_array().ok_or("A SyncYomi v2 service with known-fields support is required.")?;
+        if v["version"]!=2||v["merge"]!="/api/sync/v2/merge"||v["snapshot"]!="/api/sync/v2/snapshot"||!["known-fields","keeps-unstated-lists"].iter().all(|f|features.iter().any(|v|v==*f))||
+            !["manga","chapter","history"].iter().all(|k|kinds.iter().any(|v|v==*k)){
+            return Err("A SyncYomi v2 service with known-fields support is required to preserve other devices' data.");
+        }
+        Ok(())
+    }
+    pub(crate) fn snapshot(base:&str,token:&str,device:&str)->Result<Option<Vec<u8>>,&'static str>{
+        let base=validate_pair(base,token)?;
+        if device.len()!=32||!device.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){return Err(INVALID);}
+        let mut reply=direct().get(format!("{base}/api/sync/v2/snapshot")).header("X-API-Token",token)
+            .header("X-Device-ID",device).header("X-Device-Name","TSUGI Native Reader").header("Accept-Encoding","identity").call().map_err(|_|UNAVAILABLE)?;
+        // Pinned v2 snapshot returns 404 only for a key without merged data.
+        // Caller accepts this solely on its initial cursor after capability auth.
+        if reply.status()==404{return Ok(None);}
+        if reply.status()!=200{return Err(UNAVAILABLE);}
+        let mut bytes=Vec::new();reply.body_mut().as_reader().take((LIMIT+1) as u64).read_to_end(&mut bytes).map_err(|_|UNAVAILABLE)?;
+        if bytes.len()>LIMIT{return Err("The SyncYomi library exceeds the bounded native sync size.");}
+        Ok(Some(bytes))
+    }
+    pub(crate) fn merge(base:&str,token:&str,device:&str,cursor:u64,body:&[u8])->Result<Reply,&'static str>{
+        let base=validate_pair(base,token)?;
+        if device.len()!=32||!device.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))||body.len()>LIMIT{return Err(INVALID);}
+        let cursor_text=cursor.to_string();
+        let mut reply=direct().post(format!("{base}/api/sync/v2/merge"))
+            .header("X-API-Token",token).header("X-Device-ID",device).header("X-Device-Name","TSUGI Native Reader")
+            .header("X-Sync-Cursor",&cursor_text).header("X-Sync-Full","true")
+            .header("X-Sync-Known-Fields",KNOWN).header("Content-Type","application/octet-stream")
+            .header("Accept-Encoding","identity").send(body).map_err(|_|UNAVAILABLE)?;
+        if reply.status()!=200{return Err(UNAVAILABLE);}
+        fn single<'a>(headers:&'a ureq::http::HeaderMap,name:&str)->Result<Option<&'a str>,&'static str>{
+            let mut rows=headers.get_all(name).iter();let first=rows.next().map(|v|v.to_str().map_err(|_|UNAVAILABLE)).transpose()?;
+            if rows.next().is_some(){return Err(UNAVAILABLE);}Ok(first)
+        }
+        let raw=single(reply.headers(),"x-sync-cursor")?.ok_or(UNAVAILABLE)?;
+        let next=raw.parse::<u64>().ok().filter(|n|*n<=i64::MAX as u64&&n.to_string()==raw).ok_or(UNAVAILABLE)?;
+        let changed=match single(reply.headers(),"x-sync-changed")?{Some("true")=>true,Some("false")=>false,_=>return Err(UNAVAILABLE)};
+        let full_requested=match single(reply.headers(),"x-sync-full-requested")?{Some("true")=>true,None|Some("false")=>false,_=>return Err(UNAVAILABLE)};
+        let mut bytes=Vec::new();reply.body_mut().as_reader().take((LIMIT+1) as u64).read_to_end(&mut bytes).map_err(|_|UNAVAILABLE)?;
+        if bytes.len()>LIMIT{return Err("The SyncYomi library exceeds the bounded native sync size.");}
+        Ok(Reply{cursor:next,changed,full_requested,bytes})
+    }
+}
+
 type Headers = Vec<(String, String)>;
 fn header<'a>(headers: &'a Headers, name: &str) -> Option<&'a str> {
     headers.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str())

@@ -383,6 +383,7 @@ fn bridge_script(reading: bool, reading_setup: bool, backup_store: bool, tsugi_r
         .replace("__READING__", &reading.to_string())
         .replace("__READING_WEBVIEW__", if cfg!(windows) && reader_webview_supported() { "true" } else { "false" })
         .replace("__READING_SETUP__", &reading_setup.to_string())
+        .replace("__NATIVE_READER__", &(cfg!(all(windows,feature="native-reader")) && reading_setup).to_string())
         .replace("__BACKUP_STORE__", &backup_store.to_string())
         .replace("__MEDIA_PLANNER_PREVIEW__", &media_planner_preview().to_string())
         .replace("__TRAKT_TRACKING__", {

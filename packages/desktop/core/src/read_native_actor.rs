@@ -4,6 +4,8 @@ runtime, native SQLite state, verified local/offline bytes and bounded Work.
 No Suwayomi start, HTTP bridge, renderer path or provider fallback. */
 use crate::{
     bridge::ReadAction,
+    read_tracker_provider::{TrackerActor,provider_from_id},
+    read_native_state::updates::NativeLibraryUpdate,
     read_native_host_runtime::{NativePolicyCatalog,TrustedRuntime,NativeContainedHost},
     read_native_host_transport::{Op,UNREAPED,broker_lab::{BrokerPlan,Target,MangaTarget,ChapterTarget}},
     read_native_state::{NativeReaderState,NativeMihonImportReview,MangaInput,ChapterInput,ChapterManifest,HostChapterTarget,
@@ -195,7 +197,7 @@ pub enum NativeReaderResponse{Data{value:Value,clear_image:bool},Cover(PageImage
 fn data(value:Value)->Result<NativeReaderResponse>{Ok(NativeReaderResponse::Data{value,clear_image:false})}
 struct OpenSession{id:i32,source:String,token:String,digest:[u8;32],manifest:Option<DownloadManifest>,page_count:usize}
 pub struct NativeReaderActor{
-    state:NativeReaderState,transport:NativeTransport,downloads:PathBuf,
+    state:NativeReaderState,transport:NativeTransport,downloads:PathBuf,profile:PathBuf,tracker:Option<TrackerActor>,updates:NativeLibraryUpdate,
     session:Option<OpenSession>,worker:NativeDownloadWorker,download_pending:bool,download_blocked:bool,
     local_review:Option<LocalImportReview>,cleanup_review:Option<NativeDownloadCleanupReview>,pending_mihon:Option<NativeMihonImportReview>,pending_admission:Option<PendingAdmission>,download_error:Option<&'static str>,
 }
@@ -203,6 +205,11 @@ impl NativeReaderActor{
     pub fn open(package_root:&Path,profile:&Path)->Result<Self>{
         let (mut state,downloads)=open_private_reader(profile)?;
         let cleanup_recovery_error=state.recover_cleanup_intents(&downloads).err();
+        // Existing explicitly enabled automatic tracker work may resume, but
+        // merely opening a local Reader never creates an account or network call.
+        let tracker=if std::fs::symlink_metadata(profile.join(".tsugi-tracker-v1.dpapi")).is_ok(){
+            match TrackerActor::open(profile){Ok(v)=>Some(v),Err(_)=>{log::warn!("Native tracker storage unavailable");None}}
+        }else{None};
         let owned_runtime=profile.join("reader-runtime");let owned_sources=profile.join("reader-sources");
         let user=CurrentUser::get()?;for root in [&owned_runtime,&owned_sources]{user.create_root(root)?;user.verify(root,true)?;}
         let catalog_root=package_root.parent().ok_or(UNAVAILABLE)?.join("reader-policies");
@@ -210,7 +217,7 @@ impl NativeReaderActor{
         // leaves all unproved packages unavailable and no source can launch.
         let catalog=match NativePolicyCatalog::load(&catalog_root){Ok(v)=>v.map(Rc::new),Err(_)=>{log::warn!("Reader reviewed source policy catalog refused");None}};
         Ok(Self{state,transport:NativeTransport{package_root:package_root.to_owned(),owned_runtime,owned_sources,
-            catalog,runtime:None,active:None,last_used:Instant::now(),switch_blocked:false},downloads,session:None,worker:NativeDownloadWorker::new(),
+            catalog,runtime:None,active:None,last_used:Instant::now(),switch_blocked:false},downloads,profile:profile.to_owned(),tracker,updates:NativeLibraryUpdate::default(),session:None,worker:NativeDownloadWorker::new(),
             download_pending:true,download_blocked:false,local_review:None,cleanup_review:None,pending_mihon:None,pending_admission:None,download_error:cleanup_recovery_error})
     }
  pub fn review_local(&mut self,path:&Path,stop:&AtomicBool)->Result<Value>{
@@ -243,12 +250,26 @@ impl NativeReaderActor{
     fn invalidate_session(&mut self){
         if let Some(s)=self.session.take(){let _=self.state.close_chapter(s.id,&s.token);}
     }
+    fn ensure_tracker(&mut self)->Result<()>{
+        if self.tracker.is_none(){self.tracker=Some(TrackerActor::open(&self.profile)?);}
+        Ok(())
+    }
+    fn tracker_guard(&self)->Result<()>{if let Some(t)=self.tracker.as_ref(){t.guard_change()?;}Ok(())}
+    fn idle_metadata_mutation(&self)->Result<()>{
+        if self.session.is_some()||self.updates.running()||self.state.download_status()?["queue"].as_array().is_some_and(|q|!q.is_empty()){
+            return Err("Close the current chapter and finish or cancel Reader downloads and library updates first.")
+        }
+        self.tracker_guard()
+    }
     pub fn shutdown_for_update(&mut self)->Result<()>{
+        self.tracker_guard()?;
         if self.has_open_chapter(){return Err("Close the current Reader chapter before installing the update.")}
         if self.state.download_status()?["state"]=="STARTED"{return Err("Pause or finish Reader downloads before installing the update.")}
         self.transport.close()
     }
     pub fn tick(&mut self,stop:&AtomicBool){
+        if self.cleanup_review.as_ref().is_some_and(NativeDownloadCleanupReview::expired){self.cleanup_review=None;}
+        if self.cleanup_review.is_some(){return}
         if self.has_download_work(){
             let r=self.worker.tick(&mut self.state,&self.downloads,&mut self.transport,stop);
             self.download_pending=match r{
@@ -257,7 +278,23 @@ impl NativeReaderActor{
                 Err(e)=>{self.download_error=Some(e);self.download_blocked=true;false}
             };
         }
-        if self.session.is_none()&&!self.download_pending&&self.transport.last_used.elapsed()>=Duration::from_secs(30){let _=self.transport.close();}
+        else if self.session.is_none()&&!self.download_pending&&!stop.load(Ordering::Acquire){
+            if let Some(id)=self.updates.next(){
+                let success=(||->Result<bool>{
+                    self.tracker_guard()?;
+                    let v=self.state.cached_manga(id)?;
+                    if v["manga"]["inLibrary"]!=true||self.state.is_local_manga(id)?{return Ok(false)}
+                    let target=self.state.manga_target(id)?;
+                    let d=self.transport.descriptor(&self.state,&target.source)?;
+                    let Some(p)=self.state.load_source_permissions(&d)? else{return Ok(false)};
+                    if p.capabilities()&4==0{return Ok(false)}
+                    match self.manga(id,stop)?{NativeReaderResponse::Data{value,..}=>Ok(value["cachedOnly"]!=true),_=>Ok(false)}
+                })().unwrap_or(false);
+                if self.updates.finish(id,success).is_err(){log::warn!("Native library update queue changed");}
+            }
+        }
+        if let Some(t)=self.tracker.as_mut(){t.native_tick(&self.state);}
+        if self.session.is_none()&&!self.download_pending&&!self.updates.running()&&self.transport.last_used.elapsed()>=Duration::from_secs(30){let _=self.transport.close();}
     }
     fn guard_source(&self,source:&str)->Result<()>{
         if self.session.as_ref().is_some_and(|s|s.manifest.is_some()&&s.source!=source){Err("Close the current Reader chapter before switching sources.")}else{Ok(())}
@@ -292,8 +329,9 @@ impl NativeReaderActor{
         let genres=genre(m)?;let input=manga_input(&target.source,m,&genres)?;
         let chapters=v["chapters"].as_array().filter(|a|a.len()<=100000).ok_or(INVALID)?;
         let rows=chapters.iter().enumerate().map(|(i,c)|chapter_input(c,i)).collect::<Result<Vec<_>>>()?;
+        self.tracker_guard()?;
         if self.state.upsert_manga(input)?!=id{return Err(INVALID)}
-        self.state.upsert_chapters(id,&target.source,&target.locator,&rows)?;
+        self.state.upsert_chapters_observed(id,&target.source,&target.locator,&rows)?;
         data(self.state.cached_manga(id)?)
     }
     fn chapter(&mut self,id:i32,stop:&AtomicBool)->Result<NativeReaderResponse>{
@@ -391,6 +429,13 @@ impl NativeReaderActor{
     }
     pub fn execute_with_confirm(&mut self,action:ReadAction,stop:&AtomicBool,mut confirm:impl FnMut(&str,&str)->bool)->Result<NativeReaderResponse>{
         check_stop(stop)?;
+        if self.cleanup_review.as_ref().is_some_and(NativeDownloadCleanupReview::expired){self.cleanup_review=None;}
+        // Mutations which can invalidate a pending cleanup or tracker proof
+        // must not race an automatic queued write or archive review.
+        if matches!(&action,ReadAction::SetLibrary{..}|ReadAction::ChapterFlags{..}|ReadAction::RestoreMangaProgress{..}|ReadAction::ApplyMihonImport{..}|ReadAction::DeviceSyncPair{..}|ReadAction::DeviceSyncNow|ReadAction::DeviceSyncDisconnect|ReadAction::InstallExtension{..}|ReadAction::UpdateExtension{..}|ReadAction::UninstallExtension{..}|ReadAction::TrackerBind{..}|ReadAction::TrackerUnbind{..}|ReadAction::TrackerLogout{..}){
+            self.tracker_guard()?;
+        }
+        if matches!(&action,ReadAction::Chapter{..}|ReadAction::SetLibrary{..}|ReadAction::ChapterFlags{..}|ReadAction::EnqueueDownloads{..}|ReadAction::RetryDownloads{..}|ReadAction::StartLibraryUpdate|ReadAction::UninstallExtension{..}|ReadAction::DeviceSyncNow|ReadAction::ApplyMihonImport{..}|ReadAction::RestoreMangaProgress{..}){self.cleanup_review=None;}
         let result=self.execute_inner(action,stop,&mut confirm);
         if self.transport.active.is_none()&&self.session.as_ref().is_some_and(|s|s.manifest.is_some()){self.invalidate_session()}
         result
@@ -398,7 +443,66 @@ impl NativeReaderActor{
     fn execute_inner(&mut self,action:ReadAction,stop:&AtomicBool,confirm:&mut impl FnMut(&str,&str)->bool)->Result<NativeReaderResponse>{
         match action{
             ReadAction::Prepare=>data(json!({"ready":true})),
-            ReadAction::Status=>data(json!({"version":"native-reader","nativeReaderRegistry":true})),
+            ReadAction::Status=>data(json!({"version":"native-reader","nativeReaderRegistry":true,"nativeReaderDeviceSync":true,"nativeReaderTracking":true,"nativeReaderLibraryUpdates":true})),
+            ReadAction::DeviceSyncStatus=>data(self.state.device_sync_status()?),
+            ReadAction::DeviceSyncPair{server,token}=>{
+                self.idle_metadata_mutation()?;self.transport.close()?;
+                data(self.state.pair_device_sync(&server,token.into_inner(),stop,|m|confirm("Tsugi reading device sync",m))?)
+            },
+            ReadAction::DeviceSyncNow=>{
+                self.idle_metadata_mutation()?;self.transport.close()?;
+                data(self.state.sync_device_now(stop)?)
+            },
+            ReadAction::DeviceSyncDisconnect=>{
+                self.idle_metadata_mutation()?;
+                if !confirm("Tsugi reading device sync","Disconnect the stored device key? Reading data and remote account contents remain."){return data(json!({"status":"cancelled"}))}
+                check_stop(stop)?;self.transport.close()?;data(self.state.disconnect_device_sync()?)
+            },
+            ReadAction::Updates=>data(self.state.library_updates()?),
+            ReadAction::LibraryUpdateStatus=>data(self.updates.status()),
+            ReadAction::StartLibraryUpdate=>data(self.updates.start(&self.state)?),
+            ReadAction::TrackRecords{manga_id}=>data(self.state.tracker_native_records(manga_id)?),
+            ReadAction::Trackers=>{self.ensure_tracker()?;data(self.tracker.as_ref().ok_or(UNSUPPORTED)?.native_trackers())},
+            ReadAction::AutoTrackerStatus{manga_id}=>{self.ensure_tracker()?;data(self.tracker.as_ref().ok_or(UNSUPPORTED)?.status(manga_id))},
+            ReadAction::TrackerSearch{id,query}=>{self.ensure_tracker()?;data(self.tracker.as_ref().ok_or(UNSUPPORTED)?.native_search(provider_from_id(id)?,&query)?)},
+            ReadAction::TrackerBind{manga_id,id,remote_id}=>{
+                let remote=remote_id.parse::<u32>().ok().filter(|v|*v>0&&v.to_string()==remote_id).ok_or("Invalid tracker title identity.")?;
+                self.ensure_tracker()?;
+                data(self.tracker.as_mut().ok_or(UNSUPPORTED)?.native_bind_record(&mut self.state,manga_id,provider_from_id(id)?,remote,|m|confirm("Tsugi tracker link",m)&&!stop.load(Ordering::Acquire))?)
+            },
+            ReadAction::TrackerUnbind{manga_id,record_id}=>{
+                self.ensure_tracker()?;data(self.tracker.as_mut().ok_or(UNSUPPORTED)?.native_unbind_record(&mut self.state,manga_id,record_id)?)
+            },
+            ReadAction::AutoTrackerConnect{id,token}=>{
+                self.ensure_tracker()?;data(self.tracker.as_mut().ok_or(UNSUPPORTED)?.connect(provider_from_id(id)?,token.into_inner(),|m|confirm("Tsugi tracker account",m)&&!stop.load(Ordering::Acquire))?)
+            },
+            ReadAction::AutoTrackerEnable{id,enabled}=>{
+                self.ensure_tracker()?;
+                if enabled&&!confirm("Tsugi automatic tracker","Enable automatic updates of explicitly linked chapters for this account?"){return data(json!({"status":"cancelled"}))}
+                check_stop(stop)?;data(self.tracker.as_mut().ok_or(UNSUPPORTED)?.enable(provider_from_id(id)?,enabled)?)
+            },
+            ReadAction::AutoTrackerDisconnect{id}|ReadAction::TrackerLogout{id}=>{
+                self.ensure_tracker()?;
+                if !confirm("Tsugi tracker account","Disconnect this tracker account? Local reading data and remote list entries stay unchanged."){return data(json!({"status":"cancelled"}))}
+                check_stop(stop)?;data(self.tracker.as_mut().ok_or(UNSUPPORTED)?.disconnect(provider_from_id(id)?)?)
+            },
+            ReadAction::AutoTrackerBind{manga_id,record_id,id}=>{
+                self.ensure_tracker()?;data(self.tracker.as_mut().ok_or(UNSUPPORTED)?.native_bind_automatic(&self.state,manga_id,record_id,provider_from_id(id)?,|m|confirm("Tsugi automatic tracker",m)&&!stop.load(Ordering::Acquire))?)
+            },
+            ReadAction::AutoTrackerUnbind{manga_id,record_id}=>{
+                self.ensure_tracker()?;data(self.tracker.as_mut().ok_or(UNSUPPORTED)?.unbind(manga_id,record_id)?)
+            },
+            ReadAction::AutoTrackerRetry{id}=>{
+                self.ensure_tracker()?;data(self.tracker.as_mut().ok_or(UNSUPPORTED)?.retry(provider_from_id(id)?)?)
+            },
+            ReadAction::TrackerLogin{..}=>Err("Native Reader uses an explicit tracker access token. Connect it in automatic tracking settings."),
+            ReadAction::CopyTrackerBinding{..}|ReadAction::TrackerSync{..}=>Err("Native Reader does not guess or create remote tracker entries. Link the exact existing title instead."),
+            ReadAction::Progress{chapter_id,session,index,finished}=>{
+                let digest=self.session.as_ref().filter(|s|s.id==chapter_id&&s.token==session).map(|s|s.digest).ok_or(CHANGED)?;
+                let mut value=self.state.save_progress(chapter_id,&session,digest,index,finished)?;
+                if finished{if let Some(t)=self.tracker.as_mut(){if t.native_completed(&self.state,chapter_id,&session,digest,index).is_err(){value["trackingWarning"]=json!("Reading progress saved; automatic tracker could not queue this completion.");}}}
+                data(value)
+            },
             action@ReadAction::AddStore{..}=>{
                 let confirm=RefCell::new(confirm);
                 data(self.state.add_native_repository(&action,stop,
@@ -443,10 +547,12 @@ impl NativeReaderActor{
                 if closed{self.session=None;}Ok(NativeReaderResponse::Data{value,clear_image:closed})
             },
             ReadAction::DownloadCleanupCandidates{offset}=>{
+                if self.updates.running(){return Err("Finish the library update before cleanup.")}
                 self.cleanup_review=None;
                 data(self.state.cleanup_candidates(&self.downloads,offset)?)
             },
             ReadAction::ReviewDownloadCleanup{ids}=>{
+                if self.updates.running(){return Err("Finish the library update before cleanup.")}
                 self.cleanup_review=None;
                 let review=self.state.review_cleanup(&self.downloads,&ids,stop)?;
                 let preview=review.preview();self.cleanup_review=Some(review);data(preview)
@@ -457,6 +563,7 @@ impl NativeReaderActor{
                 data(json!({"reviewId":review_id,"cancelled":cancelled}))
             },
             ReadAction::ApplyDownloadCleanup{review_id}=>{
+                if self.updates.running(){return Err("Finish the library update before cleanup.")}
                 if !self.cleanup_review.as_ref().is_some_and(|r|r.id()==review_id){return Err("The download cleanup review expired or changed. Review it again.")}
                 let review=self.cleanup_review.take().ok_or(CHANGED)?;
                 if !confirm("Tsugi download cleanup",&review.description()){return data(json!({"reviewId":review_id,"status":"cancelled"}))}

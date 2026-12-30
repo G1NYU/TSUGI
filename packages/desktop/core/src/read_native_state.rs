@@ -19,8 +19,16 @@ pub mod registry;
 mod mihon_import;
 #[cfg(all(windows,feature="native-reader-experiment"))]
 pub(crate) use mihon_import::NativeMihonImportReview;
+#[path = "read_native_updates.rs"]
+pub(crate) mod updates;
+#[cfg(all(windows,feature="native-reader"))]
+#[path = "read_native_tracker.rs"]
+mod tracker;
 #[path = "read_native_storage.rs"]
 pub(crate) mod storage;
+#[cfg(all(windows,feature="native-reader"))]
+#[path="read_native_sync.rs"]
+mod device_sync;
 const SCHEMA: &str = "
 CREATE TABLE manga(
  id INTEGER PRIMARY KEY AUTOINCREMENT CHECK(id BETWEEN 1 AND 2147483647),
@@ -90,6 +98,31 @@ CREATE TABLE extension_source_media_origin(
  package TEXT NOT NULL REFERENCES extension_active(package),version_code INTEGER NOT NULL CHECK(version_code>0),
  jar_sha BLOB NOT NULL CHECK(length(jar_sha)=32),catalog_sha BLOB NOT NULL CHECK(length(catalog_sha)=32),
  PRIMARY KEY(source_id,origin)) STRICT;
+CREATE TABLE reader_update_member(
+ manga_id INTEGER PRIMARY KEY REFERENCES manga(id) ON DELETE CASCADE,
+ suppress_next INTEGER NOT NULL CHECK(suppress_next IN(0,1))) STRICT;
+CREATE TABLE reader_update_known(
+ manga_id INTEGER NOT NULL REFERENCES reader_update_member(manga_id) ON DELETE CASCADE,
+ identity TEXT NOT NULL CHECK(length(identity)=64),
+ chapter_id INTEGER NOT NULL UNIQUE REFERENCES chapter(id) ON DELETE CASCADE,
+ pending INTEGER NOT NULL CHECK(pending IN(0,1)),
+ discovered_at INTEGER NOT NULL CHECK(discovered_at>=0),
+ PRIMARY KEY(manga_id,identity), CHECK(pending=0 OR discovered_at>0)) STRICT;
+CREATE INDEX reader_update_pending ON reader_update_known(pending,discovered_at,chapter_id);
+CREATE TABLE reader_device_sync(
+ id INTEGER PRIMARY KEY CHECK(id=1),sealed_pairing BLOB NOT NULL,
+ cursor TEXT NOT NULL,baseline BLOB NOT NULL,last_sync INTEGER) STRICT;
+CREATE TABLE reader_sync_pending_page(
+ pairing_id TEXT NOT NULL,chapter_id INTEGER NOT NULL REFERENCES chapter(id),
+ remote_page INTEGER NOT NULL CHECK(remote_page BETWEEN 1 AND 2147483647),
+ remote_at INTEGER NOT NULL CHECK(remote_at>=0),PRIMARY KEY(chapter_id)) STRICT;
+CREATE TABLE native_tracker_record(
+ id INTEGER PRIMARY KEY AUTOINCREMENT CHECK(id BETWEEN 1 AND 2147483647),
+ manga_id INTEGER NOT NULL REFERENCES manga(id),provider INTEGER NOT NULL CHECK(provider IN(1,2)),
+ account_id INTEGER NOT NULL CHECK(account_id BETWEEN 1 AND 2147483647),
+ manga_identity BLOB NOT NULL CHECK(length(manga_identity)=32),remote_id INTEGER NOT NULL CHECK(remote_id BETWEEN 1 AND 2147483647),
+ remote_title TEXT NOT NULL,remote_progress INTEGER NOT NULL CHECK(remote_progress BETWEEN 0 AND 1000000),
+ total_chapters INTEGER CHECK(total_chapters BETWEEN 1 AND 1000000),UNIQUE(manga_id,provider)) STRICT;
 CREATE TABLE download_control(id INTEGER PRIMARY KEY CHECK(id=1),paused INTEGER NOT NULL CHECK(paused IN (0,1))) STRICT;
 INSERT INTO download_control(id,paused) VALUES(1,0);
 PRAGMA application_id=1414747463; PRAGMA user_version=1;";
@@ -266,6 +299,14 @@ impl NativeReaderState {
         Ok(json!({"mangas":rows,"hasNextPage":has_next_page}))
     }
     pub fn upsert_chapters(&mut self, manga:i32, owner_source:&str, manga_locator:&str, chapters:&[ChapterInput<'_>])->Result<Vec<i32>> {
+        self.upsert_chapters_inner(manga,owner_source,manga_locator,chapters,false)
+    }
+    /// Only actual complete native source Details refreshes call this method.
+    /// Upsert and discovery bookkeeping succeed or roll back together.
+    pub(crate) fn upsert_chapters_observed(&mut self,manga:i32,owner_source:&str,manga_locator:&str,chapters:&[ChapterInput<'_>])->Result<Vec<i32>>{
+        self.upsert_chapters_inner(manga,owner_source,manga_locator,chapters,true)
+    }
+    fn upsert_chapters_inner(&mut self,manga:i32,owner_source:&str,manga_locator:&str,chapters:&[ChapterInput<'_>],observe:bool)->Result<Vec<i32>> {
         if manga<=0 || !source(owner_source) || !locator(manga_locator) || chapters.len()>MAX_ROWS || chapters.iter().any(|c| !locator(c.locator)
             ||!valid_text(c.name,4096,false)||c.scanlator.is_some_and(|s|!valid_text(s,4096,true))
             ||c.number.is_some_and(|n|!n.is_finite())) { return Err("Invalid Reader chapter metadata."); }
@@ -283,6 +324,7 @@ impl NativeReaderState {
                 host_snapshot=excluded.host_snapshot RETURNING id",
                 params![manga,c.locator,c.name,c.number,c.source_order,c.scanlator,snapshot],|r|r.get(0)))?);
         }
+        if observe{updates::record_refresh(&tx,manga,&ids)?;}
         db(tx.commit())?;
         Ok(ids)
     }
@@ -328,6 +370,7 @@ impl NativeReaderState {
                 if page.is_some(){skipped+=1;}
                 if read||bookmark{
                     if db(tx.execute("UPDATE chapter SET is_read=CASE WHEN ?3 THEN 1 ELSE is_read END,bookmarked=CASE WHEN ?4 THEN 1 ELSE bookmarked END WHERE id=?1 AND manga_id=?2",params![cid,id,read,bookmark]))?!=1{return Err("Reading progress changed since the preview.")}
+                    if read{updates::clear_read_update(&tx,cid)?;}
                     confirmed+=1;
                 }
             }
@@ -385,9 +428,13 @@ impl NativeReaderState {
         Ok(json!({"nodes":rows,"totalCount":count}))
     }
     pub fn set_library(&mut self,id:i32,in_library:bool)->Result<Value> {
-        if db(self.db.execute("UPDATE manga SET in_library=?2 WHERE id=?1",params![id,in_library]))?!=1 {
+        let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let previous:bool=db(tx.query_row("SELECT in_library FROM manga WHERE id=?1",[id],|r|r.get(0)))?;
+        if db(tx.execute("UPDATE manga SET in_library=?2 WHERE id=?1",params![id,in_library]))?!=1 {
             return Err("Unknown Reader manga.");
         }
+        updates::note_membership(&tx,id,previous,in_library)?;
+        db(tx.commit())?;
         Ok(json!({"manga":self.manga(id)?}))
     }
     pub fn categories(&self)->Result<Value> {
@@ -467,8 +514,11 @@ impl NativeReaderState {
     pub fn save_progress(&mut self,id:i32,token:&str,digest:[u8;32],index:usize,finished:bool)->Result<Value> {
         let s=self.session.as_ref().filter(|s|s.id==id&&s.token==token&&s.digest==digest).ok_or("Reading session changed. Open the chapter again.")?;
         if index>=s.pages || !s.verified.contains(&index) || (finished&&index+1!=s.pages) {return Err("Invalid reading progress.");}
-        if db(self.db.execute("UPDATE chapter SET last_page=?2,is_read=CASE WHEN ?3 THEN 1 ELSE is_read END,last_read_at=?4,progress_manifest=?5 WHERE id=?1",
+        let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        if db(tx.execute("UPDATE chapter SET last_page=?2,is_read=CASE WHEN ?3 THEN 1 ELSE is_read END,last_read_at=?4,progress_manifest=?5 WHERE id=?1",
             params![id,index as i32,finished,millis()?,digest.as_slice()]))?!=1 {return Err("Unknown Reader chapter.");}
+        if finished{updates::clear_read_update(&tx,id)?;}
+        db(tx.commit())?;
         Ok(json!({"chapter":self.chapter(id)?}))
     }
     pub fn chapter_flags(&mut self,ids:&[i32],read:Option<bool>,bookmark:Option<bool>)->Result<Value> {
@@ -483,6 +533,7 @@ impl NativeReaderState {
               last_page=CASE WHEN ?2=0 THEN 0 ELSE last_page END,progress_manifest=CASE WHEN ?2=0 THEN NULL ELSE progress_manifest END WHERE id=?1",params![id,read,bookmark]))?!=1 {
                 return Err("Unknown Reader chapter.");
             }
+            if read==Some(true){updates::clear_read_update(&tx,id)?;}
             rows.push(db(tx.query_row(&format!("SELECT {CHAPTER} FROM chapter WHERE id=?1"),[id],chapter_row))?);
         }
         db(tx.commit())?;

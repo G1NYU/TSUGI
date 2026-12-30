@@ -174,6 +174,20 @@ fn reconcile(previous: &Baseline, current: &Snapshot) -> Result<(Baseline, Vec<C
     pending.sort_by(|a,b| b.fetched.cmp(&a.fetched).then(b.id.cmp(&a.id)));
     Ok((next,pending))
 }
+/// Native SQLite state supplies exact hashed membership/chapter identities
+/// from one actual complete source refresh. Share the existing reconciliation;
+/// native storage owns persistence, source authority and acknowledgement.
+#[cfg(feature="native-reader-experiment")]
+pub(crate) fn reconcile_native_updates(membership:&str,known:BTreeSet<String>,pending:BTreeSet<String>,suppress:bool,
+    current:&BTreeMap<String,(i32,i32,bool,i64)>)->Result<(BTreeSet<String>,BTreeSet<String>),&'static str>{
+    let previous=Baseline{version:1,suppress_next:suppress,titles:BTreeMap::from([(membership.to_owned(),Title{known,pending})])};
+    validate(&previous)?;
+    let snapshot=Snapshot::from([(membership.to_owned(),current.iter().map(|(key,(id,manga_id,read,fetched))|
+        (key.clone(),Chapter{id:*id,manga_id:*manga_id,read:*read,fetched:*fetched})).collect())]);
+    let (mut next,_)=reconcile(&previous,&snapshot)?;
+    let title=next.titles.remove(membership).ok_or(INCOMPLETE)?;
+    Ok((title.known,title.pending))
+}
 fn rows(reader: &ReadRuntime, pending: &[Chapter]) -> Result<Vec<Value>, &'static str> {
     if pending.is_empty() { return Ok(Vec::new()); }
     let selected = &pending[..pending.len().min(100)];

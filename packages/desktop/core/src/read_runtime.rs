@@ -49,6 +49,8 @@ mod downloads;
 
 #[path = "read_updates.rs"]
 mod update_feed;
+#[cfg(feature="native-reader-experiment")]
+pub(crate) use update_feed::reconcile_native_updates;
 
 #[path = "read_home_history.rs"]
 mod home_history;
@@ -59,18 +61,24 @@ pub use local_import::LocalImportReview;
 
 #[path = "read_mihon_import.rs"]
 mod mihon_import;
+#[cfg(feature="native-reader")]
+pub(crate) use mihon_import::native_sync_codec;
 pub use mihon_import::MihonImportReview;
 #[cfg(all(windows,feature="native-reader-experiment"))]
 pub(crate) use mihon_import::validate as validate_mihon_import;
 
 #[path = "read_sync_gateway.rs"]
 mod sync_gateway;
+#[cfg(feature="native-reader")]
+pub(crate) use sync_gateway::native as native_sync_transport;
 #[path = "read_sync.rs"]
 mod device_sync;
 
 #[path = "read_tracker_context.rs"]
 mod tracker_context;
-pub(crate) use tracker_context::TrackerCompletion;
+pub(crate) use tracker_context::{TrackerCompletion,TrackerLocalContext};
+#[cfg(all(windows,feature="native-reader"))]
+pub(crate) use tracker_context::{TrackerLocalMatch,identity_bytes,whole_chapter};
 
 #[cfg(test)]
 #[path = "read_feed_tests.rs"]

@@ -746,3 +746,7 @@ mod tests {
         eprintln!("PASS: native Mihon reconstruction, exact LongString source, chapters, history, categories and local tracker refs persisted; duplicate reimport was idempotent; stale review refused and failed verification rolled back across restart.");
     }
 }
+
+#[cfg(feature="native-reader")]
+#[path="read_native_sync_codec.rs"]
+pub(crate) mod native_sync_codec;

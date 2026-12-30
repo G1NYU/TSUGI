@@ -220,6 +220,77 @@ impl Connection {
     }
 }
 
+#[cfg(all(windows,feature="native-reader"))]
+const AL_NATIVE_SEARCH:&str="query ($search: String!) { Page(page: 1, perPage: 20) { media(search: $search, type: MANGA) { id type title { romaji english native } chapters } } }";
+#[cfg(all(windows,feature="native-reader"))]
+const AL_NATIVE_MATCH:&str="query ($user: Int!, $media: Int!) { Viewer { id } MediaList(userId: $user, mediaId: $media, type: MANGA) { id userId mediaId progress media { id type title { romaji english native } chapters } } }";
+#[cfg(all(windows,feature="native-reader"))]
+pub(super) struct NativeRemoteMatch { pub(super) remote_id:u32,pub(super) account_id:u32,pub(super) title:String,pub(super) total:Option<u32>,pub(super) progress:u32 }
+#[cfg(all(windows,feature="native-reader"))]
+fn native_title(value:&Value,provider:Provider)->Result<String>{
+    let t=match provider {
+        Provider::Mal=>value["title"].as_str(),
+        Provider::Anilist=>["english","romaji","native"].into_iter().find_map(|k|value["title"][k].as_str().filter(|s|!s.trim().is_empty())),
+    }.filter(|s|!s.trim().is_empty()&&s.chars().count()<=500&&s.len()<=2000&&!s.chars().any(char::is_control)).ok_or("tracker-response")?;
+    Ok(t.to_owned())
+}
+#[cfg(all(windows,feature="native-reader"))]
+fn native_total(value:&Value,provider:Provider)->Result<Option<u32>>{
+    let key=if provider==Provider::Mal{"num_chapters"}else{"chapters"};
+    match value.get(key){
+        None|Some(Value::Null)=>Ok(None),
+        Some(v)=>{let n=read_progress(v)?;Ok((n>0).then_some(n))}
+    }
+}
+#[cfg(all(windows,feature="native-reader"))]
+impl Connection {
+    pub(super) fn native_search(&self,query:&str)->Result<Value>{self.native_search_with(query,&mut send)}
+    fn native_search_with(&self,query:&str,transport:&mut Sender<'_>)->Result<Value>{
+        let q=query.trim();
+        if q.is_empty()||q.chars().count()>200||q.len()>800||query.chars().any(char::is_control){return Err("Invalid tracker search.");}
+        self.verify_account(transport)?;
+        let wire=match self.account.provider{
+            Provider::Mal=>{
+                let mut url=url::Url::parse(&format!("{MAL}/manga")).map_err(|_|"tracker-scope")?;
+                url.query_pairs_mut().append_pair("q",q).append_pair("limit","20").append_pair("fields","id,title,num_chapters");
+                Wire::get(url.to_string())
+            },
+            Provider::Anilist=>Wire::graphql(AL_NATIVE_SEARCH,json!({"search":q})),
+        };
+        let response=transport(&wire,&self.token)?;
+        let rows=match self.account.provider{
+            Provider::Mal=>response["data"].as_array(),
+            Provider::Anilist=>graphql(&response)?["Page"]["media"].as_array(),
+        }.filter(|r|r.len()<=20).ok_or("tracker-response")?;
+        let mut ids=std::collections::BTreeSet::new();let mut result=Vec::new();
+        for row in rows{
+            let media=if self.account.provider==Provider::Mal{&row["node"]}else{row};
+            if self.account.provider==Provider::Anilist&&media["type"]!="MANGA"{return Err("tracker-scope")}
+            let id=read_id(&media["id"])?;
+            if !ids.insert(id){return Err("tracker-response")}
+            result.push(json!({"remoteId":id.to_string(),"title":native_title(media,self.account.provider)?,
+                "totalChapters":native_total(media,self.account.provider)?,"publishingType":null,"publishingStatus":null,"startDate":null}));
+        }
+        Ok(json!({"trackSearches":result}))
+    }
+    // Read-only existing-list-entry witness, not a provider mutation or an
+    // inferred match by title. The caller separately asks for local link consent.
+    pub(super) fn native_match(&self,remote:u32)->Result<NativeRemoteMatch>{self.native_match_with(remote,&mut send)}
+    fn native_match_with(&self,remote:u32,transport:&mut Sender<'_>)->Result<NativeRemoteMatch>{
+        if !id(remote){return Err("tracker-scope")}
+        self.verify_account(transport)?;
+        let wire=match self.account.provider {
+            Provider::Mal=>Wire::get(format!("{MAL}/manga/{remote}?fields=my_list_status,num_chapters")),
+            Provider::Anilist=>Wire::graphql(AL_NATIVE_MATCH,json!({"user":self.account.id,"media":remote})),
+        };
+        let response=transport(&wire,&self.token)?;
+        let record=entry(&self.account,remote,&response)?;
+        let media=if self.account.provider==Provider::Mal{&response}else{&graphql(&response)?["MediaList"]["media"]};
+        Ok(NativeRemoteMatch{remote_id:remote,account_id:self.account.id,title:native_title(media,self.account.provider)?,
+            total:native_total(media,self.account.provider)?,progress:record.progress})
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase { Lookup, Writing, Cancelled, Finished }
 /// Actor owns the gate. A change before write prevents it. Once authorized,
@@ -326,6 +397,44 @@ mod tests {
         connection.review_with([2;32], 42, [3;16], &mut |_, _| {
             calls += 1; Ok(if calls == 1 { account(provider, 7) } else { remote(provider, 5) })
         }).unwrap()
+    }
+
+    #[cfg(all(windows,feature="native-reader"))]
+    #[test]
+    fn native_tracker_search_and_existing_match_are_exact_read_only(){
+        for provider in [Provider::Mal,Provider::Anilist]{
+            let c=connection(provider);let mut calls=0;
+            let result=c.native_search_with("Original title & other",&mut |wire,token|{
+                assert_eq!(token,TOKEN);calls+=1;
+                if calls==1{return Ok(account(provider,7))}
+                match provider{
+                    Provider::Mal=>{
+                        assert!(matches!(wire.method,Method::Get));let url=url::Url::parse(&wire.url).unwrap();
+                        assert_eq!(url.path(),"/v2/manga");assert!(url.query_pairs().any(|(k,v)|k=="q"&&v=="Original title & other"));
+                        Ok(json!({"data":[{"node":{"id":42,"title":"Original","num_chapters":9}}]}))
+                    },
+                    Provider::Anilist=>{
+                        assert!(matches!(wire.method,Method::Post));assert!(wire.body.contains("type: MANGA")&&!wire.body.contains("mutation"));
+                        Ok(json!({"data":{"Page":{"media":[{"id":42,"type":"MANGA","title":{"english":"Original"},"chapters":9}]}}}))
+                    }
+                }
+            }).unwrap();
+            assert_eq!(calls,2);assert_eq!(result["trackSearches"][0]["remoteId"],"42");
+            let mut calls=0;
+            let found=c.native_match_with(42,&mut |wire,token|{
+                assert_eq!(token,TOKEN);calls+=1;
+                if calls==1{return Ok(account(provider,7))}
+                assert!(!matches!(wire.method,Method::Put)&&!wire.body.contains("mutation"));
+                match provider{
+                    Provider::Mal=>Ok(json!({"id":42,"title":"Original","num_chapters":9,"my_list_status":{"num_chapters_read":2}})),
+                    Provider::Anilist=>Ok(json!({"data":{"Viewer":{"id":7},"MediaList":{"id":99,"userId":7,"mediaId":42,"progress":2,
+                        "media":{"id":42,"type":"MANGA","title":{"english":"Original"},"chapters":9}}}})),
+                }
+            }).unwrap();
+            assert_eq!(calls,2);assert_eq!((found.remote_id,found.account_id,found.progress),(42,7,2));
+            assert_eq!(found.title,"Original");assert_eq!(found.total,Some(9));
+            assert!(c.native_match_with(42,&mut |_,_|Ok(account(provider,8))).is_err());
+        }
     }
 
     #[test]

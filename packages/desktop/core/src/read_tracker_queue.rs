@@ -2,7 +2,7 @@
 //! Only an explicit verified connection and native title review may create a
 //! binding. Only a confirmed local completion may enqueue outbound progress.
 use super::*;
-use crate::read_runtime::{private_storage::CurrentUser, ChapterPages, ReadRuntime};
+use crate::read_runtime::{private_storage::CurrentUser, ChapterPages, ReadRuntime, TrackerLocalContext};
 use std::{
     fs::{self, File, OpenOptions},
     io::Write,
@@ -359,10 +359,14 @@ impl TrackerActor {
         self.store.commit(next)?;
         Ok(self.status(None))
     }
-    pub fn bind(&mut self, reader: &ReadRuntime, manga_id: i32, record_id: i32, provider: Provider, approve: impl FnOnce(&str)->bool) -> Result<Value> {
+    pub fn bind(&mut self, reader: &ReadRuntime, manga_id:i32,record_id:i32,provider:Provider,approve:impl FnOnce(&str)->bool)->Result<Value>{
+        self.bind_context(reader,manga_id,record_id,provider,approve)
+    }
+    fn bind_context(&mut self, reader: &impl TrackerLocalContext, manga_id: i32, record_id: i32, provider: Provider, approve: impl FnOnce(&str)->bool) -> Result<Value> {
         self.guard_change()?;
         let connection = self.store.state.connection(provider)?.connection();
         let matched = reader.tracker_local_match(manga_id, record_id, provider_id(provider))?;
+        if matched.account_id.is_some_and(|id|id!=connection.account_id()){return Err("This local tracker match belongs to a different verified account.");}
         let binding = connection.review_binding(matched.manga,matched.remote_id,revision()?)?;
         let description = format!("Link this exact local manga to an existing {} list entry for automatic chapter updates?\n\nLocal: {}\nTracker title: {}\nRemote manga ID: {}\nVerified account ID: {}\n\nOnly confirmed whole chapters will be sent.",
             provider_name(provider),matched.local_title,matched.remote_title,matched.remote_id,binding.account_id());
@@ -400,11 +404,15 @@ impl TrackerActor {
         if !self.store.state.links.iter().any(|l|l.manga_id==pages.manga_id() &&
             self.store.state.connections.iter().any(|c|c.enabled&&c.account==l.binding.account)) { return Ok(()); }
         let Some(completed)=reader.tracker_completed_chapter(pages,index)? else { return Ok(()); };
+        self.enqueue_confirmed(&completed)
+    }
+    fn enqueue_confirmed(&mut self,completed:&crate::read_runtime::TrackerCompletion)->Result<()> {
         let mut next=self.store.state.clone();
-        if next.enqueue(&completed)? { self.store.commit(next)?; }
+        if next.enqueue(completed)? { self.store.commit(next)?; }
         Ok(())
     }
-    pub fn tick(&mut self, reader: &ReadRuntime) {
+    pub fn tick(&mut self, reader: &ReadRuntime) {self.tick_context(reader)}
+    fn tick_context(&mut self, reader: &impl TrackerLocalContext) {
         if Instant::now()<self.next_at { return; }
         self.next_at=Instant::now()+Duration::from_secs(3);
         if let Some(flight)=&mut self.flight {
@@ -427,7 +435,7 @@ impl TrackerActor {
         let Some(job)=self.store.state.jobs.iter().find(|j|!j.blocked&&j.retry_at<=now&&
             self.store.state.connections.iter().any(|c|c.enabled&&c.account==j.link.binding.account)).cloned() else { return; };
         let valid=reader.tracker_local_match(job.link.manga_id,job.link.record_id,provider_id(job.link.binding.provider()))
-            .is_ok_and(|m|m.manga==job.link.binding.manga&&m.remote_id==job.link.binding.remote_id)
+            .is_ok_and(|m|m.manga==job.link.binding.manga&&m.remote_id==job.link.binding.remote_id&&m.account_id.is_none_or(|id|id==job.link.binding.account_id()))
             && reader.tracker_pending_chapter(job.link.manga_id,job.link.binding.manga,job.chapter_id,job.chapter).unwrap_or(false);
         if !valid {
             let mut next=self.store.state.clone();
@@ -445,6 +453,54 @@ impl TrackerActor {
             }
         }
     }
+}
+
+#[cfg(all(windows,feature="native-reader"))]
+impl TrackerActor{
+    pub(crate) fn native_trackers(&self)->Value{
+        let nodes=[Provider::Mal,Provider::Anilist].into_iter().map(|provider|json!({
+            "id":provider_id(provider),"name":provider_name(provider),
+            "isLoggedIn":self.store.state.connection(provider).is_ok(),"supportsReadingDates":false,
+            "supportsPrivateTracking":false,"nativeAccessTokenRequired":true,
+        })).collect::<Vec<_>>();
+        json!({"totalCount":nodes.len(),"nodes":nodes})
+    }
+    pub(crate) fn native_search(&self,provider:Provider,query:&str)->Result<Value>{
+        self.store.state.connection(provider)?.connection().native_search(query)
+    }
+    pub(crate) fn native_bind_record(&mut self,reader:&mut crate::read_native_state::NativeReaderState,
+        manga_id:i32,provider:Provider,remote:u32,approve:impl FnOnce(&str)->bool)->Result<Value>{
+        self.guard_change()?;
+        let title=reader.tracker_native_title(manga_id)?;
+        if reader.tracker_native_has_record(manga_id,provider_id(provider))?{return Err("Unlink the existing tracker match before linking another.")}
+        let connection=self.store.state.connection(provider)?.connection();
+        let matched=connection.native_match(remote)?;
+        let description=format!("Link this exact local manga to an existing {} list entry?\n\nLocal: {}\nTracker title: {}\nRemote manga ID: {}\nVerified account ID: {}\n\nThis saves a local link only. Automatic updates require separate explicit per-title approval; no new remote entry is created.",
+            provider_name(provider),title.title,matched.title,matched.remote_id,matched.account_id);
+        if !approve(&description){return Err("Tracker binding cancelled.");}
+        if reader.tracker_native_title(manga_id)?!=title{return Err("The tracker match changed. Review it again.")}
+        reader.tracker_native_insert(&title,provider_id(provider),matched.account_id,matched.remote_id,&matched.title,matched.progress,matched.total)
+    }
+    pub(crate) fn native_unbind_record(&mut self,reader:&mut crate::read_native_state::NativeReaderState,manga_id:i32,record_id:i32)->Result<Value>{
+        self.guard_change()?;
+        if !reader.tracker_native_owns_record(manga_id,record_id)?{return Err("Tracker match not found.")}
+        // Drop queued automatic authority first. If the second storage commit
+        // fails, the local record remains but cannot send progress.
+        self.unbind(manga_id,record_id)?;
+        reader.tracker_native_remove(manga_id,record_id)
+    }
+    pub(crate) fn native_bind_automatic(&mut self,reader:&crate::read_native_state::NativeReaderState,
+        manga_id:i32,record_id:i32,provider:Provider,approve:impl FnOnce(&str)->bool)->Result<Value>{
+        self.bind_context(reader,manga_id,record_id,provider,approve)
+    }
+    pub(crate) fn native_completed(&mut self,reader:&crate::read_native_state::NativeReaderState,
+        chapter_id:i32,token:&str,digest:[u8;32],index:usize)->Result<()>{
+        let manga_id=reader.chapter_manga_id(chapter_id)?;
+        if !self.store.state.links.iter().any(|l|l.manga_id==manga_id&&self.store.state.connections.iter().any(|c|c.enabled&&c.account==l.binding.account)){return Ok(())}
+        let Some(completed)=reader.tracker_native_completed(chapter_id,token,digest,index)? else{return Ok(())};
+        self.enqueue_confirmed(&completed)
+    }
+    pub(crate) fn native_tick(&mut self,reader:&crate::read_native_state::NativeReaderState){self.tick_context(reader)}
 }
 
 #[cfg(test)]

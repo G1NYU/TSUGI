@@ -16,6 +16,7 @@ struct CleanupItem{candidate:Candidate,file:File}
 pub struct NativeDownloadCleanupReview{owner:[u8;16],root:storage::RootPin,id:String,created:Instant,items:Vec<CleanupItem>}
 impl NativeDownloadCleanupReview{
  pub fn id(&self)->&str{&self.id}
+ pub fn expired(&self)->bool{self.created.elapsed()>Duration::from_secs(600)}
  pub fn preview(&self)->Value{json!({"reviewId":self.id,"items":self.items.iter().map(|x|x.candidate.public.clone()).collect::<Vec<_>>(),"totalBytes":self.items.iter().map(|x|x.candidate.bytes).sum::<u64>()})}
  pub fn description(&self)->String{
   let titles=self.items.iter().map(|x|format!("{} — {}",x.candidate.public["mangaTitle"].as_str().unwrap_or(""),x.candidate.public["chapterName"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n");
@@ -140,6 +141,35 @@ mod tests{
  use super::*;
  use crate::read_native_state::{MangaInput,ChapterInput};
  #[test]
+ fn portable_restore_exact_flags_skip_unverified_offset(){
+   let dir=super::super::super::tests::TestDir::new();
+   let mut s=NativeReaderState::open(&dir.path().join("restore.sqlite")).unwrap();
+   let source="922337203685477000";
+   let m=s.upsert_manga(MangaInput{source,locator:"/m",title:"Restore fixture",author:"",artist:"",description:"",genres:&[],raw:json!({"url":"/m","title":"Restore fixture"})}).unwrap();
+   s.set_library(m,true).unwrap();
+   let ids=s.upsert_chapters(m,source,"/m",&[
+      ChapterInput{locator:"/a",name:"ChA",number:Some(1.0),source_order:1,scanlator:None,raw:json!({"url":"/a","name":"ChA","dateUpload":1})},
+      ChapterInput{locator:"/b",name:"ChB",number:Some(2.0),source_order:2,scanlator:None,raw:json!({"url":"/b","name":"ChB","dateUpload":2})}]).unwrap();
+   let opened=s.open_chapter(ids[1],ChapterManifest{source,manga_locator:"/m",chapter_locator:"/b",pages:3,digest:[42;32]}).unwrap();
+   let token=opened["session"].as_str().unwrap();
+   s.record_verified_page(ids[1],token,[42;32],0).unwrap();
+   s.save_progress(ids[1],token,[42;32],0,false).unwrap();
+   s.close_chapter(ids[1],token).unwrap();
+   let snap=s.backup_manga(m).unwrap();
+   let chapters=snap["chapters"].as_array().unwrap();
+   let a=&chapters[0];let b=&chapters[1];
+   let patch=|v:&Value,read:bool,bookmark:bool,page:Option<u32>|crate::bridge::MangaProgressPatch{
+      identity:v["identity"].as_str().unwrap().into(),expected_read:false,expected_bookmarked:false,
+      expected_last_page:v["lastPageRead"].as_u64().unwrap() as u32,expected_page_count:v["pageCount"].as_u64().unwrap() as u32,
+      expected_last_read_at:v["lastReadAt"].as_str().unwrap().into(),mark_read:read,bookmark,page};
+   let changes=[patch(a,true,true,None),patch(b,false,false,Some(2))];
+   let result=s.restore_manga_progress(m,snap["identity"].as_str().unwrap(),&changes).unwrap();
+   assert_eq!(result["confirmed"],1);assert_eq!(result["skippedPartialPages"],1);assert_eq!(result["complete"],false);
+   let after=s.backup_manga(m).unwrap();assert_eq!(after["chapters"][0]["isRead"],true);
+   assert_eq!(after["chapters"][0]["isBookmarked"],true);assert_eq!(after["chapters"][1]["lastPageRead"],0);
+   assert!(s.restore_manga_progress(m,snap["identity"].as_str().unwrap(),&changes).is_err());
+ }
+ #[test]
  fn cleanup_exact_owned_archive_and_retained_metadata(){
    let dir=super::super::super::tests::TestDir::new();
    let (mut s,root)=crate::read_native_state_dispatch::open_private_reader(&dir.path().join("reading-native")).unwrap();
@@ -163,6 +193,15 @@ mod tests{
    assert!(s.review_cleanup(&root,&[ch],&stop).is_err());
    s.chapter_flags(&[ch],None,Some(false)).unwrap();
    let before=s.backup_manga(manga).unwrap();
+   // Interrupted after durable intent but before held deletion: recovery
+   // never deletes an existing file, and clears only this exact intent.
+   let c=s.cleanup_candidate(ch).unwrap();
+   s.db.execute("INSERT INTO download_cleanup_intent VALUES(?1,?2,?3)",params![ch,c.lease,sha(c.raw.as_bytes())]).unwrap();
+   drop(s);
+   let (mut s,reopened_root)=crate::read_native_state_dispatch::open_private_reader(&dir.path().join("reading-native")).unwrap();
+   assert_eq!(root,reopened_root);
+   s.recover_cleanup_intents(&root).unwrap();assert_eq!(fs::read(&path).unwrap(),original);
+   assert!(s.has_completed_archive(ch).unwrap());
    let review=s.review_cleanup(&root,&[ch],&stop).unwrap();
    assert_eq!(review.preview()["items"][0]["chapterId"],ch);
    drop(review);assert_eq!(fs::read(&path).unwrap(),original);
@@ -174,6 +213,19 @@ mod tests{
    let result=s.apply_cleanup(review,&stop).unwrap();
    assert_eq!(result["removedCount"],1);assert!(!path.exists());
    assert_eq!(s.backup_manga(manga).unwrap(),before);
-   assert!(!s.has_archive_receipt(ch).unwrap());assert_eq!(fs::read(sentinel).unwrap(),b"keep");
+   assert!(!s.has_archive_receipt(ch).unwrap());
+   // Second owned download: simulate termination after held delete and
+   // before DB receipt commit. Restart reconciles only this exact missing file.
+   s.enqueue_downloads(&[ch]).unwrap();let (ticket,_)=s.next_download().unwrap().unwrap();
+   let mut b=s.begin_archive(&root,ticket,ChapterManifest{source,manga_locator:"/m",chapter_locator:"/c",pages:1,digest:[42;32]}).unwrap();
+   b.push_page(0,[42;32],png.get_ref()).unwrap();let ticket=s.prepare_archive(b).unwrap();s.publish_archive(&root,&ticket).unwrap();
+   let (_,path)=paths(&root,&ticket).unwrap();let c=s.cleanup_candidate(ch).unwrap();
+   s.db.execute("INSERT INTO download_cleanup_intent VALUES(?1,?2,?3)",params![ch,c.lease,sha(c.raw.as_bytes())]).unwrap();
+   let f=ordinary_file(&path,true,true).unwrap();storage::delete_pinned(&f).unwrap();drop(f);assert!(!path.exists());
+   drop(s);
+   let (mut s,reopened_root)=crate::read_native_state_dispatch::open_private_reader(&dir.path().join("reading-native")).unwrap();
+   assert_eq!(root,reopened_root);s.recover_cleanup_intents(&root).unwrap();
+   assert!(!s.has_archive_receipt(ch).unwrap());assert_eq!(s.backup_manga(manga).unwrap(),before);
+   assert_eq!(fs::read(sentinel).unwrap(),b"keep");
  }
 }
