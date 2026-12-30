@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - run: |
           test "$(git rev-parse e49f0bd931a8fdbe119aee1392dcde791c714056^{tree})" = c562c901ee7e55b873702ccbf1e20a159274d753
           git diff --name-only e49f0bd931a8fdbe119aee1392dcde791c714056 HEAD > "$RUNNER_TEMP/registry-diff.txt"
