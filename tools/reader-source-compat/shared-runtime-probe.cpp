@@ -1,11 +1,15 @@
 
-#define TSUGI_READER_SHARED_RUNTIME_QA 1
+#ifndef TSUGI_READER_SHARED_RUNTIME_QA
+#error "Compile the disposable probe and shared runtime with the exact QA macro"
+#endif
 #include "ordinary_controller.hpp"
 #include "shared_runtime.hpp"
 #include "shared_probe_pins.hpp" // generated from exact independently pinned final artifact
 #include <iostream>
 
 using namespace tsugi_reader_lab;
+struct CEntry{const wchar_t* relative;uint64_t size;const char* sha;};
+extern "C" void* tsugi_reader_shared_runtime_prepare(const wchar_t*,const wchar_t*,const char*,const CEntry*,size_t)noexcept;
 namespace {
 struct Sd {
     PSECURITY_DESCRIPTOR p=nullptr;
@@ -75,7 +79,7 @@ void exercise(const SharedPublicRuntime& runtime,const VerifiedBundle& source,PS
     // deadlock the pipe; timeout fails and kills the owned Job if it does.
     auto evidence=read_pipe(out.h,4096);auto stderrText=read_pipe(err.h,4096);
     require(stderrText.empty(),"no probe stderr");
-    const char* labels[]={"runtime-create","runtime-write","runtime-delete","runtime-rename","runtime-write-dac","runtime-write-owner","own-jar-write","peer-jar-read","peer-data-read","peer-data-create","native-private-read"};
+    const char* labels[]={"runtime-create","runtime-write","runtime-delete","runtime-rename","runtime-write-dac","runtime-write-owner","own-jar-write","peer-jar-read","peer-jar-write","peer-jar-delete","peer-data-read","peer-data-write","peer-data-delete","peer-data-create","native-private-read"};
     for(auto label:labels)require(evidence.find(std::string("DENIED ")+label+"\n")!=std::string::npos||evidence.find(std::string("DENIED ")+label+"\r\n")!=std::string::npos,"exact probe denial");
     require(evidence.find("SHARED_RUNTIME_SOURCE_BOUNDARY_GREEN")!=std::string::npos,"exact authored probe completed");
     std::cout<<evidence<<std::flush;
@@ -94,8 +98,9 @@ int wmain(int argc,wchar_t**argv){
         auto info=tokeninfo(token.h,TokenUser);auto user=reinterpret_cast<TOKEN_USER*>(info.data())->User.Sid;
         auto base=L"O:"+sidstr(user)+L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;"+sidstr(user)+L")";
         Sd privateAcl(base);
-        if(mode==L"first")mkdir(root,privateAcl);
-        auto rootPin=pin_directory(root);
+        auto u=sidstr(user);Sd rootAcl(L"O:"+u+L"D:P(A;OICI;FA;;;"+u+L")");
+        if(mode==L"first")mkdir(root,rootAcl);
+        auto rootPin=pin_directory(root);verify_host_root(rootPin.h,user);
         // Exact per-run root identity and explicit independent A/B source
         // profile names generated from the actual root file ID.
         FILE_ID_INFO id{};require(GetFileInformationByHandleEx(rootPin.h,FileIdInfo,&id,sizeof(id)),"native root file ID");
@@ -103,34 +108,42 @@ int wmain(int argc,wchar_t**argv){
         for(BYTE b:id.FileId.Identifier){tag+=digits[b>>4];tag+=digits[b&15];}
         Profile a(L"TSUGI.shared.qa."+tag+L".a"),b(L"TSUGI.shared.qa."+tag+L".b");
         require(!EqualSid(a.sid,b.sid),"distinct actual source AppContainer SIDs");
-        Sd runtimeAcl(base+L"(A;OICI;GRGX;;;S-1-15-2-1)");
         Sd jarA(base+L"(A;OICI;GRGX;;;"+sidstr(a.sid)+L")");
         Sd jarB(base+L"(A;OICI;GRGX;;;"+sidstr(b.sid)+L")");
         Sd dataA(base+L"(A;OICI;0x1301bf;;;"+sidstr(a.sid)+L")S:(ML;OICI;NW;;;LW)");
         Sd dataB(base+L"(A;OICI;0x1301bf;;;"+sidstr(b.sid)+L")S:(ML;OICI;NW;;;LW)");
-        const auto runtimeRoot=root/shared_probe_pins::generation,sourceA=root/L"source-a",sourceB=root/L"source-b",writableA=root/L"data-a",writableB=root/L"data-b",nativePrivate=root/L"native-private";
+        const auto runtimeParent=root/L"reader-runtime",runtimeRoot=runtimeParent/shared_probe_pins::generation,sourceA=root/L"source-a",sourceB=root/L"source-b",writableA=root/L"data-a",writableB=root/L"data-b",nativePrivate=root/L"native-private";
         // Source and runtime expected inventories are compiled from independent
         // exact reviewed build receipts. The original bytes stay pinned.
         std::vector<ManifestEntry> entries=shared_probe_pins::runtime_manifest();
         std::vector<ManifestEntry> probe=shared_probe_pins::probe_manifest();
-        VerifiedBundle input(original,entries),jarInput(probeOriginal,probe);
-        uint64_t copied=0;
+        VerifiedBundle jarInput(probeOriginal,probe);
         if(mode==L"first"){
-            copied=publish(original,runtimeRoot,entries,runtimeAcl);
+            mkdir(runtimeParent,rootAcl);
             publish(probeOriginal,sourceA,probe,jarA);publish(probeOriginal,sourceB,probe,jarB);
             mkdir(writableA,dataA);mkdir(writableA/L"tmp",dataA);mkdir(writableA/L"profile",dataA);
             mkdir(writableB,dataB);mkdir(writableB/L"tmp",dataB);mkdir(writableB/L"profile",dataB);
             sentinel(writableA/L"peer-sentinel",dataA);sentinel(writableB/L"peer-sentinel",dataB);sentinel(nativePrivate,privateAcl);
         }
-        SharedPublicRuntime runtime(runtimeRoot,entries,shared_probe_pins::manifest_sha);
+        std::vector<CEntry> rows;
+        for(auto& row:entries)rows.push_back({row.relative.c_str(),row.bytes,row.sha256.c_str()});
+        std::unique_ptr<SharedPublicRuntime> runtime(static_cast<SharedPublicRuntime*>(tsugi_reader_shared_runtime_prepare(original.c_str(),runtimeParent.c_str(),shared_probe_pins::manifest_sha,rows.data(),rows.size())));
+        require(bool(runtime),"actual shared runtime publication/reuse");
         VerifiedBundle sa(sourceA,probe),sb(sourceB,probe);sa.verify_acl(user,a.sid);sb.verify_acl(user,b.sid);
         auto stage=pin_directory(runtimeRoot,false);FILE_ID_INFO runtimeId{};
         require(GetFileInformationByHandleEx(stage.h,FileIdInfo,&runtimeId,sizeof(runtimeId)),"runtime stage ID");
         std::wstring fileTag;for(BYTE byte:runtimeId.FileId.Identifier){fileTag+=digits[byte>>4];fileTag+=digits[byte&15];}
-        std::wcout<<L"runtime_file_id="<<fileTag<<L" copied_bytes="<<copied<<std::endl;
-        exercise(runtime,sa,a.sid,writableA,sourceB/L"probe.jar",writableB,nativePrivate);
-        exercise(runtime,sb,b.sid,writableB,sourceA/L"probe.jar",writableA,nativePrivate);
-        exercise(runtime,sa,a.sid,writableA,sourceB/L"probe.jar",writableB,nativePrivate);
-        runtime.verify_retained();std::puts("A_B_A_SHARED_RUNTIME_JOB0_GREEN");return 0;
+        std::wcout<<L"runtime_file_id="<<fileTag<<std::endl;
+        exercise(*runtime,sa,a.sid,writableA,sourceB/L"probe.jar",writableB,nativePrivate);
+        exercise(*runtime,sb,b.sid,writableB,sourceA/L"probe.jar",writableA,nativePrivate);
+        exercise(*runtime,sa,a.sid,writableA,sourceB/L"probe.jar",writableB,nativePrivate);
+        runtime->verify_retained();sa.recheck();sb.recheck();
+        // Confirm exact untouched peer/native sentinel bytes after all three
+        // real children have reached Job0. No false successful denial.
+        for(auto path:{writableA/L"peer-sentinel",writableB/L"peer-sentinel",nativePrivate}){
+            std::ifstream read(path,std::ios::binary);std::string value((std::istreambuf_iterator<char>(read)),{});
+            require(value=="authored","exact untouched peer/native sentinel");
+        }
+        std::puts("A_B_A_SHARED_RUNTIME_JOB0_GREEN");return 0;
     }catch(const std::exception&){std::puts("SHARED_RUNTIME_PROBE_REFUSED");return 1;}
 }

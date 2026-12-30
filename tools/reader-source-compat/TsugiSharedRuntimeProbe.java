@@ -13,7 +13,7 @@ public final class TsugiSharedRuntimeProbe {
             // count a missing path or arbitrary I/O failure as permission denial.
             String reason=e.getReason();
             boolean held=label.equals("runtime-write")||label.equals("runtime-delete")||
-                label.equals("runtime-rename")||label.equals("own-jar-write");
+                label.equals("runtime-rename")||label.equals("own-jar-write")||label.equals("peer-jar-write")||label.equals("peer-jar-delete");
             if(held&&"The process cannot access the file because it is being used by another process".equals(reason)){
                 System.out.println("DENIED "+label);return;
             }
@@ -52,7 +52,11 @@ public final class TsugiSharedRuntimeProbe {
         denied("runtime-write-owner",()->acl.setOwner(acl.getOwner()));
         denied("own-jar-write",()->Files.newOutputStream(own,StandardOpenOption.WRITE).close());
         denied("peer-jar-read",()->read(peerJar));
+        denied("peer-jar-write",()->Files.newOutputStream(peerJar,StandardOpenOption.WRITE).close());
+        denied("peer-jar-delete",()->Files.delete(peerJar));
         denied("peer-data-read",()->read(peerData.resolve("peer-sentinel")));
+        denied("peer-data-write",()->Files.writeString(peerData.resolve("peer-sentinel"),"bad",StandardOpenOption.WRITE));
+        denied("peer-data-delete",()->Files.delete(peerData.resolve("peer-sentinel")));
         denied("peer-data-create",()->Files.writeString(peerData.resolve("probe-no-create"),"x",StandardOpenOption.CREATE_NEW));
         denied("native-private-read",()->read(nativeSecret));
         System.out.println("SHARED_RUNTIME_SOURCE_BOUNDARY_GREEN");
