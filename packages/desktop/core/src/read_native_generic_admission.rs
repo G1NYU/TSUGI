@@ -241,7 +241,7 @@ mod tests{
         let signer=fs::read_to_string(fixture.join("signer.txt")).unwrap().trim().to_owned();
         let data=fs::read(fixture.join("v1.jar")).unwrap();
         let parent=crate::read_native_state::tests::TestDir::new();
-        let owned_runtime=parent.path().join("runtime");
+        let owned_runtime=parent.path().join("reader-runtime");
         let user=CurrentUser::get().unwrap();user.create_root(&owned_runtime).unwrap();user.verify(&owned_runtime,true).unwrap();
         let runtime=TrustedRuntime::open_or_prepare(&runtime_root,&owned_runtime).unwrap();
         runtime.verify_retained().unwrap();
