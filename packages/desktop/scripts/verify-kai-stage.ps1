@@ -37,9 +37,8 @@ if ($NativeReaderTransition) {
     $policyPin='912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'
     $licensePin='f7458afc67bf2af4d391674edee4dc277a30a1d7afd3a2653f4beb1e728127b8'
     $stubs=Join-Path $current 'read-launcher'
-    $classHash=(Get-FileHash -LiteralPath (Join-Path $stubs 'TsugiReadLauncher.class')).Hash.ToLowerInvariant()
-    $scriptHash=(Get-FileHash -LiteralPath (Join-Path $stubs 'fetch-read-tools.ps1')).Hash.ToLowerInvariant()
-    & python tools/reader-cutover-lab/stage_native_reader_runtime.py --research-only --verify-only --current $current --runtime (Join-Path $current 'reader-runtime') --policy-root (Join-Path $current 'reader-policies') --license-root (Join-Path $current 'reader-licenses') --stubs $stubs --native-manifest-sha256 $runtimePin --native-policy-sha256 $policyPin --license-manifest-sha256 $licensePin --stub-class-sha256 $classHash --stub-script-sha256 $scriptHash
+    if (-not $NativeReaderStubClassSha256 -or -not $NativeReaderStubScriptSha256) {throw 'Expected independent inert stub compile pins'}
+    & python tools/reader-cutover-lab/stage_native_reader_runtime.py --research-only --verify-only --current $current --runtime (Join-Path $current 'reader-runtime') --policy-root (Join-Path $current 'reader-policies') --license-root (Join-Path $current 'reader-licenses') --stubs $stubs --native-manifest-sha256 $runtimePin --native-policy-sha256 $policyPin --license-manifest-sha256 $licensePin --stub-class-sha256 $NativeReaderStubClassSha256 --stub-script-sha256 $NativeReaderStubScriptSha256
     if ($LASTEXITCODE -ne 0) {throw 'Native Reader bundled pins failed'}
     if (Test-Path -LiteralPath (Join-Path $current 'reader-mango')) {throw 'Duplicate Reader runtime'}
 }
