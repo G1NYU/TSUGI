@@ -1,7 +1,7 @@
-name: TSUGI pruned legacy endpoint authored host direct and contained proof
+name: TSUGI minimal authored host setup closure probe
 on:
   push:
-    branches: [research/tsugi-reader-pruned-runtime-lab]
+    branches: [research/tsugi-reader-minimal-compat-lab]
 permissions:
   contents: read
   actions: read
@@ -20,7 +20,7 @@ jobs:
         working-directory: tools/reader-containment
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne 'e8c7cd637aea225adf41393d3ae903e5e3f451b9') {throw 'Wrong controller source'}
+          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne '4cffb47ddd132c49db620467b6d3e1d56524b1b3') {throw 'Wrong controller source'}
           foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
             $tokens=$null; $errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
@@ -49,6 +49,8 @@ jobs:
         working-directory: tools/reader-containment
         run: |
           $ErrorActionPreference='Stop'
+          python audit-setup-linkage.py original-assets
+          if ($LASTEXITCODE -ne 0) {throw 'Exact setup-linkage review gate failed'}
           python prune-server.py --asset original-assets --out java-assets --manifest-sha256 6707953afe256cfd2ca4bd44f8995a5e50c5c95f664e6ed3ae1891f52d3f0a9a
           if ($LASTEXITCODE -ne 0) {throw 'Exact reviewed endpoint prune failed'}
           $env:TSUGI_MANGO_PIPE_BUNDLE=(Resolve-Path java-assets).Path
@@ -76,7 +78,7 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
             if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
           }
-          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne 'e8c7cd637aea225adf41393d3ae903e5e3f451b9') {throw 'Reusable controller source changed'}
+          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne '4cffb47ddd132c49db620467b6d3e1d56524b1b3') {throw 'Reusable controller source changed'}
           & .\standard-parent.ps1
       - uses: actions/upload-artifact@v4
         if: always()
@@ -86,4 +88,13 @@ jobs:
             tools/reader-containment/containment.log
             tools/reader-containment/standard-token.json
             tools/reader-containment/legacy-server-removal.json
+            tools/reader-containment/setup-linkage-witness.json
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: minimal-compat-authored-only-bundle
+          path: tools/reader-containment/java-assets/
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 7

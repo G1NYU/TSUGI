@@ -16,6 +16,9 @@ def need(value,message):
 def removed_class(name):
     target=re.sub(r"^META-INF/versions/[0-9]+/","",name)
     if re.fullmatch(r"suwayomi/tachidesk/MainKt(?:\$[^/]+)?\.class",target):return True
+    # Exact source-reviewed setup/UI families. ApplicationDirs and LooperThread
+    # are declared in ServerSetup.kt but keep their separate class files.
+    if re.fullmatch(r"suwayomi/tachidesk/server/(?:JavalinSetup|ServerSetupKt|util/(?:WebInterfaceManager(?:Kt)?|SystemTray(?:Kt)?|Browser(?:Kt)?))(?:\$[^/]+)?\.class",target):return True
     prefix="suwayomi/tachidesk/graphql/"
     if not target.startswith(prefix):return False
     tail=target[len(prefix):]
