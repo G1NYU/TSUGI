@@ -33,8 +33,14 @@ jobs:
         working-directory: packages/desktop
         run: |
           $result = cargo test --release --locked -p aiostreams-desktop-core --lib --features reader-hybrid-lab hybrid_ -- --nocapture --test-threads=1
-          $code=$LASTEXITCODE; $result | Write-Host
+          $code=$LASTEXITCODE; $result | Set-Content -LiteralPath "$env:RUNNER_TEMP/hybrid-core-release.log" -Encoding utf8; $result | Write-Host
           if ($code -ne 0 -or -not ($result -match 'HYBRID_REAL_HOST_FIXTURE_OK') -or -not ($result -match 'test result: ok\. 2 passed;')) { throw 'Hybrid fixture native test failed or skipped' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: hybrid-core-release-timing
+          path: ${{ runner.temp }}/hybrid-core-release.log
+          if-no-files-found: warn
       - name: Test actual embedded WebView2 with native Reader actor
         working-directory: packages/desktop
         run: |

@@ -78,11 +78,13 @@ fn scan(root:&Path)->Result<(BTreeSet<String>,BTreeSet<String>),&'static str>{
     Ok((files,dirs))
 }
 fn pin_dir(path:&Path)->Result<File,&'static str>{
+    // FILE_LIST_DIRECTORY|READ_ATTRIBUTES participates in Win32 share-mode
+    // arbitration. READ_ATTRIBUTES alone does not (witness 52695071072).
     // Bind the actual directory object, deny rename/delete for the entire verified
     // bundle lifetime. Directory handles are not a guarantee against insertion
     // of arbitrary new children by another same-user process; the lab checks
     // exact inventory again before each wake and requires stronger production ACLs.
-    let f=OpenOptions::new().access_mode(0x80).share_mode(3).custom_flags(0x02200000)
+    let f=OpenOptions::new().access_mode(0x81).share_mode(3).custom_flags(0x02200000)
         .open(path).map_err(|_|INVALID)?;
     let m=f.metadata().map_err(|_|INVALID)?;
     if !m.is_dir()||m.file_attributes()&0x400!=0{return Err(INVALID)}
@@ -494,7 +496,16 @@ mod tests {
         memory(&c.host.as_ref().unwrap().child,"COLD_READY");native_memory("NATIVE_COLD");
         assert!(OpenOptions::new().append(true).open(root.join("fixture.jar")).is_err());
         assert!(OpenOptions::new().append(true).open(root.join("manifest.json")).is_err());
-        assert!(OpenOptions::new().access_mode(0x00010000).share_mode(7).custom_flags(0x02200000).open(&root).is_err());
+        for dir in [&root,&root.join("jre/bin")]{
+            let delete=OpenOptions::new().access_mode(0x00010000).share_mode(7).custom_flags(0x02200000).open(dir);
+            assert_eq!(delete.unwrap_err().raw_os_error(),Some(32));
+        }
+        let inverse=std::env::temp_dir().join(format!("tsugi-hybrid-dir-share-{}",nonce().unwrap()));
+        fs::create_dir(&inverse).unwrap();
+        let delete=OpenOptions::new().access_mode(0x00010000).share_mode(7).custom_flags(0x02200000).open(&inverse).unwrap();
+        assert!(pin_dir(&inverse).is_err());drop(delete);
+        let pin=pin_dir(&inverse).unwrap();drop(pin);fs::remove_dir(&inverse).unwrap();
+        println!("HYBRID_ROOT_NESTED_INVERSE_SHARE_DENY_DELETE_OK");
         assert_eq!(inv["nodes"][0]["identity"]["id"],HYBRID_SOURCE);
         let pid=c.host.as_ref().unwrap().child.id();let witness=process_witness(pid);
         let page=data(exec(&mut c,json!({"kind":"catalogue","source":source,"mode":"search","page":1,"query":"synthetic"})));
@@ -529,6 +540,16 @@ mod tests {
         println!("HYBRID_EXACT_IDLE_EXIT_MS={}",idle.elapsed().as_millis());
         // Controlled disposable package only: one known extra file must prevent
         // a new Java child, even though all originally verified bytes are pinned.
+        let linked=root.join("unexpected-lab-reparse");
+        match std::os::windows::fs::symlink_dir(root.join("jre"),&linked){
+            Ok(())=>{
+                assert!(package.verify_layout(&root).is_err());
+                fs::remove_dir(&linked).unwrap();
+                println!("HYBRID_REPARSE_REFUSED");
+            }
+            Err(e) if matches!(e.raw_os_error(),Some(5)|Some(1314))=>println!("HYBRID_REPARSE_PROBE_UNAVAILABLE"),
+            Err(e)=>panic!("unexpected reparse fixture error: {e}"),
+        }
         let unknown=root.join("unexpected-lab-fixture.txt");
         let extra=OpenOptions::new().create_new(true).write(true).open(&unknown).unwrap();drop(extra);
         assert!(c.execute(HybridAction::Inventory,&root,&stop,false).is_err());
