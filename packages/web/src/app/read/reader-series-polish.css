@@ -87,10 +87,10 @@
 }
 .reader-manga-edition .reader-chapter-operations:has(.manga-download-review) .manga-download-presets { flex-basis:100%; }
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-chapter-operations .tsugi-read-action {
-  min-height:40px;
+  min-height:44px;
 }
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-chapter-operations .tsugi-read-action svg { width:16px; height:16px; }
-:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-chapter-operations .tsugi-read-input { min-height:40px; }
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-chapter-operations .tsugi-read-input { min-height:44px; }
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-chapter-selection {
   border-block-end:0; margin-block:0 4px; padding-block:4px;
 }
@@ -161,7 +161,7 @@
   :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-chapter-list-item .tsugi-reader-icon { width:32px; }
   .reader-series-inspector { margin-block-start:24px; padding:0; }
 }
-@media (max-width:450px) {
+@media (max-width:520px) {
   :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-chapter-list-item > .tsugi-chapter-row {
     display:flex; flex-direction:column; align-items:flex-start; gap:2px;
   }
@@ -334,7 +334,7 @@
 :root[data-host='desktop'] .yomi-workspace .reader-novel-edition .tsugi-series-actions > button:first-child {background:var(--reader-series-accent)!important;color:#231c21!important;font-weight:650;}
 :root[data-host='desktop'] .yomi-workspace .reader-novel-edition .tsugi-series-actions > button:first-child:hover:not(:disabled) {background:color-mix(in oklab,var(--reader-series-accent) 85%,white)!important;}
 :root[data-host='desktop'] .yomi-workspace .reader-novel-edition .tsugi-series-chapters :is(.tsugi-novel-chapter-item,.tsugi-chapter-selection,.tsugi-novel-subheading,.tsugi-novel-filters) {border-block-end:0;border-block-start:0;}
-:root[data-host='desktop'] .yomi-workspace .reader-novel-edition .tsugi-series-chapters .tsugi-novel-chapter-item[data-current-chapter='true'] {background:color-mix(in srgb,var(--reader-series-accent) 18%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--reader-series-accent) 37%,transparent);}
+:root[data-host='desktop'] .yomi-workspace .reader-novel-edition .tsugi-series-chapters .tsugi-novel-chapter-item[data-current-chapter='true'] {--tsugi-row-active:color-mix(in srgb,var(--reader-series-accent) 18%,transparent);background:var(--tsugi-row-active);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--reader-series-accent) 37%,transparent);}
 .reader-novel-edition .tsugi-novel-chapter-item[data-current-chapter='true'] .tsugi-novel-chapter-status {color:var(--reader-series-accent);}
 .reader-novel-edition .reader-series-inspector :is(.reader-series-progress,.reader-series-details,.yomi-facts) {border-block-start:0;border-block-end:0;}
 :root[data-host='desktop'] .yomi-workspace .reader-novel-edition .reader-series-inspector .yomi-facts {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:0;margin:0;border:0;}

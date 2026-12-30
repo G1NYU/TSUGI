@@ -54,8 +54,8 @@ export async function verifySeriesMetadataBrowser({browser,origin,installDesktop
         await rail.getByText('Finding catalogue details…',{exact:true}).waitFor();
         assert.equal(await hero.locator('.reader-series-ratings').count(),0,'no guessed scores while loading');
         release();
-        await hero.getByText('8.22/10',{exact:true}).waitFor();
-        assert.ok(await hero.getByText('83/100',{exact:true}).isVisible());
+        await hero.locator('.reader-series-ratings strong').filter({hasText:'8.22/10'}).waitFor().catch(async error=>{throw new Error('Verified metadata not rendered: '+JSON.stringify({queries,errors,rail:await rail.innerText()}),{cause:error})});
+        assert.ok(await hero.locator('.reader-series-ratings strong').filter({hasText:'83/100'}).isVisible());
         assert.ok(await hero.locator('.reader-series-status').getByText('Releasing',{exact:true}).isVisible());
         assert.equal(await hero.locator('.reader-series-ratings [data-provider-mark="mal"]').count(),1);
         assert.equal(await hero.locator('.reader-series-ratings [data-provider-mark="anilist"]').count(),1);
@@ -83,7 +83,7 @@ export async function verifySeriesMetadataBrowser({browser,origin,installDesktop
         await page.setViewportSize({width:2048,height:1124});
         await read.getByRole('button',{name:'Back',exact:true}).click();
         await card.click();
-        await hero.getByText('8.22/10',{exact:true}).waitFor();
+        await hero.locator('.reader-series-ratings strong').filter({hasText:'8.22/10'}).waitFor();
         assert.deepEqual(queries,['mal','anilist','mangabaka'],'same exact public metadata reused from session cache');
       }else{
         await rail.getByText('No verified catalogue details',{exact:true}).waitFor();

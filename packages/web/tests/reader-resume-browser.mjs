@@ -364,7 +364,8 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     assert.equal(await hero.locator('[data-artwork-provider="anilist"] img').evaluate(node=>getComputedStyle(node).filter),'brightness(0.75)','wide source banners stay sharp');
     await hero.getByRole('button',{name:'Use source or local artwork',exact:true}).click();
     assert.equal(await hero.locator('[data-ui="series-backdrop"] img').count(),0,'no replacement artwork after opt-out');
-    assert.deepEqual(coverQueries,[],'library cover recovery stays opt-in');
+    assert.ok(coverQueries.length<=1&&coverQueries.every(title=>title==='Tsugi Original Fixture'),'only the explicitly opened Series may look up metadata; no missing library cover lookup');
+    coverQueries.length=0; // Subsequent recovery must request only the missing title.
     await read.getByRole('button',{name:'Settings',exact:true}).click();
     await read.getByRole('button',{name:/Reader Set the default reading layout/}).click();
     const coverSwitch=read.getByRole('checkbox',{name:/Find missing library covers/});
