@@ -4,6 +4,9 @@
 pub mod local;
 #[path = "read_native_download_worker.rs"]
 pub mod worker;
+#[cfg(all(windows,feature="native-reader"))]
+#[path = "read_native_download_cleanup.rs"]
+pub mod cleanup;
 use super::{db, source, locator, storage, ChapterManifest, NativeReaderState, Result, MAX_PAGES};
 use rusqlite::{params,OptionalExtension,TransactionBehavior};
 use serde::{Deserialize,Serialize};
@@ -331,7 +334,7 @@ impl NativeReaderState{
         Ok((r.pages.len(),digest))
     }
     fn offline_receipt(&self,root:&Path,id:i32)->Result<(PathBuf,Receipt)>{
-        let (lease,raw):(String,String)=db(self.db.query_row("SELECT lease,receipt FROM download WHERE chapter_id=?1 AND state=4",[id],|r|Ok((r.get(0)?,r.get(1)?))))?;
+        let (lease,raw):(String,String)=db(self.db.query_row("SELECT lease,receipt FROM download WHERE chapter_id=?1 AND state=4 AND NOT EXISTS(SELECT 1 FROM download_cleanup_intent i WHERE i.chapter_id=?1)",[id],|r|Ok((r.get(0)?,r.get(1)?))))?;
         if raw.len()>1024*1024{return Err("Invalid Reader archive receipt.");}
         let receipt=serde_json::from_str(&raw).map_err(|_|"Invalid Reader archive receipt.")?;
         let (_,file)=paths(root,&DownloadTicket{id,lease})?;

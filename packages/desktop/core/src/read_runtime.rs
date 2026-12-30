@@ -2709,9 +2709,9 @@ fn project_manga_backup(raw: &Value, id: i32) -> Result<Value, &'static str> {
         "categories": categories, "chapters": chapters}))
 }
 
-type MangaPatchGroups = std::collections::BTreeMap<(bool, bool, Option<u32>), Vec<i32>>;
+pub(crate) type MangaPatchGroups = std::collections::BTreeMap<(bool, bool, Option<u32>), Vec<i32>>;
 
-fn reviewed_progress_groups(snapshot: &Value, identity: &str, changes: &[MangaProgressPatch]) -> Result<MangaPatchGroups, &'static str> {
+pub(crate) fn reviewed_progress_groups(snapshot: &Value, identity: &str, changes: &[MangaProgressPatch]) -> Result<MangaPatchGroups, &'static str> {
     if snapshot["identity"].as_str() != Some(identity) || changes.is_empty() || changes.len() > 2000 {
         return Err("Invalid or changed manga restore preview.");
     }

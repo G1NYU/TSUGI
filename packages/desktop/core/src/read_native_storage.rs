@@ -167,6 +167,20 @@ pub(crate) fn publish_pinned(file:&File,destination:&Path)->Result<()>{
     Ok(())
 }
 
+#[cfg(all(windows,feature="native-reader"))]
+pub(crate) fn delete_pinned(file:&File)->Result<()>{
+    use std::{ffi::c_void,os::windows::io::AsRawHandle};
+    #[link(name="kernel32")]
+    unsafe extern "system" {fn SetFileInformationByHandle(handle:*mut c_void,class:u32,info:*mut c_void,len:u32)->i32;}
+    // FILE_DISPOSITION_INFO contains one BOOLEAN. DELETE access and sharing
+    // were established by pinned_file; this marks only the held exact file.
+    let mut delete=1u8;
+    if unsafe{SetFileInformationByHandle(file.as_raw_handle(),4,(&mut delete as *mut u8).cast(),1)}==0{
+        return Err("Reader archive could not be removed.");
+    }
+    Ok(())
+}
+
 #[cfg(all(test,windows))]
 mod tests{
     use super::*;

@@ -61,6 +61,9 @@ CREATE TABLE download(
        (total_pages IS NOT NULL AND completed_pages<=total_pages AND manifest_digest IS NOT NULL)),
  CHECK(state NOT IN (1,3,4) OR lease IS NOT NULL),
  CHECK(state NOT IN (3,4) OR receipt IS NOT NULL)) STRICT;
+CREATE TABLE download_cleanup_intent(
+ chapter_id INTEGER PRIMARY KEY REFERENCES download(chapter_id) ON DELETE CASCADE,
+ lease TEXT NOT NULL, receipt_sha TEXT NOT NULL CHECK(length(receipt_sha)=64)) STRICT;
 CREATE TABLE local_asset(
  manga_id INTEGER PRIMARY KEY REFERENCES manga(id), chapter_id INTEGER NOT NULL UNIQUE REFERENCES chapter(id),
  original_sha256 TEXT NOT NULL UNIQUE, original_bytes INTEGER NOT NULL CHECK(original_bytes>0)) STRICT;
@@ -311,6 +314,26 @@ impl NativeReaderState {
             "title":title,"author":author,"artist":artist,"description":description,"genre":genre,
             "thumbnailUrl":thumbnail,"inLibrary":library,"unreadCount":unread,"categories":{"nodes":categories},
             "lastReadChapter":latest}))
+    }
+    /// Reviewed portable progress merge: exact identity and current snapshot,
+    /// never import a partial offset whose originating page manifest is unknown.
+    pub fn restore_manga_progress(&mut self,id:i32,identity:&str,changes:&[crate::bridge::MangaProgressPatch])->Result<Value>{
+        if self.session.is_some(){return Err("Close the current Reader chapter before restoring progress.")}
+        let snap=self.backup_manga(id)?;
+        let groups=crate::read_runtime::reviewed_progress_groups(&snap,identity,changes)?;
+        let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let mut confirmed=0usize;let mut skipped=0usize;
+        for ((read,bookmark,page),ids) in groups {
+            for cid in ids{
+                if page.is_some(){skipped+=1;}
+                if read||bookmark{
+                    if db(tx.execute("UPDATE chapter SET is_read=CASE WHEN ?3 THEN 1 ELSE is_read END,bookmarked=CASE WHEN ?4 THEN 1 ELSE bookmarked END WHERE id=?1 AND manga_id=?2",params![cid,id,read,bookmark]))?!=1{return Err("Reading progress changed since the preview.")}
+                    confirmed+=1;
+                }
+            }
+        }
+        db(tx.commit())?;
+        Ok(json!({"confirmed":confirmed,"total":changes.len(),"complete":confirmed==changes.len()&&skipped==0,"skippedPartialPages":skipped,"nativeMetadataOnly":true}))
     }
     pub fn backup_manga(&self,id:i32)->Result<Value>{
         let row=self.manga(id)?;

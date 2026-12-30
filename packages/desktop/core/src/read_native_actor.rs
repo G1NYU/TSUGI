@@ -7,7 +7,7 @@ use crate::{
     read_native_host_runtime::{NativePolicyCatalog,TrustedRuntime,NativeContainedHost},
     read_native_host_transport::{Op,UNREAPED,broker_lab::{BrokerPlan,Target,MangaTarget,ChapterTarget}},
     read_native_state::{NativeReaderState,NativeMihonImportReview,MangaInput,ChapterInput,ChapterManifest,HostChapterTarget,
-        offline::{self,local::LocalImportReview,worker::{NativeDownloadWorker,DownloadTransport,DownloadManifest,DownloadTick}},
+        offline::{self,local::LocalImportReview,cleanup::NativeDownloadCleanupReview,worker::{NativeDownloadWorker,DownloadTransport,DownloadManifest,DownloadTick}},
         registry::artifact::production::{ActiveArtifact,PendingAdmission}},
     read_native_state_dispatch::{dispatch,open_private_reader},
     read_runtime::{PageImage,private_storage::CurrentUser},
@@ -197,11 +197,12 @@ struct OpenSession{id:i32,source:String,token:String,digest:[u8;32],manifest:Opt
 pub struct NativeReaderActor{
     state:NativeReaderState,transport:NativeTransport,downloads:PathBuf,
     session:Option<OpenSession>,worker:NativeDownloadWorker,download_pending:bool,download_blocked:bool,
-    local_review:Option<LocalImportReview>,pending_mihon:Option<NativeMihonImportReview>,pending_admission:Option<PendingAdmission>,download_error:Option<&'static str>,
+    local_review:Option<LocalImportReview>,cleanup_review:Option<NativeDownloadCleanupReview>,pending_mihon:Option<NativeMihonImportReview>,pending_admission:Option<PendingAdmission>,download_error:Option<&'static str>,
 }
 impl NativeReaderActor{
     pub fn open(package_root:&Path,profile:&Path)->Result<Self>{
-        let (state,downloads)=open_private_reader(profile)?;
+        let (mut state,downloads)=open_private_reader(profile)?;
+        let cleanup_recovery_error=state.recover_cleanup_intents(&downloads).err();
         let owned_runtime=profile.join("reader-runtime");let owned_sources=profile.join("reader-sources");
         let user=CurrentUser::get()?;for root in [&owned_runtime,&owned_sources]{user.create_root(root)?;user.verify(root,true)?;}
         let catalog_root=package_root.parent().ok_or(UNAVAILABLE)?.join("reader-policies");
@@ -210,7 +211,7 @@ impl NativeReaderActor{
         let catalog=match NativePolicyCatalog::load(&catalog_root){Ok(v)=>v.map(Rc::new),Err(_)=>{log::warn!("Reader reviewed source policy catalog refused");None}};
         Ok(Self{state,transport:NativeTransport{package_root:package_root.to_owned(),owned_runtime,owned_sources,
             catalog,runtime:None,active:None,last_used:Instant::now(),switch_blocked:false},downloads,session:None,worker:NativeDownloadWorker::new(),
-            download_pending:true,download_blocked:false,local_review:None,pending_mihon:None,pending_admission:None,download_error:None})
+            download_pending:true,download_blocked:false,local_review:None,cleanup_review:None,pending_mihon:None,pending_admission:None,download_error:cleanup_recovery_error})
     }
  pub fn review_local(&mut self,path:&Path,stop:&AtomicBool)->Result<Value>{
   self.local_review=None;
@@ -440,6 +441,31 @@ impl NativeReaderActor{
             ReadAction::CloseChapter{chapter_id,session}=>{
                 let value=self.state.close_chapter(chapter_id,&session)?;let closed=value["closed"]==true;
                 if closed{self.session=None;}Ok(NativeReaderResponse::Data{value,clear_image:closed})
+            },
+            ReadAction::DownloadCleanupCandidates{offset}=>{
+                self.cleanup_review=None;
+                data(self.state.cleanup_candidates(&self.downloads,offset)?)
+            },
+            ReadAction::ReviewDownloadCleanup{ids}=>{
+                self.cleanup_review=None;
+                let review=self.state.review_cleanup(&self.downloads,&ids,stop)?;
+                let preview=review.preview();self.cleanup_review=Some(review);data(preview)
+            },
+            ReadAction::CancelDownloadCleanup{review_id}=>{
+                let cancelled=self.cleanup_review.as_ref().is_some_and(|r|r.id()==review_id);
+                if cancelled{self.cleanup_review=None;}
+                data(json!({"reviewId":review_id,"cancelled":cancelled}))
+            },
+            ReadAction::ApplyDownloadCleanup{review_id}=>{
+                if !self.cleanup_review.as_ref().is_some_and(|r|r.id()==review_id){return Err("The download cleanup review expired or changed. Review it again.")}
+                let review=self.cleanup_review.take().ok_or(CHANGED)?;
+                if !confirm("Tsugi download cleanup",&review.description()){return data(json!({"reviewId":review_id,"status":"cancelled"}))}
+                check_stop(stop)?;data(self.state.apply_cleanup(review,stop)?)
+            },
+            ReadAction::RestoreMangaProgress{id,identity,changes}=>{
+                if self.has_open_chapter(){return Err("Close the current Reader chapter before restoring progress.")}
+                if !confirm("Tsugi reading progress restore",&format!("Merge reviewed read and bookmark flags for {} matched chapters? Unverified incoming partial page offsets will be skipped.",changes.len())){return data(json!({"status":"cancelled"}))}
+                check_stop(stop)?;data(self.state.restore_manga_progress(id,&identity,&changes)?)
             },
             ReadAction::ReviewMihonImport{input}=>{
                 if self.has_open_chapter(){return Err("Close the current Reader chapter before importing reading metadata.")}
