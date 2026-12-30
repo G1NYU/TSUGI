@@ -137,7 +137,7 @@ impl NativeReaderState{
           params![review.index,review.direct,review.name,review.signer,approved,review.digest,review.legacy,review.suggested]))?;
         db(tx.execute("DELETE FROM extension_offer WHERE repo=?1",[&review.index]))?;
         for (package,metadata) in encoded{db(tx.execute("INSERT INTO extension_offer(repo,package,metadata) VALUES(?1,?2,?3)",params![review.index,package,metadata]))?;}
-        tx.commit()?;
+        db(tx.commit())?;
         Ok(json!({"extensionStore":{"indexUrl":review.index,"name":review.name,"badgeLabel":null,"signingKey":review.signer,
             "isLegacy":review.legacy,"trusted":approved.is_some()}}))
     }
@@ -155,7 +155,7 @@ impl NativeReaderState{
         let name:String=db(tx.query_row("SELECT name FROM extension_repo WHERE index_url=?1 AND registered=1",[index],|r|r.get(0)))?;
         db(tx.execute("UPDATE extension_repo SET registered=0 WHERE index_url=?1",[index]))?;
         db(tx.execute("DELETE FROM extension_offer WHERE repo=?1",[index]))?;
-        tx.commit()?;Ok(json!({"extensionStore":{"indexUrl":index,"name":name}}))
+        db(tx.commit())?;Ok(json!({"extensionStore":{"indexUrl":index,"name":name}}))
     }
     pub fn extension_catalogue(&self,offset:u32,term:&str,store:Option<&str>,languages:&[String],installed:Option<bool>,
         updates_only:bool,obsolete_only:bool,content:Option<ReadContentWarning>)->Result<Value>{
