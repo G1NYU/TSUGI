@@ -108,8 +108,9 @@ mod tests{
     use serde_json::{json,Value};
     fn manifest()->Value{
         let d="a".repeat(64);
+        let files=["host/001-core.jar","host/agent.jar","jre/bin/java.exe","jre/lib/modules","host/verifier/VerifyPassiveJar.class"].map(|p|json!({"path":p,"bytes":1,"sha256":d}));
         json!({"revision":"b".repeat(40),"classpath":["host/001-core.jar","host/agent.jar"],
-            "files":["host/001-core.jar","host/agent.jar","jre/bin/java.exe","jre/lib/modules","host/verifier/VerifyPassiveJar.class"].map(|p|json!({"path":p,"bytes":1,"sha256":d})),
+            "files":files,
             "launch":{"mainClass":"mango.host.MainKt","agentJar":"host/agent.jar","verifierClass":"VerifyPassiveJar","verifierClasspath":"host/verifier"},
             "provenance":{"classpathHeaderSha256":d,"linuxManifestSha256":d,"linuxTransferArchiveSha256":d,
             "linuxTransferManifestSha256":d,"linuxWitnessSha256":d,"lockedInputReceiptSha256":d,
