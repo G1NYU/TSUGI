@@ -6,7 +6,7 @@
 #include <atomic>
 namespace tsugi_reader_lab::nested_lab {
 constexpr uint64_t SOURCE=9007199254740995ULL, OUTER=41;
-constexpr unsigned OP=2,CALLBACK=0x7f;
+constexpr unsigned OP=2,CALLBACK_OP=0x7f;
 constexpr size_t MAX_META=32768,MAX_BODY=262144,MAX_REPLY=16u<<20;
 inline void append_be(std::string& b,uint64_t v,int n){for(int i=n-1;i>=0;--i)b.push_back((char)(v>>(i*8)));}
 inline uint64_t read_be(const std::string& b,size_t p,size_t n){
@@ -22,7 +22,7 @@ inline std::string framed(const std::string& data){
 }
 struct Callback{std::string meta,body;};
 inline Callback decode(const std::string& f,uint64_t seq){
-  require(seq>0&&seq<=24&&f.size()>=37&&f.compare(0,18,header(CALLBACK))==0&&read_be(f,18,1)==4&&
+  require(seq>0&&seq<=24&&f.size()>=37&&f.compare(0,18,header(CALLBACK_OP))==0&&read_be(f,18,1)==4&&
     read_be(f,19,1)==1&&read_be(f,20,1)==OP&&read_be(f,21,8)==seq,"exact active outer and nested scope");
   const auto m=read_be(f,29,4),b=read_be(f,33,4);
   require(m>0&&m<=MAX_META&&b<=MAX_BODY&&f.size()==37+m+b,"nested body/meta cap");
@@ -30,7 +30,7 @@ inline Callback decode(const std::string& f,uint64_t seq){
 }
 inline std::string reply(uint64_t seq,unsigned status,const std::string& mime,const std::string& body){
   require(seq>0&&seq<=24&&mime.size()<=128&&body.size()<=MAX_REPLY,"native reply cap");
-  auto f=header(CALLBACK);append_be(f,1,1);append_be(f,OP,1);append_be(f,seq,8);
+  auto f=header(CALLBACK_OP);append_be(f,1,1);append_be(f,OP,1);append_be(f,seq,8);
   append_be(f,status,2);append_be(f,mime.size(),2);append_be(f,body.size(),4);f+=mime;f+=body;
   return framed(f);
 }
@@ -83,6 +83,7 @@ public:
   std::string read_exact(size_t n,ULONGLONG deadline){
     std::string b;b.reserve(n);
     while(b.size()<n){
+      require(GetTickCount64()<deadline,"nested absolute deadline");
       drain();DWORD a=0;
       if(!PeekNamedPipe(out_.h,nullptr,0,nullptr,&a,nullptr)){
         if(!diagnostic_.empty())std::printf("authored JVM diagnostic=%.*s\n",(int)diagnostic_.size(),diagnostic_.data());
