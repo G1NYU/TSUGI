@@ -14,3 +14,4 @@ sha2 = "=0.10.9"
 tao = "=0.37.1"
 wry = { version = "=0.57.0", features = ["devtools"] }
 getrandom = "=0.4.3"
+base64 = "=0.22.1"

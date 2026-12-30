@@ -22,11 +22,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD^).Trim() -cne 'ef989756554cc4def85fefe202ccefd88f651e3c'){throw 'Wrong public baseline'}
+          if ((git rev-parse HEAD^).Trim() -cne 'c53a6bb379601c0bcbaeb73814d80ba46e3b1bfa'){throw 'Wrong exact first native fixture baseline'}
           if ((git rev-parse HEAD:packages/desktop/core/src/web_sources.rs).Trim() -cne 'd440cb8d0994f444b6c2d99867fe86ef001bb300' -or
               (git rev-parse HEAD:packages/desktop/Cargo.lock).Trim() -cne '3621349a8913b9d39923f24423176a03ad72f4e3' -or
               (git rev-parse HEAD:packages/desktop/app/src/shell/tao_shell/web_source_window.rs).Trim() -cne 'fbfc0638fbdb6278a4eb336d7a6ce955f96b78c8'){throw 'Public policy or lock changed'}
-          $expected=@('.github/workflows/tsugi-reader-website-fallback-lab.yml','tools/reader-website-fallback-lab/Cargo.toml','tools/reader-website-fallback-lab/src/lib.rs','tools/reader-website-fallback-lab/README.md')
+          $expected=@('.github/workflows/tsugi-reader-website-fallback-lab.yml','tools/reader-website-fallback-lab/src/lib.rs','tools/reader-website-fallback-lab/Cargo.toml')
           $changes=@(git diff --name-only HEAD^ HEAD)
           if ($changes.Count -ne $expected.Count -or @(Compare-Object $expected $changes).Count -ne 0){throw 'Unexpected source changes'}
       - uses: dtolnay/rust-toolchain@stable
