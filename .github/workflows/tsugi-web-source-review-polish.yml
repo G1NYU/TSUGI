@@ -1,0 +1,76 @@
+name: Web Sources capture review visual QA
+on:
+  push:
+    branches: [research/tsugi-web-source-review-polish]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_EDITION: kai
+  TSUGI_DISTRIBUTION: tsugi
+  TSUGI_READER_WEBVIEW_TRIAL: '1'
+  TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+  TSUGI_VERSION: '1.1.10'
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [before, after]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD^)" = 8b79133b7e371519ff51ea87fbfff5c75145109b
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - name: Authenticate exact original verified renderer
+        if: matrix.version == 'before'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18187439275" | jq -e '.name=="kai-validated-renderer" and .digest=="sha256:db593f4f564f2fd94b93e6c52f12d938b47652674e7ceaf68f4d349f802261f3" and (.expired|not) and .workflow_run.id==52622803350 and .workflow_run.head_sha=="8b79133b7e371519ff51ea87fbfff5c75145109b"' >/dev/null
+          curl --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -o "$RUNNER_TEMP/renderer.zip" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18187439275/zip"
+          echo "db593f4f564f2fd94b93e6c52f12d938b47652674e7ceaf68f4d349f802261f3  $RUNNER_TEMP/renderer.zip" | sha256sum -c
+          mkdir -p packages/web/dist-standalone
+          unzip -q "$RUNNER_TEMP/renderer.zip" -d packages/web/dist-standalone
+      - name: Build revised production renderer and verify source
+        if: matrix.version == 'after'
+        run: |
+          pnpm -F @aiostreams/web lint
+          pnpm -F @aiostreams/web typecheck
+          pnpm exec vitest run packages/web/tests/web-sources.test.ts
+          pnpm -F @aiostreams/web build:standalone
+      - name: Match original and revised review render and behavior
+        env:
+          VARIANT: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/kai-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/kai-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/kai-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/kai-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/review-evidence"
+          mkdir -p "$TSUGI_DESIGN_SCREENSHOTS"
+          export TSUGI_BROWSER_VERIFIERS=verifyWebSourcesBrowser
+          if [[ "$VARIANT" == before ]]; then export TSUGI_WEB_REVIEW_BASELINE=1; fi
+          node packages/web/tests/reader-browser-smoke.mjs | tee "$TSUGI_DESIGN_SCREENSHOTS/review-verification.log"
+          grep -Fx 'Selected independent browser verifiers (not full smoke): verifyWebSourcesBrowser' "$TSUGI_DESIGN_SCREENSHOTS/review-verification.log"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: web-source-review-${{ matrix.version }}
+          path: ${{ runner.temp }}/review-evidence/
+          if-no-files-found: warn
+          retention-days: 7
