@@ -1,0 +1,39 @@
+name: TSUGI inert Windows AppContainer containment probe
+on:
+  push:
+    branches: [research/tsugi-reader-containment-probe]
+permissions:
+  contents: read
+jobs:
+  native-proof:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/reader-containment
+      - name: Native Win32 probe, no extension or runtime installation
+        shell: pwsh
+        working-directory: tools/reader-containment
+        run: |
+          $ErrorActionPreference='Stop'
+          $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) {throw 'MSVC toolchain missing'}
+          $bat=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd.exe /s /c "`"$bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1],$matches[2],'Process') }
+          }
+          if ($LASTEXITCODE -ne 0) {throw 'VC environment setup failed'}
+          cl /nologo /EHsc /std:c++17 /O2 /DUNICODE /D_UNICODE containment.cpp /Fe:containment.exe
+          if ($LASTEXITCODE -ne 0) {throw 'Compile failed'}
+          Get-FileHash containment.exe -Algorithm SHA256
+          .\containment.exe 2>&1 | Tee-Object containment.log
+          if ($LASTEXITCODE -ne 0) {throw 'Containment proof failed'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inert-windows-containment-proof
+          path: tools/reader-containment/containment.log
+          retention-days: 7
