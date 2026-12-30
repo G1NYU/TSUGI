@@ -1,0 +1,73 @@
+name: TSUGI Blood chapter reconciliation pilot (isolated)
+on:
+  push:
+    branches: [research/tsugi-blood-reconcile-pilot]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and verify exact compiler (no installation)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'blood.zip'
+          Invoke-WebRequest 'https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-windows-x86_64.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb') { throw 'Compiler digest mismatch' }
+          $dir=Join-Path $env:RUNNER_TEMP 'blood-0.0.26'
+          Expand-Archive $archive $dir
+          $exe=@(Get-ChildItem $dir -Recurse -Filter blood.exe)
+          if ($exe.Count -ne 1) { throw 'Unexpected compiler archive contents' }
+          $exe[0].Directory.FullName | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+          "BLOOD_EXE=$($exe[0].FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          $std=Join-Path $exe[0].Directory.Parent.FullName 'std-store'
+          if (!(Test-Path $std)) { throw 'Missing std store' }
+          "BLOOD_STD_STORE=$std" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          $version=& $exe[0].FullName --version
+          if ($LASTEXITCODE -ne 0 -or "$version" -notmatch '0\.0\.26') { throw "Unexpected version: $version" }
+          Write-Host "$version"
+      - name: Build native kernels and extracted Rust reference
+        shell: pwsh
+        working-directory: tools/blood-pilot
+        run: |
+          $ErrorActionPreference='Stop'
+          $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) {throw 'MSVC toolchain missing'}
+          $bat=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd.exe /s /c "`"$bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1],$matches[2],'Process') }
+          }
+          if ($LASTEXITCODE -ne 0) {throw 'VC environment setup failed'}
+          $env:PATH="C:\Program Files\LLVM\bin;$env:PATH"
+          clang --version; if ($LASTEXITCODE -ne 0) { throw 'Clang missing' }
+          Get-Command lld-link.exe -ErrorAction Stop
+          rustc --version --verbose; if ($LASTEXITCODE -ne 0) { throw 'Rust missing' }
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List
+          python benchmark.py --extract
+          if ($LASTEXITCODE -ne 0) {throw 'Failed source extraction'}
+          rustc --edition 2021 --crate-type cdylib -C opt-level=3 -C target-cpu=x86-64-v3 kernel.rs -o rust.dll
+          if ($LASTEXITCODE -ne 0) {throw 'Rust build failed'}
+          Push-Location blood
+          & $env:BLOOD_EXE build tsugi_blood_reconcile --cdylib --emit-header ../blood.h -o ../blood.dll --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) {throw 'Blood build failed'}
+          Pop-Location
+          Get-Content blood.h
+          Get-FileHash rust.dll,blood.dll -Algorithm SHA256
+      - name: Native ABI parity and interleaved benchmark
+        working-directory: tools/blood-pilot
+        shell: pwsh
+        run: |
+          python benchmark.py | Tee-Object benchmark-report.jsonl
+          if ($LASTEXITCODE -ne 0) {throw 'Benchmark or semantic proof failed'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blood-pilot-source-and-evidence
+          path: |
+            tools/blood-pilot/benchmark-report.jsonl
+            tools/blood-pilot/actual-reconcile.rs
+            tools/blood-pilot/blood.h

@@ -1,0 +1,9 @@
+Package {
+    name: "tsugi_blood_reconcile"
+    src: "src"
+    toolchain: "0.0.26"
+    caps: []
+    ffi: Ffi {
+        symbols: ["tsugi_reconcile"]
+    }
+}

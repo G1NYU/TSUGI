@@ -1,0 +1,48 @@
+namespace tsugi_blood_reconcile;
+
+// Sorted unique triples: positive title id, positive chapter id, flags.
+// prior known=1, prior pending=2, current present=4, current read=8.
+// Host retains empty titles/prunes absent titles, validates real identities and orders output.
+// No memory, file, network, or OS capabilities. Returns 1=ok, -1=invalid; discard output on error.
+@export("tsugi_reconcile")
+pub fn reconcile(input: [u32], suppress: u32, mut output: [u8]) -> i32 {
+    let n = output.len()
+    if suppress > 1u32 || n > 200000u64 || input.len() != n * 3u64 { return -1i32 }
+    let previous_title = 0u32
+    let previous_chapter = 0u32
+    let prior_count = 0u64
+    let current_count = 0u64
+    let known_count = 0u64
+    for i in 0..n {
+        let title = input[i * 3u64]
+        let chapter = input[i * 3u64 + 1u64]
+        let f = input[i * 3u64 + 2u64]
+        if title == 0u32 || chapter == 0u32 || title < previous_title || (title == previous_title && chapter <= previous_chapter) { return -1i32 }
+        if f == 0u32 || f > 15u32 || ((f & 2u32) != 0u32 && (f & 1u32) == 0u32) || ((f & 8u32) != 0u32 && (f & 4u32) == 0u32) || (f & 5u32) == 0u32 { return -1i32 }
+        if (f & 1u32) != 0u32 { prior_count += 1u64 }
+        if (f & 4u32) != 0u32 { current_count += 1u64 }
+        known_count += 1u64
+        previous_title = title
+        previous_chapter = chapter
+    }
+    if prior_count > 100000u64 || current_count > 100000u64 || known_count > 100000u64 { return -1i32 }
+    let start = 0u64
+    while start < n {
+        let title = input[start * 3u64]
+        let end = start
+        let observed = false
+        while end < n {
+            if input[end * 3u64] != title { break }
+            if (input[end * 3u64 + 2u64] & 1u32) != 0u32 { observed = true }
+            end += 1u64
+        }
+        for i in start..end {
+            let f = input[i * 3u64 + 2u64]
+            let unread = (f & 4u32) != 0u32 && (f & 8u32) == 0u32
+            let pending = unread && ((f & 2u32) != 0u32 || (observed && suppress == 0u32 && (f & 1u32) == 0u32))
+            output[i] = if pending { 3u8 } else { 1u8 }
+        }
+        start = end
+    }
+    1i32
+}
