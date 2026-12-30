@@ -109,6 +109,7 @@ import { verifyMusicLyricsBrowser } from './music-lyrics-browser.mjs';
 import { verifyBrushHeadingsBrowser } from './brush-headings-browser.mjs';
 import { verifyRestoreSessionBrowser } from './restore-session-browser.mjs';
 import { verifyExtensionUpdatesBrowser } from './extension-updates-browser.mjs';
+import { verifyNativeReaderRegistryBrowser } from './native-reader-registry-browser.mjs';
 import { verifyMihonImportBrowser } from './mihon-import-browser.mjs';
 import { verifyMalMangaBrowser, verifyMalMangaCoverBatchBrowser } from './mal-manga-browser.mjs';
 import { verifyMusicMiniMascotBrowser } from './music-mini-mascot-browser.mjs';
@@ -1110,6 +1111,7 @@ readerSmoke: try {
     ['verifyInkVideoSearchBrowser', browser => verifyInkVideoSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySoundCloudBrowser', browser => verifySoundCloudBrowser({ browser, origin, installDesktopFixture })],
     ['verifyRestoreSessionBrowser', browser => verifyRestoreSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyNativeReaderRegistryBrowser', browser => verifyNativeReaderRegistryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyExtensionUpdatesBrowser', browser => verifyExtensionUpdatesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMihonImportBrowser', browser => verifyMihonImportBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMalMangaBrowser', browser => verifyMalMangaBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
