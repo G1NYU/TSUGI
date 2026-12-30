@@ -65,6 +65,7 @@ struct Route {
     allow_rsc: bool,
     require_rsc: bool,
     request_shape: Option<fn(&Url)->bool>,
+    expected_query: Option<std::collections::BTreeMap<String,String>>,
 }
 #[derive(Clone)]
 struct Policy {
@@ -298,6 +299,7 @@ impl Policy {
         let route=matches.next().ok_or(Failure::Rejected)?;
         if matches.next().is_some(){return Err(Failure::Rejected);}
         check_query(&url, route)?;
+        if route.expected_query.as_ref().is_some_and(|expected|url.query_pairs().map(|(k,v)|(k.into_owned(),v.into_owned())).collect::<std::collections::BTreeMap<_,_>>()!=*expected){return Err(Failure::Rejected);}
         Ok((url, route))
     }
     fn admit(&self, req: &WireRequest, body: &[u8]) -> Result<Admitted<'_>, Failure> {
@@ -466,7 +468,7 @@ impl SourceBroker{
             }
             let route=Route{host:base.host.clone(),path:format!("{}{}",base.path,d.relative_path),methods:d.methods,
                 query_keys:d.query_keys,post_keys:d.post_keys,kind:d.kind,max_response:d.max_response,
-                referrer_paths:d.referrer_paths,allow_rsc:d.allow_rsc,require_rsc:d.require_rsc,request_shape:d.request_shape};
+                referrer_paths:d.referrer_paths,allow_rsc:d.allow_rsc,require_rsc:d.require_rsc,request_shape:d.request_shape,expected_query:None};
             approved.push(ApprovedRoute{route,operations:d.operations});
         }
         let policy=Policy::new(&source.to_string(),approved.iter().map(|r|r.route.clone()).collect(),referrers,min_gap)?;

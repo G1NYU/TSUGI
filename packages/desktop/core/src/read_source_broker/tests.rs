@@ -14,7 +14,7 @@ use ureq::{
 const SOURCE:&str="9007199254740995";
 const HOST:&str="fixture.example.com";
 fn route(path:&'static str, methods:&'static [Method], kind:Kind, max_response:usize)->Route {
-    Route{host:HOST.to_owned(),path:path.to_owned(),methods,query_keys:&["q","page"],post_keys:if methods.contains(&Method::Post){&["q"]}else{&[]},kind,max_response,referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None}
+    Route{host:HOST.to_owned(),path:path.to_owned(),methods,query_keys:&["q","page"],post_keys:if methods.contains(&Method::Post){&["q"]}else{&[]},kind,max_response,referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None,expected_query:None}
 }
 fn policy()->Policy {
     Policy::new(SOURCE,vec![
@@ -35,7 +35,7 @@ fn never(_: &str,_:Duration,_:usize)->Attempt { panic!("rejected request reached
 fn exact_provider_route_admission_without_any_fetch() {
     // Current official Inkora public catalogue shape (metadata only, never contacted).
     let p=Policy::new("3924688286823005722",vec![Route{host:"api.spacely.tech".to_owned(),path:"/manhwa/index/advanced-search".to_owned(),methods:&[Method::Get],
-        query_keys:&["page","per_page","q","types","status","demographics","genres","genres_mode","sort","order"],post_keys:&[],kind:Kind::Document,max_response:MAX_DOCUMENT,referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None}],
+        query_keys:&["page","per_page","q","types","status","demographics","genres","genres_mode","sort","order"],post_keys:&[],kind:Kind::Document,max_response:MAX_DOCUMENT,referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None,expected_query:None}],
         vec!["inkora.spacely.tech".to_owned()],Duration::from_millis(500)).unwrap();
     assert!(p.route("https://api.spacely.tech/manhwa/index/advanced-search?page=1&per_page=24&sort=follows&order=desc",Method::Get).is_ok());
     assert!(p.route("https://api.spacely.tech/manhwa/index/read/private",Method::Get).is_err());
@@ -464,7 +464,7 @@ fn actual_tls_normalizes_source_headers_and_binds_exact_native_referrer_rsc(){
 }
 
 
-use super::profiles::{AdmittedSource,ReviewedKind,ReviewedSourceBroker,StoredMangaTarget,StoredChapterTarget,StoredPageLocator};
+use super::profiles::{AdmittedSource,ReviewedKind,ReviewedSourceBroker,StoredMangaTarget,StoredChapterTarget,StoredPageLocator,CatalogueMode,CatalogueTarget};
 
 struct ProfileCase{
     kind:ReviewedKind,source:i64,package:&'static str,code:i64,sha:&'static str,origin:&'static str,host:&'static str,
@@ -539,12 +539,22 @@ fn exact_four_reviewed_profiles_source_digest_config_and_observed_routes(){
             assert!(ReviewedSourceBroker::from_admitted(approval).is_err());
         }
         let p=profile(case);let actor=profile_actor(case);assert_eq!(p.kind(),case.kind);
-        assert!(p.begin(actor.clone(),1,ReaderOp::Cover,Instant::now()+Duration::from_secs(5)).is_err());
-        assert!(p.begin(actor.clone(),1,ReaderOp::Image,Instant::now()+Duration::from_secs(5)).is_err());
-        let op=p.begin(actor.clone(),1,ReaderOp::Catalogue,Instant::now()+Duration::from_secs(5)).unwrap();
-        for path in [case.popular,case.popular2,case.search]{
+        assert!(!p.supports(ReaderOp::Cover));
+        let deadline=Instant::now()+Duration::from_secs(5);
+        assert!(p.begin_catalogue(actor.clone(),1,CatalogueTarget{mode:CatalogueMode::Popular,page:0},deadline).is_err());
+        assert!(p.begin_catalogue(actor.clone(),1,CatalogueTarget{mode:CatalogueMode::Search(""),page:1},deadline).is_err());
+        assert!(p.begin_catalogue(actor.clone(),1,CatalogueTarget{mode:CatalogueMode::Search("abc\nxyz"),page:1},deadline).is_err());
+        for (page,mode,path) in [(1,CatalogueMode::Popular,case.popular),(2,CatalogueMode::Popular,case.popular2),(1,CatalogueMode::Search("  fixture second  "),case.search)]{
+            let op=p.begin_catalogue(actor.clone(),1,CatalogueTarget{mode,page},deadline).unwrap();
             assert!(checked_profile_path(&op,case,path),"{:?} {path}",case.kind);
+            for other in [case.popular,case.popular2,case.search]{
+                if other!=path{assert!(!checked_profile_path(&op,case,other),"wrong catalogue mode/page denied");}
+            }
+            if path==case.search{
+                assert!(!checked_profile_path(&op,case,&path.replace("fixture%20second","other%20title")),"different search text denied");
+            }
         }
+        let op=p.begin_catalogue(actor.clone(),1,CatalogueTarget{mode:CatalogueMode::Popular,page:1},deadline).unwrap();
         let malicious=match case.kind{
             ReviewedKind::Webnex=>"/browse?sort=coverage&page=1",
             ReviewedKind::WeebCentral=>"/search/data?text=&sort=Popularity&order=Descending&official=Any&anime=Any&adult=Any&limit=32&offset=31&display_mode=Full%20Display",
@@ -556,7 +566,10 @@ fn exact_four_reviewed_profiles_source_digest_config_and_observed_routes(){
         assert!(op.broker.policy.route(&format!("https://unreviewed.example.com{}",case.popular),Method::Get).is_err());
         assert!(op.broker.policy.route(&format!("{}{}",case.origin,case.popular),Method::Post).is_err());
         drop(op);
-        assert!(p.begin(actor.clone(),2,ReaderOp::Details,Instant::now()+Duration::from_secs(5)).is_err());
+        if case.kind==ReviewedKind::WeebCentral{
+            let op=p.begin_catalogue(actor.clone(),1,CatalogueTarget{mode:CatalogueMode::Search("fixture-second"),page:1},deadline).unwrap();
+            assert!(checked_profile_path(&op,case,case.search));
+        }
         let mut wrong=manga_target(case,&actor);wrong.generation+=1;
         assert!(p.begin_details(actor.clone(),2,wrong,Instant::now()+Duration::from_secs(5)).is_err());
         let op=p.begin_details(actor.clone(),2,manga_target(case,&actor),Instant::now()+Duration::from_secs(5)).unwrap();
@@ -578,13 +591,11 @@ fn exact_four_reviewed_profiles_source_digest_config_and_observed_routes(){
         }
         drop(op);
         if let Some(manifest)=case.manifest{
-            assert!(p.begin(actor.clone(),3,ReaderOp::Pages,Instant::now()+Duration::from_secs(5)).is_err());
             let op=p.begin_pages(actor.clone(),3,chapter_target(case,&actor),Instant::now()+Duration::from_secs(5)).unwrap();
             assert!(checked_profile_path(&op,case,manifest));
             assert!(!checked_profile_path(&op,case,&manifest.replace("fixture-chapter-a","fixture-chapter-b")),"adjacent chapter manifest denied");assert!(!checked_profile_path(&op,case,case.popular));drop(op);
         }else{
             assert!(!p.supports(ReaderOp::Pages)&&!p.supports(ReaderOp::Image));
-            assert!(p.begin(actor.clone(),3,ReaderOp::Pages,Instant::now()+Duration::from_secs(5)).is_err());
         }
     }
     println!("BROKER_EXACT_FOUR_REVIEWED_PROFILE_ID_CONFIG_QUERY_OP_GATES_OK");
@@ -594,7 +605,7 @@ fn reviewed_four_catalogues_actual_owned_tls_and_bae_exact_rsc(){
     let c=AtomicBool::new(false);
     for case in PROFILE_CASES{
         let reviewed=profile(case);let actor=profile_actor(case);let deadline=Instant::now()+Duration::from_secs(8);
-        let op=reviewed.begin(actor.clone(),1,ReaderOp::Catalogue,deadline).unwrap();
+        let op=reviewed.begin_catalogue(actor.clone(),1,CatalogueTarget{mode:CatalogueMode::Popular,page:1},deadline).unwrap();
         let body=if matches!(case.kind,ReviewedKind::Webnex|ReviewedKind::WeebCentral){b"<p>Authored fixture</p>".as_slice()}else{b"{\"authored\":true}".as_slice()};
         let headers=if matches!(case.kind,ReviewedKind::Webnex|ReviewedKind::WeebCentral){"Content-Type: text/html; charset=utf-8\r\n"}else{"Content-Type: application/json\r\n"};
         let mut first_plan=plan(&format!("GET {} HTTP/1.1",case.popular),"200 OK",headers,body);

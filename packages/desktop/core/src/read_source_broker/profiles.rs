@@ -121,14 +121,14 @@ impl ReviewedSourceBroker{
             _=>false,
         }
     }
-    /// Popular/search only. Details and Pages require native selected target
-    /// capabilities, Image additionally requires a verified stored page.
-    pub(crate) fn begin(&self,actor:ActorBinding,outer_seq:u64,op:ReaderOp,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
-        if op!=ReaderOp::Catalogue{return Err(Failure::Rejected);}
-        let referer=if self.pin.kind==ReviewedKind::BaeToon{
-            Some("https://baetoon.com/advanced-search")
-        }else{None};
-        self.broker.begin_with_referrer(actor,outer_seq,op,referer,deadline)
+    /// Bind exact source-derived catalogue query to the user's committed native
+    /// request. An extension cannot choose another page, mode or search text.
+    pub(crate) fn begin_catalogue(&self,actor:ActorBinding,outer_seq:u64,target:CatalogueTarget<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        let (path,expected)=catalogue_query(self.pin.kind,target)?;
+        let mut route=self.exact_route(ReaderOp::Catalogue,path,path.to_owned())?;
+        route.expected_query=Some(expected);
+        let referer=if self.pin.kind==ReviewedKind::BaeToon{Some("https://baetoon.com/advanced-search")}else{None};
+        self.broker.begin_routes(actor,outer_seq,ReaderOp::Catalogue,referer,deadline,vec![route])
     }
     fn check_manga(&self,actor:&ActorBinding,target:&StoredMangaTarget<'_>)->Result<String,Failure>{
         if actor.source!=target.source||actor.package_sha256!=target.package_sha256||
@@ -228,7 +228,7 @@ impl ReviewedSourceBroker{
         // inference, userinfo, query credentials, cross-origin redirect/cover.
         let route=Route{host:url.host_str().ok_or(Failure::Rejected)?.to_owned(),path:url.path().to_owned(),
             methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Image,max_response:MAX_IMAGE,
-            referrer_paths:chapter_paths,allow_rsc:false,require_rsc:false,request_shape:Some(no_query)};
+            referrer_paths:chapter_paths,allow_rsc:false,require_rsc:false,request_shape:Some(no_query),expected_query:None};
         self.broker.begin_routes(actor,outer_seq,ReaderOp::Image,Some(&referer),deadline,vec![route])
     }
 }
@@ -242,6 +242,51 @@ fn chapter_patterns(kind:ReviewedKind)->&'static [&'static str]{
 }
 
 type Query=BTreeMap<String,String>;
+/// Native committed search text/page only, never publisher-supplied values.
+/// Unknown modes/filter configurations remain explicitly unsupported.
+pub(crate) enum CatalogueMode<'a>{Popular,Search(&'a str)}
+pub(crate) struct CatalogueTarget<'a>{pub(crate) mode:CatalogueMode<'a>,pub(crate) page:u32}
+fn catalogue_query(kind:ReviewedKind,target:CatalogueTarget<'_>)->Result<(&'static str,Query),Failure>{
+    let page=target.page;
+    if !(1..=MAX_PROFILE_PAGE).contains(&page){return Err(Failure::Rejected);}
+    let text=match target.mode{
+        CatalogueMode::Popular=>None,
+        CatalogueMode::Search(raw)=>{
+            if raw.len()>1024||raw.chars().any(|c|c.is_control()){return Err(Failure::Rejected);}
+            let normalized=if kind==ReviewedKind::WeebCentral{
+                raw.chars().map(|c|if matches!(c,'!'|'#'|':'|'('|')'|','|'-'){' '}else{c}).collect::<String>().trim().to_owned()
+            }else{raw.trim().to_owned()};
+            if normalized.is_empty(){return Err(Failure::Rejected);}
+            Some(normalized)
+        }
+    };
+    let mut q=Query::new();
+    let mut put=|k:&str,v:&str|{q.insert(k.to_owned(),v.to_owned());};
+    let path=match kind{
+        ReviewedKind::Webnex=>{
+            if let Some(text)=text{put("q",&text);}else{put("sort","coverage");}
+            if page>1{put("page",&page.to_string());}
+            "/browse"
+        },
+        ReviewedKind::WeebCentral=>{
+            if let Some(text)=text{put("text",&text);}else{
+                for(k,v)in [("text",""),("sort","Popularity"),("order","Descending"),("official","Any"),("anime","Any"),("adult","Any")]{put(k,v);}
+            }
+            put("limit","32");put("offset",&((page-1)*32).to_string());put("display_mode","Full Display");
+            "/search/data"
+        },
+        ReviewedKind::BaeToon=>{
+            put("sort","most-view");if let Some(text)=text{put("text",&text);}
+            put("page",&page.to_string());put("limit","24");"/api/titles/search"
+        },
+        ReviewedKind::MangaGeko=>{
+            if let Some(text)=text{put("search",&text);put("results",&page.to_string());"/search/"}
+            else{put("page",&page.to_string());put("sort","popular_all_time");put("safe_mode","1");"/browse-comics/data/"}
+        },
+    };
+    Ok((path,q))
+}
+
 fn query(url:&Url)->Query{
     url.query_pairs().map(|(k,v)|(k.into_owned(),v.into_owned())).collect()
 }
