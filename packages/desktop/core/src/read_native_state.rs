@@ -11,16 +11,18 @@ const MAX_PAGES: usize = 2000;
 const APP_ID: i32 = 0x54535547;
 #[path = "read_native_offline.rs"]
 pub mod offline;
+#[path = "read_native_storage.rs"]
+pub(crate) mod storage;
 const SCHEMA: &str = "
 CREATE TABLE manga(
  id INTEGER PRIMARY KEY AUTOINCREMENT CHECK(id BETWEEN 1 AND 2147483647),
- source TEXT NOT NULL, locator TEXT NOT NULL, title TEXT NOT NULL,
+ source TEXT NOT NULL, locator TEXT NOT NULL, title TEXT NOT NULL, host_snapshot TEXT NOT NULL,
  author TEXT NOT NULL, artist TEXT NOT NULL, description TEXT NOT NULL,
  genre TEXT NOT NULL, in_library INTEGER NOT NULL DEFAULT 0 CHECK(in_library IN(0,1)),
  UNIQUE(source,locator)) STRICT;
 CREATE TABLE chapter(
  id INTEGER PRIMARY KEY AUTOINCREMENT CHECK(id BETWEEN 1 AND 2147483647),
- manga_id INTEGER NOT NULL REFERENCES manga(id), locator TEXT NOT NULL,
+ manga_id INTEGER NOT NULL REFERENCES manga(id), locator TEXT NOT NULL, host_snapshot TEXT NOT NULL,
  name TEXT NOT NULL, number REAL, source_order INTEGER NOT NULL, scanlator TEXT,
  page_count INTEGER CHECK(page_count BETWEEN 1 AND 2000),
  last_page INTEGER NOT NULL DEFAULT 0 CHECK(last_page BETWEEN 0 AND 1999),
@@ -54,12 +56,12 @@ PRAGMA application_id=1414747463; PRAGMA user_version=1;";
 pub struct MangaInput<'a> {
     pub source: &'a str, pub locator: &'a str, pub title: &'a str,
     pub author: &'a str, pub artist: &'a str, pub description: &'a str,
-    pub genres: &'a [&'a str],
+    pub genres: &'a [&'a str], pub raw: Value,
 }
 #[derive(Debug)]
 pub struct ChapterInput<'a> {
     pub locator: &'a str, pub name: &'a str, pub number: Option<f64>,
-    pub source_order: i32, pub scanlator: Option<&'a str>,
+    pub source_order: i32, pub scanlator: Option<&'a str>, pub raw: Value,
 }
 /// Only the native transport constructs this after resolving the exact selected chapter.
 pub struct ChapterManifest<'a> {
@@ -67,7 +69,11 @@ pub struct ChapterManifest<'a> {
     pub pages: usize, pub digest: [u8;32],
 }
 struct Session { id: i32, token: String, pages: usize, digest: [u8;32], verified: std::collections::BTreeSet<usize> }
-pub struct NativeReaderState { db: Connection, session: Option<Session> }
+pub struct NativeReaderState { db: Connection, session: Option<Session>, _profile_lock: storage::ProfileLock }
+#[derive(Debug)]
+pub struct HostMangaTarget {pub source:String,pub locator:String,pub raw:Value}
+#[derive(Debug)]
+pub struct HostChapterTarget {pub source:String,pub manga_locator:String,pub chapter_locator:String,pub raw:Value}
 
 fn db<T>(r: rusqlite::Result<T>) -> Result<T> {
     r.map_err(|_| "Reader metadata storage failed.")
@@ -76,6 +82,20 @@ fn valid_text(s: &str, max: usize, empty: bool) -> bool {
     (empty || !s.is_empty()) && s.len() <= max && !s.chars().any(|c| c == '\0' || (c.is_control() && c != '\n'))
 }
 fn locator(s: &str) -> bool { valid_text(s,4096,false) && !s.chars().any(char::is_control) }
+fn host_snapshot(raw:&Value,loc:&str,label:&str,label_key:&str)->Result<String>{
+    if !raw.is_object()||raw["url"].as_str()!=Some(loc)||raw[label_key].as_str()!=Some(label){
+        return Err("Invalid Reader host identity.");
+    }
+    let text=serde_json::to_string(raw).map_err(|_|"Invalid Reader host metadata.")?;
+    if text.len()>48*1024{return Err("Reader host item exceeded its request size limit.");}
+    Ok(text)
+}
+fn stored_snapshot(text:&str,loc:&str)->Result<Value>{
+    if text.len()>48*1024{return Err("Invalid stored Reader host metadata.");}
+    let raw:Value=serde_json::from_str(text).map_err(|_|"Invalid stored Reader host metadata.")?;
+    if !raw.is_object()||raw["url"].as_str()!=Some(loc){return Err("Stored Reader host identity changed.");}
+    Ok(raw)
+}
 fn source(s: &str) -> bool { s.parse::<i64>().is_ok_and(|n| n != 0 && n.to_string() == s) }
 fn identity(domain: &str, first: &str, second: &str) -> String {
     // Same length-prefixed key as existing portable Reader backup identity.
@@ -105,7 +125,9 @@ const CHAPTER: &str="id,manga_id,name,number,source_order,scanlator,page_count,l
 
 impl NativeReaderState {
     pub fn open(path:&Path)->Result<Self> {
-        let mut conn=db(Connection::open(path))?;
+        let profile_lock=storage::ProfileLock::acquire(path)?;
+        use rusqlite::OpenFlags;
+        let mut conn=db(Connection::open_with_flags(path,OpenFlags::SQLITE_OPEN_CREATE|OpenFlags::SQLITE_OPEN_READ_WRITE|OpenFlags::SQLITE_OPEN_NOFOLLOW|OpenFlags::SQLITE_OPEN_NO_MUTEX))?;
         db(conn.busy_timeout(Duration::from_secs(3)))?;
         db(conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF;"))?;
         let version:i64=db(conn.query_row("PRAGMA user_version",[],|r|r.get(0)))?;
@@ -123,24 +145,61 @@ impl NativeReaderState {
         if schema(&conn)?!=schema(&expected)? { return Err("Unrecognized Reader metadata database."); }
         // In-flight transport cannot survive process restart. Ready receipts remain recoverable.
         db(conn.execute("UPDATE download SET state=2 WHERE state=1",[]))?;
-        Ok(Self{db:conn,session:None})
+        Ok(Self{db:conn,session:None,_profile_lock:profile_lock})
     }
 
     /// The host has no authority over library flags or progress. Refresh only metadata.
     pub fn upsert_manga(&mut self, m:MangaInput<'_>)->Result<i32> {
-        if !source(m.source)||!locator(m.locator)||!valid_text(m.title,4096,false)
-            ||!valid_text(m.author,4096,true)||!valid_text(m.artist,4096,true)
-            ||!valid_text(m.description,32768,true)||m.genres.len()>128
-            ||m.genres.iter().any(|g|!valid_text(g,512,false)) {
-            return Err("Invalid Reader manga metadata.");
+        let id=self.upsert_mangas(m.source,std::slice::from_ref(&m))?[0];Ok(id)
+    }
+    pub fn upsert_mangas(&mut self,owner_source:&str, manga:&[MangaInput<'_>])->Result<Vec<i32>> {
+        if !source(owner_source)||manga.len()>256 {return Err("Invalid Reader catalogue metadata.");}
+        let mut seen=std::collections::BTreeSet::new();
+        let mut snapshots=Vec::with_capacity(manga.len());
+        for m in manga {
+            if m.source!=owner_source||!locator(m.locator)||!seen.insert(m.locator)||!valid_text(m.title,4096,false)
+                ||!valid_text(m.author,4096,true)||!valid_text(m.artist,4096,true)
+                ||!valid_text(m.description,32768,true)||m.genres.len()>128
+                ||m.genres.iter().any(|g|!valid_text(g,512,false)) {
+                return Err("Invalid Reader manga metadata.");
+            }
+            snapshots.push((host_snapshot(&m.raw,m.locator,m.title,"title")?,
+                serde_json::to_string(m.genres).map_err(|_|"Invalid Reader genre metadata.")?));
         }
-        let genres=serde_json::to_string(m.genres).map_err(|_|"Invalid Reader genre metadata.")?;
-        db(self.db.query_row("INSERT INTO manga(source,locator,title,author,artist,description,genre) VALUES(?1,?2,?3,?4,?5,?6,?7)
-          ON CONFLICT(source,locator) DO UPDATE SET title=excluded.title,author=CASE WHEN excluded.author='' THEN manga.author ELSE excluded.author END,
-          artist=CASE WHEN excluded.artist='' THEN manga.artist ELSE excluded.artist END,
-          description=CASE WHEN excluded.description='' THEN manga.description ELSE excluded.description END,
-          genre=CASE WHEN excluded.genre='[]' THEN manga.genre ELSE excluded.genre END RETURNING id",
-            params![m.source,m.locator,m.title,m.author,m.artist,m.description,genres],|r|r.get(0)))
+        let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let mut ids=Vec::with_capacity(manga.len());
+        for (m,(snapshot,genres)) in manga.iter().zip(snapshots) {
+            ids.push(db(tx.query_row("INSERT INTO manga(source,locator,title,author,artist,description,genre,host_snapshot)
+                VALUES(?1,?2,?3,?4,?5,?6,?7,?8)
+                ON CONFLICT(source,locator) DO UPDATE SET title=excluded.title,
+                author=CASE WHEN excluded.author='' THEN manga.author ELSE excluded.author END,
+                artist=CASE WHEN excluded.artist='' THEN manga.artist ELSE excluded.artist END,
+                description=CASE WHEN excluded.description='' THEN manga.description ELSE excluded.description END,
+                genre=CASE WHEN excluded.genre='[]' THEN manga.genre ELSE excluded.genre END,
+                host_snapshot=excluded.host_snapshot RETURNING id",
+                params![m.source,m.locator,m.title,m.author,m.artist,m.description,genres,snapshot],|r|r.get(0)))?);
+        }
+        db(tx.commit())?;Ok(ids)
+    }
+    pub fn manga_target(&self,id:i32)->Result<HostMangaTarget>{
+        let (source,locator,text):(String,String,String)=db(self.db.query_row("SELECT source,locator,host_snapshot FROM manga WHERE id=?1",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))))?;
+        if !self::source(&source)||!self::locator(&locator){return Err("Stored Reader manga identity is invalid.");}
+        let raw=stored_snapshot(&text,&locator)?;Ok(HostMangaTarget{source,locator,raw})
+    }
+    pub fn chapter_target(&self,id:i32)->Result<HostChapterTarget>{
+        let (source,manga_locator,chapter_locator,text):(String,String,String,String)=db(self.db.query_row("SELECT m.source,m.locator,c.locator,c.host_snapshot FROM chapter c JOIN manga m ON c.manga_id=m.id WHERE c.id=?1",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))))?;
+        if !self::source(&source)||!locator(&manga_locator)||!locator(&chapter_locator){return Err("Stored Reader chapter identity is invalid.");}
+        let raw=stored_snapshot(&text,&chapter_locator)?;Ok(HostChapterTarget{source,manga_locator,chapter_locator,raw})
+    }
+    pub fn catalogue(&self,owner_source:&str,ids:&[i32],has_next_page:bool)->Result<Value>{
+        if !source(owner_source)||ids.len()>256 {return Err("Invalid Reader catalogue.");}
+        let mut seen=std::collections::BTreeSet::new();let mut rows=Vec::with_capacity(ids.len());
+        for id in ids {
+            let row=self.manga(*id)?;
+            if row["sourceId"]!=owner_source||!seen.insert(id){return Err("Reader catalogue identity changed.");}
+            rows.push(row);
+        }
+        Ok(json!({"mangas":rows,"hasNextPage":has_next_page}))
     }
     pub fn upsert_chapters(&mut self, manga:i32, owner_source:&str, manga_locator:&str, chapters:&[ChapterInput<'_>])->Result<Vec<i32>> {
         if manga<=0 || !source(owner_source) || !locator(manga_locator) || chapters.len()>MAX_ROWS || chapters.iter().any(|c| !locator(c.locator)
@@ -153,10 +212,12 @@ impl NativeReaderState {
         if !existing { return Err("Unknown Reader manga."); }
         let mut ids=Vec::with_capacity(chapters.len());
         for c in chapters {
-            ids.push(db(tx.query_row("INSERT INTO chapter(manga_id,locator,name,number,source_order,scanlator)
-                VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(manga_id,locator) DO UPDATE SET
-                name=excluded.name,number=coalesce(excluded.number,chapter.number),source_order=excluded.source_order,scanlator=coalesce(excluded.scanlator,chapter.scanlator) RETURNING id",
-                params![manga,c.locator,c.name,c.number,c.source_order,c.scanlator],|r|r.get(0)))?);
+            let snapshot=host_snapshot(&c.raw,c.locator,c.name,"name")?;
+            ids.push(db(tx.query_row("INSERT INTO chapter(manga_id,locator,name,number,source_order,scanlator,host_snapshot)
+                VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(manga_id,locator) DO UPDATE SET
+                name=excluded.name,number=coalesce(excluded.number,chapter.number),source_order=excluded.source_order,scanlator=coalesce(excluded.scanlator,chapter.scanlator),
+                host_snapshot=excluded.host_snapshot RETURNING id",
+                params![manga,c.locator,c.name,c.number,c.source_order,c.scanlator,snapshot],|r|r.get(0)))?);
         }
         db(tx.commit())?;
         Ok(ids)
@@ -312,10 +373,10 @@ impl NativeReaderState {
 mod tests {
     use super::*;
     fn m<'a>(source:&'a str,locator:&'a str)->MangaInput<'a>{
-        MangaInput{source,locator,title:"Same title",author:"Author",artist:"",description:"",genres:&["Action"]}
+        MangaInput{source,locator,title:"Same title",author:"Author",artist:"",description:"",genres:&["Action"],raw:json!({"url":locator,"title":"Same title","memo":{"native":"exact"}})}
     }
     fn ch<'a>(loc:&'a str,scanlator:&'a str,order:i32)->ChapterInput<'a>{
-        ChapterInput{locator:loc,name:"Chapter 1",number:Some(1.0),source_order:order,scanlator:Some(scanlator)}
+        ChapterInput{locator:loc,name:"Chapter 1",number:Some(1.0),source_order:order,scanlator:Some(scanlator),raw:json!({"url":loc,"name":"Chapter 1","scanlator":scanlator,"dateUpload":1,"memo":{"source":"exact"}})}
     }
     fn manifest<'a>(source:&'a str,loc:&'a str,pages:usize)->ChapterManifest<'a>{
         ChapterManifest{source,manga_locator:"/same",chapter_locator:loc,pages,digest:[11;32]}
@@ -337,9 +398,14 @@ mod tests {
         let (a,b,aa,ab,ba,bb,token,identity_a);
         {
             let mut s=NativeReaderState::open(&path).unwrap();
+            assert!(NativeReaderState::open(&path).is_err());
             a=s.upsert_manga(m("9007199254740995","/same")).unwrap();
             b=s.upsert_manga(m("9007199254740996","/same")).unwrap();
             assert_ne!(a,b);
+            assert!(s.catalogue("9007199254740995",&[a,b],false).is_err());
+            assert_eq!(s.catalogue("9007199254740995",&[a],true).unwrap()["mangas"][0]["id"],a);
+            let mut bad=m("9007199254740995","/invalid");bad.raw["url"]=json!("/other");
+            assert!(s.upsert_mangas("9007199254740995",&[m("9007199254740995","/atomic"),bad]).is_err());
             assert_eq!(a,s.upsert_manga(m("9007199254740995","/same")).unwrap());
             assert!(s.upsert_manga(m("09007199254740995","/same")).is_err());
             assert_ne!(a,s.upsert_manga(m("-9007199254740995","/same")).unwrap());
@@ -394,6 +460,10 @@ mod tests {
         }
         let mut s=NativeReaderState::open(&path).unwrap();
         assert_eq!(s.cached_manga(a).unwrap()["manga"]["readerIdentity"],identity_a);
+        assert_eq!(s.manga_target(a).unwrap().raw["memo"]["native"],"exact");
+        assert_eq!(s.chapter_target(aa).unwrap().raw["memo"]["source"],"exact");
+        assert_eq!(s.chapter_target(aa).unwrap().chapter_locator,"/a");
+        assert!(s.cached_manga(a).unwrap()["manga"].get("host_snapshot").is_none());
         assert!(s.save_progress(aa,&token,[11;32],2,true).is_err()); // no session survives restart
         assert_eq!(s.chapter(aa).unwrap()["pageCount"],3);
         assert_eq!(s.chapter(aa).unwrap()["lastPageRead"],1);

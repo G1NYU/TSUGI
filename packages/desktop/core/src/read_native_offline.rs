@@ -1,6 +1,6 @@
 //! Native download queue and crash-recoverable CBZ publication. The app supplies
 //! its dedicated private downloads directory; neither renderer nor extension supplies a path.
-use super::{db, source, locator, ChapterManifest, NativeReaderState, Result, MAX_PAGES};
+use super::{db, source, locator, storage, ChapterManifest, NativeReaderState, Result, MAX_PAGES};
 use rusqlite::{params,OptionalExtension,TransactionBehavior};
 use serde::{Deserialize,Serialize};
 use serde_json::{json,Value};
@@ -9,6 +9,8 @@ use std::{fs::{self,File,OpenOptions},io::{Read,Write},path::{Path,PathBuf}};
 use zip::{write::SimpleFileOptions,CompressionMethod,ZipArchive,ZipWriter};
 const MAX_IMAGE:usize=24*1024*1024;
 const MAX_ARCHIVE:u64=2*1024*1024*1024;
+const MAX_PIXELS:u64=32_000_000;
+const MAX_CHAPTER_PIXELS:u64=1_000_000_000;
 const QUEUE_LIMIT:i64=1000;
 const SELECTION_LIMIT:usize=100;
 #[derive(Clone,Debug)]
@@ -17,11 +19,11 @@ pub struct DownloadTicket{id:i32,lease:String}
 pub struct DownloadTarget{pub source:String,pub manga_locator:String,pub chapter_locator:String}
 #[derive(Debug,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PageReceipt{name:String,size:u64,sha256:String}
+struct PageReceipt{name:String,size:u64,sha256:String,width:u32,height:u32}
 #[derive(Debug,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Receipt{archive_size:u64,archive_sha256:String,transport_digest:String,pages:Vec<PageReceipt>}
-pub struct ArchiveBuilder{ticket:DownloadTicket,root:PathBuf,zip:ZipWriter<File>,count:usize,digest:[u8;32],total:u64,pages:Vec<PageReceipt>}
+pub struct ArchiveBuilder{ticket:DownloadTicket,root:storage::RootPin,zip:ZipWriter<File>,count:usize,digest:[u8;32],total:u64,pixels:u64,pages:Vec<PageReceipt>}
 fn io<T>(r:std::io::Result<T>)->Result<T>{r.map_err(|_|"Reader download file operation failed.")}
 fn z<T>(r:zip::result::ZipResult<T>)->Result<T>{r.map_err(|_|"Invalid Reader CBZ archive.")}
 fn hex(bytes:&[u8])->String{bytes.iter().map(|b|format!("{b:02x}")).collect()}
@@ -35,24 +37,57 @@ fn image_ext(bytes:&[u8])->Option<&'static str>{
     else{None}
 }
 fn page_name(i:usize,ext:&str)->String{format!("{:04}.{ext}",i+1)}
-fn checked_root(root:&Path)->Result<PathBuf>{
-    let m=io(fs::symlink_metadata(root))?;
-    if !m.is_dir()||m.file_type().is_symlink(){return Err("Reader download directory is not ordinary.");}
-    #[cfg(windows)] {use std::os::windows::fs::MetadataExt;if m.file_attributes()&0x400!=0{return Err("Reader download directory is redirected.");}}
-    io(root.canonicalize())
+pub struct ValidatedImage{pub mime:&'static str,pub width:u32,pub height:u32}
+fn image_limits()->image::Limits {
+    let mut limits=image::Limits::default();
+    limits.max_image_width=Some(16384);limits.max_image_height=Some(16384);limits.max_alloc=Some(MAX_PIXELS*8);
+    limits
+}
+fn decode_static<D:image::ImageDecoder>(mut d:D)->Result<(u32,u32)>{
+    d.set_limits(image_limits()).map_err(|_|"Reader image dimensions exceed limits.")?;
+    let (w,h)=d.dimensions();
+    if w==0||h==0||u64::from(w)*u64::from(h)>MAX_PIXELS||d.total_bytes()>MAX_PIXELS*8{return Err("Reader image dimensions exceed limits.");}
+    let mut decoded=vec![0u8;d.total_bytes() as usize];
+    d.read_image(&mut decoded).map_err(|_|"Reader image decode failed.")?;
+    Ok((w,h))
+}
+/// Native decode gate used before any image reaches cache, offline storage or renderer.
+/// Static pages preserve exact original bytes; unbounded animations are refused.
+pub fn validate_image(bytes:&[u8])->Result<ValidatedImage>{
+    use image::{AnimationDecoder,ImageDecoder};
+    use std::io::Cursor;
+    if bytes.is_empty()||bytes.len()>MAX_IMAGE{return Err("Reader image exceeded size limit.");}
+    let ext=image_ext(bytes).ok_or("Unsupported Reader image format.")?;
+    let (w,h,mime)=match ext{
+        "png"=>{let d=image::codecs::png::PngDecoder::with_limits(Cursor::new(bytes),image_limits()).map_err(|_|"Invalid Reader PNG.")?;
+            if d.is_apng().map_err(|_|"Invalid Reader PNG.")?{return Err("Animated Reader PNG is not supported.");}
+            let (w,h)=decode_static(d)?;(w,h,"image/png")},
+        "jpg"=>{let d=image::codecs::jpeg::JpegDecoder::new(Cursor::new(bytes)).map_err(|_|"Invalid Reader JPEG.")?;
+            let (w,h)=decode_static(d)?;(w,h,"image/jpeg")},
+        "webp"=>{let d=image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).map_err(|_|"Invalid Reader WebP.")?;
+            if d.has_animation(){return Err("Animated Reader WebP is not supported.");}
+            let (w,h)=decode_static(d)?;(w,h,"image/webp")},
+        "gif"=>{let mut d=image::codecs::gif::GifDecoder::new(Cursor::new(bytes)).map_err(|_|"Invalid Reader GIF.")?;
+            d.set_limits(image_limits()).map_err(|_|"Invalid Reader GIF dimensions.")?;
+            let (w,h)=d.dimensions();
+            if w==0||h==0||u64::from(w)*u64::from(h)>MAX_PIXELS{return Err("Reader image dimensions exceed limits.");}
+            let mut frames=d.into_frames();
+            let frame=frames.next().ok_or("Reader GIF has no frames.")?.map_err(|_|"Reader GIF decode failed.")?;
+            drop(frame);
+            if frames.next().is_some(){return Err("Animated Reader GIF is not supported.");}
+            (w,h,"image/gif")},
+        _=>return Err("Unsupported Reader image format."),
+    };
+    Ok(ValidatedImage{mime,width:w,height:h})
 }
 fn paths(root:&Path,t:&DownloadTicket)->Result<(PathBuf,PathBuf)>{
     if t.id<=0||!is_hex(&t.lease,32){return Err("Invalid Reader download ticket.");}
     Ok((root.join(format!(".stage-{}-{}.cbz",t.id,t.lease)),
         root.join(format!("chapter-{}-{}.cbz",t.id,t.lease))))
 }
-fn ordinary_file(path:&Path)->Result<File>{
-    let m=io(fs::symlink_metadata(path))?;
-    if !m.is_file()||m.file_type().is_symlink()||m.len()>MAX_ARCHIVE{return Err("Reader archive is not an ordinary bounded file.");}
-    #[cfg(windows)] {use std::os::windows::fs::MetadataExt;if m.file_attributes()&0x400!=0{return Err("Reader archive is redirected.");}}
-    let f=io(File::open(path))?;let opened=io(f.metadata())?;
-    if !opened.is_file()||opened.len()!=m.len(){return Err("Reader archive changed.");}
-    #[cfg(windows)] {use std::os::windows::fs::MetadataExt;if opened.file_attributes()&0x400!=0{return Err("Reader archive is redirected.");}}
+fn ordinary_file(path:&Path,rename:bool)->Result<File>{
+    let f=storage::pinned_file(path,rename)?;
+    if io(f.metadata())?.len()>MAX_ARCHIVE{return Err("Reader archive exceeded size limit.");}
     Ok(f)
 }
 fn archive_digest(mut f:&File)->Result<(u64,String)>{
@@ -60,18 +95,20 @@ fn archive_digest(mut f:&File)->Result<(u64,String)>{
     loop{let n=io(f.read(&mut buf))?;if n==0{break;}size+=n as u64;if size>MAX_ARCHIVE{return Err("Reader archive exceeded its size limit.");}sha.update(&buf[..n]);}
     Ok((size,hex(&sha.finalize())))
 }
-fn verify_archive(path:&Path,r:&Receipt)->Result<()>{
-    if r.pages.is_empty()||r.pages.len()>MAX_PAGES||r.archive_size>MAX_ARCHIVE||!is_hex(&r.archive_sha256,64)||!is_hex(&r.transport_digest,64){return Err("Invalid Reader archive receipt.");}
-    let mut f=ordinary_file(path)?;
-    if archive_digest(&f)?!=(r.archive_size,r.archive_sha256.clone()){return Err("Reader archive bytes changed.");}
+fn verify_archive_file(f:&mut File,r:&Receipt)->Result<()>{
+    if r.pages.is_empty()||r.pages.len()>MAX_PAGES||r.archive_size>MAX_ARCHIVE||!is_hex(&r.archive_sha256,64)||!is_hex(&r.transport_digest,64)
+        ||r.pages.iter().try_fold(0u64,|sum,p|sum.checked_add(p.size)).is_none_or(|sum|sum>MAX_ARCHIVE)
+        ||r.pages.iter().try_fold(0u64,|sum,p|sum.checked_add(u64::from(p.width)*u64::from(p.height))).is_none_or(|sum|sum>MAX_CHAPTER_PIXELS){return Err("Invalid Reader archive receipt.");}
     use std::io::Seek;io(f.rewind())?;
-    let mut zip=z(ZipArchive::new(f))?;
+    if archive_digest(f)?!=(r.archive_size,r.archive_sha256.clone()){return Err("Reader archive bytes changed.");}
+    io(f.rewind())?;
+    let mut zip=z(ZipArchive::new(io(f.try_clone())?))?;
     if zip.len()!=r.pages.len(){return Err("Reader archive page count changed.");}
     for (i,p) in r.pages.iter().enumerate(){verified_entry(&mut zip,i,p)?;}
     Ok(())
 }
 fn verified_entry(zp:&mut ZipArchive<File>,i:usize,p:&PageReceipt)->Result<Vec<u8>>{
-    if p.size==0||p.size>MAX_IMAGE as u64||!is_hex(&p.sha256,64){return Err("Invalid Reader page receipt.");}
+    if p.size==0||p.size>MAX_IMAGE as u64||!is_hex(&p.sha256,64)||p.width==0||p.height==0||u64::from(p.width)*u64::from(p.height)>MAX_PIXELS{return Err("Invalid Reader page receipt.");}
     let mut e=z(zp.by_index(i))?;
     if !e.is_file()||e.name()!=p.name||e.size()!=p.size{return Err("Reader archive page identity changed.");}
     let mut bytes=Vec::with_capacity(p.size as usize);
@@ -84,11 +121,14 @@ impl ArchiveBuilder{
     pub fn push_page(&mut self,index:usize,digest:[u8;32],bytes:&[u8])->Result<()>{
         if index!=self.pages.len()||digest!=self.digest||self.pages.len()>=self.count||bytes.is_empty()||bytes.len()>MAX_IMAGE
             ||self.total+bytes.len() as u64>MAX_ARCHIVE-1024*1024{return Err("Reader archive page or size limit exceeded.");}
+        let image=validate_image(bytes)?;
+        let pixels=u64::from(image.width)*u64::from(image.height);
+        if self.pixels+pixels>MAX_CHAPTER_PIXELS{return Err("Reader archive decoded pixel limit exceeded.");}
         let ext=image_ext(bytes).ok_or("Unsupported Reader image format.")?;
         let name=page_name(self.pages.len(),ext);
         z(self.zip.start_file(&name,SimpleFileOptions::default().compression_method(CompressionMethod::Stored)))?;
-        io(self.zip.write_all(bytes))?;self.total+=bytes.len() as u64;
-        self.pages.push(PageReceipt{name,size:bytes.len() as u64,sha256:sha(bytes)});
+        io(self.zip.write_all(bytes))?;self.total+=bytes.len() as u64;self.pixels+=pixels;
+        self.pages.push(PageReceipt{name,size:bytes.len() as u64,sha256:sha(bytes),width:image.width,height:image.height});
         Ok(())
     }
 }
@@ -129,6 +169,8 @@ impl NativeReaderState{
         for id in ids{if db(tx.execute("UPDATE download SET state=0,lease=NULL,receipt=NULL WHERE chapter_id=?1 AND state=2",[id]))?!=1{return Err("Reader download selection changed.");}}
         db(tx.commit())?;self.download_status()
     }
+    /// Pause stops new tickets and further page requests at actor page boundaries.
+    /// A chapter whose complete page manifest is already staged may finish atomically.
     pub fn pause_downloads(&mut self,paused:bool)->Result<Value>{
         db(self.db.execute("UPDATE download_control SET paused=?1 WHERE id=1",[paused]))?;self.download_status()
     }
@@ -157,9 +199,11 @@ impl NativeReaderState{
           WHERE d.chapter_id=?1 AND d.lease=?2 AND d.state=1 AND m.source=?3 AND m.locator=?4 AND c.locator=?5)",
           params![ticket.id,ticket.lease,manifest.source,manifest.manga_locator,manifest.chapter_locator],|r|r.get(0)))?;
         if !owns||!self.download_live(&ticket)?{return Err("Reader download identity changed or is paused.");}
-        let root=checked_root(root)?;let (stage,_)=paths(&root,&ticket)?;
-        let f=io(OpenOptions::new().read(true).write(true).create_new(true).open(stage))?;
-        Ok(ArchiveBuilder{ticket,root,zip:ZipWriter::new(f),count,digest:manifest.digest,total:0,pages:vec![]})
+        let root=storage::pin_root(root)?;let (stage,_)=paths(root.path(),&ticket)?;
+        let mut options=OpenOptions::new();options.read(true).write(true).create_new(true);
+        #[cfg(windows)] {use std::os::windows::fs::OpenOptionsExt; options.share_mode(1).custom_flags(0x0020_0000);}
+        let f=io(options.open(stage))?;
+        Ok(ArchiveBuilder{ticket,root,zip:ZipWriter::new(f),count,digest:manifest.digest,total:0,pixels:0,pages:vec![]})
     }
     /// Durable receipt precedes publication. Interrupted ready rows can be recovered
     /// using only exact verified bytes; unknown files are never deleted.
@@ -167,34 +211,39 @@ impl NativeReaderState{
         let ArchiveBuilder{ticket,root,zip,count,digest,pages,..}=b;
         if pages.len()!=count{return Err("Reader archive is incomplete.");}
         let mut f=z(zip.finish())?;io(f.sync_all())?;use std::io::Seek;io(f.rewind())?;
-        let (archive_size,archive_sha256)=archive_digest(&f)?;drop(f);
+        let (archive_size,archive_sha256)=archive_digest(&f)?;
         let receipt=Receipt{archive_size,archive_sha256,transport_digest:hex(&digest),pages};
-        let (stage,_)=paths(&root,&ticket)?;verify_archive(&stage,&receipt)?;
+        verify_archive_file(&mut f,&receipt)?;
+        let _root_pin=root; // Keep pinned ancestry, archive handle through receipt commit.
         let raw=serde_json::to_string(&receipt).map_err(|_|"Reader archive receipt failed.")?;
         if db(self.db.execute("UPDATE download SET state=3,receipt=?3 WHERE chapter_id=?1 AND lease=?2 AND state=1",params![ticket.id,ticket.lease,raw]))?!=1{return Err("Reader download was cancelled.");}
         Ok(ticket)
     }
     pub fn publish_archive(&mut self,root:&Path,ticket:&DownloadTicket)->Result<()>{
-        let root=checked_root(root)?;let (stage,final_path)=paths(&root,ticket)?;
+        let root=storage::pin_root(root)?;let (stage,final_path)=paths(root.path(),ticket)?;
         let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
         let raw:String=db(tx.query_row("SELECT receipt FROM download WHERE chapter_id=?1 AND lease=?2 AND state=3",params![ticket.id,ticket.lease],|r|r.get(0)))?;
         if raw.len()>1024*1024{return Err("Invalid Reader archive receipt.");}
         let receipt:Receipt=serde_json::from_str(&raw).map_err(|_|"Invalid Reader archive receipt.")?;
         let prior:Option<Vec<u8>>=db(tx.query_row("SELECT progress_manifest FROM chapter WHERE id=?1",[ticket.id],|r|r.get(0)))?;
         if prior.as_ref().is_some_and(|d|hex(d)!=receipt.transport_digest){return Err("Reader manifest changed. Saved progress was retained.");}
-        if final_path.exists(){verify_archive(&final_path,&receipt)?;}else{
-            verify_archive(&stage,&receipt)?;
-            // Atomic create without replacement on the private same-volume download root.
-            // If filesystem does not support hard links, fail closed, keep stage/receipt.
-            io(fs::hard_link(&stage,&final_path))?;
-            verify_archive(&final_path,&receipt)?;
-        }
+        let _published_pin=if final_path.exists(){
+            let mut f=ordinary_file(&final_path,false)?;verify_archive_file(&mut f,&receipt)?;f
+        }else{
+            let mut f=ordinary_file(&stage,true)?;verify_archive_file(&mut f,&receipt)?;
+            #[cfg(windows)] {storage::publish_pinned(&f,&final_path)?;verify_archive_file(&mut f,&receipt)?;f}
+            #[cfg(not(windows))] {
+                // Disposable Linux lab only: same-volume no-clobber publication.
+                io(fs::hard_link(&stage,&final_path))?;
+                let mut target=ordinary_file(&final_path,false)?;verify_archive_file(&mut target,&receipt)?;target
+            }
+        };
         let count=receipt.pages.len() as i32;
         if db(tx.execute("UPDATE chapter SET page_count=?2 WHERE id=?1",params![ticket.id,count]))?!=1{return Err("Reader download chapter changed.");}
         db(tx.execute("UPDATE download SET state=4 WHERE chapter_id=?1 AND lease=?2",params![ticket.id,ticket.lease]))?;
         db(tx.commit())?;
-        // Keep the staging hard link for now; never delete a path on a hash-only
-        // check. Production integration can retire it using exact handle identity.
+        // Windows publication renamed the exact held file, no stage remains.
+        // Linux lab keeps its hard link; unknown files are never deleted.
         Ok(())
     }
     pub fn recover_archives(&mut self,root:&Path)->Result<()>{
@@ -215,8 +264,10 @@ impl NativeReaderState{
     /// Revalidate complete receipt before using it as offline transport. Source
     /// availability is not required, and no unknown file is guessed by title.
     pub fn offline_pages(&self,root:&Path,id:i32)->Result<(usize,[u8;32])>{
-        let (path,r)=self.offline_receipt(root,id)?;
-        if let Err(e)=verify_archive(&path,&r){
+        let root=storage::pin_root(root)?;
+        let (path,r)=self.offline_receipt(root.path(),id)?;
+        let verified=ordinary_file(&path,false).and_then(|mut f|verify_archive_file(&mut f,&r));
+        if let Err(e)=verified{
             db(self.db.execute("UPDATE download SET state=2 WHERE chapter_id=?1 AND state=4",[id]))?;
             return Err(e);
         }
@@ -229,15 +280,19 @@ impl NativeReaderState{
         let (lease,raw):(String,String)=db(self.db.query_row("SELECT lease,receipt FROM download WHERE chapter_id=?1 AND state=4",[id],|r|Ok((r.get(0)?,r.get(1)?))))?;
         if raw.len()>1024*1024{return Err("Invalid Reader archive receipt.");}
         let receipt=serde_json::from_str(&raw).map_err(|_|"Invalid Reader archive receipt.")?;
-        let (_,file)=paths(&checked_root(root)?,&DownloadTicket{id,lease})?;
+        let (_,file)=paths(root,&DownloadTicket{id,lease})?;
         Ok((file,receipt))
     }
     pub fn offline_page(&self,root:&Path,id:i32,index:usize)->Result<Vec<u8>>{
-        let (path,r)=self.offline_receipt(root,id)?;
+        let root=storage::pin_root(root)?;
+        let (path,r)=self.offline_receipt(root.path(),id)?;
         let p=r.pages.get(index).ok_or("Reader offline page is out of range.")?;
-        let result=(||{let mut a=z(ZipArchive::new(ordinary_file(&path)?))?;
+        let result=(||{let mut a=z(ZipArchive::new(ordinary_file(&path,false)?))?;
             if a.len()!=r.pages.len(){return Err("Reader archive page count changed.");}
-            verified_entry(&mut a,index,p)})();
+            let bytes=verified_entry(&mut a,index,p)?;
+            let image=validate_image(&bytes)?;
+            if (image.width,image.height)!=(p.width,p.height){return Err("Reader archive image dimensions changed.");}
+            Ok(bytes)})();
         if result.is_err(){db(self.db.execute("UPDATE download SET state=2 WHERE chapter_id=?1 AND state=4",[id]))?;}
         result
     }
@@ -265,10 +320,10 @@ mod tests{
         let source="9007199254740995";
         {
             let mut s=NativeReaderState::open(&db_path).unwrap();
-            id=s.upsert_manga(MangaInput{source,locator:"/m",title:"Original QA",author:"",artist:"",description:"",genres:&[]}).unwrap();
+            id=s.upsert_manga(MangaInput{source,locator:"/m",title:"Original QA",author:"",artist:"",description:"",genres:&[],raw:json!({"url":"/m","title":"Original QA"})}).unwrap();
             let ids=s.upsert_chapters(id,source,"/m",&[
-              ChapterInput{locator:"/c",name:"Ch1",number:Some(1.0),source_order:1,scanlator:None},
-              ChapterInput{locator:"/c2",name:"Ch2",number:Some(2.0),source_order:2,scanlator:None}]).unwrap();
+              ChapterInput{locator:"/c",name:"Ch1",number:Some(1.0),source_order:1,scanlator:None,raw:json!({"url":"/c","name":"Ch1","dateUpload":1})},
+              ChapterInput{locator:"/c2",name:"Ch2",number:Some(2.0),source_order:2,scanlator:None,raw:json!({"url":"/c2","name":"Ch2","dateUpload":2})}]).unwrap();
             chapter=ids[0];other=ids[1];
             assert!(s.enqueue_downloads(&[chapter,i32::MAX]).is_err());
             assert_eq!(s.download_status().unwrap()["queue"],json!([]));
@@ -279,10 +334,13 @@ mod tests{
             let (ticket,target)=s.next_download().unwrap().unwrap();
             assert_eq!(target.chapter_locator,"/c");
             assert!(s.download_live(&ticket).unwrap());
+            s.pause_downloads(true).unwrap();assert!(!s.download_live(&ticket).unwrap());
+            s.pause_downloads(false).unwrap();assert!(s.download_live(&ticket).unwrap());
             assert!(s.next_download().unwrap().is_none());
             assert!(s.begin_archive(&root,ticket.clone(),ChapterManifest{source,manga_locator:"/m",chapter_locator:"/c2",pages:2,digest:[8;32]}).is_err());
             let mut writer=s.begin_archive(&root,ticket,ChapterManifest{source,manga_locator:"/m",chapter_locator:"/c",pages:2,digest:[8;32]}).unwrap();
             assert!(writer.push_page(0,[9;32],PNG).is_err());
+            assert!(writer.push_page(0,[8;32],b"\x89PNG\r\n\x1a\n").is_err());
             assert!(writer.push_page(1,[8;32],PNG).is_err());
             writer.push_page(0,[8;32],PNG).unwrap();writer.push_page(1,[8;32],PNG2).unwrap();
             ready=s.prepare_archive(writer).unwrap();
@@ -310,7 +368,7 @@ mod tests{
         s.cancel_downloads(&[other]).unwrap();assert!(!s.download_live(&ticket).unwrap());
         assert!(s.begin_archive(&root,ticket,ChapterManifest{source,manga_locator:"/m",chapter_locator:"/c2",pages:1,digest:[8;32]}).is_err());
         assert_eq!(fs::read(&sentinel).unwrap(),b"keep");
-        let (_,file)=paths(&checked_root(&root).unwrap(),&ready).unwrap();
+        let (_,file)=paths(storage::pin_root(&root).unwrap().path(),&ready).unwrap();
         fs::write(file,b"tampered").unwrap();
         assert!(s.offline_pages(&root,chapter).is_err());
         assert!(s.offline_page(&root,chapter,0).is_err());

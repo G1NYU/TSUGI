@@ -3,6 +3,29 @@
 use crate::{bridge::ReadAction, read_native_state::NativeReaderState};
 use serde_json::Value;
 
+/// Actual Windows application entry: isolated explicit-current-user ACL, never
+/// the legacy Suwayomi data folder. Parent must already exist in its app profile.
+#[cfg(windows)]
+pub fn open_private_reader(root:&std::path::Path)
+    -> Result<(NativeReaderState,std::path::PathBuf),&'static str>{
+    use crate::{read_native_state::storage,read_runtime::private_storage::CurrentUser};
+    let _parent_pin=storage::pin_root(root.parent().ok_or("Reader profile parent unavailable.")?)?;
+    let user=CurrentUser::get()?;
+    user.create_root(root)?;
+    user.verify(root,true)?;
+    let _root_pin=storage::pin_root(root)?;
+    let downloads=root.join("downloads");
+    match std::fs::create_dir(&downloads){
+        Ok(())=>{},
+        Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>{},
+        Err(_)=>return Err("Reader download directory unavailable."),
+    }
+    user.verify_descendant(&downloads,true)?;
+    let _downloads_pin=storage::pin_root(&downloads)?;
+    let state=NativeReaderState::open(&root.join("reader.sqlite"))?;
+    Ok((state,downloads))
+}
+
 pub fn dispatch(state:&mut NativeReaderState, action:ReadAction, manifest_digest:Option<[u8;32]>)
     -> std::result::Result<std::result::Result<Value,&'static str>,ReadAction> {
     Ok(match action {
@@ -34,6 +57,20 @@ mod tests{
     use super::*;
     use crate::read_native_state::{MangaInput, ChapterInput, ChapterManifest};
     use serde_json::json;
+    #[cfg(windows)]
+    #[test]
+    fn actual_private_reader_root_and_second_actor_refusal(){
+        let mut n=[0u8;16];getrandom::fill(&mut n).unwrap();
+        let parent=std::env::temp_dir().join(format!("tsugi-private-reader-{}",u128::from_ne_bytes(n)));
+        std::fs::create_dir(&parent).unwrap();
+        let root=parent.join("native-reader-v1");
+        let (state,downloads)=open_private_reader(&root).unwrap();
+        assert_eq!(downloads,root.join("downloads"));
+        assert!(open_private_reader(&root).is_err());
+        drop(state);
+        let (state,_)=open_private_reader(&root).unwrap();drop(state);
+        std::fs::remove_dir_all(parent).unwrap();
+    }
     #[test]
     fn actual_read_action_json_native_durable_state(){
         let mut n=[0u8;16];getrandom::fill(&mut n).unwrap();
@@ -47,8 +84,8 @@ mod tests{
         {
             let mut s=NativeReaderState::open(&path).unwrap();
             let source="9007199254740995";
-            let id=s.upsert_manga(MangaInput{source,locator:"/m",title:"Owned demo",author:"",artist:"",description:"",genres:&[]}).unwrap();
-            let ch=s.upsert_chapters(id,source,"/m",&[ChapterInput{locator:"/c",name:"Chapter 1",number:Some(1.0),source_order:1,scanlator:Some("QA")}]).unwrap()[0];
+            let id=s.upsert_manga(MangaInput{source,locator:"/m",title:"Owned demo",author:"",artist:"",description:"",genres:&[],raw:json!({"url":"/m","title":"Owned demo"})}).unwrap();
+            let ch=s.upsert_chapters(id,source,"/m",&[ChapterInput{locator:"/c",name:"Chapter 1",number:Some(1.0),source_order:1,scanlator:Some("QA"),raw:json!({"url":"/c","name":"Chapter 1","scanlator":"QA","dateUpload":1})}]).unwrap()[0];
             assert_eq!(run(&mut s,json!({"kind":"set-library","id":id,"inLibrary":true}),None).unwrap()["manga"]["id"],id);
             assert_eq!(run(&mut s,json!({"kind":"library"}),None).unwrap()["nodes"][0]["sourceId"],source);
             let d=run(&mut s,json!({"kind":"cached-manga","id":id}),None).unwrap();

@@ -37,7 +37,7 @@ jobs:
         working-directory: packages/desktop
         shell: pwsh
         run: |
-          cargo test --locked -p aiostreams-desktop-core --features native-reader-experiment --lib read_native_state -- --nocapture
+          cargo test -p aiostreams-desktop-core --features native-reader-experiment --lib read_native_state -- --nocapture
           if($LASTEXITCODE){throw 'Native Reader core failed'}
           git diff -- Cargo.lock
       - uses: actions/upload-artifact@v7
