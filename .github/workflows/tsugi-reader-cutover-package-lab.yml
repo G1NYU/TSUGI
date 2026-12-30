@@ -18,7 +18,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD^).Trim() -cne 'ef989756554cc4def85fefe202ccefd88f651e3c') { throw 'Wrong public verifier parent' }
+          if ((git rev-parse HEAD^).Trim() -cne '193c4144478e457810f44b3dbbde109b47063160') { throw 'Wrong public verifier parent' }
           git diff --exit-code HEAD^ HEAD -- packages/desktop/core packages/desktop/Cargo.lock
           if ($LASTEXITCODE -ne 0) {throw 'Public verifier source changed'}
       - name: Download exact accepted synthetic artifact (no publisher JAR)
@@ -56,6 +56,7 @@ jobs:
           python tools/reader-cutover-lab/verify_transition.py --asset tools/reader-cutover-lab/java-assets --stage "$env:RUNNER_TEMP/reader-cutover-fixture" --verifier packages/desktop/target/debug/examples/verify_tsugi_package.exe
           if ($LASTEXITCODE -ne 0) {throw 'Transition layout failed'}
       - name: Test actual public versioned journal rollback on native fixture
+        if: always()
         shell: pwsh
         working-directory: packages/desktop
         run: |

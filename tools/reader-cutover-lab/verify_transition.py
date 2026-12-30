@@ -56,6 +56,7 @@ def new_layout(z,stem,allow_fixture=False):
         {"host/tsugi-mango-pipe.jar","host/runtime.jar","host/bcprov.jar","fixture.jar"},"fixture jar scope")
     return "transition-fixture"
 def inspect_jars(bundle):
+    clean=True
     # The stripped compatibility runtime may retain shared Suwayomi classes,
     # but must not contain the full server launch entry or GraphQL server tree.
     for p in sorted(bundle.rglob("*.jar")):
@@ -66,7 +67,8 @@ def inspect_jars(bundle):
             old=sum(n.startswith("suwayomi/tachidesk/") for n in names)
             web=sum(n.startswith("io/javalin/") for n in names)
             print("JAR",p.relative_to(bundle).as_posix(),"entries",len(names),"shared tachidesk classes",old,"GraphQL server classes",graphql,"Javalin entries",web,"full server entry",exact_server)
-            require(not exact_server and graphql==0,"full legacy server implementation remains inside compatibility jar")
+            clean=clean and not exact_server and graphql==0
+    return clean
 def constants(source,name):
     x=re.search(r"const "+name+r":.*?=\s*&\[(.*?)\];",source,re.S)
     require(x is not None,"exact old validator constants")
@@ -112,7 +114,8 @@ def main():
     require(subprocess.run(["java","-cp",str(stub),"TsugiReadLauncher"],capture_output=True,timeout=10).returncode==78,"inert Java refusal")
     ps=subprocess.run(["pwsh","-NoProfile","-NonInteractive","-File",str(stub/"fetch-read-tools.ps1"),"-Destination",str(args.stage/"never")],capture_output=True,timeout=10)
     require(ps.returncode!=0 and not (args.stage/"never").exists(),"inert script refusal")
-    inspect_jars(args.asset)
+    server_clean=inspect_jars(args.asset)
+    if not server_clean:print("BLOCKED: full legacy server implementation remains inside compatibility jar. Layout-only checks continue; production gate remains RED.",flush=True)
     source=(BASE.parents[1]/"packages/desktop/core/src/portable_package.rs").read_text(encoding="utf-8")
     # Backward admission checker is compiled from unchanged public 1.1.11 code,
     # not from a modified new validator. Dummy PE/font files mirror its own QA
@@ -137,4 +140,5 @@ def main():
             print("PASS old v1.1.11 immutable staging",stage.stdout.strip(),flush=True)
         path.unlink()
     print("PASS test-only transition layout. No production package generated.")
+    require(server_clean,"independent no-legacy-server payload gate still RED")
 if __name__=="__main__":main()
