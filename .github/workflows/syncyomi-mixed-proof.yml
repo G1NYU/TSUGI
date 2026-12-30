@@ -1,0 +1,40 @@
+name: Disposable SyncYomi mixed protocol witness
+on:
+  push:
+    branches: [research/tsugi-reader-komikku-sync-proof]
+    paths:
+      - .github/workflows/syncyomi-mixed-proof.yml
+      - tools/tsugi-reader-qa/mixed-syncyomi-protocol.py
+permissions:
+  contents: read
+jobs:
+  mixed-protocol:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pinned real server and independent synthetic clients
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/syncyomi-fixture/config"
+          cd "$RUNNER_TEMP/syncyomi-fixture"
+          base=https://github.com/syncyomi/syncyomi/releases/download/v1.9.1
+          curl -fsSL --retry 3 "$base/syncyomi_1.9.1_linux_x86_64.tar.gz" -o server.tar.gz
+          echo '25776cdccb2048019c39c84e74e9a7af6b44463ec41f35acc1e6bc6476fa7dd3  server.tar.gz' | sha256sum -c
+          test "$(stat -c%s server.tar.gz)" = 11692565
+          curl -fsSL --retry 3 "$base/syncyomi_1.9.1_checksums.txt" -o checksums.txt
+          echo '344d330a70b9e8309eaa6cf9d88435164ba083295434738d5ebaa3a1d56a7436  checksums.txt' | sha256sum -c
+          grep -F '25776cdccb2048019c39c84e74e9a7af6b44463ec41f35acc1e6bc6476fa7dd3' checksums.txt | grep -F syncyomi_1.9.1_linux_x86_64.tar.gz
+          tar -tzf server.tar.gz
+          tar -xzf server.tar.gz
+          binary=$(find . -type f -name syncyomi -perm -u+x)
+          test -f "$binary"
+          "$binary" --config "$PWD/config" > server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true; grep -E "Version:|Commit:|Using database:|Listening on" server.log || true' EXIT
+          python "$GITHUB_WORKSPACE/tools/tsugi-reader-qa/mixed-syncyomi-protocol.py"
+          grep -F 'Version: 1.9.1' server.log
+          grep -F 'd9144ce' server.log
