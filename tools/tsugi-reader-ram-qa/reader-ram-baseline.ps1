@@ -374,7 +374,7 @@ try{
     if($j.Count -gt 1){throw 'Unexpected duplicate pinned JVM'}
     if($j.Count -eq 1){$seen=$true;$jp=[int]$j[0].ProcessId}
     $exists=Test-Path -LiteralPath $cacheFile -PathType Leaf
-    Write-Host "READER_RAM_FALLBACK_PROBE elapsed_ms=$(Ms $watch) java_count=$($j.Count) cache=$exists"
+    Write-Host "READER_RAM_FALLBACK_PROBE elapsed_ms=$(Ms $watch) java_count=$($j.Count) java_pid=$jp cache=$exists"
     if($exists -and $j.Count -eq 0){break}
     Start-Sleep -Seconds 2
   }while((Ms $watch) -lt 25000)
@@ -446,6 +446,7 @@ try{
   Close-Actual $next
   Restore-Public
   Remove-VerifiedInstall $root
+  if(!$beforeCloseCache){throw 'First idle established Home still needed app close to persist cache; retained exact independently verified cached restart and resume results'}
   $report.result='passed'
 }catch{$report.result='failed';$report.error=$_.Exception.Message;throw}
 finally{

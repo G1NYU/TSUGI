@@ -54,22 +54,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference='Stop'
-          $source='306ab5cc2c067b2941fc0ce95ee31020f4b4a79f'
+          $source='50adf52592ee5a1286499fdb60913fe5eac094ee'
+          $nativeSource='306ab5cc2c067b2941fc0ce95ee31020f4b4a79f'
           $marker='7703eee9a5baca64b2602e048552babc9da0e452'
           $run='52690062363'
-          $rendererSource='cfe29dc8260701003f1c9955b120de135c3d4fdb'
-          $rendererMarker='5b24fc39f5c735e67adbd87905f00ad9020ee1b9'
-          $rendererRun='52689037338'
-          $compare=gh api "repos/G1NYU/TSUGI/compare/$rendererSource...$source" | ConvertFrom-Json
+          $rendererSource=$source
+          $rendererMarker='4de993d33a5a45ea46614012c6f667896c918ffa'
+          $rendererRun='52694841086'
+          $compare=gh api "repos/G1NYU/TSUGI/compare/$nativeSource...$rendererSource" | ConvertFrom-Json
           $changed=@($compare.files|ForEach-Object {$_.filename}|Sort-Object)
-          if($compare.behind_by -ne 0 -or $changed.Count -ne 2 -or $changed[0] -cne 'packages/desktop/app/src/reading.rs' -or $changed[1] -cne 'packages/desktop/core/src/read_runtime.rs'){throw 'Renderer source differs beyond reviewed native-only correction'}
-          $webBuild=gh api "repos/G1NYU/TSUGI/actions/jobs/163061097069" | ConvertFrom-Json
-          if([string]$webBuild.run_id -cne $rendererRun -or $webBuild.head_sha -cne $rendererMarker -or $webBuild.name -cne 'web' -or $webBuild.conclusion -cne 'success'){throw 'Exact unchanged renderer job was not green'}
+          if($compare.behind_by -ne 0 -or $changed.Count -ne 2 -or $changed[0] -cne 'packages/web/src/app/desktop-landing/home-media-desk.tsx' -or $changed[1] -cne 'packages/web/tests/up-next-browser.mjs'){throw 'Native source differs beyond reviewed passive renderer-only cover correction'}
+          $webBuild=gh api "repos/G1NYU/TSUGI/actions/jobs/163080054448" | ConvertFrom-Json
+          if([string]$webBuild.run_id -cne $rendererRun -or $webBuild.head_sha -cne $rendererMarker -or $webBuild.name -cne 'web' -or $webBuild.conclusion -cne 'success'){throw 'Exact corrected renderer job was not green'}
           $build=gh api "repos/G1NYU/TSUGI/actions/runs/$run" | ConvertFrom-Json
           if([string]$build.id -cne $run -or $build.head_sha -cne $marker -or $build.conclusion -cne 'success'){throw 'Exact source build was not green'}
           $overlay=Join-Path $PWD 'candidate-overlay'
           New-Item -ItemType Directory -Path $overlay | Out-Null
-          foreach($item in @(@('18216327101','ram-reader-candidate-native','a8f4f32851cc00280a44edf56cc03db043d3ee622a3d8d938b5810d1b89b4ddd','9521781','native'),@('18214668096','ram-reader-candidate-renderer','14f100bd927f728b66f208eed162d81c4106a7b6034a7a503e63f19c98cda415','35307579','web'))){
+          foreach($item in @(@('18216327101','ram-reader-candidate-native','a8f4f32851cc00280a44edf56cc03db043d3ee622a3d8d938b5810d1b89b4ddd','9521781','native'),@('18217282233','ram-reader-candidate-renderer','9f459128e68172d665e1df8d92c01aa7e76602875b54b9d6cf615ab77d0428f3','35307528','web'))){
             $id,$name,$digest,$size,$part=$item
             $expectedRun=if($part -ceq 'native'){$run}else{$rendererRun}
             $expectedMarker=if($part -ceq 'native'){$marker}else{$rendererMarker}
@@ -83,7 +84,7 @@ jobs:
           }
           $proof=Get-Content -LiteralPath (Join-Path $overlay 'SOURCE-PROOF.json') -Raw | ConvertFrom-Json
           $exe=Get-Item -LiteralPath (Join-Path $overlay 'Tsugi.exe')
-          if($proof.source -cne $source -or $proof.qa_marker -cne $marker -or [string]$proof.run -cne $run -or $proof.sha256 -cne (Get-FileHash -LiteralPath $exe.FullName).Hash.ToLowerInvariant() -or $exe.VersionInfo.ProductVersion -cne '1.1.10' -or $exe.VersionInfo.ProductName -cne 'Tsugi'){throw 'Exact normal native compiled source identity mismatch'}
+          if($proof.source -cne $nativeSource -or $proof.qa_marker -cne $marker -or [string]$proof.run -cne $run -or $proof.sha256 -cne (Get-FileHash -LiteralPath $exe.FullName).Hash.ToLowerInvariant() -or $exe.VersionInfo.ProductVersion -cne '1.1.10' -or $exe.VersionInfo.ProductName -cne 'Tsugi'){throw 'Exact normal native compiled source identity mismatch'}
           if(!(Test-Path -LiteralPath (Join-Path $overlay 'web/index.html') -PathType Leaf)){throw 'Exact compiled standalone renderer missing'}
           $inventory=[ordered]@{}
           foreach($f in Get-ChildItem -LiteralPath $overlay -Recurse -File){
@@ -91,7 +92,7 @@ jobs:
             if($rel -notmatch '^(Tsugi\.exe|web/.+|SOURCE-PROOF\.json)$' -or ($f.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Unexpected exact artifact file $rel"}
             $inventory[$rel]=(Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           }
-          @{format=1;private_overlay_only=$true;source_commit=$source;build_marker=$marker;build_run=$run;renderer_source=$rendererSource;renderer_build_marker=$rendererMarker;renderer_build_run=$rendererRun;native_artifact='18216327101';native_artifact_sha='a8f4f32851cc00280a44edf56cc03db043d3ee622a3d8d938b5810d1b89b4ddd';renderer_artifact='18214668096';renderer_artifact_sha='14f100bd927f728b66f208eed162d81c4106a7b6034a7a503e63f19c98cda415';files=$inventory}|ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $overlay 'OVERLAY.json') -Encoding utf8
+          @{format=1;private_overlay_only=$true;source_commit=$source;native_source=$nativeSource;build_marker=$marker;build_run=$run;renderer_source=$rendererSource;renderer_build_marker=$rendererMarker;renderer_build_run=$rendererRun;native_artifact='18216327101';native_artifact_sha='a8f4f32851cc00280a44edf56cc03db043d3ee622a3d8d938b5810d1b89b4ddd';renderer_artifact='18217282233';renderer_artifact_sha='9f459128e68172d665e1df8d92c01aa7e76602875b54b9d6cf615ab77d0428f3';files=$inventory}|ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $overlay 'OVERLAY.json') -Encoding utf8
           [IO.Compression.ZipFile]::CreateFromDirectory($overlay,(Join-Path $PWD 'candidate-overlay.zip'))
           $sha=(Get-FileHash -LiteralPath 'candidate-overlay.zip' -Algorithm SHA256).Hash.ToLowerInvariant()
           "TSUGI_PRIVATE_OVERLAY_SHA=$sha" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
@@ -99,7 +100,7 @@ jobs:
 
       - name: Actual standard-account private candidate Home, cache and exact local resume
         run: |
-          $settings=@{Mode='benchmark';OldInstaller='public-a/Tsugi-windows-x64-setup.exe';OldZip='public-a/Tsugi-windows-x64.zip';NodeExe=(Get-Command node).Source;OverlayZip='candidate-overlay.zip';OverlaySha=$env:TSUGI_PRIVATE_OVERLAY_SHA;CandidateCommit='306ab5cc2c067b2941fc0ce95ee31020f4b4a79f';Evidence=(Join-Path $env:RUNNER_TEMP 'reader-ram-evidence')}
+          $settings=@{Mode='benchmark';OldInstaller='public-a/Tsugi-windows-x64-setup.exe';OldZip='public-a/Tsugi-windows-x64.zip';NodeExe=(Get-Command node).Source;OverlayZip='candidate-overlay.zip';OverlaySha=$env:TSUGI_PRIVATE_OVERLAY_SHA;CandidateCommit='50adf52592ee5a1286499fdb60913fe5eac094ee';Evidence=(Join-Path $env:RUNNER_TEMP 'reader-ram-evidence')}
           ./tools/tsugi-reader-ram-qa/reader-ram-standard-worker.ps1 -Settings $settings
       - uses: actions/upload-artifact@v7
         if: always()
