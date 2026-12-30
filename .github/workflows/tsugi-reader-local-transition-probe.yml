@@ -1,0 +1,53 @@
+name: Private local transition helper compile gate
+on:
+  push:
+    branches: [research/tsugi-reader-local-transition-probe]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    if: github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Compile private local transition helper [reader local ota qa]'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ef989756554cc4def85fefe202ccefd88f651e3c
+          path: old-public
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Parse exact PowerShell helper and compile only old public core test driver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $lab='tools/reader-cutover-lab'
+          foreach ($script in @('private-local-transition.ps1','private-local-transition-wrapper.ps1','private-local-transition-entry.ps1','versioned-acceptance-common.ps1')) {
+            $tokens=$null;$errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "$lab/$script").Path,[ref]$tokens,[ref]$errors)|Out-Null
+            if ($errors.Count -ne 0) {throw "$script AST failed: $($errors|Out-String)"}
+          }
+          if ((git -C old-public rev-parse HEAD).Trim() -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or (git -C old-public status --porcelain)) {throw 'Wrong public predecessor source'}
+          if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE)) {throw 'No diagnostic fixture flag'}
+          Copy-Item -LiteralPath "$lab/local-transition-probe.rs" -Destination 'old-public/packages/desktop/core/examples/private_local_transition_probe.rs'
+          Push-Location old-public/packages/desktop
+          try {
+            cargo build --locked -p aiostreams-desktop-core --example private_local_transition_probe --example verify_tsugi_package
+            if ($LASTEXITCODE -ne 0) {throw 'Exact old core test driver compile failed'}
+          } finally {Pop-Location}
+          if ((git -C old-public diff --name-only) -or @(git -C old-public ls-files --others --exclude-standard).Count -ne 1 -or (git -C old-public ls-files --others --exclude-standard) -cne 'packages/desktop/core/examples/private_local_transition_probe.rs') {throw 'Old core source changed outside test driver'}
+          New-Item -ItemType Directory -Path old-core-test-drivers|Out-Null
+          Copy-Item -LiteralPath old-public/packages/desktop/target/debug/examples/private_local_transition_probe.exe,old-public/packages/desktop/target/debug/examples/verify_tsugi_package.exe -Destination old-core-test-drivers
+          $files=@(Get-ChildItem -LiteralPath old-core-test-drivers -File | Sort-Object Name | ForEach-Object {@{name=$_.Name;bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}})
+          @{source_commit=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;old_public_core='ef989756554cc4def85fefe202ccefd88f651e3c';source_only_test_driver=$true;executed=$false;files=$files} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath old-core-test-drivers/RECEIPT.json -Encoding utf8
+          Write-Host 'PASS exact old core and both disposable test drivers compiled; no app or update launched.'
+          exit 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: old-core-private-transition-test-drivers
+          path: old-core-test-drivers/
+          if-no-files-found: error
+          retention-days: 7
