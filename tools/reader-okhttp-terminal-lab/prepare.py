@@ -27,7 +27,7 @@ with zipfile.ZipFile(s) as z:
     source=z.read("commonJvmAndroid/okhttp3/OkHttpClient.kt")
     for needle in (b"constructor() : this(Builder())",b"fun build(): OkHttpClient = OkHttpClient(this)",b"fun interceptors(): MutableList<Interceptor> = interceptors"):
         assert needle in source
-jdk=fetch("https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-linux_x64.tar.gz",232050000,"fc7a3d9396b443134666b9cf7cd946b532dc1781f5350c725849ac50d16a7198","zulu-jdk.tar.gz")
+jdk=fetch("https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-linux_x64.tar.gz",232049680,"fc7a3d9396b443134666b9cf7cd946b532dc1781f5350c725849ac50d16a7198","zulu-jdk.tar.gz")
 with tarfile.open(jdk) as z:
     names={pathlib.PurePosixPath(i.name).parts[0] for i in z.getmembers()}
     assert len(names)==1 and not names.intersection((".","..","/"))
