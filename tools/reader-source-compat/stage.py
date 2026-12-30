@@ -45,7 +45,7 @@ m=m[:start]+'''    /** JAR-only host: native admission supplies an already revie
     }
 
 '''+m[end:]
-loader.write_text(m)
+loader.write_text(m,encoding="utf-8",newline="\n")
 ip=root/"AndroidCompat/src/main/java/xyz/nulldev/androidcompat/pm/InstalledPackage.kt"
 m=ip.read_text().replace("import com.googlecode.d2j.dex.Dex2jar\n","").replace("import com.android.apksig.ApkVerifier\n","")
 start=m.index("    fun verify(): Boolean")
@@ -61,7 +61,7 @@ m=m[:start]+'''    fun verify(): Boolean = false
     }
 
 '''+m[end:]
-ip.write_text(m)
+ip.write_text(m,encoding="utf-8",newline="\n")
 controller=root/"AndroidCompat/src/main/java/xyz/nulldev/androidcompat/pm/PackageController.kt"
 m=controller.read_text().replace("import net.dongliu.apk.parser.ApkParsers\n","")
 start=m.index("    private fun findRoot(")
@@ -79,7 +79,7 @@ m=m[:start]+'''    @Suppress("UNUSED_PARAMETER")
     }
 }
 '''
-controller.write_text(m)
+controller.write_text(m,encoding="utf-8",newline="\n")
 dex=root/"AndroidCompat/src/main/java/dalvik/system/BaseDexClassLoader.java"
 m=dex.read_text()
 m=m.replace("    private PackageController controller = KoinGlobalHelper.instance(PackageController.class);\n","")
@@ -87,7 +87,7 @@ start=m.index("        URL[] urls = Arrays.stream(")
 end=m.index("        realClassloader = new URLClassLoader(urls, parent);",start)+len("        realClassloader = new URLClassLoader(urls, parent);")
 m=m[:start]+'''        throw new UnsupportedOperationException("Dynamic APK/DEX/JAR loading is not supported");
 '''+m[end:]
-dex.write_text(m)
+dex.write_text(m,encoding="utf-8",newline="\n")
 
 # Preserve upstream MPL file header and public ABI, no SQL or extension path fallback.
 p=src/"suwayomi/tachidesk/manga/impl/util/source/GetSource.kt"
@@ -117,7 +117,7 @@ object GetSource {
         sourceCache = next
     }
 }
-''',encoding="utf-8")
+''',encoding="utf-8",newline="\n")
 # Ordinary challenge responses are returned unchanged; no FlareSolverr calls,
 # cookies derived from challenge bypass, remote solver, or retry path.
 cf=dst/"eu/kanade/tachiyomi/network/interceptor/CloudflareInterceptor.kt"
@@ -129,22 +129,22 @@ import okhttp3.Response
 class CloudflareInterceptor(@Suppress("UNUSED_PARAMETER") setUserAgent: (String) -> Unit) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response = chain.proceed(chain.request())
 }
-''',encoding="utf-8")
+''',encoding="utf-8",newline="\n")
 # Frozen ABI AppInfo requires exact upstream VERSION but no server build plugin.
 generated=dst/"suwayomi/tachidesk/server/generated/BuildConfig.kt"
 generated.parent.mkdir(parents=True,exist_ok=True)
-generated.write_text('package suwayomi.tachidesk.server.generated\nobject BuildConfig { const val VERSION = "v2.4.2373" }\n',encoding="utf-8")
+generated.write_text('package suwayomi.tachidesk.server.generated\nobject BuildConfig { const val VERSION = "v2.4.2373" }\n',encoding="utf-8",newline="\n")
 server=(src/"suwayomi/tachidesk/server/ServerSetup.kt").read_text(encoding="utf-8")
 match=re.search(r"class ApplicationDirs\([\s\S]*?\n\}\n",server)
 check(match is not None,"exact ApplicationDirs source")
 dirs=dst/"suwayomi/tachidesk/server/ApplicationDirs.kt"
-dirs.write_text(server[:server.index("import ")]+"import xyz.nulldev.ts.config.ApplicationRootDir\n\n"+match.group(),encoding="utf-8")
+dirs.write_text(server[:server.index("import ")]+"import xyz.nulldev.ts.config.ApplicationRootDir\n\n"+match.group(),encoding="utf-8",newline="\n")
 # Replace, rather than duplicate, the actual Config-module class.
 shutil.copyfile(h/"ApplicationRootDir.kt",root/"AndroidCompat/Config/src/main/java/xyz/nulldev/ts/config/ApplicationRootDir.kt")
 # Config DTO annotations only, not a server/schema runtime.
 sc=root/"server/server-config/build.gradle.kts"; d=sc.read_text()
 check(d.count("implementation(libs.graphql.kotlin.scheme)")==1,"exact config compile dependency")
-sc.write_text(d.replace("implementation(libs.graphql.kotlin.scheme)","compileOnly(libs.graphql.kotlin.scheme)"))
+sc.write_text(d.replace("implementation(libs.graphql.kotlin.scheme)","compileOnly(libs.graphql.kotlin.scheme)"),encoding="utf-8",newline="\n")
 # Compile the prior accepted authored adapter entry without WebView provisioning.
 m=(h/"Main.kt").read_text(encoding="utf-8")
 m=m.replace("import suwayomi.tachidesk.server.util.CEFManager\n","")
@@ -234,7 +234,7 @@ m=m.replace(pref_old,pref_new)
 check("rootClass.protectionDomain.codeSource.location == PipeReply::class.java.protectionDomain.codeSource.location" in m,"exact old origin check")
 m=m.replace("rootClass.protectionDomain.codeSource.location == PipeReply::class.java.protectionDomain.codeSource.location",
             "rootClass.protectionDomain.codeSource.location == GlobalConfigManager::class.java.protectionDomain.codeSource.location")
-path=dst/"mango/host/Main.kt";path.parent.mkdir(parents=True,exist_ok=True);path.write_text(m,encoding="utf-8")
+path=dst/"mango/host/Main.kt";path.parent.mkdir(parents=True,exist_ok=True);path.write_text(m,encoding="utf-8",newline="\n")
 (root/"authored-fixture").mkdir()
 for n in ["Synthetic.java","SyntheticFactory.java","verify.py","LICENSE-Mango","NOTICE-Mango","LICENSE-Suwayomi"]:
     shutil.copyfile(h/n,root/"authored-fixture"/n)
@@ -248,6 +248,6 @@ shutil.copyfile(here/"config-resource-generator.gradle.kts",gen/"build.gradle.kt
 # No root server application/buildSrc/HTTP server or package manager build.
 check(not (root/"server/build.gradle.kts").exists() and not (root/"buildSrc").exists(),"server project accidentally staged")
 check(not (dst/"suwayomi/tachidesk/Main.kt").exists(),"server launcher accidentally staged")
-paths=[p for p in sorted(root.rglob("*")) if p.is_file()]
-(root/"source-inventory.json").write_text(json.dumps({"upstreamCommit":git(up,"rev-parse","HEAD"),"hostCommit":git(host,"rev-parse","HEAD"),"files":[{"path":p.relative_to(root).as_posix(),"bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()} for p in paths]},indent=2))
+paths=[p for p in sorted(root.rglob("*"),key=lambda p:p.as_posix()) if p.is_file()]
+(root/"source-inventory.json").write_text(json.dumps({"upstreamCommit":git(up,"rev-parse","HEAD"),"hostCommit":git(host,"rev-parse","HEAD"),"files":[{"path":p.relative_to(root).as_posix(),"bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()} for p in paths]},indent=2),encoding="utf-8",newline="\n")
 print("MINIMAL_SOURCE_STAGED",len(paths),"files; no upstream server application")
