@@ -555,11 +555,15 @@ async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,scre
     const detailSelector='[data-ui="manga-detail-panel"]',featuredSelector='[data-reader-featured-id="1"]';
     await assertStableReaderNavigation(page,()=>poster.click(),detailSelector,{detail:true,
       screenshot:screenshotDir&&join(screenshotDir,'manga-chapter-detail-first-paint.png')});
+    const jumpDisclosure=read.locator('.reader-chapter-jump-disclosure');
     const grid=read.locator('[data-ui="manga-chapter-jump"]');
+    await grid.waitFor({state:'attached'});
+    assert.equal(await jumpDisclosure.getAttribute('open'),null,'chapter jump starts collapsed');
+    await jumpDisclosure.locator('summary').click();
     await grid.waitFor();
     await grid.getByRole('button',{name:'Later chapters',exact:true}).waitFor();
     assert.equal(await grid.locator('button[data-chapter-jump-id]').count(),48,'bounded chapter grid renders real groups only');
-    const aligned=await grid.evaluate(el=>{const cells=el.querySelector('.manga-chapter-jump-grid').getBoundingClientRect(),pager=el.querySelector('.manga-jump-pager').getBoundingClientRect(),heading=el.querySelector('h3').getBoundingClientRect();return {left:heading.left-cells.left,right:cells.right-pager.right};});
+    const aligned=await grid.evaluate(el=>{const cells=el.querySelector('.manga-chapter-jump-grid').getBoundingClientRect(),pager=el.querySelector('.manga-jump-pager').getBoundingClientRect(),heading=el.closest('.reader-chapter-jump-disclosure').querySelector('summary').getBoundingClientRect();return {left:heading.left-cells.left,right:cells.right-pager.right};});
     assert.ok(Math.abs(aligned.left)<=1&&Math.abs(aligned.right)<=1,'chapter controls align with the actual grid edges: '+JSON.stringify(aligned));
     assert.equal(await grid.locator('[aria-current="location"]').textContent(),'50');
     assert.equal(await read.locator('.manga-detail-progress progress').getAttribute('value'),'3');
@@ -613,16 +617,18 @@ async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,scre
     // Rapid mouse/keyboard reversal used to leave the full-size overlay on
     // screen until the animation completed. Navigation no longer waits on it.
     await poster.click();
-    await grid.waitFor();
+    await grid.waitFor({state:'attached'});
     await back.click();
     await poster.waitFor();
     await poster.press('Enter');
-    await grid.waitFor();
+    await grid.waitFor({state:'attached'});
     assert.equal(await read.locator(detailSelector+' h2').textContent(),'Tsugi Original Fixture');
     assert.equal(await page.locator('[data-ui="manga-morph-overlay"]').count(),0);
     await back.click();
     await page.emulateMedia({reducedMotion:'reduce'});
     await assertStableReaderNavigation(page,()=>poster.press('Enter'),detailSelector,{detail:true});
+    await grid.waitFor({state:'attached'});
+    await jumpDisclosure.locator('summary').click();
     await grid.waitFor();
     assert.equal(await page.locator('html').getAttribute('data-manga-morph'),null,'reduced motion also has no snapshot');
     await grid.getByRole('button',{name:'Jump to Chapter 50',exact:true}).click();

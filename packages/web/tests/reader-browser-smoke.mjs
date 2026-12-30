@@ -183,6 +183,7 @@ import { verifyMusicMoodBrowser } from './music-mood-browser.mjs';
 import { verifyMusicAlbumDiscsBrowser } from './music-album-discs-browser.mjs';
 import { verifyMusicTrackInformationBrowser } from './music-track-information-browser.mjs';
 import { verifyReaderHeroBrowser, verifyReaderResumeBrowser, verifyReaderReturnScrollBrowser } from './reader-resume-browser.mjs';
+import { verifySeriesMetadataBrowser } from './series-metadata-browser.mjs';
 import { verifyQueuePlaylistBrowser } from './music-queue-playlist-browser.mjs';
 import { verifyMusicLibraryHistoryBrowser } from './music-library-history-browser.mjs';
 import { verifyMusicLibraryLayoutBrowser } from './music-library-layout-browser.mjs';
@@ -975,6 +976,7 @@ readerSmoke: try {
     ['verifyReaderDeviceSyncBrowser', browser => verifyReaderDeviceSyncBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderSourceWebviewBrowser', browser => verifyReaderSourceWebviewBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderSetupBrowser', browser => verifyReaderSetupBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifySeriesMetadataBrowser', browser => verifySeriesMetadataBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderHeroBrowser', browser => verifyReaderHeroBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderResumeBrowser', browser => verifyReaderResumeBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderReturnScrollBrowser', browser => verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

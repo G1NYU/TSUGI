@@ -1,3 +1,4 @@
+import './reader-series-polish.css';
 import { TaskProgress } from '@/components/shell/staged-progress';
 import { ChapterJumpGrid } from './manga-chapter-jump';
 import { DetailBackButton } from '@/components/detail-back-button';
@@ -9,7 +10,7 @@ import { t } from '@lingui/core/macro';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { Trans } from '@lingui/react/macro';
 import { FiArrowLeft, FiCheck, FiChevronLeft, FiChevronRight, FiCrosshair, FiFileText, FiGrid, FiList, FiLock, FiMaximize, FiMinimize, FiRotateCcw, FiSkipBack, FiSkipForward, FiVolume2, FiX } from 'react-icons/fi';
-import { BrushBook, BrushBookmark, BrushCompass, BrushDownload, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
+import { BrushBook, BrushBookmark, BrushCompass, BrushDownload, BrushSearch, BrushSliders, TsugiIcon } from '@/components/tsugi-icons';
 import { LNREADER_PROJECT_URL, LNREADER_REPOSITORY_URL } from './lnreader-source-directory';
 import { isTsundokuNovelRepository, novelRepositoryLabel, readNovelRepositories, saveNovelRepositories } from './lnreader-repositories';
 import { NovelSourceryAlternatives } from './novel-sourcery-alternatives';
@@ -1315,7 +1316,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     </>}
 
     {detail&&!reading&&<div className="tsugi-novel-edition">
-      <div className="tsugi-series-layout">
+      <div className="tsugi-series-layout reader-novel-edition">
         <aside className="tsugi-manga-detail yomi-series-hero tsugi-novel-series-hero reader-edition-hero" data-ui="novel-detail-panel" data-read-hero={active?'novel-detail':undefined} data-long-title={detail.edition.name.length>80||/\S{29,}/u.test(detail.edition.name)||undefined}>
           <div className="novel-detail-header">{detailHeader}
             <div className="tsugi-lnreader-actions tsugi-novel-detail-back"><DetailBackButton label={results.length?t`Back to results`:target?t`Back to source search`:t`Back to sources`} disabled={!!busy} onClick={()=>{
@@ -1324,8 +1325,14 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
           </div>
           <NovelEditionCover key={resultKey(detail)+':'+detail.edition.cover} source={detail.source} edition={detail.edition} active={active} catalogueId={detail.shelfId&&detail.shelfId===target?.id?target.catalogueId:undefined}/>
           <div className="min-w-0">
-            <p className="tsugi-novel-edition-source">{detail.source.name}{detail.edition.author&&<> · <bdi>{detail.edition.author}</bdi></>}</p>
             <h2 className="tsugi-novel-edition-title" id="lnreader-extension-heading" ref={workTitle} tabIndex={-1}><bdi>{detail.edition.name}</bdi></h2>
+            {detail.edition.author&&<div className="reader-series-credits"><TsugiIcon name="people" className="reader-series-credit-icon" aria-hidden/><span><small><Trans>Author</Trans></small> <strong><bdi>{detail.edition.author}</bdi></strong></span></div>}
+            <div className="reader-series-meta">
+              <span><TsugiIcon name="file" aria-hidden/><Trans>Novel</Trans></span>
+              <span className="reader-series-count"><TsugiIcon name="musicLibrary" aria-hidden/><strong>{detail.edition.chapters.length}</strong>{detail.loadedPage<detail.edition.totalPages?<Trans>loaded chapters</Trans>:<Trans>source chapters</Trans>}</span>
+              <span><TsugiIcon name="plug" aria-hidden/><bdi>{detail.source.name}</bdi></span>
+              {detail.shelfId&&<span className="reader-series-saved"><BrushBookmark aria-hidden/><Trans>On your shelf</Trans></span>}
+            </div>
             {target&&!detail.shelfId&&<p className="tsugi-novel-edition-source"><Trans>Linking to {sourceTitle}</Trans></p>}
             {priorChapter&&<div className="manga-detail-progress"><strong><bdi>{chapterLabel(priorChapter)}</bdi>{resumeParagraph!==undefined&&<> · <Trans id="Paragraph {resumeParagraph}">Paragraph {resumeParagraph}</Trans></>}</strong></div>}
             <div className="tsugi-series-actions tsugi-lnreader-actions">
@@ -1334,14 +1341,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
               <button type="button" className="tsugi-read-action" disabled={!!detail.shelfId||!!busy} onClick={()=>bind(detail)}><BrushBookmark aria-hidden/>
                 {detail.shelfId?<Trans>On your shelf</Trans>:target?<Trans>Link this edition</Trans>:<Trans>Add to shelf</Trans>}</button>
             </div>
-            <ChapterJumpGrid key={editionKey} kind="novel" disabled={!!busy} entries={detail.edition.chapters.map(chapter=>{
-              const name=chapterLabel(chapter);
-              // Labels may be named or locked chapters. Never use an ordinal
-              // as a chapter identity; open only the original source path.
-              const label=/^chapter\s+(\d+(?:\.\d+)?)(?:\s|$|:|-)/i.exec(name)?.[1]??name;
-              return {key:chapter.path,name,label,locked:chapterLocked(chapter),current:chapter.path===(currentChapter??primaryChapter?.path),
-                open:()=>void readChapter(detail,chapter,priorChapter?.path===chapter.path?resume?.paragraph:0)};
-            })}/>
+
           </div>
         </aside>
         <div className="yomi-series-body">
@@ -1350,6 +1350,14 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
               {!!detail.edition.chapters.length&&<button type="button" className="tsugi-read-action" onClick={()=>setChapterOrder(chapterOrder==='source'?'reverse':'source')}>
                 {chapterOrder==='source'?<Trans>Reverse order</Trans>:<Trans>Source order</Trans>}</button>}
             </div>
+            {!!detail.edition.chapters.length&&<details className="reader-chapter-jump-disclosure" key={editionKey}><summary><TsugiIcon name="grid" aria-hidden/><Trans>Jump to chapter</Trans><span>{detail.edition.chapters.length}</span><TsugiIcon name="right" aria-hidden/></summary><ChapterJumpGrid key={editionKey} kind="novel" disabled={!!busy} entries={detail.edition.chapters.map(chapter=>{
+              const name=chapterLabel(chapter);
+              // Labels may be named or locked chapters. Never use an ordinal
+              // as a chapter identity; open only the original source path.
+              const label=/^chapter\s+(\d+(?:\.\d+)?)(?:\s|$|:|-)/i.exec(name)?.[1]??name;
+              return {key:chapter.path,name,label,locked:chapterLocked(chapter),current:chapter.path===(currentChapter??primaryChapter?.path),
+                open:()=>void readChapter(detail,chapter,priorChapter?.path===chapter.path?resume?.paragraph:0)};
+            })}/></details>}
             {busy==='chapter'&&<p role="status" className="tsugi-novel-feedback"><Trans>Opening chapter…</Trans></p>}
             {busy==='download'&&<p role="status" className="tsugi-novel-feedback"><Trans>Saving chapter for offline reading…</Trans></p>}
             {downloadState==='error'&&<p className="tsugi-novel-feedback"><Trans>Chapter downloads are unavailable on this device.</Trans></p>}
@@ -1434,7 +1442,16 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
             {detail.loadedPage<detail.edition.totalPages&&<button type="button" className="tsugi-read-action tsugi-lnreader-more" disabled={!!busy}
               onClick={()=>void loadMoreChapters(detail)}><Trans>Load more chapters</Trans></button>}
           </div>
-          {detail.edition.summary&&<aside className="yomi-series-summary tsugi-novel-synopsis"><h3><Trans>About this story</Trans></h3><p className="yomi-series-synopsis">{detail.edition.summary}</p></aside>}
+          <aside className="yomi-series-summary tsugi-novel-synopsis reader-series-inspector">
+            {priorChapter&&<section className="reader-series-progress"><h3><TsugiIcon name="history" aria-hidden/><Trans>Reading position</Trans></h3><p className="reader-series-position"><bdi>{chapterLabel(priorChapter)}</bdi></p>{resumeParagraph!==undefined&&<p className="reader-series-position-note"><Trans id="Paragraph {resumeParagraph}">Paragraph {resumeParagraph}</Trans></p>}</section>}
+            {detail.edition.summary&&<><h3><Trans>About this story</Trans></h3><p className="yomi-series-synopsis">{detail.edition.summary}</p></>}
+            <section className="reader-series-details"><h3><Trans>Series details</Trans></h3><dl className="yomi-facts">
+              <div><dt><Trans>Source</Trans></dt><dd><bdi>{detail.source.name}</bdi></dd></div>
+              <div className="reader-series-fact-count"><dt>{detail.loadedPage<detail.edition.totalPages?<Trans>Loaded chapters</Trans>:<Trans>Source chapters</Trans>}</dt><dd>{detail.edition.chapters.length}</dd></div>
+              {detail.edition.author&&<div><dt><Trans>Author</Trans></dt><dd><bdi>{detail.edition.author}</bdi></dd></div>}
+              <div><dt><Trans>Format</Trans></dt><dd><Trans>Novel</Trans></dd></div>
+            </dl></section>
+          </aside>
         </div>
       </div>
     </div>}
