@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { assertReaderHeroSeam } from './reader-resume-browser.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +76,7 @@ export async function verifySeriesMetadataBrowser({browser,origin,installDesktop
           await port.evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
           assert.ok(await hero.evaluate(el=>el.getBoundingClientRect().height>=580),'signature cinematic hero remains tall');
           assert.ok(await port.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'no compact overflow');
+          await assertReaderHeroSeam(page,hero);
           if(screenshotDir)await page.screenshot({path:join(screenshotDir,'series-real-metadata-hero-'+width+'.png')});
           await table.locator('.tsugi-reading-list-header').evaluate(el=>el.scrollIntoView({block:'start'}));
           await port.evaluate(el=>el.scrollBy({top:-86,behavior:'instant'}));

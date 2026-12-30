@@ -1,4 +1,4 @@
-import { assertStableReaderNavigation } from './reader-resume-browser.mjs';
+import { assertStableReaderNavigation, assertReaderHeroSeam } from './reader-resume-browser.mjs';
 import { assertFlatDetailBack } from './flat-hero-icon-check.mjs';
 import { novelCardMenu } from './light-novel-browser.mjs';
 import assert from 'node:assert/strict';
@@ -341,6 +341,11 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await chapterFilter.fill('');
     await picker.locator('.reader-edition-hero [data-ui="series-backdrop"][data-artwork-provider="source"] img').waitFor();
     assert.deepEqual(artworkLookups(),beforeEditionArt,'working novel source cover is reused without a title lookup');
+    for(const width of [2048,440]){
+      await page.setViewportSize({width,height:width===2048?1124:920});
+      await assertReaderHeroSeam(page,picker.locator('.reader-edition-hero'));
+    }
+    await page.setViewportSize({width:1440,height:900});
     const back=picker.getByRole('button',{name:'Back to results',exact:true});
     const startReading=picker.getByRole('button',{name:'Start reading',exact:true});
     await page.emulateMedia({reducedMotion:'no-preference'});

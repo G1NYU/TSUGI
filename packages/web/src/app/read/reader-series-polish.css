@@ -351,3 +351,18 @@
   :root[data-host='desktop'] .yomi-workspace .reader-novel-edition .tsugi-series-actions > button:first-child {background:ButtonFace!important;color:ButtonText!important;}
   .reader-novel-edition .tsugi-novel-chapter-item[data-current-chapter='true'] {outline:1px solid Highlight;}
 }
+
+/* Detail hero artwork and its readable overlay must dissolve together. The
+   surrounding workspace already paints the artwork-tinted page; masking only
+   the image leaves the independent dark overlay as a visible hard edge. */
+:root[data-host='desktop'] .yomi-workspace :is(.reader-manga-edition,.reader-novel-edition) .reader-edition-hero {
+  --reader-series-bottom-fade:linear-gradient(to bottom,#000 0%,#000 57%,rgba(0,0,0,.96) 65%,rgba(0,0,0,.74) 75%,rgba(0,0,0,.37) 85%,rgba(0,0,0,.08) 94%,transparent 100%);
+  background-color:transparent;
+  background-image:none;
+}
+:root[data-host='desktop'] .yomi-workspace :is(.reader-manga-edition,.reader-novel-edition) .reader-edition-hero > [data-ui='series-backdrop'],
+:root[data-host='desktop'] .yomi-workspace :is(.reader-manga-edition,.reader-novel-edition) .yomi-series-hero.reader-edition-hero::after {
+  mask-image:var(--reader-series-bottom-fade);
+  mask-repeat:no-repeat;
+  mask-size:100% 100%;
+}

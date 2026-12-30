@@ -498,6 +498,48 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
   await verifyMangaChapterGrid({browser,origin,installDesktopFixture,screenshotDir});
 }
 
+// Rendered-pixel witness at the real hero boundary. A color gradient that
+// ends in an opaque hard-coded canvas can pass geometry but creates a seam.
+// Both artwork and its readable overlay must dissolve to the underlying page.
+export async function assertReaderHeroSeam(page,hero){
+  const before=await hero.evaluate(el=>{
+    const port=el.closest('.tsugi-reading-content');
+    if(!port)throw Error('Reader scroll port missing');
+    const art=el.querySelector('[data-ui="series-backdrop"]');
+    if(!art)throw Error('Reader artwork layer missing');
+    const a=getComputedStyle(art),b=getComputedStyle(el,'::after'),c=getComputedStyle(el);
+    const top=port.scrollTop,r=port.getBoundingClientRect();
+    const bottom=el.getBoundingClientRect().bottom;
+    const target=Math.min(innerHeight-48,Math.max(140,r.top+r.height*.73));
+    port.scrollTo({top:top+bottom-target,behavior:'instant'});
+    return {top,artMask:a.maskImage,overlayMask:b.maskImage,bg:c.backgroundColor};
+  });
+  assert.equal(before.artMask,before.overlayMask,'art and independent readability overlay use the same fade');
+  assert.match(before.artMask,/linear-gradient\(/);
+  assert.match(before.artMask,/rgba\(0, 0, 0, 0\) 100%\)$/);
+  assert.equal(before.bg,'rgba(0, 0, 0, 0)','hero does not paint a conflicting solid background');
+  try{
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    const bounds=await hero.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,bottom:r.bottom,right:r.right,width:innerWidth,height:innerHeight}});
+    const y=Math.round(bounds.bottom);
+    assert.ok(y>=2&&y<=bounds.height-2,'actual hero boundary must be visible to evaluate pixels');
+    const png=await page.screenshot({animations:'disabled'});
+    const proof=await page.evaluate(async({data,bounds,y})=>{
+      const binary=atob(data),bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
+      const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+      const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
+      const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0);bitmap.close();
+      const scale=c.width/bounds.width;
+      const sy=Math.round(y*scale),start=Math.max(0,Math.round((Math.max(76,bounds.x+12))*scale)),end=Math.min(c.width,Math.round((bounds.right-12)*scale));
+      const a=ctx.getImageData(start,sy-1,end-start,2).data,span=end-start,deltas=[];
+      for(let x=0;x<span;x++)deltas.push(Math.max(...[0,1,2].map(k=>Math.abs(a[x*4+k]-a[(x+span)*4+k]))));
+      deltas.sort((a,b)=>a-b);return {samples:span,p95:deltas[Math.floor(span*.95)],max:deltas.at(-1),width:bounds.width};
+    },{data:png.toString('base64'),bounds,y});
+    assert.ok(proof.samples>=100&&proof.p95<=3&&proof.max<=8,'no hard horizontal hero boundary: '+JSON.stringify(proof));
+    console.log('Reader hero blend pixels',JSON.stringify(proof));
+  }finally{await hero.evaluate((el,top)=>el.closest('.tsugi-reading-content').scrollTo({top,behavior:'instant'}),before.top);}
+}
+
 // Observe every rendered frame through the duration of the retired full-hero
 // morph. This catches an artwork-only flash even when the final screenshot is fine.
 export async function assertStableReaderNavigation(page,action,selector,{detail=false,screenshot}={}){
