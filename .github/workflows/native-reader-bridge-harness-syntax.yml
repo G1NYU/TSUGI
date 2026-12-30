@@ -30,8 +30,11 @@ jobs:
           $witness=[regex]::Match($source,"(?s)Add-Type -TypeDefinition @'\r?\n(.*?)\r?\n'@")
           if(!$witness.Success){throw 'Independent C# process token witness missing'}
           Add-Type -TypeDefinition $witness.Groups[1].Value
-          if(!('TsugiContainedTokenWitness' -as [type]) -or !('TsugiOwnedLocalDialog' -as [type])){throw 'Independent C# witness failed compilation'}
-          if(![TsugiOwnedLocalDialog].GetMethod('ReviewConsent')){throw 'Exact owned consent witness missing'}
+          if(!('TsugiContainedTokenWitness' -as [type]) -or !('TsugiOwnedLocalDialog' -as [type]) -or !('TsugiGenerationFileWitness' -as [type])){throw 'Independent C# witness failed compilation'}
+          if(![TsugiOwnedLocalDialog].GetMethod('ReviewConsent') -or ![TsugiOwnedLocalDialog].GetMethod('ReviewVisible')){throw 'Exact owned consent witness missing'}
+          $c=Get-Content -LiteralPath "$p/native-reader-consent.json" -Raw | ConvertFrom-Json
+          if($c.schema -ne 1 -or $c.fixtureOnly -ne $true -or $c.packageName -cne 'eu.kanade.tachiyomi.extension.en.tsugilab' -or $c.versionCode -ne 106001 -or $c.jarBytes -ne 9467 -or $c.jarSha256 -cne 'd9574e745662eb3fa464db345bdc37ce4f67f7ca3de6c6d4c853ffc1158868ea' -or $c.hostManifestSha256 -cne 'f6aa80cabc79b2612c8a1f0c351df633cd4cb48d0f1ed071fd9fea02b30a7a4e' -or $c.repositoryIndex -cne 'https://fixture.invalid/index.pb'){throw 'Exact authored consent fixture pins changed'}
+          Write-Host "Consent contract SHA256 $((Get-FileHash -LiteralPath "$p/native-reader-consent.json" -Algorithm SHA256).Hash.ToLowerInvariant())"
           node --check "$p/actual-reader-webview.mjs"
           if($LASTEXITCODE -ne 0){throw 'Node parser failed'}
           $f=Get-Content -LiteralPath "$p/mango-authored-fixture.json" -Raw | ConvertFrom-Json

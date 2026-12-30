@@ -15,6 +15,7 @@ param(
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$RendererSource,
   [Parameter(Mandatory)][long]$RendererArtifact,
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$RendererArchiveSha256,
+  [Parameter(Mandatory)][ValidateSet('ephemeral','persistent')][string]$HostStageMode,
   [Parameter(Mandatory)][string]$ConsentContract,
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ConsentContractSha256,
   [Parameter(Mandatory)][string]$CommonScript,
@@ -54,7 +55,7 @@ Assert-Hash $exe $ExeSha256
 Assert-Hash $FixtureManifest $FixtureSha256
 Assert-Hash $ConsentContract $ConsentContractSha256
 $consent=Get-Content -LiteralPath $ConsentContract -Raw|ConvertFrom-Json
-if($consent.schema -ne 1 -or $consent.fixtureOnly -ne $true -or $consent.packageName -cne 'tsugi.bench' -or $consent.versionCode -ne 16001 -or $consent.jarSha256 -cnotmatch '^[0-9a-f]{64}$' -or $consent.repositoryMode -cnotin @('explicit-add','passive-native')){throw 'Wrong exact authored consent fixture contract'}
+if($consent.schema -ne 1 -or $consent.fixtureOnly -ne $true -or $consent.packageName -cne 'eu.kanade.tachiyomi.extension.en.tsugilab' -or $consent.versionCode -ne 106001 -or $consent.versionName -cne '1.6.1' -or $consent.jarSha256 -cne 'd9574e745662eb3fa464db345bdc37ce4f67f7ca3de6c6d4c853ffc1158868ea' -or $consent.jarBytes -ne 9467 -or $consent.signerSha256 -cne '81accee7474871db64c9beac7e5c6f82ba0f223e90c32a6a97f1b796db35150e' -or $consent.hostManifestSha256 -cne $HostManifestSha256 -or $consent.repositoryMode -cne 'explicit-add' -or $consent.repositoryIndex -cne 'https://fixture.invalid/index.pb'){throw 'Wrong exact authored consent fixture contract'}
 if(($consent.sourceIds -join ',') -cne '-922337203685477000,0,922337203685477000'){throw 'Wrong approved native source identity scope'}
 if(!$consent.admissionConfirmation.title -or !$consent.admissionConfirmation.message -or !$consent.admissionConfirmation.message.Contains($consent.packageName)){throw 'Missing exact authored native consent text'}
 $consentSteps=@()
@@ -67,6 +68,25 @@ $consentSteps+=@(
 )
 Assert-Hash $hostManifest $HostManifestSha256
 $hostManifestDocument=Get-Content -LiteralPath $hostManifest -Raw | ConvertFrom-Json
+# Independently derive the full 256-bit lowercase base32 generation key.
+# No prefix truncation or case-normalized path aliases are accepted.
+function ManifestBase32([string]$Digest){
+  $alphabet='abcdefghijklmnopqrstuvwxyz234567'
+  $bytes=[Convert]::FromHexString($Digest)
+  if($bytes.Length -ne 32){throw 'Wrong immutable manifest digest length'}
+  $buffer=0;$bits=0;$name=[Text.StringBuilder]::new()
+  foreach($value in $bytes){
+    $buffer=($buffer -shl 8) -bor [int]$value;$bits+=8
+    while($bits -ge 5){$bits-=5;$null=$name.Append($alphabet[($buffer -shr $bits) -band 31]);$buffer=$buffer -band ((1 -shl $bits)-1)}
+  }
+  if($bits){$null=$name.Append($alphabet[($buffer -shl (5-$bits)) -band 31])}
+  $key=$name.ToString()
+  if($key -cnotmatch '^[a-z2-7]{52}$'){throw 'Generation key changed'}
+  return $key
+}
+$hostGenerationKey=ManifestBase32 $HostManifestSha256
+$expectedStageRelative=if($HostStageMode -ceq 'persistent'){"g-$hostGenerationKey/jre/bin/java.exe"}else{$null}
+$generationFileId=$null
 $javaAsset=@($hostManifestDocument.files|Where-Object {$_.path -ceq 'jre/bin/java.exe'})
 if($javaAsset.Count -ne 1 -or $javaAsset[0].sha256 -cnotmatch '^[0-9a-f]{64}$'){throw 'Exact staged Java identity absent from signed fixture manifest'}
 $javaSha=[string]$javaAsset[0].sha256
@@ -77,11 +97,11 @@ if(@(Get-Process -Name Tsugi -ErrorAction SilentlyContinue|Where-Object {$_.Path
 $data=Join-Path $workerTemp ('TSUGI-native-reader-fixture-'+[Guid]::NewGuid().ToString('N'))
 if(Test-Path -LiteralPath $data){throw 'Private Reader profile already exists'}
 New-Item -ItemType Directory -Path $data | Out-Null
-[IO.File]::WriteAllText((Join-Path $data '.tsugi-native-reader-fixture'),"TSUGI NATIVE READER FIXTURE 1`n",[Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText((Join-Path $data '.tsugi-native-reader-fixture'),"TSUGI NATIVE READER AUTHORED CALLBACK 1`n",[Text.UTF8Encoding]::new($false))
 $env:TSUGI_NATIVE_READER_FIXTURE_PROFILE=$data
 $env:TSUGI_NATIVE_READER_FIXTURE_BUNDLE=$HostBundle
 $nativeDiagnosticInputs=[Collections.Generic.List[string]]::new()
-$report=[ordered]@{result='pending';candidate_commit=$CandidateCommit;consent_contract_sha256=$ConsentContractSha256;exe_sha256=$ExeSha256;renderer_source=$RendererSource;renderer_artifact=$RendererArtifact;renderer_archive_sha256=$RendererArchiveSha256;fixture_sha256=$FixtureSha256;host_manifest_sha256=$HostManifestSha256;real_standard_account=$true;iterations=@()}
+$report=[ordered]@{result='pending';candidate_commit=$CandidateCommit;host_stage_mode=$HostStageMode;host_generation_key=$hostGenerationKey;consent_contract_sha256=$ConsentContractSha256;exe_sha256=$ExeSha256;renderer_source=$RendererSource;renderer_artifact=$RendererArtifact;renderer_archive_sha256=$RendererArchiveSha256;fixture_sha256=$FixtureSha256;host_manifest_sha256=$HostManifestSha256;real_standard_account=$true;iterations=@()}
 $app=$null
 $originalDebug=$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
 # Independent standard-user process token witness. Query only the exact
@@ -196,10 +216,10 @@ public static class TsugiOwnedLocalDialog {
   // This helper is called only from the isolated standard-account fixture
   // with the exact title/message independently pinned by the admitted
   // authored registry contract. Never accept a renderer-supplied message.
-  public static bool ReviewConsent(uint expected,string title,string exactMessage,bool approve){
+  static IntPtr FindVerifiedReview(uint expected,string title,string exactMessage){
     if(String.IsNullOrWhiteSpace(title)||title.Length>120||String.IsNullOrWhiteSpace(exactMessage)||exactMessage.Length>1500)
       throw new InvalidOperationException("Invalid bounded authored review contract");
-    var dialog=Find(expected,title);if(dialog==IntPtr.Zero)return false;
+    var dialog=Find(expected,title);if(dialog==IntPtr.Zero)return IntPtr.Zero;
     string normalized=exactMessage.Replace("\r\n","\n");
     int matches=0;
     EnumChildWindows(dialog,(h,l)=>{
@@ -207,8 +227,13 @@ public static class TsugiOwnedLocalDialog {
       return true;
     },IntPtr.Zero);
     if(matches!=1)throw new InvalidOperationException("The exact authored native extension review text differs");
-    // Win32 MessageBoxW IDYES=6, IDNO=7: invoke the actual visible exact
-    // owned control, never a keyboard guess or renderer state injection.
+    return dialog;
+  }
+  public static bool ReviewVisible(uint expected,string title,string exactMessage){
+    return FindVerifiedReview(expected,title,exactMessage)!=IntPtr.Zero;
+  }
+  public static bool ReviewConsent(uint expected,string title,string exactMessage,bool approve){
+    var dialog=FindVerifiedReview(expected,title,exactMessage);if(dialog==IntPtr.Zero)return false;
     Click(dialog,expected,approve?6:7);
     return true;
   }
@@ -219,6 +244,33 @@ public static class TsugiOwnedLocalDialog {
     EnumChildWindows(dialog,(h,l)=>{if(Owns(h,expected)&&IsWindowVisible(h)&&Name(h,false)=="Static"&&ControlText(h)==expectedText)matches++;return true;},IntPtr.Zero);
     if(matches!=1)throw new InvalidOperationException("Exact reviewed local import confirmation differs");
     Click(dialog,expected,6);return true;
+  }
+}
+
+
+public static class TsugiGenerationFileWitness {
+  [StructLayout(LayoutKind.Sequential)]
+  struct FileInfo {
+    public uint Attributes;
+    public System.Runtime.InteropServices.ComTypes.FILETIME Creation,LastAccess,LastWrite;
+    public uint VolumeSerial,SizeHigh,SizeLow,Links,IndexHigh,IndexLow;
+  }
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+  static extern IntPtr CreateFileW(string path,uint access,uint share,IntPtr security,uint disposition,uint flags,IntPtr template);
+  [DllImport("kernel32.dll",SetLastError=true)]
+  static extern bool GetFileInformationByHandle(IntPtr handle,out FileInfo info);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+  public static string FileIdentity(string path){
+    // Query a previously hash-verified ordinary owned fixture executable,
+    // never run it or follow a reparse point/alternate file name.
+    IntPtr h=CreateFileW(path,0x80,7,IntPtr.Zero,3,0x00200000,IntPtr.Zero);
+    if(h==new IntPtr(-1))throw new InvalidOperationException("Cannot query exact protected generation file");
+    try {
+      FileInfo info;
+      if(!GetFileInformationByHandle(h,out info)||(info.Attributes&0x400)!=0||info.Links!=1)
+        throw new InvalidOperationException("Generation file identity not ordinary/singular");
+      return info.VolumeSerial.ToString("x8")+":"+info.IndexHigh.ToString("x8")+info.IndexLow.ToString("x8");
+    }finally{CloseHandle(h);}
   }
 }
 
@@ -241,9 +293,11 @@ function Assert-NoLegacyRuntime([Diagnostics.Process]$App,[switch]$RequireState)
   $javaWitness=@{}
   foreach($java in @($actual|Where-Object {$_.Name -match '^(?i:javaw?\.exe)$'})){
     if(!$java.ExecutablePath){throw 'Exact contained host executable path unavailable'}
-    $hostRoot=Join-Path $data 'native-reader-host-fixtures'
+    $hostRoot=Join-Path $data $(if($HostStageMode -ceq 'persistent'){'reader-host'}else{'native-reader-host-fixtures'})
     $relative=[IO.Path]::GetRelativePath($hostRoot,[IO.Path]::GetFullPath($java.ExecutablePath)).Replace('\','/')
-    if($relative -cnotmatch '^stage-[0-9a-f]{32}/jre/bin/java\.exe$'){throw 'Unexpected native-owned stage/executable'}
+    if($HostStageMode -ceq 'persistent'){
+      if($relative -cne $expectedStageRelative){throw 'Unexpected native-owned immutable generation executable'}
+    }elseif($relative -cnotmatch '^stage-[0-9a-f]{32}/jre/bin/java\.exe$'){throw 'Unexpected native-owned stage/executable'}
     $stageExe=Join-Path $hostRoot $relative
     foreach($part in @((Join-Path $hostRoot ($relative.Split('/')[0])),(Split-Path -Parent $stageExe),$stageExe)){
       if((Get-Item -LiteralPath $part).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Contained host stage has unexpected reparse point'}
@@ -255,9 +309,28 @@ function Assert-NoLegacyRuntime([Diagnostics.Process]$App,[switch]$RequireState)
   }
   if(@($actual|Where-Object {$_.CommandLine -match '(?i)Suwayomi-Server\.jar|suwayomi\.tachidesk'}).Count){throw 'Legacy heavy Reader server started'}
   if((Test-Path -LiteralPath (Join-Path $data 'reading/database.mv.db')) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'TSUGI/reading/database.mv.db'))){throw 'Legacy heavy database appeared in fresh native Reader profile'}
-  if($RequireState -and !(Test-Path -LiteralPath (Join-Path $data 'native-reader-fixture-v3') -PathType Container)){throw 'Actual native profile state absent'}
+  if($RequireState -and !(Test-Path -LiteralPath (Join-Path $data 'native-reader-authored-admission-v1') -PathType Container)){throw 'Actual native profile state absent'}
   if(@($actual|Where-Object {$_.Name -ieq 'msedgewebview2.exe'}).Count -lt 1){throw 'Actual bundled app WebView2 process missing'}
   return @($actual|ForEach-Object { $row=@{pid=[int]$_.ProcessId;name=$_.Name}; if($javaWitness.ContainsKey($row.pid)){$row.host=$javaWitness[$row.pid]};$row })
+}
+function Assert-ProtectedGeneration {
+  if($HostStageMode -cne 'persistent'){return}
+  $root=Join-Path $data 'reader-host'
+  $generation='g-'+$hostGenerationKey
+  if(!(Test-Path -LiteralPath $root -PathType Container)){throw 'Actual persistent host root absent'}
+  if((Get-Item -LiteralPath $root).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Persistent host root reparse point'}
+  $dirs=@(Get-ChildItem -LiteralPath $root -Directory -Force)
+  $generations=@($dirs|Where-Object {$_.Name -cmatch '^g-[a-z2-7]{52}$'})
+  if($generations.Count -ne 1 -or $generations[0].Name -cne $generation -or @($dirs|Where-Object {$_.Name -like 'p-*'}).Count){throw 'Persistent stage generation duplicated or pending'}
+  $exe=Join-Path $root $expectedStageRelative
+  foreach($part in @((Join-Path $root $generation),(Split-Path -Parent $exe),$exe)){
+    if((Get-Item -LiteralPath $part).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Persistent generation unexpected link'}
+  }
+  Assert-Hash $exe $javaSha
+  $identity=[TsugiGenerationFileWitness]::FileIdentity($exe)
+  if($script:generationFileId -and $script:generationFileId -cne $identity){throw 'Persistent generation was replaced/copied across actual app restart'}
+  $script:generationFileId=$identity
+  return @{key=$hostGenerationKey;file_identity=$identity;java_sha256=$javaSha;generation_count=$generations.Count}
 }
 function Assert-HomeLocal([Diagnostics.Process]$App) {
   $tree=@()
@@ -333,11 +406,14 @@ function Invoke-ActualUi([string]$Mode,[string]$Output,[string]$Prior=''){
         $requestPath="$Output.consent-$($step.id).request"
         if(Test-Path -LiteralPath $requestPath -PathType Leaf){
           if([IO.File]::ReadAllText($requestPath) -cne 'ready'){throw 'Wrong GUI consent checkpoint request'}
-          if([TsugiOwnedLocalDialog]::ReviewConsent([uint32]$app.Id,$step.title,$step.message,[bool]$step.approve)){
+          if([TsugiOwnedLocalDialog]::ReviewVisible([uint32]$app.Id,$step.title,$step.message)){
+            $preConsentTree=@(Assert-NoLegacyRuntime $app)
+            if(@($preConsentTree|Where-Object {$_.name -match '^(?i:javaw?\.exe)$'}).Count){throw 'Extension host running before exact native consent'}
+            if(![TsugiOwnedLocalDialog]::ReviewConsent([uint32]$app.Id,$step.title,$step.message,[bool]$step.approve)){throw 'Exact owned consent dialog changed before decision'}
             $decision=if($step.approve){'accepted'}else{'declined'}
             $normalized=$step.message.Replace("`r`n","`n")
             $msgHash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($normalized))).ToLowerInvariant()
-            $consentWitness+=@(@{step=$step.id;decision=$decision;native_dialog_title=$step.title;exact_message_sha256=$msgHash;pid=$app.Id})
+            $consentWitness+=@(@{step=$step.id;decision=$decision;native_dialog_title=$step.title;exact_message_sha256=$msgHash;pre_consent_java=0;pid=$app.Id})
             [IO.File]::WriteAllText("$Output.consent-$($step.id).verified",$decision)
             $consentIndex++
           }
@@ -382,7 +458,7 @@ try{
   $admission=Invoke-ActualUi 'admission' (Join-Path $Evidence 'admission-first.json') $ConsentContract
   if(!$admission.phases.decline_no_activation -or !$admission.phases.decline_no_host_verified -or !$admission.phases.accepted_exact_review -or !$admission.phases.actual_admission){throw 'Real native decline/accept state witness incomplete'}
   $tree=@(Assert-NoLegacyRuntime $app)
-  $report.iterations+=@(@{phase='admission-first';pid=$firstPID;actual_ui=$admission;processes=$tree})
+  $report.iterations+=@(@{phase='admission-first';pid=$firstPID;actual_ui=$admission;processes=$tree;generation=(Assert-ProtectedGeneration)})
   # Reopen the exact same still-empty library after actual accepted consent;
   # prove Home and passive installed metadata need no extension host.
   $admissionPid=$app.Id
@@ -398,11 +474,11 @@ try{
   $admission=Invoke-ActualUi 'admission-restart' (Join-Path $Evidence 'admission-restart.json') $ConsentContract
   if(!$admission.phases.durable_admission -or !$admission.phases.passive_installed_metadata_no_host){throw 'Actual durable admitted registry state not verified'}
   $tree=@(Assert-NoLegacyRuntime $app)
-  $report.iterations+=@(@{phase='admission-restart';pid=$app.Id;actual_ui=$admission;processes=$tree})
+  $report.iterations+=@(@{phase='admission-restart';pid=$app.Id;actual_ui=$admission;processes=$tree;generation=(Assert-ProtectedGeneration)})
   $firstPID=$app.Id; $firstStarted=$app.StartTime
   $first=Invoke-ActualUi 'first' $firstOutput
   $tree=Assert-NoLegacyRuntime $app -RequireState
-  $report.iterations+=@(@{phase='first';pid=$firstPID;actual_ui=$first;processes=$tree})
+  $report.iterations+=@(@{phase='first';pid=$firstPID;actual_ui=$first;processes=$tree;generation=(Assert-ProtectedGeneration)})
   if(!$first.phases.cover_verified){throw 'Source cover not proven'}
   Close-ExactApp $app $exe
   $app.Dispose()
@@ -417,7 +493,7 @@ try{
   $resume=Invoke-ActualUi 'resume' $resumeOutput $firstOutput
   if($resume.chapter_id -cne $first.chapter_id -or $resume.phases.restarted_partial.index -ne 1 -or $resume.phases.restarted_partial.sha256 -cne $first.phases.partial.sha256){throw 'Native resume identity or decoded bytes changed after restart'}
   $tree=Assert-NoLegacyRuntime $app -RequireState
-  $report.iterations+=@(@{phase='restarted-offline';pid=$app.Id;actual_ui=$resume;processes=$tree})
+  $report.iterations+=@(@{phase='restarted-offline';pid=$app.Id;actual_ui=$resume;processes=$tree;generation=(Assert-ProtectedGeneration)})
   $localOutput=Join-Path $Evidence 'local.json'
   $local=Invoke-ActualUi 'local' $localOutput $localManifest
   Assert-Hash $localFixturePath $localArchiveSha
@@ -436,7 +512,7 @@ try{
   Assert-Hash $localFixturePath $localArchiveSha
   $tree=Assert-NoLegacyRuntime $app -RequireState
   if(@($tree|Where-Object {$_.name -match '^(?i:javaw?\.exe)$'}).Count){throw 'Local archive restart woke extension host'}
-  $report.iterations+=@(@{phase='local-restarted';pid=$app.Id;actual_ui=$localResume;processes=$tree;original_cbz_unchanged=$true})
+  $report.iterations+=@(@{phase='local-restarted';pid=$app.Id;actual_ui=$localResume;processes=$tree;original_cbz_unchanged=$true;generation=(Assert-ProtectedGeneration)})
   Close-ExactApp $app $exe
   $app.Dispose()
   $app=$null

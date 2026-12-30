@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "fixtureOnly": true,
+  "actorReviewSource": "b54d7b2cb8f4a6ef0c93c0ab9ef97fb653f61e6d",
+  "hostManifestSha256": "f6aa80cabc79b2612c8a1f0c351df633cd4cb48d0f1ed071fd9fea02b30a7a4e",
+  "packageName": "eu.kanade.tachiyomi.extension.en.tsugilab",
+  "versionCode": 106001,
+  "versionName": "1.6.1",
+  "jarSha256": "d9574e745662eb3fa464db345bdc37ce4f67f7ca3de6c6d4c853ffc1158868ea",
+  "jarBytes": 9467,
+  "signerSha256": "81accee7474871db64c9beac7e5c6f82ba0f223e90c32a6a97f1b796db35150e",
+  "sourceIds": [
+    "-922337203685477000",
+    "0",
+    "922337203685477000"
+  ],
+  "repositoryMode": "explicit-add",
+  "repositoryIndex": "https://fixture.invalid/index.pb",
+  "repositoryName": "TSUGI Authored Fixture Repository",
+  "reviewAction": "Install",
+  "installedAction": "Uninstall",
+  "requiredRowText": [
+    "TSUGI Authored Fixture",
+    "eu.kanade.tachiyomi.extension.en.tsugilab",
+    "1.6.1",
+    "TSUGI Authored Fixture Repository"
+  ],
+  "repositoryConfirmation": {
+    "title": "Tsugi reading repository",
+    "message": "Register only the private authored TSUGI test repository?\nRepository: https://fixture.invalid/index.pb\nSigner fingerprint: 81accee7474871db64c9beac7e5c6f82ba0f223e90c32a6a97f1b796db35150e\nNo third-party source is included."
+  },
+  "admissionConfirmation": {
+    "title": "Tsugi extension installation",
+    "message": "Load only the private authored Reader fixture?\nPackage: eu.kanade.tachiyomi.extension.en.tsugilab\nVersion: 1.6.1 (106001)\nSigner: 81accee7474871db64c9beac7e5c6f82ba0f223e90c32a6a97f1b796db35150e\nSHA-256: d9574e745662eb3fa464db345bdc37ce4f67f7ca3de6c6d4c853ffc1158868ea\nBytes: 9467\nSource IDs: -922337203685477000, 922337203685477000"
+  }
+}

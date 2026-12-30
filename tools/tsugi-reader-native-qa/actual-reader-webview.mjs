@@ -193,16 +193,16 @@ async function verifyActualAdmission(restarted=false){
    // signed-receipt actor build; it never comes from registry renderer data.
    const contract=JSON.parse(await fs.readFile(firstEvidencePath,'utf8'));
    assert.equal(contract.schema,1);assert.equal(contract.fixtureOnly,true);
-   assert.equal(contract.packageName,'tsugi.bench');assert.equal(contract.versionCode,16001);
-   assert.match(contract.jarSha256,/^[a-f0-9]{64}$/);
+   assert.equal(contract.packageName,'eu.kanade.tachiyomi.extension.en.tsugilab');assert.equal(contract.versionCode,106001);assert.equal(contract.versionName,'1.6.1');
+   assert.equal(contract.jarSha256,'d9574e745662eb3fa464db345bdc37ce4f67f7ca3de6c6d4c853ffc1158868ea');assert.equal(contract.jarBytes,9467);assert.equal(contract.signerSha256,'81accee7474871db64c9beac7e5c6f82ba0f223e90c32a6a97f1b796db35150e');assert.equal(contract.hostManifestSha256,'f6aa80cabc79b2612c8a1f0c351df633cd4cb48d0f1ed071fd9fea02b30a7a4e');
    assert.deepEqual(contract.sourceIds,['-922337203685477000','0','922337203685477000']);
-   assert.ok(['explicit-add','passive-native'].includes(contract.repositoryMode));
+   assert.equal(contract.repositoryMode,'explicit-add');assert.equal(contract.repositoryIndex,'https://fixture.invalid/index.pb');assert.equal(contract.repositoryName,'TSUGI Authored Fixture Repository');
    const repo=new URL(contract.repositoryIndex);
    assert.equal(repo.protocol,'https:');assert.ok(!repo.username&&!repo.password&&!repo.hash);
    assert.ok(typeof contract.repositoryName==='string'&&contract.repositoryName.length>0&&contract.repositoryName.length<120);
    for(const label of [contract.reviewAction,contract.installedAction])assert.ok(typeof label==='string'&&label.trim()===label&&label.length>0&&label.length<80);
    assert.ok(Array.isArray(contract.requiredRowText)&&contract.requiredRowText.length>=2&&contract.requiredRowText.length<=12&&contract.requiredRowText.every(x=>typeof x==='string'&&x.length>0&&x.length<180));
-   assert.ok(contract.admissionConfirmation?.title&&contract.admissionConfirmation?.message,'Exact real native review contract required');
+   assert.equal(contract.admissionConfirmation?.title,'Tsugi extension installation');assert.equal(contract.repositoryConfirmation?.title,'Tsugi reading repository');
    assert.ok(contract.admissionConfirmation.message.includes(contract.packageName),'Review identifies exact signed package');
    // The UI review message is fixed from the accepted actor source and exact
    // fixture receipt. No arbitrary renderer command or consent token is sent.
