@@ -195,7 +195,7 @@ try{
  await fs.writeFile(evidencePath,JSON.stringify(report,null,2));
  console.log('NATIVE_READER_UI '+JSON.stringify(report));
 }catch(e){
- const state=await evaluate("(()=>({headings:Array.from(document.querySelectorAll('h1,h2,h3')).map(x=>x.textContent.trim()).slice(0,20),buttons:Array.from(document.querySelectorAll('button')).filter(x=>x.getBoundingClientRect().width>0).map(x=>x.getAttribute('aria-label')||x.textContent.trim()).filter(Boolean).slice(0,40)}))()").catch(()=>null);
+ const state=await evaluate("(()=>({alerts:Array.from(document.querySelectorAll('[role=alert]')).map(x=>x.textContent.trim()).slice(0,8),headings:Array.from(document.querySelectorAll('h1,h2,h3')).map(x=>x.textContent.trim()).slice(0,20),buttons:Array.from(document.querySelectorAll('button')).filter(x=>x.getBoundingClientRect().width>0).map(x=>x.getAttribute('aria-label')||x.textContent.trim()).filter(Boolean).slice(0,40)}))()").catch(()=>null);
  console.error('Disposable actual UI witness: '+JSON.stringify(state));
  await snap('failed').catch(()=>{});
  throw e;

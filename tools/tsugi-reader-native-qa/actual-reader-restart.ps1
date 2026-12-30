@@ -171,7 +171,10 @@ function Start-Actual {
   $l.Start()
   try{$script:port=$l.LocalEndpoint.Port}finally{$l.Stop()}
   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=$script:port --remote-debugging-address=127.0.0.1"
-  $p=Start-Process -FilePath $exe -WorkingDirectory $AppRoot -PassThru
+  $launchTag=[Guid]::NewGuid().ToString('N')
+  $stdout=Join-Path $Evidence ('native-app-'+$launchTag+'.stdout.log')
+  $stderr=Join-Path $Evidence ('native-app-'+$launchTag+'.stderr.log')
+  $p=Start-Process -FilePath $exe -WorkingDirectory $AppRoot -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
   $visible=Wait-ExactApp $exe $ExeSha256 0 90000
   if($p.Id -ne $visible.Id -or $p.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId){throw 'Actual portable app did not own expected window/session'}
   return $visible
