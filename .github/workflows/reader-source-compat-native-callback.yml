@@ -1,0 +1,183 @@
+name: Source-owned callback native runtime static assembly
+on:
+  push:
+    branches: [research/tsugi-reader-thin-callback-qa]
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
+jobs:
+  callback-static:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    outputs:
+      agent-id: ${{ steps.agent-upload.outputs.artifact-id }}
+      agent-digest: ${{ steps.agent-upload.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exact accepted thin artifact and reviewed pinned Windows compiler
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52791173076'
+          $a=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18258800731'
+          if ($run.head_sha -cne 'd6a80d36d8ee28c78b402495b9b97b411d764d3a' -or $run.conclusion -cne 'success' -or $a.name -cne 'windows-thin-authored-fixture-bundle' -or $a.expired -or $a.size_in_bytes -ne 156089140 -or $a.digest -cne 'sha256:d5564de3f3e5c625ca01ff5bf23ca7682c961872bc5b752086744c53e0a43480' -or $a.workflow_run.id -ne 52791173076) {throw 'Exact accepted Windows source runtime required'}
+          $archive=Join-Path $env:RUNNER_TEMP 'accepted-thin.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18258800731/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          python tools/reader-source-compat/stage-windows-jre.py (Join-Path $env:RUNNER_TEMP 'approved-windows-runtime')
+          if ($LASTEXITCODE -ne 0) {throw 'Exact approved compiler'}
+          python tools/reader-source-compat/build-callback-agent.py $archive (Join-Path $env:RUNNER_TEMP 'approved-windows-runtime/jdk') (Join-Path $env:RUNNER_TEMP 'agent-result')
+          if ($LASTEXITCODE -ne 0) {throw 'Reviewed agent/passive verifier compile'}
+      - id: agent-upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: exact-callback-agent-passive
+          path: ${{ runner.temp }}/agent-result/
+          if-no-files-found: error
+          retention-days: 7
+  locked-source:
+    needs: callback-static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    outputs:
+      transfer-id: ${{ steps.thin-transfer.outputs.artifact-id }}
+      transfer-digest: ${{ steps.thin-transfer.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Suwayomi/Suwayomi-Server
+          ref: 9f8cc818b5df6d0e7e10e0de415903635d2c04de
+          path: upstream-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b4f448f54e3aafd856021795a79729e03afcc0ac
+          path: authored-source
+          sparse-checkout: tools/tsugi-reader-mango-stdio-lab
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Exact accepted compiler and prior locked source inputs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          java -version 2>&1 | tee "$RUNNER_TEMP/compiler-version.log"
+          test "$JAVA_HOME" = '/opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64'
+          grep -F 'Temurin-21.0.13.1+2' "$RUNNER_TEMP/compiler-version.log"
+          curl -fsSL --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52786547391 > "$RUNNER_TEMP/prior-run.json"
+          curl -fsSL --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18256280846 > "$RUNNER_TEMP/prior-artifact.json"
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); a=json.load(open(sys.argv[2])); assert r["head_sha"]=="787a51b5af56231e61ab87ddb1e61fa705f6465f" and r["status"]=="completed" and r["conclusion"]=="success"; assert a["name"]=="minimal-source-compat-compile-witness" and not a["expired"] and a["size_in_bytes"]==77888 and a["digest"]=="sha256:09cb90c75b737543642cde50b6069d9d4c3505cb4587bcd2a0ce9040c97cc1d3" and a["workflow_run"]["id"]==52786547391' "$RUNNER_TEMP/prior-run.json" "$RUNNER_TEMP/prior-artifact.json"
+          curl -fsSL --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18256280846/zip -o "$RUNNER_TEMP/accepted-source-witness.zip"
+          unset GH_TOKEN
+          python tools/reader-source-compat/stage.py upstream-source authored-source "$RUNNER_TEMP/reader-source-compat"
+          python tools/reader-source-compat/replay-windows-locks.py "$RUNNER_TEMP/reader-source-compat" "$RUNNER_TEMP/accepted-source-witness.zip" "$RUNNER_TEMP/accepted-prior"
+          curl -fsSL --max-time 120 https://services.gradle.org/distributions/gradle-9.7.1-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "acd53f1edaf02f1a8ff99879f8a34b302661a057d9b063ae9e35b552f804d20a  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP/gradle"
+      - name: Exact same-run callback agent and passive verifier, reviewed owned source overlay
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGENT_ID: ${{ needs.callback-static.outputs.agent-id }}
+          AGENT_DIGEST: ${{ needs.callback-static.outputs.agent-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$AGENT_ID" =~ ^[0-9]+$ && "$AGENT_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          curl -fsSL --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$AGENT_ID" > "$RUNNER_TEMP/agent-meta.json"
+          python -c 'import json,sys,os; a=json.load(open(sys.argv[1])); assert a["name"]=="exact-callback-agent-passive" and not a["expired"] and a["digest"]=="sha256:"+os.environ["AGENT_DIGEST"] and a["workflow_run"]["id"]==int(os.environ["GITHUB_RUN_ID"]) and a["workflow_run"]["head_sha"]==os.environ["GITHUB_SHA"]' "$RUNNER_TEMP/agent-meta.json"
+          curl -fsSL --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$AGENT_ID/zip" -o "$RUNNER_TEMP/agent.zip"
+          unset GH_TOKEN
+          echo "$AGENT_DIGEST  $RUNNER_TEMP/agent.zip" | sha256sum -c -
+          python -c 'import zipfile,sys,pathlib,json,hashlib,os; z=zipfile.ZipFile(sys.argv[1]); d=pathlib.Path(sys.argv[2]); d.mkdir(); names={i.filename for i in z.infolist() if not i.is_dir()}; assert names=={"agent.jar","verifier/VerifyPassiveJar.class","agent-verifier-receipt.json"} and len([i for i in z.infolist() if not i.is_dir()])==3; z.extractall(d); r=json.loads((d/"agent-verifier-receipt.json").read_bytes()); assert r["source"]==os.environ["GITHUB_SHA"] and hashlib.sha256((d/"agent.jar").read_bytes()).hexdigest()==r["agentSha256"] and hashlib.sha256((d/"verifier/VerifyPassiveJar.class").read_bytes()).hexdigest()==r["verifierSha256"]' "$RUNNER_TEMP/agent.zip" "$RUNNER_TEMP/exact-agent"
+          python tools/reader-source-compat/apply-native-callback.py "$RUNNER_TEMP/reader-source-compat" tools/reader-source-compat/callback-java "$RUNNER_TEMP/exact-agent/agent.jar" tools/reader-source-compat
+      - name: Strict locked source rebuild and compare all accepted dependency bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/reader-source-compat"
+          export GRADLE_USER_HOME="$RUNNER_TEMP/compat-gradle-home"
+          "$RUNNER_TEMP/gradle/gradle-9.7.1/bin/gradle" --no-daemon --console=plain --max-workers=2 --dependency-verification=strict :compat:runtimeInventory 2>&1 | tee "$RUNNER_TEMP/source-compile.log"
+          cd "$GITHUB_WORKSPACE"
+          python tools/reader-source-compat/audit-native-callback.py "$RUNNER_TEMP/reader-source-compat" "$RUNNER_TEMP/accepted-prior" "$RUNNER_TEMP/exact-agent" 2>&1 | tee "$RUNNER_TEMP/source-fixture.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strict-locked-source-proof
+          path: |
+            ${{ runner.temp }}/compiler-version.log
+            ${{ runner.temp }}/source-compile.log
+            ${{ runner.temp }}/source-fixture.log
+            ${{ runner.temp }}/reader-source-compat/source-inventory.json
+            ${{ runner.temp }}/reader-source-compat/dependency-audit.json
+            ${{ runner.temp }}/accepted-prior/locked-inputs.json
+          retention-days: 7
+          if-no-files-found: warn
+      - id: thin-transfer
+        uses: actions/upload-artifact@v4
+        with:
+          name: exact-callback-source-transfer
+          path: ${{ runner.temp }}/reader-source-compat/windows-transfer/
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error
+  pair-windows:
+    needs: locked-source
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exact same-run source transfer plus prior approved Windows JRE bytes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRANSFER_ID: ${{ needs.locked-source.outputs.transfer-id }}
+          TRANSFER_DIGEST: ${{ needs.locked-source.outputs.transfer-digest }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:TRANSFER_ID -notmatch '^[0-9]+$' -or $env:TRANSFER_DIGEST -cnotmatch '^[a-f0-9]{64}$') {throw 'Exact same-run artifact identity required'}
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $a=Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$env:TRANSFER_ID"
+          if ($a.name -cne 'exact-callback-source-transfer' -or $a.expired -or $a.digest -cne ('sha256:'+$env:TRANSFER_DIGEST) -or $a.workflow_run.id -ne [long]$env:GITHUB_RUN_ID -or $a.workflow_run.head_sha -cne $env:GITHUB_SHA) {throw 'Wrong same-run exact transfer'}
+          $archive=Join-Path $env:RUNNER_TEMP 'source-transfer.zip'
+          Invoke-WebRequest -Headers $headers -Uri "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$env:TRANSFER_ID/zip" -OutFile $archive
+          $prior=Join-Path $env:RUNNER_TEMP 'accepted-thin.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18258800731/zip' -OutFile $prior
+          Remove-Item Env:GH_TOKEN
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $env:TRANSFER_DIGEST -or (Get-Item $archive).Length -ne $a.size_in_bytes) {throw 'Exact transfer archive bytes'}
+          python tools/reader-source-compat/pair-native-callback.py $archive $prior (Join-Path $env:RUNNER_TEMP 'native-callback-result') $env:TRANSFER_DIGEST
+          if ($LASTEXITCODE -ne 0) {throw 'Static exact native runtime assembly'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thin-native-callback-runtime-static
+          path: ${{ runner.temp }}/native-callback-result/reader-mango/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thin-native-callback-authored-source-static
+          path: ${{ runner.temp }}/native-callback-result/authored-lab/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thin-native-callback-proof
+          path: ${{ runner.temp }}/native-callback-result/proof/
+          if-no-files-found: error
+          retention-days: 7
