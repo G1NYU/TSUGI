@@ -108,8 +108,8 @@ function Get-Links([switch]$AllUsers) {
     $desktop = if ($AllUsers) { [Environment]::GetFolderPath('CommonDesktopDirectory') } elseif ($env:TSUGI_QA_DESKTOP) { $env:TSUGI_QA_DESKTOP } else { [Environment]::GetFolderPath('DesktopDirectory') }
     return @((Join-Path $programs 'TSUGI\TSUGI.lnk'),(Join-Path $desktop 'TSUGI.lnk'))
 }
-function Assert-Links([string]$Root,[switch]$AllUsers,[switch]$Legacy) {
-    $exe = if ($AllUsers -or $Legacy) { Join-Path $Root 'current/Tsugi.exe' } else { Join-Path $Root 'TsugiLauncher.exe' }
+function Assert-Links([string]$Root,[switch]$AllUsers,[switch]$Legacy,[switch]$MachineStable) {
+    $exe = if (($AllUsers -and -not $MachineStable) -or $Legacy) { Join-Path $Root 'current/Tsugi.exe' } else { Join-Path $Root 'TsugiLauncher.exe' }
     $working = Split-Path -Parent $exe
     $shell = New-Object -ComObject WScript.Shell
     $propertyShell = New-Object -ComObject Shell.Application

@@ -1,0 +1,157 @@
+name: TSUGI real public production OTA acceptance
+# Artifact-only test recipe. Actual normal OTA is impossible before the exact
+# next release is public; no release simulation, fixture CLI or publish step.
+on:
+  push:
+    branches: [research/tsugi-public-ota-1.1.11-acceptance]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      modes: ${{ steps.pins.outputs.modes }}
+      new_commit: ${{ steps.pins.outputs.new_commit }}
+      new_setup_sha: ${{ steps.pins.outputs.new_setup_sha }}
+      new_zip_sha: ${{ steps.pins.outputs.new_zip_sha }}
+      new_manifest_sha: ${{ steps.pins.outputs.new_manifest_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require actual canonical public release identity and independently pinned candidate
+        id: pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo=G1NYU/TSUGI
+          test "$GITHUB_REPOSITORY" = "$repo"
+          old=8b79133b7e371519ff51ea87fbfff5c75145109b
+          setup=93939388ae71c6f7d071e4d176b858d181ca7f9e53ee55823db52d8f2b4af344
+          zip=1de20ea467a28428e3a9dc9422701f770a2861a2398d7aa1db381c10dee6f08d
+          manifest=2b129b0029041d0081fd4618be457307546ccd3c71b77a4cbb06f5d58d6da76f
+          verify_public() {
+            local tag=$1 commit=$2 setup=$3 zip=$4 manifest=$5 data ref
+            data="$(gh api "repos/$repo/releases/tags/$tag")"
+            ref="$(gh api "repos/$repo/git/ref/tags/$tag")"
+            jq -e --arg c "$commit" --arg t "$tag" '.ref==("refs/tags/"+$t) and .object.type=="commit" and .object.sha==$c' <<< "$ref" >/dev/null
+            jq -e --arg tag "$tag" --arg c "$commit" --arg setup "sha256:$setup" --arg zip "sha256:$zip" --arg manifest "sha256:$manifest" '
+              .tag_name==$tag and .target_commitish==$c and .draft==false and .prerelease==false
+              and .html_url==("https://github.com/G1NYU/TSUGI/releases/tag/"+$tag)
+              and ([.assets[].name]|sort)==(["SHA256SUMS.txt","Tsugi-windows-x64-setup.exe","Tsugi-windows-x64.zip"]|sort)
+              and ([.assets[]|select(.name=="Tsugi-windows-x64-setup.exe" and .digest==$setup and .state=="uploaded" and .size>0)]|length)==1
+              and ([.assets[]|select(.name=="Tsugi-windows-x64.zip" and .digest==$zip and .state=="uploaded" and .size>0)]|length)==1
+              and ([.assets[]|select(.name=="SHA256SUMS.txt" and .digest==$manifest and .state=="uploaded" and .size>0)]|length)==1
+              and all(.assets[]; .browser_download_url==("https://github.com/G1NYU/TSUGI/releases/download/"+$tag+"/"+.name))
+            ' <<< "$data" >/dev/null
+          }
+          verify_public v1.1.10 "$old" "$setup" "$zip" "$manifest"
+          latest="$(gh api "repos/$repo/releases/latest" --jq .tag_name)"
+          target=tools/tsugi-updater-qa/public-ota-target.json
+          if [[ ! -f "$target" ]]; then
+            test "$latest" = v1.1.10 || { echo 'Preflight expects public v1.1.10 latest and no admitted next candidate; use exact post-release pins.'; exit 1; }
+            echo 'modes=["preflight"]' >> "$GITHUB_OUTPUT"
+            echo 'Preflight only: actual v1.1.10 same-build UI; cannot exercise unpublished next OTA.'
+            exit 0
+          fi
+          jq -e '.format==1 and .fixture_only==true and .target_version=="1.1.11"
+            and (.commit|test("^[0-9a-f]{40}$")) and (.setup_sha256|test("^[0-9a-f]{64}$"))
+            and (.zip_sha256|test("^[0-9a-f]{64}$")) and (.manifest_sha256|test("^[0-9a-f]{64}$"))
+            and (.producer_run|tostring|test("^[1-9][0-9]+$")) and (.artifact_id|tostring|test("^[1-9][0-9]+$"))
+            and (.artifact_archive_sha256|test("^[0-9a-f]{64}$")) and (.artifact_name|test("^[A-Za-z0-9._-]+$"))
+            and (.producer_head_sha|test("^[0-9a-f]{40}$")) and (.producer_branch|test("^research/tsugi-1\\.1\\.11-test([A-Za-z0-9.-]*)$"))' "$target" >/dev/null
+          commit="$(jq -r .commit "$target")"; setup="$(jq -r .setup_sha256 "$target")"; zip="$(jq -r .zip_sha256 "$target")"; manifest="$(jq -r .manifest_sha256 "$target")"
+          run="$(jq -r .producer_run "$target")"; artifact="$(jq -r .artifact_id "$target")"; digest="$(jq -r .artifact_archive_sha256 "$target")"; name="$(jq -r .artifact_name "$target")"
+          producer_sha="$(jq -r .producer_head_sha "$target")"; producer_branch="$(jq -r .producer_branch "$target")"
+          gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$producer_sha" --arg branch "$producer_branch" --arg repo "$repo" ' .head_sha==$c and .head_branch==$branch and .status=="completed" and .conclusion=="success" and .head_repository.full_name==$repo' >/dev/null
+          gh api "repos/$repo/actions/runs/$run/artifacts?per_page=100" | jq -e --arg id "$artifact" --arg digest "sha256:$digest" --arg name "$name" '([.artifacts[]|select((.id|tostring)==$id and .name==$name and .digest==$digest and (.expired|not))]|length)==1' >/dev/null
+          test "$latest" = v1.1.11 || { echo 'Actual production OTA cannot be verified before the exact next release is public latest. No publish action performed.'; exit 1; }
+          verify_public v1.1.11 "$commit" "$setup" "$zip" "$manifest"
+          gh api "repos/$repo/compare/$old...$commit?per_page=1" | jq -e '.status=="ahead" and .ahead_by>0' >/dev/null
+          echo 'modes=["ota","cancel","machine-ready"]' >> "$GITHUB_OUTPUT"
+          echo "new_commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "new_setup_sha=$setup" >> "$GITHUB_OUTPUT"
+          echo "new_zip_sha=$zip" >> "$GITHUB_OUTPUT"
+          echo "new_manifest_sha=$manifest" >> "$GITHUB_OUTPUT"
+  actual:
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(needs.gate.outputs.modes) }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Parse actual UI/worker acceptance scripts
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach($script in @('public-ota-acceptance.ps1','public-ota-standard-worker.ps1','public-ota-standard-worker-entry.ps1','versioned-acceptance-common.ps1')) {
+            $tokens=$null; $errors=$null
+            $null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "tools/tsugi-updater-qa/$script"),[ref]$tokens,[ref]$errors)
+            if($errors.Count -ne 0){foreach($e in $errors){Write-Host ("{0}:{1}: {2}" -f $script,$e.Extent.StartLineNumber,$e.Message)};throw "PowerShell parse error $script"}
+          }
+          node --check tools/tsugi-updater-qa/public-ota-webview.mjs
+          if($LASTEXITCODE -ne 0){throw 'Node CDP harness parse failed'}
+      - name: Download exact real public assets independently of app transfer
+        env:
+          MODE: ${{ matrix.mode }}
+          NEW_SETUP_SHA: ${{ needs.gate.outputs.new_setup_sha }}
+          NEW_ZIP_SHA: ${{ needs.gate.outputs.new_zip_sha }}
+          NEW_MANIFEST_SHA: ${{ needs.gate.outputs.new_manifest_sha }}
+        run: |
+          $ErrorActionPreference='Stop'
+          function Get-VerifiedPublic([string]$Version,[string]$SetupSha,[string]$ZipSha,[string]$ManifestSha,[string]$Dir) {
+            New-Item -ItemType Directory -Path $Dir | Out-Null
+            foreach($row in @(@('Tsugi-windows-x64-setup.exe',$SetupSha),@('Tsugi-windows-x64.zip',$ZipSha),@('SHA256SUMS.txt',$ManifestSha))){
+              $name,$sha=$row
+              $path=Join-Path $Dir $name
+              curl.exe --fail --location --silent --show-error --retry 2 -o $path "https://github.com/G1NYU/TSUGI/releases/download/v$Version/$name"
+              if($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $sha){throw "Exact public $Version $name bytes mismatch"}
+            }
+            $lines=@(Get-Content -LiteralPath (Join-Path $Dir 'SHA256SUMS.txt') | Where-Object { $_ -ne '' })
+            if($lines.Count -ne 2 -or $lines -cnotcontains "$SetupSha  Tsugi-windows-x64-setup.exe" -or $lines -cnotcontains "$ZipSha  Tsugi-windows-x64.zip"){throw 'Published manifest does not bind exact independently pinned assets'}
+          }
+          Get-VerifiedPublic '1.1.10' '93939388ae71c6f7d071e4d176b858d181ca7f9e53ee55823db52d8f2b4af344' '1de20ea467a28428e3a9dc9422701f770a2861a2398d7aa1db381c10dee6f08d' '2b129b0029041d0081fd4618be457307546ccd3c71b77a4cbb06f5d58d6da76f' public-a
+          if($env:MODE -cne 'preflight'){Get-VerifiedPublic '1.1.11' $env:NEW_SETUP_SHA $env:NEW_ZIP_SHA $env:NEW_MANIFEST_SHA public-b}
+      - name: Real standard-user bundled UI acceptance, no diagnostic mode
+        env:
+          MODE: ${{ matrix.mode }}
+          NEW_COMMIT: ${{ needs.gate.outputs.new_commit }}
+          NEW_SETUP_SHA: ${{ needs.gate.outputs.new_setup_sha }}
+          NEW_ZIP_SHA: ${{ needs.gate.outputs.new_zip_sha }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $settings=@{
+            Mode=$env:MODE
+            OldInstaller='public-a/Tsugi-windows-x64-setup.exe'
+            OldZip='public-a/Tsugi-windows-x64.zip'
+            NodeExe=(Get-Command node).Source
+            Evidence=(Join-Path $env:RUNNER_TEMP 'public-ota-evidence')
+          }
+          if($env:MODE -cne 'preflight'){
+            $settings.NewZip='public-b/Tsugi-windows-x64.zip'
+            $settings.NewCommit=$env:NEW_COMMIT
+            $settings.NewSetupSha256=$env:NEW_SETUP_SHA
+            $settings.NewZipSha256=$env:NEW_ZIP_SHA
+          }
+          ./tools/tsugi-updater-qa/public-ota-standard-worker.ps1 -Settings $settings
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: public-ota-${{ matrix.mode }}-native-evidence
+          path: ${{ runner.temp }}/public-ota-evidence/
+          if-no-files-found: warn
+          retention-days: 7
