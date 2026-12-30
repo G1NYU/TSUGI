@@ -195,6 +195,28 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
       assert.ok(z.row.bottom>0&&z.row.top<900,'last row actually scrolled into the viewport');
       assert.equal(await rows.count(),1000,'no virtualized-away rows');
     }
+    await page.evaluate(()=>{
+      const trace=[];window.__focusTrace=trace;
+      const describe=e=>e instanceof Element?{tag:e.tagName,label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ui:e.getAttribute('data-ui'),owner:e.hasAttribute('data-shared-menu-owner'),connected:e.isConnected,classes:(e.getAttribute('class')||'').slice(0,120),text:(e.textContent||'').trim().slice(0,60)}:null;
+      const put=(kind,target,extra={})=>{trace.push({t:performance.now().toFixed(2),kind,target:describe(target),active:describe(document.activeElement),...extra}); if(trace.length>300)trace.shift();};
+      const native=HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus=function(...args){
+        put('focus-call',this,{stack:new Error().stack?.split('\n').slice(2,7).join(' | ')});
+        const result=native.apply(this,args);put('focus-return',this);return result;
+      };
+      for(const type of ['focusin','focusout','keydown']) document.addEventListener(type,event=>{
+        if(type==='keydown'&&!['Escape','Enter','F10','Tab'].includes(event.key))return;
+        put(type,event.target,{key:event.key,related:describe(event.relatedTarget)});
+      },true);
+      new MutationObserver(records=>{for(const r of records){
+        if(r.type==='attributes'&&r.attributeName==='data-shared-menu-owner'){put('owner-marker',r.target,{old:r.oldValue,new:r.target.getAttribute(r.attributeName)});continue;}
+        if(r.type==='childList') for(const [kind,nodes] of [['portal-add',r.addedNodes],['portal-remove',r.removedNodes]])for(const node of nodes){
+          if(!(node instanceof Element))continue;
+          const menu=node.matches('[role=menu]')?node:node.querySelector('[role=menu]');
+          if(menu)put(kind,menu);
+        }
+      }}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-shared-menu-owner'],attributeOldValue:true});
+    });
     const row=last.locator('button.tsugi-track-play-target[aria-label="Large fixture track 1000"]');
     // The modal menu intentionally aria-hides its background. Keep the
     // actual owner button addressable for expanded-state assertions while open.
@@ -249,5 +271,5 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     assert.equal(afterLarge.length,beforeLarge.length+1);
     assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(message=>message.type==='music-audio-load').length),1,'queue actions never restart playback');
     console.log('PASS: compact Track details, exact playlist/history Undo, 1,000 library rows with stable deferred layout, aligned columns, one shared menu host and actual keyboard/pointer queue actions.');
-  } finally { await page.close(); }
+  } catch(error) { console.error('FOCUS_TRACE '+JSON.stringify(await page.evaluate(()=>({trace:window.__focusTrace,active:document.activeElement?.outerHTML?.slice(0,1000),owners:[...document.querySelectorAll('[data-shared-menu-owner]')].map(e=>({html:e.outerHTML,rect:e.getBoundingClientRect().toJSON(),visibility:getComputedStyle(e.closest('.tsugi-collection-row')||e).contentVisibility})),menus:[...document.querySelectorAll('[role=menu]')].map(e=>e.outerHTML.slice(0,200)),hasFocus:document.hasFocus()}))));throw error; } finally { await page.close(); }
 }
