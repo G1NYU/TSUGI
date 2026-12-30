@@ -3,7 +3,7 @@ name: TSUGI real public production OTA acceptance
 # next release is public; no release simulation, fixture CLI or publish step.
 on:
   push:
-    branches: [research/tsugi-public-ota-acceptance]
+    branches: [research/tsugi-public-ota-1.1.10-acceptance]
 permissions:
   contents: read
   actions: read
@@ -30,10 +30,10 @@ jobs:
           set -euo pipefail
           repo=G1NYU/TSUGI
           test "$GITHUB_REPOSITORY" = "$repo"
-          old=75940ec1c64102354e8897980eda114d3730a72f
-          setup=ddfd2d9015e9c25da2a7f7e8a4ca54d7cb7ac09b84df23a59ddf222719ad681b
-          zip=99c4f35c76b416e22b5efc66ef4ea32e0e96d24c49cbabf71315571aedcf73c9
-          manifest=ab0893e8053762b0ab3fbb1399291a5096328f89ecb1084fc051243ba988aa2b
+          old=6f9630ef8d07460fccd123c4ffadcbcb22308713
+          setup=08b86fca3199f9736dc2e8a98d68f8bfcdca2054123d20bbd0860870835e1da4
+          zip=9327db7e9b8ef0f20b006136067f873e0a77fe25ac77e3c0603e74a829142d49
+          manifest=3e225809ca387891c7b61303bf1605f1d7140133d5d3adc47dc2af47aeab63eb
           verify_public() {
             local tag=$1 commit=$2 setup=$3 zip=$4 manifest=$5 data ref
             data="$(gh api "repos/$repo/releases/tags/$tag")"
@@ -49,26 +49,26 @@ jobs:
               and all(.assets[]; .browser_download_url==("https://github.com/G1NYU/TSUGI/releases/download/"+$tag+"/"+.name))
             ' <<< "$data" >/dev/null
           }
-          verify_public v1.1.8 "$old" "$setup" "$zip" "$manifest"
+          verify_public v1.1.9 "$old" "$setup" "$zip" "$manifest"
           latest="$(gh api "repos/$repo/releases/latest" --jq .tag_name)"
           target=tools/tsugi-updater-qa/public-ota-target.json
           if [[ ! -f "$target" ]]; then
-            test "$latest" = v1.1.8 || { echo 'Preflight expects public v1.1.8 latest and no admitted next candidate; use exact post-release pins.'; exit 1; }
+            test "$latest" = v1.1.9 || { echo 'Preflight expects public v1.1.9 latest and no admitted next candidate; use exact post-release pins.'; exit 1; }
             echo 'modes=["preflight"]' >> "$GITHUB_OUTPUT"
-            echo 'Preflight only: actual v1.1.8 same-build UI; cannot exercise unpublished next OTA.'
+            echo 'Preflight only: actual v1.1.9 same-build UI; cannot exercise unpublished next OTA.'
             exit 0
           fi
-          jq -e '.format==1 and .fixture_only==true and .target_version=="1.1.9"
+          jq -e '.format==1 and .fixture_only==true and .target_version=="1.1.10"
             and (.commit|test("^[0-9a-f]{40}$")) and (.setup_sha256|test("^[0-9a-f]{64}$"))
             and (.zip_sha256|test("^[0-9a-f]{64}$")) and (.manifest_sha256|test("^[0-9a-f]{64}$"))
             and (.producer_run|tostring|test("^[1-9][0-9]+$")) and (.artifact_id|tostring|test("^[1-9][0-9]+$"))
             and (.artifact_archive_sha256|test("^[0-9a-f]{64}$")) and (.artifact_name|test("^[A-Za-z0-9._-]+$"))' "$target" >/dev/null
           commit="$(jq -r .commit "$target")"; setup="$(jq -r .setup_sha256 "$target")"; zip="$(jq -r .zip_sha256 "$target")"; manifest="$(jq -r .manifest_sha256 "$target")"
           run="$(jq -r .producer_run "$target")"; artifact="$(jq -r .artifact_id "$target")"; digest="$(jq -r .artifact_archive_sha256 "$target")"; name="$(jq -r .artifact_name "$target")"
-          gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" --arg repo "$repo" '.head_sha==$c and .head_branch=="research/tsugi-1.1.9-test" and .status=="completed" and .conclusion=="success" and .head_repository.full_name==$repo' >/dev/null
+          gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" --arg repo "$repo" ' .head_sha=="7e6682fdc805e782ad8f3fc4950527ba6dd3f9cb" and .head_branch=="research/tsugi-1.1.10-test-package-recovery-2" and .status=="completed" and .conclusion=="success" and .head_repository.full_name==$repo' >/dev/null
           gh api "repos/$repo/actions/runs/$run/artifacts?per_page=100" | jq -e --arg id "$artifact" --arg digest "sha256:$digest" --arg name "$name" '([.artifacts[]|select((.id|tostring)==$id and .name==$name and .digest==$digest and (.expired|not))]|length)==1' >/dev/null
-          test "$latest" = v1.1.9 || { echo 'Actual production OTA cannot be verified before the exact next release is public latest. No publish action performed.'; exit 1; }
-          verify_public v1.1.9 "$commit" "$setup" "$zip" "$manifest"
+          test "$latest" = v1.1.10 || { echo 'Actual production OTA cannot be verified before the exact next release is public latest. No publish action performed.'; exit 1; }
+          verify_public v1.1.10 "$commit" "$setup" "$zip" "$manifest"
           gh api "repos/$repo/compare/$old...$commit?per_page=1" | jq -e '.status=="ahead" and .ahead_by>0' >/dev/null
           echo 'modes=["ota","cancel"]' >> "$GITHUB_OUTPUT"
           echo "new_commit=$commit" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
             $lines=@(Get-Content -LiteralPath (Join-Path $Dir 'SHA256SUMS.txt') | Where-Object { $_ -ne '' })
             if($lines.Count -ne 2 -or $lines -cnotcontains "$SetupSha  Tsugi-windows-x64-setup.exe" -or $lines -cnotcontains "$ZipSha  Tsugi-windows-x64.zip"){throw 'Published manifest does not bind exact independently pinned assets'}
           }
-          Get-VerifiedPublic '1.1.8' 'ddfd2d9015e9c25da2a7f7e8a4ca54d7cb7ac09b84df23a59ddf222719ad681b' '99c4f35c76b416e22b5efc66ef4ea32e0e96d24c49cbabf71315571aedcf73c9' 'ab0893e8053762b0ab3fbb1399291a5096328f89ecb1084fc051243ba988aa2b' public-a
-          if($env:MODE -cne 'preflight'){Get-VerifiedPublic '1.1.9' $env:NEW_SETUP_SHA $env:NEW_ZIP_SHA $env:NEW_MANIFEST_SHA public-b}
+          Get-VerifiedPublic '1.1.9' '08b86fca3199f9736dc2e8a98d68f8bfcdca2054123d20bbd0860870835e1da4' '9327db7e9b8ef0f20b006136067f873e0a77fe25ac77e3c0603e74a829142d49' '3e225809ca387891c7b61303bf1605f1d7140133d5d3adc47dc2af47aeab63eb' public-a
+          if($env:MODE -cne 'preflight'){Get-VerifiedPublic '1.1.10' $env:NEW_SETUP_SHA $env:NEW_ZIP_SHA $env:NEW_MANIFEST_SHA public-b}
       - name: Real standard-user bundled UI acceptance, no diagnostic mode
         env:
           MODE: ${{ matrix.mode }}
