@@ -1,0 +1,21 @@
+name: Reader directory share-mode probe
+on:
+  push:
+    branches: [research/tsugi-reader-hybrid-dir-share-lab]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test actual Windows directory handle sharing without filesystem mutation
+        shell: pwsh
+        run: |
+          rustc tools/tsugi-reader-hybrid-lab/dir-share-probe.rs -o "$env:RUNNER_TEMP/dir-share-probe.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Probe compile failed' }
+          & "$env:RUNNER_TEMP/dir-share-probe.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Directory share-mode probe failed' }
