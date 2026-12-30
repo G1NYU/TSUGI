@@ -177,6 +177,25 @@ public static class TsugiOwnedLocalDialog {
     if(ControlText(candidates[0])!=file)throw new InvalidOperationException("Native selected filename mismatch");
     Click(dialog,expected,1);return true;
   }
+  // This helper is called only from the isolated standard-account fixture
+  // with the exact title/message independently pinned by the admitted
+  // authored registry contract. Never accept a renderer-supplied message.
+  public static bool ReviewConsent(uint expected,string title,string exactMessage,bool approve){
+    if(String.IsNullOrWhiteSpace(title)||title.Length>120||String.IsNullOrWhiteSpace(exactMessage)||exactMessage.Length>1500)
+      throw new InvalidOperationException("Invalid bounded authored review contract");
+    var dialog=Find(expected,title);if(dialog==IntPtr.Zero)return false;
+    string normalized=exactMessage.Replace("\r\n","\n");
+    int matches=0;
+    EnumChildWindows(dialog,(h,l)=>{
+      if(Owns(h,expected)&&IsWindowVisible(h)&&Name(h,false)=="Static"&&ControlText(h).Replace("\r\n","\n")==normalized)matches++;
+      return true;
+    },IntPtr.Zero);
+    if(matches!=1)throw new InvalidOperationException("The exact authored native extension review text differs");
+    // Win32 MessageBoxW IDYES=6, IDNO=7: invoke the actual visible exact
+    // owned control, never a keyboard guess or renderer state injection.
+    Click(dialog,expected,approve?6:7);
+    return true;
+  }
   public static bool Confirm(uint expected){
     var dialog=Find(expected,"Tsugi local comic import");if(dialog==IntPtr.Zero)return false;
     string expectedText="Import TSUGI Local UI Fixture into your local Reader library? 3 reviewed pages will be copied into private storage. Your original CBZ will not be changed.";
