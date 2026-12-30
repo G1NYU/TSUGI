@@ -1,0 +1,80 @@
+name: TSUGI ordinary AppContainer authored nested async Call-binding proof
+on:
+  push:
+    branches: [research/tsugi-reader-nested-windows-async-lab]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-proof:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+          sparse-checkout: tools/reader-containment
+      - name: Parse exact PowerShell worker and verify accepted controller base
+        shell: pwsh
+        working-directory: tools/reader-containment
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD~3:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD~3).Trim() -cne '4335350862edf8f7b31f4f15733deb713c179b3e') {throw 'Wrong accepted controller base'}
+          foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
+          }
+      - name: Download exact accepted synthetic artifact (no publisher JAR)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52766051197'
+          if ($run.head_sha -cne 'b1b66c3bb23489a8134e4b2d782cd0652cdf5991' -or $run.status -cne 'completed' -or $run.conclusion -cne 'success') {throw 'Wrong or unaccepted producer'}
+          $artifact=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18245714706'
+          if ($artifact.name -cne 'adapted-mango-fixture-bundle' -or $artifact.expired -or $artifact.size_in_bytes -ne 201040810 -or $artifact.digest -cne 'sha256:f873537c94347ada83899d583a3e63ef9c182a26a43b6c741393c3486fe7fb7f' -or $artifact.workflow_run.id -ne 52766051197) {throw 'Wrong fixture artifact metadata'}
+          $archive=Join-Path $env:RUNNER_TEMP 'accepted-adapted-mango.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18245714706/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          if ((Get-Item -LiteralPath $archive).Length -ne 201040810 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'f873537c94347ada83899d583a3e63ef9c182a26a43b6c741393c3486fe7fb7f') {throw 'Archive bytes mismatch'}
+          $env:TSUGI_MANGO_CONTAINED_ARCHIVE=$archive
+          python tools/reader-containment/stage-mango.py
+          if ($LASTEXITCODE -ne 0) {throw 'Exact fixture extraction failed'}
+      - name: Native ordinary containment gates and same-pipe authored nested callbacks
+        shell: pwsh
+        working-directory: tools/reader-containment
+        run: |
+          $ErrorActionPreference='Stop'
+          $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) {throw 'MSVC toolchain missing'}
+          $bat=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd.exe /s /c "`"$bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1],$matches[2],'Process') }
+          }
+          if ($LASTEXITCODE -ne 0) {throw 'VC environment setup failed'}
+          cl /nologo /EHsc /std:c++17 /O2 /MT /DUNICODE /D_UNICODE containment.cpp /Fe:containment.exe
+          if ($LASTEXITCODE -ne 0) {throw 'Compile failed'}
+          Get-FileHash containment.exe -Algorithm SHA256
+          foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
+          }
+          if ((git rev-parse HEAD~3:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef') {throw 'Reusable controller base changed'}
+          & .\standard-parent.ps1
+          foreach ($marker in @('WINDOWS_CONTAINED_NESTED_ASYNC_CALL_BINDING_OK','WINDOWS_CONTAINED_WRONG_SCOPE_REAPED_OK','WINDOWS_CONTAINED_CALLBACK_CANCEL_AND_BLOCKED_PIPE_JOB0_OK')) {
+            if (!(Select-String -LiteralPath containment.log -SimpleMatch $marker -Quiet)) {throw "Missing exact proof: $marker"}
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-contained-nested-async-proof
+          path: |
+            tools/reader-containment/containment.log
+            tools/reader-containment/standard-token.json
+          retention-days: 7

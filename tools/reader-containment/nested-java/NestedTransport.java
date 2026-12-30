@@ -7,18 +7,30 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
-final class NestedTransport {
-    static final int CALLBACK=0x7f,VERSION=2,OP=2;
+public final class NestedTransport {
+    static final int CALLBACK=0x7f,VERSION=2;
     static final int MAX_META=32768,MAX_BODY=262144,MAX_REPLY=16*1024*1024;
     private static Context active;
-    static synchronized void begin(DataInputStream in,DataOutputStream out,long outer,long source){
-        if(active!=null||outer<=0||source==0)throw new IllegalStateException();
-        active=new Context(in,out,outer,source);
+    private static final IdentityHashMap<Call,Context> bound=new IdentityHashMap<>();
+    public static synchronized void begin(DataInputStream in,DataOutputStream out,long outer,long source,int op){
+        if(active!=null||!bound.isEmpty()||in==null||out==null||outer<=0||source==0||
+            !Set.of(2,3,4,5,7,8,9,10).contains(op))throw new IllegalStateException();
+        active=new Context(in,out,outer,source,op);
     }
-    static synchronized void end(){if(active==null||active.owner!=Thread.currentThread())throw new IllegalStateException();active=null;}
+    public static synchronized void end(){
+        if(active==null||active.owner!=Thread.currentThread())throw new IllegalStateException();
+        bound.clear();active=null;
+    }
+    // Called only by the exact classfile hook at newCall return. A foreign
+    // thread cannot borrow an active context; its unbound Call fails closed.
+    static synchronized void bind(Call call){
+        Context c=active;
+        if(c==null||c.owner!=Thread.currentThread())return;
+        if(call==null||bound.size()>=64||bound.put(call,c)!=null)throw new IllegalStateException();
+    }
     static synchronized boolean isActive(){return active!=null;}
-    private record Context(DataInputStream in,DataOutputStream out,long outer,long source,Sequence sequence,Thread owner){
-        Context(DataInputStream in,DataOutputStream out,long outer,long source){this(in,out,outer,source,new Sequence(),Thread.currentThread());}
+    private record Context(DataInputStream in,DataOutputStream out,long outer,long source,int op,Sequence sequence,Thread owner){
+        Context(DataInputStream in,DataOutputStream out,long outer,long source,int op){this(in,out,outer,source,op,new Sequence(),Thread.currentThread());}
     }
     private static final class Sequence {long next=1;}
     private static String quote(String s) throws IOException {
@@ -52,7 +64,7 @@ final class NestedTransport {
         return dst.readByteArray();
     }
     static synchronized Response intercept(Interceptor.Chain chain)throws IOException{
-        var c=active;if(c==null||c.owner!=Thread.currentThread())throw new IOException("no exact active operation owner");
+        var c=bound.remove(chain.call());if(c==null||c!=active)throw new IOException("no exact active Call binding");
         var r=chain.request();
         byte[] body=body(r.body());
         long seq=c.sequence.next;
@@ -75,11 +87,11 @@ final class NestedTransport {
         var out=c.out;
         out.writeInt(19+18+m.length+body.length);
         out.writeByte(VERSION);out.writeByte(CALLBACK);out.writeLong(c.outer);out.writeLong(c.source);out.writeByte(4);
-        out.writeByte(1);out.writeByte(OP);out.writeLong(seq);out.writeInt(m.length);out.writeInt(body.length);out.write(m);out.write(body);out.flush();
+        out.writeByte(1);out.writeByte(c.op);out.writeLong(seq);out.writeInt(m.length);out.writeInt(body.length);out.write(m);out.write(body);out.flush();
         var in=c.in;int n=in.readInt();
         // response request-style header (18 bytes), nested scope + result (18 bytes).
         if(n<36||n>36+128+MAX_REPLY||in.readUnsignedByte()!=VERSION||in.readUnsignedByte()!=CALLBACK||
-            in.readLong()!=c.outer||in.readLong()!=c.source||in.readUnsignedByte()!=1||in.readUnsignedByte()!=OP||in.readLong()!=seq)
+            in.readLong()!=c.outer||in.readLong()!=c.source||in.readUnsignedByte()!=1||in.readUnsignedByte()!=c.op||in.readLong()!=seq)
             throw new IOException("callback scope");
         int status=in.readUnsignedShort();int mimeLen=in.readUnsignedShort();int size=in.readInt();
         if(mimeLen>128||size<0||size>MAX_REPLY||n!=36+mimeLen+size)throw new IOException("callback lengths");

@@ -12,6 +12,21 @@ public final class NestedMain {
     static String body(OkHttpClient c,Request r)throws IOException{
         try(Response res=c.newCall(r).execute()){return res.body().string();}
     }
+    static String asyncBody(OkHttpClient c,Request r)throws Exception{
+        Thread owner=Thread.currentThread();
+        var completion=new java.util.concurrent.CompletableFuture<String>();
+        Call call=c.newCall(r); // exact owner-thread Call creation, then async dispatcher.
+        call.enqueue(new Callback(){
+            public void onFailure(Call ignored,IOException error){completion.completeExceptionally(error);}
+            public void onResponse(Call received,Response response){
+                try(response){
+                    if(received!=call||Thread.currentThread()==owner)throw new IOException("not actual async callback");
+                    completion.complete(response.body().string());
+                }catch(Throwable e){completion.completeExceptionally(e);}
+            }
+        });
+        return completion.get(5,java.util.concurrent.TimeUnit.SECONDS);
+    }
     static void finalFrame(DataOutputStream out,long outer,long source,String value)throws IOException{
         byte[] b=value.getBytes(StandardCharsets.US_ASCII);
         out.writeInt(19+b.length);out.writeByte(V);out.writeByte(OP);out.writeLong(outer);out.writeLong(source);out.writeByte(1);out.write(b);out.flush();
@@ -39,7 +54,7 @@ public final class NestedMain {
             // Exact first callback, then deliberately refuse to read the pending pipe reply.
             malformed(out,outer,source,"no-read");Thread.sleep(10000);return;
         }
-        NestedTransport.begin(in,out,outer,source);
+        NestedTransport.begin(in,out,outer,source,OP);
         try{
             var base=new OkHttpClient.Builder().dns(h->{dns.incrementAndGet();throw new UnknownHostException();})
                 .socketFactory(NoSocket.INSTANCE).addNetworkInterceptor(c->{net.incrementAndGet();throw new IOException("unexpected network interceptor");}).build();
@@ -53,8 +68,8 @@ public final class NestedMain {
                 throw new AssertionError("unexpected cancel success");
             }
             req(mode.equals("normal"));
-            req(body(client,request).equals("{\"title\":\"Fixture\"}"));
-            req(body(client,new Request.Builder().url("https://fixture.example.com/search").post(RequestBody.create("{\"q\":\"Fixture Second\"}".getBytes(StandardCharsets.UTF_8),MediaType.get("application/json"))).build()).equals("{\"filtered\":true}"));
+            req(asyncBody(client,request).equals("{\"title\":\"Fixture\"}"));
+            req(asyncBody(client,new Request.Builder().url("https://fixture.example.com/search").post(RequestBody.create("{\"q\":\"Fixture Second\"}".getBytes(StandardCharsets.UTF_8),MediaType.get("application/json"))).build()).equals("{\"filtered\":true}"));
             req(body(client,new Request.Builder().url("https://fixture.example.com/redirect").build()).equals("{\"redirected\":true}"));
             try{body(client,request.newBuilder().header("Authorization","synthetic forbidden").build());throw new AssertionError();}catch(IOException expected){}
             try{body(client,request.newBuilder().url("https://127.0.0.1/catalogue").build());throw new AssertionError();}catch(IOException expected){}
@@ -65,9 +80,19 @@ public final class NestedMain {
                 try {body(client,request);} catch(IOException expected){rejected.set(true);}
             });
             foreign.start();foreign.join(1000);req(!foreign.isAlive()&&rejected.get());
+            Call stale=client.newCall(request);
+            NestedTransport.end();
+            Call unbound=client.newCall(request); // created with no active scope
+            // A new local scope exists deliberately, but the native parent still
+            // owns only the old outer frame. Wrong stale binding would be refused.
+            NestedTransport.begin(in,out,outer+1,source,OP);
+            try {stale.execute();throw new AssertionError();}catch(IOException expected){}
+            try {unbound.execute();throw new AssertionError();}catch(IOException expected){}
             NestedTransport.end();
             try {body(client,request);throw new AssertionError();}catch(IOException expected){}
-            finalFrame(out,outer,source,"NESTED_CALLBACK_OK");
+            base.dispatcher().executorService().shutdown();
+            req(base.dispatcher().executorService().awaitTermination(2,java.util.concurrent.TimeUnit.SECONDS));
+            finalFrame(out,outer,source,"NESTED_ASYNC_CALL_BINDING_OK");
         }finally{if(NestedTransport.isActive())NestedTransport.end();}
     }
 }

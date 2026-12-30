@@ -13,6 +13,7 @@ public final class TerminalHook {
         list.removeIf(i->i==TERMINAL);
         list.add(TERMINAL);
     }
+    public static void bind(Call call){NestedTransport.bind(call);}
     public static void verify(OkHttpClient client){
         TerminalAgent.verify();
         var list=client.interceptors();

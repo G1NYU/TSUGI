@@ -133,10 +133,10 @@ inline void run(const VerifiedBundle& bundle,const fs::path& data,PSID sid){
       auto c=decode(pipes.read_frame(deadline),seq);
       pipes.send_small(response_for(c,seq));
     }
-    auto expected=header(OP);expected.push_back(1);expected+="NESTED_CALLBACK_OK";
+    auto expected=header(OP);expected.push_back(1);expected+="NESTED_ASYNC_CALL_BINDING_OK";
     require(pipes.read_frame(deadline)==expected,"exact final V2 frame and stale callback denial");pipes.finish();
   }
-  std::printf("WINDOWS_CONTAINED_NESTED_AUTHORED_CALLBACK_OK elapsed_ms=%llu\n",(unsigned long long)(GetTickCount64()-start));
+  std::printf("WINDOWS_CONTAINED_NESTED_ASYNC_CALL_BINDING_OK elapsed_ms=%llu\n",(unsigned long long)(GetTickCount64()-start));
   for(const auto mode:{"bad-source","bad-op","bad-seq"}){
     OrdinaryChild child(bundle,sid,data,AuthoredFixture::NestedV2);Pipes pipes(child);pipes.send_outer(mode);
     auto frame=pipes.read_frame(GetTickCount64()+10000);bool rejected=false;
