@@ -102,13 +102,11 @@ public static class TsugiWorkerDesktop {
     if (!([Convert]::ToHexString([IO.File]::ReadAllBytes($manifestFile)) -ceq [Convert]::ToHexString($damaged))) {throw 'Damaged shared generation silently changed'}
     [IO.File]::WriteAllBytes($manifestFile,$original)
     # This disposable public file must reject an unexpected extra explicit ACE.
-    $savedAcl=Get-Acl -LiteralPath $manifestFile
-    $changedAcl=Get-Acl -LiteralPath $manifestFile
-    $extra=[Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-5-32-545'),'Read','Allow')
-    $changedAcl.AddAccessRule($extra)
-    Set-Acl -LiteralPath $manifestFile -AclObject $changedAcl
+    & icacls.exe $manifestFile /grant:r '*S-1-5-32-545:(R)' | Out-Null
+    if ($LASTEXITCODE -ne 0) {throw 'Could not add exact disposable ACL negative'}
     $null=Invoke-OwnedProbe 'reuse' $false
-    Set-Acl -LiteralPath $manifestFile -AclObject $savedAcl
+    & icacls.exe $manifestFile /remove:g '*S-1-5-32-545' | Out-Null
+    if ($LASTEXITCODE -ne 0) {throw 'Could not remove exact disposable ACL negative'}
     if ((Get-FileHash -LiteralPath $manifestFile -Algorithm SHA256).Hash.ToLowerInvariant() -cne [string]$config.manifest_sha256) {throw 'Exact runtime manifest not restored by fixture harness'}
     Write-Host 'PASS real first/restart public runtime file ID, A/B/A ACL isolation, same-size byte and unexpected ACL refusal'
 } catch {
