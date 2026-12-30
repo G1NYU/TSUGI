@@ -43,12 +43,21 @@ jobs:
           cd "$RUNNER_TEMP/reader-source-compat"
           export GRADLE_USER_HOME="$RUNNER_TEMP/compat-gradle-home"
           "$RUNNER_TEMP/gradle/gradle-9.7.1/bin/gradle" --no-daemon --console=plain --max-workers=2 --stacktrace --write-locks --write-verification-metadata sha256 :compat:runtimeInventory 2>&1 | tee "$RUNNER_TEMP/source-compile.log"
+      - name: Audit thin runtime and actual authored fixture wire parity
+        shell: bash
+        run: |
+          set -o pipefail
+          export GRADLE_USER_HOME="$RUNNER_TEMP/compat-gradle-home"
+          python tools/reader-source-compat/audit-fixture.py "$RUNNER_TEMP/reader-source-compat" 2>&1 | tee "$RUNNER_TEMP/source-fixture.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: minimal-source-compat-compile-witness
           path: |
             ${{ runner.temp }}/source-compile.log
+            ${{ runner.temp }}/source-fixture.log
+            ${{ runner.temp }}/reader-source-compat/dependency-audit.json
+            ${{ runner.temp }}/reader-source-compat/thin-authored-bundle/manifest.json
             ${{ runner.temp }}/reader-source-compat/source-inventory.json
             ${{ runner.temp }}/reader-source-compat/**/gradle.lockfile
             ${{ runner.temp }}/reader-source-compat/gradle/verification-metadata.xml

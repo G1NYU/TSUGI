@@ -16,6 +16,7 @@ dependencies {
     implementation(libs.serialization.xml.core)
     implementation(libs.serialization.xml)
     implementation(libs.asm)
+    implementation(libs.sort)
     implementation(libs.cache4k)
     implementation(libs.bouncycastle)
 }

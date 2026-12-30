@@ -27,6 +27,7 @@ for p in sorted((src/"eu/kanade/tachiyomi").rglob("*.kt")):
     rel=p.relative_to(src).as_posix()
     if "/source/local/" not in rel and "/util/storage/" not in rel and rel.endswith(".kt"):source(rel)
 for tail in ["manga/impl/util/AndroidManifestParser.kt","manga/impl/util/PackageTools.kt",
+            "manga/impl/util/BytecodeEditor.kt","manga/impl/util/ChildFirstURLClassLoader.kt",
             "manga/impl/util/lang/RxCoroutineBridge.kt","manga/impl/util/lang/JsonObject.kt",
             "manga/impl/util/source/StubSource.kt","manga/impl/util/storage/ImageUtil.kt"]:
     source("suwayomi/tachidesk/"+tail)
