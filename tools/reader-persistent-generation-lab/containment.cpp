@@ -1,7 +1,5 @@
 // Authored-only standard-account smoke for the exact actual app's native ABI.
 // Same original bundle file/dir share pins as Rust; never launches publisher.
-#define UNICODE
-#define _UNICODE
 #include "../../packages/desktop/core/src/native_reader_containment/wrapper.cpp"
 #include <array>
 #include <psapi.h>
@@ -116,7 +114,8 @@ int wmain(int argc,wchar_t**argv){
   auto who=sidstr(user);Sd rootAcl(L"O:"+who+L"D:P(A;OICI;FA;;;"+who+L")");
   if(mode==L"first"){require(CreateDirectoryW(hostRoot.c_str(),&rootAcl.attrs)!=0,"fresh exact CurrentUser-style native host root");}
   std::vector<Entry> raw;for(auto& e:entries)raw.push_back({e.relative.c_str(),e.bytes,e.sha256.c_str()});
-  const auto key=std::wstring(pinned_manifest,pinned_manifest+64),stage=hostRoot/(L"generation-"+key),pending=hostRoot/(L".pending-"+key);
+  const auto key=std::wstring(pinned_manifest,pinned_manifest+64);
+  const auto stage=hostRoot/(L"generation-"+key),pending=hostRoot/(L".pending-"+key);
   auto make=[&](const char* hash){return GenPtr(tsugi_reader_generation(root.c_str(),hostRoot.c_str(),hash,raw.data(),raw.size()),tsugi_reader_generation_free);};
   if(mode==L"wrong-manifest"){
     auto id=file_id(stage);std::string wrong(64,'0');auto bad=make(wrong.c_str());
