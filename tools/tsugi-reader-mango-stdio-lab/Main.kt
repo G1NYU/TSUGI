@@ -1,0 +1,1188 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 the Mango contributors.
+// TSUGI research modifications: replace HTTP envelope with bounded fixture pipe.
+// Mango extension host.
+//
+// TSUGI research adaptation of Mango bf76f3514c1385195b56f04f364afd60b74418f1.
+// Authored-fixture-only binary stdio protocol; no HTTP listener. The runtime's classes (Android
+// compatibility layer, source API, network stack, loaders) are used as a library from
+// a stripped copy of its release jar; nothing of its server is started.
+
+package mango.host
+
+import android.os.Handler
+import android.os.Looper
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.preference.EditTextPreference
+import androidx.preference.ListPreference
+import androidx.preference.MultiSelectListPreference
+import androidx.preference.Preference
+import androidx.preference.PreferenceScreen
+import androidx.preference.TwoStatePreference
+import ch.qos.logback.classic.Level
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.FileDescriptor
+import java.io.FileOutputStream
+import java.io.OutputStream
+import java.io.PrintStream
+import java.util.jar.JarFile
+import eu.kanade.tachiyomi.App
+import eu.kanade.tachiyomi.createAppModule
+import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.source.ConfigurableSource
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.SourceFactory
+import eu.kanade.tachiyomi.source.model.Filter
+import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.MangasPage
+import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.model.UpdateStrategy
+import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.source.sourcePreferences
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import okhttp3.Request
+import org.bouncycastle.jce.provider.BouncyCastleProvider
+import org.cef.network.CefCookie
+import org.cef.network.CefCookieManager
+import org.koin.core.context.startKoin
+import org.koin.dsl.module
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
+import suwayomi.tachidesk.manga.impl.util.AndroidManifestParser
+import suwayomi.tachidesk.manga.impl.util.PackageTools
+import suwayomi.tachidesk.server.ApplicationDirs
+import suwayomi.tachidesk.server.ServerConfig
+import suwayomi.tachidesk.server.util.CEFManager
+import suwayomi.tachidesk.server.util.ConfigTypeRegistration
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import xyz.nulldev.androidcompat.AndroidCompat
+import xyz.nulldev.androidcompat.AndroidCompatInitializer
+import xyz.nulldev.androidcompat.androidCompatModule
+import xyz.nulldev.androidcompat.webkit.CefHelper
+import xyz.nulldev.androidcompat.webkit.KcefWebViewProvider
+import xyz.nulldev.ts.config.GlobalConfigManager
+import xyz.nulldev.ts.config.configManagerModule
+import java.io.File
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.Authenticator
+import java.net.PasswordAuthentication
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.security.Security
+import java.time.Duration
+import java.util.Date
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.zip.ZipFile
+import kotlin.concurrent.thread
+import kotlin.io.path.absolutePathString
+import kotlin.system.exitProcess
+
+private const val PROTOCOL = 7
+
+/** The largest picture passed on, in bytes. The core reads no more than this either. */
+private const val MAX_IMAGE = 64 shl 20
+private const val HOST_VERSION = "0.9.0"
+private val PKG_NAME = Regex("[A-Za-z0-9_.]+")
+
+/** Whether an address is on the public internet: not this machine, nor a private or shared network. */
+internal fun isPublic(address: InetAddress): Boolean {
+    if (address.isLoopbackAddress || address.isSiteLocalAddress || address.isLinkLocalAddress || address.isAnyLocalAddress || address.isMulticastAddress) return false
+    val b = address.address.map { it.toInt() and 0xff }
+    return when (b.size) {
+        // 0.0.0.0/8, and 100.64.0.0/10, which carriers share.
+        4 -> b[0] != 0 && !(b[0] == 100 && b[1] in 64..127)
+        // fc00::/7, the private networks of IPv6.
+        else -> (b[0] and 0xfe) != 0xfc
+    }
+}
+
+/**
+ * Sockets that refuse to connect to an address that is not public, before anything is sent:
+ * every connection a cover's fetch makes goes through one, after each redirect too, whether
+ * the address was written out or a name resolved to it. Let through: the source's own site
+ * (`ownHost`), since a source that reads a server on the owner's own network has its covers
+ * there, and the proxy the owner set.
+ */
+private class PublicSockets(private val ownHost: String?) : javax.net.SocketFactory() {
+    private val allowed: Set<InetAddress> by lazy {
+        val names = listOfNotNull(ownHost, proxyAddress?.first)
+        names.flatMap { runCatching { InetAddress.getAllByName(it).toList() }.getOrDefault(emptyList()) }.toSet()
+    }
+
+    private fun checked(to: InetAddress?) {
+        if (to != null && !isPublic(to) && to !in allowed) throw IOException("Not a public address: ${to.hostAddress}")
+    }
+
+    override fun createSocket(): java.net.Socket =
+        object : java.net.Socket() {
+            override fun connect(endpoint: SocketAddress?, timeout: Int) {
+                checked((endpoint as? InetSocketAddress)?.address)
+                super.connect(endpoint, timeout)
+            }
+        }
+
+    override fun createSocket(host: String, port: Int) = createSocket().apply { connect(InetSocketAddress(host, port)) }
+
+    override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int) =
+        createSocket().apply { bind(InetSocketAddress(local, localPort)); connect(InetSocketAddress(host, port)) }
+
+    override fun createSocket(host: InetAddress, port: Int) = createSocket().apply { connect(InetSocketAddress(host, port)) }
+
+    override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int) =
+        createSocket().apply { bind(InetSocketAddress(local, localPort)); connect(InetSocketAddress(host, port)) }
+}
+
+private class ApiError(
+    val status: Int,
+    val code: String,
+    message: String,
+) : Exception(message)
+
+private data class Installed(
+    val pkg: String,
+    val jar: String,
+    val className: String,
+    val name: String,
+    val versionName: String,
+    val versionCode: Int,
+    val lib: String,
+    val contentWarning: Int,
+    val sources: JsonArray,
+) {
+    val sourceIds: List<Long> get() = sources.mapNotNull { it.jsonObject.str("id")?.toLongOrNull() }
+
+    fun toJson(full: Boolean): JsonObject =
+        buildJsonObject {
+            put("pkg", pkg)
+            if (full) {
+                put("jar", jar)
+                put("className", className)
+            }
+            put("name", name)
+            put("versionName", versionName)
+            put("versionCode", versionCode)
+            put("lib", lib)
+            put("contentWarning", contentWarning)
+            put("sources", sources)
+        }
+}
+
+private lateinit var extDir: Path
+private var callTimeoutMs = 60_000L
+private val installed = ConcurrentHashMap<String, Installed>()
+private val sources = ConcurrentHashMap<Long, Source>()
+private val loadedPkgs = ConcurrentHashMap.newKeySet<String>()
+private val webViewWanted = false
+
+/** Host and port of the proxy the core named, so a failure to reach it can be told apart. */
+@Volatile private var proxyAddress: Pair<String, Int>? = null
+
+/** Whether the core gave a name to sign in to that proxy with. */
+@Volatile private var proxySignsIn = false
+private val browserAsked = AtomicBoolean(false)
+private lateinit var application: App
+
+// ---------- JSON helpers ----------
+
+private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+private fun JsonObject.int(
+    key: String,
+    default: Int,
+): Int = (this[key] as? JsonPrimitive)?.intOrNull ?: default
+
+private fun JsonObject.bool(
+    key: String,
+    default: Boolean,
+): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull ?: default
+
+private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
+
+private fun bad(what: String): Nothing = throw ApiError(400, "bad_request", "Missing or invalid field: $what")
+
+private fun mangaJson(m: SManga): JsonObject =
+    buildJsonObject {
+        put("url", runCatching { m.url }.getOrDefault(""))
+        put("title", runCatching { m.title }.getOrDefault(""))
+        put("artist", m.artist)
+        put("author", m.author)
+        put("description", m.description)
+        put("genre", m.genre)
+        put("status", m.status)
+        put("thumbnailUrl", m.thumbnail_url)
+        put("updateStrategy", m.update_strategy.name)
+        put("initialized", m.initialized)
+        put("memo", runCatching { m.memo }.getOrDefault(JsonObject(emptyMap())))
+    }
+
+private fun mangaFrom(o: JsonObject): SManga =
+    SManga.create().apply {
+        url = o.str("url") ?: bad("manga.url")
+        title = o.str("title") ?: ""
+        artist = o.str("artist")
+        author = o.str("author")
+        description = o.str("description")
+        genre = o.str("genre")
+        status = o.int("status", 0)
+        thumbnail_url = o.str("thumbnailUrl")
+        update_strategy = runCatching { UpdateStrategy.valueOf(o.str("updateStrategy")!!) }.getOrDefault(UpdateStrategy.ALWAYS_UPDATE)
+        initialized = o.bool("initialized", false)
+        o.obj("memo")?.let { memo = it }
+    }
+
+private fun chapterJson(c: SChapter): JsonObject =
+    buildJsonObject {
+        put("url", runCatching { c.url }.getOrDefault(""))
+        put("name", runCatching { c.name }.getOrDefault(""))
+        put("dateUpload", c.date_upload)
+        put("chapterNumber", c.chapter_number)
+        put("scanlator", c.scanlator)
+        put("memo", runCatching { c.memo }.getOrDefault(JsonObject(emptyMap())))
+    }
+
+private fun chapterFrom(o: JsonObject): SChapter =
+    SChapter.create().apply {
+        url = o.str("url") ?: bad("chapter.url")
+        name = o.str("name") ?: ""
+        date_upload = (o["dateUpload"] as? JsonPrimitive)?.longOrNull ?: 0L
+        chapter_number = (o["chapterNumber"] as? JsonPrimitive)?.floatOrNull ?: -1f
+        scanlator = o.str("scanlator")
+        o.obj("memo")?.let { memo = it }
+    }
+
+private fun pageJson(p: Page): JsonObject =
+    buildJsonObject {
+        put("index", p.index)
+        put("url", p.url)
+        put("imageUrl", p.imageUrl)
+    }
+
+private fun pageFrom(o: JsonObject): Page = Page(o.int("index", 0), o.str("url") ?: "", o.str("imageUrl"))
+
+private fun mangasPageJson(page: MangasPage): JsonObject =
+    buildJsonObject {
+        put("mangas", JsonArray(page.mangas.map(::mangaJson)))
+        put("hasNextPage", page.hasNextPage)
+    }
+
+private fun sourceJson(s: Source): JsonObject =
+    buildJsonObject {
+        put("id", s.id.toString())
+        put("name", s.name)
+        put("lang", s.lang)
+        (s as? HttpSource)?.let { put("baseUrl", runCatching { it.baseUrl }.getOrDefault("")) }
+        put("supportsLatest", s.supportsLatest)
+    }
+
+// ---------- runtime ----------
+
+/**
+ * Sends requests to the named sites and their subdomains through [proxy], or to every site
+ * when none is named. This machine itself and the solver are always reached directly.
+ */
+private class SiteProxy(
+    private val proxy: Proxy,
+    private val sites: List<String>,
+    private val direct: Set<String>,
+) : ProxySelector() {
+    override fun select(uri: URI): List<Proxy> {
+        val host = uri.host?.lowercase()?.trim('[', ']')?.trimEnd('.') ?: return listOf(Proxy.NO_PROXY)
+        val local = host == "localhost" || host.startsWith("127.") || host == "::1" || host in direct
+        val named = sites.isEmpty() || sites.any { host == it || host.endsWith(".$it") }
+        return listOf(if (named && !local) proxy else Proxy.NO_PROXY)
+    }
+
+    override fun connectFailed(
+        uri: URI?,
+        address: SocketAddress?,
+        failure: IOException?,
+    ) = Unit
+}
+
+/** The selector for the proxy the core names, or null when it names none. */
+private fun siteProxy(
+    url: String?,
+    sites: String?,
+    username: String?,
+    password: String?,
+    solver: String,
+): ProxySelector? {
+    val address = url?.trim().orEmpty().ifEmpty { return null }.let(::URI)
+    val type =
+        when (address.scheme) {
+            "http" -> Proxy.Type.HTTP
+            "socks5" -> Proxy.Type.SOCKS
+            else -> error("MANGO_HOST_PROXY_URL starts with http:// or socks5://")
+        }
+    val port = address.port.takeIf { it > 0 } ?: 80
+    val proxy = Proxy(type, InetSocketAddress.createUnresolved(address.host, port))
+    proxyAddress = address.host to port
+    if (!username.isNullOrEmpty()) {
+        check(type == Proxy.Type.SOCKS) { "MANGO_HOST_PROXY_USERNAME needs a socks5:// proxy" }
+        proxySignsIn = true
+        // Java's SOCKS client asks the default authenticator; it answers that proxy and nothing else.
+        val signIn = PasswordAuthentication(username, password.orEmpty().toCharArray())
+        Authenticator.setDefault(
+            object : Authenticator() {
+                override fun getPasswordAuthentication(): PasswordAuthentication? =
+                    signIn.takeIf {
+                        requestingProtocol == "SOCKS5" && requestingHost.equals(address.host, ignoreCase = true) && requestingPort == port
+                    }
+            },
+        )
+    }
+    val named = sites.orEmpty().split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+    val direct = setOfNotNull(address.host.lowercase(), runCatching { URI(solver).host?.lowercase() }.getOrNull())
+    return SiteProxy(proxy, named, direct)
+}
+
+/** The part of the runtime's start-up that extensions depend on, and nothing else. */
+private fun initRuntime(dataDir: Path) {
+    (LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as ch.qos.logback.classic.Logger).level = Level.WARN
+    System.setProperty("suwayomi.tachidesk.config.server.rootDir", dataDir.absolutePathString())
+
+    System.setProperty("suwayomi.tachidesk.config.server.flareSolverrEnabled", "false")
+
+    // Android ships BouncyCastle's ciphers; some sources ask for ones the JVM lacks, such as AES/CBC/ZEROBYTEPADDING.
+    Security.addProvider(BouncyCastleProvider())
+    // The JS engine runs interpreted on a stock JVM, which is enough for the short scripts sources run.
+    System.setProperty("polyglot.engine.WarnInterpreterOnly", "false")
+
+    thread(name = "android-main-looper") {
+        @Suppress("DEPRECATION")
+        Looper.prepareMainLooper()
+        Looper.loop()
+    }
+
+    System.setProperty("suwayomi.tachidesk.config.server.kcefEnabled", webViewWanted.toString())
+
+    ConfigTypeRegistration.registerCustomTypes()
+    GlobalConfigManager.registerModule(ServerConfig.register { GlobalConfigManager.config })
+
+    val dirs = ApplicationDirs()
+    listOf(dirs.dataRoot, dirs.extensionsRoot).forEach { File(it).mkdirs() }
+    extDir = Path.of(dirs.extensionsRoot)
+
+    val app = App()
+    startKoin {
+        modules(
+            createAppModule(app),
+            androidCompatModule(),
+            configManagerModule(),
+            module {
+                single { dirs }
+                single<KcefWebViewProvider.InitBrowserHandler> { CookieHandOver }
+            },
+        )
+    }
+    AndroidCompatInitializer().init()
+    AndroidCompat().startApp(app)
+    application = app
+    prepareWebView()
+}
+
+/** A web view starts with the cookies the sources already hold. */
+private object CookieHandOver : KcefWebViewProvider.InitBrowserHandler {
+    override fun init(provider: KcefWebViewProvider) {
+        val browser = CefCookieManager.getGlobalManager()
+        for (cookie in Injekt.get<NetworkHelper>().cookieStore.getStoredCookies()) {
+            runCatching {
+                val kept = CefCookie(cookie.name, cookie.value, cookie.domain, cookie.path, cookie.secure, cookie.httpOnly, Date(), Date(), cookie.persistent, Date(cookie.expiresAt))
+                browser.setCookie("https://" + cookie.domain, kept)
+            }
+        }
+    }
+}
+
+/**
+ * Some sources open a web view. Theirs is a Chromium the runtime downloads once and runs
+ * without a window. It starts with the first web view, not with the host: most sources
+ * never ask for one.
+ */
+private fun prepareWebView() {
+    WebView.setProviderFactory { view ->
+        if (browserAsked.compareAndSet(false, true)) {
+            if (webViewWanted) {
+                System.err.println("starting the browser for a web view; the first time it is downloaded, which takes a while")
+                // A browser that was cut short leaves its lock behind, and the next one would refuse its profile.
+                runCatching {
+                    File(Injekt.get<ApplicationDirs>().cacheDir, "kcef").listFiles { file -> file.name.startsWith("Singleton") }?.forEach { it.delete() }
+                }
+                CEFManager.init()
+            } else {
+                CefHelper.cefApp.value = Result.failure(IllegalStateException("This source needs the web view, which is switched off"))
+            }
+        }
+        KcefWebViewProvider(view)
+    }
+}
+
+/** Opens a page in a web view and runs a script in it. Prints what came of it; for `check-webview`. */
+private fun checkWebView(): Int {
+    val answer = CompletableFuture<String>()
+    Handler(Looper.getMainLooper()).post {
+        runCatching {
+            val view = WebView(application)
+            view.settings.javaScriptEnabled = true
+            view.webViewClient =
+                object : WebViewClient() {
+                    override fun onPageFinished(
+                        view: WebView,
+                        url: String,
+                    ) {
+                        view.evaluateJavascript("document.title + (6 * 7)") { answer.complete(it) }
+                    }
+                }
+            view.loadUrl("data:text/html,<title>mango</title>")
+        }.onFailure { answer.completeExceptionally(it) }
+    }
+    return try {
+        // Long enough to download the browser on a slow line.
+        println("MANGO_WEBVIEW_OK ${answer.get(20, TimeUnit.MINUTES)}")
+        0
+    } catch (e: Throwable) {
+        val why = generateSequence(e) { it.cause }.last()
+        println("MANGO_WEBVIEW_FAILED ${why.javaClass.simpleName}: ${why.message}")
+        1
+    }
+}
+
+private fun registryFile(): Path = extDir.resolve("installed.json")
+
+/** Written beside the list and moved over it, so a stop or a full disk half way leaves the old one. */
+private fun saveRegistry() {
+    val json = buildJsonObject { installed.values.forEach { put(it.pkg, it.toJson(full = true)) } }
+    val part = extDir.resolve("installed.json.part")
+    Files.writeString(part, json.toString())
+    Files.move(part, registryFile(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+}
+
+private fun loadRegistry() {
+    val file = registryFile()
+    if (!Files.exists(file)) return
+    val listed =
+        try {
+            Json.parseToJsonElement(Files.readString(file)).jsonObject
+        } catch (e: IllegalArgumentException) {
+            // A host that did not start would take every source with it. The jars were checked
+            // when they were installed, and say themselves what is in them.
+            System.err.println("the list of installed extensions cannot be read; it is made again from their files: ${e.message}")
+            rebuildRegistry()
+            return
+        }
+    for ((pkg, value) in listed) {
+        val o = value.jsonObject
+        val jar = o.str("jar") ?: continue
+        if (!Files.exists(Path.of(jar))) continue
+        installed[pkg] =
+            Installed(
+                pkg = pkg,
+                jar = jar,
+                className = o.str("className") ?: continue,
+                name = o.str("name") ?: pkg,
+                versionName = o.str("versionName") ?: "",
+                versionCode = o.int("versionCode", 0),
+                lib = o.str("lib") ?: "",
+                contentWarning = o.int("contentWarning", 0),
+                sources = o["sources"] as? JsonArray ?: JsonArray(emptyList()),
+            )
+    }
+}
+
+/** Makes the list of installed extensions from the jars in the folder, the latest of each. */
+private fun rebuildRegistry() {
+    val jars = Files.list(extDir).use { files -> files.filter { it.fileName.toString().endsWith(".jar") }.toList() }
+    for (jar in jars.sortedBy { Files.getLastModifiedTime(it) }) {
+        runCatching {
+            val found = declared(jar)
+            val ext = found.installed(jar, loadJar(jar.absolutePathString(), found.className))
+            installed[ext.pkg] = ext
+        }.onFailure { System.err.println("${jar.fileName} is left out: ${it.message}") }
+    }
+    saveRegistry()
+}
+
+/** Deletes the jars no installed extension owns: old versions that were still held when they were replaced. */
+private fun sweepJars() {
+    val owned = installed.values.map { Path.of(it.jar).fileName.toString() }.toSet()
+    runCatching {
+        Files.list(extDir).use { files ->
+            files.filter { it.fileName.toString().endsWith(".jar") && it.fileName.toString() !in owned }.forEach { runCatching { Files.deleteIfExists(it) } }
+        }
+    }
+}
+
+private fun loadJar(
+    jar: String,
+    className: String,
+): List<Source> =
+    when (val instance = runBlocking { PackageTools.loadExtensionSources(Path.of(jar), className) }) {
+        is Source -> listOf(instance)
+        is SourceFactory -> instance.createSources()
+        else -> throw ApiError(422, "bad_extension", "Unknown extension main class ${instance.javaClass.name}")
+    }
+
+private fun source(id: Long): HttpSource {
+    (sources[id] as? HttpSource)?.let { return it }
+    val ext =
+        installed.values.firstOrNull { id in it.sourceIds }
+            ?: throw ApiError(404, "unknown_source", "No installed extension provides source $id")
+    synchronized(ext) {
+        if (ext.pkg !in loadedPkgs) {
+            loadJar(ext.jar, ext.className).forEach { sources[it.id] = it }
+            loadedPkgs += ext.pkg
+        }
+    }
+    return sources[id] as? HttpSource ?: throw ApiError(404, "unknown_source", "Source $id is gone from ${ext.pkg}")
+}
+
+@Synchronized
+private fun unload(pkg: String) {
+    val ext = installed.remove(pkg) ?: return
+    ext.sourceIds.forEach { sources.remove(it) }
+    loadedPkgs -= pkg
+    runCatching { PackageTools.jarLoaderMap.remove(Path.of(ext.jar).absolutePathString())?.close() }
+    runCatching { Files.deleteIfExists(Path.of(ext.jar)) }
+    saveRegistry()
+}
+
+private fun sha256(file: Path): String =
+    MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)).joinToString("") { "%02x".format(it) }
+
+/** What a jar's manifest says of the extension in it. */
+private class Declared(
+    val pkg: String,
+    val className: String,
+    val versionName: String,
+    val versionCode: Int,
+    val name: String,
+    val lib: String,
+    val contentWarning: Int,
+) {
+    fun installed(
+        jar: Path,
+        loaded: List<Source>,
+    ) = Installed(
+        pkg = pkg,
+        jar = jar.absolutePathString(),
+        className = className,
+        name = name,
+        versionName = versionName,
+        versionCode = versionCode,
+        lib = lib,
+        contentWarning = contentWarning,
+        sources = JsonArray(loaded.map(::sourceJson)),
+    )
+}
+
+private fun declared(jar: Path): Declared {
+    val manifest =
+        ZipFile(jar.toFile()).use { zip ->
+            val entry = zip.getEntry("AndroidManifest.xml") ?: throw ApiError(422, "bad_extension", "No AndroidManifest.xml in the jar")
+            zip.getInputStream(entry).use { AndroidManifestParser.parse(it) }
+        }
+    val pkg = manifest.packageName
+    if (!PKG_NAME.matches(pkg)) throw ApiError(422, "bad_extension", "Unsafe package name")
+    val meta = manifest.application?.metaData.orEmpty()
+
+    fun meta(name: String): String? = meta.firstOrNull { it.name == name }?.value?.trim()
+    val className = meta("tachiyomi.extension.class") ?: throw ApiError(422, "bad_extension", "No extension class declared")
+    val versionName = manifest.versionName ?: throw ApiError(422, "bad_extension", "No version name")
+    return Declared(
+        pkg = pkg,
+        className = if (className.startsWith(".")) pkg + className else className,
+        versionName = versionName,
+        versionCode = manifest.versionCode ?: 0,
+        name = meta("tachiyomix.name") ?: manifest.application?.label?.substringAfter("Tachiyomi: ") ?: pkg,
+        lib = meta("tachiyomix.extensionLib")?.takeUnless { it == "0" } ?: versionName.substringBeforeLast('.'),
+        contentWarning = meta("tachiyomix.contentWarning")?.toIntOrNull() ?: meta("tachiyomi.extension.nsfw")?.toIntOrNull() ?: 0,
+    )
+}
+
+@Synchronized
+private fun install(body: JsonObject): JsonObject {
+    val given = body.str("jar") ?: bad("jar")
+    val expected = body.str("sha256")?.lowercase() ?: bad("sha256")
+    val tmp = Files.createTempFile(extDir, "fixture-", ".tmp")
+    try {
+        val bytes = runCatching { java.util.Base64.getDecoder().decode(given) }.getOrElse { bad("jar is not base64") }
+        check(bytes.size in 1..262144)
+        Files.write(tmp, bytes)
+        if (sha256(tmp) != expected) throw ApiError(422, "sha256_mismatch", "The extension file does not match the expected sha256")
+
+        val found = declared(tmp)
+        val pkg = found.pkg
+
+        // The core says which extension it asked the store for, and which version the store
+        // lists. A file that is another extension would replace one it was never checked as;
+        // an older version would bring back what an update had put right.
+        val asked = body.str("pkg")
+        if (asked != null && asked != pkg) throw ApiError(422, "bad_extension", "The file is $pkg, not the extension that was asked for")
+        val listed = body.str("versionCode")?.toLongOrNull()
+        if (listed != null && found.versionCode < listed) {
+            throw ApiError(422, "bad_extension", "The file is an older version than the store lists")
+        }
+
+        // A file name of its own each time. Where a jar that was loaded cannot be replaced
+        // or deleted yet, the old file stays behind until the host starts again.
+        val jar = extDir.resolve("$pkg-v${found.versionName}-${System.currentTimeMillis().toString(36)}.jar")
+        Files.move(tmp, jar, StandardCopyOption.REPLACE_EXISTING)
+
+        // The new version is loaded before the installed one is let go: an update that does
+        // not load leaves the extension as it was, with its sources, rather than gone.
+        val loaded =
+            try {
+                loadJar(jar.absolutePathString(), found.className)
+            } catch (e: Throwable) {
+                runCatching { Files.deleteIfExists(jar) }
+                throw e
+            }
+        unload(pkg)
+        loaded.forEach { sources[it.id] = it }
+        loadedPkgs += pkg
+
+        val ext = found.installed(jar, loaded)
+        installed[pkg] = ext
+        saveRegistry()
+        return ext.toJson(full = false)
+    } finally {
+        Files.deleteIfExists(tmp)
+    }
+}
+
+/** Runs a call into extension code with a time limit and maps its failures. */
+private fun <T> call(block: suspend () -> T): T =
+    try {
+        runBlocking { withTimeout(callTimeoutMs) { block() } }
+    } catch (e: ApiError) {
+        throw e
+    } catch (e: TimeoutCancellationException) {
+        throw ApiError(504, "timeout", "The source did not answer in time")
+    } catch (e: LinkageError) {
+        throw ApiError(501, "needs_optional_module", "This source needs a module that is not installed: ${e.message}")
+    } catch (e: Throwable) {
+        // The reader gets a sentence; the log keeps where it failed, for a bug report.
+        System.err.println("a source failed: ${e.stackTraceToString().lines().take(24).joinToString("\n")}")
+        throw ApiError(502, "source_error", told(e))
+    }
+
+/**
+ * A source's failure in words for the reader. The runtime wraps a site's error status in
+ * exceptions whose message is the class name and "HTTP error <n>", and when the solver turns
+ * a check down it keeps only the solver's own status, dropping the reason.
+ */
+private fun told(e: Throwable): String {
+    val chain = generateSequence(e) { it.cause }.take(8).toList()
+    proxyAddress?.let { (host, port) ->
+        // OkHttp names the address it failed at as `name/ip:port`.
+        val failed = chain.mapNotNull { it.message }.firstOrNull { it.startsWith("Failed to connect to") }
+        if (failed != null && host in failed && failed.endsWith(":$port")) {
+            return "Could not reach the proxy at $host:$port"
+        }
+        // A SOCKS proxy is reached inside Java's own SOCKS client, which OkHttp does not name.
+        val socks = chain.filter { it.stackTrace.any { frame -> frame.className == "java.net.SocksSocketImpl" } }
+        if (socks.any { it is java.net.ConnectException || it is java.net.NoRouteToHostException }) {
+            return "Could not reach the proxy at $host:$port"
+        }
+        // With no name set, Java's SOCKS client still offers one: the system user's, with no password.
+        if (socks.any { it.message == "SOCKS : authentication failed" }) {
+            return if (proxySignsIn) "The proxy at $host:$port turned its name and password down" else "The proxy at $host:$port wants a name and password"
+        }
+    }
+    val http = chain.firstOrNull { it.javaClass.simpleName == "HttpException" }
+        ?: return e.message ?: e.javaClass.simpleName
+    if (http.stackTrace.any { it.className.endsWith(".CFClearance") }) {
+        return "The site's Cloudflare check stopped this request and the solver could not get past it. The site may be blocking this server."
+    }
+    val status = http.message?.let { Regex("""\d{3}""").find(it)?.value }
+    return if (status != null) "The site answered HTTP $status" else "The site answered with an error"
+}
+
+// ---------- preferences ----------
+
+/** What a source lets its user set, drawn the way it would draw it on a phone. */
+private fun drawScreen(src: Source): PreferenceScreen =
+    call {
+        val screen = PreferenceScreen(application)
+        if (src is ConfigurableSource) {
+            screen.sharedPreferences = src.sourcePreferences()
+            src.setupPreferenceScreen(screen)
+        }
+        screen
+    }
+
+private fun words(list: Array<CharSequence>?): JsonArray = JsonArray(list.orEmpty().map { JsonPrimitive(it.toString()) })
+
+private fun preferenceJson(
+    position: Int,
+    p: Preference,
+): JsonObject =
+    buildJsonObject {
+        val value = runCatching { p.currentValue }.getOrNull()
+        put("position", position)
+        put("key", p.key)
+        put("title", p.title?.toString())
+        put("summary", runCatching { p.summary?.toString() }.getOrNull())
+        put("enabled", p.isEnabled)
+        put("visible", p.visible)
+        when (p) {
+            is TwoStatePreference -> {
+                put("type", "switch")
+                put("value", value as? Boolean ?: false)
+            }
+
+            is ListPreference -> {
+                put("type", "list")
+                put("value", value as? String)
+                put("entries", words(p.entries))
+                put("entryValues", words(p.entryValues))
+            }
+
+            is MultiSelectListPreference -> {
+                put("type", "multi")
+                put("value", JsonArray((value as? Set<*>).orEmpty().map { JsonPrimitive(it.toString()) }))
+                put("entries", words(p.entries))
+                put("entryValues", words(p.entryValues))
+            }
+
+            is EditTextPreference -> {
+                put("type", "text")
+                put("value", value as? String ?: "")
+                put("dialogTitle", p.dialogTitle?.toString())
+                put("dialogMessage", p.dialogMessage?.toString())
+            }
+
+            else -> {
+                put("type", "info")
+            }
+        }
+    }
+
+private fun preferencesJson(src: Source): JsonObject =
+    buildJsonObject {
+        put("preferences", JsonArray(drawScreen(src).preferences.mapIndexed(::preferenceJson)))
+    }
+
+private fun setPreference(
+    src: Source,
+    body: JsonObject,
+) {
+    val pref = drawScreen(src).preferences.getOrNull(body.int("position", -1)) ?: bad("position")
+    // The screen is drawn anew for each call, and a source may draw it differently the second time.
+    if (pref.key != body.str("key")) bad("key: the preferences changed, read them again")
+    if (!pref.isEnabled) bad("position: this preference is switched off")
+    val given = body["value"]
+    val value: Any =
+        when (pref) {
+            is TwoStatePreference -> (given as? JsonPrimitive)?.booleanOrNull
+            is ListPreference, is EditTextPreference -> (given as? JsonPrimitive)?.takeIf { it.isString }?.content
+            is MultiSelectListPreference -> (given as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet()
+            else -> bad("position: nothing to set there")
+        } ?: bad("value")
+    call {
+        // As on a phone: the source hears of the change first and may refuse it.
+        val accepted = runCatching { pref.callChangeListener(value) }.getOrDefault(true)
+        if (accepted && pref.key != null) pref.saveNewValue(value)
+    }
+    // Sources read their preferences when they are made: the extension's are made anew at the next call.
+    val ext = installed.values.firstOrNull { src.id in it.sourceIds } ?: return
+    synchronized(ext) {
+        ext.sourceIds.forEach { sources.remove(it) }
+        loadedPkgs -= ext.pkg
+    }
+}
+
+// ---------- filters ----------
+
+/** One of the things a source's search can be narrowed by. Its place in the list names it. */
+private fun filterJson(f: Filter<*>): JsonObject =
+    buildJsonObject {
+        put("name", f.name)
+        when (f) {
+            is Filter.Select<*> -> {
+                put("type", "select")
+                put("state", f.state)
+                put("values", JsonArray(f.values.map { JsonPrimitive(it.toString()) }))
+            }
+
+            is Filter.Text -> {
+                put("type", "text")
+                put("state", f.state)
+            }
+
+            is Filter.CheckBox -> {
+                put("type", "checkbox")
+                put("state", f.state)
+            }
+
+            is Filter.TriState -> {
+                put("type", "tristate")
+                put("state", f.state)
+            }
+
+            is Filter.Sort -> {
+                put("type", "sort")
+                put("values", JsonArray(f.values.map { JsonPrimitive(it) }))
+                val picked = f.state
+                put(
+                    "state",
+                    if (picked == null) {
+                        JsonNull
+                    } else {
+                        buildJsonObject {
+                            put("index", picked.index)
+                            put("ascending", picked.ascending)
+                        }
+                    },
+                )
+            }
+
+            is Filter.Group<*> -> {
+                put("type", "group")
+                put("filters", JsonArray(f.state.map { inner -> (inner as? Filter<*>)?.let(::filterJson) ?: headerJson(inner.toString()) }))
+            }
+
+            is Filter.Separator -> {
+                put("type", "separator")
+            }
+
+            else -> {
+                put("type", "header")
+            }
+        }
+    }
+
+private fun headerJson(name: String): JsonObject =
+    buildJsonObject {
+        put("name", name)
+        put("type", "header")
+    }
+
+/**
+ * Sets the filters a search names, `[{position, state}]`, on a list the source has just made.
+ * A group's state is such a list again, for the filters inside it.
+ */
+private fun applyFilters(
+    list: List<*>,
+    changes: List<JsonElement>,
+) {
+    for (change in changes) {
+        val o = change as? JsonObject ?: bad("filters")
+        val at = o.int("position", -1)
+        val filter = list.getOrNull(at) as? Filter<*> ?: bad("filters: nothing at $at, read the filters again")
+        val given = o["state"]
+        val plain = given as? JsonPrimitive
+
+        fun wrong(): Nothing = bad("filters: the state for \"${filter.name}\" at $at is not one it takes, read the filters again")
+        when (filter) {
+            is Filter.Select<*> -> {
+                filter.state = plain?.intOrNull?.takeIf { it in filter.values.indices } ?: wrong()
+            }
+
+            is Filter.Text -> {
+                filter.state = plain?.takeIf { it.isString }?.content ?: wrong()
+            }
+
+            is Filter.CheckBox -> {
+                filter.state = plain?.takeUnless { it.isString }?.booleanOrNull ?: wrong()
+            }
+
+            is Filter.TriState -> {
+                filter.state = plain?.intOrNull?.takeIf { it in 0..2 } ?: wrong()
+            }
+
+            is Filter.Sort -> {
+                filter.state =
+                    if (given == null || given is JsonNull) {
+                        null
+                    } else {
+                        val picked = given as? JsonObject ?: wrong()
+                        val index = picked.int("index", -1).takeIf { it in filter.values.indices } ?: wrong()
+                        Filter.Sort.Selection(index, picked.bool("ascending", false))
+                    }
+            }
+
+            is Filter.Group<*> -> {
+                applyFilters(filter.state, given as? JsonArray ?: wrong())
+            }
+
+            else -> {
+                wrong()
+            }
+        }
+    }
+}
+
+private fun rssMb(): Long =
+    try {
+        Files
+            .readAllLines(Path.of("/proc/self/status"))
+            .first { it.startsWith("VmRSS") }
+            .filter { it.isDigit() }
+            .toLong() / 1024
+    } catch (_: Exception) {
+        -1
+    }
+
+// ---------- owned anonymous stdio transport ----------
+// This isolated entrypoint cannot consume registry files or arbitrary extension
+// paths supplied through the pipe. A single build-owned, signed fixture is
+// admitted by immutable launcher arguments before inventory is served.
+private const val PIPE_VERSION = 2
+private const val MAX_REQUEST = 65536
+private const val MAX_JSON = 2 shl 20
+private val ALLOWED_SOURCES = setOf(922337203685477000L, -922337203685477000L)
+private class PipeReply {
+    var kind = 0
+        private set
+    var payload = ByteArray(0)
+        private set
+    fun json(body: JsonElement) {
+        check(kind == 0)
+        val bytes = body.toString().encodeToByteArray()
+        check(bytes.size in 1..MAX_JSON)
+        kind = 1
+        payload = bytes
+    }
+    fun image(bytes: ByteArray) {
+        check(kind == 0 && bytes.size in 1..MAX_IMAGE)
+        kind = 2
+        payload = bytes
+    }
+}
+private fun send(ex: PipeReply, status: Int, body: JsonElement) {
+    check(status == 200)
+    ex.json(body)
+}
+private fun routeSource(
+    ex: PipeReply,
+    method: String,
+    id: Long,
+    action: String,
+    body: JsonObject,
+) {
+    if (action == "filters" && method == "GET") {
+        val src = source(id)
+        send(ex, 200, buildJsonObject { put("filters", JsonArray(call { src.getFilterList() }.map(::filterJson))) })
+        return
+    }
+    if (action == "preferences" && (method == "GET" || method == "PUT")) {
+        if (method == "PUT") setPreference(source(id), body)
+        send(ex, 200, preferencesJson(source(id)))
+        return
+    }
+    if (method != "POST") throw ApiError(404, "not_found", "No such endpoint")
+
+    val src = source(id)
+    val page = body.int("page", 1)
+
+    when (action) {
+        "popular" -> {
+            send(ex, 200, mangasPageJson(call { src.getPopularManga(page) }))
+        }
+
+        "latest" -> {
+            send(ex, 200, mangasPageJson(call { src.getLatestUpdates(page) }))
+        }
+
+        "search" -> {
+            val changes = body["filters"]?.let { it as? JsonArray ?: bad("filters") }.orEmpty()
+            val found =
+                call {
+                    // As on a phone: a search carries the source's own list, changed or not.
+                    // A source that cannot make its list is searched without one, as before.
+                    val filters = runCatching { src.getFilterList() }.getOrElse { if (changes.isEmpty()) FilterList() else throw it }
+                    applyFilters(filters, changes)
+                    src.getSearchManga(page, body.str("query") ?: "", filters)
+                }
+            send(ex, 200, mangasPageJson(found))
+        }
+
+        "manga" -> {
+            val manga = mangaFrom(body.obj("manga") ?: bad("manga"))
+            val known = (body["chapters"] as? JsonArray).orEmpty().map { chapterFrom(it.jsonObject) }
+            val update = call { src.getMangaUpdate(manga, known, body.bool("fetchDetails", true), body.bool("fetchChapters", true)) }
+            send(
+                ex,
+                200,
+                buildJsonObject {
+                    put("manga", mangaJson(update.manga))
+                    put("chapters", JsonArray(update.chapters.map(::chapterJson)))
+                    // The title's page on the source's site, which only the source knows how to make.
+                    put("webUrl", runCatching { src.getMangaUrl(update.manga) }.getOrNull())
+                },
+            )
+        }
+
+        "pages" -> {
+            val chapter = chapterFrom(body.obj("chapter") ?: bad("chapter"))
+            send(ex, 200, buildJsonObject { put("pages", JsonArray(call { src.getPageList(chapter) }.map(::pageJson))) })
+        }
+
+        "image" -> {
+            val target = pageFrom(body.obj("page") ?: bad("page"))
+            val response = call {
+                if (target.imageUrl.isNullOrEmpty()) target.imageUrl = src.getImageUrl(target)
+                src.getImage(target)
+            }
+            response.use { r ->
+                // Read whole before anything is answered: a source that breaks off half way is an
+                // error then. Passed on as it comes, it would end as a complete, shorter picture.
+                val bytes = call { r.body.byteStream().readNBytes(MAX_IMAGE + 1) }
+                if (bytes.isEmpty()) throw ApiError(502, "source_error", "The source sent an empty picture")
+                if (bytes.size > MAX_IMAGE) throw ApiError(502, "source_error", "The picture is larger than Mango reads")
+                ex.image(bytes)
+            }
+        }
+
+        else -> {
+            throw ApiError(404, "not_found", "No such endpoint")
+        }
+    }
+}
+
+
+private fun parseBody(bytes: ByteArray): JsonObject {
+    if (bytes.isEmpty()) return JsonObject(emptyMap())
+    return runCatching { Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)).jsonObject }
+        .getOrElse { bad("body") }
+}
+private fun keys(body: JsonObject, permitted: Set<String>) {
+    if (!permitted.containsAll(body.keys)) bad("unexpected field")
+}
+private fun serve(input: DataInputStream, output: DataOutputStream) {
+    var previous = 0L
+    while (true) {
+        val first = input.read()
+        if (first < 0) return
+        val length = (first shl 24) or (input.readUnsignedByte() shl 16) or
+            (input.readUnsignedByte() shl 8) or input.readUnsignedByte()
+        check(length in 18..MAX_REQUEST)
+        val version = input.readUnsignedByte()
+        val op = input.readUnsignedByte()
+        val seq = input.readLong()
+        val id = input.readLong()
+        check(version == PIPE_VERSION && seq > previous)
+        previous = seq
+        check((op == 1 && id == 0L) || (op in setOf(2,3,4,5,7,8,9) && id in ALLOWED_SOURCES))
+        val bytes = ByteArray(length - 18)
+        input.readFully(bytes)
+        val reply = PipeReply()
+        val result = try {
+            val body = parseBody(bytes)
+            when(op) {
+                1 -> { keys(body, emptySet()); reply.json(buildJsonObject {
+                    put("sources", JsonArray(installed.values.flatMap { it.sources }))
+                }) }
+                2 -> {
+                    keys(body, setOf("mode","page","query","filters"))
+                    val mode = body.str("mode") ?: bad("mode")
+                    check(mode in setOf("popular","latest","search"))
+                    check(body.int("page",0) in 1..2)
+                    check((body.str("query") ?: "").length <= 1200)
+                    routeSource(reply, "POST", id, mode, body)
+                }
+                3 -> { keys(body, setOf("manga","chapters","fetchDetails","fetchChapters")); routeSource(reply,"POST",id,"manga",body) }
+                4 -> { keys(body,setOf("chapter")); routeSource(reply,"POST",id,"pages",body) }
+                5 -> { keys(body,setOf("page","cover")); 
+                    // Only page images in this fixture path. The source's real
+                    // getImage uses its authored in-process OkHttp interceptor.
+                    check(body.obj("page") != null && !body.containsKey("cover"))
+                    routeSource(reply,"POST",id,"image",body)
+                }
+                7 -> { keys(body,emptySet()); routeSource(reply,"GET",id,"filters",body) }
+                8 -> { keys(body,emptySet()); routeSource(reply,"GET",id,"preferences",body) }
+                9 -> { keys(body,setOf("position","key","value")); routeSource(reply,"PUT",id,"preferences",body) }
+            }
+            check(reply.kind in 1..2)
+            reply.kind to reply.payload
+        } catch (_: Exception) {
+            // No exception text, URLs, credentials, or runtime logs leave the host.
+            3 to "{\"error\":\"source-request-failed\"}".encodeToByteArray()
+        }
+        output.writeInt(19 + result.second.size)
+        output.writeByte(PIPE_VERSION); output.writeByte(op)
+        output.writeLong(seq); output.writeLong(id); output.writeByte(result.first)
+        output.write(result.second); output.flush()
+    }
+}
+fun main(args: Array<String>) {
+    // Keep protocol stdout independent of runtime/extension println or logging.
+    val wire = DataOutputStream(FileOutputStream(FileDescriptor.out))
+    System.setOut(PrintStream(OutputStream.nullOutputStream()))
+    val diagnostics = PrintStream(FileOutputStream(FileDescriptor.err))
+    System.setErr(PrintStream(OutputStream.nullOutputStream()))
+    var phase = "admission"
+    try {
+        check(args.size == 3 && args[0] == "tsugi-fixture-pipe")
+        val fixture = Path.of(args[1]).toAbsolutePath()
+        val expected = args[2]
+        check(expected.matches(Regex("[0-9a-f]{64}")) && Files.size(fixture) in 1L..262144L)
+        check(sha256(fixture) == expected)
+        // Reading every non-META-INF entry verifies the signed content. Exact
+        // locally built fixture digest is the trust pin, not any public signer.
+        JarFile(fixture.toFile(), true).use { jar ->
+            val entries = jar.entries().asSequence().filter { !it.isDirectory && !it.name.startsWith("META-INF/") }.toList()
+            check(entries.isNotEmpty())
+            for (entry in entries) {
+                jar.getInputStream(entry).use { check(it.readNBytes(262145).size <= 262144) }
+                check(!entry.codeSigners.isNullOrEmpty())
+            }
+        }
+        val dataDir = Path.of(System.getenv("MANGO_HOST_DATA") ?: error("private fixture directory required")).toAbsolutePath()
+        Files.createDirectories(dataDir)
+        callTimeoutMs = 5_000L
+        phase = "runtime-init"
+        initRuntime(dataDir)
+        phase = "fixture-load"
+        val ext = install(buildJsonObject {
+            put("jar",java.util.Base64.getEncoder().encodeToString(Files.readAllBytes(fixture)))
+            put("sha256",expected); put("pkg","tsugi.bench"); put("versionCode","16001")
+        })
+        check(installed.keys == setOf("tsugi.bench") && sources.keys == ALLOWED_SOURCES)
+        phase = "wire"
+        serve(DataInputStream(System.`in`), wire)
+        exitProcess(0)
+    } catch (e: Throwable) {
+        diagnostics.println("TSUGI fixture host stopped: $phase (${e.javaClass.simpleName})")
+        exitProcess(2)
+    }
+}
