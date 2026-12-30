@@ -31,6 +31,21 @@ std::wstring hex(const BYTE* bytes,size_t n){
  const wchar_t* digits=L"0123456789abcdef";std::wstring out;out.reserve(n*2);
  for(size_t i=0;i<n;i++){out+=digits[bytes[i]>>4];out+=digits[bytes[i]&15];}return out;
 }
+// Full 256-bit manifest digest, lowercase base32 (no padding). Compact
+// filesystem key avoids classic Win32 path limits without dropping digest
+// bits or introducing case-sensitive aliases on Windows.
+std::wstring generation_key(const char* manifestSha){
+ require(manifestSha&&hex_digest(manifestSha),"exact lowercase manifest key");
+ auto nibble=[](char c)->unsigned{return c<='9'?unsigned(c-'0'):unsigned(c-'a'+10);};
+ const wchar_t alphabet[]=L"abcdefghijklmnopqrstuvwxyz234567";
+ uint32_t accumulator=0;unsigned bits=0;std::wstring key;key.reserve(52);
+ for(size_t i=0;i<64;i+=2){
+   accumulator=(accumulator<<8)|(nibble(manifestSha[i])<<4)|nibble(manifestSha[i+1]);bits+=8;
+   while(bits>=5){bits-=5;key+=alphabet[(accumulator>>bits)&31];}
+ }
+ if(bits)key+=alphabet[(accumulator<<(5-bits))&31];
+ require(key.size()==52,"complete compact 256-bit generation key");return key;
+}
 // Stable per actual owned host root and Windows user, not a renderer
 // identifier, mutable path name, source ID supplied by a caller, or credential.
 std::wstring stable_profile_name(HANDLE root,PSID user){
@@ -103,8 +118,8 @@ struct Generation {
    phase=4;
    root_pin=pin_directory(hostRoot);verify_host_root(root_pin.h,user);
    profile=std::make_unique<Profile>(stable_profile_name(root_pin.h,user));
-   const std::string key(manifestSha);
-   stage=hostRoot/(L"generation-"+std::wstring(key.begin(),key.end()));
+   const auto key=generation_key(manifestSha);
+   stage=hostRoot/(L"g-"+key);
    auto u=sidstr(user),app=sidstr(profile->sid);
    auto base=L"O:"+u+L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;"+u+L")";
    Sd readAcl(base+L"(A;OICI;GRGX;;;"+app+L")");
@@ -120,6 +135,16 @@ struct Generation {
    const auto sourceName=folded(source.generic_wstring())+L"/";
    const auto hostName=folded(hostRoot.generic_wstring())+L"/";
    require(sourceName.rfind(hostName,0)!=0&&hostName.rfind(sourceName,0)!=0,"disjoint native source and stage roots");
+   // Report only numeric path geometry, never user paths. The old literal
+   // hex component could push an otherwise valid bundle past MAX_PATH.
+   size_t oldLongest=0,compactLongest=0;
+   const auto oldPending=hostRoot/(L".pending-"+std::wstring(manifestSha,manifestSha+64));
+   const auto compactPending=hostRoot/(L"p-"+key);
+   for(auto& e:manifest){
+     oldLongest=(std::max)(oldLongest,(oldPending/e.relative).native().size());
+     compactLongest=(std::max)(compactLongest,(compactPending/e.relative).native().size());
+   }
+   std::printf("manifest generation path geometry: old_hex_max_chars=%zu compact_max_chars=%zu\n",oldLongest,compactLongest);
    const DWORD exists=GetFileAttributesW(stage.c_str());
    if(exists==INVALID_FILE_ATTRIBUTES){
      const auto error=GetLastError();require(error==ERROR_FILE_NOT_FOUND||error==ERROR_PATH_NOT_FOUND,"generation lookup failed");
@@ -129,7 +154,7 @@ struct Generation {
      // verified and adopted; an incomplete one is refused (no endless copies,
      // no implicit deletion or repair).
      phase=5;
-     const auto pending=hostRoot/(L".pending-"+std::wstring(key.begin(),key.end()));
+     const auto pending=hostRoot/(L"p-"+key);
      const DWORD pendingAttributes=GetFileAttributesW(pending.c_str());
      if(pendingAttributes==INVALID_FILE_ATTRIBUTES){
        const auto error=GetLastError();require(error==ERROR_FILE_NOT_FOUND||error==ERROR_PATH_NOT_FOUND,"pending generation lookup failed");
@@ -145,7 +170,12 @@ struct Generation {
            require(CreateDirectoryW(i->c_str(),&readAcl.attrs)!=0,"fresh stage directory");
          }
          phase=7;
-         require(CopyFileW(from.c_str(),to.c_str(),TRUE)!=0,"copy exact staged fixture file");
+         if(!CopyFileW(from.c_str(),to.c_str(),TRUE)){
+           const DWORD error=GetLastError();
+           const DWORD sourceAttributes=GetFileAttributesW(from.c_str()),parentAttributes=GetFileAttributesW(to.parent_path().c_str());
+           std::fprintf(stderr,"fixture generation copy refused: code=%lu source_chars=%zu target_chars=%zu parent_chars=%zu source_exists=%d parent_exists=%d\n",error,from.native().size(),to.native().size(),to.parent_path().native().size(),sourceAttributes!=INVALID_FILE_ATTRIBUTES,parentAttributes!=INVALID_FILE_ATTRIBUTES);
+           SetLastError(error);require(false,"copy exact staged fixture file");
+         }
          copied_bytes+=e.bytes;
          phase=8;
          require(SetNamedSecurityInfoW(to.wstring().data(),SE_FILE_OBJECT,DACL_SECURITY_INFORMATION|PROTECTED_DACL_SECURITY_INFORMATION,nullptr,nullptr,dacl,nullptr)==ERROR_SUCCESS,"protected staged fixture file ACL");
