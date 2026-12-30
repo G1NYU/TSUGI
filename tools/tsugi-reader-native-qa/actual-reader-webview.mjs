@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 const [portStr, mode, fixturePath, evidencePath, firstEvidencePath] = process.argv.slice(2);
 const port = Number(portStr);
 if (!Number.isInteger(port) || port < 1024 || port > 65535 ||
-    !['first','resume','home-first','home-restart'].includes(mode) || !fixturePath || !evidencePath || (mode === 'resume' && !firstEvidencePath)) throw new Error('Invalid Reader RAM test inputs');
+    !['first','resume','home-first','home-restart','local','local-restart'].includes(mode) || !fixturePath || !evidencePath || (['resume','local','local-restart'].includes(mode) && !firstEvidencePath)) throw new Error('Invalid Reader RAM test inputs');
 const sleep = n => new Promise(resolve => setTimeout(resolve, n));
 const deadline = (ms) => Date.now()+ms;
 async function until(fn, ms, desc) { const end=deadline(ms); let last; do {
@@ -113,38 +113,39 @@ async function chapterId(){
  assert.ok(Number(id)<=2147483647);
  return id;
 }
-async function readPage(index) {
+async function readPage(index,expected=fixture) {
  const result=await until(async()=>{
    const state=await evaluate("(async()=>{const el=document.querySelector("+JSON.stringify(reader)+");if(!el)return null;const jump=el.querySelector('input.tsugi-chapter-jump');const chapter=el.querySelector('button[aria-label=\"Chapter list\"] .tsugi-reader-chapter-label');const img=Array.from(el.querySelectorAll('.tsugi-chapter-pages img')).find(i=>i.alt==="+JSON.stringify('Reading page '+(index+1))+"&&i.complete&&i.naturalWidth>0);if(!jump||!chapter||Number(jump.value)!=="+index+"||!img||!img.src.startsWith('blob:'))return null;const blob=await(await fetch(img.src)).blob();if(blob.size<1||blob.size>24*1024*1024)return null;const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');return{index:Number(jump.value),count:Number(jump.max)+1,chapter:chapter.textContent.trim(),imageLoaded:true,width:img.naturalWidth,height:img.naturalHeight,sha256:digest};})()");
    if(!state)return null;
    // Hash already-rendered local fixture Blob only, never provider URL/capability replay.
-   assert.deepEqual({width:state.width,height:state.height,sha256:state.sha256},fixture.pages[index],'Rendered page does not match exact original fixture');
-   assert.equal(state.chapter,fixture.chapter);assert.equal(state.count,fixture.pages.length);
+   assert.deepEqual({width:state.width,height:state.height,sha256:state.sha256},expected.pages[index],'Rendered page does not match exact original fixture');
+   assert.equal(state.chapter,expected.chapter);assert.equal(state.count,expected.pages.length);
    return state;
  },90000,'Exact intended Reader page not decoded');
  return result;
 }
 const resumeDialog="Array.from(document.querySelectorAll('[role=dialog],dialog')).find(el=>("+visibleCode+")(el)&&((el.getAttribute('aria-label')||'')==='Up next'||Array.from(el.querySelectorAll('h1,h2,h3')).some(h=>h.textContent.trim()==='Up next')))";
-const exactArticle="Array.from(("+resumeDialog+")?.querySelectorAll('article')??[]).find(el=>("+visibleCode+")(el)&&Array.from(el.querySelectorAll('h1,h2,h3,h4')).some(h=>h.textContent.trim()==="+JSON.stringify(fixture.title)+")&&el.innerText.includes("+JSON.stringify(fixture.chapter)+"))";
-async function upNext(){
+const articleFor=(title,chapter)=>"Array.from(("+resumeDialog+")?.querySelectorAll('article')??[]).find(el=>("+visibleCode+")(el)&&Array.from(el.querySelectorAll('h1,h2,h3,h4')).some(h=>h.textContent.trim()==="+JSON.stringify(title)+")&&el.innerText.includes("+JSON.stringify(chapter)+"))";
+const exactArticle=articleFor(fixture.title,fixture.chapter);
+async function upNext(article=exactArticle){
  if(!await evaluate('Boolean('+resumeDialog+')')) await clickExpression(exactElement(landing+' .tsugi-world-toolbar button',"(el.getAttribute('aria-label')||el.textContent.trim())==='Up next'"),'Up next');
- await until(()=>evaluate("Boolean("+exactArticle+")"),90000,'Exact source title and chapter absent in real Home Up next');
+ await until(()=>evaluate("Boolean("+article+")"),90000,'Exact source title and chapter absent in real Home Up next');
 }
 async function closeChapter(){
  await click(reader+' .tsugi-reader-exit');
  await until(async()=>!await exists(reader)&&await exists(rail),90000,'Chapter close/progress acknowledgement failed');
 }
-async function hostCheckpoint(){
+async function hostCheckpoint(expectHost=true){
  await fs.writeFile(evidencePath+'.page-ready','ready',{flag:'wx'});
  await until(async()=>{try{return (await fs.readFile(evidencePath+'.host-verified','utf8'))==='verified';}catch{return false;}},30000,'Exact chapter process-tree proof absent');
- report.phases.host_verified=true;
+ if(expectHost)report.phases.host_verified=true;else report.phases.offline_process_verified=true;
 }
 async function snap(tag){
  const png=await call('Page.captureScreenshot',{format:'png'});
  await fs.writeFile(evidencePath+'.'+tag+'.png',Buffer.from(png.data,'base64'));
 }
 try{
- await detectHome();
+ if(mode!=='local')await detectHome();
  if(mode==='home-first'||mode==='home-restart'){
    if(mode==='home-restart'){await upNext();report.phases.home_resume_visible=true;}
    report.phases.home_only=true;await snap(mode);
@@ -171,21 +172,89 @@ try{
    await closeChapter();
    const state=await until(()=>evaluate("document.querySelector("+JSON.stringify(root+' button[data-reader-chapter-id='+JSON.stringify(report.chapter_id)+']')+")?.closest('[data-read-state]')?.dataset.readState==='resume'"),45000,'Closed chapter did not show confirmed partial state');
    assert.equal(state,true);
+   const chapterRow=root+' [data-read-state]:has(button[data-reader-chapter-id='+JSON.stringify(report.chapter_id)+'])';
+   await click(chapterRow+' button[aria-label='+JSON.stringify('Download chapter '+fixture.chapter)+']');
+   await click(root+' button','View Downloads');
+   const resumeControl=exactElement(root+' button', "el.textContent.trim()==='Resume downloads'&&!el.disabled");
+   const queueRow=root+' [data-download-id='+JSON.stringify(report.chapter_id)+']';
+   // An authored three-page download may finish immediately; never require an
+   // artificial race. If paused, perform the real Resume control.
+   const observed=await until(async()=>{
+     if(await evaluate('Boolean('+resumeControl+')'))return 'stopped';
+     if(await exists(queueRow))return 'queued';
+     if(await exists(root+' h2','No queued chapters'))return 'empty';
+     return null;
+   },45000,'Actual download queue did not load');
+   if(observed==='stopped')await clickExpression(resumeControl,'Resume exact download queue');
+   await until(async()=>{
+     const state=await evaluate("document.querySelector("+JSON.stringify(queueRow)+")?.dataset.downloadState??null");
+     if(state==='ERROR'){const e=new Error('Exact download queue row failed');e.fatal=true;throw e}
+     if(state==='FINISHED'||await exists(root+' h2','No queued chapters'))return true;
+     if(await evaluate('Boolean('+resumeControl+')'))await clickExpression(resumeControl,'Resume paused exact download queue');
+     return false;
+   },90000,'Exact chapter did not finish in actual download queue');
+   await click(rail+' button[aria-label="Library"]');
+   await clickExpression(titleButton(root+' [data-ui="unified-manga-library"]'),'Exact saved title after download');
+   await until(()=>evaluate('Boolean('+detailTitle+')'),45000,'Exact title details after download absent');
+   await click(root+' button','Refresh download status');
+   await until(()=>exists(root+' [data-chapter-downloaded='+JSON.stringify(report.chapter_id)+']','Downloaded'),90000,'Native downloaded marker absent for exact chapter');
+   report.phases.queue_completed=true;
+   await snap('downloaded');
    await click(rail+' button[aria-label="Library"]');
    await until(()=>evaluate("Boolean("+titleButton(root+' [data-ui="unified-manga-library"]')+")"),45000,'Saved actual title missing from Library');
    await click(rail+' button[aria-label="All media"], '+rail+' button[title="All media"]');
    await until(()=>exists(home),45000,'Home not visible after leaving Reader');
    await upNext(); await snap('home-resume');
    report.phases.home_resume_visible=true;
+ }else if(mode==='local'){
+   const local=JSON.parse(await fs.readFile(firstEvidencePath,'utf8'));
+   assert.equal(local.title,'TSUGI Local UI Fixture');assert.equal(local.chapter,'Chapter 1');assert.equal(local.pages.length,3);
+   await until(()=>exists(rail),45000,'Actual Reader rail not visible for local import');
+   await click(rail+' button[aria-label="Import local comic"]');
+   const dialog='[data-ui="local-comic-import"]';
+   const review=dialog+' [data-local-comic-review]';
+   await until(()=>exists(review+' h3',local.title),90000,'Exact local CBZ native review absent');
+   const details=await evaluate("(()=>{const el=document.querySelector("+JSON.stringify(review)+");return {pages:el.querySelector('dl dd')?.textContent.trim(),duplicate:el.querySelector('[data-local-comic-duplicate]')?.dataset.localComicDuplicate};})()");
+   assert.deepEqual(details,{pages:'3',duplicate:'false'});
+   await snap('local-reviewed');
+   await click(review+' button','Add to Read');
+   await until(()=>exists(dialog+' [data-local-comic-result="imported"] p',local.title),90000,'Native local comic confirmation/registration absent');
+   report.phases.local_imported=true;
+   await click(dialog+' [data-local-comic-result="imported"] button','Open in Reader');
+   report.phases.local_first=await readPage(0,local);
+   await click(reader+' button[aria-label="Next page"]');
+   report.phases.local_partial=await readPage(1,local);
+   await hostCheckpoint(false);
+   await snap('local-partial');
+   await closeChapter();
+   report.chapter_id=await chapterId();
+   report.local=local;
+   await click(rail+' button[aria-label="Library"]');
+   const localCard=exactElement(root+' [data-ui="unified-manga-library"] button.tsugi-manga-card',"el.querySelector('.tsugi-manga-title')?.textContent.trim()==="+JSON.stringify(local.title));
+   await until(()=>evaluate('Boolean('+localCard+')'),45000,'Imported exact local title missing from Library');
+   await click(rail+' button[aria-label="All media"], '+rail+' button[title="All media"]');
+   await until(()=>exists(home),45000,'Home not visible after local Reader');
+   await upNext(articleFor(local.title,local.chapter));
+   report.phases.home_resume_visible=true;
+ }else if(mode==='local-restart'){
+   const prior=JSON.parse(await fs.readFile(firstEvidencePath,'utf8'));
+   assert.equal(prior.mode,'local');assert.equal(prior.phases.local_imported,true);
+   const local=prior.local, article=articleFor(local.title,local.chapter);
+   await upNext(article);
+   await clickExpression("Array.from(("+article+")?.querySelectorAll('button')??[]).find(el=>("+visibleCode+")(el)&&((el.getAttribute('aria-label')||'')==='Resume'||el.textContent.trim()==='Resume'))",'Resume exact imported local title');
+   report.phases.restarted_local=await readPage(1,local);
+   await hostCheckpoint(false);await snap('local-restarted');
+   await closeChapter();report.chapter_id=await chapterId();
+   assert.equal(report.chapter_id,prior.chapter_id,'Persistent local chapter ID changed on restart');
  }else{
    const first=JSON.parse(await fs.readFile(firstEvidencePath,'utf8'));
    assert.equal(first.mode,'first'); assert.equal(first.fixture_sha256,fixtureSha);
-   assert.equal(first.phases.home_resume_visible,true);
+   assert.equal(first.phases.home_resume_visible,true);assert.equal(first.phases.queue_completed,true);
    assert.equal(first.phases.partial.index,1);
    await upNext();
    await clickExpression("Array.from(("+exactArticle+")?.querySelectorAll('button')??[]).find(el=>("+visibleCode+")(el)&&((el.getAttribute('aria-label')||'')==='Resume'||el.textContent.trim()==='Resume'))",'Resume exact native title');
    report.phases.restarted_partial=await readPage(1);
-   await hostCheckpoint();
+   await hostCheckpoint(false);
    await snap('restarted-partial');
    await closeChapter();
    report.chapter_id=await chapterId();

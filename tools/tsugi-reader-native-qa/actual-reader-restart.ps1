@@ -119,6 +119,71 @@ public static class TsugiContainedTokenWitness {
     } finally {CloseHandle(process);}
   }
 }
+public static class TsugiOwnedLocalDialog {
+  delegate bool EnumProc(IntPtr hwnd,IntPtr lParam);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb,IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr root,EnumProc cb,IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassNameW(IntPtr hwnd,System.Text.StringBuilder text,int max);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowTextW(IntPtr hwnd,System.Text.StringBuilder text,int max);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr hwnd,int id);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr SendMessageTimeoutW(IntPtr h,uint msg,UIntPtr wp,IntPtr lp,uint flags,uint timeout,out UIntPtr result);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool PostMessageW(IntPtr h,uint msg,UIntPtr wp,IntPtr lp);
+  static string Name(IntPtr hwnd,bool window) {
+    var sb=new System.Text.StringBuilder(512);
+    if(window)GetWindowTextW(hwnd,sb,sb.Capacity);else GetClassNameW(hwnd,sb,sb.Capacity);
+    return sb.ToString();
+  }
+  static string ControlText(IntPtr hwnd) {
+    IntPtr buffer=Marshal.AllocHGlobal(4096);
+    try{
+      UIntPtr result;
+      if(SendMessageTimeoutW(hwnd,0x000D,(UIntPtr)2048,buffer,2,2000,out result)==IntPtr.Zero)return String.Empty;
+      return Marshal.PtrToStringUni(buffer,Math.Min(2047,(int)result.ToUInt64()))??String.Empty;
+    }finally{Marshal.FreeHGlobal(buffer);}
+  }
+  static bool Owns(IntPtr hwnd,uint expected){uint pid;return GetWindowThreadProcessId(hwnd,out pid)!=0&&pid==expected;}
+  static IntPtr Find(uint expected,string title){
+    var matches=new System.Collections.Generic.List<IntPtr>();
+    EnumWindows((h,l)=>{if(Owns(h,expected)&&IsWindowVisible(h)&&Name(h,false)=="#32770"&&Name(h,true)==title)matches.Add(h);return true;},IntPtr.Zero);
+    if(matches.Count>1)throw new InvalidOperationException("Multiple exact local dialogs");
+    return matches.Count==1?matches[0]:IntPtr.Zero;
+  }
+  static void Click(IntPtr hwnd,uint expected,int id){
+    var button=GetDlgItem(hwnd,id);
+    if(button==IntPtr.Zero||!Owns(button,expected)||!IsWindowVisible(button)||Name(button,false)!="Button")throw new InvalidOperationException("Exact dialog button absent");
+    if(!PostMessageW(button,0x00F5,UIntPtr.Zero,IntPtr.Zero))throw new InvalidOperationException("Exact dialog click failed");
+  }
+  public static bool Choose(uint expected,string file){
+    var dialog=Find(expected,"Choose a local CBZ comic");if(dialog==IntPtr.Zero)return false;
+    var edits=new System.Collections.Generic.List<IntPtr>();var filename=new System.Collections.Generic.List<IntPtr>();
+    EnumChildWindows(dialog,(h,l)=>{
+      if(Owns(h,expected)&&IsWindowVisible(h)&&Name(h,false)=="Edit"){
+        edits.Add(h);
+        if(GetDlgCtrlID(h)==1152||GetDlgCtrlID(GetParent(h))==1148)filename.Add(h);
+      }return true;
+    },IntPtr.Zero);
+    var candidates=filename.Count>0?filename:edits;
+    if(candidates.Count!=1)throw new InvalidOperationException("No singular exact file-name edit in owned native picker");
+    IntPtr ptr=Marshal.StringToHGlobalUni(file);
+    try{UIntPtr result;if(SendMessageTimeoutW(candidates[0],0x000C,UIntPtr.Zero,ptr,2,2000,out result)==IntPtr.Zero)throw new InvalidOperationException("Native filename edit failed");}
+    finally{Marshal.FreeHGlobal(ptr);}
+    if(ControlText(candidates[0])!=file)throw new InvalidOperationException("Native selected filename mismatch");
+    Click(dialog,expected,1);return true;
+  }
+  public static bool Confirm(uint expected){
+    var dialog=Find(expected,"Tsugi local comic import");if(dialog==IntPtr.Zero)return false;
+    string expectedText="Import TSUGI Local UI Fixture into your local Reader library? 3 reviewed pages will be copied into private storage. Your original CBZ will not be changed.";
+    int matches=0;
+    EnumChildWindows(dialog,(h,l)=>{if(Owns(h,expected)&&IsWindowVisible(h)&&Name(h,false)=="Static"&&ControlText(h)==expectedText)matches++;return true;},IntPtr.Zero);
+    if(matches!=1)throw new InvalidOperationException("Exact reviewed local import confirmation differs");
+    Click(dialog,expected,6);return true;
+  }
+}
+
 '@
 function Assert-NoLegacyRuntime([Diagnostics.Process]$App,[switch]$RequireState) {
   # The replacement may run a bounded Java extension host. Only the original
@@ -152,7 +217,7 @@ function Assert-NoLegacyRuntime([Diagnostics.Process]$App,[switch]$RequireState)
   }
   if(@($actual|Where-Object {$_.CommandLine -match '(?i)Suwayomi-Server\.jar|suwayomi\.tachidesk'}).Count){throw 'Legacy heavy Reader server started'}
   if((Test-Path -LiteralPath (Join-Path $data 'reading/database.mv.db')) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'TSUGI/reading/database.mv.db'))){throw 'Legacy heavy database appeared in fresh native Reader profile'}
-  if($RequireState -and !(Test-Path -LiteralPath (Join-Path $data 'native-reader-fixture-v1') -PathType Container)){throw 'Actual native profile state absent'}
+  if($RequireState -and !(Test-Path -LiteralPath (Join-Path $data 'native-reader-fixture-v2') -PathType Container)){throw 'Actual native profile state absent'}
   if(@($actual|Where-Object {$_.Name -ieq 'msedgewebview2.exe'}).Count -lt 1){throw 'Actual bundled app WebView2 process missing'}
   return @($actual|ForEach-Object { $row=@{pid=[int]$_.ProcessId;name=$_.Name}; if($javaWitness.ContainsKey($row.pid)){$row.host=$javaWitness[$row.pid]};$row })
 }
@@ -181,6 +246,33 @@ function Start-Actual {
   if($p.Id -ne $visible.Id -or $p.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId){throw 'Actual portable app did not own expected window/session'}
   return $visible
 }
+# Independent authored PNGs; immutable originals authored for this test only.
+$localFixturePath=Join-Path $workerTemp 'TSUGI Local UI Fixture.cbz'
+if(Test-Path -LiteralPath $localFixturePath){throw 'Local CBZ fixture unexpectedly exists'}
+$localPages=@(
+  @{name='page0.png';base64='iVBORw0KGgoAAAANSUhEUgAAAAgAAAAMCAIAAADQ/GvKAAAAEklEQVR42mOQrz+JFTGMSqAjAKe+hqF75ER1AAAAAElFTkSuQmCC';sha256='923d4220244931ea1fea8153388da174a11443262b99356e22995a36cfeaeaad'}
+  @{name='page1.png';base64='iVBORw0KGgoAAAANSUhEUgAAAAgAAAAMCAIAAADQ/GvKAAAAEklEQVR42mM4nWiMFTGMSqAjAF5vg6Hen3KYAAAAAElFTkSuQmCC';sha256='fe345739925a8ab4898bd3b08de93f303543bf4c0b8e9a16b36d84d5c7128957'}
+  @{name='page2.png';base64='iVBORw0KGgoAAAANSUhEUgAAAAgAAAAMCAIAAADQ/GvKAAAAEklEQVR42mPwWZuBFTGMSqAjAItvhGGyWIu+AAAAAElFTkSuQmCC';sha256='f5ebcb069af69b00079d6d0ca61debabce847d4092a70759c008cc73cfbf471e'}
+)
+$fs=[IO.File]::Open($localFixturePath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+try{
+  $archive=[IO.Compression.ZipArchive]::new($fs,[IO.Compression.ZipArchiveMode]::Create,$true)
+  try{
+    foreach($page in $localPages){
+      $bytes=[Convert]::FromBase64String($page.base64)
+      if([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant() -cne $page.sha256){throw 'Authored page digest changed'}
+      $entry=$archive.CreateEntry([string]$page.name,[IO.Compression.CompressionLevel]::NoCompression)
+      $entry.LastWriteTime=[DateTimeOffset]::new(2026,1,1,0,0,0,[TimeSpan]::Zero)
+      $stream=$entry.Open()
+      try{$stream.Write($bytes,0,$bytes.Length)}finally{$stream.Dispose()}
+    }
+  }finally{$archive.Dispose()}
+}finally{$fs.Dispose()}
+$localArchiveSha=(Get-FileHash -LiteralPath $localFixturePath -Algorithm SHA256).Hash.ToLowerInvariant()
+$localManifest=Join-Path $workerTemp 'local-reader-ui-fixture.json'
+@{title='TSUGI Local UI Fixture';chapter='Chapter 1';archive_sha256=$localArchiveSha;pages=@($localPages|ForEach-Object {@{width=8;height=12;sha256=$_.sha256}})}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath $localManifest -Encoding utf8
+
+
 function Invoke-ActualUi([string]$Mode,[string]$Output,[string]$Prior=''){
   $psi=[Diagnostics.ProcessStartInfo]::new()
   $psi.FileName=$NodeExe
@@ -195,17 +287,24 @@ function Invoke-ActualUi([string]$Mode,[string]$Output,[string]$Prior=''){
   try{
     $clock=[Diagnostics.Stopwatch]::StartNew()
     $hostObserved=$false
+    $fileChosen=$false; $importConfirmed=$false
     while(!$p.WaitForExit(250)){
-      if(!$hostObserved -and $Mode -cin @('first','resume') -and (Test-Path -LiteralPath "$Output.page-ready" -PathType Leaf)){
+      if($Mode -ceq 'local'){
+        if(!$fileChosen){$fileChosen=[TsugiOwnedLocalDialog]::Choose([uint32]$app.Id,$localFixturePath)}
+        elseif(!$importConfirmed){$importConfirmed=[TsugiOwnedLocalDialog]::Confirm([uint32]$app.Id)}
+      }
+      if(!$hostObserved -and $Mode -cin @('first','resume','local','local-restart') -and (Test-Path -LiteralPath "$Output.page-ready" -PathType Leaf)){
         $actual=@(Assert-NoLegacyRuntime $app -RequireState)
-        if(@($actual|Where-Object {$_.name -match '^(?i:javaw?\.exe)$'}).Count -ne 1){throw 'Expected exactly one actual owned extension JVM during chapter read'}
+        $expectedJava=if($Mode -ceq 'first'){1}else{0}
+        if(@($actual|Where-Object {$_.name -match '^(?i:javaw?\.exe)$'}).Count -ne $expectedJava){throw 'Actual chapter Java process count differs from online/offline contract'}
         $actual|ConvertTo-Json -Depth 10|Set-Content -LiteralPath "$Output.contained-host-token.json" -Encoding utf8
         [IO.File]::WriteAllText("$Output.host-verified",'verified')
         $hostObserved=$true
       }
       if($clock.ElapsedMilliseconds -gt 8*60*1000){throw 'Actual UI acceptance timed out'}
     }
-    if($p.ExitCode -eq 0 -and $Mode -cin @('first','resume') -and !$hostObserved){throw 'Actual chapter host lifecycle witness absent'}
+    if($p.ExitCode -eq 0 -and $Mode -cin @('first','resume','local','local-restart') -and !$hostObserved){throw 'Actual chapter host lifecycle witness absent'}
+    if($Mode -ceq 'local' -and (!$fileChosen -or !$importConfirmed)){throw 'Exact owned native picker and confirmation were not both witnessed'}
     if($out.Wait(1000)){Write-Host $out.Result}
     if($p.ExitCode -ne 0){throw ('Actual UI failed: '+$(if($err.Wait(1000)){$err.Result}else{'no stderr'}))}
     if(!(Test-Path -LiteralPath $Output -PathType Leaf)){throw 'Actual UI witness file absent'}
@@ -239,13 +338,32 @@ try{
   $resume=Invoke-ActualUi 'resume' $resumeOutput $firstOutput
   if($resume.chapter_id -cne $first.chapter_id -or $resume.phases.restarted_partial.index -ne 1 -or $resume.phases.restarted_partial.sha256 -cne $first.phases.partial.sha256){throw 'Native resume identity or decoded bytes changed after restart'}
   $tree=Assert-NoLegacyRuntime $app -RequireState
-  $report.iterations+=@(@{phase='restarted';pid=$app.Id;actual_ui=$resume;processes=$tree})
+  $report.iterations+=@(@{phase='restarted-offline';pid=$app.Id;actual_ui=$resume;processes=$tree})
+  $localOutput=Join-Path $Evidence 'local.json'
+  $local=Invoke-ActualUi 'local' $localOutput $localManifest
+  Assert-Hash $localFixturePath $localArchiveSha
+  $tree=Assert-NoLegacyRuntime $app -RequireState
+  if(@($tree|Where-Object {$_.name -match '^(?i:javaw?\.exe)$'}).Count){throw 'Local CBZ unexpectedly woke extension host'}
+  $report.iterations+=@(@{phase='local-import-read';pid=$app.Id;actual_ui=$local;processes=$tree;original_cbz_unchanged=$true})
+  $localPid=$app.Id
+  Close-ExactApp $app $exe
+  $app.Dispose()
+  $app=$null
+  Assert-Hash $exe $ExeSha256
+  $app=Start-Actual
+  if($app.Id -eq $localPid){throw 'Local archive resume did not reopen an independent app process'}
+  $localResume=Invoke-ActualUi 'local-restart' (Join-Path $Evidence 'local-restart.json') $localOutput
+  if($localResume.chapter_id -cne $local.chapter_id -or $localResume.phases.restarted_local.sha256 -cne $local.phases.local_partial.sha256){throw 'Local archive resume identity or decoded bytes changed'}
+  Assert-Hash $localFixturePath $localArchiveSha
+  $tree=Assert-NoLegacyRuntime $app -RequireState
+  if(@($tree|Where-Object {$_.name -match '^(?i:javaw?\.exe)$'}).Count){throw 'Local archive restart woke extension host'}
+  $report.iterations+=@(@{phase='local-restarted';pid=$app.Id;actual_ui=$localResume;processes=$tree;original_cbz_unchanged=$true})
   Close-ExactApp $app $exe
   $app.Dispose()
   $app=$null
   Assert-Hash $exe $ExeSha256
   $report.result='passed'
-  Write-Host 'PASS actual native Reader catalogue, detail, library, distinct page bytes, partial progress, real process restart and exact Home resume.'
+  Write-Host 'PASS actual native Reader catalogue/details/library/download, offline exact resume without Java, local CBZ native picker/confirmation, decoded bytes and real restart.'
 }catch{
   $report.result='failed'
   $report.error=$_.Exception.Message
