@@ -17,7 +17,7 @@ repl("import okhttp3.Request\n","import okhttp3.Request\nimport lab.NestedTransp
 repl("private val ALLOWED_SOURCES = setOf(922337203685477000L, -922337203685477000L)","private var ALLOWED_SOURCES = setOf(922337203685477000L, -922337203685477000L)\nprivate var nativeAdmission: NativeAdmission? = null")
 repl("private fun serve(input: DataInputStream, output: DataOutputStream) {\n    var previous = 0L","private fun serve(input: DataInputStream, output: DataOutputStream, initialSequence: Long = 0L) {\n    var previous = initialSequence")
 repl("check((op == 1 && id == 0L) || (op in setOf(2,3,4,5,7,8,9,10) && id in ALLOWED_SOURCES))","check((op == 1 && id == 0L) || (op in setOf(2,3,4,5,7,8,9,10) && id in ALLOWED_SOURCES && (nativeAdmission == null || nativeAdmission?.requestedSource == id)))")
-repl('put("capabilities", JsonArray(listOf(JsonPrimitive("cover-by-manga"))))','put("capabilities", JsonArray(if (nativeAdmission == null) listOf(JsonPrimitive("cover-by-manga")) else emptyList()))')
+repl('put("capabilities", JsonArray(listOf(JsonPrimitive("cover-by-manga"))))','put("capabilities", JsonArray(if (nativeAdmission == null) listOf(JsonPrimitive("cover-by-manga")) else emptyList()))\n                    nativeAdmission?.let { put("launchGeneration",it.launchGeneration); put("package",it.pkg) }')
 repl('check(body.int("page",0) in 1..2)','check(body.int("page",0) in 1..(if(nativeAdmission==null) 2 else 1000))')
 # Preserve exact accepted authored op2 callback. For selected generic source,
 # all actual source-owned operation callbacks bind the exact native scope;
@@ -104,12 +104,13 @@ repl('''        check(installed.keys==setOf("tsugi.bench") && sources.keys==ALLO
             reply.json(buildJsonObject {
                 put("sources",JsonArray(installed.values.flatMap { it.sources }))
                 put("capabilities",JsonArray(emptyList()))
+                put("launchGeneration",admission.launchGeneration);put("package",admission.pkg)
             })
             check(reply.kind==1 && reply.payload.size<=MAX_JSON)
             wire.writeInt(19+reply.payload.size);wire.writeByte(2);wire.writeByte(1)
             wire.writeLong(admission.sequence);wire.writeLong(0);wire.writeByte(1)
             wire.write(reply.payload);wire.flush()
-            if(admission.requestedSource!=null) serve(input,wire,admission.sequence)
+            if(admission.requestedSource!=null) serve(input,wire,admission.sequence) else check(input.read()==-1)
         } else serve(input,wire)''')
 p.write_bytes(s.encode())
 q=p.parent/"NativeAdmission.kt";need(not q.exists(),"new native admission source");shutil.copyfile(here/"NativeAdmission.kt",q)

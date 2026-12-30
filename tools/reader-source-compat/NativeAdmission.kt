@@ -8,6 +8,7 @@ import java.nio.file.Path
 import java.nio.file.LinkOption
 import java.security.MessageDigest
 import java.util.jar.JarFile
+import java.util.zip.ZipFile
 import java.util.Locale
 import java.io.ByteArrayInputStream
 import javax.xml.XMLConstants
@@ -75,19 +76,45 @@ internal fun verifyNativeSignedJar(path: Path, expected: String, admission: Nati
     check(path.isAbsolute && path.normalize()==path && Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))
     check(!Files.isSymbolicLink(path) && Files.size(path) in 1L..(32L shl 20) && lowercaseSha.matches(expected))
     check(hexDigest(Files.readAllBytes(path))==expected)
+    // Repeat the independent passive preflight's exact archive and signing
+    // metadata bounds before JarFile parses signature metadata.
+    val sigName=Regex("META-INF/[A-Z0-9_-]{1,8}\\.(SF|RSA|DSA|EC)")
+    ZipFile(path.toFile()).use { zip ->
+        var count=0;var declared=0L;var manifest=false
+        val seen=HashSet<String>();val folded=HashMap<String,String>()
+        for(e in zip.entries().asSequence()){
+            val n=e.name
+            check(++count<=4096&&safeJarPath(n)&&seen.add(n))
+            val prior=folded.putIfAbsent(n.lowercase(Locale.ROOT),n)
+            if(prior!=null)check(prior.endsWith(".class")&&n.endsWith(".class")&&prior.substringBeforeLast('/', "")==n.substringBeforeLast('/', ""))
+            if(e.isDirectory)continue
+            val lower=n.lowercase(Locale.ROOT)
+            check(listOf(".jar",".apk",".dll",".so",".exe",".dylib").none { lower.endsWith(it) }&&!lower.startsWith("meta-inf/versions/"))
+            check(e.size in 0L..(32L shl 20))
+            declared+=e.size;check(declared<=(64L shl 20))
+            val upper=n.uppercase(Locale.ROOT)
+            val mf=upper=="META-INF/MANIFEST.MF"
+            val sig=upper.startsWith("META-INF/")&&(listOf(".SF",".RSA",".DSA",".EC").any { upper.endsWith(it) }||upper.startsWith("META-INF/SIG-"))
+            if(mf||sig){
+                check(if(mf)n=="META-INF/MANIFEST.MF" else sigName.matches(n))
+                check(e.size in 1L..(2L shl 20))
+                val raw=zip.getInputStream(e).use{it.readNBytes((2 shl 20)+1)}
+                check(raw.size.toLong()==e.size)
+                manifest=manifest||mf
+            }
+        }
+        check(manifest)
+    }
     JarFile(path.toFile(),true).use { jar ->
         val list=jar.entries().asSequence().take(4097).toList()
         check(list.size in 1..4096)
-        val seen=HashSet<String>()
-        for(e in list){
-            check(safeJarPath(e.name)&&seen.add(e.name.lowercase(Locale.ROOT)))
-        }
         val manifestEntry=jar.getJarEntry("META-INF/MANIFEST.MF") ?: error("manifest")
-        check(manifestEntry.size in 1L..65536L)
+        check(manifestEntry.size in 1L..(2L shl 20))
         val attr=jar.manifest.mainAttributes.keys.map{it.toString().lowercase(Locale.ROOT)}.toSet()
         check(attr.intersect(setOf("class-path","main-class","premain-class","agent-class","launcher-agent-class","boot-class-path","multi-release")).isEmpty())
         var total=0L
         var android:ByteArray?=null
+        var signatureAlias:String?=null;var blockAlias:String?=null
         for(e in list){
             if(e.isDirectory)continue
             val cap=(64L shl 20)-total
@@ -99,11 +126,18 @@ internal fun verifyNativeSignedJar(path: Path, expected: String, admission: Nati
             if(e.name=="AndroidManifest.xml") {check(body.size in 1..65536);android=body}
             // Only standard signature metadata may be unsigned. META-INF
             // executable/service/resource payload is never exempt.
-            if(e.name=="META-INF/MANIFEST.MF" || Regex("META-INF/[A-Za-z0-9_-]+\\.(SF|RSA|DSA|EC)",RegexOption.IGNORE_CASE).matches(e.name))continue
+            if(e.name=="META-INF/MANIFEST.MF")continue
+            if(sigName.matches(e.name)){
+                val alias=e.name.substringAfter('/').substringBeforeLast('.')
+                if(e.name.endsWith(".SF")) {check(signatureAlias==null);signatureAlias=alias}
+                else {check(blockAlias==null);blockAlias=alias}
+                continue
+            }
             val signers=e.codeSigners ?: error("unsigned")
             check(signers.size==1)
             check(hexDigest(signers.single().signerCertPath.certificates.first().encoded)==admission.signerSha256)
         }
+        check(signatureAlias!=null&&signatureAlias==blockAlias)
         val raw=android ?: error("Android manifest")
         val f=DocumentBuilderFactory.newInstance()
         f.isNamespaceAware=true
