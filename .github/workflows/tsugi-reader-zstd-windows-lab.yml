@@ -1,0 +1,47 @@
+name: TSUGI inert Windows immutable zstd JNI AppContainer proof
+on:
+  push:
+    branches: [research/tsugi-reader-zstd-windows-lab-probe]
+permissions:
+  contents: read
+jobs:
+  native-proof:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/reader-zstd-windows-lab
+      - name: Native containment and exact authored zstd codec, no publisher JAR
+        shell: pwsh
+        working-directory: tools/reader-zstd-windows-lab
+        run: |
+          $ErrorActionPreference='Stop'
+          $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) {throw 'MSVC toolchain missing'}
+          $bat=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd.exe /s /c "`"$bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1],$matches[2],'Process') }
+          }
+          if ($LASTEXITCODE -ne 0) {throw 'VC environment setup failed'}
+          cl /nologo /EHsc /std:c++17 /O2 /MT /DUNICODE /D_UNICODE containment.cpp /Fe:containment.exe
+          if ($LASTEXITCODE -ne 0) {throw 'Compile failed'}
+          Get-FileHash containment.exe -Algorithm SHA256
+          foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
+          }
+          python prepare-java.py
+          if ($LASTEXITCODE -ne 0) {throw 'Exact authored Java fixture preparation failed'}
+          & .\standard-parent.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inert-windows-zstd-codec-proof
+          path: |
+            tools/reader-zstd-windows-lab/containment.log
+            tools/reader-zstd-windows-lab/standard-token.json
+          retention-days: 7
