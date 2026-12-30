@@ -14,7 +14,7 @@ use ureq::{
 const SOURCE:&str="9007199254740995";
 const HOST:&str="fixture.example.com";
 fn route(path:&'static str, methods:&'static [Method], kind:Kind, max_response:usize)->Route {
-    Route{host:HOST.to_owned(),path:path.to_owned(),methods,query_keys:&["q","page"],post_keys:if methods.contains(&Method::Post){&["q"]}else{&[]},kind,max_response,referrer_paths:&[],allow_rsc:false}
+    Route{host:HOST.to_owned(),path:path.to_owned(),methods,query_keys:&["q","page"],post_keys:if methods.contains(&Method::Post){&["q"]}else{&[]},kind,max_response,referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None}
 }
 fn policy()->Policy {
     Policy::new(SOURCE,vec![
@@ -35,7 +35,7 @@ fn never(_: &str,_:Duration,_:usize)->Attempt { panic!("rejected request reached
 fn exact_provider_route_admission_without_any_fetch() {
     // Current official Inkora public catalogue shape (metadata only, never contacted).
     let p=Policy::new("3924688286823005722",vec![Route{host:"api.spacely.tech".to_owned(),path:"/manhwa/index/advanced-search".to_owned(),methods:&[Method::Get],
-        query_keys:&["page","per_page","q","types","status","demographics","genres","genres_mode","sort","order"],post_keys:&[],kind:Kind::Document,max_response:MAX_DOCUMENT,referrer_paths:&[],allow_rsc:false}],
+        query_keys:&["page","per_page","q","types","status","demographics","genres","genres_mode","sort","order"],post_keys:&[],kind:Kind::Document,max_response:MAX_DOCUMENT,referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None}],
         vec!["inkora.spacely.tech".to_owned()],Duration::from_millis(500)).unwrap();
     assert!(p.route("https://api.spacely.tech/manhwa/index/advanced-search?page=1&per_page=24&sort=follows&order=desc",Method::Get).is_ok());
     assert!(p.route("https://api.spacely.tech/manhwa/index/read/private",Method::Get).is_err());
@@ -132,10 +132,10 @@ fn checked_public_resolver_in_actual_ureq_connector_pipeline() {
 // fixture is exact owned localhost bound port in network namespace with no
 // other interfaces/routes. Production CheckedResolver will always deny it.
 #[derive(Debug)]
-struct FixtureResolver(SocketAddr);
+struct FixtureResolver(SocketAddr,&'static str);
 impl Resolver for FixtureResolver {
     fn resolve(&self,uri:&Uri,_:&Config,_:NextTimeout)->Result<ResolvedSocketAddrs,HttpError>{
-        if uri.scheme_str()!=Some("https")||uri.host()!=Some(HOST)||uri.port_u16().unwrap_or(443)!=443||!self.0.ip().is_loopback(){
+        if uri.scheme_str()!=Some("https")||uri.host()!=Some(self.1)||uri.port_u16().unwrap_or(443)!=443||!self.0.ip().is_loopback(){
             return Err(HttpError::HostNotFound);
         }
         let mut out=self.empty();out.push(self.0);Ok(out)
@@ -147,12 +147,15 @@ fn plan(line:&str,status:&str,headers:&str,body:&[u8])->Plan{
     Plan{line:line.into(),required_headers:vec![],body:vec![],wire,hold:Duration::ZERO}
 }
 struct Fixture {
-    address:SocketAddr, ca:Vec<u8>,
+    address:SocketAddr, ca:Vec<u8>, host:&'static str,
     seen:Arc<AtomicUsize>,
     worker:thread::JoinHandle<()>,
 }
 impl Fixture {
-    fn start(plans:Vec<Plan>)->Self {
+    fn start(plans:Vec<Plan>)->Self {Self::start_for(HOST,plans)}
+    fn start_for(host:&'static str,plans:Vec<Plan>)->Self {
+        // Test-only resolver and ephemeral CA. No DNS or public connection.
+        assert!([HOST,"webnex.cc","weebcentral.com","baetoon.com","www.mgeko.cc"].contains(&host));
         let dir=PathBuf::from(std::env::var_os("TSUGI_BROKER_FIXTURE_CERT_DIR").expect("disposable test cert"));
         let ca=std::fs::read(dir.join("ca.der")).unwrap();
         let cert=CertificateDer::from(std::fs::read(dir.join("server.der")).unwrap());
@@ -183,7 +186,7 @@ impl Fixture {
                     let (name,value)=line.split_once(':').unwrap();
                     let name=name.to_ascii_lowercase();assert!(!headers.contains_key(&name));headers.insert(name,value.trim().to_owned());
                 }
-                assert_eq!(headers.get("host").map(String::as_str),Some(HOST));
+                assert_eq!(headers.get("host").map(String::as_str),Some(host));
                 assert_eq!(headers.get("accept-encoding").map(String::as_str),Some("identity"));
                 assert_eq!(headers.get("user-agent").map(String::as_str),Some("TSUGI Reader"));
                 for key in ["authorization","cookie","proxy-authorization","x-api-key","sec-fetch-site","sec-fetch-mode","sec-fetch-dest","sec-fetch-user","sec-ch-ua","sec-ch-ua-mobile","sec-ch-ua-platform","cache-control","pragma"] {assert!(!headers.contains_key(key));}
@@ -197,13 +200,13 @@ impl Fixture {
                 tls.conn.send_close_notify();let _=tls.flush();
             }
         });
-        Self{address,ca,seen,worker}
+        Self{address,ca,host,seen,worker}
     }
     fn agent(&self,host:&str,remaining:Duration,limit:usize)->Attempt{
-        assert_eq!(host,HOST);
+        assert_eq!(host,self.host);
         let root=Certificate::from_der(&self.ca).to_owned();
         let tls=TlsConfig::builder().root_certs(RootCerts::new_with_certs(&[root])).build();
-        guarded_agent(config(remaining,Some(tls)),FixtureResolver(self.address),limit)
+        guarded_agent(config(remaining,Some(tls)),FixtureResolver(self.address,self.host),limit)
     }
     fn finish(self,count:usize){self.worker.join().unwrap();assert_eq!(self.seen.load(O::Acquire),count);}
 }
@@ -327,7 +330,7 @@ fn actual_default_ureq_decodes_gzip_but_guard_refuses_before_decoder(){
     // Exact production shared default feature enabled, not a feature-off surrogate.
     let root=Certificate::from_der(&f.ca).to_owned();
     let tls=TlsConfig::builder().root_certs(RootCerts::new_with_certs(&[root])).build();
-    let plain=Agent::with_parts(config(Duration::from_secs(3),Some(tls)),DefaultConnector::default(),FixtureResolver(f.address));
+    let plain=Agent::with_parts(config(Duration::from_secs(3),Some(tls)),DefaultConnector::default(),FixtureResolver(f.address,f.host));
     let mut r=plain.get(format!("https://{HOST}/catalogue")).header("User-Agent","TSUGI Reader").header("Accept-Encoding","identity").call().unwrap();
     assert!(r.headers().get("content-encoding").is_none(),"actual compiled default decoder strips raw header");
     assert_eq!(r.body_mut().read_to_vec().unwrap(),br#"{"title":"compressed fixture"}"#);
@@ -354,9 +357,9 @@ fn raw_wire_incremental_headers_framing_and_absolute_bytes(){
 }
 fn defs()->Vec<RouteDefinition>{
     vec![
-        RouteDefinition{destination:0,relative_path:"/catalogue",methods:&[Method::Get],query_keys:&["q","page"],post_keys:&[],kind:Kind::Document,max_response:64,operations:&[ReaderOp::Catalogue],referrer_paths:&[],allow_rsc:false},
-        RouteDefinition{destination:0,relative_path:"/title/{id}",methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Document,max_response:64,operations:&[ReaderOp::Details],referrer_paths:&[],allow_rsc:false},
-        RouteDefinition{destination:0,relative_path:"/page/{id}",methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Image,max_response:1024,operations:&[ReaderOp::Image],referrer_paths:&[],allow_rsc:false},
+        RouteDefinition{destination:0,relative_path:"/catalogue",methods:&[Method::Get],query_keys:&["q","page"],post_keys:&[],kind:Kind::Document,max_response:64,operations:&[ReaderOp::Catalogue],referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None},
+        RouteDefinition{destination:0,relative_path:"/title/{id}",methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Document,max_response:64,operations:&[ReaderOp::Details],referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None},
+        RouteDefinition{destination:0,relative_path:"/page/{id}",methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Image,max_response:1024,operations:&[ReaderOp::Image],referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None},
     ]
 }
 fn binding(generation:u64)->ActorBinding{ActorBinding{source:SOURCE.parse().unwrap(),package_sha256:[7;32],generation}}
@@ -414,7 +417,7 @@ fn native_approved_config_scope_and_operation_route_actual_callback_wire(){
 fn actual_tls_normalizes_source_headers_and_binds_exact_native_referrer_rsc(){
     let source=SourceBroker::from_registered(SOURCE.parse().unwrap(),[7;32],&[format!("https://{HOST}/reader")],&[format!("https://{HOST}")],
         vec![RouteDefinition{destination:0,relative_path:"/title/{id}",methods:&[Method::Get],query_keys:&[],post_keys:&[],
-            kind:Kind::Document,max_response:64,operations:&[ReaderOp::Details],referrer_paths:&["/reader/chapter/{id}"],allow_rsc:true}],
+            kind:Kind::Document,max_response:64,operations:&[ReaderOp::Details],referrer_paths:&["/reader/chapter/{id}"],allow_rsc:true,require_rsc:false,request_shape:None}],
         Duration::from_millis(250)).unwrap();
     let actor=binding(7);let deadline=Instant::now()+Duration::from_secs(8);
     let exact=format!("https://{HOST}/reader/chapter/ch-1");
@@ -458,4 +461,185 @@ fn actual_tls_normalizes_source_headers_and_binds_exact_native_referrer_rsc(){
     let frame=callback_frame(&actor,42,ReaderOp::Details,1,&meta,&[]);
     assert_eq!(op.callback_with(&actor,&frame,&c,never).unwrap().refusal,Some(Failure::Rejected));
     println!("BROKER_ACTUAL_TLS_INERT_HEADER_STRIP_EXACT_NATIVE_REFERRER_RSC_OK");
+}
+
+
+use super::profiles::{AdmittedSource,ReviewedKind,ReviewedSourceBroker,StoredPageLocator};
+
+struct ProfileCase{
+    kind:ReviewedKind,source:i64,package:&'static str,code:i64,sha:&'static str,origin:&'static str,host:&'static str,
+    popular:&'static str,popular2:&'static str,search:&'static str,detail:&'static str,chapters:Option<&'static str>,
+    manifest:Option<&'static str>,manga_locator:&'static str,chapter_locator:&'static str,
+}
+const PROFILE_CASES:&[ProfileCase]=&[
+    ProfileCase{kind:ReviewedKind::Webnex,source:319678837350572744,package:"eu.kanade.tachiyomi.extension.en.webnex",code:106015,sha:"058fcf325badd126e97beb147b34c3567f7862458acb72d76b37b4f78d381bd2",origin:"https://webnex.cc",host:"webnex.cc",
+        popular:"/browse?sort=coverage",popular2:"/browse?sort=coverage&page=2",search:"/browse?q=fixture%20second",detail:"/manga/fixture-1",chapters:None,manifest:None,manga_locator:"fixture-1",chapter_locator:"fixture-chapter-a"},
+    ProfileCase{kind:ReviewedKind::WeebCentral,source:2131019126180322627,package:"eu.kanade.tachiyomi.extension.en.weebcentral",code:106030,sha:"8a1df26de781dc53814d4fef85697c513eb468d66f2a09d1238892f4c46c66eb",origin:"https://weebcentral.com",host:"weebcentral.com",
+        popular:"/search/data?text=&sort=Popularity&order=Descending&official=Any&anime=Any&adult=Any&limit=32&offset=0&display_mode=Full%20Display",
+        popular2:"/search/data?text=&sort=Popularity&order=Descending&official=Any&anime=Any&adult=Any&limit=32&offset=32&display_mode=Full%20Display",
+        search:"/search/data?text=fixture%20second&limit=32&offset=0&display_mode=Full%20Display",detail:"/series/fixture-1/fixture-title-1",chapters:Some("/series/fixture-1/full-chapter-list"),
+        manifest:Some("/chapters/fixture-chapter-a/images?is_prev=False&reading_style=long_strip"),manga_locator:"/series/fixture-1/fixture-title-1",chapter_locator:"/chapters/fixture-chapter-a"},
+    ProfileCase{kind:ReviewedKind::BaeToon,source:6907136690809864188,package:"eu.kanade.tachiyomi.extension.en.baetoon",code:106001,sha:"2d6134afb1bbcf90a1c3c0f96ab5d4f9d430727c39ea12d64f365f57e41b1458",origin:"https://baetoon.com",host:"baetoon.com",
+        popular:"/api/titles/search?sort=most-view&page=1&limit=24",popular2:"/api/titles/search?sort=most-view&page=2&limit=24",search:"/api/titles/search?sort=most-view&text=fixture%20second&page=1&limit=24",
+        detail:"/title-detail/fixture-1?_rsc",chapters:None,manifest:Some("/chapter-detail/fixture-chapter-a?_rsc"),manga_locator:"fixture-1",chapter_locator:"fixture-chapter-a"},
+    ProfileCase{kind:ReviewedKind::MangaGeko,source:734865402529567092,package:"eu.kanade.tachiyomi.extension.en.mangarawclub",code:106003,sha:"3159dccfb0f8d509ec914915145426ee15fe08fdab4b792ad6087043756c891d",origin:"https://www.mgeko.cc",host:"www.mgeko.cc",
+        popular:"/browse-comics/data/?page=1&sort=popular_all_time&safe_mode=1",popular2:"/browse-comics/data/?page=2&sort=popular_all_time&safe_mode=1",search:"/search/?search=fixture%20second&results=1",
+        detail:"/manga/fixture-1/",chapters:Some("/manga/fixture-1/all-chapters/"),manifest:Some("/chapter/fixture-chapter-a/"),manga_locator:"/manga/fixture-1/",chapter_locator:"/chapter/fixture-chapter-a/"},
+];
+fn profile_digest(case:&ProfileCase)->[u8;32]{
+    let mut digest=[0;32];
+    for (i,p) in case.sha.as_bytes().chunks_exact(2).enumerate(){digest[i]=u8::from_str_radix(std::str::from_utf8(p).unwrap(),16).unwrap();}
+    digest
+}
+fn admitted<'a>(case:&'a ProfileCase,approvals:&'a [String])->AdmittedSource<'a>{
+    AdmittedSource{source:case.source,package:case.package,version_code:case.code,package_sha256:profile_digest(case),configured_base:case.origin,approved_origins:approvals}
+}
+fn profile(case:&ProfileCase)->ReviewedSourceBroker{
+    // Even an extra explicitly named but unreviewed origin doesn't silently
+    // become part of this source-specific native profile.
+    ReviewedSourceBroker::from_admitted(admitted(case,&[case.origin.to_owned(),"https://unreviewed.example.com".to_owned()])).unwrap()
+}
+fn profile_actor(case:&ProfileCase)->ActorBinding{
+    ActorBinding{source:case.source,package_sha256:profile_digest(case),generation:17}
+}
+fn profile_meta(actor:&ActorBinding,seq:u64,url:&str,headers:serde_json::Value)->Vec<u8>{
+    serde_json::to_vec(&serde_json::json!({"version":1,"seq":seq,"source":actor.source.to_string(),"method":"GET","url":url,"headers":headers,"body_len":0})).unwrap()
+}
+fn checked_profile_path(op:&BrokerOperation<'_>,case:&ProfileCase,path:&str)->bool{
+    op.broker.policy.route(&format!("{}{path}",case.origin),Method::Get).is_ok()
+}
+#[test]
+fn exact_four_reviewed_profiles_source_digest_config_and_observed_routes(){
+    for case in PROFILE_CASES{
+        let origins=[case.origin.to_owned()];
+        let mut wrong=admitted(case,&origins);wrong.package_sha256[0]^=1;assert!(ReviewedSourceBroker::from_admitted(wrong).is_err());
+        let mut wrong=admitted(case,&origins);wrong.version_code+=1;assert!(ReviewedSourceBroker::from_admitted(wrong).is_err());
+        let mut wrong=admitted(case,&origins);wrong.package="unapproved.extension";assert!(ReviewedSourceBroker::from_admitted(wrong).is_err());
+        let mut wrong=admitted(case,&origins);wrong.source+=1;assert!(ReviewedSourceBroker::from_admitted(wrong).is_err());
+        let mut wrong=admitted(case,&origins);wrong.configured_base="https://unreviewed.example.com";assert!(ReviewedSourceBroker::from_admitted(wrong).is_err());
+        assert!(ReviewedSourceBroker::from_admitted(admitted(case,&["https://unreviewed.example.com".into()])).is_err());
+        assert!(ReviewedSourceBroker::from_admitted(admitted(case,&[format!("{}/some-path",case.origin)])).is_err());
+        let p=profile(case);let actor=profile_actor(case);assert_eq!(p.kind(),case.kind);
+        assert!(p.begin(actor.clone(),1,ReaderOp::Cover,Instant::now()+Duration::from_secs(5)).is_err());
+        assert!(p.begin(actor.clone(),1,ReaderOp::Image,Instant::now()+Duration::from_secs(5)).is_err());
+        let op=p.begin(actor.clone(),1,ReaderOp::Catalogue,Instant::now()+Duration::from_secs(5)).unwrap();
+        for path in [case.popular,case.popular2,case.search]{
+            assert!(checked_profile_path(&op,case,path),"{:?} {path}",case.kind);
+        }
+        let malicious=match case.kind{
+            ReviewedKind::Webnex=>"/browse?sort=coverage&page=1",
+            ReviewedKind::WeebCentral=>"/search/data?text=&sort=Popularity&order=Descending&official=Any&anime=Any&adult=Any&limit=32&offset=31&display_mode=Full%20Display",
+            ReviewedKind::BaeToon=>"/api/titles/search?sort=most-view&page=1&limit=25",
+            ReviewedKind::MangaGeko=>"/browse-comics/data/?page=1&sort=popular_all_time&safe_mode=0",
+        };
+        assert!(!checked_profile_path(&op,case,malicious));
+        assert!(!checked_profile_path(&op,case,case.detail));
+        assert!(op.broker.policy.route(&format!("https://unreviewed.example.com{}",case.popular),Method::Get).is_err());
+        assert!(op.broker.policy.route(&format!("{}{}",case.origin,case.popular),Method::Post).is_err());
+        drop(op);
+        let op=p.begin(actor.clone(),2,ReaderOp::Details,Instant::now()+Duration::from_secs(5)).unwrap();
+        assert!(checked_profile_path(&op,case,case.detail));
+        if let Some(chapters)=case.chapters{assert!(checked_profile_path(&op,case,chapters));}
+        if case.kind==ReviewedKind::Webnex{assert!(checked_profile_path(&op,case,"/manga/fixture-1?page=2"));}
+        if case.kind==ReviewedKind::BaeToon{
+            assert!(!checked_profile_path(&op,case,"/title-detail/fixture-1?_rsc=anything"));
+            assert!(!checked_profile_path(&op,case,"/title-detail/fixture-1?_rsc="));
+            let bad=profile_meta(&actor,1,&format!("{}{}",case.origin,case.detail),serde_json::json!([]));
+            let wire:WireRequest=serde_json::from_slice(&bad).unwrap();
+            assert!(op.broker.policy.admit(&wire,&[]).is_err(),"Bae requires exact RSC:1");
+            let good=profile_meta(&actor,1,&format!("{}{}",case.origin,case.detail),serde_json::json!([{"name":"RSC","value":"1"}]));
+            let wire:WireRequest=serde_json::from_slice(&good).unwrap();assert!(op.broker.policy.admit(&wire,&[]).is_ok());
+        }
+        drop(op);
+        if let Some(manifest)=case.manifest{
+            let op=p.begin(actor.clone(),3,ReaderOp::Pages,Instant::now()+Duration::from_secs(5)).unwrap();
+            assert!(checked_profile_path(&op,case,manifest));assert!(!checked_profile_path(&op,case,case.popular));drop(op);
+        }else{
+            assert!(!p.supports(ReaderOp::Pages)&&!p.supports(ReaderOp::Image));
+            assert!(p.begin(actor.clone(),3,ReaderOp::Pages,Instant::now()+Duration::from_secs(5)).is_err());
+        }
+    }
+    println!("BROKER_EXACT_FOUR_REVIEWED_PROFILE_ID_CONFIG_QUERY_OP_GATES_OK");
+}
+#[test]
+fn reviewed_four_catalogues_actual_owned_tls_and_bae_exact_rsc(){
+    let c=AtomicBool::new(false);
+    for case in PROFILE_CASES{
+        let reviewed=profile(case);let actor=profile_actor(case);let deadline=Instant::now()+Duration::from_secs(8);
+        let op=reviewed.begin(actor.clone(),1,ReaderOp::Catalogue,deadline).unwrap();
+        let body=if matches!(case.kind,ReviewedKind::Webnex|ReviewedKind::WeebCentral){b"<p>Authored fixture</p>".as_slice()}else{b"{\"authored\":true}".as_slice()};
+        let headers=if matches!(case.kind,ReviewedKind::Webnex|ReviewedKind::WeebCentral){"Content-Type: text/html; charset=utf-8\r\n"}else{"Content-Type: application/json\r\n"};
+        let mut first_plan=plan(&format!("GET {} HTTP/1.1",case.popular),"200 OK",headers,body);
+        let request_headers=if case.kind==ReviewedKind::BaeToon{
+            first_plan.required_headers=vec![("referer".into(),"https://baetoon.com/advanced-search".into())];
+            serde_json::json!([{"name":"Referer","value":"https://baetoon.com/advanced-search"},{"name":"User-Agent","value":"synthetic source UA"}])
+        }else{serde_json::json!([{"name":"User-Agent","value":"synthetic source UA"},{"name":"Accept-Encoding","value":"gzip, br"}])};
+        let f=Fixture::start_for(case.host,vec![first_plan]);
+        let meta=profile_meta(&actor,1,&format!("{}{}",case.origin,case.popular),request_headers);
+        let frame=callback_frame(&actor,1,ReaderOp::Catalogue,1,&meta,&[]);
+        let reply=op.callback_with(&actor,&frame,&c,|h,d,l|f.agent(h,d,l)).unwrap();
+        assert_eq!(reply.refusal,None);assert!(reply.bytes.ends_with(body));
+        f.finish(1);drop(op);
+        if case.kind==ReviewedKind::BaeToon{
+            let op=reviewed.begin(actor.clone(),2,ReaderOp::Details,deadline).unwrap();
+            let url=format!("{}{}",case.origin,case.detail);
+            let meta=profile_meta(&actor,1,&url,serde_json::json!([]));
+            let frame=callback_frame(&actor,2,ReaderOp::Details,1,&meta,&[]);
+            assert_eq!(op.callback_with(&actor,&frame,&c,never).unwrap().refusal,Some(Failure::Rejected));
+            let mut plan=plan(&format!("GET {} HTTP/1.1",case.detail),"200 OK","Content-Type: text/x-component\r\n",b"0:{\"authored\":true}\n");
+            plan.required_headers=vec![("rsc".into(),"1".into())];
+            let f=Fixture::start_for(case.host,vec![plan]);
+            let frame=callback_frame(&actor,2,ReaderOp::Details,2,&profile_meta(&actor,2,&url,serde_json::json!([{"name":"RSC","value":"1"}])),&[]);
+            let got=op.callback_with(&actor,&frame,&c,|h,d,l|f.agent(h,d,l)).unwrap();
+            assert_eq!(got.refusal,None);assert!(got.bytes.ends_with(b"text/x-component0:{\"authored\":true}\n"));
+            f.finish(1);
+        }
+    }
+    println!("BROKER_FOUR_PROFILE_ACTUAL_AUTHORED_TLS_AND_BAE_RSC_OK");
+}
+fn stored<'a>(case:&'a ProfileCase,actor:&ActorBinding,pages:&'a [serde_json::Value])->StoredPageLocator<'a>{
+    StoredPageLocator{source:actor.source,package_sha256:actor.package_sha256,generation:actor.generation,
+        manga_handle:11,chapter_handle:22,manga_locator:case.manga_locator,chapter_locator:case.chapter_locator,
+        manifest_digest:[9;32],pages,slot:0}
+}
+#[test]
+fn exact_stored_page_capability_same_approved_host_no_cdn_or_adjacent_page(){
+    let c=AtomicBool::new(false);
+    for case in PROFILE_CASES{
+        let p=profile(case);let actor=profile_actor(case);
+        let base=if case.kind==ReviewedKind::BaeToon{1}else{0};
+        let first=format!("{}/fixture-page-1.png",case.origin);let second=format!("{}/fixture-page-2.png",case.origin);
+        let pages=vec![serde_json::json!({"index":base,"url":"","imageUrl":first}),serde_json::json!({"index":base+1,"url":"","imageUrl":second})];
+        let deadline=Instant::now()+Duration::from_secs(8);
+        if case.kind==ReviewedKind::Webnex{
+            assert!(p.begin_exact_page_image(actor.clone(),41,stored(case,&actor,&pages),deadline).is_err());continue;
+        }
+        let mut bad=stored(case,&actor,&pages);bad.generation+=1;assert!(p.begin_exact_page_image(actor.clone(),41,bad,deadline).is_err());
+        let mut bad=stored(case,&actor,&pages);bad.manifest_digest=[0;32];assert!(p.begin_exact_page_image(actor.clone(),41,bad,deadline).is_err());
+        let mut bad=stored(case,&actor,&pages);bad.chapter_handle=0;assert!(p.begin_exact_page_image(actor.clone(),41,bad,deadline).is_err());
+        let mut bad=stored(case,&actor,&pages);bad.slot=9;assert!(p.begin_exact_page_image(actor.clone(),41,bad,deadline).is_err());
+        let mut bad=stored(case,&actor,&pages);bad.chapter_locator="/outside/foreign";assert!(p.begin_exact_page_image(actor.clone(),41,bad,deadline).is_err());
+        for url in ["https://unreviewed.example.com/fixture-page-1.png".to_owned(),"https://127.0.0.1/page.png".to_owned(),format!("{first}?token=forbidden"),format!("{first}?page=1")]{
+            let foreign=vec![serde_json::json!({"index":base,"url":"","imageUrl":url})];
+            assert!(p.begin_exact_page_image(actor.clone(),41,stored(case,&actor,&foreign),deadline).is_err());
+        }
+        let op=p.begin_exact_page_image(actor.clone(),41,stored(case,&actor,&pages),deadline).unwrap();
+        assert!(op.broker.policy.route(&first,Method::Get).is_ok());
+        assert!(op.broker.policy.route(&second,Method::Get).is_err());
+        let wrong=callback_frame(&actor,41,ReaderOp::Image,1,&profile_meta(&actor,1,&second,serde_json::json!([])),&[]);
+        assert_eq!(op.callback_with(&actor,&wrong,&c,never).unwrap().refusal,Some(Failure::Rejected));
+        let referer=if case.kind==ReviewedKind::BaeToon{format!("{}/chapter-detail/{}",case.origin,case.chapter_locator)}else{format!("{}{}",case.origin,case.chapter_locator)};
+        let png=hex_png();
+        let mut plan=plan("GET /fixture-page-1.png HTTP/1.1","200 OK","Content-Type: image/png\r\n",&png);
+        plan.required_headers=vec![("referer".into(),referer.clone())];
+        let f=Fixture::start_for(case.host,vec![plan]);
+        let valid=callback_frame(&actor,41,ReaderOp::Image,2,&profile_meta(&actor,2,&first,serde_json::json!([{"name":"Referer","value":referer}])),&[]);
+        let reply=op.callback_with(&actor,&valid,&c,|h,d,l|f.agent(h,d,l)).unwrap();
+        assert_eq!(reply.refusal,None);assert_eq!(&reply.bytes[40..49],b"image/png");assert_eq!(&reply.bytes[49..],png);
+        f.finish(1);drop(op);
+        let mut next=stored(case,&actor,&pages);next.slot=1;
+        let op=p.begin_exact_page_image(actor.clone(),42,next,deadline).unwrap();
+        assert!(op.broker.policy.route(&second,Method::Get).is_ok()&&op.broker.policy.route(&first,Method::Get).is_err());
+    }
+    println!("BROKER_EXACT_STORED_PAGE_CAPABILITY_AUTHORED_TLS_NO_UNREVIEWED_CDN_OK");
 }

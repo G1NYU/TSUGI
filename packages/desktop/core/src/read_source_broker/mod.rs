@@ -63,6 +63,8 @@ struct Route {
     max_response: usize,
     referrer_paths: &'static [&'static str],
     allow_rsc: bool,
+    require_rsc: bool,
+    request_shape: Option<fn(&Url)->bool>,
 }
 #[derive(Clone)]
 struct Policy {
@@ -147,6 +149,7 @@ fn clean_headers(policy: &Policy, route: &Route, method: Method, headers: &[Head
     let mut total = 0usize;
     let mut result = Vec::new();
     let mut post_type = false;
+    let mut rsc_seen=false;
     for h in headers {
         total = total.checked_add(h.name.len()).and_then(|v| v.checked_add(h.value.len())).ok_or(Failure::Rejected)?;
         if total > MAX_HEADER_BYTES || h.name.len() > 64 || h.value.len() > 4096 ||
@@ -177,7 +180,7 @@ fn clean_headers(policy: &Policy, route: &Route, method: Method, headers: &[Head
                         !route.referrer_paths.iter().any(|p|path_matches(p,url.path())) {return Err(Failure::Rejected);}
                 }
             }
-            "rsc" if route.allow_rsc && method==Method::Get && h.value=="1" => (),
+            "rsc" if route.allow_rsc && method==Method::Get && h.value=="1" => {rsc_seen=true;},
             // Inert source presentation/cache hints are bounded and stripped,
             // not forwarded as a browser identity. Native owns UA/encoding.
             "user-agent"|"accept-encoding"|"cache-control"|"pragma"|
@@ -195,6 +198,7 @@ fn clean_headers(policy: &Policy, route: &Route, method: Method, headers: &[Head
         }
         result.push((name, value));
     }
+    if route.require_rsc&&!rsc_seen{return Err(Failure::Rejected);}
     if method == Method::Post {
         if !post_type || body.is_empty() || body.len() > MAX_REQUEST_BODY { return Err(Failure::Rejected); }
     } else if !body.is_empty() { return Err(Failure::Rejected); }
@@ -268,7 +272,7 @@ impl Policy {
         for r in &routes {
             let sample=route_sample(&r.path)?;
             if r.referrer_paths.len()>8||(!r.referrer_paths.is_empty()&&referrer_hosts.is_empty())||
-                (r.allow_rsc&&(r.kind!=Kind::Document||!r.methods.contains(&Method::Get))) {return Err(Failure::Rejected);}
+                ((r.require_rsc&&!r.allow_rsc)||(r.allow_rsc&&(r.kind!=Kind::Document||!r.methods.contains(&Method::Get)))) {return Err(Failure::Rejected);}
             for path in r.referrer_paths{
                 let sample=route_sample(path)?;
                 let u=public_url(&format!("https://fixture.example.com{sample}"))?;
@@ -289,7 +293,7 @@ impl Policy {
     fn route(&self, raw: &str, method: Method) -> Result<(Url, &Route), Failure> {
         let url = public_url(raw)?;
         let mut matches=self.routes.iter().filter(|r| {
-            url.host_str() == Some(r.host.as_str()) && path_matches(&r.path,url.path()) && r.methods.contains(&method)
+            url.host_str() == Some(r.host.as_str()) && path_matches(&r.path,url.path()) && r.methods.contains(&method) && r.request_shape.is_none_or(|f|f(&url))
         });
         let route=matches.next().ok_or(Failure::Rejected)?;
         if matches.next().is_some(){return Err(Failure::Rejected);}
@@ -385,6 +389,8 @@ pub(crate) struct RouteDefinition{
     pub(crate) operations:&'static [ReaderOp],
     pub(crate) referrer_paths:&'static [&'static str],
     pub(crate) allow_rsc:bool,
+    pub(crate) require_rsc:bool,
+    pub(crate) request_shape:Option<fn(&Url)->bool>,
 }
 struct ApprovedBase{host:String,path:String}
 fn approval_base(raw:&str)->Result<ApprovedBase,Failure>{
@@ -460,7 +466,7 @@ impl SourceBroker{
             }
             let route=Route{host:base.host.clone(),path:format!("{}{}",base.path,d.relative_path),methods:d.methods,
                 query_keys:d.query_keys,post_keys:d.post_keys,kind:d.kind,max_response:d.max_response,
-                referrer_paths:d.referrer_paths,allow_rsc:d.allow_rsc};
+                referrer_paths:d.referrer_paths,allow_rsc:d.allow_rsc,require_rsc:d.require_rsc,request_shape:d.request_shape};
             approved.push(ApprovedRoute{route,operations:d.operations});
         }
         let policy=Policy::new(&source.to_string(),approved.iter().map(|r|r.route.clone()).collect(),referrers,min_gap)?;
@@ -473,9 +479,14 @@ impl SourceBroker{
     /// Optional exact native-owned current public locator. The route must
     /// already permit its path pattern on an explicitly approved referrer host.
     pub(crate) fn begin_with_referrer(&self,actor:ActorBinding,outer_seq:u64,op:ReaderOp,referrer:Option<&str>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        let routes=self.approved.iter().filter(|r|r.operations.contains(&op)).map(|r|r.route.clone()).collect::<Vec<_>>();
+        self.begin_routes(actor,outer_seq,op,referrer,deadline,routes)
+    }
+    // Private to the broker module and reviewed profile child module. A
+    // profile may attach one exact native stored page locator to one operation.
+    fn begin_routes(&self,actor:ActorBinding,outer_seq:u64,op:ReaderOp,referrer:Option<&str>,deadline:Instant,routes:Vec<Route>)->Result<BrokerOperation<'_>,Failure>{
         if actor.source!=self.source||actor.package_sha256!=self.package_sha256||actor.generation==0||
             outer_seq==0||outer_seq>i64::MAX as u64||deadline<=Instant::now(){return Err(Failure::Rejected);}
-        let routes=self.approved.iter().filter(|r|r.operations.contains(&op)).map(|r|r.route.clone()).collect::<Vec<_>>();
         let mut policy=Policy::new(&self.policy.source,routes,self.policy.referrer_hosts.clone(),self.policy.min_gap)?;
         if let Some(raw)=referrer{
             let url=public_url(raw)?;
@@ -544,5 +555,6 @@ impl BrokerOperation<'_>{
     }
 }
 
+pub(crate) mod profiles;
 #[cfg(test)]
 mod tests;

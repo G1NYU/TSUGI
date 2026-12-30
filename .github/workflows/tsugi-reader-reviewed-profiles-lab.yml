@@ -1,0 +1,94 @@
+name: Reader exact reviewed source profiles and stored page capability lab
+on:
+  push:
+    branches: [research/tsugi-reader-reviewed-profiles-lab]
+permissions:
+  contents: read
+jobs:
+  broker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+        working-directory: tools/reader-core-broker-lab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile pinned direct dependencies and tests
+        run: |
+          set -euxo pipefail
+          # Preserve the exact existing product dependency selections, including yanked serde.
+          cp ../../packages/desktop/Cargo.lock Cargo.lock
+          if ! cargo test --no-run --message-format json > "$RUNNER_TEMP/broker-build.jsonl"; then
+            python - "$RUNNER_TEMP/broker-build.jsonl" <<'PY'
+          import json,sys
+          for line in open(sys.argv[1]):
+              row=json.loads(line)
+              if row.get("reason")=="compiler-message" and row["message"].get("level")=="error":
+                  print(row["message"].get("rendered") or row["message"].get("message"))
+          PY
+            exit 1
+          fi
+          cargo tree --locked
+          python - <<'PY'
+          import tomllib
+          original=tomllib.load(open("../../packages/desktop/Cargo.lock","rb"))
+          selected=tomllib.load(open("Cargo.lock","rb"))
+          exact={(p["name"],p["version"],p.get("source"),p.get("checksum")) for p in original["package"]}
+          for p in selected["package"]:
+              if p["name"]=="tsugi-reader-core-broker-lab": continue
+              assert (p["name"],p["version"],p.get("source"),p.get("checksum")) in exact,p
+          print("BROKER_DIRECT_TRANSITIVE_PRODUCT_LOCK_PINS_OK")
+          PY
+          python - "$RUNNER_TEMP/broker-build.jsonl" <<'PY'
+          import json,os,sys
+          rows=[json.loads(l) for l in open(sys.argv[1])]
+          paths=[r["executable"] for r in rows if r.get("reason")=="compiler-artifact" and r.get("executable") and r.get("target",{}).get("name")=="tsugi_reader_core_broker_lab"]
+          assert len(paths)==1,paths
+          with open(os.environ["GITHUB_ENV"],"a") as out: print("BROKER_TEST="+paths[0],file=out)
+          PY
+      - name: Generate original local TLS test identity
+        run: |
+          set -euxo pipefail
+          d="$RUNNER_TEMP/broker-test-certs"
+          mkdir -m 700 "$d"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=LabCA -addext basicConstraints=critical,CA:TRUE -keyout "$d/ca.key" -out "$d/ca.pem"
+          openssl req -new -newkey rsa:2048 -nodes -subj /CN=fixture.example.com -keyout "$d/server.key" -out "$d/server.csr"
+          printf 'subjectAltName=DNS:fixture.example.com,DNS:webnex.cc,DNS:weebcentral.com,DNS:baetoon.com,DNS:www.mgeko.cc\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:FALSE\n' > "$d/extensions"
+          openssl x509 -req -in "$d/server.csr" -CA "$d/ca.pem" -CAkey "$d/ca.key" -CAcreateserial -days 1 -extfile "$d/extensions" -out "$d/server.pem"
+          openssl x509 -in "$d/ca.pem" -outform DER -out "$d/ca.der"
+          openssl x509 -in "$d/server.pem" -outform DER -out "$d/server.der"
+          openssl pkcs8 -topk8 -nocrypt -in "$d/server.key" -outform DER -out "$d/server-key.der"
+          chmod 600 "$d"/*.der
+      - name: Actual nonroot no-egress broker TLS and negative controls
+        run: |
+          set -euxo pipefail
+          test -x "$BROKER_TEST"
+          sudo unshare --net -- bash -ceu '
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip route show default)"
+            test -z "$(ip -6 route show default)"
+            exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin TSUGI_BROKER_FIXTURE_CERT_DIR="$3" "$4" --test-threads=1 --nocapture
+          ' bash "$(id -u)" "$(id -g)" "$RUNNER_TEMP/broker-test-certs" "$BROKER_TEST"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-broker-lock
+          path: tools/reader-core-broker-lab/Cargo.lock
+  windows-core-import:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Actual locked Windows core library import check
+        shell: pwsh
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          cargo check --locked -p aiostreams-desktop-core --lib
+          if ($LASTEXITCODE -ne 0) {throw 'Actual Windows native core import failed'}

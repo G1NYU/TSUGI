@@ -1,0 +1,247 @@
+
+ //! Narrow, reviewed native request profiles for the exact official extension
+//! package builds tested under the contained typed source host. They do not
+//! install extensions, infer trust from URLs, or authorize a real network call
+//! before native registry admission and an explicit source-origin approval.
+use super::*;
+use std::collections::BTreeMap;
+
+const MAX_PROFILE_PAGE:u32=4096;
+const MAX_MANIFEST_PAGES:usize=10000;
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(crate) enum ReviewedKind{Webnex,WeebCentral,BaeToon,MangaGeko}
+struct Pin{
+    kind:ReviewedKind,source:i64,package:&'static str,version_code:i64,sha:&'static str,
+    origin:&'static str,rate_ms:u64,
+}
+const PINS:&[Pin]=&[
+    Pin{kind:ReviewedKind::Webnex,source:319678837350572744,package:"eu.kanade.tachiyomi.extension.en.webnex",version_code:106015,
+        sha:"058fcf325badd126e97beb147b34c3567f7862458acb72d76b37b4f78d381bd2",origin:"https://webnex.cc",rate_ms:500},
+    Pin{kind:ReviewedKind::WeebCentral,source:2131019126180322627,package:"eu.kanade.tachiyomi.extension.en.weebcentral",version_code:106030,
+        sha:"8a1df26de781dc53814d4fef85697c513eb468d66f2a09d1238892f4c46c66eb",origin:"https://weebcentral.com",rate_ms:2000},
+    Pin{kind:ReviewedKind::BaeToon,source:6907136690809864188,package:"eu.kanade.tachiyomi.extension.en.baetoon",version_code:106001,
+        sha:"2d6134afb1bbcf90a1c3c0f96ab5d4f9d430727c39ea12d64f365f57e41b1458",origin:"https://baetoon.com",rate_ms:500},
+    Pin{kind:ReviewedKind::MangaGeko,source:734865402529567092,package:"eu.kanade.tachiyomi.extension.en.mangarawclub",version_code:106003,
+        sha:"3159dccfb0f8d509ec914915145426ee15fe08fdab4b792ad6087043756c891d",origin:"https://www.mgeko.cc",rate_ms:500},
+];
+fn exact_digest(s:&str)->Option<[u8;32]>{
+    if s.len()!=64||!s.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f')){return None;}
+    let mut out=[0;32];
+    for (i,p) in s.as_bytes().chunks_exact(2).enumerate(){
+        out[i]=u8::from_str_radix(std::str::from_utf8(p).ok()?,16).ok()?;
+    }
+    Some(out)
+}
+
+/// All fields come from native admitted package/source/config state. This is
+/// not a bridge object and never deserialized from extension or renderer.
+pub(crate) struct AdmittedSource<'a>{
+    pub(crate) source:i64,
+    pub(crate) package:&'a str,
+    pub(crate) version_code:i64,
+    pub(crate) package_sha256:[u8;32],
+    pub(crate) configured_base:&'a str,
+    pub(crate) approved_origins:&'a [String],
+}
+/// Caller first resolves positive local handles, verifies the exact current
+/// source/package/generation + native chapter token and ordered manifest
+/// digest against stored state, and borrows that manifest's actual raw pages.
+/// Never build this from a renderer/JAR arbitrary URL or replace raw page DTOs.
+/// Logical slot is zero-based; provider index can be contiguous base0 or base1.
+pub(crate) struct StoredPageLocator<'a>{
+    pub(crate) source:i64,
+    pub(crate) package_sha256:[u8;32],
+    pub(crate) generation:u64,
+    pub(crate) manga_handle:i32,
+    pub(crate) chapter_handle:i32,
+    pub(crate) manga_locator:&'a str,
+    pub(crate) chapter_locator:&'a str,
+    pub(crate) manifest_digest:[u8;32],
+    pub(crate) pages:&'a [serde_json::Value],
+    pub(crate) slot:usize,
+}
+pub(crate) struct ReviewedSourceBroker{
+    pin:&'static Pin,
+    broker:SourceBroker,
+}
+fn approved_exact_origin(raw:&str,want:&str)->bool{
+    approval_base(raw).is_ok_and(|base|base.path.is_empty()&&format!("https://{}",base.host)==want)
+}
+impl ReviewedSourceBroker{
+    pub(crate) fn from_admitted(source:AdmittedSource<'_>)->Result<Self,Failure>{
+        let pin=PINS.iter().find(|p|p.source==source.source&&p.package==source.package&&p.version_code==source.version_code&&
+            exact_digest(p.sha)==Some(source.package_sha256)).ok_or(Failure::Rejected)?;
+        if source.approved_origins.is_empty()||source.approved_origins.len()>16||!approved_exact_origin(source.configured_base,pin.origin)||
+            !source.approved_origins.iter().any(|b|approved_exact_origin(b,pin.origin)){
+            return Err(Failure::Rejected);
+        }
+        // Extra approved origins do not silently become part of this reviewed
+        // profile, including mirrors and image CDNs.
+        let origins=[pin.origin.to_owned()];
+        let broker=SourceBroker::from_registered(source.source,source.package_sha256,&origins,&origins,
+            definitions(pin.kind),Duration::from_millis(pin.rate_ms))?;
+        Ok(Self{pin,broker})
+    }
+    pub(crate) fn kind(&self)->ReviewedKind{self.pin.kind}
+    pub(crate) fn supports(&self,op:ReaderOp)->bool{
+        match op{
+            ReaderOp::Catalogue|ReaderOp::Details=>true,
+            ReaderOp::Pages|ReaderOp::Image=>self.pin.kind!=ReviewedKind::Webnex,
+            _=>false,
+        }
+    }
+    /// Popular/search and the reviewed detail/page-manifest routes. A separate
+    /// exact stored page capability is required for Image; Cover unsupported.
+    pub(crate) fn begin(&self,actor:ActorBinding,outer_seq:u64,op:ReaderOp,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        if !self.supports(op)||op==ReaderOp::Image{return Err(Failure::Rejected);}
+        let referer=if self.pin.kind==ReviewedKind::BaeToon&&op==ReaderOp::Catalogue{
+            Some("https://baetoon.com/advanced-search")
+        }else{None};
+        self.broker.begin_with_referrer(actor,outer_seq,op,referer,deadline)
+    }
+    pub(crate) fn begin_exact_page_image(&self,actor:ActorBinding,outer_seq:u64,page:StoredPageLocator<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        if !self.supports(ReaderOp::Image)||actor.source!=page.source||actor.package_sha256!=page.package_sha256||
+            actor.generation!=page.generation||page.generation==0||page.manga_handle<=0||page.chapter_handle<=0||
+            page.manifest_digest==[0;32]||page.manga_locator.is_empty()||page.manga_locator.len()>MAX_URL||
+            page.pages.is_empty()||page.pages.len()>MAX_MANIFEST_PAGES||page.slot>=page.pages.len(){
+            return Err(Failure::Rejected);
+        }
+        let base=page.pages[0].get("index").and_then(|v|v.as_u64()).filter(|n|*n<=1).ok_or(Failure::Rejected)?;
+        let item=&page.pages[page.slot];
+        if item.get("index").and_then(|v|v.as_u64())!=Some(base+page.slot as u64){return Err(Failure::Rejected);}
+        let raw=item.get("imageUrl").and_then(|v|v.as_str()).ok_or(Failure::Rejected)?;
+        let url=public_url(raw)?;
+        if raw!=url.as_str()||url.query().is_some()||url.path()=="/"||url.path().contains('{')||url.path().contains('}')||url.origin().ascii_serialization()!=self.pin.origin{
+            return Err(Failure::Rejected);
+        }
+        let manga_path=match self.pin.kind{
+            ReviewedKind::WeebCentral|ReviewedKind::MangaGeko=>page.manga_locator.to_owned(),
+            ReviewedKind::BaeToon=>format!("/title-detail/{}",page.manga_locator),
+            ReviewedKind::Webnex=>return Err(Failure::Rejected),
+        };
+        let manga_pattern=match self.pin.kind{
+            ReviewedKind::WeebCentral=>"/series/{id}/{id}",
+            ReviewedKind::MangaGeko=>"/manga/{id}/",
+            ReviewedKind::BaeToon=>"/title-detail/{id}",
+            ReviewedKind::Webnex=>return Err(Failure::Rejected),
+        };
+        if !path_matches(manga_pattern,&manga_path)||
+            (self.pin.kind==ReviewedKind::WeebCentral&&manga_path.ends_with("/full-chapter-list")){
+            return Err(Failure::Rejected);
+        }
+        let chapter_path=match self.pin.kind{
+            ReviewedKind::WeebCentral|ReviewedKind::MangaGeko=>page.chapter_locator.to_owned(),
+            ReviewedKind::BaeToon=>format!("/chapter-detail/{}",page.chapter_locator),
+            ReviewedKind::Webnex=>return Err(Failure::Rejected),
+        };
+        let chapter_paths=chapter_patterns(self.pin.kind);
+        if !chapter_path.starts_with('/')||!chapter_paths.iter().any(|p|path_matches(p,&chapter_path)){
+            return Err(Failure::Rejected);
+        }
+        let referer=format!("{}{}",self.pin.origin,chapter_path);
+        let checked=public_url(&referer)?;
+        if referer!=checked.as_str()||checked.query().is_some(){return Err(Failure::Rejected);}
+        // Exact single image locator only, no generic path wildcard, CDN
+        // inference, userinfo, query credentials, cross-origin redirect/cover.
+        let route=Route{host:url.host_str().ok_or(Failure::Rejected)?.to_owned(),path:url.path().to_owned(),
+            methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Image,max_response:MAX_IMAGE,
+            referrer_paths:chapter_paths,allow_rsc:false,require_rsc:false,request_shape:Some(no_query)};
+        self.broker.begin_routes(actor,outer_seq,ReaderOp::Image,Some(&referer),deadline,vec![route])
+    }
+}
+fn chapter_patterns(kind:ReviewedKind)->&'static [&'static str]{
+    match kind{
+        ReviewedKind::WeebCentral=>&["/chapters/{id}"],
+        ReviewedKind::BaeToon=>&["/chapter-detail/{id}"],
+        ReviewedKind::MangaGeko=>&["/chapter/{id}/"],
+        ReviewedKind::Webnex=>&[],
+    }
+}
+
+type Query=BTreeMap<String,String>;
+fn query(url:&Url)->Query{
+    url.query_pairs().map(|(k,v)|(k.into_owned(),v.into_owned())).collect()
+}
+fn exact(q:&Query,keys:&[&str])->bool{q.len()==keys.len()&&keys.iter().all(|k|q.contains_key(*k))}
+fn val(q:&Query,key:&str,want:&str)->bool{q.get(key).is_some_and(|v|v==want)}
+fn number(q:&Query,key:&str,min:u32,max:u32)->Option<u32>{
+    let s=q.get(key)?;let n=s.parse::<u32>().ok()?;
+    (n>=min&&n<=max&&n.to_string()==*s).then_some(n)
+}
+fn term(q:&Query,key:&str)->bool{
+    q.get(key).is_some_and(|v|!v.is_empty()&&v.len()<=1024&&v.trim()==v.as_str()&&!v.chars().any(|c|c.is_control()))
+}
+fn no_query(url:&Url)->bool{url.query().is_none()}
+fn webnex_catalogue(url:&Url)->bool{
+    let q=query(url);let page=q.contains_key("page");
+    if page&&number(&q,"page",2,MAX_PROFILE_PAGE).is_none(){return false;}
+    if q.contains_key("sort"){val(&q,"sort","coverage")&&if page{exact(&q,&["sort","page"])}else{exact(&q,&["sort"])}}
+    else{term(&q,"q")&&if page{exact(&q,&["q","page"])}else{exact(&q,&["q"])}}
+}
+fn webnex_detail(url:&Url)->bool{
+    if no_query(url){return true;}
+    let q=query(url);exact(&q,&["page"])&&number(&q,"page",2,MAX_PROFILE_PAGE).is_some()
+}
+fn weeb_catalogue(url:&Url)->bool{
+    let q=query(url);
+    if !val(&q,"limit","32")||!val(&q,"display_mode","Full Display")||
+        !number(&q,"offset",0,(MAX_PROFILE_PAGE-1)*32).is_some_and(|n|n%32==0){return false;}
+    if val(&q,"text",""){
+        exact(&q,&["text","sort","order","official","anime","adult","limit","offset","display_mode"])&&
+        val(&q,"sort","Popularity")&&val(&q,"order","Descending")&&val(&q,"official","Any")&&val(&q,"anime","Any")&&val(&q,"adult","Any")
+    }else{
+        exact(&q,&["text","limit","offset","display_mode"])&&term(&q,"text")
+    }
+}
+fn weeb_detail(url:&Url)->bool{
+    no_query(url)&&url.path_segments().and_then(|s|s.last())!=Some("full-chapter-list")
+}
+fn weeb_manifest(url:&Url)->bool{
+    let q=query(url);exact(&q,&["is_prev","reading_style"])&&val(&q,"is_prev","False")&&val(&q,"reading_style","long_strip")
+}
+fn bae_catalogue(url:&Url)->bool{
+    let q=query(url);val(&q,"sort","most-view")&&val(&q,"limit","24")&&number(&q,"page",1,MAX_PROFILE_PAGE).is_some()&&
+        if q.contains_key("text"){exact(&q,&["sort","text","page","limit"])&&term(&q,"text")}else{exact(&q,&["sort","page","limit"])}
+}
+fn bae_rsc(url:&Url)->bool{url.query()==Some("_rsc")}
+fn geko_catalogue(url:&Url)->bool{
+    let q=query(url);exact(&q,&["page","sort","safe_mode"])&&val(&q,"sort","popular_all_time")&&val(&q,"safe_mode","1")&&
+        number(&q,"page",1,MAX_PROFILE_PAGE).is_some()
+}
+fn geko_search(url:&Url)->bool{
+    let q=query(url);exact(&q,&["search","results"])&&term(&q,"search")&&number(&q,"results",1,MAX_PROFILE_PAGE).is_some()
+}
+fn doc(path:&'static str,keys:&'static [&'static str],shape:fn(&Url)->bool,ops:&'static [ReaderOp])->RouteDefinition{
+    RouteDefinition{destination:0,relative_path:path,methods:&[Method::Get],query_keys:keys,post_keys:&[],
+        kind:Kind::Document,max_response:MAX_DOCUMENT,operations:ops,referrer_paths:&[],allow_rsc:false,
+        require_rsc:false,request_shape:Some(shape)}
+}
+fn bae_rsc_route(path:&'static str,op:&'static [ReaderOp])->RouteDefinition{
+    RouteDefinition{allow_rsc:true,require_rsc:true,..doc(path,&["_rsc"],bae_rsc,op)}
+}
+fn definitions(kind:ReviewedKind)->Vec<RouteDefinition>{
+    match kind{
+        ReviewedKind::Webnex=>vec![
+            doc("/browse",&["sort","q","page"],webnex_catalogue,&[ReaderOp::Catalogue]),
+            doc("/manga/{id}",&["page"],webnex_detail,&[ReaderOp::Details]),
+        ],
+        ReviewedKind::WeebCentral=>vec![
+            doc("/search/data",&["text","sort","order","official","anime","adult","limit","offset","display_mode"],weeb_catalogue,&[ReaderOp::Catalogue]),
+            doc("/series/{id}/{id}",&[],weeb_detail,&[ReaderOp::Details]),
+            doc("/series/{id}/full-chapter-list",&[],no_query,&[ReaderOp::Details]),
+            doc("/chapters/{id}/images",&["is_prev","reading_style"],weeb_manifest,&[ReaderOp::Pages]),
+        ],
+        ReviewedKind::BaeToon=>vec![
+            RouteDefinition{referrer_paths:&["/advanced-search"],..doc("/api/titles/search",&["sort","text","page","limit"],bae_catalogue,&[ReaderOp::Catalogue])},
+            bae_rsc_route("/title-detail/{id}",&[ReaderOp::Details]),
+            bae_rsc_route("/chapter-detail/{id}",&[ReaderOp::Pages]),
+        ],
+        ReviewedKind::MangaGeko=>vec![
+            doc("/browse-comics/data/",&["page","sort","safe_mode"],geko_catalogue,&[ReaderOp::Catalogue]),
+            doc("/search/",&["search","results"],geko_search,&[ReaderOp::Catalogue]),
+            doc("/manga/{id}/",&[],no_query,&[ReaderOp::Details]),
+            doc("/manga/{id}/all-chapters/",&[],no_query,&[ReaderOp::Details]),
+            doc("/chapter/{id}/",&[],no_query,&[ReaderOp::Pages]),
+        ],
+    }
+}
