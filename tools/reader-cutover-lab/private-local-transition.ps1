@@ -37,6 +37,24 @@ function Start-Stable($Witness,[string]$Exe) {
     if (-not $start.WaitForExit(45000) -or $start.ExitCode -ne 0) {throw 'Actual prior stable launcher READY handshake failed'}
     return [pscustomobject]@{App=$app;Visible=$visible;Ready=$clock.ElapsedMilliseconds}
 }
+function Close-OldForTiming($Process) {
+    $Process.Refresh()
+    if ($Process.HasExited -or -not (Same-Path $Process.Path $oldExe) -or $Process.MainWindowHandle -eq [IntPtr]::Zero -or -not [TsugiAcceptanceWin]::IsWindowVisible($Process.MainWindowHandle)) {throw 'Exact old visible window required for timing'}
+    Assert-Hash $Process.Path $A.Files['current/Tsugi.exe']
+    $hwnd=$Process.MainWindowHandle
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    if (-not $Process.CloseMainWindow()) {throw 'Exact old application refused graceful close'}
+    $gone=[long]0
+    do {
+        $Process.Refresh()
+        if ($gone -eq 0 -and ($Process.HasExited -or -not [TsugiAcceptanceWin]::IsWindowVisible($hwnd))) {$gone=[Diagnostics.Stopwatch]::GetTimestamp()}
+        if ($Process.HasExited) {break}
+        if ($clock.ElapsedMilliseconds -gt 45000) {throw 'Old app did not exit gracefully; no force kill or permit'}
+        Start-Sleep -Milliseconds 15
+    } while ($true)
+    if ($gone -eq 0) {throw 'No actual old window disappearance witness'}
+    return $gone
+}
 function Read-Event($Process,[int]$TimeoutMs) {
     $task=$Process.StandardOutput.ReadLineAsync()
     if (-not $task.Wait($TimeoutMs) -or [string]::IsNullOrWhiteSpace($task.Result)) {throw 'Local exact stage controller event missing'}
@@ -99,8 +117,7 @@ try {
     $local=Start-Local commit
     $old.App.Refresh()
     if ($old.App.HasExited -or -not [TsugiAcceptanceWin]::IsWindowVisible($old.App.MainWindowHandle)) {throw 'Old window gone before authorized handoff'}
-    Close-ExactApp $old.App $oldExe
-    $gone=[Diagnostics.Stopwatch]::GetTimestamp()
+    $gone=Close-OldForTiming $old.App
     $local.Process.StandardInput.BaseStream.WriteByte(1);$local.Process.StandardInput.BaseStream.Flush();$local.Process.StandardInput.Close()
     $new=Wait-ExactApp $local.Path $B.Files['current/Tsugi.exe']
     $visible=[Diagnostics.Stopwatch]::GetElapsedTime($gone,$new.TsugiObservedAt).TotalMilliseconds
@@ -111,7 +128,7 @@ try {
     $journal=Read-Journal $root
     if ($journal.active.commit -cne $NewCommit -or $journal.previous.commit -cne $oldCommit -or $null -ne $journal.trial) {throw 'Commit/retained rollback journal identity mismatch'}
     Assert-Hash $launcher $A.Files['current/Tsugi.exe']
-    $report.commit=@{close_to_actual_visible_ms=$visible;close_to_actual_committed_ready_ms=$ready;renderer_ready_internal_ms=$committed.ready_ms;old_launcher_bytes_unchanged=$true}
+    $report.commit=@{close_to_actual_visible_ms=$visible;close_to_actual_committed_ready_ms=$ready;timing_boundary='observed old HWND gone through new exact HWND and renderer READY/commit (local trusted archive)';renderer_ready_internal_ms=$committed.ready_ms;old_launcher_bytes_unchanged=$true}
     Close-ExactApp $new $local.Path
     $again=Start-Stable $B $local.Path
     Assert-Registration $root '1.1.12'
