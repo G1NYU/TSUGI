@@ -121,7 +121,7 @@ async function verifyScale({browser,origin,installDesktopFixture,screenshotDir})
       await dialog.waitFor();
       await dialog.getByText('Loading your saved items…',{exact:true}).waitFor({state:'hidden'});
       const coldDialogAndSnapshotMs=Date.now()-coldStart;
-      await page.setViewportSize({width,height:900});
+      await page.setViewportSize({width,height:900});await page.bringToFront();
       const search=dialog.getByRole('searchbox',{name:'Search My Library',exact:true});
       const results=dialog.getByRole('list',{name:'Saved search results'});
       await dialog.getByRole('combobox',{name:'Library section'}).selectOption('manga');
@@ -129,29 +129,43 @@ async function verifyScale({browser,origin,installDesktopFixture,screenshotDir})
       for(let trial=0;trial<6;trial++){
         const query='epreuve needle '+trial+' 東京';
         const expected='Épreuve needle '+trial+' 東京';
-        await search.evaluate((field,expected)=>{
+        await search.evaluate((field,{expected,query})=>{
+          const probe=window.__librarySearchScaleProbe={started:0,commit:0,paint:0,trusted:false,source:''};
           const dialog=field.closest('dialog');
-          const probe=window.__librarySearchScaleProbe={started:0,commit:0,paint:0,trusted:false};
-          const check=()=>{
+          const check=source=>{
             if(!probe.started||probe.commit)return;
-            const rows=dialog.querySelectorAll('.tsugi-library-search-result strong');
-            if(rows.length!==1||rows[0].textContent!==expected)return;
-            probe.commit=performance.now();
-            observer.disconnect();
+            const list=dialog.querySelector('[aria-label="Saved search results"]');
+            if(![...list?.querySelectorAll('button strong')??[]].some(node=>node.textContent===expected))return;
+            probe.commit=performance.now();probe.source=source;
+            observer.disconnect();document.removeEventListener('input',capture,true);
             requestAnimationFrame(()=>requestAnimationFrame(()=>{probe.paint=performance.now()}));
           };
-          const observer=new MutationObserver(check);
+          const observer=new MutationObserver(()=>check('mutation'));
           observer.observe(dialog,{childList:true,subtree:true,characterData:true});
-          field.addEventListener('input',event=>{probe.started=performance.now();probe.trusted=event.isTrusted;check()},{capture:true,once:true});
-        },expected);
+          const capture=event=>{
+            if(!(event.target instanceof HTMLInputElement)||event.target.value!==query||!dialog.contains(event.target)||probe.started)return;
+            probe.started=performance.now();probe.trusted=event.isTrusted;
+            const poll=()=>{
+              check('frame');
+              if(!probe.commit&&performance.now()-probe.started<5000)requestAnimationFrame(poll);
+            };
+            requestAnimationFrame(poll);check('input');
+          };
+          document.addEventListener('input',capture,true);
+        },{expected,query});
         await search.fill(query);
         await results.getByText(expected,{exact:true}).waitFor();
-        await page.waitForFunction(()=>window.__librarySearchScaleProbe?.paint>0);
+        try {
+          await page.waitForFunction(()=>window.__librarySearchScaleProbe?.paint>0,null,{timeout:7_000,polling:20});
+        } catch(error) {
+          const debug=await page.evaluate(()=>({probe:window.__librarySearchScaleProbe,visibility:document.visibilityState,focus:document.hasFocus(),result:[...document.querySelectorAll('[aria-label="Saved search results"] button strong')].map(node=>node.textContent)}));
+          throw new Error('Search timing witness missing: '+JSON.stringify({size,width,trial,expected,...debug}),{cause:error});
+        }
         const timing=await page.evaluate(()=>window.__librarySearchScaleProbe);
         assert.equal(timing.trusted,true,'measure real browser input');
         assert.equal(await results.getByRole('button').count(),1,'only exact ranked match returned');
         assert.ok(timing.commit>=timing.started&&timing.paint>=timing.commit);
-        samples.push({trial,commitMs:timing.commit-timing.started,paintBoundMs:timing.paint-timing.started});
+        samples.push({trial,observation:timing.source,commitMs:timing.commit-timing.started,paintBoundMs:timing.paint-timing.started});
       }
       // A deliberately missing title and a scoped search never cause provider access.
       await search.fill('definitely absent needle');
