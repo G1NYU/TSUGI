@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { verifySeriesDesignPreview } from './series-design-preview-browser.mjs';
 import { verifyIndependentLocalOnboarding } from './independent-local-onboarding-browser.mjs';
 import { verifyAioMusicContinuityBrowser } from './aio-music-continuity-browser.mjs';
 import { verifySleepTimerBrowser } from './sleep-timer-browser.mjs';
@@ -277,6 +278,15 @@ readerSmoke: try {
       chapters.splice(0,chapters.length,...Array.from({length:96},(_,i)=>i+1).filter(n=>n!==36).map(n=>({...chapters[0],id:100+n,name:'Chapter '+n,chapterNumber:n,lastPageRead:n===50?2:0,isRead:n<50})));
       chapters.push({...chapters.find(c=>c.chapterNumber===51),id:1001,scanlator:'Alternate'});
       manga.lastReadChapter={...chapters.find(c=>c.chapterNumber===50),lastReadAt:200};
+    };
+    // Design preview only: screenshot-provided title/credits/genres and
+    // source chapter count. Other fields are deterministic illustrative rows.
+    state.enableSeriesVisualFixture = () => {
+      Object.assign(manga,{title:'Absolute Regression',author:'Jang Yeonghun, JP, PARK Jin-Hwan',genre:['Action','Adventure','Fantasy','Historical','Martial Arts','Seinen','Manhwa'],
+        description:"The past has changed, but like a fiery comet, he still comes. Mugi Hwa, the without equal, slashed through Murim’s skies with his sword, toppling every lord who dared to face him—even Cheonma, Mugeuk Geom’s father. But Mugeuk didn’t accept defeat. Instead, he turned to the forbidden: a time-bending ritual that hurled him into his own past. But this time, it’s not just about power, but mending old wounds and forging new bonds to unite his people and prepare for the bloodtide to come.",
+        inLibrary:true,unreadCount:134,thumbnailUrl:'/api/v1/manga/1/thumbnail'});
+      chapters.splice(0,chapters.length,...Array.from({length:134},(_,i)=>({id:11+i,name:'Episode '+(i+1),chapterNumber:i+1,sourceOrder:i+1,scanlator:'Official',isRead:false,isBookmarked:false,lastPageRead:i===0?1:0,pageCount:-1,isDownloaded:false})));
+      manga.lastReadChapter={...chapters[0],lastReadAt:200};
     };
     state.enableScrollReturnFixture = () => {
       for (let at = 3; at <= 64; at++)
@@ -908,6 +918,7 @@ readerSmoke: try {
   const independentFailures = [];
   const attemptedVerifiers = new Set();
   const independentVerifiers = [
+    ['verifySeriesDesignPreview', browser => verifySeriesDesignPreview({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyExpressiveSettingsSlidersBrowser', browser => verifyExpressiveSettingsSlidersBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiEditorialCalendar', browser => verifyKaiEditorialCalendar({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyKaiEdition', browser => verifyKaiEdition({browser,origin,installDesktopFixture,screenshotDir})],
