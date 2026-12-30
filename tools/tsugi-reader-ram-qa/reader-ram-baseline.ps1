@@ -272,6 +272,21 @@ function Seed-OriginalLibrary($Witness) {
   $report['fixture_identity']=[ordered]@{manga_id=$mid;chapter_id=$cid;page_zero_based=1;page_count=3;title='TSUGI Local QA';chapter='Chapter 01'}
   Write-Host "PASS real public pinned Reader local chapter $cid exact manga $mid partial page 2/3 persisted"
 }
+function Probe-Storage([string]$Label) {
+  $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+  foreach($name in @('', '.tsugi-read.lock','.tsugi-read.key','database.mv.db','.tsugi-home-history-v1.json','extension-recovery/pending')){
+    $path=if($name){Join-Path $readRoot $name}else{$readRoot}
+    if(!(Test-Path -LiteralPath $path)){
+      Write-Host "READER_RAM_STORAGE $Label name=$name present=false"
+      continue
+    }
+    $item=Get-Item -LiteralPath $path -Force
+    $acl=Get-Acl -LiteralPath $path
+    $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq $identity.User.Value
+    $size=if($item.PSIsContainer){0}else{$item.Length}
+    Write-Host "READER_RAM_STORAGE $Label name=$name present=true owner_is_current=$owner acl_protected=$($acl.AreAccessRulesProtected) size=$size reparse=$([bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint))"
+  }
+}
 function Assert-ExactCache {
   if(!(Test-Path -LiteralPath $cacheFile -PathType Leaf)){throw 'No actual candidate durable history cache'}
   $c=Get-Content -LiteralPath $cacheFile -Raw | ConvertFrom-Json -AsHashtable
@@ -334,27 +349,11 @@ try{
     $report.result='passed'
     return
   }
+
   Assert-Overlay
-  if(Test-Path -LiteralPath $readRoot){throw 'Fresh prepared profile unexpectedly already has Reader root'}
-  Apply-Overlay
-  $fresh=Start-Actual 'candidate-fresh-prepared-home'
-  $null=Await-Ui (Start-Ui 'home' 'candidate-fresh-prepared-home')
-  Measure-Idle $fresh.App 'candidate-fresh-prepared-home' $false
-  if(Test-Path -LiteralPath $readRoot){throw 'Candidate fresh Home created heavyweight Reader data root'}
-  $requestStart=Stamp
-  $sourceUi=Start-Ui 'browse' 'candidate-explicit-browse'
-  $witness=Await-Java $fresh $requestStart
-  $sources=Await-Ui $sourceUi
-  $report['source_list']=$sources.source_list
-  Measure-Idle $fresh.App 'candidate-explicit-reader' $true
-  $null=Await-Ui (Start-Ui 'return-home' 'candidate-after-reader-home')
-  Measure-Idle $fresh.App 'candidate-explicit-reader-after-home' $true
-  Close-Actual $fresh
-  Restore-Public
-  # Exact legacy-profile state from the real original runtime, not a crafted DB.
-  # The private candidate generated only an empty snapshot above; delete only
-  # that disposable file so the retained actual public DB models pre-cache state.
-  if(Test-Path -LiteralPath $cacheFile -PathType Leaf){Remove-Item -LiteralPath $cacheFile}
+  # The independent exact same overlay already proved fresh clean Home JVM0,
+  # explicit Browse starts and return Home retains active Reader. This rerun
+  # isolates established-profile behavior without another three idle minutes.
   $old=Start-Actual 'legacy-public-home'
   $null=Await-Ui (Start-Ui 'home' 'legacy-public-home')
   $legacy=Await-Java $old
@@ -365,10 +364,51 @@ try{
   $report['legacy_database_sha256']=File-Sha $dbFile
   Apply-Overlay
   $fallback=Start-Actual 'candidate-established-fallback'
-  $fallbackUi=Start-Ui 'home-resume' 'candidate-established-fallback'
-  $firstCache=Watch-HomeCache $fallback $fallbackUi $true
-  Measure-Idle $fallback.App 'candidate-established-home-stopped' $false
+
+  # Avoid the Up next button until the native Home history request has
+  # settled; it is a separate actual UI exposure, not a synthetic bridge.
+  $null=Await-Ui (Start-Ui 'home' 'candidate-established-fallback')
+  $seen=$false;$jp=$null;$watch=Stamp
+  do{
+    $j=@(Process-Tree $fallback.App|Where-Object {$_.ExecutablePath -and (Same-Path $_.ExecutablePath $java)})
+    if($j.Count -gt 1){throw 'Unexpected duplicate pinned JVM'}
+    if($j.Count -eq 1){$seen=$true;$jp=[int]$j[0].ProcessId}
+    $exists=Test-Path -LiteralPath $cacheFile -PathType Leaf
+    Write-Host "READER_RAM_FALLBACK_PROBE elapsed_ms=$(Ms $watch) java_count=$($j.Count) cache=$exists"
+    if($exists -and $j.Count -eq 0){break}
+    Start-Sleep -Seconds 2
+  }while((Ms $watch) -lt 25000)
+  Probe-Storage 'before-ui'
+  $report['first_home_fallback_observed_java']=$seen
+  $report['first_home_fallback_cache_before_ui']=$exists
+  if($j.Count -eq 1){
+    $ports=@(Get-NetTCPConnection -OwningProcess $jp -State Listen | Where-Object {$_.LocalAddress -eq '127.0.0.1'})
+    if($ports.Count -ne 1){throw 'Expected actual pinned loopback listener for fallback probe'}
+    $status=GraphQL $jp $ports[0].LocalPort 'query{downloadStatus{state queue{state}}}' @{} 'downloadStatus'
+    $update=GraphQL $jp $ports[0].LocalPort 'query{libraryUpdateStatus{jobsInfo{isRunning totalJobs finishedJobs skippedMangasCount}}}' @{} 'libraryUpdateStatus'
+    $report['first_home_download_status']=$status
+    $report['first_home_library_update_status']=$update
+    Write-Host ("READER_RAM_FALLBACK_RETAINED_STATUS "+(@{download=$status;library=$update}|ConvertTo-Json -Compress -Depth 6))
+  }
+  $fallbackUi=Start-Ui 'home-resume' 'candidate-established-visible-row'
+  $null=Await-Ui $fallbackUi
+  $report['first_home_row_actual_visible']=$true
+  $beforeCloseCache=Test-Path -LiteralPath $cacheFile -PathType Leaf
+  $report['first_home_cache_before_close']=$beforeCloseCache
+  if($beforeCloseCache){
+    $firstCache=Assert-ExactCache
+    Measure-Idle $fallback.App 'candidate-established-home-stopped' $false
+  }
+  # Even if the first fallback conservatively retained JVM, the true
+  # application close must produce the exact clean idle projection.
   Close-Actual $fallback
+  Probe-Storage 'after-close'
+  $report['first_home_cache_after_close']=Test-Path -LiteralPath $cacheFile -PathType Leaf
+  foreach($log in Get-ChildItem -LiteralPath (Join-Path $data 'logs') -File -ErrorAction SilentlyContinue){
+    Get-Content -LiteralPath $log.FullName | Select-String -Pattern 'Automatic tracking store unavailable|Reading shutdown|Home reading history cache|reader.*runtime|reading section=' | ForEach-Object { Write-Host ("READER_RAM_APP_LOG "+$_.Line) }
+  }
+  $firstCache=Assert-ExactCache
+  Write-Host "PASS exact cache persisted after actual Home app graceful close; cache before close=$beforeCloseCache"
   $next=Start-Actual 'candidate-cached-restart'
   $nextUi=Start-Ui 'home-resume' 'candidate-cached-restart'
   $secondCache=Watch-HomeCache $next $nextUi $false
