@@ -9,9 +9,12 @@ env:
   PYTHONUTF8: '1'
   PYTHONIOENCODING: utf-8
 jobs:
-  authored-windows:
-    runs-on: windows-2022
-    timeout-minutes: 25
+  locked-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    outputs:
+      transfer-id: ${{ steps.thin-transfer.outputs.artifact-id }}
+      transfer-digest: ${{ steps.thin-transfer.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,51 +34,83 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21.0.13+2'
-      - name: Acquire exact prior accepted witness and pinned Gradle/JRE
-        shell: pwsh
+          java-version: '21'
+      - name: Exact accepted compiler and prior locked source inputs
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $ErrorActionPreference='Stop'
-          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
-          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52786547391'
-          if ($run.head_sha -cne '787a51b5af56231e61ab87ddb1e61fa705f6465f' -or $run.status -cne 'completed' -or $run.conclusion -cne 'success') {throw 'Wrong prior accepted source'}
-          $artifact=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18256280846'
-          if ($artifact.name -cne 'minimal-source-compat-compile-witness' -or $artifact.expired -or $artifact.size_in_bytes -ne 77888 -or $artifact.digest -cne 'sha256:09cb90c75b737543642cde50b6069d9d4c3505cb4587bcd2a0ce9040c97cc1d3' -or $artifact.workflow_run.id -ne 52786547391) {throw 'Wrong prior witness'}
-          $archive=Join-Path $env:RUNNER_TEMP 'accepted-source-witness.zip'
-          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18256280846/zip' -OutFile $archive
-          Remove-Item Env:GH_TOKEN
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne '09cb90c75b737543642cde50b6069d9d4c3505cb4587bcd2a0ce9040c97cc1d3') {throw 'Prior witness SHA'}
-          foreach ($dir in @('.','upstream-source','authored-source')) {
-            git -C $dir config core.autocrlf false
-            git -C $dir checkout-index -a -f
-            if ($LASTEXITCODE -ne 0) {throw 'Exact source newline checkout'}
-          }
-          $project=Join-Path $env:RUNNER_TEMP 'reader-source-compat'
-          python tools/reader-source-compat/stage.py upstream-source authored-source $project
-          if ($LASTEXITCODE -ne 0) {throw 'Stage exact source'}
-          python tools/reader-source-compat/replay-windows-locks.py $project $archive (Join-Path $env:RUNNER_TEMP 'accepted-prior')
-          if ($LASTEXITCODE -ne 0) {throw 'Exact source/lock replay'}
-          $gradle=Join-Path $env:RUNNER_TEMP 'gradle.zip'
-          Invoke-WebRequest -Uri 'https://services.gradle.org/distributions/gradle-9.7.1-bin.zip' -OutFile $gradle
-          if ((Get-FileHash $gradle -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'acd53f1edaf02f1a8ff99879f8a34b302661a057d9b063ae9e35b552f804d20a') {throw 'Gradle SHA mismatch'}
-          Expand-Archive -LiteralPath $gradle -DestinationPath (Join-Path $env:RUNNER_TEMP 'gradle')
-          python tools/reader-source-compat/stage-windows-jre.py (Join-Path $env:RUNNER_TEMP 'approved-windows-runtime')
-          if ($LASTEXITCODE -ne 0) {throw 'Exact approved Windows JRE'}
-      - name: Strict locked source rebuild and actual Windows direct thin fixture
+          set -euo pipefail
+          java -version 2>&1 | tee "$RUNNER_TEMP/compiler-version.log"
+          grep -F 'Temurin-21.0.13+2' "$RUNNER_TEMP/compiler-version.log"
+          curl -fsSL --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52786547391 > "$RUNNER_TEMP/prior-run.json"
+          curl -fsSL --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18256280846 > "$RUNNER_TEMP/prior-artifact.json"
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); a=json.load(open(sys.argv[2])); assert r["head_sha"]=="787a51b5af56231e61ab87ddb1e61fa705f6465f" and r["status"]=="completed" and r["conclusion"]=="success"; assert a["name"]=="minimal-source-compat-compile-witness" and not a["expired"] and a["size_in_bytes"]==77888 and a["digest"]=="sha256:09cb90c75b737543642cde50b6069d9d4c3505cb4587bcd2a0ce9040c97cc1d3" and a["workflow_run"]["id"]==52786547391' "$RUNNER_TEMP/prior-run.json" "$RUNNER_TEMP/prior-artifact.json"
+          curl -fsSL --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18256280846/zip -o "$RUNNER_TEMP/accepted-source-witness.zip"
+          unset GH_TOKEN
+          python tools/reader-source-compat/stage.py upstream-source authored-source "$RUNNER_TEMP/reader-source-compat"
+          python tools/reader-source-compat/replay-windows-locks.py "$RUNNER_TEMP/reader-source-compat" "$RUNNER_TEMP/accepted-source-witness.zip" "$RUNNER_TEMP/accepted-prior"
+          curl -fsSL --max-time 120 https://services.gradle.org/distributions/gradle-9.7.1-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "acd53f1edaf02f1a8ff99879f8a34b302661a057d9b063ae9e35b552f804d20a  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP/gradle"
+      - name: Strict locked source rebuild and compare all accepted artifact bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/reader-source-compat"
+          export GRADLE_USER_HOME="$RUNNER_TEMP/compat-gradle-home"
+          "$RUNNER_TEMP/gradle/gradle-9.7.1/bin/gradle" --no-daemon --console=plain --max-workers=2 --dependency-verification=strict :compat:runtimeInventory 2>&1 | tee "$RUNNER_TEMP/source-compile.log"
+          cd "$GITHUB_WORKSPACE"
+          python tools/reader-source-compat/audit-locked-fixture.py "$RUNNER_TEMP/reader-source-compat" "$RUNNER_TEMP/accepted-prior" 2>&1 | tee "$RUNNER_TEMP/source-fixture.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strict-locked-source-proof
+          path: |
+            ${{ runner.temp }}/compiler-version.log
+            ${{ runner.temp }}/source-compile.log
+            ${{ runner.temp }}/source-fixture.log
+            ${{ runner.temp }}/reader-source-compat/source-inventory.json
+            ${{ runner.temp }}/reader-source-compat/dependency-audit.json
+            ${{ runner.temp }}/accepted-prior/locked-inputs.json
+          retention-days: 7
+          if-no-files-found: warn
+      - id: thin-transfer
+        uses: actions/upload-artifact@v4
+        with:
+          name: exact-locked-thin-jars
+          path: ${{ runner.temp }}/reader-source-compat/windows-transfer/
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error
+  authored-windows:
+    needs: locked-source
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exact same-run audited thin JAR artifact and pinned Windows JRE
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRANSFER_ID: ${{ needs.locked-source.outputs.transfer-id }}
+          TRANSFER_DIGEST: ${{ needs.locked-source.outputs.transfer-digest }}
         run: |
           $ErrorActionPreference='Stop'
-          $env:GRADLE_USER_HOME=Join-Path $env:RUNNER_TEMP 'compat-gradle-home'
-          $project=Join-Path $env:RUNNER_TEMP 'reader-source-compat'
-          Push-Location $project
-          try {
-            & (Join-Path $env:RUNNER_TEMP 'gradle/gradle-9.7.1/bin/gradle.bat') --no-daemon --console=plain --max-workers=2 --dependency-verification=strict :compat:runtimeInventory 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'source-compile.log')
-            if ($LASTEXITCODE -ne 0) {throw 'Strict locked compile failed'}
-          } finally { Pop-Location }
-          python tools/reader-source-compat/audit-windows-fixture.py $project (Join-Path $env:RUNNER_TEMP 'accepted-prior') (Join-Path $env:RUNNER_TEMP 'approved-windows-runtime') 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'source-fixture.log')
-          if ($LASTEXITCODE -ne 0) {throw 'Exact thin Windows direct proof failed'}
+          if ($env:TRANSFER_ID -notmatch '^[0-9]+$' -or $env:TRANSFER_DIGEST -cnotmatch '^[a-f0-9]{64}$') {throw 'Exact same-run artifact identity required'}
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $artifact=Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$env:TRANSFER_ID"
+          if ($artifact.name -cne 'exact-locked-thin-jars' -or $artifact.expired -or $artifact.digest -cne ('sha256:'+$env:TRANSFER_DIGEST) -or $artifact.workflow_run.id -ne [long]$env:GITHUB_RUN_ID -or $artifact.workflow_run.head_sha -cne $env:GITHUB_SHA) {throw 'Wrong same-run exact transfer'}
+          $archive=Join-Path $env:RUNNER_TEMP 'exact-locked-thin-jars.zip'
+          Invoke-WebRequest -Headers $headers -Uri "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$env:TRANSFER_ID/zip" -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $env:TRANSFER_DIGEST -or (Get-Item $archive).Length -ne $artifact.size_in_bytes) {throw 'Exact transfer archive bytes'}
+          python tools/reader-source-compat/stage-windows-jre.py (Join-Path $env:RUNNER_TEMP 'approved-windows-runtime')
+          if ($LASTEXITCODE -ne 0) {throw 'Exact approved Windows JRE'}
+          python tools/reader-source-compat/pair-windows-fixture.py $archive (Join-Path $env:RUNNER_TEMP 'reader-source-compat') (Join-Path $env:RUNNER_TEMP 'approved-windows-runtime') $env:TRANSFER_DIGEST 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'source-fixture.log')
+          if ($LASTEXITCODE -ne 0) {throw 'Exact paired Windows direct proof failed'}
       - name: Exact fixed thin classpath native controller under genuine standard desktop account
         shell: pwsh
         run: |
@@ -114,7 +149,7 @@ jobs:
             ${{ runner.temp }}/reader-source-compat/thin-authored-bundle/manifest.json
             ${{ runner.temp }}/reader-source-compat/thin-authored-bundle/licenses/sbom.json
             ${{ runner.temp }}/reader-source-compat/thin-authored-bundle/licenses/dependency-notices.json
-            ${{ runner.temp }}/accepted-prior/locked-inputs.json
+            ${{ runner.temp }}/reader-source-compat/locked-inputs.json
             tools/reader-source-compat/windows-containment/containment.log
             tools/reader-source-compat/windows-containment/standard-token.json
           retention-days: 7

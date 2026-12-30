@@ -2,7 +2,7 @@
 """Authored source-build audit + exact fixture; no real extension/publisher.
 Keep thin JARs, original signatures, deterministic order. No arbitrary dedup."""
 import collections,hashlib,json,os,pathlib,re,shutil,subprocess,sys,xml.etree.ElementTree as ET,zipfile
-project=pathlib.Path(sys.argv[1]).resolve(); prior=pathlib.Path(sys.argv[2]).resolve(); windowsRuntime=pathlib.Path(sys.argv[3]).resolve()
+project=pathlib.Path(sys.argv[1]).resolve(); prior=pathlib.Path(sys.argv[2]).resolve()
 data=project/"compat/build/runtime-inventory"
 bundle=project/"thin-authored-bundle";bundle.mkdir();(bundle/"host").mkdir();(bundle/"licenses").mkdir()
 def sha(p):
@@ -83,7 +83,7 @@ if expected!=actual:raise ValueError(("locked artifact replay bytes differ",[(k,
 old_manifest=json.loads((prior/"manifest.json").read_bytes())
 need(paths==old_manifest["classpath"],"exact prior classpath order")
 need(sha(generated)==sha(prior/"server-reference.conf"),"exact generated configuration mismatch")
-shutil.copytree(windowsRuntime/"jre",bundle/"jre")
+
 # No runtime discovery: generate a compile-time path array from exact previous
 # accepted Linux classpath list, now matched against strict replay bytes.
 header=project/"thin_classpath.hpp"
@@ -126,16 +126,17 @@ for n in ["LICENSE-Mango","NOTICE-Mango","LICENSE-Suwayomi"]:
 jdk=pathlib.Path(os.environ["JAVA_HOME"])/"bin"
 cp=os.pathsep.join(str(bundle/p) for p in paths)
 fixture_classes=project/"fixture-classes";fixture_classes.mkdir()
-subprocess.run([str(jdk/"javac.exe"),"--release","21","-cp",cp,"-d",str(fixture_classes),
+subprocess.run([str(jdk/"javac"),"--release","21","-cp",cp,"-d",str(fixture_classes),
                 str(project/"authored-fixture/Synthetic.java"),str(project/"authored-fixture/SyntheticFactory.java")],check=True)
 fixture=bundle/"fixture.jar"
 with zipfile.ZipFile(fixture,"w",zipfile.ZIP_DEFLATED) as z:
     for p in sorted(fixture_classes.rglob("*.class")):z.write(p,p.relative_to(fixture_classes).as_posix())
     z.writestr("AndroidManifest.xml",'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tsugi.bench" android:versionCode="16001" android:versionName="1.6.1"><application android:label="Tachiyomi: TSUGI Synthetic"><meta-data android:name="tachiyomi.extension.class" android:value=".SyntheticFactory"/><meta-data android:name="tachiyomix.extensionLib" android:value="1.6"/></application></manifest>')
 key=project/"fixture-only.p12"
-subprocess.run([str(jdk/"keytool.exe"),"-genkeypair","-noprompt","-alias","synthetic","-storetype","PKCS12","-keystore",str(key),"-storepass","fixture-only","-keypass","fixture-only","-dname","CN=TSUGI Synthetic Lab","-keyalg","RSA","-keysize","2048","-validity","1"],check=True)
-subprocess.run([str(jdk/"jarsigner.exe"),"-keystore",str(key),"-storepass","fixture-only",str(fixture),"synthetic"],check=True)
-subprocess.run([str(jdk/"jarsigner.exe"),"-verify",str(fixture)],check=True)
+subprocess.run([str(jdk/"keytool"),"-genkeypair","-noprompt","-alias","synthetic","-storetype","PKCS12","-keystore",str(key),"-storepass","fixture-only","-keypass","fixture-only","-dname","CN=TSUGI Synthetic Lab","-keyalg","RSA","-keysize","2048","-validity","1"],check=True)
+subprocess.run([str(jdk/"jarsigner"),"-keystore",str(key),"-storepass","fixture-only",str(fixture),"synthetic"],check=True)
+subprocess.run([str(jdk/"jarsigner"),"-verify",str(fixture)],check=True)
+key.unlink()
 manifest={"revision":"bf76f3514c1385195b56f04f364afd60b74418f1","classpath":paths,"provenance":{"sourceCommit":"787a51b5af56231e61ab87ddb1e61fa705f6465f","linuxWitnessSha256":"09cb90c75b737543642cde50b6069d9d4c3505cb4587bcd2a0ce9040c97cc1d3","linuxManifestSha256":"086e71742602f24aa42e2dd504eb37753dbed034697a393030f214eec62351e2","windowsJreZipSha256":"01c1c4cfe8c0e04a22a46d3cd1ddd18b9db9fb2a1b0a88ffd90e0aa57420845e","classpathHeaderSha256":sha(header),"lockedInputReceiptSha256":sha(prior/"locked-inputs.json")},"files":[{"path":p.relative_to(bundle).as_posix(),"bytes":p.stat().st_size,"sha256":sha(p)} for p in sorted(bundle.rglob("*")) if p.is_file()]}
 mf=bundle/"manifest.json";mf.write_bytes(json.dumps(manifest,separators=(",",":"),sort_keys=True).encode())
 # Preserve actual previously accepted verifier semantics; adapt only launch
@@ -145,11 +146,8 @@ verify=verify.replace('assert {p.name for p in (root/"host").glob("*.jar")}=={"r
     'assert set(m["classpath"])=={p.relative_to(root).as_posix() for p in (root/"host").glob("*.jar")}')
 verify=verify.replace('os.pathsep.join(str(root/"host"/n) for n in ["tsugi-mango-pipe.jar","runtime.jar","bcprov.jar"])','os.pathsep.join(str(root/n) for n in m["classpath"])')
 v=project/"verify-thin-authored.py";v.write_text(verify)
-# This is only the owned synthetic fixture, no real publisher JAR/network.
-env={**os.environ,"TSUGI_MANGO_PIPE_BUNDLE":str(bundle),"TSUGI_MANGO_PIPE_MANIFEST_SHA256":sha(mf)}
-subprocess.run([sys.executable,str(v)],env=env,check=True)
-runs=pathlib.Path(os.environ["RUNNER_TEMP"])/"tsugi-mango-pipe-runs"
-need(not list(runs.rglob("*.jar")),"fixture wrote executable JAR under writable data")
-for row in manifest["files"]:need(sha(bundle/row["path"])==row["sha256"],"fixture mutated immutable input")
-print("JAR_ONLY_NEGATIVE_APK_DYNAMIC_LOAD_AND_NO_WRITABLE_JARS_GREEN",flush=True)
-print("MINIMAL_SOURCE_AUTHORED_FIXTURE_GREEN",sha(mf),flush=True)
+# Same exact accepted fixture in Windows job, paired only with pinned JRE.
+transfer=project/"windows-transfer";transfer.mkdir()
+shutil.copytree(bundle,transfer/"thin-authored-bundle")
+for p in [header,v,project/"dependency-audit.json",project/"source-inventory.json",prior/"locked-inputs.json"]:shutil.copyfile(p,transfer/p.name)
+print("EXACT_LOCKED_THIN_JAR_TRANSFER",len(entries),sha(mf),flush=True)
