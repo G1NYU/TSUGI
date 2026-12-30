@@ -1,0 +1,28 @@
+name: Private Reader normal package script parser
+on:
+  push:
+    branches: [research/tsugi-reader-final-package-parser]
+permissions:
+  contents: read
+jobs:
+  syntax:
+    if: github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Check Reader package syntax only [reader package ast]'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach ($script in @('packages/desktop/scripts/stage-redo-candidate.ps1','packages/desktop/scripts/verify-kai-stage.ps1','packages/desktop/scripts/build-tsugi-installer.ps1','packages/desktop/scripts/test-tsugi-installer.ps1','tools/reader-cutover-lab/prepare-native-reader-stage.ps1')) {
+            $tokens=$null; $errors=$null
+            $ast=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script).Path,[ref]$tokens,[ref]$errors)
+            if ($errors.Count -ne 0) {throw "$script AST failed: $($errors|Out-String)"}
+            if (@($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.ParamBlockAst]},$true)).Count -lt 1) {throw "Missing parameter block: $script"}
+            if (@((Get-Content -LiteralPath $script)|Where-Object {$_ -match '^\$ErrorActionPreference = '}).Count -gt 1) {throw "Duplicated script body: $script"}
+            Write-Host "PARSE OK $script"
+          }
+          python -m py_compile tools/reader-cutover-lab/stage_native_reader_runtime.py tools/reader-cutover-lab/stage-policy-final.py tools/reader-cutover-lab/license-review/stage-package-notices.py
+          if ($LASTEXITCODE -ne 0) {throw 'Python syntax failure'}
+          exit 0
