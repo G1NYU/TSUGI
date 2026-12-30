@@ -56,6 +56,13 @@ $targetSettings.HostBundle=Join-Path $root 'host-bundle'
 Assert-Hash (Join-Path $targetSettings.HostBundle 'manifest.json') $Settings.HostManifestSha256
 $targetSettings.FixtureManifest=Join-Path $root 'scripts/mango-authored-fixture.json'
 Assert-Hash $targetSettings.FixtureManifest $Settings.FixtureSha256
+# Exact authored admission review data is immutable parent-owned fixture input,
+# never read from renderer or user profile.
+$contract=(Resolve-Path -LiteralPath $Settings.ConsentContract).Path
+Assert-Hash $contract $Settings.ConsentContractSha256
+$targetSettings.ConsentContract=Join-Path $root 'scripts/native-reader-consent.json'
+Copy-Item -LiteralPath $contract -Destination $targetSettings.ConsentContract
+Assert-Hash $targetSettings.ConsentContract $Settings.ConsentContractSha256
 $targetSettings.CommonScript=Join-Path $root 'scripts/versioned-acceptance-common.ps1'
 Assert-Hash $targetSettings.CommonScript $Settings.CommonSha256
 $node=(Resolve-Path -LiteralPath $Settings.NodeExe).Path

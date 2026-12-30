@@ -15,6 +15,8 @@ param(
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$RendererSource,
   [Parameter(Mandatory)][long]$RendererArtifact,
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$RendererArchiveSha256,
+  [Parameter(Mandatory)][string]$ConsentContract,
+  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ConsentContractSha256,
   [Parameter(Mandatory)][string]$CommonScript,
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$CommonSha256
 )
@@ -42,6 +44,7 @@ $hostManifest=Join-Path $HostBundle 'manifest.json'
 if(!(Test-Path -LiteralPath $hostManifest -PathType Leaf)){throw 'Real host manifest absent'}
 $NodeExe=Under $NodeExe $lab
 $CommonScript=Under $CommonScript $lab
+$ConsentContract=Under $ConsentContract $lab
 $Evidence=Under $Evidence $lab
 $exe=Join-Path $AppRoot 'Tsugi.exe'
 if((Get-Item -LiteralPath $exe).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Unexpected link in exact fixture executable'}
@@ -49,6 +52,19 @@ if((Get-FileHash -LiteralPath $CommonScript -Algorithm SHA256).Hash.ToLowerInvar
 . $CommonScript
 Assert-Hash $exe $ExeSha256
 Assert-Hash $FixtureManifest $FixtureSha256
+Assert-Hash $ConsentContract $ConsentContractSha256
+$consent=Get-Content -LiteralPath $ConsentContract -Raw|ConvertFrom-Json
+if($consent.schema -ne 1 -or $consent.fixtureOnly -ne $true -or $consent.packageName -cne 'tsugi.bench' -or $consent.versionCode -ne 16001 -or $consent.jarSha256 -cnotmatch '^[0-9a-f]{64}$' -or $consent.repositoryMode -cnotin @('explicit-add','passive-native')){throw 'Wrong exact authored consent fixture contract'}
+if(($consent.sourceIds -join ',') -cne '-922337203685477000,0,922337203685477000'){throw 'Wrong approved native source identity scope'}
+if(!$consent.admissionConfirmation.title -or !$consent.admissionConfirmation.message -or !$consent.admissionConfirmation.message.Contains($consent.packageName)){throw 'Missing exact authored native consent text'}
+$consentSteps=@()
+if($consent.repositoryMode -ceq 'explicit-add' -and $null -ne $consent.repositoryConfirmation){
+  $consentSteps+=@(@{id='register';approve=$true;title=[string]$consent.repositoryConfirmation.title;message=[string]$consent.repositoryConfirmation.message})
+}
+$consentSteps+=@(
+  @{id='decline';approve=$false;title=[string]$consent.admissionConfirmation.title;message=[string]$consent.admissionConfirmation.message}
+  @{id='accept';approve=$true;title=[string]$consent.admissionConfirmation.title;message=[string]$consent.admissionConfirmation.message}
+)
 Assert-Hash $hostManifest $HostManifestSha256
 $hostManifestDocument=Get-Content -LiteralPath $hostManifest -Raw | ConvertFrom-Json
 $javaAsset=@($hostManifestDocument.files|Where-Object {$_.path -ceq 'jre/bin/java.exe'})
@@ -65,7 +81,7 @@ New-Item -ItemType Directory -Path $data | Out-Null
 $env:TSUGI_NATIVE_READER_FIXTURE_PROFILE=$data
 $env:TSUGI_NATIVE_READER_FIXTURE_BUNDLE=$HostBundle
 $nativeDiagnosticInputs=[Collections.Generic.List[string]]::new()
-$report=[ordered]@{result='pending';candidate_commit=$CandidateCommit;exe_sha256=$ExeSha256;renderer_source=$RendererSource;renderer_artifact=$RendererArtifact;renderer_archive_sha256=$RendererArchiveSha256;fixture_sha256=$FixtureSha256;host_manifest_sha256=$HostManifestSha256;real_standard_account=$true;iterations=@()}
+$report=[ordered]@{result='pending';candidate_commit=$CandidateCommit;consent_contract_sha256=$ConsentContractSha256;exe_sha256=$ExeSha256;renderer_source=$RendererSource;renderer_artifact=$RendererArtifact;renderer_archive_sha256=$RendererArchiveSha256;fixture_sha256=$FixtureSha256;host_manifest_sha256=$HostManifestSha256;real_standard_account=$true;iterations=@()}
 $app=$null
 $originalDebug=$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
 # Independent standard-user process token witness. Query only the exact
@@ -310,12 +326,28 @@ function Invoke-ActualUi([string]$Mode,[string]$Output,[string]$Prior=''){
     $clock=[Diagnostics.Stopwatch]::StartNew()
     $hostObserved=$false
     $fileChosen=$false; $importConfirmed=$false
+    $consentIndex=0; $consentWitness=@()
     while(!$p.WaitForExit(250)){
+      if($Mode -ceq 'admission' -and $consentIndex -lt $consentSteps.Count){
+        $step=$consentSteps[$consentIndex]
+        $requestPath="$Output.consent-$($step.id).request"
+        if(Test-Path -LiteralPath $requestPath -PathType Leaf){
+          if([IO.File]::ReadAllText($requestPath) -cne 'ready'){throw 'Wrong GUI consent checkpoint request'}
+          if([TsugiOwnedLocalDialog]::ReviewConsent([uint32]$app.Id,$step.title,$step.message,[bool]$step.approve)){
+            $decision=if($step.approve){'accepted'}else{'declined'}
+            $normalized=$step.message.Replace("`r`n","`n")
+            $msgHash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($normalized))).ToLowerInvariant()
+            $consentWitness+=@(@{step=$step.id;decision=$decision;native_dialog_title=$step.title;exact_message_sha256=$msgHash;pid=$app.Id})
+            [IO.File]::WriteAllText("$Output.consent-$($step.id).verified",$decision)
+            $consentIndex++
+          }
+        }
+      }
       if($Mode -ceq 'local'){
         if(!$fileChosen){$fileChosen=[TsugiOwnedLocalDialog]::Choose([uint32]$app.Id,$localFixturePath)}
         elseif(!$importConfirmed){$importConfirmed=[TsugiOwnedLocalDialog]::Confirm([uint32]$app.Id)}
       }
-      if(!$hostObserved -and $Mode -cin @('first','resume','local','local-restart','registry','registry-restart') -and (Test-Path -LiteralPath "$Output.page-ready" -PathType Leaf)){
+      if(!$hostObserved -and $Mode -cin @('first','resume','local','local-restart','registry','registry-restart','admission','admission-restart') -and (Test-Path -LiteralPath "$Output.page-ready" -PathType Leaf)){
         $actual=@(Assert-NoLegacyRuntime $app -RequireState)
         $expectedJava=if($Mode -ceq 'first'){1}else{0}
         if(@($actual|Where-Object {$_.name -match '^(?i:javaw?\.exe)$'}).Count -ne $expectedJava){throw 'Actual chapter Java process count differs from online/offline contract'}
@@ -325,7 +357,11 @@ function Invoke-ActualUi([string]$Mode,[string]$Output,[string]$Prior=''){
       }
       if($clock.ElapsedMilliseconds -gt 8*60*1000){throw 'Actual UI acceptance timed out'}
     }
-    if($p.ExitCode -eq 0 -and $Mode -cin @('first','resume','local','local-restart','registry','registry-restart') -and !$hostObserved){throw 'Actual chapter host lifecycle witness absent'}
+    if($p.ExitCode -eq 0 -and $Mode -cin @('first','resume','local','local-restart','registry','registry-restart','admission','admission-restart') -and !$hostObserved){throw 'Actual chapter host lifecycle witness absent'}
+    if($Mode -ceq 'admission'){
+      if($consentIndex -ne $consentSteps.Count){throw 'Actual exact native consent sequence was incomplete'}
+      $consentWitness|ConvertTo-Json -Depth 6|Set-Content -LiteralPath "$Output.native-consent-witness.json" -Encoding utf8
+    }
     if($Mode -ceq 'local' -and (!$fileChosen -or !$importConfirmed)){throw 'Exact owned native picker and confirmation were not both witnessed'}
     if($out.Wait(1000)){Write-Host $out.Result}
     if($p.ExitCode -ne 0){throw ('Actual UI failed: '+$(if($err.Wait(1000)){$err.Result}else{'no stderr'}))}
@@ -343,24 +379,26 @@ try{
   $homeWitness=Invoke-ActualUi 'home-first' (Join-Path $Evidence 'home-first.json')
   $localTree=@(Assert-HomeLocal $app)
   $report.iterations+=@(@{phase='home-first';pid=$firstPID;actual_ui=$homeWitness;processes=$localTree})
-  $registry=Invoke-ActualUi 'registry' (Join-Path $Evidence 'registry-first.json')
-  if(!$registry.phases.synthetic_add_refused -or !$registry.phases.passive_no_host_verified){throw 'Actual initial registry refusal/zero-host proof absent'}
-  $localTree=@(Assert-HomeLocal $app)
-  $report.iterations+=@(@{phase='registry-first';pid=$firstPID;actual_ui=$registry;processes=$localTree})
-  # Prove registry refusal persists across a genuine restart while the
-  # library is still empty: no eager saved-cover fetch can confound passive
-  # registry's no-host witness.
-  $registryPid=$app.Id
+  $admission=Invoke-ActualUi 'admission' (Join-Path $Evidence 'admission-first.json') $ConsentContract
+  if(!$admission.phases.decline_no_activation -or !$admission.phases.decline_no_host_verified -or !$admission.phases.accepted_exact_review -or !$admission.phases.actual_admission){throw 'Real native decline/accept state witness incomplete'}
+  $tree=@(Assert-NoLegacyRuntime $app)
+  $report.iterations+=@(@{phase='admission-first';pid=$firstPID;actual_ui=$admission;processes=$tree})
+  # Reopen the exact same still-empty library after actual accepted consent;
+  # prove Home and passive installed metadata need no extension host.
+  $admissionPid=$app.Id
   Close-ExactApp $app $exe
   $app.Dispose()
   $app=$null
   Assert-Hash $exe $ExeSha256
   $app=Start-Actual
-  if($app.Id -eq $registryPid){throw 'Registry persistence did not reopen an independent app process'}
-  $registry=Invoke-ActualUi 'registry-restart' (Join-Path $Evidence 'registry-restart.json')
-  if(!$registry.phases.refusal_persisted -or !$registry.phases.passive_no_host_verified){throw 'Actual durable registry refusal/zero-host proof absent'}
+  if($app.Id -eq $admissionPid){throw 'Admission persistence did not reopen an independent app process'}
+  $homeWitness=Invoke-ActualUi 'home-first' (Join-Path $Evidence 'post-admission-home.json')
   $localTree=@(Assert-HomeLocal $app)
-  $report.iterations+=@(@{phase='registry-restart';pid=$app.Id;actual_ui=$registry;processes=$localTree})
+  $report.iterations+=@(@{phase='post-admission-home';pid=$app.Id;actual_ui=$homeWitness;processes=$localTree})
+  $admission=Invoke-ActualUi 'admission-restart' (Join-Path $Evidence 'admission-restart.json') $ConsentContract
+  if(!$admission.phases.durable_admission -or !$admission.phases.passive_installed_metadata_no_host){throw 'Actual durable admitted registry state not verified'}
+  $tree=@(Assert-NoLegacyRuntime $app)
+  $report.iterations+=@(@{phase='admission-restart';pid=$app.Id;actual_ui=$admission;processes=$tree})
   $firstPID=$app.Id; $firstStarted=$app.StartTime
   $first=Invoke-ActualUi 'first' $firstOutput
   $tree=Assert-NoLegacyRuntime $app -RequireState
@@ -404,7 +442,7 @@ try{
   $app=$null
   Assert-Hash $exe $ExeSha256
   $report.result='passed'
-  Write-Host 'PASS actual passive native registry refusal, exact admitted catalogue/details/library/download, offline exact resume without Java, local CBZ native picker/confirmation and real restart.'
+  Write-Host 'PASS actual native explicit decline/accept and durable exact admitted registry, combined catalogue/details/library/download, offline exact resume without Java, local CBZ native picker/confirmation and real restart.'
 }catch{
   $report.result='failed'
   $report.error=$_.Exception.Message

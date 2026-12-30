@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 const [portStr, mode, fixturePath, evidencePath, firstEvidencePath] = process.argv.slice(2);
 const port = Number(portStr);
 if (!Number.isInteger(port) || port < 1024 || port > 65535 ||
-    !['first','resume','home-first','home-restart','local','local-restart','registry','registry-restart'].includes(mode) || !fixturePath || !evidencePath || (['resume','local','local-restart'].includes(mode) && !firstEvidencePath)) throw new Error('Invalid Reader RAM test inputs');
+    !['first','resume','home-first','home-restart','local','local-restart','registry','registry-restart','admission','admission-restart'].includes(mode) || !fixturePath || !evidencePath || (['resume','local','local-restart','admission','admission-restart'].includes(mode) && !firstEvidencePath)) throw new Error('Invalid Reader RAM test inputs');
 const sleep = n => new Promise(resolve => setTimeout(resolve, n));
 const deadline = (ms) => Date.now()+ms;
 async function until(fn, ms, desc) { const end=deadline(ms); let last; do {
@@ -187,11 +187,118 @@ async function verifyPassiveRegistry(retry=false) {
    await until(()=>exists(home),45000,'Actual Home not visible after registry');
 }
 
+
+async function verifyActualAdmission(restarted=false){
+   // The contract is independently supplied from the exact authored
+   // signed-receipt actor build; it never comes from registry renderer data.
+   const contract=JSON.parse(await fs.readFile(firstEvidencePath,'utf8'));
+   assert.equal(contract.schema,1);assert.equal(contract.fixtureOnly,true);
+   assert.equal(contract.packageName,'tsugi.bench');assert.equal(contract.versionCode,16001);
+   assert.match(contract.jarSha256,/^[a-f0-9]{64}$/);
+   assert.deepEqual(contract.sourceIds,['-922337203685477000','0','922337203685477000']);
+   assert.ok(['explicit-add','passive-native'].includes(contract.repositoryMode));
+   const repo=new URL(contract.repositoryIndex);
+   assert.equal(repo.protocol,'https:');assert.ok(!repo.username&&!repo.password&&!repo.hash);
+   assert.ok(typeof contract.repositoryName==='string'&&contract.repositoryName.length>0&&contract.repositoryName.length<120);
+   for(const label of [contract.reviewAction,contract.installedAction])assert.ok(typeof label==='string'&&label.trim()===label&&label.length>0&&label.length<80);
+   assert.ok(Array.isArray(contract.requiredRowText)&&contract.requiredRowText.length>=2&&contract.requiredRowText.length<=12&&contract.requiredRowText.every(x=>typeof x==='string'&&x.length>0&&x.length<180));
+   assert.ok(contract.admissionConfirmation?.title&&contract.admissionConfirmation?.message,'Exact real native review contract required');
+   assert.ok(contract.admissionConfirmation.message.includes(contract.packageName),'Review identifies exact signed package');
+   // The UI review message is fixed from the accepted actor source and exact
+   // fixture receipt. No arbitrary renderer command or consent token is sent.
+   await click(landing+' .tsugi-world-card[data-world="read"]');
+   await until(()=>exists(rail),90000,'Actual Reader rail not visible for admission');
+   const ext=root+' [data-ui="extension-browser"]';
+   const row=ext+' [data-extension-package='+JSON.stringify(contract.packageName)+']';
+   const browseButtons=root+' nav[aria-label="Browse sections"] button';
+   async function openExtensions(){await click(rail+' button[title="Extensions"], '+rail+' button[aria-label="Extensions"]');await until(()=>exists(ext),45000,'Actual Extension browser absent');}
+   async function checkStore(){
+     const repoRow=exactElement(root+' .yomi-repository-list > li',"el.textContent.includes("+JSON.stringify(contract.repositoryName)+")&&el.textContent.includes("+JSON.stringify(contract.repositoryIndex)+")");
+     await until(()=>evaluate('Boolean('+repoRow+')'),45000,'Exact native repository metadata absent');
+     assert.equal(await evaluate("document.querySelectorAll("+JSON.stringify(root+' .yomi-repository-list > li')+").length"),1,'Unexpected repository projection');
+   }
+   async function checkExtension(label){
+     await until(()=>exists(row+' button',label),45000,'Exact extension row state not reflected: '+label);
+     const proof=await evaluate("(()=>{const el=document.querySelector("+JSON.stringify(row)+");return {text:el.innerText,packages:[...document.querySelectorAll("+JSON.stringify(ext+' [data-extension-package]')+")].map(e=>e.dataset.extensionPackage)};})()");
+     assert.deepEqual(proof.packages,[contract.packageName],'Unexpected publisher metadata projection');
+     for(const fragment of contract.requiredRowText)assert.ok(proof.text.includes(fragment),'Exact signed catalogue metadata missing: '+fragment);
+   }
+   async function sources(expected){
+     await click(browseButtons,'Sources');
+     await until(()=>exists('[data-ui="source-browser"] button[data-source-id="0"]'),45000,'Actual local source absent');
+     const inventory=await until(async()=>{
+       const rows=await evaluate("Array.from(document.querySelectorAll('[data-ui=source-browser] button[data-source-id]')).map(el=>el.dataset.sourceId).sort()");
+       return JSON.stringify(rows)===JSON.stringify(expected)?rows:null;
+     },45000,'Actual source projection differs from admitted scope');
+     return inventory;
+   }
+   async function returnHome(){
+     await click(rail+' button[aria-label="Library"]');
+     await until(async()=>await exists(root+' [data-ui="unified-manga-library"]')||await exists(root+' h2','Your library is empty'),45000,'Actual library not restored');
+     await click(rail+' button[aria-label="All media"], '+rail+' button[title="All media"]');
+     await until(()=>exists(home),45000,'Actual Home not visible after admission');
+   }
+   async function consent(step,scope,label,wanted){
+     await fs.writeFile(evidencePath+'.consent-'+step+'.request','ready',{flag:'wx'});
+     await click(scope,label);
+     await until(async()=>{try{return (await fs.readFile(evidencePath+'.consent-'+step+'.verified','utf8'))===wanted;}catch{return false;}},90000,'Exact owned native review decision not witnessed: '+step);
+   }
+   await openExtensions();
+   if(restarted){
+     await checkExtension(contract.installedAction);
+     await snap('installed-restarted');
+     await click(ext+' button','Manage repositories');await checkStore();
+     await hostCheckpoint(false);
+     report.phases.passive_installed_metadata_no_host=true;
+     await openExtensions();
+     report.phases.persisted_source_ids=await sources(contract.sourceIds);
+     await snap('admitted-sources-restarted');
+     report.phases.durable_admission=true;
+     await returnHome();return;
+   }
+   report.phases.pre_consent_source_ids=await sources(['0']);
+   await snap('unadmitted-sources');
+   await openExtensions();
+   await click(ext+' button','Manage repositories');
+   if(contract.repositoryMode==='explicit-add'){
+     await until(()=>exists(root+' p','No repositories added yet.'),45000,'Fresh registry already populated unexpectedly');
+     const field=root+' input[aria-label="Repository index URL"]';
+     await click(field);
+     await call('Input.insertText',{text:contract.repositoryIndex});
+     assert.equal(await evaluate("document.querySelector("+JSON.stringify(field)+").value"),contract.repositoryIndex);
+     if(contract.repositoryConfirmation)await consent('register',root+' button','Add repository','accepted');
+     else await click(root+' button','Add repository');
+   }
+   await checkStore();report.phases.repository_metadata_verified=true;await snap('authored-repository');
+   await openExtensions();await checkExtension(contract.reviewAction);
+   await snap('reviewable-extension');
+   // This is the real native review. Explicit No must leave the signed
+   // metadata available for review without installing or exposing sources.
+   await consent('decline',row+' button',contract.reviewAction,'declined');
+   await checkExtension(contract.reviewAction);
+   report.phases.declined_source_ids=await sources(['0']);
+   report.phases.decline_no_activation=true;
+   await snap('declined-source-inventory');
+   await hostCheckpoint(false);
+   report.phases.decline_no_host_verified=true;
+   await openExtensions();await checkExtension(contract.reviewAction);
+   await consent('accept',row+' button',contract.reviewAction,'accepted');
+   await checkExtension(contract.installedAction);
+   report.phases.accepted_exact_review=true;
+   await snap('installed-signed-extension');
+   report.phases.admitted_source_ids=await sources(contract.sourceIds);
+   await snap('admitted-sources');
+   report.phases.actual_admission=true;
+   await returnHome();
+}
+
 try{
  if(mode!=='local')await detectHome();
  if(mode==='home-first'||mode==='home-restart'){
    if(mode==='home-restart'){await upNext();report.phases.home_resume_visible=true;}
    report.phases.home_only=true;await snap(mode);
+ }else if(mode==='admission'||mode==='admission-restart'){
+   await verifyActualAdmission(mode==='admission-restart');
  }else if(mode==='registry'||mode==='registry-restart'){
    await verifyPassiveRegistry(mode==='registry-restart');
  }else if(mode==='first'){
