@@ -443,16 +443,17 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
         const badgeFill=getComputedStyle(badge).backgroundColor;
         reference.remove(); normal.remove(); canvas.remove();
         const sample=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
-        const l=color=>{
+        const l=(color,base)=>{
           sample.clearRect(0,0,1,1);
+          if(base){sample.fillStyle=base;sample.fillRect(0,0,1,1);}
           sample.fillStyle=color;
           sample.fillRect(0,0,1,1);
           return [...sample.getImageData(0,0,1,1).data].slice(0,3).map(n=>n/255)
             .map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
             .reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],.05);
         };
-        function ratio(a,b){const x=l(a),y=l(b);return Math.max(x,y)/Math.min(x,y);}
-        return {heading: title===expected, badge:badgeInk!==plain, headingRatio:ratio(title,canvasColor), badgeRatio:ratio(badgeInk,badgeFill)};
+        function ratio(a,b,base){const x=l(a,base),y=l(b,base);return Math.max(x,y)/Math.min(x,y);}
+        return {heading: title===expected, badge:badgeInk!==plain, headingRatio:ratio(title,canvasColor), badgeRatio:ratio(badgeInk,badgeFill,canvasColor)};
       });
       assert.ok(accentProof.heading&&accentProof.badge&&accentProof.headingRatio>=4.5&&accentProof.badgeRatio>=4.5, 'the marked accents remain readable: '+JSON.stringify(accentProof));
       if(width>1050){
