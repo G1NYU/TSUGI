@@ -54,9 +54,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let target=prepared.version().clone();
     let mut pending=baseline.clone();pending.begin(transaction.clone(),target.clone())?;
     store.replace(Some(&baseline),&pending)?;
-    let selected=installed.trial_executable(&transaction)?;
-    if selected.path()!=candidate || installed.active_executable()?.path()!=root.join("current").join("Tsugi.exe") {return Err("unexpected trial selection".into())}
-    prepared.verify_for_launch()?;
+    // The existing public *current-user* controller selects directly from
+    // PreparedVersion after authenticating the exact pending journal. The
+    // separate trial_executable() API is machine-scope only.
+    let pending_checked=store.load()?.ok_or("missing pending trial journal")?;
+    if pending_checked!=pending || pending_checked.trial(&transaction)?!=&target
+        || installed.active_executable()?.path()!=root.join("current").join("Tsugi.exe") {
+        store.replace(Some(&pending),&baseline)?;return Err("unexpected exact pending user trial".into())
+    }
+    if let Err(e)=prepared.verify_for_launch(){store.replace(Some(&pending),&baseline)?;return Err(e.into())}
     let mut child=match Command::new(&candidate).current_dir(candidate.parent().ok_or("missing cwd")?)
         .env("TSUGI_VERSION_TRIAL_TOKEN",&transaction).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
         Ok(v)=>v,Err(e)=>{store.replace(Some(&pending),&baseline)?;return Err(e.into())}
@@ -73,13 +79,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         loop{match child.try_wait(){Ok(Some(_))=>break,Ok(None) if Instant::now()<deadline=>std::thread::sleep(Duration::from_millis(50)),_=>{prepared.preserve();return Err("owned trial still live; no rollback mutation or competing launch".into())}}}
         let mut abandoned=pending.clone();abandoned.abandon(&transaction)?;
         store.replace(Some(&pending),&abandoned)?;
-        drop(selected);drop(prepared);
+        drop(prepared);
         if stage.exists() || store.load()?.as_ref()!=Some(&baseline){return Err("rollback did not restore old exact journal".into())}
         println!("{}",serde_json::json!({"state":"rolled-back","actual_renderer_ready":ready,"ready_ms":ready_ms,"active":old}));
         if !ready{return Err("actual candidate renderer readiness missing".into())}
         return Ok(())
     }
-    drop(selected);
     prepared.confirm(store,&transaction,&target)?;
     let committed=store.load()?.ok_or("missing committed journal")?;
     if committed.active()!=&target||committed.previous()!=Some(baseline.active())||committed.has_trial(){return Err("exact commit witness absent".into())}
