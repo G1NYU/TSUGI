@@ -1,0 +1,127 @@
+name: Private 1.1.12 canonical source test-only recovery
+on:
+  push:
+    branches: [research/tsugi-native-reader-production-actor-qa]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_NATIVE_READER_RUNTIME_MANIFEST_SHA256: fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345
+  TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256: 912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3
+  CARGO_PROFILE_RELEASE_LTO: 'false'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require exact reviewed actor source and runtime pin
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^).Trim() -cne '51fa7779b2ce2bedce08a0a0e3e88cfe145188aa') {throw 'Wrong reviewed native actor source parent'}
+          if (@(git diff HEAD^ HEAD -- packages/desktop/Cargo.lock).Count -ne 0) {throw 'Unexpected dependency lock change'}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Exact successful static runtime and compiled catalog inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52797124786'
+          $a=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18260861785'
+          if ($run.head_sha -cne 'ad08f42d0d565124f0895217c0539350be352b0a' -or $run.conclusion -cne 'success' -or $a.name -cne 'thin-native-callback-runtime-static' -or $a.expired -or $a.size_in_bytes -ne 156131373 -or $a.digest -cne 'sha256:aedba0aea085f05ebf6f4e052a02ff45d87c7157517a1da6d171ba462c32a64a' -or $a.workflow_run.id -ne 52797124786) {throw 'Exact reviewed static runtime required'}
+          $archive=Join-Path $env:RUNNER_TEMP 'native-reader-runtime.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18260861785/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          $stage=Join-Path $env:RUNNER_TEMP 'native-reader-production-app'
+          python tools/reader-source-compat/stage-production-runtime.py $archive $stage packages/desktop/reader-policies
+          if ($LASTEXITCODE -ne 0) {throw 'Exact runtime and policy staging'}
+          "TSUGI_NATIVE_READER_RUNTIME_QA_ROOT=$stage/reader-runtime" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "TSUGI_NATIVE_READER_POLICY_QA_ROOT=$stage/reader-policies" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          python tools/tsugi-reader-native-registry/prepare.py
+          if ($LASTEXITCODE -ne 0) {throw 'Owned registry test fixture preparation'}
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Independently pin actual Redo artifact and compile manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52813513725'
+          $a=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18266412740'
+          if ($run.head_sha -cne 'd28e5336ced1f844158520d434bb5781af17a388' -or $run.conclusion -cne 'success' -or $a.name -cne 'reader-redo-shared-jre' -or $a.expired -or $a.size_in_bytes -ne 17365926 -or $a.digest -cne 'sha256:6c252334ef5556abc43bf7e41097187b5948179905a3d057963407758dce8a12' -or $a.workflow_run.id -ne 52813513725 -or $a.workflow_run.head_sha -cne $run.head_sha) {throw 'Exact reviewed Redo artifact required'}
+          $archive=Join-Path $env:RUNNER_TEMP 'native-reader-redo.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18266412740/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          $stage=Join-Path $env:RUNNER_TEMP 'native-reader-production-app'
+          python tools/reader-source-compat/stage-final-redo.py $archive $stage 17365926 '6c252334ef5556abc43bf7e41097187b5948179905a3d057963407758dce8a12' '5e2d7f8eb3c59399cfc0e836bc6614c62065d7465a0451058af2fe214b72f15f' 'd28e5336ced1f844158520d434bb5781af17a388' '52813513725'
+          if ($LASTEXITCODE -ne 0) {throw 'Exact accepted Redo staging failed'}
+          $manifest=(Get-Content -LiteralPath "$stage/reader-redo-source/PACKAGE-MANIFEST.json" -Raw).Trim()
+          if ($manifest.Contains("`n") -or $manifest.Contains("`r")) {throw 'Expected compact verified Redo compile-time manifest'}
+          $null=$manifest|ConvertFrom-Json
+          "TSUGI_REDO_PACKAGE_MANIFEST=$manifest" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "TSUGI_REDO_SESSION_PACKAGE=1" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "TSUGI_REDO_SESSION_QA_RUNTIME=$stage/reader-redo" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "TSUGI_REDO_SESSION_QA_JAVA=$stage/reader-runtime/jre/bin/java.exe" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+      - name: Compile test executable only with full diagnostics
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          $messages=cargo test --locked --release -p aiostreams-desktop-core --lib --features native-reader --no-run --message-format json-render-diagnostics
+          if ($LASTEXITCODE -ne 0) {$messages|ForEach-Object {try {$msg=$_|ConvertFrom-Json;if($msg.reason -eq 'compiler-message' -and $msg.message.level -eq 'error') {$msg.message.rendered|Write-Host}}catch{}};throw 'Native Reader core test compile failed'}
+          $binaries=@($messages|ForEach-Object {try {$_|ConvertFrom-Json} catch {}}|Where-Object {$_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'aiostreams_desktop_core' -and $_.profile.test -eq $true -and $_.executable})
+          if ($binaries.Count -ne 1) {throw 'Expected one native core test executable'}
+          $exe=[string]$binaries[0].executable
+          $out=New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/native-reader-tests"
+          Copy-Item -LiteralPath $exe -Destination "$out/core-tests.exe"
+          @{purpose='private test-only executable, noncanonical LTO=false/CGU16; original canonical app/helper unchanged';test_source=$env:GITHUB_SHA;original_canonical_marker='51fa7779b2ce2bedce08a0a0e3e88cfe145188aa';original_canonical_run=52816830716;original_app_artifact=18268973466;original_app_artifact_sha256='afd60a5f06f3d4be9b5ce2e0bb42726b93039633a191344e86545d4ea47be689';original_helper_artifact=18268971763;original_helper_artifact_sha256='b4dfca2be83ebab02e32244103225831066784d8ce1d3acf200b340f087edf7a';test_exe_sha256=(Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant()}|ConvertTo-Json|Set-Content "$out/TEST-RECEIPT.json" -Encoding utf8
+          "TSUGI_PARITY_TEST_EXE=$exe" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-reader-parity-test-executable
+          path: ${{ runner.temp }}/native-reader-tests
+          if-no-files-found: error
+          retention-days: 7
+      - name: Run every required exact native regression and collect all failures
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          $failed=[Collections.Generic.List[string]]::new()
+          $exe=$env:TSUGI_PARITY_TEST_EXE
+          foreach ($filter in @('read_native_actor::tests','native_page_prompt_intent_defaults_to_prefetch_and_never_grants_origin','read_native_state::mihon_import::tests','native_registry_owned_signed_and_repository_dto','read_native_state::offline::worker::tests','read_native_host_runtime::manifest::tests','read_native_state::offline::cleanup::tests','read_native_state::updates::tests','exact_native_sync_atomic_cursor_and_unverified_page_roundtrip','sparse_new_progress_and_bounded_completion','sync_exact_public_locators_and_private_credential_refusal','native_tracker_exact_identity_record_and_completion','native_tracker_search_and_existing_match_are_exact_read_only','exact_provider_route_admission_without_any_fetch','expanded_reviewed_catalog_exact_source_shapes_and_no_implicit_media','actual_bundled_reviewed_catalog_preserves_exact_fixed_profile_without_real_media_permission')) {
+            Write-Host "NATIVE_TEST_FILTER=$filter"
+            $lines=@(& $exe $filter --nocapture --test-threads=1 2>&1)
+            $code=$LASTEXITCODE;$lines|Write-Host
+            if ($code -ne 0 -or !($lines -match 'test result: ok\. [1-9][0-9]* passed;')) {$failed.Add($filter)}
+          }
+          foreach ($filter in @('actual_reviewed_thin_runtime_manifest_schema','actual_reviewed_policy_catalog_pins','packaged_session_owns_assets_and_storage_until_exit')) {
+            Write-Host "NATIVE_TEST_FILTER=$filter"
+            $lines=@(& $exe $filter --ignored --nocapture --test-threads=1 2>&1)
+            $code=$LASTEXITCODE;$lines|Write-Host
+            if ($code -ne 0 -or !($lines -match 'test result: ok\. 1 passed;')) {$failed.Add($filter)}
+          }
+          if ($failed.Count -gt 0) {throw ("Exact native regression failures: "+($failed -join ', '))}
+      - name: Normal feature-off compatibility check
+        if: always()
+        working-directory: packages/desktop
+        run: |
+          Remove-Item Env:TSUGI_NATIVE_READER_RUNTIME_MANIFEST_SHA256,Env:TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256,Env:CARGO_PROFILE_RELEASE_LTO,Env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS -ErrorAction SilentlyContinue
+          cargo check --locked --release -p aiostreams-desktop --bin aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) {throw 'Normal feature-off compile failed'}
