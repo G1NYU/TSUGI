@@ -1,0 +1,46 @@
+name: Native Reader owned local CBZ experimental acceptance
+on:
+  push:
+    branches: [research/tsugi-native-reader-local]
+permissions:
+  contents: read
+jobs:
+  state:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test exact bundled native state and original fixture
+        shell: bash
+        run: |
+          cargo test --locked --manifest-path tools/tsugi-reader-state-lab/Cargo.toml -- --nocapture
+          cargo tree --locked --manifest-path tools/tsugi-reader-state-lab/Cargo.toml
+          cat tools/tsugi-reader-state-lab/Cargo.lock
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-reader-state-lock-${{ matrix.os }}
+          path: tools/tsugi-reader-state-lab/Cargo.lock
+  bridge:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Compile actual core, run native state through actual ReadAction DTO
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          cargo test --locked -p aiostreams-desktop-core --features native-reader-experiment --lib read_native_state -- --nocapture
+          if($LASTEXITCODE){throw 'Native Reader core failed'}
+          git diff -- Cargo.lock
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-reader-core-lock
+          path: packages/desktop/Cargo.lock

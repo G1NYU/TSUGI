@@ -38,6 +38,10 @@ pub fn dispatch(state:&mut NativeReaderState, action:ReadAction, manifest_digest
         ReadAction::AssignCategory{manga_id,category_id,assigned} => state.assign_category(manga_id,category_id,assigned),
         ReadAction::CachedManga{id} => state.cached_manga(id),
         ReadAction::BackupManga{id} => state.backup_manga(id),
+        ReadAction::Manga{id} => match state.is_local_manga(id) {
+            Ok(true)=>state.cached_manga(id),Ok(false)=>return Err(ReadAction::Manga{id}),Err(e)=>Err(e),
+        },
+        ReadAction::Catalogue{source,page,mode,query} if source=="0" => state.local_catalogue(page,&mode,query.as_deref()),
         ReadAction::SetLibrary{id,in_library} => state.set_library(id,in_library),
         ReadAction::ChapterFlags{ids,read,bookmarked} => state.chapter_flags(&ids,read,bookmarked),
         ReadAction::DownloadStatus{} => state.download_status(),

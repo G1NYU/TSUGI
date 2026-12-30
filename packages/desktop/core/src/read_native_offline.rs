@@ -1,5 +1,7 @@
 //! Native download queue and crash-recoverable CBZ publication. The app supplies
 //! its dedicated private downloads directory; neither renderer nor extension supplies a path.
+#[path = "read_native_local.rs"]
+pub mod local;
 use super::{db, source, locator, storage, ChapterManifest, NativeReaderState, Result, MAX_PAGES};
 use rusqlite::{params,OptionalExtension,TransactionBehavior};
 use serde::{Deserialize,Serialize};
@@ -155,6 +157,8 @@ impl NativeReaderState{
         let active:i64=db(tx.query_row("SELECT count(*) FROM download WHERE state<>4",[],|r|r.get(0)))?;
         if active+ids.len() as i64>QUEUE_LIMIT{return Err("Reader download queue would exceed 1000 chapters.");}
         for id in ids{
+            let remote:bool=db(tx.query_row("SELECT EXISTS(SELECT 1 FROM chapter c JOIN manga m ON c.manga_id=m.id WHERE c.id=?1 AND m.source<>'0')",[id],|r|r.get(0)))?;
+            if !remote{return Err("Select an installed online source; local chapters do not need downloading.");}
             db(tx.execute("INSERT INTO download(chapter_id,queue_order,state) VALUES(?1,(SELECT coalesce(max(queue_order),0)+1 FROM download),0)",[id]))?;
         }
         db(tx.commit())?;self.download_status()
@@ -178,7 +182,7 @@ impl NativeReaderState{
         let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
         let row:Option<(i32,String,String,String)>=db(tx.query_row("SELECT d.chapter_id,m.source,m.locator,c.locator
           FROM download d JOIN chapter c ON c.id=d.chapter_id JOIN manga m ON m.id=c.manga_id
-          WHERE d.state=0 AND (SELECT paused FROM download_control WHERE id=1)=0
+          WHERE d.state=0 AND m.source<>'0' AND (SELECT paused FROM download_control WHERE id=1)=0
           AND NOT EXISTS(SELECT 1 FROM download WHERE state IN(1,3)) ORDER BY d.queue_order LIMIT 1",[],
           |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional())?;
         let Some((id,source,manga_locator,chapter_locator))=row else{return Ok(None);};
