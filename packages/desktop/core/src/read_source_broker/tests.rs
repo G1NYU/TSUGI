@@ -464,7 +464,7 @@ fn actual_tls_normalizes_source_headers_and_binds_exact_native_referrer_rsc(){
 }
 
 
-use super::profiles::{AdmittedSource,ReviewedKind,ReviewedSourceBroker,StoredPageLocator};
+use super::profiles::{AdmittedSource,ReviewedKind,ReviewedSourceBroker,StoredMangaTarget,StoredChapterTarget,StoredPageLocator};
 
 struct ProfileCase{
     kind:ReviewedKind,source:i64,package:&'static str,code:i64,sha:&'static str,origin:&'static str,host:&'static str,
@@ -492,15 +492,25 @@ fn profile_digest(case:&ProfileCase)->[u8;32]{
     digest
 }
 fn admitted<'a>(case:&'a ProfileCase,approvals:&'a [String])->AdmittedSource<'a>{
-    AdmittedSource{source:case.source,package:case.package,version_code:case.code,package_sha256:profile_digest(case),configured_base:case.origin,approved_origins:approvals,approved_page_origins:approvals}
+    AdmittedSource{source:case.source,package:case.package,version_code:case.code,package_sha256:profile_digest(case),configured_base:case.origin,approved_origins:approvals,approved_page_origins:approvals,approved_media_paths:&[]}
 }
 fn profile(case:&ProfileCase)->ReviewedSourceBroker{
-    // Even an extra explicitly named but unreviewed origin doesn't silently
-    // become part of this source-specific native profile.
-    ReviewedSourceBroker::from_admitted(admitted(case,&[case.origin.to_owned(),"https://unreviewed.example.com".to_owned()])).unwrap()
+    // Explicit authored media path review only for this fixture. Even an extra
+    // named origin is not implicitly admitted by the source profile.
+    let origins=[case.origin.to_owned(),"https://unreviewed.example.com".to_owned()];
+    let paths=["/fixture-page-1.png".to_owned(),"/fixture-page-2.png".to_owned()];
+    let mut approval=admitted(case,&origins);approval.approved_media_paths=&paths;
+    ReviewedSourceBroker::from_admitted(approval).unwrap()
 }
 fn profile_actor(case:&ProfileCase)->ActorBinding{
     ActorBinding{source:case.source,package_sha256:profile_digest(case),generation:17}
+}
+fn manga_target<'a>(case:&'a ProfileCase,actor:&ActorBinding)->StoredMangaTarget<'a>{
+    StoredMangaTarget{source:actor.source,package_sha256:actor.package_sha256,generation:actor.generation,
+        manga_handle:11,manga_locator:case.manga_locator}
+}
+fn chapter_target<'a>(case:&'a ProfileCase,actor:&ActorBinding)->StoredChapterTarget<'a>{
+    StoredChapterTarget{manga:manga_target(case,actor),chapter_handle:22,chapter_locator:case.chapter_locator}
 }
 fn profile_meta(actor:&ActorBinding,seq:u64,url:&str,headers:serde_json::Value)->Vec<u8>{
     serde_json::to_vec(&serde_json::json!({"version":1,"seq":seq,"source":actor.source.to_string(),"method":"GET","url":url,"headers":headers,"body_len":0})).unwrap()
@@ -522,6 +532,12 @@ fn exact_four_reviewed_profiles_source_digest_config_and_observed_routes(){
         let mut metadata_only=admitted(case,&origins);metadata_only.approved_page_origins=&[];
         let p_metadata=ReviewedSourceBroker::from_admitted(metadata_only).unwrap();
         assert!(!p_metadata.supports(ReaderOp::Image),"metadata approval alone is not image approval");
+        let p_origin=ReviewedSourceBroker::from_admitted(admitted(case,&origins)).unwrap();
+        assert!(!p_origin.supports(ReaderOp::Image),"page origin alone is not exact media path approval");
+        for bad in ["/{id}","/fixture-page-1.png?token=x","/","/../page.png"]{
+            let paths=[bad.to_owned()];let mut approval=admitted(case,&origins);approval.approved_media_paths=&paths;
+            assert!(ReviewedSourceBroker::from_admitted(approval).is_err());
+        }
         let p=profile(case);let actor=profile_actor(case);assert_eq!(p.kind(),case.kind);
         assert!(p.begin(actor.clone(),1,ReaderOp::Cover,Instant::now()+Duration::from_secs(5)).is_err());
         assert!(p.begin(actor.clone(),1,ReaderOp::Image,Instant::now()+Duration::from_secs(5)).is_err());
@@ -540,9 +556,16 @@ fn exact_four_reviewed_profiles_source_digest_config_and_observed_routes(){
         assert!(op.broker.policy.route(&format!("https://unreviewed.example.com{}",case.popular),Method::Get).is_err());
         assert!(op.broker.policy.route(&format!("{}{}",case.origin,case.popular),Method::Post).is_err());
         drop(op);
-        let op=p.begin(actor.clone(),2,ReaderOp::Details,Instant::now()+Duration::from_secs(5)).unwrap();
+        assert!(p.begin(actor.clone(),2,ReaderOp::Details,Instant::now()+Duration::from_secs(5)).is_err());
+        let mut wrong=manga_target(case,&actor);wrong.generation+=1;
+        assert!(p.begin_details(actor.clone(),2,wrong,Instant::now()+Duration::from_secs(5)).is_err());
+        let op=p.begin_details(actor.clone(),2,manga_target(case,&actor),Instant::now()+Duration::from_secs(5)).unwrap();
         assert!(checked_profile_path(&op,case,case.detail));
-        if let Some(chapters)=case.chapters{assert!(checked_profile_path(&op,case,chapters));}
+        assert!(!checked_profile_path(&op,case,&case.detail.replace("fixture-1","fixture-2")),"adjacent title denied");
+        if let Some(chapters)=case.chapters{
+            assert!(checked_profile_path(&op,case,chapters));
+            assert!(!checked_profile_path(&op,case,&chapters.replace("fixture-1","fixture-2")),"adjacent chapter list denied");
+        }
         if case.kind==ReviewedKind::Webnex{assert!(checked_profile_path(&op,case,"/manga/fixture-1?page=2"));}
         if case.kind==ReviewedKind::BaeToon{
             assert!(!checked_profile_path(&op,case,"/title-detail/fixture-1?_rsc=anything"));
@@ -555,8 +578,10 @@ fn exact_four_reviewed_profiles_source_digest_config_and_observed_routes(){
         }
         drop(op);
         if let Some(manifest)=case.manifest{
-            let op=p.begin(actor.clone(),3,ReaderOp::Pages,Instant::now()+Duration::from_secs(5)).unwrap();
-            assert!(checked_profile_path(&op,case,manifest));assert!(!checked_profile_path(&op,case,case.popular));drop(op);
+            assert!(p.begin(actor.clone(),3,ReaderOp::Pages,Instant::now()+Duration::from_secs(5)).is_err());
+            let op=p.begin_pages(actor.clone(),3,chapter_target(case,&actor),Instant::now()+Duration::from_secs(5)).unwrap();
+            assert!(checked_profile_path(&op,case,manifest));
+            assert!(!checked_profile_path(&op,case,&manifest.replace("fixture-chapter-a","fixture-chapter-b")),"adjacent chapter manifest denied");assert!(!checked_profile_path(&op,case,case.popular));drop(op);
         }else{
             assert!(!p.supports(ReaderOp::Pages)&&!p.supports(ReaderOp::Image));
             assert!(p.begin(actor.clone(),3,ReaderOp::Pages,Instant::now()+Duration::from_secs(5)).is_err());
@@ -584,7 +609,7 @@ fn reviewed_four_catalogues_actual_owned_tls_and_bae_exact_rsc(){
         assert_eq!(reply.refusal,None);assert!(reply.bytes.ends_with(body));
         f.finish(1);drop(op);
         if case.kind==ReviewedKind::BaeToon{
-            let op=reviewed.begin(actor.clone(),2,ReaderOp::Details,deadline).unwrap();
+            let op=reviewed.begin_details(actor.clone(),2,manga_target(case,&actor),deadline).unwrap();
             let url=format!("{}{}",case.origin,case.detail);
             let meta=profile_meta(&actor,1,&url,serde_json::json!([]));
             let frame=callback_frame(&actor,2,ReaderOp::Details,1,&meta,&[]);
@@ -622,7 +647,7 @@ fn exact_stored_page_capability_same_approved_host_no_cdn_or_adjacent_page(){
         let mut bad=stored(case,&actor,&pages);bad.chapter_handle=0;assert!(p.begin_exact_page_image(actor.clone(),41,bad,deadline).is_err());
         let mut bad=stored(case,&actor,&pages);bad.slot=9;assert!(p.begin_exact_page_image(actor.clone(),41,bad,deadline).is_err());
         let mut bad=stored(case,&actor,&pages);bad.chapter_locator="/outside/foreign";assert!(p.begin_exact_page_image(actor.clone(),41,bad,deadline).is_err());
-        for url in ["https://unreviewed.example.com/fixture-page-1.png".to_owned(),"https://127.0.0.1/page.png".to_owned(),format!("{first}?token=forbidden"),format!("{first}?page=1")]{
+        for url in ["https://unreviewed.example.com/fixture-page-1.png".to_owned(),"https://127.0.0.1/page.png".to_owned(),format!("{first}?token=forbidden"),format!("{first}?page=1"),format!("{}/logout.png",case.origin),format!("{}/unreviewed-image.png",case.origin)]{
             let foreign=vec![serde_json::json!({"index":base,"url":"","imageUrl":url})];
             assert!(p.begin_exact_page_image(actor.clone(),41,stored(case,&actor,&foreign),deadline).is_err());
         }

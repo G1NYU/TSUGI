@@ -44,6 +44,22 @@ pub(crate) struct AdmittedSource<'a>{
     pub(crate) approved_origins:&'a [String],
     /// Explicit native approval for same-origin page retrieval, separate from metadata.
     pub(crate) approved_page_origins:&'a [String],
+    /// Independently reviewed native exact media paths, not inferred from a manifest.
+    pub(crate) approved_media_paths:&'a [String],
+}
+/// Native actor resolves and verifies these exact current DB handles and
+/// source-qualified raw locators; never deserialize from bridge or publisher.
+pub(crate) struct StoredMangaTarget<'a>{
+    pub(crate) source:i64,
+    pub(crate) package_sha256:[u8;32],
+    pub(crate) generation:u64,
+    pub(crate) manga_handle:i32,
+    pub(crate) manga_locator:&'a str,
+}
+pub(crate) struct StoredChapterTarget<'a>{
+    pub(crate) manga:StoredMangaTarget<'a>,
+    pub(crate) chapter_handle:i32,
+    pub(crate) chapter_locator:&'a str,
 }
 /// Caller first resolves positive local handles, verifies the exact current
 /// source/package/generation + native chapter token and ordered manifest
@@ -66,6 +82,7 @@ pub(crate) struct ReviewedSourceBroker{
     pin:&'static Pin,
     broker:SourceBroker,
     image_allowed:bool,
+    media_paths:HashSet<String>,
 }
 fn approved_exact_origin(raw:&str,want:&str)->bool{
     approval_base(raw).is_ok_and(|base|base.path.is_empty()&&format!("https://{}",base.host)==want)
@@ -74,7 +91,7 @@ impl ReviewedSourceBroker{
     pub(crate) fn from_admitted(source:AdmittedSource<'_>)->Result<Self,Failure>{
         let pin=PINS.iter().find(|p|p.source==source.source&&p.package==source.package&&p.version_code==source.version_code&&
             exact_digest(p.sha)==Some(source.package_sha256)).ok_or(Failure::Rejected)?;
-        if source.approved_origins.is_empty()||source.approved_origins.len()>16||source.approved_page_origins.len()>16||!approved_exact_origin(source.configured_base,pin.origin)||
+        if source.approved_origins.is_empty()||source.approved_origins.len()>16||source.approved_page_origins.len()>16||source.approved_media_paths.len()>MAX_MANIFEST_PAGES||!approved_exact_origin(source.configured_base,pin.origin)||
             !source.approved_origins.iter().any(|b|approved_exact_origin(b,pin.origin)){
             return Err(Failure::Rejected);
         }
@@ -83,8 +100,17 @@ impl ReviewedSourceBroker{
         let origins=[pin.origin.to_owned()];
         let broker=SourceBroker::from_registered(source.source,source.package_sha256,&origins,&origins,
             definitions(pin.kind),Duration::from_millis(pin.rate_ms))?;
-        let image_allowed=pin.kind!=ReviewedKind::Webnex&&source.approved_page_origins.iter().any(|b|approved_exact_origin(b,pin.origin));
-        Ok(Self{pin,broker,image_allowed})
+        let mut media_paths=HashSet::new();
+        for path in source.approved_media_paths{
+            if !path.starts_with('/')||path.starts_with("//")||path=="/"||path.len()>2048||
+                path.contains('{')||path.contains('}') {return Err(Failure::Rejected);}
+            let raw=format!("{}{path}",pin.origin);
+            let u=public_url(&raw)?;
+            if raw!=u.as_str()||u.query().is_some()||u.path()!=path||
+                !media_paths.insert(path.clone()){return Err(Failure::Rejected);}
+        }
+        let image_allowed=pin.kind!=ReviewedKind::Webnex&&!media_paths.is_empty()&&source.approved_page_origins.iter().any(|b|approved_exact_origin(b,pin.origin));
+        Ok(Self{pin,broker,image_allowed,media_paths})
     }
     pub(crate) fn kind(&self)->ReviewedKind{self.pin.kind}
     pub(crate) fn supports(&self,op:ReaderOp)->bool{
@@ -95,14 +121,84 @@ impl ReviewedSourceBroker{
             _=>false,
         }
     }
-    /// Popular/search and the reviewed detail/page-manifest routes. A separate
-    /// exact stored page capability is required for Image; Cover unsupported.
+    /// Popular/search only. Details and Pages require native selected target
+    /// capabilities, Image additionally requires a verified stored page.
     pub(crate) fn begin(&self,actor:ActorBinding,outer_seq:u64,op:ReaderOp,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
-        if !self.supports(op)||op==ReaderOp::Image{return Err(Failure::Rejected);}
-        let referer=if self.pin.kind==ReviewedKind::BaeToon&&op==ReaderOp::Catalogue{
+        if op!=ReaderOp::Catalogue{return Err(Failure::Rejected);}
+        let referer=if self.pin.kind==ReviewedKind::BaeToon{
             Some("https://baetoon.com/advanced-search")
         }else{None};
         self.broker.begin_with_referrer(actor,outer_seq,op,referer,deadline)
+    }
+    fn check_manga(&self,actor:&ActorBinding,target:&StoredMangaTarget<'_>)->Result<String,Failure>{
+        if actor.source!=target.source||actor.package_sha256!=target.package_sha256||
+            actor.generation!=target.generation||target.generation==0||target.manga_handle<=0||
+            target.manga_locator.is_empty()||target.manga_locator.len()>MAX_URL{return Err(Failure::Rejected);}
+        let (pattern,path)=match self.pin.kind{
+            ReviewedKind::Webnex=>("/manga/{id}",format!("/manga/{}",target.manga_locator)),
+            ReviewedKind::WeebCentral=>("/series/{id}/{id}",target.manga_locator.to_owned()),
+            ReviewedKind::BaeToon=>("/title-detail/{id}",format!("/title-detail/{}",target.manga_locator)),
+            ReviewedKind::MangaGeko=>("/manga/{id}/",target.manga_locator.to_owned()),
+        };
+        if !path_matches(pattern,&path)||(self.pin.kind==ReviewedKind::WeebCentral&&path.ends_with("/full-chapter-list")){
+            return Err(Failure::Rejected);
+        }
+        // Reject normalization/escape instead of binding a different title.
+        let raw=format!("{}{path}",self.pin.origin);let url=public_url(&raw)?;
+        if raw!=url.as_str()||url.query().is_some(){return Err(Failure::Rejected);}
+        Ok(path)
+    }
+    fn exact_route(&self,op:ReaderOp,template:&str,path:String)->Result<Route,Failure>{
+        let mut rows=self.broker.approved.iter().filter(|r|r.operations.contains(&op)&&r.route.path==template);
+        let mut route=rows.next().ok_or(Failure::Rejected)?.route.clone();
+        if rows.next().is_some()||!path_matches(template,&path)||path.contains('{')||path.contains('}'){
+            return Err(Failure::Rejected);
+        }
+        route.path=path;Ok(route)
+    }
+    pub(crate) fn begin_details(&self,actor:ActorBinding,outer_seq:u64,target:StoredMangaTarget<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        let path=self.check_manga(&actor,&target)?;
+        let routes=match self.pin.kind{
+            ReviewedKind::Webnex=>vec![self.exact_route(ReaderOp::Details,"/manga/{id}",path)?],
+            ReviewedKind::BaeToon=>vec![self.exact_route(ReaderOp::Details,"/title-detail/{id}",path)?],
+            ReviewedKind::WeebCentral=>{
+                let id=path.split('/').nth(2).ok_or(Failure::Rejected)?;
+                let chapters=format!("/series/{id}/full-chapter-list");
+                vec![self.exact_route(ReaderOp::Details,"/series/{id}/{id}",path)?,
+                    self.exact_route(ReaderOp::Details,"/series/{id}/full-chapter-list",chapters)?]
+            }
+            ReviewedKind::MangaGeko=>{
+                let chapters=format!("{path}all-chapters/");
+                vec![self.exact_route(ReaderOp::Details,"/manga/{id}/",path)?,
+                    self.exact_route(ReaderOp::Details,"/manga/{id}/all-chapters/",chapters)?]
+            }
+        };
+        self.broker.begin_routes(actor,outer_seq,ReaderOp::Details,None,deadline,routes)
+    }
+    fn check_chapter(&self,actor:&ActorBinding,target:&StoredChapterTarget<'_>)->Result<String,Failure>{
+        self.check_manga(actor,&target.manga)?;
+        if target.chapter_handle<=0||target.chapter_locator.is_empty()||target.chapter_locator.len()>MAX_URL{
+            return Err(Failure::Rejected);
+        }
+        let path=match self.pin.kind{
+            ReviewedKind::WeebCentral|ReviewedKind::MangaGeko=>target.chapter_locator.to_owned(),
+            ReviewedKind::BaeToon=>format!("/chapter-detail/{}",target.chapter_locator),
+            ReviewedKind::Webnex=>return Err(Failure::Rejected),
+        };
+        if !chapter_patterns(self.pin.kind).iter().any(|p|path_matches(p,&path)){return Err(Failure::Rejected);}
+        let raw=format!("{}{path}",self.pin.origin);let url=public_url(&raw)?;
+        if raw!=url.as_str()||url.query().is_some(){return Err(Failure::Rejected);}
+        Ok(path)
+    }
+    pub(crate) fn begin_pages(&self,actor:ActorBinding,outer_seq:u64,target:StoredChapterTarget<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        let path=self.check_chapter(&actor,&target)?;
+        let route=match self.pin.kind{
+            ReviewedKind::WeebCentral=>self.exact_route(ReaderOp::Pages,"/chapters/{id}/images",format!("{path}/images"))?,
+            ReviewedKind::BaeToon=>self.exact_route(ReaderOp::Pages,"/chapter-detail/{id}",path)?,
+            ReviewedKind::MangaGeko=>self.exact_route(ReaderOp::Pages,"/chapter/{id}/",path)?,
+            ReviewedKind::Webnex=>return Err(Failure::Rejected),
+        };
+        self.broker.begin_routes(actor,outer_seq,ReaderOp::Pages,None,deadline,vec![route])
     }
     pub(crate) fn begin_exact_page_image(&self,actor:ActorBinding,outer_seq:u64,page:StoredPageLocator<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
         if !self.supports(ReaderOp::Image)||actor.source!=page.source||actor.package_sha256!=page.package_sha256||
@@ -116,36 +212,18 @@ impl ReviewedSourceBroker{
         if item.get("index").and_then(|v|v.as_u64())!=Some(base+page.slot as u64){return Err(Failure::Rejected);}
         let raw=item.get("imageUrl").and_then(|v|v.as_str()).ok_or(Failure::Rejected)?;
         let url=public_url(raw)?;
-        if raw!=url.as_str()||url.query().is_some()||url.path()=="/"||url.path().contains('{')||url.path().contains('}')||url.origin().ascii_serialization()!=self.pin.origin{
+        if raw!=url.as_str()||url.query().is_some()||url.path()=="/"||url.path().contains('{')||url.path().contains('}')||url.origin().ascii_serialization()!=self.pin.origin||!self.media_paths.contains(url.path()){
             return Err(Failure::Rejected);
         }
-        let manga_path=match self.pin.kind{
-            ReviewedKind::WeebCentral|ReviewedKind::MangaGeko=>page.manga_locator.to_owned(),
-            ReviewedKind::BaeToon=>format!("/title-detail/{}",page.manga_locator),
-            ReviewedKind::Webnex=>return Err(Failure::Rejected),
+
+        let target=StoredChapterTarget{
+            manga:StoredMangaTarget{source:page.source,package_sha256:page.package_sha256,generation:page.generation,
+                manga_handle:page.manga_handle,manga_locator:page.manga_locator},
+            chapter_handle:page.chapter_handle,chapter_locator:page.chapter_locator,
         };
-        let manga_pattern=match self.pin.kind{
-            ReviewedKind::WeebCentral=>"/series/{id}/{id}",
-            ReviewedKind::MangaGeko=>"/manga/{id}/",
-            ReviewedKind::BaeToon=>"/title-detail/{id}",
-            ReviewedKind::Webnex=>return Err(Failure::Rejected),
-        };
-        if !path_matches(manga_pattern,&manga_path)||
-            (self.pin.kind==ReviewedKind::WeebCentral&&manga_path.ends_with("/full-chapter-list")){
-            return Err(Failure::Rejected);
-        }
-        let chapter_path=match self.pin.kind{
-            ReviewedKind::WeebCentral|ReviewedKind::MangaGeko=>page.chapter_locator.to_owned(),
-            ReviewedKind::BaeToon=>format!("/chapter-detail/{}",page.chapter_locator),
-            ReviewedKind::Webnex=>return Err(Failure::Rejected),
-        };
+        let chapter_path=self.check_chapter(&actor,&target)?;
         let chapter_paths=chapter_patterns(self.pin.kind);
-        if !chapter_path.starts_with('/')||!chapter_paths.iter().any(|p|path_matches(p,&chapter_path)){
-            return Err(Failure::Rejected);
-        }
         let referer=format!("{}{}",self.pin.origin,chapter_path);
-        let checked=public_url(&referer)?;
-        if referer!=checked.as_str()||checked.query().is_some(){return Err(Failure::Rejected);}
         // Exact single image locator only, no generic path wildcard, CDN
         // inference, userinfo, query credentials, cross-origin redirect/cover.
         let route=Route{host:url.host_str().ok_or(Failure::Rejected)?.to_owned(),path:url.path().to_owned(),
