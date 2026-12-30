@@ -51,7 +51,15 @@ jobs:
           export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
           export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/series-browser/node_modules/playwright/index.mjs"
           mkdir -p "$RUNNER_TEMP/preview"
-          convert "$RUNNER_TEMP/renderer/design/yomi/hero-torii.webp" -crop 627x941+803+0 +repage -quality 92 "$RUNNER_TEMP/portrait.webp"
+          python3 -m venv "$RUNNER_TEMP/portrait-venv"
+          "$RUNNER_TEMP/portrait-venv/bin/python" -m pip install --disable-pip-version-check Pillow==12.0.0
+          "$RUNNER_TEMP/portrait-venv/bin/python" - "$RUNNER_TEMP/renderer/design/yomi/hero-torii.webp" "$RUNNER_TEMP/portrait.webp" <<'PY'
+          import sys
+          from PIL import Image
+          im=Image.open(sys.argv[1])
+          assert im.size==(1672,941)
+          im.crop((803,0,1430,941)).save(sys.argv[2],quality=92)
+          PY
           export TSUGI_AUTHORED_PORTRAIT="$RUNNER_TEMP/portrait.webp"
           TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/preview" TSUGI_BROWSER_VERIFIERS=verifyLightNovelExtensionsBrowser node packages/web/tests/reader-browser-smoke.mjs
       - uses: actions/upload-artifact@v7
