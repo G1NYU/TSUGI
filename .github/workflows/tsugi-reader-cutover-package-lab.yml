@@ -1,7 +1,7 @@
 name: TSUGI Reader transition package shape lab (no release)
 on:
   push:
-    branches: [research/tsugi-reader-thin-transition-package-lab]
+    branches: [research/tsugi-reader-final-transition-package-lab]
 permissions:
   contents: read
   actions: read
@@ -14,11 +14,17 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - uses: actions/checkout@v4
+        with:
+          ref: d0b72ac8614f450f5c1fd35eabe7fc612425bbe4
+          path: policy-source
+          sparse-checkout: packages/desktop/reader-policies
+          persist-credentials: false
       - name: Confirm exact unchanged public v1.1.11 admission source
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD^).Trim() -cne 'a015097f0d4ad742e09033f4af25ceb374f27927') { throw 'Wrong public verifier parent' }
+          if ((git rev-parse HEAD^).Trim() -cne 'b4a0bf4c71a59fd658f0599f219858bf30fa44e8') { throw 'Wrong public verifier parent' }
           git diff --exit-code HEAD^ HEAD -- packages/desktop/core packages/desktop/Cargo.lock
           if ($LASTEXITCODE -ne 0) {throw 'Public verifier source changed'}
       - name: Download exact accepted synthetic artifact (no publisher JAR)
@@ -28,17 +34,19 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
-          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52791173076'
-          if ($run.head_sha -cne 'd6a80d36d8ee28c78b402495b9b97b411d764d3a' -or $run.status -cne 'completed' -or $run.conclusion -cne 'success') {throw 'Wrong or unaccepted producer'}
-          $artifact=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18258800731'
-          if ($artifact.name -cne 'windows-thin-authored-fixture-bundle' -or $artifact.expired -or $artifact.size_in_bytes -ne 156089140 -or $artifact.digest -cne 'sha256:d5564de3f3e5c625ca01ff5bf23ca7682c961872bc5b752086744c53e0a43480' -or $artifact.workflow_run.id -ne 52791173076) {throw 'Wrong fixture artifact metadata'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52797124786'
+          if ($run.head_sha -cne 'ad08f42d0d565124f0895217c0539350be352b0a' -or $run.status -cne 'completed' -or $run.conclusion -cne 'success') {throw 'Wrong or unaccepted producer'}
+          $artifact=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18260861785'
+          if ($artifact.name -cne 'thin-native-callback-runtime-static' -or $artifact.expired -or $artifact.size_in_bytes -ne 156131373 -or $artifact.digest -cne 'sha256:aedba0aea085f05ebf6f4e052a02ff45d87c7157517a1da6d171ba462c32a64a' -or $artifact.workflow_run.id -ne 52797124786) {throw 'Wrong fixture artifact metadata'}
           $archive=Join-Path $env:RUNNER_TEMP 'accepted-adapted-mango.zip'
-          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18258800731/zip' -OutFile $archive
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18260861785/zip' -OutFile $archive
           Remove-Item Env:GH_TOKEN
-          if ((Get-Item -LiteralPath $archive).Length -ne 156089140 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'd5564de3f3e5c625ca01ff5bf23ca7682c961872bc5b752086744c53e0a43480') {throw 'Archive bytes mismatch'}
+          if ((Get-Item -LiteralPath $archive).Length -ne 156131373 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'aedba0aea085f05ebf6f4e052a02ff45d87c7157517a1da6d171ba462c32a64a') {throw 'Archive bytes mismatch'}
           $env:TSUGI_MANGO_CONTAINED_ARCHIVE=$archive
           python tools/reader-cutover-lab/stage-mango.py
-          if ($LASTEXITCODE -ne 0) {throw 'Exact fixture extraction failed'}
+          if ($LASTEXITCODE -ne 0) {throw 'Exact native runtime extraction failed'}
+          python tools/reader-cutover-lab/stage-policy.py policy-source tools/reader-cutover-lab/policy-assets
+          if ($LASTEXITCODE -ne 0) {throw 'Exact package-owned metadata-only policy sibling'}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -53,7 +61,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) {throw 'Exact public verifier build failed'}
           } finally {Pop-Location}
           $env:PATH="$env:JAVA_HOME_21_X64/bin;$env:PATH"
-          python tools/reader-cutover-lab/verify_transition.py --asset tools/reader-cutover-lab/java-assets --stage "$env:RUNNER_TEMP/reader-cutover-fixture" --verifier packages/desktop/target/debug/examples/verify_tsugi_package.exe
+          python tools/reader-cutover-lab/verify_transition.py --asset tools/reader-cutover-lab/java-assets --policy tools/reader-cutover-lab/policy-assets --stage "$env:RUNNER_TEMP/reader-cutover-fixture" --verifier packages/desktop/target/debug/examples/verify_tsugi_package.exe
           if ($LASTEXITCODE -ne 0) {throw 'Transition layout failed'}
       - name: Test actual public versioned journal rollback on native fixture
         if: always()
