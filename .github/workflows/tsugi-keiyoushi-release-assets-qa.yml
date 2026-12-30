@@ -21,7 +21,7 @@ jobs:
           workspaces: packages/desktop
       - name: Validate exact redirect admission and existing update guards
         working-directory: packages/desktop
-        run: cargo test --locked -p aiostreams-desktop-core --lib read_runtime::extension_update:: -- --nocapture
+        run: 'cargo test --locked -p aiostreams-desktop-core --lib read_runtime::extension_update:: -- --nocapture'
       - name: Fetch exact official public APK and JAR, verify independent asset SHA, no execution
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib keiyoushi_public_release_archive_download -- --ignored --nocapture
