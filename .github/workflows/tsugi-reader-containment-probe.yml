@@ -20,7 +20,7 @@ jobs:
         working-directory: tools/reader-containment
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne 'd82302f9aba6fdb15d32a90937a6dfb0ce28d808') {throw 'Wrong controller source'}
+          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne 'e8c7cd637aea225adf41393d3ae903e5e3f451b9') {throw 'Wrong controller source'}
           foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
             $tokens=$null; $errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
@@ -76,7 +76,7 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
             if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
           }
-          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne 'd82302f9aba6fdb15d32a90937a6dfb0ce28d808') {throw 'Reusable controller source changed'}
+          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne 'e8c7cd637aea225adf41393d3ae903e5e3f451b9') {throw 'Reusable controller source changed'}
           & .\standard-parent.ps1
       - uses: actions/upload-artifact@v4
         if: always()

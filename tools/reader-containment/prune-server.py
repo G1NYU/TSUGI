@@ -21,7 +21,7 @@ def removed_class(name):
     tail=target[len(prefix):]
     # Source-reviewed API implementation only; config/data DTO classes and primitives
     # are used by ServerConfig/extensions and deliberately retained.
-    return bool(re.fullmatch(r"GraphQL(?:Kt)?(?:\$[^/]+)?\.class",tail) or
+    return bool(re.fullmatch(r"GraphQL(?:\$[^/]+)?\.class",tail) or
         tail.startswith(("controller/","dataLoaders/","directives/","mutations/","queries/","subscriptions/")) or
         (tail.startswith("server/") and not tail.startswith("server/primitives/")))
 def server_manifest(data):
@@ -43,43 +43,55 @@ def server_manifest(data):
     return b"".join(out),removed
 def signature_metadata(name):
     return bool(re.fullmatch(r"META-INF/(?:[^/]+\.(?:SF|RSA|DSA|EC)|SIG-[^/]+)",name,re.I))
-def inventory_jar(path):
-    with zipfile.ZipFile(path) as z:
-        names=z.namelist()
-        need(len(names)==len(set(names)),"duplicate JAR paths")
-        props={i.filename:(i.file_size,i.CRC) for i in z.infolist()}
-    return props
 def prune(src,dst):
-    removed={};manifest_removed=[];old_count=0;kept=0;before=inventory_jar(src)
-    need("suwayomi/tachidesk/MainKt.class" in before,"expected dormant server launcher absent")
-    need(any(x.startswith("suwayomi/tachidesk/graphql/server/TachideskGraphQLServer") for x in before),"expected GraphQL endpoint implementation absent")
+    removed=[];manifest_removed=[];old_count=0;kept=0;duplicate_rows={}
+    # Upstream accepted fat JAR already has repeated resource paths. Preserve
+    # every retained occurrence, exact order and bytes, rather than silently
+    # choose a first/last resource or alter classpath resolution.
+    from collections import Counter
+    import warnings
     with zipfile.ZipFile(src) as z,zipfile.ZipFile(dst,"x",compression=zipfile.ZIP_DEFLATED,compresslevel=6) as out:
         names=z.namelist()
-        need(not any(signature_metadata(n) for n in names),"signed runtime cannot be altered with this transform")
-        for i in z.infolist():
+        need("suwayomi/tachidesk/MainKt.class" in names,"expected dormant server launcher absent")
+        need(any(x.startswith("suwayomi/tachidesk/graphql/server/TachideskGraphQLServer") for x in names),"expected GraphQL endpoint implementation absent")
+        signatures=[n for n in names if signature_metadata(n)]
+        need(not signatures,"signed runtime cannot be altered with this transform: "+str(signatures[:20]))
+        counts=Counter(names)
+        for ordinal,i in enumerate(z.infolist()):
             old_count+=1
+            data=z.read(i) # exact occurrence, not lookup by ambiguous name
+            if counts[i.filename]>1:duplicate_rows.setdefault(i.filename,[]).append(hashlib.sha256(data).hexdigest())
             if removed_class(i.filename):
-                removed[i.filename]={"bytes":i.file_size,"sha256":hashlib.sha256(z.read(i)).hexdigest()}
+                removed.append({"ordinal":ordinal,"name":i.filename,"bytes":i.file_size,"sha256":hashlib.sha256(data).hexdigest()})
                 continue
-            data=z.read(i)
             if i.filename=="META-INF/MANIFEST.MF":
-                data,manifest_removed=server_manifest(data)
-            # Fixed all build timestamps, exact stable source entry order.
+                data,lines=server_manifest(data);manifest_removed+=lines
+            # Fixed build timestamps, exact source entry order.
             info=zipfile.ZipInfo(i.filename,date_time=(1980,1,1,0,0,0));info.compress_type=zipfile.ZIP_DEFLATED
             info.external_attr=i.external_attr;info.create_system=i.create_system
-            out.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=6)
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore",message="Duplicate name:",category=UserWarning)
+                out.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=6)
             kept+=1
-    after=inventory_jar(dst)
-    need(set(after)==set(before)-set(removed),"unexpected class/resource delta")
-    need(not any(removed_class(x) for x in after),"legacy server startup/endpoint implementation retained")
     with zipfile.ZipFile(src) as a,zipfile.ZipFile(dst) as b:
-        for name in after:
-            original=a.read(name);actual=b.read(name)
-            if name=="META-INF/MANIFEST.MF":original,_=server_manifest(original)
-            need(actual==original,"unchanged resource bytes disagree "+name)
+        expected=[i for i in a.infolist() if not removed_class(i.filename)]
+        actual=b.infolist()
+        need([i.filename for i in expected]==[i.filename for i in actual],"unexpected class/resource delta")
+        need(not any(removed_class(i.filename) for i in actual),"legacy server startup/endpoint implementation retained")
+        for prior,new in zip(expected,actual,strict=True):
+            original=a.read(prior);data=b.read(new)
+            if prior.filename=="META-INF/MANIFEST.MF":original,_=server_manifest(original)
+            need(data==original,"unchanged resource bytes disagree "+prior.filename)
+    # Duplicate differing classes were present in pinned upstream input.
+    # Preserve exact occurrences for this authored fixture experiment, no
+    # broad canonicalization; production review must decide those separately.
+    differing=[name for name,rows in duplicate_rows.items() if name.endswith(".class") and len(set(rows))>1]
+    print("SOURCE_DUPLICATE_PATHS",len(duplicate_rows),"different-byte duplicate classes",differing[:40])
     return {"inputSha256":sha(src),"outputSha256":sha(dst),"inputBytes":src.stat().st_size,"outputBytes":dst.stat().st_size,
            "inputEntries":old_count,"retainedEntries":kept,"removedEntries":removed,"removedManifest":manifest_removed,
-           "retainedStartupOther":[x for x in after if re.search(r"(?i)(server|javalin|graphql).*?(main|setup).*?\.class$",x)][:60], "retainedGraphQLCompatTypes":sum(x.startswith("suwayomi/tachidesk/graphql/") for x in after)}
+           "duplicateInputOccurrences":duplicate_rows,"differingDuplicateClasses":differing,
+           "retainedStartupOther":[i.filename for i in actual if re.search(r"(?i)(server|javalin|graphql).*?(main|setup).*?\.class$",i.filename)][:60],
+           "retainedGraphQLCompatTypes":sum(i.filename.startswith("suwayomi/tachidesk/graphql/") for i in actual)}
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--asset",type=pathlib.Path,required=True)
@@ -107,6 +119,6 @@ def main():
     result={**manifest,"files":newfiles,"legacyServerRemoval":{"sourceManifestSha256":args.manifest_sha256,"serverEndpointPrunedRuntimeSha256":witness["outputSha256"],"removedEntries":len(witness["removedEntries"])}}
     out_manifest=args.out/"manifest.json";out_manifest.write_text(json.dumps(result,separators=(",",":")),encoding="utf-8")
     (args.out.parent/"legacy-server-removal.json").write_text(json.dumps(witness,sort_keys=True,indent=2),encoding="utf-8")
-    print("PRUNED_RUNTIME",json.dumps({k:v for k,v in witness.items() if k not in ("removedEntries","retainedStartupOther")}),"removed",len(witness["removedEntries"]),"manifest_sha256",sha(out_manifest))
+    print("PRUNED_RUNTIME",json.dumps({k:v for k,v in witness.items() if k not in ("removedEntries","retainedStartupOther","duplicateInputOccurrences","differingDuplicateClasses")}),"removed",len(witness["removedEntries"]),"manifest_sha256",sha(out_manifest))
     print("Retained potentially server-related class names (not claimed reachable):",witness["retainedStartupOther"])
 if __name__=="__main__":main()
