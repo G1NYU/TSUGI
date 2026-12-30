@@ -37,14 +37,14 @@ describe('My Library search model', () => {
   });
   it('keeps exact, prefix, substring, all-title and subtitle ranks and stable locale ties', () => {
     const make=(id:string,title:string,subtitle?:string):LibrarySearchRecord=>({target:{kind:'book',id},title,subtitle});
-    const rows=[make('subtitle','Outside','École rêve'),make('terms','Rêve de l’école'),make('substring','An École rêve'),make('prefix','École rêve extra'),make('exact-a','École rêve'),make('exact-b','École rêve'),make('bad','École rêve\\u0000')];
+    const rows=[make('subtitle','Outside','École rêve'),make('terms','Rêve de l’école'),make('substring','An École rêve'),make('prefix','École rêve extra'),make('exact-a','École rêve'),make('exact-b','École rêve'),make('bad','École rêve'+String.fromCharCode(0))];
     const index=indexLocalLibrary(rows);
     expect(searchIndexedLocalLibrary(index,'ecole reve').map(row=>row.target)).toEqual([
       rows[4].target,rows[5].target,rows[3].target,rows[2].target,rows[1].target,rows[0].target,
     ]);
     expect(searchIndexedLocalLibrary(index,'ecole reve',undefined,1).map(row=>row.target)).toEqual([rows[4].target]);
     expect(searchIndexedLocalLibrary(index,'é','book')).toEqual([]);
-    expect(searchIndexedLocalLibrary(index,'ecole\\u0000')).toEqual([]);
+    expect(searchIndexedLocalLibrary(index,'ecole'+String.fromCharCode(0))).toEqual([]);
     expect(searchIndexedLocalLibrary(index,'ecole reve','novel')).toEqual([]);
   });
   it('keeps the raw 24,000 input boundary, maximum output, invalid identities and exact provider IDs', () => {
