@@ -146,12 +146,15 @@ export async function muzoMetadataRadio(source:MusicConnection,seed:EclipseTrack
     if(session.resetAt===undefined||Date.now()<session.resetAt)return result(session.blocked.status,session.blocked.remaining);
     session.blocked=undefined;session.resetAt=undefined;session.remaining=undefined;
   }
-  let reservations=0;
-  const now=Date.now();
-  for(const active of sessions.values()){
-    for(const [id,entry] of active.cached)if(now-entry.at>=CACHE_MS)active.cached.delete(id);
-    reservations+=active.cached.size;
-  }
+  const countReservations=()=>{
+    let count=0;const now=Date.now();
+    for(const active of sessions.values()){
+      for(const [id,entry] of active.cached)if(now-entry.at>=CACHE_MS)active.cached.delete(id);
+      count+=active.cached.size;
+    }
+    return count;
+  };
+  const reservations=countReservations();
   const cached=session.cached.get(seed.id);
   if(cached)return clone(cached.result);
   // Never evict a still-live billing reservation just to make space. Wait for
@@ -168,7 +171,11 @@ export async function muzoMetadataRadio(source:MusicConnection,seed:EclipseTrack
     return result(status,session!.remaining);
   };
   const remember=(value:MuzoMetadataResult)=>{
-    session!.cached.set(seed.id,{at:Date.now(),result:clone(value)});return value;
+    // A free manifest failure need not occupy a reservation if another
+    // session filled the cap while this request awaited a response.
+    if(session!.cached.has(seed.id)||session!.cached.size<MAX_SEEDS&&countReservations()<MAX_ALL_SEEDS)
+      session!.cached.set(seed.id,{at:Date.now(),result:clone(value)});
+    return value;
   };
   try{
     if(!session.checked){
@@ -196,7 +203,11 @@ export async function muzoMetadataRadio(source:MusicConnection,seed:EclipseTrack
     // Reserve BEFORE dispatch: a cancellation/timeout can happen after the
     // provider billed the request but before we see headers. Keep the
     // reservation even if the request is aborted or its result is ambiguous.
+    // Recheck synchronously after the possibly asynchronous free manifest;
+    // another authorized source may have reserved the final global slot.
+    if(session.cached.size>=MAX_SEEDS||countReservations()>=MAX_ALL_SEEDS)return result('unavailable',session.remaining);
     remember(result('unavailable',session.remaining));
+    if(!session.cached.has(seed.id))return result('unavailable',session.remaining);
     const response=await request(url.href,safeRequest(combined,{'Accept':'application/json','X-API-Key':key}));
     const remaining=numberHeader(response.headers.get('X-RateLimit-Remaining'));
     if(remaining!==undefined)session.remaining=remaining;
