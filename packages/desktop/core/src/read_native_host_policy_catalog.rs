@@ -90,3 +90,25 @@ impl NativePolicyCatalog{
             self.descriptors_for(package,code,row.jar_sha,ids).is_ok())
     }
 }
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    #[ignore="requires exact private reviewed policy catalog"]
+    fn actual_reviewed_policy_catalog_pins(){
+        let root=std::path::PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_POLICY_QA_ROOT").unwrap());
+        let c=NativePolicyCatalog::load(&root).unwrap().unwrap();
+        assert_eq!(c.index.len(),14);
+        let mut source_count=0;let mut reviewable=0;
+        for ((package,code),r) in &c.index{
+            let (_pin,bytes)=file_bytes(&root.join(&r.descriptor_path),MAX_DESCRIPTOR).unwrap();
+            let descriptors=load_reviewed_policy(&bytes,r.descriptor_sha,package,*code,r.jar_sha,&r.ids).unwrap();
+            source_count+=descriptors.len();
+            reviewable+=descriptors.iter().filter(|d|d.reviewable_media()).count();
+            assert!(descriptors.iter().all(|d|d.capabilities()&16==0));
+            assert_eq!(c.has_reviewed_package_sources(package,*code,&r.ids),descriptors.iter().any(|d|d.capabilities()&15!=0));
+        }
+        assert_eq!(source_count,15);assert!(reviewable>0);
+    }
+}

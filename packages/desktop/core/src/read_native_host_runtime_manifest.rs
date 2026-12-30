@@ -118,6 +118,15 @@ mod tests{
     fn admit(v:&Value)->bool{
         let b=serde_json::to_vec(v).unwrap();RuntimeManifest::parse_exact(&b,&format!("{:x}",Sha256::digest(&b))).is_ok()
     }
+    #[test]
+    #[ignore="requires exact private source-owned runtime artifact"]
+    fn actual_reviewed_thin_runtime_manifest_schema(){
+        let path=std::path::PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_RUNTIME_QA_ROOT").unwrap());
+        let bytes=std::fs::read(path.join("manifest.json")).unwrap();
+        let m=RuntimeManifest::from_release_bytes(&bytes).unwrap();
+        assert_eq!(m.classpath.len(),80);assert_eq!(m.files.len(),346);
+        assert!(m.files.iter().all(|a|a.path!="host/runtime.jar"&&a.path!="fixture.jar"));
+    }
     #[test]fn exact_public_schema(){
         let v=manifest();assert!(admit(&v));
         let b=serde_json::to_vec(&v).unwrap();assert!(RuntimeManifest::parse_exact(&b,&"f".repeat(64)).is_err());

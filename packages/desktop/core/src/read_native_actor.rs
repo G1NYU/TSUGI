@@ -22,6 +22,7 @@ const REVIEW:&str="Review this source's permissions before using it.";
 const UNSUPPORTED:&str="This action is not supported by the native Reader yet.";
 const CHANGED:&str="Reading session changed. Open the chapter again.";
 type Result<T>=std::result::Result<T,&'static str>;
+fn selected_media_prompt(interactive:bool)->Result<()>{if interactive{Ok(())}else{Err("Network origin requires review on a selected page.")}}
 fn check_stop(stop:&AtomicBool)->Result<()>{if stop.load(Ordering::Acquire){Err("Reader request cancelled.")}else{Ok(())}}
 fn text<'a>(v:&'a Value,k:&str)->Result<&'a str>{v.get(k).and_then(Value::as_str).ok_or(INVALID)}
 fn optional<'a>(v:&'a Value,k:&str)->Result<&'a str>{
@@ -328,7 +329,7 @@ impl NativeReaderActor{
                 let approval=match self.state.load_manifest_media_origin(&active.descriptor,&review)?{
                     Some(approved)=>approved,
                     None=>{
-                        if !interactive{return Err("Network origin requires review on a selected page.")}
+                        selected_media_prompt(interactive)?;
                         self.state.approve_manifest_media_origin(&active.descriptor,&review,|description|{
                             confirm("Tsugi source media origin",description)&&!stop.load(Ordering::Acquire)
                         })?.ok_or("Media origin approval cancelled.")?
@@ -491,3 +492,64 @@ impl NativeReaderActor{
 }
 
 impl Drop for NativeReaderActor{fn drop(&mut self){self.invalidate_session();let _=self.transport.close();}}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    use std::{fs,io::{Cursor,Write}};
+    fn act(actor:&mut NativeReaderActor,value:Value,stop:&AtomicBool)->Value{
+        match actor.execute_with_confirm(serde_json::from_value(value).unwrap(),stop,|_,_|panic!("local metadata must not prompt")).unwrap(){
+            NativeReaderResponse::Data{value,..}=>value,_=>panic!("expected data"),
+        }
+    }
+    #[test]fn visible_media_prompt_gate_is_not_background_authority(){
+        assert_eq!(selected_media_prompt(false),Err("Network origin requires review on a selected page."));
+        assert!(selected_media_prompt(true).is_ok());
+    }
+    #[test]fn actual_production_local_actor_restart_never_starts_runtime(){
+        use image::{DynamicImage,ImageFormat,Rgba,RgbaImage};
+        let mut nonce=[0u8;16];getrandom::fill(&mut nonce).unwrap();
+        let parent=std::env::temp_dir().join(format!("tsugi-native-production-local-{}",u128::from_ne_bytes(nonce)));
+        fs::create_dir(&parent).unwrap();
+        let profile=parent.join("reading-native");let runtime=parent.join("install/reader-runtime");
+        let archive=parent.join("Owned local QA.cbz");
+        let mut images=Vec::new();
+        let mut zip=zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+        for i in 0..3{
+            let image=DynamicImage::ImageRgba8(RgbaImage::from_pixel(2,3,Rgba([i*40+1,60,90,255])));
+            let mut bytes=Cursor::new(Vec::new());image.write_to(&mut bytes,ImageFormat::Png).unwrap();
+            let bytes=bytes.into_inner();zip.start_file(format!("{}.png",i+1),zip::write::SimpleFileOptions::default()).unwrap();zip.write_all(&bytes).unwrap();images.push(bytes);
+        }
+        zip.finish().unwrap();let original=fs::read(&archive).unwrap();
+        let stop=AtomicBool::new(false);let chapter;
+        {
+            let mut actor=NativeReaderActor::open(&runtime,&profile).unwrap();
+            assert_eq!(act(&mut actor,json!({"kind":"status"}),&stop)["nativeReaderRegistry"],true);
+            assert!(actor.transport.runtime.is_none()&&actor.transport.active.is_none());
+            let preview=actor.review_local(&archive,&stop).unwrap();
+            let review=preview["reviewId"].as_str().unwrap().to_owned();
+            let result=actor.apply_local(review,&stop,|_|true).unwrap();
+            let manga=result["mangaId"].as_i64().unwrap() as i32;
+            let details=act(&mut actor,json!({"kind":"manga","id":manga}),&stop);
+            chapter=details["chapters"][0]["id"].as_i64().unwrap() as i32;
+            let opened=act(&mut actor,json!({"kind":"chapter","id":chapter}),&stop);
+            let session=opened["session"].as_str().unwrap().to_owned();
+            let page=actor.execute_with_confirm(ReadAction::Page{chapter_id:chapter,index:1,interactive:false},&stop,|_,_|panic!("no local prompt")).unwrap();
+            match page{NativeReaderResponse::Page{image,delivery}=>{assert_eq!(image.bytes,images[1]);actor.record_delivered(delivery).unwrap();},_=>panic!("expected actual local page")}
+            act(&mut actor,json!({"kind":"progress","chapterId":chapter,"session":session,"index":1,"finished":false}),&stop);
+            act(&mut actor,json!({"kind":"close-chapter","chapterId":chapter,"session":session}),&stop);
+            assert!(actor.transport.runtime.is_none()&&actor.transport.active.is_none());
+        }
+        {
+            let mut actor=NativeReaderActor::open(&runtime,&profile).unwrap();
+            let opened=act(&mut actor,json!({"kind":"chapter","id":chapter}),&stop);
+            assert_eq!(opened["lastPageRead"],1);
+            let page=actor.execute_with_confirm(ReadAction::Page{chapter_id:chapter,index:1,interactive:true},&stop,|_,_|panic!("no local prompt")).unwrap();
+            match page{NativeReaderResponse::Page{image,..}=>assert_eq!(image.bytes,images[1]),_=>panic!("expected exact resumed local page")}
+            assert!(actor.transport.runtime.is_none()&&actor.transport.active.is_none());
+        }
+        assert_eq!(fs::read(&archive).unwrap(),original);
+        assert!(!parent.join("read-tools").exists());
+        fs::remove_dir_all(parent).unwrap();
+    }
+}

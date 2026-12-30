@@ -386,7 +386,7 @@ impl Worker {
                 #[cfg(not(feature="native-reader-fixture-lab"))]
                 let wait=Duration::from_millis(100);
                 #[cfg(feature="native-reader")]
-                let wait=if native.as_ref().is_some_and(NativeReaderActor::has_download_work){Duration::ZERO}else{wait};
+                let wait=if !redo.has_open_chapter()&&!novels.has_active_session()&&native.as_ref().is_some_and(NativeReaderActor::has_download_work){Duration::ZERO}else{wait};
                 let work = match rx.recv_timeout(wait) {
                     Ok(item) => item,
                     Err(RecvTimeoutError::Timeout) => {
