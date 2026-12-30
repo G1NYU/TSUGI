@@ -113,6 +113,32 @@ repl('''        check(installed.keys==setOf("tsugi.bench") && sources.keys==ALLO
             if(admission.requestedSource!=null) serve(input,wire,admission.sequence) else check(input.read()==-1)
         } else serve(input,wire)''')
 p.write_bytes(s.encode())
+# Upstream already loads the class without initializing it. Before the
+# constructor (which initializes it), bind that exact class to the one
+# immutable native-admitted JAR and expected loader. Refuse parent/system
+# class shadowing, arbitrary entry types and any changed loader URLs.
+loader=project/"compat/src/main/kotlin/suwayomi/tachidesk/manga/impl/util/PackageTools.kt"
+ld=loader.read_text()
+old_loader='''            val classToLoad = Class.forName(className, false, classLoader)
+
+            jarLoaderMap[jarPath] = classLoader
+
+            return classToLoad.getDeclaredConstructor().newInstance()'''
+new_loader='''            val classToLoad = Class.forName(className, false, classLoader)
+
+            check(jar.isAbsolute && jar.normalize() == jar)
+            check(classLoader.javaClass == ChildFirstURLClassLoader::class.java)
+            check(classLoader.getURLs().size == 1 && classLoader.getURLs()[0].toExternalForm() == jar.toUri().toURL().toExternalForm())
+            check(classToLoad.classLoader === classLoader && classToLoad.name == className)
+            val origin = classToLoad.protectionDomain.codeSource?.location ?: error("Missing source class origin")
+            check(origin.protocol == "file" && Path.of(origin.toURI()).toAbsolutePath().normalize() == jar)
+            check(eu.kanade.tachiyomi.source.Source::class.java.isAssignableFrom(classToLoad) ||
+                eu.kanade.tachiyomi.source.SourceFactory::class.java.isAssignableFrom(classToLoad))
+            jarLoaderMap[jarPath] = classLoader
+
+            return classToLoad.getDeclaredConstructor().newInstance()'''
+need(ld.count(old_loader)==1,"exact non-initializing upstream entrypoint loader")
+loader.write_bytes(ld.replace(old_loader,new_loader).encode())
 q=p.parent/"NativeAdmission.kt";need(not q.exists(),"new native admission source");shutil.copyfile(here/"NativeAdmission.kt",q)
 # Exact previously reviewed authored callback source only. No publisher.
 for n in ["Synthetic.java","SyntheticFactory.java"]:
@@ -124,6 +150,6 @@ need(b.count(needle)==1,"exact Gradle dependency block")
 # stays unchanged; artifact assembly adds one exact agent definition.
 d=project/"callback-agent";d.mkdir();shutil.copyfile(agent,d/"agent.jar")
 build.write_bytes(b.replace(needle,needle+'    compileOnly(files(rootProject.file("callback-agent/agent.jar")))\n').encode())
-receipt={"format":1,"priorSourceInventorySha256":sha(project/"source-inventory.json"),"files":[{"path":str(f.relative_to(project)),"sha256":sha(f)} for f in [p,q,build,d/"agent.jar",project/"authored-fixture/Synthetic.java",project/"authored-fixture/SyntheticFactory.java"]]}
+receipt={"format":1,"priorSourceInventorySha256":sha(project/"source-inventory.json"),"files":[{"path":str(f.relative_to(project)),"sha256":sha(f)} for f in [p,q,loader,build,d/"agent.jar",project/"authored-fixture/Synthetic.java",project/"authored-fixture/SyntheticFactory.java"]]}
 (project/"callback-overlay-receipt.json").write_text(json.dumps(receipt,sort_keys=True,indent=2),encoding="utf-8",newline="\n")
 print("CALLBACK_SOURCE_OWNED_OVERLAY_STAGED",len(receipt["files"]),flush=True)
