@@ -58,7 +58,12 @@ function Assert-NoNativeExternalTcp([int]$AppPid) {
   $connections=@(& netstat.exe -ano -p tcp)
   if($LASTEXITCODE -ne 0){throw 'Could not sample native TCP connections'}
   foreach($line in $connections){
-    if($line -match '^\s*TCP\s+\S+\s+(\S+)\s+(ESTABLISHED|SYN_SENT)\s+([0-9]+)\s*
+    if($line -match '^\s*TCP\s+\S+\s+(\S+)\s+(ESTABLISHED|SYN_SENT)\s+([0-9]+)\s*$' -and [int]$Matches[3] -eq $AppPid){
+      $remote=$Matches[1]
+      if($remote -notmatch '^(127\.\d+\.\d+\.\d+|\[::1\]):\d+$'){throw 'Unexpected native non-loopback TCP during disconnected Reader UI checks'}
+    }
+  }
+}
 $nativeDiagnosticInputs=[Collections.Generic.List[string]]::new()
 $report=[ordered]@{result='pending';candidate_commit=$CandidateCommit;exe_sha256=$ExeSha256;renderer_source=$RendererSource;renderer_artifact=$RendererArtifact;renderer_archive_sha256=$RendererArchiveSha256;real_standard_account=$true;production_feature_route=$true;iterations=@()}
 $app=$null

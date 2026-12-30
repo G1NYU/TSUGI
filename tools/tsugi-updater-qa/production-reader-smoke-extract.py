@@ -31,7 +31,7 @@ assert receipt['policy_catalog_sha256']=='912af59f705abe4f272599969e1ce99ab8e5ee
 assert receipt['repository']=='G1NYU/TSUGI' and str(receipt['run_id'])=='52816830716'
 assert receipt['ref']=='refs/heads/research/tsugi-1.1.12-test'
 assert receipt['architecture']=='windows-x64'
-assert len(receipt['exe_sha256'])==64
+assert receipt['exe_sha256']=='68b01477412bd0caf062d519d11c369f9a8d4ce747339bd6830bd5a6a44e93d2'
 assert (app/'reader-runtime').is_dir() and (app/'reader-policies').is_dir() and (app/'reader-redo').is_dir() and (app/'reader-redo-source').is_dir()
 assert not (app/'reader-runtime'/'fixture.jar').exists() and not (app/'reader-runtime'/'host'/'runtime.jar').exists()
 print('Verified exact canonical EXE SHA256: '+receipt['exe_sha256'])
