@@ -1,0 +1,108 @@
+name: Private exact local Reader transition acceptance
+on:
+  push:
+    branches: [research/tsugi-reader-local-transition-acceptance]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  local-user:
+    if: github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Test actual private Reader local transition [reader local ota qa]'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch and authenticate exact private candidate and old-core test drivers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          function Fetch-Exact([long]$Id,[string]$Name,[long]$Size,[string]$Digest,[long]$Run,[string]$Commit,[string]$Dest) {
+            $m=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$Id" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $m.id -ne $Id -or $m.name -cne $Name -or $m.size_in_bytes -ne $Size -or $m.digest -cne "sha256:$Digest" -or $m.expired -or $m.workflow_run.id -ne $Run -or $m.workflow_run.head_sha -cne $Commit) {throw "Wrong artifact $Name"}
+            $zip=Join-Path $env:RUNNER_TEMP "$Name.zip"
+            curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o $zip "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$Id/zip"
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $zip).Length -ne $Size -or (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant() -cne $Digest) {throw 'Exact artifact archive mismatch'}
+            Expand-Archive -LiteralPath $zip -DestinationPath $Dest
+          }
+          Fetch-Exact 18276571605 'tsugi-v1.1.12-private-reader-parity-UNACCEPTED-package' 753000984 '92c7233df47dc77b09b2bf665a6b43367e544b0063359026d568d4dbe7542f54' 52836706360 '5fb4758c4229792da80754ab63f764571a0b7f90' 'candidate'
+          Fetch-Exact 18268702931 'old-core-private-transition-test-drivers' 2020645 '4f812cd169d538e9dfb8c953e827c59d32061b577b7fe841bf25b7abd6adb6d7' 52817355716 '16b58ecd6d4c9e3efa3a390645ce5d50dc3c94bc' 'old-core'
+          $receipt=Get-Content -LiteralPath old-core/RECEIPT.json -Raw | ConvertFrom-Json
+          if ($receipt.source_commit -cne '16b58ecd6d4c9e3efa3a390645ce5d50dc3c94bc' -or [string]$receipt.run -cne '52817355716' -or $receipt.old_public_core -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or $receipt.source_only_test_driver -ne $true -or $receipt.executed -ne $false -or $receipt.files.Count -ne 2) {throw 'Invalid old core test driver receipt'}
+          $seen=@{}
+          foreach ($f in $receipt.files) {
+            if ($f.name -cnotin @('private_local_transition_probe.exe','verify_tsugi_package.exe') -or $seen.ContainsKey($f.name) -or $f.sha256 -cnotmatch '^[0-9a-f]{64}$') {throw 'Unexpected old-core test driver'}
+            $seen[$f.name]=$true
+            $path=Join-Path old-core $f.name
+            if ((Get-Item -LiteralPath $path).Length -ne $f.bytes -or (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant() -cne $f.sha256) {throw 'Old core driver bytes mismatch'}
+          }
+          $seen=@{}
+          foreach ($line in Get-Content -LiteralPath candidate/SHA256SUMS.txt) {
+            if ($line -cnotmatch '^([0-9a-f]{64})  (Tsugi-windows-x64.zip|Tsugi-windows-x64-setup.exe)$' -or $seen.ContainsKey($Matches[2])) {throw 'Invalid local candidate asset sum list'}
+            $seen[$Matches[2]]=$Matches[1]
+            if ((Get-FileHash -LiteralPath (Join-Path candidate $Matches[2])).Hash.ToLowerInvariant() -cne $Matches[1]) {throw 'Local candidate asset mismatch'}
+          }
+          if ($seen.Count -ne 2) {throw 'Incomplete local candidate sum list'}
+          $p=Get-Content -LiteralPath candidate/PACKAGE-INPUTS-INFO.json -Raw|ConvertFrom-Json
+          if ($p.repository -cne 'G1NYU/TSUGI' -or $p.commit -cne '5fb4758c4229792da80754ab63f764571a0b7f90' -or [string]$p.run -cne '52836706360' -or $p.ref -cne 'refs/heads/research/tsugi-1.1.12-test' -or $p.research_only -ne $true) {throw 'Wrong private candidate provenance'}
+          if ($p.recovery_manifest_sha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath candidate/PACKAGE-RECOVERY-INFO.json).Hash.ToLowerInvariant() -cne $p.recovery_manifest_sha256) {throw 'Exact package recovery evidence missing'}
+          $recovery=Get-Content -LiteralPath candidate/PACKAGE-RECOVERY-INFO.json -Raw|ConvertFrom-Json
+          if ($recovery.package_source -cne $p.commit -or [string]$recovery.package_run -cne [string]$p.run -or $recovery.original.commit -cne '51fa7779b2ce2bedce08a0a0e3e88cfe145188aa' -or $recovery.original.exe_sha256 -cne '68b01477412bd0caf062d519d11c369f9a8d4ce747339bd6830bd5a6a44e93d2' -or [string]$recovery.renderer.artifact_id -cne '18274495464' -or $recovery.renderer.archive_sha256 -cne 'b60dc5fc25c3df409f46252cc1508c9bd2ceed3783481ead7920142cf263bf58') {throw 'Wrong immutable native/renderer recovery evidence'}
+          "CANDIDATE_ZIP_SHA=$($seen['Tsugi-windows-x64.zip'])" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "LOCAL_HELPER_SHA=$((Get-FileHash -LiteralPath old-core/private_local_transition_probe.exe).Hash.ToLowerInvariant())" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          exit 0
+      - name: Fetch immutable public predecessor and run actual public old package verifier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/v1.1.11" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $m.id -ne 503955243 -or $m.target_commitish -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or $m.draft -or $m.prerelease -or $m.assets.Count -ne 3) {throw 'Public predecessor changed'}
+          $pins=@{
+            'Tsugi-windows-x64.zip'=@('58e3be8450b24cc046c18cb92b74602bd347482fab2afafbd49e60c177518b03',221138836)
+            'Tsugi-windows-x64-setup.exe'=@('ed8b3e6dc962944010d93a1e8f2e8a944abe662540ebb0a0f8f9941c323be47b',218077496)
+          }
+          New-Item -ItemType Directory -Path predecessor|Out-Null
+          foreach ($name in $pins.Keys) {
+            $pin=$pins[$name];$rows=@($m.assets | Where-Object {$_.name -ceq $name})
+            if ($rows.Count -ne 1 -or $rows[0].digest -cne "sha256:$($pin[0])" -or $rows[0].size -ne $pin[1]) {throw 'Public predecessor metadata differs'}
+            $dest=Join-Path predecessor $name
+            curl.exe --fail --location --silent --show-error --retry 2 -o $dest "https://github.com/G1NYU/TSUGI/releases/download/v1.1.11/$name"
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $dest).Length -ne $pin[1] -or (Get-FileHash -LiteralPath $dest).Hash.ToLowerInvariant() -cne $pin[0]) {throw 'Public predecessor bytes differ'}
+          }
+          $zip=(Resolve-Path candidate/Tsugi-windows-x64.zip).Path
+          $size=(Get-Item -LiteralPath $zip).Length
+          & ./old-core/verify_tsugi_package.exe $zip $size $env:CANDIDATE_ZIP_SHA '5fb4758c4229792da80754ab63f764571a0b7f90'
+          if ($LASTEXITCODE -ne 0) {throw 'Actual old package admission rejected candidate'}
+          & ./old-core/verify_tsugi_package.exe --stage-probe $zip $size $env:CANDIDATE_ZIP_SHA '5fb4758c4229792da80754ab63f764571a0b7f90'
+          if ($LASTEXITCODE -ne 0) {throw 'Actual old immutable staging rejected candidate'}
+          exit 0
+      - name: Actual private local standard-user cancellation, READY reject rollback and commit
+        run: |
+          $ErrorActionPreference='Stop'
+          $settings=@{
+            OldInstaller=(Resolve-Path predecessor/Tsugi-windows-x64-setup.exe).Path
+            OldZip=(Resolve-Path predecessor/Tsugi-windows-x64.zip).Path
+            NewZip=(Resolve-Path candidate/Tsugi-windows-x64.zip).Path
+            NewZipSha256=$env:CANDIDATE_ZIP_SHA
+            NewCommit='5fb4758c4229792da80754ab63f764571a0b7f90'
+            LocalHelper=(Resolve-Path old-core/private_local_transition_probe.exe).Path
+            HelperSha256=$env:LOCAL_HELPER_SHA
+            Evidence=(Join-Path $env:RUNNER_TEMP local-transition-evidence)
+          }
+          & tools/reader-cutover-lab/private-local-transition-wrapper.ps1 -Settings $settings
+          $e=Get-Content -LiteralPath (Join-Path $settings.Evidence 'private-local-transition.json') -Raw | ConvertFrom-Json
+          if ($e.result -cne 'pass' -or $e.real_public_ota_exercised -ne $false -or $e.local_trusted_archive_acceptance -ne $true -or $e.cancel -ne $true -or $e.rollback.actual_candidate_renderer_ready -ne $true -or $e.rollback.old_reopened -ne $true -or $e.commit.old_launcher_bytes_unchanged -ne $true -or $e.commit.close_to_actual_visible_ms -le 0 -or $e.commit.close_to_actual_committed_ready_ms -le 0 -or $e.stable_reopen.actual_renderer_ready_ms -le 0) {throw 'Incomplete actual private handoff evidence'}
+          exit 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reader-private-local-transition-evidence
+          path: ${{ runner.temp }}/local-transition-evidence/
+          if-no-files-found: warn
+          retention-days: 7
