@@ -1,0 +1,475 @@
+{
+  "schema": 1,
+  "sourceRuntimeManifestSha256": "0d2be3a6e02fa502dd963530d730f431f7405758a7f85952568572607e35e43b",
+  "priorLockWitnessSha256": "09cb90c75b737543642cde50b6069d9d4c3505cb4587bcd2a0ce9040c97cc1d3",
+  "declarations": [
+    {
+      "coordinate": "ch.qos.logback:logback-classic:1.6.3",
+      "sha256": "beebede8db065fe1b72909ecc66bb49acda618901635d86c25fce14a5915e37e",
+      "license": "EPL-2.0 OR LGPL-2.1-only",
+      "proof": "Exact locked module POM inherits logback-parent:1.6.3; actual JAR manifest repeats dual license; version source LICENSE.txt.",
+      "status": "identified"
+    },
+    {
+      "coordinate": "ch.qos.logback:logback-core:1.6.3",
+      "sha256": "a6967a28c8b086dee75a694d2f6fb8830c71153539866d7d8af065c9b6df91e0",
+      "license": "EPL-2.0 OR LGPL-2.1-only",
+      "proof": "Exact locked module POM inherits logback-parent:1.6.3; actual JAR manifest repeats dual license; version source LICENSE.txt.",
+      "status": "identified"
+    },
+    {
+      "coordinate": "com.github.Aliucord:axml:ed26565eb0",
+      "sha256": "007ea192178a39c6d1a0d7b411d9e69d4db9872c004c08aaeda951c72c480f23",
+      "license": "Apache-2.0",
+      "proof": "Exact version is commit ed26565eb04b3ee99589901e6f379280f0a7a911 LICENSE.txt Apache2. POM empty.",
+      "status": "identified"
+    },
+    {
+      "coordinate": "com.github.Suwayomi:android-jar:1.0.0",
+      "sha256": "2743be4f4c9ba50f8c86ccc0769e5be5246542488b34e6085a2574ca8ac303e3",
+      "license": "LicenseRef-Android-API30-modified-stubs-mixed",
+      "proof": "Exact modified API30 Android stub artifact from android-jar-stable commit3983289d... (history d0c6bf24 update to API30). Actual embedded NOTICES/libcore-NOTICE and NOTICES/ojluni-NOTICE contain mixed AOSP Apache2, ICU/other and GPL2+Classpath notices. Preserve both exact notices; not a single SPDX license and exact upstream SDK redistributable-source terms/provenance remain unresolved.",
+      "status": "distribution-review-required"
+    },
+    {
+      "coordinate": "com.twelvemonkeys.common:common-image:3.14.0",
+      "sha256": "9edb1afd32278d20ad660869bfa5b0a27cf9b3553b6eb3f8fc51a2fc13109b66",
+      "license": "BSD-3-Clause",
+      "proof": "Exact locked module POM inherits common/imageio and twelvemonkeys:3.14.0; exact tag LICENSE.txt states BSD 3-Clause.",
+      "status": "identified"
+    },
+    {
+      "coordinate": "com.twelvemonkeys.common:common-io:3.14.0",
+      "sha256": "ae01308bd48c68e76f6a1f76880cf7f4a3a004aa83d78e5448de358a4d957e8f",
+      "license": "BSD-3-Clause",
+      "proof": "Exact locked module POM inherits common/imageio and twelvemonkeys:3.14.0; exact tag LICENSE.txt states BSD 3-Clause.",
+      "status": "identified"
+    },
+    {
+      "coordinate": "com.twelvemonkeys.common:common-lang:3.14.0",
+      "sha256": "8d4529d6f56a010bc7e130ebfcdaf14bc11586e9d9ae66f6dca66f91da7eafef",
+      "license": "BSD-3-Clause",
+      "proof": "Exact locked module POM inherits common/imageio and twelvemonkeys:3.14.0; exact tag LICENSE.txt states BSD 3-Clause.",
+      "status": "identified"
+    },
+    {
+      "coordinate": "com.twelvemonkeys.imageio:imageio-core:3.14.0",
+      "sha256": "a1b832b5090bd4677696f999b5ccb8954e987eb9674632a6286a6de2bb1c3c78",
+      "license": "BSD-3-Clause",
+      "proof": "Exact locked module POM inherits common/imageio and twelvemonkeys:3.14.0; exact tag LICENSE.txt states BSD 3-Clause.",
+      "status": "identified"
+    },
+    {
+      "coordinate": "com.twelvemonkeys.imageio:imageio-jpeg:3.14.0",
+      "sha256": "af4dbf552dd0e4f18b7160501088024c3a0168afb5c25f729461cdfabf301be9",
+      "license": "BSD-3-Clause",
+      "proof": "Exact locked module POM inherits common/imageio and twelvemonkeys:3.14.0; exact tag LICENSE.txt states BSD 3-Clause.",
+      "status": "identified"
+    },
+    {
+      "coordinate": "com.twelvemonkeys.imageio:imageio-metadata:3.14.0",
+      "sha256": "03768fc012bd2573236da803099aba6961dfb29c190103f9790fc49ac27f84c1",
+      "license": "BSD-3-Clause",
+      "proof": "Exact locked module POM inherits common/imageio and twelvemonkeys:3.14.0; exact tag LICENSE.txt states BSD 3-Clause.",
+      "status": "identified"
+    },
+    {
+      "coordinate": "com.twelvemonkeys.imageio:imageio-webp:3.14.0",
+      "sha256": "40e5b82b99bde56889f810349615f9403aae6a0d39cdc27c6899754770bb3752",
+      "license": "BSD-3-Clause",
+      "proof": "Exact locked module POM inherits common/imageio and twelvemonkeys:3.14.0; exact tag LICENSE.txt states BSD 3-Clause.",
+      "status": "identified"
+    },
+    {
+      "coordinate": "org.brotli:dec:0.1.2",
+      "sha256": "615c0c3efef990d77831104475fba6a1f7971388691d4bad1471ad84101f6d52",
+      "license": "MIT",
+      "proof": "Exact locked dec POM inherits parent:0.1.2 MIT; actual JAR manifest and exact released source JAR BitReader.java copyright 2015 Google Inc confirm MIT.",
+      "status": "identified"
+    },
+    {
+      "coordinate": "org.jetbrains.intellij.deps.jcef:jcef:144.0.15-g72717cf-chromium-144.0.7559.172-api-1.21-262-b37",
+      "sha256": "1899c0290d492ecb45ff2e12b9fbf63e52b262e989d55da8eb40812bf8a06030",
+      "license": "BSD-3-Clause AND Apache-2.0",
+      "proof": "Official exact version JCEF sources.jar SHA d6bdb53acf704f3208eaf3c50cc6c8847b71631bc01642c3d14a03bd22005496; CefApp.java BSD header; JCefAppConfig.java JetBrains Apache2 header; relocated Thrift TException.java ASF Apache2. Exact version POM empty, binary no bundled license texts. Upstream CEF BSD and Apache Thrift LICENSE/NOTICE preserved as reference, exact relocated version NOTICE/complete vendor source license proof remains required.",
+      "status": "distribution-review-required"
+    },
+    {
+      "coordinate": "org.slf4j:slf4j-api:2.0.18",
+      "sha256": "44508fd1576500688c790b190acdd16fec4f8c79a3e0b900afd70503cf055f55",
+      "license": "MIT",
+      "proof": "Exact locked slf4j-api POM inherits parent->bom:2.0.18 MIT; actual JAR META-INF/LICENSE.txt preserved.",
+      "status": "identified"
+    }
+  ],
+  "pomEvidence": [
+    {
+      "coord": "ch.qos.logback:logback-classic:1.6.3",
+      "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.6.3/logback-classic-1.6.3.pom",
+      "sha256": "7033abb784acbc5cc15e8dd7e2f60041b358787245664a2d2f1894829d21081b",
+      "licenses": [],
+      "parent": [
+        "ch.qos.logback",
+        "logback-parent",
+        "1.6.3"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "ch.qos.logback:logback-core:1.6.3",
+      "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.6.3/logback-core-1.6.3.pom",
+      "sha256": "ef6f1bbae2ead4b255830c083a2dbb33224b0aab50dc1148c7e4e71089cf860b",
+      "licenses": [],
+      "parent": [
+        "ch.qos.logback",
+        "logback-parent",
+        "1.6.3"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "ch.qos.logback:logback-parent:1.6.3",
+      "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-parent/1.6.3/logback-parent-1.6.3.pom",
+      "sha256": "dedded5245795552fc2d810533f33af8d0262bafcb0865797ac58b91da6b54ad",
+      "licenses": [
+        {
+          "name": "EPL-2.0",
+          "url": "https://www.eclipse.org/legal/epl-v20.html"
+        },
+        {
+          "name": "LGPL-2.1-only",
+          "url": "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"
+        }
+      ],
+      "parent": null,
+      "scm": "https://github.com/qos-ch/logback"
+    },
+    {
+      "coord": "com.github.Aliucord:axml:ed26565eb0",
+      "url": "https://jitpack.io/com/github/Aliucord/axml/ed26565eb0/axml-ed26565eb0.pom",
+      "sha256": "fc7192c455a96c0030156aa481d002624b8ff4f5c4e407a281be47b1e22aa271",
+      "licenses": [],
+      "parent": null,
+      "scm": null
+    },
+    {
+      "coord": "com.github.Suwayomi:android-jar:1.0.0",
+      "url": "https://github.com/Suwayomi/Suwayomi-Server/raw/android-jar-stable/com/github/Suwayomi/android-jar/1.0.0/android-jar-1.0.0.pom",
+      "sha256": "fef714b8dd4add38340746a073f74a375d5baac5be966e72a4d917b51e30d431",
+      "licenses": [],
+      "parent": null,
+      "scm": null
+    },
+    {
+      "coord": "com.twelvemonkeys:twelvemonkeys:3.14.0",
+      "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/twelvemonkeys/3.14.0/twelvemonkeys-3.14.0.pom",
+      "sha256": "334c6bcd04368cd33ffa8e71d022909b8b6dc82570d260dd4ae7188dafb3d7a0",
+      "licenses": [
+        {
+          "name": "The BSD License",
+          "url": "https://github.com/haraldk/TwelveMonkeys#license"
+        }
+      ],
+      "parent": null,
+      "scm": "https://github.com/haraldk/TwelveMonkeys"
+    },
+    {
+      "coord": "com.twelvemonkeys.common:common:3.14.0",
+      "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/common/common/3.14.0/common-3.14.0.pom",
+      "sha256": "aa62040cb4e6070284757ec37e244ec8b5ea46ade605f6859b4e80f1a4d5f644",
+      "licenses": [],
+      "parent": [
+        "com.twelvemonkeys",
+        "twelvemonkeys",
+        "3.14.0"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "com.twelvemonkeys.common:common-image:3.14.0",
+      "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/common/common-image/3.14.0/common-image-3.14.0.pom",
+      "sha256": "22a297e35c8a8acd538c871c93708f4fd1054afc6b891ef91f7ba63e39a831c6",
+      "licenses": [],
+      "parent": [
+        "com.twelvemonkeys.common",
+        "common",
+        "3.14.0"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "com.twelvemonkeys.common:common-io:3.14.0",
+      "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/common/common-io/3.14.0/common-io-3.14.0.pom",
+      "sha256": "638ef9af5d8c4967611cf44185ad325cbd8a467774f05d1dcd9e74e4a971aaaa",
+      "licenses": [],
+      "parent": [
+        "com.twelvemonkeys.common",
+        "common",
+        "3.14.0"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "com.twelvemonkeys.common:common-lang:3.14.0",
+      "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/common/common-lang/3.14.0/common-lang-3.14.0.pom",
+      "sha256": "8de817d3730a1509dde76eae195f622b64f4d0aa23880e7664fb8a90915f31f2",
+      "licenses": [],
+      "parent": [
+        "com.twelvemonkeys.common",
+        "common",
+        "3.14.0"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "com.twelvemonkeys.imageio:imageio:3.14.0",
+      "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/imageio/imageio/3.14.0/imageio-3.14.0.pom",
+      "sha256": "ba814bc08cc6dd9a90d43cfe7d8d76056a02d7453a6ff424f108f57d375c03e7",
+      "licenses": [],
+      "parent": [
+        "com.twelvemonkeys",
+        "twelvemonkeys",
+        "3.14.0"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "com.twelvemonkeys.imageio:imageio-core:3.14.0",
+      "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/imageio/imageio-core/3.14.0/imageio-core-3.14.0.pom",
+      "sha256": "5273d07250633ae186cc132bfe433ae79e725726d4096d8e9d2cf6ac74a1c5d2",
+      "licenses": [],
+      "parent": [
+        "com.twelvemonkeys.imageio",
+        "imageio",
+        "3.14.0"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "com.twelvemonkeys.imageio:imageio-jpeg:3.14.0",
+      "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/imageio/imageio-jpeg/3.14.0/imageio-jpeg-3.14.0.pom",
+      "sha256": "e3883eb84b5839580d5268f2d7c8aa037fb48479486a82a89071c603c79e2d86",
+      "licenses": [],
+      "parent": [
+        "com.twelvemonkeys.imageio",
+        "imageio",
+        "3.14.0"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "com.twelvemonkeys.imageio:imageio-metadata:3.14.0",
+      "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/imageio/imageio-metadata/3.14.0/imageio-metadata-3.14.0.pom",
+      "sha256": "6c0a99588f68e50baca31704fc836b241c3ea741bddab7722fa7883c82581677",
+      "licenses": [],
+      "parent": [
+        "com.twelvemonkeys.imageio",
+        "imageio",
+        "3.14.0"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "com.twelvemonkeys.imageio:imageio-webp:3.14.0",
+      "url": "https://repo.maven.apache.org/maven2/com/twelvemonkeys/imageio/imageio-webp/3.14.0/imageio-webp-3.14.0.pom",
+      "sha256": "02e0f0de83ce3141fb91ea84d0e6edb39ed1fe7aba4ea9519e4f7e7023c202c5",
+      "licenses": [],
+      "parent": [
+        "com.twelvemonkeys.imageio",
+        "imageio",
+        "3.14.0"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "org.brotli:dec:0.1.2",
+      "url": "https://repo.maven.apache.org/maven2/org/brotli/dec/0.1.2/dec-0.1.2.pom",
+      "sha256": "1d3db28e001eb9a01732d0c98be062af9af536d942897a0c937984af8b4228c0",
+      "licenses": [],
+      "parent": [
+        "org.brotli",
+        "parent",
+        "0.1.2"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "org.brotli:parent:0.1.2",
+      "url": "https://repo.maven.apache.org/maven2/org/brotli/parent/0.1.2/parent-0.1.2.pom",
+      "sha256": "116f9d6632c13cd49c3f33337765075fcefa1ab911e9e2b7762736cad4a8f569",
+      "licenses": [
+        {
+          "name": "MIT License",
+          "url": "http://www.opensource.org/licenses/mit-license.php"
+        }
+      ],
+      "parent": null,
+      "scm": "https://github.com/google/brotli"
+    },
+    {
+      "coord": "org.jetbrains.intellij.deps.jcef:jcef:144.0.15-g72717cf-chromium-144.0.7559.172-api-1.21-262-b37",
+      "url": "https://packages.jetbrains.team/maven/p/ij/intellij-dependencies/org/jetbrains/intellij/deps/jcef/jcef/144.0.15-g72717cf-chromium-144.0.7559.172-api-1.21-262-b37/jcef-144.0.15-g72717cf-chromium-144.0.7559.172-api-1.21-262-b37.pom",
+      "sha256": "35d1615eb04d453ae671808aae3aaeec8ae30ce56cfc2a5301eeae057ed4cda6",
+      "licenses": [],
+      "parent": null,
+      "scm": null
+    },
+    {
+      "coord": "org.slf4j:slf4j-api:2.0.18",
+      "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.18/slf4j-api-2.0.18.pom",
+      "sha256": "6c2c7f2c02774cc2b7b619fbd2df7873cdad29718926e44754b87f70d1eb43cb",
+      "licenses": [],
+      "parent": [
+        "org.slf4j",
+        "slf4j-parent",
+        "2.0.18"
+      ],
+      "scm": null
+    },
+    {
+      "coord": "org.slf4j:slf4j-bom:2.0.18",
+      "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-bom/2.0.18/slf4j-bom-2.0.18.pom",
+      "sha256": "9219aab601575126c4e66e1331eb2b0c6c17a330ac4d5a07e3cd11d580a0c12d",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://opensource.org/license/mit"
+        }
+      ],
+      "parent": null,
+      "scm": "https://github.com/qos-ch/slf4j"
+    },
+    {
+      "coord": "org.slf4j:slf4j-parent:2.0.18",
+      "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-parent/2.0.18/slf4j-parent-2.0.18.pom",
+      "sha256": "0b3896bedad2c9ed9697edcbea1da0c54cd238a723583a81358a83bfb782e9fa",
+      "licenses": [],
+      "parent": [
+        "org.slf4j",
+        "slf4j-bom",
+        "2.0.18"
+      ],
+      "scm": null
+    }
+  ],
+  "noticeSources": [
+    {
+      "filename": "Aliucord-axml-LICENSE.txt",
+      "repo": "Aliucord/axml",
+      "commit": "ed26565eb04b3ee99589901e6f379280f0a7a911",
+      "blob": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "path": "LICENSE.txt",
+      "reference": "ed26565eb0"
+    },
+    {
+      "filename": "haraldk-TwelveMonkeys-LICENSE.txt",
+      "repo": "haraldk/TwelveMonkeys",
+      "commit": "62f6e2fba80b3eee99707985ebf4a4fd33abf07b",
+      "blob": "bdff7265c88f5fa13340770d5279773af339483a",
+      "path": "LICENSE.txt",
+      "reference": "twelvemonkeys-3.14.0"
+    },
+    {
+      "filename": "JetBrains-jcef-LICENSE.txt",
+      "repo": "JetBrains/jcef",
+      "commit": "4a605f44671a1d28217e57bb70ce3f86e6e8e017",
+      "blob": "a5d84adabad0579d18940bee7315203bd4ce743e",
+      "path": "LICENSE.txt",
+      "reference": "master"
+    },
+    {
+      "filename": "qos-ch-logback-LICENSE.txt",
+      "repo": "qos-ch/logback",
+      "commit": "e8e824dede022a6d7208b36cfa875b0d1b7772f3",
+      "blob": "55db596024ff8936b274fd0e12197dd116af0472",
+      "path": "LICENSE.txt",
+      "reference": "v_1.6.3"
+    },
+    {
+      "filename": "google-brotli-LICENSE",
+      "repo": "google/brotli",
+      "commit": "eb91887887564007363be8e098a1809bae3967b0",
+      "blob": "33b7cdd2dbaeddce1e35aa1a13f63d71154dc42f",
+      "path": "LICENSE",
+      "reference": "master"
+    },
+    {
+      "filename": "spdx-license-list-data-text-EPL-2.0.txt",
+      "repo": "spdx/license-list-data",
+      "commit": "d46e94e2c78ceede1cfc63cfa0396472d2798d4c",
+      "blob": "78756b5e9abc8f5109aeba5e8cd84b44ebcb7ada",
+      "path": "text/EPL-2.0.txt",
+      "reference": "v3.27.0"
+    },
+    {
+      "filename": "spdx-license-list-data-text-LGPL-2.1-only.txt",
+      "repo": "spdx/license-list-data",
+      "commit": "d46e94e2c78ceede1cfc63cfa0396472d2798d4c",
+      "blob": "c6487f4fdf701640ac0f559eb0130cdf76c5d3f4",
+      "path": "text/LGPL-2.1-only.txt",
+      "reference": "v3.27.0"
+    },
+    {
+      "filename": "spdx-license-list-data-text-GPL-2.0-only.txt",
+      "repo": "spdx/license-list-data",
+      "commit": "d46e94e2c78ceede1cfc63cfa0396472d2798d4c",
+      "blob": "17cb286430a4d8094e473d06bd7f50f40438ddba",
+      "path": "text/GPL-2.0-only.txt",
+      "reference": "v3.27.0"
+    },
+    {
+      "filename": "spdx-license-list-data-text-Classpath-exception-2.0.txt",
+      "repo": "spdx/license-list-data",
+      "commit": "d46e94e2c78ceede1cfc63cfa0396472d2798d4c",
+      "blob": "1a0045415c2a109a6be9272e4cfd15d8b76f4707",
+      "path": "text/Classpath-exception-2.0.txt",
+      "reference": "v3.27.0"
+    },
+    {
+      "filename": "apache-thrift-NOTICE",
+      "repo": "apache/thrift",
+      "commit": "3b165d77279a56e752e980a547a06828c86bed74",
+      "blob": "37824e7fb66e8a94ac1689a2f3a089d279475861",
+      "path": "NOTICE",
+      "reference": "master"
+    },
+    {
+      "filename": "apache-thrift-LICENSE",
+      "repo": "apache/thrift",
+      "commit": "3b165d77279a56e752e980a547a06828c86bed74",
+      "blob": "a60f67b63d3f8619f4d25fd35c22c4d612ff12b6",
+      "path": "LICENSE",
+      "reference": "master"
+    }
+  ],
+  "moreEvidence": {
+    "brotliSourceJar": {
+      "url": "https://repo.maven.apache.org/maven2/org/brotli/dec/0.1.2/dec-0.1.2-sources.jar",
+      "sha256": "064ac1e41f475c1fd0479b6505f44b6e3bb044b948bddc75d56a496ebb85fbc3"
+    },
+    "jcefSourceJar": {
+      "url": "https://packages.jetbrains.team/maven/p/ij/intellij-dependencies/org/jetbrains/intellij/deps/jcef/jcef/144.0.15-g72717cf-chromium-144.0.7559.172-api-1.21-262-b37/jcef-144.0.15-g72717cf-chromium-144.0.7559.172-api-1.21-262-b37-sources.jar",
+      "sha256": "d6bdb53acf704f3208eaf3c50cc6c8847b71631bc01642c3d14a03bd22005496"
+    },
+    "androidArtifactCommit": "3983289d9481a8ba99c0b16350b27f41364906a2",
+    "androidAPI30Commit": "d0c6bf24a8fccd0fbfa424306783006b0ec53ad2",
+    "androidNotices": [
+      {
+        "jarEntry": "NOTICES/libcore-NOTICE",
+        "bytes": 5788,
+        "sha256": "ded3eab76e881c8c18ab9e4ed9e888b1afcac41435913930f88f8188cecb2e8f"
+      },
+      {
+        "jarEntry": "NOTICES/ojluni-NOTICE",
+        "bytes": 421471,
+        "sha256": "cb41b8e3c007df5129056379cc855c5d0e9b39df7e710ca8f0cba66d8d66b0a1"
+      }
+    ]
+  },
+  "releaseBlocked": true,
+  "limitations": [
+    "No legal opinion. Mixed Android modified API30 stubs exact redistributable-source/license terms not established by empty POM and notices.",
+    "Exact vendor-relocated JCEF/Thrift NOTICE and source version provenance need completion, or dependency entirely removed after ABI proof.",
+    "MPL-2.0 modified source availability and all other dependency obligations remain full release gate; this resolves the 14 prior missing declarations, not all distribution compliance."
+  ]
+}
