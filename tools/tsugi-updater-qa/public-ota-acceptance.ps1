@@ -168,7 +168,7 @@ try {
     $report.old_pid=$old.Id
     $report.initial_visible_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($startAt,$old.TsugiObservedAt).TotalMilliseconds,1)
     $profile=New-ProfileWitness $data $id
-    $u=Start-Ui 'prepare' $A $B $NewSetupSha256
+    $u=Start-Ui 'prepare-setup' $A $B $NewSetupSha256
     $ui=Await-Ui $u 660000
     if(-not $ui.actual_ui -or $ui.installed_commit -cne $A.Commit -or $ui.latest_commit -cne $B.Commit -or $ui.published_setup_sha256 -cne $NewSetupSha256){throw 'Actual canonical all-users public READY does not bind exact release'}
     $report.preparation_elapsed_ms=$ui.prepared_elapsed_ms
