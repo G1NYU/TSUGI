@@ -59,60 +59,10 @@ jobs:
           EMU_PID=$!
           for i in {1..100}; do
             kill -0 "$EMU_PID" || { cat emulator.log; exit 1; }
-            if adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device
-          for i in {1..120}; do
-            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            if adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device$'; then break; fi
             sleep 2
           done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          adb install komikku.apk
-          adb shell pm list packages | grep -i komikku
-          PKG=$(adb shell pm list packages | tr -d '\r' | grep -i komikku | sed 's/^package://')
-          adb shell dumpsys package "$PKG" | grep -E 'versionName=|versionCode=' | head -2
-          adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
-          sleep 5
-          adb shell uiautomator dump /sdcard/window.xml
-          adb pull /sdcard/window.xml .
-          adb exec-out screencap -p > screen.png
-          echo 'ACTUAL STOCK APK LAUNCHED'
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: isolated-komikku-emulator-preflight
-          path: |
-            ${{ runner.temp }}/komikku-test/window.xml
-            ${{ runner.temp }}/komikku-test/screen.png
-            ${{ runner.temp }}/komikku-test/emulator.log
-          if-no-files-found: warn
-; then break; fi
-            sleep 2
-          done
-          adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device
-          for i in {1..120}; do
-            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
-            sleep 2
-          done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          adb install komikku.apk
-          adb shell pm list packages | grep -i komikku
-          PKG=$(adb shell pm list packages | tr -d '\r' | grep -i komikku | sed 's/^package://')
-          adb shell dumpsys package "$PKG" | grep -E 'versionName=|versionCode=' | head -2
-          adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
-          sleep 5
-          adb shell uiautomator dump /sdcard/window.xml
-          adb pull /sdcard/window.xml .
-          adb exec-out screencap -p > screen.png
-          echo 'ACTUAL STOCK APK LAUNCHED'
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: isolated-komikku-emulator-preflight
-          path: |
-            ${{ runner.temp }}/komikku-test/window.xml
-            ${{ runner.temp }}/komikku-test/screen.png
-            ${{ runner.temp }}/komikku-test/emulator.log
-          if-no-files-found: warn
-
+          adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device$'
           for i in {1..120}; do
             if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
             sleep 2
