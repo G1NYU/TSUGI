@@ -38,8 +38,8 @@ version=subprocess.run([str(jdk/"bin/java.exe"),"-version"],capture_output=True,
 assert "21.0.9" in version and "Temurin-21.0.9+10" in version,version
 assert (jdk/"legal/java.base/LICENSE").is_file()
 license_text=(jdk/"legal/java.base/LICENSE").read_text(encoding="utf-8")
-assert "GNU GENERAL PUBLIC LICENSE" in license_text
-print("Official Java base license: GPLv2, Classpath exception notice present:", (jdk/"legal/java.base/ADDITIONAL_LICENSE_INFO").is_file())
+assert "gnu general public license" in license_text.lower(),license_text[:256]
+print("Official Java base license retained:",sha(jdk/"legal/java.base/LICENSE"),"additional notice present:",(jdk/"legal/java.base/ADDITIONAL_LICENSE_INFO").is_file())
 # Same module set as existing exact experimental hybrid JRE, but no host JAR.
 modules="java.base java.compiler java.datatransfer java.desktop java.instrument java.logging java.management java.management.rmi java.naming java.net.http java.prefs java.rmi java.scripting java.se java.security.jgss java.security.sasl java.sql java.sql.rowset java.transaction.xa java.xml java.xml.crypto jdk.accessibility jdk.attach jdk.crypto.ec jdk.httpserver jdk.internal.jvmstat jdk.jdi jdk.jdwp.agent jdk.management jdk.net jdk.unsupported jdk.unsupported.desktop jdk.zipfs".split()
 subprocess.run([str(jdk/"bin/jlink.exe"),"--module-path",str(jdk/"jmods"),"--add-modules",",".join(modules),"--strip-debug","--no-header-files","--no-man-pages","--compress","2","--output",str(asset/"jre")],check=True)
