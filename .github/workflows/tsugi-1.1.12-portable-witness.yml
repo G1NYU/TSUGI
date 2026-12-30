@@ -1,0 +1,80 @@
+name: Private exact 1.1.12 portable actual standard-account witness
+on:
+  push:
+    branches: [research/tsugi-1.1.12-portable-witness]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  portable:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Require only exact isolated QA sources and actual script syntax
+        run: |
+          $ErrorActionPreference='Stop'
+          if((git rev-parse HEAD^).Trim() -cne '5fb4758c4229792da80754ab63f764571a0b7f90'){throw 'Wrong exact original package source'}
+          if((git rev-parse HEAD:tools/portable-visible-qa/versioned-acceptance-common.ps1).Trim() -cne 'dc1f24a6872409aaa908b744b07a211ef70287b2'){throw 'Standard-account common script changed'}
+          foreach($script in Get-ChildItem -LiteralPath tools/portable-visible-qa -Filter '*.ps1' -File){
+            $tokens=$null;$errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$tokens,[ref]$errors)|Out-Null
+            if($errors.Count){throw ($errors|Out-String)}
+          }
+          python -m py_compile tools/portable-visible-qa/stage-exact-portable.py
+          if($LASTEXITCODE -ne 0){throw 'Portable staging syntax'}
+          node --check tools/portable-visible-qa/portable-home.mjs
+          if($LASTEXITCODE -ne 0){throw 'Portable Home witness syntax'}
+      - name: Authenticate exact original unaccepted package and already green installer lanes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52836706360'
+          $job=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/jobs/163559736872'
+          $artifact=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18276571605'
+          if($run.head_sha -cne '5fb4758c4229792da80754ab63f764571a0b7f90' -or $run.status -cne 'completed' -or $run.conclusion -cne 'failure' -or $job.run_id -ne 52836706360 -or $job.conclusion -cne 'failure' -or $artifact.name -cne 'tsugi-v1.1.12-private-reader-parity-UNACCEPTED-package' -or $artifact.expired -or $artifact.workflow_run.id -ne 52836706360 -or $artifact.workflow_run.head_sha -cne $run.head_sha -or $artifact.size_in_bytes -ne 753000984 -or $artifact.digest -cne 'sha256:92c7233df47dc77b09b2bf665a6b43367e544b0063359026d568d4dbe7542f54'){throw 'Wrong immutable unaccepted artifact/original run'}
+          foreach($step in @('Assemble verified actual native payload; no old server setup','Compile real normal installer and ZIP')){
+            $rows=@($job.steps|Where-Object {$_.name -ceq $step -and $_.conclusion -ceq 'success'})
+            if($rows.Count -ne 1){throw "Original package prerequisite not green: $step"}
+          }
+          $archive=Join-Path $env:RUNNER_TEMP 'exact-private-package.zip'
+          curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o $archive 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18276571605/zip'
+          if($LASTEXITCODE -ne 0){throw 'Exact artifact download failed'}
+          Remove-Item Env:GH_TOKEN
+          python tools/portable-visible-qa/stage-exact-portable.py $archive "$env:RUNNER_TEMP/exact-portable-input"
+          if($LASTEXITCODE -ne 0){throw 'Exact package outer/inner payload verification failed'}
+      - name: Actual genuine standard interactive account, fresh portable and committed real Home
+        run: |
+          $ErrorActionPreference='Stop'
+          $settings=@{
+            AppRoot="$env:RUNNER_TEMP/exact-portable-input/portable"
+            Evidence="$env:RUNNER_TEMP/portable-visible-evidence"
+            CandidateCommit='5fb4758c4229792da80754ab63f764571a0b7f90'
+            ExeSha256='68b01477412bd0caf062d519d11c369f9a8d4ce747339bd6830bd5a6a44e93d2'
+            PayloadSha256='8dd3df0fd2eb7cd6e488dc51e8d252878a4adb3c2a1a261ebc3b1520f15b65c5'
+            OriginalRun='52836706360'
+            NodeExe=(Get-Command node.exe).Source
+            CommonSha256=(Get-FileHash -LiteralPath tools/portable-visible-qa/versioned-acceptance-common.ps1).Hash.ToLowerInvariant()
+          }
+          & tools/portable-visible-qa/portable-standard-parent.ps1 -Settings $settings
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: exact-portable-visible-witness
+          path: ${{ runner.temp }}/portable-visible-evidence
+          if-no-files-found: warn
+          retention-days: 7
