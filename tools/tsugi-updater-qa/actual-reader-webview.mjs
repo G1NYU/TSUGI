@@ -322,6 +322,59 @@ async function verifyActualAdmission(restarted=false){
    await returnHome();
 }
 
+
+async function observeNativeParity(){
+  // Passive subscribe only: never replace bridge methods or issue a direct native action.
+  return evaluate(`(()=>{globalThis.__tsugiParity={jobs:null,trackers:null,auto:null,sync:null};globalThis.__tsugiParityStop?.();globalThis.__tsugiParityStop=window.aiostreamsApp.subscribe(m=>{
+    if(m?.type!=='read-result'||m.error!=null||!m.data)return;const d=m.data,p=globalThis.__tsugiParity;
+    if(d.jobsInfo&&typeof d.jobsInfo.isRunning==='boolean'&&typeof d.jobsInfo.totalJobs==='number')p.jobs={running:d.jobsInfo.isRunning,total:d.jobsInfo.totalJobs,finished:d.jobsInfo.finishedJobs,skippedCategories:d.jobsInfo.skippedCategoriesCount,skippedMangas:d.jobsInfo.skippedMangasCount};
+    if(Array.isArray(d.nodes)&&d.nodes.length===2&&d.nodes.every(n=>typeof n.nativeAccessTokenRequired==='boolean'))p.trackers=d.nodes.map(n=>({id:n.id,loggedIn:n.isLoggedIn,needsToken:n.nativeAccessTokenRequired,dates:n.supportsReadingDates,privateTracking:n.supportsPrivateTracking})).sort((a,b)=>a.id-b.id);
+    if(Array.isArray(d.accounts)&&Array.isArray(d.links)&&typeof d.storageError==='boolean')p.auto={accounts:d.accounts.length,links:d.links.length,storageError:d.storageError,pending:d.pending,busy:d.busy};
+    if(typeof d.connected==='boolean'&&d.nativeChapterSync===true)p.sync={connected:d.connected,server:d.server===null,lastSync:d.lastSync===null,unverifiedPageOffsets:d.unverifiedPageOffsets,nativeChapterSync:d.nativeChapterSync};
+  });return true;})()`);
+}
+async function nativeParityState(key,accept){return until(async()=>{const v=await evaluate('globalThis.__tsugiParity?.'+key);return accept(v)?v:null;},45000,'Actual native '+key+' response absent');}
+async function checkUpdates(expectedSkipped){
+  await click(rail+' button[title="Chapter updates"], '+rail+' button[aria-label="Chapter updates"]');
+  await until(()=>exists(root+' h2','No unread updates'),45000,'Actual empty updates feed absent');
+  await nativeParityState('jobs',v=>v&&v.running===false);
+  await evaluate('globalThis.__tsugiParity.jobs=null');
+  await click(root+' button','Check for chapters');
+  const jobs=await nativeParityState('jobs',v=>v&&v.running===false&&v.skippedMangas===expectedSkipped);
+  await until(()=>exists(root+' .tsugi-reader-update-status span','Library update idle'),45000,'Actual update never returned to idle');
+  assert.equal(jobs.skippedCategories,0);
+  assert.equal(jobs.finished,jobs.total);
+  assert.equal(await evaluate("document.querySelectorAll('.tsugi-reader-activity-row').length"),0);
+  if(expectedSkipped)await until(()=>exists(root+' .tsugi-reader-update-status small','1 titles skipped or unavailable'),45000,'Native local-only skip not reflected');
+  return jobs;
+}
+async function verifyDisconnectedParity(){
+  const flags=await evaluate("(()=>{const h=window.aiostreamsApp;return {registry:h.nativeReaderRegistry,tracking:h.nativeReaderTracking,deviceSync:h.nativeReaderDeviceSync,libraryUpdates:h.nativeReaderLibraryUpdates,readingSync:h.readingSync};})()");
+  assert.deepEqual(flags,{registry:true,tracking:true,deviceSync:true,libraryUpdates:true,readingSync:true});
+  report.phases.bridge_capabilities=flags;
+  await observeNativeParity();
+  report.phases.empty_update=await checkUpdates(0);await snap('canonical-no-updates');
+  await click(rail+' button[title="Settings"], '+rail+' button[aria-label="Settings"]');
+  const trackerControl=exactElement(root+' button',"el.textContent.includes('Trackers')&&el.textContent.includes('Connect a tracker token')");
+  await clickExpression(trackerControl,'Native tracker settings');
+  const trackers=await nativeParityState('trackers',x=>Array.isArray(x)&&x.length===2);
+  assert.deepEqual(trackers,[{id:1,loggedIn:false,needsToken:true,dates:false,privateTracking:false},{id:2,loggedIn:false,needsToken:true,dates:false,privateTracking:false}]);
+  await click('[data-ui="automatic-tracker-accounts"] button','Manage tracker accounts');
+  const accounts=await nativeParityState('auto',x=>x&&x.busy===false);
+  assert.deepEqual(accounts,{accounts:0,links:0,storageError:false,pending:0,busy:false});
+  assert.equal(await exists(root+' button','Connect'),false);
+  report.phases.native_tracker_status={trackers,accounts};await snap('canonical-trackers-disconnected');
+  // Opening Device sync is passive; do not enter a host/key or click Connect.
+  await click('nav[aria-label="Reader settings sections"] button','Device sync');
+  await until(()=>exists('[data-ui="reader-device-sync"] button','Connect device sync'),45000,'Disconnected native Device sync absent');
+  const sync=await nativeParityState('sync',x=>x&&x.nativeChapterSync===true);
+  assert.deepEqual(sync,{connected:false,server:true,lastSync:true,unverifiedPageOffsets:0,nativeChapterSync:true});
+  assert.equal(await exists('[data-ui="reader-device-sync"] button','Sync now'),false);
+  report.phases.native_sync_status=sync;await snap('canonical-sync-disconnected');
+  await click(rail+' button[title="Browse"], '+rail+' button[aria-label="Browse"]');
+  await until(()=>exists('[data-ui="source-browser"]'),45000,'Sources not restored after passive checks');
+  await evaluate("(()=>{globalThis.__tsugiParityStop?.();return true;})()");
+}
 try{
  if(mode!=='local')await detectHome();
  if(mode==='home-first'||mode==='home-restart'){
@@ -341,6 +394,7 @@ try{
    report.phases.registry_source_ids=await actualSourceInventory(['0']);
    await snap('production-empty-sources');
    report.phases.empty=true;
+   await verifyDisconnectedParity();
  }else if(mode==='admission'||mode==='admission-restart'){
    await verifyActualAdmission(mode==='admission-restart');
  }else if(mode==='registry'||mode==='registry-restart'){
@@ -435,6 +489,9 @@ try{
    await closeChapter();
    report.chapter_id=await chapterId();
    report.local=local;
+   await observeNativeParity();
+   report.phases.local_only_update=await checkUpdates(1);
+   await evaluate("(()=>{globalThis.__tsugiParityStop?.();return true;})()");
    await click(rail+' button[aria-label="Library"]');
    const localCard=exactElement(root+' [data-ui="unified-manga-library"] button.tsugi-manga-card',"el.querySelector('.tsugi-manga-title')?.textContent.trim()==="+JSON.stringify(local.title));
    await until(()=>evaluate('Boolean('+localCard+')'),45000,'Imported exact local title missing from Library');
