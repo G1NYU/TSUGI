@@ -149,3 +149,32 @@ describe('Declared generic Eclipse metadata priority',()=>{
     expect(deezer).not.toHaveBeenCalled();expect(metadata.search).not.toHaveBeenCalled();expect(metadata.radio).not.toHaveBeenCalled();
   });
 });
+
+it('reserves the final global billing slot atomically after simultaneous free manifests',async()=>{
+  // Separate authored module session; no live service, clock or user data.
+  vi.resetModules();
+  const {muzoMetadataRadio:lookup}=await import('../src/lib/music/muzo-metadata');
+  let paid=0,freeAtBarrier=0,barrier=false;
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  const request=vi.fn(async(url:string)=>{
+    if(new URL(url).pathname.endsWith('/manifest.json')){
+      if(barrier){freeAtBarrier++;await gate;}
+      return Response.json(manifest);
+    }
+    paid++;return Response.json({tracks:[],count:0},{headers:{'X-RateLimit-Cost':'0.25'}});
+  });
+  const owners=Array.from({length:4},()=>connection(true));
+  for(let i=0;i<255;i++){
+    const exact={...seed,id:'Seed'+String(i).padStart(7,'0')};
+    expect((await lookup(owners[Math.floor(i/64)]!,exact,undefined,request)).status).toBe('empty');
+  }
+  expect(paid).toBe(255);barrier=true;
+  const a=lookup(connection(true),{...seed,id:'RaceSeed001'},undefined,request);
+  const b=lookup(connection(true),{...seed,id:'RaceSeed002'},undefined,request);
+  await vi.waitFor(()=>expect(freeAtBarrier).toBe(2));
+  release();
+  const outcomes=await Promise.all([a,b]);
+  expect(outcomes.map(x=>x.status).sort()).toEqual(['empty','unavailable']);
+  expect(paid).toBe(256);
+});
