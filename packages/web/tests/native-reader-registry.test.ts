@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canInstallReaderExtension, canUpdateReaderExtension, checkedNativeExtensionResult, checkedSourcePermission, checkedSourceRevocation } from '@/app/read/native-reader-registry';
+import { canInstallReaderExtension, canUpdateReaderExtension, checkedNativeExtensionResult, checkedSourcePermission, checkedSourceRevocation } from '../src/app/read/native-reader-registry';
 
 const row = { isInstalled:false, isObsolete:false, storeIndexUrl:'https://repository.example.invalid/index.pb' };
 const identifier='922337203685477000';
