@@ -21,7 +21,16 @@ jobs:
           set -euxo pipefail
           # Preserve the exact existing product dependency selections, including yanked serde.
           cp ../../packages/desktop/Cargo.lock Cargo.lock
-          cargo test --no-run --message-format json > "$RUNNER_TEMP/broker-build.jsonl"
+          if ! cargo test --no-run --message-format json > "$RUNNER_TEMP/broker-build.jsonl"; then
+            python - "$RUNNER_TEMP/broker-build.jsonl" <<'PY'
+          import json,sys
+          for line in open(sys.argv[1]):
+              row=json.loads(line)
+              if row.get("reason")=="compiler-message" and row["message"].get("level")=="error":
+                  print(row["message"].get("rendered") or row["message"].get("message"))
+          PY
+            exit 1
+          fi
           cargo tree --locked
           python - <<'PY'
           import tomllib
