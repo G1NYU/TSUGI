@@ -23,7 +23,7 @@ pub(crate) fn pin_root(path:&Path)->Result<RootPin>{
         let ancestry=path.ancestors().filter(|p|p.has_root()).collect::<Vec<_>>();
         for p in ancestry.into_iter().rev(){
             // Hold each exact directory without FILE_SHARE_DELETE so no ancestor can be replaced.
-            let f=OpenOptions::new().access_mode(0x80).share_mode(3).custom_flags(0x0220_0000).open(p)
+            let f=OpenOptions::new().access_mode(0x81).share_mode(3).custom_flags(0x0220_0000).open(p)
                 .map_err(|_|"Reader storage directory unavailable.")?;
             if !ordinary(&f.metadata().map_err(|_|"Reader storage directory unavailable.")?,true){
                 return Err("Reader storage directory is redirected.");
@@ -132,7 +132,21 @@ mod tests{
         assert!(p.success());
         assert!(pin_root(&alias.join("nested")).is_err());
         fs::remove_dir(&alias).unwrap();
-        let pins=pin_root(&actual).unwrap();
+        // A metadata-only READ_ATTRIBUTES handle is insufficient: use real
+        // directory LIST access and verify both directions of the share gate.
+        use std::os::windows::fs::OpenOptionsExt;
+        let delete_open=|path:&Path|OpenOptions::new().access_mode(0x0001_0000)
+            .share_mode(7).custom_flags(0x0220_0000).open(path);
+        let nested=actual.join("nested");
+        for path in [&actual,&nested] {
+            let pre=delete_open(path).unwrap();
+            assert!(pin_root(&nested).is_err());
+            drop(pre);
+        }
+        let pins=pin_root(&nested).unwrap();
+        for path in [&actual,&nested] {
+            assert_eq!(delete_open(path).unwrap_err().raw_os_error(),Some(32));
+        }
         let stage=pins.path().join(".stage.bin");let dest=pins.path().join("dest.bin");
         fs::write(&stage,b"exact fixture").unwrap();fs::write(&dest,b"unknown keep").unwrap();
         let f=pinned_file(&stage,true).unwrap();
@@ -140,12 +154,12 @@ mod tests{
         assert!(fs::rename(&stage,actual.join("raced.bin")).is_err());
         assert!(publish_pinned(&f,&dest).is_err());
         assert_eq!(fs::read(&dest).unwrap(),b"unknown keep");
-        let fresh=actual.join("verified.bin");
+        let fresh=nested.join("verified.bin");
         publish_pinned(&f,&fresh).unwrap();
         drop(f);
         assert!(!stage.exists());
         assert_eq!(fs::read(&fresh).unwrap(),b"exact fixture");
-        let link=actual.join("unexpected-hardlink.bin");fs::hard_link(&fresh,&link).unwrap();
+        let link=nested.join("unexpected-hardlink.bin");fs::hard_link(&fresh,&link).unwrap();
         assert!(pinned_file(&fresh,false).is_err());
         assert_eq!(fs::read(&link).unwrap(),b"exact fixture");
     }
