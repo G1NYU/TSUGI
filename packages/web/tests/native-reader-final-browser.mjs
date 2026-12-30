@@ -124,3 +124,126 @@ export async function verifyNativeMihonImportBrowser({browser,origin,installDesk
   }finally{await page.close();}
   console.log('PASS native Mihon renderer: original fixture protobuf decoded; unresolved source blocked, partial/trackers excluded, exact review capability imported once in transaction, no checkpoint or restart claim.');
 }
+
+// Authored direct-sync DTO fixture. No live endpoint or credential is used.
+function installNativeSyncFixture(){
+  if(window.top!==window)return;
+  const host=window.aiostreamsApp,send=host.send.bind(host),subscribe=host.subscribe.bind(host),listeners=new Set();
+  host.nativeReaderRegistry=true;host.readingSync=true;
+  const state=window.__nativeSyncFixture={calls:[],connected:false,approve:false,done:false};
+  const disconnected=()=>({connected:false,server:null,lastSync:null,unverifiedPageOffsets:0,nativeChapterSync:true});
+  const pending={mangaId:1,title:'Tsugi Original Fixture',chapterId:11,chapter:'Chapter 1',remotePageIndex:2,verified:false};
+  const status=()=>state.connected?{connected:true,server:'https://sync.example.invalid',lastSync:state.done?1760000000000:null,unverifiedPageOffsets:state.done?1:0,nativeChapterSync:true,pendingOffsets:state.done?[pending]:[],scope:'library additions, read/bookmark/history only; no deletion or numeric page overwrite'}:disconnected();
+  host.subscribe=listener=>{listeners.add(listener);const stop=subscribe(listener);return()=>{listeners.delete(listener);stop();};};
+  const respond=(request,data,error=null)=>queueMicrotask(()=>{for(const listener of listeners)listener({type:'read-result',request,data,error});});
+  host.send=message=>{
+    const a=message.type==='read-request'?message.action:null;
+    if(!a||!a.kind.startsWith('device-sync-'))return send(message);
+    state.calls.push(a.kind);
+    if(a.kind==='device-sync-status')return respond(message.request,status());
+    if(a.kind==='device-sync-pair'){
+      if(!state.approve)return respond(message.request,{status:'cancelled'});
+      state.connected=true;state.done=false;return respond(message.request,status());
+    }
+    if(a.kind==='device-sync-disconnect'){state.connected=false;state.done=false;return respond(message.request,status());}
+    if(a.kind==='device-sync-now'){
+      if(!state.connected)return respond(message.request,null,'Not connected');
+      state.done=true;
+      return respond(message.request,{...status(),status:'synced-with-conflicts',serverChanged:true,summary:{importedTitles:1,importedChapters:1,unresolvedTitles:1,membershipConflicts:0,newerLocalReadPreserved:1,remoteDeletionsRetained:1,unverifiedPageOffsets:1,outgoingProgressConflicts:1}});
+    }
+  };
+}
+export async function verifyNativeReaderDeviceSyncBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-GB',reducedMotion:'reduce'});page.setDefaultTimeout(20000);
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64');
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  try{
+    await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installNativeSyncFixture.toString()+')();localStorage.setItem("tsugi-startup-area-v1",JSON.stringify("read"));localStorage.setItem("tsugi-onboarding-complete-v1","true");localStorage.setItem("tsugi-reader-preferences",JSON.stringify({mode:"single",resume:true}));'});
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
+      return url.pathname.startsWith('/__tsugi_read/page/')?route.fulfill({contentType:'image/png',body:png}):route.continue();
+    });
+    await page.goto(origin+'/?deviceSync',{waitUntil:'domcontentloaded'});
+    await page.locator('[data-page="read"]').waitFor();
+    await page.getByRole('button',{name:'Reading settings',exact:true}).click();
+    const nav=page.getByRole('navigation',{name:'Reader settings sections'});
+    await nav.getByRole('button',{name:'Device sync',exact:true}).click();
+    const pane=page.locator('[data-ui="reader-device-sync"]');
+    await pane.getByText('Sync supported manga chapter metadata using a reachable SyncYomi server. Numeric page offsets are not uploaded or applied automatically. Remote page offsets are review suggestions only.',{exact:true}).waitFor();
+    const endpoint=pane.getByRole('textbox',{name:'SyncYomi server'}),key=pane.getByLabel('Device API key');
+    async function pair(){await endpoint.fill('https://sync.example.invalid');await key.fill('synthetic-device-token');await pane.getByRole('button',{name:'Connect device sync'}).click();}
+    await pair();await pane.getByText('Connection cancelled.',{exact:true}).waitFor();
+    assert.equal(await key.inputValue(),'');
+    assert.equal(await page.evaluate(()=>window.__nativeSyncFixture.calls.filter(x=>x==='device-sync-now').length),0);
+    await page.evaluate(()=>window.__nativeSyncFixture.approve=true);
+    await pair();await pane.getByText('Paired, not synced yet',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__nativeSyncFixture.calls.filter(x=>x==='device-sync-now').length),0);
+    const sync=async()=>{await pane.getByRole('button',{name:'Sync now',exact:true}).click();await pane.getByText('Sync finished with items to review',{exact:true}).waitFor();await pane.getByText('Chapter 1 · Unverified page 3',{exact:true}).waitFor();};
+    await sync();
+    const suggestions=pane.getByRole('region',{name:'Remote page suggestions',exact:true});
+    await page.setViewportSize({width:440,height:920});
+    assert.ok(await suggestions.evaluate(el=>el.clientWidth>=el.scrollWidth-1),'Remote review fits compact width');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'native-reader-sync-review-compact.png')});
+    await pane.getByRole('button',{name:'Disconnect',exact:true}).click();
+    await pane.getByRole('button',{name:'Connect device sync'}).waitFor();
+    assert.equal(await suggestions.count(),0,'Old pending rows are inert after disconnect');
+    await pair();await pane.getByText('Paired, not synced yet',{exact:true}).waitFor();
+    await sync();
+    await suggestions.getByRole('button',{name:'Review chapter',exact:true}).click();
+    const reader=page.locator('.tsugi-chapter-reader');
+    await reader.waitFor();
+    await page.waitForFunction(()=>document.querySelector('[data-reader-page="0"] img')?.naturalWidth>0);
+    assert.ok(await reader.locator('[data-reader-page="0"]').isVisible(),'Review opens saved local first page, not unverified remote page 3');
+    assert.equal(await reader.locator('[data-reader-page="2"]').count(),0);
+    assert.ok(await page.evaluate(()=>window.__readerFixture.progress.every(p=>p.index!==2)),'No automatic remote offset write');
+    assert.deepEqual(errors,[]);
+  }finally{await page.close();}
+  console.log('PASS native SyncYomi renderer: pair cancellation, explicit sync and conflicts, pending remote page review, disconnect makes rows inert, exact chapter opens native saved local position, no remote page-only write.');
+}
+
+function installNativePortableRestoreFixture(){
+  if(window.top!==window)return;
+  const host=window.aiostreamsApp,base=window.__readerFixture,send=host.send.bind(host),subscribe=host.subscribe.bind(host),listeners=new Set();
+  host.nativeReaderRegistry=true;base.backupPage=1;
+  const state=window.__nativePortableFixture={calls:[],approve:false};
+  host.subscribe=listener=>{listeners.add(listener);const stop=subscribe(listener);return()=>{listeners.delete(listener);stop();};};
+  const respond=(request,data,error=null)=>queueMicrotask(()=>{for(const listener of listeners)listener({type:'read-result',request,data,error});});
+  host.send=message=>{
+    const a=message.type==='read-request'?message.action:null;
+    if(a?.kind!=='restore-manga-progress')return send(message);
+    state.calls.push(structuredClone(a));
+    if(a.id!==1||a.identity!=='1'.padStart(64,'0')||a.changes.length!==1||a.changes.some(c=>'page' in c||!c.bookmark||c.expectedLastPage!==1))return respond(message.request,null,'Unexpected native portable patch');
+    if(!state.approve)return respond(message.request,{status:'cancelled'});
+    base.backupBookmarked=true;
+    return respond(message.request,{confirmed:1,total:1,complete:true,skippedPartialPages:0,nativeMetadataOnly:true});
+  };
+}
+export async function verifyNativePortableRestoreBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-GB',reducedMotion:'reduce'});page.setDefaultTimeout(20000);
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  try{
+    await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installNativePortableRestoreFixture.toString()+')();localStorage.setItem("tsugi-startup-area-v1",JSON.stringify("read"));localStorage.setItem("tsugi-onboarding-complete-v1","true");'});
+    await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    await page.locator('[data-page="read"]').waitFor();
+    await page.getByRole('button',{name:'App settings',exact:true}).click();
+    const pane=page.getByRole('region',{name:'Manga progress backup',exact:true});
+    const backup={format:'tsugi-manga-progress',version:1,manga:[{identity:'1'.padStart(64,'0'),sourceId:'12345',title:'Tsugi Original Fixture',categories:[],chapters:[{identity:'b'.padStart(64,'0'),name:'Chapter one',isRead:false,isBookmarked:true,lastPageRead:3,pageCount:4,lastReadAt:'100'}]}]};
+    const load=()=>pane.getByLabel('Preview manga progress restore',{exact:true}).setInputFiles({name:'authored.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+    await pane.getByText('Native restore does not apply incoming partial page offsets because the backup has no verified matching page manifest. Existing Reader page positions remain unchanged.',{exact:true}).waitFor();
+    await load();await pane.getByText('Additional partial positions withheld',{exact:true}).waitFor();
+    await pane.getByRole('button',{name:'Restore matched manga progress',exact:true}).click();
+    await pane.getByText(/Restore cancelled after 0 of 1 chapter changes were confirmed/).waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.backupPage),1);
+    assert.equal(await page.evaluate(()=>!!window.__readerFixture.backupBookmarked),false);
+    await page.evaluate(()=>window.__nativePortableFixture.approve=true);
+    await load();await pane.getByRole('button',{name:'Restore matched manga progress',exact:true}).click();
+    await pane.getByText(/One partial page position was not restored/).waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.backupPage),1);
+    assert.equal(await page.evaluate(()=>window.__readerFixture.backupBookmarked),true);
+    assert.ok(await page.evaluate(()=>window.__nativePortableFixture.calls.length===2&&window.__nativePortableFixture.calls.every(a=>a.changes.every(c=>!('page' in c)))));
+    assert.deepEqual(errors,[]);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'native-portable-restore-bookmark.png')});
+  }finally{await page.close();}
+  console.log('PASS native portable restore excludes incoming partial offsets in preview and mutation, preserves local page, exact native cancel and metadata confirmation.');
+}

@@ -46,7 +46,7 @@ import { LandscapeSpotlight } from '@/components/landscape-spotlight';
 import { SeriesBackdrop, type HeroCover } from './series-backdrop';
 import { lookupMissingCover, mayLookUpCover, readCoverFallback, saveCoverFallback } from './cover-fallback';
 import { ReaderSettings } from './reader-settings';
-import { DeviceSyncSettings, deviceSyncStatus, type DeviceSyncStatus } from './device-sync';
+import { DeviceSyncSettings, deviceSyncStatus, checkedDeviceSyncStatus, type DeviceSyncStatus, type RemotePageOffset } from './device-sync';
 import { ReaderImportMenu, ReaderTransferSettings, matchesTransferSettings, type ReaderTransferTarget } from './reader-transfer-settings';
 import { ReaderDownloads, DownloadFeedback, useReaderDownloads } from './reader-downloads';
 import { MAX_DOWNLOAD_SELECTION } from './reader-downloads-state';
@@ -391,11 +391,15 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   }
   function syncDevices() {
     void run(async()=>{
-      setSyncStatus(await readRequest<DeviceSyncStatus>({kind:'device-sync-now'}));
+      const status=checkedDeviceSyncStatus(await readRequest<unknown>({kind:'device-sync-now'}),nativeRegistry,nativeRegistry);
+      setSyncStatus(status);
       setSettingsReturn(null);
       await loadLibrary();
       await loadHistory();
-      if(tab!=='settings')toast.success(t({id:'Reading progress synced',message:'Reading progress synced'}));
+      if(tab!=='settings'){
+        if(status.nativeChapterSync&&(status.status==='synced-with-conflicts'||!!status.unverifiedPageOffsets))toast.info(t({id:'Sync finished with items to review. Open Device sync.',message:'Sync finished with items to review. Open Device sync.'}));
+        else toast.success(status.nativeChapterSync?t({id:'Chapter metadata synced',message:'Chapter metadata synced'}):t({id:'Reading progress synced',message:'Reading progress synced'}));
+      }
     });
   }
   React.useEffect(()=>{
@@ -891,7 +895,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       }
     });
   }
-  async function openChapter(chapter: Chapter, manga: Manga) {
+  async function openChapter(chapter: Chapter, manga: Manga, remotePageReview?:number) {
     if (!active.current) return;
     if (!reader) {
       // Only a matching mounted title can supply its original scroll position;
@@ -927,6 +931,23 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     const identity = isReaderIdentity(manga.readerIdentity) ? manga.readerIdentity : undefined;
     const index = result.isRead || !readEffectiveReaderPreferences(identity).resume ? 0 : Math.max(0, Math.min(result.lastPageRead, result.pageCount - 1));
     setReader({ chapter: { ...chapter, lastPageRead: result.lastPageRead, isRead: result.isRead }, count: result.pageCount, index, session: result.session, identity });
+    if(remotePageReview!==undefined){
+      const page=remotePageReview+1, pages=result.pageCount;
+      toast.info(page>pages?t({id:'Remote device reported page {page}, but this chapter has {pages} pages. Your saved local position was opened.',message:`Remote device reported page ${page}, but this chapter has ${pages} pages. Your saved local position was opened.`}):t({id:'Remote device reported page {page}. Compare the local artwork before navigating manually.',message:`Remote device reported page ${page}. Compare the local artwork before navigating manually.`}));
+    }
+  }
+  function reviewRemotePage(offset:RemotePageOffset) {
+    if(!syncStatus?.connected||!syncStatus.nativeChapterSync||!syncStatus.pendingOffsets?.some(row=>row.mangaId===offset.mangaId&&row.chapterId===offset.chapterId&&row.remotePageIndex===offset.remotePageIndex))return;
+    void run(async()=>{
+      // Open the exact native title/chapter at its locally saved position.
+      // No remote page offset is supplied to the native chapter/progress action.
+      const pending:{apply?:()=>void}={};
+      const data=await showManga({id:offset.mangaId,title:offset.title,inLibrary:true},true,undefined,update=>{pending.apply=update;});
+      const chapter=data?.chapters.find(item=>item.id===offset.chapterId&&item.name===offset.chapter);
+      if(!data?.manga.inLibrary||data.manga.title!==offset.title||!chapter||!pending.apply)throw Error(t({id:'The saved chapter changed. Refresh Device sync before reviewing this page.',message:'The saved chapter changed. Refresh Device sync before reviewing this page.'}));
+      setSettingsReturn(null);setSettingsPage(null);setTab('library');pending.apply();
+      await openChapter(chapter,data.manga,offset.remotePageIndex);
+    });
   }
   function showNextUnread() {
     if (!details) return;
@@ -1077,14 +1098,16 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     });
   }
   async function changeExtension(extension: Extension) {
-    if (nativeRegistry && !(extension.isInstalled ? canUninstallReaderExtension(extension,true) : canInstallReaderExtension(extension,true))) return;
+    // Capture what was selected before awaiting native review and refresh.
+    const uninstall=extension.isInstalled, packageName=extension.pkgName;
+    if (nativeRegistry && !(uninstall ? canUninstallReaderExtension(extension,true) : canInstallReaderExtension(extension,true))) return;
     setExtensionFailures((old) => { const next = { ...old }; delete next[extension.pkgName]; return next; });
     try {
-      const response=await readRequest<unknown>({ kind: extension.isInstalled ? 'uninstall-extension' : 'install-extension', package: extension.pkgName });
+      const response=await readRequest<unknown>({ kind: uninstall ? 'uninstall-extension' : 'install-extension', package: packageName });
       if(nativeRegistry) {
-        const result=extension.isInstalled ? checkedNativeUninstallResult(response,extension.pkgName) : checkedNativeExtensionResult(response,extension.pkgName,'install');
+        const result=uninstall ? checkedNativeUninstallResult(response,packageName) : checkedNativeExtensionResult(response,packageName,'install');
         if(result.status==='cancelled'){
-          toast.info(extension.isInstalled ? t({id:'Uninstall cancelled.',message:'Uninstall cancelled.'}) : t({id:'Installation cancelled.',message:'Installation cancelled.'}));
+          toast.info(uninstall ? t({id:'Uninstall cancelled.',message:'Uninstall cancelled.'}) : t({id:'Installation cancelled.',message:'Installation cancelled.'}));
           await loadExtensions(offset);
           return;
         }
@@ -1810,8 +1833,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {settingsSections.map(({ id, label }) => <button key={id} type="button" disabled={busy || transferBusy} aria-current={settingsPage === id ? 'page' : undefined} onClick={() => openSettings(id)}>{label}</button>)}
           <SelectionGlide kind="border" selection={settingsPage} keyboard/>
         </nav>}
-        {settingsPage === null ? <div className="tsugi-reading-settings-index">{settingRow(t({ id: "Extension repositories", message: "Extension repositories" }), t({ id: "Add or remove trusted extension stores.", message: "Add or remove trusted extension stores." }), 'repositories')}{settingRow(t({ id: "Reader", message: "Reader" }), t({ id: "Set the default reading layout, appearance and controls.", message: "Set the default reading layout, appearance and controls." }), 'reader')}{settingRow(t({ id: "Trackers", message: "Trackers" }), t({ id: "See tracking services available in the reading engine.", message: "See tracking services available in the reading engine." }), 'trackers')}{settingRow(t({ id: 'Import & export', message: 'Import & export' }), t({ id: 'Reader transfer settings description', message: 'Import manga lists and backups, or export your reading collection.' }), 'transfer')}{syncSupported&&settingRow(t({id:'Device sync',message:'Device sync'}),t({id:'Device sync settings description',message:'Sync manga chapter and page progress with Komikku.'}),'device-sync')}</div>
-          : settingsPage === 'device-sync' ? <DeviceSyncSettings status={syncStatus} busy={busy} run={run} onStatus={setSyncStatus} sync={syncDevices}/>
+        {settingsPage === null ? <div className="tsugi-reading-settings-index">{settingRow(t({ id: "Extension repositories", message: "Extension repositories" }), t({ id: "Add or remove trusted extension stores.", message: "Add or remove trusted extension stores." }), 'repositories')}{settingRow(t({ id: "Reader", message: "Reader" }), t({ id: "Set the default reading layout, appearance and controls.", message: "Set the default reading layout, appearance and controls." }), 'reader')}{settingRow(t({ id: "Trackers", message: "Trackers" }), t({ id: "See tracking services available in the reading engine.", message: "See tracking services available in the reading engine." }), 'trackers')}{settingRow(t({ id: 'Import & export', message: 'Import & export' }), t({ id: 'Reader transfer settings description', message: 'Import manga lists and backups, or export your reading collection.' }), 'transfer')}{syncSupported&&settingRow(t({id:'Device sync',message:'Device sync'}),nativeRegistry?t({id:'Native device sync settings description',message:'Sync chapter metadata and review remote page suggestions.'}):t({id:'Device sync settings description',message:'Sync manga chapter and page progress with Komikku.'}),'device-sync')}</div>
+          : settingsPage === 'device-sync' ? <DeviceSyncSettings status={syncStatus} busy={busy} run={run} onStatus={setSyncStatus} sync={syncDevices} onReviewOffset={nativeRegistry?reviewRemotePage:undefined}/>
           : settingsPage === 'transfer' ? <ReaderTransferSettings target={transferTarget} onTarget={setTransferTarget} busy={busy || transferBusy} onBusyChange={setTransferBusy} run={run} onLocal={openLocalComicImport} onBatch={()=>switchTab('batch')} onMalShelf={openMalShelf} onAniListShelf={()=>{setCategoryFilter(0);setLibraryView('anilist');switchTab('library');}} onFullBackup={desktopArea?.openSettings} />
           : settingsPage === 'trackers' ? <section className="tsugi-reading-settings-index">
               <h2 className="text-xl font-semibold"><Trans id="Trackers">Trackers</Trans></h2>
@@ -1895,7 +1918,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         {tab === 'updates' && updateStatus && <div className="tsugi-reader-update-status" role="status">
           <span>{updateStatus.jobsInfo.isRunning ? <Trans id="Checking library">Checking library</Trans> : <Trans id="Library update idle">Library update idle</Trans>}</span>
           {updateStatus.jobsInfo.totalJobs > 0 && <><progress max={updateStatus.jobsInfo.totalJobs} value={updateStatus.jobsInfo.finishedJobs} aria-label={t({ id: "Library update progress", message: "Library update progress" })} /><span>{updateStatus.jobsInfo.finishedJobs}/{updateStatus.jobsInfo.totalJobs}</span></>}
-          {updateStatus.jobsInfo.skippedMangasCount > 0 && <small>{updateStatus.jobsInfo.skippedMangasCount} <Trans id="titles skipped by update preferences">titles skipped by update preferences</Trans></small>}
+          {updateStatus.jobsInfo.skippedMangasCount > 0 && <small>{updateStatus.jobsInfo.skippedMangasCount} {nativeRegistry?<Trans id="titles skipped or unavailable">titles skipped or unavailable</Trans>:<Trans id="titles skipped by update preferences">titles skipped by update preferences</Trans>}</small>}
         </div>}
         {(tab === 'history' ? history : updates)?.nodes.map(entry => <button key={entry.id} type="button" className="tsugi-read-row tsugi-reader-activity-row" disabled={busy} onClick={() => void run(() => openActivity(entry))}>
           <MangaCover manga={entry.manga} imported={catalogueEntry(entry.manga)} visible={visible} fallbackEnabled={visible && coverFallback} />

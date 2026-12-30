@@ -2,13 +2,14 @@ import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { MANGA_BACKUP_LIMIT,collectLocalManga,snapshotManga,parseMangaBackup,planMangaRestore,missingTitleSources,type MangaRestorePlan } from '@/lib/backup/manga';
-import { readRequest,supportsReading } from '@/lib/hosts/shell/reading';
+import { readRequest,supportsReading,supportsNativeReaderRegistry } from '@/lib/hosts/shell/reading';
 import { applyCategoryRestore,collectLocalCategories,planCategoryRestore,type CategoryRestorePlan } from '@/lib/backup/manga-categories';
 import { reviewRestoreSection,runRestoreSection,type RestoreSectionReview } from '@/lib/backup/restore-session';
 import { restoreSessionFeedback } from './restore-session-feedback';
 import { reviewDeferredImport, applyDeferredImport } from '@/lib/backup/mal-manga';
 
 export function MangaBackupSettings({archiveEntry,importOnly=false,importLabel,onBusyChange}:{archiveEntry?:string;importOnly?:boolean;importLabel?:string;onBusyChange?:(value:boolean)=>void}={}){
+  const nativeRegistry=supportsNativeReaderRegistry();
   const [preview,setPreview]=React.useState<MangaRestorePlan|null>(null);
   const [missingReview,setMissingReview]=React.useState<ReturnType<typeof reviewDeferredImport>|null>(null);
   const [reconnect,setReconnect]=React.useState<ReturnType<typeof missingTitleSources>>([]);
@@ -48,7 +49,7 @@ export function MangaBackupSettings({archiveEntry,importOnly=false,importLabel,o
       const data=parseMangaBackup(await file.text());
       const local=await collectLocalManga(onProgress);
       const categories=await collectLocalCategories();
-      const chapters=planMangaRestore(data,local);
+      const chapters=planMangaRestore(data,local,!nativeRegistry);
       const shelves=planCategoryRestore(data,local,categories);
       const missing=new Set(chapters.rows.filter(row=>row.state==='missing').map(row=>row.sourceId+':'+row.identity));
       if(missing.size){
@@ -65,22 +66,28 @@ export function MangaBackupSettings({archiveEntry,importOnly=false,importLabel,o
     if(activeChapter()){setError(t`Close the current chapter before restoring manga progress.`);return;}
     const changes=preview.changes,missing=missingReview;setPreview(null);setMissingReview(null);setBusy(true);setError('');setNotice('');
     if(review.entry!==undefined)setCategoryPlan(null);
-    let confirmed=0;
+    let confirmed=0,skippedNativePages=preview.skippedPartialPages??0;
     const total=changes.reduce((sum,row)=>sum+row.changes.length,0);
     try{
       await runRestoreSection('manga',review.entry,review.session,async()=>{
         if(missing?.added)applyDeferredImport(missing);
         for(const row of changes){
-          const result=await readRequest<{confirmed:number;total:number;complete:boolean}>({kind:'restore-manga-progress',...row});
+          const result=await readRequest<{confirmed:number;total:number;complete:boolean;status?:'cancelled';nativeMetadataOnly?:true;skippedPartialPages?:number}>({kind:'restore-manga-progress',...row});
+          if(nativeRegistry&&result?.status==='cancelled')throw Error('native-restore-cancelled');
+          if(nativeRegistry&&(result?.nativeMetadataOnly!==true||!Number.isSafeInteger(result.skippedPartialPages)||(result.skippedPartialPages??-1)<0))throw Error('result');
+          if(nativeRegistry)skippedNativePages+=result.skippedPartialPages??0;
           if(!Number.isInteger(result.confirmed)||result.confirmed<0||result.confirmed>row.changes.length||result.total!==row.changes.length)throw Error('result');
           confirmed+=result.confirmed;onProgress(confirmed,total);
           if(!result.complete||result.confirmed!==row.changes.length)throw Error('partial');
         }
       });
       const savedMissing=missing?.added??0;
-      setNotice(savedMissing?t`Restored progress or bookmarks for ${confirmed} chapters. Saved ${savedMissing} missing titles in the library. Existing source assignments were kept.`:t`Restored progress or bookmarks for ${confirmed} chapters. Refresh your manga library to see the changes.`);
+      const baseNotice=savedMissing?t`Restored progress or bookmarks for ${confirmed} chapters. Saved ${savedMissing} missing titles in the library. Existing source assignments were kept.`:t`Restored progress or bookmarks for ${confirmed} chapters. Refresh your manga library to see the changes.`;
+      const skippedNotice=skippedNativePages===1?t`One partial page position was not restored.`:t`${skippedNativePages} partial page positions were not restored.`;
+      setNotice(nativeRegistry&&skippedNativePages?baseNotice+' '+skippedNotice:baseNotice);
     }catch(reason){
-      setError(restoreSessionFeedback(reason)??t`Restore stopped after ${confirmed} of ${total} chapter changes were confirmed. Some additional changes may have been committed. Refresh the library and preview the backup again before retrying.`);
+      if(nativeRegistry&&reason instanceof Error&&reason.message==='native-restore-cancelled')setNotice(t`Restore cancelled after ${confirmed} of ${total} chapter changes were confirmed. Previously saved or confirmed changes were retained.`);
+      else setError(restoreSessionFeedback(reason)??t`Restore stopped after ${confirmed} of ${total} chapter changes were confirmed. Some additional changes may have been committed. Refresh the library and preview the backup again before retrying.`);
     }finally{setBusy(false);setProgress('');}
   }
   async function applyCategories(){
@@ -103,6 +110,7 @@ export function MangaBackupSettings({archiveEntry,importOnly=false,importLabel,o
   return <section className="tsugi-app-general" aria-label={importLabel??t`Manga progress backup`}>
     <h3>{importLabel??t`Manga progress backup`}</h3>
     <p><Trans>Save cached reading progress, bookmarks and category names without source URLs, credentials or chapter images. Missing titles can be saved to your library before adding their original trusted source. Chapter restoration uses exact original identities only. Restore adds matched progress, categories and assignments. Existing shelves are kept, original shelf order and history timestamps are not restored.</Trans></p>
+    {nativeRegistry&&<p className="text-sm text-[--tsugi-muted]"><Trans>Native restore does not apply incoming partial page offsets because the backup has no verified matching page manifest. Existing Reader page positions remain unchanged.</Trans></p>}
     {!importOnly&&<><button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>void download()}><Trans>Export manga progress</Trans></button>
     <label className="min-w-0"><span><Trans>Preview manga progress restore</Trans></span><input type="file" accept=".json,application/json" className="tsugi-read-input w-full min-w-0 max-w-full" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';void load(file);}}/></label></>}
     {busy&&<p role="status">{progress||t`Working with manga progress…`}</p>}
@@ -114,6 +122,7 @@ export function MangaBackupSettings({archiveEntry,importOnly=false,importLabel,o
         <dt><Trans>Missing titles</Trans></dt><dd>{count('missing')}</dd>
         <dt><Trans>Unchanged titles</Trans></dt><dd>{count('unchanged')}</dd>
         <dt><Trans>Titles over restore limit</Trans></dt><dd>{count('limit')}</dd>
+        {nativeRegistry&&<><dt><Trans>Additional partial positions withheld</Trans></dt><dd>{preview.skippedPartialPages??0}</dd></>}
         <dt><Trans>Chapter changes</Trans></dt><dd>{total}</dd>
         <dt><Trans>Unmatched chapters</Trans></dt><dd>{preview.rows.reduce((sum,row)=>sum+row.unmatched,0)}</dd>
         <dt><Trans>Newer or incompatible positions kept</Trans></dt><dd>{preview.rows.reduce((sum,row)=>sum+row.kept,0)}</dd>

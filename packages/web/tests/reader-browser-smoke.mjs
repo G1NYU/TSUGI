@@ -110,7 +110,7 @@ import { verifyBrushHeadingsBrowser } from './brush-headings-browser.mjs';
 import { verifyRestoreSessionBrowser } from './restore-session-browser.mjs';
 import { verifyExtensionUpdatesBrowser } from './extension-updates-browser.mjs';
 import { verifyNativeReaderRegistryBrowser } from './native-reader-registry-browser.mjs';
-import { verifyNativeReaderDynamicMediaBrowser, verifyNativeMihonImportBrowser } from './native-reader-final-browser.mjs';
+import { verifyNativeReaderDynamicMediaBrowser, verifyNativeMihonImportBrowser, verifyNativeReaderDeviceSyncBrowser, verifyNativePortableRestoreBrowser } from './native-reader-final-browser.mjs';
 import { verifyMihonImportBrowser } from './mihon-import-browser.mjs';
 import { verifyMalMangaBrowser, verifyMalMangaCoverBatchBrowser } from './mal-manga-browser.mjs';
 import { verifyMusicMiniMascotBrowser } from './music-mini-mascot-browser.mjs';
@@ -1113,6 +1113,8 @@ readerSmoke: try {
     ['verifySoundCloudBrowser', browser => verifySoundCloudBrowser({ browser, origin, installDesktopFixture })],
     ['verifyRestoreSessionBrowser', browser => verifyRestoreSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyNativeReaderDynamicMediaBrowser', browser=>verifyNativeReaderDynamicMediaBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyNativeReaderDeviceSyncBrowser', browser=>verifyNativeReaderDeviceSyncBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyNativePortableRestoreBrowser', browser=>verifyNativePortableRestoreBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyNativeMihonImportBrowser', browser=>verifyNativeMihonImportBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyNativeReaderRegistryBrowser', browser => verifyNativeReaderRegistryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyExtensionUpdatesBrowser', browser => verifyExtensionUpdatesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
