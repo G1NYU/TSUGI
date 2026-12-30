@@ -1198,6 +1198,8 @@ const identity=(kind,id)=>({kind,engine:"hybrid-lab",id});
         assert!(done,"actual WebView synthetic flow failed");
         // The lab host is already closed but its immutable package pins are retained.
         assert!(std::fs::OpenOptions::new().append(true).open(root.join("fixture.jar")).is_err());
+        let deadline=Instant::now()+Duration::from_secs(2);
+        while worker.admission.lock().unwrap().pending!=0 { assert!(Instant::now()<deadline);thread::sleep(Duration::from_millis(10)); }
         let (ready,reply)=mpsc::sync_channel(1);
         worker.prepare_update(move|r|{let _=ready.send(r.map(|_|()));}).unwrap();
         reply.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
