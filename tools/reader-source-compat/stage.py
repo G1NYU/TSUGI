@@ -27,10 +27,68 @@ for p in sorted((src/"eu/kanade/tachiyomi").rglob("*.kt")):
     rel=p.relative_to(src).as_posix()
     if "/source/local/" not in rel and "/util/storage/" not in rel and rel.endswith(".kt"):source(rel)
 for tail in ["manga/impl/util/AndroidManifestParser.kt","manga/impl/util/PackageTools.kt",
-            "manga/impl/util/BytecodeEditor.kt","manga/impl/util/ChildFirstURLClassLoader.kt",
+            "manga/impl/util/ChildFirstURLClassLoader.kt",
             "manga/impl/util/lang/RxCoroutineBridge.kt","manga/impl/util/lang/JsonObject.kt",
             "manga/impl/util/source/StubSource.kt","manga/impl/util/storage/ImageUtil.kt"]:
     source("suwayomi/tachidesk/"+tail)
+# JAR-first: no APK conversion, installation or dynamic DEX/JAR discovery.
+# Preserve method/class signatures but reject before touching filesystem.
+loader=dst/"suwayomi/tachidesk/manga/impl/util/PackageTools.kt"
+m=loader.read_text()
+m=re.sub(r"^import com\.googlecode\.(?:d2j|dex2jar)\.[^\n]+\n","",m,flags=re.M)
+start=m.index("    /**\n     * Convert dex to jar")
+end=m.index("    /** A modified version",start)
+m=m[:start]+'''    /** JAR-only host: native admission supplies an already reviewed signed JAR. */
+    @Suppress("UNUSED_PARAMETER")
+    fun dex2jar(dexFile: Path, jarFile: Path) {
+        throw UnsupportedOperationException("APK conversion is not supported")
+    }
+
+'''+m[end:]
+loader.write_text(m)
+ip=root/"AndroidCompat/src/main/java/xyz/nulldev/androidcompat/pm/InstalledPackage.kt"
+m=ip.read_text().replace("import com.googlecode.d2j.dex.Dex2jar\n","").replace("import com.android.apksig.ApkVerifier\n","")
+start=m.index("    fun verify(): Boolean")
+end=m.index("    companion object",start)
+m=m[:start]+'''    fun verify(): Boolean = false
+
+    fun writeIcon() {
+        throw UnsupportedOperationException("APK installation is not supported")
+    }
+
+    fun writeJar() {
+        throw UnsupportedOperationException("APK conversion is not supported")
+    }
+
+'''+m[end:]
+ip.write_text(m)
+controller=root/"AndroidCompat/src/main/java/xyz/nulldev/androidcompat/pm/PackageController.kt"
+m=controller.read_text().replace("import net.dongliu.apk.parser.ApkParsers\n","")
+start=m.index("    private fun findRoot(")
+end=m.index("    fun listInstalled()",start)
+m=m[:start]+'''    @Suppress("UNUSED_PARAMETER")
+    fun installPackage(apk: File, allowReinstall: Boolean) {
+        throw UnsupportedOperationException("APK installation is not supported")
+    }
+
+'''+m[end:]
+start=m.index("    fun findJarFromApk(")
+m=m[:start]+'''    @Suppress("UNUSED_PARAMETER")
+    fun findJarFromApk(apkFile: File): File? {
+        throw UnsupportedOperationException("APK loading is not supported")
+    }
+}
+'''
+controller.write_text(m)
+dex=root/"AndroidCompat/src/main/java/dalvik/system/BaseDexClassLoader.java"
+m=dex.read_text()
+m=m.replace("    private PackageController controller = KoinGlobalHelper.instance(PackageController.class);\n","")
+start=m.index("        URL[] urls = Arrays.stream(")
+end=m.index("        realClassloader = new URLClassLoader(urls, parent);",start)+len("        realClassloader = new URLClassLoader(urls, parent);")
+m=m[:start]+'''        throw new UnsupportedOperationException("Dynamic APK/DEX/JAR loading is not supported");
+'''+m[end:]
+dex.write_text(m)
+
 # Preserve upstream MPL file header and public ABI, no SQL or extension path fallback.
 p=src/"suwayomi/tachidesk/manga/impl/util/source/GetSource.kt"
 orig=p.read_text(encoding="utf-8")
@@ -94,10 +152,52 @@ m=m[:start]+'''private fun prepareWebView() {
 }
 
 '''+m[end:]
-check("        loaded.forEach { sources[it.id] = it }" in m,"authored fixture registration")
-m=m.replace("        loaded.forEach { sources[it.id] = it }",
-    "        loaded.forEach { sources[it.id] = it; GetSource.registerSource(it.id to it) }\n"+
-    "        check(runBlocking { loaded.all { GetSource.getSourceOrNull(it.id) === it } && GetSource.getSourceOrNull(Long.MIN_VALUE) == null })")
+# No copied writable fixture or persisted-JAR scanner: only exact signed input
+# admitted by the unchanged hash/signature gate at the start of main.
+start=m.index("private fun registryFile()")
+end=m.index("private fun loadJar(",start)
+m=m[:start]+m[end:]
+start=m.index("private fun source(id: Long): HttpSource {")
+end=m.index("private fun sha256(file: Path)",start)
+m=m[:start]+'''private fun source(id: Long): HttpSource =
+    sources[id] as? HttpSource ?: throw ApiError(404, "unknown_source", "Source not admitted to this session")
+
+'''+m[end:]
+start=m.index("@Synchronized\nprivate fun install(")
+end=m.index("/** Runs a call into extension code",start)
+m=m[:start]+m[end:]
+m=m.replace("private lateinit var extDir: Path\n","").replace("private val loadedPkgs = ConcurrentHashMap.newKeySet<String>()\n","")
+m=m.replace("    listOf(dirs.dataRoot, dirs.extensionsRoot).forEach { File(it).mkdirs() }\n    extDir = Path.of(dirs.extensionsRoot)\n","    check(Files.isDirectory(Path.of(dirs.dataRoot)))\n")
+start=m.index('        val ext = install(buildJsonObject {')
+end=m.index('        phase = "wire"',start)
+m=m[:start]+'''        val absent = dataDir.resolve("must-not-exist.apk")
+        val output = dataDir.resolve("must-not-exist.jar")
+        val uncreatedPackage = dataDir.resolve("must-not-exist-package")
+        check(runCatching { PackageTools.dex2jar(absent, output) }.exceptionOrNull() is UnsupportedOperationException)
+        val packageProbe = xyz.nulldev.androidcompat.pm.InstalledPackage(uncreatedPackage.toFile())
+        check(!packageProbe.verify())
+        check(runCatching { packageProbe.writeJar() }.exceptionOrNull() is UnsupportedOperationException)
+        check(runCatching { packageProbe.writeIcon() }.exceptionOrNull() is UnsupportedOperationException)
+        val packageController = xyz.nulldev.androidcompat.pm.PackageController()
+        check(runCatching { packageController.installPackage(absent.toFile(),true) }.exceptionOrNull() is UnsupportedOperationException)
+        check(runCatching { packageController.findJarFromApk(absent.toFile()) }.exceptionOrNull() is UnsupportedOperationException)
+        check(runCatching { dalvik.system.BaseDexClassLoader(output.toString(),null,null,ClassLoader.getSystemClassLoader()) }.exceptionOrNull() is UnsupportedOperationException)
+        check(!Files.exists(absent) && !Files.exists(output) && !Files.exists(uncreatedPackage))
+        val found = declared(fixture)
+        check(found.pkg=="tsugi.bench" && found.versionCode==16001)
+        val loaded = loadJar(fixture.absolutePathString(),found.className)
+        check(loaded.map { it.id }.toSet()==ALLOWED_SOURCES)
+        loaded.forEach {
+            check(Path.of(it.javaClass.protectionDomain.codeSource.location.toURI()) == fixture)
+            check(sources.putIfAbsent(it.id,it)==null)
+            GetSource.registerSource(it.id to it)
+        }
+        check(runBlocking { loaded.all { GetSource.getSourceOrNull(it.id) === it } && GetSource.getSourceOrNull(Long.MIN_VALUE) == null })
+        installed[found.pkg] = found.installed(fixture,loaded)
+        check(sha256(fixture)==expected)
+        check(installed.keys==setOf("tsugi.bench") && sources.keys==ALLOWED_SOURCES)
+'''+m[end:]
+
 check("rootClass.protectionDomain.codeSource.location == PipeReply::class.java.protectionDomain.codeSource.location" in m,"exact old origin check")
 m=m.replace("rootClass.protectionDomain.codeSource.location == PipeReply::class.java.protectionDomain.codeSource.location",
             "rootClass.protectionDomain.codeSource.location == GlobalConfigManager::class.java.protectionDomain.codeSource.location")

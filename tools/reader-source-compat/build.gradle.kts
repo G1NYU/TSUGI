@@ -20,6 +20,7 @@ allprojects {
 subprojects {
     dependencyLocking { lockAllConfigurations() }
     configurations.configureEach {
+        exclude(group = "de.femtopedia.dex2jar")
         // Gradle forbids failOnDynamicVersions together with dependency locking.
         // Lock exactly resolved versions; report/reject unbounded selectors up front.
         resolutionStrategy.eachDependency {

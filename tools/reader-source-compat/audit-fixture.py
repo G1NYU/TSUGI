@@ -19,6 +19,9 @@ for index,(coord,raw) in enumerate(rows):
     if path.suffix==".pom":
         entries.append({"coordinate":coord,"kind":"pom-only","sha256":sha(path),"bytes":path.stat().st_size});continue
     need(path.suffix==".jar",("non-JAR input",coord,path.name))
+    need(not coord.startswith("de.femtopedia.dex2jar:"),"DEX converter dependency is forbidden in JAR-only candidate")
+    if coord=="org.bouncycastle:bcprov-jdk18on:1.85.2":
+        need(sha(path)=="986b0fb92ec10e0c66b43e036ce0077e6150cfaecd1db9fb92b56672e157afe5","signed Bouncy Castle changed")
     if not coord.startswith("project "):
         group,artifact,version=coord.split(":",2);versions[group+":"+artifact].add(version)
     else: group=artifact=version=None
@@ -54,7 +57,7 @@ def android_override(n,v):
     a={x["coordinate"] for x in v}
     return n.startswith(("android/","androidx/")) and "project :AndroidCompat" in a and len(a)==2 and any(":android-jar:" in x for x in a)
 unexpected={n:v for n,v in overlaps.items() if not android_override(n,v)}
-witness={"artifactInventory":entries,"forbiddenClasses":bad,"allCrossArtifactDuplicates":overlaps,"unreviewedDuplicates":unexpected,"sourceOnlyBuild":True,"productReady":False}
+witness={"artifactInventory":entries,"forbiddenClasses":bad,"allCrossArtifactDuplicates":overlaps,"unreviewedDuplicates":unexpected,"sourceOnlyBuild":True,"productReady":False,"apkConversionSupported":False,"dynamicDexJarLoading":False}
 (project/"dependency-audit.json").write_text(json.dumps(witness,sort_keys=True,indent=2))
 print("MINIMAL_THIN_RUNTIME",len(entries),"artifacts",len(classes),"classes",len(overlaps),"cross-artifact duplicates",len(unexpected),"unreviewed, forbidden",len(bad),flush=True)
 need(not bad,("forbidden server classes",bad[:20]))
@@ -90,11 +93,18 @@ end=verify.index("p=spawn()",start)
 verify=verify[:start]+'''def assert_no_sockets(p):
     fds=pathlib.Path("/proc")/str(p.pid)/"fd"
     assert fds.is_dir()
-    own=[str(os.readlink(f)) for f in fds.iterdir() if f.exists() or f.is_symlink()]
+    own=[]
+    for f in fds.iterdir():
+        try:own.append(str(os.readlink(f)))
+        except FileNotFoundError:pass
     assert not any(v.startswith("socket:") for v in own), ("unexpected socket",own)
 '''+verify[end:]
 v=project/"verify-thin-authored.py";v.write_text(verify)
 # This is only the owned synthetic fixture, no real publisher JAR/network.
 env={**os.environ,"TSUGI_MANGO_PIPE_BUNDLE":str(bundle),"TSUGI_MANGO_PIPE_MANIFEST_SHA256":sha(mf)}
 subprocess.run([sys.executable,str(v)],env=env,check=True)
+runs=pathlib.Path(os.environ["RUNNER_TEMP"])/"tsugi-mango-pipe-runs"
+need(not list(runs.rglob("*.jar")),"fixture wrote executable JAR under writable data")
+for row in manifest["files"]:need(sha(bundle/row["path"])==row["sha256"],"fixture mutated immutable input")
+print("JAR_ONLY_NEGATIVE_APK_DYNAMIC_LOAD_AND_NO_WRITABLE_JARS_GREEN",flush=True)
 print("MINIMAL_SOURCE_AUTHORED_FIXTURE_GREEN",sha(mf),flush=True)

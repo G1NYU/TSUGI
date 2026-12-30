@@ -1,4 +1,4 @@
-name: Minimal source compatibility assembly (authored fixture only)
+name: JAR-only source compatibility assembly (authored fixture only)
 on:
   push:
     branches: [research/tsugi-reader-source-compat-assembly]
