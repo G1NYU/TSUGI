@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "fixture_only": true,
+  "target_version": "1.1.11",
+  "commit": "ef989756554cc4def85fefe202ccefd88f651e3c",
+  "setup_sha256": "ed8b3e6dc962944010d93a1e8f2e8a944abe662540ebb0a0f8f9941c323be47b",
+  "zip_sha256": "58e3be8450b24cc046c18cb92b74602bd347482fab2afafbd49e60c177518b03",
+  "manifest_sha256": "a39c8cf664a65b6a1b10f062502f11ba84030df436bd46a5d852f43ab0a084b4",
+  "producer_run": 52754997947,
+  "producer_head_sha": "b0b68ef8b6a39ad2572df180cbb3b3833e1e707a",
+  "producer_branch": "research/tsugi-1.1.11-package-recovery-2",
+  "artifact_id": 18243895910,
+  "artifact_archive_sha256": "0ff76dce4c7b397ca5281a034e23270d39e31fe4af5e7ce227519d02bcb43ca7",
+  "artifact_name": "tsugi-v1.1.11-test-windows-x64"
+}
