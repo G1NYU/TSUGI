@@ -6,7 +6,7 @@ use std::{
     collections::HashSet,
     fmt, io::Read,
     net::{IpAddr, SocketAddr},
-    sync::{atomic::{AtomicBool, Ordering}, Mutex},
+    sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -80,10 +80,18 @@ pub struct Reply {
     // No remote headers, redirects, cookies, auth challenges, or raw exception.
     pub body: Vec<u8>,
 }
-struct State { next_seq: u64, sent: u8, last_send: Option<Instant> }
+struct State { next_seq: u64, sent: u8 }
+/// Native session owns one shared entry per admitted source. Never constructed from child frames.
+struct SourceRate { source: String, gap: Duration, last: Mutex<Option<Instant>> }
+impl SourceRate {
+    fn new(policy: &Policy) -> Arc<Self> {
+        Arc::new(Self {source:policy.source.clone(),gap:policy.min_gap,last:Mutex::new(None)})
+    }
+}
 struct Broker {
     policy: Policy,
     state: Mutex<State>,
+    source_rate: Arc<SourceRate>,
     deadline: Instant,
 }
 fn canonical_source(value: &str) -> bool {
@@ -304,9 +312,9 @@ fn remaining(cancel: &AtomicBool, deadline: Instant) -> Result<Duration, Failure
     if cancel.load(Ordering::Acquire) { return Err(Failure::Cancelled); }
     deadline.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()).ok_or(Failure::Timeout)
 }
-fn before_send(state: &mut State, gap: Duration, cancel: &AtomicBool, deadline: Instant) -> Result<Duration, Failure> {
+fn before_send(state: &mut State, last_send: &mut Option<Instant>, gap: Duration, cancel: &AtomicBool, deadline: Instant) -> Result<Duration, Failure> {
     if state.sent>=MAX_NETWORK_CALLS { return Err(Failure::Rejected); }
-    if let Some(last)=state.last_send {
+    if let Some(last)=*last_send {
         while let Some(left)=(last+gap).checked_duration_since(Instant::now()) {
             if left.is_zero() { break; }
             let time=remaining(cancel,deadline)?;
@@ -314,7 +322,7 @@ fn before_send(state: &mut State, gap: Duration, cancel: &AtomicBool, deadline: 
         }
     }
     let time=remaining(cancel,deadline)?;
-    state.sent+=1; state.last_send=Some(Instant::now());
+    state.sent+=1; *last_send=Some(Instant::now());
     Ok(time)
 }
 fn one_header<'a>(map: &'a HeaderMap,name:&str) -> Result<Option<&'a str>,Failure> {
@@ -420,8 +428,14 @@ fn cancellable_send(agent:Agent, admitted:&Admitted<'_>, method:Method, body:&[u
     result
 }
 impl Broker {
+    #[cfg(test)]
     fn new(policy:Policy,deadline:Instant)->Self {
-        Self{policy,state:Mutex::new(State{next_seq:1,sent:0,last_send:None}),deadline:deadline.min(Instant::now()+MAX_OPERATION)}
+        let rate=SourceRate::new(&policy);
+        Self::with_source(policy,deadline,rate).unwrap()
+    }
+    fn with_source(policy:Policy,deadline:Instant,source_rate:Arc<SourceRate>)->Result<Self,Failure> {
+        if source_rate.source!=policy.source||source_rate.gap!=policy.min_gap{return Err(Failure::Rejected);}
+        Ok(Self{policy,state:Mutex::new(State{next_seq:1,sent:0}),source_rate,deadline:deadline.min(Instant::now()+MAX_OPERATION)})
     }
     pub fn execute(&self,meta:&[u8],body:&[u8],cancel:&AtomicBool)->Result<Reply,Failure> {
         self.execute_with(meta,body,cancel,public_agent)
@@ -435,11 +449,12 @@ impl Broker {
         }
         let mut state=self.state.try_lock().map_err(|_|Failure::Busy)?;
         if req.seq!=state.next_seq{return Err(Failure::Rejected);}
+        let mut last_send=self.source_rate.last.try_lock().map_err(|_|Failure::Busy)?;
         state.next_seq=state.next_seq.checked_add(1).ok_or(Failure::Rejected)?;
         let mut admitted=self.policy.admit(&req,body)?;
         let mut hops=0usize;
         loop {
-            let time=before_send(&mut state,self.policy.min_gap,cancel,self.deadline)?;
+            let time=before_send(&mut state,&mut last_send,self.source_rate.gap,cancel,self.deadline)?;
             let agent=make(admitted.route.host,time);
             match cancellable_send(agent,&admitted,req.method,body,cancel,self.deadline)? {
                 Hop::Reply{status,mime,body}=>return Ok(Reply{seq:req.seq,source:self.policy.source.clone(),status,mime,body}),
@@ -738,12 +753,15 @@ mod tests {
         stall.wire=b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 32\r\n\r\n".to_vec();
         stall.hold=Duration::from_millis(1500);
         let f=Fixture::start(vec![stall]);
-        let b=Broker::new(policy(),Instant::now()+Duration::from_secs(6));let c=AtomicBool::new(false);
+        let rate=SourceRate::new(&policy());let b=Broker::with_source(policy(),Instant::now()+Duration::from_secs(6),rate.clone()).unwrap();
+        let other=Broker::with_source(policy(),Instant::now()+Duration::from_secs(6),rate).unwrap();
+        let c=AtomicBool::new(false);
         thread::scope(|scope|{
             let task=scope.spawn(||b.execute_with(&normal(1,"/catalogue"),&[],&c,|h,d|f.agent(h,d)));
             let end=Instant::now()+Duration::from_secs(3);
             while f.seen.load(O::Acquire)==0{assert!(Instant::now()<end);thread::sleep(Duration::from_millis(10));}
             assert!(matches!(b.execute_with(&normal(2,"/catalogue"),&[],&c,never),Err(Failure::Busy)));
+            assert!(matches!(other.execute_with(&normal(1,"/catalogue"),&[],&c,never),Err(Failure::Busy)));
             let start=Instant::now();c.store(true,O::Release);
             assert!(matches!(task.join().unwrap(),Err(Failure::Cancelled)));
             assert!(start.elapsed()<Duration::from_secs(1),"cancel waited for response instead of shutdown");
@@ -760,4 +778,21 @@ mod tests {
         assert!(start.elapsed()<Duration::from_secs(1));f.finish(1);
         println!("BROKER_REAL_TLS_ABSOLUTE_DEADLINE_OK");
     }
+    #[test]
+    fn native_source_rate_survives_distinct_operations(){
+        let f=Fixture::start(vec![
+            plan("GET /catalogue HTTP/1.1","200 OK","Content-Type: application/json\r\n",b"{}"),
+            plan("GET /catalogue HTTP/1.1","200 OK","Content-Type: application/json\r\n",b"{}"),
+        ]);
+        let shared=SourceRate::new(&policy());let c=AtomicBool::new(false);
+        let b1=Broker::with_source(policy(),Instant::now()+Duration::from_secs(4),shared.clone()).unwrap();
+        let start=Instant::now();
+        b1.execute_with(&normal(1,"/catalogue"),&[],&c,|h,d|f.agent(h,d)).unwrap();
+        drop(b1);
+        let b2=Broker::with_source(policy(),Instant::now()+Duration::from_secs(4),shared).unwrap();
+        b2.execute_with(&normal(1,"/catalogue"),&[],&c,|h,d|f.agent(h,d)).unwrap();
+        assert!(start.elapsed()>=Duration::from_millis(250));
+        f.finish(2);println!("BROKER_SHARED_NATIVE_SOURCE_RATE_ACROSS_OPERATIONS_OK");
+    }
+
 }
