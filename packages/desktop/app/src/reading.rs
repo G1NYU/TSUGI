@@ -462,7 +462,7 @@ impl Worker {
                         Ok(EngineRoute::HybridLab(action)) => {
                             use aiostreams_desktop_core::read_runtime::hybrid_lab::HybridResponse;
                             let other = reader.is_some() || redo.has_host() || searches.iter().any(|work| !work.is_finished()) || novels.has_active_session();
-                            let chapter_open=matches!(&action, aiostreams_desktop_core::read_engines::HybridAction::Chapter);
+                            let chapter_open=matches!(&action, aiostreams_desktop_core::read_engines::HybridAction::Chapter(_));
                             let result = hybrid.execute(action, &runtime.with_file_name("read-tools-hybrid-lab"), &stopped, other)
                                 .and_then(|response| match response {
                                     HybridResponse::Data(value) => Ok(value),
@@ -1132,14 +1132,21 @@ const identity=(kind,id)=>({kind,engine:"hybrid-lab",id});
  const details=await send({kind:"manga",manga:manga.identity});
  let chapter=details.chapters[0];if(chapter.identity.id!=="922337203685477000:fixture-chapter")throw Error("chapter identity");
  document.querySelector("#chapter").textContent=chapter.title;
+ if(inventory.totalCount!==2||inventory.nodes[1].identity.id!=="-922337203685477000")throw Error("factory IDs");
+ const second=await send({kind:"catalogue",source:source.identity,mode:"search",query:"synthetic",page:2});
+ if(!list.hasNextPage||second.hasNextPage||second.items[0].identity.id!=="922337203685477000:fixture-title2")throw Error("pagination");
+ const filters=await send({kind:"hybrid-filters",source:source.identity});if(filters.filters[0].values[1]!=="Second")throw Error("filters");
+ const filtered=await send({kind:"hybrid-filtered-search",source:source.identity,query:"synthetic",page:1,selection:1});
+ if(filtered.items[0].identity.id!==second.items[0].identity.id||filtered.hasNextPage)throw Error("filtered result");
+ const prefs=await send({kind:"hybrid-preferences",source:source.identity});if(prefs.preferences[0].value!==false||prefs.preferences[1].value!=="compact")throw Error("preferences");
+ const saved=await send({kind:"hybrid-set-preference",source:source.identity,position:1,key:"fixture_layout",value:"comfortable"});if(saved.preferences[1].value!=="comfortable")throw Error("preference update");
+ if(chapter.dateUpload!==1735689600000||chapter.scanlator!=="TSUGI Lab")throw Error("chapter metadata");
  const opened=await send({kind:"chapter",chapter:chapter.identity});
  let blocked=false;try{await send({kind:"source-inventory",engine:"suwayomi"});}catch(err){blocked=true;}if(!blocked)throw Error("legacy admitted while hybrid active");
  const page=await send({kind:"session-page",chapter:chapter.identity,session:opened.session,index:0});
  if(page.index!==0||page.session!==opened.session)throw Error("page binding");
  let image=document.querySelector("#page");image.src=page.path;await image.decode();
  if(image.naturalWidth!==1||image.naturalHeight!==1)throw Error("image decode");
- const filters=await send({kind:"hybrid-filters",source:source.identity});if(filters.filters.length!==0)throw Error("filters");
- const prefs=await send({kind:"hybrid-preferences",source:source.identity});if(prefs.preferences.length!==0)throw Error("preferences");
  const close=await send({kind:"close-chapter",chapter:chapter.identity,session:opened.session});if(!close.closed)throw Error("close");
  const stale=await fetch(page.path,{cache:"no-store"});if(stale.status!==404)throw Error("stale image accepted");
  window.ipc.postMessage(JSON.stringify({done:true}));

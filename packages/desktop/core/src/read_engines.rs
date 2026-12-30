@@ -131,6 +131,10 @@ pub enum EngineReadRequest {
     HybridFilters { source: ReaderIdentity },
     #[cfg(all(windows, feature = "reader-hybrid-lab"))]
     HybridPreferences { source: ReaderIdentity },
+    #[cfg(all(windows, feature = "reader-hybrid-lab"))]
+    HybridFilteredSearch { source: ReaderIdentity, page:u32, query:String, selection:u8 },
+    #[cfg(all(windows, feature = "reader-hybrid-lab"))]
+    HybridSetPreference { source: ReaderIdentity, position:u8, key:String, value:serde_json::Value },
 }
 
 /// A validated, explicit operation for the reviewed Redo backend. These IDs
@@ -432,32 +436,56 @@ pub fn project_redo_inventory(bytes: &[u8]) -> Result<serde_json::Value, &'stati
 #[cfg(all(windows, feature = "reader-hybrid-lab"))]
 pub const HYBRID_SOURCE: &str = "922337203685477000";
 #[cfg(all(windows, feature = "reader-hybrid-lab"))]
+pub const HYBRID_OTHER: &str = "-922337203685477000";
+#[cfg(all(windows, feature = "reader-hybrid-lab"))]
 pub const HYBRID_MANGA: &str = "922337203685477000:fixture-title";
 #[cfg(all(windows, feature = "reader-hybrid-lab"))]
 pub const HYBRID_CHAPTER: &str = "922337203685477000:fixture-chapter";
 
 #[cfg(all(windows, feature = "reader-hybrid-lab"))]
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub struct HybridEntry { pub source:&'static str, pub second:bool }
+#[cfg(all(windows, feature = "reader-hybrid-lab"))]
+impl HybridEntry {
+    pub fn id(self, chapter:bool)->String {
+        format!("{}:fixture-{}{}",self.source,if chapter{"chapter"}else{"title"},if self.second{"2"}else{""})
+    }
+}
+#[cfg(all(windows, feature = "reader-hybrid-lab"))]
 #[derive(Debug)]
 pub enum HybridAction {
     Inventory,
-    Catalogue { mode: EngineCatalogueMode, query: Option<String> },
-    Manga,
-    Chapter,
-    Page { session: String },
-    Close { session: String },
-    Filters,
-    Preferences,
+    Catalogue { source:&'static str, page:u32, mode: EngineCatalogueMode, query: Option<String>, selection:Option<u8> },
+    Manga(HybridEntry),
+    Chapter(HybridEntry),
+    Page { entry:HybridEntry, session: String },
+    Close { entry:HybridEntry, session: String },
+    Filters(&'static str),
+    Preferences(&'static str),
+    SetPreference { source:&'static str, position:u8, key:String, value:serde_json::Value },
 }
 
 #[cfg(all(windows, feature = "reader-hybrid-lab"))]
-fn hybrid_identity(identity: &ReaderIdentity, kind: IdentityKind) -> Result<(), &'static str> {
-    let valid = match (identity, kind) {
-        (ReaderIdentity::Source { engine: ReaderEngine::HybridLab, id }, IdentityKind::Source) => id == HYBRID_SOURCE,
-        (ReaderIdentity::Manga { engine: ReaderEngine::HybridLab, id }, IdentityKind::Manga) => id == HYBRID_MANGA,
-        (ReaderIdentity::Chapter { engine: ReaderEngine::HybridLab, id }, IdentityKind::Chapter) => id == HYBRID_CHAPTER,
-        _ => false,
+fn hybrid_source(identity:&ReaderIdentity)->Result<&'static str,&'static str>{
+    match identity {
+        ReaderIdentity::Source{engine:ReaderEngine::HybridLab,id} if id==HYBRID_SOURCE=>Ok(HYBRID_SOURCE),
+        ReaderIdentity::Source{engine:ReaderEngine::HybridLab,id} if id==HYBRID_OTHER=>Ok(HYBRID_OTHER),
+        _=>Err(INVALID_ID),
+    }
+}
+#[cfg(all(windows, feature = "reader-hybrid-lab"))]
+fn hybrid_entry(identity:&ReaderIdentity, chapter:bool)->Result<HybridEntry,&'static str>{
+    let id=match (identity,chapter){
+        (ReaderIdentity::Manga{engine:ReaderEngine::HybridLab,id},false)
+        |(ReaderIdentity::Chapter{engine:ReaderEngine::HybridLab,id},true)=>id,
+        _=>return Err(INVALID_ID),
     };
-    if valid { Ok(()) } else { Err(INVALID_ID) }
+    for source in [HYBRID_SOURCE,HYBRID_OTHER] {
+        for second in [false,true]{
+            let entry=HybridEntry{source,second};if id==&entry.id(chapter){return Ok(entry)}
+        }
+    }
+    Err(INVALID_ID)
 }
 
 #[cfg(all(windows, feature = "reader-hybrid-lab"))]
@@ -478,8 +506,8 @@ impl EngineReadRequest {
             Self::Sources { engine: ReaderEngine::HybridLab }
             | Self::SourceInventory { engine: ReaderEngine::HybridLab } => HybridAction::Inventory,
             Self::Catalogue { source, page, mode, query } if source.engine() == ReaderEngine::HybridLab => {
-                hybrid_identity(source, IdentityKind::Source)?;
-                if *page != 1 { return Err(INVALID_ID); }
+                let source=hybrid_source(source)?;
+                if !(1..=2).contains(page) { return Err(INVALID_ID); }
                 let query = match (mode, query) {
                     (EngineCatalogueMode::Search, Some(query)) if valid_redo_text(query.trim(), 300, false) =>
                         Some(query.trim().to_owned()),
@@ -487,32 +515,39 @@ impl EngineReadRequest {
                     (_, None) => None,
                     _ => return Err(INVALID_ID),
                 };
-                HybridAction::Catalogue { mode: *mode, query }
+                HybridAction::Catalogue { source,page:*page, mode: *mode, query,selection:None }
             }
             Self::Manga { manga } if manga.engine() == ReaderEngine::HybridLab => {
-                hybrid_identity(manga, IdentityKind::Manga)?;
-                HybridAction::Manga
+                HybridAction::Manga(hybrid_entry(manga,false)?)
             }
             Self::Chapter { chapter } if chapter.engine() == ReaderEngine::HybridLab => {
-                hybrid_identity(chapter, IdentityKind::Chapter)?;
-                HybridAction::Chapter
+                HybridAction::Chapter(hybrid_entry(chapter,true)?)
             }
             Self::SessionPage { chapter, session, index } if chapter.engine() == ReaderEngine::HybridLab => {
-                hybrid_identity(chapter, IdentityKind::Chapter)?;
+                let entry=hybrid_entry(chapter,true)?;
                 if *index != 0 { return Err(INVALID_ID); }
-                HybridAction::Page { session: hybrid_token(session)? }
+                HybridAction::Page { entry,session: hybrid_token(session)? }
             }
             Self::CloseChapter { chapter, session } if chapter.engine() == ReaderEngine::HybridLab => {
-                hybrid_identity(chapter, IdentityKind::Chapter)?;
-                HybridAction::Close { session: hybrid_token(session)? }
+                HybridAction::Close { entry:hybrid_entry(chapter,true)?,session: hybrid_token(session)? }
             }
             Self::HybridFilters { source } => {
-                hybrid_identity(source, IdentityKind::Source)?;
-                HybridAction::Filters
+                HybridAction::Filters(hybrid_source(source)?)
             }
             Self::HybridPreferences { source } => {
-                hybrid_identity(source, IdentityKind::Source)?;
-                HybridAction::Preferences
+                HybridAction::Preferences(hybrid_source(source)?)
+            }
+            Self::HybridFilteredSearch{source,page,query,selection}=>{
+                if !(1..=2).contains(page)||*selection>1||!valid_redo_text(query.trim(),300,false){return Err(INVALID_ID)}
+                HybridAction::Catalogue{source:hybrid_source(source)?,page:*page,mode:EngineCatalogueMode::Search,query:Some(query.trim().to_owned()),selection:Some(*selection)}
+            }
+            Self::HybridSetPreference{source,position,key,value}=>{
+                if !match (*position,key.as_str()){
+                    (0,"fixture_switch")=>value.is_boolean(),
+                    (1,"fixture_layout")=>matches!(value.as_str(),Some("compact"|"comfortable")),
+                    _=>false,
+                }{return Err(INVALID_ID)}
+                HybridAction::SetPreference{source:hybrid_source(source)?,position:*position,key:key.clone(),value:value.clone()}
             }
             _ => return Ok(None),
         };
@@ -607,7 +642,7 @@ impl EngineReadRequest {
                     session: redo_token(session)? })),
             Self::SessionPage { .. } => return Err(NOT_IMPLEMENTED),
             #[cfg(all(windows, feature = "reader-hybrid-lab"))]
-            Self::HybridFilters { .. } | Self::HybridPreferences { .. } => return Err(NOT_IMPLEMENTED),
+            Self::HybridFilters { .. } | Self::HybridPreferences { .. } | Self::HybridFilteredSearch { .. } | Self::HybridSetPreference { .. } => return Err(NOT_IMPLEMENTED),
             Self::Library { engine } => { require_suwayomi(engine)?; ReadAction::Library }
             Self::History { engine } => { require_suwayomi(engine)?; ReadAction::History }
             Self::Sources { engine } => { require_suwayomi(engine)?; ReadAction::Sources }

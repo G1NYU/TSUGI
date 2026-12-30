@@ -41,10 +41,10 @@ cp=os.pathsep.join(str(asset/"host"/name) for name in hashes)
 tools=pathlib.Path(os.environ["JAVA_HOME"])/"bin"
 (asset/"gate").mkdir();classes=base/"classes";classes.mkdir()
 subprocess.run([str(tools/"javac.exe"),"--release","21","-d",str(asset/"gate"),str(src/"TsugiHybridLabLauncher.java")],check=True)
-subprocess.run([str(tools/"javac.exe"),"--release","21","-cp",cp,"-d",str(classes),str(src/"Synthetic.java")],check=True)
+subprocess.run([str(tools/"javac.exe"),"--release","21","-cp",cp,"-d",str(classes),str(src/"Synthetic.java"),str(src/"SyntheticFactory.java")],check=True)
 with zipfile.ZipFile(asset/"fixture.jar","w",zipfile.ZIP_DEFLATED) as z:
     for f in classes.rglob("*.class"):z.write(f,f.relative_to(classes).as_posix())
-    z.writestr("AndroidManifest.xml",'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tsugi.bench" android:versionCode="16001" android:versionName="1.6.1"><application android:label="Tachiyomi: TSUGI Synthetic"><meta-data android:name="tachiyomi.extension.class" android:value=".Synthetic"/><meta-data android:name="tachiyomix.extensionLib" android:value="1.6"/></application></manifest>')
+    z.writestr("AndroidManifest.xml",'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tsugi.bench" android:versionCode="16001" android:versionName="1.6.1"><application android:label="Tachiyomi: TSUGI Synthetic"><meta-data android:name="tachiyomi.extension.class" android:value=".SyntheticFactory"/><meta-data android:name="tachiyomix.extensionLib" android:value="1.6"/></application></manifest>')
 key=base/"fixture-only.p12"
 subprocess.run([str(tools/"keytool.exe"),"-genkeypair","-noprompt","-alias","synthetic","-storetype","PKCS12","-keystore",str(key),"-storepass","fixture-only","-keypass","fixture-only","-dname","CN=TSUGI Synthetic Lab","-keyalg","RSA","-keysize","2048","-validity","1"],check=True)
 subprocess.run([str(tools/"jarsigner.exe"),"-keystore",str(key),"-storepass","fixture-only",str(asset/"fixture.jar"),"synthetic"],check=True)

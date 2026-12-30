@@ -2,7 +2,7 @@
 //! consumer packages. The native actor is its only caller; renderer identities
 //! cannot supply a path, URL, command, credential, artifact, or real source.
 use super::{image_mime, private_storage::CurrentUser, verify_listener, PageImage, ReadJob, NO_WINDOW};
-use crate::read_engines::{EngineCatalogueMode, HybridAction, HYBRID_SOURCE, HYBRID_MANGA, HYBRID_CHAPTER};
+use crate::read_engines::{EngineCatalogueMode, HybridAction, HybridEntry, HYBRID_SOURCE, HYBRID_OTHER, HYBRID_MANGA, HYBRID_CHAPTER};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 use serde_json::{Value,json};
@@ -302,12 +302,16 @@ impl Host {
         if status!=200{return Err(FAILED)} serde_json::from_slice(&bytes).map_err(|_|INVALID)
     }
     fn source(&self,extension:&Value)->Result<(),&'static str>{
-        let sources=extension["sources"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
-        if sources[0]["id"]!=HYBRID_SOURCE||sources[0]["name"]!="TSUGI Synthetic"||sources[0]["lang"]!="en"{return Err(INVALID)}
+        let sources=extension["sources"].as_array().filter(|x|x.len()==2).ok_or(INVALID)?;
+        for (id,name,lang) in [(HYBRID_SOURCE,"TSUGI Synthetic","en"),(HYBRID_OTHER,"TSUGI Synthetic Other","fr")]{
+            let matches=sources.iter().filter(|row|row["id"]==id&&row["name"]==name&&row["lang"]==lang&&row["supportsLatest"]==true&&row["baseUrl"]==self.fixture_server.url).count();
+            if matches!=1{return Err(INVALID)}
+        }
         Ok(())
     }
-    fn call(&self,method:&str,op:&str,body:Option<Value>)->Result<Value,&'static str>{
-        self.json(method,&format!("/sources/{HYBRID_SOURCE}/{op}"),body)
+    fn call(&self,source:&str,method:&str,op:&str,body:Option<Value>)->Result<Value,&'static str>{
+        if !matches!(source,HYBRID_SOURCE|HYBRID_OTHER){return Err(INVALID)}
+        self.json(method,&format!("/sources/{source}/{op}"),body)
     }
     fn stop(&mut self){
         drop(self.child.stdin.take());let deadline=Instant::now()+Duration::from_secs(2);
@@ -323,42 +327,64 @@ impl Host {
 }
 impl Drop for Host {fn drop(&mut self){self.stop();}}
 fn identity(kind:&str,id:&str)->Value{json!({"kind":kind,"engine":"hybrid-lab","id":id})}
-fn title_from(v:&Value)->Result<Value,&'static str>{
-    if v["url"]!="/fixture/title"||v["title"]!="TSUGI Synthetic Title"{return Err(INVALID)}
-    Ok(json!({"identity":identity("manga",HYBRID_MANGA),"title":"TSUGI Synthetic Title","authors":[],"contentRating":null}))
+fn title_url(entry:HybridEntry)->&'static str{if entry.second{"/fixture/title2"}else{"/fixture/title"}}
+fn title_name(entry:HybridEntry)->&'static str{
+    match (entry.source==HYBRID_SOURCE,entry.second){
+        (true,false)=>"TSUGI Synthetic Title",(true,true)=>"TSUGI Synthetic Title 2",
+        (false,false)=>"TSUGI Synthetic Other Title",(false,true)=>"TSUGI Synthetic Other Title 2"
+    }
 }
-fn chapter_from(v:&Value)->Result<Value,&'static str>{
-    if v["url"]!="/fixture/chapter"||v["name"]!="Chapter 1"||v["chapterNumber"].as_f64()!=Some(1.0){return Err(INVALID)}
-    Ok(json!({"identity":identity("chapter",HYBRID_CHAPTER),"title":"Chapter 1","number":1,"scanlator":null}))
+fn title_from(v:&Value,entry:HybridEntry)->Result<Value,&'static str>{
+    if v["url"]!=title_url(entry)||v["title"]!=title_name(entry){return Err(INVALID)}
+    Ok(json!({"identity":identity("manga",&entry.id(false)),"title":title_name(entry),"authors":[],"contentRating":null}))
 }
-fn updates(host:&Host)->Result<Value,&'static str>{
-    host.call("POST","manga",Some(json!({"manga":{"url":"/fixture/title","title":"TSUGI Synthetic Title"}})))
+fn chapter_from(v:&Value,entry:HybridEntry)->Result<Value,&'static str>{
+    let (url,name,num,date)=if entry.second{("/fixture/chapter2","Chapter 2",2,1735776000000_i64)}else{("/fixture/chapter","Chapter 1",1,1735689600000_i64)};
+    if v["url"]!=url||v["name"]!=name||v["chapterNumber"].as_f64()!=Some(num as f64)||v["dateUpload"]!=date||v["scanlator"]!="TSUGI Lab"{return Err(INVALID)}
+    Ok(json!({"identity":identity("chapter",&entry.id(true)),"title":name,"number":num,"scanlator":"TSUGI Lab","dateUpload":date}))
+}
+fn updates(host:&Host,entry:HybridEntry)->Result<Value,&'static str>{
+    host.call(entry.source,"POST","manga",Some(json!({"manga":{"url":title_url(entry),"title":title_name(entry)},"fetchDetails":true,"fetchChapters":true})))
+}
+fn filters(host:&Host,source:&str)->Result<Value,&'static str>{
+    let v=host.call(source,"GET","filters",None)?;
+    if v["filters"]!=json!([{"name":"Fixture category","type":"select","state":0,"values":["All","Second"]}]){return Err(INVALID)}
+    Ok(v)
+}
+fn preferences(v:Value)->Result<Value,&'static str>{
+    let rows=v["preferences"].as_array().filter(|a|a.len()==2).ok_or(INVALID)?;
+    let (a,b)=(&rows[0],&rows[1]);
+    if a["position"]!=0||a["key"]!="fixture_switch"||a["type"]!="switch"||a["title"]!="Fixture switch"||!a["value"].is_boolean()||a["enabled"]!=true||a["visible"]!=true
+        ||b["position"]!=1||b["key"]!="fixture_layout"||b["type"]!="list"||b["title"]!="Fixture layout"||!matches!(b["value"].as_str(),Some("compact"|"comfortable"))
+        ||b["entries"]!=json!(["Compact","Comfortable"])||b["entryValues"]!=json!(["compact","comfortable"])||b["enabled"]!=true||b["visible"]!=true{return Err(INVALID)}
+    Ok(json!({"preferences":[{"position":0,"key":"fixture_switch","type":"switch","title":"Fixture switch","value":a["value"]},{"position":1,"key":"fixture_layout","type":"list","title":"Fixture layout","value":b["value"],"entries":["Compact","Comfortable"],"entryValues":["compact","comfortable"]}]}))
 }
 pub enum HybridResponse { Data(Value), Image{image:PageImage,session:String,index:usize} }
 
 #[derive(Default)]
-pub struct HybridController { package:Option<Arc<Package>>, host:Option<Host>, session:Option<String>, page:Option<Value> }
+pub struct HybridController { package:Option<Arc<Package>>, host:Option<Host>, session:Option<String>, entry:Option<HybridEntry>, page:Option<Value> }
 impl HybridController {
     pub fn tick(&mut self){
         if self.session.is_none()&&self.host.as_ref().is_some_and(|h|h.last_used.elapsed()>=IDLE) {self.host=None;}
     }
     pub fn has_open_chapter(&self)->bool{self.session.is_some()}
     pub fn has_host(&self)->bool{self.host.is_some()}
-    pub fn shutdown(&mut self){self.page=None;self.session=None;self.host=None;}
+    pub fn shutdown(&mut self){self.page=None;self.session=None;self.entry=None;self.host=None;}
     pub fn release_package(&mut self){self.shutdown();self.package=None;}
     pub fn execute(&mut self,action:HybridAction,root:&Path,stopped:&AtomicBool,legacy_active:bool)->Result<HybridResponse,&'static str>{
         if legacy_active{return Err(BUSY)}
         if self.package.as_ref().is_some_and(|p|std::path::absolute(root).ok().as_ref()!=Some(&p.root)){return Err(INVALID)}
         if stopped.load(Ordering::Acquire){self.release_package();return Err(FAILED)}
         self.tick();
-        if let HybridAction::Close{session}=&action{
-            if self.session.as_ref()!=Some(session){return Err(CHANGED)}
+        if let HybridAction::Close{entry,session}=&action{
+            if self.session.as_ref()!=Some(session)||self.entry.as_ref()!=Some(entry){return Err(CHANGED)}
             self.shutdown();return Ok(HybridResponse::Data(json!({"closed":true})))
         }
         // A stale page token cannot start/reopen a host.
-        if let HybridAction::Page{session}=&action{
-            if self.session.as_ref()!=Some(session)||self.page.is_none()||self.host.is_none(){return Err(CHANGED)}
+        if let HybridAction::Page{entry,session}=&action{
+            if self.session.as_ref()!=Some(session)||self.entry.as_ref()!=Some(entry)||self.page.is_none()||self.host.is_none(){return Err(CHANGED)}
         }
+        if self.session.is_some() && matches!(&action,HybridAction::Chapter(_)|HybridAction::SetPreference{..}){return Err(CHANGED)}
         if self.host.is_none(){
             if self.package.is_none(){ self.package=Some(Arc::new(Package::open(root,stopped)?)); }
             let package=self.package.as_ref().ok_or(INVALID)?.clone();
@@ -377,46 +403,62 @@ impl HybridController {
                 let v=host.json("GET","/extensions",None)?;
                 let installed=v["extensions"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
                 host.source(&installed[0])?;
-                json!({"engine":"hybrid-lab","complete":true,"totalCount":1,"nodes":[{"identity":identity("source",HYBRID_SOURCE),"name":"TSUGI Synthetic","lang":"en","supportsLatest":true,"isConfigurable":false,"contentWarning":"SAFE"}]})
+                json!({"engine":"hybrid-lab","complete":true,"totalCount":2,"nodes":[
+                    {"identity":identity("source",HYBRID_SOURCE),"name":"TSUGI Synthetic","lang":"en","supportsLatest":true,"isConfigurable":true,"contentWarning":"SAFE"},
+                    {"identity":identity("source",HYBRID_OTHER),"name":"TSUGI Synthetic Other","lang":"fr","supportsLatest":true,"isConfigurable":true,"contentWarning":"SAFE"}]})
             }
-            HybridAction::Catalogue{mode,query}=>{
+            HybridAction::Catalogue{source,page,mode,query,selection}=>{
                 let op=match mode{EngineCatalogueMode::Popular=>"popular",EngineCatalogueMode::Latest=>"latest",EngineCatalogueMode::Search=>"search"};
-                let value=host.call("POST",op,Some(json!({"page":1,"query":query.unwrap_or_default()})))?;
-                let rows=value["mangas"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
-                if value["hasNextPage"]!=false{return Err(INVALID)}
-                json!({"engine":"hybrid-lab","items":[title_from(&rows[0])?],"hasNextPage":false})
+                let mut body=json!({"page":page,"query":query.unwrap_or_default()});
+                if let Some(selected)=selection {
+                    filters(host,source)?;
+                    body["filters"]=json!([{"position":0,"state":selected}]);
+                }
+                let value=host.call(source,"POST",op,Some(body))?;
+                let rows=value["mangas"].as_array().ok_or(INVALID)?;
+                let filtered=selection==Some(1);
+                let next=page==1&&!filtered;
+                if value["hasNextPage"]!=next{return Err(INVALID)}
+                let items=if filtered&&page==2 {
+                    if !rows.is_empty(){return Err(INVALID)}vec![]
+                }else{
+                    if rows.len()!=1{return Err(INVALID)}
+                    vec![title_from(&rows[0],HybridEntry{source,second:page==2||filtered})?]
+                };
+                json!({"engine":"hybrid-lab","items":items,"hasNextPage":next})
             }
-            HybridAction::Manga=>{
-                let v=updates(host)?;
+            HybridAction::Manga(entry)=>{
+                let v=updates(host,entry)?;
                 let chapters=v["chapters"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
-                json!({"engine":"hybrid-lab","manga":title_from(&v["manga"])?,"chapters":[chapter_from(&chapters[0])?]})
+                json!({"engine":"hybrid-lab","manga":title_from(&v["manga"],entry)?,"chapters":[chapter_from(&chapters[0],entry)?]})
             }
-            HybridAction::Chapter=>{
+            HybridAction::Chapter(entry)=>{
                 if self.session.is_some(){return Err(CHANGED)}
-                let v=updates(host)?;let chapters=v["chapters"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
-                chapter_from(&chapters[0])?;
-                let pages=host.call("POST","pages",Some(json!({"chapter":chapters[0]})))?;
+                let v=updates(host,entry)?;let chapters=v["chapters"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
+                chapter_from(&chapters[0],entry)?;
+                let pages=host.call(entry.source,"POST","pages",Some(json!({"chapter":chapters[0]})))?;
                 let page=pages["pages"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?[0].clone();
                 if page["index"]!=0||page["url"]!="/fixture/page"||page["imageUrl"]!=format!("{}/synthetic.png",host.fixture_server.url){return Err(INVALID)}
-                let session=format!("hybrid-{}",nonce()?);self.session=Some(session.clone());self.page=Some(page);
-                json!({"engine":"hybrid-lab","identity":identity("chapter",HYBRID_CHAPTER),"session":session,"pageCount":1})
+                let session=format!("hybrid-{}",nonce()?);self.session=Some(session.clone());self.entry=Some(entry);self.page=Some(page);
+                json!({"engine":"hybrid-lab","identity":identity("chapter",&entry.id(true)),"session":session,"pageCount":1})
             }
-            HybridAction::Page{session}=>{
-                if self.session.as_ref()!=Some(&session){return Err(CHANGED)}
+            HybridAction::Page{entry,session}=>{
+                if self.session.as_ref()!=Some(&session)||self.entry!=Some(entry){return Err(CHANGED)}
                 let auth=format!("Bearer {}",host.token);
-                let path=format!("/sources/{HYBRID_SOURCE}/image");
+                let path=format!("/sources/{}/image",entry.source);
                 let (status,bytes)=host.request("POST",&path,Some(json!({"page":self.page.as_ref().ok_or(CHANGED)?})),Some(&auth),1024*1024)?;
                 if status!=200||digest(&bytes)!=digest(&STANDARD.decode(PNG).map_err(|_|INVALID)?)||image_mime(&bytes)!=Some("image/png"){return Err(INVALID)}
                 return Ok(HybridResponse::Image{image:PageImage{mime:"image/png",bytes},session,index:0})
             }
-            HybridAction::Filters=>{
-                // Only an empty fixture filter list is proven. Do not expose arbitrary controls yet.
-                let v=host.call("GET","filters",None)?;if v["filters"].as_array().is_none_or(|v|!v.is_empty()){return Err(INVALID)}
-                json!({"filters":[]})
-            }
-            HybridAction::Preferences=>{
-                let v=host.call("GET","preferences",None)?;if v["preferences"].as_array().is_none_or(|v|!v.is_empty()){return Err(INVALID)}
-                json!({"preferences":[]})
+            HybridAction::Filters(source)=>filters(host,source)?,
+            HybridAction::Preferences(source)=>preferences(host.call(source,"GET","preferences",None)?)?,
+            HybridAction::SetPreference{source,position,key,value}=>{
+                if self.session.is_some(){return Err(CHANGED)}
+                // Re-read the exact authored schema; no arbitrary typed text/settings.
+                preferences(host.call(source,"GET","preferences",None)?)?;
+                let after=preferences(host.call(source,"PUT","preferences",Some(json!({"position":position,"key":key,"value":value})))?)?;
+                if after["preferences"][position as usize]["value"]!=value{return Err(INVALID)}
+                after
             }
             HybridAction::Close{..}=>return Err(CHANGED),
         };
@@ -477,6 +519,11 @@ mod tests {
         assert!(route(json!({"kind":"manga","manga":identity("chapter",HYBRID_CHAPTER)})).is_err());
         assert!(route(json!({"kind":"add-repository","engine":"hybrid-lab","url":"https://example.invalid"})).is_err());
         assert!(route(json!({"kind":"catalogue","source":src,"mode":"search","page":1,"query":"synthetic","url":"https://example.invalid"})).is_err());
+        assert!(route(json!({"kind":"catalogue","source":src,"mode":"popular","page":3})).is_err());
+        assert!(route(json!({"kind":"hybrid-filtered-search","source":src,"page":1,"query":"synthetic","selection":2})).is_err());
+        assert!(route(json!({"kind":"hybrid-set-preference","source":src,"position":0,"key":"fixture_switch","value":"secret"})).is_err());
+        assert!(route(json!({"kind":"hybrid-set-preference","source":src,"position":1,"key":"fixture_layout","value":"https://example.invalid"})).is_err());
+        assert!(route(json!({"kind":"hybrid-set-preference","source":src,"position":1,"key":"unreviewed","value":"compact"})).is_err());
         let mut c=HybridController::default();
         assert!(c.execute(HybridAction::Inventory,Path::new("not-used"),&AtomicBool::new(false),true).is_err());
         assert!(c.host.is_none());
@@ -512,11 +559,35 @@ mod tests {
         assert_eq!(page["items"][0]["identity"]["id"],HYBRID_MANGA);
         let detail=data(exec(&mut c,json!({"kind":"manga","manga":manga})));
         assert_eq!(detail["chapters"][0]["identity"]["id"],HYBRID_CHAPTER);
-        assert_eq!(data(exec(&mut c,json!({"kind":"hybrid-filters","source":source})))["filters"],json!([]));
-        assert_eq!(data(exec(&mut c,json!({"kind":"hybrid-preferences","source":source})))["preferences"],json!([]));
+        assert_eq!(inv["nodes"][1]["identity"]["id"],HYBRID_OTHER);
+        assert_eq!(page["hasNextPage"],true);
+        let second=data(exec(&mut c,json!({"kind":"catalogue","source":source,"mode":"search","page":2,"query":"synthetic"})));
+        assert_eq!(second["hasNextPage"],false);assert_eq!(second["items"][0]["identity"]["id"],format!("{HYBRID_SOURCE}:fixture-title2"));
+        let other=identity("source",HYBRID_OTHER);
+        let secondary=data(exec(&mut c,json!({"kind":"catalogue","source":other,"mode":"popular","page":1})));
+        assert_eq!(secondary["items"][0]["identity"]["id"],format!("{HYBRID_OTHER}:fixture-title"));
+        assert_ne!(secondary["items"][0]["title"],page["items"][0]["title"]);
+        let secondary_detail=data(exec(&mut c,json!({"kind":"manga","manga":secondary["items"][0]["identity"]})));
+        assert_eq!(secondary_detail["chapters"][0]["identity"]["id"],format!("{HYBRID_OTHER}:fixture-chapter"));
+        assert_eq!(detail["chapters"][0]["dateUpload"],1735689600000_i64);
+        assert_eq!(detail["chapters"][0]["scanlator"],"TSUGI Lab");
+        let filtered=data(exec(&mut c,json!({"kind":"hybrid-filtered-search","source":source,"page":1,"query":"synthetic","selection":1})));
+        assert_eq!(filtered["items"],second["items"]);assert_eq!(filtered["hasNextPage"],false);
+        let empty=data(exec(&mut c,json!({"kind":"hybrid-filtered-search","source":source,"page":2,"query":"synthetic","selection":1})));
+        assert_eq!(empty["items"],json!([]));
+        assert_eq!(data(exec(&mut c,json!({"kind":"hybrid-filters","source":source})))["filters"][0]["values"],json!(["All","Second"]));
+        let prefs=data(exec(&mut c,json!({"kind":"hybrid-preferences","source":source})));
+        assert_eq!(prefs["preferences"][0]["value"],false);assert_eq!(prefs["preferences"][1]["value"],"compact");
+        assert_eq!(data(exec(&mut c,json!({"kind":"hybrid-set-preference","source":source,"position":0,"key":"fixture_switch","value":true})))["preferences"][0]["value"],true);
+        let changed=data(exec(&mut c,json!({"kind":"hybrid-set-preference","source":source,"position":1,"key":"fixture_layout","value":"comfortable"})));
+        assert_eq!(changed["preferences"][0]["value"],true);assert_eq!(changed["preferences"][1]["value"],"comfortable");
+        assert_eq!(data(exec(&mut c,json!({"kind":"hybrid-preferences","source":other})))["preferences"][0]["value"],false);
+        println!("HYBRID_FACTORY_FILTER_PREFERENCES_PAGINATION_OK");
         let opened=data(exec(&mut c,json!({"kind":"chapter","chapter":chapter})));
         let session=opened["session"].as_str().unwrap();
-        assert!(c.execute(HybridAction::Page{session:"hybrid-00000000000000000000000000000000".into()},&root,&stop,false).is_err());
+        assert!(c.execute(HybridAction::Page{entry:HybridEntry{source:HYBRID_SOURCE,second:false},session:"hybrid-00000000000000000000000000000000".into()},&root,&stop,false).is_err());
+        assert!(c.execute(route(json!({"kind":"session-page","chapter":secondary_detail["chapters"][0]["identity"],"index":0,"session":session})).unwrap(),&root,&stop,false).is_err());
+        assert!(c.execute(route(json!({"kind":"close-chapter","chapter":secondary_detail["chapters"][0]["identity"],"session":session})).unwrap(),&root,&stop,false).is_err());
         let image=exec(&mut c,json!({"kind":"session-page","chapter":chapter,"index":0,"session":session}));
         match image{HybridResponse::Image{image,index,session:actual}=>{assert_eq!(index,0);assert_eq!(actual,session);assert_eq!(image.bytes,STANDARD.decode(PNG).unwrap())},_=>panic!("expected image")}
         assert_eq!(c.host.as_ref().unwrap().child.id(),pid);
@@ -528,13 +599,13 @@ mod tests {
         data(exec(&mut c,json!({"kind":"close-chapter","chapter":chapter,"session":session})));exited(&witness);
         println!("HYBRID_EXACT_CLOSE_EXIT_MS={}",closing.elapsed().as_millis());native_memory("NATIVE_IDLE_PINNED");
         assert!(c.host.is_none()&&!c.has_open_chapter());
-        assert!(c.execute(HybridAction::Page{session:session.into()},&root,&stop,false).is_err());
+        assert!(c.execute(HybridAction::Page{entry:HybridEntry{source:HYBRID_SOURCE,second:false},session:session.into()},&root,&stop,false).is_err());
         assert!(c.host.is_none());
         let warm=Instant::now();let inv=data(exec(&mut c,json!({"kind":"source-inventory","engine":"hybrid-lab"})));
         println!("HYBRID_WARM_NATIVE_READY_MS={}",warm.elapsed().as_millis());
         assert!(Arc::ptr_eq(&package,c.package.as_ref().unwrap()));
         memory(&c.host.as_ref().unwrap().child,"WARM_READY");
-        assert_eq!(inv["totalCount"],1);
+        assert_eq!(inv["totalCount"],2);
         let idle_witness=process_witness(c.host.as_ref().unwrap().child.id());
         let idle=Instant::now();c.host.as_mut().unwrap().last_used=Instant::now()-IDLE;c.tick();assert!(c.host.is_none());exited(&idle_witness);
         println!("HYBRID_EXACT_IDLE_EXIT_MS={}",idle.elapsed().as_millis());
