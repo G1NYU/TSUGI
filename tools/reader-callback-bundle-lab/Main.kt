@@ -1206,9 +1206,9 @@ fun main(args: Array<String>) {
         phase = "fixture-load"
         val ext = install(buildJsonObject {
             put("jar",java.util.Base64.getEncoder().encodeToString(Files.readAllBytes(fixture)))
-            put("sha256",expected); put("pkg","tsugi.bench"); put("versionCode","16001")
+            put("sha256",expected); put("pkg","eu.kanade.tachiyomi.extension.en.tsugilab"); put("versionCode","106001")
         })
-        check(installed.keys == setOf("tsugi.bench") && sources.keys == ALLOWED_SOURCES)
+        check(installed.keys == setOf("eu.kanade.tachiyomi.extension.en.tsugilab") && sources.keys == ALLOWED_SOURCES)
         TerminalAgent.verify()
         for (id in ALLOWED_SOURCES) TerminalHook.verify(source(id).client)
         phase = "wire"

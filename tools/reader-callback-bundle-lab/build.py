@@ -68,11 +68,13 @@ subprocess.run([str(tools/"javac.exe"),"--release","21","-cp",cp,"-d",str(classe
 fixture=asset/"fixture.jar";fixture.unlink()
 with zipfile.ZipFile(fixture,"x",zipfile.ZIP_DEFLATED) as z:
     for f in sorted(classes.rglob("*.class")):z.write(f,f.relative_to(classes).as_posix())
-    z.writestr("AndroidManifest.xml",'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tsugi.bench" android:versionCode="16001" android:versionName="1.6.1"><application android:label="Tachiyomi: TSUGI Synthetic"><meta-data android:name="tachiyomi.extension.class" android:value=".SyntheticFactory"/><meta-data android:name="tachiyomix.extensionLib" android:value="1.6"/></application></manifest>')
+    z.writestr("AndroidManifest.xml",'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="eu.kanade.tachiyomi.extension.en.tsugilab" android:versionCode="106001" android:versionName="1.6.1"><application android:label="Tachiyomi: TSUGI Synthetic"><meta-data android:name="tachiyomi.extension.class" android:value="tsugi.bench.SyntheticFactory"/><meta-data android:name="tachiyomix.extensionLib" android:value="1.6"/></application></manifest>')
 key=base/"fixture-only.p12"
 subprocess.run([str(tools/"keytool.exe"),"-genkeypair","-noprompt","-alias","synthetic","-storetype","PKCS12","-keystore",str(key),"-storepass","fixture-only","-keypass","fixture-only","-dname","CN=TSUGI Authored Callback Lab","-keyalg","RSA","-keysize","2048","-validity","1"],check=True)
 subprocess.run([str(tools/"jarsigner.exe"),"-keystore",str(key),"-storepass","fixture-only","-sigalg","SHA256withRSA","-digestalg","SHA-256",str(fixture),"synthetic"],check=True)
 subprocess.run([str(tools/"jarsigner.exe"),"-verify",str(fixture)],check=True)
+cert=subprocess.check_output([str(tools/"keytool.exe"),"-exportcert","-alias","synthetic","-keystore",str(key),"-storepass","fixture-only"])
+signer_sha=hashlib.sha256(cert).hexdigest()
 key.unlink()
 assert 0<fixture.stat().st_size<262144
 old_rows={r["path"]:r for r in old["files"]}
@@ -85,6 +87,7 @@ old["files"]=new_rows
 manifest.write_bytes(json.dumps(old,separators=(",",":"),sort_keys=True).encode())
 receipt={"format":1,"authored_only":True,"network_execution":False,"source":os.environ["GITHUB_SHA"],
     "original_artifact":18251545759,"original_manifest_sha256":original_sha,"manifest_sha256":sha(manifest),
-    "immutable_unchanged_files":254,"changed_or_added":[new[k] for k in sorted(changed|{"host/agent.jar"})]}
+    "immutable_unchanged_files":254,"signer_sha256":signer_sha,"package":"eu.kanade.tachiyomi.extension.en.tsugilab","version_code":106001,
+    "entrypoint":"tsugi.bench.SyntheticFactory","source_ids":["-922337203685477000","922337203685477000"],"changed_or_added":[new[k] for k in sorted(changed|{"host/agent.jar"})]}
 (here/"CALLBACK-FIXTURE-RECEIPT.json").write_text(json.dumps(receipt,sort_keys=True,indent=2),encoding="utf-8")
 print("CALLBACK_AUTHORED_BUNDLE_STATIC_OK",json.dumps(receipt,sort_keys=True),flush=True)
