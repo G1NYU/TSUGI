@@ -46,7 +46,7 @@ if host=="mango":
     # The published TSUGI JRE omitted the standard HttpServer module Mango needs.
     modules=sorted({l.split("@",1)[0] for l in subprocess.check_output([str(java),"--list-modules"],text=True).splitlines() if l.strip()})
     assert "jdk.httpserver" not in modules
-    zulu=download("https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-win_x64.zip","01c1c4cfe8c0e04a22a46d3cd1ddd18b9db9fb2a1b0a88ffd90e0aa57420845e",230213000,"zulu25-exact-jdk.zip")
+    zulu=download("https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-win_x64.zip","01c1c4cfe8c0e04a22a46d3cd1ddd18b9db9fb2a1b0a88ffd90e0aa57420845e",230212748,"zulu25-exact-jdk.zip")
     zd=ROOT/"zulu25-jdk";extract(zulu,zd); match=list(zd.rglob("bin/jlink.exe"));assert len(match)==1,match;jdk=match[0].parent.parent
     ver=subprocess.run([str(jdk/"bin/java.exe"),"-version"],capture_output=True,text=True,check=True).stderr
     assert "25.0.5.1" in ver and "Zulu25.38+201-CA" in ver,ver
