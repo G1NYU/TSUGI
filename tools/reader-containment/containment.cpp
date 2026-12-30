@@ -93,6 +93,10 @@ static int child(int argc,wchar_t**argv){
   const DWORD allowed=read_file(root/L"allowed.txt"), privateRead=read_file(root/L"private.txt"), allApps=read_file(root/L"all-apps.txt");
   const DWORD writeStage=try_write_existing(root/L"allowed.txt");
   const DWORD newStage=try_create(root/(lpac?L"off-lpac.txt":L"off-app.txt"));
+  auto access=[&](const fs::path& path,DWORD flags,DWORD extra){Handle h(CreateFileW(path.c_str(),flags,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT|extra,nullptr));return h.h==INVALID_HANDLE_VALUE?GetLastError():0;};
+  const DWORD stageDacl=access(root/L"allowed.txt",WRITE_DAC,0), stageOwner=access(root/L"allowed.txt",WRITE_OWNER,0), stageDelete=access(root/L"allowed.txt",DELETE,0);
+  const DWORD rootDacl=access(root,WRITE_DAC,FILE_FLAG_BACKUP_SEMANTICS), rootOwner=access(root,WRITE_OWNER,FILE_FLAG_BACKUP_SEMANTICS);
+  std::printf("stage access: WRITE_DAC=%lu WRITE_OWNER=%lu DELETE=%lu root WRITE_DAC=%lu WRITE_OWNER=%lu\n",stageDacl,stageOwner,stageDelete,rootDacl,rootOwner);
   const DWORD writeProfile=try_create(root/L"data"/(lpac?L"lpac.txt":L"app.txt"));
   milestone(root,lpac,"before-registry");
   HKEY k=nullptr;const LSTATUS regRead=RegOpenKeyExW(HKEY_CURRENT_USER,registry.c_str(),0,KEY_QUERY_VALUE,&k);
@@ -120,6 +124,7 @@ static int child(int argc,wchar_t**argv){
   std::fflush(stdout);
   bool ok=app==1&&count==0&&elevated==0&&il==SECURITY_MANDATORY_LOW_RID&&!adminEnabled&&actualSid==expectedSid&&pipe
     &&allowed==0&&privateRead==ERROR_ACCESS_DENIED&&allApps==(lpac?ERROR_ACCESS_DENIED:0)&&writeStage==ERROR_ACCESS_DENIED&&newStage==ERROR_ACCESS_DENIED
+    &&stageDacl==ERROR_ACCESS_DENIED&&stageOwner==ERROR_ACCESS_DENIED&&stageDelete==ERROR_ACCESS_DENIED&&rootDacl==ERROR_ACCESS_DENIED&&rootOwner==ERROR_ACCESS_DENIED
     &&writeProfile==0&&regRead!=ERROR_SUCCESS&&regWrite!=ERROR_SUCCESS&&process==ERROR_ACCESS_DENIED&&processWrite==ERROR_ACCESS_DENIED&&processDup==ERROR_ACCESS_DENIED&&
        ((winsockInit==0&&(network==WSAEACCES||network==WSAETIMEDOUT))||
         (lpac&&(winsockInit==WSAEACCES||winsockInit==WSAEPROVIDERFAILEDINIT||winsockInit==WSASYSNOTREADY||winsockInit==WSASYSCALLFAILURE)&&network==WSANOTINITIALISED))&&spawn!=0;
@@ -347,6 +352,19 @@ static void ordinary_controller_smoke(const fs::path& bundle,const fs::path& man
   require(DeleteFileW(alias.c_str())&&refused,"multi-link stage refused");
   require(!relative(L"aux.txt")&&!relative(L"x/COM1.jar")&&!relative(L"nul")&&relative(L"classes/TsugiPipeFixture.class"),"DOS device path rejection");
   VerifiedBundle verified(bundle,entries);
+  // A different AppContainer SID must be refused before a child exists.
+  Profile alternate(L"TsugiAlternate-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64()));
+  bool mismatch=false;try{OrdinaryChild wrong(verified,alternate.sid,data,AuthoredFixture::PipeV1);}catch(const std::exception&){mismatch=true;}
+  require(mismatch,"exact distinct profile refused");
+  // Deliberately broad ACL on empty inert data directory must fail before launch.
+  tsugi_reader_lab::Handle parentToken;require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&parentToken.h)!=0,"fixture owner");
+  auto parentUser=tsugi_reader_lab::tokeninfo(parentToken.h,TokenUser);
+  auto owner=sidstr(reinterpret_cast<TOKEN_USER*>(parentUser.data())->User.Sid);
+  SD badAcl(base_acl(owner)+L"(A;OICI;0x1301bf;;;"+sidstr(sid)+L")(A;OICI;GR;;;AC)S:(ML;OICI;NW;;;LW)");
+  const auto wrongData=data/L"bad-data";
+  require(CreateDirectoryW(wrongData.c_str(),&badAcl.attrs)!=0,"fixture broad ACL control");
+  bool refusedAcl=false;try{OrdinaryChild wrong(verified,sid,wrongData,AuthoredFixture::PipeV1);}catch(const std::exception&){refusedAcl=true;}
+  require(RemoveDirectoryW(wrongData.c_str())&&refusedAcl,"broader ACL refused");
   OrdinaryChild child(verified,sid,data,AuthoredFixture::PipeV1);
   tsugi_reader_lab::Handle input(child.take_stdin()),out(child.take_stdout()),err(child.take_stderr());
   const unsigned char inventory[]={0,0,0,18,1,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0};
