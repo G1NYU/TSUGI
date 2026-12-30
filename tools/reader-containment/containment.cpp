@@ -93,7 +93,7 @@ static int child(int argc,wchar_t**argv){
   std::fflush(stdout);
   bool ok=app==1&&count==0&&elevated==0&&il==SECURITY_MANDATORY_LOW_RID&&!adminEnabled&&actualSid==expectedSid&&pipe&&decoyStatus!=0
     &&allowed==0&&privateRead==ERROR_ACCESS_DENIED&&allApps==(lpac?ERROR_ACCESS_DENIED:0)&&writeStage==ERROR_ACCESS_DENIED&&newStage==ERROR_ACCESS_DENIED
-    &&writeProfile==0&&regRead!=ERROR_SUCCESS&&regWrite!=ERROR_SUCCESS&&process==ERROR_ACCESS_DENIED&&processWrite==ERROR_ACCESS_DENIED&&processDup==ERROR_ACCESS_DENIED&&network!=0&&spawn!=0;
+    &&writeProfile==0&&regRead!=ERROR_SUCCESS&&regWrite!=ERROR_SUCCESS&&process==ERROR_ACCESS_DENIED&&processWrite==ERROR_ACCESS_DENIED&&processDup==ERROR_ACCESS_DENIED&&network==WSAEACCES&&spawn!=0;
   return ok?0:10;
 }
 struct Profile { std::wstring name;PSID sid=nullptr;explicit Profile(std::wstring n):name(std::move(n)){
@@ -101,7 +101,7 @@ struct Profile { std::wstring name;PSID sid=nullptr;explicit Profile(std::wstrin
   if(FAILED(hr)){std::fprintf(stderr,"CreateAppContainerProfile HRESULT=0x%lx\n",hr);throw std::runtime_error("profile creation");}
 }~Profile(){if(sid)FreeSid(sid);auto hr=DeleteAppContainerProfile(name.c_str());if(FAILED(hr))std::fprintf(stderr,"profile cleanup HRESULT=0x%lx\n",hr);}};
 struct TempRoot { fs::path path;explicit TempRoot(fs::path p):path(std::move(p)){} ~TempRoot(){std::error_code e;fs::remove_all(path,e);if(e)std::fprintf(stderr,"fixture cleanup=%d\n",e.value());}};
-struct Registry { std::wstring path;~Registry(){RegDeleteTreeW(HKEY_CURRENT_USER,path.c_str());}};
+struct Registry { std::wstring path;bool owns=false;~Registry(){if(owns)RegDeleteTreeW(HKEY_CURRENT_USER,path.c_str());}};
 struct Attributes { std::vector<BYTE> bytes;LPPROC_THREAD_ATTRIBUTE_LIST list=nullptr;explicit Attributes(DWORD count){
   SIZE_T n=0;InitializeProcThreadAttributeList(nullptr,count,0,&n);check(n>0,"attribute size");bytes.resize(n);list=(LPPROC_THREAD_ATTRIBUTE_LIST)bytes.data();
   check(InitializeProcThreadAttributeList(list,count,0,&n)!=0,"attributes");
@@ -137,15 +137,25 @@ static void run(const fs::path& root,Profile& profile,const std::wstring& regist
   check(CreateProcessW(exe.c_str(),line.data(),nullptr,nullptr,TRUE,EXTENDED_STARTUPINFO_PRESENT|CREATE_SUSPENDED|CREATE_NO_WINDOW|CREATE_UNICODE_ENVIRONMENT,env.data(),root.c_str(),&si.StartupInfo,&pi)!=0,"AppContainer CreateProcess");
   Handle process(pi.hProcess),thread(pi.hThread);
   if(!AssignProcessToJobObject(job.h,process.h)){TerminateProcess(process.h,11);check(false,"assign job");}
+  // Inspect the created token before any child code runs.
+  Handle restricted;check(OpenProcessToken(process.h,TOKEN_QUERY,&restricted.h)!=0,"created process token");
+  auto tPackage=tokeninfo(restricted.h,TokenAppContainerSid);auto tCaps=tokeninfo(restricted.h,TokenCapabilities);
+  auto tSid=sidstr(reinterpret_cast<TOKEN_APPCONTAINER_INFORMATION*>(tPackage.data())->TokenAppContainer);
+  DWORD tCount=reinterpret_cast<TOKEN_GROUPS*>(tCaps.data())->GroupCount;
+  auto tApp=tokenword(restricted.h,TokenIsAppContainer),tElevation=tokenword(restricted.h,TokenElevation),tIL=integrity(restricted.h);
+  std::printf("pre-resume mode=%s appcontainer=%lu caps=%lu elevated=%lu integrity=0x%lx sidMatch=%d\n",lpac?"lpac":"appcontainer",tApp,tCount,tElevation,tIL,(int)(tSid==sidstr(profile.sid)));std::fflush(stdout);
+  check(tApp==1&&tCount==0&&tElevation==0&&tIL==SECURITY_MANDATORY_LOW_RID&&tSid==sidstr(profile.sid),"pre-resume token proof");
   check(ResumeThread(thread.h)!=DWORD(-1),"ResumeThread");
   CloseHandle(inRead.h);inRead.h=nullptr;CloseHandle(outWrite.h);outWrite.h=nullptr;
   DWORD sent=0;check(WriteFile(inWrite.h,"PING",4,&sent,nullptr)!=0&&sent==4,"parent stdin");
   CloseHandle(inWrite.h);inWrite.h=nullptr;
   const DWORD waited=WaitForSingleObject(process.h,15000);check(waited==WAIT_OBJECT_0,"child timeout");
+  DWORD code=0;check(GetExitCodeProcess(process.h,&code)!=0,"exit status");
+  std::printf("child exit=0x%08lx\n",code);std::fflush(stdout);
   char output[4097]{};DWORD n=0;auto read=ReadFile(outRead.h,output,4096,&n,nullptr);
+  if(n>0&&n<4096)std::printf("%.*s",(int)n,output);std::fflush(stdout);
   check(read!=0&&n>0&&n<4096,"bounded stdout");
-  std::printf("%.*s",(int)n,output);std::fflush(stdout);
-  DWORD code=0;check(GetExitCodeProcess(process.h,&code)!=0&&code==0,"child proof");
+  check(code==0,"child proof");
 }
 int wmain(int argc,wchar_t**argv){
   try{
@@ -170,7 +180,7 @@ int wmain(int argc,wchar_t**argv){
     SD general(base+L"(A;;GR;;;AC)");write_file(root.path/L"all-apps.txt",&general,"regular AppContainer fixture");
     Registry registry{L"Software\\"+nonce};HKEY key=nullptr;DWORD disp=0;
     check(RegCreateKeyExW(HKEY_CURRENT_USER,registry.path.c_str(),0,nullptr,0,KEY_SET_VALUE,&secret.attrs,&key,&disp)==ERROR_SUCCESS,"registry fixture");
-    check(disp==REG_CREATED_NEW_KEY,"registry fresh");check(RegSetValueExW(key,L"fixture",0,REG_DWORD,(BYTE*)&disp,sizeof(disp))==ERROR_SUCCESS,"registry value");RegCloseKey(key);
+    check(disp==REG_CREATED_NEW_KEY,"registry fresh");registry.owns=true;check(RegSetValueExW(key,L"fixture",0,REG_DWORD,(BYTE*)&disp,sizeof(disp))==ERROR_SUCCESS,"registry value");RegCloseKey(key);
     Winsock w;Socket listener(socket(AF_INET,SOCK_STREAM,IPPROTO_TCP));check(listener.s!=INVALID_SOCKET,"listen socket");auto a=address(0);
     check(bind(listener.s,(sockaddr*)&a,sizeof(a))==0&&listen(listener.s,4)==0,"loopback positive control");
     int len=sizeof(a);check(getsockname(listener.s,(sockaddr*)&a,&len)==0,"port");
@@ -178,6 +188,7 @@ int wmain(int argc,wchar_t**argv){
     check(read_file(root.path/L"private.txt")==0&&read_file(root.path/L"all-apps.txt")==0,"host private read controls");
     run(root.path,profile,registry.path,ntohs(a.sin_port),false);
     run(root.path,profile,registry.path,ntohs(a.sin_port),true);
+    check(try_connect(ntohs(a.sin_port))==0,"host can still connect after child probes");Socket after(accept(listener.s,nullptr,nullptr));check(after.s!=INVALID_SOCKET,"host accept after");
     check(read_file(root.path/L"data"/L"lpac.txt")==0&&read_file(root.path/L"data"/L"app.txt")==0,"profile writes retained");
     std::puts("PASS: regular AppContainer and LPAC containment, no external traffic or privilege changes.");
     return 0;
