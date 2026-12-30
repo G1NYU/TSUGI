@@ -1,12 +1,17 @@
-name: Private Reader lean Home overlay QA
+name: Private Reader candidate actual Windows overlay QA
 on:
   push:
     branches: [research/tsugi-reader-lean-overlay-qa]
 permissions:
   contents: read
+  actions: read
 jobs:
-  syntax:
+  benchmark:
     runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@v7
         with:
@@ -15,13 +20,91 @@ jobs:
         with:
           node-version: '24'
       - name: Parse isolated benchmark scripts
-        shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          foreach($script in Get-ChildItem tools/tsugi-reader-ram-qa/*.ps1){
+          foreach($script in @('reader-ram-baseline.ps1','reader-ram-standard-worker.ps1','reader-ram-standard-worker-entry.ps1','versioned-acceptance-common.ps1')){
             $tokens=$null;$errors=$null
-            $null=[System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$tokens,[ref]$errors)
-            if($errors.Count){$errors|ForEach-Object {Write-Host $_.ToString()};throw "Unable to parse $script"}
+            $null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "tools/tsugi-reader-ram-qa/$script"),[ref]$tokens,[ref]$errors)
+            if($errors.Count){$errors|ForEach-Object {Write-Host $_.Message};throw "Unable to parse $script"}
           }
           node --check tools/tsugi-reader-ram-qa/reader-ram-webview.mjs
           if($LASTEXITCODE -ne 0){throw 'UI witness script syntax failed'}
+      - name: Exact immutable public release source and asset verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $commit='8b79133b7e371519ff51ea87fbfff5c75145109b'
+          $response=gh api repos/G1NYU/TSUGI/releases/tags/v1.1.10 | ConvertFrom-Json
+          $tag=gh api repos/G1NYU/TSUGI/git/ref/tags/v1.1.10 | ConvertFrom-Json
+          if($response.id -ne 503358839 -or $response.target_commitish -cne $commit -or $response.draft -or $response.prerelease -or $tag.object.sha -cne $commit -or $tag.object.type -cne 'commit'){throw 'Exact public release source changed'}
+          New-Item -ItemType Directory -Path public-a | Out-Null
+          foreach($item in @(@('Tsugi-windows-x64-setup.exe','93939388ae71c6f7d071e4d176b858d181ca7f9e53ee55823db52d8f2b4af344',218056384),@('Tsugi-windows-x64.zip','1de20ea467a28428e3a9dc9422701f770a2861a2398d7aa1db381c10dee6f08d',221117015),@('SHA256SUMS.txt','2b129b0029041d0081fd4618be457307546ccd3c71b77a4cbb06f5d58d6da76f',184))){
+            $name,$sha,$size=$item
+            $a=@($response.assets|Where-Object {$_.name -ceq $name -and $_.digest -ceq "sha256:$sha" -and $_.size -eq $size})
+            if($a.Count -ne 1){throw 'Exact public asset metadata changed'}
+            $path=Join-Path 'public-a' $name
+            curl.exe --fail --location --silent --show-error --retry 2 -o $path "https://github.com/G1NYU/TSUGI/releases/download/v1.1.10/$name"
+            if($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $path).Length -ne $size -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $sha){throw 'Exact public asset bytes changed'}
+          }
+          Write-Host 'PASS exact public source, Setup, ZIP and SHA manifest bytes'
+
+      - name: Verify exact candidate artifact identity and build private overlay
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $source='306ab5cc2c067b2941fc0ce95ee31020f4b4a79f'
+          $marker='7703eee9a5baca64b2602e048552babc9da0e452'
+          $run='52690062363'
+          $rendererSource='cfe29dc8260701003f1c9955b120de135c3d4fdb'
+          $rendererMarker='5b24fc39f5c735e67adbd87905f00ad9020ee1b9'
+          $rendererRun='52689037338'
+          $compare=gh api "repos/G1NYU/TSUGI/compare/$rendererSource...$source" | ConvertFrom-Json
+          $changed=@($compare.files|ForEach-Object {$_.filename}|Sort-Object)
+          if($compare.behind_by -ne 0 -or $changed.Count -ne 2 -or $changed[0] -cne 'packages/desktop/app/src/reading.rs' -or $changed[1] -cne 'packages/desktop/core/src/read_runtime.rs'){throw 'Renderer source differs beyond reviewed native-only correction'}
+          $webBuild=gh api "repos/G1NYU/TSUGI/actions/jobs/163061097069" | ConvertFrom-Json
+          if([string]$webBuild.run_id -cne $rendererRun -or $webBuild.head_sha -cne $rendererMarker -or $webBuild.name -cne 'web' -or $webBuild.conclusion -cne 'success'){throw 'Exact unchanged renderer job was not green'}
+          $build=gh api "repos/G1NYU/TSUGI/actions/runs/$run" | ConvertFrom-Json
+          if([string]$build.id -cne $run -or $build.head_sha -cne $marker -or $build.conclusion -cne 'success'){throw 'Exact source build was not green'}
+          $overlay=Join-Path $PWD 'candidate-overlay'
+          New-Item -ItemType Directory -Path $overlay | Out-Null
+          foreach($item in @(@('18216327101','ram-reader-candidate-native','a8f4f32851cc00280a44edf56cc03db043d3ee622a3d8d938b5810d1b89b4ddd','9521781','native'),@('18214668096','ram-reader-candidate-renderer','14f100bd927f728b66f208eed162d81c4106a7b6034a7a503e63f19c98cda415','35307579','web'))){
+            $id,$name,$digest,$size,$part=$item
+            $expectedRun=if($part -ceq 'native'){$run}else{$rendererRun}
+            $expectedMarker=if($part -ceq 'native'){$marker}else{$rendererMarker}
+            $metadata=gh api "repos/G1NYU/TSUGI/actions/artifacts/$id" | ConvertFrom-Json
+            if([string]$metadata.id -cne $id -or $metadata.name -cne $name -or $metadata.digest -cne "sha256:$digest" -or [string]$metadata.size_in_bytes -cne $size -or $metadata.expired -or [string]$metadata.workflow_run.id -cne $expectedRun -or $metadata.workflow_run.head_sha -cne $expectedMarker){throw "Wrong immutable candidate artifact $name"}
+            $archive=Join-Path $env:RUNNER_TEMP "$part.zip"
+            curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H 'Accept: application/vnd.github+json' -o $archive "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$id/zip"
+            if($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $archive).Length -ne [long]$size -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $digest){throw "Candidate artifact bytes changed $name"}
+            $destination=if($part -ceq 'native'){$overlay}else{Join-Path $overlay 'web'}
+            [IO.Compression.ZipFile]::ExtractToDirectory($archive,$destination)
+          }
+          $proof=Get-Content -LiteralPath (Join-Path $overlay 'SOURCE-PROOF.json') -Raw | ConvertFrom-Json
+          $exe=Get-Item -LiteralPath (Join-Path $overlay 'Tsugi.exe')
+          if($proof.source -cne $source -or $proof.qa_marker -cne $marker -or [string]$proof.run -cne $run -or $proof.sha256 -cne (Get-FileHash -LiteralPath $exe.FullName).Hash.ToLowerInvariant() -or $exe.VersionInfo.ProductVersion -cne '1.1.10' -or $exe.VersionInfo.ProductName -cne 'Tsugi'){throw 'Exact normal native compiled source identity mismatch'}
+          if(!(Test-Path -LiteralPath (Join-Path $overlay 'web/index.html') -PathType Leaf)){throw 'Exact compiled standalone renderer missing'}
+          $inventory=[ordered]@{}
+          foreach($f in Get-ChildItem -LiteralPath $overlay -Recurse -File){
+            $rel=[IO.Path]::GetRelativePath($overlay,$f.FullName).Replace('\','/')
+            if($rel -notmatch '^(Tsugi\.exe|web/.+|SOURCE-PROOF\.json)$' -or ($f.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Unexpected exact artifact file $rel"}
+            $inventory[$rel]=(Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          @{format=1;private_overlay_only=$true;source_commit=$source;build_marker=$marker;build_run=$run;renderer_source=$rendererSource;renderer_build_marker=$rendererMarker;renderer_build_run=$rendererRun;native_artifact='18216327101';native_artifact_sha='a8f4f32851cc00280a44edf56cc03db043d3ee622a3d8d938b5810d1b89b4ddd';renderer_artifact='18214668096';renderer_artifact_sha='14f100bd927f728b66f208eed162d81c4106a7b6034a7a503e63f19c98cda415';files=$inventory}|ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $overlay 'OVERLAY.json') -Encoding utf8
+          [IO.Compression.ZipFile]::CreateFromDirectory($overlay,(Join-Path $PWD 'candidate-overlay.zip'))
+          $sha=(Get-FileHash -LiteralPath 'candidate-overlay.zip' -Algorithm SHA256).Hash.ToLowerInvariant()
+          "TSUGI_PRIVATE_OVERLAY_SHA=$sha" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          Write-Host "PASS exact source $source build $run and full private QA overlay SHA256 $sha; no public package"
+
+      - name: Actual standard-account private candidate Home, cache and exact local resume
+        run: |
+          $settings=@{Mode='benchmark';OldInstaller='public-a/Tsugi-windows-x64-setup.exe';OldZip='public-a/Tsugi-windows-x64.zip';NodeExe=(Get-Command node).Source;OverlayZip='candidate-overlay.zip';OverlaySha=$env:TSUGI_PRIVATE_OVERLAY_SHA;CandidateCommit='306ab5cc2c067b2941fc0ce95ee31020f4b4a79f';Evidence=(Join-Path $env:RUNNER_TEMP 'reader-ram-evidence')}
+          ./tools/tsugi-reader-ram-qa/reader-ram-standard-worker.ps1 -Settings $settings
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reader-lean-overlay-actual-evidence
+          path: ${{ runner.temp }}/reader-ram-evidence/
+          if-no-files-found: warn
+          retention-days: 7
