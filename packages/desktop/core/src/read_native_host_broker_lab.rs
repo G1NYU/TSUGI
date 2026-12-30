@@ -28,6 +28,7 @@ pub(crate) enum Target {
 pub(crate) enum BrokerPlan {
     Reviewed{profile:Arc<ReviewedSourceBroker>,binding:ActorBinding,target:Target},
     Manifest{profile:Arc<ManifestSourceBroker>,binding:ActorBinding,target:Target},
+    #[cfg(any(test,feature="native-reader-contained-fixture"))]
     Authored{broker:Arc<crate::read_source_broker::SourceBroker>,binding:ActorBinding},
 }
 pub(crate) struct Scope<'a>{
@@ -48,7 +49,9 @@ impl ChapterTarget{
 }
 impl BrokerPlan{
     pub(crate) fn matches_binding(&self,expected:&ActorBinding)->bool{
-        let b=match self{Self::Reviewed{binding,..}|Self::Manifest{binding,..}|Self::Authored{binding,..}=>binding};
+        let b=match self{Self::Reviewed{binding,..}|Self::Manifest{binding,..}=>binding,
+            #[cfg(any(test,feature="native-reader-contained-fixture"))]
+            Self::Authored{binding,..}=>binding};
         b.source==expected.source&&b.package_sha256==expected.package_sha256&&b.generation==expected.generation
     }
     pub(crate) fn begin(&self,op:Op,source:i64,seq:u64,deadline:Instant)->Result<Scope<'_>,&'static str>{
@@ -90,6 +93,7 @@ impl BrokerPlan{
                 }.map_err(|_|FAILED)?;
                 Ok(Scope{binding,operation,authored:false})
             },
+            #[cfg(any(test,feature="native-reader-contained-fixture"))]
             Self::Authored{broker,binding}=>{
                 if !cfg!(test)&&!super::authored_mode(){return Err(FAILED)}
                 if source!=binding.source||!matches!(op,Op::Catalogue){return Err(FAILED)}
@@ -101,6 +105,7 @@ impl BrokerPlan{
 }
 impl Scope<'_>{
     pub(crate) fn callback(&self,frame:&[u8],cancel:&AtomicBool)->Result<Vec<u8>,&'static str>{
+        #[cfg(any(test,feature="native-reader-contained-fixture"))]
         if self.authored{
             let reply=self.operation.callback_authored(self.binding,frame,cancel).map_err(|_|FAILED)?;
             if reply.refusal.is_none(){log::info!("Native Reader authored contained catalogue callback accepted");}
