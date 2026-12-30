@@ -28,8 +28,8 @@
       "coordinate": "com.github.Suwayomi:android-jar:1.0.0",
       "sha256": "2743be4f4c9ba50f8c86ccc0769e5be5246542488b34e6085a2574ca8ac303e3",
       "license": "LicenseRef-Android-API30-modified-stubs-mixed",
-      "proof": "Exact modified API30 Android stub artifact from android-jar-stable commit3983289d... (history d0c6bf24 update to API30). Actual embedded NOTICES/libcore-NOTICE and NOTICES/ojluni-NOTICE contain mixed AOSP Apache2, ICU/other and GPL2+Classpath notices. Preserve both exact notices; not a single SPDX license and exact upstream SDK redistributable-source terms/provenance remain unresolved.",
-      "status": "distribution-review-required"
+      "proof": "Exact current Android API30 stub all 10,704 non-directory entries byte-identical to public AOSP android-11.0.0_r1 API30 prebuilt; only 1,649 class entries removed, zero additions/changes; all retained class namespaces Android/Dalvik/Metalava, no java/javax/org OpenJDK class files. Exact AOSP source commit manifest, framework/resources Apache2 NOTICE, libcore/ICU/ojluni and SDK open-source exception notices, exact removal recipe included. Mixed source license evidence, not a single SPDX expression.",
+      "status": "identified-mixed-source"
     },
     {
       "coordinate": "com.twelvemonkeys.common:common-image:3.14.0",
@@ -91,8 +91,8 @@
       "coordinate": "org.jetbrains.intellij.deps.jcef:jcef:144.0.15-g72717cf-chromium-144.0.7559.172-api-1.21-262-b37",
       "sha256": "1899c0290d492ecb45ff2e12b9fbf63e52b262e989d55da8eb40812bf8a06030",
       "license": "BSD-3-Clause AND Apache-2.0",
-      "proof": "Official exact version JCEF sources.jar SHA d6bdb53acf704f3208eaf3c50cc6c8847b71631bc01642c3d14a03bd22005496; CefApp.java BSD header; JCefAppConfig.java JetBrains Apache2 header; relocated Thrift TException.java ASF Apache2. Exact version POM empty, binary no bundled license texts. Upstream CEF BSD and Apache Thrift LICENSE/NOTICE preserved as reference, exact relocated version NOTICE/complete vendor source license proof remains required.",
-      "status": "distribution-review-required"
+      "proof": "Exact official 372-file JCEF source archive byte-matches immutable JetBrains/jcef Java source tree becc5ec31adc7ab1101f74a2920246842c462713; 375 outer classes covered including two package-private Thrift classes and module-info. Exact BSD root, Apache2 source headers, relocated Thrift runtime0.19.0 (125 mechanical matches, 8 local modifications, 2 local substitutes), generated Thrift0.19/0.20 code, exact matching Apache license/NOTICE for both versions included. Source provenance evidence and modification notice supplied.",
+      "status": "identified"
     },
     {
       "coordinate": "org.slf4j:slf4j-api:2.0.18",
@@ -372,10 +372,10 @@
     {
       "filename": "JetBrains-jcef-LICENSE.txt",
       "repo": "JetBrains/jcef",
-      "commit": "4a605f44671a1d28217e57bb70ce3f86e6e8e017",
+      "commit": "becc5ec31adc7ab1101f74a2920246842c462713",
       "blob": "a5d84adabad0579d18940bee7315203bd4ce743e",
       "path": "LICENSE.txt",
-      "reference": "master"
+      "reference": "becc5ec31adc7ab1101f74a2920246842c462713"
     },
     {
       "filename": "qos-ch-logback-LICENSE.txt",
@@ -428,18 +428,18 @@
     {
       "filename": "apache-thrift-NOTICE",
       "repo": "apache/thrift",
-      "commit": "3b165d77279a56e752e980a547a06828c86bed74",
+      "commit": "5656208a202ca0be4d4dc44125b5ca0485f91bf0",
       "blob": "37824e7fb66e8a94ac1689a2f3a089d279475861",
       "path": "NOTICE",
-      "reference": "master"
+      "reference": "v0.19.0 (identical license/NOTICE blob at v0.20.0)"
     },
     {
       "filename": "apache-thrift-LICENSE",
       "repo": "apache/thrift",
-      "commit": "3b165d77279a56e752e980a547a06828c86bed74",
-      "blob": "a60f67b63d3f8619f4d25fd35c22c4d612ff12b6",
+      "commit": "5656208a202ca0be4d4dc44125b5ca0485f91bf0",
+      "blob": "2bc6fbbf65c71395f3c62a845fcbae6c87ed25e1",
       "path": "LICENSE",
-      "reference": "master"
+      "reference": "v0.19.0 (identical license/NOTICE blob at v0.20.0)"
     }
   ],
   "moreEvidence": {
@@ -468,8 +468,8 @@
   },
   "releaseBlocked": true,
   "limitations": [
-    "No legal opinion. Mixed Android modified API30 stubs exact redistributable-source/license terms not established by empty POM and notices.",
-    "Exact vendor-relocated JCEF/Thrift NOTICE and source version provenance need completion, or dependency entirely removed after ABI proof.",
-    "MPL-2.0 modified source availability and all other dependency obligations remain full release gate; this resolves the 14 prior missing declarations, not all distribution compliance."
-  ]
+    "Exact source and notice provenance gaps for Android API30 and JCEF now addressed by separate provenance evidence; no blanket legal clearance. Android mixed-source and SDK open-source exception documented, all original notices retained.",
+    "Final distribution must satisfy exact corresponding-source and notice obligations (including all other dependencies and modified MPL source), formal release review, trademark limitations, and certificate-bound native runtime/policy gates. This is a research-only overlay, no publication."
+  ],
+  "provenanceEvidence": "provenance/evidence.json"
 }
