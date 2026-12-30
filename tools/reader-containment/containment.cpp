@@ -99,19 +99,27 @@ static int child(int argc,wchar_t**argv){
   Handle writeProcess(OpenProcess(PROCESS_VM_WRITE|PROCESS_VM_OPERATION,FALSE,pid));DWORD processWrite=writeProcess.h?0:GetLastError();
   Handle dupProcess(OpenProcess(PROCESS_DUP_HANDLE,FALSE,pid));DWORD processDup=dupProcess.h?0:GetLastError();
   milestone(root,lpac,"before-winsock");
-  Winsock w;int network=try_connect(port);
+  WSADATA data{};const int winsockInit=WSAStartup(MAKEWORD(2,2),&data);
+  int network=0;
+  if(winsockInit==0){network=try_connect(port);WSACleanup();}
+  else {Socket denied(socket(AF_INET,SOCK_STREAM,IPPROTO_TCP));network=denied.s==INVALID_SOCKET?WSAGetLastError():0;}
+  // Exact network codes are printed; a dropped loopback connection is
+  // separately proved against the live parent listener before/after this test.
+  milestone(root,lpac,"after-winsock");
   milestone(root,lpac,"before-spawn");
   const auto exe=root/L"containment.exe";STARTUPINFOW si{};si.cb=sizeof(si);PROCESS_INFORMATION pi{};
   std::wstring command=quote(exe.wstring())+L" --grandchild";
   BOOL spawned=CreateProcessW(exe.c_str(),command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,root.c_str(),&si,&pi);
   DWORD spawn=spawned?0:GetLastError();if(spawned){CloseHandle(pi.hThread);WaitForSingleObject(pi.hProcess,2000);CloseHandle(pi.hProcess);}
   milestone(root,lpac,"after-spawn");
-  std::printf("mode=%s appcontainer=%lu capabilities=%lu elevated=%lu integrity=0x%lx admin=%d sidMatch=%d stdin=%d allowed=%lu private=%lu allApps=%lu stageWrite=%lu stageCreate=%lu dataWrite=%lu registryRead=%ld registryWrite=%ld parentRead=%lu parentWrite=%lu parentDup=%lu loopback=%d spawn=%lu\n",
-    lpac?"lpac":"appcontainer",app,count,elevated,il,(int)adminEnabled,(int)(actualSid==expectedSid),(int)pipe,allowed,privateRead,allApps,writeStage,newStage,writeProfile,regRead,regWrite,process,processWrite,processDup,network,spawn);
+  std::printf("mode=%s appcontainer=%lu capabilities=%lu elevated=%lu integrity=0x%lx admin=%d sidMatch=%d stdin=%d allowed=%lu private=%lu allApps=%lu stageWrite=%lu stageCreate=%lu dataWrite=%lu registryRead=%ld registryWrite=%ld parentRead=%lu parentWrite=%lu parentDup=%lu winsockInit=%d loopback=%d spawn=%lu\n",
+    lpac?"lpac":"appcontainer",app,count,elevated,il,(int)adminEnabled,(int)(actualSid==expectedSid),(int)pipe,allowed,privateRead,allApps,writeStage,newStage,writeProfile,regRead,regWrite,process,processWrite,processDup,winsockInit,network,spawn);
   std::fflush(stdout);
   bool ok=app==1&&count==0&&elevated==0&&il==SECURITY_MANDATORY_LOW_RID&&!adminEnabled&&actualSid==expectedSid&&pipe
     &&allowed==0&&privateRead==ERROR_ACCESS_DENIED&&allApps==(lpac?ERROR_ACCESS_DENIED:0)&&writeStage==ERROR_ACCESS_DENIED&&newStage==ERROR_ACCESS_DENIED
-    &&writeProfile==0&&regRead!=ERROR_SUCCESS&&regWrite!=ERROR_SUCCESS&&process==ERROR_ACCESS_DENIED&&processWrite==ERROR_ACCESS_DENIED&&processDup==ERROR_ACCESS_DENIED&&network==WSAEACCES&&spawn!=0;
+    &&writeProfile==0&&regRead!=ERROR_SUCCESS&&regWrite!=ERROR_SUCCESS&&process==ERROR_ACCESS_DENIED&&processWrite==ERROR_ACCESS_DENIED&&processDup==ERROR_ACCESS_DENIED&&
+       ((winsockInit==0&&(network==WSAEACCES||network==WSAETIMEDOUT))||
+        (lpac&&(winsockInit==WSAEACCES||winsockInit==WSAEPROVIDERFAILEDINIT||winsockInit==WSASYSNOTREADY||winsockInit==WSASYSCALLFAILURE)&&network==WSANOTINITIALISED))&&spawn!=0;
   return ok?0:10;
 }
 struct Profile { std::wstring name;PSID sid=nullptr;explicit Profile(std::wstring n):name(std::move(n)){
@@ -216,14 +224,34 @@ static void run(const fs::path& root,Profile& profile,const std::wstring& regist
     drain();
   }
   JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
-  check(QueryInformationJobObject(job.h,JobObjectBasicAccountingInformation,&accounting,sizeof(accounting),nullptr)!=0,"job accounting");
-  std::printf("job active=%lu total=%lu\n",accounting.ActiveProcesses,accounting.TotalProcesses);std::fflush(stdout);
+  auto account=[&](){check(QueryInformationJobObject(job.h,JobObjectBasicAccountingInformation,&accounting,sizeof(accounting),nullptr)!=0,"job accounting");};
+  const auto jobDeadline=GetTickCount64()+2000;
+  do{account();if(accounting.ActiveProcesses==0)break;Sleep(20);}while(GetTickCount64()<jobDeadline);
+  const bool naturallyDrained=accounting.ActiveProcesses==0;
+  std::printf("job after child exit active=%lu total=%lu naturallyDrained=%d\n",accounting.ActiveProcesses,accounting.TotalProcesses,(int)naturallyDrained);std::fflush(stdout);
+  if(!naturallyDrained){
+    // Diagnostic names from this exact owned fixture Job only. No foreign
+    // process enumeration or termination. Job kill remains fail-closed.
+    struct Pids{DWORD assigned;DWORD listed;ULONG_PTR ids[16];} ids{};
+    if(QueryInformationJobObject(job.h,JobObjectBasicProcessIdList,&ids,sizeof(ids),nullptr)){
+      for(DWORD i=0;i<ids.listed&&i<16;i++){
+        Handle p(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,(DWORD)ids.ids[i]));
+        wchar_t image[1024]{};DWORD len=1024;
+        if(p.h&&QueryFullProcessImageNameW(p.h,0,image,&len))
+          std::printf("owned job residual image=%ls\n",fs::path(image).filename().c_str());
+      }
+    }
+    check(TerminateJobObject(job.h,15)!=0,"terminate residual fixture job");
+    const auto killDeadline=GetTickCount64()+2000;
+    do{account();if(accounting.ActiveProcesses==0)break;Sleep(20);}while(GetTickCount64()<killDeadline);
+  }
+  std::printf("job final active=%lu total=%lu\n",accounting.ActiveProcesses,accounting.TotalProcesses);std::fflush(stdout);
   // Diagnostic witness in granted profile only; cannot affect pass/fail.
   const auto mark=root/L"data"/(lpac?L"lpac-progress.txt":L"app-progress.txt");
   Handle m(CreateFileW(mark.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr));
   if(m.h!=INVALID_HANDLE_VALUE){char buf[4097]{};DWORD n=0;if(ReadFile(m.h,buf,4096,&n,nullptr)&&n)std::printf("PROFILE_MILESTONES\n%.*s",(int)n,buf);}
   std::fflush(stdout);
-  check(waited==WAIT_OBJECT_0&&accounting.ActiveProcesses==0&&code==0&&pipeEnded&&output.find("mode=")!=std::string::npos,"child proof");
+  check(waited==WAIT_OBJECT_0&&naturallyDrained&&accounting.ActiveProcesses==0&&code==0&&pipeEnded&&output.find("mode=")!=std::string::npos,"child proof");
 }
 // Hosted runner starts elevated. Reduce only our own QA broker token via
 // documented LUA_TOKEN; do not change accounts, UAC/policy, or global trust.
@@ -265,11 +293,19 @@ int wmain(int argc,wchar_t**argv){
     int len=sizeof(a);check(getsockname(listener.s,(sockaddr*)&a,&len)==0,"port");
     check(try_connect(ntohs(a.sin_port))==0,"host can connect");Socket accepted(accept(listener.s,nullptr,nullptr));check(accepted.s!=INVALID_SOCKET,"host accept");
     check(read_file(root.path/L"private.txt")==0&&read_file(root.path/L"all-apps.txt")==0,"host private read controls");
+    auto emptyListener=[&](){
+      fd_set f;FD_ZERO(&f);FD_SET(listener.s,&f);timeval now{};
+      check(select(0,&f,nullptr,nullptr,&now)==0,"no sandbox connection accepted by listener");
+    };
+    auto hostControl=[&](){
+      emptyListener();check(try_connect(ntohs(a.sin_port))==0,"host can connect to same live listener");
+      Socket control(accept(listener.s,nullptr,nullptr));check(control.s!=INVALID_SOCKET,"host accept");
+      emptyListener();std::puts("host listener positive control; no unexpected connection");
+    };
     bool regular=false,lpac=false;
-    try{run(root.path,profile,registry.path,ntohs(a.sin_port),false);regular=true;}catch(const std::exception&){std::puts("REGULAR PROBE FAILED");}
-    try{run(root.path,profile,registry.path,ntohs(a.sin_port),true);lpac=true;}catch(const std::exception&){std::puts("LPAC PROBE FAILED");}
+    try{hostControl();run(root.path,profile,registry.path,ntohs(a.sin_port),false);emptyListener();hostControl();regular=true;}catch(const std::exception&){std::puts("REGULAR PROBE FAILED");}
+    try{hostControl();run(root.path,profile,registry.path,ntohs(a.sin_port),true);emptyListener();hostControl();lpac=true;}catch(const std::exception&){std::puts("LPAC PROBE FAILED");}
     check(regular&&lpac,"both containment modes");
-    check(try_connect(ntohs(a.sin_port))==0,"host can still connect after child probes");Socket after(accept(listener.s,nullptr,nullptr));check(after.s!=INVALID_SOCKET,"host accept after");
     check(read_file(root.path/L"data"/L"lpac.txt")==0&&read_file(root.path/L"data"/L"app.txt")==0,"profile writes retained");
     std::puts("PASS: regular AppContainer and LPAC containment, no external traffic or privilege changes.");
     return 0;
