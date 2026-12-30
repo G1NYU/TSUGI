@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { BrushBook, BrushSearch } from '@/components/tsugi-icons';
+import { BrushBook, BrushSearch, TsugiIcon } from '@/components/tsugi-icons';
 import { setBookMetadata, type BookEntry } from './book-library';
 import { bookCoverUrl, bookDisplayTitle, bookWorkUrl, completeBookMetadata, readBookMetadata, searchBookMetadata, type BookMetadata } from './book-metadata';
 
@@ -46,14 +46,12 @@ export function BookMetadataPanel({book,onChanged,disabled=false,initialOpen=fal
     }catch{if(current(controller)){setError(t`Could not update this book. Its file and reading progress were not replaced.`);setStatus('ready');}}
   }
   return <section className="yomi-book-metadata" data-ui="book-metadata" aria-label={t`Book metadata`}>
-    <header><h3><Trans>About this book</Trans></h3>
-      {linked?.firstPublished && <p><Trans>First published</Trans> {linked.firstPublished}</p>}
-    </header>
+    <header><h3><TsugiIcon name="book" aria-hidden/><Trans>About this book</Trans></h3></header>
     {linked?.description ? <p className="yomi-book-description">{linked.description}</p> :
       <p className="book-detail-muted"><Trans>No synopsis has been added.</Trans></p>}
-    {linked && <a className="book-detail-source" href={bookWorkUrl(linked)} target="_blank" rel="noopener noreferrer"><Trans>View on Open Library</Trans></a>}
+    {linked && <a className="book-detail-source" href={bookWorkUrl(linked)} target="_blank" rel="noopener noreferrer"><TsugiIcon name="musicLibrary" aria-hidden/><Trans>View on Open Library</Trans><TsugiIcon name="right" aria-hidden/></a>}
     <details className="book-detail-lookup" ref={disclosure}>
-      <summary><Trans>Manage book metadata</Trans></summary>
+      <summary><TsugiIcon name="search" aria-hidden/><Trans>Manage book metadata</Trans><TsugiIcon name="right" aria-hidden/></summary>
       <p className="book-detail-muted"><Trans>Search Open Library by title, author or ISBN. Only the search text is sent; your book file stays local.</Trans></p>
     <form className="yomi-book-metadata-search" onSubmit={event=>{event.preventDefault();void search();}}>
       <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/><input ref={input} type="search" maxLength={240} value={query} onChange={event=>setQuery(event.target.value)} aria-label={t`Title, author or ISBN`} placeholder={t`Title, author or ISBN`} disabled={disabled||busy}/></label>
