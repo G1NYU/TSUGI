@@ -37,13 +37,15 @@ jobs:
           test -c /dev/kvm
           sudo chmod 666 /dev/kvm
           ls -l /dev/kvm
-          command -v sdkmanager
-          command -v avdmanager
+          ls -d "$ANDROID_HOME"/cmdline-tools/*/bin
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
       - name: Boot disposable official Android image and stock APK
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/komikku-test"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager 'emulator' 'platform-tools' 'system-images;android-34;google_apis;x86_64'
           "$ANDROID_HOME/emulator/emulator" -accel-check
