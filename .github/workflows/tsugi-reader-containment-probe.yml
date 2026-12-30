@@ -1,7 +1,7 @@
-name: TSUGI inert Windows AppContainer containment probe
+name: TSUGI reusable ordinary-only authored controller proof
 on:
   push:
-    branches: [research/tsugi-reader-containment-probe]
+    branches: [research/tsugi-reader-ordinary-controller]
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: tools/reader-containment
-      - name: Native and exact authored Java containment probe, no publisher JAR
+      - name: Native gates and reusable ordinary-only authored Java proof, no publisher JAR
         shell: pwsh
         working-directory: tools/reader-containment
         run: |

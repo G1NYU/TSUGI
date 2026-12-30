@@ -19,6 +19,7 @@
 #pragma comment(lib,"userenv.lib")
 #pragma comment(lib,"advapi32.lib")
 #pragma comment(lib,"ws2_32.lib")
+#include "ordinary_controller.hpp"
 namespace fs=std::filesystem;
 static void check(bool ok,const char* what) { if(!ok){ std::fprintf(stderr,"%s: Win32=%lu\n",what,GetLastError()); throw std::runtime_error(what); } }
 struct Handle { HANDLE h=nullptr; Handle()=default; explicit Handle(HANDLE value):h(value){} ~Handle(){if(h&&h!=INVALID_HANDLE_VALUE)CloseHandle(h);} Handle(const Handle&)=delete; Handle& operator=(const Handle&)=delete; };
@@ -309,11 +310,45 @@ static void stage_java(const fs::path& source,const fs::path& target,SD& acl){
   }
   std::printf("Java read-only stage files=%zu dirs=%zu bytes=%llu\n",files,dirs,(unsigned long long)total);std::fflush(stdout);
 }
+// Smoke the same exact authored inventory using the reusable ordinary
+// controller, deliberately not a replacement claim for blocked LPAC Java.
+static void ordinary_controller_smoke(const fs::path& bundle,const fs::path& manifest,const fs::path& data,PSID sid){
+  using namespace tsugi_reader_lab;
+  VerifiedBundle verified(bundle,load_manifest_tsv(manifest));
+  OrdinaryChild child(verified,sid,data,AuthoredFixture::PipeV1);
+  tsugi_reader_lab::Handle input(child.take_stdin()),out(child.take_stdout()),err(child.take_stderr());
+  const unsigned char inventory[]={0,0,0,18,1,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0};
+  DWORD sent=0;require(WriteFile(input.h,inventory,sizeof(inventory),&sent,nullptr)!=0&&sent==sizeof(inventory),"authored request");input.reset();
+  std::string response,errors;bool outEnd=false,errEnd=false;
+  auto drain=[&](HANDLE pipe,std::string& bytes,bool& ended){
+    while(!ended){
+      DWORD available=0;if(!PeekNamedPipe(pipe,nullptr,0,nullptr,&available,nullptr)){
+        require(GetLastError()==ERROR_BROKEN_PIPE,"peek fixture pipe");ended=true;return;
+      }
+      if(!available)return;
+      require(bytes.size()+available<=16384,"authored response bound");char buf[1024]{};DWORD n=0;
+      require(ReadFile(pipe,buf,min(available,(DWORD)sizeof(buf)),&n,nullptr)&&n>0,"drain fixture pipe");bytes.append(buf,n);
+    }
+  };
+  DWORD waited=WAIT_TIMEOUT;const auto deadline=GetTickCount64()+15000;
+  do{drain(out.h,response,outEnd);drain(err.h,errors,errEnd);waited=WaitForSingleObject(child.process_handle(),20);require(waited==WAIT_OBJECT_0||waited==WAIT_TIMEOUT,"fixture wait");}while(waited==WAIT_TIMEOUT&&GetTickCount64()<deadline);
+  drain(out.h,response,outEnd);drain(err.h,errors,errEnd);
+  if(!errors.empty())std::printf("authored Java stderr=%.*s\n",(int)errors.size(),errors.data());
+  if(waited!=WAIT_OBJECT_0){child.cancel();require(false,"fixture timed out");}
+  child.wait_clean(2000);require(outEnd&&errEnd,"exact pipe EOF");
+  const std::string expected=R"json({"engine":"hybrid-lab","complete":true,"totalCount":2,"nodes":[{"identity":{"kind":"source","engine":"hybrid-lab","id":"922337203685477000"},"name":"TSUGI Synthetic","lang":"en","supportsLatest":true,"isConfigurable":true,"contentWarning":"SAFE"},{"identity":{"kind":"source","engine":"hybrid-lab","id":"-922337203685477000"},"name":"TSUGI Synthetic Other","lang":"fr","supportsLatest":true,"isConfigurable":true,"contentWarning":"SAFE"}]})json";
+  std::string frame;const auto length=(unsigned long)(19+expected.size());
+  for(int shift=24;shift>=0;shift-=8)frame.push_back((char)((length>>shift)&255));
+  const unsigned char header[]={1,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1};
+  frame.append((const char*)header,sizeof(header));frame+=expected;
+  require(response==frame,"exact authored binary frame under reusable ordinary controller");
+  std::printf("PASS reusable ordinary-only authored controller exact frame=%zu, stderr=%zu, EOF and Job0\n",response.size(),errors.size());std::fflush(stdout);
+}
 int wmain(int argc,wchar_t**argv){
   try{
     if(argc>1&&std::wstring(argv[1])==L"--grandchild")return 0;
     if(argc>1&&std::wstring(argv[1])==L"--child")return child(argc,argv);
-    const bool runJava=argc==3&&std::wstring(argv[1])==L"--java";
+    const bool runJava=argc==4&&std::wstring(argv[1])==L"--java";
     check(argc==1||runJava,"parent launch arguments");
     Handle token;check(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"parent token");
     auto u=tokeninfo(token.h,TokenUser);auto user=sidstr(reinterpret_cast<TOKEN_USER*>(u.data())->User.Sid);
@@ -358,12 +393,12 @@ int wmain(int argc,wchar_t**argv){
     check(read_file(root.path/L"data"/L"lpac.txt")==0&&read_file(root.path/L"data"/L"app.txt")==0,"profile writes retained");
     std::puts("PASS: regular AppContainer and LPAC containment, no external traffic or privilege changes.");
     if(runJava){
-      stage_java(fs::path(argv[2]),root.path,rootAcl);
-      bool javaOrdinary=false,javaLpac=false;
-      try{hostControl();run(root.path,profile,registry.path,ntohs(a.sin_port),false,true);emptyListener();hostControl();javaOrdinary=true;}catch(const std::exception&){std::puts("JAVA REGULAR PROBE FAILED");}
-      try{hostControl();run(root.path,profile,registry.path,ntohs(a.sin_port),true,true);emptyListener();hostControl();javaLpac=true;}catch(const std::exception&){std::puts("JAVA LPAC PROBE FAILED");}
-      check(javaOrdinary&&javaLpac,"both authored Java modes");
-      std::puts("PASS exact authored Java protocol under each native containment mode.");
+      const auto bundle=root.path/L"bundle",data=root.path/L"data";
+      check(CreateDirectoryW(bundle.c_str(),&rootAcl.attrs)!=0,"immutable staged bundle");
+      stage_java(fs::path(argv[2]),bundle,rootAcl);
+      check(CreateDirectoryW((data/L"tmp").c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"profile").c_str(),&dataAcl.attrs),"private data subdirectories");
+      hostControl();ordinary_controller_smoke(bundle,fs::path(argv[3]),data,profile.sid);emptyListener();hostControl();
+      std::puts("PASS ordinary-only authored Java test; LPAC Java not certified.");
     }
     return 0;
   }catch(const std::exception&){return 1;}

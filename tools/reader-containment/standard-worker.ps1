@@ -71,7 +71,9 @@ public static class TsugiWorkerDesktop {
     }
     if (@(Get-ChildItem -LiteralPath $javaRoot -File -Recurse).Count -ne $seen.Count+1) { throw 'Unexpected Java fixture files' }
     Write-Host "Verified exact authored Java and JRE files: $($seen.Count)"
-    & $exe --java $javaRoot 2>&1 | ForEach-Object { Write-Host $_ }
+    $manifestTsv=Join-Path $env:TEMP 'owned-java-manifest.tsv'
+    $manifest.files | ForEach-Object { '{0}' -f ($_.path + [char]9 + [string]$_.bytes + [char]9 + $_.sha256) } | Set-Content -LiteralPath $manifestTsv -Encoding ascii
+    & $exe --java $javaRoot $manifestTsv 2>&1 | ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) { throw "Containment returned $LASTEXITCODE" }
 } catch {
     Write-Host ('WORKER FAILURE: ' + $_.Exception.Message)
