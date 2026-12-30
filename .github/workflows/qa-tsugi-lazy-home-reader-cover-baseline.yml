@@ -1,0 +1,67 @@
+name: TSUGI Home eager-cover regression negative witness
+on:
+  push:
+    branches: [research/qa-tsugi-lazy-home-reader-cover-baseline]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_EDITION: kai
+  TSUGI_DISTRIBUTION: tsugi
+  TSUGI_VERSION: '1.1.10'
+  TSUGI_READER_WEBVIEW_TRIAL: '1'
+  TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+jobs:
+  negative:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD^)" = 50adf52592ee5a1286499fdb60913fe5eac094ee
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - name: Fetch exact green pre-cover-fix renderer archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id=18214668096
+          digest=14f100bd927f728b66f208eed162d81c4106a7b6034a7a503e63f19c98cda415
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg digest "sha256:$digest" '.id==18214668096 and .name=="ram-reader-candidate-renderer" and .digest==$digest and (.expired|not) and .workflow_run.id==52689037338 and .workflow_run.head_sha=="5b24fc39f5c735e67adbd87905f00ad9020ee1b9"'
+          curl --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -o "$RUNNER_TEMP/old-renderer.zip" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip"
+          echo "$digest  $RUNNER_TEMP/old-renderer.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/old-renderer"
+          unzip -tq "$RUNNER_TEMP/old-renderer.zip"
+          unzip -q "$RUNNER_TEMP/old-renderer.zip" -d "$RUNNER_TEMP/old-renderer"
+          test -f "$RUNNER_TEMP/old-renderer/index.html"
+      - name: Verify identical regression test rejects actual old renderer for eager cover only
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/ram-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/ram-browser/node_modules/.bin/playwright" install chromium
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/ram-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_DIST="$RUNNER_TEMP/old-renderer"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/negative-evidence"
+          mkdir -p "$TSUGI_DESIGN_SCREENSHOTS"
+          set +e
+          node tools/visual-qa/run.mjs verifyUpNextBrowser 2>&1 | tee "$TSUGI_DESIGN_SCREENSHOTS/interaction.log"
+          code=$?
+          set -e
+          test "$code" -ne 0
+          grep -E 'Home avoids explicit Reader work before resume|selecting a saved manga as the full Home hero never wakes Reader for artwork|cold Home resume uses no native manga cover request' "$TSUGI_DESIGN_SCREENSHOTS/interaction.log"
+          echo 'PASS baseline renderer correctly rejected by exact no-eager-cover regression'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ram-reader-cover-negative-evidence
+          path: ${{ runner.temp }}/negative-evidence/
+          if-no-files-found: warn
+          retention-days: 7
