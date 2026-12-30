@@ -1,5 +1,5 @@
-// Real bundled WebView2 UI only. No renderer bridge invocation, network routing,
-// storage writes, release interception or synthetic release metadata.
+// Real bundled WebView2 UI and one separately labelled read-only native Status probe.
+// No bridge replacement, fixture activation, storage injection, routing or synthetic responses.
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -352,6 +352,11 @@ async function verifyDisconnectedParity(){
   const flags=await evaluate("(()=>{const h=window.aiostreamsApp;return {registry:h.nativeReaderRegistry,tracking:h.nativeReaderTracking,deviceSync:h.nativeReaderDeviceSync,libraryUpdates:h.nativeReaderLibraryUpdates,readingSync:h.readingSync};})()");
   assert.deepEqual(flags,{registry:true,tracking:true,deviceSync:true,libraryUpdates:true,readingSync:true});
   report.phases.bridge_capabilities=flags;
+  // Actual read-only Status is not reachable from a visible control in the current UI.
+  // Distinguish this native bridge probe from the genuine visible flows below.
+  const nativeStatus=await evaluate(`new Promise((resolve,reject)=>{const h=window.aiostreamsApp,request='qa-native-status-'+Date.now();let unsub;const timer=setTimeout(()=>{unsub?.();reject(Error('Native status timeout'));},12000);unsub=h.subscribe(m=>{if(m?.type==='read-result'&&m.request===request){clearTimeout(timer);unsub?.();m.error?reject(Error('Native status refused')):resolve(m.data);}});h.send({type:'read-request',request,action:{kind:'status'}});})`);
+  assert.deepEqual(nativeStatus,{version:'native-reader',nativeReaderRegistry:true,nativeReaderDeviceSync:true,nativeReaderTracking:true,nativeReaderLibraryUpdates:true});
+  report.phases.read_only_native_status_probe=nativeStatus;
   await observeNativeParity();
   report.phases.empty_update=await checkUpdates(0);await snap('canonical-no-updates');
   await click(rail+' button[title="Settings"], '+rail+' button[aria-label="Settings"]');
