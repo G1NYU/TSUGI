@@ -50,6 +50,7 @@ jobs:
             ' <<< "$data" >/dev/null
           }
           verify_public v1.1.10 "$old" "$setup" "$zip" "$manifest"
+          echo 'PASS exact old public release metadata and tag'
           latest="$(gh api "repos/$repo/releases/latest" --jq .tag_name)"
           target=tools/tsugi-updater-qa/public-ota-target.json
           if [[ ! -f "$target" ]]; then
@@ -63,14 +64,23 @@ jobs:
             and (.zip_sha256|test("^[0-9a-f]{64}$")) and (.manifest_sha256|test("^[0-9a-f]{64}$"))
             and (.producer_run|tostring|test("^[1-9][0-9]+$")) and (.artifact_id|tostring|test("^[1-9][0-9]+$"))
             and (.artifact_archive_sha256|test("^[0-9a-f]{64}$")) and (.artifact_name|test("^[A-Za-z0-9._-]+$"))
-            and (.producer_head_sha|test("^[0-9a-f]{40}$")) and (.producer_branch|test("^research/tsugi-1\\.1\\.11-test([A-Za-z0-9.-]*)$"))' "$target" >/dev/null
+            and (.producer_head_sha|test("^[0-9a-f]{40}$")) and (.producer_branch=="research/tsugi-1.1.11-package-recovery-2")' "$target" >/dev/null
+          echo 'PASS exact accepted package target pin schema'
           commit="$(jq -r .commit "$target")"; setup="$(jq -r .setup_sha256 "$target")"; zip="$(jq -r .zip_sha256 "$target")"; manifest="$(jq -r .manifest_sha256 "$target")"
           run="$(jq -r .producer_run "$target")"; artifact="$(jq -r .artifact_id "$target")"; digest="$(jq -r .artifact_archive_sha256 "$target")"; name="$(jq -r .artifact_name "$target")"
           producer_sha="$(jq -r .producer_head_sha "$target")"; producer_branch="$(jq -r .producer_branch "$target")"
           gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$producer_sha" --arg branch "$producer_branch" --arg repo "$repo" ' .head_sha==$c and .head_branch==$branch and .status=="completed" and .conclusion=="success" and .head_repository.full_name==$repo' >/dev/null
           gh api "repos/$repo/actions/runs/$run/artifacts?per_page=100" | jq -e --arg id "$artifact" --arg digest "sha256:$digest" --arg name "$name" '([.artifacts[]|select((.id|tostring)==$id and .name==$name and .digest==$digest and (.expired|not))]|length)==1' >/dev/null
+          echo 'PASS exact immutable accepted recovery artifact metadata'
           test "$latest" = v1.1.11 || { echo 'Actual production OTA cannot be verified before the exact next release is public latest. No publish action performed.'; exit 1; }
           verify_public v1.1.11 "$commit" "$setup" "$zip" "$manifest"
+          gh api "repos/$repo/releases/latest" | jq -e --arg c "$commit" '
+            .id==503955243 and .target_commitish==$c and .tag_name=="v1.1.11" and
+            ([.assets[]|select(.id==971800175 and .name=="Tsugi-windows-x64-setup.exe" and .size==218077496)]|length)==1 and
+            ([.assets[]|select(.id==971801800 and .name=="Tsugi-windows-x64.zip" and .size==221138836)]|length)==1 and
+            ([.assets[]|select(.id==971802385 and .name=="SHA256SUMS.txt" and .size==184)]|length)==1
+          ' >/dev/null
+          echo 'PASS actual public latest release ID, exact raw tag and canonical asset metadata'
           gh api "repos/$repo/compare/$old...$commit?per_page=1" | jq -e '.status=="ahead" and .ahead_by>0' >/dev/null
           echo 'modes=["ota","cancel","machine-ready"]' >> "$GITHUB_OUTPUT"
           echo "new_commit=$commit" >> "$GITHUB_OUTPUT"
