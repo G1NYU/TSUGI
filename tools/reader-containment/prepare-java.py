@@ -32,6 +32,13 @@ assert subprocess.check_output(["git","rev-parse","HEAD:tools/reader-containment
 subprocess.run(["git","diff","--exit-code","--",str(source)],check=True)
 classes=asset/"classes";classes.mkdir()
 subprocess.run([str(jdk/"bin/javac.exe"),"--release","21","-d",str(classes),str(source)],check=True)
+# Static direct PE dependency witness, derived only from the verified JRE.
+import re
+deps=subprocess.check_output(["dumpbin","/DEPENDENTS",str(asset/"jre/bin/server/jvm.dll")],text=True,errors="replace")
+names=sorted(set(x.lower() for x in re.findall(r"^\s+([A-Za-z0-9._-]+\.dll)\s*$",deps,re.M|re.I)))
+assert 1<=len(names)<=64 and all(len(n)<=120 and ".." not in n for n in names)
+(classes/"jvm-deps.txt").write_text("\n".join(names)+"\n",encoding="ascii")
+print("JVM static dependencies:",", ".join(names))
 manifest={"fixture_blob":"a30e564d5e2bd25d1deb60e433fb51aaafc40b85","runtime_archive_sha256":sha(archive),"files":[{"path":p.relative_to(asset).as_posix(),"bytes":p.stat().st_size,"sha256":sha(p)} for p in sorted(asset.rglob("*")) if p.is_file()]}
 (asset/"manifest.json").write_text(json.dumps(manifest,separators=(",",":")),encoding="utf-8")
 print("Prepared exact Zulu JRE and authored class only:",len(manifest["files"]),"files",sum(f["bytes"] for f in manifest["files"]),"bytes")

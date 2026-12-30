@@ -134,7 +134,7 @@ struct Attributes { std::vector<BYTE> bytes;LPPROC_THREAD_ATTRIBUTE_LIST list=nu
 }~Attributes(){if(list)DeleteProcThreadAttributeList(list);}
   void add(DWORD_PTR k,void* v,SIZE_T n){check(UpdateProcThreadAttribute(list,0,k,v,n,nullptr,nullptr)!=0,"thread attribute");}
 };
-static void run(const fs::path& root,Profile& profile,const std::wstring& registry,unsigned short port,bool lpac,bool javaMode=false){
+static void run(const fs::path& root,Profile& profile,const std::wstring& registry,unsigned short port,bool lpac,bool javaMode=false,bool dllProbe=false){
   SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES),nullptr,TRUE};
   Handle inRead,inWrite,outRead,outWrite,errRead,errWrite,decoy;
   check(CreatePipe(&inRead.h,&inWrite.h,&inherit,4096)!=0,"stdin pipe");
@@ -159,12 +159,13 @@ static void run(const fs::path& root,Profile& profile,const std::wstring& regist
     line=quote(exe.wstring())+L" -Xmx96m -XX:-UsePerfData -Djava.awt.headless=true "+
       quote(L"-Djava.io.tmpdir="+temp)+L" "+quote(L"-Duser.home="+temp)+L" -cp "+quote((root/L"classes").wstring())+L" TsugiPipeFixture normal";
   }
-  std::printf("launch mode=%s payload=%s\n",lpac?"lpac":"appcontainer",javaMode?"authored-java":"native");std::fflush(stdout);
+  if(dllProbe)line=quote(exe.wstring())+L" --dll-probe "+quote(root.wstring());
+  std::printf("launch mode=%s payload=%s\n",lpac?"lpac":"appcontainer",javaMode?"authored-java":dllProbe?"dependency-probe":"native");std::fflush(stdout);
   // Explicit disposable environment. Do not send the runner's inherited secrets
   // or user-home paths to the sandbox. Windows may reroute its own AC paths.
   wchar_t windows[32768]{};DWORD wn=GetWindowsDirectoryW(windows,32768);check(wn>0&&wn<32768,"Windows directory");
   const auto data=(root/L"data").wstring();const std::wstring win(windows);
-  std::vector<std::wstring> values={L"APPDATA="+data,L"LOCALAPPDATA="+data,L"PATH="+win+L"\\System32",L"SystemRoot="+win,L"TEMP="+data,L"TMP="+data,L"USERPROFILE="+data,L"windir="+win};
+  std::vector<std::wstring> values={L"APPDATA="+data,L"LOCALAPPDATA="+data,L"PATH="+(javaMode?((root/L"jre"/L"bin").wstring()+L";"):L"")+win+L"\\System32",L"SystemRoot="+win,L"TEMP="+data,L"TMP="+data,L"USERPROFILE="+data,L"windir="+win};
   std::vector<wchar_t> env;for(const auto& item:values){env.insert(env.end(),item.begin(),item.end());env.push_back(0);}env.push_back(0);
   PROCESS_INFORMATION pi{};
   check(CreateProcessW(exe.c_str(),line.data(),nullptr,nullptr,TRUE,EXTENDED_STARTUPINFO_PRESENT|CREATE_SUSPENDED|CREATE_NO_WINDOW|CREATE_UNICODE_ENVIRONMENT,env.data(),root.c_str(),&si.StartupInfo,&pi)!=0,"AppContainer CreateProcess");
@@ -264,7 +265,7 @@ static void run(const fs::path& root,Profile& profile,const std::wstring& regist
   if(m.h!=INVALID_HANDLE_VALUE){char buf[4097]{};DWORD n=0;if(ReadFile(m.h,buf,4096,&n,nullptr)&&n)std::printf("PROFILE_MILESTONES\n%.*s",(int)n,buf);}
   std::fflush(stdout);
   check(waited==WAIT_OBJECT_0&&naturallyDrained&&accounting.ActiveProcesses==0&&code==0&&pipeEnded&&errEnded,"child lifecycle proof");
-  if(!javaMode){check(output.find("mode=")!=std::string::npos,"native result");return;}
+  if(!javaMode){check(output.find(dllProbe?"DLL_PROBE_COMPLETE":"mode=")!=std::string::npos,"native result");return;}
   const std::string expected=R"json({"engine":"hybrid-lab","complete":true,"totalCount":2,"nodes":[{"identity":{"kind":"source","engine":"hybrid-lab","id":"922337203685477000"},"name":"TSUGI Synthetic","lang":"en","supportsLatest":true,"isConfigurable":true,"contentWarning":"SAFE"},{"identity":{"kind":"source","engine":"hybrid-lab","id":"-922337203685477000"},"name":"TSUGI Synthetic Other","lang":"fr","supportsLatest":true,"isConfigurable":true,"contentWarning":"SAFE"}]})json";
   std::string frame;
   const auto length=(unsigned long)(19+expected.size());
@@ -309,9 +310,50 @@ static void stage_java(const fs::path& source,const fs::path& target,SD& acl){
   }
   std::printf("Java read-only stage files=%zu dirs=%zu bytes=%llu\n",files,dirs,(unsigned long long)total);std::fflush(stdout);
 }
+// One read-only dependency diagnosis inside the *same* LPAC. No system
+// ACL changes, capabilities, PATH outside staged JRE/System32, or JARs.
+static int dll_diagnosis(const fs::path& root){
+  char ping[4]{};DWORD received=0;check(ReadFile(GetStdHandle(STD_INPUT_HANDLE),ping,4,&received,nullptr)&&received==4&&std::string(ping,4)=="PING","diagnostic stdin");
+  const auto bin=root/L"jre"/L"bin", server=bin/L"server", jvm=server/L"jvm.dll";
+  check(SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_USER_DIRS)!=0,"safe DLL search");
+  auto binDir=AddDllDirectory(bin.c_str()),serverDir=AddDllDirectory(server.c_str());check(binDir&&serverDir,"immutable JRE DLL dirs");
+  const DWORD flags=LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_USER_DIRS|LOAD_LIBRARY_SEARCH_SYSTEM32;
+  auto load=LoadLibraryExW(jvm.c_str(),nullptr,flags);auto error=load?0:GetLastError();
+  std::printf("LPAC exact jvm.dll read=%lu load=%lu\n",read_file(jvm),error);std::fflush(stdout);
+  if(load)FreeLibrary(load);
+  Handle list(CreateFileW((root/L"classes"/L"jvm-deps.txt").c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr));
+  check(list.h!=INVALID_HANDLE_VALUE,"exact static dependency witness");
+  char bytes[4097]{};DWORD n=0;check(ReadFile(list.h,bytes,4096,&n,nullptr)&&n>0&&n<4096,"bounded dependency list");
+  wchar_t sys[32768]{};DWORD wn=GetSystemDirectoryW(sys,32768);check(wn>0&&wn<32768,"system DLL directory");
+  std::string text(bytes,n);size_t start=0,count=0;
+  while(start<text.size()){
+    auto end=text.find('\n',start);if(end==std::string::npos)end=text.size();
+    auto name=text.substr(start,end-start);start=end+1;
+    check(++count<=64&&name.size()>=5&&name.size()<=120&&name.substr(name.size()-4)==".dll","static dependency basename");
+    check(name.find("..")==std::string::npos,"dependency traversal");
+    for(char c:name)check((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-',"dependency name");
+    std::wstring wide(name.begin(),name.end()),where=L"system32";
+    fs::path path=bin/wide;
+    auto attributes=GetFileAttributesW(path.c_str());
+    if(attributes==INVALID_FILE_ATTRIBUTES){path=server/wide;attributes=GetFileAttributesW(path.c_str());}
+    HMODULE h=nullptr;DWORD readable=0;
+    if(attributes!=INVALID_FILE_ATTRIBUTES){
+      check(!(attributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)),"ordinary staged dependency");
+      where=L"jre";readable=read_file(path);h=LoadLibraryExW(path.c_str(),nullptr,flags);
+    }else{
+      readable=read_file(fs::path(sys)/wide);h=LoadLibraryExW(wide.c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+    }
+    const DWORD loadError=h?0:GetLastError();
+    std::printf("static dependency %s origin=%ls read=%lu load=%lu\n",name.c_str(),where.c_str(),readable,loadError);std::fflush(stdout);
+    if(h)FreeLibrary(h);
+  }
+  RemoveDllDirectory(serverDir);RemoveDllDirectory(binDir);
+  std::puts("DLL_PROBE_COMPLETE");std::fflush(stdout);return 0;
+}
 int wmain(int argc,wchar_t**argv){
   try{
     if(argc>1&&std::wstring(argv[1])==L"--grandchild")return 0;
+    if(argc==3&&std::wstring(argv[1])==L"--dll-probe")return dll_diagnosis(fs::path(argv[2]));
     if(argc>1&&std::wstring(argv[1])==L"--child")return child(argc,argv);
     const bool runJava=argc==3&&std::wstring(argv[1])==L"--java";
     check(argc==1||runJava,"parent launch arguments");
@@ -362,6 +404,10 @@ int wmain(int argc,wchar_t**argv){
       bool javaOrdinary=false,javaLpac=false;
       try{hostControl();run(root.path,profile,registry.path,ntohs(a.sin_port),false,true);emptyListener();hostControl();javaOrdinary=true;}catch(const std::exception&){std::puts("JAVA REGULAR PROBE FAILED");}
       try{hostControl();run(root.path,profile,registry.path,ntohs(a.sin_port),true,true);emptyListener();hostControl();javaLpac=true;}catch(const std::exception&){std::puts("JAVA LPAC PROBE FAILED");}
+      if(!javaLpac){
+        try{hostControl();run(root.path,profile,registry.path,ntohs(a.sin_port),true,false,true);emptyListener();hostControl();}
+        catch(const std::exception&){std::puts("LPAC DLL DIAGNOSTIC FAILED");}
+      }
       check(javaOrdinary&&javaLpac,"both authored Java modes");
       std::puts("PASS exact authored Java protocol under each native containment mode.");
     }
