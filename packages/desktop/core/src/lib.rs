@@ -4,6 +4,10 @@ pub mod community;
 #[cfg(windows)]
 pub mod github_progress_export;
 pub mod read_engines;
+#[cfg(feature="native-reader-experiment")]
+pub mod read_native_state;
+#[cfg(feature="native-reader-experiment")]
+pub mod read_native_state_dispatch;
 #[cfg(windows)]
 pub mod backup_store;
 #[cfg(windows)]

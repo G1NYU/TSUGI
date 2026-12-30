@@ -23,3 +23,23 @@ jobs:
         with:
           name: native-reader-state-lock-${{ matrix.os }}
           path: tools/tsugi-reader-state-lab/Cargo.lock
+  bridge:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Compile actual core, run native state through actual ReadAction DTO
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          cargo test -p aiostreams-desktop-core --features native-reader-experiment --lib read_native_state -- --nocapture
+          if($LASTEXITCODE){throw 'Native Reader core failed'}
+          git diff -- Cargo.lock
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-reader-core-lock
+          path: packages/desktop/Cargo.lock

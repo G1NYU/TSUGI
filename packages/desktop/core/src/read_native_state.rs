@@ -8,6 +8,7 @@ use std::{path::Path, time::{Duration, SystemTime, UNIX_EPOCH}};
 type Result<T> = std::result::Result<T, &'static str>;
 const MAX_ROWS: usize = 2000;
 const MAX_PAGES: usize = 2000;
+const APP_ID: i32 = 0x54535547;
 const SCHEMA: &str = "
 CREATE TABLE manga(
  id INTEGER PRIMARY KEY AUTOINCREMENT CHECK(id BETWEEN 1 AND 2147483647),
@@ -34,7 +35,7 @@ CREATE TABLE category_manga(
  manga_id INTEGER NOT NULL REFERENCES manga(id),
  category_id INTEGER NOT NULL REFERENCES category(id) ON DELETE CASCADE,
  PRIMARY KEY(manga_id,category_id)) STRICT;
-PRAGMA user_version=1;";
+PRAGMA application_id=1414747463; PRAGMA user_version=1;";
 
 #[derive(Debug)]
 pub struct MangaInput<'a> {
@@ -47,7 +48,12 @@ pub struct ChapterInput<'a> {
     pub locator: &'a str, pub name: &'a str, pub number: Option<f64>,
     pub source_order: i32, pub scanlator: Option<&'a str>,
 }
-struct Session { id: i32, token: String, pages: usize }
+/// Only the native transport constructs this after resolving the exact selected chapter.
+pub struct ChapterManifest<'a> {
+    pub source: &'a str, pub manga_locator: &'a str, pub chapter_locator: &'a str,
+    pub pages: usize, pub digest: [u8;32],
+}
+struct Session { id: i32, token: String, pages: usize, digest: [u8;32], verified: std::collections::BTreeSet<usize> }
 pub struct NativeReaderState { db: Connection, session: Option<Session> }
 
 fn db<T>(r: rusqlite::Result<T>) -> Result<T> {
@@ -57,12 +63,17 @@ fn valid_text(s: &str, max: usize, empty: bool) -> bool {
     (empty || !s.is_empty()) && s.len() <= max && !s.chars().any(|c| c == '\0' || (c.is_control() && c != '\n'))
 }
 fn locator(s: &str) -> bool { valid_text(s,4096,false) && !s.chars().any(char::is_control) }
-fn source(s: &str) -> bool { s.parse::<i64>().is_ok_and(|n| n.to_string() == s) }
+fn source(s: &str) -> bool { s.parse::<i64>().is_ok_and(|n| n != 0 && n.to_string() == s) }
 fn identity(domain: &str, first: &str, second: &str) -> String {
     // Same length-prefixed key as existing portable Reader backup identity.
     let mut hash=Sha256::new();
     for p in [domain, first, second] { hash.update((p.len() as u64).to_be_bytes()); hash.update(p.as_bytes()); }
     hash.finalize().iter().map(|b|format!("{b:02x}")).collect()
+}
+fn schema(conn:&Connection)->Result<Vec<(String,String,String,Option<String>)>> {
+    let mut q=db(conn.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name"))?;
+    let rows=db(q.query_map([],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))))?;
+    db(rows.collect())
 }
 fn millis() -> Result<i64> {
     let v=SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_|"Invalid clock.")?.as_millis();
@@ -85,16 +96,18 @@ impl NativeReaderState {
         db(conn.busy_timeout(Duration::from_secs(3)))?;
         db(conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF;"))?;
         let version:i64=db(conn.query_row("PRAGMA user_version",[],|r|r.get(0)))?;
-        if version==0 {
+        let app_id:i32=db(conn.query_row("PRAGMA application_id",[],|r|r.get(0)))?;
+        if version==0 && app_id==0 {
             let tx=db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
             let tables:i64=db(tx.query_row("SELECT count(*) FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'",[],|r|r.get(0)))?;
             if tables!=0 { return Err("Unrecognized Reader metadata database."); }
             db(tx.execute_batch(SCHEMA))?;
             db(tx.commit())?;
-        } else if version!=1 { return Err("Unsupported Reader metadata version."); }
-        // Never reinterpret another app's database as ours, even if its version happens to match.
-        let expected:i64=db(conn.query_row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('manga','chapter','category','category_manga')",[],|r|r.get(0)))?;
-        if expected!=4 { return Err("Unrecognized Reader metadata database."); }
+        } else if version!=1 || app_id!=APP_ID { return Err("Unsupported Reader metadata version."); }
+        // Exact schema admission, including all indexes and absence of unexpected triggers.
+        let expected=db(Connection::open_in_memory())?;
+        db(expected.execute_batch(SCHEMA))?;
+        if schema(&conn)?!=schema(&expected)? { return Err("Unrecognized Reader metadata database."); }
         Ok(Self{db:conn,session:None})
     }
 
@@ -112,20 +125,20 @@ impl NativeReaderState {
           artist=excluded.artist,description=excluded.description,genre=excluded.genre RETURNING id",
             params![m.source,m.locator,m.title,m.author,m.artist,m.description,genres],|r|r.get(0)))
     }
-    pub fn upsert_chapters(&mut self, manga:i32, chapters:&[ChapterInput<'_>])->Result<Vec<i32>> {
-        if manga<=0 || chapters.len()>MAX_ROWS || chapters.iter().any(|c| !locator(c.locator)
+    pub fn upsert_chapters(&mut self, manga:i32, owner_source:&str, manga_locator:&str, chapters:&[ChapterInput<'_>])->Result<Vec<i32>> {
+        if manga<=0 || !source(owner_source) || !locator(manga_locator) || chapters.len()>MAX_ROWS || chapters.iter().any(|c| !locator(c.locator)
             ||!valid_text(c.name,4096,false)||c.scanlator.is_some_and(|s|!valid_text(s,4096,true))
             ||c.number.is_some_and(|n|!n.is_finite())) { return Err("Invalid Reader chapter metadata."); }
         let mut seen=std::collections::BTreeSet::new();
         if chapters.iter().any(|c|!seen.insert(c.locator)) { return Err("Duplicate Reader chapter locator."); }
         let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
-        let existing:bool=db(tx.query_row("SELECT EXISTS(SELECT 1 FROM manga WHERE id=?1)",[manga],|r|r.get(0)))?;
+        let existing:bool=db(tx.query_row("SELECT EXISTS(SELECT 1 FROM manga WHERE id=?1 AND source=?2 AND locator=?3)",params![manga,owner_source,manga_locator],|r|r.get(0)))?;
         if !existing { return Err("Unknown Reader manga."); }
         let mut ids=Vec::with_capacity(chapters.len());
         for c in chapters {
             ids.push(db(tx.query_row("INSERT INTO chapter(manga_id,locator,name,number,source_order,scanlator)
                 VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(manga_id,locator) DO UPDATE SET
-                name=excluded.name,number=excluded.number,source_order=excluded.source_order,scanlator=excluded.scanlator RETURNING id",
+                name=excluded.name,number=excluded.number,source_order=excluded.source_order,scanlator=coalesce(excluded.scanlator,chapter.scanlator) RETURNING id",
                 params![manga,c.locator,c.name,c.number,c.source_order,c.scanlator],|r|r.get(0)))?);
         }
         db(tx.commit())?;
@@ -217,8 +230,14 @@ impl NativeReaderState {
         Ok(json!({"manga":self.manga(manga)?}))
     }
     /// The transport must first obtain the exact real page manifest for this chapter.
-    pub fn open_chapter(&mut self,id:i32,manifest_pages:usize)->Result<Value> {
-        if id<=0||manifest_pages==0||manifest_pages>MAX_PAGES {return Err("Invalid Reader page manifest.");}
+    pub fn open_chapter(&mut self,id:i32,manifest:ChapterManifest<'_>)->Result<Value> {
+        let manifest_pages=manifest.pages;
+        if id<=0||!source(manifest.source)||!locator(manifest.manga_locator)||!locator(manifest.chapter_locator)
+            ||manifest_pages==0||manifest_pages>MAX_PAGES {return Err("Invalid Reader page manifest.");}
+        let owns:bool=db(self.db.query_row("SELECT EXISTS(SELECT 1 FROM chapter c JOIN manga m ON c.manga_id=m.id
+          WHERE c.id=?1 AND m.source=?2 AND m.locator=?3 AND c.locator=?4)",
+          params![id,manifest.source,manifest.manga_locator,manifest.chapter_locator],|r|r.get(0)))?;
+        if !owns {return Err("Reader manifest identity changed.");}
         let old=self.chapter(id)?;
         if old["lastPageRead"].as_u64().unwrap_or(u64::MAX)>=manifest_pages as u64 {
             return Err("Saved Reader progress no longer matches the manifest.");
@@ -227,18 +246,26 @@ impl NativeReaderState {
         getrandom::fill(&mut nonce).map_err(|_|"Could not create Reader session.")?;
         let token=format!("chapter-{}",u64::from_ne_bytes(nonce).max(1));
         if db(self.db.execute("UPDATE chapter SET page_count=?2 WHERE id=?1",params![id,manifest_pages as i32]))?!=1 {return Err("Unknown Reader chapter.");}
-        self.session=Some(Session{id,token:token.clone(),pages:manifest_pages});
+        self.session=Some(Session{id,token:token.clone(),pages:manifest_pages,digest:manifest.digest,verified:Default::default()});
         Ok(json!({"id":id,"mangaId":old["mangaId"],"pageCount":manifest_pages,"session":token,
             "lastPageRead":old["lastPageRead"],"isRead":old["isRead"]}))
     }
     pub fn close_chapter(&mut self,id:i32,token:&str)->Result<Value> {
         if id<=0 || token.len()>28 || !token.starts_with("chapter-") {return Err("Invalid Reader session release.");}
-        if self.session.as_ref().is_some_and(|s|s.id==id&&s.token==token) {self.session=None;}
-        Ok(json!({"closed":true}))
+        let closed=self.session.as_ref().is_some_and(|s|s.id==id&&s.token==token);
+        if closed {self.session=None;}
+        Ok(json!({"closed":closed}))
     }
-    pub fn save_progress(&mut self,id:i32,token:&str,index:usize,finished:bool)->Result<Value> {
-        let s=self.session.as_ref().filter(|s|s.id==id&&s.token==token).ok_or("Reading session changed. Open the chapter again.")?;
-        if index>=s.pages || (finished&&index+1!=s.pages) {return Err("Invalid reading progress.");}
+    /// Called only by native transport after validated image bytes for the exact manifest slot.
+    pub fn record_verified_page(&mut self,id:i32,token:&str,digest:[u8;32],index:usize)->Result<()> {
+        let s=self.session.as_mut().filter(|s|s.id==id&&s.token==token&&s.digest==digest&&index<s.pages)
+            .ok_or("Reading page does not match the current session.")?;
+        s.verified.insert(index);
+        Ok(())
+    }
+    pub fn save_progress(&mut self,id:i32,token:&str,digest:[u8;32],index:usize,finished:bool)->Result<Value> {
+        let s=self.session.as_ref().filter(|s|s.id==id&&s.token==token&&s.digest==digest).ok_or("Reading session changed. Open the chapter again.")?;
+        if index>=s.pages || !s.verified.contains(&index) || (finished&&index+1!=s.pages) {return Err("Invalid reading progress.");}
         if db(self.db.execute("UPDATE chapter SET last_page=?2,is_read=CASE WHEN ?3 THEN 1 ELSE is_read END,last_read_at=?4 WHERE id=?1",
             params![id,index as i32,finished,millis()?]))?!=1 {return Err("Unknown Reader chapter.");}
         Ok(json!({"chapter":self.chapter(id)?}))
@@ -271,9 +298,22 @@ mod tests {
     fn ch<'a>(loc:&'a str,scanlator:&'a str,order:i32)->ChapterInput<'a>{
         ChapterInput{locator:loc,name:"Chapter 1",number:Some(1.0),source_order:order,scanlator:Some(scanlator)}
     }
+    fn manifest<'a>(source:&'a str,loc:&'a str,pages:usize)->ChapterManifest<'a>{
+        ChapterManifest{source,manga_locator:"/same",chapter_locator:loc,pages,digest:[11;32]}
+    }
+    struct TestDir(std::path::PathBuf);
+    impl TestDir {
+        fn new()->Self {
+            let mut n=[0u8;16];getrandom::fill(&mut n).unwrap();
+            let path=std::env::temp_dir().join(format!("tsugi-state-test-{}",u128::from_ne_bytes(n)));
+            std::fs::create_dir(&path).unwrap();Self(path)
+        }
+        fn path(&self)->&Path {&self.0}
+    }
+    impl Drop for TestDir {fn drop(&mut self){let _=std::fs::remove_dir_all(&self.0);}}
     #[test]
     fn exact_identity_restart_and_atomic_state(){
-        let dir=tempfile::tempdir().unwrap();
+        let dir=TestDir::new();
         let path=dir.path().join("reader-v1.sqlite");
         let (a,b,aa,ab,ba,bb,token,identity_a);
         {
@@ -284,13 +324,15 @@ mod tests {
             assert_eq!(a,s.upsert_manga(m("9007199254740995","/same")).unwrap());
             assert!(s.upsert_manga(m("09007199254740995","/same")).is_err());
             assert_ne!(a,s.upsert_manga(m("-9007199254740995","/same")).unwrap());
-            let ids=s.upsert_chapters(a,&[ch("/a","Group A",1),ch("/b","Group B",2)]).unwrap();
+            assert!(s.upsert_manga(m("0","/same")).is_err());
+            let ids=s.upsert_chapters(a,"9007199254740995","/same",&[ch("/a","Group A",1),ch("/b","Group B",2)]).unwrap();
             aa=ids[0];ab=ids[1];
-            let ids=s.upsert_chapters(b,&[ch("/a","Group A",1),ch("/b","Group B",2)]).unwrap();
+            let ids=s.upsert_chapters(b,"9007199254740996","/same",&[ch("/a","Group A",1),ch("/b","Group B",2)]).unwrap();
             ba=ids[0];bb=ids[1];
             assert_eq!(std::collections::BTreeSet::from([aa,ab,ba,bb]).len(),4);
-            assert!(s.upsert_chapters(a,&[ch("/dup","A",1),ch("/dup","B",2)]).is_err());
-            assert!(s.upsert_chapters(i32::MAX,&[ch("/new","A",1)]).is_err());
+            assert!(s.upsert_chapters(a,"9007199254740995","/same",&[ch("/dup","A",1),ch("/dup","B",2)]).is_err());
+            assert!(s.upsert_chapters(a,"9007199254740996","/same",&[ch("/wrong","A",1)]).is_err());
+            assert!(s.upsert_chapters(i32::MAX,"9007199254740995","/same",&[ch("/new","A",1)]).is_err());
             assert_eq!(s.cached_manga(a).unwrap()["chapters"].as_array().unwrap().len(),2);
             for id in [a,b]{s.set_library(id,true).unwrap();}
             let cat=s.save_category(None,"Reading").unwrap()["category"]["id"].as_i64().unwrap() as i32;
@@ -304,27 +346,36 @@ mod tests {
             assert!(x["manga"].get("url").is_none());
             assert_eq!(x["chapters"][0]["scanlator"],"Group B");
             assert_eq!(x["chapters"][0]["pageCount"],-1);
-            let session=s.open_chapter(aa,3).unwrap();
+            assert!(s.open_chapter(aa,manifest("9007199254740996","/a",3)).is_err());
+            assert!(s.open_chapter(aa,manifest("9007199254740995","/b",3)).is_err());
+            let session=s.open_chapter(aa,manifest("9007199254740995","/a",3)).unwrap();
             token=session["session"].as_str().unwrap().to_string();
             assert_eq!(session["mangaId"],a);
-            assert!(s.save_progress(ba,&token,1,false).is_err());
-            assert!(s.save_progress(aa,&token,1,true).is_err());
-            s.save_progress(aa,&token,1,false).unwrap();
+            assert!(s.save_progress(ba,&token,[11;32],1,false).is_err());
+            assert!(s.save_progress(aa,&token,[12;32],1,false).is_err());
+            assert!(s.save_progress(aa,&token,[11;32],1,true).is_err());
+            assert!(s.save_progress(aa,&token,[11;32],1,false).is_err());
+            assert!(s.record_verified_page(aa,&token,[12;32],1).is_err());
+            s.record_verified_page(aa,&token,[11;32],1).unwrap();
+            s.save_progress(aa,&token,[11;32],1,false).unwrap();
             s.chapter_flags(&[aa],None,Some(true)).unwrap();
             assert!(s.chapter_flags(&[ab,i32::MAX],Some(true),None).is_err());
             assert_eq!(s.chapter(ab).unwrap()["isRead"],false);
             s.chapter_flags(&[bb],Some(true),Some(true)).unwrap();
-            assert!(s.open_chapter(aa,1).is_err()); // never clamp a partial page
-            assert_eq!(s.upsert_chapters(a,&[ch("/a","Group A refreshed",1)]).unwrap(),vec![aa]);
+            assert!(s.open_chapter(aa,manifest("9007199254740995","/a",1)).is_err()); // never clamp a partial page
+            assert_eq!(s.upsert_chapters(a,"9007199254740995","/same",&[ch("/a","Group A refreshed",1)]).unwrap(),vec![aa]);
+            let mut omitted=ch("/a","placeholder",1); omitted.scanlator=None;
+            s.upsert_chapters(a,"9007199254740995","/same",&[omitted]).unwrap();
+            assert_eq!(s.chapter(aa).unwrap()["scanlator"],"Group A refreshed");
             assert_eq!(s.chapter(aa).unwrap()["lastPageRead"],1);
             assert_eq!(s.chapter(aa).unwrap()["isBookmarked"],true);
             s.close_chapter(aa,"chapter-42").unwrap();
-            s.save_progress(aa,&token,1,false).unwrap(); // stale close is harmless
+            s.save_progress(aa,&token,[11;32],1,false).unwrap(); // stale close is harmless
             assert_eq!(s.history().unwrap()["nodes"][0]["id"],aa);
         }
         let mut s=NativeReaderState::open(&path).unwrap();
         assert_eq!(s.cached_manga(a).unwrap()["manga"]["readerIdentity"],identity_a);
-        assert!(s.save_progress(aa,&token,2,true).is_err()); // no session survives restart
+        assert!(s.save_progress(aa,&token,[11;32],2,true).is_err()); // no session survives restart
         assert_eq!(s.chapter(aa).unwrap()["pageCount"],3);
         assert_eq!(s.chapter(aa).unwrap()["lastPageRead"],1);
         assert_eq!(s.chapter(aa).unwrap()["isBookmarked"],true);
@@ -332,9 +383,10 @@ mod tests {
         assert_eq!(s.chapter(ab).unwrap()["pageCount"],-1);
         assert_eq!(s.chapter(ba).unwrap()["isRead"],false);
         assert_eq!(s.chapter(bb).unwrap()["isRead"],true);
-        let token2=s.open_chapter(aa,3).unwrap()["session"].as_str().unwrap().to_string();
+        let token2=s.open_chapter(aa,manifest("9007199254740995","/a",3)).unwrap()["session"].as_str().unwrap().to_string();
         assert_ne!(token,token2);
-        s.save_progress(aa,&token2,2,true).unwrap();
+        s.record_verified_page(aa,&token2,[11;32],2).unwrap();
+        s.save_progress(aa,&token2,[11;32],2,true).unwrap();
         assert_eq!(s.chapter(aa).unwrap()["isRead"],true);
         s.chapter_flags(&[aa],Some(false),None).unwrap();
         assert_eq!(s.chapter(aa).unwrap()["lastPageRead"],0);
@@ -342,6 +394,12 @@ mod tests {
         s.set_library(a,false).unwrap();
         assert_eq!(s.library_page(0).unwrap()["totalCount"],1);
         assert_eq!(s.cached_manga(a).unwrap()["chapters"].as_array().unwrap().len(),2);
+        let fake=dir.path().join("fake.sqlite");
+        let fake_db=Connection::open(&fake).unwrap();
+        fake_db.execute_batch(SCHEMA).unwrap();
+        fake_db.execute_batch("CREATE TRIGGER unexpected AFTER INSERT ON manga BEGIN DELETE FROM chapter; END;").unwrap();
+        drop(fake_db);
+        assert!(NativeReaderState::open(&fake).is_err());
         let wrong=dir.path().join("legacy-untouched.sqlite");
         Connection::open(&wrong).unwrap().execute("CREATE TABLE old_data(value TEXT)",[]).unwrap();
         assert!(NativeReaderState::open(&wrong).is_err());
