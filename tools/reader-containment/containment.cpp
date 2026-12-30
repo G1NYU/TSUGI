@@ -169,10 +169,16 @@ static bool admin_enabled(HANDLE token) {
 static int start_medium_broker(){
   Handle source,restricted;check(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY|TOKEN_DUPLICATE,&source.h)!=0,"source token");
   check(CreateRestrictedToken(source.h,DISABLE_MAX_PRIVILEGE|LUA_TOKEN,0,nullptr,0,nullptr,0,nullptr,&restricted.h)!=0,"LUA restricted token");
-  PSID medium=nullptr;check(ConvertStringSidToSidW(L"S-1-16-8192",&medium)!=0,"medium SID");
-  TOKEN_MANDATORY_LABEL label{};label.Label.Sid=medium;label.Label.Attributes=SE_GROUP_INTEGRITY;
-  BOOL set=SetTokenInformation(restricted.h,TokenIntegrityLevel,&label,sizeof(label)+GetLengthSid(medium));LocalFree(medium);
-  check(set!=0,"set medium IL");
+  const auto initialIL=integrity(restricted.h);
+  std::printf("LUA token initial elevated=%lu integrity=0x%lx admin=%d\n",tokenword(restricted.h,TokenElevation),initialIL,(int)admin_enabled(restricted.h));std::fflush(stdout);
+  if(initialIL>SECURITY_MANDATORY_MEDIUM_RID){
+    Handle adjustable;check(DuplicateTokenEx(restricted.h,TOKEN_ALL_ACCESS,nullptr,SecurityImpersonation,TokenPrimary,&adjustable.h)!=0,"duplicate reduced token");
+    PSID medium=nullptr;check(ConvertStringSidToSidW(L"S-1-16-8192",&medium)!=0,"medium SID");
+    TOKEN_MANDATORY_LABEL label{};label.Label.Sid=medium;label.Label.Attributes=SE_GROUP_INTEGRITY;
+    BOOL set=SetTokenInformation(adjustable.h,TokenIntegrityLevel,&label,sizeof(label)+GetLengthSid(medium));LocalFree(medium);
+    check(set!=0,"set medium IL");
+    CloseHandle(restricted.h);restricted.h=adjustable.h;adjustable.h=nullptr;
+  }
   auto elev=tokenword(restricted.h,TokenElevation),il=integrity(restricted.h);bool admin=admin_enabled(restricted.h);
   std::printf("restricted broker token elevated=%lu integrity=0x%lx admin=%d\n",elev,il,(int)admin);std::fflush(stdout);
   check(elev==0&&il==SECURITY_MANDATORY_MEDIUM_RID&&!admin,"non-elevated broker token");
