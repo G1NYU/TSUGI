@@ -20,8 +20,14 @@ allprojects {
 subprojects {
     dependencyLocking { lockAllConfigurations() }
     configurations.configureEach {
-        resolutionStrategy.failOnDynamicVersions()
-        resolutionStrategy.failOnChangingVersions()
+        // Gradle forbids failOnDynamicVersions together with dependency locking.
+        // Lock exactly resolved versions; report/reject unbounded selectors up front.
+        resolutionStrategy.eachDependency {
+            val v = requested.version.orEmpty()
+            require(!v.endsWith("+") && !v.startsWith("latest.") && !v.endsWith("-SNAPSHOT")) {
+                "Unbounded or changing dependency selector: " + requested
+            }
+        }
     }
     plugins.withType<JavaPlugin> {
         extensions.configure<JavaPluginExtension> {
