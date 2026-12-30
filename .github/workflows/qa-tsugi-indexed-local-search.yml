@@ -1,0 +1,80 @@
+name: TSUGI indexed search exact-renderer browser recovery
+on:
+  push:
+    branches: [research/qa-tsugi-indexed-local-search-recovery]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_EDITION: kai
+  TSUGI_DISTRIBUTION: tsugi
+  TSUGI_VERSION: '1.1.10'
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Assert recovery modifies test only, both renderer builds immutable
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 2748bb3206ac4bb1a3e24d6f7f10c575ffbae4ae
+          test "$(git rev-parse HEAD^^)" = 4b3a38efa909823b1ec4be8f42b811a837d66d99
+          test "$(git diff --name-only HEAD^^ HEAD^)" = packages/web/tests/local-library-search-browser.mjs
+          git diff --exit-code HEAD^^ HEAD^ -- packages/web/src
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - name: Download exact validated baseline and candidate renderer archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/search-evidence"
+          fetch_renderer() {
+            local id="$1" digest="$2" run="$3" sha="$4" name="$5" stem="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg id "$id" --arg digest "sha256:$digest" --arg run "$run" --arg sha "$sha" --arg name "$name" '(.id|tostring)==$id and .name==$name and .digest==$digest and (.expired|not) and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha' >"$RUNNER_TEMP/search-evidence/$stem-proof.json"
+            curl --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -o "$RUNNER_TEMP/$stem.zip" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip"
+            echo "$digest  $RUNNER_TEMP/$stem.zip" | sha256sum -c
+            mkdir -p "$RUNNER_TEMP/$stem"
+            unzip -tq "$RUNNER_TEMP/$stem.zip"
+            unzip -q "$RUNNER_TEMP/$stem.zip" -d "$RUNNER_TEMP/$stem"
+            test -f "$RUNNER_TEMP/$stem/index.html"
+          }
+          fetch_renderer 18187439275 db593f4f564f2fd94b93e6c52f12d938b47652674e7ceaf68f4d349f802261f3 52622803350 8b79133b7e371519ff51ea87fbfff5c75145109b kai-validated-renderer search-baseline
+          fetch_renderer 18209022049 7ff730f221a30a98768161c93f44463fd5bfeeeb14cc4d0a76703237018a8af5 52673211631 2cf41996ff6df306da89e266c5825263156ef079 indexed-candidate-renderer search-candidate
+      - name: Compare old and new exact live renderer UI on same worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/search-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/search-browser/node_modules/.bin/playwright" install chromium
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/search-browser/node_modules/playwright/index.mjs"
+          export TSUGI_LOCAL_LIBRARY_PERF=1
+          arm() {
+            export TSUGI_LOCAL_LIBRARY_ARM="$1"
+            export TSUGI_DESIGN_DIST="$2"
+            export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/search-evidence/$1"
+            mkdir -p "$TSUGI_DESIGN_SCREENSHOTS"
+            node tools/visual-qa/run.mjs verifyLocalLibrarySearchBrowser | tee "$TSUGI_DESIGN_SCREENSHOTS/interaction.log"
+            test "$(grep -c '^LOCAL_LIBRARY_PERF ' "$TSUGI_DESIGN_SCREENSHOTS/interaction.log")" = 6
+            grep -F 'PASS: My Library stays local, rejects a switched Watch profile, and opens exact manga, novel, playlist and Vault records.' "$TSUGI_DESIGN_SCREENSHOTS/interaction.log"
+          }
+          arm baseline-a "$RUNNER_TEMP/search-baseline"
+          arm candidate-b "$RUNNER_TEMP/search-candidate"
+          arm candidate-b-repeat "$RUNNER_TEMP/search-candidate"
+          arm baseline-a-repeat "$RUNNER_TEMP/search-baseline"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: indexed-local-library-search-evidence
+          path: ${{ runner.temp }}/search-evidence/
+          if-no-files-found: warn
+          retention-days: 14
