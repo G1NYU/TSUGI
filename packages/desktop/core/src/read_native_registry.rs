@@ -1,0 +1,406 @@
+//! Native extension metadata/trust and immutable install offers. No external
+//! requests, APK conversion, publisher execution or production activation here.
+use super::{db,source,NativeReaderState,Result};
+use crate::read_runtime::extension_languages::store_catalogue_lab::{self,Document,Package,Warning};
+use crate::bridge::ReadContentWarning;
+use rusqlite::{params,OptionalExtension,TransactionBehavior};
+use serde_json::{json,Value};
+use sha2::{Digest,Sha256};
+use std::{collections::{BTreeMap,BTreeSet},time::{Duration,Instant}};
+const MAX_REPOS:i64=32;
+const MAX_OFFERS:i64=20_000;
+const MAX_REPO_METADATA:usize=16*1024*1024;
+const MAX_PACKAGE_METADATA:usize=2*1024*1024;
+const INVALID:&str="Invalid Reader repository metadata.";
+fn sha(bytes:&[u8])->String{Sha256::digest(bytes).iter().map(|b|format!("{b:02x}")).collect()}
+fn hex(s:&str)->bool{s.len()==64&&s.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))}
+fn code(s:&str)->Result<i64>{s.parse::<i64>().ok().filter(|n|*n>0&&n.to_string()==s).ok_or(INVALID)}
+fn language(s:&str)->bool{!s.is_empty()&&s.len()<=24&&s.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_')}
+fn token(s:&str,max:usize)->bool{!s.is_empty()&&s.len()<=max&&s.bytes().all(|b|b.is_ascii_alphanumeric()||b"._-".contains(&b))}
+fn review_token()->Result<String>{let mut n=[0u8;16];getrandom::fill(&mut n).map_err(|_|"Reader review unavailable.")?;Ok(n.iter().map(|b|format!("{b:02x}")).collect())}
+fn warning(w:&Warning)->Option<&'static str>{match w{Warning::Unspecified=>None,Warning::Safe=>Some("SAFE"),Warning::Mixed=>Some("MIXED"),Warning::Nsfw=>Some("NSFW")}}
+fn package_languages(p:&Package)->BTreeSet<&str>{
+    if p.sources.is_empty(){p.legacy_language.iter().map(String::as_str).collect()}
+    else{p.sources.iter().map(|s|s.language.as_str()).collect()}
+}
+fn package_lang(p:&Package)->&str{let langs=package_languages(p);if langs.len()==1{*langs.iter().next().unwrap()}else{"all"}}
+fn package_json(p:&Package)->Result<String>{let text=serde_json::to_string(p).map_err(|_|INVALID)?;if text.len()>MAX_PACKAGE_METADATA{return Err(INVALID);}Ok(text)}
+fn stored_package(text:&str)->Result<Package>{
+    if text.len()>MAX_PACKAGE_METADATA{return Err(INVALID);}
+    let p:Package=serde_json::from_str(text).map_err(|_|INVALID)?;
+    code(&p.code)?;
+    let ids:BTreeSet<_>=p.sources.iter().map(|s|s.id.as_str()).collect();
+    if ids.len()!=p.sources.len()||ids.len()>256||ids.iter().any(|id|!source(id)){return Err(INVALID);}
+    Ok(p)
+}
+fn ids(p:&Package)->BTreeSet<String>{p.sources.iter().map(|s|s.id.clone()).collect()}
+fn eligible_jar(p:&Package)->bool{
+    p.library.as_deref()==Some("1.6")&&p.jar_url.as_ref().is_some_and(|s|
+      crate::read_runtime::extension_download(s,".jar").is_ok()&&url::Url::parse(s).is_ok_and(|u|u.as_str()==s))
+      &&!p.sources.is_empty()&&token(&p.version,128)
+}
+
+pub struct RepositoryReview{
+    id:String,owner:[u8;16],created:Instant,index:String,direct:String,name:String,
+    signer:Option<String>,digest:String,legacy:bool,suggested:Option<String>,packages:BTreeMap<String,Package>,
+}
+impl RepositoryReview{
+    pub fn id(&self)->&str{&self.id}
+    pub fn preview(&self)->Value{json!({"reviewId":self.id,"indexUrl":self.index,"directIndexUrl":self.direct,"name":self.name,
+        "signingKey":self.signer,"publisherApprovalSupported":self.signer.as_ref().is_some_and(|s|hex(s)),
+        "indexSha256":self.digest,"packageCount":self.packages.len(),"isLegacy":self.legacy,
+        "suggestedIndex":self.suggested})}
+}
+#[derive(Clone,Debug,PartialEq,Eq)]
+struct Offer{repo:String,index_sha:String,signer:String,package:String,metadata:Package,sha:String,code:i64,ids:BTreeSet<String>}
+pub struct InstallCandidate{id:String,owner:[u8;16],created:Instant,offer:Offer}
+impl InstallCandidate{
+    pub fn id(&self)->&str{&self.id}
+    pub fn preview(&self)->Value{
+        let o=&self.offer;json!({"reviewId":self.id,"package":o.package,"name":o.metadata.name,"versionName":o.metadata.version,
+            "versionCodeLong":o.code.to_string(),"storeIndexUrl":o.repo,"indexSha256":o.index_sha,
+            "signingKey":o.signer,"jarUrl":o.metadata.jar_url,"jarSha256":o.sha,"extensionLib":o.metadata.library,
+            "sourceIds":o.ids,"status":"review-required"})
+    }
+}
+#[derive(Clone)]
+struct Active{repo:String,signer:String,code:i64,sha:String,metadata:Package}
+#[derive(Clone)]
+struct RowOffer{repo:String,approved:Option<String>,signer:Option<String>,metadata:Package}
+fn admissible(row:&RowOffer)->bool{row.approved.is_some()&&row.approved==row.signer&&eligible_jar(&row.metadata)}
+fn can_update(active:&Active,row:&RowOffer)->bool{
+    active.repo==row.repo&&row.approved.as_deref()==Some(active.signer.as_str())&&admissible(row)
+        &&code(&row.metadata.code).is_ok_and(|n|n>active.code)&&ids(&active.metadata).is_subset(&ids(&row.metadata))
+}
+fn active(state:&NativeReaderState,package:&str)->Result<Option<Active>>{
+    let row:Option<(String,String,i64,String,String)>=db(state.db.query_row("SELECT repo,signer,code,sha,metadata FROM extension_active WHERE package=?1",[package],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))).optional())?;
+    row.map(|(repo,signer,code,sha,metadata)|Ok(Active{repo,signer,code,sha,metadata:stored_package(&metadata)?})).transpose()
+}
+fn offer(state:&NativeReaderState,repo:&str,package:&str,artifact_sha:&str)->Result<Offer>{
+    if !hex(artifact_sha)||!token(package,200)||!package.starts_with("eu.kanade.tachiyomi.extension."){return Err("Invalid Reader extension offer.");}
+    crate::read_runtime::extension_package(package)?;
+    let (digest,signer,approved,text):(String,Option<String>,Option<String>,String)=db(state.db.query_row(
+        "SELECT r.digest,r.signer,r.approved_signer,e.metadata FROM extension_repo r JOIN extension_offer e ON r.index_url=e.repo
+          WHERE r.registered=1 AND r.index_url=?1 AND e.package=?2",params![repo,package],
+        |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))))?;
+    let signer=signer.filter(|s|hex(s)&&approved.as_deref()==Some(s.as_str())).ok_or("Approve the repository signing fingerprint first.")?;
+    let metadata=stored_package(&text)?;
+    if !eligible_jar(&metadata){return Err("This repository has no supported explicit JAR candidate; APK conversion is not available.");}
+    let code=code(&metadata.code)?;let ids=ids(&metadata);
+    if let Some(old)=active(state,package)?{
+        if old.repo!=repo||old.signer!=signer{return Err("Extension is owned by a different repository signer.");}
+        if code<old.code||(code==old.code&&old.sha!=artifact_sha){return Err("Downgrade or replaced same-version JAR refused.");}
+        if !self::ids(&old.metadata).is_subset(&ids){return Err("Source removal requires reviewed migration.");}
+    }
+    for id in &ids{
+        let owner:Option<String>=db(state.db.query_row("SELECT package FROM extension_source WHERE id=?1",[id],|r|r.get(0)).optional())?;
+        if owner.as_deref().is_some_and(|p|p!=package){return Err("Extension source identity is already owned.");}
+    }
+    Ok(Offer{repo:repo.into(),index_sha:digest,signer,package:package.into(),metadata,sha:artifact_sha.into(),code,ids})
+}
+impl NativeReaderState{
+    /// Native actor obtains bytes through its reviewed transport; no caller URL
+    /// is accessed by this method and no trust is changed during preview.
+    pub fn review_repository(&self,index:&str,bytes:&[u8])->Result<RepositoryReview>{
+        let (direct,doc)=store_catalogue_lab::decode_native(index,bytes)?;
+        let digest=sha(bytes);
+        let (name,signer,legacy,suggested,packages)=match doc{
+            Document::Catalogue(cat)=>(cat.name.unwrap_or_else(||url::Url::parse(index).ok().and_then(|u|u.host_str().map(str::to_owned)).unwrap_or_else(||"Repository".into())),
+                cat.signing_key,!index.ends_with("/index.pb")&&cat.packages.values().all(|p|p.library.is_none()),None,cat.packages),
+            Document::LegacyMetadata{index:_,name,signing_key,suggested_index}=>(name,Some(signing_key),true,suggested_index,BTreeMap::new()),
+        };
+        Ok(RepositoryReview{id:review_token()?,owner:self.instance,created:Instant::now(),index:index.into(),direct,name,signer,digest,legacy,suggested,packages})
+    }
+    /// Only native confirmation supplies approve_signer=true; metadata alone
+    /// must never create an executable trust decision. Exact prior trust is immutable.
+    pub fn commit_repository(&mut self,review:RepositoryReview,review_id:&str,approve_signer:bool)->Result<Value>{
+        if review.owner!=self.instance||review.id!=review_id||review.created.elapsed()>Duration::from_secs(600){return Err("Repository review expired or changed.");}
+        let mut encoded=Vec::with_capacity(review.packages.len());let mut total=0usize;
+        for (pkg,metadata) in &review.packages{let text=package_json(metadata)?;total=total.checked_add(text.len()).ok_or(INVALID)?;
+            if total>MAX_REPO_METADATA{return Err("Reader repository metadata exceeded its size limit.");}encoded.push((pkg,text));}
+        let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let old:Option<(Option<String>,String)>=db(tx.query_row("SELECT approved_signer,direct_url FROM extension_repo WHERE index_url=?1",[&review.index],|r|Ok((r.get(0)?,r.get(1)?))).optional())?;
+        if old.as_ref().is_some_and(|(_,direct)|direct!=&review.direct){return Err("Repository canonical target changed; separate review required.");}
+        let approved=if let Some((Some(prior),direct))=&old{
+            if review.signer.as_deref()!=Some(prior.as_str())||direct!=&review.direct{return Err("Repository signer or canonical target changed; separate review required.");}
+            Some(prior.clone())
+        }else if approve_signer{
+            Some(review.signer.as_ref().filter(|s|hex(s)).ok_or("Repository signing fingerprint cannot be approved.")?.clone())
+        }else{None};
+        let count:i64=db(tx.query_row("SELECT count(*) FROM extension_repo WHERE registered=1 AND index_url<>?1",[&review.index],|r|r.get(0)))?;
+        let (offers,bytes):(i64,i64)=db(tx.query_row("SELECT count(*),coalesce(sum(length(CAST(metadata AS BLOB))),0) FROM extension_offer WHERE repo<>?1",[&review.index],|r|Ok((r.get(0)?,r.get(1)?))))?;
+        if count>=MAX_REPOS||offers+encoded.len() as i64>MAX_OFFERS||bytes+total as i64>64*1024*1024{return Err("Reader repository limit exceeded.");}
+        db(tx.execute("INSERT INTO extension_repo(index_url,direct_url,name,signer,approved_signer,digest,registered,legacy,suggested_index)
+          VALUES(?1,?2,?3,?4,?5,?6,1,?7,?8)
+          ON CONFLICT(index_url) DO UPDATE SET name=excluded.name,signer=excluded.signer,approved_signer=excluded.approved_signer,
+           digest=excluded.digest,registered=1,legacy=excluded.legacy,suggested_index=excluded.suggested_index",
+          params![review.index,review.direct,review.name,review.signer,approved,review.digest,review.legacy,review.suggested]))?;
+        db(tx.execute("DELETE FROM extension_offer WHERE repo=?1",[&review.index]))?;
+        for (package,metadata) in encoded{db(tx.execute("INSERT INTO extension_offer(repo,package,metadata) VALUES(?1,?2,?3)",params![review.index,package,metadata]))?;}
+        tx.commit()?;
+        Ok(json!({"extensionStore":{"indexUrl":review.index,"name":review.name,"badgeLabel":null,"signingKey":review.signer,
+            "isLegacy":review.legacy,"trusted":approved.is_some()}}))
+    }
+    pub fn stores(&self)->Result<Value>{
+        let mut q=db(self.db.prepare("SELECT index_url,name,signer,approved_signer,legacy FROM extension_repo WHERE registered=1 ORDER BY index_url"))?;
+        let rows=db(q.query_map([],|r|Ok(json!({"indexUrl":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,
+            "signingKey":r.get::<_,Option<String>>(2)?,"trusted":r.get::<_,Option<String>>(3)?.is_some(),
+            "isLegacy":r.get::<_,bool>(4)?,"badgeLabel":null}))))?;
+        let nodes=db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
+        Ok(json!({"totalCount":nodes.len(),"nodes":nodes}))
+    }
+    /// Unregister catalogue only; active artifacts/source ownership remain intact.
+    pub fn remove_repository(&mut self,index:&str)->Result<Value>{
+        let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let name:String=db(tx.query_row("SELECT name FROM extension_repo WHERE index_url=?1 AND registered=1",[index],|r|r.get(0)))?;
+        db(tx.execute("UPDATE extension_repo SET registered=0 WHERE index_url=?1",[index]))?;
+        db(tx.execute("DELETE FROM extension_offer WHERE repo=?1",[index]))?;
+        tx.commit()?;Ok(json!({"extensionStore":{"indexUrl":index,"name":name}}))
+    }
+    pub fn extension_catalogue(&self,offset:u32,term:&str,store:Option<&str>,languages:&[String],installed:Option<bool>,
+        updates_only:bool,obsolete_only:bool,content:Option<ReadContentWarning>)->Result<Value>{
+        if offset>100000||term.len()>512||languages.len()>256||languages.iter().any(|x|!language(x))
+            ||term.chars().any(char::is_control){return Err("Invalid Reader extension filter.");}
+        if let Some(store)=store{
+            let registered:bool=db(self.db.query_row("SELECT EXISTS(SELECT 1 FROM extension_repo WHERE index_url=?1 AND registered=1)",[store],|r|r.get(0)))?;
+            if !registered{return Err("Extension repository is not registered.");}
+        }
+        let mut options:BTreeMap<String,Vec<RowOffer>>=BTreeMap::new();
+        {
+            let mut q=db(self.db.prepare("SELECT e.package,e.repo,r.approved_signer,r.signer,e.metadata FROM extension_offer e
+              JOIN extension_repo r ON r.index_url=e.repo WHERE r.registered=1 AND (?1 IS NULL OR e.repo=?1)
+              ORDER BY e.package,e.repo LIMIT 20001"))?;
+            let rows=db(q.query_map([store],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<String>>(2)?,r.get::<_,Option<String>>(3)?,r.get::<_,String>(4)?))))?;
+            let mut count=0i64;
+            for row in rows{let (pkg,repo,approved,signer,text)=db(row)?;count+=1;if count>MAX_OFFERS{return Err(INVALID);}
+                options.entry(pkg).or_default().push(RowOffer{repo,approved,signer,metadata:stored_package(&text)?});}
+        }
+        {
+            let mut q=db(self.db.prepare("SELECT package FROM extension_active WHERE (?1 IS NULL OR repo=?1) ORDER BY package LIMIT 10001"))?;
+            let rows=db(q.query_map([store],|r|r.get::<_,String>(0)))?;
+            for row in rows{options.entry(db(row)?).or_default();}
+        }
+        let mut nodes=Vec::new();let mut total=0usize;let mut incomplete=false;let needle=term.to_lowercase();
+        for (pkg,offers) in options{
+            let owned=active(self,&pkg)?;
+            let owned_elsewhere=owned.as_ref().is_some_and(|a|store.is_some_and(|s|a.repo!=s));
+            let owned=owned.filter(|a|store.is_none_or(|s|a.repo==s));
+            let exact=if let Some(a)=&owned{offers.iter().find(|r|r.repo==a.repo)}else{offers.first()};
+            let ambiguous=owned.is_none()&&offers.len()>1;
+            let metadata=owned.as_ref().map(|a|&a.metadata).or_else(||exact.map(|r|&r.metadata)).ok_or(INVALID)?;
+            let obsolete=owned.is_some()&&exact.is_none();
+            let update=owned.as_ref().zip(exact).is_some_and(|(a,r)|can_update(a,r));
+            if installed.is_some_and(|b|b!=owned.is_some())||updates_only&&!update||obsolete_only&&!obsolete
+                ||(!metadata.name.to_lowercase().contains(&needle)&&!pkg.to_lowercase().contains(&needle)){continue;}
+            let langs=package_languages(metadata);
+            if !languages.is_empty()&&!langs.iter().any(|l|languages.iter().any(|s|s==l)){
+                incomplete|=langs.is_empty();continue;
+            }
+            let warn=warning(&metadata.warning);
+            if content.as_ref().is_some_and(|c|warn!=Some(match c{ReadContentWarning::Safe=>"SAFE",ReadContentWarning::Mixed=>"MIXED",ReadContentWarning::Nsfw=>"NSFW"})){continue;}
+            if total>=offset as usize&&nodes.len()<100{
+                let admission=if owned_elsewhere{"owned-elsewhere"}else if ambiguous{"ambiguous"}else if obsolete{"obsolete"}else if owned.is_some(){"installed"}
+                    else if exact.is_some_and(admissible){"review-required"}else if !eligible_jar(metadata){"metadata-only"}else{"untrusted"};
+                nodes.push(json!({"pkgName":pkg,"name":metadata.name,"lang":package_lang(metadata),
+                    "versionName":metadata.version,"versionCodeLong":metadata.code,
+                    "storeIndexUrl":if ambiguous{None}else{owned.as_ref().map(|a|a.repo.as_str()).or_else(||exact.map(|r|r.repo.as_str()))},
+                    "isInstalled":owned.is_some(),"isObsolete":obsolete,"hasUpdate":update,"contentWarning":warn,
+                    "admission":admission,"repositoryCount":offers.len()}));
+            }
+            total+=1;
+        }
+        Ok(json!({"nodes":nodes,"totalCount":total,"languageMetadataIncomplete":incomplete}))
+    }
+    /// Metadata-only review. Native caller supplies SHA of exact obtained
+    /// artifact, and must independently verify signer/manifest/source inventory.
+    pub fn review_install_candidate(&self,repo:Option<&str>,package:&str,artifact_sha:&str)->Result<InstallCandidate>{
+        let actual_repo=if let Some(repo)=repo{repo.to_owned()}else if let Some(a)=active(self,package)?{a.repo}
+        else{
+            let mut q=db(self.db.prepare("SELECT e.repo FROM extension_offer e JOIN extension_repo r ON r.index_url=e.repo WHERE e.package=?1 AND r.registered=1 ORDER BY e.repo LIMIT 2"))?;
+            let rows=db(q.query_map([package],|r|r.get::<_,String>(0)))?;
+            let rows=db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
+            if rows.len()!=1{return Err("Choose an exact extension repository before installation.");}rows[0].clone()
+        };
+        Ok(InstallCandidate{id:review_token()?,owner:self.instance,created:Instant::now(),offer:offer(self,&actual_repo,package,artifact_sha)?})
+    }
+    pub fn recheck_install_candidate(&self,candidate:&InstallCandidate,review_id:&str)->Result<()>{
+        if candidate.owner!=self.instance||candidate.id!=review_id||candidate.created.elapsed()>Duration::from_secs(600)
+            ||offer(self,&candidate.offer.repo,&candidate.offer.package,&candidate.offer.sha)?!=candidate.offer {
+            return Err("Extension install review expired or changed.");
+        }
+        Ok(())
+    }
+    // Read-only inventory of genuinely activated records, never catalogue-only
+    // IDs. The actual host must independently verify runtime inventory before use.
+    pub fn registry_source_inventory(&self)->Result<Value>{
+        let mut rows=vec![Self::local_source()];
+        let mut q=db(self.db.prepare("SELECT s.id,a.package,a.repo,a.metadata,r.registered,r.signer,r.approved_signer,e.metadata,a.signer,a.code,a.sha
+            FROM extension_source s JOIN extension_active a ON a.package=s.package JOIN extension_repo r ON r.index_url=a.repo
+            LEFT JOIN extension_offer e ON e.repo=a.repo AND e.package=a.package ORDER BY s.id LIMIT 1000"))?;
+        let values=db(q.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,
+            r.get::<_,bool>(4)?,r.get::<_,Option<String>>(5)?,r.get::<_,Option<String>>(6)?,r.get::<_,Option<String>>(7)?,
+            r.get::<_,String>(8)?,r.get::<_,i64>(9)?,r.get::<_,String>(10)?))))?;
+        for value in values{let (id,pkg,repo,text,registered,signer,approved,current,active_signer,active_code,active_sha)=db(value)?;let p=stored_package(&text)?;
+            let obsolete=!registered||current.is_none();
+            let update=if registered{current.as_deref().map(stored_package).transpose()?.is_some_and(|metadata|can_update(
+                &Active{repo:repo.clone(),signer:active_signer,code:active_code,sha:active_sha,metadata:p.clone()},
+                &RowOffer{repo:repo.clone(),approved,signer,metadata}))}else{false};
+            let src=p.sources.iter().find(|s|s.id==id).ok_or(INVALID)?;
+            if rows.len()>=1000{return Err("Reader source inventory exceeded its supported limit.");}
+            rows.push(json!({"id":id,"name":src.name,"displayName":src.name,"lang":src.language,
+                "supportsLatest":false,"isConfigurable":null,"capabilitiesVerified":false,"contentWarning":warning(&p.warning),
+                "extension":{"name":p.name,"pkgName":pkg,"versionName":p.version,"versionCodeLong":p.code,
+                    "storeIndexUrl":repo,"isInstalled":true,"hasUpdate":update,"isObsolete":obsolete}}));
+        }
+        Ok(json!({"nodes":rows,"totalCount":rows.len(),"complete":true}))
+    }
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    use std::{fs::{self,File,OpenOptions},io::{Read,Seek,Write},path::Path,process::Command};
+
+    // Exact protobuf fixture metadata, same wire contract as live admitted
+    // store parser, with original signed fixture-only identities.
+    fn num(out:&mut Vec<u8>,mut n:u64){while n>=128{out.push(n as u8|128);n>>=7;}out.push(n as u8);}
+    fn blob(out:&mut Vec<u8>,tag:u64,bytes:&[u8]){num(out,tag<<3|2);num(out,bytes.len() as u64);out.extend(bytes);}
+    fn string(out:&mut Vec<u8>,tag:u64,value:&str){blob(out,tag,value.as_bytes());}
+    fn integer(out:&mut Vec<u8>,tag:u64,n:i64){num(out,tag<<3);num(out,n as u64);}
+    fn fixture_index(signer:&str,pkg:&str,version:i64,source_ids:&[i64])->Vec<u8>{
+        let mut r=vec![];string(&mut r,1,"Owned fixture extension");string(&mut r,2,pkg);
+        let mut resources=vec![];string(&mut resources,501,"https://fixture.invalid/extension.jar");blob(&mut r,3,&resources);
+        string(&mut r,4,"1.6");integer(&mut r,5,version);string(&mut r,6,"1.6.1");integer(&mut r,7,1);
+        for (i,id) in source_ids.iter().enumerate(){let mut s=vec![];integer(&mut s,1,*id);string(&mut s,2,"Owned fixture source");
+            string(&mut s,3,if i==0{"en"}else{"fr"});string(&mut s,4,"https://fixture.invalid/source");blob(&mut r,8,&s);}
+        let mut list=vec![];blob(&mut list,1,&r);let mut out=vec![];
+        string(&mut out,1,"Owned fixture repo");string(&mut out,3,signer);blob(&mut out,101,&list);out
+    }
+    const REPO:&str="https://fixture.invalid/index.pb";
+    const PKG:&str="eu.kanade.tachiyomi.extension.en.tsugilab";
+    fn register(s:&mut NativeReaderState,repo:&str,bytes:&[u8],approve:bool){
+        let review=s.review_repository(repo,bytes).unwrap();let token=review.id().to_owned();
+        s.commit_repository(review,&token,approve).unwrap();
+    }
+    struct VerifiedFixture{offer:Offer,jar:File,root:super::super::storage::RootPin,entrypoint:String}
+    fn hash_file(f:&mut File)->Result<String>{f.rewind().map_err(|_|INVALID)?;let mut bytes=Vec::new();
+        (&mut *f).take(32*1024*1024+1).read_to_end(&mut bytes).map_err(|_|INVALID)?;
+        if bytes.is_empty()||bytes.len()>32*1024*1024{return Err(INVALID);}Ok(sha(&bytes))}
+    // This verifier executes only the authored fixture class and is compiled
+    // solely in a disposable CI test. No production constructor for this receipt.
+    fn verify_owned(candidate:&InstallCandidate,stage:&Path,bytes:&[u8],java:&Path,verifier:&Path)->Result<VerifiedFixture>{
+        let o=&candidate.offer;if bytes.len()>32*1024*1024||sha(bytes)!=o.sha{return Err(INVALID);}
+        let root=super::super::storage::pin_root(stage)?;
+        let path=root.path().join(format!("{}.jar",o.sha));
+        let mut options=OpenOptions::new();options.write(true).create_new(true);
+        use std::os::windows::fs::OpenOptionsExt;options.share_mode(1).custom_flags(0x0020_0000);
+        match options.open(&path){
+            Ok(mut f)=>{super::super::storage::verify_file_handle(&f,true)?;f.write_all(bytes).map_err(|_|INVALID)?;f.sync_all().map_err(|_|INVALID)?;}
+            Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>{},Err(_)=>return Err(INVALID),
+        }
+        let mut jar=super::super::storage::pinned_file(&path,false,true)?;
+        if hash_file(&mut jar)?!=o.sha{return Err(INVALID);}
+        let version_code=o.code.to_string();let lib=o.metadata.library.as_deref().ok_or(INVALID)?;
+        let out=Command::new(java).env_remove("JAVA_TOOL_OPTIONS").env_remove("JDK_JAVA_OPTIONS").env_remove("_JAVA_OPTIONS")
+            .arg("-cp").arg(verifier).arg("VerifyJar").arg(&path)
+            .args([o.sha.as_str(),o.signer.as_str(),o.package.as_str(),&version_code,&o.metadata.version,lib,"owned-fixture"]).output().map_err(|_|INVALID)?;
+        if !out.status.success()||out.stdout.len()>8192{return Err("Owned signed fixture rejected.");}
+        let text=std::str::from_utf8(&out.stdout).map_err(|_|INVALID)?;
+        let v=text.trim_end_matches(['\r','\n']).split('\t').collect::<Vec<_>>();
+        if v.len()!=9||v[0]!="ADMISSION"||v[1]!=o.sha||v[2]!=o.signer||v[3]!=o.package||v[4]!=version_code||v[5]!=o.metadata.version
+            ||v[6]!=lib||v[7]!="fixture.SourceFactory"||v[8].split(',').map(str::to_owned).collect::<BTreeSet<_>>()!=o.ids||hash_file(&mut jar)?!=o.sha{
+            return Err("Owned signed fixture receipt disagrees.");
+        }
+        Ok(VerifiedFixture{offer:o.clone(),jar,root,entrypoint:v[7].into()})
+    }
+    fn activate_owned(s:&mut NativeReaderState,candidate:&InstallCandidate,verified:&mut VerifiedFixture)->Result<()>{
+        s.recheck_install_candidate(candidate,candidate.id())?;
+        let o=&candidate.offer;
+        if &verified.offer!=o||hash_file(&mut verified.jar)?!=o.sha||!verified.root.path().is_absolute(){return Err(INVALID);}
+        // Exact single native actor; no execution path exists outside this test.
+        let tx=db(s.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        db(tx.execute("INSERT INTO extension_active(package,repo,signer,version,code,sha,library,jar_url,entrypoint,metadata)
+          VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
+          ON CONFLICT(package) DO UPDATE SET version=excluded.version,code=excluded.code,sha=excluded.sha,
+           library=excluded.library,jar_url=excluded.jar_url,entrypoint=excluded.entrypoint,metadata=excluded.metadata",
+          params![o.package,o.repo,o.signer,o.metadata.version,o.code,o.sha,o.metadata.library,o.metadata.jar_url,verified.entrypoint,package_json(&o.metadata)?]))?;
+        for id in &o.ids{
+            let owner:Option<String>=db(tx.query_row("SELECT package FROM extension_source WHERE id=?1",[id],|r|r.get(0)).optional())?;
+            if owner.as_deref().is_some_and(|p|p!=o.package){return Err("Source identity collision.");}
+            db(tx.execute("INSERT OR IGNORE INTO extension_source(id,package) VALUES(?1,?2)",params![id,o.package]))?;
+        }
+        db(tx.commit())?;Ok(())
+    }
+    #[test]
+    fn native_registry_owned_signed_and_repository_dto(){
+        let fixture=std::path::PathBuf::from(std::env::var("TSUGI_REGISTRY_FIXTURE_ROOT").unwrap());
+        let java=std::path::PathBuf::from(std::env::var("TSUGI_REGISTRY_JAVA").unwrap());
+        let signer=fs::read_to_string(fixture.join("signer.txt")).unwrap().trim().to_owned();
+        let verifier=fixture.join("verifier");
+        let parent=super::super::tests::TestDir::new();
+        let profile=parent.path().join("native-reader-registry");
+        let (mut s,downloads)=crate::read_native_state_dispatch::open_private_reader(&profile).unwrap();
+        let stage=downloads.join("owned-jars");fs::create_dir(&stage).unwrap();
+        let ids=[i64::MIN,i64::MAX];
+        let index=fixture_index(&signer,PKG,106001,&ids);
+        let bytes=|name:&str|fs::read(fixture.join(format!("{name}.jar"))).unwrap();
+        let review=s.review_repository(REPO,&index).unwrap();
+        assert_eq!(s.stores().unwrap()["totalCount"],0);let token=review.id().to_owned();
+        s.commit_repository(review,&token,false).unwrap();
+        assert!(s.review_install_candidate(Some(REPO),PKG,&sha(&bytes("v1"))).is_err());
+        register(&mut s,REPO,&index,true);
+        let stores=s.stores().unwrap();assert_eq!(stores["nodes"][0]["trusted"],true);
+        let extensions=s.extension_catalogue(0,"fixture",None,&["fr".into()],None,false,false,None).unwrap();
+        assert_eq!(extensions["nodes"][0]["versionCodeLong"],"106001");
+        assert_eq!(extensions["nodes"][0]["isInstalled"],false);
+        assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],1); // only local, never catalogue IDs
+        // Explicit read-only legacy metadata, no invented JAR or signer.
+        let legacy=br#"[{"name":"Legacy","pkg":"eu.kanade.tachiyomi.extension.en.legacy","apk":"legacy.apk","lang":"en","version":"1.4.0","code":7,"nsfw":0}]"#;
+        register(&mut s,"https://legacy.invalid/index.min.json",legacy,false);
+        let rows=s.extension_catalogue(0,"legacy",None,&["en".into()],None,false,false,None).unwrap();
+        assert_eq!(rows["nodes"][0]["admission"],"metadata-only");
+        assert!(s.review_install_candidate(None,"eu.kanade.tachiyomi.extension.en.legacy",&"0".repeat(64)).is_err());
+        let other_repo="https://other.invalid/index.pb";register(&mut s,other_repo,&index,true);
+        assert!(s.review_install_candidate(None,PKG,&sha(&bytes("v1"))).is_err());
+        s.remove_repository(other_repo).unwrap();
+        for bad in ["unsigned","extra","tampered","wrong-signer","bad-manifest","bad-class"]{
+            let data=bytes(bad);let candidate=s.review_install_candidate(Some(REPO),PKG,&sha(&data)).unwrap();
+            assert!(verify_owned(&candidate,&stage,&data,&java,&verifier).is_err(),"{bad}");
+        }
+        let data=bytes("v1");let candidate=s.review_install_candidate(None,PKG,&sha(&data)).unwrap();
+        let mut verified=verify_owned(&candidate,&stage,&data,&java,&verifier).unwrap();
+        let changed=fixture_index(&signer,PKG,106002,&ids);register(&mut s,REPO,&changed,false);
+        assert!(activate_owned(&mut s,&candidate,&mut verified).is_err());
+        assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],1);
+        register(&mut s,REPO,&index,false);
+        let candidate=s.review_install_candidate(Some(REPO),PKG,&sha(&data)).unwrap();
+        activate_owned(&mut s,&candidate,&mut verified).unwrap();
+        let sources=s.registry_source_inventory().unwrap();
+        assert_eq!(sources["totalCount"],3);
+        assert!(sources["nodes"].as_array().unwrap().iter().any(|r|r["id"]==i64::MIN.to_string()));
+        assert!(sources["nodes"].as_array().unwrap().iter().any(|r|r["id"]==i64::MAX.to_string()));
+        assert!(s.review_install_candidate(None,PKG,&sha(&bytes("same-version"))).is_err());
+        register(&mut s,REPO,&changed,false);
+        assert_eq!(s.extension_catalogue(0,"fixture",None,&[],Some(true),true,false,None).unwrap()["totalCount"],1);
+        let data=bytes("v2");let candidate=s.review_install_candidate(None,PKG,&sha(&data)).unwrap();
+        let mut verified2=verify_owned(&candidate,&stage,&data,&java,&verifier).unwrap();
+        activate_owned(&mut s,&candidate,&mut verified2).unwrap();
+        register(&mut s,REPO,&index,false);assert!(s.review_install_candidate(None,PKG,&sha(&bytes("v1"))).is_err());
+        let fewer=fixture_index(&signer,PKG,106003,&ids[..1]);register(&mut s,REPO,&fewer,false);
+        assert!(s.review_install_candidate(None,PKG,&sha(&bytes("removed-source"))).is_err());
+        let conflicting=fixture_index(&signer,&format!("{PKG}other"),106001,&ids[..1]);register(&mut s,other_repo,&conflicting,false);
+        assert!(s.review_install_candidate(Some(other_repo),&format!("{PKG}other"),&sha(&bytes("other"))).is_err());
+        let wrong=fixture_index(&"0".repeat(64),PKG,106003,&ids);
+        let r=s.review_repository(REPO,&wrong).unwrap();let token=r.id().to_owned();assert!(s.commit_repository(r,&token,true).is_err());
+        // Unregister must never uninstall or lose source ownership.
+        s.remove_repository(REPO).unwrap();
+        assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],3);
+        assert_eq!(s.extension_catalogue(0,"fixture",None,&[],Some(true),false,true,None).unwrap()["totalCount"],1);
+        drop(verified);drop(verified2);drop(s);
+        let (s,_)=crate::read_native_state_dispatch::open_private_reader(&profile).unwrap();
+        let a=active(&s,PKG).unwrap().unwrap();assert_eq!(a.code,106002);
+        assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],3);
+        assert!(stage.join(format!("{}.jar",sha(&bytes("v1")))).exists());
+        assert!(stage.join(format!("{}.jar",sha(&bytes("v2")))).exists());
+    }
+}

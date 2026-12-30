@@ -258,3 +258,7 @@ mod tests {
         assert_eq!(decode_index(&gzip.finish().unwrap(), true).unwrap(), map);
     }
 }
+
+#[cfg(any(test,feature="native-reader-experiment"))]
+#[path = "read_extension_store_lab.rs"]
+pub(crate) mod store_catalogue_lab;

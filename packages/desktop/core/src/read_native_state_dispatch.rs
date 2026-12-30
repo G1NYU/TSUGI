@@ -29,6 +29,19 @@ pub fn open_private_reader(root:&std::path::Path)
 pub fn dispatch(state:&mut NativeReaderState, action:ReadAction, manifest_digest:Option<[u8;32]>)
     -> std::result::Result<std::result::Result<Value,&'static str>,ReadAction> {
     Ok(match action {
+        #[cfg(windows)]
+        ReadAction::Stores => state.stores(),
+        #[cfg(windows)]
+        ReadAction::SourceInventory => state.registry_source_inventory(),
+        #[cfg(windows)]
+        ReadAction::Sources => state.registry_source_inventory(),
+        #[cfg(windows)]
+        ReadAction::RemoveStore{index} => state.remove_repository(&index),
+        #[cfg(windows)]
+        ReadAction::Extensions{offset,query,store,language,languages,installed,updates_only,obsolete_only,content_warning} => {
+            let languages=languages.unwrap_or_else(||language.into_iter().collect());
+            state.extension_catalogue(offset,query.as_deref().unwrap_or(""),store.as_deref(),&languages,installed,updates_only,obsolete_only,content_warning)
+        }
         ReadAction::Library => state.library_page(0),
         ReadAction::LibraryPage{offset} => state.library_page(offset),
         ReadAction::History{..} => state.history(),
