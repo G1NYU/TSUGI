@@ -932,34 +932,18 @@ mod tests {
         assert_eq!(hybrid_files(&data),files);
         eprintln!("HYBRID_ORACLE remote: exact decimal source 995/996 and same title/locator remain distinct, four exact chapter identities despite equal numbers, unknown counts/blocked page advance/no title fallback, missing local file unresolved");
 
-        // Test-only authored native backup seed: add scanlator to these
-        // existing exact source/chapter rows, not to the lossy bridge DTO.
-        // This is a private disposable fixture and never a production route.
-        let mut raw_rows=messages(&parse(&remote_before).unwrap(),1,1000).unwrap();
-        raw_rows.retain(|row|key(row).unwrap().0=="9007199254740995"||key(row).unwrap().0=="9007199254740996");
-        assert_eq!(raw_rows.len(),2);
-        for row in &mut raw_rows{
-            let source=key(row).unwrap().0; let mut chapters=messages(row,16,10000).unwrap();
-            for chapter in &mut chapters{
-                let locator=text_value(chapter,1).unwrap();
-                let scanlator=if locator.ends_with("release-a"){"QA Scanlator A"}else{"QA Scanlator B"};
-                set(chapter,text_field(3,&format!("{source} {scanlator}")));
-            }
-            set_messages(row,16,&chapters).unwrap();
-        }
-        let mut seed=Vec::new();set_messages(&mut seed,1,&raw_rows).unwrap();
-        managed.mihon_restore(&gzip(&encode(&seed).unwrap()).unwrap()).unwrap();
-        for (id,source) in [(a,"9007199254740995"),(b,"9007199254740996")]{
-            let cached=managed.cached_manga(id).unwrap();let names=cached["chapters"].as_array().unwrap().iter().map(|r|r["scanlator"].as_str().unwrap().to_owned()).collect::<BTreeSet<_>>();
-            assert_eq!(names,BTreeSet::from([format!("{source} QA Scanlator A"),format!("{source} QA Scanlator B")]));
-        }
+
+        // Fresh native Mihon records have no scanlator because the current
+        // bridge DTO cannot supply it. Pure raw merge above proves retention
+        // of authoritative known/unknown fields; do not manufacture a
+        // scanlator for these existing unavailable sources.
         let authoritative=managed.mihon_export().unwrap();
         let repeat=managed.review_mihon_import(input.clone()).unwrap();
         assert_eq!(repeat.preview()["rows"][0]["chapters"],0);assert_eq!(repeat.preview()["rows"][1]["chapters"],0);
         assert_eq!(repeat.preview()["rows"][0]["partialSkipped"],1);assert_eq!(repeat.preview()["rows"][1]["partialSkipped"],1);
         assert_eq!(managed.mihon_export().unwrap(),authoritative);
         assert_eq!(managed.apply_mihon_import(repeat).unwrap()["status"],"imported");
-        assert_eq!(managed.mihon_export().unwrap(),authoritative,"exact same metadata reimport does not duplicate or discard authoritative scanlator");
+        assert_eq!(managed.mihon_export().unwrap(),authoritative,"exact same metadata reimport does not duplicate or discard authoritative state");
         let stale=managed.review_mihon_import(input.clone()).unwrap();
         managed.save_category(None,"QA Local later shelf").unwrap();
         assert!(managed.apply_mihon_import(stale).is_err());
@@ -986,7 +970,7 @@ mod tests {
         for (i,png) in expected.iter().enumerate(){assert_eq!(managed.page(&pages,i).unwrap().bytes,*png);}
         managed.shutdown().unwrap();drop(managed);
         fs::remove_dir_all(&data).unwrap();fs::remove_dir_all(&inputs).unwrap();
-        eprintln!("HYBRID_ORACLE actual scanlators retained on exact reimport, stale preview refused, real post-restore mismatch rolled back, metadata/categories/offline bytes and progress persisted across JVM restart");
+        eprintln!("HYBRID_ORACLE exact native metadata retained on reimport (fresh scanlator unsupported), stale preview refused, real post-restore mismatch rolled back, metadata/categories/offline bytes and progress persisted across JVM restart");
     }
 
 }

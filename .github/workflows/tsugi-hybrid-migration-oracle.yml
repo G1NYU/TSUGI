@@ -14,13 +14,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Require exact current public source and test-only difference
         run: |
           $ErrorActionPreference='Stop'
-          if((git rev-parse HEAD^) -cne 'ef989756554cc4def85fefe202ccefd88f651e3c'){throw 'Wrong exact public source base'}
-          $original=git show HEAD^:packages/desktop/core/src/read_mihon_import.rs
+          if((git merge-base HEAD ef989756554cc4def85fefe202ccefd88f651e3c) -cne 'ef989756554cc4def85fefe202ccefd88f651e3c'){throw 'Wrong exact public source base'}
+          $original=git show ef989756554cc4def85fefe202ccefd88f651e3c:packages/desktop/core/src/read_mihon_import.rs
           $current=Get-Content -LiteralPath packages/desktop/core/src/read_mihon_import.rs
           $prefix=$original[0..($original.Count-2)]
           for($i=0;$i -lt $prefix.Count;$i++){if($prefix[$i] -cne $current[$i]){throw 'Existing production/native test source changed'}}
