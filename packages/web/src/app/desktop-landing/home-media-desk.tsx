@@ -8,7 +8,6 @@ import { Artwork, type ArtworkSource } from '@/components/media/cards';
 import { TsugiMediaIcon } from '@/components/tsugi-brand';
 import { resumeKey, type ResumeRow, type ResumeTarget, normalizeHomeResumePriority } from '@/lib/up-next';
 import { useResumeArtwork } from '@/lib/hosts/shell/watch-artwork';
-import { readImage } from '@/lib/hosts/shell/reading';
 import { watchResumePresentation } from '@/lib/hosts/shell/watch-presentation';
 import { ResumeFallbackArt } from './resume-fallback-art';
 import { resumeMediaLabel, type useHomeResumeLibrary } from './home-resume-library';
@@ -31,25 +30,24 @@ function durationClock(ms:number){
 function DeskArt({row,art,watchArt,hero=false}:{row:ResumeRow;art?:{url?:string;cover?:Blob;load?:(signal:AbortSignal)=>Promise<Blob>};watchArt:ArtworkSource;hero?:boolean}){
   const [local,setLocal]=React.useState<{key:string;url:string}>();
   const key=resumeKey(row.target);
-  const mangaId=row.target.kind==='manga'?row.target.mangaId:undefined;
   const cover=art?.cover, load=art?.load;
   React.useEffect(()=>{
-    // Only the large selected artwork resolves a missing provider cover.
-    // Thumbnails do not fan out native requests on every Home entry.
-    if(!cover&&(!hero||(mangaId===undefined&&!load)))return;
+    // Home may reuse already-cached manga artwork, never wake the Reader
+    // JVM solely to fetch a missing cover. The selected novel may use its
+    // independent source artwork loader; thumbnails stay passive.
+    if(!cover&&(!hero||!load))return;
     const controller=new AbortController();
     let allocated='';
     void (async()=>{
       try{
-        const url=cover?URL.createObjectURL(cover):mangaId!==undefined?await readImage({kind:'cover',id:mangaId},controller.signal):
-          load?URL.createObjectURL(await load(controller.signal)):'';
+        const url=cover?URL.createObjectURL(cover):load?URL.createObjectURL(await load(controller.signal)):'';
         if(!url)return;
         if(controller.signal.aborted){URL.revokeObjectURL(url);return;}
         allocated=url;setLocal({key,url});
       }catch{/* No source cover available; keep the neutral artwork surface. */}
     })();
     return()=>{controller.abort();if(allocated)URL.revokeObjectURL(allocated);};
-  },[key,cover,load,mangaId,hero]);
+  },[key,cover,load,hero]);
   const sources=[...new Set([art?.url,local?.key===key?local.url:undefined].filter((value):value is string=>!!value))];
   const signature=JSON.stringify(sources);
   const [failed,setFailed]=React.useState<{key:string;index:number}>();

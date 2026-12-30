@@ -55,7 +55,7 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     const homeReads=await page.evaluate(()=>window.__readerFixture.requests);
     assert.ok(homeReads.some(item=>item.kind==='history'&&item.home===true),'Home requests only the native cache-aware projection');
     assert.ok(homeReads.filter(item=>item.kind==='history').every(item=>item.home===true));
-    assert.ok(!homeReads.some(item=>['prepare','library','chapter','cached-manga','manga'].includes(item.kind)),'Home avoids explicit Reader work before resume');
+    assert.ok(!homeReads.some(item=>['prepare','library','chapter','cached-manga','manga','cover'].includes(item.kind)),'Home avoids explicit Reader work before resume');
     await row('Resume PDF fixture').waitFor();
     await row('Resume music fixture').waitFor();
     await dialog.getByRole('region',{name:'In progress',exact:true}).getByRole('heading',{name:'Resume PDF fixture',exact:true}).waitFor();
@@ -104,6 +104,12 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     await dialog.waitFor({state:'hidden'});
     assert.equal(await opener.evaluate(el=>document.activeElement===el),true,'Escape returns focus to the opener');
     await page.setViewportSize({width:1440,height:1000});
+    const mangaHero=landing.locator('.queue-item').filter({hasText:'Tsugi Original Fixture'});
+    await mangaHero.click();
+    await landing.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await landing.locator('.art-layer[data-kind="manga"] img').count(),0,'missing saved manga cover uses neutral artwork on Home');
+    assert.ok(!(await page.evaluate(()=>window.__readerFixture.requests)).some(item=>item.kind==='cover'),'selecting a saved manga as the full Home hero never wakes Reader for artwork');
     await open();
     assert.equal(await row('Disconnected music fixture').getByRole('button',{name:'Play again',exact:true}).isEnabled(),false);
     await row('Resume PDF fixture').getByRole('button',{name:'Hide Resume PDF fixture',exact:true}).click();
@@ -160,6 +166,7 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     // Reload the desktop and verify a reader-local exact chapter handoff.
     await page.reload({waitUntil:'domcontentloaded'});
     await open();
+    assert.ok(!(await page.evaluate(()=>window.__readerFixture.requests)).some(item=>item.kind==='cover'),'cold Home resume uses no native manga cover request');
     allowReaderImages=true;
     await row('Tsugi Original Fixture').getByRole('button',{name:'Resume',exact:true}).click();
     await page.locator('.tsugi-chapter-reader').waitFor();
