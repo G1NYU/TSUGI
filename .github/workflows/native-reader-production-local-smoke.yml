@@ -1,7 +1,7 @@
 name: Private canonical 1.1.12 native Reader local-only UI smoke
 on:
   push:
-    branches: [research/tsugi-native-reader-canonical-metadata-acceptance]
+    branches: [research/tsugi-native-reader-canonical-final-metadata-acceptance]
 permissions:
   contents: read
   actions: read
@@ -32,7 +32,7 @@ jobs:
             if((Get-Item -LiteralPath $target).Length -ne $size -or (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash){throw 'Pinned artifact bytes changed'}
           }
           Fetch 18268973466 204292886 'afd60a5f06f3d4be9b5ce2e0bb42726b93039633a191344e86545d4ea47be689' 'app.zip'
-          Fetch 18271993488 35431223 '9d334e86e13becc733ae6ea169098413e6faa74ad9739ed5eaa97c465a84c9cc' 'renderer.zip'
+          Fetch 18274495464 35431200 'b60dc5fc25c3df409f46252cc1508c9bd2ceed3783481ead7920142cf263bf58' 'renderer.zip'
           python tools/tsugi-updater-qa/production-reader-smoke-extract.py "$root"
           if($LASTEXITCODE -ne 0){throw 'Pinned CRC/identity failed'}
       - name: Actual ordinary standard-account WebView2 passive and explicit Kotatsu workflow
@@ -47,7 +47,7 @@ jobs:
           $version=(Get-Item -LiteralPath $app).VersionInfo
           if($version.ProductName -cne 'Tsugi' -or $version.OriginalFilename -cne 'Tsugi.exe' -or $version.ProductVersion -cne '1.1.12' -or $version.FileVersion -cne '1.1.12'){throw 'Not canonical genuine 1.1.12 PE'}
           if((Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant() -cne $receipt.exe_sha256){throw 'Wrong actual executable'}
-          $settings=@{AppRoot=(Join-Path $root 'app');ExeSha256=$receipt.exe_sha256;CandidateCommit='51fa7779b2ce2bedce08a0a0e3e88cfe145188aa';NodeExe=(Get-Command node.exe).Source;Evidence=(Join-Path $root 'evidence');RendererSource='70d98eb4ac52a735c2b96ec8c68613bf0d10b72e';RendererArtifact=18271993488;RendererArchiveSha256='9d334e86e13becc733ae6ea169098413e6faa74ad9739ed5eaa97c465a84c9cc';CommonSha256=(Get-FileHash -LiteralPath $common -Algorithm SHA256).Hash.ToLowerInvariant()}
+          $settings=@{AppRoot=(Join-Path $root 'app');ExeSha256=$receipt.exe_sha256;CandidateCommit='51fa7779b2ce2bedce08a0a0e3e88cfe145188aa';NodeExe=(Get-Command node.exe).Source;Evidence=(Join-Path $root 'evidence');RendererSource='d44e81b3948687b4b8a0c86b36dcd1c40a1f9ae3';RendererArtifact=18274495464;RendererArchiveSha256='b60dc5fc25c3df409f46252cc1508c9bd2ceed3783481ead7920142cf263bf58';CommonSha256=(Get-FileHash -LiteralPath $common -Algorithm SHA256).Hash.ToLowerInvariant()}
           $tokens=$null; $errors=$null
           $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path tools/tsugi-updater-qa/actual-reader-restart.ps1).Path,[ref]$tokens,[ref]$errors)
           if($errors.Count){$errors|ForEach-Object {Write-Host ($_.Extent.StartLineNumber.ToString()+': '+$_.Message)};throw 'QA script syntax invalid'}
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: canonical-native-reader-metadata-local-evidence
+          name: canonical-native-reader-final-metadata-local-evidence
           path: ${{ runner.temp }}/production-smoke/evidence/
           if-no-files-found: warn
           retention-days: 7
