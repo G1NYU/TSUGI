@@ -8,7 +8,7 @@ pub mod read_engines;
 pub mod read_native_state;
 #[cfg(feature="native-reader-experiment")]
 pub mod read_native_state_dispatch;
-#[cfg(all(windows,feature="native-reader-experiment"))]
+#[cfg(all(windows,feature="native-reader-contained-fixture"))]
 pub mod read_native_host_lab;
 #[cfg(windows)]
 pub mod backup_store;

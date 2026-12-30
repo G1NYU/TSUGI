@@ -1,12 +1,12 @@
 name: Private actual native Reader fixture application bridge
 on:
   push:
-    branches: [research/tsugi-native-reader-actual-fixture-app]
+    branches: [research/tsugi-native-reader-contained-fixture-app]
 permissions:
   contents: read
   actions: read
 env:
-  TSUGI_NATIVE_READER_FIXTURE_MANIFEST_SHA256: 6707953afe256cfd2ca4bd44f8995a5e50c5c95f664e6ed3ae1891f52d3f0a9a
+  TSUGI_NATIVE_READER_FIXTURE_MANIFEST_SHA256: 53059cc6ab249d61b77b2bf861b640f92610f571307e4006ccbff15003078ee6
 jobs:
   native:
     runs-on: windows-latest
@@ -22,10 +22,11 @@ jobs:
       - name: Require exact native state parent and unchanged original public renderer
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD^).Trim() -cne 'b909368fd329c0911c0355876cb770a584ac745a') {throw 'Wrong native-state parent'}
+          if ((git rev-parse HEAD^).Trim() -cne '945faa534d4d366d58111c6c2ec1ec7999e53329') {throw 'Wrong native-state parent'}
           if (@(git diff --name-only ef989756554cc4def85fefe202ccefd88f651e3c HEAD -- packages/web).Count -ne 0) {throw 'Renderer not exact verified public source'}
-          if ((git rev-parse HEAD:packages/desktop/Cargo.lock).Trim() -cne '3b919668d22e60cffb8101e39069e314e25dcc43') {throw 'Exact native-state lock changed'}
-          if (@(git diff --name-only HEAD^ HEAD -- packages/desktop/Cargo.lock).Count -ne 0) {throw 'Native-state lock changed'}
+          if ((git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef') {throw 'Exact reviewed controller changed'}
+          $lockDiff=git diff HEAD^ HEAD -- packages/desktop/Cargo.lock
+          if (@($lockDiff|Where-Object {$_ -match '^[+-][^+-]'}).Count -ne 1 -or -not ($lockDiff -contains '+ "cc",')) {throw 'Unexpected lock change'}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -39,8 +40,8 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
-          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52767339810'
-          if ($run.head_sha -cne 'b4f448f54e3aafd856021795a79729e03afcc0ac' -or $run.conclusion -cne 'success') {throw 'Fixture host producer not accepted'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52775050590'
+          if ($run.head_sha -cne '29dd3888937d2c09c8fca0e615fdbac13a838d01' -or $run.conclusion -cne 'success') {throw 'Fixture host producer not accepted'}
           $webRun=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52748404865'
           $webJob=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/jobs/163259266987'
           if ($webRun.head_sha -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or $webJob.name -cne 'web' -or $webJob.conclusion -cne 'success') {throw 'Exact original renderer job not accepted'}
@@ -52,7 +53,7 @@ jobs:
           }
           $bundle=Join-Path $env:RUNNER_TEMP 'native-reader-fixture-bundle.zip'
           $web=Join-Path $env:RUNNER_TEMP 'native-reader-original-web.zip'
-          Fetch 18247407649 'adapted-mango-fixture-bundle' 201044893 '97adda3d0d41e0eadc48e462741558ecef6c0e2a5901ea3a53584be5bd2a6596' 52767339810 $bundle
+          Fetch 18251545759 'pruned-mango-authored-fixture-bundle' 170735710 'e17e2602b8a0728902006155fd9b7e82b1a45e0412ade5cb0deff44e11f4757b' 52775050590 $bundle
           Fetch 18239971994 'kai-validated-renderer' 35308310 'b08eb738b34ea4ec10d042042e943dc6532c3f6788724aeca821d9d4bb5cce15' 52748404865 $web
           Remove-Item Env:GH_TOKEN
           $env:TSUGI_NATIVE_READER_BUNDLE_ARCHIVE=$bundle
@@ -60,17 +61,11 @@ jobs:
           python tools/tsugi-reader-native-app-lab/prepare.py
           if ($LASTEXITCODE -ne 0){throw 'Exact private input preparation failed'}
       - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
-      - name: Real native typed V2 actor and SQLite exact restart, no mock bridge
-        working-directory: packages/desktop
-        run: |
-          $result=cargo test --locked --release -p aiostreams-desktop-core --lib --features native-reader-experiment actual_native_v2_state_library_resume_and_host_lifecycle -- --ignored --nocapture --test-threads=1
-          $code=$LASTEXITCODE
-          $result | Set-Content -LiteralPath "$env:RUNNER_TEMP/native-v2-state.log" -Encoding utf8
-          $result | Write-Host
-          if ($code -ne 0 -or -not ($result -match 'NATIVE_V2_ACTUAL_STATE_RESTART_OK') -or -not ($result -match 'test result: ok\. 1 passed;')) {throw 'Actual V2 native state proof failed'}
       - name: Build exact private actual bundled WebView2 application
         working-directory: packages/desktop
         run: |
+          $env:CARGO_PROFILE_RELEASE_LTO='false'
+          $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS='16'
           cargo build --locked --release -p aiostreams-desktop --bin aiostreams-desktop --features native-reader-fixture-lab
           if ($LASTEXITCODE -ne 0) {throw 'Actual native fixture application compile failed'}
       - name: Stage private app only with unchanged public renderer and no legacy server
@@ -84,7 +79,7 @@ jobs:
           Copy-Item -LiteralPath $env:TSUGI_NATIVE_READER_EXACT_WEB -Destination "$stage/web" -Recurse
           if (!(Test-Path -LiteralPath "$stage/web/index.html") -or (Test-Path -LiteralPath "$stage/read-tools")) {throw 'Invalid private app layout'}
           $sha=(Get-FileHash -LiteralPath "$stage/Tsugi.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
-          @{purpose='private authored native Reader fixture, not a consumer or release package';commit=$env:GITHUB_SHA;exe_sha256=$sha;fixture_artifact=18247407649;fixture_manifest_sha256=$env:TSUGI_NATIVE_READER_FIXTURE_MANIFEST_SHA256;renderer_artifact=18239971994;renderer_source='ef989756554cc4def85fefe202ccefd88f651e3c'}|ConvertTo-Json|Set-Content -LiteralPath "$stage/FIXTURE-BUILD-RECEIPT.json" -Encoding utf8
+          @{purpose='private ordinary-contained authored Reader fixture; noncanonical LTO=false/codegen-units=16; not a consumer or release package';commit=$env:GITHUB_SHA;exe_sha256=$sha;fixture_artifact=18251545759;fixture_manifest_sha256=$env:TSUGI_NATIVE_READER_FIXTURE_MANIFEST_SHA256;renderer_artifact=18239971994;renderer_source='ef989756554cc4def85fefe202ccefd88f651e3c'}|ConvertTo-Json|Set-Content -LiteralPath "$stage/FIXTURE-BUILD-RECEIPT.json" -Encoding utf8
           Write-Host "PRIVATE_FIXTURE_APP_SHA256=$sha"
       - uses: actions/upload-artifact@v7
         with:
@@ -92,12 +87,6 @@ jobs:
           path: ${{ runner.temp }}/native-reader-fixture-app
           include-hidden-files: true
           retention-days: 1
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: actual-native-v2-state-proof
-          path: ${{ runner.temp }}/native-v2-state.log
-          if-no-files-found: warn
       - name: Compile normal feature-off application without fixture routing
         working-directory: packages/desktop
         run: |

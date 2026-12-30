@@ -1,20 +1,20 @@
 //! Private authored-fixture-only V2 transport and native state adapter.
-//! It is not a production launcher or a sandbox. No publisher JAR or external
-//! source may enter this build. The separate ordinary AppContainer proof is
-//! required before any later real-publisher admission.
+//! Uses the exact reviewed ordinary zero-cap AppContainer pre-resume controller.
+//! No publisher JAR or external source may enter this build.
 use crate::{bridge::ReadAction, read_engines::{EngineRoute,project_suwayomi_inventory},
  read_native_state::{NativeReaderState,MangaInput,ChapterInput,ChapterManifest,offline},
  read_native_state_dispatch::{dispatch,open_private_reader},
- read_runtime::{PageImage,ReadJob,private_storage::CurrentUser}};
+ read_runtime::{PageImage,private_storage::CurrentUser}};
 use serde::Deserialize;
 use serde_json::{Value,json};
 use sha2::{Sha256,Digest};
 use std::collections::BTreeSet;
 use std::fs::{self,File,OpenOptions};
 use std::io::{Read,Write};
-use std::os::windows::{fs::{MetadataExt,OpenOptionsExt},process::CommandExt};
+use std::os::windows::{fs::{MetadataExt,OpenOptionsExt},ffi::OsStrExt,io::FromRawHandle};
+use std::ffi::{c_void,CString};
+use std::ptr::NonNull;
 use std::path::{Path,PathBuf};
-use std::process::{Child,Command,Stdio};
 use std::sync::{mpsc,atomic::{AtomicBool,Ordering}};
 use std::thread;
 use std::time::{Duration,Instant};
@@ -28,7 +28,6 @@ const CHANGED:&str="Reading session changed. Open the chapter again.";
 const MAX_FILE:u64=256*1024*1024;
 const MAX_TOTAL:u64=512*1024*1024;
 const MAX_FILES:usize=1024;
-const NO_WINDOW:u32=0x08000000;
 const SOURCE:&str="922337203685477000";
 const PEER:&str="-922337203685477000";
 pub fn enabled()->bool{PIN.is_some()||std::env::var_os("TSUGI_NATIVE_READER_FIXTURE_BUNDLE").is_some()||std::env::var_os("TSUGI_NATIVE_READER_FIXTURE_PROFILE").is_some()}
@@ -52,7 +51,7 @@ struct Manifest { revision: String, files: Vec<Asset> }
 #[serde(deny_unknown_fields)]
 struct Asset { path: String, bytes: u64, sha256: String }
 struct Package {
-    root:PathBuf,fixture_hash:String,
+    root:PathBuf,assets:Vec<Asset>,generation:Option<Generation>,
     files:BTreeSet<String>,dirs:BTreeSet<String>,
     _file_pins:Vec<File>,_dir_pins:Vec<File>,
 }
@@ -137,30 +136,29 @@ impl Package {
         let mut expected=BTreeSet::from(["manifest.json".to_owned()]);
         let mut folded=BTreeSet::from(["manifest.json".to_owned()]);
         let mut pins=vec![manifest_file];let mut total=0;let mut fixture=None;
-        for asset in manifest.files {
+        for asset in &manifest.files {
             if stopped.load(Ordering::Acquire){return Err(FAILED)}
             if !relative(&asset.path)||!folded.insert(asset.path.to_ascii_lowercase())||!expected.insert(asset.path.clone())||asset.bytes>MAX_FILE{return Err(INVALID)}
             total+=asset.bytes;if total>MAX_TOTAL{return Err(INVALID)}
             let path=root.join(&asset.path);
             for parent in path.ancestors().skip(1).take_while(|p| *p!=root){ordinary(parent,true)?;}
-            let mut handle=pin_file(&path)?;
-            if handle.metadata().map_err(|_|INVALID)?.len()!=asset.bytes{return Err(INVALID)}
-            let mut hash=Sha256::new();let mut buffer=[0;65536];let mut left=asset.bytes;
-            while left!=0{
-                if stopped.load(Ordering::Acquire){return Err(FAILED)}
-                let n=left.min(buffer.len() as u64) as usize;
-                handle.read_exact(&mut buffer[..n]).map_err(|_|INVALID)?;hash.update(&buffer[..n]);left-=n as u64;
-                if asset.path=="fixture.jar"&&asset.bytes>262144{return Err(INVALID)}
+            let handle=pin_file(&path)?;
+            if handle.metadata().map_err(|_|INVALID)?.len()!=asset.bytes||asset.sha256.len()!=64||
+                !asset.sha256.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f')){return Err(INVALID)}
+            // Original source stays pinned while the native controller copies
+            // and independently hashes every staged file before any launch.
+            // Avoid hashing an extra 200+ MiB twice on the lazy wake.
+            if asset.path=="fixture.jar"{
+                if asset.bytes>262144{return Err(INVALID)}
+                fixture=Some(asset.sha256.clone());
             }
-            if format!("{:x}",hash.finalize())!=asset.sha256{return Err(INVALID)}
-            if asset.path=="fixture.jar"{fixture=Some(asset.sha256);}
             pins.push(handle);
         }
         if expected.contains("host/mango-host.jar")||expected!=listed||scan(&root)?!=(expected.clone(),dirs.clone())||!["jre/bin/java.exe","jre/lib/modules","host/tsugi-mango-pipe.jar","host/runtime.jar","host/bcprov.jar","fixture.jar","licenses/LICENSE-Mango","licenses/NOTICE-Mango","licenses/LICENSE-Suwayomi"].iter().all(|x|expected.contains(*x)){return Err(INVALID)}
-        let fixture_hash=fixture.ok_or(INVALID)?;
+        fixture.ok_or(INVALID)?;
         #[cfg(test)]
         println!("HYBRID_PACKAGE_VERIFY_MS={} FILE_PINS={} DIR_PINS={}",start.elapsed().as_millis(),pins.len(),dir_pins.len());
-        Ok(Self{root,fixture_hash,files:expected,dirs,_file_pins:pins,_dir_pins:dir_pins})
+        Ok(Self{root,assets:manifest.files,generation:None,files:expected,dirs,_file_pins:pins,_dir_pins:dir_pins})
     }
     fn verify_layout(&self, root:&Path)->Result<(),&'static str>{
         // Every original byte remains protected by the same live read-only
@@ -171,12 +169,63 @@ impl Package {
     }
 }
 
+#[repr(C)]
+struct CEntry{relative:*const u16,size:u64,sha:*const std::ffi::c_char}
+unsafe extern "C" {
+ fn tsugi_reader_generation(name:*const u16,source:*const u16,stage:*const u16,entries:*const CEntry,count:usize)->*mut c_void;
+ fn tsugi_reader_generation_free(value:*mut c_void);
+ fn tsugi_reader_child(value:*mut c_void,data:*const u16,input:*mut *mut c_void,output:*mut *mut c_void,errors:*mut *mut c_void)->*mut c_void;
+ fn tsugi_reader_child_alive(value:*mut c_void)->i32;
+ fn tsugi_reader_child_cancel(value:*mut c_void)->i32;
+ fn tsugi_reader_child_close(value:*mut c_void,wait:u32)->i32;
+ fn tsugi_reader_child_free(value:*mut c_void);
+}
+fn wide(value:&std::ffi::OsStr)->Result<Vec<u16>,&'static str>{
+ let mut out:Vec<u16>=value.encode_wide().collect();
+ if out.is_empty()||out.contains(&0){return Err(INVALID)}
+ out.push(0);Ok(out)
+}
+struct Generation(NonNull<c_void>);
+impl Generation{
+ fn create(package:&Package,data_root:&Path)->Result<Self,&'static str>{
+  let name=format!("TSUGI.fixture.{}",nonce()?);
+  let name_w=wide(std::ffi::OsStr::new(&name))?;
+  let source=wide(package.root.as_os_str())?;
+  let stage=wide(data_root.join(format!("stage-{}",nonce()?)).as_os_str())?;
+  let paths=package.assets.iter().map(|a|wide(std::ffi::OsStr::new(&a.path))).collect::<Result<Vec<_>,_>>()?;
+  let hashes=package.assets.iter().map(|a|CString::new(a.sha256.as_str()).map_err(|_|INVALID)).collect::<Result<Vec<_>,_>>()?;
+  let entries=package.assets.iter().zip(&paths).zip(&hashes).map(|((a,p),h)|CEntry{relative:p.as_ptr(),size:a.bytes,sha:h.as_ptr()}).collect::<Vec<_>>();
+  // ABI borrows arrays for constructor only; native controller copies exact
+  // strings and owns the verified immutable generation until this guard drops.
+  NonNull::new(unsafe{tsugi_reader_generation(name_w.as_ptr(),source.as_ptr(),stage.as_ptr(),entries.as_ptr(),entries.len())}).map(Self).ok_or(INVALID)
+ }
+}
+impl Drop for Generation{fn drop(&mut self){unsafe{tsugi_reader_generation_free(self.0.as_ptr())}}}
+struct ContainedChild(NonNull<c_void>);
+impl ContainedChild{
+ fn spawn(generation:&Generation,data:&Path)->Result<(Self,File,File,File),&'static str>{
+  let data=wide(data.as_os_str())?;
+  let (mut input,mut output,mut errors)=(std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut());
+  let child=NonNull::new(unsafe{tsugi_reader_child(generation.0.as_ptr(),data.as_ptr(),&mut input,&mut output,&mut errors)}).map(Self).ok_or(FAILED)?;
+  // The reviewed native bridge transfers exactly three valid owned handles
+  // atomically upon success; no raw numeric handle from the renderer.
+  let input=unsafe{File::from_raw_handle(input)};
+  let output=unsafe{File::from_raw_handle(output)};
+  let errors=unsafe{File::from_raw_handle(errors)};
+  Ok((child,input,output,errors))
+ }
+ fn alive(&self)->bool{unsafe{tsugi_reader_child_alive(self.0.as_ptr())==1}}
+ fn cancel(&self)->bool{unsafe{tsugi_reader_child_cancel(self.0.as_ptr())==1}}
+ fn close(&self)->bool{unsafe{tsugi_reader_child_close(self.0.as_ptr(),2000)==1}}
+}
+impl Drop for ContainedChild{fn drop(&mut self){unsafe{tsugi_reader_child_free(self.0.as_ptr())}}}
+
 const VERSION:u8=2;
 const JSON:u8=1;
 const IMAGE:u8=2;
 const REQUEST_MAX:usize=65536;
 const JSON_MAX:usize=2*1024*1024;
-const IMAGE_MAX:usize=64*1024*1024;
+const IMAGE_MAX:usize=24*1024*1024;
 const HEADER:usize=19;
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -206,35 +255,24 @@ fn exchange(w:Work,input:&mut impl Write,output:&mut impl Read)->Result<Vec<u8>,
     Ok(bytes)
 }
 struct PipeHost {
-    child:Child,
-    job:Option<ReadJob>,
+    child:Option<ContainedChild>,
+    errors:Option<thread::JoinHandle<()>>,
     tx:Option<mpsc::SyncSender<Work>>,
     rx:mpsc::Receiver<Result<Vec<u8>,&'static str>>,
     worker:Option<thread::JoinHandle<()>>,
     seq:u64,
 }
 impl PipeHost {
-    fn spawn(package:&Package,data_root:&Path)->Result<Self,&'static str>{
+    fn spawn(package:&mut Package,data_root:&Path)->Result<Self,&'static str>{
         package.verify_layout(&package.root)?;
+        if package.generation.is_none(){package.generation=Some(Generation::create(package,data_root)?)}
         let data=data_root.join(format!("host-{}",nonce()?));
-        let user=CurrentUser::get()?;if !user.create_root(&data)?{return Err(INVALID)}user.verify(&data,true)?;
-        let tmp=data.join("tmp");fs::create_dir(&tmp).map_err(|_|INVALID)?;user.verify_descendant(&tmp,true)?;
-        let cp=std::env::join_paths([package.root.join("host/tsugi-mango-pipe.jar"),package.root.join("host/runtime.jar"),package.root.join("host/bcprov.jar")]).map_err(|_|INVALID)?;
-        let mut command=Command::new(package.root.join("jre/bin/java.exe"));
-        command.env_clear();for name in ["SystemRoot","WINDIR","SystemDrive"]{if let Some(value)=std::env::var_os(name){command.env(name,value);}}
-        command.env("TEMP",&tmp).env("TMP",&tmp).env("PATH",package.root.join("jre/bin")).env("HOME",&data).env("USERPROFILE",&data)
-            .env("APPDATA",&data).env("LOCALAPPDATA",&data).env("MANGO_HOST_DATA",&data)
-            .args(["-XX:+UseSerialGC","-Xmx256m","-Xss512k","-XX:TieredStopAtLevel=1","-Djava.awt.headless=true"])
-            .arg(format!("-Duser.home={}",data.display())).arg(format!("-Djava.io.tmpdir={}",tmp.display()))
-            .arg("-cp").arg(cp).arg("mango.host.MainKt").arg("tsugi-fixture-pipe").arg(package.root.join("fixture.jar")).arg(&package.fixture_hash)
-            .current_dir(&data).creation_flags(NO_WINDOW).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-        let job=ReadJob::new()?;
-        let mut child=command.spawn().map_err(|_|FAILED)?;
-        // Authored inert fixture only. This direct standard-account launcher
-        // is not the reviewed pre-resume production containment boundary.
-        if let Err(e)=job.attach(&child){let _=child.kill();let _=child.wait();return Err(e)}
-        let Some(mut input)=child.stdin.take() else {let _=child.kill();let _=child.wait();return Err(FAILED)};
-        let Some(mut output)=child.stdout.take() else {let _=child.kill();let _=child.wait();return Err(FAILED)};
+        let (child,mut input,mut output,mut stderr)=ContainedChild::spawn(package.generation.as_ref().ok_or(FAILED)?,&data)?;
+        // Drain stderr in a separate worker; never log or accumulate child
+        // text. Closing the exact owned Job breaks both transferred pipes.
+        let errors=thread::Builder::new().name("reader-fixture-stderr".into()).spawn(move||{
+            let mut buffer=[0;4096];while let Ok(n)=stderr.read(&mut buffer){if n==0{break}}
+        }).map_err(|_|FAILED)?;
         // One in-flight request per mutable owner. Bounded queue cannot be
         // populated by unsolicited child output; there is no log accumulation.
         let (tx,jobs)=mpsc::sync_channel::<Work>(1);
@@ -245,8 +283,8 @@ impl PipeHost {
                 let failed=result.is_err();
                 if results.send(result).is_err()||failed{break}
             }
-        }) {Ok(worker)=>worker,Err(_)=>{let _=child.kill();let _=child.wait();return Err(FAILED)}};
-        Ok(Self{child,job:Some(job),tx:Some(tx),rx,worker:Some(worker),seq:0})
+        }) {Ok(worker)=>worker,Err(_)=>{let _=child.cancel();let _=errors.join();return Err(FAILED)}};
+        Ok(Self{child:Some(child),errors:Some(errors),tx:Some(tx),rx,worker:Some(worker),seq:0})
     }
     fn request(&mut self,op:Op,src:i64,payload:Vec<u8>,stop:&AtomicBool,timeout:Duration)->Result<Vec<u8>,&'static str>{
         if self.tx.is_none()||stop.load(Ordering::Acquire)||payload.len()>REQUEST_MAX-18 {
@@ -261,30 +299,38 @@ impl PipeHost {
             if stop.load(Ordering::Acquire)||remaining.is_zero(){self.abort();return Err(FAILED)}
             match self.rx.recv_timeout(remaining.min(Duration::from_millis(20))){
                 Ok(Ok(response))=>{
-                    if stop.load(Ordering::Acquire)||Instant::now()>=deadline||!matches!(self.child.try_wait(),Ok(None)){
+                    if stop.load(Ordering::Acquire)||Instant::now()>=deadline||!self.child.as_ref().is_some_and(ContainedChild::alive){
                         self.abort();return Err(FAILED)
                     }
                     return Ok(response)
                 }
                 Ok(Err(_))|Err(mpsc::RecvTimeoutError::Disconnected)=>{self.abort();return Err(FAILED)}
-                Err(mpsc::RecvTimeoutError::Timeout)=>if self.child.try_wait().map_or(true,|v|v.is_some()){self.abort();return Err(FAILED)},
+                Err(mpsc::RecvTimeoutError::Timeout)=>if !self.child.as_ref().is_some_and(ContainedChild::alive){self.abort();return Err(FAILED)},
             }
         }
     }
-    fn abort(&mut self){
-        drop(self.tx.take());drop(self.job.take());let _=self.child.kill();let _=self.child.wait();
+    fn join_workers(&mut self){
         if let Some(worker)=self.worker.take(){let _=worker.join();}
+        if let Some(errors)=self.errors.take(){let _=errors.join();}
+    }
+    fn abort(&mut self){
+        drop(self.tx.take());
+        if let Some(child)=self.child.take(){
+            let cancelled=child.cancel();
+            drop(child); // final kill-on-close guard even on failed wait
+            if !cancelled{log::error!("Owned fixture Job cancellation did not confirm active zero");}
+        }
+        self.join_workers();
     }
     fn close(&mut self){
-        // No in-flight request when called by the owning actor. Closing the
-        // request channel drops stdin; bounded wait, then abort if no EOF exit.
+        // No in-flight request: dropping channel causes stdin EOF. Native
+        // controller checks exit0 and Job active0, otherwise cancels.
         drop(self.tx.take());
-        let deadline=Instant::now()+Duration::from_secs(2);
-        while Instant::now()<deadline {
-            if !matches!(self.child.try_wait(),Ok(None)){break}
-            thread::sleep(Duration::from_millis(20));
+        if let Some(child)=self.child.take(){
+            let clean=child.close();drop(child);
+            if !clean{log::error!("Owned fixture Job did not confirm clean EOF");}
         }
-        self.abort();
+        self.join_workers();
     }
 }
 impl Drop for PipeHost {fn drop(&mut self){self.abort()}}
@@ -363,7 +409,7 @@ impl NativeHostLab {
         if stop.load(Ordering::Acquire){return Err(FAILED)}
         if self.host.is_some(){return Ok(())}
         if self.package.is_none(){self.package=Some(Package::open(&self.package_root,stop)?)}
-        let mut host=PipeHost::spawn(self.package.as_ref().ok_or(FAILED)?,&self.host_data)?;
+        let mut host=PipeHost::spawn(self.package.as_mut().ok_or(FAILED)?,&self.host_data)?;
         let bytes=host.request(Op::Inventory,0,vec![],stop,Duration::from_secs(15))?;
         let v:Value=serde_json::from_slice(&bytes).map_err(|_|INVALID)?;
         let (inventory,cover)=validated_inventory(&v)?;

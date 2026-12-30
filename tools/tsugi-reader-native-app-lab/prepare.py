@@ -23,9 +23,9 @@ def extract(archive,target,size,sha,limit):
                     while data:=src.read(1024*1024):dst.write(data)
                 assert p.stat().st_size==i.file_size
 bundle=tmp/"native-reader-owned-bundle"
-extract(os.environ["TSUGI_NATIVE_READER_BUNDLE_ARCHIVE"],bundle,201044893,"97adda3d0d41e0eadc48e462741558ecef6c0e2a5901ea3a53584be5bd2a6596",512*1024*1024)
+extract(os.environ["TSUGI_NATIVE_READER_BUNDLE_ARCHIVE"],bundle,170735710,"e17e2602b8a0728902006155fd9b7e82b1a45e0412ade5cb0deff44e11f4757b",512*1024*1024)
 manifest=bundle/"manifest.json"
-assert hashlib.sha256(manifest.read_bytes()).hexdigest()=="6707953afe256cfd2ca4bd44f8995a5e50c5c95f664e6ed3ae1891f52d3f0a9a"
+assert hashlib.sha256(manifest.read_bytes()).hexdigest()=="53059cc6ab249d61b77b2bf861b640f92610f571307e4006ccbff15003078ee6"
 m=json.loads(manifest.read_bytes());assert m["revision"]=="bf76f3514c1385195b56f04f364afd60b74418f1" and len(m["files"])==256
 actual={p.relative_to(bundle).as_posix() for p in bundle.rglob("*") if p.is_file()}
 assert actual=={"manifest.json"}|{f["path"] for f in m["files"]}
