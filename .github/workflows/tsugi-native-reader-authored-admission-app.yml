@@ -1,0 +1,97 @@
+name: Private actual native Reader authored admission callback application
+on:
+  push:
+    branches: [research/tsugi-native-reader-authored-admission-app]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_NATIVE_READER_FIXTURE_MANIFEST_SHA256: f6aa80cabc79b2612c8a1f0c351df633cd4cb48d0f1ed071fd9fea02b30a7a4e
+  TSUGI_NATIVE_READER_AUTHORED_ADMISSION: '1'
+  TSUGI_NATIVE_READER_AUTHORED_JAR_SHA256: d9574e745662eb3fa464db345bdc37ce4f67f7ca3de6c6d4c853ffc1158868ea
+  TSUGI_NATIVE_READER_AUTHORED_JAR_BYTES: '9467'
+  TSUGI_NATIVE_READER_AUTHORED_SIGNER_SHA256: 81accee7474871db64c9beac7e5c6f82ba0f223e90c32a6a97f1b796db35150e
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require exact reviewed native product source and unchanged lock
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^).Trim() -cne '2e665248e9987144155b302226e844a1a5524b6f') {throw 'Wrong exact authored native parent'}
+          if (@(git diff --name-only HEAD^ HEAD -- packages/desktop packages/web).Count -ne 0) {throw 'QA producer changed product source'}
+          git diff --exit-code HEAD^ HEAD -- packages/desktop/Cargo.lock
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Download exact accepted authored fixture and exact original renderer archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52789792609'
+          if ($run.head_sha -cne 'dcc97d724f858b0a0d19666348113b58b6adcf16' -or $run.conclusion -cne 'success') {throw 'Fixture host producer not accepted'}
+          $webRun=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52783881455'
+          $webJob=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/jobs/163379502698'
+          if ($webRun.head_sha -cne 'c35d3cefcbb1ae7729d25e09963e84349a2b8571' -or $webJob.conclusion -cne 'success') {throw 'Exact combined renderer job not accepted'}
+          function Fetch([long]$Id,[string]$Name,[long]$Size,[string]$Sha,[long]$Run,[string]$Path) {
+            $a=Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$Id"
+            if ($a.name -cne $Name -or $a.expired -or $a.size_in_bytes -ne $Size -or $a.digest -cne "sha256:$Sha" -or $a.workflow_run.id -ne $Run) {throw 'Wrong artifact metadata'}
+            Invoke-WebRequest -Headers $headers -Uri "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$Id/zip" -OutFile $Path
+            if ((Get-Item -LiteralPath $Path).Length -ne $Size -or (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Sha) {throw 'Artifact bytes mismatch'}
+          }
+          $bundle=Join-Path $env:RUNNER_TEMP 'native-reader-fixture-bundle.zip'
+          $web=Join-Path $env:RUNNER_TEMP 'native-reader-original-web.zip'
+          Fetch 18257815121 'callback-aware-authored-reader-bundle' 170757190 'eb75e4fdd5463d2908f97189eda857d82f8c82d62da350efcd8b4a8d5cec61d4' 52789792609 $bundle
+          Fetch 18254827984 'combined-reader-detail-verified-renderer' 35331910 '02a2098798b50db6df2c30b29136501ea86ca7a8c947497edc4e675a25bc1f98' 52783881455 $web
+          Remove-Item Env:GH_TOKEN
+          $env:TSUGI_NATIVE_READER_BUNDLE_ARCHIVE=$bundle
+          $env:TSUGI_NATIVE_READER_WEB_ARCHIVE=$web
+          python tools/tsugi-reader-authored-app-lab/prepare.py
+          if ($LASTEXITCODE -ne 0){throw 'Exact private input preparation failed'}
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Build exact private actual bundled WebView2 application
+        working-directory: packages/desktop
+        run: |
+          $env:CARGO_PROFILE_RELEASE_LTO='false'
+          $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS='16'
+          cargo build --locked --release -p aiostreams-desktop --bin aiostreams-desktop --features native-reader-fixture-lab
+          if ($LASTEXITCODE -ne 0) {throw 'Actual native fixture application compile failed'}
+      - name: Stage private authored app with exact combined renderer and no legacy server
+        run: |
+          $ErrorActionPreference='Stop'
+          $stage=New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/native-reader-fixture-app"
+          Copy-Item packages/desktop/target/release/aiostreams-desktop.exe "$stage/Tsugi.exe"
+          Copy-Item packages/desktop/vendor/x86_64/*.dll $stage
+          Copy-Item packages/desktop/vendor/x86_64/licenses "$stage/licenses" -Recurse
+          Copy-Item packages/desktop/vendor/x86_64/vulkan "$stage/vulkan" -Recurse
+          Copy-Item -LiteralPath $env:TSUGI_NATIVE_READER_EXACT_WEB -Destination "$stage/web" -Recurse
+          if (!(Test-Path -LiteralPath "$stage/web/index.html") -or (Test-Path -LiteralPath "$stage/read-tools")) {throw 'Invalid private app layout'}
+          $sha=(Get-FileHash -LiteralPath "$stage/Tsugi.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          @{purpose='private ordinary-contained authored Reader admission callback with native local and durable download worker; noncanonical LTO=false/codegen-units=16; not a consumer or release package';product_source='2e665248e9987144155b302226e844a1a5524b6f';authored_admission=$true;commit=$env:GITHUB_SHA;exe_sha256=$sha;fixture_artifact=18257815121;fixture_manifest_sha256=$env:TSUGI_NATIVE_READER_FIXTURE_MANIFEST_SHA256;renderer_artifact=18254827984;renderer_source='5fd9c2d6cb3f72ec6007c457396f72e0c134b37f';renderer_producer='c35d3cefcbb1ae7729d25e09963e84349a2b8571';fixture_signer_sha256=$env:TSUGI_NATIVE_READER_AUTHORED_SIGNER_SHA256;fixture_jar_sha256=$env:TSUGI_NATIVE_READER_AUTHORED_JAR_SHA256;fixture_jar_bytes=[int]$env:TSUGI_NATIVE_READER_AUTHORED_JAR_BYTES}|ConvertTo-Json|Set-Content -LiteralPath "$stage/FIXTURE-BUILD-RECEIPT.json" -Encoding utf8
+          Write-Host "PRIVATE_FIXTURE_APP_SHA256=$sha"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-reader-authored-admission-app
+          path: ${{ runner.temp }}/native-reader-fixture-app
+          include-hidden-files: true
+          retention-days: 1
+      - name: Compile normal feature-off application without fixture routing
+        working-directory: packages/desktop
+        run: |
+          Remove-Item Env:TSUGI_NATIVE_READER_FIXTURE_MANIFEST_SHA256,Env:TSUGI_NATIVE_READER_FIXTURE_BUNDLE,Env:TSUGI_NATIVE_READER_FIXTURE_PROFILE,Env:TSUGI_NATIVE_READER_AUTHORED_ADMISSION,Env:TSUGI_NATIVE_READER_AUTHORED_JAR_SHA256,Env:TSUGI_NATIVE_READER_AUTHORED_JAR_BYTES,Env:TSUGI_NATIVE_READER_AUTHORED_SIGNER_SHA256 -ErrorAction SilentlyContinue
+          cargo check --locked --release -p aiostreams-desktop --bin aiostreams-desktop
+          if ($LASTEXITCODE -ne 0){throw 'Normal feature-off compile failed'}
