@@ -338,7 +338,7 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
                   <button type="button" className="tsugi-read-action" onClick={() => setConfirm(true)}><Trans>Remove from library</Trans></button>}
               </div>
             </div>
-            <div className="book-detail-plate"><BookCover book={details}/><div className="book-cover-actions"><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>chooseCover(details)}><TsugiIcon name="upload" aria-hidden/><Trans>Choose local cover</Trans></button>{details.customCover&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void changeCover(details.id,null)}><TsugiIcon name="close" aria-hidden/><Trans>Remove custom cover</Trans></button>}</div></div>
+            <div className="book-detail-plate"><BookCover book={details}/><div className="book-cover-actions"><button type="button" className="tsugi-read-action book-cover-icon" disabled={busy} title={t`Choose local cover`} aria-label={t`Choose local cover`} onClick={()=>chooseCover(details)}><TsugiIcon name="upload" aria-hidden/></button>{details.customCover&&<button type="button" className="tsugi-read-action book-cover-icon" disabled={busy} title={t`Remove custom cover`} aria-label={t`Remove custom cover`} onClick={()=>void changeCover(details.id,null)}><TsugiIcon name="close" aria-hidden/></button>}</div></div>
           </div>
           <div className="book-detail-body">
             <BookMetadataPanel key={details.id} book={details} disabled={busy} initialOpen={metadataOpen} onChanged={applyBookChange}/>

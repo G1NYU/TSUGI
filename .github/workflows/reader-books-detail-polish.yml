@@ -1,7 +1,7 @@
-name: Books detail parity and untouched shelf animation
+name: Books cover icon controls and original shelf animation
 on:
   push:
-    branches: [research/tsugi-books-detail-polish]
+    branches: [research/tsugi-books-cover-icon-controls]
 permissions:
   contents: read
 env:
