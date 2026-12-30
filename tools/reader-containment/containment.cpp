@@ -434,13 +434,16 @@ static void ordinary_controller_smoke(const fs::path& bundle,const fs::path& man
   }
   auto detail2=request(3,source,"{\"manga\":"+secondMangas[0]+",\"chapters\":[],\"fetchDetails\":true,\"fetchChapters\":true}");
   auto chapter2=object_array(detail2,"chapters");require(chapter2.size()==1,"chapter 2 count");has(chapter2[0],"\"url\":\"/fixture/chapter2\"");has(chapter2[0],"\"dateUpload\":1735776000000");
-  require(request(5,source,R"json({"cover":"https://fixture.invalid/rejected"})json",3)==R"json({"error":"source-request-failed"})json","cover route refused");
+  auto cover=request(10,source,"{\"manga\":"+mangas[0]+"}",2);
+  require(cover.size()==78&&hex(cover)=="89504e470d0a1a0a0000000d494844520000000c000000120802000000e0cba85b0000001549444154789c63d852f1812062185534aa88de8a009dcac7b0292870ad0000000049454e44ae426082","exact full authored cover bytes");
+  require(request(10,peer,"{\"manga\":"+mangas[0]+"}",3)==R"json({"error":"source-request-failed"})json","wrong-source cover refused");
+  require(request(5,source,R"json({"cover":"https://fixture.invalid/rejected"})json",3)==R"json({"error":"source-request-failed"})json","arbitrary cover route refused");
   require(request(7,source,"{bad",3)==R"json({"error":"source-request-failed"})json","bad JSON refused");
   require(request(1,0)==inv,"same source inventory retained");
   input.reset();child.wait_clean(10000);drain_err();
   DWORD avail=0;outEnd=!PeekNamedPipe(out.h,nullptr,0,nullptr,&avail,nullptr)&&GetLastError()==ERROR_BROKEN_PIPE;
   require(outEnd&&errEnd&&errors.empty(),"exact wire EOF without diagnostics");
-  std::printf("PASS actual adapted Mango ordinary zero-cap contained V2: 18 exact typed frames, three full images, EOF and Job0; total_ms=%llu\n",(unsigned long long)(GetTickCount64()-started));std::fflush(stdout);
+  std::printf("PASS actual adapted Mango ordinary zero-cap contained V2: 20 exact typed frames, three full images, EOF and Job0; total_ms=%llu\n",(unsigned long long)(GetTickCount64()-started));std::fflush(stdout);
 }
 int wmain(int argc,wchar_t**argv){
   try{
@@ -459,7 +462,7 @@ int wmain(int argc,wchar_t**argv){
     auto disposable=fs::path(temp)/nonce;
     SD rootAcl(base+L"(A;OICI;GRGX;;;"+sid+L")");check(CreateDirectoryW(disposable.c_str(),&rootAcl.attrs)!=0,"create root");
     TempRoot root(disposable);
-    SD dataAcl(base+L"(A;OICI;FA;;;"+sid+L")S:(ML;OICI;NW;;;LW)");check(CreateDirectoryW((root.path/L"data").c_str(),&dataAcl.attrs)!=0,"create data");
+    SD dataAcl(base+L"(A;OICI;0x1301bf;;;"+sid+L")S:(ML;OICI;NW;;;LW)");check(CreateDirectoryW((root.path/L"data").c_str(),&dataAcl.attrs)!=0,"create data");
     wchar_t current[32768]{};check(GetModuleFileNameW(nullptr,current,32768)>0,"own executable");
     check(CopyFileW(current,(root.path/L"containment.exe").c_str(),TRUE)!=0,"stage own executable");
     BOOL present=FALSE,defaulted=FALSE;PACL dacl=nullptr;check(GetSecurityDescriptorDacl(rootAcl.p,&present,&dacl,&defaulted)!=0&&present&&dacl,"staged exe ACL");

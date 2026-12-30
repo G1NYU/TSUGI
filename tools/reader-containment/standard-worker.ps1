@@ -61,9 +61,9 @@ public static class TsugiWorkerDesktop {
     if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $config.hash) { throw 'Worker executable hash mismatch' }
     $javaRoot=Join-Path $root 'java-assets'
     $manifestPath=Join-Path $javaRoot 'manifest.json'
-    if ((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne '7e34503f0827d682373f64e2d561627b2f716ba9abfe6360ffb8a09602cbf212') {throw 'Exact accepted adapted fixture manifest mismatch'}
+    if ((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne [string]$config.manifest_sha256) {throw 'Exact accepted adapted fixture manifest mismatch'}
     $manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    if ($manifest.revision -cne 'bf76f3514c1385195b56f04f364afd60b74418f1' -or $manifest.files.Count -ne 256) { throw 'Adapted Mango source/runtime identity mismatch' }
+    if ($manifest.legacyServerRemoval.sourceManifestSha256 -cne '6707953afe256cfd2ca4bd44f8995a5e50c5c95f664e6ed3ae1891f52d3f0a9a' -or $manifest.legacyServerRemoval.removedEntries -lt 100 -or $manifest.revision -cne 'bf76f3514c1385195b56f04f364afd60b74418f1' -or $manifest.files.Count -ne 256) { throw 'Adapted Mango source/runtime identity mismatch' }
     $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($f in $manifest.files) {
         $rel=[string]$f.path

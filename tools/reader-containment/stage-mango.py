@@ -1,9 +1,9 @@
 """Extract only the immutable accepted synthetic Mango fixture artifact."""
 import hashlib, json, os, pathlib, re, stat, zipfile
 archive=pathlib.Path(os.environ["TSUGI_MANGO_CONTAINED_ARCHIVE"])
-assert archive.stat().st_size==201040810
-with archive.open("rb") as f:assert hashlib.file_digest(f,"sha256").hexdigest()=="f873537c94347ada83899d583a3e63ef9c182a26a43b6c741393c3486fe7fb7f"
-target=pathlib.Path(__file__).parent/"java-assets";target.mkdir()
+assert archive.stat().st_size==201044893
+with archive.open("rb") as f:assert hashlib.file_digest(f,"sha256").hexdigest()=="97adda3d0d41e0eadc48e462741558ecef6c0e2a5901ea3a53584be5bd2a6596"
+target=pathlib.Path(__file__).parent/"original-assets";target.mkdir()
 with zipfile.ZipFile(archive) as z:
     seen=set();total=0
     for i in z.infolist():
@@ -22,7 +22,7 @@ with zipfile.ZipFile(archive) as z:
                 while data:=src.read(1024*1024):dst.write(data)
             assert p.stat().st_size==i.file_size
 manifest=target/"manifest.json"
-assert hashlib.sha256(manifest.read_bytes()).hexdigest()=="7e34503f0827d682373f64e2d561627b2f716ba9abfe6360ffb8a09602cbf212"
+assert hashlib.sha256(manifest.read_bytes()).hexdigest()=="6707953afe256cfd2ca4bd44f8995a5e50c5c95f664e6ed3ae1891f52d3f0a9a"
 m=json.loads(manifest.read_bytes());assert m["revision"]=="bf76f3514c1385195b56f04f364afd60b74418f1" and len(m["files"])==256
 actual={p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()}
 assert actual=={"manifest.json"}|{f["path"] for f in m["files"]}

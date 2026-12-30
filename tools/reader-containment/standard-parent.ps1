@@ -36,7 +36,7 @@ try {
     if ((Get-FileHash -LiteralPath (Join-Path $root 'containment.exe') -Algorithm SHA256).Hash -cne $hash) { throw 'Fixture exe copied incorrectly' }
     $parent=[Diagnostics.Process]::GetCurrentProcess()
     $inputPath=Join-Path $root 'worker-input.json'
-    @{format=1;fixture_only=$true;root=$root;workerSid=$sid;parentSession=$parent.SessionId;hash=$hash} | ConvertTo-Json | Set-Content -LiteralPath $inputPath -Encoding utf8
+    @{format=1;fixture_only=$true;root=$root;workerSid=$sid;parentSession=$parent.SessionId;hash=$hash;manifest_sha256=(Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'java-assets/manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant()} | ConvertTo-Json | Set-Content -LiteralPath $inputPath -Encoding utf8
     $entry=Join-Path $root 'standard-worker.ps1'
     $worker=Start-Process -FilePath (Get-Command pwsh).Source -ArgumentList @('-NoLogo','-NoProfile','-File',('"' + $entry + '"'),'-InputFile',('"' + $inputPath + '"')) -Credential $credential -LoadUserProfile -WorkingDirectory $root -PassThru
     if (-not $worker.WaitForExit(90000)) { throw 'Disposable worker timed out; leave ephemeral VM intact' }
