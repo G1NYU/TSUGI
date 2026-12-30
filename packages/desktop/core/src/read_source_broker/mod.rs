@@ -32,9 +32,9 @@ const MAX_OPERATION: Duration = Duration::from_secs(20);
 #[serde(rename_all = "UPPERCASE")]
 pub(crate) enum Method { Get, Head, Post }
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind { Document, Image, RepositoryMetadata }
+pub(crate) enum Kind { Document, Image, RepositoryMetadata, RepositoryJar }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Failure { Rejected, Busy, Cancelled, Timeout, Unavailable, AccessDenied, TooLarge, UnsupportedContent }
+pub enum Failure { Rejected, Busy, Cancelled, Timeout, Unavailable, AccessDenied, TooLarge, UnsupportedContent, NeedsOriginReview }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -159,6 +159,41 @@ fn fetch_repository_index_with(exact_url:&str,cancel:&AtomicBool,make:impl FnOnc
         Hop::Reply{status:200,body,..} if !body.is_empty()=>Ok(body),
         Hop::Redirect(_)=>Err(Failure::Rejected),
         _=>Err(Failure::Unavailable)
+    }
+}
+
+const MAX_REPOSITORY_JAR:usize=32*1024*1024;
+/// Native acquisition only, after the exact registered repository's artifact
+/// URL and origin were explicitly reviewed. No APK inference, redirect,
+/// auth, publisher code execution, or signature trust is granted here.
+/// Caller must verify published digest if available, whole JAR and signer.
+pub(crate) fn fetch_reviewed_repository_jar(exact_url:&str,cancel:&AtomicBool)->Result<Vec<u8>,Failure>{
+    fetch_repository_jar_with(exact_url,cancel,public_agent)
+}
+fn repository_jar_url(exact_url:&str)->Result<Url,Failure>{
+    let url=public_url(exact_url)?;
+    if exact_url!=url.as_str()||url.query().is_some()||url.path().contains('%')||url.path().contains("//")||
+        !url.path_segments().and_then(|s|s.last()).is_some_and(|p|p.len()>4&&p.len()<=255&&p.ends_with(".jar")){
+        return Err(Failure::Rejected);
+    }
+    Ok(url)
+}
+pub(crate) fn reviewed_repository_jar_origin(exact_url:&str)->Result<String,Failure>{
+    Ok(repository_jar_url(exact_url)?.origin().ascii_serialization())
+}
+fn fetch_repository_jar_with(exact_url:&str,cancel:&AtomicBool,make:impl FnOnce(&str,Duration,usize)->Attempt)->Result<Vec<u8>,Failure>{
+    let url=repository_jar_url(exact_url)?;
+    let deadline=Instant::now()+Duration::from_secs(30);
+    let time=remaining(cancel,deadline)?;
+    let host=url.host_str().ok_or(Failure::Rejected)?.to_owned();
+    let route=Route{host,path:url.path().to_owned(),methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::RepositoryJar,
+        max_response:MAX_REPOSITORY_JAR,referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None,expected_query:None};
+    let attempt=make(&route.host,time,MAX_REPOSITORY_JAR);
+    let admitted=Admitted{url,route:&route,headers:vec![]};
+    match cancellable_send(attempt,&admitted,Method::Get,&[],cancel,deadline)?{
+        Hop::Reply{status:200,body,..} if body.starts_with(b"PK\x03\x04")=>Ok(body),
+        Hop::Redirect(_)=>Err(Failure::Rejected),
+        _=>Err(Failure::UnsupportedContent)
     }
 }
 
@@ -313,7 +348,7 @@ impl Policy {
             }
             let url = public_url(&format!("https://{}{}", r.host, sample))?;
             if !domain(&r.host) || url.host_str() != Some(r.host.as_str()) || url.path()!=sample || url.query().is_some() ||
-                r.methods.is_empty() || r.max_response == 0 || r.kind==Kind::RepositoryMetadata ||
+                r.methods.is_empty() || r.max_response == 0 || matches!(r.kind,Kind::RepositoryMetadata|Kind::RepositoryJar) ||
                 r.max_response > (if r.kind == Kind::Image { MAX_IMAGE } else { MAX_DOCUMENT }) ||
                 r.query_keys.iter().chain(r.post_keys.iter()).any(|k|!approved_key(k)) ||
                 (r.methods.contains(&Method::Post) && r.post_keys.is_empty()) ||
@@ -572,11 +607,20 @@ impl BrokerOperation<'_>{
         }))
     }
     fn callback_execute(&self,current:&ActorBinding,f:&[u8],cancel:&AtomicBool,execute:impl FnOnce(&[u8],&[u8])->Result<Reply,Failure>)->Result<CallbackReply,Failure>{
-        remaining(cancel,self.broker.deadline)?;
-        if current!=&self.actor || !(37..=MAX_CALLBACK_PAYLOAD).contains(&f.len())||
-            f[0]!=2||f[1]!=CALLBACK_OP||frame_u64(&f[2..10])!=self.seq||
-            i64::from_be_bytes(f[10..18].try_into().unwrap())!=self.actor.source||
-            f[18]!=4||f[19]!=1||f[20]!=self.op as u8{
+        callback_frame_execute(current,&self.actor,self.seq,self.op,&self.next,self.broker.deadline,f,cancel,execute)
+    }
+}
+// One shared bounded framing/sequence check for both reviewed policies and
+// the private generic origin mode. NeedsOriginReview is terminal, never a
+// status-0 callback the child could ignore and continue.
+fn callback_frame_execute(current:&ActorBinding,actor:&ActorBinding,outer_seq:u64,op:ReaderOp,next:&Mutex<u64>,
+    deadline:Instant,f:&[u8],cancel:&AtomicBool,execute:impl FnOnce(&[u8],&[u8])->Result<Reply,Failure>)->Result<CallbackReply,Failure>{
+    let source=actor.source.to_string();
+        remaining(cancel,deadline)?;
+        if current!=actor || !(37..=MAX_CALLBACK_PAYLOAD).contains(&f.len())||
+            f[0]!=2||f[1]!=CALLBACK_OP||frame_u64(&f[2..10])!=outer_seq||
+            i64::from_be_bytes(f[10..18].try_into().unwrap())!=actor.source||
+            f[18]!=4||f[19]!=1||f[20]!=op as u8{
             return Err(Failure::Rejected);
         }
         let seq=frame_u64(&f[21..29]);let m=frame_u32(&f[29..33]);let b=frame_u32(&f[33..37]);
@@ -585,35 +629,36 @@ impl BrokerOperation<'_>{
         }
         let meta=&f[37..37+m];let body=&f[37+m..];
         let wire:WireRequest=serde_json::from_slice(meta).map_err(|_|Failure::Rejected)?;
-        if wire.version!=1||wire.seq!=seq||wire.source!=self.source.policy.source||wire.body_len!=b{
+        if wire.version!=1||wire.seq!=seq||wire.source!=source||wire.body_len!=b{
             return Err(Failure::Rejected);
         }
-        let mut next=self.next.try_lock().map_err(|_|Failure::Busy)?;
+        let mut next=next.try_lock().map_err(|_|Failure::Busy)?;
         if *next!=seq{return Err(Failure::Rejected);}
         *next=next.checked_add(1).ok_or(Failure::Rejected)?;
         let result=execute(meta,body);
         let (status,mime,body,refusal)=match result{
             Ok(r)=>{
-                if r.seq!=seq||r.source!=self.source.policy.source{return Err(Failure::Rejected);}
+                if r.seq!=seq||r.source!=source{return Err(Failure::Rejected);}
                 (r.status,r.mime.unwrap_or_default(),r.body,None)
             }
-            Err(e @ (Failure::Busy|Failure::Cancelled|Failure::Timeout))=>return Err(e),
+            Err(e @ (Failure::Busy|Failure::Cancelled|Failure::Timeout|Failure::NeedsOriginReview))=>return Err(e),
             Err(e)=>(0,String::new(),Vec::new(),Some(e)),
         };
         if mime.len()>128||body.len()>MAX_IMAGE{return Err(Failure::TooLarge);}
         let payload_len=36usize+mime.len()+body.len();
         let mut bytes=Vec::with_capacity(4+payload_len);
         bytes.extend_from_slice(&(payload_len as u32).to_be_bytes());
-        bytes.extend_from_slice(&[2,CALLBACK_OP]);bytes.extend_from_slice(&self.seq.to_be_bytes());
-        bytes.extend_from_slice(&self.actor.source.to_be_bytes());
-        bytes.extend_from_slice(&[1,self.op as u8]);bytes.extend_from_slice(&seq.to_be_bytes());
+        bytes.extend_from_slice(&[2,CALLBACK_OP]);bytes.extend_from_slice(&outer_seq.to_be_bytes());
+        bytes.extend_from_slice(&actor.source.to_be_bytes());
+        bytes.extend_from_slice(&[1,op as u8]);bytes.extend_from_slice(&seq.to_be_bytes());
         bytes.extend_from_slice(&status.to_be_bytes());bytes.extend_from_slice(&(mime.len()as u16).to_be_bytes());
         bytes.extend_from_slice(&(body.len()as u32).to_be_bytes());bytes.extend_from_slice(mime.as_bytes());bytes.extend_from_slice(&body);
         Ok(CallbackReply{bytes,refusal})
-    }
 }
+
 
 pub(crate) mod profiles;
 pub(crate) mod manifest;
+pub(crate) mod approved_origin;
 #[cfg(test)]
 mod tests;

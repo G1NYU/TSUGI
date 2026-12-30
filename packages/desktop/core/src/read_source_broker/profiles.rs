@@ -36,6 +36,11 @@ pub(crate) fn reviewed_package_artifact(package:&str,version_code:i64,sha:&str,s
     has_reviewed_package_sources(package,version_code,source_ids)&&
         PINS.iter().filter(|p|p.package==package&&p.version_code==version_code).all(|p|p.sha==sha)
 }
+/// A fixed specialist never falls back to generic origin permission, even
+/// after an extension version change or an exact policy mismatch.
+pub(super) fn fixed_identity_reserved(source:i64,package:&str)->bool{
+    PINS.iter().any(|p|p.source==source||p.package==package)
+}
 pub(super) fn fixed_reviewed_info(source:i64,package:&str,version_code:i64,sha:[u8;32])->Option<(&'static str,u64,bool)>{
     PINS.iter().find(|p|p.source==source&&p.package==package&&p.version_code==version_code&&exact_digest(p.sha)==Some(sha))
         .map(|p|(p.origin,p.rate_ms,p.kind!=ReviewedKind::Webnex))
