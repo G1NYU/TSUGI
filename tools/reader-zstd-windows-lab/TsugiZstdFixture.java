@@ -11,7 +11,7 @@ public final class TsugiZstdFixture {
   static Class<?> exact(String name,Path location) throws Exception {
     ClassLoader cl=ClassLoader.getSystemClassLoader();
     Class<?> c=Class.forName(name,false,cl);
-    require(c.getClassLoader()==cl && Path.of(c.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath().equals(location),"exact class origin");
+    require(c.getClassLoader()==cl && Path.of(c.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath().normalize().equals(location),"exact class origin");
     return c;
   }
   static byte[] decompress(byte[] input,int expectedLength) throws Exception {
@@ -35,7 +35,7 @@ public final class TsugiZstdFixture {
   }
   public static void main(String[] args) throws Exception {
     require(args.length==1 && ("normal".equals(args[0])||"tampered".equals(args[0])),"fixed authored mode");
-    Path classes=Path.of(TsugiZstdFixture.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+    Path classes=Path.of(TsugiZstdFixture.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath().normalize();
     Path root=classes.getParent();
     Path runtime=root.resolve("libs/zstd-kmp-jvm-0.4.0.jar");
     exact("com.squareup.zstd.Zstd__JvmZstdKt",classes);
