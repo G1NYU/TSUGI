@@ -46,10 +46,34 @@ pub fn profile_path()->Result<PathBuf,&'static str>{
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Manifest { revision: String, files: Vec<Asset> }
+struct Manifest {
+    revision:String,files:Vec<Asset>,
+    #[serde(rename="legacyServerRemoval")]
+    legacy_server_removal:PruneReceipt,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields,rename_all="camelCase")]
+struct PruneReceipt{
+    source_manifest_sha256:String,
+    server_endpoint_pruned_runtime_sha256:String,
+    removed_entries:u32,
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Asset { path: String, bytes: u64, sha256: String }
+fn parse_pruned_manifest(bytes:&[u8])->Result<Manifest,&'static str>{
+    let manifest:Manifest=serde_json::from_slice(bytes).map_err(|_|INVALID)?;
+    let receipt=&manifest.legacy_server_removal;
+    if manifest.revision!=REVISION||manifest.files.len()!=256||
+        receipt.source_manifest_sha256!="6707953afe256cfd2ca4bd44f8995a5e50c5c95f664e6ed3ae1891f52d3f0a9a"||
+        receipt.server_endpoint_pruned_runtime_sha256!="409f14edb849a3c89d0cff8d74e9adf6e4f0dfda5172fb9cf35af2035b1d01b8"||
+        receipt.removed_entries!=621||
+        manifest.files.iter().filter(|a|a.path=="host/runtime.jar"&&a.sha256==receipt.server_endpoint_pruned_runtime_sha256).count()!=1{
+        return Err(INVALID)
+    }
+    Ok(manifest)
+}
+
 struct Package {
     root:PathBuf,assets:Vec<Asset>,generation:Option<Generation>,
     files:BTreeSet<String>,dirs:BTreeSet<String>,
@@ -131,8 +155,7 @@ impl Package {
         let mut manifest_file=pin_file(&root.join("manifest.json"))?;
         let mut bytes=Vec::new();(&mut manifest_file).take(1024*1024+1).read_to_end(&mut bytes).map_err(|_|INVALID)?;
         if bytes.len()>1024*1024||digest(&bytes)!=pin{return Err(INVALID)}
-        let manifest:Manifest=serde_json::from_slice(&bytes).map_err(|_|INVALID)?;
-        if manifest.revision!=REVISION||manifest.files.is_empty()||manifest.files.len()>MAX_FILES{return Err(INVALID)}
+        let manifest=parse_pruned_manifest(&bytes).map_err(|e|{log::warn!("Private Reader fixture: exact pruned manifest schema refused");e})?;
         let mut expected=BTreeSet::from(["manifest.json".to_owned()]);
         let mut folded=BTreeSet::from(["manifest.json".to_owned()]);
         let mut pins=vec![manifest_file];let mut total=0;let mut fixture=None;
@@ -174,6 +197,7 @@ struct CEntry{relative:*const u16,size:u64,sha:*const std::ffi::c_char}
 unsafe extern "C" {
  fn tsugi_reader_generation(name:*const u16,source:*const u16,stage:*const u16,entries:*const CEntry,count:usize)->*mut c_void;
  fn tsugi_reader_generation_free(value:*mut c_void);
+ fn tsugi_reader_last_phase()->u32;
  fn tsugi_reader_child(value:*mut c_void,data:*const u16,input:*mut *mut c_void,output:*mut *mut c_void,errors:*mut *mut c_void)->*mut c_void;
  fn tsugi_reader_child_alive(value:*mut c_void)->i32;
  fn tsugi_reader_child_cancel(value:*mut c_void)->i32;
@@ -197,7 +221,9 @@ impl Generation{
   let entries=package.assets.iter().zip(&paths).zip(&hashes).map(|((a,p),h)|CEntry{relative:p.as_ptr(),size:a.bytes,sha:h.as_ptr()}).collect::<Vec<_>>();
   // ABI borrows arrays for constructor only; native controller copies exact
   // strings and owns the verified immutable generation until this guard drops.
-  NonNull::new(unsafe{tsugi_reader_generation(name_w.as_ptr(),source.as_ptr(),stage.as_ptr(),entries.as_ptr(),entries.len())}).map(Self).ok_or(INVALID)
+  NonNull::new(unsafe{tsugi_reader_generation(name_w.as_ptr(),source.as_ptr(),stage.as_ptr(),entries.as_ptr(),entries.len())}).map(Self).ok_or_else(||{
+      log::warn!("Private Reader fixture: immutable generation refused (phase {})",unsafe{tsugi_reader_last_phase()});INVALID
+  })
  }
 }
 impl Drop for Generation{fn drop(&mut self){unsafe{tsugi_reader_generation_free(self.0.as_ptr())}}}
@@ -206,7 +232,9 @@ impl ContainedChild{
  fn spawn(generation:&Generation,data:&Path)->Result<(Self,File,File,File),&'static str>{
   let data=wide(data.as_os_str())?;
   let (mut input,mut output,mut errors)=(std::ptr::null_mut(),std::ptr::null_mut(),std::ptr::null_mut());
-  let child=NonNull::new(unsafe{tsugi_reader_child(generation.0.as_ptr(),data.as_ptr(),&mut input,&mut output,&mut errors)}).map(Self).ok_or(FAILED)?;
+  let child=NonNull::new(unsafe{tsugi_reader_child(generation.0.as_ptr(),data.as_ptr(),&mut input,&mut output,&mut errors)}).map(Self).ok_or_else(||{
+    log::warn!("Private Reader fixture: contained child startup refused (phase {})",unsafe{tsugi_reader_last_phase()});FAILED
+  })?;
   // The reviewed native bridge transfers exactly three valid owned handles
   // atomically upon success; no raw numeric handle from the renderer.
   let input=unsafe{File::from_raw_handle(input)};
@@ -408,9 +436,13 @@ impl NativeHostLab {
     fn ensure_host(&mut self,stop:&AtomicBool)->Result<(),&'static str>{
         if stop.load(Ordering::Acquire){return Err(FAILED)}
         if self.host.is_some(){return Ok(())}
-        if self.package.is_none(){self.package=Some(Package::open(&self.package_root,stop)?)}
+        if self.package.is_none(){self.package=Some(Package::open(&self.package_root,stop).map_err(|e|{
+            log::warn!("Private Reader fixture: package admission refused");e
+        })?)}
         let mut host=PipeHost::spawn(self.package.as_mut().ok_or(FAILED)?,&self.host_data)?;
-        let bytes=host.request(Op::Inventory,0,vec![],stop,Duration::from_secs(15))?;
+        let bytes=host.request(Op::Inventory,0,vec![],stop,Duration::from_secs(15)).map_err(|e|{
+            log::warn!("Private Reader fixture: typed inventory response refused");e
+        })?;
         let v:Value=serde_json::from_slice(&bytes).map_err(|_|INVALID)?;
         let (inventory,cover)=validated_inventory(&v)?;
         self.host=Some(host);self.inventory=Some(inventory);self.cover=cover;self.state.set_cover_capability(cover);
@@ -556,6 +588,32 @@ mod tests{
     fn action(v:Value)->ReadAction{serde_json::from_value(v).unwrap()}
     fn val(lab:&mut NativeHostLab,v:Value,stop:&AtomicBool)->Value{
         match lab.execute(action(v),stop).unwrap(){LabResponse::Data{value,..}=>value,_=>panic!("expected metadata")}
+    }
+    #[test]
+    fn exact_pruned_fixture_manifest_schema_and_rejections(){
+        let root=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_FIXTURE_BUNDLE").expect("exact pruned fixture artifact"));
+        let bytes=fs::read(root.join("manifest.json")).unwrap();
+        assert_eq!(digest(&bytes),PIN.unwrap());
+        let exact=parse_pruned_manifest(&bytes).expect("exact accepted pruned schema");
+        assert_eq!(exact.files.len(),256);
+        let value:Value=serde_json::from_slice(&bytes).unwrap();
+        let mut unknown=value.clone();unknown["unknown"]=json!(true);
+        assert!(parse_pruned_manifest(&serde_json::to_vec(&unknown).unwrap()).is_err());
+        let mut bad=value.clone();bad["legacyServerRemoval"]["unexpected"]=json!(true);
+        assert!(parse_pruned_manifest(&serde_json::to_vec(&bad).unwrap()).is_err());
+        let mut old=value.clone();old.as_object_mut().unwrap().remove("legacyServerRemoval");
+        assert!(parse_pruned_manifest(&serde_json::to_vec(&old).unwrap()).is_err());
+        let mut bad=value.clone();bad["legacyServerRemoval"]["removedEntries"]=json!("621");
+        assert!(parse_pruned_manifest(&serde_json::to_vec(&bad).unwrap()).is_err());
+        let mut bad=value.clone();bad["legacyServerRemoval"]["removedEntries"]=json!(620);
+        assert!(parse_pruned_manifest(&serde_json::to_vec(&bad).unwrap()).is_err());
+        let mut bad=value.clone();bad["legacyServerRemoval"]["sourceManifestSha256"]=json!("0".repeat(64));
+        assert!(parse_pruned_manifest(&serde_json::to_vec(&bad).unwrap()).is_err());
+        let mut bad=value.clone();bad["legacyServerRemoval"]["serverEndpointPrunedRuntimeSha256"]=json!("0".repeat(64));
+        assert!(parse_pruned_manifest(&serde_json::to_vec(&bad).unwrap()).is_err());
+        let mut bad=value;bad["files"].as_array_mut().unwrap().iter_mut().find(|f|f["path"]=="host/runtime.jar").unwrap()["sha256"]=json!("0".repeat(64));
+        assert!(parse_pruned_manifest(&serde_json::to_vec(&bad).unwrap()).is_err());
+        println!("EXACT_PRUNED_MANIFEST_SCHEMA_OK 8 strict negative cases");
     }
     #[test]
     #[ignore="requires exact private signed V2 bundle and explicit disposable fixture profile"]

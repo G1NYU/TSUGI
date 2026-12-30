@@ -4,6 +4,8 @@
 #include <cstring>
 using namespace tsugi_reader_lab;
 namespace {
+// Fixed non-sensitive phase codes only, not paths or exception text.
+thread_local uint32_t phase=0;
 struct Sd {
  PSECURITY_DESCRIPTOR p=nullptr;
  SECURITY_ATTRIBUTES attrs{sizeof(SECURITY_ATTRIBUTES),nullptr,FALSE};
@@ -14,8 +16,10 @@ std::wstring sidstr(PSID sid){LPWSTR p=nullptr;require(ConvertSidToStringSidW(si
 struct Profile {
  std::wstring name;PSID sid=nullptr;
  explicit Profile(const wchar_t* n):name(n){
+   phase=1;
    require(name.size()==46&&name.rfind(L"TSUGI.fixture.",0)==0&&name.find_first_not_of(L"0123456789abcdef",14)==std::wstring::npos,"owned random fixture profile name");
    // Fail rather than opening a pre-existing, potentially unrelated profile.
+   phase=2;
    require(SUCCEEDED(CreateAppContainerProfile(name.c_str(),L"TSUGI authored Reader fixture",L"Disposable synthetic test only",nullptr,0,&sid)),"create exact fixture profile");
  }
  ~Profile(){if(sid){FreeSid(sid);DeleteAppContainerProfile(name.c_str());}}
@@ -27,6 +31,7 @@ struct Generation {
  std::vector<ManifestEntry> manifest;
  std::unique_ptr<VerifiedBundle> verified;
  Generation(const wchar_t* name,const fs::path& source,const fs::path& target,const Entry* entries,size_t count):profile(name),stage(target){
+   phase=3;
    require(entries&&count>0&&count<=1024&&source.is_absolute()&&stage.is_absolute(),"fixture generation parameters");
    Handle token;require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"parent token");
    require(tokenword(token.h,TokenElevation)==0&&tokenword(token.h,TokenIsAppContainer)==0&&integrity(token.h)==SECURITY_MANDATORY_MEDIUM_RID&&!admin_enabled(token.h),"genuine non-elevated medium parent");
@@ -45,21 +50,28 @@ struct Generation {
    }
    require(source!=stage&&source==source.lexically_normal()&&stage==stage.lexically_normal(),"exact different stage");
    // Parent is native-owned and pinned; no replacement or transfer of preexisting roots.
+   phase=4;
    auto parent=pin_directory(stage.parent_path());
    try{
+     phase=5;
      require(CreateDirectoryW(stage.c_str(),&readAcl.attrs)!=0,"fresh immutable stage");
      std::set<fs::path> dirs{stage};
      for(auto& e:manifest){
        auto to=stage/e.relative,from=source/e.relative;
        std::vector<fs::path> chain;
        for(auto p=to.parent_path();p!=stage;p=p.parent_path())chain.push_back(p);
+       phase=6;
        for(auto i=chain.rbegin();i!=chain.rend();i++)if(dirs.insert(*i).second){
          require(CreateDirectoryW(i->c_str(),&readAcl.attrs)!=0,"fresh stage directory");
        }
+       phase=7;
        require(CopyFileW(from.c_str(),to.c_str(),TRUE)!=0,"copy exact staged fixture file");
+       phase=8;
        require(SetNamedSecurityInfoW(to.wstring().data(),SE_FILE_OBJECT,DACL_SECURITY_INFORMATION|PROTECTED_DACL_SECURITY_INFORMATION,nullptr,nullptr,dacl,nullptr)==ERROR_SUCCESS,"protected staged fixture file ACL");
      }
-     verified=std::make_unique<VerifiedBundle>(stage,manifest);verified->verify_acl(user,profile.sid);
+     phase=9;
+     verified=std::make_unique<VerifiedBundle>(stage,manifest);
+     phase=10;verified->verify_acl(user,profile.sid);
    }catch(...){cleanup();throw;}
  }
  void cleanup()noexcept{
@@ -72,20 +84,23 @@ struct Generation {
 struct Child {
  std::unique_ptr<OrdinaryChild> owned;
  explicit Child(Generation& generation,const fs::path& data){
-   auto parent=pin_directory(data.parent_path());Sd acl(generation.dataAcl);
+   phase=11;auto parent=pin_directory(data.parent_path());Sd acl(generation.dataAcl);
+   phase=12;
    require(CreateDirectoryW(data.c_str(),&acl.attrs)!=0,"fresh low writable host data");
    require(CreateDirectoryW((data/L"tmp").c_str(),&acl.attrs)!=0&&CreateDirectoryW((data/L"profile").c_str(),&acl.attrs)!=0,"fresh host tmp/profile");
-   owned=std::make_unique<OrdinaryChild>(*generation.verified,generation.profile.sid,data,AuthoredFixture::MangoV2);
+   phase=13;owned=std::make_unique<OrdinaryChild>(*generation.verified,generation.profile.sid,data,AuthoredFixture::MangoV2);
  }
 };
 }
 extern "C" void* tsugi_reader_generation(const wchar_t* name,const wchar_t* source,const wchar_t* stage,const Entry* entries,size_t count)noexcept{
  try{return new Generation(name,source,stage,entries,count);}catch(...){return nullptr;}
 }
+extern "C" uint32_t tsugi_reader_last_phase()noexcept{return phase;}
 extern "C" void tsugi_reader_generation_free(void* value)noexcept{delete static_cast<Generation*>(value);}
 extern "C" void* tsugi_reader_child(void* value,const wchar_t* data,HANDLE* in,HANDLE* out,HANDLE* err)noexcept{
  try{
    auto child=std::make_unique<Child>(*static_cast<Generation*>(value),data);
+   phase=14;
    Handle a(child->owned->take_stdin()),b(child->owned->take_stdout()),c(child->owned->take_stderr());
    *in=a.release();*out=b.release();*err=c.release();return child.release();
  }catch(...){return nullptr;}

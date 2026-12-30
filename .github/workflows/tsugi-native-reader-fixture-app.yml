@@ -1,7 +1,7 @@
 name: Private actual native Reader fixture application bridge
 on:
   push:
-    branches: [research/tsugi-native-reader-contained-fixture-app]
+    branches: [research/tsugi-native-reader-contained-fixture-app-schema-fix]
 permissions:
   contents: read
   actions: read
@@ -22,11 +22,11 @@ jobs:
       - name: Require exact native state parent and unchanged original public renderer
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD^).Trim() -cne '945faa534d4d366d58111c6c2ec1ec7999e53329') {throw 'Wrong native-state parent'}
+          if ((git rev-parse HEAD^).Trim() -cne '249c287247ade39328d54fda6c17dd9061b318f1') {throw 'Wrong native-state parent'}
           if (@(git diff --name-only ef989756554cc4def85fefe202ccefd88f651e3c HEAD -- packages/web).Count -ne 0) {throw 'Renderer not exact verified public source'}
           if ((git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef') {throw 'Exact reviewed controller changed'}
           $lockDiff=git diff HEAD^ HEAD -- packages/desktop/Cargo.lock
-          if (@($lockDiff|Where-Object {$_ -match '^[+-][^+-]'}).Count -ne 1 -or -not ($lockDiff -contains '+ "cc",')) {throw 'Unexpected lock change'}
+          if (@($lockDiff).Count -ne 0) {throw 'Native dependency lock changed'}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -87,6 +87,15 @@ jobs:
           path: ${{ runner.temp }}/native-reader-fixture-app
           include-hidden-files: true
           retention-days: 1
+      - name: Exact admitted pruned manifest schema and fail-closed malformed or unknown receipt
+        working-directory: packages/desktop
+        run: |
+          $env:CARGO_PROFILE_RELEASE_LTO='false'
+          $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS='16'
+          $out=cargo test --locked --release -p aiostreams-desktop-core --lib --features native-reader-contained-fixture exact_pruned_fixture_manifest_schema_and_rejections -- --nocapture
+          $code=$LASTEXITCODE
+          $out | Write-Host
+          if ($code -ne 0 -or -not ($out -match 'EXACT_PRUNED_MANIFEST_SCHEMA_OK') -or -not ($out -match 'test result: ok\. 1 passed;')) {throw 'Exact manifest schema regression failed'}
       - name: Compile normal feature-off application without fixture routing
         working-directory: packages/desktop
         run: |
