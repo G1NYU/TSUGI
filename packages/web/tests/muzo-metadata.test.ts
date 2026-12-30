@@ -129,15 +129,30 @@ describe('Explicit Muzo metadata preference (authored fixtures only)',()=>{
 });
 
 describe('Declared generic Eclipse metadata priority',()=>{
-  it('does not invent a detail, catalog or radio endpoint when not declared',async()=>{
+  it('does not invent an automatic detail, catalog or radio request when not declared',async()=>{
     const fetch=vi.fn();vi.stubGlobal('fetch',fetch);
-    const source:MusicConnection={id:'generic',url:'https://provider.invalid/manifest.json',manifest:{id:'generic',name:'Generic',version:'1',resources:['search','stream','radio','metadata']}};
+    const source:MusicConnection={id:'11111111-2222-4333-8444-555555555555',url:'https://provider.invalid/manifest.json',manifest:{id:'generic',name:'Generic',version:'1',resources:['search','stream','radio','metadata']}};
     const provider=providerFor(source);
     expect(provider.catalogueDetails).toBe(false);
     expect(provider.radio).toBeUndefined();expect(provider.metadataRadio).toBeUndefined();
-    await expect(provider.detail({id:'artist',type:'artist',title:'Artist'})).rejects.toThrow('not declared');
+    const detail=vi.fn(provider.detail), search=vi.fn(async()=>rows([seed,next]));
+    const known={...seed,artistLinks:[{provider:'eclipse' as const,sourceId:source.id,kind:'artist' as const,id:'artist-1',title:seed.artist}]};
+    await fetchEclipseRecommendations({...provider,detail,search},known,undefined,undefined,source.id,undefined,'related');
+    expect(detail).not.toHaveBeenCalled();
     await expect(provider.catalog({id:'invented',type:'track',name:'Invented'})).rejects.toThrow('not declared');
     expect(fetch).not.toHaveBeenCalled();
+  });
+  it.each([[['search','stream','album']],[['search','stream']]])('keeps explicit legacy owned detail navigation with %j',async(resources)=>{
+    const source:MusicConnection={id:'11111111-2222-4333-8444-555555555555',url:'https://provider.invalid/manifest.json',manifest:{id:'generic',name:'Generic',version:'1',resources}};
+    const fetch=vi.fn(async(_input:RequestInfo|URL)=>Response.json({id:'album-1',title:'Original album',artist:seed.artist,tracks:[seed]}));
+    vi.stubGlobal('fetch',fetch);
+    const provider=providerFor(source);
+    expect(provider.catalogueDetails).toBe(false);
+    const result=await provider.detail({id:'album-1',type:'album',title:'Original album'});
+    expect(result.id).toBe('album-1');
+    expect(result.tracks[0].albumLink).toMatchObject({provider:'eclipse',sourceId:source.id,id:'album-1'});
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(fetch.mock.calls[0]?.[0])).toBe('https://provider.invalid/album/album-1');
   });
   it('uses explicitly declared source-owned artist detail before external radio',async()=>{
     const known={...seed,artistLinks:[{provider:'eclipse' as const,sourceId:'owner',kind:'artist' as const,id:'artist-1',title:seed.artist}]};

@@ -50,8 +50,8 @@ type ProviderFactory = (connection: MusicConnection) => MusicProvider;
 
 const eclipseProvider: ProviderFactory = connection => {
   const {url,id}=connection;
-  // A fresh manifest may be used for its own returned rows within this provider,
-  // but no caller can manufacture a catalog ID or detail endpoint on an addon.
+  // A fresh manifest governs automatic catalog metadata. Explicit user navigation
+  // to an already owned collection keeps the existing legacy detail contract.
   let current=connection.manifest;
   const hasCatalog=()=>current.resources.includes('catalog');
   return {
@@ -69,10 +69,7 @@ const eclipseProvider: ProviderFactory = connection => {
         return Promise.reject(new Error('This addon has not declared this catalog.'));
       return loadCatalog(url,definition,skip,signal);
     },
-    detail:async(item,signal)=>{
-      if(!hasCatalog())throw new Error('This addon has not declared collection details.');
-      return tagOwnedEclipseDetail(await loadDetail(url,item,signal),item,id);
-    },
+    detail:async(item,signal)=>tagOwnedEclipseDetail(await loadDetail(url,item,signal),item,id),
     ...(connection.muzoMetadata===true&&supportsMuzoMetadata(connection)?
       {metadataRadio:(track:EclipseTrack,signal?:AbortSignal)=>muzoMetadataRadio(connection,track,signal)}:{}),
     resolve:(track,signal)=>resolveTrack(url,track,signal),
