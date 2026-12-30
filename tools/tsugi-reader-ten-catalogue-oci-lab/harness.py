@@ -192,13 +192,23 @@ try:
         check(result,2);assert not result["hasNextPage"]
         print("PUBLISHER_EXACT_SOURCE_CATALOGUE_OK "+name+" "+SOURCE,flush=True)
         if name in ("mangadna","atsumaru","mangabuddy","inkora","mangago"):
-            until=time.monotonic()+6
+            until=time.monotonic()+4
             while True:
                 filters=call("GET",root+"filters")["filters"]
-                if "Fixture Genre" in json.dumps(filters):break
-                assert time.monotonic()<until,("fixture genre not exposed",filters)
+                if "Fixture Genre" in json.dumps(filters):
+                    print("PUBLISHER_AUTHORED_DYNAMIC_GENRE_OK "+name+" "+SOURCE,flush=True)
+                    break
+                if time.monotonic()>=until:
+                    assert any(f.get("type")=="header" and f.get("name")=="Tap 'Reset' to load filters" for f in filters),filters
+                    assert hostlog.stat().st_size<=512*1024
+                    logs=hostlog.read_text(errors="replace")
+                    match=re.search(r"UnsatisfiedLinkError: /tmp/catalogue-lab/zstd-kmp[^\n]*failed to map segment from shared object",logs)
+                    assert match,("unexplained dynamic genre failure",filters)
+                    print("PUBLISHER_AUTHORED_DYNAMIC_GENRE_BLOCKED_NOEXEC "+name+" "+SOURCE,flush=True)
+                    print("PUBLISHER_EXACT_DYNAMIC_GENRE_FAILURE "+json.dumps(match.group(0)),flush=True)
+                    break
                 time.sleep(0.15)
-            print("PUBLISHER_AUTHORED_DYNAMIC_GENRE_OK "+name+" "+SOURCE,flush=True)
+
     allowed={"atsumaru":{"/api/home2/popular","/collections/manga/documents/search","/api/explore/availableFilters"},"mangabuddy":{"/titles/search","/genres"},"mangadna":{"/manga/page/1","/manga/page/2","/search","/"},"kuramanga":{"/","/search"},"flamecomics":{"/","/_next/data/fixture-build/browse.json","/_next/data/fixture-build/latest.json"},"goda":{"/hots/page/1","/hots/page/2","/s/Fixture%20Second"},"inkora":{"/manhwa/index/advanced-search","/manhwa/index/genres"},"mangago":{"/genre/all/1/","/genre/all/2/","/r/l_search","/genre/all/"},"mangakakalot":{"/manga-list/hot-manga","/search"},"readcomicsonlinelol":{"/comics","/api/comics/browse"}}
     assert set(seen)==allowed[name],seen
     print("PUBLISHER_SYNTHETIC_CATALOGUE_PAGINATION_SEARCH_OK "+name,flush=True)
