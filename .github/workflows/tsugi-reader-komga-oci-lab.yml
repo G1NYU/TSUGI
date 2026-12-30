@@ -39,9 +39,9 @@ jobs:
           assert h["NetworkMode"]=="none" and h["ReadonlyRootfs"] is True and not h["Privileged"]
           assert c["Config"]["User"]=="10001:10001" and h["CapDrop"]==["ALL"] and not h["CapAdd"]
           assert any(x in ("no-new-privileges","no-new-privileges=true") for x in h["SecurityOpt"]) and h["IpcMode"]=="none" and h["PidMode"]!="host"
-          assert not h["Binds"] and not h["Mounts"] and not h["VolumesFrom"] and not h["Devices"]
-          assert all(m.get("Type")=="tmpfs" and m.get("Destination")=="/tmp" and not m.get("Source") for m in c["Mounts"])
-          assert not h["PortBindings"] and not h["PublishAllPorts"]
+          assert not h.get("Binds") and not h.get("Mounts") and not h.get("VolumesFrom") and not h.get("Devices") and not c["Config"].get("Volumes")
+          assert all(m.get("Type")=="tmpfs" and m.get("Destination")=="/tmp" and not m.get("Source") for m in c.get("Mounts",[]))
+          assert not h.get("PortBindings") and not h["PublishAllPorts"]
           assert h["LogConfig"]["Type"]=="json-file" and h["LogConfig"]["Config"]=={"max-size":"1m","max-file":"1"}
           assert h["PidsLimit"]==128 and h["Memory"]==805306368 and h["MemorySwap"]==805306368
           assert set(h["Tmpfs"])=={"/tmp"} and all(s in h["Tmpfs"]["/tmp"] for s in ["noexec","nosuid","nodev","128m"])
