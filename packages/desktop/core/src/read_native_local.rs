@@ -1,7 +1,7 @@
 //! Owned local CBZ importer. Source zero is never accepted from a remote host.
 //! Review holds the exact selected archive; application publishes only reviewed bytes.
 use super::*;
-use std::{cmp::Ordering,collections::BTreeSet,time::{Duration,Instant},io::Seek};
+use std::{cmp::Ordering,collections::BTreeSet,time::{Duration,Instant},io::Seek,sync::atomic::{AtomicBool,Ordering as AtomicOrdering}};
 const MAX_SELECTED:u64=256*1024*1024;
 const MAX_EXPANDED:u64=512*1024*1024;
 const MAX_ENTRIES:usize=2200;
@@ -10,11 +10,12 @@ const STALE:&str="The local archive review expired or changed. Choose it again."
 #[derive(Debug,Clone,PartialEq,Eq)]
 struct LocalPage {index:usize,name:String,bytes:u64,sha256:String,width:u32,height:u32}
 pub struct LocalImportReview {
-    id:String,owner:[u8;16],created:Instant,title:String,original:File,_parent:storage::RootPin,
+    id:String,owner:[u8;16],created:Instant,title:String,description:String,original:File,_parent:storage::RootPin,
     sha256:String,archive_bytes:u64,expanded_bytes:u64,pages:Vec<LocalPage>,duplicate:bool,
 }
 impl LocalImportReview{
     pub fn id(&self)->&str{&self.id}
+    pub fn description(&self)->&str{&self.description}
     pub fn preview(&self)->Value{
         json!({"reviewId":self.id,"title":self.title,"archiveSha256":self.sha256,
             "archiveBytes":self.archive_bytes,"expandedBytes":self.expanded_bytes,
@@ -60,15 +61,25 @@ fn page_bytes(archive:&mut ZipArchive<File>,page:&LocalPage)->Result<Vec<u8>>{
     if bytes.len() as u64!=page.bytes||sha(&bytes)!=page.sha256{return Err(STALE);}
     Ok(bytes)
 }
-fn scan(file:&mut File)->Result<(String,u64,u64,Vec<LocalPage>)>{
-    io(file.rewind())?;
+fn check_stop(stopped:&AtomicBool)->Result<()> {
+    if stopped.load(AtomicOrdering::Acquire){Err("Reading is closing.")}else{Ok(())}
+}
+fn hash_selected(file:&mut File,stopped:&AtomicBool)->Result<(u64,String)>{
+    io(file.rewind())?;let mut h=Sha256::new();let mut size=0u64;let mut bytes=[0u8;65536];
+    loop{check_stop(stopped)?;let n=io(file.read(&mut bytes))?;if n==0{break;}
+        size+=n as u64;if size>MAX_SELECTED{return Err("Local CBZ exceeds 256 MiB.");}h.update(&bytes[..n]);}
+    Ok((size,hex(&h.finalize())))
+}
+fn scan(file:&mut File,stopped:&AtomicBool)->Result<(String,u64,u64,Vec<LocalPage>)>{
+    check_stop(stopped)?;
     if io(file.metadata())?.len()>MAX_SELECTED{return Err("Local CBZ exceeds 256 MiB.");}
-    let (archive_bytes,sha256)=archive_digest(file)?;
+    let (archive_bytes,sha256)=hash_selected(file,stopped)?;
     io(file.rewind())?;
     let mut archive=z(ZipArchive::new(io(file.try_clone())?))?;
     if archive.is_empty()||archive.len()>MAX_ENTRIES{return Err("Local CBZ entry limit exceeded.");}
     let mut seen=BTreeSet::new();let mut pages=Vec::new();let mut expanded=0u64;let mut total_pixels=0u64;
     for index in 0..archive.len(){
+        check_stop(stopped)?;
         let mut entry=z(archive.by_index(index))?;
         let name=entry.name().to_owned();
         if !safe_name(&name,entry.is_dir())||!seen.insert(name.trim_end_matches('/').to_lowercase()){
@@ -137,11 +148,15 @@ impl NativeReaderState{
     /// Native file-picker invokes this method; no renderer path is accepted.
     /// No state or private media is written until explicit apply.
     pub fn review_local_import(&self,root:&Path,selected:&Path)->Result<LocalImportReview>{
+        self.review_local_import_with_stop(root,selected,&AtomicBool::new(false))
+    }
+    pub fn review_local_import_with_stop(&self,root:&Path,selected:&Path,stopped:&AtomicBool)->Result<LocalImportReview>{
+        check_stop(stopped)?;
         let _owned_root=self.pinned_download_root(root)?;
         let title=selected_title(selected)?;
         let parent=storage::pin_root(selected.parent().ok_or("Local CBZ parent unavailable.")?)?;
         let mut original=storage::pinned_file(selected,false,false)?;
-        let (sha256,archive_bytes,expanded_bytes,pages)=scan(&mut original)?;
+        let (sha256,archive_bytes,expanded_bytes,pages)=scan(&mut original,stopped)?;
         let duplicate=local_ids(self,&sha256)?;
         let title=if let Some((_,chapter,title,_))=&duplicate{
             let (path,receipt)=self.offline_receipt(root,*chapter)?;
@@ -150,19 +165,25 @@ impl NativeReaderState{
             if receipt.pages.len()!=pages.len()||receipt.transport_digest!=hex(&digest(&sha256,&pages)){return Err(STALE);}
             title.clone()
         }else{title};
+        check_stop(stopped)?;
+        let description=format!("Import {title} into your local Reader library? {} reviewed pages will be copied into private storage. Your original CBZ will not be changed.",pages.len());
         let mut random=[0u8;16];getrandom::fill(&mut random).map_err(|_|"Local CBZ review unavailable.")?;
-        Ok(LocalImportReview{id:hex(&random),owner:self.instance,created:Instant::now(),title,original,
+        Ok(LocalImportReview{id:hex(&random),owner:self.instance,created:Instant::now(),title,description,original,
             _parent:parent,sha256,archive_bytes,expanded_bytes,pages,duplicate:duplicate.is_some()})
     }
-    pub fn apply_local_import(&mut self,root:&Path,mut review:LocalImportReview,review_id:&str)->Result<Value>{
+    pub fn apply_local_import(&mut self,root:&Path,review:LocalImportReview,review_id:&str)->Result<Value>{
+        self.apply_local_import_with_stop(root,review,review_id,&AtomicBool::new(false))
+    }
+    pub fn apply_local_import_with_stop(&mut self,root:&Path,mut review:LocalImportReview,review_id:&str,stopped:&AtomicBool)->Result<Value>{
+        check_stop(stopped)?;
         if review.owner!=self.instance||review.id!=review_id||review.created.elapsed()>Duration::from_secs(600){return Err(STALE);}
-        io(review.original.rewind())?;
-        if archive_digest(&review.original)?!=(review.archive_bytes,review.sha256.clone()){return Err(STALE);}
+        if hash_selected(&mut review.original,stopped)?!=(review.archive_bytes,review.sha256.clone()){return Err(STALE);}
         let transport_digest=digest(&review.sha256,&review.pages);
         let count=review.pages.len();
         if let Some((id,chapter,title,in_library))=local_ids(self,&review.sha256)?{
             let (actual,actual_digest)=self.offline_pages(root,chapter)?;
             if actual!=count||actual_digest!=transport_digest{return Err(STALE);}
+            check_stop(stopped)?;
             if !in_library{self.set_library(id,true)?;}
             return Ok(json!({"reviewId":review.id,"title":title,"pageCount":count,"mangaId":id,
                 "status":if in_library{"already-imported"}else{"imported"}}));
@@ -187,7 +208,7 @@ impl NativeReaderState{
         let mut writer=ArchiveBuilder{ticket:ticket.clone(),root:root_pin,zip:ZipWriter::new(f),count,digest:transport_digest,total:0,pixels:0,pages:vec![]};
         io(review.original.rewind())?;
         let mut original=z(ZipArchive::new(io(review.original.try_clone())?))?;
-        for (i,p) in review.pages.iter().enumerate(){writer.push_page(i,transport_digest,&page_bytes(&mut original,p)?)?;}
+        for (i,p) in review.pages.iter().enumerate(){check_stop(stopped)?;writer.push_page(i,transport_digest,&page_bytes(&mut original,p)?)?;}
         let ArchiveBuilder{root:_pin,zip,pages,..}=writer;
         let mut f=z(zip.finish())?;io(f.sync_all())?;io(f.rewind())?;
         let (archive_size,archive_sha256)=archive_digest(&f)?;
@@ -195,6 +216,7 @@ impl NativeReaderState{
         verify_archive_file(&mut f,&receipt)?;drop(f);
         // Keep exact held file through no-replacement publication and SQL commit.
         let mut f=ordinary_file(&stage,true,self.private)?;verify_archive_file(&mut f,&receipt)?;
+        check_stop(stopped)?; // No cancellation after publication: complete the atomic DB commit.
         #[cfg(windows)] {storage::publish_pinned(&f,&final_path)?;verify_archive_file(&mut f,&receipt)?;}
         #[cfg(not(windows))] {io(fs::hard_link(&stage,&final_path))?;let mut published=ordinary_file(&final_path,false,self.private)?;verify_archive_file(&mut published,&receipt)?;}
         let receipt=serde_json::to_string(&receipt).map_err(|_|"Local CBZ receipt unavailable.")?;
@@ -249,7 +271,9 @@ mod tests{
         {
             let mut state=NativeReaderState::open(&db_path).unwrap();
             let before=fs::read(&db_path).unwrap();
+            assert!(state.review_local_import_with_stop(&root,&original,&AtomicBool::new(true)).is_err());
             let r=state.review_local_import(&root,&original).unwrap();assert_eq!(r.preview()["pageCount"],3);
+            assert!(r.description().contains("3 reviewed pages"));
             assert_eq!(r.preview()["duplicate"],false);assert_eq!(r.preview()["archiveSha256"],sha(&original_bytes));
             assert_eq!(state.library_page(0).unwrap()["totalCount"],0);
             assert_eq!(state.local_catalogue(1,"popular",None).unwrap()["mangas"],json!([]));
@@ -257,6 +281,9 @@ mod tests{
             assert_eq!(fs::read(&db_path).unwrap(),before);
             drop(r); // cancel without mutation
             assert_eq!(fs::read(&db_path).unwrap(),before);
+            let r=state.review_local_import(&root,&original).unwrap();
+            let rid=r.id().to_owned();
+            assert!(state.apply_local_import_with_stop(&root,r,&rid,&AtomicBool::new(true)).is_err());
             let r=state.review_local_import(&root,&original).unwrap();
             assert!(state.apply_local_import(&root,r,"wrong-token").is_err());
             assert_eq!(fs::read(&db_path).unwrap(),before);
