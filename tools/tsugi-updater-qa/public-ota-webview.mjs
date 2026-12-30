@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 const [portStr, mode, evidencePath, currentVersion, currentCommit, latestVersion, latestCommit, latestSetupSha] = process.argv.slice(2);
 const port = Number(portStr);
 if (!Number.isInteger(port) || port < 1024 || port > 65535 ||
-    !['preflight','prepare','install','after','disable-background'].includes(mode) ||
+    !['preflight','prepare','prepare-setup','install','after','disable-background'].includes(mode) ||
     !/^\d+\.\d+\.\d+$/.test(currentVersion) || !/^[a-f0-9]{40}$/.test(currentCommit) ||
     !/^\d+\.\d+\.\d+$/.test(latestVersion) || !/^[a-f0-9]{40}$/.test(latestCommit) ||
     !/^[a-f0-9]{64}$/.test(latestSetupSha)) throw new Error('Invalid pinned UI test inputs');
@@ -116,7 +116,7 @@ try {
     if(s.primary)throw new Error('Same-build view unexpectedly offered installation');
     await fs.writeFile(evidencePath,JSON.stringify({mode,actual_ui:true,status:s.status,installed_commit:currentCommit,latest_commit:latestCommit,published_setup_sha256:latestSetupSha,href:s.href}));
     console.log('PASS actual bundled UI same-build release status and exact pinned metadata');
-  } else if(mode==='prepare'){
+  } else if(mode==='prepare'||mode==='prepare-setup'){
     const checked=await check(true),start=Date.now(),phases=[];
     if(checked.primary!=='Download and install')throw new Error('Expected actual downloadable offer before background preparation');
     await toggleBackground();
@@ -133,7 +133,9 @@ try {
       if(s.dialog==='Ready to install'&&s.verified.includes('v'+latestVersion)&&s.verified.includes('SHA-256 verified')&&s.primary==='Install update'&&!s.alert)return s;
       return null;
     },10*60*1000,'Actual production update did not reach explicit READY');
-    if(!seenStage)throw new Error('Did not observe actual preparation stage before explicit READY');
+    if(mode==='prepare-setup'){
+      if(!phases.some(x=>x.phase==='Downloading update')||!phases.some(x=>x.phase==='Verifying download')||seenStage)throw new Error('Expected actual conventional Setup download and verification, not staged fast path');
+    } else if(!seenStage)throw new Error('Did not observe actual preparation stage before explicit READY');
     await fs.writeFile(evidencePath,JSON.stringify({mode,actual_ui:true,prepared_elapsed_ms:Date.now()-start,phases,verified:ready.verified,installed_commit:currentCommit,latest_commit:latestCommit,published_setup_sha256:latestSetupSha}));
     console.log('PASS actual UI production release download and prepare reached READY without restart');
   } else if(mode==='disable-background'){
