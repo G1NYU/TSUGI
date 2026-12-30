@@ -75,6 +75,7 @@ for (const page of fixture.pages) {
  assert.ok(Number.isInteger(page.height)&&page.height>0&&page.height<=4096);
 }
 assert.equal(new Set(fixture.pages.map(p=>p.sha256)).size,fixture.pages.length,'Fixture must contain independently distinct authored pages');
+assert.match(fixture.cover.sha256,/^[a-f0-9]{64}$/);assert.equal(fixture.cover.width,12);assert.equal(fixture.cover.height,18);
 const fixtureSha=createHash('sha256').update(await fs.readFile(fixturePath)).digest('hex');
 const landing='[data-page="desktop-landing"]';
 const home=landing+'[data-view="home"]';
@@ -147,6 +148,8 @@ try{
    await clickExpression(titleButton(root),'Exact catalogue title');
    await until(()=>evaluate('Boolean('+detailTitle+')'),90000,'Exact manga title missing in actual details');
    report.phases.catalogue_details=true;
+   const cover=await until(()=>evaluate("(async()=>{const img=document.querySelector('[data-ui=manga-detail-panel] .tsugi-manga-cover img[data-cover-origin=source]');if(!img||!img.complete||img.naturalWidth===0||!img.src.startsWith('blob:'))return null;const blob=await(await fetch(img.src)).blob();if(blob.size<1||blob.size>1024*1024)return null;const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');return{width:img.naturalWidth,height:img.naturalHeight,sha256:digest};})()"),90000,'Exact source cover not decoded');
+   assert.deepEqual(cover,fixture.cover,'Actual cover differs from authored fixture');report.phases.cover_verified=true;
    report.chapter_id=await chapterId();
    await click(root+' [data-ui="manga-detail-panel"] button','Add to library');
    await until(()=>exists(root+' [data-ui="manga-detail-panel"] button','Remove from library'),45000,'Native add-to-library confirmation absent');

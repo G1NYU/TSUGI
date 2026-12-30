@@ -19,5 +19,10 @@
       "width": 8,
       "height": 12
     }
-  ]
+  ],
+  "cover": {
+    "width": 12,
+    "height": 18,
+    "sha256": "082ae84ec9e752be9da1ad433060f0d65bb348fd4bc87aec58a04910d13165c1"
+  }
 }

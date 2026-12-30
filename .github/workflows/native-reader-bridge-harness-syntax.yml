@@ -21,12 +21,18 @@ jobs:
           $ErrorActionPreference='Stop'
           $p='tools/tsugi-reader-native-qa'
           $tokens=$null; $errors=$null
-          $ast=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "$p/actual-reader-restart.ps1").Path,[ref]$tokens,[ref]$errors)
-          if(@($errors).Count){$errors|ForEach-Object {Write-Host $_}; throw 'PowerShell parser failed'}
+          foreach($script in @('actual-reader-restart.ps1','native-reader-standard-worker.ps1','native-reader-standard-entry.ps1','versioned-acceptance-common.ps1')){
+            $tokens=$null; $errors=$null
+            $ast=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "$p/$script").Path,[ref]$tokens,[ref]$errors)
+            if(@($errors).Count){$errors|ForEach-Object {Write-Host $_}; throw "PowerShell parser failed: $script"}
+          }
           node --check "$p/actual-reader-webview.mjs"
           if($LASTEXITCODE -ne 0){throw 'Node parser failed'}
           $f=Get-Content -LiteralPath "$p/mango-authored-fixture.json" -Raw | ConvertFrom-Json
           if($f.version -ne 1 -or $f.sourceId -cne '922337203685477000' -or $f.title -cne 'TSUGI Synthetic Title' -or $f.chapter -cne 'Chapter 1' -or @($f.pages).Count -ne 3 -or @($f.pages.sha256|Select-Object -Unique).Count -ne 3){throw 'Fixture identity changed'}
           foreach($page in $f.pages){if($page.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $page.width -ne 8 -or $page.height -ne 12){throw 'Fixture schema mismatch'}}
           Write-Host "Fixture manifest SHA256 $((Get-FileHash -LiteralPath "$p/mango-authored-fixture.json" -Algorithm SHA256).Hash.ToLowerInvariant())"
-          Write-Host 'PASS syntax and fixture schema ONLY; actual host/native bridge not yet integrated.'
+          if($f.cover.width -ne 12 -or $f.cover.height -ne 18 -or $f.cover.sha256 -cne '082ae84ec9e752be9da1ad433060f0d65bb348fd4bc87aec58a04910d13165c1'){throw 'Exact source cover pin changed'}
+          python -m py_compile "$p/extract-pinned-fixture.py"
+          if($LASTEXITCODE -ne 0){throw 'Extraction script parse failed'}
+          Write-Host 'PASS syntax and fixture schema only; actual acceptance waits for exact app binary.'

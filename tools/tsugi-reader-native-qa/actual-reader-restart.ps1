@@ -7,6 +7,8 @@ param(
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ExeSha256,
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$CandidateCommit,
   [Parameter(Mandatory)][string]$FixtureManifest,
+  [Parameter(Mandatory)][string]$HostBundle,
+  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$HostManifestSha256,
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$FixtureSha256,
   [Parameter(Mandatory)][string]$NodeExe,
   [Parameter(Mandatory)][string]$Evidence,
@@ -32,6 +34,9 @@ function Under([string]$Path,[string]$Root) {
 }
 $AppRoot=Under $AppRoot $workerTemp
 $FixtureManifest=Under $FixtureManifest $lab
+$HostBundle=Under $HostBundle $lab
+$hostManifest=Join-Path $HostBundle 'manifest.json'
+if(!(Test-Path -LiteralPath $hostManifest -PathType Leaf)){throw 'Real host manifest absent'}
 $NodeExe=Under $NodeExe $lab
 $CommonScript=Under $CommonScript $lab
 $Evidence=Under $Evidence $lab
@@ -41,11 +46,17 @@ if((Get-FileHash -LiteralPath $CommonScript -Algorithm SHA256).Hash.ToLowerInvar
 . $CommonScript
 Assert-Hash $exe $ExeSha256
 Assert-Hash $FixtureManifest $FixtureSha256
+Assert-Hash $hostManifest $HostManifestSha256
 if(!(Test-Path -LiteralPath (Join-Path $AppRoot 'web/index.html') -PathType Leaf)){throw 'Actual bundled renderer missing'}
 New-Item -ItemType Directory -Path $Evidence -Force | Out-Null
 if(@(Get-Process -Name Tsugi -ErrorAction SilentlyContinue|Where-Object {$_.Path -and (Same-Path $_.Path $exe)}).Count){throw 'Fixture app already running'}
-$data=Join-Path $env:LOCALAPPDATA 'TSUGI'
-$report=[ordered]@{result='pending';candidate_commit=$CandidateCommit;exe_sha256=$ExeSha256;fixture_sha256=$FixtureSha256;real_standard_account=$true;iterations=@()}
+$data=Join-Path $workerTemp ('TSUGI-native-reader-fixture-'+[Guid]::NewGuid().ToString('N'))
+if(Test-Path -LiteralPath $data){throw 'Private Reader profile already exists'}
+New-Item -ItemType Directory -Path $data | Out-Null
+[IO.File]::WriteAllText((Join-Path $data '.tsugi-native-reader-fixture'),"TSUGI NATIVE READER FIXTURE 1`n",[Text.UTF8Encoding]::new($false))
+$env:TSUGI_NATIVE_READER_FIXTURE_PROFILE=$data
+$env:TSUGI_NATIVE_READER_FIXTURE_BUNDLE=$HostBundle
+$report=[ordered]@{result='pending';candidate_commit=$CandidateCommit;exe_sha256=$ExeSha256;fixture_sha256=$FixtureSha256;host_manifest_sha256=$HostManifestSha256;real_standard_account=$true;iterations=@()}
 $app=$null
 $originalDebug=$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
 function Assert-NoLegacyRuntime([Diagnostics.Process]$App) {
@@ -64,7 +75,8 @@ function Assert-NoLegacyRuntime([Diagnostics.Process]$App) {
   }while($changed)
   $actual=@($rows|Where-Object {$desc.Contains([int]$_.ProcessId)})
   if(@($actual|Where-Object {$_.CommandLine -match '(?i)Suwayomi-Server\.jar|suwayomi\.tachidesk'}).Count){throw 'Legacy heavy Reader server started'}
-  if(Test-Path -LiteralPath (Join-Path $data 'reading/database.mv.db')){throw 'Legacy heavy database appeared in fresh native Reader profile'}
+  if((Test-Path -LiteralPath (Join-Path $data 'reading/database.mv.db')) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'TSUGI/reading/database.mv.db'))){throw 'Legacy heavy database appeared in fresh native Reader profile'}
+  if(!(Test-Path -LiteralPath (Join-Path $data 'native-reader-fixture-v1') -PathType Container)){throw 'Actual native profile state absent'}
   if(@($actual|Where-Object {$_.Name -ieq 'msedgewebview2.exe'}).Count -lt 1){throw 'Actual bundled app WebView2 process missing'}
   return @($actual|ForEach-Object {@{pid=[int]$_.ProcessId;name=$_.Name}})
 }
@@ -107,6 +119,7 @@ try{
   $first=Invoke-ActualUi 'first' $firstOutput
   $tree=Assert-NoLegacyRuntime $app
   $report.iterations+=@(@{phase='first';pid=$firstPID;actual_ui=$first;processes=$tree})
+  if(!$first.phases.cover_verified){throw 'Source cover not proven'}
   Close-ExactApp $app $exe
   $app.Dispose()
   $app=$null
@@ -130,6 +143,7 @@ try{
   throw
 }finally{
   if($app -and !$app.HasExited){Close-ExactApp $app $exe}
+  Remove-Item Env:TSUGI_NATIVE_READER_FIXTURE_PROFILE,Env:TSUGI_NATIVE_READER_FIXTURE_BUNDLE -ErrorAction SilentlyContinue
   if($null -eq $originalDebug){Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction SilentlyContinue}else{$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=$originalDebug}
   $report|ConvertTo-Json -Depth 20|Set-Content -LiteralPath (Join-Path $Evidence 'actual-reader.json') -Encoding utf8
 }
