@@ -1,0 +1,77 @@
+name: Disposable Komikku emulator preflight
+on:
+  push:
+    branches: [research/tsugi-reader-komikku-sync-proof]
+    paths: [.github/workflows/komikku-sync-preflight.yml]
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Pin official release metadata and check hardware
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/komikku-test"
+          cd "$RUNNER_TEMP/komikku-test"
+          curl -fsSL --retry 3 https://api.github.com/repos/komikku-app/komikku/releases/tags/v1.14.3 > komikku.json
+          python - <<'PY'
+          import json,os,urllib.request,hashlib
+          r=json.load(open('komikku.json'))
+          candidates=[a for a in r['assets'] if a['size']==37959419 and a['digest']=='sha256:e31363087954437907220d763f9984c7dc8ff64ecd8155ce851bb2ba1a6aa4de' and 'x86_64' in a['name']]
+          assert len(candidates)==1,candidates
+          a=candidates[0]; print('Pinned stock APK', a['name'],a['size'],a['digest'])
+          with urllib.request.urlopen(a['browser_download_url']) as f: b=f.read()
+          assert len(b)==a['size'] and hashlib.sha256(b).hexdigest()==a['digest'].split(':')[1]
+          open('komikku.apk','wb').write(b)
+          PY
+          curl -fsSL --retry 3 https://api.github.com/repos/syncyomi/syncyomi/releases/tags/v1.9.1 > syncyomi.json
+          python - <<'PY'
+          import json
+          r=json.load(open('syncyomi.json'))
+          for a in r['assets']:
+              print(a['name'],a['size'],a['digest'])
+          PY
+          test -c /dev/kvm
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+          command -v sdkmanager
+          command -v avdmanager
+      - name: Boot disposable official Android image and stock APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/komikku-test"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager 'emulator' 'platform-tools' 'system-images;android-34;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          echo no | avdmanager create avd --force -n komikku_qa -k 'system-images;android-34;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd komikku_qa -no-window -no-audio -no-snapshot -wipe-data -gpu swiftshader_indirect -no-boot-anim > emulator.log 2>&1 &
+          trap 'adb emu kill || true; tail -50 emulator.log' EXIT
+          timeout 300 adb wait-for-device
+          for i in {1..120}; do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb install komikku.apk
+          adb shell pm list packages | grep -i komikku
+          PKG=$(adb shell pm list packages | tr -d '\r' | grep -i komikku | sed 's/^package://')
+          adb shell dumpsys package "$PKG" | grep -E 'versionName=|versionCode=' | head -2
+          adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+          sleep 5
+          adb shell uiautomator dump /sdcard/window.xml
+          adb pull /sdcard/window.xml .
+          adb exec-out screencap -p > screen.png
+          echo 'ACTUAL STOCK APK LAUNCHED'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-komikku-emulator-preflight
+          path: |
+            ${{ runner.temp }}/komikku-test/window.xml
+            ${{ runner.temp }}/komikku-test/screen.png
+            ${{ runner.temp }}/komikku-test/emulator.log
+          if-no-files-found: warn
