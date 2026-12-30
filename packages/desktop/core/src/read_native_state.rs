@@ -70,6 +70,12 @@ CREATE TABLE extension_active(package TEXT PRIMARY KEY,repo TEXT NOT NULL REFERE
  signer TEXT NOT NULL,version TEXT NOT NULL,code INTEGER NOT NULL CHECK(code>0),sha TEXT NOT NULL,
  library TEXT NOT NULL,jar_url TEXT NOT NULL,entrypoint TEXT NOT NULL,metadata TEXT NOT NULL) STRICT;
 CREATE TABLE extension_source(id TEXT PRIMARY KEY,package TEXT NOT NULL REFERENCES extension_active(package)) STRICT;
+CREATE TABLE extension_source_policy(
+ source_id TEXT PRIMARY KEY REFERENCES extension_source(id),
+ package TEXT NOT NULL REFERENCES extension_active(package),version_code INTEGER NOT NULL CHECK(version_code>0),
+ jar_sha BLOB NOT NULL CHECK(length(jar_sha)=32),catalog_sha BLOB NOT NULL CHECK(length(catalog_sha)=32),
+ metadata_origins TEXT NOT NULL,media_origins TEXT NOT NULL,
+ capabilities INTEGER NOT NULL CHECK(capabilities BETWEEN 1 AND 31)) STRICT;
 CREATE TABLE download_control(id INTEGER PRIMARY KEY CHECK(id=1),paused INTEGER NOT NULL CHECK(paused IN (0,1))) STRICT;
 INSERT INTO download_control(id,paused) VALUES(1,0);
 PRAGMA application_id=1414747463; PRAGMA user_version=1;";

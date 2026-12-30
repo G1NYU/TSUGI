@@ -191,3 +191,7 @@ mod tests{
 mod authored;
 #[cfg(feature="native-reader-contained-fixture")]
 pub(crate) use authored::AuthoredAdmission;
+
+#[cfg(all(windows,feature="native-reader"))]
+#[path="read_native_production_admission.rs"]
+pub(crate) mod production;

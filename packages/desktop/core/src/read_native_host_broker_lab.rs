@@ -4,6 +4,7 @@
 //! matching current process generation, DB handle relationship and manifest.
 use super::{Op,FAILED};
 use crate::read_source_broker::{ActorBinding,BrokerOperation,ReaderOp};
+use crate::read_source_broker::manifest::ManifestSourceBroker;
 use crate::read_source_broker::profiles::{ReviewedSourceBroker,CatalogueMode,CatalogueTarget,
     StoredMangaTarget,StoredChapterTarget,StoredPageLocator};
 use serde_json::Value;
@@ -20,6 +21,7 @@ pub(crate) enum Target {
 }
 pub(crate) enum BrokerPlan {
     Reviewed{profile:Arc<ReviewedSourceBroker>,binding:ActorBinding,target:Target},
+    Manifest{profile:Arc<ManifestSourceBroker>,binding:ActorBinding,target:Target},
     Authored{broker:Arc<crate::read_source_broker::SourceBroker>,binding:ActorBinding},
 }
 pub(crate) struct Scope<'a>{
@@ -40,12 +42,29 @@ impl ChapterTarget{
 }
 impl BrokerPlan{
     pub(crate) fn matches_binding(&self,expected:&ActorBinding)->bool{
-        let b=match self{Self::Reviewed{binding,..}|Self::Authored{binding,..}=>binding};
+        let b=match self{Self::Reviewed{binding,..}|Self::Manifest{binding,..}|Self::Authored{binding,..}=>binding};
         b.source==expected.source&&b.package_sha256==expected.package_sha256&&b.generation==expected.generation
     }
     pub(crate) fn begin(&self,op:Op,source:i64,seq:u64,deadline:Instant)->Result<Scope<'_>,&'static str>{
         match self{
             Self::Reviewed{profile,binding,target}=>{
+                if binding.source!=source{return Err(FAILED)}
+                let operation=match (op,target){
+                    (Op::Catalogue,Target::Catalogue{page,search})=>
+                        profile.begin_catalogue(binding.clone(),seq,CatalogueTarget{
+                            mode:search.as_deref().map_or(CatalogueMode::Popular,CatalogueMode::Search),page:*page},deadline),
+                    (Op::Manga,Target::Details(manga))=>profile.begin_details(binding.clone(),seq,manga.stored(binding),deadline),
+                    (Op::Chapter,Target::Pages(chapter))=>profile.begin_pages(binding.clone(),seq,chapter.stored(binding),deadline),
+                    (Op::Page,Target::Image{chapter,manifest_digest,pages,slot})=>
+                        profile.begin_exact_page_image(binding.clone(),seq,StoredPageLocator{
+                            source:binding.source,package_sha256:binding.package_sha256,generation:binding.generation,
+                            manga_handle:chapter.manga.handle,chapter_handle:chapter.handle,manga_locator:&chapter.manga.locator,
+                            chapter_locator:&chapter.locator,manifest_digest:*manifest_digest,pages,slot:*slot},deadline),
+                    _=>return Err(FAILED),
+                }.map_err(|_|FAILED)?;
+                Ok(Scope{binding,operation,authored:false})
+            },
+            Self::Manifest{profile,binding,target}=>{
                 if binding.source!=source{return Err(FAILED)}
                 let operation=match (op,target){
                     (Op::Catalogue,Target::Catalogue{page,search})=>

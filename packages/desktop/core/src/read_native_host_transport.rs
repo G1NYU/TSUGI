@@ -92,7 +92,7 @@ impl<C:ChildControl> PipeHost<C> {
                 let failed=result.is_err();
                 if results.send(result).is_err()||failed{break}
             }
-        }) {Ok(worker)=>worker,Err(_)=>{let _=child.cancel();let _=errors.join();return Err(FAILED)}};
+        }) {Ok(worker)=>worker,Err(_)=>{let _=child.cancel();drop(child);let _=errors.join();return Err(FAILED)}};
         Ok(Self{child:Some(child),errors:Some(errors),tx:Some(tx),rx,worker:Some(worker),seq:0,in_flight:None})
     }
     pub(crate) fn request(&mut self,op:Op,src:i64,payload:Vec<u8>,stop:&AtomicBool,timeout:Duration)->Result<Vec<u8>,&'static str>{

@@ -4,7 +4,7 @@
 //! install extensions, infer trust from URLs, or authorize a real network call
 //! before native registry admission and an explicit source-origin approval.
 use super::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap,BTreeSet};
 
 const MAX_PROFILE_PAGE:u32=4096;
 const MAX_MANIFEST_PAGES:usize=10000;
@@ -24,6 +24,22 @@ const PINS:&[Pin]=&[
     Pin{kind:ReviewedKind::MangaGeko,source:734865402529567092,package:"eu.kanade.tachiyomi.extension.en.mangarawclub",version_code:106003,
         sha:"3159dccfb0f8d509ec914915145426ee15fe08fdab4b792ad6087043756c891d",origin:"https://www.mgeko.cc",rate_ms:500},
 ];
+/// Complete exact reviewed package source set. Metadata can remain visible
+/// for everything else, but no unsupported/missing/extra ID is executable.
+pub(crate) fn has_reviewed_package_sources(package:&str,version_code:i64,source_ids:&BTreeSet<String>)->bool{
+    !source_ids.is_empty()&&PINS.iter().filter(|p|p.package==package&&p.version_code==version_code)
+        .map(|p|p.source.to_string()).collect::<BTreeSet<_>>()==*source_ids
+}
+/// Must be checked after passive signer/digest verification and before any
+/// contained factory startup. Still not user origin/media approval.
+pub(crate) fn reviewed_package_artifact(package:&str,version_code:i64,sha:&str,source_ids:&BTreeSet<String>)->bool{
+    has_reviewed_package_sources(package,version_code,source_ids)&&
+        PINS.iter().filter(|p|p.package==package&&p.version_code==version_code).all(|p|p.sha==sha)
+}
+pub(super) fn fixed_reviewed_info(source:i64,package:&str,version_code:i64,sha:[u8;32])->Option<(&'static str,u64,bool)>{
+    PINS.iter().find(|p|p.source==source&&p.package==package&&p.version_code==version_code&&exact_digest(p.sha)==Some(sha))
+        .map(|p|(p.origin,p.rate_ms,p.kind!=ReviewedKind::Webnex))
+}
 fn exact_digest(s:&str)->Option<[u8;32]>{
     if s.len()!=64||!s.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f')){return None;}
     let mut out=[0;32];

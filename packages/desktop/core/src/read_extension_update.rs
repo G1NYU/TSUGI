@@ -107,11 +107,8 @@ fn keiyoushi_release_filename<'a>(index: &str, download: &'a str, suffix: &str) 
     // The current Keiyoushi protobuf advertises GitHub release assets instead
     // of files on its repo branch. Only these equivalent registered index
     // locations may authorize this one transport exception.
-    if !matches!(index,
-        "https://github.com/keiyoushi/extensions/raw/repo/index.pb" |
-        "https://github.com/keiyoushi/extensions/raw/refs/heads/repo/index.pb" |
-        "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb" |
-        "https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/index.pb") {
+    if !super::extension_languages::official_keiyoushi_index(index).is_some_and(|url|
+        url.ends_with("/index.pb")||url.ends_with("/index.json")) {
         return None;
     }
     extension_download(download, suffix).ok()?;
@@ -209,6 +206,89 @@ fn download_candidate(index: &str, download: &str, suffix: &str) -> Result<Vec<u
 pub(crate) fn download_reviewed_keiyoushi_jar(index:&str,download:&str)->Result<Vec<u8>,&'static str>{
     if keiyoushi_release_filename(index,download,".jar").is_none(){return Err(DOWNLOAD_UNAVAILABLE);}
     download_candidate(index,download,".jar")
+}
+
+#[cfg(feature="native-reader")]
+pub(crate) fn reviewed_keiyoushi_jar(index:&str,download:&str)->bool{
+    keiyoushi_release_filename(index,download,".jar").is_some()
+}
+/// Exact native official release asset receipt; a missing published SHA is
+/// distinguishable from a failed/ambiguous lookup. Size stays mandatory.
+#[cfg(any(test,feature="native-reader"))]
+pub(crate) struct OfficialJarMetadata{url:String,tag:String,asset_id:u64,size:usize,sha:Option<String>}
+#[cfg(feature="native-reader")]
+impl OfficialJarMetadata{
+    pub(crate) fn url(&self)->&str{&self.url}
+    pub(crate) fn size(&self)->usize{self.size}
+    pub(crate) fn sha(&self)->Option<&str>{self.sha.as_deref()}
+}
+#[cfg(any(test,feature="native-reader"))]
+fn public_jar_release_tag<'a>(index:&str,url:&'a str)->Option<(&'a str,&'a str)>{
+    let name=keiyoushi_release_filename(index,url,".jar")?;
+    let (tag,_)=url.strip_prefix("https://github.com/keiyoushi/extensions/releases/download/")?.split_once('/')?;
+    Some((tag,name))
+}
+#[cfg(any(test,feature="native-reader"))]
+fn decode_asset(index:&str,url:&str,assets:&[Value])->Result<Option<OfficialJarMetadata>,&'static str>{
+    const ERR:&str="The exact official Keiyoushi release asset metadata could not be verified.";
+    let (tag,name)=public_jar_release_tag(index,url).ok_or(ERR)?;
+    if assets.len()>2000{return Err(ERR);}
+    let mut matching=assets.iter().filter(|a|a["name"]==name||a["browser_download_url"]==url);
+    let Some(a)=matching.next() else{return Ok(None);};
+    if matching.next().is_some()||a["name"]!=name||a["browser_download_url"]!=url||a["state"]!="uploaded"{return Err(ERR);}
+    let asset_id=a["id"].as_u64().filter(|n|*n>0).ok_or(ERR)?;
+    let size=a["size"].as_u64().filter(|n|*n>0&&*n<=MAX_EXTENSION).ok_or(ERR)? as usize;
+    let sha=match a.get("digest"){
+        None|Some(Value::Null)=>None,
+        Some(Value::String(raw))=>Some(raw.strip_prefix("sha256:").filter(|s|s.len()==64&&s.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))).ok_or(ERR)?.to_owned()),
+        _=>return Err(ERR),
+    };
+    Ok(Some(OfficialJarMetadata{url:url.into(),tag:tag.into(),asset_id,size,sha}))
+}
+#[cfg(any(test,feature="native-reader"))]
+fn decode_official_jar_metadata(index:&str,url:&str,bytes:&[u8])->Result<(u64,Option<OfficialJarMetadata>),&'static str>{
+    const ERR:&str="The exact official Keiyoushi release asset metadata could not be verified.";
+    if bytes.is_empty()||bytes.len()>8*1024*1024{return Err(ERR);}
+    let (tag,_)=public_jar_release_tag(index,url).ok_or(ERR)?;
+    let v:Value=serde_json::from_slice(bytes).map_err(|_|ERR)?;
+    if v["tag_name"]!=tag||v["draft"]!=false||v["prerelease"]!=false{return Err(ERR);}
+    let release=v["id"].as_u64().filter(|n|*n>0).ok_or(ERR)?;
+    let assets=v["assets"].as_array().ok_or(ERR)?;
+    Ok((release,decode_asset(index,url,assets)?))
+}
+#[cfg(feature="native-reader")]
+pub(crate) fn official_keiyoushi_jar_metadata(index:&str,url:&str)->Result<OfficialJarMetadata,&'static str>{
+    const ERR:&str="The exact official Keiyoushi release asset metadata could not be verified.";
+    let (tag,_)=public_jar_release_tag(index,url).ok_or(ERR)?;
+    let deadline=Instant::now()+Duration::from_secs(30);
+    let fetch=|endpoint:&str|->Result<Vec<u8>,&'static str>{
+        let remaining=deadline.checked_duration_since(Instant::now()).ok_or(ERR)?;
+        let agent:ureq::Agent=ureq::Agent::config_builder().https_only(true).proxy(None).max_redirects(0)
+            .http_status_as_error(false).timeout_global(Some(remaining.min(Duration::from_secs(8)))).build().into();
+        let mut response=agent.get(endpoint).header("Accept","application/vnd.github+json")
+            .header("User-Agent","TSUGI Reader").header("Connection","close").call().map_err(|_|ERR)?;
+        if response.status().as_u16()!=200{return Err(ERR);}
+        let mut bytes=Vec::new();response.body_mut().as_reader().take(8*1024*1024+1).read_to_end(&mut bytes).map_err(|_|ERR)?;
+        if bytes.is_empty()||bytes.len()>8*1024*1024{return Err(ERR);}
+        Ok(bytes)
+    };
+    let endpoint=format!("https://api.github.com/repos/keiyoushi/extensions/releases/tags/{tag}");
+    let (release,inline)=decode_official_jar_metadata(index,url,&fetch(&endpoint)?)?;
+    if let Some(asset)=inline{return Ok(asset);}
+    // GitHub may omit later assets in the embedded release response. Only
+    // fixed repo/release ID pages are permitted, bounded by deadline and count.
+    let mut found=None;
+    for page in 1..=20{
+        let endpoint=format!("https://api.github.com/repos/keiyoushi/extensions/releases/{release}/assets?per_page=100&page={page}");
+        let bytes=fetch(&endpoint)?;
+        let assets:Vec<Value>=serde_json::from_slice(&bytes).map_err(|_|ERR)?;
+        if assets.len()>100{return Err(ERR);}
+        if let Some(asset)=decode_asset(index,url,&assets)?{
+            if found.replace(asset).is_some(){return Err(ERR);}
+        }
+        if assets.len()<100{return found.ok_or(ERR);}
+    }
+    Err(ERR)
 }
 
 fn source_ids(record: &Value) -> Result<BTreeSet<String>, &'static str> {
@@ -1001,5 +1081,32 @@ mod tests {
         drop(managed);
         fs::remove_dir_all(data).unwrap();
         eprintln!("PASS: exact reviewed v2 update preserved source/library/chapter/category state and real JVM settings; incompatible v3 settings writes were proven, rolled back exactly, and restored v2 state survived restart.");
+    }
+}
+
+#[cfg(test)]
+mod native_public_asset_tests{
+    use super::*;
+    #[test]
+    fn exact_public_asset_metadata_no_fabricated_digest(){
+        let index="https://github.com/keiyoushi/extensions/raw/refs/heads/repo/index.json";
+        let url="https://github.com/keiyoushi/extensions/releases/download/tag-1/owned.jar";
+        let asset=json!({"name":"owned.jar","browser_download_url":url,"id":27,"size":1234,"state":"uploaded","digest":format!("sha256:{}","a".repeat(64))});
+        let release=json!({"id":12,"tag_name":"tag-1","draft":false,"prerelease":false,"assets":[asset.clone()]});
+        let (id,proof)=decode_official_jar_metadata(index,url,&serde_json::to_vec(&release).unwrap()).unwrap();
+        let proof=proof.unwrap();assert_eq!(id,12);assert_eq!(proof.asset_id,27);assert_eq!(proof.tag,"tag-1");
+        assert_eq!(proof.url,url);assert_eq!(proof.size,1234);assert_eq!(proof.sha.as_deref(),Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+        let mut no_digest=asset.clone();no_digest["digest"]=Value::Null;
+        assert!(decode_asset(index,url,&[no_digest]).unwrap().unwrap().sha.is_none());
+        let mut absent=asset.clone();absent.as_object_mut().unwrap().remove("digest");
+        assert!(decode_asset(index,url,&[absent]).unwrap().unwrap().sha.is_none());
+        for (field,bad) in [("digest",json!("sha512:bad")),("size",json!(0)),("browser_download_url",json!("https://example.invalid/owned.jar")),("state",json!("new"))]{
+            let mut row=asset.clone();row[field]=bad;assert!(decode_asset(index,url,&[row]).is_err());
+        }
+        assert!(decode_asset(index,url,&[asset.clone(),asset.clone()]).is_err());
+        assert!(decode_asset("https://fixture.invalid/index.pb",url,&[asset.clone()]).is_err());
+        assert!(decode_asset(index,"https://github.com/keiyoushi/extensions/releases/download/../owned.jar",&[asset]).is_err());
+        let mut wrong=release.clone();wrong["tag_name"]=json!("tag-2");
+        assert!(decode_official_jar_metadata(index,url,&serde_json::to_vec(&wrong).unwrap()).is_err());
     }
 }

@@ -134,7 +134,55 @@ fn legacy_packages(bytes: &[u8]) -> Option<Packages> {
     Some(result)
 }
 
-fn direct_index(index: &str) -> Option<url::Url> {
+/// Exact public Keiyoushi index aliases. Canonicalizing these known forms
+/// avoids duplicate repository identities without following arbitrary GitHub
+/// redirects. Legacy JSON formats remain metadata-only when available.
+pub(crate) fn official_keiyoushi_index(index:&str)->Option<&'static str>{
+    match index{
+        "https://github.com/keiyoushi/extensions/raw/repo/index.pb"|
+        "https://github.com/keiyoushi/extensions/raw/refs/heads/repo/index.pb"|
+        "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"|
+        "https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/index.pb"
+            =>Some("https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/index.pb"),
+        "https://github.com/keiyoushi/extensions/raw/repo/index.json"|
+        "https://github.com/keiyoushi/extensions/raw/refs/heads/repo/index.json"|
+        "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json"|
+        "https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/index.json"
+            =>Some("https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/index.json"),
+        "https://github.com/keiyoushi/extensions/raw/repo/index.min.json"|
+        "https://github.com/keiyoushi/extensions/raw/refs/heads/repo/index.min.json"|
+        "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json"|
+        "https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/index.min.json"
+            =>Some("https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/index.min.json"),
+        "https://github.com/keiyoushi/extensions/raw/repo/repo.json"|
+        "https://github.com/keiyoushi/extensions/raw/refs/heads/repo/repo.json"|
+        "https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json"|
+        "https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/repo.json"
+            =>Some("https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/repo.json"),
+        _=>None,
+    }
+}
+#[cfg(feature="native-reader")]
+pub(crate) fn fetch_public_keiyoushi_index(index:&str)->Result<Vec<u8>,&'static str>{
+    use std::{io::Read,time::Duration};
+    const ERR:&str="The official Keiyoushi index is unavailable. Use its current index.pb address.";
+    const LIMIT:u64=8*1024*1024;
+    let url=official_keiyoushi_index(index).ok_or("Only the reviewed public Keiyoushi repository is supported by this Reader.")?;
+    let agent:ureq::Agent=ureq::Agent::config_builder().https_only(true).proxy(None).max_redirects(0)
+        .http_status_as_error(false).timeout_global(Some(Duration::from_secs(15))).build().into();
+    let mut response=agent.get(url).header("Accept","application/octet-stream").header("Connection","close").call().map_err(|_|ERR)?;
+    if response.status().as_u16()!=200{return Err(ERR);}
+    let mut body=Vec::new();response.body_mut().as_reader().take(LIMIT+1).read_to_end(&mut body).map_err(|_|ERR)?;
+    if body.is_empty()||body.len() as u64>LIMIT{return Err(ERR);}
+    Ok(body)
+}
+#[cfg(feature="native-reader")]
+pub(crate) fn native_repository_direct_index(index:&str)->Option<url::Url>{
+    if super::repository_index(index).ok()?.as_str()!=index{return None;}
+    direct_index(index)
+}
+pub(crate) fn direct_index(index: &str) -> Option<url::Url> {
+    if let Some(direct)=official_keiyoushi_index(index){return url::Url::parse(direct).ok();}
     let validated = super::repository_index(index).ok()?;
     if validated.host_str() == Some("github.com") {
         let parts: Vec<_> = validated.path_segments()?.collect();
@@ -262,3 +310,24 @@ mod tests {
 #[cfg(any(test,feature="native-reader-experiment"))]
 #[path = "read_extension_store_lab.rs"]
 pub(crate) mod store_catalogue_lab;
+
+#[cfg(test)]
+mod native_keiyoushi_alias_tests{
+    use super::*;
+    #[test]
+    fn exact_public_aliases_and_legacy_metadata_formats(){
+        for file in ["index.pb","index.json","index.min.json","repo.json"]{
+            let canonical=format!("https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/{file}");
+            for base in ["https://github.com/keiyoushi/extensions/raw/repo/","https://github.com/keiyoushi/extensions/raw/refs/heads/repo/",
+                "https://raw.githubusercontent.com/keiyoushi/extensions/repo/","https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/"]{
+                let input=format!("{base}{file}");
+                assert_eq!(official_keiyoushi_index(&input),Some(canonical.as_str()));
+                assert_eq!(direct_index(&input).unwrap().as_str(),canonical);
+            }
+        }
+        for bad in ["https://github.com/keiyoushi/extensions/raw/main/index.pb","https://github.com/keiyoushi/extensions/raw/repo/index.pb?x=1",
+            "https://github.com/other/extensions/raw/repo/index.pb","http://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"]{
+            assert!(official_keiyoushi_index(bad).is_none());
+        }
+    }
+}

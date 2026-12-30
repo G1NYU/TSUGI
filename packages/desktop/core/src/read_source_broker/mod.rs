@@ -32,7 +32,7 @@ const MAX_OPERATION: Duration = Duration::from_secs(20);
 #[serde(rename_all = "UPPERCASE")]
 pub(crate) enum Method { Get, Head, Post }
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind { Document, Image }
+pub(crate) enum Kind { Document, Image, RepositoryMetadata }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure { Rejected, Busy, Cancelled, Timeout, Unavailable, AccessDenied, TooLarge, UnsupportedContent }
 
@@ -75,6 +75,8 @@ struct Policy {
     referrer_hosts: Vec<String>,
     operation_referrer: Option<String>,
     min_gap: Duration,
+    allow_redirect: bool,
+    canonical_query: bool,
 }
 struct Admitted<'a> {
     url: Url,
@@ -134,10 +136,36 @@ fn public_url(raw: &str) -> Result<Url, Failure> {
         !domain(host) { return Err(Failure::Rejected); }
     Ok(url)
 }
+const MAX_REPOSITORY_INDEX:usize=8*1024*1024;
+/// Native metadata inspection only: caller has confirmed this exact direct
+/// repository origin before transfer. No extension route, auth or delegation.
+pub(crate) fn fetch_reviewed_repository_index(exact_url:&str,cancel:&AtomicBool)->Result<Vec<u8>,Failure>{
+    fetch_repository_index_with(exact_url,cancel,public_agent)
+}
+fn fetch_repository_index_with(exact_url:&str,cancel:&AtomicBool,make:impl FnOnce(&str,Duration,usize)->Attempt)->Result<Vec<u8>,Failure>{
+    let url=public_url(exact_url)?;
+    if exact_url!=url.as_str()||url.query().is_some()||
+        !matches!(url.path_segments().and_then(|s|s.last()),Some("index.pb"|"index.min.json"|"repo.json")){
+        return Err(Failure::Rejected);
+    }
+    let deadline=Instant::now()+Duration::from_secs(15);
+    let time=remaining(cancel,deadline)?;
+    let host=url.host_str().ok_or(Failure::Rejected)?.to_owned();
+    let route=Route{host,path:url.path().to_owned(),methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::RepositoryMetadata,
+        max_response:MAX_REPOSITORY_INDEX,referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None,expected_query:None};
+    let attempt=make(&route.host,time,MAX_REPOSITORY_INDEX);
+    let admitted=Admitted{url,route:&route,headers:vec![]};
+    match cancellable_send(attempt,&admitted,Method::Get,&[],cancel,deadline)?{
+        Hop::Reply{status:200,body,..} if !body.is_empty()=>Ok(body),
+        Hop::Redirect(_)=>Err(Failure::Rejected),
+        _=>Err(Failure::Unavailable)
+    }
+}
+
 fn check_query(url: &Url, route: &Route) -> Result<(), Failure> {
     let mut keys = HashSet::new();
     for (key, value) in url.query_pairs() {
-        if !route.query_keys.contains(&key.as_ref()) || !keys.insert(key.into_owned()) ||
+        if !(route.query_keys.contains(&key.as_ref())||route.expected_query.as_ref().is_some_and(|q|q.contains_key(key.as_ref()))) || !keys.insert(key.into_owned()) ||
             value.len() > 1024 || value.chars().any(|c| c.is_control()) {
             return Err(Failure::Rejected);
         }
@@ -161,7 +189,9 @@ fn clean_headers(policy: &Policy, route: &Route, method: Method, headers: &[Head
         if !names.insert(name.clone()) { return Err(Failure::Rejected); }
         let mut value=h.value.clone();
         match name.as_str() {
+            "accept" | "accept-language" if policy.canonical_query=>continue,
             "accept" | "accept-language" => (),
+            "x-requested-with" if h.value == "XMLHttpRequest"&&policy.canonical_query=>continue,
             "x-requested-with" if h.value == "XMLHttpRequest" => (),
             "content-type" if method == Method::Post && matches!(h.value.as_str(),"application/json"|"application/json; charset=utf-8") => {
                 let PostFields(object)=serde_json::from_slice::<PostFields>(body).map_err(|_|Failure::Rejected)?;
@@ -199,6 +229,7 @@ fn clean_headers(policy: &Policy, route: &Route, method: Method, headers: &[Head
         }
         result.push((name, value));
     }
+    if policy.canonical_query{result.push(("accept".into(),if route.kind==Kind::Image{"image/png,image/jpeg,image/webp,image/gif,image/avif"}else{"application/json,text/html,text/plain,application/xhtml+xml"}.into()));}
     if route.require_rsc&&!rsc_seen{return Err(Failure::Rejected);}
     if method == Method::Post {
         if !post_type || body.is_empty() || body.len() > MAX_REQUEST_BODY { return Err(Failure::Rejected); }
@@ -281,7 +312,7 @@ impl Policy {
             }
             let url = public_url(&format!("https://{}{}", r.host, sample))?;
             if !domain(&r.host) || url.host_str() != Some(r.host.as_str()) || url.path()!=sample || url.query().is_some() ||
-                r.methods.is_empty() || r.max_response == 0 ||
+                r.methods.is_empty() || r.max_response == 0 || r.kind==Kind::RepositoryMetadata ||
                 r.max_response > (if r.kind == Kind::Image { MAX_IMAGE } else { MAX_DOCUMENT }) ||
                 r.query_keys.iter().chain(r.post_keys.iter()).any(|k|!approved_key(k)) ||
                 (r.methods.contains(&Method::Post) && r.post_keys.is_empty()) ||
@@ -289,17 +320,20 @@ impl Policy {
                 return Err(Failure::Rejected);
             }
         }
-        Ok(Self { source: source.to_owned(), routes, referrer_hosts, operation_referrer:None, min_gap })
+        Ok(Self { source: source.to_owned(), routes, referrer_hosts, operation_referrer:None, min_gap,allow_redirect:true,canonical_query:false })
     }
     fn route(&self, raw: &str, method: Method) -> Result<(Url, &Route), Failure> {
-        let url = public_url(raw)?;
+        let mut url = public_url(raw)?;
         let mut matches=self.routes.iter().filter(|r| {
             url.host_str() == Some(r.host.as_str()) && path_matches(&r.path,url.path()) && r.methods.contains(&method) && r.request_shape.is_none_or(|f|f(&url))
         });
         let route=matches.next().ok_or(Failure::Rejected)?;
         if matches.next().is_some(){return Err(Failure::Rejected);}
         check_query(&url, route)?;
-        if route.expected_query.as_ref().is_some_and(|expected|url.query_pairs().map(|(k,v)|(k.into_owned(),v.into_owned())).collect::<std::collections::BTreeMap<_,_>>()!=*expected){return Err(Failure::Rejected);}
+        if let Some(expected)=&route.expected_query{
+            if url.query_pairs().map(|(k,v)|(k.into_owned(),v.into_owned())).collect::<std::collections::BTreeMap<_,_>>()!=*expected{return Err(Failure::Rejected);}
+            if self.canonical_query{url.set_query(None);if !expected.is_empty(){url.query_pairs_mut().extend_pairs(expected);}}
+        }
         Ok((url, route))
     }
     fn admit(&self, req: &WireRequest, body: &[u8]) -> Result<Admitted<'_>, Failure> {
@@ -350,7 +384,7 @@ impl Broker {
             match send(&admitted,req.method,body,time)? {
                 Hop::Reply{status,mime,body}=>return Ok(Reply{seq:req.seq,source:self.policy.source.clone(),status,mime,body}),
                 Hop::Redirect(location)=>{
-                    if hops>=MAX_HOPS{return Err(Failure::Rejected);}hops+=1;
+                    if !self.policy.allow_redirect||hops>=MAX_HOPS{return Err(Failure::Rejected);}hops+=1;
                     // Revalidate against exact approved route and same origin, not merely public DNS.
                     if location.bytes().any(|b|b.is_ascii_control()||b==b'\\') || location.split('?').next().unwrap_or("").split('/').any(|p|matches!(p,"."|"..")) || location.contains('%') && ["%2f","%5c","%2e","%00","%0d","%0a","%25"].iter().any(|v|location.to_ascii_lowercase().contains(v)) {
                         return Err(Failure::Rejected);
@@ -492,9 +526,13 @@ impl SourceBroker{
     // Private to the broker module and reviewed profile child module. A
     // profile may attach one exact native stored page locator to one operation.
     fn begin_routes(&self,actor:ActorBinding,outer_seq:u64,op:ReaderOp,referrer:Option<&str>,deadline:Instant,routes:Vec<Route>)->Result<BrokerOperation<'_>,Failure>{
+        self.begin_routes_mode(actor,outer_seq,op,referrer,deadline,routes,false)
+    }
+    fn begin_routes_mode(&self,actor:ActorBinding,outer_seq:u64,op:ReaderOp,referrer:Option<&str>,deadline:Instant,routes:Vec<Route>,strict_manifest:bool)->Result<BrokerOperation<'_>,Failure>{
         if actor.source!=self.source||actor.package_sha256!=self.package_sha256||actor.generation==0||
             outer_seq==0||outer_seq>i64::MAX as u64||deadline<=Instant::now(){return Err(Failure::Rejected);}
         let mut policy=Policy::new(&self.policy.source,routes,self.policy.referrer_hosts.clone(),self.policy.min_gap)?;
+        if strict_manifest{policy.allow_redirect=false;policy.canonical_query=true;}
         if let Some(raw)=referrer{
             let url=public_url(raw)?;
             if raw!=url.as_str()||url.query().is_some()||
@@ -575,5 +613,6 @@ impl BrokerOperation<'_>{
 }
 
 pub(crate) mod profiles;
+pub(crate) mod manifest;
 #[cfg(test)]
 mod tests;

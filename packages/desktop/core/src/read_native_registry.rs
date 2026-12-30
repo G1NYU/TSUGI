@@ -105,9 +105,19 @@ impl InstallCandidate{
 struct Active{repo:String,signer:String,code:i64,sha:String,metadata:Package}
 #[derive(Clone)]
 struct RowOffer{repo:String,approved:Option<String>,signer:Option<String>,metadata:Package}
-fn admissible(row:&RowOffer)->bool{row.approved.is_some()&&row.approved==row.signer&&eligible_jar(&row.metadata)}
-fn can_update(active:&Active,row:&RowOffer)->bool{
-    active.repo==row.repo&&row.approved.as_deref()==Some(active.signer.as_str())&&admissible(row)
+type PolicyAvailability<'a>=Option<&'a dyn Fn(&str,i64,&BTreeSet<String>)->bool>;
+fn transport_supported(package:&str,row:&RowOffer,policy:PolicyAvailability<'_>)->bool{
+    #[cfg(feature="native-reader")]
+    {return row.metadata.jar_url.as_deref().is_some_and(|url|crate::read_runtime::reviewed_keiyoushi_jar(&row.repo,url))
+        &&code(&row.metadata.code).is_ok_and(|version|version<=i64::from(i32::MAX)
+            &&row.metadata.sources.len()<=128
+            &&policy.is_some_and(|check|check(package,version,&ids(&row.metadata))));}
+    #[cfg(not(feature="native-reader"))]
+    {let _=(package,row,policy);true}
+}
+fn admissible(package:&str,row:&RowOffer,policy:PolicyAvailability<'_>)->bool{row.approved.is_some()&&row.approved==row.signer&&eligible_jar(&row.metadata)&&transport_supported(package,row,policy)}
+fn can_update(package:&str,active:&Active,row:&RowOffer,policy:PolicyAvailability<'_>)->bool{
+    active.repo==row.repo&&row.approved.as_deref()==Some(active.signer.as_str())&&admissible(package,row,policy)
         &&code(&row.metadata.code).is_ok_and(|n|n>active.code)&&ids(&active.metadata).is_subset(&ids(&row.metadata))
 }
 fn active(state:&NativeReaderState,package:&str)->Result<Option<Active>>{
@@ -223,6 +233,10 @@ impl NativeReaderState{
     }
     pub fn extension_catalogue(&self,offset:u32,term:&str,store:Option<&str>,languages:&[String],installed:Option<bool>,
         updates_only:bool,obsolete_only:bool,content:Option<ReadContentWarning>)->Result<Value>{
+        self.extension_catalogue_checked(offset,term,store,languages,installed,updates_only,obsolete_only,content,None)
+    }
+    fn extension_catalogue_checked(&self,offset:u32,term:&str,store:Option<&str>,languages:&[String],installed:Option<bool>,
+        updates_only:bool,obsolete_only:bool,content:Option<ReadContentWarning>,policy:PolicyAvailability<'_>)->Result<Value>{
         if offset>100000||term.len()>512||languages.len()>256||languages.iter().any(|x|!language(x))
             ||term.chars().any(char::is_control){return Err("Invalid Reader extension filter.");}
         if let Some(store)=store{
@@ -253,7 +267,7 @@ impl NativeReaderState{
             let ambiguous=owned.is_none()&&offers.len()>1;
             let metadata=owned.as_ref().map(|a|&a.metadata).or_else(||exact.map(|r|&r.metadata)).ok_or(INVALID)?;
             let obsolete=owned.is_some()&&exact.is_none();
-            let update=owned.as_ref().zip(exact).is_some_and(|(a,r)|can_update(a,r));
+            let update=owned.as_ref().zip(exact).is_some_and(|(a,r)|can_update(&pkg,a,r,policy));
             if installed.is_some_and(|b|b!=owned.is_some())||updates_only&&!update||obsolete_only&&!obsolete
                 ||(!metadata.name.to_lowercase().contains(&needle)&&!pkg.to_lowercase().contains(&needle)){continue;}
             let langs=package_languages(metadata);
@@ -264,12 +278,14 @@ impl NativeReaderState{
             if content.as_ref().is_some_and(|c|warn!=Some(match c{ReadContentWarning::Safe=>"SAFE",ReadContentWarning::Mixed=>"MIXED",ReadContentWarning::Nsfw=>"NSFW"})){continue;}
             if total>=offset as usize&&nodes.len()<100{
                 let admission=if owned_elsewhere{"owned-elsewhere"}else if ambiguous{"ambiguous"}else if obsolete{"obsolete"}else if owned.is_some(){"installed"}
-                    else if exact.is_some_and(admissible){"review-required"}else if !eligible_jar(metadata){"metadata-only"}else{"untrusted"};
+                    else if exact.is_some_and(|r|admissible(&pkg,r,policy)){"review-required"}else if !eligible_jar(metadata)||exact.is_some_and(|r|!transport_supported(&pkg,r,policy)){"metadata-only"}else{"untrusted"};
                 nodes.push(json!({"pkgName":pkg,"name":metadata.name,"lang":package_lang(metadata),
                     "versionName":metadata.version,"versionCodeLong":metadata.code,
                     "storeIndexUrl":if ambiguous{None}else{owned.as_ref().map(|a|a.repo.as_str()).or_else(||exact.map(|r|r.repo.as_str()))},
                     "isInstalled":owned.is_some(),"isObsolete":obsolete,"hasUpdate":update,"contentWarning":warn,
-                    "admission":admission,"repositoryCount":offers.len()}));
+                    "admission":admission,"admissionReason":if admission=="metadata-only"{Some(if !eligible_jar(metadata){
+                        "This repository offers metadata only, an APK, or an unsupported extension version."
+                    }else{"This package/version/source set does not yet have a reviewed native execution policy."})}else{None},"repositoryCount":offers.len()}));
             }
             total+=1;
         }
@@ -317,6 +333,9 @@ impl NativeReaderState{
     // Read-only inventory of genuinely activated records, never catalogue-only
     // IDs. The actual host must independently verify runtime inventory before use.
     pub fn registry_source_inventory(&self)->Result<Value>{
+        self.registry_source_inventory_checked(None)
+    }
+    fn registry_source_inventory_checked(&self,policy:PolicyAvailability<'_>)->Result<Value>{
         let mut rows=vec![Self::local_source()];
         let mut q=db(self.db.prepare("SELECT s.id,a.package,a.repo,a.metadata,r.registered,r.signer,r.approved_signer,e.metadata,a.signer,a.code,a.sha
             FROM extension_source s JOIN extension_active a ON a.package=s.package JOIN extension_repo r ON r.index_url=a.repo
@@ -326,9 +345,9 @@ impl NativeReaderState{
             r.get::<_,String>(8)?,r.get::<_,i64>(9)?,r.get::<_,String>(10)?))))?;
         for value in values{let (id,pkg,repo,text,registered,signer,approved,current,active_signer,active_code,active_sha)=db(value)?;let p=stored_package(&text)?;
             let obsolete=!registered||current.is_none();
-            let update=if registered{current.as_deref().map(stored_package).transpose()?.is_some_and(|metadata|can_update(
+            let update=if registered{current.as_deref().map(stored_package).transpose()?.is_some_and(|metadata|can_update(&pkg,
                 &Active{repo:repo.clone(),signer:active_signer,code:active_code,sha:active_sha,metadata:p.clone()},
-                &RowOffer{repo:repo.clone(),approved,signer,metadata}))}else{false};
+                &RowOffer{repo:repo.clone(),approved,signer,metadata},policy))}else{false};
             let src=p.sources.iter().find(|s|s.id==id).ok_or(INVALID)?;
             if rows.len()>=1000{return Err("Reader source inventory exceeded its supported limit.");}
             rows.push(json!({"id":id,"name":src.name,"displayName":src.name,"lang":src.language,

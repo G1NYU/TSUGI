@@ -22,6 +22,10 @@ pub(crate) mod extension_languages;
 mod extension_update;
 #[cfg(feature="native-reader-experiment")]
 pub(crate) use extension_update::download_reviewed_keiyoushi_jar;
+#[cfg(feature="native-reader")]
+pub(crate) use extension_update::{reviewed_keiyoushi_jar,official_keiyoushi_jar_metadata,OfficialJarMetadata};
+#[cfg(feature="native-reader")]
+pub(crate) use extension_languages::{fetch_public_keiyoushi_index,official_keiyoushi_index,native_repository_direct_index};
 pub use extension_update::ExtensionUpdateReview;
 
 #[path = "read_download_cleanup.rs"]
@@ -1062,7 +1066,8 @@ fn repository_index(value: &str) -> Result<url::Url, &'static str> {
         || !host.contains('.')
         || host.ends_with(".localhost")
         || host.ends_with(".local")
-        || !["/index.pb", "/repo.json", "/index.min.json"].iter().any(|suffix| parsed.path().ends_with(suffix))
+        || (!["/index.pb", "/repo.json", "/index.min.json"].iter().any(|suffix| parsed.path().ends_with(suffix))
+            && extension_languages::official_keiyoushi_index(value).is_none())
     {
         return Err(invalid);
     }

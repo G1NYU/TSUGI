@@ -199,6 +199,7 @@ fn acceptable_mime(raw: &str, kind: Kind) -> Option<String> {
     match kind {
         Kind::Document if matches!(mime.as_str(),"application/json"|"text/html"|"application/xhtml+xml"|"text/plain"|"text/x-component")=>Some(mime),
         Kind::Image if matches!(mime.as_str(),"image/png"|"image/jpeg"|"image/webp"|"image/gif"|"image/avif")=>Some(mime),
+        Kind::RepositoryMetadata if matches!(mime.as_str(),"application/json"|"text/plain"|"application/octet-stream"|"application/x-protobuf"|"application/protobuf"|"application/gzip"|"application/x-gzip")=>Some(mime),
         _=>None,
     }
 }

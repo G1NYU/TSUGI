@@ -352,6 +352,12 @@ pub enum ReadAction {
     DeviceSyncDisconnect,
     Sources,
     SourceInventory,
+    #[cfg(all(windows,feature="native-reader"))]
+    SourcePermissions { source: String },
+    #[cfg(all(windows,feature="native-reader"))]
+    ReviewSourcePermissions { source: String },
+    #[cfg(all(windows,feature="native-reader"))]
+    RevokeSourcePermissions { source: String },
     OpenSourceWebview { source: String },
     SourcePreferences { source: String },
     ApplySourcePreference { review_id: String, control_id: String, value: SourcePreferenceValue },
@@ -440,6 +446,20 @@ mod reading_metadata_tests {
         assert!(matches!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"history","home":true})).unwrap(), ReadAction::History { home: true }));
         assert!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"history","home":"yes"})).is_err());
         assert!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"history","home":true,"path":"outside"})).is_err());
+    }
+
+    #[cfg(all(windows,feature="native-reader"))]
+    #[test]
+    fn native_source_permission_bridge_has_no_renderer_authority(){
+        for kind in ["source-permissions","review-source-permissions","revoke-source-permissions"]{
+            assert!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":kind,"source":"-9223372036854775808"})).is_ok());
+            for field in ["url","origin","approve","capabilities","packageSha256","catalogSha256"]{
+                let mut value=serde_json::json!({"kind":kind,"source":"-9223372036854775808"});
+                value[field]=serde_json::json!(true);
+                assert!(serde_json::from_value::<ReadAction>(value).is_err());
+            }
+            assert!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":kind,"source":9223372036854775807i64})).is_err());
+        }
     }
 
     #[test]
