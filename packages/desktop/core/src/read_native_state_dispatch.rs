@@ -38,6 +38,10 @@ pub fn dispatch(state:&mut NativeReaderState, action:ReadAction, manifest_digest
         ReadAction::AssignCategory{manga_id,category_id,assigned} => state.assign_category(manga_id,category_id,assigned),
         ReadAction::CachedManga{id} => state.cached_manga(id),
         ReadAction::BackupManga{id} => state.backup_manga(id),
+        ReadAction::Manga{id} => match state.is_local_manga(id) {
+            Ok(true)=>state.cached_manga(id),Ok(false)=>return Err(ReadAction::Manga{id}),Err(e)=>Err(e),
+        },
+        ReadAction::Catalogue{source,page,mode,query} if source=="0" => state.local_catalogue(page,&mode,query.as_deref()),
         ReadAction::SetLibrary{id,in_library} => state.set_library(id,in_library),
         ReadAction::ChapterFlags{ids,read,bookmarked} => state.chapter_flags(&ids,read,bookmarked),
         ReadAction::DownloadStatus{} => state.download_status(),
@@ -90,6 +94,46 @@ mod tests{
         assert!(open_private_reader(&root).is_err());
         assert!(db_file.exists());
         std::fs::remove_dir_all(parent).unwrap();
+    }
+    #[cfg(windows)]
+    #[test]
+    fn actual_local_cbz_read_action_parity(){
+        use std::{io::{Cursor,Write},fs::File};
+        use crate::read_native_state::ChapterManifest;
+        let mut n=[0u8;16];getrandom::fill(&mut n).unwrap();
+        let parent=std::env::temp_dir().join(format!("tsugi-local-action-{}",u128::from_ne_bytes(n)));
+        std::fs::create_dir(&parent).unwrap();
+        let (mut state,downloads)=open_private_reader(&parent.join("native-reader-v1")).unwrap();
+        let image=image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(2,2,image::Rgba([91,31,190,255])));
+        let mut bytes=Cursor::new(Vec::new());image.write_to(&mut bytes,image::ImageFormat::Png).unwrap();
+        let selected=parent.join("Owned local QA.cbz");
+        let mut zip=zip::ZipWriter::new(File::create(&selected).unwrap());
+        zip.start_file("1.png",zip::write::SimpleFileOptions::default()).unwrap();zip.write_all(bytes.get_ref()).unwrap();zip.finish().unwrap();
+        let review=state.review_local_import(&downloads,&selected).unwrap();
+        let token=review.id().to_owned();
+        let result=state.apply_local_import(&downloads,review,&token).unwrap();
+        let manga=result["mangaId"].as_i64().unwrap() as i32;
+        let run=|s:&mut NativeReaderState,v:Value,digest|{
+            dispatch(s,serde_json::from_value::<ReadAction>(v).unwrap(),digest).ok().unwrap()
+        };
+        let cat=run(&mut state,json!({"kind":"catalogue","source":"0","page":1,"mode":"popular"}),None).unwrap();
+        assert_eq!(cat["mangas"][0]["id"],manga);
+        let details=run(&mut state,json!({"kind":"manga","id":manga}),None).unwrap();
+        let ch=details["chapters"][0]["id"].as_i64().unwrap() as i32;
+        assert_eq!(details["manga"]["sourceId"],"0");
+        assert!(state.open_chapter(ch,ChapterManifest{source:"0",manga_locator:"fake",chapter_locator:"fake",pages:1,digest:[0;32]}).is_err());
+        let open=state.open_local_chapter(&downloads,ch).unwrap();
+        let token=open["session"].as_str().unwrap();
+        let (_,digest)=state.offline_pages(&downloads,ch).unwrap();
+        assert_eq!(state.offline_page(&downloads,ch,0).unwrap(),*bytes.get_ref());
+        state.record_verified_page(ch,token,digest,0).unwrap();
+        run(&mut state,json!({"kind":"progress","chapterId":ch,"session":token,"index":0,"finished":true}),Some(digest)).unwrap();
+        assert_eq!(run(&mut state,json!({"kind":"history","home":true}),None).unwrap()["nodes"][0]["isRead"],true);
+        assert_eq!(run(&mut state,json!({"kind":"backup-manga","id":manga}),None).unwrap()["sourceId"],"0");
+        drop(state);
+        let (mut state,downloads)=open_private_reader(&parent.join("native-reader-v1")).unwrap();
+        let open=state.open_local_chapter(&downloads,ch).unwrap();assert_eq!(open["isRead"],true);
+        drop(state);std::fs::remove_dir_all(parent).unwrap();
     }
     #[test]
     fn actual_read_action_json_native_durable_state(){

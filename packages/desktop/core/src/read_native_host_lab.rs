@@ -2,9 +2,10 @@
 //! Uses the exact reviewed ordinary zero-cap AppContainer pre-resume controller.
 //! No publisher JAR or external source may enter this build.
 use crate::{bridge::ReadAction, read_engines::{EngineRoute,project_suwayomi_inventory},
- read_native_state::{NativeReaderState,MangaInput,ChapterInput,ChapterManifest,offline},
+ read_native_state::{NativeReaderState,MangaInput,ChapterInput,ChapterManifest,HostChapterTarget,offline::{self,local::LocalImportReview}},
  read_native_state_dispatch::{dispatch,open_private_reader},
  read_runtime::{PageImage,private_storage::CurrentUser}};
+use crate::read_native_state::offline::worker::{NativeDownloadWorker,DownloadTransport,DownloadManifest,DownloadTick};
 use serde::Deserialize;
 use serde_json::{Value,json};
 use sha2::{Sha256,Digest};
@@ -409,58 +410,155 @@ fn validated_inventory(v:&Value)->Result<(Value,bool),&'static str>{
     let cover=match v.get("capabilities"){None=>false,Some(a) if *a==json!(["cover-by-manga"])=>true,_=>return Err(INVALID)};
     Ok((json!({"nodes":nodes,"totalCount":2,"complete":true}),cover))
 }
-struct OpenSession {id:i32,source:String,token:String,digest:[u8;32],pages:Vec<Value>}
+// One actor-owned transport, shared by interactive reads and the durable
+// worker. The worker borrows only this transport, never an interactive session.
+struct V2Transport {
+ package_root:PathBuf,package:Option<Package>,host:Option<PipeHost>,host_data:PathBuf,
+ inventory:Option<Value>,cover:bool,last_used:Instant,
+}
+impl V2Transport{
+ fn close(&mut self){
+  if let Some(mut h)=self.host.take(){h.close()}
+  self.inventory=None;self.cover=false;
+ }
+ fn ensure(&mut self,stop:&AtomicBool)->Result<(),&'static str>{
+  if stop.load(Ordering::Acquire){return Err(FAILED)}
+  if self.host.is_some(){return Ok(())}
+  if self.package.is_none(){self.package=Some(Package::open(&self.package_root,stop).map_err(|e|{
+    log::warn!("Private Reader fixture: package admission refused");e
+  })?)}
+  let mut host=PipeHost::spawn(self.package.as_mut().ok_or(FAILED)?,&self.host_data)?;
+  let bytes=host.request(Op::Inventory,0,vec![],stop,Duration::from_secs(15)).map_err(|e|{
+    log::warn!("Private Reader fixture: typed inventory response refused");e
+  })?;
+  let value:Value=serde_json::from_slice(&bytes).map_err(|_|INVALID)?;
+  let (inventory,cover)=validated_inventory(&value)?;
+  self.host=Some(host);self.inventory=Some(inventory);self.cover=cover;
+  self.last_used=Instant::now();Ok(())
+ }
+ fn request(&mut self,op:Op,id:i64,body:Value,stop:&AtomicBool)->Result<Vec<u8>,&'static str>{
+  self.ensure(stop)?;
+  let payload=serde_json::to_vec(&body).map_err(|_|INVALID)?;
+  let r=self.host.as_mut().ok_or(FAILED)?.request(op,id,payload,stop,Duration::from_secs(15));
+  self.last_used=Instant::now();
+  if r.is_err(){self.close();}
+  r
+ }
+ fn metadata(&mut self,op:Op,id:i64,body:Value,stop:&AtomicBool)->Result<Value,&'static str>{
+  let bytes=self.request(op,id,body,stop)?;
+  match serde_json::from_slice(&bytes){Ok(v)=>Ok(v),Err(_)=>{self.close();Err(INVALID)}}
+ }
+}
+fn fixture_page_bytes(bytes:Vec<u8>,index:usize)->Result<Vec<u8>,&'static str>{
+ let expected=[
+  "7bebd58c6841585d1471814b6a87ab0ce339ff24c8ef143f110e5a422e41b106",
+  "821681a67aa35c2ac705600e3ec055e35f619d138742e1194fc862a2e40635ac",
+  "d9b4b1c8f20d7d953f177c0af6ab5b47b335b097045faef06a33da88fe1a1ccf"
+ ];
+ if bytes.len()!=75||digest(&bytes)!=*expected.get(index).ok_or(INVALID)?{return Err(INVALID)}
+ Ok(bytes)
+}
+impl DownloadTransport for V2Transport {
+ fn fetch_manifest(&mut self,target:&HostChapterTarget,stop:&AtomicBool)->Result<DownloadManifest,&'static str>{
+  let r=(||{
+   let value=self.metadata(Op::Chapter,native_source(&target.source)?,json!({"chapter":target.raw}),stop)?;
+   let pages=value["pages"].as_array().filter(|p|p.len()==3).ok_or(INVALID)?.clone();
+   for (index,page) in pages.iter().enumerate(){
+    if page["index"].as_u64()!=Some(index as u64)||page["url"]!=format!("/fixture/page{index}")||
+        page["imageUrl"]!=format!("https://fixture.invalid/synthetic{index}.png"){return Err(INVALID)}
+   }
+   let bytes=serde_json::to_vec(&json!({"package":PIN.ok_or(UNAVAILABLE)?,"source":target.source,
+       "manga":target.manga_locator,"chapter":target.chapter_locator,"pages":pages})).map_err(|_|INVALID)?;
+   let digest:[u8;32]=Sha256::digest(&bytes).into();
+   Ok(DownloadManifest{source:target.source.clone(),manga_locator:target.manga_locator.clone(),
+    chapter_locator:target.chapter_locator.clone(),pages,digest})
+  })();
+  if r.is_err(){self.close()}r
+ }
+ fn fetch_page(&mut self,manifest:&DownloadManifest,index:usize,stop:&AtomicBool)->Result<Vec<u8>,&'static str>{
+  let r=(||{
+   let page=manifest.pages.get(index).ok_or(INVALID)?;
+   let bytes=self.request(Op::Page,native_source(&manifest.source)?,json!({"page":page}),stop)?;
+   fixture_page_bytes(bytes,index)
+  })();
+  if r.is_err(){self.close()}r
+ }
+}
+struct OpenSession {
+ id:i32,source:String,token:String,digest:[u8;32],pages:Option<Vec<Value>>,page_count:usize,
+}
 pub struct NativeHostLab {
-    state:NativeReaderState, package_root:PathBuf,package:Option<Package>,host:Option<PipeHost>,
-    host_data:PathBuf,inventory:Option<Value>,cover:bool,last_used:Instant,session:Option<OpenSession>,
+ worker:NativeDownloadWorker,local_review:Option<LocalImportReview>,
+ state:NativeReaderState,transport:V2Transport,session:Option<OpenSession>,
+ downloads:PathBuf,download_pending:bool,download_blocked:bool,
 }
 impl NativeHostLab {
-    pub fn open(profile:&Path)->Result<Self,&'static str>{
-        if profile_path()?.canonicalize().map_err(|_|INVALID)?!=profile.canonicalize().map_err(|_|INVALID)?{return Err(INVALID)}
-        let package_root=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_FIXTURE_BUNDLE").ok_or(UNAVAILABLE)?);
-        if !package_root.is_absolute(){return Err(INVALID)}
-        let (state,_downloads)=open_private_reader(&profile.join("native-reader-fixture-v1"))?;
-        let host_data=profile.join("native-reader-host-fixtures");
-        let user=CurrentUser::get()?;user.create_root(&host_data)?;user.verify(&host_data,true)?;
-        Ok(Self{state,package_root,package:None,host:None,host_data,inventory:None,cover:false,last_used:Instant::now(),session:None})
-    }
-    fn close_host(&mut self){
-        if let Some(mut h)=self.host.take(){h.close()}
-        self.inventory=None;self.cover=false;self.state.set_cover_capability(false);
-    }
-    fn invalidate_session(&mut self){
-        if let Some(s)=self.session.take(){let _=self.state.close_chapter(s.id,&s.token);}
-    }
-    pub fn shutdown(&mut self){self.invalidate_session();self.close_host();}
-    pub fn tick(&mut self){if self.session.is_none()&&self.host.is_some()&&self.last_used.elapsed()>=Duration::from_secs(30){self.close_host()}}
-    fn ensure_host(&mut self,stop:&AtomicBool)->Result<(),&'static str>{
-        if stop.load(Ordering::Acquire){return Err(FAILED)}
-        if self.host.is_some(){return Ok(())}
-        if self.package.is_none(){self.package=Some(Package::open(&self.package_root,stop).map_err(|e|{
-            log::warn!("Private Reader fixture: package admission refused");e
-        })?)}
-        let mut host=PipeHost::spawn(self.package.as_mut().ok_or(FAILED)?,&self.host_data)?;
-        let bytes=host.request(Op::Inventory,0,vec![],stop,Duration::from_secs(15)).map_err(|e|{
-            log::warn!("Private Reader fixture: typed inventory response refused");e
-        })?;
-        let v:Value=serde_json::from_slice(&bytes).map_err(|_|INVALID)?;
-        let (inventory,cover)=validated_inventory(&v)?;
-        self.host=Some(host);self.inventory=Some(inventory);self.cover=cover;self.state.set_cover_capability(cover);
-        self.last_used=Instant::now();Ok(())
-    }
-    fn request(&mut self,op:Op,id:i64,body:Value,stop:&AtomicBool)->Result<Vec<u8>,&'static str>{
-        self.ensure_host(stop)?;
-        let payload=serde_json::to_vec(&body).map_err(|_|INVALID)?;
-        let r=self.host.as_mut().ok_or(FAILED)?.request(op,id,payload,stop,Duration::from_secs(15));
-        self.last_used=Instant::now();
-        if r.is_err(){self.invalidate_session();self.close_host();}
-        r
-    }
-    fn metadata(&mut self,op:Op,id:i64,body:Value,stop:&AtomicBool)->Result<Value,&'static str>{
-        let bytes=self.request(op,id,body,stop)?;
-        match serde_json::from_slice(&bytes){Ok(v)=>Ok(v),Err(_)=>{self.invalidate_session();self.close_host();Err(INVALID)}}
-    }
+ pub fn open(profile:&Path)->Result<Self,&'static str>{
+  if profile_path()?.canonicalize().map_err(|_|INVALID)?!=profile.canonicalize().map_err(|_|INVALID)?{return Err(INVALID)}
+  let package_root=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_FIXTURE_BUNDLE").ok_or(UNAVAILABLE)?);
+  if !package_root.is_absolute(){return Err(INVALID)}
+  let (state,downloads)=open_private_reader(&profile.join("native-reader-fixture-v2"))?;
+  let host_data=profile.join("native-reader-host-fixtures");
+  let user=CurrentUser::get()?;user.create_root(&host_data)?;user.verify(&host_data,true)?;
+  Ok(Self{state,transport:V2Transport{package_root,package:None,host:None,host_data,inventory:None,
+   cover:false,last_used:Instant::now()},session:None,downloads,worker:NativeDownloadWorker::new(),
+   download_pending:true,download_blocked:false,local_review:None})
+ }
+ fn close_host(&mut self){self.transport.close();self.state.set_cover_capability(false);}
+ fn invalidate_session(&mut self){
+  if let Some(s)=self.session.take(){let _=self.state.close_chapter(s.id,&s.token);}
+ }
+ fn sync_transport(&mut self){
+  self.state.set_cover_capability(self.transport.cover);
+  if self.transport.host.is_none()&&self.session.as_ref().is_some_and(|s|s.pages.is_some()){self.invalidate_session()}
+ }
+ pub fn shutdown(&mut self){self.invalidate_session();self.close_host();}
+ pub fn has_download_work(&self)->bool{self.download_pending}
+ pub fn has_open_chapter(&self)->bool{self.session.is_some()}
+ pub fn tick(&mut self,stop:&AtomicBool){
+  if self.download_pending{
+   let r=self.worker.tick(&mut self.state,&self.downloads,&mut self.transport,stop);
+   self.sync_transport();
+   self.download_pending=match r{
+    Ok(DownloadTick::Idle|DownloadTick::Paused|DownloadTick::Stopped)=>false,
+    Ok(_)=>true,
+    Err(e)=>{log::error!("Native Reader fixture download work blocked: {e}");self.download_blocked=true;false}
+   };
+  }
+  if self.session.is_none()&&!self.download_pending&&self.transport.host.is_some()&&self.transport.last_used.elapsed()>=Duration::from_secs(30){self.close_host()}
+ }
+ fn ensure_host(&mut self,stop:&AtomicBool)->Result<(),&'static str>{
+  let r=self.transport.ensure(stop);self.sync_transport();r
+ }
+ fn request(&mut self,op:Op,id:i64,body:Value,stop:&AtomicBool)->Result<Vec<u8>,&'static str>{
+  let r=self.transport.request(op,id,body,stop);self.sync_transport();r
+ }
+ fn metadata(&mut self,op:Op,id:i64,body:Value,stop:&AtomicBool)->Result<Value,&'static str>{
+  let r=self.transport.metadata(op,id,body,stop);self.sync_transport();r
+ }
+ pub fn review_local(&mut self,path:&Path,stop:&AtomicBool)->Result<Value,&'static str>{
+  self.local_review=None;
+  if self.has_open_chapter(){return Err("Close the current Reader chapter before importing a comic.")}
+  let review=self.state.review_local_import_with_stop(&self.downloads,path,stop)?;
+  let preview=review.preview();self.local_review=Some(review);Ok(preview)
+ }
+ pub fn clear_local_review(&mut self){self.local_review=None;}
+ pub fn cancel_local(&mut self,id:String)->Result<Value,&'static str>{
+  if id.len()!=32||!id.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f')){return Err(CHANGED)}
+  let cancelled=self.local_review.as_ref().is_some_and(|r|r.id()==id);
+  if cancelled{self.local_review=None;}
+  Ok(json!({"reviewId":id,"cancelled":cancelled}))
+ }
+ pub fn apply_local(&mut self,id:String,stop:&AtomicBool,confirm:impl FnOnce(&str)->bool)->Result<Value,&'static str>{
+  if self.has_open_chapter(){return Err("Close the current Reader chapter before importing a comic.")}
+  if !self.local_review.as_ref().is_some_and(|r|r.id()==id){return Err("The CBZ import review expired or changed. Choose the archive again.")}
+  let review=self.local_review.take().ok_or(CHANGED)?;
+  if !confirm(review.description()){return Ok(json!({"reviewId":id,"status":"cancelled"}))}
+  if stop.load(Ordering::Acquire){return Err(FAILED)}
+  self.state.apply_local_import_with_stop(&self.downloads,review,&id,stop)
+ }
     fn catalogue(&mut self,source:String,page:u32,mode:String,query:Option<String>,stop:&AtomicBool)->Result<LabResponse,&'static str>{
+        if source=="0"{return data(self.state.local_catalogue(page,&mode,query.as_deref())?)}
         let native=native_source(&source)?;
         let query=query.unwrap_or_default();
         if !(1..=2).contains(&page)||!matches!(mode.as_str(),"popular"|"latest"|"search")||
@@ -473,6 +571,7 @@ impl NativeHostLab {
         data(self.state.catalogue(&source,&ids,has_next)?)
     }
     fn manga(&mut self,id:i32,stop:&AtomicBool)->Result<LabResponse,&'static str>{
+        if self.state.is_local_manga(id)?{return data(self.state.cached_manga(id)?)}
         let target=self.state.manga_target(id)?;
         let v=self.metadata(Op::Manga,native_source(&target.source)?,json!({"manga":target.raw,"chapters":[],"fetchDetails":true,"fetchChapters":true}),stop)?;
         let m=v.get("manga").ok_or(INVALID)?;
@@ -486,41 +585,50 @@ impl NativeHostLab {
     }
     fn chapter(&mut self,id:i32,stop:&AtomicBool)->Result<LabResponse,&'static str>{
         if self.session.is_some(){return Err("Close the current Reader chapter first.")}
-        let target=self.state.chapter_target(id)?;
-        let v=self.metadata(Op::Chapter,native_source(&target.source)?,json!({"chapter":target.raw}),stop)?;
-        let pages=v["pages"].as_array().filter(|p|p.len()==3).ok_or(INVALID)?.clone();
-        for (index,page) in pages.iter().enumerate(){
-            if page["index"].as_u64()!=Some(index as u64)||page["url"]!=format!("/fixture/page{index}")||
-                page["imageUrl"]!=format!("https://fixture.invalid/synthetic{index}.png"){return Err(INVALID)}
+        if self.state.is_local_chapter(id)?{
+            let (value,digest)=self.state.open_local_chapter_with_manifest(&self.downloads,id)?;
+            let page_count=value["pageCount"].as_u64().and_then(|v|usize::try_from(v).ok()).filter(|v|*v>0).ok_or(INVALID)?;
+            let token=value["session"].as_str().ok_or(INVALID)?.to_owned();
+            self.session=Some(OpenSession{id,source:"0".into(),token,digest,pages:None,page_count});
+            return Ok(LabResponse::Data{value,clear_image:true})
         }
-        let bytes=serde_json::to_vec(&json!({"package":PIN.ok_or(UNAVAILABLE)?,"source":target.source,
-            "manga":target.manga_locator,"chapter":target.chapter_locator,"pages":pages})).map_err(|_|INVALID)?;
-        let hash:[u8;32]=Sha256::digest(&bytes).into();
+        let target=self.state.chapter_target(id)?;
+        let (page_count,digest,pages)=if self.state.has_archive_receipt(id)?{
+            if !self.state.has_completed_archive(id)?{return Err("Downloaded chapter needs repair. Retry it in Downloads.")}
+            let (count,hash)=self.state.offline_pages(&self.downloads,id)?;
+            (count,hash,None)
+        }else{
+            let manifest=self.transport.fetch_manifest(&target,stop);self.sync_transport();
+            let manifest=manifest?;
+            (manifest.pages.len(),manifest.digest,Some(manifest.pages))
+        };
         let value=self.state.open_chapter(id,ChapterManifest{source:&target.source,manga_locator:&target.manga_locator,
-            chapter_locator:&target.chapter_locator,pages:pages.len(),digest:hash})?;
+            chapter_locator:&target.chapter_locator,pages:page_count,digest})?;
         let token=value["session"].as_str().ok_or(INVALID)?.to_owned();
-        self.session=Some(OpenSession{id,source:target.source,token,digest:hash,pages});
+        self.session=Some(OpenSession{id,source:target.source,token,digest,pages,page_count});
         Ok(LabResponse::Data{value,clear_image:true})
     }
     fn page(&mut self,id:i32,index:usize,stop:&AtomicBool)->Result<LabResponse,&'static str>{
         let (source,token,hash,page)={
-            let s=self.session.as_ref().filter(|s|s.id==id).ok_or(CHANGED)?;
-            (native_source(&s.source)?,s.token.clone(),s.digest,s.pages.get(index).ok_or(CHANGED)?.clone())
+            let s=self.session.as_ref().filter(|s|s.id==id&&index<s.page_count).ok_or(CHANGED)?;
+            let page=s.pages.as_ref().map(|p|p.get(index).cloned().ok_or(CHANGED)).transpose()?;
+            (s.source.clone(),s.token.clone(),s.digest,page)
         };
-        let bytes=self.request(Op::Page,source,json!({"page":page}),stop)?;
+        let is_remote=page.is_some();
+        let bytes=if let Some(page)=page{
+            fixture_page_bytes(self.request(Op::Page,native_source(&source)?,json!({"page":page}),stop)?,index)?
+        }else{self.state.offline_page(&self.downloads,id,index)?};
         let decoded=offline::validate_image(&bytes)?;
-        let expected=[
-            "7bebd58c6841585d1471814b6a87ab0ce339ff24c8ef143f110e5a422e41b106",
-            "821681a67aa35c2ac705600e3ec055e35f619d138742e1194fc862a2e40635ac",
-            "d9b4b1c8f20d7d953f177c0af6ab5b47b335b097045faef06a33da88fe1a1ccf"
-        ];
-        if decoded.mime!="image/png"||decoded.width!=8||decoded.height!=12||bytes.len()!=75||
-            digest(&bytes)!=*expected.get(index).ok_or(INVALID)?{return Err(INVALID)}
+        if is_remote&&(decoded.mime!="image/png"||decoded.width!=8||decoded.height!=12){return Err(INVALID)}
         Ok(LabResponse::Page{image:PageImage{mime:decoded.mime,bytes},delivery:DeliveredPage{chapter_id:id,token,digest:hash,index}})
     }
     fn cover(&mut self,id:i32,stop:&AtomicBool)->Result<LabResponse,&'static str>{
+        if self.state.is_local_manga(id)?{
+            let bytes=self.state.local_cover(&self.downloads,id)?;let decoded=offline::validate_image(&bytes)?;
+            return Ok(LabResponse::Cover(PageImage{mime:decoded.mime,bytes}))
+        }
         self.ensure_host(stop)?;
-        if !self.cover{return Err(UNSUPPORTED)}
+        if !self.transport.cover{return Err(UNSUPPORTED)}
         let target=self.state.manga_target(id)?;
         if target.raw["thumbnailUrl"]!="https://fixture.invalid/cover.png"{return Err(INVALID)}
         let bytes=self.request(Op::Cover,native_source(&target.source)?,json!({"manga":target.raw}),stop)?;
@@ -554,7 +662,9 @@ impl NativeHostLab {
             ReadAction::Stores=>data(json!({"nodes":[],"totalCount":0})),
             ReadAction::Sources|ReadAction::SourceInventory=>{
                 self.ensure_host(stop)?;
-                let v=self.inventory.clone().ok_or(INVALID)?;
+                let mut v=self.transport.inventory.clone().ok_or(INVALID)?;
+                v["nodes"].as_array_mut().ok_or(INVALID)?.push(NativeReaderState::local_source());
+                v["totalCount"]=json!(3);
                 data(if qualified{project_suwayomi_inventory(v)?}else{v})
             },
             ReadAction::Catalogue{source,page,mode,query}=>self.catalogue(source,page,mode,query,stop),
@@ -569,13 +679,22 @@ impl NativeHostLab {
                 if closed{self.session=None;}
                 Ok(LabResponse::Data{value,clear_image:closed})
             },
-            // No fake queue or unimplemented provider calls. State-only
-            // actions are explicitly allowlisted via the native dispatcher.
-            ReadAction::EnqueueDownloads{..}|ReadAction::RetryDownloads{..}|ReadAction::CancelDownloads{..}|
-            ReadAction::PauseDownloads{}|ReadAction::ResumeDownloads{}=>Err(UNSUPPORTED),
+            ReadAction::DownloadStatus{}=>{
+                let mut status=self.state.download_status()?;
+                // The exact worker lease remains intact after a transient DB
+                // error. The real UI enables Resume only for STOPPED; never
+                // claim it is running while no further work is scheduled.
+                if self.download_blocked{status["state"]=json!("STOPPED");}
+                data(status)
+            },
             action=>{
+                let wake=matches!(&action, ReadAction::EnqueueDownloads{..}|ReadAction::RetryDownloads{..}|
+                    ReadAction::CancelDownloads{..}|ReadAction::PauseDownloads{}|ReadAction::ResumeDownloads{});
                 let digest=self.session.as_ref().map(|s|s.digest);
-                match dispatch(&mut self.state,action,digest){Ok(v)=>data(v?),Err(_)=>Err(UNSUPPORTED)}
+                match dispatch(&mut self.state,action,digest){
+                    Ok(v)=>{let value=v?;if wake{self.download_blocked=false;self.download_pending=true;}data(value)},
+                    Err(_)=>Err(UNSUPPORTED)
+                }
             }
         }
     }
@@ -624,7 +743,7 @@ mod tests{
         {
             let mut lab=NativeHostLab::open(&profile).unwrap();
             assert_eq!(val(&mut lab,json!({"kind":"history","home":true}),&stop)["totalCount"],0);
-            assert!(lab.host.is_none(),"Home history is native-only");
+            assert!(lab.transport.host.is_none(),"Home history is native-only");
             let sources=val(&mut lab,json!({"kind":"source-inventory"}),&stop);
             assert_eq!(sources["nodes"][0]["id"],SOURCE);
             assert_eq!(sources["nodes"][1]["id"],PEER);
@@ -656,7 +775,7 @@ mod tests{
             val(&mut lab,json!({"kind":"progress","chapterId":chapter_id,"session":old_token,"index":1,"finished":false}),&stop);
             assert_eq!(val(&mut lab,json!({"kind":"history","home":true}),&stop)["nodes"][0]["lastPageRead"],1);
             assert_eq!(val(&mut lab,json!({"kind":"close-chapter","chapterId":chapter_id,"session":old_token}),&stop)["closed"],true);
-            lab.shutdown();assert!(lab.host.is_none());
+            lab.shutdown();assert!(lab.transport.host.is_none());
         }
         {
             let mut lab=NativeHostLab::open(&profile).unwrap();
@@ -664,9 +783,9 @@ mod tests{
             assert_eq!(history["nodes"][0]["id"],chapter_id);
             assert_eq!(history["nodes"][0]["lastPageRead"],1);
             assert_eq!(val(&mut lab,json!({"kind":"library"}),&stop)["nodes"][0]["id"],manga_id);
-            assert!(lab.host.is_none(),"restart native Home/library without JVM");
+            assert!(lab.transport.host.is_none(),"restart native Home/library without JVM");
             assert!(lab.execute(action(json!({"kind":"page","chapterId":chapter_id,"index":1})),&stop).is_err());
-            assert!(lab.host.is_none(),"stale page request cannot start JVM");
+            assert!(lab.transport.host.is_none(),"stale page request cannot start JVM");
             let opened=val(&mut lab,json!({"kind":"chapter","id":chapter_id}),&stop);
             assert_eq!(opened["lastPageRead"],1);assert_ne!(opened["session"],old_token);
             assert_eq!(lab.session.as_ref().unwrap().digest,old_digest);
@@ -679,8 +798,116 @@ mod tests{
             assert!(lab.execute(action(json!({"kind":"progress","chapterId":chapter_id,"session":old_token,"index":1,"finished":false})),&stop).is_err());
             let token=opened["session"].as_str().unwrap();
             val(&mut lab,json!({"kind":"close-chapter","chapterId":chapter_id,"session":token}),&stop);
-            lab.shutdown();assert!(lab.host.is_none());
+            lab.shutdown();assert!(lab.transport.host.is_none());
         }
         println!("NATIVE_V2_ACTUAL_STATE_RESTART_OK exact source, cover, raw pages, progress, reopened SQLite same id/manifest, no Home JVM");
     }
+    #[test]
+    #[ignore="requires exact private pruned signed fixture, genuine standard account, disposable profile"]
+    fn actual_native_contained_download_local_offline_restart(){
+        let profile=profile_path().expect("explicit test fixture profile");
+        let stop=AtomicBool::new(false);
+        let (manga_id,chapter_id,local_id,local_chapter);
+        let page1="821681a67aa35c2ac705600e3ec055e35f619d138742e1194fc862a2e40635ac";
+        {
+            let mut lab=NativeHostLab::open(&profile).unwrap();
+            lab.tick(&stop);assert!(lab.transport.host.is_none(),"empty recovery is native only");
+            let cat=val(&mut lab,json!({"kind":"catalogue","source":SOURCE,"page":1,"mode":"popular"}),&stop);
+            manga_id=cat["mangas"][0]["id"].as_i64().unwrap() as i32;
+            let detail=val(&mut lab,json!({"kind":"manga","id":manga_id}),&stop);
+            chapter_id=detail["chapters"][0]["id"].as_i64().unwrap() as i32;
+            val(&mut lab,json!({"kind":"set-library","id":manga_id,"inLibrary":true}),&stop);
+            let session=val(&mut lab,json!({"kind":"chapter","id":chapter_id}),&stop);
+            let token=session["session"].as_str().unwrap();
+            val(&mut lab,json!({"kind":"enqueue-downloads","ids":[chapter_id]}),&stop);
+            // Manifest + actual verified page; same native host remains alive
+            // and the independent acquisition never replaces the open session.
+            lab.tick(&stop);lab.tick(&stop);
+            let status=val(&mut lab,json!({"kind":"download-status"}),&stop);
+            assert_eq!(status["queue"][0]["progress"].as_f64(),Some(1.0/3.0));
+            assert_eq!(lab.session.as_ref().unwrap().token,token);
+            val(&mut lab,json!({"kind":"pause-downloads"}),&stop);lab.tick(&stop);
+            assert!(!lab.has_download_work());
+            let paused=val(&mut lab,json!({"kind":"download-status"}),&stop);
+            assert_eq!(paused["queue"][0]["progress"].as_f64(),Some(1.0/3.0));
+            val(&mut lab,json!({"kind":"resume-downloads"}),&stop);
+            for _ in 0..12{if !lab.has_download_work(){break}lab.tick(&stop)}
+            assert!(!lab.has_download_work()&&lab.state.has_completed_archive(chapter_id).unwrap());
+            assert_eq!(lab.session.as_ref().unwrap().token,token);
+            val(&mut lab,json!({"kind":"close-chapter","chapterId":chapter_id,"session":token}),&stop);
+            lab.shutdown();assert!(lab.transport.host.is_none());
+            let opened=val(&mut lab,json!({"kind":"chapter","id":chapter_id}),&stop);
+            assert_eq!(opened["pageCount"],3);
+            assert!(lab.transport.host.is_none(),"completed remote chapter opens without JVM");
+            match lab.execute(action(json!({"kind":"page","chapterId":chapter_id,"index":1})),&stop).unwrap(){
+                LabResponse::Page{image,delivery}=>{assert_eq!(digest(&image.bytes),page1);lab.record_delivered(delivery).unwrap();},
+                _=>panic!("verified offline image required")
+            }
+            let token=opened["session"].as_str().unwrap();
+            val(&mut lab,json!({"kind":"progress","chapterId":chapter_id,"session":token,"index":1,"finished":false}),&stop);
+            val(&mut lab,json!({"kind":"close-chapter","chapterId":chapter_id,"session":token}),&stop);
+            // Authored image bytes from exact validated fixture receipt. This
+            // test uses a native-owned fixture path, never a renderer path.
+            let archive=profile.join("Authored local fixture.cbz");
+            let f=OpenOptions::new().create_new(true).write(true).open(&archive).unwrap();
+            let mut writer=zip::ZipWriter::new(f);
+            for index in 0..3{
+                writer.start_file(format!("page{index}.png"),zip::write::SimpleFileOptions::default()).unwrap();
+                writer.write_all(&lab.state.offline_page(&lab.downloads,chapter_id,index).unwrap()).unwrap();
+            }
+            writer.finish().unwrap();
+            let review=lab.review_local(&archive,&stop).unwrap();
+            assert_eq!(review["pageCount"],3);
+            let review_id=review["reviewId"].as_str().unwrap().to_owned();
+            assert!(lab.apply_local("00000000000000000000000000000000".into(),&stop,|_|panic!("wrong review cannot prompt")).is_err());
+            assert_eq!(lab.cancel_local(review_id).unwrap()["cancelled"],true);
+            let review=lab.review_local(&archive,&stop).unwrap();
+            let applied=lab.apply_local(review["reviewId"].as_str().unwrap().into(),&stop,|_|true).unwrap();
+            local_id=applied["mangaId"].as_i64().unwrap() as i32;
+            let local=val(&mut lab,json!({"kind":"manga","id":local_id}),&stop);
+            local_chapter=local["chapters"][0]["id"].as_i64().unwrap() as i32;
+            let catalogue=val(&mut lab,json!({"kind":"catalogue","source":"0","page":1,"mode":"popular"}),&stop);
+            assert!(catalogue["mangas"].as_array().unwrap().iter().any(|m|m["id"]==local_id));
+            assert!(lab.transport.host.is_none(),"local catalogue and import cannot wake host");
+            let opened=val(&mut lab,json!({"kind":"chapter","id":local_chapter}),&stop);
+            let token=opened["session"].as_str().unwrap();
+            match lab.execute(action(json!({"kind":"page","chapterId":local_chapter,"index":1})),&stop).unwrap(){
+                LabResponse::Page{image,delivery}=>{assert_eq!(digest(&image.bytes),page1);lab.record_delivered(delivery).unwrap();},
+                _=>panic!("verified local image required")
+            }
+            val(&mut lab,json!({"kind":"progress","chapterId":local_chapter,"session":token,"index":1,"finished":false}),&stop);
+            val(&mut lab,json!({"kind":"close-chapter","chapterId":local_chapter,"session":token}),&stop);
+            assert!(lab.transport.host.is_none(),"local CBZ open and progress cannot wake host");
+        }
+        {
+            let mut lab=NativeHostLab::open(&profile).unwrap();
+            lab.tick(&stop);
+            for id in [chapter_id,local_chapter]{
+                let opened=val(&mut lab,json!({"kind":"chapter","id":id}),&stop);
+                assert_eq!(opened["lastPageRead"],1);
+                match lab.execute(action(json!({"kind":"page","chapterId":id,"index":1})),&stop).unwrap(){
+                    LabResponse::Page{image,delivery}=>{assert_eq!(digest(&image.bytes),page1);lab.record_delivered(delivery).unwrap();},
+                    _=>panic!("verified resumed offline image required")
+                }
+                val(&mut lab,json!({"kind":"close-chapter","chapterId":id,"session":opened["session"]}),&stop);
+            }
+            assert!(lab.transport.host.is_none(),"completed remote and local resume after restart never wake host");
+            // A damaged known native receipt must never become an automatic
+            // source fetch on a second click. Only explicit Retry clears it.
+            let prefix=format!("chapter-{chapter_id}-");
+            let files=fs::read_dir(&lab.downloads).unwrap().map(|e|e.unwrap().path())
+                .filter(|p|p.file_name().and_then(|n|n.to_str()).is_some_and(|n|n.starts_with(&prefix)&&n.ends_with(".cbz")))
+                .collect::<Vec<_>>();
+            assert_eq!(files.len(),1);fs::write(&files[0],b"fixture damage").unwrap();
+            assert!(lab.execute(action(json!({"kind":"chapter","id":chapter_id})),&stop).is_err());
+            assert!(lab.state.has_archive_receipt(chapter_id).unwrap()&&!lab.state.has_completed_archive(chapter_id).unwrap());
+            assert!(lab.execute(action(json!({"kind":"chapter","id":chapter_id})),&stop).is_err());
+            assert!(lab.transport.host.is_none(),"damaged receipt never silently wakes source");
+            val(&mut lab,json!({"kind":"retry-downloads","ids":[chapter_id]}),&stop);
+            assert!(!lab.state.has_archive_receipt(chapter_id).unwrap());
+
+        }
+        println!("NATIVE_CONTAINED_DOWNLOAD_LOCAL_OFFLINE_RESTART_OK");
+    }
+
 }

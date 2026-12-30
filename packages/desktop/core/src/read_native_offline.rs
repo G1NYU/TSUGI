@@ -1,5 +1,9 @@
 //! Native download queue and crash-recoverable CBZ publication. The app supplies
 //! its dedicated private downloads directory; neither renderer nor extension supplies a path.
+#[path = "read_native_local.rs"]
+pub mod local;
+#[path = "read_native_download_worker.rs"]
+pub mod worker;
 use super::{db, source, locator, storage, ChapterManifest, NativeReaderState, Result, MAX_PAGES};
 use rusqlite::{params,OptionalExtension,TransactionBehavior};
 use serde::{Deserialize,Serialize};
@@ -119,30 +123,45 @@ fn verified_entry(zp:&mut ZipArchive<File>,i:usize,p:&PageReceipt)->Result<Vec<u
 }
 impl ArchiveBuilder{
     pub fn push_page(&mut self,index:usize,digest:[u8;32],bytes:&[u8])->Result<()>{
+        self.check_page_slot(index,digest,bytes)?;
+        let image=validate_image(bytes)?;
+        self.push_validated(index,digest,bytes,image.width,image.height)
+    }
+    fn check_page_slot(&self,index:usize,digest:[u8;32],bytes:&[u8])->Result<()>{
         if index!=self.pages.len()||digest!=self.digest||self.pages.len()>=self.count||bytes.is_empty()||bytes.len()>MAX_IMAGE
             ||self.total+bytes.len() as u64>MAX_ARCHIVE-1024*1024{return Err("Reader archive page or size limit exceeded.");}
-        let image=validate_image(bytes)?;
-        let pixels=u64::from(image.width)*u64::from(image.height);
-        if self.pixels+pixels>MAX_CHAPTER_PIXELS{return Err("Reader archive decoded pixel limit exceeded.");}
+        Ok(())
+    }
+    // Local import calls this only after exact reviewed page SHA/size verification;
+    // all host-originated pages must enter through push_page's native full decode.
+    fn push_validated(&mut self,index:usize,digest:[u8;32],bytes:&[u8],width:u32,height:u32)->Result<()>{
+        self.check_page_slot(index,digest,bytes)?;
+        let pixels=u64::from(width)*u64::from(height);
+        if width==0||height==0||width>16384||height>16384||pixels>MAX_PIXELS||self.pixels+pixels>MAX_CHAPTER_PIXELS{
+            return Err("Reader archive decoded pixel limit exceeded.");
+        }
         let ext=image_ext(bytes).ok_or("Unsupported Reader image format.")?;
         let name=page_name(self.pages.len(),ext);
         z(self.zip.start_file(&name,SimpleFileOptions::default().compression_method(CompressionMethod::Stored)))?;
         io(self.zip.write_all(bytes))?;self.total+=bytes.len() as u64;self.pixels+=pixels;
-        self.pages.push(PageReceipt{name,size:bytes.len() as u64,sha256:sha(bytes),width:image.width,height:image.height});
+        self.pages.push(PageReceipt{name,size:bytes.len() as u64,sha256:sha(bytes),width,height});
         Ok(())
     }
 }
 impl NativeReaderState{
     pub fn download_status(&self)->Result<Value>{
         let paused:bool=db(self.db.query_row("SELECT paused FROM download_control WHERE id=1",[],|r|r.get(0)))?;
-        let mut q=db(self.db.prepare("SELECT d.chapter_id,c.manga_id,m.title,c.name,c.page_count,d.state,d.tries
+        let mut q=db(self.db.prepare("SELECT d.chapter_id,c.manga_id,m.title,c.name,c.page_count,d.state,d.tries,d.completed_pages,d.total_pages
           FROM download d JOIN chapter c ON c.id=d.chapter_id JOIN manga m ON m.id=c.manga_id
           WHERE d.state<>4 ORDER BY d.queue_order LIMIT 1001"))?;
         let rows=db(q.query_map([],|r|Ok(json!({"id":r.get::<_,i32>(0)?,"mangaId":r.get::<_,i32>(1)?,
             "mangaTitle":r.get::<_,String>(2)?,"chapterName":r.get::<_,String>(3)?,
             "pageCount":r.get::<_,Option<i32>>(4)?.unwrap_or(-1),"isDownloaded":false,
             "state":match r.get::<_,i32>(5)?{0=>"QUEUED",1|3=>"DOWNLOADING",_=>"ERROR"},
-            "progress":0.0,"tries":r.get::<_,i32>(6)?}))))?;
+            "progress":match (r.get::<_,i32>(5)?,r.get::<_,Option<i32>>(8)?){
+                (1,Some(total)) if total>0=>f64::from(r.get::<_,i32>(7)?)/f64::from(total),
+                (3,_)=>1.0,_=>0.0},
+            "tries":r.get::<_,i32>(6)?}))))?;
         let mut queue=db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
         if queue.len()>1000{return Err("Reader download queue exceeded its limit.");}
         for (i,row) in queue.iter_mut().enumerate(){row["position"]=json!(i);}
@@ -155,6 +174,8 @@ impl NativeReaderState{
         let active:i64=db(tx.query_row("SELECT count(*) FROM download WHERE state<>4",[],|r|r.get(0)))?;
         if active+ids.len() as i64>QUEUE_LIMIT{return Err("Reader download queue would exceed 1000 chapters.");}
         for id in ids{
+            let remote:bool=db(tx.query_row("SELECT EXISTS(SELECT 1 FROM chapter c JOIN manga m ON c.manga_id=m.id WHERE c.id=?1 AND m.source<>'0')",[id],|r|r.get(0)))?;
+            if !remote{return Err("Select an installed online source; local chapters do not need downloading.");}
             db(tx.execute("INSERT INTO download(chapter_id,queue_order,state) VALUES(?1,(SELECT coalesce(max(queue_order),0)+1 FROM download),0)",[id]))?;
         }
         db(tx.commit())?;self.download_status()
@@ -166,7 +187,7 @@ impl NativeReaderState{
     }
     pub fn retry_downloads(&mut self,ids:&[i32])->Result<Value>{
         let ids=selection(ids)?;let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
-        for id in ids{if db(tx.execute("UPDATE download SET state=0,lease=NULL,receipt=NULL WHERE chapter_id=?1 AND state=2",[id]))?!=1{return Err("Reader download selection changed.");}}
+        for id in ids{if db(tx.execute("UPDATE download SET state=0,lease=NULL,receipt=NULL,total_pages=NULL,completed_pages=0,manifest_digest=NULL WHERE chapter_id=?1 AND state=2",[id]))?!=1{return Err("Reader download selection changed.");}}
         db(tx.commit())?;self.download_status()
     }
     /// Pause stops new tickets and further page requests at actor page boundaries.
@@ -178,13 +199,13 @@ impl NativeReaderState{
         let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
         let row:Option<(i32,String,String,String)>=db(tx.query_row("SELECT d.chapter_id,m.source,m.locator,c.locator
           FROM download d JOIN chapter c ON c.id=d.chapter_id JOIN manga m ON m.id=c.manga_id
-          WHERE d.state=0 AND (SELECT paused FROM download_control WHERE id=1)=0
+          WHERE d.state=0 AND m.source<>'0' AND (SELECT paused FROM download_control WHERE id=1)=0
           AND NOT EXISTS(SELECT 1 FROM download WHERE state IN(1,3)) ORDER BY d.queue_order LIMIT 1",[],
           |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional())?;
         let Some((id,source,manga_locator,chapter_locator))=row else{return Ok(None);};
         let mut random=[0u8;16];getrandom::fill(&mut random).map_err(|_|"Reader download ticket failed.")?;
         let lease=hex(&random);
-        db(tx.execute("UPDATE download SET state=1,lease=?2,tries=tries+1 WHERE chapter_id=?1",params![id,lease]))?;
+        db(tx.execute("UPDATE download SET state=1,lease=?2,tries=tries+1,total_pages=NULL,completed_pages=0,manifest_digest=NULL WHERE chapter_id=?1",params![id,lease]))?;
         db(tx.commit())?;
         Ok(Some((DownloadTicket{id,lease},DownloadTarget{source,manga_locator,chapter_locator})))
     }
@@ -204,7 +225,24 @@ impl NativeReaderState{
         #[cfg(windows)] {use std::os::windows::fs::OpenOptionsExt; options.share_mode(1).custom_flags(0x0020_0000);}
         let f=io(options.open(stage))?;
         storage::verify_file_handle(&f,self.private)?;
+        if db(self.db.execute("UPDATE download SET total_pages=?3,manifest_digest=?4,completed_pages=0
+          WHERE chapter_id=?1 AND lease=?2 AND state=1 AND total_pages IS NULL",
+          params![ticket.id,ticket.lease,count as i32,manifest.digest.as_slice()]))?!=1{
+            return Err("Reader download manifest changed.");
+        }
         Ok(ArchiveBuilder{ticket,root,zip:ZipWriter::new(f),count,digest:manifest.digest,total:0,pixels:0,pages:vec![]})
+    }
+    /// Accept progress only from the actual native archive builder after a verified
+    /// page append, not from a host percentage or renderer-supplied count.
+    pub fn record_download_progress(&self,builder:&ArchiveBuilder)->Result<()> {
+        let count=builder.count as i32;let done=builder.pages.len() as i32;
+        if done<=0||done>count{return Err("Invalid Reader download progress.");}
+        if db(self.db.execute("UPDATE download SET completed_pages=?5
+          WHERE chapter_id=?1 AND lease=?2 AND state=1 AND total_pages=?3 AND manifest_digest=?4
+          AND completed_pages IN (?5,?5-1)",params![builder.ticket.id,builder.ticket.lease,count,builder.digest.as_slice(),done]))?!=1{
+            return Err("Reader download progress changed.");
+        }
+        Ok(())
     }
     /// Durable receipt precedes publication. Interrupted ready rows can be recovered
     /// using only exact verified bytes; unknown files are never deleted.
@@ -220,7 +258,9 @@ impl NativeReaderState{
         verify_archive_file(&mut f,&receipt)?;
         let _root_pin=root; // Keep pinned ancestry, archive handle through receipt commit.
         let raw=serde_json::to_string(&receipt).map_err(|_|"Reader archive receipt failed.")?;
-        if db(self.db.execute("UPDATE download SET state=3,receipt=?3 WHERE chapter_id=?1 AND lease=?2 AND state=1",params![ticket.id,ticket.lease,raw]))?!=1{return Err("Reader download was cancelled.");}
+        if db(self.db.execute("UPDATE download SET state=3,receipt=?3,completed_pages=?4
+          WHERE chapter_id=?1 AND lease=?2 AND state=1 AND total_pages=?4 AND manifest_digest=?5",
+          params![ticket.id,ticket.lease,raw,count as i32,digest.as_slice()]))?!=1{return Err("Reader download was cancelled or its manifest changed.");}
         Ok(ticket)
     }
     pub fn publish_archive(&mut self,root:&Path,ticket:&DownloadTicket)->Result<()>{
@@ -267,6 +307,16 @@ impl NativeReaderState{
     }
     /// Revalidate complete receipt before using it as offline transport. Source
     /// availability is not required, and no unknown file is guessed by title.
+    // A completed native receipt chooses the offline route; verification
+    // failure never silently falls back to a source request.
+    pub fn has_archive_receipt(&self,id:i32)->Result<bool>{
+        if id<=0{return Err("Invalid Reader chapter identifier.");}
+        db(self.db.query_row("SELECT EXISTS(SELECT 1 FROM download WHERE chapter_id=?1 AND (state=4 OR (state=2 AND receipt IS NOT NULL)))",[id],|r|r.get(0)))
+    }
+    pub fn has_completed_archive(&self,id:i32)->Result<bool>{
+        if id<=0{return Err("Invalid Reader chapter identifier.");}
+        db(self.db.query_row("SELECT EXISTS(SELECT 1 FROM download WHERE chapter_id=?1 AND state=4)",[id],|r|r.get(0)))
+    }
     pub fn offline_pages(&self,root:&Path,id:i32)->Result<(usize,[u8;32])>{
         let root=self.pinned_download_root(root)?;
         let (path,r)=self.offline_receipt(root.path(),id)?;

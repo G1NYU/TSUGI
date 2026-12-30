@@ -46,8 +46,16 @@ CREATE TABLE download(
  state INTEGER NOT NULL CHECK(state BETWEEN 0 AND 4),
  tries INTEGER NOT NULL DEFAULT 0 CHECK(tries BETWEEN 0 AND 2147483647),
  lease TEXT, receipt TEXT,
+ total_pages INTEGER CHECK(total_pages BETWEEN 1 AND 2000),
+ completed_pages INTEGER NOT NULL DEFAULT 0 CHECK(completed_pages BETWEEN 0 AND 2000),
+ manifest_digest BLOB CHECK(manifest_digest IS NULL OR length(manifest_digest)=32),
+ CHECK((total_pages IS NULL AND completed_pages=0 AND manifest_digest IS NULL) OR
+       (total_pages IS NOT NULL AND completed_pages<=total_pages AND manifest_digest IS NOT NULL)),
  CHECK(state NOT IN (1,3,4) OR lease IS NOT NULL),
  CHECK(state NOT IN (3,4) OR receipt IS NOT NULL)) STRICT;
+CREATE TABLE local_asset(
+ manga_id INTEGER PRIMARY KEY REFERENCES manga(id), chapter_id INTEGER NOT NULL UNIQUE REFERENCES chapter(id),
+ original_sha256 TEXT NOT NULL UNIQUE, original_bytes INTEGER NOT NULL CHECK(original_bytes>0)) STRICT;
 CREATE TABLE download_control(id INTEGER PRIMARY KEY CHECK(id=1),paused INTEGER NOT NULL CHECK(paused IN (0,1))) STRICT;
 INSERT INTO download_control(id,paused) VALUES(1,0);
 PRAGMA application_id=1414747463; PRAGMA user_version=1;";
@@ -70,7 +78,7 @@ pub struct ChapterManifest<'a> {
 }
 struct Session { id: i32, token: String, pages: usize, digest: [u8;32], verified: std::collections::BTreeSet<usize> }
 pub struct NativeReaderState { db: Connection, session: Option<Session>, _profile_lock: storage::ProfileLock,
-    private:bool, download_root:Option<storage::RootPin>, cover_supported:bool }
+    private:bool, download_root:Option<storage::RootPin>, cover_supported:bool, instance:[u8;16], download_worker_claimed:bool }
 #[derive(Debug)]
 pub struct HostMangaTarget {pub source:String,pub locator:String,pub raw:Value}
 #[derive(Debug)]
@@ -150,9 +158,11 @@ impl NativeReaderState {
         let expected=db(Connection::open_in_memory())?;
         db(expected.execute_batch(SCHEMA))?;
         if schema(&conn)?!=schema(&expected)? { return Err("Unrecognized Reader metadata database."); }
-        // In-flight transport cannot survive process restart. Ready receipts remain recoverable.
-        db(conn.execute("UPDATE download SET state=2 WHERE state=1",[]))?;
-        Ok(Self{db:conn,session:None,_profile_lock:profile_lock,private,download_root:None,cover_supported:false})
+        // Resume durable chapter queue after process restart. Partial stage bytes
+        // are never reused; a complete ready receipt remains independently recoverable.
+        db(conn.execute("UPDATE download SET state=0,lease=NULL,receipt=NULL,total_pages=NULL,completed_pages=0,manifest_digest=NULL WHERE state=1",[]))?;
+        let mut instance=[0u8;16];getrandom::fill(&mut instance).map_err(|_|"Could not create Reader instance.")?;
+        Ok(Self{db:conn,session:None,_profile_lock:profile_lock,private,download_root:None,cover_supported:false,instance,download_worker_claimed:false})
     }
 
     /// Native authenticated host generation only, never a renderer preference.
@@ -257,7 +267,8 @@ impl NativeReaderState {
         let latest=db(self.db.query_row(&format!("SELECT {CHAPTER} FROM chapter WHERE manga_id=?1 AND last_read_at>0 ORDER BY last_read_at DESC,id DESC LIMIT 1"),[id],chapter_row).optional())?;
         let unread:i64=db(self.db.query_row("SELECT count(*) FROM chapter WHERE manga_id=?1 AND is_read=0",[id],|r|r.get(0)))?;
         let genre:Value=serde_json::from_str(&genre).map_err(|_|"Invalid stored Reader genre metadata.")?;
-        let thumbnail=if self.cover_supported&&stored_snapshot(&snapshot,&loc)?["thumbnailUrl"].as_str().is_some_and(locator){
+        let local_cover=source=="0"&&self.is_local_manga(id)?;
+        let thumbnail=if local_cover||(self.cover_supported&&stored_snapshot(&snapshot,&loc)?["thumbnailUrl"].as_str().is_some_and(locator)){
             Some(format!("native-cover:{id}"))
         }else{None};
         Ok(json!({"id":id,"sourceId":source,"readerIdentity":identity("tsugi-manga-v1",&source,&loc),
@@ -352,8 +363,11 @@ impl NativeReaderState {
     }
     /// The transport must first obtain the exact real page manifest for this chapter.
     pub fn open_chapter(&mut self,id:i32,manifest:ChapterManifest<'_>)->Result<Value> {
+        self.open_manifest(id,manifest,false)
+    }
+    fn open_manifest(&mut self,id:i32,manifest:ChapterManifest<'_>,owned_local:bool)->Result<Value>{
         let manifest_pages=manifest.pages;
-        if id<=0||!source(manifest.source)||!locator(manifest.manga_locator)||!locator(manifest.chapter_locator)
+        if id<=0||(!source(manifest.source)&&!(owned_local&&manifest.source=="0"))||!locator(manifest.manga_locator)||!locator(manifest.chapter_locator)
             ||manifest_pages==0||manifest_pages>MAX_PAGES {return Err("Invalid Reader page manifest.");}
         let owns:bool=db(self.db.query_row("SELECT EXISTS(SELECT 1 FROM chapter c JOIN manga m ON c.manga_id=m.id
           WHERE c.id=?1 AND m.source=?2 AND m.locator=?3 AND c.locator=?4)",
@@ -551,7 +565,13 @@ mod tests {
         assert!(NativeReaderState::open(&fake).is_err());
         let wrong=dir.path().join("legacy-untouched.sqlite");
         Connection::open(&wrong).unwrap().execute("CREATE TABLE old_data(value TEXT)",[]).unwrap();
+        let before=std::fs::read(&wrong).unwrap();
+        let journal=wrong.with_file_name("legacy-untouched.sqlite-journal");
+        std::fs::write(&journal,b"foreign recovery sentinel").unwrap();
         assert!(NativeReaderState::open(&wrong).is_err());
+        assert_eq!(std::fs::read(&wrong).unwrap(),before);
+        assert_eq!(std::fs::read(&journal).unwrap(),b"foreign recovery sentinel");
+        std::fs::remove_file(journal).unwrap();
         assert_eq!(Connection::open(&wrong).unwrap().query_row("SELECT count(*) FROM old_data",[],|r|r.get::<_,i64>(0)).unwrap(),0);
     }
 }

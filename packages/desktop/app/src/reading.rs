@@ -366,11 +366,15 @@ impl Worker {
             let mut mihon_import = None;
             let mut serial = 0u64;
             while !stopped.load(Ordering::Acquire) {
-                let work = match rx.recv_timeout(Duration::from_millis(100)) {
+                #[cfg(feature="native-reader-fixture-lab")]
+                let wait=if fixture.as_ref().is_some_and(NativeHostLab::has_download_work){Duration::ZERO}else{Duration::from_millis(100)};
+                #[cfg(not(feature="native-reader-fixture-lab"))]
+                let wait=Duration::from_millis(100);
+                let work = match rx.recv_timeout(wait) {
                     Ok(item) => item,
                     Err(RecvTimeoutError::Timeout) => {
                         #[cfg(feature="native-reader-fixture-lab")]
-                        if let Some(lab)=fixture.as_mut(){lab.tick();}
+                        if let Some(lab)=fixture.as_mut(){lab.tick(&stopped);}
                         let can_tick = !update_stopping && worker_admission.lock().is_ok_and(|gate| !gate.updating);
                         if can_tick {
                             if let (Some(actor),Some(reader))=(automatic.as_mut(),reader.as_ref()) { actor.tick(reader); }
@@ -426,6 +430,26 @@ impl Worker {
                             fixture=Some(NativeHostLab::open(profile)?);
                         }
                         let lab=fixture.as_mut().ok_or("Fixture Reader unavailable.")?;
+                        // Native picker and confirmation own every local path and
+                        // exact review. Renderer may supply only a Vault job or
+                        // prior opaque review ID, never a filesystem location.
+                        let action=match action{
+                            ReadAction::BeginLocalImport{}=>{
+                                lab.clear_local_review();
+                                if lab.has_open_chapter(){return Err("Close the current Reader chapter before importing a comic.")}
+                                let Some(path)=choose_cbz(owner)? else{return Ok(json!({"cancelled":true}))};
+                                return lab.review_local(&path,&stopped)
+                            },
+                            ReadAction::BeginVaultComicImport{job_id}=>{
+                                lab.clear_local_review();
+                                if lab.has_open_chapter(){return Err("Close the current Reader chapter before reviewing a Vault comic.")}
+                                let path=downloads.vault_comic_path(&job_id).ok_or("The completed Vault CBZ is unavailable. Check the original download and review it again.")?;
+                                return lab.review_local(&path,&stopped)
+                            },
+                            ReadAction::CancelLocalImport{review_id}=>return lab.cancel_local(review_id),
+                            ReadAction::ApplyLocalImport{review_id}=>return lab.apply_local(review_id,&stopped,|description|confirm(owner,"Tsugi local comic import",description)),
+                            other=>other
+                        };
                         match lab.execute(action,&stopped)?{
                             LabResponse::Data{value,clear_image}=>{
                                 if clear_image {if let Ok(mut cache)=images.lock(){*cache=None;}}

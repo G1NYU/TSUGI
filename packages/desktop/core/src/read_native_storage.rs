@@ -78,13 +78,29 @@ impl ProfileLock{
         check_existing(&journal)?;
         if journal.exists(){let f=db_file(&journal,private)?;drop(f);} // allow SQLite's own crash recovery
         check_existing(path)?;
-        let db_pin=if path.exists(){Some(db_file(path,private)?)}else{None};
+        let db_pin=if path.exists(){let mut f=db_file(path,private)?;verify_db_header(&mut f)?;Some(f)}else{
+            if journal.exists(){return Err("Unexpected Reader recovery journal; no database was created.");}
+            None
+        };
         Ok(Self{_root:root,_lock:lock,db_pin,private})
     }
     pub(crate) fn bind_db(&mut self,path:&Path)->Result<()> {
         if self.db_pin.is_none(){self.db_pin=Some(db_file(path,self.private)?);}
         verify_file_handle(self.db_pin.as_ref().ok_or("Reader metadata pin unavailable.")?,self.private)
     }
+}
+/// Refuse foreign existing DBs before SQLite is allowed to recover any journal.
+fn verify_db_header(file:&mut File)->Result<()> {
+    use std::io::{Read,Seek};
+    let mut h=[0u8;100];
+    file.rewind().and_then(|_|file.read_exact(&mut h)).map_err(|_|"Unrecognized existing Reader database header.")?;
+    file.rewind().map_err(|_|"Reader database header unavailable.")?;
+    if &h[..16]!=b"SQLite format 3\0"||h[18]!=1||h[19]!=1
+        ||u32::from_be_bytes(h[60..64].try_into().unwrap())!=1
+        ||u32::from_be_bytes(h[68..72].try_into().unwrap())!=0x54535547 {
+        return Err("Unrecognized existing Reader database header; no recovery attempted.");
+    }
+    Ok(())
 }
 /// Main SQLite file must allow SQLite's own writes but deny deletion/rename.
 fn db_file(path:&Path,private:bool)->Result<File>{
