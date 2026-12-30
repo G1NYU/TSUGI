@@ -29,6 +29,11 @@ jobs:
           cl /nologo /EHsc /std:c++17 /O2 /MT /DUNICODE /D_UNICODE containment.cpp /Fe:containment.exe
           if ($LASTEXITCODE -ne 0) {throw 'Compile failed'}
           Get-FileHash containment.exe -Algorithm SHA256
+          foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
+          }
           python prepare-java.py
           if ($LASTEXITCODE -ne 0) {throw 'Exact authored Java fixture preparation failed'}
           & .\standard-parent.ps1

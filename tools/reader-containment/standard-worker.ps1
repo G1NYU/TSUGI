@@ -65,13 +65,7 @@ public static class TsugiWorkerDesktop {
     $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($f in $manifest.files) {
         $rel=[string]$f.path
-        if ($rel -cnotmatch '^(jre|classes)/[A-Za-z0-9._+/-]+
-    if ($LASTEXITCODE -ne 0) { throw "Containment returned $LASTEXITCODE" }
-} catch {
-    Write-Host ('WORKER FAILURE: ' + $_.Exception.Message)
-    Write-Host $_.ScriptStackTrace
-    throw
-} finally { Stop-Transcript | Out-Null } -or ($rel -split '/') -contains '..' -or !$seen.Add($rel)) { throw 'Unsafe or duplicate Java fixture file' }
+        if ($rel -cnotmatch '^(jre|classes)/[A-Za-z0-9._+/-]+$' -or (($rel -split '/') -contains '..') -or !$seen.Add($rel)) { throw 'Unsafe or duplicate Java fixture file' }
         $file=Get-Item -LiteralPath (Join-Path $javaRoot $rel)
         if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -ne [long]$f.bytes -or (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne [string]$f.sha256) { throw 'Java fixture file mismatch' }
     }
