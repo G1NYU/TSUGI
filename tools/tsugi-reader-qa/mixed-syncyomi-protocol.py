@@ -22,7 +22,7 @@ else: raise RuntimeError("actual server did not start")
 password=secrets.token_urlsafe(24)
 call("/auth/onboard", expect=204)
 call("/auth/onboard","POST",{"username":"fixture","password":password},expect=204)
-call("/auth/login","POST",{"username":"fixture","password":password})
+call("/auth/login","POST",{"username":"fixture","password":password},expect=204)
 _,keybytes=call("/keys/","POST",{"name":"synthetic-qa"},expect=201)
 key=json.loads(keybytes)["key"]
 assert key
