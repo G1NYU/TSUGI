@@ -43,6 +43,17 @@ def stop(p,err):
 jroot=pathlib.Path(os.environ["TSUGI_BENCH_JRE"]);java=jroot/"bin/java.exe";assert java.is_file()
 log(java=str(java),sha256=filehash(java),runtimeBytes=get_tree(jroot),version=subprocess.run([str(java),"-version"],capture_output=True,text=True,check=True).stderr)
 if host=="mango":
+    # The published TSUGI JRE omitted the standard HttpServer module Mango needs.
+    modules=sorted({l.split("@",1)[0] for l in subprocess.check_output([str(java),"--list-modules"],text=True).splitlines() if l.strip()})
+    assert "jdk.httpserver" not in modules
+    zulu=download("https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-win_x64.zip","01c1c4cfe8c0e04a22a46d3cd1ddd18b9db9fb2a1b0a88ffd90e0aa57420845e",230213000,"zulu25-exact-jdk.zip")
+    zd=ROOT/"zulu25-jdk";extract(zulu,zd); match=list(zd.rglob("bin/jlink.exe"));assert len(match)==1,match;jdk=match[0].parent.parent
+    ver=subprocess.run([str(jdk/"bin/java.exe"),"-version"],capture_output=True,text=True,check=True).stderr
+    assert "25.0.5.1" in ver and "Zulu25.38+201-CA" in ver,ver
+    built=ROOT/"mango-jre"; subprocess.run([str(jdk/"bin/jlink.exe"),"--module-path",str(jdk/"jmods"),"--add-modules",",".join(modules+["jdk.httpserver"]),"--strip-debug","--no-header-files","--no-man-pages","--compress","zip-6","--output",str(built)],check=True)
+    old=get_tree(jroot);jroot=built;java=jroot/"bin/java.exe";actual={l.split("@",1)[0] for l in subprocess.check_output([str(java),"--list-modules"],text=True).splitlines() if l.strip()}
+    assert actual==set(modules)|{"jdk.httpserver"},(actual,set(modules))
+    log(runtimeAdjusted=True,moduleAdded="jdk.httpserver",modules=sorted(actual),runtimeBytes=get_tree(jroot),publishedJavaRuntimeBytes=old,deltaBytes=get_tree(jroot)-old,sha256=filehash(java),version=ver)
     archive=download("https://github.com/apixelsnet/mango/releases/download/v1.9.2/mango-1.9.2-windows-x86_64.zip","b2d5680e45754097b45a8d5941570668e5530b725146ae7c5cbd64e006564f5b",145216488,"mango.zip")
     d=ROOT/"mango";extract(archive,d); matches=list(d.rglob("mango-host.jar"));assert len(matches)==1,matches
     lib=matches[0].parent;rt=lib/"runtime.jar";assert rt.is_file()
@@ -160,4 +171,6 @@ for trial in range(1,4):
                 log(trial=trial,phase="syntheticCatalogSearchDetailsPageManifest",elapsedMs=round((time.perf_counter()-begin)*1000,1),**memory(p.pid))
                 time.sleep(30);log(trial=trial,phase="loadedIdle30",**memory(p.pid))
             except Exception as e: log(trial=trial,phase="fixtureFailure",error=str(e))
+    except Exception as exc:
+        log(trial=trial,phase="startupOrMeasurementError",error=str(exc));print((OUT/(host+"-"+str(trial)+".stderr.txt")).read_text(errors="replace")[-6000:],flush=True);raise
     finally:stop(p,err)
