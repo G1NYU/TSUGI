@@ -269,7 +269,7 @@ server.globalUpdateInterval = 0
     Remove-Item -LiteralPath $data -Recurse -Force
 }
 ){throw 'Pinned runtime did not expose canonical release JAR URL'}
-    Write-Host "PASS pinned JVM actual registered Keiyoushi index identity: $($record['storeIndexUrl']); version=$($record['versionName']) code=$($record['versionCodeLong']); package=$package; unsigned public APK=$apk; unsigned public JAR=$jarUrl; signer metadata=$($store['extensionStore']['signingKey']); no extension installed."
+    Write-Host "PASS pinned JVM actual registered Keiyoushi index identity: $($record['storeIndexUrl']); version=$($record['versionName']) code=$($record['versionCodeLong']); package=$package; canonical public APK URL=$apk; canonical public JAR URL=$jarUrl; signer metadata=$($store['extensionStore']['signingKey']); no extension installed."
 
 } finally {
     if ($client) { $client.Dispose() }
