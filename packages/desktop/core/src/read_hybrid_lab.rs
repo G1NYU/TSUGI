@@ -37,7 +37,11 @@ struct Manifest { revision: String, files: Vec<Asset> }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Asset { path: String, bytes: u64, sha256: String }
-struct Package { root: PathBuf, fixture: Vec<u8>, fixture_hash: String, _pins: Vec<File> }
+struct Package {
+    root:PathBuf,fixture:Vec<u8>,fixture_hash:String,
+    files:BTreeSet<String>,dirs:BTreeSet<String>,
+    _file_pins:Vec<File>,_dir_pins:Vec<File>,
+}
 
 fn digest(bytes: &[u8]) -> String { format!("{:x}", Sha256::digest(bytes)) }
 fn nonce() -> Result<String, &'static str> {
@@ -53,62 +57,100 @@ fn relative(s: &str) -> bool {
     !s.is_empty() && s.len()<=240 && s.split('/').all(|c| !c.is_empty() && c!="." && c!=".."
         && !c.ends_with('.') && c.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'-'|b'.'|b'+')))
 }
-fn walk(root:&Path, current:&Path, out:&mut BTreeSet<String>) -> Result<(), &'static str> {
-    ordinary(current,true)?;
-    for item in fs::read_dir(current).map_err(|_|INVALID)? {
-        let p=item.map_err(|_|INVALID)?.path();
-        let m=fs::symlink_metadata(&p).map_err(|_|INVALID)?;
-        if m.file_attributes()&0x400!=0 {return Err(INVALID)}
-        if m.is_dir(){walk(root,&p,out)?}else if m.is_file(){
-            let name=p.strip_prefix(root).map_err(|_|INVALID)?.to_str().ok_or(INVALID)?.replace('\\',"/");
-            if !relative(&name) || !out.insert(name) || out.len()>MAX_FILES+1 {return Err(INVALID)}
-        }else{return Err(INVALID)}
-    } Ok(())
+fn scan(root:&Path)->Result<(BTreeSet<String>,BTreeSet<String>),&'static str>{
+    fn walk(root:&Path,current:&Path,files:&mut BTreeSet<String>,dirs:&mut BTreeSet<String>)->Result<(),&'static str>{
+        ordinary(current,true)?;
+        for item in fs::read_dir(current).map_err(|_|INVALID)?{
+            let path=item.map_err(|_|INVALID)?.path();
+            let m=fs::symlink_metadata(&path).map_err(|_|INVALID)?;
+            if m.file_attributes()&0x400!=0{return Err(INVALID)}
+            let name=path.strip_prefix(root).map_err(|_|INVALID)?.to_str().ok_or(INVALID)?.replace('\\',"/");
+            if !relative(&name)||files.len()+dirs.len()>=MAX_FILES+512{return Err(INVALID)}
+            if m.is_dir(){
+                if !dirs.insert(name){return Err(INVALID)}
+                walk(root,&path,files,dirs)?;
+            }else if m.is_file(){
+                if !files.insert(name)||files.len()>MAX_FILES+1{return Err(INVALID)}
+            }else{return Err(INVALID)}
+        }Ok(())
+    }
+    let mut files=BTreeSet::new();let mut dirs=BTreeSet::new();walk(root,root,&mut files,&mut dirs)?;
+    Ok((files,dirs))
+}
+fn pin_dir(path:&Path)->Result<File,&'static str>{
+    // Bind the actual directory object, deny rename/delete for the entire verified
+    // bundle lifetime. Directory handles are not a guarantee against insertion
+    // of arbitrary new children by another same-user process; the lab checks
+    // exact inventory again before each wake and requires stronger production ACLs.
+    let f=OpenOptions::new().access_mode(0x80).share_mode(3).custom_flags(0x02200000)
+        .open(path).map_err(|_|INVALID)?;
+    let m=f.metadata().map_err(|_|INVALID)?;
+    if !m.is_dir()||m.file_attributes()&0x400!=0{return Err(INVALID)}
+    Ok(f)
+}
+fn pin_file(path:&Path)->Result<File,&'static str>{
+    let f=OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000)
+        .open(path).map_err(|_|INVALID)?;
+    let m=f.metadata().map_err(|_|INVALID)?;
+    if !m.is_file()||m.file_attributes()&0x400!=0{return Err(INVALID)}
+    Ok(f)
 }
 impl Package {
     fn open(root:&Path, stopped:&AtomicBool)->Result<Self,&'static str>{
+        #[cfg(test)]
+        let start=Instant::now();
         let pin=PIN.ok_or(UNAVAILABLE)?;
         let root=std::path::absolute(root).map_err(|_|INVALID)?;
-        ordinary(&root,true)?;
-        for p in root.ancestors().skip(1) { ordinary(p,true)?; }
-        let manifest_path=root.join("manifest.json");ordinary(&manifest_path,false)?;
-        let bytes=fs::File::open(&manifest_path).map_err(|_|INVALID)?.take(1024*1024+1)
-            .bytes().collect::<Result<Vec<_>,_>>().map_err(|_|INVALID)?;
-        if bytes.len()>1024*1024 || digest(&bytes)!=pin { return Err(INVALID); }
+        let chain=root.ancestors().collect::<Vec<_>>();
+        let mut dir_pins=Vec::new();
+        // Pin ancestry top-down. A volume root cannot be renamed as an ordinary
+        // directory; still verify that it is not a reparse point.
+        for path in chain.iter().rev(){
+            if path.parent().is_none(){ordinary(path,true)?;}
+            else{dir_pins.push(pin_dir(path)?);}
+        }
+        let (listed,dirs)=scan(&root)?;
+        for dir in &dirs {dir_pins.push(pin_dir(&root.join(dir))?);}
+        if scan(&root)?!=(listed.clone(),dirs.clone()){return Err(INVALID)}
+        let mut manifest_file=pin_file(&root.join("manifest.json"))?;
+        let mut bytes=Vec::new();(&mut manifest_file).take(1024*1024+1).read_to_end(&mut bytes).map_err(|_|INVALID)?;
+        if bytes.len()>1024*1024||digest(&bytes)!=pin{return Err(INVALID)}
         let manifest:Manifest=serde_json::from_slice(&bytes).map_err(|_|INVALID)?;
-        if manifest.revision!=REVISION || manifest.files.is_empty() || manifest.files.len()>MAX_FILES { return Err(INVALID); }
+        if manifest.revision!=REVISION||manifest.files.is_empty()||manifest.files.len()>MAX_FILES{return Err(INVALID)}
         let mut expected=BTreeSet::from(["manifest.json".to_owned()]);
-        let mut folded=BTreeSet::new();
-        let mut pins=Vec::new();let mut total=0;let mut fixture=None;
+        let mut folded=BTreeSet::from(["manifest.json".to_owned()]);
+        let mut pins=vec![manifest_file];let mut total=0;let mut fixture=None;
         for asset in manifest.files {
-            if stopped.load(Ordering::Acquire) {return Err(FAILED)}
-            if !relative(&asset.path)||!folded.insert(asset.path.to_ascii_lowercase())||!expected.insert(asset.path.clone())||asset.bytes>MAX_FILE {
-                return Err(INVALID)
-            }
-            total+=asset.bytes;if total>MAX_TOTAL {return Err(INVALID)}
+            if stopped.load(Ordering::Acquire){return Err(FAILED)}
+            if !relative(&asset.path)||!folded.insert(asset.path.to_ascii_lowercase())||!expected.insert(asset.path.clone())||asset.bytes>MAX_FILE{return Err(INVALID)}
+            total+=asset.bytes;if total>MAX_TOTAL{return Err(INVALID)}
             let path=root.join(&asset.path);
-            for parent in path.ancestors().skip(1).take_while(|p| *p != root) { ordinary(parent,true)?; }
-            let mut handle=OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000)
-                .open(&path).map_err(|_|INVALID)?;
-            let info=handle.metadata().map_err(|_|INVALID)?;
-            if !info.is_file()||info.file_attributes()&0x400!=0||info.len()!=asset.bytes{return Err(INVALID)}
+            for parent in path.ancestors().skip(1).take_while(|p| *p!=root){ordinary(parent,true)?;}
+            let mut handle=pin_file(&path)?;
+            if handle.metadata().map_err(|_|INVALID)?.len()!=asset.bytes{return Err(INVALID)}
             let mut hash=Sha256::new();let mut buffer=[0;65536];let mut left=asset.bytes;let mut saved=Vec::new();
             while left!=0{
                 if stopped.load(Ordering::Acquire){return Err(FAILED)}
                 let n=left.min(buffer.len() as u64) as usize;
                 handle.read_exact(&mut buffer[..n]).map_err(|_|INVALID)?;hash.update(&buffer[..n]);left-=n as u64;
-                if asset.path=="fixture.jar" {if asset.bytes>1024*1024{return Err(INVALID)}saved.extend_from_slice(&buffer[..n]);}
+                if asset.path=="fixture.jar"{if asset.bytes>1024*1024{return Err(INVALID)}saved.extend_from_slice(&buffer[..n]);}
             }
-            if format!("{:x}",hash.finalize())!=asset.sha256 {return Err(INVALID)}
-            if asset.path=="fixture.jar" {fixture=Some((saved,asset.sha256));}
+            if format!("{:x}",hash.finalize())!=asset.sha256{return Err(INVALID)}
+            if asset.path=="fixture.jar"{fixture=Some((saved,asset.sha256));}
             pins.push(handle);
         }
-        let mut actual=BTreeSet::new();walk(&root,&root,&mut actual)?;
-        if actual!=expected || !["jre/bin/java.exe","jre/lib/modules","host/mango-host.jar","host/runtime.jar","host/bcprov.jar","gate/TsugiHybridLabLauncher.class","fixture.jar"].iter().all(|x|expected.contains(*x)){
-            return Err(INVALID)
-        }
+        if expected!=listed||scan(&root)?!=(expected.clone(),dirs.clone())||!["jre/bin/java.exe","jre/lib/modules","host/mango-host.jar","host/runtime.jar","host/bcprov.jar","gate/TsugiHybridLabLauncher.class","fixture.jar"].iter().all(|x|expected.contains(*x)){return Err(INVALID)}
         let (fixture,fixture_hash)=fixture.ok_or(INVALID)?;
-        Ok(Self{root,fixture,fixture_hash,_pins:pins})
+        #[cfg(test)]
+        println!("HYBRID_PACKAGE_VERIFY_MS={} FILE_PINS={} DIR_PINS={}",start.elapsed().as_millis(),pins.len(),dir_pins.len());
+        Ok(Self{root,fixture,fixture_hash,files:expected,dirs,_file_pins:pins,_dir_pins:dir_pins})
+    }
+    fn verify_layout(&self, root:&Path)->Result<(),&'static str>{
+        // Every original byte remains protected by the same live read-only
+        // handles. No mtime cache. Re-enumeration also rejects extra/missing
+        // files/directories and reparse points before any new JVM is spawned.
+        if std::path::absolute(root).map_err(|_|INVALID)?!=self.root||scan(&self.root)?!=(self.files.clone(),self.dirs.clone()){return Err(INVALID)}
+        Ok(())
     }
 }
 
@@ -157,12 +199,11 @@ impl Drop for FixtureServer{
 }
 struct Host {
     child:Child,job:Option<ReadJob>,stdout:Option<thread::JoinHandle<()>>,
-    port:u16,token:String,agent:ureq::Agent,fixture_server:FixtureServer,_package:Package,
+    port:u16,token:String,agent:ureq::Agent,fixture_server:FixtureServer,_package:Arc<Package>,
     _data:PathBuf,last_used:Instant,
 }
 impl Host {
-    fn spawn(root:&Path, stopped:&AtomicBool)->Result<Self,&'static str>{
-        let package=Package::open(root,stopped)?;
+    fn spawn(package:Arc<Package>, stopped:&AtomicBool)->Result<Self,&'static str>{
         let data=std::env::temp_dir().join(format!("tsugi-hybrid-fixture-{}",nonce()?));
         let user=CurrentUser::get()?;if !user.create_root(&data)?{return Err(INVALID)}user.verify(&data,true)?;
         let fixture_server=FixtureServer::start()?;
@@ -294,7 +335,7 @@ fn updates(host:&Host)->Result<Value,&'static str>{
 pub enum HybridResponse { Data(Value), Image{image:PageImage,session:String,index:usize} }
 
 #[derive(Default)]
-pub struct HybridController { host:Option<Host>, session:Option<String>, page:Option<Value> }
+pub struct HybridController { package:Option<Arc<Package>>, host:Option<Host>, session:Option<String>, page:Option<Value> }
 impl HybridController {
     pub fn tick(&mut self){
         if self.session.is_none()&&self.host.as_ref().is_some_and(|h|h.last_used.elapsed()>=IDLE) {self.host=None;}
@@ -302,9 +343,11 @@ impl HybridController {
     pub fn has_open_chapter(&self)->bool{self.session.is_some()}
     pub fn has_host(&self)->bool{self.host.is_some()}
     pub fn shutdown(&mut self){self.page=None;self.session=None;self.host=None;}
+    pub fn release_package(&mut self){self.shutdown();self.package=None;}
     pub fn execute(&mut self,action:HybridAction,root:&Path,stopped:&AtomicBool,legacy_active:bool)->Result<HybridResponse,&'static str>{
         if legacy_active{return Err(BUSY)}
-        if stopped.load(Ordering::Acquire){self.shutdown();return Err(FAILED)}
+        if self.package.as_ref().is_some_and(|p|std::path::absolute(root).ok().as_ref()!=Some(&p.root)){return Err(INVALID)}
+        if stopped.load(Ordering::Acquire){self.release_package();return Err(FAILED)}
         self.tick();
         if let HybridAction::Close{session}=&action{
             if self.session.as_ref()!=Some(session){return Err(CHANGED)}
@@ -314,7 +357,12 @@ impl HybridController {
         if let HybridAction::Page{session}=&action{
             if self.session.as_ref()!=Some(session)||self.page.is_none()||self.host.is_none(){return Err(CHANGED)}
         }
-        if self.host.is_none(){self.host=Some(Host::spawn(root,stopped)?);}
+        if self.host.is_none(){
+            if self.package.is_none(){ self.package=Some(Arc::new(Package::open(root,stopped)?)); }
+            let package=self.package.as_ref().ok_or(INVALID)?.clone();
+            if let Err(error)=package.verify_layout(root){ self.release_package(); return Err(error); }
+            self.host=Some(Host::spawn(package,stopped)?);
+        }
         let result=self.execute_live(action);
         if stopped.load(Ordering::Acquire){self.shutdown();return Err(FAILED)}
         if result.is_err(){self.shutdown();}
@@ -390,6 +438,29 @@ mod tests {
         assert!(!handle.is_null());
         unsafe{std::os::windows::io::OwnedHandle::from_raw_handle(handle)}
     }
+    #[repr(C)]
+    #[derive(Default)]
+    struct ProcessMemory {
+        cb:u32,page_faults:u32,peak_ws:usize,ws:usize,quota_peak_paged:usize,quota_paged:usize,
+        quota_peak_nonpaged:usize,quota_nonpaged:usize,pagefile:usize,peak_pagefile:usize,private_usage:usize,
+    }
+    #[link(name="kernel32")]
+    unsafe extern "system"{
+        fn K32GetProcessMemoryInfo(process:std::os::windows::io::RawHandle,counters:*mut ProcessMemory,size:u32)->i32;
+    }
+    fn memory_handle(handle:std::os::windows::io::RawHandle,pid:u32,label:&str){
+        let mut counters=ProcessMemory::default();counters.cb=std::mem::size_of::<ProcessMemory>() as u32;
+        let size=counters.cb;assert_ne!(unsafe{K32GetProcessMemoryInfo(handle,&mut counters,size)},0);
+        println!("HYBRID_MEMORY_{label} pid={pid} working_set_bytes={} private_bytes={}",counters.ws,counters.private_usage);
+    }
+    fn memory(child:&Child,label:&str){
+        use std::os::windows::io::AsRawHandle;
+        memory_handle(child.as_raw_handle(),child.id(),label);
+    }
+    fn native_memory(label:&str){
+        let handle=unsafe{windows_sys::Win32::System::Threading::GetCurrentProcess()};
+        memory_handle(handle,std::process::id(),label);
+    }
     fn exited(process:&std::os::windows::io::OwnedHandle){
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::System::Threading::WaitForSingleObject;
@@ -416,9 +487,14 @@ mod tests {
         let exec=|c:&mut HybridController,v:Value|c.execute(route(v).unwrap(),&root,&stop,false).unwrap();
         let source=identity("source",HYBRID_SOURCE);let manga=identity("manga",HYBRID_MANGA);
         let chapter=identity("chapter",HYBRID_CHAPTER);
-        let cold=Instant::now();
+        native_memory("NATIVE_BEFORE");let cold=Instant::now();
         let inv=data(exec(&mut c,json!({"kind":"source-inventory","engine":"hybrid-lab"})));
-        println!("HYBRID_COLD_NATIVE_READY_MS={}",cold.elapsed().as_millis());
+        println!("HYBRID_COLD_NATIVE_READY_MS={} DEBUG_ASSERTIONS={}",cold.elapsed().as_millis(),cfg!(debug_assertions));
+        let package=c.package.as_ref().unwrap().clone();
+        memory(&c.host.as_ref().unwrap().child,"COLD_READY");native_memory("NATIVE_COLD");
+        assert!(OpenOptions::new().append(true).open(root.join("fixture.jar")).is_err());
+        assert!(OpenOptions::new().append(true).open(root.join("manifest.json")).is_err());
+        assert!(OpenOptions::new().access_mode(0x00010000).share_mode(7).custom_flags(0x02200000).open(&root).is_err());
         assert_eq!(inv["nodes"][0]["identity"]["id"],HYBRID_SOURCE);
         let pid=c.host.as_ref().unwrap().child.id();let witness=process_witness(pid);
         let page=data(exec(&mut c,json!({"kind":"catalogue","source":source,"mode":"search","page":1,"query":"synthetic"})));
@@ -433,18 +509,32 @@ mod tests {
         let image=exec(&mut c,json!({"kind":"session-page","chapter":chapter,"index":0,"session":session}));
         match image{HybridResponse::Image{image,index,session:actual}=>{assert_eq!(index,0);assert_eq!(actual,session);assert_eq!(image.bytes,STANDARD.decode(PNG).unwrap())},_=>panic!("expected image")}
         assert_eq!(c.host.as_ref().unwrap().child.id(),pid);
+        memory(&c.host.as_ref().unwrap().child,"AFTER_READ");
+        thread::sleep(Duration::from_secs(30));
+        memory(&c.host.as_ref().unwrap().child,"LOADED_IDLE30");
         assert!(c.execute(HybridAction::Inventory,&root,&stop,true).is_err());
         let closing=Instant::now();
         data(exec(&mut c,json!({"kind":"close-chapter","chapter":chapter,"session":session})));exited(&witness);
-        println!("HYBRID_EXACT_CLOSE_EXIT_MS={}",closing.elapsed().as_millis());
+        println!("HYBRID_EXACT_CLOSE_EXIT_MS={}",closing.elapsed().as_millis());native_memory("NATIVE_IDLE_PINNED");
         assert!(c.host.is_none()&&!c.has_open_chapter());
         assert!(c.execute(HybridAction::Page{session:session.into()},&root,&stop,false).is_err());
         assert!(c.host.is_none());
-        let inv=data(exec(&mut c,json!({"kind":"source-inventory","engine":"hybrid-lab"})));
+        let warm=Instant::now();let inv=data(exec(&mut c,json!({"kind":"source-inventory","engine":"hybrid-lab"})));
+        println!("HYBRID_WARM_NATIVE_READY_MS={}",warm.elapsed().as_millis());
+        assert!(Arc::ptr_eq(&package,c.package.as_ref().unwrap()));
+        memory(&c.host.as_ref().unwrap().child,"WARM_READY");
         assert_eq!(inv["totalCount"],1);
         let idle_witness=process_witness(c.host.as_ref().unwrap().child.id());
         let idle=Instant::now();c.host.as_mut().unwrap().last_used=Instant::now()-IDLE;c.tick();assert!(c.host.is_none());exited(&idle_witness);
         println!("HYBRID_EXACT_IDLE_EXIT_MS={}",idle.elapsed().as_millis());
+        // Controlled disposable package only: one known extra file must prevent
+        // a new Java child, even though all originally verified bytes are pinned.
+        let unknown=root.join("unexpected-lab-fixture.txt");
+        let extra=OpenOptions::new().create_new(true).write(true).open(&unknown).unwrap();drop(extra);
+        assert!(c.execute(HybridAction::Inventory,&root,&stop,false).is_err());
+        assert!(c.host.is_none()&&c.package.is_none());fs::remove_file(unknown).unwrap();
+        drop(package);
+        assert!(OpenOptions::new().append(true).open(root.join("fixture.jar")).is_ok());native_memory("NATIVE_RELEASED");
         stop.store(true,Ordering::Release);assert!(c.execute(HybridAction::Inventory,&root,&stop,false).is_err());
         assert!(c.host.is_none());
         println!("HYBRID_REAL_HOST_FIXTURE_OK");

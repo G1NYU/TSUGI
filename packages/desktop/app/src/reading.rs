@@ -375,7 +375,7 @@ impl Worker {
                             #[cfg(feature = "reader-hybrid-lab")]
                             {
                                 if hybrid.has_open_chapter() { return Err("Close the experimental Reader chapter before installing the update."); }
-                                hybrid.shutdown();
+                                hybrid.release_package();
                             }
                             redo.shutdown_for_update()?;
                             if let Some(runtime) = &mut reader {
@@ -1195,7 +1195,14 @@ const identity=(kind,id)=>({kind,engine:"hybrid-lab",id});
                 _=>(),
             }
         });
-        worker.close();assert!(done,"actual WebView synthetic flow failed");
+        assert!(done,"actual WebView synthetic flow failed");
+        // The lab host is already closed but its immutable package pins are retained.
+        assert!(std::fs::OpenOptions::new().append(true).open(root.join("fixture.jar")).is_err());
+        let (ready,reply)=mpsc::sync_channel(1);
+        worker.prepare_update(move|r|{let _=ready.send(r.map(|_|()));}).unwrap();
+        reply.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
+        assert!(std::fs::OpenOptions::new().append(true).open(root.join("fixture.jar")).is_ok());
+        worker.close();
         assert!(!data.exists()&&!legacy.exists(),"legacy runtime or data touched");
         println!("HYBRID_REAL_WEBVIEW_ACTOR_FIXTURE_OK");
         drop(view);drop(context);drop(owner);
