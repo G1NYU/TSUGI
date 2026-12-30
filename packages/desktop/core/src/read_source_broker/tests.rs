@@ -682,3 +682,42 @@ fn exact_stored_page_capability_same_approved_host_no_cdn_or_adjacent_page(){
     }
     println!("BROKER_EXACT_STORED_PAGE_CAPABILITY_AUTHORED_TLS_NO_UNREVIEWED_CDN_OK");
 }
+
+#[test]
+fn repository_metadata_exact_native_public_policy_and_authored_tls(){
+    let c=AtomicBool::new(false);
+    for url in ["http://fixture.example.com/index.pb","https://127.0.0.1/index.pb","https://fixture.invalid/index.pb",
+        "https://user@fixture.example.com/index.pb","https://fixture.example.com:444/index.pb",
+        "https://fixture.example.com/index.pb?token=x","https://fixture.example.com/index.pb#x",
+        "https://fixture.example.com/index.json","https://fixture.example.com/other.pb","https://fixture.example.com/a/../index.pb"]{
+        assert_eq!(fetch_repository_index_with(url,&c,never),Err(Failure::Rejected),"{url}");
+    }
+    let admitted=SourceBroker::from_registered(12,[7;32],&[format!("https://{HOST}")],&[],
+        vec![RouteDefinition{destination:0,relative_path:"/index.pb",methods:&[Method::Get],query_keys:&[],post_keys:&[],
+            kind:Kind::RepositoryMetadata,max_response:1024,operations:&[ReaderOp::Catalogue],referrer_paths:&[],
+            allow_rsc:false,require_rsc:false,request_shape:None}],Duration::from_millis(250));
+    assert!(admitted.is_err(),"metadata-only native path cannot become an extension callback route");
+    let fixtures=[
+        ("/index.pb","application/octet-stream",b"\x0a\x07Fixture".as_slice()),
+        ("/index.min.json","application/json",br#"{"authored":true}"#.as_slice()),
+        ("/repo.json","text/plain",br#"{"metadata":"fixture"}"#.as_slice()),
+    ];
+    for (path,mime,body) in fixtures{
+        let f=Fixture::start_for(HOST,vec![plan(&format!("GET {path} HTTP/1.1"),"200 OK",&format!("Content-Type: {mime}\r\n"),body)]);
+        assert_eq!(fetch_repository_index_with(&format!("https://{HOST}{path}"),&c,|h,d,l|f.agent(h,d,l)).unwrap(),body);
+        f.finish(1);
+    }
+    let url=format!("https://{HOST}/index.pb");
+    for (status,headers,body,expected) in [
+        ("302 Found","Location: /repo.json\r\n",b"".as_slice(),Failure::Rejected),
+        ("201 Created","Content-Type: application/octet-stream\r\n",b"x".as_slice(),Failure::Unavailable),
+        ("200 OK","Content-Type: text/html\r\n",b"<html>not metadata</html>".as_slice(),Failure::UnsupportedContent),
+        ("403 Forbidden","Content-Type: application/octet-stream\r\n",b"".as_slice(),Failure::AccessDenied),
+    ]{
+        let f=Fixture::start_for(HOST,vec![plan("GET /index.pb HTTP/1.1",status,headers,body)]);
+        assert_eq!(fetch_repository_index_with(&url,&c,|h,d,l|f.agent(h,d,l)),Err(expected));f.finish(1);
+    }
+    c.store(true,Ordering::Release);
+    assert_eq!(fetch_repository_index_with(&url,&c,never),Err(Failure::Cancelled));
+    println!("BROKER_NATIVE_REPOSITORY_METADATA_ONLY_AUTHORED_TLS_OK");
+}

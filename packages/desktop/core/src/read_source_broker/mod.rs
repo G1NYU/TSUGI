@@ -32,7 +32,7 @@ const MAX_OPERATION: Duration = Duration::from_secs(20);
 #[serde(rename_all = "UPPERCASE")]
 pub(crate) enum Method { Get, Head, Post }
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind { Document, Image }
+pub(crate) enum Kind { Document, Image, RepositoryMetadata }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure { Rejected, Busy, Cancelled, Timeout, Unavailable, AccessDenied, TooLarge, UnsupportedContent }
 
@@ -134,6 +134,32 @@ fn public_url(raw: &str) -> Result<Url, Failure> {
         !domain(host) { return Err(Failure::Rejected); }
     Ok(url)
 }
+const MAX_REPOSITORY_INDEX:usize=8*1024*1024;
+/// Native metadata inspection only: caller has confirmed this exact direct
+/// repository origin before transfer. No extension route, auth or delegation.
+pub(crate) fn fetch_reviewed_repository_index(exact_url:&str,cancel:&AtomicBool)->Result<Vec<u8>,Failure>{
+    fetch_repository_index_with(exact_url,cancel,public_agent)
+}
+fn fetch_repository_index_with(exact_url:&str,cancel:&AtomicBool,make:impl FnOnce(&str,Duration,usize)->Attempt)->Result<Vec<u8>,Failure>{
+    let url=public_url(exact_url)?;
+    if exact_url!=url.as_str()||url.query().is_some()||
+        !matches!(url.path_segments().and_then(|s|s.last()),Some("index.pb"|"index.min.json"|"repo.json")){
+        return Err(Failure::Rejected);
+    }
+    let deadline=Instant::now()+Duration::from_secs(15);
+    let time=remaining(cancel,deadline)?;
+    let host=url.host_str().ok_or(Failure::Rejected)?.to_owned();
+    let route=Route{host,path:url.path().to_owned(),methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::RepositoryMetadata,
+        max_response:MAX_REPOSITORY_INDEX,referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None,expected_query:None};
+    let attempt=make(&route.host,time,MAX_REPOSITORY_INDEX);
+    let admitted=Admitted{url,route:&route,headers:vec![]};
+    match cancellable_send(attempt,&admitted,Method::Get,&[],cancel,deadline)?{
+        Hop::Reply{status:200,body,..} if !body.is_empty()=>Ok(body),
+        Hop::Redirect(_)=>Err(Failure::Rejected),
+        _=>Err(Failure::Unavailable)
+    }
+}
+
 fn check_query(url: &Url, route: &Route) -> Result<(), Failure> {
     let mut keys = HashSet::new();
     for (key, value) in url.query_pairs() {
@@ -281,7 +307,7 @@ impl Policy {
             }
             let url = public_url(&format!("https://{}{}", r.host, sample))?;
             if !domain(&r.host) || url.host_str() != Some(r.host.as_str()) || url.path()!=sample || url.query().is_some() ||
-                r.methods.is_empty() || r.max_response == 0 ||
+                r.methods.is_empty() || r.max_response == 0 || r.kind==Kind::RepositoryMetadata ||
                 r.max_response > (if r.kind == Kind::Image { MAX_IMAGE } else { MAX_DOCUMENT }) ||
                 r.query_keys.iter().chain(r.post_keys.iter()).any(|k|!approved_key(k)) ||
                 (r.methods.contains(&Method::Post) && r.post_keys.is_empty()) ||
