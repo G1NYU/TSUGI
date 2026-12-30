@@ -19,7 +19,6 @@
 #pragma comment(lib,"userenv.lib")
 #pragma comment(lib,"advapi32.lib")
 #pragma comment(lib,"ws2_32.lib")
-#pragma comment(lib,"kernelbase.lib")
 namespace fs=std::filesystem;
 static void check(bool ok,const char* what) { if(!ok){ std::fprintf(stderr,"%s: Win32=%lu\n",what,GetLastError()); throw std::runtime_error(what); } }
 struct Handle { HANDLE h=nullptr; Handle()=default; explicit Handle(HANDLE value):h(value){} ~Handle(){if(h&&h!=INVALID_HANDLE_VALUE)CloseHandle(h);} Handle(const Handle&)=delete; Handle& operator=(const Handle&)=delete; };
@@ -166,13 +165,17 @@ static void run(const fs::path& root,Profile& profile,const std::wstring& regist
   check(tApp==1&&tCount==0&&tElevation==0&&tIL==SECURITY_MANDATORY_LOW_RID&&tSid==sidstr(profile.sid),"pre-resume token proof");
   // Check real kernel object identity before any child code can allocate
   // or recycle handle slots; no arbitrary parent-handle number sent to child.
+  using CompareHandles=BOOL (WINAPI*)(HANDLE,HANDLE);
+  auto module=GetModuleHandleW(L"kernelbase.dll");check(module!=nullptr,"loaded system KernelBase");
+  auto compare=reinterpret_cast<CompareHandles>(GetProcAddress(module,"CompareObjectHandles"));check(compare!=nullptr,"documented CompareObjectHandles export");
+  check(compare(inRead.h,inRead.h)&&!compare(inRead.h,outWrite.h),"kernel handle comparison positive/negative controls");
   auto identical=[&](HANDLE expected,bool mustExist){
     Handle duplicate;
     if(!DuplicateHandle(process.h,expected,GetCurrentProcess(),&duplicate.h,0,FALSE,DUPLICATE_SAME_ACCESS)){
       const DWORD error=GetLastError();
       check(!mustExist&&error==ERROR_INVALID_HANDLE,"duplicate child's handle witness");return false;
     }
-    return CompareObjectHandles(expected,duplicate.h)!=0;
+    return compare(expected,duplicate.h)!=0;
   };
   const bool stdinMatch=identical(inRead.h,true),stdoutMatch=identical(outWrite.h,true),decoyMatch=identical(decoy.h,false);
   std::printf("pre-resume inherited stdinMatch=%d stdoutMatch=%d decoyMatch=%d\n",(int)stdinMatch,(int)stdoutMatch,(int)decoyMatch);std::fflush(stdout);
