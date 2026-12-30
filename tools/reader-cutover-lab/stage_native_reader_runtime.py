@@ -59,7 +59,7 @@ def verify_policy(root,pin):
     return d
 def stage(root,current,stubs,policy,pin,policy_pin,class_pin,script_pin):
     need(current.is_dir() and not current.is_symlink(),"existing fresh native package payload")
-    for n in ("reader-mango","read-launcher","read-tools","reader-redo","reader-redo-source","reader-policies","data","webview2"):
+    for n in ("reader-mango","read-launcher","read-tools","reader-redo","reader-redo-source","reader-policies","reader-licenses","data","webview2"):
         need(not (current/n).exists(),"fresh payload only, no retired runtime or user data: "+n)
     m,count,total=verify(root,pin)
     policy_data=verify_policy(policy,policy_pin)
@@ -76,6 +76,32 @@ def stage(root,current,stubs,policy,pin,policy_pin,class_pin,script_pin):
     final,classes,bytes=verify(current/"reader-mango",pin)
     need(final==m and classes==count and bytes==total,"exact new runtime stage")
     print("TSUGI_NATIVE_READER_TRANSITION_PAYLOAD",pin,len(m["files"]),len(m["classpath"]),count,total,"policy",policy_pin,len(policy_data["entries"]),flush=True)
+def verify_license(root,pin,runtime,runtime_pin):
+    mf=root/"manifest.json"
+    need(re.fullmatch(r"[a-f0-9]{64}",pin) and sha(mf)==pin,"exact package license manifest")
+    m=json.loads(mf.read_bytes())
+    need(set(m)=={"schema","runtime_manifest_sha256","review_source_commit","role","supersedes","files","research_only"} and m["schema"]==1 and m["runtime_manifest_sha256"]==runtime_pin and m["review_source_commit"]=="a41ba23c62c2a919d87af98b60eef99102fc1736" and m["role"]=="authoritative-license-evidence-only" and m["research_only"] is True,"exact research-only license sibling authority")
+    replace=m["supersedes"]
+    need(replace=={"runtime_path":"licenses/sbom.json","runtime_sha256":sha(runtime/"licenses/sbom.json"),"replacement_path":"sbom.json","replacement_sha256":sha(root/"sbom.json")},"license evidence supersedes only runtime SBOM")
+    seen=set();alias=set();total=0
+    for f in m["files"]:
+        n=f["path"];p=root/n
+        need(safe(n) and n not in seen and n.lower() not in alias and not n.lower().endswith((".jar",".class",".dll",".exe")) and p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(root),"no executable or alias/extra license payload")
+        need(p.stat().st_nlink==1 and p.stat().st_size==f["bytes"] and sha(p)==f["sha256"],"exact license evidence file")
+        total+=f["bytes"];need(total<=16*1024*1024,"bounded license evidence")
+        seen.add(n);alias.add(n.lower())
+    need(seen=={p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p!=mf} and {"NOTICE.txt","sbom.json","review/evidence.json","review/SOURCE-PROVENANCE.md","review/provenance/evidence.json"}<=seen,"exact complete evidence sibling")
+    sbom=json.loads((root/"sbom.json").read_bytes())
+    need(not any(l.get("license",{}).get("name")=="NOASSERTION" for c in sbom["components"] for l in c.get("licenses",[])),"corrected SBOM")
+    return m,len(seen),total
+def stage_final(root,current,stubs,policy,license_root,pin,policy_pin,license_pin,class_pin,script_pin):
+    # All source-owned evidence admission before copying any stage bytes.
+    l,count,total=verify_license(license_root,license_pin,root,pin)
+    stage(root,current,stubs,policy,pin,policy_pin,class_pin,script_pin)
+    shutil.copytree(license_root,current/"reader-licenses")
+    after,n,b=verify_license(current/"reader-licenses",license_pin,current/"reader-mango",pin)
+    need(after==l and n==count and b==total,"exact final package-owned notices")
+    print("TSUGI_AUTHORITATIVE_LICENSE_SIBLING",license_pin,count,total,flush=True)
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--runtime",type=pathlib.Path,required=True)
@@ -83,12 +109,14 @@ if __name__=="__main__":
     p.add_argument("--stubs",type=pathlib.Path,required=True)
     p.add_argument("--policy-root",type=pathlib.Path,required=True)
     p.add_argument("--native-policy-sha256",required=True)
+    p.add_argument("--license-root",type=pathlib.Path,required=True)
+    p.add_argument("--license-manifest-sha256",required=True)
     p.add_argument("--native-manifest-sha256",required=True)
     p.add_argument("--research-only",action="store_true",required=True)
     p.add_argument("--stub-class-sha256",required=True)
     p.add_argument("--stub-script-sha256",required=True)
     p.add_argument("--verify-only",action="store_true")
     a=p.parse_args()
-    roots=[x.resolve() for x in (a.runtime,a.current,a.stubs,a.policy_root)]
-    if a.verify_only:print("VERIFIED_NATIVE_RUNTIME",verify(roots[0],a.native_manifest_sha256)[1:],"policy entries",len(verify_policy(roots[3],a.native_policy_sha256)["entries"]))
-    else:stage(*roots,a.native_manifest_sha256,a.native_policy_sha256,a.stub_class_sha256,a.stub_script_sha256)
+    roots=[x.resolve() for x in (a.runtime,a.current,a.stubs,a.policy_root,a.license_root)]
+    if a.verify_only:print("VERIFIED_NATIVE_RUNTIME",verify(roots[0],a.native_manifest_sha256)[1:],"policy entries",len(verify_policy(roots[3],a.native_policy_sha256)["entries"]),"license",verify_license(roots[4],a.license_manifest_sha256,roots[0],a.native_manifest_sha256)[1:])
+    else:stage_final(*roots,a.native_manifest_sha256,a.native_policy_sha256,a.license_manifest_sha256,a.stub_class_sha256,a.stub_script_sha256)
