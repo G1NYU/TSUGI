@@ -8,8 +8,11 @@ export async function verifyLocalLibrarySearchBrowser({browser,origin,installDes
   const external=[];
   const novelId='1'.repeat(32);
   try {
-    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})();(${(function(id){
-      localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('video'));
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);(${(function(id){
+      localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));
+      localStorage.setItem('aiostreams-desktop-music-remember-v1','true');
+      localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9',kind:'youtube-music',url:'https://music.youtube.com/'}]));
       localStorage.setItem('tsugi-remembered-watch-profile-v1','1');
       localStorage.setItem('tsugi-streaming-destination-v1',JSON.stringify('home'));
       localStorage.setItem('tsugi-light-novels-v1',JSON.stringify({version:1,entries:[{id,title:'Shared fixture',edition:'Original novel',status:'reading',volume:1,chapter:2,bookId:null,updatedAt:100}]}));
@@ -26,9 +29,9 @@ export async function verifyLocalLibrarySearchBrowser({browser,origin,installDes
     });
     async function enter() {
       await page.goto(origin,{waitUntil:'domcontentloaded'});
-      const watch=page.locator('[data-page="direct-watch"]');
-      await watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).click();
-      await watch.getByRole('dialog',{name:'Search titles',exact:true}).getByRole('button',{name:'My Library',exact:true}).click();
+      const rail=page.locator('[data-page="music"] [data-rail-primary="search"]');
+      await rail.waitFor({timeout:60_000});await rail.focus();
+      await page.keyboard.press('Control+k');
       return page.getByRole('dialog',{name:'My Library',exact:true});
     }
     const dialog=await enter();
@@ -38,9 +41,9 @@ export async function verifyLocalLibrarySearchBrowser({browser,origin,installDes
     const results=dialog.getByRole('list',{name:'Saved search results'});
     await results.getByRole('button',{name:'Shared fixture Watch',exact:true}).waitFor();
     await search.focus();await page.keyboard.press('ArrowDown');
-    assert.equal(await results.getByRole('button').first().evaluate(node=>document.activeElement===node),true,'direct My Library now shares the same arrow navigation');
+    assert.equal(await results.getByRole('button').first().evaluate(node=>document.activeElement===node),true,'My Library shares the current global palette arrow navigation');
     await page.keyboard.press('End');
-    assert.equal(await results.getByRole('button').last().evaluate(node=>document.activeElement===node),true);
+    assert.equal(await dialog.locator('[data-library-navigation]:not(:disabled)').last().evaluate(node=>document.activeElement===node),true,'End reaches the final eligible palette action');
     await page.keyboard.press('Home');
     assert.equal(await results.getByRole('button').first().evaluate(node=>document.activeElement===node),true);
     assert.equal(await results.getByText('Shared fixture private',{exact:true}).count(),0);
@@ -74,6 +77,9 @@ export async function verifyLocalLibrarySearchBrowser({browser,origin,installDes
     await page.locator('[data-page="vault"] [data-vault-job-id="vault-fixture-doc"]').waitFor();
     assert.ok(await page.evaluate(()=>window.__readerFixture.vaultRequests.length===0));
     console.log('PASS: My Library stays local, rejects a switched Watch profile, and opens exact manga, novel, playlist and Vault records.');
+  } catch(error) {
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'local-library-functional-failed.png'),animations:'disabled'}).catch(()=>{});
+    throw error;
   } finally {await page.close();}
   if(process.env.TSUGI_LOCAL_LIBRARY_PERF==='1') {
     await verifyScale({browser,origin,installDesktopFixture,screenshotDir});
@@ -88,8 +94,11 @@ async function verifyScale({browser,origin,installDesktopFixture,screenshotDir})
     const errors=[], external=[];
     page.on('pageerror',error=>errors.push(String(error)));
     try {
-      await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})();(${(function(n){
-        localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('video'));
+      await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);(${(function(n){
+        localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));
+      localStorage.setItem('aiostreams-desktop-music-remember-v1','true');
+      localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9',kind:'youtube-music',url:'https://music.youtube.com/'}]));
         localStorage.setItem('tsugi-remembered-watch-profile-v1','1');
         localStorage.setItem('tsugi-streaming-destination-v1',JSON.stringify('home'));
         window.__readerFixture.performanceRows=Array.from({length:n-2},(_,i)=>({
@@ -104,11 +113,10 @@ async function verifyScale({browser,origin,installDesktopFixture,screenshotDir})
         external.push(route.request().url());return route.abort();
       });
       await page.goto(origin,{waitUntil:'domcontentloaded'});
-      const watch=page.locator('[data-page="direct-watch"]');
-      await watch.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).click();
-      const entry=watch.getByRole('dialog',{name:'Search titles',exact:true}).getByRole('button',{name:'My Library',exact:true});
+      const rail=page.locator('[data-page="music"] [data-rail-primary="search"]');
+      await rail.waitFor({timeout:60_000});await rail.focus();
       const coldStart=Date.now();
-      await entry.click();
+      await page.keyboard.press('Control+k');
       const dialog=page.getByRole('dialog',{name:'My Library',exact:true});
       await dialog.waitFor();
       await dialog.getByText('Loading your saved items…',{exact:true}).waitFor({state:'hidden'});
@@ -151,12 +159,16 @@ async function verifyScale({browser,origin,installDesktopFixture,screenshotDir})
       await search.fill('epreuve needle 5 東京');
       await results.getByText('Épreuve needle 5 東京',{exact:true}).waitFor();
       assert.equal(await results.getByRole('button').count(),1);
+      assert.ok(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'search dialog fits compact width');
       assert.ok(await page.evaluate(()=>window.__readerFixture.requests.some(action=>action.kind==='library')));
       assert.ok(!external.some(url=>/epreuve|needle|%E6%9D%B1%E4%BA%AC/i.test(url)),'synthetic search never leaves device');
       assert.deepEqual(errors,[]);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`local-library-scale-${size}-${width}.png`),animations:'disabled'});
       const median=values=>[...values].sort((a,b)=>a-b)[Math.floor(values.length/2)];
       console.log('LOCAL_LIBRARY_PERF '+JSON.stringify({size,width,arm:process.env.TSUGI_LOCAL_LIBRARY_ARM,coldDialogAndSnapshotMs,samples,warmCommitMedian:median(samples.slice(1).map(row=>row.commitMs)),warmPaintBoundMedian:median(samples.slice(1).map(row=>row.paintBoundMs))}));
+    } catch(error) {
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`local-library-scale-failed-${size}-${width}.png`),animations:'disabled'}).catch(()=>{});
+      throw error;
     } finally {await page.close();}
   }
 }
