@@ -800,6 +800,7 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,o
   catalogueActionsFor?:(track:EclipseTrack,sourceId?:string)=>CardContextAction[];
 }){
   const metadata=state.metadata;
+  const muzoRemaining=state.muzoMetadata?.remaining;
   const seedTitle=seed.title,sourceName=metadata==='deezer'?t`Deezer metadata`:metadata==='youtube-music'?t`YouTube Music metadata`:source.manifest.name;
   const identity = JSON.stringify([source.id, seed.id]);
   const isRadio = !compact && state.kind === 'radio';
@@ -834,7 +835,7 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,o
         state.muzoMetadata.status==='cost-changed'?<Trans>Muzo reported a higher request cost. Metadata requests stopped.</Trans>:
         state.muzoMetadata.status==='empty'?<Trans>Muzo returned no compatible new tracks. Other enabled sources may be used.</Trans>:
         <Trans>Muzo radio metadata is unavailable. Other enabled sources may be used.</Trans>}
-      {state.muzoMetadata.remaining!==undefined&&<> · <Trans>{state.muzoMetadata.remaining} credits remaining</Trans></>}
+      {muzoRemaining!==undefined&&<> · <Trans>{muzoRemaining} credits remaining</Trans></>}
     </p>}
     {state.loading?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Finding tracks…</Trans></p>:
       state.error?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Suggestions are temporarily unavailable.</Trans></p>:
