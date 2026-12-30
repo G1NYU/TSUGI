@@ -1,4 +1,4 @@
-import hashlib, io, os, pathlib, shutil, subprocess, sys, tarfile, urllib.request, zipfile, xml.etree.ElementTree as ET
+import hashlib, io, json, os, pathlib, shutil, subprocess, sys, tarfile, urllib.request, zipfile, xml.etree.ElementTree as ET
 root=pathlib.Path(sys.argv[1]); root.mkdir(mode=0o755)
 def fetch(url,size,sha,name):
     f=root.parent/name
