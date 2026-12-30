@@ -63,11 +63,11 @@ public static class TsugiWorkerDesktop {
     $manifestPath=Join-Path $javaRoot 'manifest.json'
     if ((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $config.manifestHash) {throw 'Exact authored same-run fixture manifest mismatch'}
     $manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    if ($manifest.revision -cne 'bf76f3514c1385195b56f04f364afd60b74418f1' -or $manifest.files.Count -ne 257 -or $manifest.original_manifest_sha256 -cne '7e34503f0827d682373f64e2d561627b2f716ba9abfe6360ffb8a09602cbf212' -or $manifest.reviewed_komga_fixture -ne $true -or $manifest.publisher_sha256 -cne 'd5818dc3b545d5758cd520922e70d4a170930951a54370c7babe60293cf70ff8') { throw 'Adapted Mango source/runtime identity mismatch' }
+    if ($manifest.revision -cne 'bf76f3514c1385195b56f04f364afd60b74418f1' -or $manifest.files.Count -ne 257 -or $manifest.original_manifest_sha256 -cne '7e34503f0827d682373f64e2d561627b2f716ba9abfe6360ffb8a09602cbf212' -or $manifest.reviewed_publisher_fixture -ne $true -or (($manifest.publisher_case -cne 'webnex' -or $manifest.publisher_sha256 -cne '058fcf325badd126e97beb147b34c3567f7862458acb72d76b37b4f78d381bd2') -and ($manifest.publisher_case -cne 'weebcentral' -or $manifest.publisher_sha256 -cne '8a1df26de781dc53814d4fef85697c513eb468d66f2a09d1238892f4c46c66eb'))) { throw 'Adapted Mango source/runtime identity mismatch' }
     $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($f in $manifest.files) {
         $rel=[string]$f.path
-        if ($rel -cnotmatch '^(?:(?:jre|host|licenses)/[A-Za-z0-9._+/-]+|komga\.jar)$' -or (($rel -split '/') -contains '..') -or !$seen.Add($rel)) { throw 'Unsafe or duplicate Java fixture file' }
+        if ($rel -cnotmatch '^(?:(?:jre|host|licenses)/[A-Za-z0-9._+/-]+|publisher\.jar)$' -or (($rel -split '/') -contains '..') -or !$seen.Add($rel)) { throw 'Unsafe or duplicate Java fixture file' }
         $file=Get-Item -LiteralPath (Join-Path $javaRoot $rel)
         if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -ne [long]$f.bytes -or (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne [string]$f.sha256) { throw 'Java fixture file mismatch' }
     }
@@ -75,8 +75,8 @@ public static class TsugiWorkerDesktop {
     Write-Host "Verified exact actual adapted Mango fixture bundle files: $($seen.Count)"
     $manifestTsv=Join-Path $env:TEMP 'owned-java-manifest.tsv'
     $manifest.files | ForEach-Object { '{0}' -f ($_.path + [char]9 + [string]$_.bytes + [char]9 + $_.sha256) } | Set-Content -LiteralPath $manifestTsv -Encoding ascii
-    & $exe --komga $javaRoot $manifestTsv 2>&1 | ForEach-Object { Write-Host $_ }
-    if($LASTEXITCODE -ne 0){throw 'Actual contained reviewed Komga virtual fixture failed'}
+    & $exe --publisher $javaRoot $manifestTsv 2>&1 | ForEach-Object { Write-Host $_ }
+    if($LASTEXITCODE -ne 0){throw 'Actual contained reviewed publisher virtual fixture failed'}
 } catch {
     Write-Host ('WORKER FAILURE: ' + $_.Exception.Message)
     Write-Host $_.ScriptStackTrace

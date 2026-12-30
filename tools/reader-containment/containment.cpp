@@ -22,7 +22,7 @@
 #pragma comment(lib,"advapi32.lib")
 #pragma comment(lib,"ws2_32.lib")
 #include "ordinary_controller.hpp"
-#include "komga-run.hpp"
+#include "publisher-run.hpp"
 namespace fs=std::filesystem;
 static void check(bool ok,const char* what) { if(!ok){ std::fprintf(stderr,"%s: Win32=%lu\n",what,GetLastError()); throw std::runtime_error(what); } }
 struct Handle { HANDLE h=nullptr; Handle()=default; explicit Handle(HANDLE value):h(value){} ~Handle(){if(h&&h!=INVALID_HANDLE_VALUE)CloseHandle(h);} Handle(const Handle&)=delete; Handle& operator=(const Handle&)=delete; };
@@ -311,9 +311,9 @@ static void stage_java(const fs::path& source,const fs::path& target,SD& acl){
       }
     }
   }
-  auto jar=source/L"komga.jar",dest=target/L"komga.jar";
+  auto jar=source/L"publisher.jar",dest=target/L"publisher.jar";
   auto attr=GetFileAttributesW(jar.c_str());check(attr!=INVALID_FILE_ATTRIBUTES&&!(attr&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)),"owned signed fixture jar");
-  auto jarSize=fs::file_size(jar);check(jarSize==303832,"exact reviewed Komga JAR size");
+  auto jarSize=fs::file_size(jar);check(jarSize==tsugi_publisher_fixture::PACKAGE_SIZE,"exact reviewed publisher JAR size");
   check(CopyFileW(jar.c_str(),dest.c_str(),TRUE)!=0&&fs::file_size(dest)==jarSize,"copy signed fixture");
   check(SetNamedSecurityInfoW(dest.wstring().data(),SE_FILE_OBJECT,DACL_SECURITY_INFORMATION|PROTECTED_DACL_SECURITY_INFORMATION,nullptr,nullptr,dacl,nullptr)==ERROR_SUCCESS,"exact signed fixture read-only ACL");
   ++files;total+=jarSize;
@@ -464,7 +464,7 @@ int wmain(int argc,wchar_t**argv){
   try{
     if(argc>1&&std::wstring(argv[1])==L"--grandchild")return 0;
     if(argc>1&&std::wstring(argv[1])==L"--child")return child(argc,argv);
-    const bool runJava=argc==4&&std::wstring(argv[1])==L"--komga";
+    const bool runJava=argc==4&&std::wstring(argv[1])==L"--publisher";
     check(argc==1||runJava,"parent launch arguments");
     Handle token;check(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"parent token");
     auto u=tokeninfo(token.h,TokenUser);auto user=sidstr(reinterpret_cast<TOKEN_USER*>(u.data())->User.Sid);
@@ -509,18 +509,18 @@ int wmain(int argc,wchar_t**argv){
     check(read_file(root.path/L"data"/L"lpac.txt")==0&&read_file(root.path/L"data"/L"app.txt")==0,"profile writes retained");
     std::puts("PASS: regular AppContainer and LPAC containment, no external traffic or privilege changes.");
     if(runJava){
-      const auto bundle=root.path/L"bundle",data=root.path/L"komga-data";
+      const auto bundle=root.path/L"bundle",data=root.path/L"publisher-data";
       check(CreateDirectoryW(bundle.c_str(),&rootAcl.attrs)!=0,"immutable staged bundle");
       stage_java(fs::path(argv[2]),bundle,rootAcl);
-      check(CreateDirectoryW(data.c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"tmp").c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"profile").c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"settings").c_str(),&dataAcl.attrs),"private Komga data subdirectories");
-      write_file(data/L"settings"/L"source_4508733312114627536.xml",&dataAcl,"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE properties SYSTEM \"http://java.sun.com/dtd/properties.dtd\">\n<properties><entry key=\"Address\">https://fixture.invalid</entry><entry key=\"API key\">fixture-local-throwaway</entry></properties>");
+      check(CreateDirectoryW(data.c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"tmp").c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"profile").c_str(),&dataAcl.attrs),"private publisher data subdirectories");
+
       hostControl();
       {
         tsugi_reader_lab::VerifiedBundle verified(bundle,tsugi_reader_lab::load_manifest_tsv(fs::path(argv[3])));
-        tsugi_reader_lab::komga_lab::run(verified,data,profile.sid);
+        tsugi_reader_lab::publisher_lab::run(verified,data,profile.sid);
       }
       emptyListener();hostControl();
-      std::puts("PASS ordinary-only actual immutable reviewed Komga against authored virtual data; LPAC Java not certified.");
+      std::puts("PASS ordinary-only actual immutable reviewed publisher against authored virtual data; LPAC Java not certified.");
     }
     return 0;
   }catch(const std::exception&){return 1;}
