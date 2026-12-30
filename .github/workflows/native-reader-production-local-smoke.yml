@@ -1,7 +1,7 @@
 name: Private genuine production native Reader local-only UI smoke
 on:
   push:
-    branches: [research/tsugi-native-reader-production-local-smoke]
+    branches: [research/tsugi-native-reader-production-local-smoke-retry]
 permissions:
   contents: read
   actions: read

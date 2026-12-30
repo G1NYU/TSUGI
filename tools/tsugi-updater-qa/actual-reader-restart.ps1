@@ -315,8 +315,8 @@ function Invoke-ActualUi([string]$Mode,[string]$Output,[string]$Prior=''){
 }
 try{
   $app=Start-Actual
-  $home=Invoke-ActualUi 'home-first' (Join-Path $Evidence 'home-first.json')
-  $report.iterations+=@(@{phase='home';actual_ui=$home;processes=@(Assert-NoLegacyRuntime $app)})
+  $homeReport=Invoke-ActualUi 'home-first' (Join-Path $Evidence 'home-first.json')
+  $report.iterations+=@(@{phase='home';actual_ui=$homeReport;processes=@(Assert-NoLegacyRuntime $app)})
   $empty=Invoke-ActualUi 'production-empty' (Join-Path $Evidence 'empty.json')
   $report.iterations+=@(@{phase='empty-registry';actual_ui=$empty;processes=@(Assert-NoLegacyRuntime $app -RequireState)})
   $localOutput=Join-Path $Evidence 'local.json'
