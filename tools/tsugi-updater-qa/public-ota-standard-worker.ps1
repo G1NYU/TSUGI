@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or -not $IsWindows -or [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { throw 'Disposable hosted Windows CI only' }
-if (-not $Settings -or $Settings.Mode -cnotin @('preflight','ota','cancel')) { throw 'Standard worker requires exact public OTA mode' }
+if (-not $Settings -or $Settings.Mode -cnotin @('preflight','ota','cancel','machine-ready')) { throw 'Standard worker requires exact public OTA mode' }
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 $principal=[Security.Principal.WindowsPrincipal]::new($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Actual standard-account creation requires elevated disposable CI parent' }
@@ -65,6 +65,14 @@ Assert-Hash $nodeCopy $nodeHash
 $targetSettings.NodeExe=$nodeCopy
 $inputPath=Join-Path $root 'worker-input.json'
 $parent=[Diagnostics.Process]::GetCurrentProcess()
+if($Settings.Mode -eq 'machine-ready'){
+    Assert-FreshAccount
+    $machineRoot=Join-Path $env:ProgramFiles 'TSUGI'
+    if(Test-Path -LiteralPath $machineRoot){throw 'Fresh hosted default Program Files TSUGI root required'}
+    $null=Install-Verified $targetSettings.OldInstaller '08b86fca3199f9736dc2e8a98d68f8bfcdca2054123d20bbd0860870835e1da4' $machineRoot -AllUsers
+    Assert-Registration $machineRoot '1.1.9' -AllUsers
+    Assert-Links $machineRoot -AllUsers
+}
 @{
     format=1; fixture_only=$true; root=$root; workerSid=$sid; parentSession=$parent.SessionId
     probeOnly=$false; settings=$targetSettings
@@ -106,3 +114,10 @@ if ($proof.admin -or $proof.sid -cne $sid -or $proof.session -ne $parent.Session
 Write-Host 'PASS actual standard account token, loaded profile and same visible desktop.'
 # Do not remove the account/profile while a tested app is still present.
 # The entire hosted runner is disposable, and no credentials were persisted.
+
+if($Settings.Mode -eq 'machine-ready'){
+    Assert-Registration $machineRoot '1.1.9' -AllUsers
+    Remove-VerifiedInstall $machineRoot -AllUsers
+    if(Test-Path -LiteralPath $script:MachineReg){throw 'Legacy test installation registry remains after cleanup'}
+    Write-Host 'PASS exact public legacy all-users installation removed after pre-consent test; ordinary profile remains untouched.'
+}
