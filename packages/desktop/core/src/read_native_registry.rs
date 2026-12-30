@@ -591,7 +591,22 @@ mod tests{
         assert!(sources["nodes"].as_array().unwrap().iter().any(|r|r["id"]==i64::MAX.to_string()));
         assert!(request(&s,None,PKG,&bytes("same-version"),AdmissionAction::Update).is_err());
         register(&mut s,REPO,&changed,false);
-        assert_eq!(s.extension_catalogue(0,"fixture",None,&[],Some(true),true,false,None).unwrap()["totalCount"],1);
+        // In the experimental registry the owned signed fixture can report
+        // an update. The production actor requires a reviewed exact native
+        // policy catalogue; this deliberately fictional package has none.
+        let updates=s.extension_catalogue(0,"fixture",None,&[],Some(true),true,false,None).unwrap();
+        #[cfg(not(feature="native-reader"))]
+        assert_eq!(updates["totalCount"],1);
+        #[cfg(feature="native-reader")]
+        {
+            assert_eq!(updates["totalCount"],0);
+            let installed=s.extension_catalogue(0,"fixture",None,&[],Some(true),false,false,None).unwrap();
+            assert_eq!(installed["totalCount"],1);
+            assert_eq!(installed["nodes"][0]["pkgName"],PKG);
+            assert_eq!(installed["nodes"][0]["versionCodeLong"],"106001");
+            assert_eq!(installed["nodes"][0]["hasUpdate"],false);
+            assert_eq!(installed["nodes"][0]["isInstalled"],true);
+        }
         let data=bytes("v2");
         assert!(request(&s,None,PKG,&data,AdmissionAction::Install).is_err());
         let candidate=request(&s,None,PKG,&data,AdmissionAction::Update).unwrap();

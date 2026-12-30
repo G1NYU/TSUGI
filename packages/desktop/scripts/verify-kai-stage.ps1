@@ -7,7 +7,8 @@ param(
     [switch]$MachineFixtureLab,
     [switch]$NativeReaderTransition,
     [ValidatePattern('^[0-9a-f]{64}$')][string]$NativeReaderStubClassSha256,
-    [ValidatePattern('^[0-9a-f]{64}$')][string]$NativeReaderStubScriptSha256
+    [ValidatePattern('^[0-9a-f]{64}$')][string]$NativeReaderStubScriptSha256,
+    [string]$NativeReaderRecoveryManifest
 )
 $ErrorActionPreference = 'Stop'
 if ([bool]$MachineUpdater -ne [bool]$MachineUpdaterManifest) { throw 'Machine updater and its exact same-run provenance receipt must be supplied together.' }
@@ -17,6 +18,12 @@ if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or (git rev-parse HEAD).Trim() -c
 $root = (Resolve-Path -LiteralPath $Stage).Path
 $current = Join-Path $root 'current'
 $exe = Join-Path $current 'Tsugi.exe'
+$recovery=$null
+if ($NativeReaderRecoveryManifest) {
+    if (-not $NativeReaderTransition -or $Version -cne '1.1.12' -or $MachineFixtureLab -or -not $MachineUpdater) {throw 'Private exact recovery requires actual native Reader transition and same original normal helper'}
+    . tools/reader-cutover-lab/assert-native-reader-recovery.ps1
+    $recovery=Read-NativeReaderRecovery -Manifest $NativeReaderRecoveryManifest -NativeExe $exe -MachineUpdater $MachineUpdater -MachineUpdaterManifest $MachineUpdaterManifest
+}
 function Require-File([string]$Path) { if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing Kai payload file: $Path" } }
 function Probe([string]$Argument, [int]$Expected=0) {
     $result = Start-Process -FilePath $exe -ArgumentList $Argument -PassThru -Wait
@@ -63,7 +70,8 @@ if ($MachineUpdater) {
     if ($helper.PSIsContainer -or ($helper.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $helper.Name -cne 'TsugiMachineUpdater.exe') { throw 'Unexpected machine helper file' }
     $receipt=Get-Content -LiteralPath (Resolve-Path -LiteralPath $MachineUpdaterManifest).Path -Raw | ConvertFrom-Json
     foreach ($field in @('repository','commit','run_id','run_attempt','ref','architecture','releaseVersion')) {
-        if ($null -eq $receipt.$field -or [string]$receipt.$field -cne [string]$identity[$field]) { throw "Machine helper provenance mismatch: $field" }
+        $expected=if ($recovery) {$recovery.original.$field} else {$identity[$field]}
+        if ($null -eq $receipt.$field -or [string]$receipt.$field -cne [string]$expected) { throw "Machine helper provenance mismatch: $field" }
     }
     if ($receipt.machine_fixture_only -isnot [bool] -or $receipt.machine_fixture_only -ne [bool]$MachineFixtureLab) { throw 'Machine helper receipt fixture admission mismatch' }
     if (@($receipt.machine_static_imports).Count -lt 2 -or @($receipt.machine_static_imports | Where-Object { $_ -cnotmatch '^[a-z0-9_.-]+\.dll$' -or $_ -match 'mpv|ffmpeg|vulkan|webview|vcruntime|msvcp[0-9]|libssl|libcrypto' }).Count -ne 0) { throw 'Machine helper receipt lacks admitted actual static PE import proof' }

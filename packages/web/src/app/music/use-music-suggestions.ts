@@ -107,7 +107,7 @@ export function useDiscoverSuggestions(source:MusicConnection|undefined,seed:Ecl
     const controller=new AbortController();
     const {signal}=controller;
     const commit=(tracks:EclipseTrack[],metadata:SuggestionState['metadata'])=>{
-      if(!signal.aborted)setResult({source,seed,value:{...blank(source,seed),kind:'related',tracks,metadata,loading:false}});
+      if(!signal.aborted)setResult({source,seed,value:{...blank(source,seed),kind:'related',tracks,metadata,muzoMetadata:primary?.muzoMetadata,loading:false}});
     };
     void (async()=>{
       if(supportsDeezerMetadata()){

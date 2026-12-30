@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$Compiler,
     [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version,
     [string]$AcceptedEvaluationManifest,
+    [string]$NativeReaderRecoveryManifest,
     [string]$MachineUpdater,
     [string]$MachineUpdaterManifest,
     [switch]$MachineFixtureLab,
@@ -66,6 +67,12 @@ try {
     if ([bool]$MachineUpdater -ne ($null -ne $identity.PSObject.Properties['machine_launcher_protocol'])) { throw 'Installer machine helper does not match verified payload protocol stamp' }
     if ($MachineUpdater -and (($identity.machine_launcher_protocol -isnot [int] -and $identity.machine_launcher_protocol -isnot [long]) -or $identity.machine_launcher_protocol -ne 1)) { throw 'Expected numeric machine launcher protocol 1' }
     if ([bool]$MachineFixtureLab -ne ($null -ne $identity.PSObject.Properties['machine_fixture_only'] -and $identity.machine_fixture_only -eq $true)) { throw 'Installer fixture admission differs from verified payload' }
+    $recovery=$null
+    if ($NativeReaderRecoveryManifest) {
+        if ($Version -cne '1.1.12' -or $MachineFixtureLab -or -not $MachineUpdater -or $DisplayVersion) {throw 'Private exact native Reader recovery only'}
+        . tools/reader-cutover-lab/assert-native-reader-recovery.ps1
+        $recovery=Read-NativeReaderRecovery -Manifest $NativeReaderRecoveryManifest -NativeExe (Join-Path $stage 'current/Tsugi.exe') -MachineUpdater $MachineUpdater -MachineUpdaterManifest $MachineUpdaterManifest
+    }
     $machinePath = $null
     $machineHash = $null
     if ($MachineUpdater) {
@@ -74,7 +81,8 @@ try {
             $helper.Name -cne 'TsugiMachineUpdater.exe' -or $helper.Length -lt 4096 -or $helper.Length -gt 67108864) { throw 'Machine updater is not the expected regular native helper.' }
         $receipt=Get-Content -LiteralPath (Resolve-Path -LiteralPath $MachineUpdaterManifest).Path -Raw | ConvertFrom-Json
         foreach ($field in @('repository','commit','run_id','run_attempt','ref','architecture','releaseVersion')) {
-            if ($null -eq $receipt.$field -or [string]$receipt.$field -cne [string]$identity.$field) { throw "Machine helper provenance mismatch: $field" }
+            $expected=if ($recovery) {$recovery.original.$field} else {$identity.$field}
+            if ($null -eq $receipt.$field -or [string]$receipt.$field -cne [string]$expected) { throw "Machine helper provenance mismatch: $field" }
         }
         if ($receipt.machine_fixture_only -isnot [bool] -or $receipt.machine_fixture_only -ne [bool]$MachineFixtureLab) { throw 'Machine helper receipt fixture admission mismatch' }
         if (@($receipt.machine_static_imports).Count -lt 2 -or @($receipt.machine_static_imports | Where-Object { $_ -cnotmatch '^[a-z0-9_.-]+\.dll$' -or $_ -match 'mpv|ffmpeg|vulkan|webview|vcruntime|msvcp[0-9]|libssl|libcrypto' }).Count -ne 0) { throw 'Machine helper receipt lacks admitted actual static PE import proof' }
@@ -204,6 +212,12 @@ The executable and installer are unsigned. Verify the published SHA-256.
         architecture = 'windows-x64'
         portable_payload_sha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
         installer_sha256 = $hash
+    }
+    if ($recovery) {
+        $installerInfo['native_recovery_manifest_sha256']=(Get-FileHash -LiteralPath $NativeReaderRecoveryManifest).Hash.ToLowerInvariant()
+        $installerInfo['native_compiled_commit']=$recovery.original.commit
+        $installerInfo['native_compiled_run']=$recovery.original.run_id
+        $installerInfo['renderer_source_commit']=$recovery.renderer.source_commit
     }
     if ($machineHash) {
         $installerInfo['machine_updater_sha256'] = $machineHash

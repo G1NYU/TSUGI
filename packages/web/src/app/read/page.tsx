@@ -360,7 +360,12 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   }, []);
   const redoActive = tab === 'browse' && browseTab === 'redo' && !details && !reader && !previewManga && !importedEntry;
   const redoSettings = tab === 'settings' && settingsPage === 'repositories';
-  const redo = useRedoWorkspace({ probe: visible && (tab === 'browse' || redoSettings), active: redoActive || redoSettings, inventoryActive: redoActive, visible, busy, releaseChapter, request: serializedRequest });
+  const [redoManageOpen, setRedoManageOpen] = React.useState(false);
+  React.useEffect(() => {
+    if (!redoSettings || !visible) setRedoManageOpen(false);
+  }, [redoSettings, visible]);
+  const redoManageActive = redoSettings && (!nativeRegistry || redoManageOpen);
+  const redo = useRedoWorkspace({ probe: visible && (tab === 'browse' || redoSettings), active: redoActive || redoManageActive, inventoryActive: redoActive, visible, busy, releaseChapter, request: serializedRequest });
   const mangaScrollPort = React.useCallback(() => content.current, []);
   useWorkspaceScrollMemory('manga', visible && !reader && (tab!=='library'||library!==null) && !(redoActive && redo.open && redo.details), mangaScrollPort, tab==='library'&&(libraryView==='all'||libraryView==='reading'));
   const downloads = useReaderDownloads(visible && tab === 'downloads' && !details && !reader, serializedRequest);
@@ -1895,7 +1900,10 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
                   <Trans id="Kotatsu repositories">Kotatsu repositories</Trans>
                 </h3>
                 <p className="yomi-repository-trust"><Trans id="Paste a Kotatsu JSON directory URL. Sources with matching parsers appear under Browse. Removing a directory keeps your library and reading progress.">Paste a Kotatsu JSON directory URL. Sources with matching parsers appear under Browse. Removing a directory keeps your library and reading progress.</Trans></p></header>
-                <RedoRepositoryPane workspace={redo} manage/>
+                {nativeRegistry ? <div className="yomi-repository-family-body">
+                  <button type="button" className="tsugi-read-action" aria-expanded={redoManageOpen} aria-controls="reader-kotatsu-repository-management" disabled={busy} onClick={() => setRedoManageOpen(open => !open)}><Trans id="Manage Kotatsu repositories">Manage Kotatsu repositories</Trans></button>
+                  <div id="reader-kotatsu-repository-management" hidden={!redoManageOpen}>{redoManageOpen && <RedoRepositoryPane workspace={redo} manage/>}</div>
+                </div> : <RedoRepositoryPane workspace={redo} manage/>}
               </section>}
             </div>
             <button className="tsugi-read-action" disabled={busy} onClick={() => switchTab('browse')}><Trans id="Return to Browse">Return to Browse</Trans></button>
@@ -1999,7 +2007,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <button type="button" aria-pressed={browseTab === 'sources'} disabled={busy} onClick={() => switchBrowse('sources')}><Trans id="Installed extensions">Installed extensions</Trans></button>
           <button type="button" aria-pressed={browseTab === 'redo'} disabled={busy} onClick={() => switchBrowse('redo')}><Trans id="Kotatsu sources">Kotatsu sources</Trans></button>
         </div>}
-        {browseTab === 'web-sources' ? <WebSources scope="read" visible={visible} showHeading={false}/> : browseTab === 'redo' && redo.capability?.inventory ? <RedoBrowser workspace={redo} visible={visible} enabledLanguages={readerLanguages} onManage={() => openSettings('repositories')}/> : browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser" ref={websiteStatus.panel}>
+        {browseTab === 'web-sources' ? <WebSources scope="read" visible={visible} showHeading={false}/> : browseTab === 'redo' && redo.capability?.inventory ? <RedoBrowser workspace={redo} visible={visible} enabledLanguages={readerLanguages} onManage={() => { setRedoManageOpen(true); openSettings('repositories'); }}/> : browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser" ref={websiteStatus.panel}>
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <h2 className="mr-auto text-xl font-semibold"><Trans id="Extensions">Extensions</Trans></h2>
             {redo.capability?.inventory && <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => switchBrowse('redo')}><Trans id="Browse Kotatsu sources">Browse Kotatsu sources</Trans></button>}

@@ -10,7 +10,8 @@ param(
     [Parameter(Mandatory)][string]$PolicyCheckout,
     [Parameter(Mandatory)][string]$Stage,
     [Parameter(Mandatory)][string]$Work,
-    [Parameter(Mandatory)][string]$Receipt
+    [Parameter(Mandatory)][string]$Receipt,
+    [string]$NativeReaderRecoveryManifest
 )
 $ErrorActionPreference='Stop'
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.1.12-test' -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Exact next-candidate source/ref required'}
@@ -26,7 +27,16 @@ if ((Get-Item -LiteralPath $PreviousZip).Length -ne 221138836 -or (Get-FileHash 
 git diff --exit-code $previousCommit HEAD -- packages/desktop/scripts/fetch-music-tools.ps1 packages/desktop/scripts/verify-music-tools.ps1 packages/desktop/scripts/fetch-vault-tools.ps1 packages/desktop/scripts/build-media-tools.sh
 if ($LASTEXITCODE -ne 0) {throw 'Cannot reuse prior tool bytes after changed tool scripts'}
 $nativeReceipt=Get-Content -LiteralPath (Join-Path $NativeRoot 'NATIVE-READER-BUILD-RECEIPT.json') -Raw | ConvertFrom-Json
-if ($nativeReceipt.commit -cne $env:GITHUB_SHA -or $nativeReceipt.ref -cne $env:GITHUB_REF -or [string]$nativeReceipt.run_id -cne $env:GITHUB_RUN_ID -or [string]$nativeReceipt.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $nativeReceipt.releaseVersion -cne '1.1.12' -or $nativeReceipt.runtime_manifest_sha256 -cne $runtimePin -or $nativeReceipt.policy_catalog_sha256 -cne $policyPin -or $nativeReceipt.renderer_artifact_sha256 -cne $RendererArtifactSha256 -or $nativeReceipt.renderer_source_commit -cne $RendererSourceCommit -or [string]$nativeReceipt.renderer_artifact -cne $RendererArtifactId -or $nativeReceipt.redo_manifest_sha256 -cnotmatch '^[0-9a-f]{64}$') {throw 'Native artifact exact receipt mismatch'}
+if ($NativeReaderRecoveryManifest) {
+    . tools/reader-cutover-lab/assert-native-reader-recovery.ps1
+    $recovery=Read-NativeReaderRecovery -Manifest $NativeReaderRecoveryManifest -NativeExe (Join-Path $NativeRoot Tsugi.exe)
+    foreach ($field in @('repository','commit','run_id','run_attempt','ref','architecture','releaseVersion','exe_sha256','renderer_artifact','renderer_artifact_sha256','renderer_source_commit')) {
+        if ([string]$nativeReceipt.$field -cne [string]$recovery.original.$field) {throw "Original native receipt changed: $field"}
+    }
+    if ($recovery.original.native_receipt_sha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath (Join-Path $NativeRoot 'NATIVE-READER-BUILD-RECEIPT.json')).Hash.ToLowerInvariant() -cne $recovery.original.native_receipt_sha256 -or $nativeReceipt.runtime_manifest_sha256 -cne $runtimePin -or $nativeReceipt.policy_catalog_sha256 -cne $policyPin -or $nativeReceipt.redo_manifest_sha256 -cne '5e2d7f8eb3c59399cfc0e836bc6614c62065d7465a0451058af2fe214b72f15f' -or $recovery.renderer.archive_sha256 -cne $RendererArtifactSha256 -or $recovery.renderer.source_commit -cne $RendererSourceCommit -or [string]$recovery.renderer.artifact_id -cne $RendererArtifactId) {throw 'Exact original native/updated renderer recovery identity mismatch'}
+} else {
+    if ($nativeReceipt.commit -cne $env:GITHUB_SHA -or $nativeReceipt.ref -cne $env:GITHUB_REF -or [string]$nativeReceipt.run_id -cne $env:GITHUB_RUN_ID -or [string]$nativeReceipt.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $nativeReceipt.releaseVersion -cne '1.1.12' -or $nativeReceipt.runtime_manifest_sha256 -cne $runtimePin -or $nativeReceipt.policy_catalog_sha256 -cne $policyPin -or $nativeReceipt.renderer_artifact_sha256 -cne $RendererArtifactSha256 -or $nativeReceipt.renderer_source_commit -cne $RendererSourceCommit -or [string]$nativeReceipt.renderer_artifact -cne $RendererArtifactId -or $nativeReceipt.redo_manifest_sha256 -cnotmatch '^[0-9a-f]{64}$') {throw 'Native artifact exact receipt mismatch'}
+}
 $exe=Join-Path $NativeRoot Tsugi.exe
 $pe=Get-Item -LiteralPath $exe
 if ($nativeReceipt.exe_sha256 -cne (Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant() -or $pe.VersionInfo.ProductName -cne 'Tsugi' -or $pe.VersionInfo.OriginalFilename -cne 'Tsugi.exe' -or $pe.VersionInfo.ProductVersion.Trim() -cne '1.1.12') {throw 'Real candidate PE identity mismatch'}
