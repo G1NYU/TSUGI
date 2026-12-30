@@ -1,0 +1,23 @@
+# Addon-owned music metadata preference (private source candidate)
+
+This change is metadata-only. It does not retrieve recordings, generate stream URLs, access DRM-protected media, alter playback source authorization, or add tracks to a remote catalogue. The currently selected/playing source remains the owner of its own queue. A user's chosen YouTube Music source is not silently replaced or billed through an addon.
+
+## Standard Eclipse addon protocol
+
+The [official Eclipse developer guide](https://eclipsemusic.app/docs) documents `search`, `stream` and optional `catalog` (catalogue rows plus album, artist and playlist detail). The standard does **not** document a generic addon radio or track-metadata endpoint; related queues are generated outside the addon protocol. No invented `/radio` or `/metadata` path is called for arbitrary addons, whatever the display name or unknown resource labels.
+
+For the currently selected addon, declared catalogue/detail capability now takes priority over external metadata for related recommendations (existing soundtrack context remains first). The exact owned artist must be established, not inferred from a similar name. Catalogue requests are bound to an explicit declared row; if a manifest lacks catalog, detail requests fail before network. Search/stream-only addons retain ordinary documented search and honest external metadata fallback. The existing display-only Discover pathway never queues an external metadata ID without matching the actual selected source.
+
+Representative user-installed names: NullBeat Max (Auto), Nebula (Tidal - Torrents), Aero, Ultra MAX Music, Muzo Data, jepa Addons. Names and an online/connected badge alone do not prove any endpoint or current account capability; no private manifests have been inspected except the one specifically provided by the user. Each is governed by its actual declared capabilities, never the display label.
+
+## Optional Muzo radio metadata
+
+The public [Muzo addon documentation](https://data.kouzu.in/addon) shows a manifest with search, stream and lyrics only. Its separate [REST reference](https://data.kouzu.in/docs.md#youtube-music-endpoints-apiv1ytm) documents the `/api/v1/ytm/autoqueue` endpoint, same universal 11-character video ID namespace as the Muzo addon, and 0.25 credit per request. This is the provider's access to YouTube Music catalogue metadata, not a different underlying catalogue.
+
+The new per-addon setting is off by default. It appears only for exact official HTTPS origin, official manifest ID, and documented canonical API-key path format. Users explicitly choose it and see the cost. The flag is persisted only with their existing opt-in to remember sources. No new key store, duplicate key field, logs, arbitrary API URLs, redirects, cookies, hidden retries, account lookup, stream endpoint or media fetch. An opaque addon path or differently named provider is not repurposed as a REST credential.
+
+One free fresh manifest verification per connection session comes before the first metered request. Then at most one bounded radio lookup per seed/cache interval (8 candidates, 0.25 documented credit), no extra matching searches or stream resolution. Exact compatible Muzo-owned IDs are projected into their original source queue; video rows, conflicting IDs, malformed/unknown rows, URLs and duplicate recordings are rejected. This relies on the documented Muzo ID namespace and exact source identity, not a generic third-party metadata ID. Actual playback still uses normal authorized source resolution if the user plays it.
+
+401/403, 429, empty or unavailable replies retain honest status. Quota stops further lookups until the UTC reset within the session; a higher reported cost stops the adapter. Other explicitly enabled connected owners may be tried via existing exact matching, never retrying the preferred Muzo search after the optional radio failed. Without an authorized owner, the existing display-only metadata path remains. Quota/response details are bounded to redacted status and numeric credits.
+
+The user's previously supplied private manifest returned 404 during the provider's announced recovery period. No live paid API, music, images, lyrics or stream was fetched. Tests use authored JSON and mock fetch only, including audio-vs-video identity, warm cache, cap, 403, 429, no credentials leaked, declared catalogue precedence, unknown add-on refusal and exact authorized fallback. Live response compatibility and access remain unverified; new response formats fail closed. Muzo REST home/artist/album/detail and a broader independent metadata source selector are deliberately not introduced in this patch.

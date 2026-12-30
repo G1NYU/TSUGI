@@ -827,6 +827,15 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,o
       </div>
       {automix&&<AutoMixControl state={automix}/>}
     </div>
+    {state.muzoMetadata&&<p role="status" className="mb-3 text-xs text-[--tsugi-muted]">
+      {state.muzoMetadata.status==='used'?<Trans>Muzo radio metadata · exact source tracks</Trans>:
+        state.muzoMetadata.status==='rate-limited'?<Trans>Muzo radio quota reached. No more requests until the daily reset.</Trans>:
+        state.muzoMetadata.status==='access-denied'?<Trans>Muzo radio access was denied. Check the connection.</Trans>:
+        state.muzoMetadata.status==='cost-changed'?<Trans>Muzo reported a higher request cost. Metadata requests stopped.</Trans>:
+        state.muzoMetadata.status==='empty'?<Trans>Muzo returned no compatible new tracks. Other enabled sources may be used.</Trans>:
+        <Trans>Muzo radio metadata is unavailable. Other enabled sources may be used.</Trans>}
+      {state.muzoMetadata.remaining!==undefined&&<> · <Trans>{state.muzoMetadata.remaining} credits remaining</Trans></>}
+    </p>}
     {state.loading?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Finding tracks…</Trans></p>:
       state.error?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Suggestions are temporarily unavailable.</Trans></p>:
       !state.tracks.length?<p className="text-sm text-[--tsugi-muted]"><Trans>No other tracks were found on this source.</Trans></p>:

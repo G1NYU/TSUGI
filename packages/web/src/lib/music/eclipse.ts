@@ -424,6 +424,7 @@ async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
       signal,
       credentials: 'omit',
       redirect: 'error',
+      referrerPolicy: 'no-referrer',
       cache: 'no-store',
     });
   } catch (error) {

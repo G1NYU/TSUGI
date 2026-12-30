@@ -1,5 +1,6 @@
 import { storage } from '../storage';
 import { manifestUrlFor, parseManifest, type EclipseManifest } from './eclipse';
+import { supportsMuzoMetadata } from './muzo-metadata';
 
 /** Explicit routing discriminator; legacy saved connections omit it. */
 export type MusicProviderKind = 'eclipse' | 'youtube-music' | 'soundcloud';
@@ -45,6 +46,8 @@ export type MusicConnection = {
   id: string;
   url: string;
   manifest: EclipseManifest;
+  /** Explicit optional metered Muzo metadata; off unless the user chooses it. */
+  muzoMetadata?: true;
 };
 
 const SOURCES_KEY = 'aiostreams-desktop-music-sources-v1';
@@ -78,7 +81,8 @@ export function readMusicSources(): MusicConnection[] {
       const manifest = parseManifest(candidate.manifest);
       if (urls.has(url)) continue;
       urls.add(url);
-      entries.push({ id: candidate.id, url, manifest, ...(candidate.kind === 'eclipse' ? { kind: 'eclipse' as const } : {}) });
+      const connection:MusicConnection={id:candidate.id,url,manifest,...(candidate.kind==='eclipse'?{kind:'eclipse' as const}:{})};
+      entries.push(candidate.muzoMetadata===true&&supportsMuzoMetadata(connection)?{...connection,muzoMetadata:true}:connection);
     } catch {
       // Ignore damaged data; never reveal a private URL in an error.
     }
@@ -93,8 +97,9 @@ export function readMusicSources(): MusicConnection[] {
 export function saveMusicSources(remember: boolean, sources: MusicConnection[]): void {
   if (remember) {
     storage.set(REMEMBER_KEY, true);
-    storage.set(SOURCES_KEY, sources.map(({ id, url, manifest, kind }) => ({
-      id, url, manifest, kind,
+    storage.set(SOURCES_KEY,sources.map(source=>({
+      id:source.id,url:source.url,manifest:source.manifest,kind:source.kind,
+      ...(source.muzoMetadata===true&&supportsMuzoMetadata(source)?{muzoMetadata:true}:{}),
     })));
   } else {
     storage.remove(REMEMBER_KEY);
