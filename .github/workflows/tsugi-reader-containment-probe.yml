@@ -29,11 +29,12 @@ jobs:
           cl /nologo /EHsc /std:c++17 /O2 /MT /DUNICODE /D_UNICODE containment.cpp /Fe:containment.exe
           if ($LASTEXITCODE -ne 0) {throw 'Compile failed'}
           Get-FileHash containment.exe -Algorithm SHA256
-          .\containment.exe 2>&1 | Tee-Object containment.log
-          if ($LASTEXITCODE -ne 0) {throw 'Containment proof failed'}
+          & .\standard-parent.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: inert-windows-containment-proof
-          path: tools/reader-containment/containment.log
+          path: |
+            tools/reader-containment/containment.log
+            tools/reader-containment/standard-token.json
           retention-days: 7
