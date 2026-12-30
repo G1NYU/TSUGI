@@ -239,36 +239,8 @@ server.globalUpdateInterval = 0
     $record=Invoke-PublicMetadata 'query TsugiExtension($pkg: String!) { extension(pkgName: $pkg) { pkgName name storeIndexUrl apkName versionName versionCodeLong isInstalled hasUpdate isObsolete apkUrl jarUrl source { nodes { id } totalCount } } }' @{pkg=$package} 'extension'
     if($record['pkgName'] -cne $package -or $record['isInstalled'] -ne $false -or $record['isObsolete'] -ne $false -or $record['storeIndexUrl'] -cne $store['extensionStore']['indexUrl']){throw 'Unexpected exact uninstalled metadata record'}
     $apk=[string]$record['apkUrl'];$jarUrl=[string]$record['jarUrl']
-    if($apk -cnotmatch '^https://github\.com/keiyoushi/extensions/releases/download/[A-Za-z0-9._-]+/tachiyomi-en\.mangakakalot-v[0-9.]+\.apk
-} finally {
-    if ($client) { $client.Dispose() }
-    if ($listener) { $listener.Stop() }
-    if ($process) {
-        $process.Refresh()
-        if (-not $process.HasExited) {
-            $process.Kill($true)
-            if (-not $process.WaitForExit(10000)) { throw 'Reading server failed to stop' }
-        }
-        $process.Dispose()
-    }
-    Remove-Item -LiteralPath $data -Recurse -Force
-}
-){throw 'Pinned runtime did not expose canonical release APK URL'}
-    if($jarUrl -and $jarUrl -cnotmatch '^https://github\.com/keiyoushi/extensions/releases/download/[A-Za-z0-9._-]+/tachiyomi-en\.mangakakalot-v[0-9.]+\.jar
-} finally {
-    if ($client) { $client.Dispose() }
-    if ($listener) { $listener.Stop() }
-    if ($process) {
-        $process.Refresh()
-        if (-not $process.HasExited) {
-            $process.Kill($true)
-            if (-not $process.WaitForExit(10000)) { throw 'Reading server failed to stop' }
-        }
-        $process.Dispose()
-    }
-    Remove-Item -LiteralPath $data -Recurse -Force
-}
-){throw 'Pinned runtime did not expose canonical release JAR URL'}
+    if($apk -cnotmatch '^https://github\.com/keiyoushi/extensions/releases/download/[A-Za-z0-9._-]+/tachiyomi-en\.mangakakalot-v[0-9.]+\.apk$'){throw 'Pinned runtime did not expose canonical release APK URL'}
+    if($jarUrl -and $jarUrl -cnotmatch '^https://github\.com/keiyoushi/extensions/releases/download/[A-Za-z0-9._-]+/tachiyomi-en\.mangakakalot-v[0-9.]+\.jar$'){throw 'Pinned runtime did not expose canonical release JAR URL'}
     Write-Host "PASS pinned JVM actual registered Keiyoushi index identity: $($record['storeIndexUrl']); version=$($record['versionName']) code=$($record['versionCodeLong']); package=$package; canonical public APK URL=$apk; canonical public JAR URL=$jarUrl; signer metadata=$($store['extensionStore']['signingKey']); no extension installed."
 
 } finally {
