@@ -1,0 +1,21 @@
+name: TSUGI Keiyoushi repo-wide exact public archive regression
+on:
+  push:
+    branches: [research/tsugi-keiyoushi-repo-wide-qa]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Run existing production transport against 24 pinned official public assets
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib keiyoushi_repo_wide_public_release_archives -- --ignored --nocapture
