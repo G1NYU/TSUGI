@@ -752,7 +752,7 @@ impl NativeHostLab {
             ReadAction::GlobalCatalogue{source,query}=>self.catalogue(source,1,"search".into(),Some(query),stop),
             ReadAction::Manga{id}=>self.manga(id,stop),
             ReadAction::Chapter{id}=>self.chapter(id,stop),
-            ReadAction::Page{chapter_id,index}=>self.page(chapter_id,index,stop),
+            ReadAction::Page{chapter_id,index,..}=>self.page(chapter_id,index,stop),
             ReadAction::Cover{id}=>self.cover(id,stop),
             ReadAction::CloseChapter{chapter_id,session}=>{
                 let value=self.state.close_chapter(chapter_id,&session)?;

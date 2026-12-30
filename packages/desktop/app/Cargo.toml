@@ -10,6 +10,8 @@ publish.workspace = true
 machine-updater = []
 # Private authored-fixture bridge experiment; normal builds never enable.
 native-reader-fixture-lab = ["aiostreams-desktop-core/native-reader-contained-fixture"]
+# Native production cutover; explicit candidate feature until release approval.
+native-reader = ["aiostreams-desktop-core/native-reader"]
 
 [[bin]]
 name = "aiostreams-desktop"

@@ -120,10 +120,15 @@ fn can_update(package:&str,active:&Active,row:&RowOffer,policy:PolicyAvailabilit
     active.repo==row.repo&&row.approved.as_deref()==Some(active.signer.as_str())&&admissible(package,row,policy)
         &&code(&row.metadata.code).is_ok_and(|n|n>active.code)&&ids(&active.metadata).is_subset(&ids(&row.metadata))
 }
-fn active(state:&NativeReaderState,package:&str)->Result<Option<Active>>{
-    let row:Option<(String,String,i64,String,String)>=db(state.db.query_row("SELECT repo,signer,code,sha,metadata FROM extension_active WHERE package=?1",[package],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))).optional())?;
+// Disabled packages keep their immutable source ownership tombstone; a
+// different package/signer cannot inherit saved chapter/progress identities.
+fn extension_record(state:&NativeReaderState,package:&str,installed_only:bool)->Result<Option<Active>>{
+    let row:Option<(String,String,i64,String,String)>=db(state.db.query_row(
+        "SELECT repo,signer,code,sha,metadata FROM extension_active WHERE package=?1 AND (?2=0 OR installed=1)",
+        params![package,installed_only],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))).optional())?;
     row.map(|(repo,signer,code,sha,metadata)|Ok(Active{repo,signer,code,sha,metadata:stored_package(&metadata)?})).transpose()
 }
+fn active(state:&NativeReaderState,package:&str)->Result<Option<Active>>{extension_record(state,package,true)}
 fn artifact_target(state:&NativeReaderState,repo:&str,package:&str)->Result<ArtifactTarget>{
     if !token(package,200)||!package.starts_with("eu.kanade.tachiyomi.extension."){return Err("Invalid Reader extension offer.");}
     crate::read_runtime::extension_package(package)?;
@@ -135,7 +140,7 @@ fn artifact_target(state:&NativeReaderState,repo:&str,package:&str)->Result<Arti
     let metadata=stored_package(&text)?;
     if !eligible_jar(&metadata){return Err("This repository has no supported explicit JAR candidate; APK conversion is not available.");}
     let code=code(&metadata.code)?;let ids=ids(&metadata);
-    if let Some(old)=active(state,package)?{
+    if let Some(old)=extension_record(state,package,false)?{
         if old.repo!=repo||old.signer!=signer{return Err("Extension is owned by a different repository signer.");}
         if code<old.code{return Err("Extension downgrade refused.");}
         if !self::ids(&old.metadata).is_subset(&ids){return Err("Source removal requires reviewed migration.");}
@@ -149,7 +154,7 @@ fn artifact_target(state:&NativeReaderState,repo:&str,package:&str)->Result<Arti
 fn offer(state:&NativeReaderState,repo:&str,package:&str,artifact_sha:&str)->Result<Offer>{
     if !hex(artifact_sha){return Err(INVALID);}
     let target=artifact_target(state,repo,package)?;
-    if active(state,package)?.is_some_and(|old|old.code==target.code&&old.sha!=artifact_sha){
+    if extension_record(state,package,false)?.is_some_and(|old|old.code==target.code&&old.sha!=artifact_sha){
         return Err("Replaced same-version JAR refused.");
     }
     Ok(target.with_hash(artifact_sha))
@@ -254,7 +259,7 @@ impl NativeReaderState{
                 options.entry(pkg).or_default().push(RowOffer{repo,approved,signer,metadata:stored_package(&text)?});}
         }
         {
-            let mut q=db(self.db.prepare("SELECT package FROM extension_active WHERE (?1 IS NULL OR repo=?1) ORDER BY package LIMIT 10001"))?;
+            let mut q=db(self.db.prepare("SELECT package FROM extension_active WHERE installed=1 AND (?1 IS NULL OR repo=?1) ORDER BY package LIMIT 10001"))?;
             let rows=db(q.query_map([store],|r|r.get::<_,String>(0)))?;
             for row in rows{options.entry(db(row)?).or_default();}
         }
@@ -294,7 +299,7 @@ impl NativeReaderState{
     // Internal lookup only: a digest alone never creates acquisition or
     // activation authority. Callers must also prove official asset metadata.
     fn resolve_repository(&self,repo:Option<&str>,package:&str)->Result<String>{
-        let actual_repo=if let Some(repo)=repo{repo.to_owned()}else if let Some(a)=active(self,package)?{a.repo}
+        let actual_repo=if let Some(repo)=repo{repo.to_owned()}else if let Some(a)=extension_record(self,package,false)?{a.repo}
         else{
             let mut q=db(self.db.prepare("SELECT e.repo FROM extension_offer e JOIN extension_repo r ON r.index_url=e.repo WHERE e.package=?1 AND r.registered=1 ORDER BY e.repo LIMIT 2"))?;
             let rows=db(q.query_map([package],|r|r.get::<_,String>(0)))?;
@@ -339,7 +344,7 @@ impl NativeReaderState{
         let mut rows=vec![Self::local_source()];
         let mut q=db(self.db.prepare("SELECT s.id,a.package,a.repo,a.metadata,r.registered,r.signer,r.approved_signer,e.metadata,a.signer,a.code,a.sha
             FROM extension_source s JOIN extension_active a ON a.package=s.package JOIN extension_repo r ON r.index_url=a.repo
-            LEFT JOIN extension_offer e ON e.repo=a.repo AND e.package=a.package ORDER BY s.id LIMIT 1000"))?;
+            LEFT JOIN extension_offer e ON e.repo=a.repo AND e.package=a.package WHERE a.installed=1 ORDER BY s.id LIMIT 1000"))?;
         let values=db(q.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,
             r.get::<_,bool>(4)?,r.get::<_,Option<String>>(5)?,r.get::<_,Option<String>>(6)?,r.get::<_,Option<String>>(7)?,
             r.get::<_,String>(8)?,r.get::<_,i64>(9)?,r.get::<_,String>(10)?))))?;
@@ -400,7 +405,7 @@ impl NativeReaderState{
         let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
         db(tx.execute("INSERT INTO extension_active(package,repo,signer,version,code,sha,library,jar_url,entrypoint,metadata)
           VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
-          ON CONFLICT(package) DO UPDATE SET version=excluded.version,code=excluded.code,sha=excluded.sha,
+          ON CONFLICT(package) DO UPDATE SET installed=1,version=excluded.version,code=excluded.code,sha=excluded.sha,
            library=excluded.library,jar_url=excluded.jar_url,entrypoint=excluded.entrypoint,metadata=excluded.metadata",
           params![o.package,o.repo,o.signer,o.metadata.version,o.code,o.sha,o.metadata.library,o.metadata.jar_url,verified.entrypoint,package_json(&o.metadata)?]))?;
         for id in &o.ids{

@@ -405,7 +405,7 @@ pub enum ReadAction {
     ReviewMihonImport { input: MihonImportInput },
     ApplyMihonImport { review_id: String },
     CancelMihonImport { review_id: String },
-    Page { chapter_id: i32, index: usize },
+    Page { chapter_id: i32, index: usize, #[serde(default)] interactive: bool },
     Progress { chapter_id: i32, session: String, index: usize, finished: bool },
     DownloadCleanupCandidates { offset: u32 },
     ReviewDownloadCleanup { ids: Vec<i32> },
@@ -459,6 +459,18 @@ mod reading_metadata_tests {
                 assert!(serde_json::from_value::<ReadAction>(value).is_err());
             }
             assert!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":kind,"source":9223372036854775807i64})).is_err());
+        }
+    }
+
+    #[test]
+    fn native_page_prompt_intent_defaults_to_prefetch_and_never_grants_origin(){
+        let base=serde_json::json!({"kind":"page","chapterId":7,"index":1});
+        assert!(matches!(serde_json::from_value::<ReadAction>(base.clone()).unwrap(),ReadAction::Page{interactive:false,..}));
+        let mut selected=base.clone();selected["interactive"]=serde_json::json!(true);
+        assert!(matches!(serde_json::from_value::<ReadAction>(selected).unwrap(),ReadAction::Page{interactive:true,..}));
+        for field in ["origin","url","approval","session","source"]{
+            let mut v=base.clone();v[field]=serde_json::json!("untrusted");
+            assert!(serde_json::from_value::<ReadAction>(v).is_err());
         }
     }
 

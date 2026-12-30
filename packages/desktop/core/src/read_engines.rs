@@ -119,7 +119,7 @@ pub enum EngineReadRequest {
     SetLibrary { manga: ReaderIdentity, in_library: bool },
     Chapter { chapter: ReaderIdentity },
     CloseChapter { chapter: ReaderIdentity, session: String },
-    Page { chapter: ReaderIdentity, index: usize },
+    Page { chapter: ReaderIdentity, index: usize, #[serde(default)] interactive: bool },
     SessionPage { chapter: ReaderIdentity, session: String, index: usize },
     Progress { chapter: ReaderIdentity, session: String, index: usize, finished: bool },
 }
@@ -513,7 +513,7 @@ impl EngineReadRequest {
             Self::SetLibrary { manga, in_library } => ReadAction::SetLibrary { id: manga.manga()?, in_library },
             Self::Chapter { chapter } => ReadAction::Chapter { id: chapter.chapter()? },
             Self::CloseChapter { chapter, session } => ReadAction::CloseChapter { chapter_id: chapter.chapter()?, session },
-            Self::Page { chapter, index } => ReadAction::Page { chapter_id: chapter.chapter()?, index },
+            Self::Page { chapter, index, interactive } => ReadAction::Page { chapter_id: chapter.chapter()?, index, interactive },
             Self::Progress { chapter, session, index, finished } => ReadAction::Progress {
                 chapter_id: chapter.chapter()?, session, index, finished,
             },
@@ -556,7 +556,7 @@ mod tests {
         assert!(matches!(route(json!({"kind":"cover","manga":manga.clone()})).unwrap(),EngineRoute::Suwayomi(ReadAction::Cover{id:2147483647})));
         assert!(matches!(route(json!({"kind":"set-library","manga":manga,"inLibrary":true})).unwrap(),EngineRoute::Suwayomi(ReadAction::SetLibrary{id:2147483647,in_library:true})));
         assert!(matches!(route(json!({"kind":"chapter","chapter":chapter.clone()})).unwrap(),EngineRoute::Suwayomi(ReadAction::Chapter{id:71})));
-        assert!(matches!(route(json!({"kind":"page","chapter":chapter.clone(),"index":4})).unwrap(),EngineRoute::Suwayomi(ReadAction::Page{chapter_id:71,index:4})));
+        assert!(matches!(route(json!({"kind":"page","chapter":chapter.clone(),"index":4})).unwrap(),EngineRoute::Suwayomi(ReadAction::Page{chapter_id:71,index:4,interactive:false})));
         assert!(matches!(route(json!({"kind":"progress","chapter":chapter.clone(),"session":"chapter-9","index":4,"finished":false})).unwrap(),
             EngineRoute::Suwayomi(ReadAction::Progress{chapter_id:71,session,index:4,finished:false}) if session=="chapter-9"));
         assert!(matches!(route(json!({"kind":"close-chapter","chapter":chapter,"session":"chapter-9"})).unwrap(),

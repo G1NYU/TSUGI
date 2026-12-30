@@ -25,6 +25,8 @@ use serde_json::{Value, json};
 use crate::Args;
 #[cfg(feature="native-reader-fixture-lab")]
 use aiostreams_desktop_core::read_native_host_lab::{self,NativeHostLab,LabResponse};
+#[cfg(feature="native-reader")]
+use aiostreams_desktop_core::read_native_actor::{NativeReaderActor,NativeReaderResponse};
 
 #[path = "reading_novels.rs"]
 mod reading_novels;
@@ -73,6 +75,8 @@ pub fn bundled_runtime_path(args: &Args, web: Option<&Path>) -> Option<PathBuf> 
     let dir = bundled_directory(args, web)?;
     #[cfg(feature="native-reader-fixture-lab")]
     if read_native_host_lab::enabled(){return Some(dir.join("native-reader-fixture-only"));}
+    #[cfg(feature="native-reader")]
+    {return Some(dir.join("reader-runtime"));}
     // Program Files is not writable during ordinary playback. Keep the
     // downloaded runtime with this Windows user's data in installed mode;
     // retain the existing adjacent runtime for portable/development copies.
@@ -87,6 +91,8 @@ pub fn bundled_runtime_path(args: &Args, web: Option<&Path>) -> Option<PathBuf> 
 pub fn bundled_runtime(args: &Args, web: Option<&Path>) -> Option<PathBuf> {
     #[cfg(feature="native-reader-fixture-lab")]
     if read_native_host_lab::enabled(){return bundled_runtime_path(args,web);}
+    #[cfg(feature="native-reader")]
+    {return bundled_runtime_path(args,web);}
     bundled_runtime_path(args, web).filter(|path| runtime_ready(path))
 }
 
@@ -96,6 +102,13 @@ pub fn bundled_runtime(args: &Args, web: Option<&Path>) -> Option<PathBuf> {
 pub fn prepare_runtime(runtime: &Path, stopped: &AtomicBool) -> Result<(), &'static str> {
     #[cfg(feature="native-reader-fixture-lab")]
     if read_native_host_lab::enabled(){return Err("Private Reader fixture does not install an external runtime.");}
+    #[cfg(feature="native-reader")]
+    {
+        if stopped.load(Ordering::Acquire){return Err("Reading setup cancelled.")}
+        // Native local/offline Reader requires no server setup; exact public
+        // runtime is checked lazily only for an explicitly reviewed source.
+        let _=runtime;return Ok(());
+    }
     if runtime_ready(runtime) { return Ok(()); }
     if stopped.load(Ordering::Acquire) { return Err("Reading setup cancelled."); }
     if runtime.exists() {
@@ -351,6 +364,8 @@ impl Worker {
             let fixture_mode=read_native_host_lab::enabled();
             #[cfg(feature="native-reader-fixture-lab")]
             let mut fixture:Option<NativeHostLab>=None;
+            #[cfg(feature="native-reader")]
+            let mut native:Option<NativeReaderActor>=None;
             let mut searches: Vec<JoinHandle<()>> = Vec::new();
             let mut update_stopping = false;
             let mut redo = RedoController::default();
@@ -370,11 +385,15 @@ impl Worker {
                 let wait=if fixture.as_ref().is_some_and(NativeHostLab::has_download_work){Duration::ZERO}else{Duration::from_millis(100)};
                 #[cfg(not(feature="native-reader-fixture-lab"))]
                 let wait=Duration::from_millis(100);
+                #[cfg(feature="native-reader")]
+                let wait=if native.as_ref().is_some_and(NativeReaderActor::has_download_work){Duration::ZERO}else{wait};
                 let work = match rx.recv_timeout(wait) {
                     Ok(item) => item,
                     Err(RecvTimeoutError::Timeout) => {
                         #[cfg(feature="native-reader-fixture-lab")]
                         if let Some(lab)=fixture.as_mut(){lab.tick(&stopped);}
+                        #[cfg(feature="native-reader")]
+                        if let Some(actor)=native.as_mut(){if !redo.has_open_chapter()&&!novels.has_active_session(){actor.tick(&stopped);}}
                         let can_tick = !update_stopping && worker_admission.lock().is_ok_and(|gate| !gate.updating);
                         if can_tick {
                             if let (Some(actor),Some(reader))=(automatic.as_mut(),reader.as_ref()) { actor.tick(reader); }
@@ -390,6 +409,8 @@ impl Worker {
                         if fixture_mode{callback(Err("Private Reader fixture cannot install updates."));continue;}
                         let result = (|| {
                             if stopped.load(Ordering::Acquire) { return Err(READER_BUSY); }
+                            #[cfg(feature="native-reader")]
+                            if let Some(actor)=native.as_mut(){actor.shutdown_for_update()?;native=None;}
                             if chapter.is_some() || redo.has_open_chapter() || novels.has_active_session() {
                                 return Err("Close the current Reader chapter before installing the update.");
                             }
@@ -489,6 +510,8 @@ impl Worker {
                             (action, inventory)
                         },
                         Ok(EngineRoute::RedoInventory) => {
+                            #[cfg(feature="native-reader")]
+                            if let Some(actor)=native.as_mut(){if let Err(error)=actor.close_for_other_engine(){answer(&reply,request,Err(error));continue;}}
                             // Redo has no access to the Suwayomi database, image
                             // cache, chapter session or tracker actor. Its root
                             // is a sibling of the existing reading data.
@@ -498,6 +521,8 @@ impl Worker {
                             continue;
                         }
                         Ok(EngineRoute::RedoRepository(action)) => {
+                            #[cfg(feature="native-reader")]
+                            if let Some(actor)=native.as_mut(){if let Err(error)=actor.close_for_other_engine(){answer(&reply,request,Err(error));continue;}}
                             // A repository index is metadata, never a classpath,
                             // network grant for a source, or executable package.
                             let result = kotatsu_registry(&mut redo_registry, &runtime, &redo_root, &stopped)
@@ -507,6 +532,8 @@ impl Worker {
                             continue;
                         }
                         Ok(EngineRoute::Redo(action)) => {
+                            #[cfg(feature="native-reader")]
+                            if let Some(actor)=native.as_mut(){if let Err(error)=actor.close_for_other_engine(){answer(&reply,request,Err(error));continue;}}
                             // Redo retains its own source session and state.
                             // Only validated binary image bytes use the common
                             // single-slot native image delivery mechanism.
@@ -541,6 +568,65 @@ impl Worker {
                     },
                     legacy => (legacy, false),
                 };
+
+                #[cfg(feature="native-reader")]
+                {
+                    if reading_novels::is_novel(&action) {
+                        if let Some(actor)=native.as_mut(){if let Err(error)=actor.close_for_other_engine(){answer(&reply,request,Err(error));continue;}}
+                        let result=novels.handle(action,&stopped,|message|confirm(owner,"Tsugi novel extension",message)&&!stopped.load(Ordering::Acquire));
+                        if !stopped.load(Ordering::Acquire){answer(&reply,request,result);}
+                        continue;
+                    }
+                    // No native action may fall through to ReadRuntime::start
+                    // or its server-owned local data. Redo/novel explicit
+                    // routes above keep their own roots, not a fallback.
+                    let result=(||{
+                        if redo.has_open_chapter()||novels.has_active_session(){return Err("Close the other active Reader session first.")}
+                        if native.is_none(){
+                            let native_profile=data.with_file_name("reading-native");
+                            native=Some(NativeReaderActor::open(&runtime,&native_profile)?);
+                        }
+                        let actor=native.as_mut().ok_or("Native Reader unavailable.")?;
+                        let action=match action{
+                            ReadAction::BeginLocalImport{}=>{
+                                actor.clear_local_review();
+                                if actor.has_open_chapter(){return Err("Close the current Reader chapter before importing a comic.")}
+                                let Some(path)=choose_cbz(owner)? else{return Ok(json!({"cancelled":true}))};
+                                return actor.review_local(&path,&stopped)
+                            },
+                            ReadAction::BeginVaultComicImport{job_id}=>{
+                                actor.clear_local_review();
+                                if actor.has_open_chapter(){return Err("Close the current Reader chapter before reviewing a Vault comic.")}
+                                let path=downloads.vault_comic_path(&job_id).ok_or("The completed Vault CBZ is unavailable. Check the original download and review it again.")?;
+                                return actor.review_local(&path,&stopped)
+                            },
+                            ReadAction::CancelLocalImport{review_id}=>return actor.cancel_local(review_id),
+                            ReadAction::ApplyLocalImport{review_id}=>return actor.apply_local(review_id,&stopped,|description|confirm(owner,"Tsugi local comic import",description)),
+                            other=>other
+                        };
+                        match actor.execute_with_confirm(action,&stopped,|title,description|confirm(owner,title,description)&&!stopped.load(Ordering::Acquire))?{
+                            NativeReaderResponse::Data{value,clear_image}=>{
+                                if clear_image {if let Ok(mut cache)=images.lock(){*cache=None;}}
+                                Ok(value)
+                            },
+                            NativeReaderResponse::Cover(image)=>stage_image(&images,&mut serial,image),
+                            NativeReaderResponse::Page{image,delivery}=>{
+                                let index=delivery.index;
+                                let mut value=stage_image(&images,&mut serial,image)?;
+                                if let Err(error)=actor.record_delivered(delivery){
+                                    if let Ok(mut cache)=images.lock(){*cache=None;}return Err(error)
+                                }
+                                value["index"]=json!(index);Ok(value)
+                            }
+                        }
+                    })();
+                    let result=if qualified_inventory{result.and_then(project_suwayomi_inventory)}else{result};
+                    drop(permit);
+                    if !stopped.load(Ordering::Acquire){answer(&reply,request,result);}
+                    continue;
+                }
+                #[cfg(not(feature="native-reader"))]
+                {
                 if let ReadAction::GlobalCatalogue { source, query } = action {
                     searches.retain(|job| !job.is_finished());
                     let Some(reader) = &reader else {
@@ -655,9 +741,12 @@ impl Worker {
                 if !stopped.load(Ordering::Acquire) {
                     answer(&reply, request, result);
                 }
+                }
             }
             #[cfg(feature="native-reader-fixture-lab")]
             drop(fixture.take());
+            #[cfg(feature="native-reader")]
+            drop(native.take());
             for job in searches { let _ = job.join(); }
             drop(redo);
             drop(local_import.take());
@@ -821,6 +910,8 @@ fn execute(
     }
     const AUTO_UNAVAILABLE:&str="Automatic tracking storage is unavailable. Existing reading and manual tracking remain available.";
     match action {
+        #[cfg(feature="native-reader")]
+        ReadAction::SourcePermissions{..}|ReadAction::ReviewSourcePermissions{..}|ReadAction::RevokeSourcePermissions{..}=>Err("Native Reader permission routing unavailable."),
         ReadAction::EngineRead { .. } | ReadAction::GlobalCatalogue { .. } => Err("Invalid Reader routing state."),
         ReadAction::OpenSourceWebview { .. } => Err("Source WebView requires the desktop window."),
         ReadAction::AutoTrackerStatus { manga_id } => Ok(automatic.as_ref().ok_or(AUTO_UNAVAILABLE)?.status(manga_id)),
@@ -1158,7 +1249,7 @@ fn execute(
             }
             Ok(json!({"closed": matches}))
         }
-        ReadAction::Page { chapter_id, index } => {
+        ReadAction::Page { chapter_id, index, .. } => {
             let (_, _, pages) = chapter.as_ref().filter(|(id, _, _)| *id == chapter_id)
                 .ok_or("Open the reading chapter first.")?;
             let image = reader.page(pages, index)?;

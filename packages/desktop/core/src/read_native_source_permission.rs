@@ -1,7 +1,7 @@
 //! Durable native source-domain permissions for the exact trusted reviewed
 //! policy catalog. Neither repository metadata nor the child can grant routes.
 use super::*;
-use crate::read_source_broker::manifest::{PolicyDescriptor,SourceApproval};
+use crate::read_source_broker::manifest::{PolicyDescriptor,SourceApproval,MediaOriginReview,MediaOriginApproval};
 const META:u32=1|2|4|8;
 const IMAGE:u32=16;
 
@@ -21,6 +21,20 @@ impl NativePolicyApproval{
     pub(crate) fn as_broker_approval(&self)->SourceApproval<'_>{
         SourceApproval{source:self.source,package:&self.package,version_code:self.version_code,package_sha256:self.package_sha256,
             catalog_digest:self.catalog_digest,metadata_origins:&self.metadata_origins,media_origins:&self.media_origins,capabilities:self.capabilities}
+    }
+}
+/// Durable origin only, never arbitrary page URLs or wildcard path authority.
+/// The ephemeral actual MediaOriginReview supplies the exact current page.
+pub(crate) struct NativeMediaOriginApproval{
+    owner:[u8;16],source:i64,package:String,version_code:i64,package_sha256:[u8;32],catalog_digest:[u8;32],origin:String,
+}
+impl NativeMediaOriginApproval{
+    pub(crate) fn source(&self)->i64{self.source}
+    pub(crate) fn package_sha256(&self)->[u8;32]{self.package_sha256}
+    pub(crate) fn catalog_digest(&self)->[u8;32]{self.catalog_digest}
+    pub(crate) fn origin(&self)->&str{&self.origin}
+    pub(crate) fn as_broker_approval(&self)->MediaOriginApproval<'_>{
+        MediaOriginApproval{source:self.source,package_sha256:self.package_sha256,catalog_digest:self.catalog_digest,origin:&self.origin}
     }
 }
 pub(super) fn sha_bytes(s:&str)->Result<[u8;32]>{
@@ -116,12 +130,78 @@ pub(super) fn check_stored_policy(state:&NativeReaderState,a:&NativePolicyApprov
        !policy_row(state,a.source)?.as_ref().is_some_and(|row|matches_policy(row,a)){return Err(NOT_READY);}
     Ok(())
 }
+fn current_media_context(state:&NativeReaderState,d:&PolicyDescriptor,r:&MediaOriginReview)->Result<(String,String)>{
+    descriptor_current(state,d)?;
+    let policy=state.load_source_permissions(d)?.ok_or("Review this source's metadata permission first.")?;
+    if policy.capabilities()&8==0||!d.reviewable_media()||r.source()!=d.source()||r.package_sha256()!=d.package_sha256()||
+       r.catalog_digest()!=d.catalog_digest()||r.manga_handle()<=0||r.chapter_handle()<=0||r.slot()>=2000||
+       r.path_count()==0||r.path_count()>2000||r.generation()==0||
+       canonical_origins(&[r.origin().to_owned()])?!=[r.origin().to_owned()]{return Err(NOT_READY);}
+    let (source,title,chapter):(String,String,String)=db(state.db.query_row(
+        "SELECT m.source,m.title,c.name FROM manga m JOIN chapter c ON c.manga_id=m.id WHERE m.id=?1 AND c.id=?2",
+        params![r.manga_handle(),r.chapter_handle()],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?))))?;
+    if source!=d.source().to_string(){return Err(NOT_READY);}
+    let interactive=state.session.as_ref().is_some_and(|session|session.id==r.chapter_handle()&&session.digest==r.manifest_digest()&&r.slot()<session.pages);
+    let queued:bool=db(state.db.query_row("SELECT EXISTS(SELECT 1 FROM download WHERE chapter_id=?1 AND state=1 AND lease IS NOT NULL AND manifest_digest=?2 AND total_pages>?3)",
+        params![r.chapter_handle(),&r.manifest_digest()[..],r.slot() as i64],|row|row.get(0)))?;
+    if !interactive&&!queued{return Err(NOT_READY);}
+    // The actor independently checks its private session token, source
+    // generation and exact ordered raw manifest/slot before each broker call.
+    let clean=|text:&str|text.chars().filter(|c|!c.is_control()).take(200).collect::<String>();
+    Ok((clean(&title),clean(&chapter)))
+}
+fn media_row(state:&NativeReaderState,source:i64,origin:&str)->Result<Option<NativeMediaOriginApproval>>{
+    let row:Option<(String,i64,Vec<u8>,Vec<u8>)>=db(state.db.query_row(
+        "SELECT package,version_code,jar_sha,catalog_sha FROM extension_source_media_origin WHERE source_id=?1 AND origin=?2",
+        params![source.to_string(),origin],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional())?;
+    row.map(|(package,version_code,jar,catalog)|Ok(NativeMediaOriginApproval{owner:state.instance,source,package,version_code,
+        package_sha256:jar.try_into().map_err(|_|NOT_READY)?,catalog_digest:catalog.try_into().map_err(|_|NOT_READY)?,origin:origin.into()})).transpose()
+}
+fn same_media(a:&NativeMediaOriginApproval,b:&NativeMediaOriginApproval)->bool{
+    a.owner==b.owner&&a.source==b.source&&a.package==b.package&&a.version_code==b.version_code&&a.package_sha256==b.package_sha256&&
+        a.catalog_digest==b.catalog_digest&&a.origin==b.origin
+}
+fn exact_media(state:&NativeReaderState,d:&PolicyDescriptor,r:&MediaOriginReview,a:&NativeMediaOriginApproval)->bool{
+    a.owner==state.instance&&a.source==d.source()&&a.package==d.package()&&a.version_code==d.version_code()&&
+        a.package_sha256==d.package_sha256()&&a.catalog_digest==d.catalog_digest()&&a.origin==r.origin()
+}
 fn hex_digest(bytes:[u8;32])->String{bytes.iter().map(|b|format!("{b:02x}")).collect()}
 fn capability_labels(bits:u32)->Vec<&'static str>{
     [(1,"popular"),(2,"search"),(4,"details"),(8,"pages"),(16,"image")].into_iter()
         .filter_map(|(bit,label)|(bits&bit!=0).then_some(label)).collect()
 }
 impl NativeReaderState{
+    /// Background downloads may only reuse a current durable origin approval.
+    /// No prompt and no arbitrary URL, even if the package is installed.
+    pub(crate) fn load_manifest_media_origin(&self,d:&PolicyDescriptor,r:&MediaOriginReview)->Result<Option<NativeMediaOriginApproval>>{
+        current_media_context(self,d,r)?;
+        Ok(media_row(self,r.source(),r.origin())?.filter(|a|exact_media(self,d,r,a)))
+    }
+    /// Actual selected current manifest reveals this exact origin. Show
+    /// source/title/chapter context before any request to the new host.
+    pub(crate) fn approve_manifest_media_origin(&mut self,d:&PolicyDescriptor,r:&MediaOriginReview,
+        confirm:impl FnOnce(&str)->bool)->Result<Option<NativeMediaOriginApproval>>{
+        let (title,chapter)=current_media_context(self,d,r)?;
+        if let Some(a)=self.load_manifest_media_origin(d,r)?{return Ok(Some(a));}
+        let description=format!("Allow page images from this exact public origin?\nSource ID: {}\nPackage: {} ({})\nTitle: {}\nChapter: {}\nOrigin: {}\nOnly the exact selected page URL in the current reviewed chapter manifest. This permission can be reused for future verified pages from the same package/version/source on this origin. No credentials, private network, arbitrary paths or redirects.",
+            d.source(),d.package(),d.version_code(),title,chapter,r.origin());
+        if !confirm(&description){return Ok(None);}
+        current_media_context(self,d,r)?;
+        let a=NativeMediaOriginApproval{owner:self.instance,source:d.source(),package:d.package().into(),version_code:d.version_code(),
+            package_sha256:d.package_sha256(),catalog_digest:d.catalog_digest(),origin:r.origin().into()};
+        let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let n:i64=db(tx.query_row("SELECT count(*) FROM extension_source_media_origin WHERE source_id=?1",[a.source.to_string()],|r|r.get(0)))?;
+        if n>=32&&!db(tx.query_row("SELECT EXISTS(SELECT 1 FROM extension_source_media_origin WHERE source_id=?1 AND origin=?2)",params![a.source.to_string(),a.origin],|r|r.get::<_,bool>(0)))?{return Err("Too many approved media origins for this source. Revoke permissions first.");}
+        db(tx.execute("INSERT INTO extension_source_media_origin(source_id,origin,package,version_code,jar_sha,catalog_sha)
+            VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(source_id,origin) DO UPDATE SET package=excluded.package,version_code=excluded.version_code,jar_sha=excluded.jar_sha,catalog_sha=excluded.catalog_sha",
+            params![a.source.to_string(),a.origin,a.package,a.version_code,&a.package_sha256[..],&a.catalog_digest[..]]))?;
+        db(tx.commit())?;Ok(Some(a))
+    }
+    pub(crate) fn validate_manifest_media_approval(&self,d:&PolicyDescriptor,r:&MediaOriginReview,a:&NativeMediaOriginApproval)->Result<()>{
+        current_media_context(self,d,r)?;
+        if !exact_media(self,d,r,a)||!media_row(self,r.source(),r.origin())?.as_ref().is_some_and(|stored|same_media(a,stored)){return Err(NOT_READY);}
+        Ok(())
+    }
     /// Passive native status only; no JVM or source network request. A
     /// persisted permission is not a live factory/host health claim.
     pub(crate) fn source_permission_status(&self,d:&PolicyDescriptor)->Result<Value>{
@@ -129,12 +209,21 @@ impl NativeReaderState{
         let approved=self.load_source_permissions(d)?;
         let available=d.capabilities();
         let status=if available&META==0{"metadata-only"}else if approved.is_some(){"approved"}else{"review-required"};
-        let approval=approved.as_ref().map(|a|json!({"metadataOrigins":a.metadata_origins(),"mediaOrigins":a.media_origins(),
+        let dynamic_media=if d.reviewable_media()&&approved.as_ref().is_some_and(|a|a.capabilities()&8!=0){
+            let mut query=db(self.db.prepare("SELECT origin FROM extension_source_media_origin WHERE source_id=?1 AND package=?2 AND version_code=?3 AND jar_sha=?4 AND catalog_sha=?5 ORDER BY origin LIMIT 33"))?;
+            let rows=db(query.query_map(params![d.source().to_string(),d.package(),d.version_code(),&d.package_sha256()[..],&d.catalog_digest()[..]],|r|r.get::<_,String>(0)))?;
+            let rows=db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
+            if rows.len()>32{return Err(NOT_READY);}
+            // Individual canonical exact origins, not approved path templates.
+            for origin in &rows{canonical_origins(&[origin.clone()])?;}
+            rows
+        }else{Vec::new()};
+        let approval=approved.as_ref().map(|a|json!({"metadataOrigins":a.metadata_origins(),"mediaOrigins":a.media_origins(),"dynamicMediaOrigins":dynamic_media,
             "capabilities":a.capabilities(),"operations":capability_labels(a.capabilities())}));
         Ok(json!({"source":d.source().to_string(),"package":d.package(),"versionCodeLong":d.version_code().to_string(),
             "artifactSha256":hex_digest(d.package_sha256()),"catalogSha256":hex_digest(d.catalog_digest()),"status":status,
             "reason":if available&META==0{Some("No reviewed native request routes are available for this source.")}else if approved.is_none(){Some("Review the exact metadata and optional media origins before network use.")}else{None},
-            "available":{"metadataOrigins":d.metadata_origins(),"mediaOrigins":d.media_origins(),"capabilities":available,"operations":capability_labels(available)},
+            "available":{"metadataOrigins":d.metadata_origins(),"mediaOrigins":d.media_origins(),"reviewableMedia":d.reviewable_media(),"capabilities":available,"operations":capability_labels(available)},
             "approved":approval,"networkPolicyVerified":false}))
     }
     /// An installed package can retain a source that has no current trusted
@@ -145,7 +234,7 @@ impl NativeReaderState{
         Ok(json!({"source":source_id,"package":package,"versionCodeLong":old.code.to_string(),
             "artifactSha256":old.sha,"catalogSha256":null,"status":"metadata-only",
             "reason":"No current reviewed native route policy is available for this source.",
-            "available":{"metadataOrigins":[],"mediaOrigins":[],"capabilities":0,"operations":[]},"approved":null,"networkPolicyVerified":false}))
+            "available":{"metadataOrigins":[],"mediaOrigins":[],"reviewableMedia":false,"capabilities":0,"operations":[]},"approved":null,"networkPolicyVerified":false}))
     }
     /// Native-only explicit source permission. Descriptive repository origins
     /// are not authoritative; only a sealed trusted reviewed policy descriptor
@@ -196,6 +285,9 @@ impl NativeReaderState{
     pub(crate) fn revoke_source_permissions(&mut self,source_id:&str)->Result<bool>{
         production_profile(self)?;
         if !source(source_id)||source_id=="0"{return Err(NOT_READY);}
-        Ok(db(self.db.execute("DELETE FROM extension_source_policy WHERE source_id=?1",[source_id]))?==1)
+        let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let media=db(tx.execute("DELETE FROM extension_source_media_origin WHERE source_id=?1",[source_id]))?;
+        let policy=db(tx.execute("DELETE FROM extension_source_policy WHERE source_id=?1",[source_id]))?;
+        db(tx.commit())?;Ok(media>0||policy>0)
     }
 }

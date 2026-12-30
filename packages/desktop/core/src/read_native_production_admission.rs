@@ -6,7 +6,7 @@ use crate::read_native_host_runtime::{TrustedRuntime,NativePolicyCatalog,Contain
 use crate::read_source_broker::manifest::PolicyDescriptor;
 #[path="read_native_source_permission.rs"]
 mod permission;
-pub(crate) use permission::NativePolicyApproval;
+pub(crate) use permission::{NativePolicyApproval,NativeMediaOriginApproval};
 const NOT_READY:&str="The Reader extension approval or source inventory changed. Review it again.";
 
 struct LaunchIdentity{
@@ -116,19 +116,19 @@ impl NativeReaderState{
 
     /// Actual typed Extensions projection uses the same trusted pinned
     /// catalog availability as install admission; no Java process is needed.
-    pub(crate) fn extensions_with_catalog(&self,action:ReadAction,catalog:&NativePolicyCatalog)->Result<Value>{
-        production_profile(self)?;catalog.verify_retained()?;
+    pub(crate) fn extensions_with_catalog(&self,action:ReadAction,catalog:Option<&NativePolicyCatalog>)->Result<Value>{
+        production_profile(self)?;if let Some(catalog)=catalog{catalog.verify_retained()?;}
         let ReadAction::Extensions{offset,query,store,language,languages,installed,updates_only,obsolete_only,content_warning}=action else{return Err(NOT_READY);};
         let languages=languages.unwrap_or_else(||language.into_iter().collect());
-        let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.has_reviewed_package_sources(package,code,ids);
+        let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.is_some_and(|c|c.has_reviewed_package_sources(package,code,ids));
         self.extension_catalogue_checked(offset,query.as_deref().unwrap_or(""),store.as_deref(),&languages,installed,
             updates_only,obsolete_only,content_warning,Some(&available))
     }
     /// Registry inventory stays native; live source capability is separately
     /// verified by the contained factory and exact durable source permission.
-    pub(crate) fn inventory_with_catalog(&self,catalog:&NativePolicyCatalog)->Result<Value>{
-        production_profile(self)?;catalog.verify_retained()?;
-        let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.has_reviewed_package_sources(package,code,ids);
+    pub(crate) fn inventory_with_catalog(&self,catalog:Option<&NativePolicyCatalog>)->Result<Value>{
+        production_profile(self)?;if let Some(catalog)=catalog{catalog.verify_retained()?;}
+        let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.is_some_and(|c|c.has_reviewed_package_sources(package,code,ids));
         let mut inventory=self.registry_source_inventory_checked(Some(&available))?;
         let nodes=inventory["nodes"].as_array_mut().ok_or(NOT_READY)?;
         for node in nodes.iter_mut(){
@@ -142,6 +142,37 @@ impl NativeReaderState{
             node["networkPolicyVerified"]=json!(false);
         }
         Ok(inventory)
+    }
+    /// Resolve only the exact current active source and independently pinned
+    /// catalog. No Java wake, source-id guessing or publisher metadata trust.
+    pub(crate) fn descriptor_for_source(&self,catalog:&NativePolicyCatalog,source_id:&str)->Result<Option<PolicyDescriptor>>{
+        production_profile(self)?;catalog.verify_retained()?;
+        let (package,old,_,ids)=active_record(self,source_id)?;
+        if !catalog.has_reviewed_package_sources(&package,old.code,&ids){return Ok(None);}
+        let descriptors=match catalog.descriptors_for(&package,old.code,permission::sha_bytes(&old.sha)?,&ids){
+            Ok(found)=>found,Err(_)=>{catalog.verify_retained()?;return Ok(None);},
+        };
+        let source=source_id.parse::<i64>().map_err(|_|NOT_READY)?;
+        let mut matches=descriptors.into_iter().filter(|d|d.source()==source);
+        let selected=matches.next();
+        if matches.next().is_some(){return Err(NOT_READY);}
+        Ok(selected)
+    }
+    /// Exact native Uninstall after the actor's explicit confirmation and
+    /// cancel/reap of the package's live source host. Deactivate rather than
+    /// deleting ownership: saved source-qualified reading state must never
+    /// become associated with a different package or signer.
+    pub(crate) fn uninstall_native_extension(&mut self,action:&ReadAction)->Result<Value>{
+        production_profile(self)?;
+        let ReadAction::UninstallExtension{package}=action else{return Err(NOT_READY);};
+        let old=active(self,package)?.ok_or("This extension is not installed.")?;
+        let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        db(tx.execute("DELETE FROM extension_source_media_origin WHERE package=?1",[package]))?;
+        db(tx.execute("DELETE FROM extension_source_policy WHERE package=?1",[package]))?;
+        if db(tx.execute("UPDATE extension_active SET installed=0 WHERE package=?1 AND installed=1 AND code=?2 AND sha=?3 AND signer=?4",
+            params![package,old.code,old.sha,old.signer]))?!=1{return Err(NOT_READY);}
+        db(tx.commit())?;
+        Ok(json!({"status":"uninstalled","package":package,"versionCodeLong":old.code.to_string(),"retainedData":true}))
     }
     /// Actual typed AddStore user action. The exact public Keiyoushi route
     /// permits reviewed JAR execution only after separate native consent.

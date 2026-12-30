@@ -16,6 +16,8 @@ pub mod read_native_host_lab;
 pub(crate) mod read_native_host_transport;
 #[cfg(all(windows,feature="native-reader"))]
 pub(crate) mod read_native_host_runtime;
+#[cfg(all(windows,feature="native-reader"))]
+pub mod read_native_actor;
 #[cfg(windows)]
 pub mod backup_store;
 #[cfg(windows)]

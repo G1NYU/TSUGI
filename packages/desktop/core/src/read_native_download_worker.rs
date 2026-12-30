@@ -12,7 +12,7 @@ pub struct DownloadManifest {
     pub pages:Vec<Value>,pub digest:[u8;32],
 }
 impl DownloadManifest{
-    fn validate(&self,target:&HostChapterTarget)->Result<()> {
+    pub(crate) fn validate(&self,target:&HostChapterTarget)->Result<()> {
         if self.source!=target.source||self.manga_locator!=target.manga_locator
             ||self.chapter_locator!=target.chapter_locator||!source(&self.source)
             ||self.pages.is_empty()||self.pages.len()>MAX_PAGES{
@@ -45,6 +45,12 @@ impl DownloadManifest{
 pub trait DownloadTransport {
     fn fetch_manifest(&mut self,target:&HostChapterTarget,stopped:&AtomicBool)->Result<DownloadManifest>;
     fn fetch_page(&mut self,manifest:&DownloadManifest,index:usize,stopped:&AtomicBool)->Result<Vec<u8>>;
+    fn fetch_manifest_for(&mut self,_state:&NativeReaderState,_id:i32,target:&HostChapterTarget,stopped:&AtomicBool)->Result<DownloadManifest>{
+        self.fetch_manifest(target,stopped)
+    }
+    fn fetch_page_for(&mut self,_state:&NativeReaderState,_id:i32,manifest:&DownloadManifest,index:usize,stopped:&AtomicBool)->Result<Vec<u8>>{
+        self.fetch_page(manifest,index,stopped)
+    }
 }
 #[derive(Debug,PartialEq,Eq)]
 pub enum DownloadTick{
@@ -155,7 +161,7 @@ impl NativeDownloadWorker{
         }
         match active{
             Active::Resolve{ticket,target}=>{
-                let manifest=transport.fetch_manifest(&target,stop);
+                let manifest=transport.fetch_manifest_for(state,chapter,&target,stop);
                 if stopped(stop){self.active=Some(Active::Resolve{ticket,target});return Ok(DownloadTick::Stopped);}
                 let manifest=match manifest.and_then(|m|{m.validate(&target)?;Ok(m)}){
                     Ok(m)=>m,Err(e)=>return self.failed(state,&ticket,e),
@@ -182,7 +188,7 @@ impl NativeDownloadWorker{
                         Err(e)=>self.failed(state,&ticket,e),
                     }
                 }else{
-                    let bytes=transport.fetch_page(&manifest,index,stop);
+                    let bytes=transport.fetch_page_for(state,chapter,&manifest,index,stop);
                     if stopped(stop){self.active=Some(Active::Pages{manifest,builder,pending_progress:false});return Ok(DownloadTick::Stopped);}
                     let ticket=builder.ticket.clone();
                     if let Err(e)=bytes.and_then(|bytes|builder.push_page(index,manifest.digest,&bytes)){return self.failed(state,&ticket,e);}

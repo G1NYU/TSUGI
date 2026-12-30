@@ -1,0 +1,492 @@
+
+/*! Production native Reader actor. One selected admitted source, shared immutable
+runtime, native SQLite state, verified local/offline bytes and bounded Work.
+No Suwayomi start, HTTP bridge, renderer path or provider fallback. */
+use crate::{
+    bridge::ReadAction,
+    read_native_host_runtime::{NativePolicyCatalog,TrustedRuntime,NativeContainedHost},
+    read_native_host_transport::{Op,UNREAPED,broker_lab::{BrokerPlan,Target,MangaTarget,ChapterTarget}},
+    read_native_state::{NativeReaderState,NativeMihonImportReview,MangaInput,ChapterInput,ChapterManifest,HostChapterTarget,
+        offline::{self,local::LocalImportReview,worker::{NativeDownloadWorker,DownloadTransport,DownloadManifest,DownloadTick}},
+        registry::artifact::production::{ActiveArtifact,PendingAdmission}},
+    read_native_state_dispatch::{dispatch,open_private_reader},
+    read_runtime::{PageImage,private_storage::CurrentUser},
+    read_source_broker::{manifest::{PolicyDescriptor,ManifestSourceBroker,MediaOriginReview},profiles::StoredPageLocator},
+};
+use serde_json::{Value,json};
+use sha2::{Sha256,Digest};
+use std::{path::{Path,PathBuf},rc::Rc,sync::{Arc,atomic::{AtomicBool,Ordering}},time::{Instant,Duration},cell::RefCell};
+const INVALID:&str="Reader returned invalid source metadata.";
+const UNAVAILABLE:&str="This source has no current reviewed native request policy.";
+const REVIEW:&str="Review this source's permissions before using it.";
+const UNSUPPORTED:&str="This action is not supported by the native Reader yet.";
+const CHANGED:&str="Reading session changed. Open the chapter again.";
+type Result<T>=std::result::Result<T,&'static str>;
+fn check_stop(stop:&AtomicBool)->Result<()>{if stop.load(Ordering::Acquire){Err("Reader request cancelled.")}else{Ok(())}}
+fn text<'a>(v:&'a Value,k:&str)->Result<&'a str>{v.get(k).and_then(Value::as_str).ok_or(INVALID)}
+fn optional<'a>(v:&'a Value,k:&str)->Result<&'a str>{
+    match v.get(k){None|Some(Value::Null)=>Ok(""),Some(Value::String(s))=>Ok(s),_=>Err(INVALID)}
+}
+fn parse_source(id:&str)->Result<i64>{
+    let n=id.parse::<i64>().map_err(|_|INVALID)?;if n==0||n.to_string()!=id{Err(INVALID)}else{Ok(n)}
+}
+fn genre(v:&Value)->Result<Vec<&str>>{
+    let s=optional(v,"genre")?;
+    let result=s.split(',').map(str::trim).filter(|x|!x.is_empty()).collect::<Vec<_>>();
+    if result.len()>128{return Err(INVALID)}Ok(result)
+}
+fn manga_input<'a>(source:&'a str,v:&'a Value,genres:&'a [&'a str])->Result<MangaInput<'a>>{
+    Ok(MangaInput{source,locator:text(v,"url")?,title:text(v,"title")?,author:optional(v,"author")?,
+        artist:optional(v,"artist")?,description:optional(v,"description")?,genres,raw:v.clone()})
+}
+fn chapter_input(v:&Value,order:usize)->Result<ChapterInput<'_>>{
+    let number=match v.get("chapterNumber"){None|Some(Value::Null)=>None,Some(n)=>Some(n.as_f64().filter(|n|n.is_finite()).ok_or(INVALID)?)};
+    let scanlator=optional(v,"scanlator")?;
+    Ok(ChapterInput{locator:text(v,"url")?,name:text(v,"name")?,number,
+        source_order:i32::try_from(order).map_err(|_|INVALID)?,scanlator:(!scanlator.is_empty()).then_some(scanlator),raw:v.clone()})
+}
+
+struct ActiveHost{
+    artifact:ActiveArtifact,
+    descriptor:PolicyDescriptor,
+    host:NativeContainedHost,
+    broker:Arc<ManifestSourceBroker>,
+}
+enum ImagePlan{Static(Target),Dynamic(MediaOriginReview)}
+struct NativeTransport{
+    package_root:PathBuf,owned_runtime:PathBuf,owned_sources:PathBuf,
+    catalog:Option<Rc<NativePolicyCatalog>>,runtime:Option<Rc<TrustedRuntime>>,
+    active:Option<ActiveHost>,last_used:Instant,switch_blocked:bool,
+}
+impl NativeTransport{
+    fn catalog(&self)->Result<Rc<NativePolicyCatalog>>{self.catalog.clone().ok_or(UNAVAILABLE)}
+    fn runtime(&mut self,stop:&AtomicBool)->Result<Rc<TrustedRuntime>>{
+        check_stop(stop)?;
+        if let Some(runtime)=self.runtime.as_ref(){runtime.verify_retained()?;return Ok(runtime.clone())}
+        let runtime=Rc::new(TrustedRuntime::open_or_prepare(&self.package_root,&self.owned_runtime)?);
+        self.runtime=Some(runtime.clone());check_stop(stop)?;Ok(runtime)
+    }
+    fn close(&mut self)->Result<()>{
+        if let Some(active)=self.active.take(){if active.host.close().is_err(){self.switch_blocked=true;return Err("Reader source did not confirm shutdown. Reopen Tsugi before using another source.")}}
+        if self.switch_blocked{return Err("Reader source did not confirm shutdown. Reopen Tsugi before using another source.")}
+        Ok(())
+    }
+    fn close_if_source(&mut self,id:&str)->Result<()>{
+        if self.active.as_ref().is_some_and(|a|a.host.source().to_string()==id){self.close()?}Ok(())
+    }
+    fn descriptor(&self,state:&NativeReaderState,source:&str)->Result<PolicyDescriptor>{
+        state.descriptor_for_source(self.catalog()?.as_ref(),source)?.ok_or(UNAVAILABLE)
+    }
+    fn ensure(&mut self,state:&NativeReaderState,source:&str,stop:&AtomicBool)->Result<()>{
+        check_stop(stop)?;if self.switch_blocked{return Err("Reader source did not confirm shutdown. Reopen Tsugi before using another source.")}
+        let id=parse_source(source)?;
+        let descriptor=match self.descriptor(state,source){Ok(d)=>d,Err(e)=>{let _=self.close();return Err(e)}};
+        let reuse=self.active.as_ref().is_some_and(|a|a.host.source()==id&&
+            state.validate_active_permission(&a.artifact,&descriptor).is_ok());
+        if reuse{return Ok(())}
+        self.close()?;
+        let approval=state.load_source_permissions(&descriptor)?.ok_or(REVIEW)?;
+        let mut artifact=state.active_artifact_for_source(approval)?;
+        let runtime=self.runtime(stop)?;
+        let (host,witness)=match runtime.launch_source(&artifact.launch_proof()?,&self.owned_sources,stop){Ok(v)=>v,Err(e)=>{if e==UNREAPED{self.switch_blocked=true;}return Err(e)}};
+        let host=host.ok_or(INVALID)?;
+        let validated=(||{
+            state.validate_active_factory(&mut artifact,&witness)?;
+            state.validate_active_permission(&artifact,&descriptor)?;
+            ManifestSourceBroker::from_approved(&descriptor,artifact.policy_approval().as_broker_approval()).map(Arc::new).map_err(|_|UNAVAILABLE)
+        })();
+        let broker=match validated{Ok(b)=>b,Err(e)=>{if host.close().is_err(){self.switch_blocked=true;return Err(UNREAPED)}return Err(e)}};
+        self.active=Some(ActiveHost{artifact,descriptor,host,broker});self.last_used=Instant::now();Ok(())
+    }
+    fn request(&mut self,state:&NativeReaderState,source:&str,op:Op,body:Value,target:Target,stop:&AtomicBool)->Result<Vec<u8>>{
+        self.ensure(state,source,stop)?;
+        let result=(||{
+            let active=self.active.as_mut().ok_or(INVALID)?;
+            // Revalidate exact current native DB source approval and current
+            // catalog descriptor for every actual operation, including downloads.
+            state.validate_active_permission(&active.artifact,&active.descriptor)?;
+            let plan=BrokerPlan::Manifest{profile:active.broker.clone(),binding:active.host.actor_binding(),target};
+            let bytes=serde_json::to_vec(&body).map_err(|_|INVALID)?;
+            active.host.request(op,bytes,stop,Some(plan))
+        })();
+        self.last_used=Instant::now();
+        if result.is_err(){let _=self.close();}
+        result
+    }
+    fn metadata(&mut self,state:&NativeReaderState,source:&str,op:Op,body:Value,target:Target,stop:&AtomicBool)->Result<Value>{
+        let bytes=self.request(state,source,op,body,target,stop)?;
+        match serde_json::from_slice(&bytes){Ok(v)=>Ok(v),Err(_)=>{let _=self.close();Err(INVALID)}}
+    }
+    fn bound_chapter(state:&NativeReaderState,id:i32,target:&HostChapterTarget)->Result<ChapterTarget>{
+        let current=state.chapter_target(id)?;
+        if current.source!=target.source||current.manga_locator!=target.manga_locator||current.chapter_locator!=target.chapter_locator||current.raw!=target.raw{return Err(CHANGED)}
+        let manga=state.chapter_manga_id(id)?;
+        let m=state.manga_target(manga)?;
+        if m.source!=target.source||m.locator!=target.manga_locator{return Err(CHANGED)}
+        if matches!(target.source.as_str(),"2327480808438768017"|"3924688286823005722"){
+            let (parent,chapter)=target.chapter_locator.split_once('/').ok_or(CHANGED)?;
+            if parent!=m.locator||chapter.is_empty()||chapter.contains('/'){return Err(CHANGED)}
+        }
+        Ok(ChapterTarget{manga:MangaTarget{handle:manga,locator:m.locator},handle:id,locator:target.chapter_locator.clone()})
+    }
+    fn digest(&self,target:&HostChapterTarget,pages:&[Value])->Result<[u8;32]>{
+        let active=self.active.as_ref().filter(|a|a.host.source().to_string()==target.source).ok_or(CHANGED)?;
+        let bytes=serde_json::to_vec(&json!({"package":active.host.jar_sha(),"source":target.source,
+            "manga":target.manga_locator,"chapter":target.chapter_locator,"pages":pages})).map_err(|_|INVALID)?;
+        Ok(Sha256::digest(&bytes).into())
+    }
+    fn manifest(&mut self,state:&NativeReaderState,id:i32,target:&HostChapterTarget,stop:&AtomicBool)->Result<DownloadManifest>{
+        let bound=Self::bound_chapter(state,id,target)?;
+        let value=self.metadata(state,&target.source,Op::Chapter,json!({"chapter":target.raw}),Target::Pages(bound),stop)?;
+        let pages=value["pages"].as_array().ok_or(INVALID)?.clone();
+        let digest=self.digest(target,&pages)?;
+        let result=DownloadManifest{source:target.source.clone(),manga_locator:target.manga_locator.clone(),
+            chapter_locator:target.chapter_locator.clone(),pages,digest};
+        result.validate(target)?;Ok(result)
+    }
+    fn prepare_page(&mut self,state:&NativeReaderState,id:i32,manifest:&DownloadManifest,index:usize,stop:&AtomicBool)->Result<(Value,ImagePlan)>{
+        let target=state.chapter_target(id)?;
+        if target.source!=manifest.source||target.manga_locator!=manifest.manga_locator||target.chapter_locator!=manifest.chapter_locator{return Err(CHANGED)}
+        manifest.validate(&target)?;
+        self.ensure(state,&target.source,stop)?;
+        if self.digest(&target,&manifest.pages)?!=manifest.digest{return Err(CHANGED)}
+        let bound=Self::bound_chapter(state,id,&target)?;
+        let page=manifest.pages.get(index).ok_or(CHANGED)?.clone();
+        let active=self.active.as_ref().ok_or(CHANGED)?;
+        state.validate_active_permission(&active.artifact,&active.descriptor)?;
+        if active.descriptor.reviewable_media(){
+            let binding=active.host.actor_binding();
+            let review=active.broker.review_media_origin(&binding,StoredPageLocator{
+                source:binding.source,package_sha256:binding.package_sha256,generation:binding.generation,
+                manga_handle:bound.manga.handle,chapter_handle:bound.handle,manga_locator:&bound.manga.locator,
+                chapter_locator:&bound.locator,manifest_digest:manifest.digest,pages:&manifest.pages,slot:index,
+            }).map_err(|_|"This page has no reviewed native media origin.")?;
+            Ok((json!({"page":page}),ImagePlan::Dynamic(review)))
+        }else{
+            Ok((json!({"page":page}),ImagePlan::Static(Target::Image{chapter:bound,manifest_digest:manifest.digest,pages:manifest.pages.clone(),slot:index})))
+        }
+    }
+
+}
+impl DownloadTransport for NativeTransport{
+    // Production is always state-aware; the shared worker's legacy-style
+    // helper methods cannot authorize a native source request.
+    fn fetch_manifest(&mut self,_:&HostChapterTarget,_:&AtomicBool)->Result<DownloadManifest>{Err(UNSUPPORTED)}
+    fn fetch_page(&mut self,_:&DownloadManifest,_:usize,_:&AtomicBool)->Result<Vec<u8>>{Err(UNSUPPORTED)}
+    fn fetch_manifest_for(&mut self,state:&NativeReaderState,id:i32,target:&HostChapterTarget,stop:&AtomicBool)->Result<DownloadManifest>{
+        self.manifest(state,id,target,stop)
+    }
+    fn fetch_page_for(&mut self,state:&NativeReaderState,id:i32,manifest:&DownloadManifest,index:usize,stop:&AtomicBool)->Result<Vec<u8>>{
+        let (body,plan)=self.prepare_page(state,id,manifest,index,stop)?;
+        let target=match plan{ImagePlan::Static(target)=>target,ImagePlan::Dynamic(review)=>{
+            let active=self.active.as_ref().ok_or(CHANGED)?;
+            let approval=state.load_manifest_media_origin(&active.descriptor,&review)?.ok_or("Open the chapter and approve its media origin before downloading.")?;
+            state.validate_manifest_media_approval(&active.descriptor,&review,&approval)?;
+            Target::DynamicImage{review,approval}
+        }};
+        self.request(state,&manifest.source,Op::Page,body,target,stop)
+    }
+}
+
+#[derive(Debug)]
+pub struct DeliveredPage{pub chapter_id:i32,pub token:String,pub digest:[u8;32],pub index:usize}
+pub enum NativeReaderResponse{Data{value:Value,clear_image:bool},Cover(PageImage),Page{image:PageImage,delivery:DeliveredPage}}
+fn data(value:Value)->Result<NativeReaderResponse>{Ok(NativeReaderResponse::Data{value,clear_image:false})}
+struct OpenSession{id:i32,source:String,token:String,digest:[u8;32],manifest:Option<DownloadManifest>,page_count:usize}
+pub struct NativeReaderActor{
+    state:NativeReaderState,transport:NativeTransport,downloads:PathBuf,
+    session:Option<OpenSession>,worker:NativeDownloadWorker,download_pending:bool,download_blocked:bool,
+    local_review:Option<LocalImportReview>,pending_mihon:Option<NativeMihonImportReview>,pending_admission:Option<PendingAdmission>,download_error:Option<&'static str>,
+}
+impl NativeReaderActor{
+    pub fn open(package_root:&Path,profile:&Path)->Result<Self>{
+        let (state,downloads)=open_private_reader(profile)?;
+        let owned_runtime=profile.join("reader-runtime");let owned_sources=profile.join("reader-sources");
+        let user=CurrentUser::get()?;for root in [&owned_runtime,&owned_sources]{user.create_root(root)?;user.verify(root,true)?;}
+        let catalog_root=package_root.parent().ok_or(UNAVAILABLE)?.join("reader-policies");
+        // Invalid source catalog cannot disable local/offline reading. It
+        // leaves all unproved packages unavailable and no source can launch.
+        let catalog=match NativePolicyCatalog::load(&catalog_root){Ok(v)=>v.map(Rc::new),Err(_)=>{log::warn!("Reader reviewed source policy catalog refused");None}};
+        Ok(Self{state,transport:NativeTransport{package_root:package_root.to_owned(),owned_runtime,owned_sources,
+            catalog,runtime:None,active:None,last_used:Instant::now(),switch_blocked:false},downloads,session:None,worker:NativeDownloadWorker::new(),
+            download_pending:true,download_blocked:false,local_review:None,pending_mihon:None,pending_admission:None,download_error:None})
+    }
+ pub fn review_local(&mut self,path:&Path,stop:&AtomicBool)->Result<Value>{
+  self.local_review=None;
+  if self.has_open_chapter(){return Err("Close the current Reader chapter before importing a comic.")}
+  let review=self.state.review_local_import_with_stop(&self.downloads,path,stop)?;
+  let preview=review.preview();self.local_review=Some(review);Ok(preview)
+ }
+ pub fn clear_local_review(&mut self){self.local_review=None;}
+ pub fn cancel_local(&mut self,id:String)->Result<Value>{
+  if id.len()!=32||!id.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f')){return Err(CHANGED)}
+  let cancelled=self.local_review.as_ref().is_some_and(|r|r.id()==id);
+  if cancelled{self.local_review=None;}
+  Ok(json!({"reviewId":id,"cancelled":cancelled}))
+ }
+ pub fn apply_local(&mut self,id:String,stop:&AtomicBool,confirm:impl FnOnce(&str)->bool)->Result<Value>{
+  if self.has_open_chapter(){return Err("Close the current Reader chapter before importing a comic.")}
+  if !self.local_review.as_ref().is_some_and(|r|r.id()==id){return Err("The CBZ import review expired or changed. Choose the archive again.")}
+  let review=self.local_review.take().ok_or(CHANGED)?;
+  if !confirm(review.description()){return Ok(json!({"reviewId":id,"status":"cancelled"}))}
+  if stop.load(Ordering::Acquire){return Err("Reader request cancelled.")}
+  self.state.apply_local_import_with_stop(&self.downloads,review,&id,stop)
+ }
+    pub fn has_open_chapter(&self)->bool{self.session.is_some()}
+    pub fn has_download_work(&self)->bool{self.download_pending&&!self.session.as_ref().is_some_and(|s|s.manifest.is_some())}
+    pub fn close_for_other_engine(&mut self)->Result<()>{
+        if self.has_open_chapter(){return Err("Close the current Reader chapter first.")}
+        self.transport.close()
+    }
+    fn invalidate_session(&mut self){
+        if let Some(s)=self.session.take(){let _=self.state.close_chapter(s.id,&s.token);}
+    }
+    pub fn shutdown_for_update(&mut self)->Result<()>{
+        if self.has_open_chapter(){return Err("Close the current Reader chapter before installing the update.")}
+        if self.state.download_status()?["state"]=="STARTED"{return Err("Pause or finish Reader downloads before installing the update.")}
+        self.transport.close()
+    }
+    pub fn tick(&mut self,stop:&AtomicBool){
+        if self.has_download_work(){
+            let r=self.worker.tick(&mut self.state,&self.downloads,&mut self.transport,stop);
+            self.download_pending=match r{
+                Ok(DownloadTick::Idle|DownloadTick::Paused|DownloadTick::Stopped)=>false,
+                Ok(DownloadTick::Failed{message,..})=>{self.download_error=Some(message);true},Ok(_)=>true,
+                Err(e)=>{self.download_error=Some(e);self.download_blocked=true;false}
+            };
+        }
+        if self.session.is_none()&&!self.download_pending&&self.transport.last_used.elapsed()>=Duration::from_secs(30){let _=self.transport.close();}
+    }
+    fn guard_source(&self,source:&str)->Result<()>{
+        if self.session.as_ref().is_some_and(|s|s.manifest.is_some()&&s.source!=source){Err("Close the current Reader chapter before switching sources.")}else{Ok(())}
+    }
+    fn catalogue(&mut self,source:String,page:u32,mode:String,query:Option<String>,stop:&AtomicBool)->Result<NativeReaderResponse>{
+        if source=="0"{return data(self.state.local_catalogue(page,&mode,query.as_deref())?)}
+        self.guard_source(&source)?;
+        let query=query.unwrap_or_default();
+        if !(1..=1000).contains(&page)||!matches!(mode.as_str(),"popular"|"search")||query.len()>1200||
+            query.chars().count()>300||query.chars().any(char::is_control)||(mode=="search"&&query.is_empty())||(mode=="popular"&&!query.is_empty()){return Err(UNSUPPORTED)}
+        let target=Target::Catalogue{page,search:(mode=="search").then(||query.clone())};
+        let v=self.transport.metadata(&self.state,&source,Op::Catalogue,json!({"mode":mode,"page":page,"query":query}),target,stop)?;
+        let rows=v["mangas"].as_array().filter(|r|r.len()<=256).ok_or(INVALID)?;
+        let genres=rows.iter().map(genre).collect::<Result<Vec<_>>>()?;
+        let inputs=rows.iter().zip(&genres).map(|(r,g)|manga_input(&source,r,g)).collect::<Result<Vec<_>>>()?;
+        let ids=self.state.upsert_mangas(&source,&inputs)?;
+        data(self.state.catalogue(&source,&ids,v["hasNextPage"].as_bool().ok_or(INVALID)?)?)
+    }
+    fn manga(&mut self,id:i32,stop:&AtomicBool)->Result<NativeReaderResponse>{
+        if self.state.is_local_manga(id)?{return data(self.state.cached_manga(id)?)}
+        let target=self.state.manga_target(id)?;self.guard_source(&target.source)?;
+        let descriptor=self.transport.descriptor(&self.state,&target.source);
+        if descriptor.as_ref().ok().and_then(|d|self.state.load_source_permissions(d).ok().flatten()).is_none(){
+            let mut cached=self.state.cached_manga(id)?;cached["cachedOnly"]=json!(true);
+            cached["sourceUnavailable"]=json!("Source permission or current reviewed route is unavailable.");return data(cached)
+        }
+        let v=self.transport.metadata(&self.state,&target.source,Op::Manga,json!({"manga":target.raw,"chapters":[],"fetchDetails":true,"fetchChapters":true}),
+            Target::Details(MangaTarget{handle:id,locator:target.locator.clone()}),stop)?;
+        let m=v.get("manga").ok_or(INVALID)?;
+        if text(m,"url")?!=target.locator{return Err(INVALID)}
+        let genres=genre(m)?;let input=manga_input(&target.source,m,&genres)?;
+        let chapters=v["chapters"].as_array().filter(|a|a.len()<=100000).ok_or(INVALID)?;
+        let rows=chapters.iter().enumerate().map(|(i,c)|chapter_input(c,i)).collect::<Result<Vec<_>>>()?;
+        if self.state.upsert_manga(input)?!=id{return Err(INVALID)}
+        self.state.upsert_chapters(id,&target.source,&target.locator,&rows)?;
+        data(self.state.cached_manga(id)?)
+    }
+    fn chapter(&mut self,id:i32,stop:&AtomicBool)->Result<NativeReaderResponse>{
+        if self.has_open_chapter(){return Err("Close the current Reader chapter first.")}
+        if self.state.is_local_chapter(id)?{
+            let _=self.transport.close();
+            let (value,digest)=self.state.open_local_chapter_with_manifest(&self.downloads,id)?;
+            let count=value["pageCount"].as_u64().and_then(|v|usize::try_from(v).ok()).filter(|v|*v>0).ok_or(INVALID)?;
+            let token=text(&value,"session")?.to_owned();
+            self.session=Some(OpenSession{id,source:"0".into(),token,digest,manifest:None,page_count:count});
+            return Ok(NativeReaderResponse::Data{value,clear_image:true})
+        }
+        let target=self.state.chapter_target(id)?;
+        let (count,digest,manifest)=if self.state.has_archive_receipt(id)?{
+            let _=self.transport.close();
+            if !self.state.has_completed_archive(id)?{return Err("Downloaded chapter needs repair. Retry it in Downloads.")}
+            let (count,hash)=self.state.offline_pages(&self.downloads,id)?;(count,hash,None)
+        }else{
+            let m=self.transport.manifest(&self.state,id,&target,stop)?;(m.pages.len(),m.digest,Some(m))
+        };
+        let value=self.state.open_chapter(id,ChapterManifest{source:&target.source,manga_locator:&target.manga_locator,chapter_locator:&target.chapter_locator,pages:count,digest})?;
+        let token=text(&value,"session")?.to_owned();
+        self.session=Some(OpenSession{id,source:target.source,token,digest,manifest,page_count:count});
+        Ok(NativeReaderResponse::Data{value,clear_image:true})
+    }
+    fn page(&mut self,id:i32,index:usize,interactive:bool,stop:&AtomicBool,confirm:&mut impl FnMut(&str,&str)->bool)->Result<NativeReaderResponse>{
+        let s=self.session.as_ref().filter(|s|s.id==id&&index<s.page_count).ok_or(CHANGED)?;
+        let token=s.token.clone();let digest=s.digest;
+        self.state.verify_current_page(id,&token,digest,index)?;
+        let bytes=if let Some(manifest)=s.manifest.as_ref(){
+            let (body,plan)=self.transport.prepare_page(&self.state,id,manifest,index,stop)?;
+            let target=match plan{ImagePlan::Static(target)=>target,ImagePlan::Dynamic(review)=>{
+                let active=self.transport.active.as_ref().ok_or(CHANGED)?;
+                let approval=match self.state.load_manifest_media_origin(&active.descriptor,&review)?{
+                    Some(approved)=>approved,
+                    None=>{
+                        if !interactive{return Err("Network origin requires review on a selected page.")}
+                        self.state.approve_manifest_media_origin(&active.descriptor,&review,|description|{
+                            confirm("Tsugi source media origin",description)&&!stop.load(Ordering::Acquire)
+                        })?.ok_or("Media origin approval cancelled.")?
+                    }
+                };
+                self.state.verify_current_page(id,&token,digest,index)?;
+                self.state.validate_manifest_media_approval(&active.descriptor,&review,&approval)?;
+                Target::DynamicImage{review,approval}
+            }};
+            self.transport.request(&self.state,&manifest.source,Op::Page,body,target,stop)?
+        }else{self.state.offline_page(&self.downloads,id,index)?};
+        let decoded=offline::validate_image(&bytes)?;
+        Ok(NativeReaderResponse::Page{image:PageImage{mime:decoded.mime,bytes},delivery:DeliveredPage{chapter_id:id,token,digest,index}})
+    }
+    fn cover(&mut self,id:i32)->Result<NativeReaderResponse>{
+        if !self.state.is_local_manga(id)?{return Err("This source has no reviewed native cover request.")}
+        let bytes=self.state.local_cover(&self.downloads,id)?;let decoded=offline::validate_image(&bytes)?;
+        Ok(NativeReaderResponse::Cover(PageImage{mime:decoded.mime,bytes}))
+    }
+    pub fn record_delivered(&mut self,del:DeliveredPage)->Result<()>{
+        self.state.record_verified_page(del.chapter_id,&del.token,del.digest,del.index)
+    }
+    fn install(&mut self,action:&ReadAction,stop:&AtomicBool,confirm:&mut impl FnMut(&str,&str)->bool)->Result<NativeReaderResponse>{
+        if self.has_open_chapter(){return Err("Close the current Reader chapter before changing extensions.")}
+        let (package,is_update)=match action{ReadAction::InstallExtension{package}=>(package,false),ReadAction::UpdateExtension{package}=>(package,true),_=>return Err(INVALID)};
+        if self.pending_admission.as_ref().is_some_and(|p|p.package()==package&&p.is_update()==is_update){
+            self.transport.close()?;check_stop(stop)?;
+            let value=self.pending_admission.as_mut().ok_or(INVALID)?.commit(&mut self.state)?;
+            self.pending_admission=None;return data(value)
+        }
+        self.pending_admission=None;
+        self.transport.close()?;
+        let catalog=self.transport.catalog()?;let runtime=self.transport.runtime(stop)?;
+        let (passive,descriptors)=self.state.acquire_keiyoushi_passive(action,&runtime,&catalog,stop)?;
+        let mut approved=self.state.approve_install(passive,&catalog,&descriptors,|description|confirm("Tsugi extension installation",description)&&!stop.load(Ordering::Acquire))?.ok_or("Extension installation cancelled.")?;
+        self.transport.close()?;check_stop(stop)?;
+        let (host,witness)=match runtime.launch_source(&approved.launch_proof()?,&self.transport.owned_sources,stop){Ok(v)=>v,Err(e)=>{if e==UNREAPED{self.transport.switch_blocked=true;}return Err(e)}};
+        if host.is_some()||!witness.is_closed_admission(){return Err(INVALID)}
+        let pending=self.state.pair_contained(approved,&catalog,&descriptors,&witness)?;
+        check_stop(stop)?;self.pending_admission=Some(pending);
+        let value=self.pending_admission.as_mut().ok_or(INVALID)?.commit(&mut self.state)?;
+        self.pending_admission=None;data(value)
+    }
+    fn source_permissions(&mut self,source:String,review:bool,stop:&AtomicBool,confirm:&mut impl FnMut(&str,&str)->bool)->Result<NativeReaderResponse>{
+        let descriptor=match self.transport.catalog.as_ref(){
+            Some(c)=>self.state.descriptor_for_source(c,&source)?,
+            None=>None,
+        };
+        let Some(descriptor)=descriptor else{return data(self.state.source_permission_unavailable(&source)?)};
+        if !review{return data(self.state.source_permission_status(&descriptor)?)}
+        if self.has_open_chapter(){return Err("Close the current Reader chapter before changing source permissions.")}
+        self.transport.close_if_source(&source)?;
+        let confirm=RefCell::new(confirm);
+        self.state.approve_source_permissions(&descriptor,
+            |description|confirm.borrow_mut()("Tsugi source metadata access",description)&&!stop.load(Ordering::Acquire),
+            |description|confirm.borrow_mut()("Tsugi source media access",description)&&!stop.load(Ordering::Acquire))?;
+        data(self.state.source_permission_status(&descriptor)?)
+    }
+    pub fn execute_with_confirm(&mut self,action:ReadAction,stop:&AtomicBool,mut confirm:impl FnMut(&str,&str)->bool)->Result<NativeReaderResponse>{
+        check_stop(stop)?;
+        let result=self.execute_inner(action,stop,&mut confirm);
+        if self.transport.active.is_none()&&self.session.as_ref().is_some_and(|s|s.manifest.is_some()){self.invalidate_session()}
+        result
+    }
+    fn execute_inner(&mut self,action:ReadAction,stop:&AtomicBool,confirm:&mut impl FnMut(&str,&str)->bool)->Result<NativeReaderResponse>{
+        match action{
+            ReadAction::Prepare=>data(json!({"ready":true})),
+            ReadAction::Status=>data(json!({"version":"native-reader","nativeReaderRegistry":true})),
+            action@ReadAction::AddStore{..}=>{
+                let confirm=RefCell::new(confirm);
+                data(self.state.add_native_repository(&action,stop,
+                    |description|confirm.borrow_mut()("Tsugi repository origin",description)&&!stop.load(Ordering::Acquire),
+                    |description|confirm.borrow_mut()("Tsugi reading repository",description)&&!stop.load(Ordering::Acquire))?)
+            },
+            action@ReadAction::RefreshExtensions=>data(self.state.refresh_native_repositories(&action,stop)?),
+            action@ReadAction::Extensions{..}=>data(self.state.extensions_with_catalog(action,self.transport.catalog.as_deref())?),
+            ReadAction::Sources|ReadAction::SourceInventory=>{
+                let mut value=self.state.inventory_with_catalog(self.transport.catalog.as_deref())?;
+                if let Some(rows)=value["nodes"].as_array_mut(){for row in rows{row["supportsLatest"]=json!(false);row["isConfigurable"]=json!(false);}}
+                data(value)
+            },
+            action@ReadAction::InstallExtension{..}|action@ReadAction::UpdateExtension{..}=>self.install(&action,stop,confirm),
+            ReadAction::UninstallExtension{package}=>{
+                if self.has_open_chapter(){return Err("Close the current Reader chapter before changing extensions.")}
+                if !confirm("Tsugi extension removal",&format!("Deactivate {package}? Your library, reading progress and downloaded files are kept.")){return data(json!({"status":"cancelled"}))}
+                check_stop(stop)?;self.transport.close()?;self.pending_admission=None;
+                data(self.state.uninstall_native_extension(&ReadAction::UninstallExtension{package})?)
+            },
+            ReadAction::RemoveStore{index}=>{
+                if self.has_open_chapter(){return Err("Close the current Reader chapter before changing repositories.")}
+                self.transport.close()?;self.pending_admission=None;data(self.state.remove_repository(&index)?)
+            },
+            ReadAction::SourcePermissions{source}=>self.source_permissions(source,false,stop,confirm),
+            ReadAction::ReviewSourcePermissions{source}=>self.source_permissions(source,true,stop,confirm),
+            ReadAction::RevokeSourcePermissions{source}=>{
+                let affected=self.session.as_ref().is_some_and(|s|s.source==source&&s.manifest.is_some());
+                if affected{self.invalidate_session();}
+                self.transport.close_if_source(&source)?;
+                let revoked=self.state.revoke_source_permissions(&source)?;
+                Ok(NativeReaderResponse::Data{value:json!({"source":source,"revoked":revoked}),clear_image:affected})
+            },
+            ReadAction::Catalogue{source,page,mode,query}=>self.catalogue(source,page,mode,query,stop),
+            ReadAction::GlobalCatalogue{source,query}=>self.catalogue(source,1,"search".into(),Some(query),stop),
+            ReadAction::Manga{id}=>self.manga(id,stop),
+            ReadAction::Chapter{id}=>self.chapter(id,stop),
+            ReadAction::Page{chapter_id,index,interactive}=>self.page(chapter_id,index,interactive,stop,confirm),
+            ReadAction::Cover{id}=>self.cover(id),
+            ReadAction::CloseChapter{chapter_id,session}=>{
+                let value=self.state.close_chapter(chapter_id,&session)?;let closed=value["closed"]==true;
+                if closed{self.session=None;}Ok(NativeReaderResponse::Data{value,clear_image:closed})
+            },
+            ReadAction::ReviewMihonImport{input}=>{
+                if self.has_open_chapter(){return Err("Close the current Reader chapter before importing reading metadata.")}
+                self.pending_mihon=None;
+                let review=self.state.review_mihon_import(input)?;
+                let preview=review.preview();self.pending_mihon=Some(review);data(preview)
+            },
+            ReadAction::CancelMihonImport{review_id}=>{
+                let cancelled=self.pending_mihon.as_ref().is_some_and(|r|r.id()==review_id);
+                if cancelled{self.pending_mihon=None;}
+                data(json!({"reviewId":review_id,"cancelled":cancelled}))
+            },
+            ReadAction::ApplyMihonImport{review_id}=>{
+                if self.has_open_chapter(){return Err("Close the current Reader chapter before importing reading metadata.")}
+                let queue=self.state.download_status()?;
+                if queue["state"]=="STARTED"||queue["queue"].as_array().is_some_and(|rows|rows.iter().any(|r|r["state"]=="DOWNLOADING")){return Err("Finish or cancel active Reader downloads before importing reading metadata.")}
+                if !self.pending_mihon.as_ref().is_some_and(|r|r.id()==review_id){return Err("The native reading import review expired or changed. Review it again.")}
+                let review=self.pending_mihon.take().ok_or(CHANGED)?;
+                if !confirm("Tsugi reading metadata import",&review.description()){return data(json!({"reviewId":review_id,"status":"cancelled"}))}
+                check_stop(stop)?;self.transport.close()?;
+                data(self.state.apply_mihon_import(review)?)
+            },
+            ReadAction::DownloadStatus{}=>{
+                let mut status=self.state.download_status()?;
+                if self.download_blocked||self.download_pending&&self.session.as_ref().is_some_and(|s|s.manifest.is_some()){
+                    status["state"]=json!("STOPPED");
+                    if self.session.as_ref().is_some_and(|s|s.manifest.is_some()){status["blockedReason"]=json!("Close the current chapter to continue downloads.");}
+                }
+                if let Some(reason)=self.download_error{status["error"]=json!(reason);}
+                data(status)
+            },
+            action=>{
+                if let ReadAction::EnqueueDownloads{ids}|ReadAction::RetryDownloads{ids}=&action{
+                    for id in ids{
+                        let target=self.state.chapter_target(*id)?;
+                        let descriptor=self.transport.descriptor(&self.state,&target.source)?;
+                        let approval=self.state.load_source_permissions(&descriptor)?.ok_or(REVIEW)?;
+                        if approval.capabilities()&8==0||(approval.capabilities()&16==0&&!descriptor.reviewable_media()){return Err("This source has no reviewed native page image route for downloads.")}
+                    }
+                }
+                let wake=matches!(&action,ReadAction::EnqueueDownloads{..}|ReadAction::RetryDownloads{..}|ReadAction::CancelDownloads{..}|ReadAction::PauseDownloads{}|ReadAction::ResumeDownloads{});
+                let digest=self.session.as_ref().map(|s|s.digest);
+                match dispatch(&mut self.state,action,digest){
+                    Ok(v)=>{let value=v?;if wake{self.download_blocked=false;self.download_pending=true;self.download_error=None;}data(value)},
+                    Err(_)=>Err(UNSUPPORTED)
+                }
+            }
+        }
+    }
+}
+
+impl Drop for NativeReaderActor{fn drop(&mut self){self.invalidate_session();let _=self.transport.close();}}

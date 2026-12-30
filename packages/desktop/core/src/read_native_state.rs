@@ -14,6 +14,11 @@ pub mod offline;
 #[cfg(all(windows,feature="native-reader-experiment"))]
 #[path = "read_native_registry.rs"]
 pub mod registry;
+#[cfg(all(windows,feature="native-reader-experiment"))]
+#[path = "read_native_mihon_import.rs"]
+mod mihon_import;
+#[cfg(all(windows,feature="native-reader-experiment"))]
+pub(crate) use mihon_import::NativeMihonImportReview;
 #[path = "read_native_storage.rs"]
 pub(crate) mod storage;
 const SCHEMA: &str = "
@@ -68,7 +73,8 @@ CREATE TABLE extension_offer(repo TEXT NOT NULL REFERENCES extension_repo(index_
 CREATE INDEX extension_offer_package ON extension_offer(package);
 CREATE TABLE extension_active(package TEXT PRIMARY KEY,repo TEXT NOT NULL REFERENCES extension_repo(index_url),
  signer TEXT NOT NULL,version TEXT NOT NULL,code INTEGER NOT NULL CHECK(code>0),sha TEXT NOT NULL,
- library TEXT NOT NULL,jar_url TEXT NOT NULL,entrypoint TEXT NOT NULL,metadata TEXT NOT NULL) STRICT;
+ library TEXT NOT NULL,jar_url TEXT NOT NULL,entrypoint TEXT NOT NULL,metadata TEXT NOT NULL,
+ installed INTEGER NOT NULL DEFAULT 1 CHECK(installed IN(0,1))) STRICT;
 CREATE TABLE extension_source(id TEXT PRIMARY KEY,package TEXT NOT NULL REFERENCES extension_active(package)) STRICT;
 CREATE TABLE extension_source_policy(
  source_id TEXT PRIMARY KEY REFERENCES extension_source(id),
@@ -76,6 +82,11 @@ CREATE TABLE extension_source_policy(
  jar_sha BLOB NOT NULL CHECK(length(jar_sha)=32),catalog_sha BLOB NOT NULL CHECK(length(catalog_sha)=32),
  metadata_origins TEXT NOT NULL,media_origins TEXT NOT NULL,
  capabilities INTEGER NOT NULL CHECK(capabilities BETWEEN 1 AND 31)) STRICT;
+CREATE TABLE extension_source_media_origin(
+ source_id TEXT NOT NULL REFERENCES extension_source(id),origin TEXT NOT NULL,
+ package TEXT NOT NULL REFERENCES extension_active(package),version_code INTEGER NOT NULL CHECK(version_code>0),
+ jar_sha BLOB NOT NULL CHECK(length(jar_sha)=32),catalog_sha BLOB NOT NULL CHECK(length(catalog_sha)=32),
+ PRIMARY KEY(source_id,origin)) STRICT;
 CREATE TABLE download_control(id INTEGER PRIMARY KEY CHECK(id=1),paused INTEGER NOT NULL CHECK(paused IN (0,1))) STRICT;
 INSERT INTO download_control(id,paused) VALUES(1,0);
 PRAGMA application_id=1414747463; PRAGMA user_version=1;";
@@ -230,6 +241,11 @@ impl NativeReaderState {
         let (source,locator,text):(String,String,String)=db(self.db.query_row("SELECT source,locator,host_snapshot FROM manga WHERE id=?1",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))))?;
         if !self::source(&source)||!self::locator(&locator){return Err("Stored Reader manga identity is invalid.");}
         let raw=stored_snapshot(&text,&locator)?;Ok(HostMangaTarget{source,locator,raw})
+    }
+    #[cfg(all(windows,feature="native-reader"))]
+    pub(crate) fn chapter_manga_id(&self,id:i32)->Result<i32>{
+        if id<=0{return Err("Invalid Reader chapter identifier.");}
+        db(self.db.query_row("SELECT manga_id FROM chapter WHERE id=?1",[id],|r|r.get(0)))
     }
     pub fn chapter_target(&self,id:i32)->Result<HostChapterTarget>{
         let (source,manga_locator,chapter_locator,text):(String,String,String,String)=db(self.db.query_row("SELECT m.source,m.locator,c.locator,c.host_snapshot FROM chapter c JOIN manga m ON c.manga_id=m.id WHERE c.id=?1",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))))?;
@@ -414,6 +430,11 @@ impl NativeReaderState {
         Ok(json!({"closed":closed}))
     }
     /// Called only by native transport after validated image bytes for the exact manifest slot.
+    #[cfg(all(windows,feature="native-reader"))]
+    pub(crate) fn verify_current_page(&self,id:i32,token:&str,digest:[u8;32],index:usize)->Result<()>{
+        if self.session.as_ref().is_some_and(|s|s.id==id&&s.token==token&&s.digest==digest&&index<s.pages){Ok(())}
+        else{Err("Reading session changed. Open the chapter again.")}
+    }
     pub fn record_verified_page(&mut self,id:i32,token:&str,digest:[u8;32],index:usize)->Result<()> {
         let s=self.session.as_mut().filter(|s|s.id==id&&s.token==token&&s.digest==digest&&index<s.pages)
             .ok_or("Reading page does not match the current session.")?;

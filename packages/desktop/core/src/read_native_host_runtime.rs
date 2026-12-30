@@ -1,7 +1,6 @@
 
-/*! Native-owned public-runtime witness. Not linked until release thin bundle
-and actual Windows cross-source tests are reviewed. No source launch or
-publisher consent can be constructed here. */
+/*! Native-owned public-runtime and source launcher. All source execution
+requires a sealed native registry proof; no production activation by default. */
 #[path="read_native_host_runtime_manifest.rs"]
 mod manifest;
 #[cfg(feature="native-reader")]
@@ -15,6 +14,7 @@ use std::{ffi::{c_void,CString,OsStr},fs::OpenOptions,io::Read,
     path::{Path,PathBuf},ptr::NonNull};
 use sha2::{Digest,Sha256};
 const INVALID:&str="Reader runtime failed integrity validation.";
+const PATH_LIMIT:&str="Reader profile path is too long for this Windows build. Choose a shorter profile path.";
 
 #[repr(C)]
 struct CEntry{relative:*const u16,size:u64,sha:*const std::ffi::c_char}
@@ -66,6 +66,10 @@ impl TrustedRuntime{
         let hash=Sha256::digest(&bytes);
         let digest=format!("{:x}",hash);
         let root=owned_root.join(generation_name(&hash));
+        for p in manifest.files.iter().map(|a|a.path.as_str()).chain(std::iter::once("manifest.json")){
+            let dest=root.join(p);let from=package_root.join(p);
+            if dest.as_os_str().encode_wide().count()>=260||from.as_os_str().encode_wide().count()>=260||dest.parent().is_none_or(|x|x.as_os_str().encode_wide().count()>=248){return Err(PATH_LIMIT)}
+        }
         let package_w=wide(package_root.as_os_str())?;
         let root_w=wide(owned_root.as_os_str())?;
         let sha=CString::new(digest.as_str()).map_err(|_|INVALID)?;
@@ -127,7 +131,7 @@ mod tests{
 mod native_source {
 use super::*;
 use crate::{read_native_state::registry::artifact::production::NativeLaunchProof,
-    read_native_host_transport::{ChildControl,PipeHost,Op,broker_lab::BrokerPlan}};
+    read_native_host_transport::{ChildControl,PipeHost,Op,UNREAPED,broker_lab::BrokerPlan}};
 use serde_json::{json,Value};
 use std::{collections::BTreeSet,fs::File,os::windows::io::{AsRawHandle,FromRawHandle},
     rc::{Rc,Weak},sync::atomic::{AtomicBool,AtomicU64,Ordering},time::Duration};
@@ -213,7 +217,7 @@ impl NativeContainedHost{
         if broker.as_ref().is_some_and(|plan|!plan.matches_binding(&self.actor_binding())){return Err(INVALID)}
         self.pipe.request_scoped(op,self.source,payload,stop,Duration::from_secs(15),broker)
     }
-    pub(crate) fn close(mut self)->Result<(),&'static str>{self.pipe.close_clean()}
+    pub(crate) fn close(mut self)->Result<(),&'static str>{self.pipe.close_for_switch()}
 }
 static NEXT_BROKER_GENERATION:AtomicU64=AtomicU64::new(1);
 fn next_broker_generation()->Result<u64,&'static str>{NEXT_BROKER_GENERATION.fetch_update(Ordering::AcqRel,Ordering::Acquire,|n|n.checked_add(1)).map_err(|_|INVALID)}
@@ -251,6 +255,8 @@ pub(super) fn launch_native_source(runtime:Rc<TrustedRuntime>,proof:&NativeLaunc
         proof.source_ids().iter().any(|id|canonical_source(id).is_none())||
         proof.requested_source().is_some_and(|id|!proof.source_ids().contains(id)){return Err(INVALID)}
     runtime.verify_retained()?;
+    let candidate=owned_sources.join(format!("g-{}", "a".repeat(52))).join(format!("{}.jar",proof.jar_sha()));
+    if candidate.as_os_str().encode_wide().count()>=260||candidate.parent().is_none_or(|x|x.as_os_str().encode_wide().count()>=248)||proof.jar_path().as_os_str().encode_wide().count()>=260{return Err(PATH_LIMIT)}
     let root=wide(owned_sources.as_os_str())?;let jar=wide(proof.jar_path().as_os_str())?;
     let sha=CString::new(proof.jar_sha()).map_err(|_|INVALID)?;let scope=CString::new(source_scope(proof)).map_err(|_|INVALID)?;
     let cp=runtime.manifest.classpath.iter().map(|p|wide(OsStr::new(p))).collect::<Result<Vec<_>,_>>()?;
@@ -262,7 +268,7 @@ pub(super) fn launch_native_source(runtime:Rc<TrustedRuntime>,proof:&NativeLaunc
         "sourceIds":proof.source_ids(),"requestedSource":proof.requested_source(),"launchGeneration":proof.launch_generation()})).map_err(|_|INVALID)?;
     let value=NonNull::new(unsafe{tsugi_reader_native_source_child(runtime.native.as_ptr(),root.as_ptr(),jar.as_ptr(),
         proof.jar_file().as_raw_handle(),sha.as_ptr(),proof.jar_size() as u64,scope.as_ptr(),pointers.as_ptr(),pointers.len(),
-        &mut input,&mut output,&mut errors)}).ok_or(INVALID)?;
+        &mut input,&mut output,&mut errors)}).ok_or(UNREAPED)?;
     let owner=Rc::new(SourceProcess{value,_runtime:runtime.clone()});
     // Native ABI promises atomic exact three valid transfers. Fail closed if
     // either boundary disagrees; do not construct File from invalid handle.
@@ -271,21 +277,28 @@ pub(super) fn launch_native_source(runtime:Rc<TrustedRuntime>,proof:&NativeLaunc
         // duplicate/partial handles, close only unique valid transferred handles.
         let mut unique=BTreeSet::new();
         for p in [input,output,errors]{if !p.is_null()&&p as isize != -1&&unique.insert(p as usize){drop(unsafe{File::from_raw_handle(p)});}}
-        return Err(INVALID)
+        let reaped=unsafe{tsugi_reader_native_source_cancel(owner.value.as_ptr())}==1;
+        return Err(if reaped{INVALID}else{UNREAPED})
     }
     let input=unsafe{File::from_raw_handle(input)};let output=unsafe{File::from_raw_handle(output)};let errors=unsafe{File::from_raw_handle(errors)};
     let live=Rc::downgrade(&owner);
     let mut pipe=PipeHost::from_pipes(OwnedChild(owner),input,output,errors)?;
-    let bytes=pipe.request(Op::Inventory,0,admission,stop,Duration::from_secs(15))?;
-    let ids=actual_inventory(&bytes,proof)?;
-    if stop.load(Ordering::Acquire){return Err(INVALID)}
+    let validation=pipe.request(Op::Inventory,0,admission,stop,Duration::from_secs(15)).and_then(|bytes|actual_inventory(&bytes,proof));
+    let ids=match validation{
+        Ok(ids) if !stop.load(Ordering::Acquire)=>ids,
+        result=>{
+            pipe.abort();
+            if pipe.close_for_switch().is_err(){return Err(UNREAPED)}
+            return Err(result.err().unwrap_or(INVALID))
+        }
+    };
     let (host,process)=if let Some(source)=proof.requested_source(){
         let n=canonical_source(source).ok_or(INVALID)?;
         let package_digest=super::policy_catalog::decode_digest(proof.jar_sha()).ok_or(INVALID)?;
         let broker_generation=next_broker_generation()?;
         (Some(NativeContainedHost{pipe,source:n,launch_generation:proof.launch_generation().to_owned(),jar_sha:proof.jar_sha().to_owned(),broker_generation,package_digest}),ProcessWitness::Live(live))
     }else{
-        pipe.close_clean()?;
+        if let Err(e)=pipe.close_clean(){return Err(if pipe.close_for_switch().is_ok(){e}else{UNREAPED})}
         (None,ProcessWitness::ClosedAdmission)
     };
     let witness=ContainedFactoryWitness{generation:proof.launch_generation().to_owned(),package:proof.package().to_owned(),

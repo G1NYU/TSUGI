@@ -6,6 +6,7 @@ pub(crate) use crate::read_source_broker::{CALLBACK_OP,MAX_CALLBACK_PAYLOAD};
 pub(crate) mod broker_lab;
 use broker_lab::BrokerPlan;
 pub(crate) const FAILED:&str="Native Reader host request failed.";
+pub(crate) const UNREAPED:&str="Reader source did not confirm shutdown. Reopen Tsugi before using another source.";
 fn authored_mode()->bool{
  #[cfg(feature="native-reader-contained-fixture")]
  {crate::read_native_host_lab::authored_mode()}
@@ -74,14 +75,15 @@ pub(crate) struct PipeHost<C:ChildControl> {
     worker:Option<thread::JoinHandle<()>>,
     seq:u64,
     in_flight:Option<Arc<AtomicBool>>,
+    reaped:Option<bool>,
 }
 impl<C:ChildControl> PipeHost<C> {
     pub(crate) fn from_pipes(child:C,mut input:File,mut output:File,mut stderr:File)->Result<Self,&'static str>{
         // Drain stderr in a separate worker; never log or accumulate child
         // text. Closing the exact owned Job breaks both transferred pipes.
-        let errors=thread::Builder::new().name("reader-host-stderr".into()).spawn(move||{
+        let errors=match thread::Builder::new().name("reader-host-stderr".into()).spawn(move||{
             let mut buffer=[0;4096];while let Ok(n)=stderr.read(&mut buffer){if n==0{break}}
-        }).map_err(|_|FAILED)?;
+        }){Ok(worker)=>worker,Err(_)=>{let reaped=child.cancel();drop(child);return Err(if reaped{FAILED}else{UNREAPED})}};
         // One in-flight request per mutable owner. Bounded queue cannot be
         // populated by unsolicited child output; there is no log accumulation.
         let (tx,jobs)=mpsc::sync_channel::<Work>(1);
@@ -92,8 +94,8 @@ impl<C:ChildControl> PipeHost<C> {
                 let failed=result.is_err();
                 if results.send(result).is_err()||failed{break}
             }
-        }) {Ok(worker)=>worker,Err(_)=>{let _=child.cancel();drop(child);let _=errors.join();return Err(FAILED)}};
-        Ok(Self{child:Some(child),errors:Some(errors),tx:Some(tx),rx,worker:Some(worker),seq:0,in_flight:None})
+        }) {Ok(worker)=>worker,Err(_)=>{let reaped=child.cancel();drop(child);let joined=errors.join().is_ok();return Err(if reaped&&joined{FAILED}else{UNREAPED})}};
+        Ok(Self{child:Some(child),errors:Some(errors),tx:Some(tx),rx,worker:Some(worker),seq:0,in_flight:None,reaped:None})
     }
     pub(crate) fn request(&mut self,op:Op,src:i64,payload:Vec<u8>,stop:&AtomicBool,timeout:Duration)->Result<Vec<u8>,&'static str>{
         self.request_scoped(op,src,payload,stop,timeout,None)
@@ -131,21 +133,29 @@ impl<C:ChildControl> PipeHost<C> {
     pub(crate) fn abort(&mut self){
         if let Some(cancel)=self.in_flight.take(){cancel.store(true,Ordering::Release);}
         drop(self.tx.take());
+        let mut reaped=self.reaped.unwrap_or(false);
         if let Some(child)=self.child.take(){
-            let cancelled=child.cancel();
+            reaped=child.cancel();
             drop(child); // final kill-on-close guard even on failed wait
-            if !cancelled{log::error!("Owned Reader Job cancellation did not confirm active zero");}
+            if !reaped{log::error!("Owned Reader Job cancellation did not confirm active zero");}
         }
-        self.join_workers();
+        let joined=self.join_workers();self.reaped=Some(reaped&&joined);
     }
     pub(crate) fn close_clean(&mut self)->Result<(),&'static str>{
         if self.in_flight.is_some(){self.abort();return Err(FAILED)}
-        // No in-flight request: dropping channel causes stdin EOF. Native
-        // controller checks exit0 and Job active0, otherwise cancels.
+        // Factory proof requires natural EOF exit0 and actual Job0. A
+        // confirmed cancellation can authorize a safe switch, not admission.
         drop(self.tx.take());
-        let clean=self.child.take().is_some_and(|child|child.close());
-        let joined=self.join_workers();
+        let Some(child)=self.child.take() else{return Err(FAILED)};
+        let clean=child.close();
+        let reaped=clean||child.cancel();
+        drop(child);
+        let joined=self.join_workers();self.reaped=Some(reaped&&joined);
         if clean&&joined{Ok(())}else{Err(FAILED)}
+    }
+    pub(crate) fn close_for_switch(&mut self)->Result<(),&'static str>{
+        if self.child.is_some(){let _=self.close_clean();}
+        if self.reaped==Some(true){Ok(())}else{Err(FAILED)}
     }
     pub(crate) fn close(&mut self){
         if self.close_clean().is_err(){log::error!("Owned Reader Job did not confirm clean EOF");}

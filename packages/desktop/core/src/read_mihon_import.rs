@@ -239,7 +239,7 @@ fn decimal(value: &str, positive: bool) -> Result<i64, &'static str> {
     let number = value.parse::<i64>().map_err(|_| INVALID)?;
     if number.to_string() != value || (positive && number <= 0) { return Err(INVALID); } Ok(number)
 }
-fn validate(input: &MihonImportInput) -> Result<(), &'static str> {
+pub(crate) fn validate(input: &MihonImportInput) -> Result<(), &'static str> {
     if input.manga.len() > 1000 || input.categories.len() > 100 { return Err(INVALID); }
     let categories = input.categories.iter().collect::<BTreeSet<_>>();
     if categories.len() != input.categories.len() || input.categories.iter().any(|name| !label(name, 80) || name.trim().eq_ignore_ascii_case("default")) { return Err(INVALID); }

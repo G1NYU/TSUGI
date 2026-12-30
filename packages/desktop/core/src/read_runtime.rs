@@ -60,6 +60,8 @@ pub use local_import::LocalImportReview;
 #[path = "read_mihon_import.rs"]
 mod mihon_import;
 pub use mihon_import::MihonImportReview;
+#[cfg(all(windows,feature="native-reader-experiment"))]
+pub(crate) use mihon_import::validate as validate_mihon_import;
 
 #[path = "read_sync_gateway.rs"]
 mod sync_gateway;
