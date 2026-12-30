@@ -144,9 +144,15 @@ try:
     result=call("POST",root+"search",{"page":1,"query":"Fixture Second"})
     assert len(result["mangas"])==1 and result["mangas"][0]["title"]==title(2) and result["mangas"][0]["url"]==loc(2) and not result["hasNextPage"]
     if name=="baetoon":
-        filters=call("GET",root+"filters")["filters"]
-        genre=[(i,f) for i,f in enumerate(filters) if f["name"]=="Genre"]
-        assert len(genre)==1 and genre[0][1]["type"]=="select" and genre[0][1]["values"]==["All Genres","Fixture"]
+        # Upstream KeiSource fetches and caches dynamic filters on a background coroutine;
+        # the initial call intentionally returns a Reset hint. Wait for the actual result.
+        until=time.monotonic()+6
+        while True:
+            filters=call("GET",root+"filters")["filters"]
+            genre=[(i,f) for i,f in enumerate(filters) if f["name"]=="Genre"]
+            if genre or time.monotonic()>=until:break
+            time.sleep(0.15)
+        assert len(genre)==1 and genre[0][1]["type"]=="select" and genre[0][1]["values"]==["All Genres","Fixture"],filters
         filtered=call("POST",root+"search",{"page":1,"query":"","filters":[{"position":genre[0][0],"state":1}]})
         assert filtered["mangas"]==p2["mangas"] and not filtered["hasNextPage"] and filtered_seen==["Fixture"]
         assert seen.count("/api/titles/search")==4 and seen.count("/advanced-search")>=1 and set(seen)=={"/api/titles/search","/advanced-search"},seen
