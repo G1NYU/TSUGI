@@ -1,0 +1,57 @@
+name: Minimal source compatibility assembly (authored fixture only)
+on:
+  push:
+    branches: [research/tsugi-reader-source-compat-assembly]
+permissions:
+  contents: read
+jobs:
+  source-compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Suwayomi/Suwayomi-Server
+          ref: 9f8cc818b5df6d0e7e10e0de415903635d2c04de
+          path: upstream-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b4f448f54e3aafd856021795a79729e03afcc0ac
+          path: authored-source
+          sparse-checkout: tools/tsugi-reader-mango-stdio-lab
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Stage exact source-only project and pinned official Gradle
+        shell: bash
+        run: |
+          set -euxo pipefail
+          python tools/reader-source-compat/stage.py upstream-source authored-source "$RUNNER_TEMP/reader-source-compat"
+          curl -fsSL --max-time 120 https://services.gradle.org/distributions/gradle-9.7.1-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "acd53f1edaf02f1a8ff99879f8a34b302661a057d9b063ae9e35b552f804d20a  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP/gradle"
+      - name: Compile selected source and capture resolved locks, no server app
+        shell: bash
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/reader-source-compat"
+          export GRADLE_USER_HOME="$RUNNER_TEMP/compat-gradle-home"
+          "$RUNNER_TEMP/gradle/gradle-9.7.1/bin/gradle" --no-daemon --console=plain --max-workers=2 --stacktrace --write-locks --write-verification-metadata sha256 :compat:runtimeInventory 2>&1 | tee "$RUNNER_TEMP/source-compile.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: minimal-source-compat-compile-witness
+          path: |
+            ${{ runner.temp }}/source-compile.log
+            ${{ runner.temp }}/reader-source-compat/source-inventory.json
+            ${{ runner.temp }}/reader-source-compat/**/gradle.lockfile
+            ${{ runner.temp }}/reader-source-compat/gradle/verification-metadata.xml
+            ${{ runner.temp }}/reader-source-compat/compat/build/runtime-inventory/
+          retention-days: 7
+          if-no-files-found: warn
