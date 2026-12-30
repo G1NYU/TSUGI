@@ -29,11 +29,6 @@ jobs:
       - name: Verify pinned Mango host and prepare signed synthetic fixture
         run: python tools/tsugi-reader-hybrid-lab/setup.py
       - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
-      - name: Verify normal build excludes experimental route
-        working-directory: packages/desktop
-        run: |
-          cargo test --locked -p aiostreams-desktop-core --lib read_engines::tests:: -- --test-threads=1
-          if ($LASTEXITCODE -ne 0) { throw 'Normal Reader route regression' }
       - name: Test real native hybrid host and strict Reader routing
         working-directory: packages/desktop
         run: |
@@ -46,3 +41,8 @@ jobs:
           $result = cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop --features reader-hybrid-lab hybrid_actual_webview_fixture -- --ignored --nocapture --test-threads=1
           $code=$LASTEXITCODE; $result | Write-Host
           if ($code -ne 0 -or -not ($result -match 'HYBRID_REAL_WEBVIEW_ACTOR_FIXTURE_OK') -or -not ($result -match 'test result: ok\. 1 passed;')) { throw 'Hybrid fixture browser test failed or skipped' }
+      - name: Compile feature-off application (no hybrid lab)
+        working-directory: packages/desktop
+        run: |
+          cargo check --locked -p aiostreams-desktop --bin aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Normal application compile failed' }

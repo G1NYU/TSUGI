@@ -29,7 +29,7 @@ const IDLE: Duration = Duration::from_secs(30);
 const MAX_FILE: u64 = 256 * 1024 * 1024;
 const MAX_TOTAL: u64 = 512 * 1024 * 1024;
 const MAX_FILES: usize = 1024;
-const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXYQAAAAASUVORK5CYII=";
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -382,6 +382,19 @@ mod tests {
         let request:EngineReadRequest=serde_json::from_value(value).map_err(|_|INVALID)?;
         match request.route()?{EngineRoute::HybridLab(a)=>Ok(a),_=>Err(INVALID)}
     }
+    fn process_witness(pid:u32)->std::os::windows::io::OwnedHandle{
+        use std::os::windows::io::FromRawHandle;
+        use windows_sys::Win32::System::Threading::OpenProcess;
+        // PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, exact child only.
+        let handle=unsafe{OpenProcess(0x00101000,0,pid)};
+        assert!(!handle.is_null());
+        unsafe{std::os::windows::io::OwnedHandle::from_raw_handle(handle)}
+    }
+    fn exited(process:&std::os::windows::io::OwnedHandle){
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::Threading::WaitForSingleObject;
+        assert_eq!(unsafe{WaitForSingleObject(process.as_raw_handle(),2000)},0);
+    }
     fn data(response:HybridResponse)->Value{match response{HybridResponse::Data(v)=>v,_=>panic!("expected data")}}
     #[test]
     fn hybrid_routes_are_strict_and_do_not_start_legacy(){
@@ -403,9 +416,11 @@ mod tests {
         let exec=|c:&mut HybridController,v:Value|c.execute(route(v).unwrap(),&root,&stop,false).unwrap();
         let source=identity("source",HYBRID_SOURCE);let manga=identity("manga",HYBRID_MANGA);
         let chapter=identity("chapter",HYBRID_CHAPTER);
+        let cold=Instant::now();
         let inv=data(exec(&mut c,json!({"kind":"source-inventory","engine":"hybrid-lab"})));
+        println!("HYBRID_COLD_NATIVE_READY_MS={}",cold.elapsed().as_millis());
         assert_eq!(inv["nodes"][0]["identity"]["id"],HYBRID_SOURCE);
-        let pid=c.host.as_ref().unwrap().child.id();
+        let pid=c.host.as_ref().unwrap().child.id();let witness=process_witness(pid);
         let page=data(exec(&mut c,json!({"kind":"catalogue","source":source,"mode":"search","page":1,"query":"synthetic"})));
         assert_eq!(page["items"][0]["identity"]["id"],HYBRID_MANGA);
         let detail=data(exec(&mut c,json!({"kind":"manga","manga":manga})));
@@ -419,13 +434,17 @@ mod tests {
         match image{HybridResponse::Image{image,index,session:actual}=>{assert_eq!(index,0);assert_eq!(actual,session);assert_eq!(image.bytes,STANDARD.decode(PNG).unwrap())},_=>panic!("expected image")}
         assert_eq!(c.host.as_ref().unwrap().child.id(),pid);
         assert!(c.execute(HybridAction::Inventory,&root,&stop,true).is_err());
-        data(exec(&mut c,json!({"kind":"close-chapter","chapter":chapter,"session":session})));
+        let closing=Instant::now();
+        data(exec(&mut c,json!({"kind":"close-chapter","chapter":chapter,"session":session})));exited(&witness);
+        println!("HYBRID_EXACT_CLOSE_EXIT_MS={}",closing.elapsed().as_millis());
         assert!(c.host.is_none()&&!c.has_open_chapter());
         assert!(c.execute(HybridAction::Page{session:session.into()},&root,&stop,false).is_err());
         assert!(c.host.is_none());
         let inv=data(exec(&mut c,json!({"kind":"source-inventory","engine":"hybrid-lab"})));
         assert_eq!(inv["totalCount"],1);
-        c.host.as_mut().unwrap().last_used=Instant::now()-IDLE;c.tick();assert!(c.host.is_none());
+        let idle_witness=process_witness(c.host.as_ref().unwrap().child.id());
+        let idle=Instant::now();c.host.as_mut().unwrap().last_used=Instant::now()-IDLE;c.tick();assert!(c.host.is_none());exited(&idle_witness);
+        println!("HYBRID_EXACT_IDLE_EXIT_MS={}",idle.elapsed().as_millis());
         stop.store(true,Ordering::Release);assert!(c.execute(HybridAction::Inventory,&root,&stop,false).is_err());
         assert!(c.host.is_none());
         println!("HYBRID_REAL_HOST_FIXTURE_OK");

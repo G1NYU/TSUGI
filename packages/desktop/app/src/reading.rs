@@ -1115,7 +1115,7 @@ mod hybrid_lab_webview_tests {
     use wry::{WebContext,WebViewBuilder,http::{Request,Response}};
     #[derive(Debug)]
     enum LabEvent { Reply(String,Option<Value>,Option<String>), Done(bool), Timeout }
-    const HTML:&str=r#"<!doctype html><meta charset="utf-8"><title>TSUGI synthetic hybrid Reader lab</title>
+    const HTML:&str=r##"<!doctype html><meta charset="utf-8"><title>TSUGI synthetic hybrid Reader lab</title>
 <h1 id="source"></h1><h2 id="manga"></h2><p id="chapter"></p><img id="page" alt="Synthetic page">
 <script>
 let pending={};let seq=0;
@@ -1133,6 +1133,7 @@ const identity=(kind,id)=>({kind,engine:"hybrid-lab",id});
  let chapter=details.chapters[0];if(chapter.identity.id!=="922337203685477000:fixture-chapter")throw Error("chapter identity");
  document.querySelector("#chapter").textContent=chapter.title;
  const opened=await send({kind:"chapter",chapter:chapter.identity});
+ let blocked=false;try{await send({kind:"source-inventory",engine:"suwayomi"});}catch(err){blocked=true;}if(!blocked)throw Error("legacy admitted while hybrid active");
  const page=await send({kind:"session-page",chapter:chapter.identity,session:opened.session,index:0});
  if(page.index!==0||page.session!==opened.session)throw Error("page binding");
  let image=document.querySelector("#page");image.src=page.path;await image.decode();
@@ -1140,9 +1141,10 @@ const identity=(kind,id)=>({kind,engine:"hybrid-lab",id});
  const filters=await send({kind:"hybrid-filters",source:source.identity});if(filters.filters.length!==0)throw Error("filters");
  const prefs=await send({kind:"hybrid-preferences",source:source.identity});if(prefs.preferences.length!==0)throw Error("preferences");
  const close=await send({kind:"close-chapter",chapter:chapter.identity,session:opened.session});if(!close.closed)throw Error("close");
+ const stale=await fetch(page.path,{cache:"no-store"});if(stale.status!==404)throw Error("stale image accepted");
  window.ipc.postMessage(JSON.stringify({done:true}));
 })().catch(err=>{document.body.dataset.error=String(err);window.ipc.postMessage(JSON.stringify({done:false}));});
-</script>"#;
+</script>"##;
     #[test]
     #[ignore="requires hosted interactive Windows WebView2"]
     fn hybrid_actual_webview_fixture(){
