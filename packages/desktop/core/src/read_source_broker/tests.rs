@@ -492,7 +492,7 @@ fn profile_digest(case:&ProfileCase)->[u8;32]{
     digest
 }
 fn admitted<'a>(case:&'a ProfileCase,approvals:&'a [String])->AdmittedSource<'a>{
-    AdmittedSource{source:case.source,package:case.package,version_code:case.code,package_sha256:profile_digest(case),configured_base:case.origin,approved_origins:approvals}
+    AdmittedSource{source:case.source,package:case.package,version_code:case.code,package_sha256:profile_digest(case),configured_base:case.origin,approved_origins:approvals,approved_page_origins:approvals}
 }
 fn profile(case:&ProfileCase)->ReviewedSourceBroker{
     // Even an extra explicitly named but unreviewed origin doesn't silently
@@ -519,6 +519,9 @@ fn exact_four_reviewed_profiles_source_digest_config_and_observed_routes(){
         let mut wrong=admitted(case,&origins);wrong.configured_base="https://unreviewed.example.com";assert!(ReviewedSourceBroker::from_admitted(wrong).is_err());
         assert!(ReviewedSourceBroker::from_admitted(admitted(case,&["https://unreviewed.example.com".into()])).is_err());
         assert!(ReviewedSourceBroker::from_admitted(admitted(case,&[format!("{}/some-path",case.origin)])).is_err());
+        let mut metadata_only=admitted(case,&origins);metadata_only.approved_page_origins=&[];
+        let p_metadata=ReviewedSourceBroker::from_admitted(metadata_only).unwrap();
+        assert!(!p_metadata.supports(ReaderOp::Image),"metadata approval alone is not image approval");
         let p=profile(case);let actor=profile_actor(case);assert_eq!(p.kind(),case.kind);
         assert!(p.begin(actor.clone(),1,ReaderOp::Cover,Instant::now()+Duration::from_secs(5)).is_err());
         assert!(p.begin(actor.clone(),1,ReaderOp::Image,Instant::now()+Duration::from_secs(5)).is_err());

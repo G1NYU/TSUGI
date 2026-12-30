@@ -42,6 +42,8 @@ pub(crate) struct AdmittedSource<'a>{
     pub(crate) package_sha256:[u8;32],
     pub(crate) configured_base:&'a str,
     pub(crate) approved_origins:&'a [String],
+    /// Explicit native approval for same-origin page retrieval, separate from metadata.
+    pub(crate) approved_page_origins:&'a [String],
 }
 /// Caller first resolves positive local handles, verifies the exact current
 /// source/package/generation + native chapter token and ordered manifest
@@ -63,6 +65,7 @@ pub(crate) struct StoredPageLocator<'a>{
 pub(crate) struct ReviewedSourceBroker{
     pin:&'static Pin,
     broker:SourceBroker,
+    image_allowed:bool,
 }
 fn approved_exact_origin(raw:&str,want:&str)->bool{
     approval_base(raw).is_ok_and(|base|base.path.is_empty()&&format!("https://{}",base.host)==want)
@@ -71,7 +74,7 @@ impl ReviewedSourceBroker{
     pub(crate) fn from_admitted(source:AdmittedSource<'_>)->Result<Self,Failure>{
         let pin=PINS.iter().find(|p|p.source==source.source&&p.package==source.package&&p.version_code==source.version_code&&
             exact_digest(p.sha)==Some(source.package_sha256)).ok_or(Failure::Rejected)?;
-        if source.approved_origins.is_empty()||source.approved_origins.len()>16||!approved_exact_origin(source.configured_base,pin.origin)||
+        if source.approved_origins.is_empty()||source.approved_origins.len()>16||source.approved_page_origins.len()>16||!approved_exact_origin(source.configured_base,pin.origin)||
             !source.approved_origins.iter().any(|b|approved_exact_origin(b,pin.origin)){
             return Err(Failure::Rejected);
         }
@@ -80,13 +83,15 @@ impl ReviewedSourceBroker{
         let origins=[pin.origin.to_owned()];
         let broker=SourceBroker::from_registered(source.source,source.package_sha256,&origins,&origins,
             definitions(pin.kind),Duration::from_millis(pin.rate_ms))?;
-        Ok(Self{pin,broker})
+        let image_allowed=pin.kind!=ReviewedKind::Webnex&&source.approved_page_origins.iter().any(|b|approved_exact_origin(b,pin.origin));
+        Ok(Self{pin,broker,image_allowed})
     }
     pub(crate) fn kind(&self)->ReviewedKind{self.pin.kind}
     pub(crate) fn supports(&self,op:ReaderOp)->bool{
         match op{
             ReaderOp::Catalogue|ReaderOp::Details=>true,
-            ReaderOp::Pages|ReaderOp::Image=>self.pin.kind!=ReviewedKind::Webnex,
+            ReaderOp::Pages=>self.pin.kind!=ReviewedKind::Webnex,
+            ReaderOp::Image=>self.image_allowed,
             _=>false,
         }
     }
