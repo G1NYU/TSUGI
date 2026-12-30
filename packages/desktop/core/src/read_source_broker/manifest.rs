@@ -281,6 +281,41 @@ fn strict_media_url(raw:&str)->Result<Url,Failure>{
     Ok(url)
 }
 
+
+/// Exact ordered native page witness shared by reviewed and generic policies.
+/// The caller checks source/locator ownership and current DB relationship.
+pub(super) fn selected_media_review(b:&ActorBinding,page:StoredPageLocator<'_>,policy_digest:[u8;32])->Result<MediaOriginReview,Failure>{
+    if b.source!=page.source||b.package_sha256!=page.package_sha256||b.generation==0||b.generation!=page.generation||
+       page.manga_handle<=0||page.chapter_handle<=0||page.manifest_digest==[0;32]||policy_digest==[0;32]||page.pages.is_empty()||page.pages.len()>10000||page.slot>=page.pages.len(){return Err(Failure::Rejected)}
+        let base=page.pages[0].get("index").and_then(|v|v.as_u64()).filter(|n|*n<=1).ok_or(Failure::Rejected)?;
+        let selected=page.pages[page.slot].get("imageUrl").and_then(|v|v.as_str()).ok_or(Failure::Rejected)?;
+        let url=strict_media_url(selected)?;let origin=url.origin().ascii_serialization();
+        let mut paths=BTreeSet::new();let mut total=0usize;
+        for (i,row) in page.pages.iter().enumerate(){
+            if row.get("index").and_then(|v|v.as_u64())!=Some(base+i as u64){return Err(Failure::Rejected)}
+            // Other inaccessible/queried/foreign pages do not grant any path.
+            if let Some(raw)=row.get("imageUrl").and_then(|v|v.as_str()){
+                if let Ok(candidate)=strict_media_url(raw){
+                    if candidate.origin().ascii_serialization()==origin&&paths.insert(candidate.path().to_owned()){
+                        total=total.checked_add(candidate.path().len()).filter(|n|*n<=1024*1024).ok_or(Failure::Rejected)?;
+                    }
+                }
+            }
+        }
+        if !paths.contains(url.path()){return Err(Failure::Rejected)}
+        Ok(MediaOriginReview{binding:b.clone(),catalog_digest:policy_digest,manifest_digest:page.manifest_digest,
+            manga_handle:page.manga_handle,chapter_handle:page.chapter_handle,slot:page.slot,origin,url:selected.to_owned(),paths})
+}
+/// Exact selected page only, after independently verified durable media-origin approval.
+pub(super) fn reviewed_media_route(b:&ActorBinding,review:&MediaOriginReview,approval:MediaOriginApproval<'_>,policy_digest:[u8;32])->Result<Route,Failure>{
+    if b!=&review.binding||review.catalog_digest!=policy_digest||review.manifest_digest==[0;32]||
+        approval.source!=b.source||approval.package_sha256!=b.package_sha256||approval.catalog_digest!=policy_digest||approval.origin!=review.origin{return Err(Failure::Rejected)}
+    let url=strict_media_url(&review.url)?;
+    if url.origin().ascii_serialization()!=review.origin||!review.paths.contains(url.path()){return Err(Failure::Rejected)}
+    Ok(Route{host:url.host_str().ok_or(Failure::Rejected)?.to_owned(),path:url.path().to_owned(),methods:&[Method::Get],
+        query_keys:&[],post_keys:&[],kind:Kind::Image,max_response:MAX_IMAGE,referrer_paths:&[],allow_rsc:false,require_rsc:false,
+        request_shape:None,expected_query:Some(BTreeMap::new())})
+}
 pub(crate) struct ManifestSourceBroker{
     source:i64,sha:[u8;32],catalog_digest:[u8;32],spec:SourceSpec,metadata:HashSet<String>,media:HashSet<String>,
     capabilities:u32,broker:Option<SourceBroker>,fixed:Option<ReviewedSourceBroker>,
@@ -372,38 +407,14 @@ impl ManifestSourceBroker{
             locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,page.manga_locator)?;
             locator(self.spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?,page.chapter_locator)?;
         }
-        let base=page.pages[0].get("index").and_then(|v|v.as_u64()).filter(|n|*n<=1).ok_or(Failure::Rejected)?;
-        let selected=page.pages[page.slot].get("imageUrl").and_then(|v|v.as_str()).ok_or(Failure::Rejected)?;
-        let url=strict_media_url(selected)?;let origin=url.origin().ascii_serialization();
-        let mut paths=BTreeSet::new();let mut total=0usize;
-        for (i,row) in page.pages.iter().enumerate(){
-            if row.get("index").and_then(|v|v.as_u64())!=Some(base+i as u64){return Err(Failure::Rejected)}
-            // Other inaccessible/queried/foreign pages do not grant any path.
-            if let Some(raw)=row.get("imageUrl").and_then(|v|v.as_str()){
-                if let Ok(candidate)=strict_media_url(raw){
-                    if candidate.origin().ascii_serialization()==origin&&paths.insert(candidate.path().to_owned()){
-                        total=total.checked_add(candidate.path().len()).filter(|n|*n<=1024*1024).ok_or(Failure::Rejected)?;
-                    }
-                }
-            }
-        }
-        if !paths.contains(url.path()){return Err(Failure::Rejected)}
-        Ok(MediaOriginReview{binding:b.clone(),catalog_digest:self.catalog_digest,manifest_digest:page.manifest_digest,
-            manga_handle:page.manga_handle,chapter_handle:page.chapter_handle,slot:page.slot,origin,url:selected.to_owned(),paths})
+        selected_media_review(b,page,self.catalog_digest)
     }
     /// Native actor rechecks the current session token and exact manifest
     /// digest/slot before placing this owned witness in the active Work.
     pub(crate) fn begin_reviewed_page_image(&self,b:ActorBinding,seq:u64,review:&MediaOriginReview,
         approval:MediaOriginApproval<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
-        if !self.spec.dynamic_media||self.capabilities&PAGES==0||b!=review.binding||b.source!=self.source||b.package_sha256!=self.sha||
-            review.catalog_digest!=self.catalog_digest||review.manifest_digest==[0;32]||
-            approval.source!=b.source||approval.package_sha256!=b.package_sha256||approval.catalog_digest!=review.catalog_digest||
-            approval.origin!=review.origin{return Err(Failure::Rejected)}
-        let url=strict_media_url(&review.url)?;
-        if url.origin().ascii_serialization()!=review.origin||!review.paths.contains(url.path()){return Err(Failure::Rejected)}
-        let route=Route{host:url.host_str().ok_or(Failure::Rejected)?.to_owned(),path:url.path().to_owned(),methods:&[Method::Get],
-            query_keys:&[],post_keys:&[],kind:Kind::Image,max_response:MAX_IMAGE,referrer_paths:&[],allow_rsc:false,require_rsc:false,
-            request_shape:None,expected_query:Some(BTreeMap::new())};
+        if !self.spec.dynamic_media||self.capabilities&PAGES==0||b.source!=self.source||b.package_sha256!=self.sha{return Err(Failure::Rejected)}
+        let route=reviewed_media_route(&b,review,approval,self.catalog_digest)?;
         if let Some(fixed)=&self.fixed{return fixed.begin_dynamic_media_route(b,seq,route,deadline)}
         self.broker.as_ref().ok_or(Failure::Rejected)?.begin_routes_mode(b,seq,ReaderOp::Image,None,deadline,vec![route],true)
     }

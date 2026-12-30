@@ -1002,3 +1002,133 @@ fn expanded_reviewed_catalog_exact_source_shapes_and_no_implicit_media(){
         println!("BROKER_EXPANDED_PINNED_SOURCE_ROUTE_SHAPE_OK {name}");
     }
 }
+
+#[test]
+fn generic_origin_default_denies_and_stops_before_any_network(){
+    use approved_origin::*;
+    let id=GenericIdentity{source:SOURCE.parse().unwrap(),package:"eu.kanade.tachiyomi.extension.en.authored",
+        version_code:106001,package_sha256:[7;32],signer_sha256:[9;32]};
+    let origin="https://fixture.example.com";
+    let grant=|value|GenericOriginGrant{source:id.source,package:id.package,version_code:id.version_code,
+        package_sha256:id.package_sha256,signer_sha256:id.signer_sha256,policy_digest:id.policy_digest().unwrap(),origin:value};
+    assert!(ApprovedPublicOriginBroker::from_admitted(id,&[],true).is_err(),"known catalog entry never downgrades");
+    let fixed=GenericIdentity{package:"eu.kanade.tachiyomi.extension.en.webnex",version_code:999999,..id};
+    assert!(ApprovedPublicOriginBroker::from_admitted(fixed,&[],false).is_err());
+    assert!(!generic_origin_eligible_identity(id.package,&["319678837350572744".into()].into_iter().collect()));
+    assert!(generic_origin_eligible_identity(id.package,&[SOURCE.into()].into_iter().collect()));
+    assert!(ApprovedPublicOriginBroker::from_admitted(GenericIdentity{signer_sha256:[8;32],..id},&[grant(origin)],false).is_err());
+    assert!(ApprovedPublicOriginBroker::from_admitted(GenericIdentity{version_code:106002,..id},&[grant(origin)],false).is_err());
+    for bad in ["https://127.0.0.1","https://[::1]","https://*.example.com","http://fixture.example.com","https://fixture.example.com:8443","https://fixture.example.com/path","https://fixture.example.com/"]{
+        assert!(ApprovedPublicOriginBroker::from_admitted(id,&[grant(bad)],false).is_err(),"{bad}");
+    }
+    let broker=ApprovedPublicOriginBroker::from_admitted(id,&[],false).unwrap();
+    let actor=binding(4);let deadline=Instant::now()+Duration::from_secs(8);let c=AtomicBool::new(false);
+    assert!(broker.begin(ActorBinding{package_sha256:[6;32],..actor.clone()},1,ReaderOp::Catalogue,deadline).is_err());
+    assert!(broker.begin(actor.clone(),1,ReaderOp::Image,deadline).is_err());
+    assert!(broker.begin(actor.clone(),1,ReaderOp::SetPreference,deadline).is_err());
+    let op=broker.begin(actor.clone(),13,ReaderOp::Catalogue,deadline).unwrap();
+    assert!(matches!(broker.begin(actor.clone(),14,ReaderOp::Details,deadline),Err(Failure::Busy)));
+    let url="https://fixture.example.com/catalogue?q=original";
+    let frame=|seq,method,url,headers,body:&[u8]|callback_frame(&actor,13,ReaderOp::Catalogue,seq,&request(seq,method,url,headers,body.len()),body);
+    let valid=frame(1,"GET",url,serde_json::json!([]),&[]);
+    assert!(matches!(op.callback_with(&binding(5),&valid,&c,never),Err(Failure::Rejected)));
+    let bad=frame(1,"GET",url,serde_json::json!([{"name":"Authorization","value":"Bearer private"}]),&[]);
+    assert_eq!(op.callback_with(&actor,&bad,&c,never).unwrap().refusal,Some(Failure::Rejected));
+    assert!(op.origin_review().unwrap().is_none(),"no review of unauthorized credential-bearing request");
+    let valid=frame(2,"GET",url,serde_json::json!([]),&[]);
+    assert!(matches!(op.callback_with(&actor,&valid,&c,never),Err(Failure::NeedsOriginReview)));
+    let review=op.origin_review().unwrap().unwrap();
+    assert_eq!(review.origin(),origin);assert_eq!(review.source(),actor.source);assert_eq!(review.package(),id.package);
+    assert_eq!(review.version_code(),id.version_code);assert_eq!(review.signer_sha256(),id.signer_sha256);
+    assert_eq!(review.package_sha256(),actor.package_sha256);assert_eq!(review.policy_digest(),id.policy_digest().unwrap());
+    assert_eq!(review.generation(),4);assert_eq!(review.outer_seq(),13);assert_eq!(review.operation(),ReaderOp::Catalogue);
+    let later=frame(3,"GET","https://other.example.com/other",serde_json::json!([]),&[]);
+    assert!(matches!(op.callback_with(&actor,&later,&c,never),Err(Failure::NeedsOriginReview)));
+    assert_eq!(op.origin_review().unwrap().unwrap().origin(),origin,"review cannot be replaced by child retry");
+    println!("GENERIC_ORIGIN_DEFAULT_DENY_TERMINAL_REVIEW_NO_NETWORK_OK");
+}
+
+#[test]
+fn generic_approved_scope_actual_tls_and_exact_media_no_redirect(){
+    use approved_origin::*;
+    use manifest::MediaOriginApproval;
+    let id=GenericIdentity{source:SOURCE.parse().unwrap(),package:"eu.kanade.tachiyomi.extension.en.authored",
+        version_code:106001,package_sha256:[7;32],signer_sha256:[9;32]};
+    let origin="https://fixture.example.com";let grant=GenericOriginGrant{source:id.source,package:id.package,version_code:id.version_code,
+        package_sha256:id.package_sha256,signer_sha256:id.signer_sha256,policy_digest:id.policy_digest().unwrap(),origin};
+    let broker=ApprovedPublicOriginBroker::from_admitted(id,&[grant],false).unwrap();
+    let actor=binding(7);let deadline=Instant::now()+Duration::from_secs(15);let c=AtomicBool::new(false);
+    let op=broker.begin(actor.clone(),41,ReaderOp::Catalogue,deadline).unwrap();
+    let mut seq=1;
+    for (method,url,headers) in [
+        ("POST","https://fixture.example.com/catalogue",serde_json::json!([])),
+        ("GET","https://127.0.0.1/catalogue",serde_json::json!([])),
+        ("GET","https://[::1]/catalogue",serde_json::json!([])),
+        ("GET","https://fixture.example.com/%2faccount",serde_json::json!([])),
+        ("GET","https://fixture.example.com/account/profile",serde_json::json!([])),
+        ("GET","https://fixture.example.com/catalogue?token=secret",serde_json::json!([])),
+        ("GET","https://fixture.example.com/catalogue?q=a&q=b",serde_json::json!([])),
+        ("GET","https://fixture.example.com/catalogue?q=https%3A%2F%2Fhidden.invalid",serde_json::json!([])),
+        ("GET","https://fixture.example.com/catalogue",serde_json::json!([{"name":"Cookie","value":"secret"}])),
+        ("GET","https://fixture.example.com/catalogue",serde_json::json!([{"name":"Referer","value":"https://fixture.example.com/"}])),
+        ("GET","https://fixture.example.com/catalogue",serde_json::json!([{"name":"X-API-Key","value":"secret"}])),
+    ]{
+        let frame=callback_frame(&actor,41,ReaderOp::Catalogue,seq,&request(seq,method,url,headers,0),&[]);
+        assert_eq!(op.callback_with(&actor,&frame,&c,never).unwrap().refusal,Some(Failure::Rejected),"{method} {url}");
+        assert!(op.origin_review().unwrap().is_none());seq+=1;
+    }
+    let f=Fixture::start(vec![
+        plan("GET /catalogue?page=1&q=Original+Title HTTP/1.1","200 OK","Content-Type: application/json\r\n",br#"{"authored":true}"#),
+        plan("HEAD /catalogue HTTP/1.1","200 OK","Content-Type: application/json\r\n",b""),
+        plan("GET /redirect HTTP/1.1","302 Found","Location: https://other.example.com/next\r\n",b""),
+    ]);
+    let raw="https://fixture.example.com/catalogue?q=Original%20Title&page=1";
+    let frame=callback_frame(&actor,41,ReaderOp::Catalogue,seq,&request(seq,"GET",raw,serde_json::json!([{"name":"User-Agent","value":"Synthetic Browser"},{"name":"Accept","value":"application/json"}]),0),&[]);
+    let reply=op.callback_with(&actor,&frame,&c,|h,d,l|f.agent(h,d,l)).unwrap();
+    assert_eq!(reply.refusal,None);assert!(reply.bytes.ends_with(br#"{"authored":true}"#));seq+=1;
+    let frame=callback_frame(&actor,41,ReaderOp::Catalogue,seq,&request(seq,"HEAD","https://fixture.example.com/catalogue",serde_json::json!([]),0),&[]);
+    assert_eq!(op.callback_with(&actor,&frame,&c,|h,d,l|f.agent(h,d,l)).unwrap().refusal,None);seq+=1;
+    let frame=callback_frame(&actor,41,ReaderOp::Catalogue,seq,&normal(seq,"/redirect"),&[]);
+    assert_eq!(op.callback_with(&actor,&frame,&c,|h,d,l|f.agent(h,d,l)).unwrap().refusal,Some(Failure::Rejected));
+    assert!(op.origin_review().unwrap().is_none(),"redirect cannot acquire permission");
+    f.finish(3);drop(op);
+    let pages=[serde_json::json!({"index":0,"imageUrl":"https://fixture.example.com/original/page-1.png"}),
+        serde_json::json!({"index":1,"imageUrl":"https://fixture.example.com/original/page-2.png"})];
+    let locator=||profiles::StoredPageLocator{source:actor.source,package_sha256:actor.package_sha256,generation:actor.generation,
+        manga_handle:1,chapter_handle:2,manga_locator:"synthetic",chapter_locator:"synthetic/chapter",manifest_digest:[8;32],pages:&pages,slot:0};
+    let review=broker.review_media_origin(&actor,locator()).unwrap();
+    let approve=|digest|MediaOriginApproval{source:actor.source,package_sha256:actor.package_sha256,catalog_digest:digest,origin};
+    assert!(broker.begin_reviewed_page_image(actor.clone(),42,&review,approve([0;32]),deadline).is_err());
+    assert!(broker.begin_reviewed_page_image(binding(8),42,&review,approve(broker.policy_digest()),deadline).is_err());
+    let op=broker.begin_reviewed_page_image(actor.clone(),42,&review,approve(broker.policy_digest()),deadline).unwrap();
+    let frame=callback_frame(&actor,42,ReaderOp::Image,1,&normal(1,"/original/page-2.png"),&[]);
+    assert_eq!(op.callback_with(&actor,&frame,&c,never).unwrap().refusal,Some(Failure::Rejected));
+    let png=b"\x89PNG\r\n\x1a\noriginal";
+    let f=Fixture::start(vec![plan("GET /original/page-1.png HTTP/1.1","200 OK","Content-Type: image/png\r\n",png)]);
+    let frame=callback_frame(&actor,42,ReaderOp::Image,2,&normal(2,"/original/page-1.png"),&[]);
+    let reply=op.callback_with(&actor,&frame,&c,|h,d,l|f.agent(h,d,l)).unwrap();
+    assert_eq!(reply.refusal,None);assert!(reply.bytes.ends_with(png));f.finish(1);
+    println!("GENERIC_ORIGIN_TLS_GET_HEAD_CANONICAL_QUERY_AND_EXACT_MEDIA_OK");
+}
+
+#[test]
+fn reviewed_repository_direct_jar_transport_only(){
+    let c=AtomicBool::new(false);let raw="https://fixture.example.com/repository/original.jar";
+    assert_eq!(reviewed_repository_jar_origin(raw).unwrap(),"https://fixture.example.com");
+    for url in ["https://fixture.example.com/original.apk","https://fixture.example.com/original.jar?token=secret","https://127.0.0.1/original.jar","https://fixture.example.com:8443/original.jar","https://fixture.example.com/%2e/original.jar"]{
+        assert!(reviewed_repository_jar_origin(url).is_err());
+        assert!(fetch_repository_jar_with(url,&c,never).is_err());
+    }
+    // Transport checks only JAR-looking ZIP bytes. The separately trusted
+    // passive JarFile verifier validates the full ZIP, signer and manifest.
+    let bytes=b"PK\x03\x04authored-not-executable-fixture";
+    let f=Fixture::start(vec![
+        plan("GET /repository/original.jar HTTP/1.1","200 OK","Content-Type: application/java-archive\r\n",bytes),
+        plan("GET /repository/original.jar HTTP/1.1","302 Found","Location: https://other.example.com/original.jar\r\n",b""),
+        plan("GET /repository/original.jar HTTP/1.1","200 OK","Content-Type: application/octet-stream\r\n",b"not a zip"),
+    ]);
+    assert_eq!(fetch_repository_jar_with(raw,&c,|h,d,l|f.agent(h,d,l)).unwrap(),bytes);
+    assert!(matches!(fetch_repository_jar_with(raw,&c,|h,d,l|f.agent(h,d,l)),Err(Failure::Rejected)));
+    assert!(matches!(fetch_repository_jar_with(raw,&c,|h,d,l|f.agent(h,d,l)),Err(Failure::UnsupportedContent)));
+    f.finish(3);println!("REVIEWED_REPOSITORY_DIRECT_JAR_TLS_NO_REDIRECT_OK");
+}
