@@ -1,0 +1,80 @@
+name: Private generic Reader signed admission gate
+on:
+  push:
+    branches: [research/qa-tsugi-generic-admission]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_NATIVE_READER_RUNTIME_MANIFEST_SHA256: fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345
+  TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256: 912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3
+jobs:
+  focused:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require exact private combined source and unchanged dependency lock
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^).Trim() -cne '02155ff79b4acb49064782d00061fa242eb66104') {throw 'Wrong exact combined source'}
+          if (@(git diff HEAD^ HEAD -- packages/desktop).Count -ne 0) {throw 'QA marker changed product source'}
+          if (@(git diff db7b3980594105d9fc70be0a415d9070866b9de8 HEAD^ -- packages/desktop/Cargo.lock).Count -ne 0) {throw 'Dependency lock changed'}
+          if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_NATIVE_READER_AUTHORED_ADMISSION)) {throw 'Diagnostic production fixture flags forbidden'}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Exact successful static runtime and compiled catalog inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52797124786'
+          $a=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18260861785'
+          if ($run.head_sha -cne 'ad08f42d0d565124f0895217c0539350be352b0a' -or $run.conclusion -cne 'success' -or $a.name -cne 'thin-native-callback-runtime-static' -or $a.expired -or $a.size_in_bytes -ne 156131373 -or $a.digest -cne 'sha256:aedba0aea085f05ebf6f4e052a02ff45d87c7157517a1da6d171ba462c32a64a' -or $a.workflow_run.id -ne 52797124786) {throw 'Exact reviewed static runtime required'}
+          $archive=Join-Path $env:RUNNER_TEMP 'native-reader-runtime.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18260861785/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          $stage=Join-Path $env:RUNNER_TEMP 'native-reader-production-app'
+          python tools/reader-source-compat/stage-production-runtime.py $archive $stage packages/desktop/reader-policies
+          if ($LASTEXITCODE -ne 0) {throw 'Exact runtime and policy staging'}
+          "TSUGI_NATIVE_READER_RUNTIME_QA_ROOT=$stage/reader-runtime" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "TSUGI_NATIVE_READER_POLICY_QA_ROOT=$stage/reader-policies" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          python tools/tsugi-reader-native-registry/prepare.py
+          if ($LASTEXITCODE -ne 0) {throw 'Owned registry test fixture preparation'}
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Compile exact native-reader core and run focused authored-only admission tests
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          $messages=cargo test --locked --release -p aiostreams-desktop-core --lib --features native-reader --no-run --message-format json-render-diagnostics
+          if ($LASTEXITCODE -ne 0) {$messages|ForEach-Object {try {$msg=$_|ConvertFrom-Json;if($msg.reason -eq 'compiler-message' -and $msg.message.level -eq 'error') {$msg.message.rendered|Write-Host}}catch{}};throw 'Combined native core compile failed'}
+          $binaries=@($messages|ForEach-Object {try {$_|ConvertFrom-Json} catch {}}|Where-Object {$_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'aiostreams_desktop_core' -and $_.profile.test -eq $true -and $_.executable})
+          if ($binaries.Count -ne 1) {throw 'Expected one native core test executable'}
+          $exe=[string]$binaries[0].executable
+          foreach ($filter in @('generic_transfer_requires_exact_public_jar_no_artifact_fallback','native_registry_owned_signed_and_repository_dto')) {
+            $lines=@(& $exe $filter --nocapture --test-threads=1)
+            $code=$LASTEXITCODE;$lines|Write-Host
+            if ($code -ne 0 -or !($lines -match 'test result: ok\. [1-9][0-9]* passed;')) {throw "Required exact native test failed: $filter"}
+          }
+          foreach ($filter in @('generic_passive_consent_does_not_activate_or_authorize_origins','actual_reviewed_policy_catalog_pins')) {
+            $lines=@(& $exe $filter --ignored --nocapture --test-threads=1)
+            $code=$LASTEXITCODE;$lines|Write-Host
+            if ($code -ne 0 -or !($lines -match 'test result: ok\. 1 passed;')) {throw "Required exact pinned authored test failed: $filter"}
+          }
+          Write-Host 'PASS exact generic signed admission, passive owned fixture, global catalog identity reservation, existing registry atomic retention. No provider traffic or activation.'
