@@ -207,6 +207,12 @@ try{
    await clickExpression(titleButton(root),'Exact catalogue title');
    await until(()=>evaluate('Boolean('+detailTitle+')'),90000,'Exact manga title missing in actual details');
    report.phases.catalogue_details=true;
+   // This is the exact production combined renderer, not the older public
+   // renderer or the private static visual mockup. Actual native chapter
+   // count and absent ratings must not be replaced by preview-only facts.
+   const visual=await evaluate("(()=>{const el=document.querySelector('[data-ui=manga-detail-panel]'),rail=document.querySelector('.reader-manga-edition .reader-series-inspector');return {signature:!!el?.querySelector('.reader-series-meta')&&!!rail,chapterCount:document.querySelector('.reader-manga-edition .reader-chapter-count')?.textContent.trim(),previewFacts:!!el?.innerText.includes('Absolute Regression')||!!rail?.innerText.includes('Absolute Regression'),ratings:el?.querySelectorAll('.reader-series-ratings a').length??0};})()");
+   assert.deepEqual(visual,{signature:true,chapterCount:'2',previewFacts:false,ratings:0},'Actual combined Series uses real native source count and no static preview metadata');
+   report.phases.combined_renderer_visual=visual;
    const cover=await until(()=>evaluate("(async()=>{const img=document.querySelector('[data-ui=manga-detail-panel] .tsugi-manga-cover img[data-cover-origin=source]');if(!img||!img.complete||img.naturalWidth===0||!img.src.startsWith('blob:'))return null;const blob=await(await fetch(img.src)).blob();if(blob.size<1||blob.size>1024*1024)return null;const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');return{width:img.naturalWidth,height:img.naturalHeight,sha256:digest};})()"),90000,'Exact source cover not decoded');
    assert.deepEqual(cover,fixture.cover,'Actual cover differs from authored fixture');report.phases.cover_verified=true;
    report.chapter_id=await chapterId();

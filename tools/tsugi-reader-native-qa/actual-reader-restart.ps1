@@ -12,6 +12,9 @@ param(
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$FixtureSha256,
   [Parameter(Mandatory)][string]$NodeExe,
   [Parameter(Mandatory)][string]$Evidence,
+  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$RendererSource,
+  [Parameter(Mandatory)][long]$RendererArtifact,
+  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$RendererArchiveSha256,
   [Parameter(Mandatory)][string]$CommonScript,
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$CommonSha256
 )
@@ -62,7 +65,7 @@ New-Item -ItemType Directory -Path $data | Out-Null
 $env:TSUGI_NATIVE_READER_FIXTURE_PROFILE=$data
 $env:TSUGI_NATIVE_READER_FIXTURE_BUNDLE=$HostBundle
 $nativeDiagnosticInputs=[Collections.Generic.List[string]]::new()
-$report=[ordered]@{result='pending';candidate_commit=$CandidateCommit;exe_sha256=$ExeSha256;fixture_sha256=$FixtureSha256;host_manifest_sha256=$HostManifestSha256;real_standard_account=$true;iterations=@()}
+$report=[ordered]@{result='pending';candidate_commit=$CandidateCommit;exe_sha256=$ExeSha256;renderer_source=$RendererSource;renderer_artifact=$RendererArtifact;renderer_archive_sha256=$RendererArchiveSha256;fixture_sha256=$FixtureSha256;host_manifest_sha256=$HostManifestSha256;real_standard_account=$true;iterations=@()}
 $app=$null
 $originalDebug=$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
 # Independent standard-user process token witness. Query only the exact
