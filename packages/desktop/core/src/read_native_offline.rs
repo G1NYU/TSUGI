@@ -2,6 +2,8 @@
 //! its dedicated private downloads directory; neither renderer nor extension supplies a path.
 #[path = "read_native_local.rs"]
 pub mod local;
+#[path = "read_native_download_worker.rs"]
+pub mod worker;
 use super::{db, source, locator, storage, ChapterManifest, NativeReaderState, Result, MAX_PAGES};
 use rusqlite::{params,OptionalExtension,TransactionBehavior};
 use serde::{Deserialize,Serialize};
@@ -149,14 +151,17 @@ impl ArchiveBuilder{
 impl NativeReaderState{
     pub fn download_status(&self)->Result<Value>{
         let paused:bool=db(self.db.query_row("SELECT paused FROM download_control WHERE id=1",[],|r|r.get(0)))?;
-        let mut q=db(self.db.prepare("SELECT d.chapter_id,c.manga_id,m.title,c.name,c.page_count,d.state,d.tries
+        let mut q=db(self.db.prepare("SELECT d.chapter_id,c.manga_id,m.title,c.name,c.page_count,d.state,d.tries,d.completed_pages,d.total_pages
           FROM download d JOIN chapter c ON c.id=d.chapter_id JOIN manga m ON m.id=c.manga_id
           WHERE d.state<>4 ORDER BY d.queue_order LIMIT 1001"))?;
         let rows=db(q.query_map([],|r|Ok(json!({"id":r.get::<_,i32>(0)?,"mangaId":r.get::<_,i32>(1)?,
             "mangaTitle":r.get::<_,String>(2)?,"chapterName":r.get::<_,String>(3)?,
             "pageCount":r.get::<_,Option<i32>>(4)?.unwrap_or(-1),"isDownloaded":false,
             "state":match r.get::<_,i32>(5)?{0=>"QUEUED",1|3=>"DOWNLOADING",_=>"ERROR"},
-            "progress":0.0,"tries":r.get::<_,i32>(6)?}))))?;
+            "progress":match (r.get::<_,i32>(5)?,r.get::<_,Option<i32>>(8)?){
+                (1,Some(total)) if total>0=>f64::from(r.get::<_,i32>(7)?)/f64::from(total),
+                (3,_)=>1.0,_=>0.0},
+            "tries":r.get::<_,i32>(6)?}))))?;
         let mut queue=db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
         if queue.len()>1000{return Err("Reader download queue exceeded its limit.");}
         for (i,row) in queue.iter_mut().enumerate(){row["position"]=json!(i);}
@@ -182,7 +187,7 @@ impl NativeReaderState{
     }
     pub fn retry_downloads(&mut self,ids:&[i32])->Result<Value>{
         let ids=selection(ids)?;let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
-        for id in ids{if db(tx.execute("UPDATE download SET state=0,lease=NULL,receipt=NULL WHERE chapter_id=?1 AND state=2",[id]))?!=1{return Err("Reader download selection changed.");}}
+        for id in ids{if db(tx.execute("UPDATE download SET state=0,lease=NULL,receipt=NULL,total_pages=NULL,completed_pages=0,manifest_digest=NULL WHERE chapter_id=?1 AND state=2",[id]))?!=1{return Err("Reader download selection changed.");}}
         db(tx.commit())?;self.download_status()
     }
     /// Pause stops new tickets and further page requests at actor page boundaries.
@@ -200,7 +205,7 @@ impl NativeReaderState{
         let Some((id,source,manga_locator,chapter_locator))=row else{return Ok(None);};
         let mut random=[0u8;16];getrandom::fill(&mut random).map_err(|_|"Reader download ticket failed.")?;
         let lease=hex(&random);
-        db(tx.execute("UPDATE download SET state=1,lease=?2,tries=tries+1 WHERE chapter_id=?1",params![id,lease]))?;
+        db(tx.execute("UPDATE download SET state=1,lease=?2,tries=tries+1,total_pages=NULL,completed_pages=0,manifest_digest=NULL WHERE chapter_id=?1",params![id,lease]))?;
         db(tx.commit())?;
         Ok(Some((DownloadTicket{id,lease},DownloadTarget{source,manga_locator,chapter_locator})))
     }
@@ -220,7 +225,24 @@ impl NativeReaderState{
         #[cfg(windows)] {use std::os::windows::fs::OpenOptionsExt; options.share_mode(1).custom_flags(0x0020_0000);}
         let f=io(options.open(stage))?;
         storage::verify_file_handle(&f,self.private)?;
+        if db(self.db.execute("UPDATE download SET total_pages=?3,manifest_digest=?4,completed_pages=0
+          WHERE chapter_id=?1 AND lease=?2 AND state=1 AND total_pages IS NULL",
+          params![ticket.id,ticket.lease,count as i32,manifest.digest.as_slice()]))?!=1{
+            return Err("Reader download manifest changed.");
+        }
         Ok(ArchiveBuilder{ticket,root,zip:ZipWriter::new(f),count,digest:manifest.digest,total:0,pixels:0,pages:vec![]})
+    }
+    /// Accept progress only from the actual native archive builder after a verified
+    /// page append, not from a host percentage or renderer-supplied count.
+    pub fn record_download_progress(&self,builder:&ArchiveBuilder)->Result<()> {
+        let count=builder.count as i32;let done=builder.pages.len() as i32;
+        if done<=0||done>count{return Err("Invalid Reader download progress.");}
+        if db(self.db.execute("UPDATE download SET completed_pages=?5
+          WHERE chapter_id=?1 AND lease=?2 AND state=1 AND total_pages=?3 AND manifest_digest=?4
+          AND completed_pages IN (?5,?5-1)",params![builder.ticket.id,builder.ticket.lease,count,builder.digest.as_slice(),done]))?!=1{
+            return Err("Reader download progress changed.");
+        }
+        Ok(())
     }
     /// Durable receipt precedes publication. Interrupted ready rows can be recovered
     /// using only exact verified bytes; unknown files are never deleted.
@@ -236,7 +258,9 @@ impl NativeReaderState{
         verify_archive_file(&mut f,&receipt)?;
         let _root_pin=root; // Keep pinned ancestry, archive handle through receipt commit.
         let raw=serde_json::to_string(&receipt).map_err(|_|"Reader archive receipt failed.")?;
-        if db(self.db.execute("UPDATE download SET state=3,receipt=?3 WHERE chapter_id=?1 AND lease=?2 AND state=1",params![ticket.id,ticket.lease,raw]))?!=1{return Err("Reader download was cancelled.");}
+        if db(self.db.execute("UPDATE download SET state=3,receipt=?3,completed_pages=?4
+          WHERE chapter_id=?1 AND lease=?2 AND state=1 AND total_pages=?4 AND manifest_digest=?5",
+          params![ticket.id,ticket.lease,raw,count as i32,digest.as_slice()]))?!=1{return Err("Reader download was cancelled or its manifest changed.");}
         Ok(ticket)
     }
     pub fn publish_archive(&mut self,root:&Path,ticket:&DownloadTicket)->Result<()>{

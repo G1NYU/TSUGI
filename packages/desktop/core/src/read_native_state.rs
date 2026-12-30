@@ -46,6 +46,11 @@ CREATE TABLE download(
  state INTEGER NOT NULL CHECK(state BETWEEN 0 AND 4),
  tries INTEGER NOT NULL DEFAULT 0 CHECK(tries BETWEEN 0 AND 2147483647),
  lease TEXT, receipt TEXT,
+ total_pages INTEGER CHECK(total_pages BETWEEN 1 AND 2000),
+ completed_pages INTEGER NOT NULL DEFAULT 0 CHECK(completed_pages BETWEEN 0 AND 2000),
+ manifest_digest BLOB CHECK(manifest_digest IS NULL OR length(manifest_digest)=32),
+ CHECK((total_pages IS NULL AND completed_pages=0 AND manifest_digest IS NULL) OR
+       (total_pages IS NOT NULL AND completed_pages<=total_pages AND manifest_digest IS NOT NULL)),
  CHECK(state NOT IN (1,3,4) OR lease IS NOT NULL),
  CHECK(state NOT IN (3,4) OR receipt IS NOT NULL)) STRICT;
 CREATE TABLE local_asset(
@@ -73,7 +78,7 @@ pub struct ChapterManifest<'a> {
 }
 struct Session { id: i32, token: String, pages: usize, digest: [u8;32], verified: std::collections::BTreeSet<usize> }
 pub struct NativeReaderState { db: Connection, session: Option<Session>, _profile_lock: storage::ProfileLock,
-    private:bool, download_root:Option<storage::RootPin>, cover_supported:bool, instance:[u8;16] }
+    private:bool, download_root:Option<storage::RootPin>, cover_supported:bool, instance:[u8;16], download_worker_claimed:bool }
 #[derive(Debug)]
 pub struct HostMangaTarget {pub source:String,pub locator:String,pub raw:Value}
 #[derive(Debug)]
@@ -153,10 +158,11 @@ impl NativeReaderState {
         let expected=db(Connection::open_in_memory())?;
         db(expected.execute_batch(SCHEMA))?;
         if schema(&conn)?!=schema(&expected)? { return Err("Unrecognized Reader metadata database."); }
-        // In-flight transport cannot survive process restart. Ready receipts remain recoverable.
-        db(conn.execute("UPDATE download SET state=2 WHERE state=1",[]))?;
+        // Resume durable chapter queue after process restart. Partial stage bytes
+        // are never reused; a complete ready receipt remains independently recoverable.
+        db(conn.execute("UPDATE download SET state=0,lease=NULL,receipt=NULL,total_pages=NULL,completed_pages=0,manifest_digest=NULL WHERE state=1",[]))?;
         let mut instance=[0u8;16];getrandom::fill(&mut instance).map_err(|_|"Could not create Reader instance.")?;
-        Ok(Self{db:conn,session:None,_profile_lock:profile_lock,private,download_root:None,cover_supported:false,instance})
+        Ok(Self{db:conn,session:None,_profile_lock:profile_lock,private,download_root:None,cover_supported:false,instance,download_worker_claimed:false})
     }
 
     /// Native authenticated host generation only, never a renderer preference.
