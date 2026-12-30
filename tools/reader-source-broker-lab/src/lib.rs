@@ -786,12 +786,13 @@ mod tests {
         ]);
         let shared=SourceRate::new(&policy());let c=AtomicBool::new(false);
         let b1=Broker::with_source(policy(),Instant::now()+Duration::from_secs(4),shared.clone()).unwrap();
-        let start=Instant::now();
         b1.execute_with(&normal(1,"/catalogue"),&[],&c,|h,d|f.agent(h,d)).unwrap();
+        let first=shared.last.lock().unwrap().unwrap();
         drop(b1);
-        let b2=Broker::with_source(policy(),Instant::now()+Duration::from_secs(4),shared).unwrap();
+        let b2=Broker::with_source(policy(),Instant::now()+Duration::from_secs(4),shared.clone()).unwrap();
         b2.execute_with(&normal(1,"/catalogue"),&[],&c,|h,d|f.agent(h,d)).unwrap();
-        assert!(start.elapsed()>=Duration::from_millis(250));
+        let second=shared.last.lock().unwrap().unwrap();
+        assert!(second.duration_since(first)>=Duration::from_millis(250));
         f.finish(2);println!("BROKER_SHARED_NATIVE_SOURCE_RATE_ACROSS_OPERATIONS_OK");
     }
 
