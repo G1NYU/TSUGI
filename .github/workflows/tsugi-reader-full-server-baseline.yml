@@ -1,0 +1,29 @@
+name: TSUGI pinned full Reader server default vs tuned baseline
+on:
+  push:
+    branches: [research/tsugi-reader-full-server-baseline]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: ./packages/desktop/scripts/fetch-read-tools.ps1 -Destination "$env:RUNNER_TEMP/tsugi-read-runtime"
+      - name: Pinned full server baseline both flag modes on identical runner
+        run: |
+          $env:TSUGI_BENCH_RUNTIME="$env:RUNNER_TEMP/tsugi-read-runtime"
+          python -m py_compile tools/tsugi-reader-host-lab/full-server-baseline.py
+          if($LASTEXITCODE -ne 0){throw 'Python benchmark syntax failed'}
+          python tools/tsugi-reader-host-lab/full-server-baseline.py
+          if($LASTEXITCODE -ne 0){throw 'Full server baseline failed'}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: full-server-bench-evidence
+          path: full-server-bench-evidence/
+          if-no-files-found: warn
+          retention-days: 7
