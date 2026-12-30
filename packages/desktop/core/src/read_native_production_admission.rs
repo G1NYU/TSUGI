@@ -6,6 +6,9 @@ use crate::read_native_host_runtime::{TrustedRuntime,NativePolicyCatalog,Contain
 use crate::read_source_broker::manifest::PolicyDescriptor;
 #[path="read_native_source_permission.rs"]
 mod permission;
+#[path="read_native_generic_admission.rs"]
+mod generic;
+pub(crate) use generic::{GenericApprovedArtifact,GenericActiveArtifact};
 pub(crate) use permission::{NativePolicyApproval,NativeMediaOriginApproval};
 const NOT_READY:&str="The Reader extension approval or source inventory changed. Review it again.";
 
@@ -95,12 +98,11 @@ fn check_current_catalog(catalog:&NativePolicyCatalog,c:&InstallCandidate,descri
     if current[0].catalog_digest()!=descriptors[0].catalog_digest(){return Err(NOT_READY);}
     Ok(())
 }
-fn active_record(state:&NativeReaderState,source_id:&str)->Result<(String,Active,String,BTreeSet<String>)>{
+fn active_record_identity(state:&NativeReaderState,source_id:&str)->Result<(String,Active,String,BTreeSet<String>)>{
     if !source(source_id){return Err(NOT_READY);}
     let pkg:String=db(state.db.query_row("SELECT package FROM extension_source WHERE id=?1",[source_id],|r|r.get(0)))?;
     let old=active(state,&pkg)?.ok_or(NOT_READY)?;
-    let url=old.metadata.jar_url.as_deref().ok_or(NOT_READY)?;
-    if !crate::read_runtime::reviewed_keiyoushi_jar(&old.repo,url)||!hex(&old.sha)||!hex(&old.signer)||
+    if !hex(&old.sha)||!hex(&old.signer)||
        old.code>i64::from(i32::MAX)||old.metadata.sources.len()>128{return Err(NOT_READY);}
     let trusted:bool=db(state.db.query_row("SELECT EXISTS(SELECT 1 FROM extension_repo WHERE index_url=?1 AND registered=1 AND signer=?2 AND approved_signer=?2)",params![old.repo,old.signer],|r|r.get(0)))?;
     if !trusted{return Err("The repository signer is no longer approved.");}
@@ -111,6 +113,11 @@ fn active_record(state:&NativeReaderState,source_id:&str)->Result<(String,Active
     let stored=db(rows.collect::<rusqlite::Result<BTreeSet<_>>>())?;
     if stored!=ids(&old.metadata)||stored.len()>256||!stored.contains(source_id){return Err(NOT_READY);}
     Ok((pkg,old,entrypoint,stored))
+}
+fn active_record(state:&NativeReaderState,source_id:&str)->Result<(String,Active,String,BTreeSet<String>)>{
+    let record=active_record_identity(state,source_id)?;
+    if !crate::read_runtime::reviewed_keiyoushi_jar(&record.1.repo,record.1.metadata.jar_url.as_deref().ok_or(NOT_READY)?){return Err(NOT_READY);}
+    Ok(record)
 }
 impl NativeReaderState{
 

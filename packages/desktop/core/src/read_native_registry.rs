@@ -432,8 +432,11 @@ mod tests{
     fn string(out:&mut Vec<u8>,tag:u64,value:&str){blob(out,tag,value.as_bytes());}
     fn integer(out:&mut Vec<u8>,tag:u64,n:i64){num(out,tag<<3);num(out,n as u64);}
     pub(super) fn fixture_index(signer:&str,pkg:&str,version:i64,source_ids:&[i64])->Vec<u8>{
+        fixture_index_at(signer,pkg,version,source_ids,"https://fixture.invalid/extension.jar")
+    }
+    pub(super) fn fixture_index_at(signer:&str,pkg:&str,version:i64,source_ids:&[i64],jar:&str)->Vec<u8>{
         let mut r=vec![];string(&mut r,1,"Owned fixture extension");string(&mut r,2,pkg);
-        let mut resources=vec![];string(&mut resources,501,"https://fixture.invalid/extension.jar");blob(&mut r,3,&resources);
+        let mut resources=vec![];string(&mut resources,501,jar);blob(&mut r,3,&resources);
         string(&mut r,4,"1.6");integer(&mut r,5,version);string(&mut r,6,"1.6.1");integer(&mut r,7,1);
         for (i,id) in source_ids.iter().enumerate(){let mut s=vec![];integer(&mut s,1,*id);string(&mut s,2,"Owned fixture source");
             string(&mut s,3,if i==0{"en"}else{"fr"});string(&mut s,4,"https://fixture.invalid/source");blob(&mut r,8,&s);}

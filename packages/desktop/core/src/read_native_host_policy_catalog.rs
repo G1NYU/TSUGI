@@ -85,6 +85,11 @@ impl NativePolicyCatalog{
         let d=load_reviewed_policy(&bytes,row.descriptor_sha,package,code,actual_sha,ids).map_err(|_|INVALID)?;
         if !d.iter().any(|p|p.capabilities()&15!=0){return Err(INVALID)}Ok(d)
     }
+    /// An exact package/version entry, including a deliberately metadata-only
+    /// policy, must never fall back to broader origin approval.
+    pub(crate) fn has_entry(&self,package:&str,code:i64)->bool{
+        self.index.contains_key(&(package.to_owned(),code))
+    }
     pub(crate) fn has_reviewed_package_sources(&self,package:&str,code:i64,ids:&BTreeSet<String>)->bool{
         self.index.get(&(package.to_owned(),code)).is_some_and(|row|&row.ids==ids&&
             self.descriptors_for(package,code,row.jar_sha,ids).is_ok())
@@ -107,6 +112,8 @@ mod tests{
             source_count+=descriptors.len();
             reviewable+=descriptors.iter().filter(|d|d.reviewable_media()).count();
             assert!(descriptors.iter().all(|d|d.capabilities()&16==0));
+            assert!(c.has_entry(package,*code)); // includes deliberately unavailable entries
+            assert!(!c.has_entry(package,0));
             assert_eq!(c.has_reviewed_package_sources(package,*code,&r.ids),descriptors.iter().any(|d|d.capabilities()&15!=0));
         }
         assert_eq!(source_count,15);assert!(reviewable>0);
