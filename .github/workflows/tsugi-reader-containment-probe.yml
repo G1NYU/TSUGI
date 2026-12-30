@@ -1,19 +1,50 @@
-name: TSUGI reusable ordinary-only authored controller proof
+name: TSUGI actual adapted Mango authored standard-account containment
 on:
   push:
-    branches: [research/tsugi-reader-ordinary-controller]
+    branches: [research/tsugi-reader-mango-contained-v2]
 permissions:
   contents: read
+  actions: read
 jobs:
   native-proof:
     runs-on: windows-2022
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
           sparse-checkout: tools/reader-containment
-      - name: Native gates and reusable ordinary-only authored Java proof, no publisher JAR
+      - name: Parse exact PowerShell worker and validate unchanged reusable controller before acquisition
+        shell: pwsh
+        working-directory: tools/reader-containment
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '000fbecd25db68c3b7bd0aa8297c07280171011a' -or (git rev-parse HEAD^).Trim() -cne 'b9544a8968b0928a5fe1d04e2163606e793fbb1f') {throw 'Wrong controller source'}
+          foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
+          }
+      - name: Download exact accepted synthetic artifact (no publisher JAR)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52766051197'
+          if ($run.head_sha -cne 'b1b66c3bb23489a8134e4b2d782cd0652cdf5991' -or $run.status -cne 'completed' -or $run.conclusion -cne 'success') {throw 'Wrong or unaccepted producer'}
+          $artifact=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18245714706'
+          if ($artifact.name -cne 'adapted-mango-fixture-bundle' -or $artifact.expired -or $artifact.size_in_bytes -ne 201040810 -or $artifact.digest -cne 'sha256:f873537c94347ada83899d583a3e63ef9c182a26a43b6c741393c3486fe7fb7f' -or $artifact.workflow_run.id -ne 52766051197) {throw 'Wrong fixture artifact metadata'}
+          $archive=Join-Path $env:RUNNER_TEMP 'accepted-adapted-mango.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18245714706/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          if ((Get-Item -LiteralPath $archive).Length -ne 201040810 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'f873537c94347ada83899d583a3e63ef9c182a26a43b6c741393c3486fe7fb7f') {throw 'Archive bytes mismatch'}
+          $env:TSUGI_MANGO_CONTAINED_ARCHIVE=$archive
+          python tools/reader-containment/stage-mango.py
+          if ($LASTEXITCODE -ne 0) {throw 'Exact fixture extraction failed'}
+      - name: Native gates and exact actual Mango V2 ordinary-only authored Java proof
         shell: pwsh
         working-directory: tools/reader-containment
         run: |
@@ -34,13 +65,12 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
             if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
           }
-          python prepare-java.py
-          if ($LASTEXITCODE -ne 0) {throw 'Exact authored Java fixture preparation failed'}
+          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '000fbecd25db68c3b7bd0aa8297c07280171011a' -or (git rev-parse HEAD^).Trim() -cne 'b9544a8968b0928a5fe1d04e2163606e793fbb1f') {throw 'Reusable controller source changed'}
           & .\standard-parent.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: inert-windows-containment-proof
+          name: actual-adapted-mango-ordinary-proof
           path: |
             tools/reader-containment/containment.log
             tools/reader-containment/standard-token.json

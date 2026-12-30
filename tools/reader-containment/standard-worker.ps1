@@ -60,20 +60,22 @@ public static class TsugiWorkerDesktop {
     $exe=Join-Path $root 'containment.exe'
     if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $config.hash) { throw 'Worker executable hash mismatch' }
     $javaRoot=Join-Path $root 'java-assets'
-    $manifest=Get-Content -LiteralPath (Join-Path $javaRoot 'manifest.json') -Raw | ConvertFrom-Json
-    if ($manifest.fixture_blob -cne 'a30e564d5e2bd25d1deb60e433fb51aaafc40b85' -or $manifest.runtime_archive_sha256 -cne '01c1c4cfe8c0e04a22a46d3cd1ddd18b9db9fb2a1b0a88ffd90e0aa57420845e') { throw 'Java source/runtime identity mismatch' }
+    $manifestPath=Join-Path $javaRoot 'manifest.json'
+    if ((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne '7e34503f0827d682373f64e2d561627b2f716ba9abfe6360ffb8a09602cbf212') {throw 'Exact accepted adapted fixture manifest mismatch'}
+    $manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    if ($manifest.revision -cne 'bf76f3514c1385195b56f04f364afd60b74418f1' -or $manifest.files.Count -ne 256) { throw 'Adapted Mango source/runtime identity mismatch' }
     $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($f in $manifest.files) {
         $rel=[string]$f.path
-        if ($rel -cnotmatch '^(jre|classes)/[A-Za-z0-9._+/-]+$' -or (($rel -split '/') -contains '..') -or !$seen.Add($rel)) { throw 'Unsafe or duplicate Java fixture file' }
+        if ($rel -cnotmatch '^(?:(?:jre|host|licenses)/[A-Za-z0-9._+/-]+|fixture\.jar)$' -or (($rel -split '/') -contains '..') -or !$seen.Add($rel)) { throw 'Unsafe or duplicate Java fixture file' }
         $file=Get-Item -LiteralPath (Join-Path $javaRoot $rel)
         if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -ne [long]$f.bytes -or (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne [string]$f.sha256) { throw 'Java fixture file mismatch' }
     }
     if (@(Get-ChildItem -LiteralPath $javaRoot -File -Recurse).Count -ne $seen.Count+1) { throw 'Unexpected Java fixture files' }
-    Write-Host "Verified exact authored Java and JRE files: $($seen.Count)"
+    Write-Host "Verified exact actual adapted Mango fixture bundle files: $($seen.Count)"
     $manifestTsv=Join-Path $env:TEMP 'owned-java-manifest.tsv'
     $manifest.files | ForEach-Object { '{0}' -f ($_.path + [char]9 + [string]$_.bytes + [char]9 + $_.sha256) } | Set-Content -LiteralPath $manifestTsv -Encoding ascii
-    & $exe --java $javaRoot $manifestTsv 2>&1 | ForEach-Object { Write-Host $_ }
+    & $exe --mango $javaRoot $manifestTsv 2>&1 | ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) { throw "Containment returned $LASTEXITCODE" }
 } catch {
     Write-Host ('WORKER FAILURE: ' + $_.Exception.Message)

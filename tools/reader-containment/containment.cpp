@@ -290,7 +290,7 @@ static void stage_java(const fs::path& source,const fs::path& target,SD& acl){
   BOOL present=FALSE,defaulted=FALSE;PACL dacl=nullptr;
   check(GetSecurityDescriptorDacl(acl.p,&present,&dacl,&defaulted)!=0&&present&&dacl,"Java stage ACL");
   size_t files=0,dirs=0;uint64_t total=0;
-  for(const auto part:{L"jre",L"classes"}){
+  for(const auto part:{L"jre",L"host",L"licenses"}){
     auto from=source/part,to=target/part;
     auto attributes=GetFileAttributesW(from.c_str());
     check(attributes!=INVALID_FILE_ATTRIBUTES&&(attributes&FILE_ATTRIBUTE_DIRECTORY)&&!(attributes&FILE_ATTRIBUTE_REPARSE_POINT),"exact Java source directory");
@@ -308,47 +308,145 @@ static void stage_java(const fs::path& source,const fs::path& target,SD& acl){
       }
     }
   }
-  std::printf("Java read-only stage files=%zu dirs=%zu bytes=%llu\n",files,dirs,(unsigned long long)total);std::fflush(stdout);
+  auto jar=source/L"fixture.jar",dest=target/L"fixture.jar";
+  auto attr=GetFileAttributesW(jar.c_str());check(attr!=INVALID_FILE_ATTRIBUTES&&!(attr&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)),"owned signed fixture jar");
+  auto jarSize=fs::file_size(jar);check(jarSize>0&&jarSize<=262144,"fixture jar cap");
+  check(CopyFileW(jar.c_str(),dest.c_str(),TRUE)!=0&&fs::file_size(dest)==jarSize,"copy signed fixture");
+  check(SetNamedSecurityInfoW(dest.wstring().data(),SE_FILE_OBJECT,DACL_SECURITY_INFORMATION|PROTECTED_DACL_SECURITY_INFORMATION,nullptr,nullptr,dacl,nullptr)==ERROR_SUCCESS,"exact signed fixture read-only ACL");
+  ++files;total+=jarSize;
+  std::printf("Mango read-only stage files=%zu dirs=%zu bytes=%llu\n",files,dirs,(unsigned long long)total);std::fflush(stdout);
 }
-// Smoke the same exact authored inventory using the reusable ordinary
-// controller, deliberately not a replacement claim for blocked LPAC Java.
+// Real adapted Mango fixture over the exact reusable ordinary-only controller.
+// Test-only JSON object extraction: host's exact returned object is passed
+// unchanged to the next operation; never a production parser or renderer input.
+static std::string object_at(const std::string& text,size_t& pos){
+  using namespace tsugi_reader_lab;
+  require(pos<text.size()&&text[pos]=='{',"expected DTO object");
+  auto start=pos;int depth=0;bool quoted=false,escaped=false;
+  for(;pos<text.size();++pos){
+    char c=text[pos];
+    if(quoted){if(escaped)escaped=false;else if(c=='\\')escaped=true;else if(c=='"')quoted=false;continue;}
+    if(c=='"'){quoted=true;continue;}
+    if(c=='{')++depth;
+    else if(c=='}'&&--depth==0){++pos;return text.substr(start,pos-start);}
+  }
+  require(false,"truncated DTO object");return {};
+}
+static std::vector<std::string> object_array(const std::string& text,const std::string& key){
+  using namespace tsugi_reader_lab;
+  const auto prefix="\""+key+"\":[";
+  auto pos=text.find(prefix);require(pos!=std::string::npos,"expected DTO array");pos+=prefix.size();
+  std::vector<std::string> out;
+  while(pos<text.size()&&text[pos]!='\x5d'){
+    if(!out.empty()){require(text[pos]==',',"DTO comma");++pos;}
+    require(out.size()<256,"fixture DTO count");
+    out.push_back(object_at(text,pos));
+  }
+  require(pos<text.size()&&text[pos]==']',"DTO array end");return out;
+}
+static std::string field_object(const std::string& text,const std::string& key){
+  using namespace tsugi_reader_lab;
+  const auto prefix="\""+key+"\":";
+  auto pos=text.find(prefix);require(pos!=std::string::npos,"expected DTO field");pos+=prefix.size();return object_at(text,pos);
+}
+static void has(const std::string& value,const char* expected){
+  tsugi_reader_lab::require(value.find(expected)!=std::string::npos,"exact fixture value");
+}
+static std::string hex(const std::string& bytes){
+  const char* alphabet="0123456789abcdef";std::string out;out.reserve(bytes.size()*2);
+  for(unsigned char c:bytes){out.push_back(alphabet[c>>4]);out.push_back(alphabet[c&15]);}return out;
+}
+static void be(std::string& out,uint64_t value,int bytes){for(int i=bytes-1;i>=0;--i)out.push_back((char)(value>>(8*i)));}
 static void ordinary_controller_smoke(const fs::path& bundle,const fs::path& manifest,const fs::path& data,PSID sid){
   using namespace tsugi_reader_lab;
   VerifiedBundle verified(bundle,load_manifest_tsv(manifest));
-  OrdinaryChild child(verified,sid,data,AuthoredFixture::PipeV1);
+  auto started=GetTickCount64();
+  OrdinaryChild child(verified,sid,data,AuthoredFixture::MangoV2);
   tsugi_reader_lab::Handle input(child.take_stdin()),out(child.take_stdout()),err(child.take_stderr());
-  const unsigned char inventory[]={0,0,0,18,1,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0};
-  DWORD sent=0;require(WriteFile(input.h,inventory,sizeof(inventory),&sent,nullptr)!=0&&sent==sizeof(inventory),"authored request");input.reset();
-  std::string response,errors;bool outEnd=false,errEnd=false;
-  auto drain=[&](HANDLE pipe,std::string& bytes,bool& ended){
-    while(!ended){
-      DWORD available=0;if(!PeekNamedPipe(pipe,nullptr,0,nullptr,&available,nullptr)){
-        require(GetLastError()==ERROR_BROKEN_PIPE,"peek fixture pipe");ended=true;return;
+  std::string errors;bool outEnd=false,errEnd=false;
+  auto drain_err=[&](){
+    while(!errEnd){
+      DWORD available=0;if(!PeekNamedPipe(err.h,nullptr,0,nullptr,&available,nullptr)){
+        require(GetLastError()==ERROR_BROKEN_PIPE,"peek fixture stderr");errEnd=true;return;
       }
       if(!available)return;
-      require(bytes.size()+available<=16384,"authored response bound");char buf[1024]{};DWORD n=0;
-      require(ReadFile(pipe,buf,min(available,(DWORD)sizeof(buf)),&n,nullptr)&&n>0,"drain fixture pipe");bytes.append(buf,n);
+      require(errors.size()+available<=16384,"fixture stderr bound");char buf[1024]{};DWORD n=0;
+      require(ReadFile(err.h,buf,min(available,(DWORD)sizeof(buf)),&n,nullptr)&&n>0,"drain fixture stderr");errors.append(buf,n);
     }
   };
-  DWORD waited=WAIT_TIMEOUT;const auto deadline=GetTickCount64()+15000;
-  do{drain(out.h,response,outEnd);drain(err.h,errors,errEnd);waited=WaitForSingleObject(child.process_handle(),20);require(waited==WAIT_OBJECT_0||waited==WAIT_TIMEOUT,"fixture wait");}while(waited==WAIT_TIMEOUT&&GetTickCount64()<deadline);
-  drain(out.h,response,outEnd);drain(err.h,errors,errEnd);
-  if(!errors.empty())std::printf("authored Java stderr=%.*s\n",(int)errors.size(),errors.data());
-  if(waited!=WAIT_OBJECT_0){child.cancel();require(false,"fixture timed out");}
-  child.wait_clean(2000);require(outEnd&&errEnd,"exact pipe EOF");
-  const std::string expected=R"json({"engine":"hybrid-lab","complete":true,"totalCount":2,"nodes":[{"identity":{"kind":"source","engine":"hybrid-lab","id":"922337203685477000"},"name":"TSUGI Synthetic","lang":"en","supportsLatest":true,"isConfigurable":true,"contentWarning":"SAFE"},{"identity":{"kind":"source","engine":"hybrid-lab","id":"-922337203685477000"},"name":"TSUGI Synthetic Other","lang":"fr","supportsLatest":true,"isConfigurable":true,"contentWarning":"SAFE"}]})json";
-  std::string frame;const auto length=(unsigned long)(19+expected.size());
-  for(int shift=24;shift>=0;shift-=8)frame.push_back((char)((length>>shift)&255));
-  const unsigned char header[]={1,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1};
-  frame.append((const char*)header,sizeof(header));frame+=expected;
-  require(response==frame,"exact authored binary frame under reusable ordinary controller");
-  std::printf("PASS reusable ordinary-only authored controller exact frame=%zu, stderr=%zu, EOF and Job0\n",response.size(),errors.size());std::fflush(stdout);
+  auto read_exact=[&](size_t size,ULONGLONG deadline){
+    std::string bytes;bytes.reserve(size);
+    while(bytes.size()<size){
+      drain_err();DWORD available=0;
+      if(!PeekNamedPipe(out.h,nullptr,0,nullptr,&available,nullptr)){
+        if(!errors.empty())std::printf("Mango host diagnostic=%.*s\n",(int)errors.size(),errors.data());
+        require(false,"unexpected fixture stdout end");
+      }
+      if(available){char buf[4096]{};DWORD n=0;auto take=(DWORD)min((size_t)available,min(sizeof(buf),size-bytes.size()));
+        require(ReadFile(out.h,buf,take,&n,nullptr)!=0&&n>0,"read exact frame");bytes.append(buf,n);}
+      else{require(GetTickCount64()<deadline&&WaitForSingleObject(child.process_handle(),0)==WAIT_TIMEOUT,"fixture request timeout/exit");Sleep(5);}
+    }
+    return bytes;
+  };
+  int64_t source=922337203685477000LL,peer=-source;uint64_t seq=0;
+  auto request=[&](unsigned char op,int64_t id,const std::string& body={},unsigned char kind=1){
+    ++seq;std::string header;be(header,2,1);be(header,op,1);be(header,seq,8);be(header,(uint64_t)id,8);
+    std::string frame;be(frame,header.size()+body.size(),4);frame+=header;frame+=body;
+    // The test requests stay within the proved 4096-byte anonymous pipe.
+    // The actual Rust transport separately proves blocked-writer cancellation.
+    require(frame.size()<=4096,"fixture only request cap");
+    DWORD sent=0;require(WriteFile(input.h,frame.data(),(DWORD)frame.size(),&sent,nullptr)!=0&&sent==frame.size(),"write exact fixture frame");
+    auto deadline=GetTickCount64()+15000;auto length=read_exact(4,deadline);
+    uint32_t n=0;for(unsigned char x:length)n=(n<<8)|x;
+    auto limit=kind==2?(64u<<20):(2u<<20);require(n>19&&n-19<=limit,"response size bound");
+    auto responseHeader=read_exact(19,deadline);header.push_back((char)kind);require(responseHeader==header,"response exact header");
+    return read_exact(n-19,deadline);
+  };
+  auto inv=request(1,0);auto inventory=object_array(inv,"sources");
+  require(inventory.size()==2,"exact two source inventory");
+  has(inv,"\"id\":\"922337203685477000\"");has(inv,"\"id\":\"-922337203685477000\"");
+  std::printf("MANGO_CONTAINED_COLD_MS=%llu\n",(unsigned long long)(GetTickCount64()-started));
+  auto catalogue=request(2,source,R"json({"mode":"popular","page":1})json");
+  auto mangas=object_array(catalogue,"mangas");require(mangas.size()==1,"catalogue count");has(mangas[0],"\"url\":\"/fixture/title\"");has(catalogue,"\"hasNextPage\":true");
+  auto second=request(2,source,R"json({"mode":"search","page":2,"query":"synthetic"})json");
+  auto secondMangas=object_array(second,"mangas");require(secondMangas.size()==1,"page 2 count");has(secondMangas[0],"\"url\":\"/fixture/title2\"");has(second,"\"hasNextPage\":false");
+  auto filters=request(7,source);has(filters,"\"values\":[\"All\",\"Second\"]");
+  auto filtered=request(2,source,R"json({"mode":"search","page":1,"query":"synthetic","filters":[{"position":0,"state":1}]})json");has(filtered,"\"url\":\"/fixture/title2\"");
+  auto other=request(2,peer,R"json({"mode":"latest","page":1})json");has(other,"\"title\":\"TSUGI Synthetic Other Title\"");
+  auto preferences=object_array(request(8,source),"preferences");require(preferences.size()==2,"preferences count");has(preferences[0],"\"key\":\"fixture_switch\"");has(preferences[1],"\"key\":\"fixture_layout\"");
+  auto changed=object_array(request(9,source,R"json({"position":0,"key":"fixture_switch","value":true})json"),"preferences");has(changed[0],"\"value\":true");
+  auto peerPrefs=object_array(request(8,peer),"preferences");has(peerPrefs[0],"\"value\":false");
+  auto detail=request(3,source,"{\"manga\":"+mangas[0]+",\"chapters\":[],\"fetchDetails\":true,\"fetchChapters\":true}");
+  has(field_object(detail,"manga"),"\"url\":\"/fixture/title\"");
+  auto chapters=object_array(detail,"chapters");require(chapters.size()==1,"chapter count");
+  has(chapters[0],"\"url\":\"/fixture/chapter\"");has(chapters[0],"\"dateUpload\":1735689600000");has(chapters[0],"\"scanlator\":\"TSUGI Lab\"");
+  auto pages=object_array(request(4,source,"{\"chapter\":"+chapters[0]+"}"),"pages");
+  require(pages.size()==3,"complete ordered page manifest");
+  const char* expected[]={
+    "89504e470d0a1a0a0000000d49484452000000080000000c0802000000d0fc6bca0000001249444154789c637856918715318c4aa023004717ac81d1fc36ca0000000049454e44ae426082",
+    "89504e470d0a1a0a0000000d49484452000000080000000c0802000000d0fc6bca0000001249444154789c6308d8d78415318c4aa02300d78596017e781ae10000000049454e44ae426082",
+    "89504e470d0a1a0a0000000d49484452000000080000000c0802000000d0fc6bca0000001249444154789c6348a9788615318c4aa02300b6aaa8c171965e910000000049454e44ae426082"};
+  for(size_t i=0;i<pages.size();++i){
+    has(pages[i],("\"index\":"+std::to_string(i)).c_str());
+    has(pages[i],("\"url\":\"/fixture/page"+std::to_string(i)+"\"").c_str());
+    auto bytes=request(5,source,"{\"page\":"+pages[i]+"}",2);
+    require(bytes.size()==75&&hex(bytes)==expected[i],"exact full authored PNG bytes");
+  }
+  auto detail2=request(3,source,"{\"manga\":"+secondMangas[0]+",\"chapters\":[],\"fetchDetails\":true,\"fetchChapters\":true}");
+  auto chapter2=object_array(detail2,"chapters");require(chapter2.size()==1,"chapter 2 count");has(chapter2[0],"\"url\":\"/fixture/chapter2\"");has(chapter2[0],"\"dateUpload\":1735776000000");
+  require(request(5,source,R"json({"cover":"https://fixture.invalid/rejected"})json",3)==R"json({"error":"source-request-failed"})json","cover route refused");
+  require(request(7,source,"{bad",3)==R"json({"error":"source-request-failed"})json","bad JSON refused");
+  require(request(1,0)==inv,"same source inventory retained");
+  input.reset();child.wait_clean(10000);drain_err();
+  DWORD avail=0;outEnd=!PeekNamedPipe(out.h,nullptr,0,nullptr,&avail,nullptr)&&GetLastError()==ERROR_BROKEN_PIPE;
+  require(outEnd&&errEnd&&errors.empty(),"exact wire EOF without diagnostics");
+  std::printf("PASS actual adapted Mango ordinary zero-cap contained V2: 18 exact typed frames, three full images, EOF and Job0; total_ms=%llu\n",(unsigned long long)(GetTickCount64()-started));std::fflush(stdout);
 }
 int wmain(int argc,wchar_t**argv){
   try{
     if(argc>1&&std::wstring(argv[1])==L"--grandchild")return 0;
     if(argc>1&&std::wstring(argv[1])==L"--child")return child(argc,argv);
-    const bool runJava=argc==4&&std::wstring(argv[1])==L"--java";
+    const bool runJava=argc==4&&std::wstring(argv[1])==L"--mango";
     check(argc==1||runJava,"parent launch arguments");
     Handle token;check(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"parent token");
     auto u=tokeninfo(token.h,TokenUser);auto user=sidstr(reinterpret_cast<TOKEN_USER*>(u.data())->User.Sid);
@@ -393,12 +491,12 @@ int wmain(int argc,wchar_t**argv){
     check(read_file(root.path/L"data"/L"lpac.txt")==0&&read_file(root.path/L"data"/L"app.txt")==0,"profile writes retained");
     std::puts("PASS: regular AppContainer and LPAC containment, no external traffic or privilege changes.");
     if(runJava){
-      const auto bundle=root.path/L"bundle",data=root.path/L"data";
+      const auto bundle=root.path/L"bundle",data=root.path/L"mango-data";
       check(CreateDirectoryW(bundle.c_str(),&rootAcl.attrs)!=0,"immutable staged bundle");
       stage_java(fs::path(argv[2]),bundle,rootAcl);
-      check(CreateDirectoryW((data/L"tmp").c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"profile").c_str(),&dataAcl.attrs),"private data subdirectories");
+      check(CreateDirectoryW(data.c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"tmp").c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"profile").c_str(),&dataAcl.attrs),"private data subdirectories");
       hostControl();ordinary_controller_smoke(bundle,fs::path(argv[3]),data,profile.sid);emptyListener();hostControl();
-      std::puts("PASS ordinary-only authored Java test; LPAC Java not certified.");
+      std::puts("PASS ordinary-only actual adapted Mango authored fixture; LPAC Java not certified.");
     }
     return 0;
   }catch(const std::exception&){return 1;}
