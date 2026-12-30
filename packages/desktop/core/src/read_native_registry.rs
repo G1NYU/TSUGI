@@ -2,7 +2,7 @@
 //! requests, APK conversion, publisher execution or production activation here.
 use super::{db,source,NativeReaderState,Result};
 use crate::read_runtime::extension_languages::store_catalogue_lab::{self,Document,Package,Warning};
-use crate::bridge::ReadContentWarning;
+use crate::bridge::{ReadAction,ReadContentWarning};
 use rusqlite::{params,OptionalExtension,TransactionBehavior};
 use serde_json::{json,Value};
 use sha2::{Digest,Sha256};
@@ -44,6 +44,10 @@ pub struct RepositoryReview{
     id:String,owner:[u8;16],created:Instant,index:String,direct:String,name:String,
     signer:Option<String>,digest:String,legacy:bool,suggested:Option<String>,packages:BTreeMap<String,Package>,
 }
+/// Native confirmation binds the exact review and fingerprint. The
+/// repository metadata alone never grants trust. Future native dialog creates
+/// this receipt; today only the authored test helper can construct it.
+pub(crate) struct RepositoryConsent{owner:[u8;16],review_id:String,index:String,digest:String,signer:Option<String>,approve_signer:bool}
 impl RepositoryReview{
     pub fn id(&self)->&str{&self.id}
     pub fn preview(&self)->Value{json!({"reviewId":self.id,"indexUrl":self.index,"directIndexUrl":self.direct,"name":self.name,
@@ -53,14 +57,34 @@ impl RepositoryReview{
 }
 #[derive(Clone,Debug,PartialEq,Eq)]
 struct Offer{repo:String,index_sha:String,signer:String,package:String,metadata:Package,sha:String,code:i64,ids:BTreeSet<String>}
-pub struct InstallCandidate{id:String,owner:[u8;16],created:Instant,offer:Offer}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum AdmissionAction{Install,Update}
+impl AdmissionAction{
+    fn from_read(action:&ReadAction)->Result<(Self,&str)>{
+        match action{
+            ReadAction::InstallExtension{package}=>Ok((Self::Install,package)),
+            ReadAction::UpdateExtension{package}=>Ok((Self::Update,package)),
+            _=>Err("Invalid extension admission action.")
+        }
+    }
+    fn label(self)->&'static str{match self{Self::Install=>"install",Self::Update=>"update"}}
+}
+/// Sealed expected asset metadata from an independently verified official
+/// release asset record. The index's JAR URL alone is not digest/size evidence.
+/// Only the authored fixture currently constructs this type; future native
+/// acquisition must establish exact repo/release/asset URL and digest/size.
+pub(crate) struct ExpectedArtifact{owner:[u8;16],offer:Offer,size:usize,action:AdmissionAction}
+pub struct InstallCandidate{id:String,owner:[u8;16],created:Instant,offer:Offer,size:usize,action:AdmissionAction}
+/// Separate native dialog decision for exact reviewed offer and held verification.
+/// No renderer fields or ordinary production constructor can authorize this.
+pub(crate) struct AdmissionConsent{owner:[u8;16],review_id:String,offer:Offer,size:usize,action:AdmissionAction,consumed:bool}
 impl InstallCandidate{
     pub fn id(&self)->&str{&self.id}
     pub fn preview(&self)->Value{
         let o=&self.offer;json!({"reviewId":self.id,"package":o.package,"name":o.metadata.name,"versionName":o.metadata.version,
             "versionCodeLong":o.code.to_string(),"storeIndexUrl":o.repo,"indexSha256":o.index_sha,
             "signingKey":o.signer,"jarUrl":o.metadata.jar_url,"jarSha256":o.sha,"extensionLib":o.metadata.library,
-            "sourceIds":o.ids,"status":"review-required"})
+            "sourceIds":o.ids,"jarBytes":self.size,"action":self.action.label(),"status":"review-required"})
     }
 }
 #[derive(Clone)]
@@ -99,6 +123,11 @@ fn offer(state:&NativeReaderState,repo:&str,package:&str,artifact_sha:&str)->Res
     Ok(Offer{repo:repo.into(),index_sha:digest,signer,package:package.into(),metadata,sha:artifact_sha.into(),code,ids})
 }
 impl NativeReaderState{
+    /// Typed renderer AddStore carries only the requested index. The native
+    /// acquisition/explicit approval caller owns the actual bytes and decision.
+    pub(crate) fn review_add_store_action(&self,action:&ReadAction,bytes:&[u8])->Result<RepositoryReview>{
+        match action{ReadAction::AddStore{index}=>self.review_repository(index,bytes),_=>Err(INVALID)}
+    }
     /// Native actor obtains bytes through its reviewed transport; no caller URL
     /// is accessed by this method and no trust is changed during preview.
     pub fn review_repository(&self,index:&str,bytes:&[u8])->Result<RepositoryReview>{
@@ -111,10 +140,13 @@ impl NativeReaderState{
         };
         Ok(RepositoryReview{id:review_token()?,owner:self.instance,created:Instant::now(),index:index.into(),direct,name,signer,digest,legacy,suggested,packages})
     }
-    /// Only native confirmation supplies approve_signer=true; metadata alone
-    /// must never create an executable trust decision. Exact prior trust is immutable.
-    pub fn commit_repository(&mut self,review:RepositoryReview,review_id:&str,approve_signer:bool)->Result<Value>{
-        if review.owner!=self.instance||review.id!=review_id||review.created.elapsed()>Duration::from_secs(600){return Err("Repository review expired or changed.");}
+    /// Native confirmation, not renderer metadata, grants the exact reviewed
+    /// signing fingerprint. Both review and consent are consumed by value.
+    pub(crate) fn commit_reviewed_repository(&mut self,review:RepositoryReview,consent:RepositoryConsent)->Result<Value>{
+        if review.owner!=self.instance||consent.owner!=self.instance||review.id!=consent.review_id||
+           review.index!=consent.index||review.digest!=consent.digest||review.signer!=consent.signer||
+           review.created.elapsed()>Duration::from_secs(600){return Err("Repository review expired or changed.");}
+        let approve_signer=consent.approve_signer;
         let mut encoded=Vec::with_capacity(review.packages.len());let mut total=0usize;
         for (pkg,metadata) in &review.packages{let text=package_json(metadata)?;total=total.checked_add(text.len()).ok_or(INVALID)?;
             if total>MAX_REPO_METADATA{return Err("Reader repository metadata exceeded its size limit.");}encoded.push((pkg,text));}
@@ -142,6 +174,14 @@ impl NativeReaderState{
         db(tx.commit())?;
         Ok(json!({"extensionStore":{"indexUrl":review.index,"name":review.name,"badgeLabel":null,"signingKey":review.signer,
             "isLegacy":review.legacy,"trusted":approved.is_some()}}))
+    }
+    /// Compatibility for authored metadata-only actor tests. Never compiled
+    /// into a normal app, and no renderer route exposes this boolean.
+    #[cfg(test)]
+    pub(crate) fn commit_repository(&mut self,review:RepositoryReview,review_id:&str,approve_signer:bool)->Result<Value>{
+        let consent=RepositoryConsent{owner:review.owner,review_id:review_id.into(),index:review.index.clone(),
+            digest:review.digest.clone(),signer:review.signer.clone(),approve_signer};
+        self.commit_reviewed_repository(review,consent)
     }
     pub fn stores(&self)->Result<Value>{
         let mut q=db(self.db.prepare("SELECT index_url,name,signer,approved_signer,legacy FROM extension_repo WHERE registered=1 ORDER BY index_url"))?;
@@ -213,9 +253,9 @@ impl NativeReaderState{
         }
         Ok(json!({"nodes":nodes,"totalCount":total,"languageMetadataIncomplete":incomplete}))
     }
-    /// Metadata-only review. Native caller supplies SHA of exact obtained
-    /// artifact, and must independently verify signer/manifest/source inventory.
-    pub fn review_install_candidate(&self,repo:Option<&str>,package:&str,artifact_sha:&str)->Result<InstallCandidate>{
+    // Internal lookup only: a digest alone never creates acquisition or
+    // activation authority. Callers must also prove official asset metadata.
+    fn resolve_offer(&self,repo:Option<&str>,package:&str,artifact_sha:&str)->Result<Offer>{
         let actual_repo=if let Some(repo)=repo{repo.to_owned()}else if let Some(a)=active(self,package)?{a.repo}
         else{
             let mut q=db(self.db.prepare("SELECT e.repo FROM extension_offer e JOIN extension_repo r ON r.index_url=e.repo WHERE e.package=?1 AND r.registered=1 ORDER BY e.repo LIMIT 2"))?;
@@ -223,14 +263,31 @@ impl NativeReaderState{
             let rows=db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
             if rows.len()!=1{return Err("Choose an exact extension repository before installation.");}rows[0].clone()
         };
-        Ok(InstallCandidate{id:review_token()?,owner:self.instance,created:Instant::now(),offer:offer(self,&actual_repo,package,artifact_sha)?})
+        offer(self,&actual_repo,package,artifact_sha)
+    }
+    fn check_action(&self,action:AdmissionAction,o:&Offer)->Result<()>{
+        match (action,active(self,&o.package)?){
+            (AdmissionAction::Install,None)=>Ok(()),
+            (AdmissionAction::Update,Some(old)) if old.repo==o.repo&&old.signer==o.signer&&o.code>old.code=>Ok(()),
+            _=>Err("Extension install/update request no longer matches installed state.")
+        }
+    }
+    /// Native metadata review binds typed user intent to sealed exact asset
+    /// identity. No downloaded bytes and no renderer digest can substitute it.
+    pub(crate) fn review_install_action(&self,action:&ReadAction,expected:ExpectedArtifact)->Result<InstallCandidate>{
+        let (kind,package)=AdmissionAction::from_read(action)?;
+        let o=expected.offer;
+        if expected.owner!=self.instance||expected.action!=kind||package!=o.package||expected.size==0||expected.size>32*1024*1024
+            ||self.resolve_offer(None,package,&o.sha)?!=o{return Err(INVALID);}
+        self.check_action(kind,&o)?;
+        Ok(InstallCandidate{id:review_token()?,owner:self.instance,created:Instant::now(),offer:o,size:expected.size,action:kind})
     }
     pub fn recheck_install_candidate(&self,candidate:&InstallCandidate,review_id:&str)->Result<()>{
         if candidate.owner!=self.instance||candidate.id!=review_id||candidate.created.elapsed()>Duration::from_secs(600)
             ||offer(self,&candidate.offer.repo,&candidate.offer.package,&candidate.offer.sha)?!=candidate.offer {
             return Err("Extension install review expired or changed.");
         }
-        Ok(())
+        self.check_action(candidate.action,&candidate.offer)
     }
     // Read-only inventory of genuinely activated records, never catalogue-only
     // IDs. The actual host must independently verify runtime inventory before use.
@@ -263,9 +320,9 @@ impl NativeReaderState{
 /// No normal constructor or renderer action exists; a future approved contained
 /// verifier must independently prove signer, manifest and actual runtime source IDs.
 pub(crate) struct VerifiedAdmission{
-    owner:[u8;16],offer:Offer,jar:std::fs::File,root:super::storage::RootPin,artifact_path:std::path::PathBuf,entrypoint:String
+    owner:[u8;16],review_id:String,offer:Offer,size:usize,jar:std::fs::File,root:super::storage::RootPin,artifact_path:std::path::PathBuf,entrypoint:String,consumed:bool
 }
-fn hash_pinned_artifact(file:&mut std::fs::File)->Result<String>{
+fn hash_pinned_artifact(file:&mut std::fs::File)->Result<(String,usize)>{
     use std::io::{Read,Seek};
     super::storage::verify_file_handle(file,true)?;
     file.rewind().map_err(|_|INVALID)?;
@@ -274,7 +331,7 @@ fn hash_pinned_artifact(file:&mut std::fs::File)->Result<String>{
         size+=n;if size>32*1024*1024{return Err(INVALID);}h.update(&buf[..n]);}
     if size==0{return Err(INVALID);}
     file.rewind().map_err(|_|INVALID)?;
-    Ok(h.finalize().iter().map(|b|format!("{b:02x}")).collect())
+    Ok((h.finalize().iter().map(|b|format!("{b:02x}")).collect(),size))
 }
 fn java_entrypoint(value:&str)->bool{
     value.len()<=512&&value.contains('.')&&value.split('.').all(|part|{
@@ -285,11 +342,13 @@ fn java_entrypoint(value:&str)->bool{
 impl NativeReaderState{
     /// Only a sealed native verified receipt can reach this transaction. No
     /// production constructor exists until the contained verifier is integrated.
-    pub(crate) fn activate_verified_candidate(&mut self,candidate:&InstallCandidate,review_id:&str,verified:&mut VerifiedAdmission)->Result<()>{
-        self.recheck_install_candidate(candidate,review_id)?;
+    pub(crate) fn activate_verified_candidate(&mut self,candidate:&InstallCandidate,consent:&mut AdmissionConsent,verified:&mut VerifiedAdmission)->Result<()>{
+        self.recheck_install_candidate(candidate,&consent.review_id)?;
         let o=&candidate.offer;
         let expected_name=format!("{}.jar",o.sha);
-        if verified.owner!=self.instance||&verified.offer!=o||hash_pinned_artifact(&mut verified.jar)?!=o.sha
+        if consent.consumed||verified.consumed||consent.owner!=self.instance||&consent.offer!=o||consent.size!=candidate.size
+            ||consent.action!=candidate.action||verified.owner!=self.instance||verified.review_id!=candidate.id||&verified.offer!=o
+            ||verified.size!=candidate.size||hash_pinned_artifact(&mut verified.jar)?!=(o.sha.clone(),candidate.size)
             ||verified.artifact_path.parent()!=Some(verified.root.path())
             ||verified.artifact_path.file_name().and_then(|n|n.to_str())!=Some(expected_name.as_str())
             ||!verified.root.path().is_absolute()||!java_entrypoint(&verified.entrypoint){return Err(INVALID);}
@@ -305,7 +364,10 @@ impl NativeReaderState{
             if owner.as_deref().is_some_and(|p|p!=o.package){return Err("Source identity collision.");}
             db(tx.execute("INSERT OR IGNORE INTO extension_source(id,package) VALUES(?1,?2)",params![id,o.package]))?;
         }
-        db(tx.commit())?;Ok(())
+        db(tx.commit())?;
+        // A failed transaction leaves the exact consent and receipt retryable;
+        // success burns both even if a caller attempts same-offer replay.
+        consent.consumed=true;verified.consumed=true;Ok(())
     }
 }
 
@@ -332,13 +394,29 @@ mod tests{
     const REPO:&str="https://fixture.invalid/index.pb";
     const PKG:&str="eu.kanade.tachiyomi.extension.en.tsugilab";
     fn register(s:&mut NativeReaderState,repo:&str,bytes:&[u8],approve:bool){
-        let review=s.review_repository(repo,bytes).unwrap();let token=review.id().to_owned();
+        let action:ReadAction=serde_json::from_value(json!({"kind":"add-store","index":repo})).unwrap();
+        let review=s.review_add_store_action(&action,bytes).unwrap();let token=review.id().to_owned();
         s.commit_repository(review,&token,approve).unwrap();
+    }
+    // Only owned fixtures construct asset metadata. A future normal constructor
+    // must verify the exact official release/asset record and canonical URL.
+    fn request(s:&NativeReaderState,repo:Option<&str>,package:&str,bytes:&[u8],kind:AdmissionAction)->Result<InstallCandidate>{
+        let action:ReadAction=serde_json::from_value(json!({"kind":format!("{}-extension",kind.label()),"package":package})).map_err(|_|INVALID)?;
+        let offer=s.resolve_offer(repo,package,&sha(bytes))?;
+        let expected=ExpectedArtifact{owner:s.instance,offer,size:bytes.len(),action:kind};
+        s.review_install_action(&action,expected)
+    }
+    fn approved(candidate:&InstallCandidate,verified:&VerifiedAdmission)->AdmissionConsent{
+        assert_eq!(verified.review_id,candidate.id);
+        assert_eq!(verified.owner,candidate.owner);
+        assert_eq!(verified.offer,candidate.offer);
+        assert_eq!(verified.size,candidate.size);
+        AdmissionConsent{owner:candidate.owner,review_id:candidate.id.clone(),offer:candidate.offer.clone(),size:candidate.size,action:candidate.action,consumed:false}
     }
     // This verifier executes only the authored fixture class and is compiled
     // solely in a disposable CI test. No production constructor for this receipt.
     fn verify_owned(candidate:&InstallCandidate,stage:&Path,bytes:&[u8],java:&Path,verifier:&Path)->Result<VerifiedAdmission>{
-        let o=&candidate.offer;if bytes.len()>32*1024*1024||sha(bytes)!=o.sha{return Err(INVALID);}
+        let o=&candidate.offer;if bytes.len()!=candidate.size||bytes.len()>32*1024*1024||sha(bytes)!=o.sha{return Err(INVALID);}
         let root=super::super::storage::pin_root(stage)?;
         let path=root.path().join(format!("{}.jar",o.sha));
         let mut options=OpenOptions::new();options.write(true).create_new(true);
@@ -348,7 +426,7 @@ mod tests{
             Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>{},Err(_)=>return Err(INVALID),
         }
         let mut jar=super::super::storage::pinned_file(&path,false,true)?;
-        if hash_pinned_artifact(&mut jar)?!=o.sha{return Err(INVALID);}
+        if hash_pinned_artifact(&mut jar)?!=(o.sha.clone(),candidate.size){return Err(INVALID);}
         let version_code=o.code.to_string();let lib=o.metadata.library.as_deref().ok_or(INVALID)?;
         let out=Command::new(java).env_remove("JAVA_TOOL_OPTIONS").env_remove("JDK_JAVA_OPTIONS").env_remove("_JAVA_OPTIONS")
             .arg("-cp").arg(verifier).arg("VerifyJar").arg(&path)
@@ -357,10 +435,10 @@ mod tests{
         let text=std::str::from_utf8(&out.stdout).map_err(|_|INVALID)?;
         let v=text.trim_end_matches(['\r','\n']).split('\t').collect::<Vec<_>>();
         if v.len()!=9||v[0]!="ADMISSION"||v[1]!=o.sha||v[2]!=o.signer||v[3]!=o.package||v[4]!=version_code||v[5]!=o.metadata.version
-            ||v[6]!=lib||v[7]!="fixture.SourceFactory"||v[8].split(',').map(str::to_owned).collect::<BTreeSet<_>>()!=o.ids||hash_pinned_artifact(&mut jar)?!=o.sha{
+            ||v[6]!=lib||v[7]!="fixture.SourceFactory"||v[8].split(',').map(str::to_owned).collect::<BTreeSet<_>>()!=o.ids||hash_pinned_artifact(&mut jar)?!=(o.sha.clone(),candidate.size){
             return Err("Owned signed fixture receipt disagrees.");
         }
-        Ok(VerifiedAdmission{owner:candidate.owner,offer:o.clone(),jar,root,artifact_path:path,entrypoint:v[7].into()})
+        Ok(VerifiedAdmission{owner:candidate.owner,review_id:candidate.id.clone(),offer:o.clone(),size:candidate.size,jar,root,artifact_path:path,entrypoint:v[7].into(),consumed:false})
     }
     #[test]
     fn native_registry_owned_signed_and_repository_dto(){
@@ -376,11 +454,12 @@ mod tests{
         let index=fixture_index(&signer,PKG,106001,&ids);
         let bytes=|name:&str|fs::read(fixture.join(format!("{name}.jar"))).unwrap();
         let before=fs::read(profile.join("reader.sqlite")).unwrap();
-        let review=s.review_repository(REPO,&index).unwrap();
+        let action:ReadAction=serde_json::from_value(json!({"kind":"add-store","index":REPO})).unwrap();
+        let review=s.review_add_store_action(&action,&index).unwrap();
         assert_eq!(s.stores().unwrap()["totalCount"],0);assert_eq!(fs::read(profile.join("reader.sqlite")).unwrap(),before);
         let token=review.id().to_owned();
         s.commit_repository(review,&token,false).unwrap();
-        assert!(s.review_install_candidate(Some(REPO),PKG,&sha(&bytes("v1"))).is_err());
+        assert!(request(&s,Some(REPO),PKG,&bytes("v1"),AdmissionAction::Install).is_err());
         register(&mut s,REPO,&index,true);
         let dispatch=|s:&mut NativeReaderState,v:Value| crate::read_native_state_dispatch::dispatch(s,serde_json::from_value(v).unwrap(),None).ok().unwrap().unwrap();
         let stores=dispatch(&mut s,json!({"kind":"stores"}));assert_eq!(stores["nodes"][0]["trusted"],true);
@@ -398,54 +477,84 @@ mod tests{
         assert_eq!(s.extension_catalogue(0,"",Some("https://legacy.invalid/repo.json"),&[],None,false,false,None).unwrap()["totalCount"],0);
         let rows=s.extension_catalogue(0,"legacy",None,&["en".into()],None,false,false,None).unwrap();
         assert_eq!(rows["nodes"][0]["admission"],"metadata-only");
-        assert!(s.review_install_candidate(None,"eu.kanade.tachiyomi.extension.en.legacy",&"0".repeat(64)).is_err());
+        assert!(request(&s,None,"eu.kanade.tachiyomi.extension.en.legacy",&bytes("v1"),AdmissionAction::Install).is_err());
         let other_repo="https://other.invalid/index.pb";register(&mut s,other_repo,&index,true);
-        assert!(s.review_install_candidate(None,PKG,&sha(&bytes("v1"))).is_err());
+        assert!(request(&s,None,PKG,&bytes("v1"),AdmissionAction::Install).is_err());
         s.remove_repository(other_repo).unwrap();
         for bad in ["unsigned","extra","tampered","wrong-signer","bad-manifest","bad-class"]{
-            let data=bytes(bad);let candidate=s.review_install_candidate(Some(REPO),PKG,&sha(&data)).unwrap();
+            let data=bytes(bad);let candidate=request(&s,Some(REPO),PKG,&data,AdmissionAction::Install).unwrap();
             assert!(verify_owned(&candidate,&stage,&data,&java,&verifier).is_err(),"{bad}");
         }
-        let data=bytes("v1");let candidate=s.review_install_candidate(None,PKG,&sha(&data)).unwrap();
+        let data=bytes("v1");
+        let install:ReadAction=serde_json::from_value(json!({"kind":"install-extension","package":PKG})).unwrap();
+        let update:ReadAction=serde_json::from_value(json!({"kind":"update-extension","package":PKG})).unwrap();
+        let exact=s.resolve_offer(None,PKG,&sha(&data)).unwrap();
+        let wrong_kind=ExpectedArtifact{owner:s.instance,offer:exact.clone(),size:data.len(),action:AdmissionAction::Update};
+        assert!(s.review_install_action(&install,wrong_kind).is_err());
+        let wrong_package=ExpectedArtifact{owner:s.instance,offer:exact.clone(),size:data.len(),action:AdmissionAction::Install};
+        assert!(s.review_install_action(&update,wrong_package).is_err());
+        let wrong_size=ExpectedArtifact{owner:s.instance,offer:exact,size:data.len()+1,action:AdmissionAction::Install};
+        let wrong_size=s.review_install_action(&install,wrong_size).unwrap();
+        assert!(verify_owned(&wrong_size,&stage,&data,&java,&verifier).is_err());
+        let candidate=request(&s,None,PKG,&data,AdmissionAction::Install).unwrap();
         let mut verified=verify_owned(&candidate,&stage,&data,&java,&verifier).unwrap();
+        let mut consent=approved(&candidate,&verified);
+        consent.size+=1;
+        assert!(s.activate_verified_candidate(&candidate,&mut consent,&mut verified).is_err());
+        consent.size-=1;
+        assert_eq!(candidate.preview()["jarBytes"],data.len());
+        assert_eq!(candidate.preview()["action"],"install");
+        assert!(request(&s,None,PKG,&data,AdmissionAction::Update).is_err());
+        let unrelated=request(&s,None,PKG,&data,AdmissionAction::Install).unwrap();
+        assert!(s.activate_verified_candidate(&unrelated,&mut consent,&mut verified).is_err());
         // A receipt tied to another private profile/instance cannot activate
         // an identical offer, even though its bytes and signature are valid.
         {
             let other_profile=parent.path().join("native-reader-other-profile");
             let (mut other,_)=crate::read_native_state_dispatch::open_private_reader(&other_profile).unwrap();
             register(&mut other,REPO,&index,true);
-            let other_candidate=other.review_install_candidate(None,PKG,&sha(&data)).unwrap();
-            assert!(other.activate_verified_candidate(&other_candidate,other_candidate.id(),&mut verified).is_err());
+            let other_candidate=request(&other,None,PKG,&data,AdmissionAction::Install).unwrap();
+            assert!(other.activate_verified_candidate(&other_candidate,&mut consent,&mut verified).is_err());
             assert!(active(&other,PKG).unwrap().is_none());
         }
         let changed=fixture_index(&signer,PKG,106002,&ids);register(&mut s,REPO,&changed,false);
-        assert!(s.activate_verified_candidate(&candidate,candidate.id(),&mut verified).is_err());
+        assert!(s.activate_verified_candidate(&candidate,&mut consent,&mut verified).is_err());
         assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],1);
         register(&mut s,REPO,&index,false);
-        let candidate=s.review_install_candidate(Some(REPO),PKG,&sha(&data)).unwrap();
+        let candidate=request(&s,Some(REPO),PKG,&data,AdmissionAction::Install).unwrap();
+        assert!(s.activate_verified_candidate(&candidate,&mut consent,&mut verified).is_err());
+        let mut verified=verify_owned(&candidate,&stage,&data,&java,&verifier).unwrap();
+        let mut consent=approved(&candidate,&verified);
         // Force actual SQLite transaction abort after package insert and first
         // source insertion. No partial installed record or source survives.
         s.db.execute_batch("CREATE TEMP TRIGGER fail_second_source BEFORE INSERT ON extension_source WHEN NEW.id='9223372036854775807' BEGIN SELECT RAISE(ABORT,'fixture atomic rollback'); END;").unwrap();
-        assert!(s.activate_verified_candidate(&candidate,candidate.id(),&mut verified).is_err());
+        assert!(s.activate_verified_candidate(&candidate,&mut consent,&mut verified).is_err());
         assert!(active(&s,PKG).unwrap().is_none());
         assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],1);
         s.db.execute_batch("DROP TRIGGER fail_second_source;").unwrap();
-        s.activate_verified_candidate(&candidate,candidate.id(),&mut verified).unwrap();
+        assert!(!consent.consumed&&!verified.consumed);
+        s.activate_verified_candidate(&candidate,&mut consent,&mut verified).unwrap();
+        assert!(consent.consumed&&verified.consumed);
+        assert!(s.activate_verified_candidate(&candidate,&mut consent,&mut verified).is_err());
         let sources=s.registry_source_inventory().unwrap();
         assert_eq!(sources["totalCount"],3);
         assert!(sources["nodes"].as_array().unwrap().iter().any(|r|r["id"]==i64::MIN.to_string()));
         assert!(sources["nodes"].as_array().unwrap().iter().any(|r|r["id"]==i64::MAX.to_string()));
-        assert!(s.review_install_candidate(None,PKG,&sha(&bytes("same-version"))).is_err());
+        assert!(request(&s,None,PKG,&bytes("same-version"),AdmissionAction::Update).is_err());
         register(&mut s,REPO,&changed,false);
         assert_eq!(s.extension_catalogue(0,"fixture",None,&[],Some(true),true,false,None).unwrap()["totalCount"],1);
-        let data=bytes("v2");let candidate=s.review_install_candidate(None,PKG,&sha(&data)).unwrap();
+        let data=bytes("v2");
+        assert!(request(&s,None,PKG,&data,AdmissionAction::Install).is_err());
+        let candidate=request(&s,None,PKG,&data,AdmissionAction::Update).unwrap();
         let mut verified2=verify_owned(&candidate,&stage,&data,&java,&verifier).unwrap();
-        s.activate_verified_candidate(&candidate,candidate.id(),&mut verified2).unwrap();
-        register(&mut s,REPO,&index,false);assert!(s.review_install_candidate(None,PKG,&sha(&bytes("v1"))).is_err());
+        let mut consent2=approved(&candidate,&verified2);
+        s.activate_verified_candidate(&candidate,&mut consent2,&mut verified2).unwrap();
+        assert!(consent2.consumed&&verified2.consumed);
+        register(&mut s,REPO,&index,false);assert!(request(&s,None,PKG,&bytes("v1"),AdmissionAction::Update).is_err());
         let fewer=fixture_index(&signer,PKG,106003,&ids[..1]);register(&mut s,REPO,&fewer,false);
-        assert!(s.review_install_candidate(None,PKG,&sha(&bytes("removed-source"))).is_err());
+        assert!(request(&s,None,PKG,&bytes("removed-source"),AdmissionAction::Update).is_err());
         let conflicting=fixture_index(&signer,&format!("{PKG}other"),106001,&ids[..1]);register(&mut s,other_repo,&conflicting,false);
-        assert!(s.review_install_candidate(Some(other_repo),&format!("{PKG}other"),&sha(&bytes("other"))).is_err());
+        assert!(request(&s,Some(other_repo),&format!("{PKG}other"),&bytes("other"),AdmissionAction::Install).is_err());
         let wrong=fixture_index(&"0".repeat(64),PKG,106003,&ids);
         let r=s.review_repository(REPO,&wrong).unwrap();let token=r.id().to_owned();assert!(s.commit_repository(r,&token,true).is_err());
         // Unregister must never uninstall or lose source ownership.
