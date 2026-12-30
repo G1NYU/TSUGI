@@ -8,6 +8,13 @@
     permissions:
       contents: read
       actions: read
+    env:
+      RENDERER_ID: '18266271178'
+      RENDERER_NAME: 'native-reader-tracker-verified-renderer'
+      RENDERER_DIGEST: '9045dcab655a0eaaceadfc1d12fbc6754d9d8f1dd1fe9f24af733a31e32bef87'
+      RENDERER_RUN: '52811630644'
+      RENDERER_HEAD: 'cf1eab61c7d3e4a4c3b4fe5c34a0eab79d17f0a7'
+      RENDERER_SOURCE: 'b0750271c52ad75ac6ad6c703830340313f16782'
     defaults:
       run:
         shell: pwsh
@@ -31,7 +38,6 @@
           NATIVE_DIGEST: ${{ needs.native-app.outputs.app_digest }}
           HELPER_ID: ${{ needs.machine-helper.outputs.helper_id }}
           HELPER_DIGEST: ${{ needs.machine-helper.outputs.helper_digest }}
-          # Producer-approved renderer pin supplied by enclosing workflow env.
         run: |
           $ErrorActionPreference='Stop'
           function Fetch-Exact([string]$Id,[string]$Name,[string]$Digest,[string]$Run,[string]$Commit,[string]$Dest) {
@@ -46,7 +52,7 @@
           }
           Fetch-Exact $env:NATIVE_ID 'native-reader-production-app' $env:NATIVE_DIGEST $env:GITHUB_RUN_ID $env:GITHUB_SHA 'native-output'
           Fetch-Exact $env:HELPER_ID 'native-reader-parity-machine-helper' $env:HELPER_DIGEST $env:GITHUB_RUN_ID $env:GITHUB_SHA 'machine-helper'
-          Fetch-Exact $env:RENDERER_ID $env:RENDERER_NAME $env:RENDERER_DIGEST $env:RENDERER_RUN $env:RENDERER_SOURCE 'renderer-output'
+          Fetch-Exact $env:RENDERER_ID $env:RENDERER_NAME $env:RENDERER_DIGEST $env:RENDERER_RUN $env:RENDERER_HEAD 'renderer-output'
           $prior=gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/v1.1.11" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $prior.id -ne 503955243 -or $prior.target_commitish -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or $prior.draft -or $prior.prerelease -or $prior.assets.Count -ne 3) {throw 'Public predecessor changed'}
           $pins=@{
