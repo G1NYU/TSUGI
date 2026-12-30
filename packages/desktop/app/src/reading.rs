@@ -373,12 +373,12 @@ impl Worker {
             let redo_root = data.with_file_name("reading-redo");
             let mut novels = reading_novels::NovelAccess::new(data.join("novel-source-approvals.json"));
             let mut automatic: Option<TrackerActor> = None;
-            let mut chapter = None;
-            let mut cleanup = None;
-            let mut image_cleanup = None;
-            let mut preferences = None;
-            let mut local_import = None;
-            let mut mihon_import = None;
+            let mut chapter:Option<(i32, String, ChapterPages)> = None;
+            let mut cleanup:Option<DownloadCleanupReview> = None;
+            let mut image_cleanup:Option<ImageCacheCleanupReview> = None;
+            let mut preferences:Option<SourcePreferencesReview> = None;
+            let mut local_import:Option<LocalImportReview> = None;
+            let mut mihon_import:Option<MihonImportReview> = None;
             let mut serial = 0u64;
             while !stopped.load(Ordering::Acquire) {
                 #[cfg(feature="native-reader-fixture-lab")]

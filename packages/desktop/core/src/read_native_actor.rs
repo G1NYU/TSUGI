@@ -279,6 +279,7 @@ impl NativeReaderActor{
         let target=self.state.manga_target(id)?;self.guard_source(&target.source)?;
         let descriptor=self.transport.descriptor(&self.state,&target.source);
         if descriptor.as_ref().ok().and_then(|d|self.state.load_source_permissions(d).ok().flatten()).is_none(){
+            let _=self.transport.close_if_source(&target.source);
             let mut cached=self.state.cached_manga(id)?;cached["cachedOnly"]=json!(true);
             cached["sourceUnavailable"]=json!("Source permission or current reviewed route is unavailable.");return data(cached)
         }

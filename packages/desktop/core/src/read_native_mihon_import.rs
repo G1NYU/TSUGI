@@ -26,7 +26,7 @@ impl NativeMihonImportReview{
         let mut v=self.plan.preview.clone();v["reviewId"]=json!(self.id);v
     }
     pub(crate) fn description(&self)->String{
-        format!("Merge {} reviewed manga entries into the native Reader library?\n\n{} titles and {} chapters cannot be matched to a currently admitted remote source and will be skipped. Existing metadata, newer reading progress, bookmarks, downloads and local files are preserved. Missing remote titles and chapters are stored as backup metadata; refresh the source before opening them. Partial pages without a verified existing chapter manifest are skipped. Tracker references are not imported.\n\nThe merge is an atomic local database transaction; failure leaves the existing library unchanged. No sources, extensions, accounts or network connections are added.",
+        format!("Merge {} reviewed manga entries into the native Reader library?\n\n{} titles and {} chapters cannot be matched to a currently admitted remote source and will be skipped. Existing metadata, newer reading progress, bookmarks, downloads and local files are preserved. Missing remote titles and chapters are stored as backup metadata; refresh the source before opening them. Mihon backup page offsets have no original page-manifest fingerprint and are skipped; existing exact native page positions are kept. Tracker references are not imported.\n\nThe merge is an atomic local database transaction; failure leaves the existing library unchanged. No sources, extensions, accounts or network connections are added.",
             self.plan.preview["importableTitles"].as_u64().unwrap_or(0),self.plan.preview["skippedTitles"].as_u64().unwrap_or(0),self.plan.preview["skippedChapters"].as_u64().unwrap_or(0))
     }
 }
@@ -63,7 +63,7 @@ fn chapter_before(conn:&Connection,manga:i32,loc:&str)->Result<Option<ChapterBef
         |r|Ok(ChapterBefore{id:r.get(0)?,name:r.get(1)?,read:r.get(2)?,bookmark:r.get(3)?,page:r.get(4)?,count:r.get(5)?,at:r.get(6)?,manifest:r.get(7)?})).optional())
 }
 struct Progress{read:bool,bookmark:bool,page:i32,at:i64,partial_skipped:bool,history_added:bool}
-fn progress(c:&MihonImportChapter,before:Option<&ChapterBefore>,partial:bool)->Result<Progress>{
+fn progress(c:&MihonImportChapter,before:Option<&ChapterBefore>,_partial:bool)->Result<Progress>{
     // Mihon input uses seconds; native history uses milliseconds.
     let at=c.last_read_at.parse::<i64>().map_err(|_|INVALID)?.checked_mul(1000).ok_or(INVALID)?;
     let previous_at=before.map_or(0,|p|p.at);
@@ -71,13 +71,12 @@ fn progress(c:&MihonImportChapter,before:Option<&ChapterBefore>,partial:bool)->R
     let read=before.is_some_and(|p|p.read)||(recent&&c.read);
     let bookmark=before.is_some_and(|p|p.bookmark)||c.bookmark;
     let previous_page=before.map_or(0,|p|p.page);
-    // Never invent a page count or a manifest. Imported partial positions
-    // are meaningful only on a currently verified exact existing chapter.
-    let page_allowed=partial&&recent&&!read&&!c.read&&before.is_some_and(|p|
-        p.count.is_some_and(|n|c.page<n)&&p.manifest.as_ref().is_some_and(|d|d.len()==32&&d.iter().any(|b|*b!=0)));
-    let page=if page_allowed{previous_page.max(c.page)}else{previous_page};
-    Ok(Progress{read,bookmark,page,at:previous_at.max(at),
-        partial_skipped:!c.read&&c.page>0&&(!page_allowed||c.page<previous_page),history_added:at>previous_at})
+    // The portable Mihon input has no originating page-manifest digest.
+    // Even matching current chapter URL/count cannot prove identical page order.
+    // Preserve all existing native positions; report incoming partial offsets
+    // as skipped instead of guessing or silently claiming exact restoration.
+    Ok(Progress{read,bookmark,page:previous_page,at:previous_at.max(at),
+        partial_skipped:!c.read&&c.page>0,history_added:at>previous_at})
 }
 fn plan(conn:&Connection,input:&MihonImportInput)->Result<Plan>{
     let library_count:i64=db(conn.query_row("SELECT count(*) FROM manga WHERE in_library=1",[],|r|r.get(0)))?;
@@ -136,7 +135,7 @@ fn plan(conn:&Connection,input:&MihonImportInput)->Result<Plan>{
     }
     if existing.len().checked_add(additions).is_none_or(|n|n>100){return Err("The combined library exceeds the 100-category import limit.")}
     let preview=json!({"rows":rows,"categories":categories.keys().collect::<Vec<_>>(),
-        "includesTrackers":false,"includesPartialPages":input.include_partial_pages,"requestedTrackers":input.include_trackers,
+        "includesTrackers":false,"includesPartialPages":false,"requestedTrackers":input.include_trackers,"requestedPartialPages":input.include_partial_pages,
         "importableTitles":imported_titles,"skippedTitles":skipped_titles,"skippedChapters":skipped_chapters,"trackerSkipped":skipped_trackers,
         "atomic":true,"nativeMetadataOnly":true});
     Ok(Plan{titles,categories,library_count,chapter_count,preview})
@@ -144,6 +143,7 @@ fn plan(conn:&Connection,input:&MihonImportInput)->Result<Plan>{
 impl NativeReaderState{
     pub(crate) fn review_mihon_import(&self,input:MihonImportInput)->Result<NativeMihonImportReview>{
         if self.session.is_some(){return Err("Close the current chapter before importing a backup.")}
+        if db(self.db.query_row("SELECT EXISTS(SELECT 1 FROM download WHERE state=1)",[],|r|r.get::<_,bool>(0)))?{return Err("Pause active chapter downloads before importing a backup.")}
         validate_native(&input)?;
         let plan=plan(&self.db,&input)?;
         let mut entropy=[0u8;16];getrandom::fill(&mut entropy).map_err(|_|INVALID)?;
@@ -153,6 +153,7 @@ impl NativeReaderState{
     pub(crate) fn apply_mihon_import(&mut self,review:NativeMihonImportReview)->Result<Value>{
         if self.session.is_some()||review.instance!=self.instance||review.created.elapsed()>Duration::from_secs(600){return Err(STALE)}
         let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        if db(tx.query_row("SELECT EXISTS(SELECT 1 FROM download WHERE state=1)",[],|r|r.get::<_,bool>(0)))?{return Err(STALE)}
         let current=plan(&tx,&review.input)?;
         if current!=review.plan{return Err(STALE)}
         let mut categories=BTreeMap::new();
@@ -244,7 +245,7 @@ mod tests{
             ],"Original");
             let review=s.review_mihon_import(request()).unwrap();let preview=review.preview();
             assert_eq!(preview["importableTitles"],2);assert_eq!(preview["skippedTitles"],2);assert_eq!(preview["skippedChapters"],2);
-            assert_eq!(preview["rows"][0]["partialSkipped"],1);assert_eq!(preview["rows"][2]["state"],"local-files-required");
+            assert_eq!(preview["rows"][0]["partialSkipped"],2);assert_eq!(preview["includesPartialPages"],false);assert_eq!(preview["rows"][2]["state"],"local-files-required");
             assert_eq!(preview["rows"][3]["state"],"unresolved-source");assert_eq!(preview["includesTrackers"],false);
             assert_eq!(preview["trackerSkipped"],4);
             s.db.execute("UPDATE chapter SET last_read_at=10500 WHERE id=?1",[existing]).unwrap();
@@ -254,7 +255,7 @@ mod tests{
             let applied=s.apply_mihon_import(review).unwrap();assert_eq!(applied["status"],"imported");
             assert_eq!(s.library_page(0).unwrap()["totalCount"],2);
             let m=s.cached_manga(manga).unwrap();assert_eq!(m["manga"]["title"],"Existing exact metadata");assert_eq!(m["chapters"].as_array().unwrap().len(),3);
-            let c=s.chapter(existing).unwrap();assert_eq!(c["lastPageRead"],3);assert_eq!(c["lastReadAt"],"11000");assert_eq!(c["isBookmarked"],true);
+            let c=s.chapter(existing).unwrap();assert_eq!(c["lastPageRead"],2);assert_eq!(c["lastReadAt"],"11000");assert_eq!(c["isBookmarked"],true);
             assert_eq!(s.manga_target(manga).unwrap().raw["memo"]["native"],"kept");
             assert_eq!(s.chapter_target(existing).unwrap().raw["memo"]["native"],"kept");
             let receipt:String=s.db.query_row("SELECT receipt FROM download WHERE chapter_id=?1",[existing],|r|r.get(0)).unwrap();
@@ -272,7 +273,7 @@ mod tests{
             s.apply_mihon_import(review).unwrap();assert_eq!(s.library_page(0).unwrap()["totalCount"],2);
         }
         let s=NativeReaderState::open(&path).unwrap();assert_eq!(s.library_page(0).unwrap()["totalCount"],2);
-        assert_eq!(s.chapter(existing).unwrap()["lastPageRead"],3);assert_eq!(s.chapter(existing).unwrap()["isBookmarked"],true);
+        assert_eq!(s.chapter(existing).unwrap()["lastPageRead"],2);assert_eq!(s.chapter(existing).unwrap()["isBookmarked"],true);
         assert_eq!(s.cached_manga(manga).unwrap()["chapters"].as_array().unwrap().len(),3);
         assert_eq!(s.db.query_row("SELECT count(*) FROM local_asset",[],|r|r.get::<_,i64>(0)).unwrap(),0);
     }
