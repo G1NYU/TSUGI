@@ -1,0 +1,53 @@
+name: Private callback-aware authored Reader fixture bundle producer
+on:
+  push:
+    branches: [research/tsugi-reader-callback-bundle-lab]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  authored-bundle:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/reader-callback-bundle-lab
+      - name: Download exact accepted synthetic artifact (no publisher JAR)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52775050590'
+          if ($run.head_sha -cne '29dd3888937d2c09c8fca0e615fdbac13a838d01' -or $run.status -cne 'completed' -or $run.conclusion -cne 'success') {throw 'Wrong or unaccepted producer'}
+          $artifact=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18251545759'
+          if ($artifact.name -cne 'pruned-mango-authored-fixture-bundle' -or $artifact.expired -or $artifact.size_in_bytes -ne 170735710 -or $artifact.digest -cne 'sha256:e17e2602b8a0728902006155fd9b7e82b1a45e0412ade5cb0deff44e11f4757b' -or $artifact.workflow_run.id -ne 52775050590) {throw 'Wrong fixture artifact metadata'}
+          $archive=Join-Path $env:RUNNER_TEMP 'accepted-adapted-mango.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18251545759/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          if ((Get-Item -LiteralPath $archive).Length -ne 170735710 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'e17e2602b8a0728902006155fd9b7e82b1a45e0412ade5cb0deff44e11f4757b') {throw 'Archive bytes mismatch'}
+          $env:TSUGI_MANGO_CONTAINED_ARCHIVE=$archive
+          python tools/reader-callback-bundle-lab/stage-mango.py
+          if ($LASTEXITCODE -ne 0) {throw 'Exact fixture extraction failed'}
+      - name: Compile exact authored callback-aware fixture only; no host execution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          python tools/reader-callback-bundle-lab/build.py
+          if ($LASTEXITCODE -ne 0) {throw 'Authored callback bundle compile failed'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: callback-aware-authored-reader-bundle
+          path: tools/reader-callback-bundle-lab/java-assets/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: callback-aware-authored-reader-provenance
+          path: tools/reader-callback-bundle-lab/CALLBACK-FIXTURE-RECEIPT.json
+          if-no-files-found: error
+          retention-days: 7
