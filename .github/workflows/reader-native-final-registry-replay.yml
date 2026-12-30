@@ -19,7 +19,11 @@ jobs:
           fetch-depth: 2
       - run: |
           test "$(git rev-parse e49f0bd931a8fdbe119aee1392dcde791c714056^{tree})" = c562c901ee7e55b873702ccbf1e20a159274d753
-          test "$(git diff --name-only e49f0bd931a8fdbe119aee1392dcde791c714056 HEAD)" =       - uses: pnpm/action-setup@v6
+          git diff --name-only e49f0bd931a8fdbe119aee1392dcde791c714056 HEAD > "$RUNNER_TEMP/registry-diff.txt"
+          test "$(wc -l < "$RUNNER_TEMP/registry-diff.txt")" -eq 2
+          grep -Fx '.github/workflows/reader-native-final-registry-replay.yml' "$RUNNER_TEMP/registry-diff.txt"
+          grep -Fx 'packages/web/tests/native-reader-registry-browser.mjs' "$RUNNER_TEMP/registry-diff.txt"
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
