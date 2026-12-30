@@ -45,8 +45,8 @@ $targetSettings=@{}
 foreach ($key in $Settings.Keys) { $targetSettings[$key]=$Settings[$key] }
 $targetSettings['Evidence']=Join-Path $root 'worker-evidence'
 $rows=@(
-    @('OldInstaller','ddfd2d9015e9c25da2a7f7e8a4ca54d7cb7ac09b84df23a59ddf222719ad681b','public-a/Tsugi-windows-x64-setup.exe'),
-    @('OldZip','99c4f35c76b416e22b5efc66ef4ea32e0e96d24c49cbabf71315571aedcf73c9','public-a/Tsugi-windows-x64.zip')
+    @('OldInstaller','08b86fca3199f9736dc2e8a98d68f8bfcdca2054123d20bbd0860870835e1da4','public-a/Tsugi-windows-x64-setup.exe'),
+    @('OldZip','9327db7e9b8ef0f20b006136067f873e0a77fe25ac77e3c0603e74a829142d49','public-a/Tsugi-windows-x64.zip')
 )
 if ($Settings.Mode -ne 'preflight') { $rows+=,@('NewZip',$Settings.NewZipSha256,'public-b/Tsugi-windows-x64.zip') }
 foreach ($row in $rows) {
