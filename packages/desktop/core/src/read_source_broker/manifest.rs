@@ -1,0 +1,318 @@
+//! Native-reviewed, data-driven source families. The repository/extension may
+//! describe home URLs, never supply this policy. The native trusted catalog
+//! pins the exact manifest SHA; approval persists separately per source.
+use super::*;
+use super::profiles::{CatalogueMode,CatalogueTarget,StoredMangaTarget,StoredChapterTarget,StoredPageLocator};
+use sha2::{Digest,Sha256};
+use std::collections::{BTreeMap,BTreeSet};
+
+const MAX_POLICY:usize=256*1024;
+const MAX_PAGE:u32=4096;
+const MAX_ROUTES:usize=24;
+const MAX_ORIGINS:usize=16;
+pub(crate) const POPULAR:u32=1;
+pub(crate) const SEARCH:u32=2;
+pub(crate) const DETAILS:u32=4;
+pub(crate) const PAGES:u32=8;
+pub(crate) const IMAGE:u32=16;
+
+#[derive(Clone,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest{schema:u8,package:String,version_code:i64,package_sha256:String,sources:Vec<SourceSpec>}
+#[derive(Clone,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SourceSpec{
+    id:String,rate_ms:u64,manga_locator:Option<String>,chapter_locator:Option<String>,
+    routes:Vec<RouteSpec>,media:Vec<MediaSpec>,
+}
+#[derive(Clone,Copy,PartialEq,Eq,Deserialize)]
+#[serde(rename_all="snake_case")]
+enum Mode{Popular,Search,Details,Pages}
+impl Mode{
+    fn bit(self)->u32{match self{Self::Popular=>POPULAR,Self::Search=>SEARCH,Self::Details=>DETAILS,Self::Pages=>PAGES}}
+    fn op(self)->ReaderOp{match self{Self::Popular|Self::Search=>ReaderOp::Catalogue,Self::Details=>ReaderOp::Details,Self::Pages=>ReaderOp::Pages}}
+}
+#[derive(Clone,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RouteSpec{
+    mode:Mode,origin:String,path:String,#[serde(default)] head:bool,query:Vec<QuerySpec>,
+}
+#[derive(Clone,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QuerySpec{key:String,value:QueryValue}
+#[derive(Clone,Deserialize)]
+#[serde(tag="kind",rename_all="snake_case",deny_unknown_fields)]
+enum QueryValue{
+    Fixed{value:String},Page{#[serde(default)]omit_first:bool},Offset{size:u16},Search,
+    MangaSegment{index:u8},ChapterSegment{index:u8},
+}
+#[derive(Clone,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MediaSpec{origin:String,path:String}
+
+/// Only obtained through exact trusted catalog bytes + native admitted package
+/// identity. The caller must obtain expected_digest from the app-owned,
+/// independently reviewed catalog, never from the extension or renderer.
+pub(crate) struct PolicyDescriptor{
+    catalog_digest:[u8;32],package:String,version_code:i64,package_sha256:[u8;32],
+    source_ids:BTreeSet<String>,source:i64,spec:SourceSpec,
+    metadata_origins:Vec<String>,media_origins:Vec<String>,capabilities:u32,
+}
+impl PolicyDescriptor{
+    pub(crate) fn catalog_digest(&self)->[u8;32]{self.catalog_digest}
+    pub(crate) fn package(&self)->&str{&self.package}
+    pub(crate) fn version_code(&self)->i64{self.version_code}
+    pub(crate) fn package_sha256(&self)->[u8;32]{self.package_sha256}
+    pub(crate) fn source_ids(&self)->&BTreeSet<String>{&self.source_ids}
+    pub(crate) fn source(&self)->i64{self.source}
+    pub(crate) fn metadata_origins(&self)->&[String]{&self.metadata_origins}
+    pub(crate) fn media_origins(&self)->&[String]{&self.media_origins}
+    pub(crate) fn capabilities(&self)->u32{self.capabilities}
+}
+pub(crate) struct SourceApproval<'a>{
+    pub(crate) source:i64,pub(crate) package:&'a str,pub(crate) version_code:i64,
+    pub(crate) package_sha256:[u8;32],pub(crate) catalog_digest:[u8;32],
+    pub(crate) metadata_origins:&'a [String],pub(crate) media_origins:&'a [String],
+    pub(crate) capabilities:u32,
+}
+fn encode_sha(bytes:[u8;32])->String{bytes.iter().map(|b|format!("{b:02x}")).collect()}
+fn origin(raw:&str)->Result<String,Failure>{
+    let u=public_url(raw)?;
+    if u.query().is_some()||u.path()!="/"||u.origin().ascii_serialization()!=raw{return Err(Failure::Rejected)}
+    Ok(raw.to_owned())
+}
+fn safe_segment(s:&str)->bool{
+    !s.is_empty()&&s.len()<=128&&!matches!(s,"."|"..")&&s.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'-'|b'.'))
+}
+fn sensitive(s:&str)->bool{
+    matches!(s.to_ascii_lowercase().as_str(),"login"|"logout"|"account"|"accounts"|"auth"|"oauth"|"admin"|"settings"|"profile"|"password"|"token"|"session"|"cookies")
+}
+fn query_key(s:&str)->bool{
+    let low=s.to_ascii_lowercase();
+    !s.is_empty()&&s.len()<=48&&s.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'-'|b'.'))&&
+        low!="key"&&low!="auth"&&!["token","password","secret","signature","cookie","session","authorization","apikey","api_key","api-key","credential"].iter().any(|v|low.contains(v))
+}
+fn split_pattern(s:&str,absolute:bool)->Result<Vec<&str>,Failure>{
+    if s.is_empty()||s.len()>2048||s.starts_with('/')!=absolute||s.contains("//"){return Err(Failure::Rejected)}
+    let parts=s.split('/').collect::<Vec<_>>();
+    if parts.len()>16{return Err(Failure::Rejected)}
+    for (i,p) in parts.iter().enumerate(){
+        if p.is_empty(){if i==0&&absolute||i+1==parts.len(){continue}else{return Err(Failure::Rejected)}}
+        if !(safe_segment(p)&&!sensitive(p))&&!(p.starts_with('{')&&p.ends_with('}')){return Err(Failure::Rejected)}
+    }
+    Ok(parts)
+}
+fn locator(pattern:&str,raw:&str)->Result<Vec<String>,Failure>{
+    let a=split_pattern(pattern,pattern.starts_with('/'))?;
+    let b=raw.split('/').collect::<Vec<_>>();
+    if a.len()!=b.len()||raw.len()>MAX_URL{return Err(Failure::Rejected)}
+    let mut ids=Vec::new();
+    for(p,v)in a.iter().zip(b){
+        if *p=="{id}"{
+            if !safe_segment(v)||sensitive(v)||ids.len()>=4{return Err(Failure::Rejected)}
+            ids.push(v.to_owned());
+        }else if *p!=v||p.contains('{'){return Err(Failure::Rejected)}
+    }
+    if ids.is_empty(){return Err(Failure::Rejected)}
+    Ok(ids)
+}
+fn locator_count(pattern:&str)->Result<usize,Failure>{
+    let parts=split_pattern(pattern,pattern.starts_with('/'))?;
+    let count=parts.iter().filter(|p|**p=="{id}").count();
+    if !(1..=4).contains(&count)||parts.iter().any(|p|p.contains('{')&&*p!="{id}"){return Err(Failure::Rejected)}
+    Ok(count)
+}
+fn part_index(token:&str,prefix:char)->Option<usize>{
+    let raw=token.strip_prefix('{')?.strip_suffix('}')?.strip_prefix(prefix)?;
+    let n=raw.parse::<usize>().ok()?;(n<4&&n.to_string()==raw).then_some(n)
+}
+fn validate_route(r:&RouteSpec,manga:usize,chapter:usize)->Result<(),Failure>{
+    origin(&r.origin)?;
+    let path=split_pattern(&r.path,true)?;
+    let (mut uses_manga,mut uses_chapter,mut uses_search)=(false,false,false);
+    for p in path{
+        if !p.contains('{'){continue}
+        if p=="{page}"&&matches!(r.mode,Mode::Popular|Mode::Search){continue}
+        if let Some(i)=part_index(p,'m'){if i<manga&&matches!(r.mode,Mode::Details|Mode::Pages){uses_manga=true;continue}}
+        if let Some(i)=part_index(p,'c'){if i<chapter&&r.mode==Mode::Pages{uses_chapter=true;continue}}
+        return Err(Failure::Rejected)
+    }
+    if r.query.len()>16{return Err(Failure::Rejected)}
+    let mut keys=BTreeSet::new();
+    for q in &r.query{
+        if !query_key(&q.key)||!keys.insert(q.key.as_str()){return Err(Failure::Rejected)}
+        match &q.value{
+            QueryValue::Fixed{value} if value.len()<=1024&&!value.chars().any(|c|c.is_control())=>{},
+            QueryValue::Page{..} if matches!(r.mode,Mode::Popular|Mode::Search)=>{},
+            QueryValue::Offset{size} if (1..=256).contains(size)&&matches!(r.mode,Mode::Popular|Mode::Search)=>{},
+            QueryValue::Search if r.mode==Mode::Search=>uses_search=true,
+            QueryValue::MangaSegment{index} if usize::from(*index)<manga&&matches!(r.mode,Mode::Details|Mode::Pages)=>uses_manga=true,
+            QueryValue::ChapterSegment{index} if usize::from(*index)<chapter&&r.mode==Mode::Pages=>uses_chapter=true,
+            _=>return Err(Failure::Rejected),
+        }
+    }
+    if r.mode==Mode::Details&&!uses_manga||r.mode==Mode::Pages&&!uses_chapter||r.mode==Mode::Search&&!uses_search{return Err(Failure::Rejected)}
+    Ok(())
+}
+fn validate_media(m:&MediaSpec)->Result<(),Failure>{
+    origin(&m.origin)?;
+    let parts=split_pattern(&m.path,true)?;
+    // No origin-wide /{id}: media is independently reviewed under a
+    // concrete dedicated directory and bound to the exact selected page.
+    if parts.len()<3||!parts.get(1).is_some_and(|p|safe_segment(p)&&!sensitive(p))||
+        parts.iter().any(|p|p.contains('{')&&*p!="{id}"){return Err(Failure::Rejected)}
+    Ok(())
+}
+pub(crate) fn load_reviewed_policy(bytes:&[u8],expected_digest:[u8;32],package:&str,version_code:i64,
+    package_sha256:[u8;32],source_ids:&BTreeSet<String>)->Result<Vec<PolicyDescriptor>,Failure>{
+    if bytes.is_empty()||bytes.len()>MAX_POLICY||expected_digest==[0;32]||<[u8;32]>::from(Sha256::digest(bytes))!=expected_digest||
+        package_sha256==[0;32]||package.is_empty()||package.len()>240||version_code<=0||source_ids.is_empty()||source_ids.len()>256{return Err(Failure::Rejected)}
+    let m:Manifest=serde_json::from_slice(bytes).map_err(|_|Failure::Rejected)?;
+    if m.schema!=1||m.package!=package||m.version_code!=version_code||m.package_sha256!=encode_sha(package_sha256)||
+        m.sources.len()!=source_ids.len(){return Err(Failure::Rejected)}
+    let mut seen=BTreeSet::new();let mut result=Vec::new();
+    for spec in m.sources{
+        let source=spec.id.parse::<i64>().map_err(|_|Failure::Rejected)?;
+        if source==0||source.to_string()!=spec.id||!source_ids.contains(&spec.id)||!seen.insert(spec.id.clone())||
+            !(250..=2000).contains(&spec.rate_ms)||spec.routes.len()>MAX_ROUTES||spec.media.len()>MAX_ROUTES{return Err(Failure::Rejected)}
+        let manga=spec.manga_locator.as_deref().map(locator_count).transpose()?.unwrap_or(0);
+        let chapter=spec.chapter_locator.as_deref().map(locator_count).transpose()?.unwrap_or(0);
+        let mut metadata_origins=BTreeSet::new();let mut media_origins=BTreeSet::new();let mut capabilities=0;
+        let mut routes=BTreeSet::new();let mut media_routes=BTreeSet::new();
+        for r in &spec.routes{
+            validate_route(r,manga,chapter)?;
+            if !routes.insert((r.mode.bit(),r.origin.as_str(),r.path.as_str())){return Err(Failure::Rejected)}
+            metadata_origins.insert(r.origin.clone());capabilities|=r.mode.bit();
+        }
+        for r in &spec.media{validate_media(r)?;if !media_routes.insert((r.origin.as_str(),r.path.as_str())){return Err(Failure::Rejected)}media_origins.insert(r.origin.clone());}
+        if !spec.media.is_empty(){
+            if capabilities&PAGES==0||manga==0||chapter==0{return Err(Failure::Rejected)}
+            capabilities|=IMAGE;
+        }
+        if metadata_origins.len()>MAX_ORIGINS||media_origins.len()>MAX_ORIGINS{return Err(Failure::Rejected)}
+        result.push(PolicyDescriptor{catalog_digest:expected_digest,package:package.into(),version_code,package_sha256,source_ids:source_ids.clone(),
+            source,spec,metadata_origins:metadata_origins.into_iter().collect(),media_origins:media_origins.into_iter().collect(),capabilities});
+    }
+    if seen!=*source_ids{return Err(Failure::Rejected)}
+    Ok(result)
+}
+struct Context<'a>{page:u32,search:Option<&'a str>,manga:&'a [String],chapter:&'a [String]}
+fn segment<'a>(ids:&'a [String],index:usize)->Result<&'a str,Failure>{ids.get(index).map(String::as_str).ok_or(Failure::Rejected)}
+fn resolve_route(r:&RouteSpec,ctx:&Context<'_>)->Result<Route,Failure>{
+    let mut parts=Vec::new();let mut paged=false;
+    for p in r.path.split('/'){
+        let v=if p=="{page}"{paged=true;ctx.page.to_string()}
+            else if let Some(i)=part_index(p,'m'){segment(ctx.manga,i)?.to_owned()}
+            else if let Some(i)=part_index(p,'c'){segment(ctx.chapter,i)?.to_owned()}
+            else{p.to_owned()};
+        parts.push(v);
+    }
+    let path=parts.join("/");
+    let mut query=BTreeMap::new();
+    for q in &r.query{
+        let value=match &q.value{
+            QueryValue::Fixed{value}=>value.clone(),
+            QueryValue::Page{omit_first}=>{paged=true;if *omit_first&&ctx.page==1{continue}ctx.page.to_string()},
+            QueryValue::Offset{size}=>{paged=true;((ctx.page-1)*u32::from(*size)).to_string()},
+            QueryValue::Search=>ctx.search.ok_or(Failure::Rejected)?.to_owned(),
+            QueryValue::MangaSegment{index}=>segment(ctx.manga,usize::from(*index))?.to_owned(),
+            QueryValue::ChapterSegment{index}=>segment(ctx.chapter,usize::from(*index))?.to_owned(),
+        };
+        query.insert(q.key.clone(),value);
+    }
+    if matches!(r.mode,Mode::Popular|Mode::Search)&&ctx.page>1&&!paged{return Err(Failure::Rejected)}
+    let raw=format!("{}{path}",r.origin);let url=public_url(&raw)?;
+    if raw!=url.as_str()||url.query().is_some(){return Err(Failure::Rejected)}
+    Ok(Route{host:url.host_str().ok_or(Failure::Rejected)?.to_owned(),path,
+        methods:if r.head{&[Method::Get,Method::Head]}else{&[Method::Get]},
+        query_keys:&[],post_keys:&[],kind:Kind::Document,max_response:MAX_DOCUMENT,
+        referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None,expected_query:Some(query)})
+}
+
+pub(crate) struct ManifestSourceBroker{
+    source:i64,sha:[u8;32],spec:SourceSpec,metadata:HashSet<String>,media:HashSet<String>,
+    capabilities:u32,broker:SourceBroker,
+}
+impl ManifestSourceBroker{
+    pub(crate) fn from_approved(d:&PolicyDescriptor,a:SourceApproval<'_>)->Result<Self,Failure>{
+        if a.source!=d.source||a.package!=d.package||a.version_code!=d.version_code||a.package_sha256!=d.package_sha256||
+            a.catalog_digest!=d.catalog_digest||a.capabilities==0||a.capabilities&!d.capabilities!=0{return Err(Failure::Rejected)}
+        let selected=|given:&[String],allowed:&[String]|->Result<HashSet<String>,Failure>{
+            if given.len()>MAX_ORIGINS{return Err(Failure::Rejected)}
+            let mut out=HashSet::new();
+            for item in given{if origin(item)?!=*item||!allowed.contains(item)||!out.insert(item.clone()){return Err(Failure::Rejected)}}
+            Ok(out)
+        };
+        let metadata=selected(a.metadata_origins,&d.metadata_origins)?;
+        let media=selected(a.media_origins,&d.media_origins)?;
+        for bit in [POPULAR,SEARCH,DETAILS,PAGES]{
+            if a.capabilities&bit!=0&&(!d.spec.routes.iter().any(|r|r.mode.bit()==bit)||d.spec.routes.iter().filter(|r|r.mode.bit()==bit).any(|r|!metadata.contains(&r.origin))){return Err(Failure::Rejected)}
+        }
+        if a.capabilities&IMAGE!=0&&(a.capabilities&PAGES==0||media.is_empty()){return Err(Failure::Rejected)}
+        let seed_host=metadata.iter().next().ok_or(Failure::Rejected)?;
+        let seed=Route{host:public_url(seed_host)?.host_str().ok_or(Failure::Rejected)?.to_owned(),path:"/".into(),
+            methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Document,max_response:MAX_DOCUMENT,
+            referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None,expected_query:Some(BTreeMap::new())};
+        let policy=Policy::new(&d.source.to_string(),vec![seed],vec![],Duration::from_millis(d.spec.rate_ms))?;
+        let rate=SourceRate::new(&policy);
+        // No publicly reusable seed route: only exact per-operation resolved routes below.
+        let broker=SourceBroker{source:d.source,package_sha256:d.package_sha256,approved:Vec::new(),policy,rate,active:AtomicBool::new(false)};
+        Ok(Self{source:d.source,sha:d.package_sha256,spec:d.spec.clone(),metadata,media,capabilities:a.capabilities,broker})
+    }
+    fn check(&self,b:&ActorBinding,source:i64,sha:[u8;32],generation:u64,handle:i32)->Result<(),Failure>{
+        if b.source!=self.source||b.package_sha256!=self.sha||b.source!=source||b.package_sha256!=sha||
+            b.generation==0||b.generation!=generation||handle<=0{return Err(Failure::Rejected)}Ok(())
+    }
+    fn manga(&self,b:&ActorBinding,target:&StoredMangaTarget<'_>)->Result<Vec<String>,Failure>{
+        self.check(b,target.source,target.package_sha256,target.generation,target.manga_handle)?;
+        locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,target.manga_locator)
+    }
+    fn begin(&self,b:ActorBinding,seq:u64,mode:Mode,ctx:Context<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        if self.capabilities&mode.bit()==0{return Err(Failure::Rejected)}
+        let routes=self.spec.routes.iter().filter(|r|r.mode==mode&&self.metadata.contains(&r.origin))
+            .map(|r|resolve_route(r,&ctx)).collect::<Result<Vec<_>,_>>()?;
+        self.broker.begin_routes_mode(b,seq,mode.op(),None,deadline,routes,true)
+    }
+    pub(crate) fn begin_catalogue(&self,b:ActorBinding,seq:u64,target:CatalogueTarget<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        if !(1..=MAX_PAGE).contains(&target.page){return Err(Failure::Rejected)}
+        let (mode,search)=match target.mode{
+            CatalogueMode::Popular=>(Mode::Popular,None),
+            CatalogueMode::Search(s)=>{
+                let term=s.trim();if term.is_empty()||term.len()>1024||s.chars().any(|c|c.is_control()){return Err(Failure::Rejected)}
+                (Mode::Search,Some(term))
+            }
+        };
+        self.begin(b,seq,mode,Context{page:target.page,search,manga:&[],chapter:&[]},deadline)
+    }
+    pub(crate) fn begin_details(&self,b:ActorBinding,seq:u64,target:StoredMangaTarget<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        let manga=self.manga(&b,&target)?;
+        self.begin(b,seq,Mode::Details,Context{page:1,search:None,manga:&manga,chapter:&[]},deadline)
+    }
+    pub(crate) fn begin_pages(&self,b:ActorBinding,seq:u64,target:StoredChapterTarget<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        let manga=self.manga(&b,&target.manga)?;
+        if target.chapter_handle<=0{return Err(Failure::Rejected)}
+        let chapter=locator(self.spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?,target.chapter_locator)?;
+        self.begin(b,seq,Mode::Pages,Context{page:1,search:None,manga:&manga,chapter:&chapter},deadline)
+    }
+    /// Caller independently verifies selected native chapter relationship,
+    /// current session token and exact ordered page manifest digest.
+    pub(crate) fn begin_exact_page_image(&self,b:ActorBinding,seq:u64,page:StoredPageLocator<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        self.check(&b,page.source,page.package_sha256,page.generation,page.manga_handle)?;
+        if self.capabilities&IMAGE==0||page.chapter_handle<=0||page.manifest_digest==[0;32]||
+            page.pages.is_empty()||page.pages.len()>10000||page.slot>=page.pages.len(){return Err(Failure::Rejected)}
+        locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,page.manga_locator)?;
+        locator(self.spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?,page.chapter_locator)?;
+        let base=page.pages[0].get("index").and_then(|v|v.as_u64()).filter(|n|*n<=1).ok_or(Failure::Rejected)?;
+        let row=&page.pages[page.slot];
+        if row.get("index").and_then(|v|v.as_u64())!=Some(base+page.slot as u64){return Err(Failure::Rejected)}
+        let raw=row.get("imageUrl").and_then(|v|v.as_str()).ok_or(Failure::Rejected)?;
+        let url=public_url(raw)?;let host=url.origin().ascii_serialization();
+        if raw!=url.as_str()||url.query().is_some()||url.path_segments().is_some_and(|mut parts|parts.any(sensitive))||!self.media.contains(&host)||
+            self.spec.media.iter().filter(|m|m.origin==host&&path_matches(&m.path,url.path())).count()!=1{return Err(Failure::Rejected)}
+        // Bind one exact current image URL; no inferred CDN, adjacent page or redirect.
+        let route=Route{host:url.host_str().ok_or(Failure::Rejected)?.to_owned(),path:url.path().to_owned(),methods:&[Method::Get],
+            query_keys:&[],post_keys:&[],kind:Kind::Image,max_response:MAX_IMAGE,referrer_paths:&[],allow_rsc:false,require_rsc:false,
+            request_shape:None,expected_query:Some(BTreeMap::new())};
+        self.broker.begin_routes_mode(b,seq,ReaderOp::Image,None,deadline,vec![route],true)
+    }
+}
