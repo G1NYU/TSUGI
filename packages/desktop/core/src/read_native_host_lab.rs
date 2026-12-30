@@ -26,6 +26,7 @@ use std::time::{Duration,Instant};
 const PIN:Option<&str>=option_env!("TSUGI_NATIVE_READER_FIXTURE_MANIFEST_SHA256");
 const REVISION:&str="bf76f3514c1385195b56f04f364afd60b74418f1";
 const INVALID:&str="Native Reader fixture failed integrity validation.";
+const PATH_LIMIT:&str="Native Reader fixture profile path is too long for this Windows build.";
 const FAILED:&str="Native Reader fixture request failed.";
 const UNAVAILABLE:&str="Native Reader fixture is not configured in this build.";
 const UNSUPPORTED:&str="This action is outside the private native Reader fixture scope.";
@@ -200,7 +201,7 @@ impl Package {
 #[repr(C)]
 struct CEntry{relative:*const u16,size:u64,sha:*const std::ffi::c_char}
 unsafe extern "C" {
- fn tsugi_reader_generation(name:*const u16,source:*const u16,stage:*const u16,entries:*const CEntry,count:usize)->*mut c_void;
+ fn tsugi_reader_generation(source:*const u16,host_root:*const u16,manifest_sha:*const std::ffi::c_char,entries:*const CEntry,count:usize)->*mut c_void;
  fn tsugi_reader_generation_free(value:*mut c_void);
  fn tsugi_reader_last_phase()->u32;
  fn tsugi_reader_child(value:*mut c_void,data:*const u16,input:*mut *mut c_void,output:*mut *mut c_void,errors:*mut *mut c_void)->*mut c_void;
@@ -217,17 +218,18 @@ fn wide(value:&std::ffi::OsStr)->Result<Vec<u16>,&'static str>{
 struct Generation(NonNull<c_void>);
 impl Generation{
  fn create(package:&Package,data_root:&Path)->Result<Self,&'static str>{
-  let name=format!("TSUGI.fixture.{}",nonce()?);
-  let name_w=wide(std::ffi::OsStr::new(&name))?;
   let source=wide(package.root.as_os_str())?;
-  let stage=wide(data_root.join(format!("stage-{}",nonce()?)).as_os_str())?;
+  let host_root=wide(data_root.as_os_str())?;
+  let manifest_sha=CString::new(PIN.ok_or(UNAVAILABLE)?).map_err(|_|INVALID)?;
   let paths=package.assets.iter().map(|a|wide(std::ffi::OsStr::new(&a.path))).collect::<Result<Vec<_>,_>>()?;
   let hashes=package.assets.iter().map(|a|CString::new(a.sha256.as_str()).map_err(|_|INVALID)).collect::<Result<Vec<_>,_>>()?;
   let entries=package.assets.iter().zip(&paths).zip(&hashes).map(|((a,p),h)|CEntry{relative:p.as_ptr(),size:a.bytes,sha:h.as_ptr()}).collect::<Vec<_>>();
   // ABI borrows arrays for constructor only; native controller copies exact
   // strings and owns the verified immutable generation until this guard drops.
-  NonNull::new(unsafe{tsugi_reader_generation(name_w.as_ptr(),source.as_ptr(),stage.as_ptr(),entries.as_ptr(),entries.len())}).map(Self).ok_or_else(||{
-      log::warn!("Private Reader fixture: immutable generation refused (phase {})",unsafe{tsugi_reader_last_phase()});INVALID
+  NonNull::new(unsafe{tsugi_reader_generation(source.as_ptr(),host_root.as_ptr(),manifest_sha.as_ptr(),entries.as_ptr(),entries.len())}).map(Self).ok_or_else(||{
+      let phase=unsafe{tsugi_reader_last_phase()};
+      log::warn!("Private Reader fixture: immutable generation refused (phase {})",phase);
+      if phase==17{PATH_LIMIT}else{INVALID}
   })
  }
 }
@@ -528,7 +530,8 @@ impl NativeHostLab {
   let package_root=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_FIXTURE_BUNDLE").ok_or(UNAVAILABLE)?);
   if !package_root.is_absolute(){return Err(INVALID)}
   let (state,downloads)=open_private_reader(&profile.join("native-reader-fixture-v3"))?;
-  let host_data=profile.join("native-reader-host-fixtures");
+  let host_data=profile.join("reader-host");
+  if host_data.as_os_str().encode_wide().count()>=248{return Err(PATH_LIMIT)}
   let user=CurrentUser::get()?;user.create_root(&host_data)?;user.verify(&host_data,true)?;
   Ok(Self{state,transport:V2Transport{package_root,package:None,host:None,host_data,inventory:None,
    cover:false,last_used:Instant::now()},session:None,downloads,worker:NativeDownloadWorker::new(),
