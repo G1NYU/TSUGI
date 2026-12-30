@@ -258,3 +258,7 @@ mod tests {
         assert_eq!(decode_index(&gzip.finish().unwrap(), true).unwrap(), map);
     }
 }
+
+#[cfg(test)]
+#[path = "read_extension_store_lab.rs"]
+mod store_catalogue_lab;

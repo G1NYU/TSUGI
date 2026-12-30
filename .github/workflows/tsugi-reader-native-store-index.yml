@@ -1,0 +1,48 @@
+name: Reader native extension index metadata proof (private QA)
+on:
+  push:
+    branches: [research/tsugi-reader-native-store-index]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require only private test parser and workflow
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^).Trim() -cne 'ef989756554cc4def85fefe202ccefd88f651e3c') {throw 'Wrong exact public source'}
+          $expected=@('.github/workflows/tsugi-reader-native-store-index.yml','packages/desktop/core/src/read_extension_languages.rs','packages/desktop/core/src/read_extension_store_lab.rs')
+          $changes=@(git diff --name-only HEAD^ HEAD)
+          if ($changes.Count -ne 3 -or @(Compare-Object $expected $changes).Count -ne 0) {throw 'Unexpected source changes'}
+          $before=git show HEAD^:packages/desktop/core/src/read_extension_languages.rs
+          $after=Get-Content -LiteralPath 'packages/desktop/core/src/read_extension_languages.rs'
+          for($i=0;$i -lt $before.Count;$i++){if($before[$i] -cne $after[$i]){throw 'Production language parser changed'}}
+          if(-not (($after|Select-Object -Last 3) -join "`n").Contains('#[cfg(test)]')) {throw 'Missing test-only admission'}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Native parser guards, typed signed wire, legacy and production language regression
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          cargo test --locked -p aiostreams-desktop-core --lib read_runtime::extension_languages -- --test-threads=1
+          if ($LASTEXITCODE -ne 0) {throw 'Native metadata tests failed'}
+      - name: Actual immutable official PB and JSON metadata only
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          $result=cargo test --locked -p aiostreams-desktop-core --lib read_runtime::extension_languages::store_catalogue_lab::actual_official_pb_json_metadata_parity -- --exact --include-ignored --nocapture --test-threads=1
+          $code=$LASTEXITCODE
+          $result|Write-Host
+          if($code -ne 0 -or -not ($result -match 'test result: ok\. 1 passed;') -or -not ($result -match 'NATIVE_STORE_EXACT_PB_JSON_PARITY packages=1840 sources=2963 unsafe_js_ids=2955 explicit_jar_apk=1840')){throw 'Official metadata proof failed or skipped'}
