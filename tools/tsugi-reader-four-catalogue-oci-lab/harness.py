@@ -144,22 +144,35 @@ try:
     result=call("POST",root+"search",{"page":1,"query":"Fixture Second"})
     assert len(result["mangas"])==1 and result["mangas"][0]["title"]==title(2) and result["mangas"][0]["url"]==loc(2) and not result["hasNextPage"]
     if name=="baetoon":
-        # Upstream KeiSource fetches and caches dynamic filters on a background coroutine;
-        # the initial call intentionally returns a Reset hint. Wait for the actual result.
+        assert seen.count("/api/titles/search")==3 and set(seen)<= {"/api/titles/search","/advanced-search"},seen
+    else:
+        assert len(seen)==3,seen
+    print("PUBLISHER_SYNTHETIC_CATALOGUE_PAGINATION_SEARCH_OK "+name,flush=True)
+    if name=="baetoon":
+        # The optional dynamic filter relies on an asynchronous zstd cache. Do not
+        # relax noexec to accommodate upstream's native temp extraction.
         until=time.monotonic()+6
         while True:
             filters=call("GET",root+"filters")["filters"]
             genre=[(i,f) for i,f in enumerate(filters) if f["name"]=="Genre"]
             if genre or time.monotonic()>=until:break
             time.sleep(0.15)
-        assert len(genre)==1 and genre[0][1]["type"]=="select" and genre[0][1]["values"]==["All Genres","Fixture"],filters
-        filtered=call("POST",root+"search",{"page":1,"query":"","filters":[{"position":genre[0][0],"state":1}]})
-        assert filtered["mangas"]==p2["mangas"] and not filtered["hasNextPage"] and filtered_seen==["Fixture"]
-        assert seen.count("/api/titles/search")==4 and seen.count("/advanced-search")>=1 and set(seen)=={"/api/titles/search","/advanced-search"},seen
-        print("PUBLISHER_SYNTHETIC_DYNAMIC_GENRE_OK "+name,flush=True)
-    else:
-        assert len(seen)==3,seen
-    print("PUBLISHER_SYNTHETIC_CATALOGUE_PAGINATION_SEARCH_OK "+name,flush=True)
+        if genre:
+            assert len(genre)==1 and genre[0][1]["type"]=="select" and genre[0][1]["values"]==["All Genres","Fixture"],filters
+            filtered=call("POST",root+"search",{"page":1,"query":"","filters":[{"position":genre[0][0],"state":1}]})
+            assert filtered["mangas"]==p2["mangas"] and not filtered["hasNextPage"] and filtered_seen==["Fixture"]
+            assert seen.count("/api/titles/search")==4
+            print("PUBLISHER_SYNTHETIC_DYNAMIC_GENRE_OK "+name,flush=True)
+        else:
+            assert [f["name"] for f in filters]==["Sort by","Author","Keyword","","Tap 'Reset' to load filters"],filters
+            assert seen.count("/api/titles/search")==3 and not filtered_seen
+            assert hostlog.stat().st_size<=512*1024
+            logs=hostlog.read_text(errors="replace")
+            match=re.search(r"UnsatisfiedLinkError: /tmp/catalogue-lab/zstd-kmp[^\n]*failed to map segment from shared object",logs)
+            assert match,("unexplained dynamic genre failure",filters)
+            print("PUBLISHER_SYNTHETIC_DYNAMIC_GENRE_BLOCKED_NOEXEC "+name,flush=True)
+            print("PUBLISHER_EXACT_DYNAMIC_GENRE_FAILURE "+json.dumps(match.group(0)),flush=True)
+        assert seen.count("/advanced-search")>=1 and set(seen)=={"/api/titles/search","/advanced-search"},seen
 except BaseException:
     with hostlog.open("rb") as log:
         log.seek(max(0,hostlog.stat().st_size-8000));print("PUBLISHER_HOST_SAFE_DIAGNOSTIC",json.dumps(log.read(8000).decode(errors="replace")),flush=True)

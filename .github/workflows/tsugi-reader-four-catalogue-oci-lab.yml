@@ -69,6 +69,9 @@ jobs:
               grep -Fxq "PUBLISHER_OCI_IN_CONTAINER_ISOLATION_OK $name" "$RUNNER_TEMP/catalogue-$name-run.log"
               grep -Fq 'PUBLISHER_JAR_SIGNATURE_COVERAGE_OK classes=' "$RUNNER_TEMP/catalogue-$name-run.log"
               grep -Fxq "PUBLISHER_SYNTHETIC_CATALOGUE_PAGINATION_SEARCH_OK $name" "$RUNNER_TEMP/catalogue-$name-run.log"
+              if [ "$name" = baetoon ]; then
+                grep -Eq '^PUBLISHER_SYNTHETIC_DYNAMIC_GENRE_(OK|BLOCKED_NOEXEC) baetoon$' "$RUNNER_TEMP/catalogue-$name-run.log"
+              fi
             )
             result=$?
             set -e
