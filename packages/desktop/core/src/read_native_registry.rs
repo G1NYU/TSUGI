@@ -344,19 +344,27 @@ mod tests{
         let ids=[i64::MIN,i64::MAX];
         let index=fixture_index(&signer,PKG,106001,&ids);
         let bytes=|name:&str|fs::read(fixture.join(format!("{name}.jar"))).unwrap();
+        let before=fs::read(profile.join("reader.sqlite")).unwrap();
         let review=s.review_repository(REPO,&index).unwrap();
-        assert_eq!(s.stores().unwrap()["totalCount"],0);let token=review.id().to_owned();
+        assert_eq!(s.stores().unwrap()["totalCount"],0);assert_eq!(fs::read(profile.join("reader.sqlite")).unwrap(),before);
+        let token=review.id().to_owned();
         s.commit_repository(review,&token,false).unwrap();
         assert!(s.review_install_candidate(Some(REPO),PKG,&sha(&bytes("v1"))).is_err());
         register(&mut s,REPO,&index,true);
-        let stores=s.stores().unwrap();assert_eq!(stores["nodes"][0]["trusted"],true);
-        let extensions=s.extension_catalogue(0,"fixture",None,&["fr".into()],None,false,false,None).unwrap();
+        let dispatch=|s:&mut NativeReaderState,v:Value| crate::read_native_state_dispatch::dispatch(s,serde_json::from_value(v).unwrap(),None).ok().unwrap().unwrap();
+        let stores=dispatch(&mut s,json!({"kind":"stores"}));assert_eq!(stores["nodes"][0]["trusted"],true);
+        let extensions=dispatch(&mut s,json!({"kind":"extensions","offset":0,"query":"fixture","languages":["fr"]}));
         assert_eq!(extensions["nodes"][0]["versionCodeLong"],"106001");
         assert_eq!(extensions["nodes"][0]["isInstalled"],false);
-        assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],1); // only local, never catalogue IDs
+        assert_eq!(dispatch(&mut s,json!({"kind":"source-inventory"}))["totalCount"],1); // only local, never catalogue IDs
         // Explicit read-only legacy metadata, no invented JAR or signer.
         let legacy=br#"[{"name":"Legacy","pkg":"eu.kanade.tachiyomi.extension.en.legacy","apk":"legacy.apk","lang":"en","version":"1.4.0","code":7,"nsfw":0}]"#;
         register(&mut s,"https://legacy.invalid/index.min.json",legacy,false);
+        let delegated=br#"{"meta":{"name":"Legacy descriptor","signingKeyFingerprint":"not-approved"},"indexV2":"https://unreviewed.invalid/index.pb"}"#;
+        let r=s.review_repository("https://legacy.invalid/repo.json",delegated).unwrap();
+        assert_eq!(r.preview()["suggestedIndex"],"https://unreviewed.invalid/index.pb");
+        let token=r.id().to_owned();s.commit_repository(r,&token,false).unwrap();
+        assert_eq!(s.extension_catalogue(0,"",Some("https://legacy.invalid/repo.json"),&[],None,false,false,None).unwrap()["totalCount"],0);
         let rows=s.extension_catalogue(0,"legacy",None,&["en".into()],None,false,false,None).unwrap();
         assert_eq!(rows["nodes"][0]["admission"],"metadata-only");
         assert!(s.review_install_candidate(None,"eu.kanade.tachiyomi.extension.en.legacy",&"0".repeat(64)).is_err());
@@ -374,6 +382,13 @@ mod tests{
         assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],1);
         register(&mut s,REPO,&index,false);
         let candidate=s.review_install_candidate(Some(REPO),PKG,&sha(&data)).unwrap();
+        // Force actual SQLite transaction abort after package insert and first
+        // source insertion. No partial installed record or source survives.
+        s.db.execute_batch("CREATE TEMP TRIGGER fail_second_source BEFORE INSERT ON extension_source WHEN NEW.id='9223372036854775807' BEGIN SELECT RAISE(ABORT,'fixture atomic rollback'); END;").unwrap();
+        assert!(activate_owned(&mut s,&candidate,&mut verified).is_err());
+        assert!(active(&s,PKG).unwrap().is_none());
+        assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],1);
+        s.db.execute_batch("DROP TRIGGER fail_second_source;").unwrap();
         activate_owned(&mut s,&candidate,&mut verified).unwrap();
         let sources=s.registry_source_inventory().unwrap();
         assert_eq!(sources["totalCount"],3);
@@ -393,7 +408,7 @@ mod tests{
         let wrong=fixture_index(&"0".repeat(64),PKG,106003,&ids);
         let r=s.review_repository(REPO,&wrong).unwrap();let token=r.id().to_owned();assert!(s.commit_repository(r,&token,true).is_err());
         // Unregister must never uninstall or lose source ownership.
-        s.remove_repository(REPO).unwrap();
+        assert_eq!(dispatch(&mut s,json!({"kind":"remove-store","index":REPO}))["extensionStore"]["indexUrl"],REPO);
         assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],3);
         assert_eq!(s.extension_catalogue(0,"fixture",None,&[],Some(true),false,true,None).unwrap()["totalCount"],1);
         drop(verified);drop(verified2);drop(s);
