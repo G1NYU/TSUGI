@@ -1,0 +1,71 @@
+name: Private exact native Kotatsu lazy activation browser recovery
+on:
+  push:
+    branches: [research/tsugi-native-reader-lazy-kotatsu-exact-renderer]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_EDITION: kai
+  TSUGI_DISTRIBUTION: tsugi
+jobs:
+  focused:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Exact runtime unchanged, only corrected test and this workflow
+        run: |
+          test "$(git diff --name-only 969bacf87021d83907f8603584534c94782370df HEAD)" = "$(printf '%s\n' '.github/workflows/reader-native-lazy-kotatsu-exact-renderer.yml' 'packages/web/tests/native-reader-final-browser.mjs')"
+          test "$(git rev-parse 969bacf87021d83907f8603584534c94782370df^{tree})" = '1fb35124b6625aac5805077d021f28d02db0250d'
+          test "$(git rev-parse HEAD:packages/web/tests/native-reader-final-browser.mjs)" = '96e2ae8acdc0fa11b51edc020322b183607d146c'
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - name: Exact renderer from prior 18 actual browser + legacy Redo passes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --retry 3 -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18269249205/zip' -o "$RUNNER_TEMP/renderer.zip"
+          test "$(stat -c %s "$RUNNER_TEMP/renderer.zip")" = 35418833
+          printf '%s  %s\n' '6e79df87d30eac363408c00fce79701fa995c89e878bc14cdd40c59c41f05970' "$RUNNER_TEMP/renderer.zip" | sha256sum -c
+          python3 - "$RUNNER_TEMP/renderer.zip" <<'PY'
+          import zipfile,pathlib,sys,stat
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None
+              seen=set()
+              for row in z.infolist():
+                  name=row.filename.rstrip('/')
+                  p=pathlib.PurePosixPath(name)
+                  assert name and not p.is_absolute() and '\\' not in name and ':' not in name and all(x not in ('','.','..') for x in name.split('/'))
+                  assert name.casefold() not in seen;seen.add(name.casefold())
+                  assert not stat.S_ISLNK(row.external_attr>>16)
+              z.extractall('packages/web/dist-standalone')
+          assert pathlib.Path('packages/web/dist-standalone/index.html').is_file()
+          PY
+      - name: Focused native passive versus deliberate Kotatsu activation
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/series-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/series-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/series-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/series-browser/node_modules/playwright/index.mjs"
+          mkdir -p "$RUNNER_TEMP/series-evidence"
+          TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/series-evidence" TSUGI_BROWSER_VERIFIERS=verifyNativeReaderLazyKotatsuBrowser node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-reader-lazy-kotatsu-exact-browser-evidence
+          path: ${{ runner.temp }}/series-evidence/
+          if-no-files-found: warn
+          retention-days: 7
