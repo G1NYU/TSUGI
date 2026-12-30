@@ -247,3 +247,77 @@ export async function verifyNativePortableRestoreBrowser({browser,origin,install
   }finally{await page.close();}
   console.log('PASS native portable restore excludes incoming partial offsets in preview and mutation, preserves local page, exact native cancel and metadata confirmation.');
 }
+
+function installNativeTrackerFixture(){
+  if(window.top!==window)return;
+  const host=window.aiostreamsApp,send=host.send.bind(host),subscribe=host.subscribe.bind(host),listeners=new Set();
+  host.nativeReaderRegistry=true;host.nativeReaderTracking=true;
+  const state=window.__nativeTrackerFixture={calls:[],connected:false,record:null,bindCount:0,links:[]};
+  const status=()=>({accounts:state.connected?[{id:1,accountId:37,enabled:false,pending:0,blocked:0}]:[],links:state.links,pending:0,busy:false,storageError:false});
+  host.subscribe=listener=>{listeners.add(listener);const stop=subscribe(listener);return()=>{listeners.delete(listener);stop();};};
+  host.send=message=>{
+    const a=message.type==='read-request'?message.action:null;
+    if(!a||!['trackers','track-records','tracker-search','tracker-bind','tracker-sync','tracker-login','auto-tracker-status','auto-tracker-connect','auto-tracker-bind','tracker-unbind','auto-tracker-unbind'].includes(a.kind))return send(message);
+    const {token,...safe}=a;state.calls.push(safe);let data,error;
+    switch(a.kind){
+      case 'trackers':data={nodes:[{id:1,name:'MyAnimeList',isLoggedIn:state.connected,nativeAccessTokenRequired:true,supportsReadingDates:false,supportsPrivateTracking:false},{id:2,name:'AniList',isLoggedIn:false,nativeAccessTokenRequired:true,supportsReadingDates:false,supportsPrivateTracking:false}]};break;
+      case 'track-records':data={nodes:state.record?[state.record]:[]};break;
+      case 'tracker-search':data={trackSearches:[{remoteId:'42',title:'Existing exact list entry',totalChapters:10,publishingType:'Manga',publishingStatus:'Releasing',startDate:'2024'}]};break;
+      case 'tracker-bind':if(++state.bindCount===1)data={status:'cancelled'};else {state.record={id:91,trackerId:1,remoteId:'42',title:'Existing exact list entry',lastChapterRead:3,totalChapters:10};data={trackRecord:state.record};}break;
+      case 'auto-tracker-status':data=status();break;
+      case 'auto-tracker-connect':if(token!=='synthetic-only-native-contract')error='Wrong test token';else{state.connected=true;data=status();}break;
+      case 'auto-tracker-bind':state.links=[{id:1,accountId:37,recordId:91,remoteId:42,blocked:false}];data=status();break;
+      case 'auto-tracker-unbind':state.links=[];data=status();break;
+      case 'tracker-unbind':state.record=null;state.links=[];data={status:'unlinked',recordId:a.recordId};break;
+      default:error='Unsupported native action';
+    }
+    queueMicrotask(()=>{for(const listener of listeners)listener({type:'read-result',request:message.request,data,error});});
+  };
+}
+export async function verifyNativeReaderTrackingBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-GB',reducedMotion:'reduce'});page.setDefaultTimeout(20000);
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  try{
+    await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installNativeTrackerFixture.toString()+')();localStorage.setItem("tsugi-startup-area-v1",JSON.stringify("read"));localStorage.setItem("tsugi-onboarding-complete-v1","true");'});
+    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const read=page.locator('[data-page="read"]'),rail=page.locator('.tsugi-reading-rail');
+    await read.getByRole('button',{name:/Tsugi Original Fixture/}).first().waitFor();
+    await rail.getByRole('button',{name:'Settings',exact:true}).click();
+    await page.getByRole('button',{name:/Trackers Connect a tracker token/}).click();
+    await page.getByText('MyAnimeList',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Connect',exact:true}).count(),0);
+    const accounts=page.locator('[data-ui="automatic-tracker-accounts"]');
+    await accounts.getByRole('button',{name:'Manage tracker accounts',exact:true}).click();
+    await accounts.getByLabel('Tracker OAuth access token').fill('synthetic-only-native-contract');
+    await accounts.getByRole('button',{name:'Verify tracker token',exact:true}).click();
+    await page.getByText('Token connected',{exact:true}).waitFor();
+    await accounts.getByText(/Automatic updates off/).waitFor();
+    assert.equal(await accounts.getByLabel('Tracker OAuth access token').inputValue(),'');
+    await rail.getByRole('button',{name:'Library',exact:true}).click();
+    await read.getByRole('button',{name:/Tsugi Original Fixture/}).first().click();
+    await read.getByRole('button',{name:'Tracking',exact:true}).click();
+    await read.getByRole('button',{name:'Load tracking',exact:true}).click();
+    await read.getByRole('button',{name:'Search tracker',exact:true}).click();
+    await read.getByRole('button',{name:/Existing exact list entry/}).click();
+    await read.getByRole('button',{name:'Link selected series',exact:true}).click();
+    await read.getByText('Tracker link cancelled.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__nativeTrackerFixture.record),null);
+    await read.getByRole('button',{name:'Link selected series',exact:true}).click();
+    await read.getByText(/Progress at linking/).waitFor();
+    assert.equal(await read.getByRole('button',{name:'Sync completed chapters',exact:true}).count(),0);
+    const automatic=page.locator('[data-ui="automatic-manga-tracking"]');
+    await automatic.getByRole('button',{name:'Load automatic tracking',exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.__nativeTrackerFixture.calls.some(a=>a.kind==='auto-tracker-bind')),false);
+    await automatic.getByRole('button',{name:'Link for automatic updates',exact:true}).click();
+    await automatic.getByText(/Remote manga ID 42/).waitFor();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'native-reader-tracking.png'),animations:'disabled'});
+    await automatic.getByRole('button',{name:'Remove automatic link',exact:true}).click();
+    await automatic.getByRole('button',{name:'Link for automatic updates',exact:true}).waitFor();
+    const calls=await page.evaluate(()=>window.__nativeTrackerFixture.calls);
+    assert.deepEqual(calls.filter(a=>a.kind==='tracker-bind'),Array.from({length:2},()=>({kind:'tracker-bind',mangaId:1,id:1,remoteId:'42'})));
+    assert.ok(calls.some(a=>a.kind==='auto-tracker-bind'&&a.mangaId===1&&a.recordId===91&&a.id===1));
+    assert.ok(!calls.some(a=>['tracker-login','tracker-sync'].includes(a.kind)));
+    assert.deepEqual(errors,[]);
+  }finally{await page.close();}
+}

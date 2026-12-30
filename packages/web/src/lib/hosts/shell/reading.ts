@@ -67,6 +67,7 @@ export function supportsReadingSection(): boolean {
 }
 
 export function supportsNativeReaderRegistry(): boolean { return appBridge()?.nativeReaderRegistry === true && supportsReading(); }
+export function supportsNativeReaderTracking(): boolean { return supportsNativeReaderRegistry() && appBridge()?.nativeReaderTracking===true; }
 
 export function supportsDeviceSync(): boolean { return appBridge()?.readingSync === true && supportsReading(); }
 
