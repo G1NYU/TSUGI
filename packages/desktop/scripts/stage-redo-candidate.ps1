@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][string]$Upstream,
     [Parameter(Mandatory)][string]$Stage,
-    [Parameter(Mandatory)][string]$JreTools
+    [Parameter(Mandatory)][string]$JreTools,
+    [ValidatePattern('^[0-9a-f]{64}$')][string]$PinnedRuntimeManifestSha256
 )
 $ErrorActionPreference = 'Stop'
 $revision = 'd036a84e907d3a01751ba5cfd1606d65b163d703'
@@ -58,7 +59,23 @@ Invoke-Checked jar @('--create', '--file', "$runtime/jars/tsugi-redo-inventory.j
 Invoke-Checked javac @('--release', '17', '-encoding', 'UTF-8', '-d', $gate, "$scripts/redo/InventoryGate.java", "$scripts/redo-package/SessionGate.java")
 Invoke-Checked jar @('--create', '--file', "$runtime/tsugi-redo-gate.jar", '-C', $gate, '.')
 Invoke-Checked javac @('--release', '17', '-encoding', 'UTF-8', '-d', $qa, "$scripts/redo-package/PackageLinkage.java")
-& (Join-Path $PSScriptRoot 'fetch-read-tools.ps1') -Destination $JreTools
+if ($PinnedRuntimeManifestSha256) {
+    $JreTools = (Resolve-Path -LiteralPath $JreTools).Path
+    $manifestPath = Join-Path $JreTools 'manifest.json'
+    if ((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $PinnedRuntimeManifestSha256) { throw 'Wrong shared Reader runtime manifest' }
+    $env:TSUGI_REDO_SHARED_RUNTIME = $JreTools
+    $env:TSUGI_REDO_SHARED_RUNTIME_SHA256 = $PinnedRuntimeManifestSha256
+    @'
+import os, pathlib, sys
+sys.path.insert(0, "tools/reader-cutover-lab")
+from stage_native_reader_runtime import verify
+verify(pathlib.Path(os.environ["TSUGI_REDO_SHARED_RUNTIME"]).resolve(),os.environ["TSUGI_REDO_SHARED_RUNTIME_SHA256"])
+'@ | python -
+    if ($LASTEXITCODE -ne 0) { throw 'Shared Reader runtime integrity check failed' }
+    Remove-Item Env:TSUGI_REDO_SHARED_RUNTIME,Env:TSUGI_REDO_SHARED_RUNTIME_SHA256
+} else {
+    & (Join-Path $PSScriptRoot 'fetch-read-tools.ps1') -Destination $JreTools
+}
 Invoke-Checked python @("$scripts/redo-package/test_verify_host_package.py")
 $manifest = Invoke-Checked python @("$scripts/redo-package/verify_host_package.py", $runtime, (Join-Path $JreTools 'jre/bin/java.exe'), $qa)
 if (!$manifest -or $manifest -is [array]) { throw 'Expected a single-line verified Kotatsu package manifest' }

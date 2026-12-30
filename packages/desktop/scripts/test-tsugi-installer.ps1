@@ -75,6 +75,15 @@ $sentinel = Join-Path $data "installer-smoke-$id.txt"
 $createdDataDir = -not (Test-Path -LiteralPath $data)
 $runtime = Join-Path $data 'read-tools'
 $runtimeCreated = $false
+$nativeReaderTransition = $Version -ceq '1.1.12'
+$legacyReaderSentinel = Join-Path $runtime 'preserve-legacy-user-data.txt'
+$legacyReaderHash = $null
+function Assert-LegacyReaderData {
+    if (-not $nativeReaderTransition) {return}
+    if ($legacyReaderHash) {
+        if (-not (Test-Path -LiteralPath $legacyReaderSentinel -PathType Leaf) -or (Get-FileHash -LiteralPath $legacyReaderSentinel).Hash -cne $legacyReaderHash -or @(Get-ChildItem -LiteralPath $runtime -Force -Recurse).Count -ne 1) {throw 'Transition changed retained legacy data or recreated old server'}
+    } elseif (Test-Path -LiteralPath $runtime) {throw 'Native Reader recreated per-user legacy runtime'}
+}
 $handoffIncomplete = $false
 $expectedAppId = 'G1NYU.TSUGI.Windows'
 if ((Test-Path $registry) -or (Test-Path $otherRegistry) -or (Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $runtime)) { throw 'Installer smoke requires a clean runner account and installation/runtime location' }
@@ -290,7 +299,8 @@ function Assert-Payload {
         $shortcutDir = $target
     }
     Assert-ApplicationIdentity $exe
-    foreach ($probe in @(@('--check-tsugi-installation',0),@('--check-vault-engine',0),@('--check-media-tools',0),@('--check-reading-setup',2))) {
+    $readerSetupStatus=if ($nativeReaderTransition) {0} else {2}
+    foreach ($probe in @(@('--check-tsugi-installation',0),@('--check-vault-engine',0),@('--check-media-tools',0),@('--check-reading-setup',$readerSetupStatus))) {
         $result = Start-Process -FilePath $exe -ArgumentList $probe[0] -PassThru -Wait
         if ($result.ExitCode -ne $probe[1]) { throw "Installed probe $($probe[0]) returned $($result.ExitCode), expected $($probe[1])" }
     }
@@ -332,6 +342,20 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $expected)
     $portableIdentity = Get-Content -LiteralPath (Join-Path $expected 'BUILD-INFO.json') -Raw | ConvertFrom-Json
     if (($portableIdentity.launcher_protocol -isnot [int] -and $portableIdentity.launcher_protocol -isnot [long]) -or $portableIdentity.launcher_protocol -ne 1) { throw 'Packaged BUILD-INFO lacks numeric stable launcher protocol 1' }
+    if ($nativeReaderTransition) {
+        $pins=@{
+            'reader-runtime/manifest.json'='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
+            'reader-policies/catalog.json'='912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'
+            'reader-licenses/manifest.json'='f7458afc67bf2af4d391674edee4dc277a30a1d7afd3a2653f4beb1e728127b8'
+        }
+        foreach ($name in $pins.Keys) {
+            $p=Join-Path $expected "current/$name"
+            if (-not (Test-Path -LiteralPath $p -PathType Leaf) -or (Get-FileHash -LiteralPath $p).Hash.ToLowerInvariant() -cne $pins[$name]) {throw "Native Reader transition pin missing/mismatched: $name"}
+        }
+        foreach ($name in @('reader-mango','read-tools')) {
+            if (Test-Path -LiteralPath (Join-Path $expected "current/$name")) {throw 'Obsolete or duplicate bundled runtime'}
+        }
+    }
     $portableExe = Join-Path $expected 'current/Tsugi.exe'
     foreach ($name in @('.tsugi-installed','.tsugi-versioned-user','.tsugi-versioned-gate','.tsugi-versions','TsugiLauncher.exe','.tsugi-versioned-machine','.tsugi-machine-gate','.tsugi-machine-versions','TsugiMachineUpdater.exe','current/TsugiMachineUpdater.exe')) {
         if (Test-Path -LiteralPath (Join-Path $expected $name)) { throw "Portable payload unexpectedly contains installed state $name" }
@@ -383,6 +407,14 @@ try {
     }
     New-Item -ItemType Directory -Path $data -Force | Out-Null
     'Preserve personal data' | Set-Content -LiteralPath $sentinel -Encoding ascii
+    if ($nativeReaderTransition -and $previousSetup) {
+        # Test-owned inert legacy user data, not a server/JAR or live content.
+        if (Test-Path -LiteralPath $runtime) {throw 'Unexpected legacy runtime before seeded retention test'}
+        New-Item -ItemType Directory -Path $runtime | Out-Null
+        $runtimeCreated=$true
+        'Retain existing Reader user data through upgrade/repair/uninstall' | Set-Content -LiteralPath $legacyReaderSentinel -Encoding ascii
+        $legacyReaderHash=(Get-FileHash -LiteralPath $legacyReaderSentinel).Hash
+    }
     # Recreate the two test-owned shortcuts with the old implicit identity.
     # Upgrade must replace them, not require a clean install to repair them.
     $legacyShell = New-Object -ComObject WScript.Shell
@@ -406,7 +438,18 @@ try {
         if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Protected machine repair modified user data' }
         Write-Host 'PASS same-version normal protected machine repair'
     }
-    if ($AllUsers) {
+    if ($nativeReaderTransition) {
+        # Test the actual native readiness/explicit independent Redo registry,
+        # without touching the old per-user server or writing Program Files.
+        $exe = Join-Path $target 'current/Tsugi.exe'
+        foreach ($arg in @('--prepare-reading','--check-reading-setup','--check-kotatsu-read-setup')) {
+            $probe=Start-Process -FilePath $exe -ArgumentList $arg -PassThru -Wait
+            if ($probe.ExitCode -ne 0) {throw "Installed native Reader probe $arg failed: $($probe.ExitCode)"}
+        }
+        if (Test-Path -LiteralPath (Join-Path $target 'current/read-tools')) {throw 'Native Reader recreated legacy runtime in installed payload'}
+        Assert-LegacyReaderData
+        Write-Host 'PASS native bundled runtime and independent Redo; prior Reader data retained, no fresh legacy server setup.'
+    } elseif ($AllUsers) {
         # Exercise the actual first-time Reader setup in Program Files, not
         # merely a successful installer copy. Downloads must stay per-user.
         $runtimeCreated = $true
@@ -438,7 +481,8 @@ try {
     if ($UpdaterMode -and $CurrentHelper -and (Test-Path -LiteralPath (Join-Path $target 'current'))) {
         if (Get-ChildItem -LiteralPath (Join-Path $target 'current') -File -Recurse -Force | Select-Object -First 1) { throw 'Uninstaller left files in current' }
     }
-    if ($AllUsers -and -not (Test-Path -LiteralPath (Join-Path $runtime 'bin/Suwayomi-Server.jar'))) { throw 'Uninstall deleted per-user Reader runtime' }
+    Assert-LegacyReaderData
+    if (-not $nativeReaderTransition -and $AllUsers -and -not (Test-Path -LiteralPath (Join-Path $runtime 'bin/Suwayomi-Server.jar'))) { throw 'Uninstall deleted per-user Reader runtime' }
     if ((Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe')) -or (Test-Path -LiteralPath (Join-Path $target '.tsugi-installed')) -or (Test-Path $registry) -or (Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Uninstaller left registered program files or shortcuts' }
     if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Uninstall modified user data' }
     if ($previousSetup) { Write-Host "PASS: preserved data upgrading TSUGI $PreviousVersion to $Version in the same folder and scope." }

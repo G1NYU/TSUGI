@@ -4,7 +4,10 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version,
     [string]$MachineUpdater,
     [string]$MachineUpdaterManifest,
-    [switch]$MachineFixtureLab
+    [switch]$MachineFixtureLab,
+    [switch]$NativeReaderTransition,
+    [ValidatePattern('^[0-9a-f]{64}$')][string]$NativeReaderStubClassSha256,
+    [ValidatePattern('^[0-9a-f]{64}$')][string]$NativeReaderStubScriptSha256
 )
 $ErrorActionPreference = 'Stop'
 if ([bool]$MachineUpdater -ne [bool]$MachineUpdaterManifest) { throw 'Machine updater and its exact same-run provenance receipt must be supplied together.' }
@@ -27,6 +30,18 @@ foreach ($path in @('data','.tsugi-installed','.tsugi-kai-installed','.tsugi-ver
     if (Test-Path -LiteralPath (Join-Path $root $path)) { throw "Unexpected separate-edition or mutable payload: $path" }
 }
 foreach ($path in @('.portable','LICENSE','current/Tsugi.exe','current/libmpv-2.dll','current/vulkan/vulkan-1.dll','current/web/index.html','current/read-launcher/TsugiReadLauncher.class','current/read-launcher/fetch-read-tools.ps1','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/reader-redo/tsugi-redo-gate.jar','current/reader-redo-source/PACKAGE-MANIFEST.json')) { Require-File (Join-Path $root $path) }
+if ($NativeReaderTransition) {
+    if ($Version -cne '1.1.12') {throw 'Native Reader cutover is restricted to the exact next candidate version'}
+    foreach ($path in @('current/reader-runtime/manifest.json','current/reader-policies/catalog.json','current/reader-licenses/manifest.json')) {Require-File (Join-Path $root $path)}
+    $runtimePin='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
+    $policyPin='912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'
+    $licensePin='f7458afc67bf2af4d391674edee4dc277a30a1d7afd3a2653f4beb1e728127b8'
+    $stubs=Join-Path $current 'read-launcher'
+    if (-not $NativeReaderStubClassSha256 -or -not $NativeReaderStubScriptSha256) {throw 'Expected independent inert stub compile pins'}
+    & python tools/reader-cutover-lab/stage_native_reader_runtime.py --research-only --verify-only --current $current --runtime (Join-Path $current 'reader-runtime') --policy-root (Join-Path $current 'reader-policies') --license-root (Join-Path $current 'reader-licenses') --stubs $stubs --native-manifest-sha256 $runtimePin --native-policy-sha256 $policyPin --license-manifest-sha256 $licensePin --stub-class-sha256 $NativeReaderStubClassSha256 --stub-script-sha256 $NativeReaderStubScriptSha256
+    if ($LASTEXITCODE -ne 0) {throw 'Native Reader bundled pins failed'}
+    if (Test-Path -LiteralPath (Join-Path $current 'reader-mango')) {throw 'Duplicate Reader runtime'}
+}
 $identity = [ordered]@{
     repository = $env:GITHUB_REPOSITORY
     commit = $env:GITHUB_SHA
@@ -71,7 +86,7 @@ Extract the complete ZIP into its own empty writable folder. Open current/Tsugi.
 Keep .portable; this copy stores its own configuration and libraries in data/.
 Use a separate folder from installed TSUGI or Kai. A portable copy does not copy or migrate either installed profile.
 The conventional installer instead preserves original TSUGI data under %LOCALAPPDATA%\TSUGI.
-Internet is needed for the verified first-time Reader engine setup.
+The Reader runtime is supplied by the package. Individual approved online sources still require network access.
 This package is unsigned. Check its SHA-256 against the matching test artifact or official release before running.
 '@ | Set-Content -LiteralPath (Join-Path $root 'README-TEST.txt') -Encoding utf8
 $pe = (Get-Item -LiteralPath $exe).VersionInfo
@@ -117,12 +132,21 @@ foreach ($name in $required) {
 $embedded = (Get-Content -LiteralPath "$notices/PACKAGE-MANIFEST.json" -Raw).Trim()
 $generated = python packages/desktop/scripts/read-runtime/redo-package/verify_host_package.py $redo
 if ($LASTEXITCODE -ne 0 -or $generated -cne $embedded) { throw 'Assembled Kotatsu JARs differ from the build-time package manifest' }
-Probe '--check-reading-setup' 2
-Probe '--prepare-reading'
-Probe '--check-reading-setup'
-Probe '--check-kotatsu-read-setup'
-& (Join-Path $PSScriptRoot 'test-read-runtime.ps1') -Runtime (Join-Path $current 'read-tools')
-Remove-Item -LiteralPath (Join-Path $current 'read-tools') -Recurse -Force
+if ($NativeReaderTransition) {
+    # Native Reader is available immediately and never prepares Suwayomi.
+    Probe '--check-reading-setup'
+    Probe '--prepare-reading'
+    Probe '--check-reading-setup'
+    Probe '--check-kotatsu-read-setup'
+    if (Test-Path -LiteralPath (Join-Path $current 'read-tools')) {throw 'Native Reader recreated the legacy server runtime'}
+} else {
+    Probe '--check-reading-setup' 2
+    Probe '--prepare-reading'
+    Probe '--check-reading-setup'
+    Probe '--check-kotatsu-read-setup'
+    & (Join-Path $PSScriptRoot 'test-read-runtime.ps1') -Runtime (Join-Path $current 'read-tools')
+    Remove-Item -LiteralPath (Join-Path $current 'read-tools') -Recurse -Force
+}
 # Portable preparation may have created only disposable fixture data. If a probe
 # ever writes normal TSUGI/Kai user data, the install smoke test must detect it.
 if (Test-Path -LiteralPath (Join-Path $root 'data')) { throw 'Native probes wrote mutable data into candidate payload.' }

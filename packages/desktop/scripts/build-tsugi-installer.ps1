@@ -45,6 +45,18 @@ try {
     }
     if ((Test-Path -LiteralPath (Join-Path $stage 'current/Tsugi-Kai.exe')) -or (Test-Path -LiteralPath (Join-Path $stage '.tsugi-kai-installed')) -or (Test-Path -LiteralPath (Join-Path $stage 'data'))) { throw 'Separate Kai or personal data found in TSUGI payload.' }
     if (Test-Path -LiteralPath (Join-Path $stage 'current/read-tools')) { throw 'Unexpected upstream reading runtime in distributable payload' }
+    if ($Version -ceq '1.1.12') {
+        $readerPins=@{
+            'reader-runtime/manifest.json'='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
+            'reader-policies/catalog.json'='912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'
+            'reader-licenses/manifest.json'='f7458afc67bf2af4d391674edee4dc277a30a1d7afd3a2653f4beb1e728127b8'
+        }
+        foreach ($name in $readerPins.Keys) {
+            $p=Join-Path $stage "current/$name"
+            if (-not (Test-Path -LiteralPath $p -PathType Leaf) -or (Get-FileHash -LiteralPath $p).Hash.ToLowerInvariant() -cne $readerPins[$name]) {throw "Native Reader transition pin missing/mismatched: $name"}
+        }
+        if (Test-Path -LiteralPath (Join-Path $stage 'current/reader-mango')) {throw 'Duplicate Reader runtime'}
+    }
     # The portable input itself must not contain installed-version control data.
     # The temporary Setup stage owns the legacy install marker; the exact
     # per-user versioned marker is a checked-in installer-only companion file.
@@ -117,6 +129,13 @@ you want to keep.
 
 The executable and installer are unsigned. Verify the published SHA-256.
 '@ | Set-Content -LiteralPath (Join-Path $stage 'README-INSTALL.txt') -Encoding utf8
+    if ($Version -ceq '1.1.12') {
+        $readme=Join-Path $stage 'README-INSTALL.txt'
+        $body=[IO.File]::ReadAllText($readme)
+        $body=[regex]::Replace($body,'Read downloads its verified Java/server runtime into\r?\n%LOCALAPPDATA%\\TSUGI\\read-tools on first setup, even when TSUGI is installed\r?\nin Program Files\. Internet access and sufficient space are required\.', 'Read includes its lightweight runtime in the application package. Existing Reader user data stays in its original location. Approved online sources may require Internet access.')
+        if ($body -match 'Read downloads its verified Java/server runtime') {throw 'Unexpected legacy Reader install documentation'}
+        [IO.File]::WriteAllText($readme,$body,[Text.UTF8Encoding]::new($false))
+    }
     if ($machinePath) {
         $readme=Join-Path $stage 'README-INSTALL.txt'
         $body=[IO.File]::ReadAllText($readme).Replace("all-users installations retain`r`nthe normal full Setup update path.","protected all-users installations in Program Files also use a staged`r`nupdate after administrator approval. Custom locations retain full Setup.")
