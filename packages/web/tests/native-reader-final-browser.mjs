@@ -321,3 +321,60 @@ export async function verifyNativeReaderTrackingBrowser({browser,origin,installD
     assert.deepEqual(errors,[]);
   }finally{await page.close();}
 }
+
+export async function verifyNativeReaderLazyKotatsuBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  for(const width of [1440,440]){
+    const page=await browser.newPage({viewport:{width,height:960},locale:'en-GB',reducedMotion:'reduce'});page.setDefaultTimeout(25000);
+    const errors=[];page.on('pageerror',error=>errors.push(error.message));
+    try{
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+function(){
+        if(window.top!==window)return;
+        window.aiostreamsApp.nativeReaderRegistry=true;
+        window.__readerFixture.redoFixture={saved:false,progress:null,active:null,sourceId:'ORIGINAL_HTML'};
+        localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
+        localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      }.toString()+')();'});
+      await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const read=page.locator('[data-page="read"]'),rail=page.getByRole('navigation',{name:'Reading sections'});
+      await read.getByRole('button',{name:/Tsugi Original Fixture/}).first().waitFor();
+      const requestCount=()=>page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request?.engine==='kotatsu-redo'&&['repositories','source-inventory'].includes(a.request.kind)).length);
+      assert.equal(await requestCount(),0,'Reader entry does not wake Kotatsu');
+      const openGeneric=async()=>{
+        await rail.getByRole('button',{name:'Settings',exact:true}).click();
+        await page.getByRole('button',{name:/Extension repositories Add or remove/}).click();
+      };
+      await openGeneric();
+      const panel=read.locator('[data-ui="reader-repositories"]'),disclosure=panel.getByRole('button',{name:'Manage Kotatsu repositories',exact:true});
+      await disclosure.waitFor();
+      assert.equal(await disclosure.getAttribute('aria-expanded'),'false');
+      assert.equal(await panel.locator('[data-ui="redo-repositories"]').count(),0);
+      await page.waitForTimeout(300);
+      assert.equal(await requestCount(),0,'Generic native repository management remains passive');
+      await disclosure.click();
+      const manage=panel.locator('[data-ui="redo-repositories"]');
+      await manage.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
+      assert.equal(await disclosure.getAttribute('aria-expanded'),'true');
+      assert.ok(await requestCount()>0,'Explicit disclosure loads Kotatsu repository inventory');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'native-reader-kotatsu-explicit-'+width+'.png'),animations:'disabled'});
+      await disclosure.click();
+      await manage.waitFor({state:'detached'});
+      const afterDisclosure=await requestCount();
+      await rail.getByRole('button',{name:'Library',exact:true}).click();
+      await openGeneric();
+      await disclosure.waitFor();
+      assert.equal(await disclosure.getAttribute('aria-expanded'),'false');
+      await page.waitForTimeout(300);
+      assert.equal(await requestCount(),afterDisclosure,'Revisiting generic repositories does not reactivate Kotatsu');
+      await rail.getByRole('button',{name:'Browse',exact:true}).click();
+      await read.getByRole('group',{name:'Sources by engine'}).getByRole('button',{name:'Kotatsu sources',exact:true}).click();
+      const workspace=read.locator('[data-ui="redo-workspace"]');
+      await workspace.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
+      assert.ok(await requestCount()>afterDisclosure,'Explicit Kotatsu source tab still loads actual engine request');
+      await workspace.getByRole('button',{name:'Manage repositories',exact:true}).click();
+      await panel.locator('[data-ui="redo-repositories"]').getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
+      assert.equal(await disclosure.getAttribute('aria-expanded'),'true','Explicit Kotatsu Manage opens matching section directly');
+      assert.deepEqual(errors,[]);
+    }finally{await page.close();}
+  }
+}
