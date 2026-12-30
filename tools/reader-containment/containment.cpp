@@ -329,6 +329,7 @@ static int dll_diagnosis(const fs::path& root){
   while(start<text.size()){
     auto end=text.find('\n',start);if(end==std::string::npos)end=text.size();
     auto name=text.substr(start,end-start);start=end+1;
+    if(!name.empty()&&name.back()=='\r')name.pop_back();
     check(++count<=64&&name.size()>=5&&name.size()<=120&&name.substr(name.size()-4)==".dll","static dependency basename");
     check(name.find("..")==std::string::npos,"dependency traversal");
     for(char c:name)check((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-',"dependency name");
