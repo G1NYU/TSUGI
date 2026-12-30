@@ -1506,6 +1506,15 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
 
   const detailCatalogue=details?catalogueEntry(details.manga):undefined;
   const detailCoverKeys=details?customCoverKeys(detailCatalogue,details.manga):[];
+  // Isolated visual mock only. Not a provider adapter or production metadata source.
+  const detailPreview=details?.manga.title==='Absolute Regression' && (window as Window & {__seriesMetadataPreview?:boolean}).__seriesMetadataPreview===true ? {
+    status:'Releasing',year:2024,origin:'South Korea',publicationChapters:134,
+    ratings:[{label:'AniList',value:'83%',url:'https://anilist.co/manga/180891/Absolute-Regression/'},{label:'MangaBaka',value:'82%',url:'https://mangabaka.org/manhwa/1186/Absolute-Regression'},{label:'MAL',value:'82%'},{label:'MangaUpdates',value:'85%'}],
+    staff:[['Original story','Yeong-Hun Jang'],['Story','JP'],['Art','Jin-Hwan Park']],
+    themes:['Murim','Revenge','Swordplay','Age regression','Cultivation','Political intrigue','Novel adaptation','Full color'],
+    publishers:['WEBTOON','JHS Studio','NAVER WEBTOON Corp'],
+    related:[['Absolute Reign','Related title'],['Return of the Mad Demon','Same author']],
+  } : undefined;
   const detailSynopsis=details?.manga.description?cleanSynopsis(details.manga.description):'';
   // Only metadata already present on the exact source/library binding. Do not
   // infer publication status, year, ratings or dates from chapter availability.
@@ -1627,18 +1636,20 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         <div className="min-w-0">
           <BrushHeading as="h2" className="text-3xl font-semibold tracking-tight">{details.manga.title}</BrushHeading>
           {(details.manga.author||details.manga.artist)&&<div className="reader-series-credits">
-            {details.manga.author&&<span><small><Trans>Story</Trans></small> <strong>{details.manga.author}</strong></span>}
+            {detailPreview?detailPreview.staff.map(([role,name])=><span key={role}><small>{role}</small> <strong>{name}</strong></span>):details.manga.author&&<span><small><Trans>Story</Trans></small> <strong>{details.manga.author}</strong></span>}
             {details.manga.artist&&details.manga.artist!==details.manga.author&&<span><small><Trans>Art</Trans></small> <strong>{details.manga.artist}</strong></span>}
           </div>}
           <div className="reader-series-meta">
             {detailFormat&&<span>{detailFormat}</span>}
+            {detailPreview&&<><span className="reader-series-status"><i aria-hidden/>{detailPreview.status}</span><span>{detailPreview.year}</span></>}
             <span className="reader-series-count"><FiBookOpen aria-hidden/><strong>{detailGroups.length}</strong> <Trans>source chapters</Trans></span>
             {details.manga.inLibrary&&<span className="reader-series-saved"><FiBookmark aria-hidden/><Trans>In library</Trans></span>}
             {detailSource?.lang&&<span>{languageLabel(detailSource.lang)}</span>}
             {detailSource&&<span>{detailSource.displayName||detailSource.name}</span>}
           </div>
           {details.manga.genre?.filter(genre=>genre!==detailFormat).length ? <div className="reader-series-genres">{details.manga.genre.filter(genre=>genre!==detailFormat).map((genre) => <span className="tsugi-manga-genre" key={genre}>{genre}</span>)}</div> : null}
-          {detailSynopsis&&<div className="reader-series-intro"><p>{detailSynopsis.length>285?detailSynopsis.slice(0,285).trimEnd()+'…':detailSynopsis}</p>{detailSynopsis.length>285&&<a href="#reader-series-synopsis"><Trans>About this story</Trans><FiChevronRight aria-hidden/></a>}</div>}
+          {detailPreview&&<div className="reader-series-ratings" aria-label="Publication ratings">{detailPreview.ratings.slice(0,2).map(rating=><a href={rating.url} key={rating.label} target="_blank" rel="noopener noreferrer"><span>{rating.label}</span><strong>★ {rating.value}</strong></a>)}</div>}
+          {detailSynopsis&&<div className="reader-series-intro">{!detailPreview&&<p>{detailSynopsis.length>190?detailSynopsis.slice(0,190).trimEnd()+'…':detailSynopsis}</p>}{detailSynopsis.length>190&&<a href="#reader-series-synopsis"><Trans>Full synopsis</Trans><FiChevronRight aria-hidden/></a>}</div>}
           <MangaReadingPosition chapters={details.chapters} lastChapterId={details.manga.lastReadChapter?.id}/>
           <div className="tsugi-series-actions">
             {details.chapters.length > 0 && <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void run(async () => { const target = readerResumeChapter(details.chapters, details.manga.lastReadChapter?.id); if (target) await openChapter(target, details.manga); else chooseReaderChapter(details.chapters); })}><FiBookOpen aria-hidden /><span><Trans id="Start or resume reading">Start or resume reading</Trans></span></button>}
@@ -1695,6 +1706,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       })}
       </div>
       <aside className="yomi-series-summary reader-series-inspector" id="reader-series-synopsis">
+        <section className="reader-series-progress"><h3><Trans>Reading progress</Trans></h3><div><strong>{detailReadCount}<small> / {detailGroups.length}</small></strong><span>{detailGroups.length?Math.round(detailReadCount/detailGroups.length*100):0}%</span></div><progress value={detailReadCount} max={Math.max(1,detailGroups.length)} aria-label={t({id:'Chapter reading progress',message:'Chapter reading progress'})}/><p>{detailGroups.length-detailReadCount} <Trans>unread chapters</Trans></p></section>
         <h3><Trans id="About this story">About this story</Trans></h3>
         {detailSynopsis ? <div className="yomi-series-synopsis">
           <p className="whitespace-pre-wrap">{expandedSynopsis || detailSynopsis.length<=650 ? detailSynopsis : detailSynopsis.slice(0,650)+'…'}</p>
@@ -1704,17 +1716,23 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <h3><Trans>Series details</Trans></h3>
           <dl className="yomi-facts">
             <div><dt><Trans>Source chapters</Trans></dt><dd>{detailGroups.length}</dd></div>
-            <div><dt><Trans>Read</Trans></dt><dd>{detailReadCount} / {detailGroups.length}</dd></div>
+            {detailPreview&&<><div><dt>Publication</dt><dd>{detailPreview.status} · {detailPreview.year}</dd></div><div><dt>Origin</dt><dd>{detailPreview.origin}</dd></div><div><dt>MangaBaka chapters</dt><dd>{detailPreview.publicationChapters}</dd></div></>}
             {details.chapters.length!==detailGroups.length&&<div><dt><Trans>Available releases</Trans></dt><dd>{details.chapters.length}</dd></div>}
             {detailFormat&&<div><dt><Trans>Format</Trans></dt><dd>{detailFormat}</dd></div>}
             {detailSource&&<div><dt><Trans>Source</Trans></dt><dd>{detailSource.displayName||detailSource.name}</dd></div>}
             {detailSource?.lang&&<div><dt><Trans>Language</Trans></dt><dd>{languageLabel(detailSource.lang)}</dd></div>}
             {detailReleaseGroups.length>0&&<div><dt><Trans>Release groups</Trans></dt><dd>{detailReleaseGroups.join(' · ')}</dd></div>}
-            {details.manga.author&&<div><dt><Trans>Story</Trans></dt><dd>{details.manga.author}</dd></div>}
+            {detailPreview?detailPreview.staff.map(([role,name])=><div key={role}><dt>{role}</dt><dd>{name}</dd></div>):details.manga.author&&<div><dt><Trans>Story</Trans></dt><dd>{details.manga.author}</dd></div>}
             {details.manga.artist&&details.manga.artist!==details.manga.author&&<div><dt><Trans>Art</Trans></dt><dd>{details.manga.artist}</dd></div>}
           </dl>
           {detailPublication&&<div className="reader-series-provider"><a href={detailPublication.provider==='MAL'?('https://myanimelist.net/manga/'+detailPublication.id):('https://anilist.co/manga/'+detailPublication.id)} target="_blank" rel="noopener noreferrer">{detailPublication.provider}<FiChevronRight aria-hidden/></a>{detailPublication.total>0&&<span>{detailPublication.total} <Trans>published chapters</Trans></span>}{detailPublication.volumes>0&&<span>{detailPublication.volumes} <Trans>volumes</Trans></span>}</div>}
         </section>
+        {detailPreview&&<>
+          <section className="reader-series-details"><h3>Community ratings</h3><div className="reader-series-score-grid">{detailPreview.ratings.map(rating=><div key={rating.label}><span>{rating.label}</span><strong>{rating.value}</strong></div>)}</div><div className="reader-series-provider">{detailPreview.ratings.filter(rating=>rating.url).map(rating=><a key={rating.label} href={rating.url} target="_blank" rel="noopener noreferrer">{rating.label}<FiChevronRight aria-hidden/></a>)}</div></section>
+          <section className="reader-series-details"><h3>Themes</h3><div className="reader-series-themes">{detailPreview.themes.map(theme=><span key={theme}>{theme}</span>)}</div></section>
+          <section className="reader-series-details"><h3>Publishers</h3><p className="reader-series-publishers">{detailPreview.publishers.join(' · ')}</p></section>
+          <section className="reader-series-details"><h3>Related series</h3>{detailPreview.related.map(([name,relationship])=><div className="reader-series-related" key={name}><span>{name}</span><small>{relationship}</small></div>)}</section>
+        </>}
       </aside>
       </div>
       </div>

@@ -172,3 +172,41 @@
   .reader-series-meta > span, .reader-chapter-jump-disclosure { border:1px solid ButtonBorder; }
   .reader-manga-edition .tsugi-chapter-list-item[data-read-state='resume'] { outline:1px solid Highlight; }
 }
+
+/* Refined specimen: semantic status/progress, source-attributed scores, and a
+   legible editorial inspector. Neutral glass stays; accent is information. */
+.reader-series-meta > .reader-series-status { color:#b5edbf;background:rgba(49,135,90,.22); border:1px solid rgba(135,221,158,.28); }
+.reader-series-status i { border-radius:50%; width:7px; height:7px;background:#a0e3af; }
+.reader-series-ratings {display:flex;flex-wrap:wrap;gap:8px 14px;margin-block:18px 0;}
+.reader-series-ratings a { display:inline-flex; align-items:center; gap:9px; color:var(--tsugi-ink); min-height:32px; border-block-end:1px solid color-mix(in srgb,#e8bd73 35%,transparent); font-size:13px; }
+.reader-series-ratings a:hover { border-color:#e8bd73; }
+.reader-series-ratings a strong { color:#f0ca82;font-weight:650;font-variant-numeric:tabular-nums; }
+.reader-series-ratings a span { color:var(--tsugi-muted);font-weight:550; }
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-series-actions > button:first-child {background:#dce1f9!important;color:#181d31!important;font-weight:650;}
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-chapter-list-item[data-read-state='resume'] {
+   background:linear-gradient(90deg,rgba(132,145,214,.22),rgba(132,145,214,.05))!important;
+   box-shadow:inset 0 0 0 1px rgba(170,179,240,.3);
+}
+.reader-manga-edition [data-read-state='resume'] .reader-chapter-state { color:#c6cdf8;font-weight:650; }
+.reader-manga-edition [data-read-state='read'] .reader-chapter-state { color:#a5d6b1; }
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-chapter-release { font-size:13px; color:color-mix(in srgb,var(--tsugi-ink) 70%,var(--tsugi-muted)); }
+.reader-series-inspector .reader-series-progress { margin:0 0 24px;padding:0 0 20px; border-block-end:1px solid var(--tsugi-line);}
+.reader-series-progress h3 { margin:0 0 12px;color:var(--tsugi-ink);font-size:18px;font-weight:650; }
+.reader-series-progress > div {display:flex;align-items:baseline;justify-content:space-between;gap:12px;}
+.reader-series-progress strong { font-size:30px;font-weight:650;line-height:1.2;color:var(--tsugi-ink);font-variant-numeric:tabular-nums; }
+.reader-series-progress strong small,.reader-series-progress > div > span {color:var(--tsugi-muted);font-size:14px;font-weight:550;}
+.reader-series-progress progress { display:block;width:100%;height:4px;accent-color:#bbc4f2;margin:12px 0 8px; border:0;border-radius:4px;overflow:hidden; }
+.reader-series-progress progress::-webkit-progress-bar {background:rgba(255,255,255,.12);}
+.reader-series-progress progress::-webkit-progress-value {background:#bbc4f2;}
+.reader-series-progress p { margin:0; color:var(--tsugi-muted);font-size:13px; }
+.reader-series-score-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;}
+.reader-series-score-grid > div {min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;border-block-end:1px solid var(--tsugi-line);font-size:13px;}
+.reader-series-score-grid > div strong {color:#f0ca82;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;}
+.reader-series-score-grid > div span {color:var(--tsugi-muted);}
+.reader-series-themes {display:flex;flex-wrap:wrap;gap:6px;}
+.reader-series-themes span {background:rgba(255,255,255,.055);padding:6px 9px;border-radius:4px;color:var(--tsugi-ink);font-size:12px;}
+.reader-series-publishers {margin:0;color:var(--tsugi-ink);font-size:14px;line-height:1.6;}
+.reader-series-related {display:flex;justify-content:space-between;gap:8px;align-items:center;padding:11px 0;border-block-end:1px solid var(--tsugi-line);font-size:14px;}
+.reader-series-related small {color:var(--tsugi-muted);font-size:12px;text-align:end;}
+@media (max-width:760px){.reader-series-ratings{margin-block:12px 0}.reader-series-score-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (forced-colors:active){.reader-series-meta>.reader-series-status,.reader-series-ratings a,.reader-series-score-grid>div{border:1px solid ButtonBorder}.reader-series-ratings a strong,.reader-series-score-grid>div strong{color:LinkText}}

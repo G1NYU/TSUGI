@@ -14,7 +14,7 @@ export async function verifySeriesDesignPreview({browser,origin,installDesktopFi
  const jacket=await readFile(custom||fileURLToPath(new URL('../public/design/yomi/hero-torii.webp',import.meta.url)));
  const mime=custom?'image/jpeg':'image/webp';
  try{
-  await page.addInitScript({content:`(${installDesktopFixture.toString()})();window.__readerFixture.enableSeriesVisualFixture();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');`});
+  await page.addInitScript({content:`(${installDesktopFixture.toString()})();window.__readerFixture.enableSeriesVisualFixture();window.__seriesMetadataPreview=true;localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');`});
   await page.route('**/*',route=>{
    const url=route.request().url();
    if(url.startsWith(origin+'/__tsugi_read/page/'))return route.fulfill({contentType:mime,body:jacket});
@@ -34,7 +34,7 @@ export async function verifySeriesDesignPreview({browser,origin,installDesktopFi
   assert.equal(await table.locator('.reader-chapter-count').textContent(),'134');
   assert.equal(await jump.getAttribute('open'),null,'jump grid collapsed by default');
   assert.ok(await saved.getByText('Official',{exact:true}).isVisible());
-  assert.ok(await hero.getByText('Jang Yeonghun, JP, PARK Jin-Hwan',{exact:true}).isVisible());
+  assert.ok(await hero.getByText('Yeong-Hun Jang',{exact:true}).isVisible());assert.ok(await hero.getByText('Jin-Hwan Park',{exact:true}).isVisible());assert.ok(await hero.getByText('Releasing',{exact:true}).isVisible());assert.ok(await hero.getByText('★ 83%',{exact:true}).isVisible());
   assert.ok(await hero.getByText('Manhwa',{exact:true}).isVisible());
   assert.equal(await hero.getByText(/published chapters/).count(),0,'not inferred from source chapter count');
   for(const [width,height] of [[2048,1124],[440,920]]){
