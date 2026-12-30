@@ -8,13 +8,14 @@ publish.workspace = true
 
 [features]
 # Experimental native Reader state; off in every normal build.
-native-reader-experiment = ["dep:rusqlite"]
+native-reader-experiment = ["dep:rusqlite", "dep:zip"]
 # Research branch only. Normal and release builds retain the existing transport.
 resident-music-experiment = []
 # Research only; normal and release playback remain unchanged.
 direct-music-experiment = []
 
 [dependencies]
+zip = { version = "=8.6.0", default-features = false, features = ["deflate"], optional = true }
 rusqlite = { version = "=0.44.0", features = ["bundled"], optional = true }
 aiostreams-container = { git = "https://github.com/AIOStreams/media", rev = "bf653d98b829417f3e62163b3a8fca10eeb623ce" }
 aiostreams-thumbs = { git = "https://github.com/AIOStreams/media", rev = "bf653d98b829417f3e62163b3a8fca10eeb623ce" }

@@ -16,6 +16,12 @@ pub fn dispatch(state:&mut NativeReaderState, action:ReadAction, manifest_digest
         ReadAction::CachedManga{id} => state.cached_manga(id),
         ReadAction::SetLibrary{id,in_library} => state.set_library(id,in_library),
         ReadAction::ChapterFlags{ids,read,bookmarked} => state.chapter_flags(&ids,read,bookmarked),
+        ReadAction::DownloadStatus{} => state.download_status(),
+        ReadAction::EnqueueDownloads{ids} => state.enqueue_downloads(&ids),
+        ReadAction::CancelDownloads{ids} => state.cancel_downloads(&ids),
+        ReadAction::RetryDownloads{ids} => state.retry_downloads(&ids),
+        ReadAction::PauseDownloads{} => state.pause_downloads(true),
+        ReadAction::ResumeDownloads{} => state.pause_downloads(false),
         ReadAction::CloseChapter{chapter_id,session} => state.close_chapter(chapter_id,&session),
         ReadAction::Progress{chapter_id,session,index,finished} => manifest_digest
             .ok_or("Reading session changed. Open the chapter again.")

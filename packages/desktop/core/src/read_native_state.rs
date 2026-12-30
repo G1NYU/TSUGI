@@ -9,6 +9,8 @@ type Result<T> = std::result::Result<T, &'static str>;
 const MAX_ROWS: usize = 2000;
 const MAX_PAGES: usize = 2000;
 const APP_ID: i32 = 0x54535547;
+#[path = "read_native_offline.rs"]
+pub mod offline;
 const SCHEMA: &str = "
 CREATE TABLE manga(
  id INTEGER PRIMARY KEY AUTOINCREMENT CHECK(id BETWEEN 1 AND 2147483647),
@@ -25,6 +27,7 @@ CREATE TABLE chapter(
  is_read INTEGER NOT NULL DEFAULT 0 CHECK(is_read IN(0,1)),
  bookmarked INTEGER NOT NULL DEFAULT 0 CHECK(bookmarked IN(0,1)),
  last_read_at INTEGER NOT NULL DEFAULT 0 CHECK(last_read_at >= 0),
+ progress_manifest BLOB CHECK(progress_manifest IS NULL OR length(progress_manifest)=32),
  UNIQUE(manga_id,locator), CHECK(page_count IS NULL OR last_page < page_count)) STRICT;
 CREATE INDEX chapter_manga_order ON chapter(manga_id,source_order,id);
 CREATE INDEX chapter_history ON chapter(last_read_at,id);
@@ -35,6 +38,16 @@ CREATE TABLE category_manga(
  manga_id INTEGER NOT NULL REFERENCES manga(id),
  category_id INTEGER NOT NULL REFERENCES category(id) ON DELETE CASCADE,
  PRIMARY KEY(manga_id,category_id)) STRICT;
+CREATE TABLE download(
+ chapter_id INTEGER PRIMARY KEY REFERENCES chapter(id),
+ queue_order INTEGER NOT NULL UNIQUE,
+ state INTEGER NOT NULL CHECK(state BETWEEN 0 AND 4),
+ tries INTEGER NOT NULL DEFAULT 0 CHECK(tries BETWEEN 0 AND 2147483647),
+ lease TEXT, receipt TEXT,
+ CHECK(state NOT IN (1,3,4) OR lease IS NOT NULL),
+ CHECK(state NOT IN (3,4) OR receipt IS NOT NULL)) STRICT;
+CREATE TABLE download_control(id INTEGER PRIMARY KEY CHECK(id=1),paused INTEGER NOT NULL CHECK(paused IN (0,1))) STRICT;
+INSERT INTO download_control(id,paused) VALUES(1,0);
 PRAGMA application_id=1414747463; PRAGMA user_version=1;";
 
 #[derive(Debug)]
@@ -86,9 +99,9 @@ fn chapter_row(r: &Row<'_>) -> rusqlite::Result<Value> {
         "pageCount":r.get::<_,Option<i32>>(6)?.unwrap_or(-1),
         "lastPageRead":r.get::<_,i32>(7)?,"isRead":r.get::<_,bool>(8)?,
         "isBookmarked":r.get::<_,bool>(9)?,"lastReadAt":r.get::<_,i64>(10)?.to_string(),
-        "isDownloaded":false}))
+        "isDownloaded":r.get::<_,bool>(11)?}))
 }
-const CHAPTER: &str="id,manga_id,name,number,source_order,scanlator,page_count,last_page,is_read,bookmarked,last_read_at";
+const CHAPTER: &str="id,manga_id,name,number,source_order,scanlator,page_count,last_page,is_read,bookmarked,last_read_at,EXISTS(SELECT 1 FROM download WHERE chapter_id=chapter.id AND state=4)";
 
 impl NativeReaderState {
     pub fn open(path:&Path)->Result<Self> {
@@ -108,6 +121,8 @@ impl NativeReaderState {
         let expected=db(Connection::open_in_memory())?;
         db(expected.execute_batch(SCHEMA))?;
         if schema(&conn)?!=schema(&expected)? { return Err("Unrecognized Reader metadata database."); }
+        // In-flight transport cannot survive process restart. Ready receipts remain recoverable.
+        db(conn.execute("UPDATE download SET state=2 WHERE state=1",[]))?;
         Ok(Self{db:conn,session:None})
     }
 
@@ -121,8 +136,10 @@ impl NativeReaderState {
         }
         let genres=serde_json::to_string(m.genres).map_err(|_|"Invalid Reader genre metadata.")?;
         db(self.db.query_row("INSERT INTO manga(source,locator,title,author,artist,description,genre) VALUES(?1,?2,?3,?4,?5,?6,?7)
-          ON CONFLICT(source,locator) DO UPDATE SET title=excluded.title,author=excluded.author,
-          artist=excluded.artist,description=excluded.description,genre=excluded.genre RETURNING id",
+          ON CONFLICT(source,locator) DO UPDATE SET title=excluded.title,author=CASE WHEN excluded.author='' THEN manga.author ELSE excluded.author END,
+          artist=CASE WHEN excluded.artist='' THEN manga.artist ELSE excluded.artist END,
+          description=CASE WHEN excluded.description='' THEN manga.description ELSE excluded.description END,
+          genre=CASE WHEN excluded.genre='[]' THEN manga.genre ELSE excluded.genre END RETURNING id",
             params![m.source,m.locator,m.title,m.author,m.artist,m.description,genres],|r|r.get(0)))
     }
     pub fn upsert_chapters(&mut self, manga:i32, owner_source:&str, manga_locator:&str, chapters:&[ChapterInput<'_>])->Result<Vec<i32>> {
@@ -138,7 +155,7 @@ impl NativeReaderState {
         for c in chapters {
             ids.push(db(tx.query_row("INSERT INTO chapter(manga_id,locator,name,number,source_order,scanlator)
                 VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(manga_id,locator) DO UPDATE SET
-                name=excluded.name,number=excluded.number,source_order=excluded.source_order,scanlator=coalesce(excluded.scanlator,chapter.scanlator) RETURNING id",
+                name=excluded.name,number=coalesce(excluded.number,chapter.number),source_order=excluded.source_order,scanlator=coalesce(excluded.scanlator,chapter.scanlator) RETURNING id",
                 params![manga,c.locator,c.name,c.number,c.source_order,c.scanlator],|r|r.get(0)))?);
         }
         db(tx.commit())?;
@@ -239,6 +256,8 @@ impl NativeReaderState {
           params![id,manifest.source,manifest.manga_locator,manifest.chapter_locator],|r|r.get(0)))?;
         if !owns {return Err("Reader manifest identity changed.");}
         let old=self.chapter(id)?;
+        let prior:Option<Vec<u8>>=db(self.db.query_row("SELECT progress_manifest FROM chapter WHERE id=?1",[id],|r|r.get(0)))?;
+        if prior.as_deref().is_some_and(|p|p!=manifest.digest.as_slice()) {return Err("Reader manifest changed. Saved progress was retained.");}
         if old["lastPageRead"].as_u64().unwrap_or(u64::MAX)>=manifest_pages as u64 {
             return Err("Saved Reader progress no longer matches the manifest.");
         }
@@ -266,8 +285,8 @@ impl NativeReaderState {
     pub fn save_progress(&mut self,id:i32,token:&str,digest:[u8;32],index:usize,finished:bool)->Result<Value> {
         let s=self.session.as_ref().filter(|s|s.id==id&&s.token==token&&s.digest==digest).ok_or("Reading session changed. Open the chapter again.")?;
         if index>=s.pages || !s.verified.contains(&index) || (finished&&index+1!=s.pages) {return Err("Invalid reading progress.");}
-        if db(self.db.execute("UPDATE chapter SET last_page=?2,is_read=CASE WHEN ?3 THEN 1 ELSE is_read END,last_read_at=?4 WHERE id=?1",
-            params![id,index as i32,finished,millis()?]))?!=1 {return Err("Unknown Reader chapter.");}
+        if db(self.db.execute("UPDATE chapter SET last_page=?2,is_read=CASE WHEN ?3 THEN 1 ELSE is_read END,last_read_at=?4,progress_manifest=?5 WHERE id=?1",
+            params![id,index as i32,finished,millis()?,digest.as_slice()]))?!=1 {return Err("Unknown Reader chapter.");}
         Ok(json!({"chapter":self.chapter(id)?}))
     }
     pub fn chapter_flags(&mut self,ids:&[i32],read:Option<bool>,bookmark:Option<bool>)->Result<Value> {
@@ -279,7 +298,7 @@ impl NativeReaderState {
         let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
         for id in unique {
             if db(tx.execute("UPDATE chapter SET is_read=coalesce(?2,is_read),bookmarked=coalesce(?3,bookmarked),
-              last_page=CASE WHEN ?2=0 THEN 0 ELSE last_page END WHERE id=?1",params![id,read,bookmark]))?!=1 {
+              last_page=CASE WHEN ?2=0 THEN 0 ELSE last_page END,progress_manifest=CASE WHEN ?2=0 THEN NULL ELSE progress_manifest END WHERE id=?1",params![id,read,bookmark]))?!=1 {
                 return Err("Unknown Reader chapter.");
             }
             rows.push(db(tx.query_row(&format!("SELECT {CHAPTER} FROM chapter WHERE id=?1"),[id],chapter_row))?);
@@ -301,14 +320,14 @@ mod tests {
     fn manifest<'a>(source:&'a str,loc:&'a str,pages:usize)->ChapterManifest<'a>{
         ChapterManifest{source,manga_locator:"/same",chapter_locator:loc,pages,digest:[11;32]}
     }
-    struct TestDir(std::path::PathBuf);
+    pub(super) struct TestDir(std::path::PathBuf);
     impl TestDir {
-        fn new()->Self {
+        pub(super) fn new()->Self {
             let mut n=[0u8;16];getrandom::fill(&mut n).unwrap();
             let path=std::env::temp_dir().join(format!("tsugi-state-test-{}",u128::from_ne_bytes(n)));
             std::fs::create_dir(&path).unwrap();Self(path)
         }
-        fn path(&self)->&Path {&self.0}
+        pub(super) fn path(&self)->&Path {&self.0}
     }
     impl Drop for TestDir {fn drop(&mut self){let _=std::fs::remove_dir_all(&self.0);}}
     #[test]
@@ -383,6 +402,9 @@ mod tests {
         assert_eq!(s.chapter(ab).unwrap()["pageCount"],-1);
         assert_eq!(s.chapter(ba).unwrap()["isRead"],false);
         assert_eq!(s.chapter(bb).unwrap()["isRead"],true);
+        let mut changed=manifest("9007199254740995","/a",3);changed.digest=[22;32];
+        assert!(s.open_chapter(aa,changed).is_err());
+        assert_eq!(s.chapter(aa).unwrap()["lastPageRead"],1);
         let token2=s.open_chapter(aa,manifest("9007199254740995","/a",3)).unwrap()["session"].as_str().unwrap().to_string();
         assert_ne!(token,token2);
         s.record_verified_page(aa,&token2,[11;32],2).unwrap();

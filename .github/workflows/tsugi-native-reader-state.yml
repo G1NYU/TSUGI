@@ -19,6 +19,7 @@ jobs:
         run: |
           cargo test --manifest-path tools/tsugi-reader-state-lab/Cargo.toml -- --nocapture
           cargo tree --manifest-path tools/tsugi-reader-state-lab/Cargo.toml
+          cat tools/tsugi-reader-state-lab/Cargo.lock
       - uses: actions/upload-artifact@v7
         with:
           name: native-reader-state-lock-${{ matrix.os }}
@@ -36,7 +37,7 @@ jobs:
         working-directory: packages/desktop
         shell: pwsh
         run: |
-          cargo test -p aiostreams-desktop-core --features native-reader-experiment --lib read_native_state -- --nocapture
+          cargo test --locked -p aiostreams-desktop-core --features native-reader-experiment --lib read_native_state -- --nocapture
           if($LASTEXITCODE){throw 'Native Reader core failed'}
           git diff -- Cargo.lock
       - uses: actions/upload-artifact@v7
