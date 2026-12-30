@@ -156,3 +156,101 @@
     font-size:clamp(25px,6.6vw,40px);
   }
 }
+
+/* Books edition only: share the Series detail vocabulary without altering
+   the shelf's carousel, accordion, hero or any animation selectors. */
+.book-detail-page {
+  --book-detail-inset:0px;
+  --book-detail-accent:color-mix(in srgb,var(--book-detail-art-light,var(--tsugi-accent)) 45%,var(--tsugi-ink) 55%);
+  --book-detail-accent-soft:color-mix(in srgb,var(--book-detail-accent) 72%,var(--tsugi-muted));
+  --book-detail-accent-wash:color-mix(in srgb,var(--book-detail-accent) 10%,transparent);
+}
+@supports(color:oklch(from red 0.84 0.1 h)) {
+  .book-detail-page {--book-detail-accent:oklch(from var(--book-detail-art-light,var(--tsugi-accent)) 0.84 0.10 h);}
+}
+:root[data-tsugi-eclipse='on'] .book-detail-page {
+  --book-detail-accent:color-mix(in srgb,var(--book-detail-art-light,var(--tsugi-accent)) 40%,var(--tsugi-ink));
+}
+.book-detail-page .book-detail-art-slot {position:absolute;inset:0;z-index:-2;pointer-events:none;}
+.book-detail-page .book-detail-ambience {
+  z-index:auto;inline-size:88%;opacity:.64;
+  mask-image:linear-gradient(to bottom,transparent 0%,#000 26%,#000 55%,transparent 100%),
+    linear-gradient(to right,transparent 0%,#000 29%,#000 70%,transparent 100%);
+}
+.book-detail-page .book-detail-scene::after {display:none;}
+.book-detail-page .book-detail-scene {
+  grid-template-columns:minmax(0,1fr) minmax(0,var(--book-cover-width));
+  align-items:start;
+  gap:clamp(24px,5vw,88px);
+  padding-block:clamp(64px,4vw,82px) 40px;
+  min-block-size:clamp(420px,33vw,620px);
+  background:none;
+}
+.book-detail-page .book-detail-lead {max-inline-size:min(100%,1040px);padding-block-start:12px;}
+.book-detail-page .book-detail-lead h2 {text-wrap:balance; color:var(--tsugi-ink);}
+.book-detail-page .book-detail-authors {
+  display:flex;align-items:center;gap:8px;margin-block:14px 0;color:var(--tsugi-ink);line-height:1.55;
+}
+.book-detail-page .book-detail-authors small {color:var(--book-detail-accent-soft);font-size:13px;font-weight:550;margin-inline-end:6px;}
+.book-detail-page .book-detail-authors strong {font-weight:550;overflow-wrap:anywhere;}
+.book-detail-page .book-detail-authors svg {width:17px;height:17px;flex:none;color:var(--book-detail-accent);}
+.book-detail-page .book-detail-kind {
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-block:18px 0;letter-spacing:normal;
+}
+.book-detail-page .book-detail-kind > span {
+  display:inline-flex;align-items:center;gap:6px;background:var(--book-detail-accent-wash);color:var(--book-detail-accent);
+  min-height:28px;padding:4px 9px;border-radius:var(--tsugi-radius-small,6px);font-size:13px;font-weight:550;
+}
+.book-detail-page .book-detail-kind .book-detail-saved {color:var(--tsugi-ink);background:color-mix(in srgb,var(--tsugi-ink) 10%,transparent);}
+.book-detail-page .book-detail-kind svg {width:14px;height:14px;flex:none;}
+.book-detail-page .book-detail-kind strong {font-variant-numeric:tabular-nums;font-weight:650;}
+.book-detail-page .yomi-book-progress > span {display:flex;align-items:center;gap:6px;color:var(--book-detail-accent-soft);font-weight:550;}
+.book-detail-page .yomi-book-progress svg {width:15px;height:15px;color:var(--book-detail-accent);}
+.book-detail-page .yomi-book-progress strong {font-weight:650;color:var(--book-detail-accent);font-variant-numeric:tabular-nums;}
+.book-detail-page .yomi-book-progress progress {accent-color:var(--book-detail-accent);}
+.book-detail-page .yomi-book-progress progress::-webkit-progress-value {background:var(--book-detail-accent);}
+:root[data-host='desktop'] .yomi-workspace .book-detail-page .book-detail-actions > button:first-child {
+  min-inline-size:min(235px,100%);background:var(--book-detail-accent)!important;color:#231c21!important;font-weight:650;
+}
+:root[data-host='desktop'] .yomi-workspace .book-detail-page .book-detail-actions > button:first-child:hover:not(:disabled) {
+  background:color-mix(in oklab,var(--book-detail-accent) 85%,white)!important;
+}
+:root[data-tsugi-eclipse='on'][data-host='desktop'] .yomi-workspace .book-detail-page .book-detail-actions > button:first-child {
+  background:var(--tsugi-ink)!important;color:var(--tsugi-canvas)!important;
+}
+.book-detail-page .book-detail-actions > button svg,.book-detail-page .book-cover-actions > button svg {width:16px;height:16px;flex:none;}
+.book-detail-page .book-detail-plate {justify-self:end;}
+.book-detail-page .book-cover-actions {justify-content:flex-end;}
+.book-detail-page .book-detail-body {
+  grid-template-columns:minmax(0,1fr) minmax(260px,27%);gap:clamp(24px,3vw,54px);
+}
+.book-detail-page .book-detail-edition {display:block;min-inline-size:0;}
+.book-detail-page .book-detail-facts {grid-template-columns:minmax(0,1fr);gap:10px;}
+.book-detail-page .book-detail-facts > div {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;}
+.book-detail-page .book-detail-facts dt {display:flex;align-items:center;gap:6px;color:var(--book-detail-accent-soft);}
+.book-detail-page .book-detail-facts dd {margin:0;text-align:end;color:var(--book-detail-accent);font-weight:550;font-variant-numeric:tabular-nums;}
+.book-detail-page .book-detail-body h3,.book-detail-page .book-detail-body summary,.book-detail-page .book-detail-source {display:flex;align-items:center;gap:8px;}
+.book-detail-page .book-detail-body :is(h3,summary,dt,a.book-detail-source) svg {width:16px;height:16px;flex:none;color:var(--book-detail-accent);}
+.book-detail-page .book-detail-body .book-detail-source {color:var(--book-detail-accent);font-weight:550;min-height:44px;text-decoration:none;}
+.book-detail-page .book-detail-body .book-detail-source img {width:18px;height:18px;border-radius:3px;flex:none;}
+.book-detail-page .book-detail-body .book-detail-source:hover {text-decoration:underline;text-underline-offset:3px;}
+.book-detail-page .book-detail-body summary {color:var(--book-detail-accent-soft);min-height:44px;list-style:none;padding-block:10px;}
+.book-detail-page .book-detail-body summary::-webkit-details-marker {display:none;}
+.book-detail-page .book-detail-body summary svg:last-child {margin-inline-start:auto;}
+.book-detail-page .book-detail-body details[open] > summary svg:last-child {transform:rotate(90deg);}
+.book-detail-page .yomi-book-metadata-result {border-block-start:0;border-block-end:0;border-radius:var(--tsugi-radius-small,6px);}
+.book-detail-page :is(.book-detail-body,.book-detail-copy,.yomi-book-metadata,.book-detail-lookup,.book-detail-filename) {border-block-start:0;border-block-end:0;}
+.book-detail-page .book-detail-body :is(button,a,summary):focus-visible {outline:2px solid var(--book-detail-accent);outline-offset:3px;}
+@media (width <= 760px) {
+  .book-detail-page {--book-detail-inset:8px;}
+  .book-detail-page .book-detail-lead {padding-block-start:0;}
+  .book-detail-page .book-detail-scene {grid-template-columns:minmax(0,1fr);min-block-size:0;gap:20px;padding-block:64px 24px;}
+  .book-detail-page .book-detail-plate {justify-self:start;display:grid;grid-template-columns:var(--book-cover-width) minmax(0,1fr);gap:12px;inline-size:100%;align-items:start;}
+  .book-detail-page .book-cover-actions {margin:0;justify-content:flex-start;}
+  .book-detail-page .book-detail-body {grid-template-columns:minmax(0,1fr);gap:28px;}
+}
+@media (forced-colors:active) {
+  .book-detail-page {--book-detail-accent:LinkText;--book-detail-accent-soft:CanvasText;--book-detail-accent-wash:transparent;}
+  .book-detail-page .book-detail-kind > span {border:1px solid ButtonBorder;}
+  :root[data-host='desktop'] .yomi-workspace .book-detail-page .book-detail-actions > button:first-child {background:ButtonFace!important;color:ButtonText!important;}
+}

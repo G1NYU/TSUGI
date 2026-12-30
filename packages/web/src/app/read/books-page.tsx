@@ -1,5 +1,6 @@
 import { localGradientBackdrop } from '@/components/local-gradient-art';
-import { captureWorkspaceLight } from '@/lib/artwork/workspace-light';
+import { captureWorkspaceLight, workspaceLightColor } from '@/lib/artwork/workspace-light';
+import { sampleArtworkHue } from '@/lib/music/artwork-accent';
 import { DetailBackButton } from '@/components/detail-back-button';
 import { magneticAction } from '@/components/interaction-motion';
 import { WatchIcon } from '@/components/shell/watch-icons';
@@ -14,7 +15,7 @@ import { t } from '@lingui/core/macro';
 import { toast } from 'sonner';
 import { Trans } from '@lingui/react/macro';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushBook, BrushPlus, BrushUpload, BrushSearch, BrushRefresh, BrushGrid, BrushRight, BrushSliders, BrushClose } from '@/components/tsugi-icons';
+import { BrushBook, BrushPlus, BrushUpload, BrushSearch, BrushRefresh, BrushGrid, BrushRight, BrushSliders, BrushClose, TsugiIcon } from '@/components/tsugi-icons';
 import { LandscapeSpotlight } from '@/components/landscape-spotlight';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { useBrowseChoice, useWorkspaceScrollMemory } from '@/lib/workspace-session-memory';
@@ -34,7 +35,7 @@ import './yomi.css';
 import './book-reader-settings.css';
 import './book-detail.css';
 
-function BookCover({ book, showProgress = false, ambient = false, spotlight = false }: { book: BookEntry; showProgress?: boolean; ambient?: boolean; spotlight?: boolean }) {
+function BookCover({ book, showProgress = false, spotlight = false }: { book: BookEntry; showProgress?: boolean; spotlight?: boolean }) {
   const { source, origin, reject, loaded: accept } = useBookJacket(book);
   const [ready,setReady]=useState('');
   // One decoded jacket supplies both the full-bleed atmosphere and the
@@ -55,11 +56,33 @@ function BookCover({ book, showProgress = false, ambient = false, spotlight = fa
       </div>
     </>;
   }
-  if (ambient) return source ? <img className="book-detail-ambience" src={source} alt="" aria-hidden
-    referrerPolicy="no-referrer" onLoad={event=>accept(event.currentTarget)} onError={reject}/> : null;
+
   return <div className="tsugi-manga-cover tsugi-book-cover">{source ? <img src={source} alt="" loading="lazy" data-cover-origin={origin} referrerPolicy="no-referrer" onLoad={event=>accept(event.currentTarget)} onError={reject}/> : <span className="yomi-cover-fallback" aria-hidden="true"><BrushBook/><span>{bookDisplayTitle(book)}</span><small>{book.format.toUpperCase()}</small></span>}
     {showProgress&&<progress className="tsugi-cover-resume-progress" max={1} value={book.fraction||0} aria-label={t`Reading progress`}/>}
   </div>;
+}
+
+function BookDetailBackdrop({book}:{book:BookEntry}) {
+  const {source,reject,loaded:accept}=useBookJacket(book);
+  const scope=useRef<HTMLSpanElement>(null);
+  useLayoutEffect(()=>{
+    // Only the book detail consumes this decoded jacket. Never recolor the
+    // animated bookshelf, and clear the previous edition or failed image.
+    const detail=scope.current?.closest<HTMLElement>('.book-detail-page');
+    detail?.style.removeProperty('--book-detail-art-light');
+    return ()=>{detail?.style.removeProperty('--book-detail-art-light');};
+  },[source,book.id]);
+  return <span ref={scope} className="book-detail-art-slot" aria-hidden="true">{source&&<img
+    key={source} className="book-detail-ambience" src={source} alt="" referrerPolicy="no-referrer"
+    onLoad={event=>{
+      const image=event.currentTarget;
+      if(!accept(image))return;
+      const color=workspaceLightColor(sampleArtworkHue(image));
+      const detail=scope.current?.closest<HTMLElement>('.book-detail-page');
+      if(color)detail?.style.setProperty('--book-detail-art-light',color);
+      else detail?.style.removeProperty('--book-detail-art-light');
+    }}
+    onError={()=>{scope.current?.closest<HTMLElement>('.book-detail-page')?.style.removeProperty('--book-detail-art-light');reject();}}/>}</span>;
 }
 
 function bookDate(value: number | undefined) {
@@ -297,34 +320,39 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
         {details ? <section className="book-detail-page" aria-labelledby="book-detail-title">
           <div className="book-detail-scene">
             <DetailBackButton className="book-detail-back" label={t`Back`} onClick={library}/>
-            <BookCover book={details} ambient/>
+            <BookDetailBackdrop key={details.id} book={details}/>
             <div className="book-detail-lead">
 
-              <p className="book-detail-kind"><Trans>In your library</Trans><span aria-hidden="true"> · </span>{details.format.toUpperCase()}</p>
               <h2 id="book-detail-title" tabIndex={-1} ref={detailTitle}>{bookDisplayTitle(details)}</h2>
-              {!!detailMetadata?.authors.length && <p className="book-detail-authors">{detailMetadata.authors.join(', ')}</p>}
-              <div className="yomi-book-progress"><span>{details.position !== undefined ? <>{Math.round((details.fraction || 0)*100)}% <Trans>read</Trans></> : <Trans>Not started</Trans>}</span><progress aria-label={t`Reading progress`} max={1} value={details.fraction || 0}/></div>
+              {!!detailMetadata?.authors.length && <p className="book-detail-authors"><TsugiIcon name="people" aria-hidden/><span><small><Trans>Author</Trans></small> <strong><bdi>{detailMetadata.authors.join(', ')}</bdi></strong></span></p>}
+              <div className="book-detail-kind">
+                <span><TsugiIcon name="file" aria-hidden/>{details.format.toUpperCase()}</span>
+                {detailMetadata?.firstPublished&&<span><TsugiIcon name="calendar" aria-hidden/><Trans>First published</Trans> <strong>{detailMetadata.firstPublished}</strong></span>}
+                <span className="book-detail-saved"><TsugiIcon name="bookmark" aria-hidden/><Trans>In your library</Trans></span>
+              </div>
+              <div className="yomi-book-progress"><span><TsugiIcon name="history" aria-hidden/>{details.position !== undefined ? <><strong>{Math.round((details.fraction || 0)*100)}%</strong> <Trans>read</Trans></> : <Trans>Not started</Trans>}</span><progress aria-label={t`Reading progress`} max={1} value={details.fraction || 0}/></div>
               <div className="tsugi-series-actions book-detail-actions">
-                <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void open(details)}><span>{details.position !== undefined ? <Trans>Resume reading</Trans> : <Trans>Read book</Trans>}</span></button>
+                <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void open(details)}><TsugiIcon name="book" aria-hidden/><span>{details.position !== undefined ? <Trans>Resume reading</Trans> : <Trans>Read book</Trans>}</span></button>
                 {discordShareActions(bookShare(detailMetadata)).map(action=><button key={action.id} type="button" className="tsugi-read-action" disabled={busy} onClick={action.run}><FaDiscord aria-hidden/>{action.label}</button>)}
                 {confirm ? <><button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void deleteCopy(details)}><Trans>Remove saved copy</Trans></button><button type="button" className="tsugi-read-action" onClick={() => setConfirm(false)}><Trans>Cancel</Trans></button></> :
                   <button type="button" className="tsugi-read-action" onClick={() => setConfirm(true)}><Trans>Remove from library</Trans></button>}
               </div>
             </div>
+            <div className="book-detail-plate"><BookCover book={details}/><div className="book-cover-actions"><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>chooseCover(details)}><TsugiIcon name="upload" aria-hidden/><Trans>Choose local cover</Trans></button>{details.customCover&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void changeCover(details.id,null)}><TsugiIcon name="close" aria-hidden/><Trans>Remove custom cover</Trans></button>}</div></div>
           </div>
           <div className="book-detail-body">
             <BookMetadataPanel key={details.id} book={details} disabled={busy} initialOpen={metadataOpen} onChanged={applyBookChange}/>
             <aside className="book-detail-edition">
-              <div className="book-detail-plate"><BookCover book={details}/><div className="book-cover-actions"><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>chooseCover(details)}><Trans>Choose local cover</Trans></button>{details.customCover&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void changeCover(details.id,null)}><Trans>Remove custom cover</Trans></button>}</div></div>
+              
               <section className="book-detail-copy" aria-label={t`About this copy`}>
-              <h3><Trans>About this copy</Trans></h3>
+              <h3><TsugiIcon name="file" aria-hidden/><Trans>About this copy</Trans></h3>
               <dl className="book-detail-facts">
-                <div><dt><Trans>Format</Trans></dt><dd>{details.format.toUpperCase()}</dd></div>
-                <div><dt><Trans>File size</Trans></dt><dd>{(details.size/1048576).toFixed(1)} MiB</dd></div>
-                <div><dt><Trans>Added</Trans></dt><dd>{bookDate(details.addedAt)}</dd></div>
-                {!!details.lastReadAt && <div><dt><Trans>Last opened</Trans></dt><dd>{bookDate(details.lastReadAt)}</dd></div>}
+                <div><dt><TsugiIcon name="file" aria-hidden/><Trans>Format</Trans></dt><dd>{details.format.toUpperCase()}</dd></div>
+                <div><dt><TsugiIcon name="vault" aria-hidden/><Trans>File size</Trans></dt><dd>{(details.size/1048576).toFixed(1)} MiB</dd></div>
+                <div><dt><TsugiIcon name="calendar" aria-hidden/><Trans>Added</Trans></dt><dd>{bookDate(details.addedAt)}</dd></div>
+                {!!details.lastReadAt && <div><dt><TsugiIcon name="history" aria-hidden/><Trans>Last opened</Trans></dt><dd>{bookDate(details.lastReadAt)}</dd></div>}
               </dl>
-              <details className="book-detail-filename"><summary><Trans>Original filename</Trans></summary><p>{details.name}</p></details>
+              <details className="book-detail-filename"><summary><TsugiIcon name="file" aria-hidden/><Trans>Original filename</Trans><TsugiIcon name="right" aria-hidden/></summary><p>{details.name}</p></details>
               </section>
             </aside>
           </div>

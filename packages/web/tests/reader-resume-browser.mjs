@@ -364,7 +364,8 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     assert.equal(await hero.locator('[data-artwork-provider="anilist"] img').evaluate(node=>getComputedStyle(node).filter),'brightness(0.75)','wide source banners stay sharp');
     await hero.getByRole('button',{name:'Use source or local artwork',exact:true}).click();
     assert.equal(await hero.locator('[data-ui="series-backdrop"] img').count(),0,'no replacement artwork after opt-out');
-    assert.deepEqual(coverQueries,[],'library cover recovery stays opt-in');
+    assert.ok(coverQueries.length<=1&&coverQueries.every(title=>title==='Tsugi Original Fixture'),'only the explicitly opened Series may look up metadata; no missing library cover lookup');
+    coverQueries.length=0; // Subsequent recovery must request only the missing title.
     await read.getByRole('button',{name:'Settings',exact:true}).click();
     await read.getByRole('button',{name:/Reader Set the default reading layout/}).click();
     const coverSwitch=read.getByRole('checkbox',{name:/Find missing library covers/});
@@ -424,17 +425,17 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       const badgeBox=await badge.boundingBox();
       assert.ok(badgeBox.width>=32&&Math.abs(badgeBox.width-badgeBox.height)<=1,'count stays circular at '+width);
       const about=read.locator('.reader-manga-edition .yomi-series-summary');
-      assert.ok(await about.locator('p').evaluate(p=>parseFloat(getComputedStyle(p).fontSize)>=15&&parseFloat(getComputedStyle(p).lineHeight)>=23),'synopsis has a comfortable reading size');
+      assert.ok(await about.locator('.yomi-series-synopsis p').evaluate(p=>parseFloat(getComputedStyle(p).fontSize)>=15&&parseFloat(getComputedStyle(p).lineHeight)>=23),'synopsis has a comfortable reading size');
       const accentProof=await about.evaluate(aside=>{
         const root=aside.closest('.reader-manga-edition'), badge=root.querySelector('.reader-chapter-count');
         const reference=document.createElement('span');
-        reference.style.color='var(--tsugi-accent)';
+        reference.style.color='var(--reader-series-accent)';
         const normal=document.createElement('span');
         normal.style.color='var(--tsugi-ink)';
         const canvas=document.createElement('span');
         canvas.style.backgroundColor='var(--tsugi-canvas)';
         aside.append(reference,normal,canvas);
-        const title=getComputedStyle(aside.querySelector('h3')).color;
+        const title=getComputedStyle(aside.querySelector('.reader-series-progress h3')).color;
         const expected=getComputedStyle(reference).color;
         const plain=getComputedStyle(normal).color;
         const canvasColor=getComputedStyle(canvas).backgroundColor;
@@ -442,16 +443,17 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
         const badgeFill=getComputedStyle(badge).backgroundColor;
         reference.remove(); normal.remove(); canvas.remove();
         const sample=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
-        const l=color=>{
+        const l=(color,base)=>{
           sample.clearRect(0,0,1,1);
+          if(base){sample.fillStyle=base;sample.fillRect(0,0,1,1);}
           sample.fillStyle=color;
           sample.fillRect(0,0,1,1);
           return [...sample.getImageData(0,0,1,1).data].slice(0,3).map(n=>n/255)
             .map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
             .reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],.05);
         };
-        function ratio(a,b){const x=l(a),y=l(b);return Math.max(x,y)/Math.min(x,y);}
-        return {heading: title===expected, badge:badgeInk!==plain, headingRatio:ratio(title,canvasColor), badgeRatio:ratio(badgeInk,badgeFill)};
+        function ratio(a,b,base){const x=l(a,base),y=l(b,base);return Math.max(x,y)/Math.min(x,y);}
+        return {heading: title===expected, badge:badgeInk!==plain, headingRatio:ratio(title,canvasColor), badgeRatio:ratio(badgeInk,badgeFill,canvasColor)};
       });
       assert.ok(accentProof.heading&&accentProof.badge&&accentProof.headingRatio>=4.5&&accentProof.badgeRatio>=4.5, 'the marked accents remain readable: '+JSON.stringify(accentProof));
       if(width>1050){
@@ -555,11 +557,15 @@ async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,scre
     const detailSelector='[data-ui="manga-detail-panel"]',featuredSelector='[data-reader-featured-id="1"]';
     await assertStableReaderNavigation(page,()=>poster.click(),detailSelector,{detail:true,
       screenshot:screenshotDir&&join(screenshotDir,'manga-chapter-detail-first-paint.png')});
+    const jumpDisclosure=read.locator('.reader-chapter-jump-disclosure');
     const grid=read.locator('[data-ui="manga-chapter-jump"]');
+    await grid.waitFor({state:'attached'});
+    assert.equal(await jumpDisclosure.getAttribute('open'),null,'chapter jump starts collapsed');
+    await jumpDisclosure.locator('summary').click();
     await grid.waitFor();
     await grid.getByRole('button',{name:'Later chapters',exact:true}).waitFor();
     assert.equal(await grid.locator('button[data-chapter-jump-id]').count(),48,'bounded chapter grid renders real groups only');
-    const aligned=await grid.evaluate(el=>{const cells=el.querySelector('.manga-chapter-jump-grid').getBoundingClientRect(),pager=el.querySelector('.manga-jump-pager').getBoundingClientRect(),heading=el.querySelector('h3').getBoundingClientRect();return {left:heading.left-cells.left,right:cells.right-pager.right};});
+    const aligned=await grid.evaluate(el=>{const cells=el.querySelector('.manga-chapter-jump-grid').getBoundingClientRect(),pager=el.querySelector('.manga-jump-pager').getBoundingClientRect(),heading=el.closest('.reader-chapter-jump-disclosure').querySelector('summary').getBoundingClientRect();return {left:heading.left-cells.left,right:cells.right-pager.right};});
     assert.ok(Math.abs(aligned.left)<=1&&Math.abs(aligned.right)<=1,'chapter controls align with the actual grid edges: '+JSON.stringify(aligned));
     assert.equal(await grid.locator('[aria-current="location"]').textContent(),'50');
     assert.equal(await read.locator('.manga-detail-progress progress').getAttribute('value'),'3');
@@ -613,16 +619,18 @@ async function verifyMangaChapterGrid({browser,origin,installDesktopFixture,scre
     // Rapid mouse/keyboard reversal used to leave the full-size overlay on
     // screen until the animation completed. Navigation no longer waits on it.
     await poster.click();
-    await grid.waitFor();
+    await grid.waitFor({state:'attached'});
     await back.click();
     await poster.waitFor();
     await poster.press('Enter');
-    await grid.waitFor();
+    await grid.waitFor({state:'attached'});
     assert.equal(await read.locator(detailSelector+' h2').textContent(),'Tsugi Original Fixture');
     assert.equal(await page.locator('[data-ui="manga-morph-overlay"]').count(),0);
     await back.click();
     await page.emulateMedia({reducedMotion:'reduce'});
     await assertStableReaderNavigation(page,()=>poster.press('Enter'),detailSelector,{detail:true});
+    await grid.waitFor({state:'attached'});
+    await jumpDisclosure.locator('summary').click();
     await grid.waitFor();
     assert.equal(await page.locator('html').getAttribute('data-manga-morph'),null,'reduced motion also has no snapshot');
     await grid.getByRole('button',{name:'Jump to Chapter 50',exact:true}).click();

@@ -1,4 +1,5 @@
 import { TENRAI_API } from '../../lib/tenrai';
+import { parseReaderSeriesMetadata, type ReaderSeriesMetadata } from './series-metadata';
 
 /** On-demand, title-specific public artwork. Never use popularity-ranked or
  * random images for a series. No extension URLs, credentials or reading activity
@@ -6,7 +7,7 @@ import { TENRAI_API } from '../../lib/tenrai';
 export type SeriesArtworkIdentity={title:string;author?:string|null;artist?:string|null};
 export type SeriesArtworkProvider='mangabaka'|'anilist'|'kitsu'|'mal'|'open-library';
 export type SeriesArtwork={url:string;kind:'banner'|'cover';provider:SeriesArtworkProvider;page:string};
-type Candidate={id:string;anilistId?:string;kitsuId?:string;malId?:string;titles:string[];creators:string[];art:SeriesArtwork[];description?:string};
+type Candidate={id:string;anilistId?:string;kitsuId?:string;malId?:string;titles:string[];creators:string[];art:SeriesArtwork[];description?:string;metadata?:ReaderSeriesMetadata};
 export type ImportedMangaMetadata={cover?:string;description?:string;author?:string;aliases?:string[]};
 const object=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
 const array=(value:unknown):unknown[]=>Array.isArray(value)?value:[];
@@ -57,7 +58,7 @@ function art(provider:SeriesArtworkProvider,page:string,kind:SeriesArtwork['kind
   const url=values.map(value=>image(value,provider)).find(Boolean);
   return url?[{url,provider,page,kind}]:[];
 }
-function candidates(value:unknown,provider:SeriesArtworkProvider):Candidate[]{
+function candidates(value:unknown,provider:SeriesArtworkProvider,metadata=false):Candidate[]{
   if(provider==='mangabaka'){
     return array(object(value).data).slice(0,25).flatMap(raw=>{
       const row=object(raw),id=numericId(row.id);
@@ -65,9 +66,10 @@ function candidates(value:unknown,provider:SeriesArtworkProvider):Candidate[]{
       const aliases=Object.values(object(row.secondary_titles)).flatMap(group=>array(group).map(item=>object(item).title));
       const source=object(row.source);
       const page='https://mangabaka.org/'+row.type+'/'+id;
+      const titles=strings([row.title,row.native_title,row.romanized_title,...aliases]);
       return [{id,anilistId:numericId(object(source.anilist).id),
         kitsuId:numericId(object(source.kitsu).id),malId:numericId(object(source.my_anime_list).id),
-        titles:strings([row.title,row.native_title,row.romanized_title,...aliases]),
+        titles,metadata:metadata?parseReaderSeriesMetadata(provider,row,id,titles):undefined,
         creators:strings([...array(row.authors),...array(row.artists)]),
         art:art(provider,page,'cover',[object(object(row.cover).raw).url])}];
     });
@@ -82,7 +84,8 @@ function candidates(value:unknown,provider:SeriesArtworkProvider):Candidate[]{
         return strings([name.full,name.native,...array(name.alternative)]);
       });
       const page='https://anilist.co/manga/'+id;
-      return [{id,malId:numericId(m.idMal),titles:strings([...Object.values(names),...array(m.synonyms)]),creators,description:typeof m.description==='string'?m.description.slice(0,1600):undefined,
+      const titles=strings([...Object.values(names),...array(m.synonyms)]);
+      return [{id,malId:numericId(m.idMal),titles,creators,metadata:metadata?parseReaderSeriesMetadata(provider,m,id,titles):undefined,description:typeof m.description==='string'?m.description.slice(0,1600):undefined,
         art:[...art(provider,page,'banner',[m.bannerImage]),...art(provider,page,'cover',[covers.extraLarge,covers.large,covers.medium])]}];
     });
   }
@@ -102,7 +105,8 @@ function candidates(value:unknown,provider:SeriesArtworkProvider):Candidate[]{
       if(!id||!['Manga','Manhwa','Manhua','One-shot','Doujinshi'].includes(String(m.type)))return [];
       const images=object(m.images),jpg=object(images.jpg),webp=object(images.webp);
       const page='https://myanimelist.net/manga/'+id;
-      return [{id,titles:strings([m.title,m.title_english,m.title_japanese,...array(m.title_synonyms),...array(m.titles).map(row=>object(row).title)]),
+      const titles=strings([m.title,m.title_english,m.title_japanese,...array(m.title_synonyms),...array(m.titles).map(row=>object(row).title)]);
+      return [{id,titles,metadata:metadata?parseReaderSeriesMetadata(provider,m,id,titles):undefined,
         creators:strings(array(m.authors).map(row=>object(row).name)),description:typeof m.synopsis==='string'?m.synopsis.slice(0,1600):undefined,
         art:art(provider,page,'cover',[jpg.large_image_url,webp.large_image_url,jpg.image_url,webp.image_url])}];
     });
@@ -144,7 +148,7 @@ async function reserveRequest(provider:SeriesArtworkProvider,signal:AbortSignal)
     await pause(last+interval-now,signal);
   }
 }
-async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIdentity,signal:AbortSignal,confirmedId?:string):Promise<Candidate|undefined>{
+async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIdentity,signal:AbortSignal,confirmedId?:string,metadata=false,confirmedMalId?:string):Promise<Candidate|undefined>{
   try{
     if(!await reserveRequest(provider,signal))return;
     let url:URL,init:RequestInit={credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,AbortSignal.timeout(4500)])};
@@ -153,10 +157,11 @@ async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIden
       url.searchParams.set('q',identity.title.trim());
     }else if(provider==='anilist'){
       url=new URL('https://graphql.anilist.co');
-      const filter=confirmedId?'id:$id':'search:$search';
-      const variable=confirmedId?'$id:Int!':'$search:String!';
-      const query=`query(${variable}){Page(page:1,perPage:20){media(${filter},type:MANGA,isAdult:false){${ANILIST_FIELDS}}}}`;
-      const variables=confirmedId?{id:Number(confirmedId)}:{search:identity.title.trim()};
+      const filter=confirmedId?'id:$id':confirmedMalId?'idMal:$id':'search:$search';
+      const variable=confirmedId||confirmedMalId?'$id:Int!':'$search:String!';
+      const fields=metadata?'id idMal type format isAdult title{romaji english native userPreferred} synonyms staff(perPage:12){nodes{name{full native alternative}} edges{role node{name{full}}}} status startDate{year} countryOfOrigin chapters volumes averageScore genres tags{name isAdult isMediaSpoiler isGeneralSpoiler} relations{edges{relationType node{id type format title{userPreferred} isAdult}}}':ANILIST_FIELDS;
+      const query=`query(${variable}){Page(page:1,perPage:20){${metadata?'pageInfo{hasNextPage} ':''}media(${filter},type:MANGA,isAdult:false){${fields}}}}`;
+      const variables=confirmedId||confirmedMalId?{id:Number(confirmedId||confirmedMalId)}:{search:identity.title.trim()};
       init={...init,method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({query,variables})};
     }else if(provider==='kitsu'){
       url=new URL('https://kitsu.io/api/edge/manga'+(confirmedId?'/'+confirmedId:''));
@@ -185,7 +190,19 @@ async function request(provider:SeriesArtworkProvider,identity:SeriesArtworkIden
     const direct=confirmedId&&(provider==='kitsu'||provider==='mal');
     const row=object(object(payload).data);
     if(direct&&provider==='mal'&&(!Array.isArray(row.explicit_genres)||row.explicit_genres.length))return;
-    const items=candidates(direct?{data:[row]}:payload,provider);
+    const items=candidates(direct?{data:[row]}:payload,provider,metadata);
+    if(metadata){
+      if(array(object(payload).errors).length)return;
+      if(provider==='anilist'&&object(object(object(object(payload).data).Page).pageInfo).hasNextPage!==false)return;
+      if(provider==='mal'&&!confirmedId&&object(object(payload).pagination).has_next_page!==false)return;
+      if(provider==='mangabaka'&&object(object(payload).pagination).next!==null)return;
+      const format=(identity as ReaderSeriesMetadataIdentity).format;
+      const valid=items.filter(item=>item.metadata&&matchesMetadataFormat(item.metadata,format));
+      // Never pick one among disagreeing repeated IDs.
+      if(new Set(valid.map(item=>item.id)).size!==valid.length)return;
+      if(confirmedId||confirmedMalId){const matches=valid.filter(item=>confirmedId?item.id===confirmedId:item.malId===confirmedMalId);return matches.length===1?matches[0]:undefined;}
+      return identityMatch(valid,identity,true);
+    }
     return confirmedId?items.find(item=>item.id===confirmedId):identityMatch(items,identity,provider==='open-library');
   }catch{return;}
 }
@@ -325,4 +342,50 @@ export async function lookupSeriesArtwork(identity:SeriesArtworkIdentity,signal:
   cache.delete(key);cache.set(key,{art,expires:Date.now()+(art.length?15*60_000:60_000)});
   while(cache.size>100)cache.delete(cache.keys().next().value!);
   return art;
+}
+
+export type ReaderSeriesMetadataIdentity=SeriesArtworkIdentity&{malId?:number|null;anilistId?:number|null;format?:'manga'|'manhwa'|'manhua'|'one-shot'|'oel'};
+function matchesMetadataFormat(row:ReaderSeriesMetadata,expected:ReaderSeriesMetadataIdentity['format']){
+  if(!expected)return true;
+  const format=row.format?.toLowerCase().replace('_','-');
+  if(row.provider==='anilist'&&format==='manga')return expected!=='one-shot'; // AniList MANGA covers several regional formats.
+  return format===expected;
+}
+const metadataCache=new Map<string,{records:ReaderSeriesMetadata[];expires:number}>();
+/** Explicit Series-detail lookup. Call only with public title/credits and exact
+ * reviewed catalogue IDs. Unbound titles need creator corroboration. */
+export async function lookupReaderSeriesMetadata(identity:ReaderSeriesMetadataIdentity,signal:AbortSignal):Promise<ReaderSeriesMetadata[]>{
+  const malId=identity.malId!=null&&validCatalogueId(identity.malId)?String(identity.malId):undefined;
+  const aniId=identity.anilistId!=null&&validCatalogueId(identity.anilistId)?String(identity.anilistId):undefined;
+  if(signal.aborted||!validTitle(identity.title)||(identity.malId!=null&&!malId)||(identity.anilistId!=null&&!aniId)||(!malId&&!aniId&&!creatorsFor(identity).size))return [];
+  const key=JSON.stringify([normalize(identity.title),[...creatorsFor(identity)].sort(),malId,aniId,identity.format]);
+  const cached=metadataCache.get(key);
+  if(cached&&cached.expires>Date.now())return cached.records;
+  // Prefer known IDs, followed by the existing unbound exact creator search.
+  let mal=malId||!aniId?await request('mal',identity,signal,malId,true):undefined;
+  if(signal.aborted)return [];
+  const confirmedMal=malId||mal?.id;
+  let ani=aniId||confirmedMal||(!malId&&creatorsFor(identity).size)?await request('anilist',identity,signal,aniId,true,confirmedMal):undefined;
+  if(signal.aborted)return [];
+  // Do not mix explicit contradictory crosswalks, even for the same title.
+  if(ani?.malId&&confirmedMal&&ani.malId!==confirmedMal)ani=undefined;
+  if(!mal&&ani?.malId&&!malId)mal=await request('mal',identity,signal,ani.malId,true);
+  if(signal.aborted)return [];
+  let baka=await request('mangabaka',identity,signal,undefined,true);
+  if(signal.aborted)return [];
+  if(baka){
+    const knownMal=malId||mal?.id,knownAni=aniId||ani?.id;
+    if((knownMal&&baka.malId&&knownMal!==baka.malId)||(knownAni&&baka.anilistId&&knownAni!==baka.anilistId)||
+       ((knownMal||knownAni)&&!(knownMal&&baka.malId===knownMal)&&!(knownAni&&baka.anilistId===knownAni)))baka=undefined;
+  }
+  if(!mal&&!ani&&baka){
+    if(baka.malId)mal=await request('mal',identity,signal,baka.malId,true);
+    if(!signal.aborted&&baka.anilistId)ani=await request('anilist',identity,signal,baka.anilistId,true);
+    if(ani?.malId&&mal&&ani.malId!==mal.id)ani=undefined;
+  }
+  if(signal.aborted)return [];
+  const records=[mal?.metadata,ani?.metadata,baka?.metadata].filter((value):value is ReaderSeriesMetadata=>!!value);
+  metadataCache.delete(key);metadataCache.set(key,{records,expires:Date.now()+(records.length?15*60_000:60_000)});
+  while(metadataCache.size>100)metadataCache.delete(metadataCache.keys().next().value!);
+  return records;
 }
