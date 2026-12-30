@@ -34,6 +34,10 @@ export async function verifySeriesDesignPreview({browser,origin,installDesktopFi
   assert.equal(await table.locator('.reader-chapter-count').textContent(),'134');
   assert.equal(await jump.getAttribute('open'),null,'jump grid collapsed by default');
   assert.ok(await saved.getByText('Official',{exact:true}).isVisible());
+  const separators=await table.locator('.tsugi-chapter-list-item, .tsugi-chapter-selection, .tsugi-reading-list-header, .reader-chapter-jump-disclosure').evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).borderBottomWidth));
+  assert.ok(separators.every(width=>width==='0px'),'chapter rows and controls have no dividing lines');
+  assert.notEqual(await saved.evaluate(el=>getComputedStyle(el).boxShadow),'none','resume tint/outline remains');
+  assert.equal(await read.locator('.reader-series-progress').evaluate(el=>getComputedStyle(el).borderBottomWidth),'1px','metadata rail remains separated');
   assert.ok(await hero.getByText('Yeong-Hun Jang',{exact:true}).isVisible());assert.ok(await hero.getByText('Jin-Hwan Park',{exact:true}).isVisible());assert.ok(await hero.getByText('Releasing',{exact:true}).isVisible());assert.ok(await hero.getByText('★ 83%',{exact:true}).isVisible());
   assert.ok(await hero.getByText('Manhwa',{exact:true}).isVisible());
   assert.equal(await hero.getByText(/published chapters/).count(),0,'not inferred from source chapter count');
@@ -49,6 +53,7 @@ export async function verifySeriesDesignPreview({browser,origin,installDesktopFi
    assert.ok(coverage.width>=width-8,'cinematic art fills the app including header');
    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'series-hero-'+width+'.png'),animations:'disabled'});
    await table.locator('.tsugi-reading-list-header').evaluate(el=>el.scrollIntoView({block:'start'}));
+   await port.evaluate(el=>el.scrollBy({top:-86,behavior:'instant'}));await page.mouse.move(2,2);
    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'series-chapters-'+width+'.png'),animations:'disabled'});
   }
   await page.setViewportSize({width:2048,height:1124});

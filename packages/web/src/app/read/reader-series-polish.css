@@ -61,7 +61,7 @@
 }
 /* All chapter actions remain available; the 48-number quick jump is optional. */
 .reader-chapter-jump-disclosure {
-  border-block-end:1px solid var(--tsugi-line);
+  border-block-end:0;
   margin-block:0 12px; min-width:0;
 }
 .reader-chapter-jump-disclosure > summary {
@@ -92,10 +92,10 @@
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-chapter-operations .tsugi-read-action svg { width:16px; height:16px; }
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-chapter-operations .tsugi-read-input { min-height:40px; }
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-chapter-selection {
-  border-block-end:1px solid var(--tsugi-line); margin-block:0 4px; padding-block:4px;
+  border-block-end:0; margin-block:0 4px; padding-block:4px;
 }
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-chapter-list-item {
-  margin-block:0; border-radius:var(--tsugi-radius-small,6px); border-block-end:1px solid color-mix(in srgb,var(--tsugi-line) 70%,transparent);
+  margin-block:0; border-radius:var(--tsugi-radius-small,6px); border-block-end:0;
 }
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-chapter-list-item[data-read-state='resume'] {
   background:color-mix(in srgb,var(--tsugi-accent) 12%,transparent);
@@ -210,3 +210,12 @@
 .reader-series-related small {color:var(--tsugi-muted);font-size:12px;text-align:end;}
 @media (max-width:760px){.reader-series-ratings{margin-block:12px 0}.reader-series-score-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media (forced-colors:active){.reader-series-meta>.reader-series-status,.reader-series-ratings a,.reader-series-score-grid>div{border:1px solid ButtonBorder}.reader-series-ratings a strong,.reader-series-score-grid>div strong{color:LinkText}}
+
+/* Chapter rows keep their spacing and interaction tint, not separators.
+   Leave the information rail, metadata and focus indication untouched. */
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-series-chapters :is(.tsugi-chapter-list-item,.tsugi-chapter-versions,.tsugi-chapter-selection,.tsugi-reading-list-header) {
+  border-block-end:0;
+}
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-series-chapters .tsugi-chapter-versions[open] > summary:not(:focus-visible) {
+  box-shadow:none;
+}
