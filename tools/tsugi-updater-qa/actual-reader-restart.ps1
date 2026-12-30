@@ -262,9 +262,32 @@ function Assert-NoLegacyRuntime([Diagnostics.Process]$App,[switch]$RequireState,
       if($relative -cnotmatch '^[A-Za-z0-9._\\/-]{1,220}$'){$relative='redacted'}
       $command=[string]$child.CommandLine
       $tokens=@([regex]::Matches($command,'(?i)(Suwayomi-Server\.jar|suwayomi\.tachidesk|reader-redo(?:-source)?|redo(?:[.-][A-Za-z0-9_]+){1,6}|mango(?:[.-][A-Za-z0-9_]+){1,6}|reader-runtime|reader-host|\bVerifyJar\b|\bjavaw?\.exe\b|\b(?:[A-Za-z0-9_-]+)\.jar\b|--version|-version)')|ForEach-Object {$_.Value}|Select-Object -Unique -First 16)
+      $stamp=if($null -ne $child.CreationDate){([datetime]$child.CreationDate).ToUniversalTime().Ticks}else{0}
+      $childPid=[int]$child.ProcessId
+      # WMI can briefly report a terminating process with null path/command.
+      # Only admit that stale observation after the previously fully verified
+      # PID, creation time and parent match AND independent queries prove exit.
+      if($AllowRedoInventory -and $relative -ceq 'not-queryable' -and !$command -and $stamp -gt 0 -and $script:explicitRedoWitness.ContainsKey($childPid)){
+        $previous=$script:explicitRedoWitness[$childPid]
+        if($previous.creationTicks -eq $stamp -and $previous.parentPid -eq [int]$child.ParentProcessId -and $previous.parentPid -eq $App.Id){
+          $exitDeadline=[Diagnostics.Stopwatch]::StartNew()
+          do {
+            $cim=@(Get-CimInstance Win32_Process -Filter "ProcessId=$childPid")
+            $live=Get-Process -Id $childPid -ErrorAction SilentlyContinue
+            if(!$cim.Count -and !$live){
+              Write-Host ('EXPLICIT_REDO_EXITED '+$childPid)
+              break
+            }
+            Start-Sleep -Milliseconds 50
+          }while($exitDeadline.ElapsedMilliseconds -lt 1000)
+          if(!$cim.Count -and !$live){continue}
+        }
+      }
       $witness=@{pid=[int]$child.ProcessId;parentPid=[int]$child.ParentProcessId;name=$child.Name;parentName=($parent.Name -join ',');relativeExecutable=$relative;commandMarkers=$tokens;legacy=($command -match '(?i)Suwayomi-Server\.jar|suwayomi\.tachidesk')}
       if($AllowRedoInventory -and !$witness.legacy -and $parent.Count -eq 1 -and $parent[0].ProcessId -eq $App.Id -and $relative -ceq 'reader-runtime\jre\bin\java.exe' -and $tokens -contains 'reader-redo' -and $tokens -contains 'tsugi-redo-gate.jar'){
         if(!$script:explicitRedoObserved){Write-Host ('EXPLICIT_REDO_CHILD '+($witness|ConvertTo-Json -Compress))}
+        if($stamp -lt 1){throw 'Exact explicit Redo process creation time unavailable'}
+        $script:explicitRedoWitness[$childPid]=@{creationTicks=$stamp;parentPid=[int]$child.ParentProcessId}
         $script:explicitRedoObserved=$true
         continue
       }
@@ -394,6 +417,7 @@ try{
   Assert-Hash $localFixturePath $localArchiveSha
   $report.iterations+=@(@{phase='local-restarted';actual_ui=$localResume;processes=@(Assert-NoLegacyRuntime $app -RequireState);original_cbz_unchanged=$true})
   $script:explicitRedoObserved=$false
+  $script:explicitRedoWitness=@{}
   $redo=Invoke-ActualUi 'explicit-kotatsu' (Join-Path $Evidence 'explicit-kotatsu.json')
   if(!$script:explicitRedoObserved){throw 'Explicit Kotatsu selection returned inventory without observed actual Redo JVM'}
   $drain=[Diagnostics.Stopwatch]::StartNew()
