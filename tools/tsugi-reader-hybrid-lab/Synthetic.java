@@ -36,7 +36,7 @@ public final class Synthetic extends HttpSource implements ConfigurableSource {
   static final class Category extends Filter.Select<String> {
     Category(){super("Fixture category",new String[]{"All","Second"},0);}
   }
-  public FilterList getFilterList(){try{return (FilterList)make("FilterList",List.of(new Category()));}catch(Exception e){throw new RuntimeException(e);}}
+  public FilterList getFilterList(){return new FilterList(new Category());}
   public Object getPopularManga(int page,Continuation c){try{return make("MangasPage",List.of(manga(page==2)),page==1);}catch(Exception e){throw new RuntimeException(e);}}
   public Object getLatestUpdates(int page,Continuation c){return getPopularManga(page,c);}
   public Object getSearchManga(int page,String query,FilterList filters,Continuation c){
@@ -66,7 +66,6 @@ public final class Synthetic extends HttpSource implements ConfigurableSource {
   static Object make(String n,Object... args)throws Exception {
     Class<?> c=Class.forName("eu.kanade.tachiyomi.source.model."+n);
     for(Constructor<?> x:c.getConstructors()) if(x.getParameterCount()==args.length)try{return x.newInstance(args);}catch(IllegalArgumentException e){}
-    if(n.equals("FilterList"))for(Constructor<?> x:c.getConstructors())if(x.getParameterCount()==1&&x.getParameterTypes()[0].isArray())return x.newInstance(Array.newInstance(x.getParameterTypes()[0].getComponentType(),0));
     if(n.equals("Page")&&args.length==4)return make(n,args[0],args[1],args[2]);
     throw new IllegalStateException("constructor "+n+" argc "+args.length);
   }

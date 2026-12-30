@@ -286,8 +286,8 @@ impl Host {
             let mut req=self.agent.get(&endpoint).header("Connection","close");
             if let Some(token)=auth{req=req.header("Authorization",token)}
             req.call()
-        }else if method=="POST"{
-            let mut req=self.agent.post(&endpoint).header("Connection","close").header("Content-Type","application/json");
+        }else if method=="POST"||method=="PUT"&&matches!(path,"/sources/922337203685477000/preferences"|"/sources/-922337203685477000/preferences"){
+            let mut req=(if method=="PUT"{self.agent.put(&endpoint)}else{self.agent.post(&endpoint)}).header("Connection","close").header("Content-Type","application/json");
             if let Some(token)=auth{req=req.header("Authorization",token)}
             req.send(body.ok_or(INVALID)?.to_string())
         }else{return Err(INVALID)}.map_err(|_|FAILED)?;
