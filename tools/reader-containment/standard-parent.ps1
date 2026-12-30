@@ -29,15 +29,16 @@ try {
         & icacls.exe (Join-Path $root $dir) /grant:r "*$($sid):(OI)(CI)M" | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Could not grant private worker data directory' }
     }
-    foreach ($name in @('containment.exe','standard-worker.ps1','old-bench.ps1')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $root $name) }
+    foreach ($name in @('containment.exe','standard-worker.ps1')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $root $name) }
     # Authored class + pinned jlinked runtime only, never a publisher JAR.
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'java-assets') -Destination (Join-Path $root 'java-assets') -Recurse
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'old-runtime') -Destination (Join-Path $root 'old-runtime') -Recurse
+    $manifestHash=(Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'java-assets/manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ((Get-FileHash -LiteralPath (Join-Path $root 'java-assets/manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant() -cne $manifestHash) {throw 'Exact same-run authored fixture manifest copy mismatch'}
     $hash=(Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'containment.exe') -Algorithm SHA256).Hash
     if ((Get-FileHash -LiteralPath (Join-Path $root 'containment.exe') -Algorithm SHA256).Hash -cne $hash) { throw 'Fixture exe copied incorrectly' }
     $parent=[Diagnostics.Process]::GetCurrentProcess()
     $inputPath=Join-Path $root 'worker-input.json'
-    @{format=1;fixture_only=$true;root=$root;workerSid=$sid;parentSession=$parent.SessionId;hash=$hash} | ConvertTo-Json | Set-Content -LiteralPath $inputPath -Encoding utf8
+    @{format=1;fixture_only=$true;root=$root;workerSid=$sid;parentSession=$parent.SessionId;hash=$hash;manifestHash=$manifestHash} | ConvertTo-Json | Set-Content -LiteralPath $inputPath -Encoding utf8
     $entry=Join-Path $root 'standard-worker.ps1'
     $worker=Start-Process -FilePath (Get-Command pwsh).Source -ArgumentList @('-NoLogo','-NoProfile','-File',('"' + $entry + '"'),'-InputFile',('"' + $inputPath + '"')) -Credential $credential -LoadUserProfile -WorkingDirectory $root -PassThru
     if (-not $worker.WaitForExit(300000)) { throw 'Disposable worker timed out; leave ephemeral VM intact' }

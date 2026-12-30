@@ -22,6 +22,7 @@
 #pragma comment(lib,"advapi32.lib")
 #pragma comment(lib,"ws2_32.lib")
 #include "ordinary_controller.hpp"
+#include "nested-callback.hpp"
 namespace fs=std::filesystem;
 static void check(bool ok,const char* what) { if(!ok){ std::fprintf(stderr,"%s: Win32=%lu\n",what,GetLastError()); throw std::runtime_error(what); } }
 struct Handle { HANDLE h=nullptr; Handle()=default; explicit Handle(HANDLE value):h(value){} ~Handle(){if(h&&h!=INVALID_HANDLE_VALUE)CloseHandle(h);} Handle(const Handle&)=delete; Handle& operator=(const Handle&)=delete; };
@@ -463,7 +464,7 @@ int wmain(int argc,wchar_t**argv){
   try{
     if(argc>1&&std::wstring(argv[1])==L"--grandchild")return 0;
     if(argc>1&&std::wstring(argv[1])==L"--child")return child(argc,argv);
-    const bool runJava=argc==4&&std::wstring(argv[1])==L"--mango";
+    const bool runJava=argc==4&&std::wstring(argv[1])==L"--nested";
     check(argc==1||runJava,"parent launch arguments");
     Handle token;check(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"parent token");
     auto u=tokeninfo(token.h,TokenUser);auto user=sidstr(reinterpret_cast<TOKEN_USER*>(u.data())->User.Sid);
@@ -512,8 +513,13 @@ int wmain(int argc,wchar_t**argv){
       check(CreateDirectoryW(bundle.c_str(),&rootAcl.attrs)!=0,"immutable staged bundle");
       stage_java(fs::path(argv[2]),bundle,rootAcl);
       check(CreateDirectoryW(data.c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"tmp").c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"profile").c_str(),&dataAcl.attrs),"private data subdirectories");
-      hostControl();ordinary_controller_smoke(bundle,fs::path(argv[3]),data,profile.sid);emptyListener();hostControl();
-      std::puts("PASS ordinary-only actual adapted Mango authored fixture; LPAC Java not certified.");
+      hostControl();
+      {
+        tsugi_reader_lab::VerifiedBundle verified(bundle,tsugi_reader_lab::load_manifest_tsv(fs::path(argv[3])));
+        tsugi_reader_lab::nested_lab::run(verified,data,profile.sid);
+      }
+      emptyListener();hostControl();
+      std::puts("PASS ordinary-only actual immutable authored nested V2 callback; LPAC Java not certified.");
     }
     return 0;
   }catch(const std::exception&){return 1;}

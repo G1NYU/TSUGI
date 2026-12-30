@@ -61,9 +61,9 @@ public static class TsugiWorkerDesktop {
     if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $config.hash) { throw 'Worker executable hash mismatch' }
     $javaRoot=Join-Path $root 'java-assets'
     $manifestPath=Join-Path $javaRoot 'manifest.json'
-    if ((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne '7e34503f0827d682373f64e2d561627b2f716ba9abfe6360ffb8a09602cbf212') {throw 'Exact accepted adapted fixture manifest mismatch'}
+    if ((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $config.manifestHash) {throw 'Exact authored same-run fixture manifest mismatch'}
     $manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    if ($manifest.revision -cne 'bf76f3514c1385195b56f04f364afd60b74418f1' -or $manifest.files.Count -ne 256) { throw 'Adapted Mango source/runtime identity mismatch' }
+    if ($manifest.revision -cne 'bf76f3514c1385195b56f04f364afd60b74418f1' -or $manifest.files.Count -ne 257 -or $manifest.original_manifest_sha256 -cne '7e34503f0827d682373f64e2d561627b2f716ba9abfe6360ffb8a09602cbf212' -or $manifest.authored_nested_fixture -ne $true) { throw 'Adapted Mango source/runtime identity mismatch' }
     $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($f in $manifest.files) {
         $rel=[string]$f.path
@@ -75,18 +75,8 @@ public static class TsugiWorkerDesktop {
     Write-Host "Verified exact actual adapted Mango fixture bundle files: $($seen.Count)"
     $manifestTsv=Join-Path $env:TEMP 'owned-java-manifest.tsv'
     $manifest.files | ForEach-Object { '{0}' -f ($_.path + [char]9 + [string]$_.bytes + [char]9 + $_.sha256) } | Set-Content -LiteralPath $manifestTsv -Encoding ascii
-    for($trial=1;$trial -le 3;$trial++){
-        Write-Host "BENCH trial=$trial"
-        if($trial -eq 2){
-            & $exe --mango $javaRoot $manifestTsv 2>&1 | ForEach-Object { Write-Host $_ }
-            if($LASTEXITCODE -ne 0){throw 'New fixture failed'}
-            & (Join-Path $root 'old-bench.ps1') -Runtime (Join-Path $root 'old-runtime')
-        }else{
-            & (Join-Path $root 'old-bench.ps1') -Runtime (Join-Path $root 'old-runtime')
-            & $exe --mango $javaRoot $manifestTsv 2>&1 | ForEach-Object { Write-Host $_ }
-            if($LASTEXITCODE -ne 0){throw 'New fixture failed'}
-        }
-    }
+    & $exe --nested $javaRoot $manifestTsv 2>&1 | ForEach-Object { Write-Host $_ }
+    if($LASTEXITCODE -ne 0){throw 'Actual contained nested callback fixture failed'}
 } catch {
     Write-Host ('WORKER FAILURE: ' + $_.Exception.Message)
     Write-Host $_.ScriptStackTrace
