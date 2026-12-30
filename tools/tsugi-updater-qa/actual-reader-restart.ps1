@@ -254,7 +254,20 @@ function Assert-NoLegacyRuntime([Diagnostics.Process]$App,[switch]$RequireState)
     }
   }while($changed)
   $actual=@($rows|Where-Object {$desc.Contains([int]$_.ProcessId)})
-  if(@($actual|Where-Object {$_.Name -match '^(?i:javaw?\.exe)$' -or $_.CommandLine -match '(?i)Suwayomi-Server\.jar|suwayomi\.tachidesk'}).Count){throw 'Production local-only Reader unexpectedly woke Java or legacy server'}
+  $unexpected=@($actual|Where-Object {$_.Name -match '^(?i:javaw?\.exe)$' -or $_.CommandLine -match '(?i)Suwayomi-Server\.jar|suwayomi\.tachidesk'})
+  if($unexpected.Count){
+    foreach($child in $unexpected){
+      $parent=@($actual|Where-Object {[int]$_.ProcessId -eq [int]$child.ParentProcessId})
+      $relative=if(!$child.ExecutablePath){'not-queryable'}elseif($child.ExecutablePath.StartsWith($AppRoot+'\',[StringComparison]::OrdinalIgnoreCase)){[IO.Path]::GetRelativePath($AppRoot,$child.ExecutablePath)}elseif($child.ExecutablePath.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase)){[IO.Path]::GetRelativePath($data,$child.ExecutablePath)}else{'elsewhere'}
+      if($relative -cnotmatch '^[A-Za-z0-9._\\/-]{1,220}$'){$relative='redacted'}
+      $command=[string]$child.CommandLine
+      $tokens=@([regex]::Matches($command,'(?i)(Suwayomi-Server\.jar|suwayomi\.tachidesk|reader-redo(?:-source)?|redo(?:[.-][A-Za-z0-9_]+){1,6}|mango(?:[.-][A-Za-z0-9_]+){1,6}|reader-runtime|reader-host|\bVerifyJar\b|\bjavaw?\.exe\b|\b(?:[A-Za-z0-9_-]+)\.jar\b|--version|-version)')|ForEach-Object {$_.Value}|Select-Object -Unique -First 16)
+      $witness=@{pid=[int]$child.ProcessId;parentPid=[int]$child.ParentProcessId;name=$child.Name;parentName=($parent.Name -join ',');relativeExecutable=$relative;commandMarkers=$tokens;legacy=($command -match '(?i)Suwayomi-Server\.jar|suwayomi\.tachidesk')}
+      Write-Host ('PASSIVE_UNEXPECTED_CHILD '+($witness|ConvertTo-Json -Compress))
+      $witness|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $Evidence 'unexpected-reader-child.json') -Encoding utf8
+    }
+    throw 'Production local-only Reader unexpectedly woke Java or legacy server'
+  }
   Assert-LegacyPreserved
   if($RequireState -and !(Test-Path -LiteralPath (Join-Path $data 'reading-native') -PathType Container)){throw 'Actual production native reading root absent'}
   if(@($actual|Where-Object {$_.Name -ieq 'msedgewebview2.exe'}).Count -lt 1){throw 'Actual bundled app WebView2 process missing'}

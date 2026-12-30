@@ -1,7 +1,7 @@
 name: Private canonical 1.1.12 native Reader local-only UI smoke
 on:
   push:
-    branches: [research/tsugi-native-reader-canonical-local-smoke-checked]
+    branches: [research/tsugi-native-reader-canonical-passive-diagnosis]
 permissions:
   contents: read
   actions: read
