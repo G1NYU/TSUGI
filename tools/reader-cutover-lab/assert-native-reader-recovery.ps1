@@ -34,7 +34,7 @@ function Read-NativeReaderRecovery {
         if ((git rev-parse "HEAD:$path").Trim() -cne $expected[$path]) {throw "Unexpected exact reviewed blob $path"}
     }
     $allowed=@($expected.Keys)+@(
-        'packages/desktop/scripts/verify-kai-stage.ps1','packages/desktop/scripts/build-tsugi-installer.ps1',
+        'packages/desktop/scripts/verify-kai-stage.ps1','packages/desktop/scripts/build-tsugi-installer.ps1','packages/desktop/scripts/test-tsugi-installer.ps1',
         'tools/reader-cutover-lab/assemble-native-transition-package.ps1',
         'tools/reader-cutover-lab/assert-native-reader-recovery.ps1',
         '.github/workflows/tsugi-1.1.12-test.yml'

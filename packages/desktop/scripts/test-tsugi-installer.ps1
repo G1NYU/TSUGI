@@ -306,7 +306,9 @@ function Assert-Payload {
     }
     if (Test-Path -LiteralPath (Join-Path $expected 'current/reader-redo') -PathType Container) {
         $viewer = Start-Process -FilePath $exe -ArgumentList '--check-reader-webview' -PassThru -Wait
-        if ($viewer.ExitCode -ne 0) { throw 'Installed EXE did not advertise Reader Open in WebView' }
+        $expectedViewer=if ($nativeReaderTransition) {2} else {0}
+        if ($viewer.ExitCode -ne $expectedViewer) { throw "Installed EXE legacy source WebView capability mismatch: $($viewer.ExitCode), expected $expectedViewer" }
+        if ($nativeReaderTransition) {Write-Host 'PASS native Reader does not advertise retired Suwayomi-owned source viewer; independent Web Sources uses its own bridge.'}
     }
     & (Join-Path $PSScriptRoot 'verify-music-tools.ps1') -Directory (Join-Path $target 'current/music-tools')
     $entry = Get-ItemProperty -LiteralPath $registry

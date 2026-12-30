@@ -104,7 +104,10 @@ Probe '--check-windows-app-id G1NYU.TSUGI.KAI.Windows' 2
 Probe '--check-tsugi-installation' 2
 Probe '--check-vault-engine'
 Probe '--check-media-tools'
-Probe '--check-reader-webview'
+# Native Reader has retired the old Suwayomi-owned source viewer. The
+# independent Web Sources capture bridge remains a separate capability.
+if ($NativeReaderTransition) { Probe '--check-reader-webview' 2 } else { Probe '--check-reader-webview' }
+
 foreach ($asset in @('launch-purple.jpg','world-hero.webp','world-video.webp','world-music.webp','world-read.webp','world-vault.webp')) {
     $source = Join-Path 'packages/web/public/design/launch' $asset
     $staged = Join-Path $current "web/design/launch/$asset"
