@@ -1,0 +1,25 @@
+name: Native Reader state experimental acceptance
+on:
+  push:
+    branches: [research/tsugi-native-reader-state]
+permissions:
+  contents: read
+jobs:
+  state:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test exact bundled native state and original fixture
+        shell: bash
+        run: |
+          cargo test --manifest-path tools/tsugi-reader-state-lab/Cargo.toml -- --nocapture
+          cargo tree --manifest-path tools/tsugi-reader-state-lab/Cargo.toml
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-reader-state-lock-${{ matrix.os }}
+          path: tools/tsugi-reader-state-lab/Cargo.lock
