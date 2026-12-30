@@ -1,0 +1,63 @@
+name: Reader experimental anonymous pipe transport
+on:
+  push:
+    branches: [research/tsugi-reader-pipe-transport-lab]
+permissions:
+  contents: read
+jobs:
+  native-pipe:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require only standalone authored fixture and transport test changes
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^).Trim() -cne '8383994dd0a94ab5f0ef6801a61ac1da1d028799') {throw 'Wrong exact experimental actor ancestor'}
+          $expected=@('.github/workflows/tsugi-reader-pipe-transport-lab.yml','packages/desktop/core/tests/read_hybrid_pipe_transport.rs','tools/tsugi-reader-pipe-lab/TsugiPipeFixture.java','tools/tsugi-reader-pipe-lab/README.md')
+          $changes=@(git diff --name-only HEAD^ HEAD)
+          if ($changes.Count -ne 4 -or @(Compare-Object $expected $changes).Count -ne 0) {throw 'Unexpected production changes'}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile only the authored inert fixture, no publisher JAR
+        run: |
+          $ErrorActionPreference='Stop'
+          $classes=Join-Path $env:RUNNER_TEMP 'tsugi-reader-pipe-classes'
+          New-Item -ItemType Directory -Path $classes | Out-Null
+          & (Join-Path $env:JAVA_HOME 'bin/javac.exe') --release 21 -encoding UTF-8 -d $classes tools/tsugi-reader-pipe-lab/TsugiPipeFixture.java
+          if ($LASTEXITCODE -ne 0 -or @(Get-ChildItem -LiteralPath $classes -File -Recurse).Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $classes 'TsugiPipeFixture.class'))) {throw 'Authored single-class fixture compilation failed'}
+          "TSUGI_PIPE_LAB_JAVA=$(Join-Path $env:JAVA_HOME 'bin/java.exe')" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "TSUGI_PIPE_LAB_CLASSES=$classes" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "TSUGI_PIPE_LAB_SYNTHETIC_SECRET=must-not-be-inherited" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Real Windows native actor-qualified anonymous pipe lifecycle and failures
+        working-directory: packages/desktop
+        run: |
+          $result = cargo test --release --locked -p aiostreams-desktop-core --features reader-hybrid-lab --test read_hybrid_pipe_transport -- --nocapture --test-threads=1
+          $code=$LASTEXITCODE
+          $result | Set-Content -LiteralPath "$env:RUNNER_TEMP/reader-pipe-lab.log" -Encoding utf8
+          $result | Write-Host
+          if ($code -ne 0 -or -not ($result -match 'test result: ok\. 3 passed;') -or -not ($result -match 'PIPE_LAB_EXACT_NATIVE_ROUTE_AND_SESSION_OK') -or -not ($result -match 'PIPE_LAB_REFUSED_oversized') -or -not ($result -match 'PIPE_LAB_REFUSED_BAD_JSON') -or -not ($result -match 'PIPE_LAB_CANCELLATION_MS=')) {throw 'Actual pipe lifecycle test failed or skipped'}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reader-pipe-native-proof
+          path: ${{ runner.temp }}/reader-pipe-lab.log
+          if-no-files-found: warn
+      - name: Compile feature-off application without experimental transport
+        working-directory: packages/desktop
+        run: |
+          cargo check --release --locked -p aiostreams-desktop --bin aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) {throw 'Normal feature-off application failed'}
