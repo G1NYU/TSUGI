@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "sourceId": "922337203685477000",
+  "title": "TSUGI Synthetic Title",
+  "chapter": "Chapter 1",
+  "pages": [
+    {
+      "sha256": "7bebd58c6841585d1471814b6a87ab0ce339ff24c8ef143f110e5a422e41b106",
+      "width": 8,
+      "height": 12
+    },
+    {
+      "sha256": "821681a67aa35c2ac705600e3ec055e35f619d138742e1194fc862a2e40635ac",
+      "width": 8,
+      "height": 12
+    },
+    {
+      "sha256": "d9b4b1c8f20d7d953f177c0af6ab5b47b335b097045faef06a33da88fe1a1ccf",
+      "width": 8,
+      "height": 12
+    }
+  ]
+}
