@@ -209,7 +209,20 @@ struct AttributeList {
   ~AttributeList(){if(ptr)DeleteProcThreadAttributeList(ptr);}
   void add(DWORD_PTR k,void* v,SIZE_T n){require(UpdateProcThreadAttribute(ptr,0,k,v,n,nullptr,nullptr)!=0,"attributes entry");}
 };
-enum class AuthoredFixture { PipeV1, MangoV2, MangoCallbackV2, PipeNoRead, PipeStall };
+enum class AuthoredFixture { PipeV1, MangoV2, MangoCallbackV2, PipeNoRead, PipeStall
+#ifdef TSUGI_READER_SHARED_RUNTIME_QA
+, SharedProbe
+#endif
+};
+#ifdef TSUGI_READER_SHARED_RUNTIME_QA
+struct SharedProbeInputs {
+    // All paths constructed by the disposable native test worker. Both
+    // bundle objects remain held; no arbitrary production command seam.
+    const VerifiedBundle& source;
+    const std::vector<std::wstring>& runtimeClasspath;
+    fs::path peerJar,peerData,privateSentinel;
+};
+#endif
 class OrdinaryChild {
   // Caller retains the verified immutable bundle and owning AppContainer
   // profile until this object, and all its IO transport handles, are closed.
@@ -233,12 +246,28 @@ class OrdinaryChild {
     // Last handle close is still a kernel kill-on-close guard.
   }
 public:
-  OrdinaryChild(const VerifiedBundle& bundle,PSID exactProfile,const fs::path& privateData,AuthoredFixture fixture):bundle_(bundle){
+  OrdinaryChild(const VerifiedBundle& bundle,PSID exactProfile,const fs::path& privateData,AuthoredFixture fixture
+#ifdef TSUGI_READER_SHARED_RUNTIME_QA
+    ,const SharedProbeInputs* probe=nullptr
+#endif
+    ):bundle_(bundle){
     require(exactProfile&&IsValidSid(exactProfile)&&privateData.is_absolute(),"exact owned profile");
     Handle token;require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"parent token");
     require(tokenword(token.h,TokenElevation)==0&&tokenword(token.h,TokenIsAppContainer)==0&&integrity(token.h)==SECURITY_MANDATORY_MEDIUM_RID&&!admin_enabled(token.h),"genuine non-elevated medium parent");
     auto parentUser=tokeninfo(token.h,TokenUser);auto user=reinterpret_cast<TOKEN_USER*>(parentUser.data())->User.Sid;
     const DWORD session=tokenword(token.h,TokenSessionId);require(session!=0,"interactive parent session");
+#ifdef TSUGI_READER_SHARED_RUNTIME_QA
+    require((fixture==AuthoredFixture::SharedProbe)==(probe!=nullptr),"exact QA probe mode");
+    PSID runtimeSid=nullptr;
+    struct SidFree{PSID p;~SidFree(){if(p)LocalFree(p);}}sidGuard{nullptr};
+    if(probe){
+        require(ConvertStringSidToSidW(L"S-1-15-2-1",&runtimeSid)!=0,"public runtime SID");
+        sidGuard.p=runtimeSid;
+        bundle_.verify_acl(user,runtimeSid);
+        probe->source.verify_acl(user,exactProfile);
+        probe->source.recheck();
+    }else
+#endif
     bundle_.verify_acl(user,exactProfile);
     const auto bundleName=folded(bundle_.root().lexically_normal().generic_wstring())+L"/";
     const auto dataName=folded(privateData.lexically_normal().generic_wstring())+L"/";
@@ -250,6 +279,22 @@ public:
     bundle_.recheck();
     const auto java=bundle_.file(L"jre/bin/java.exe");
     std::wstring classpath,mainAndArgs,agentArg;
+#ifdef TSUGI_READER_SHARED_RUNTIME_QA
+    if(probe){
+        require(!probe->runtimeClasspath.empty()&&probe->runtimeClasspath.size()<=128,"exact thin probe classpath");
+        std::set<std::wstring> unique;
+        for(auto& path:probe->runtimeClasspath){
+            require(relative(path)&&path.rfind(L"host/",0)==0&&unique.insert(folded(path)).second,"exact thin probe classpath path");
+            if(!classpath.empty())classpath+=L";";classpath+=bundle_.file(path).wstring();
+        }
+        const auto own=probe->source.file(L"probe.jar");
+        classpath+=L";"+own.wstring();
+        mainAndArgs=L"TsugiSharedRuntimeProbe "+quote(bundle_.root().wstring())+L" "+
+            quote(own.wstring())+L" "+quote(privateData.wstring())+L" "+
+            quote(probe->peerJar.wstring())+L" "+quote(probe->peerData.wstring())+L" "+
+            quote(probe->privateSentinel.wstring());
+    }else
+#endif
     if(fixture!=AuthoredFixture::MangoV2&&fixture!=AuthoredFixture::MangoCallbackV2){
       classpath=bundle_.directory(L"classes").wstring();mainAndArgs=L"TsugiPipeFixture "+std::wstring(fixture==AuthoredFixture::PipeNoRead?L"no-read":fixture==AuthoredFixture::PipeStall?L"stall":L"normal");
     }else{
@@ -308,6 +353,9 @@ public:
       };
       require(identical(inputRead.h,true)&&identical(outputWrite.h,true)&&identical(errorWrite.h,true)&&!identical(decoy.h,false),"three inherited exact objects and no decoy");
       bundle_.recheck();
+#ifdef TSUGI_READER_SHARED_RUNTIME_QA
+      if(probe){bundle_.verify_acl(user,runtimeSid);probe->source.recheck();probe->source.verify_acl(user,exactProfile);}
+#endif
       require(ResumeThread(thread.h)==1,"resume exact suspension");
       std::puts("ordinary fixture process: zero-cap low nonadmin exact AppContainer; three proved pipe handles; decoy absent");std::fflush(stdout);
     }catch(...){kill_owned();throw;}
