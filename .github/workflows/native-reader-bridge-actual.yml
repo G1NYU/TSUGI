@@ -1,11 +1,9 @@
-name: Private actual native Reader WebView standard-user acceptance
+name: Private actual contained Reader WebView standard-user acceptance
 on:
   push:
-    branches: [research/tsugi-native-reader-actual-bridge-qa]
+    branches: [research/tsugi-native-reader-contained-bridge-qa]
     paths:
       - .github/workflows/native-reader-bridge-actual.yml
-      - tools/tsugi-reader-native-qa/actual-reader-restart.ps1
-      - tools/tsugi-reader-native-qa/actual-reader-webview.mjs
 permissions:
   contents: read
   actions: read
@@ -30,16 +28,16 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
-          $producer=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52769793168'
-          if($producer.head_sha -cne '945faa534d4d366d58111c6c2ec1ec7999e53329' -or $producer.conclusion -cin @('cancelled','failure','timed_out')){throw 'Wrong or failed private app producer'}
-          $appJob=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/jobs/163331346164'
-          if($appJob.run_id -ne 52769793168 -or $appJob.name -cne 'native'){throw 'Wrong native producer job'}
+          $producer=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52776411432'
+          if($producer.head_sha -cne '249c287247ade39328d54fda6c17dd9061b318f1' -or $producer.conclusion -cin @('cancelled','failure','timed_out')){throw 'Wrong or failed private app producer'}
+          $appJob=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/jobs/163353951267'
+          if($appJob.run_id -ne 52776411432 -or $appJob.name -cne 'native'){throw 'Wrong native producer job'}
           # Actual fixture acceptance may run concurrently with the independent
           # normal feature-off compile; the immutable native test/build/stage/upload
           # must already have succeeded. Neither lane authorizes publication.
           foreach($number in 9,10,11,12){if(@($appJob.steps|Where-Object {$_.number -eq $number -and $_.conclusion -ceq 'success'}).Count -ne 1){throw "Private app exact producer step $number not accepted"}}
-          $hostRun=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52767339810'
-          if($hostRun.head_sha -cne 'b4f448f54e3aafd856021795a79729e03afcc0ac' -or $hostRun.conclusion -cne 'success'){throw 'Authored host producer not accepted'}
+          $hostRun=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52775050590'
+          if($hostRun.head_sha -cne '29dd3888937d2c09c8fca0e615fdbac13a838d01' -or $hostRun.conclusion -cne 'success'){throw 'Authored host producer not accepted'}
           $webRun=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52748404865'
           $webJob=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/jobs/163259266987'
           if($webRun.head_sha -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or $webJob.name -cne 'web' -or $webJob.conclusion -cne 'success'){throw 'Exact public renderer job not accepted'}
@@ -53,13 +51,13 @@ jobs:
             if($LASTEXITCODE -ne 0){throw 'Verified bounded archive extraction failed'}
             return $dest
           }
-          $app=Fetch 18251290417 'native-reader-fixture-app' 64934186 'c61f71faaada110f7118f86f7793a66cdb05904aa193a22a887d206e565a686c' 52769793168 'private-reader-app'
-          $bundle=Fetch 18247407649 'adapted-mango-fixture-bundle' 201044893 '97adda3d0d41e0eadc48e462741558ecef6c0e2a5901ea3a53584be5bd2a6596' 52767339810 'private-reader-host'
+          $app=Fetch 18251971622 'native-reader-fixture-app' 65945966 '3c5f66c8da108695199b11b25911dd20b7f573e0d1ae5f8beea6dae23915c22a' 52776411432 'private-reader-app'
+          $bundle=Fetch 18251545759 'pruned-mango-authored-fixture-bundle' 170735710 'e17e2602b8a0728902006155fd9b7e82b1a45e0412ade5cb0deff44e11f4757b' 52775050590 'private-reader-host'
           $web=Fetch 18239971994 'kai-validated-renderer' 35308310 'b08eb738b34ea4ec10d042042e943dc6532c3f6788724aeca821d9d4bb5cce15' 52748404865 'exact-public-renderer'
           Remove-Item Env:GH_TOKEN
           $receipt=Get-Content -LiteralPath "$app/FIXTURE-BUILD-RECEIPT.json" -Raw | ConvertFrom-Json
           $appHash=(Get-FileHash -LiteralPath "$app/Tsugi.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
-          if($receipt.commit -cne '945faa534d4d366d58111c6c2ec1ec7999e53329' -or $receipt.exe_sha256 -cne $appHash -or $appHash -cne 'eda8adb07fa700a9719256ed2320d2c17d5846f46a24ff68df5bac34253197e2' -or $receipt.fixture_artifact -ne 18247407649 -or $receipt.renderer_artifact -ne 18239971994 -or $receipt.renderer_source -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or $receipt.fixture_manifest_sha256 -cne '6707953afe256cfd2ca4bd44f8995a5e50c5c95f664e6ed3ae1891f52d3f0a9a' -or (Test-Path -LiteralPath "$app/read-tools")){throw 'Wrong private app receipt or legacy server present'}
+          if($receipt.purpose -cne 'private ordinary-contained authored Reader fixture; noncanonical LTO=false/codegen-units=16; not a consumer or release package' -or $receipt.commit -cne '249c287247ade39328d54fda6c17dd9061b318f1' -or $receipt.exe_sha256 -cne $appHash -or $appHash -cne '5c15615ad9749bc608e5fc7a5a8f1f4602f77b2603a00731adf282c79213a7db' -or $receipt.fixture_artifact -ne 18251545759 -or $receipt.renderer_artifact -ne 18239971994 -or $receipt.renderer_source -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or $receipt.fixture_manifest_sha256 -cne '53059cc6ab249d61b77b2bf861b640f92610f571307e4006ccbff15003078ee6' -or (Test-Path -LiteralPath "$app/read-tools")){throw 'Wrong private app receipt or legacy server present'}
           function Inventory([string]$Root) {
             $rootPath=[IO.Path]::GetFullPath($Root)
             @(Get-ChildItem -LiteralPath $rootPath -File -Recurse -Force|ForEach-Object{
@@ -70,14 +68,14 @@ jobs:
           $old=Inventory $web; $staged=Inventory (Join-Path $app 'web')
           if(!$old.Count -or @(Compare-Object $old $staged -CaseSensitive).Count){throw 'Private app renderer differs from exact public artifact'}
           $m=Get-Content -LiteralPath "$bundle/manifest.json" -Raw | ConvertFrom-Json
-          if((Get-FileHash -LiteralPath "$bundle/manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant() -cne '6707953afe256cfd2ca4bd44f8995a5e50c5c95f664e6ed3ae1891f52d3f0a9a' -or @($m.files).Count -ne 256){throw 'Wrong authored host manifest'}
+          if((Get-FileHash -LiteralPath "$bundle/manifest.json" -Algorithm SHA256).Hash.ToLowerInvariant() -cne '53059cc6ab249d61b77b2bf861b640f92610f571307e4006ccbff15003078ee6' -or @($m.files).Count -ne 256){throw 'Wrong authored host manifest'}
           foreach($item in $m.files){
             $file=Join-Path $bundle $item.path
             if((Get-Item -LiteralPath $file).Length -ne $item.bytes -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $item.sha256){throw 'Host manifest file changed'}
           }
           if(@(Get-ChildItem -LiteralPath $bundle -File -Force -Recurse).Count -ne 257){throw 'Unmanifested host input'}
           Write-Host "Verified exact accepted app EXE $appHash and unchanged public renderer $($old.Count) files"
-      - name: Real standard Windows account, actual WebView UI, authored cover and progress restart
+      - name: Real standard Windows account, AppContainer token, actual WebView cover and progress restart
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -85,10 +83,10 @@ jobs:
           if((git rev-parse "HEAD:$p/versioned-acceptance-common.ps1").Trim() -cne 'dc1f24a6872409aaa908b744b07a211ef70287b2'){throw 'Exact common worker witness script changed'}
           $settings=@{
             AppRoot=(Join-Path $env:RUNNER_TEMP 'private-reader-app')
-            ExeSha256='eda8adb07fa700a9719256ed2320d2c17d5846f46a24ff68df5bac34253197e2'
-            CandidateCommit='945faa534d4d366d58111c6c2ec1ec7999e53329'
+            ExeSha256='5c15615ad9749bc608e5fc7a5a8f1f4602f77b2603a00731adf282c79213a7db'
+            CandidateCommit='249c287247ade39328d54fda6c17dd9061b318f1'
             HostBundle=(Join-Path $env:RUNNER_TEMP 'private-reader-host')
-            HostManifestSha256='6707953afe256cfd2ca4bd44f8995a5e50c5c95f664e6ed3ae1891f52d3f0a9a'
+            HostManifestSha256='53059cc6ab249d61b77b2bf861b640f92610f571307e4006ccbff15003078ee6'
             FixtureSha256=(Get-FileHash -LiteralPath "$p/mango-authored-fixture.json" -Algorithm SHA256).Hash.ToLowerInvariant()
             CommonSha256=(Get-FileHash -LiteralPath "$p/versioned-acceptance-common.ps1" -Algorithm SHA256).Hash.ToLowerInvariant()
             NodeExe=(Get-Command node).Source
@@ -98,7 +96,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: actual-native-reader-webview-evidence
+          name: actual-contained-native-reader-webview-evidence
           path: ${{ runner.temp }}/actual-native-reader-evidence/
           if-no-files-found: warn
           retention-days: 7
