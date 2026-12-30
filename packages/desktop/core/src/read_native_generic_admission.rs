@@ -25,10 +25,11 @@ fn transfer_route(repo:&str,url:&str)->Result<TransferRoute>{
 }
 fn generic_identity(catalog:&NativePolicyCatalog,package:&str,code:i64,source_ids:&BTreeSet<String>)->Result<()>{
     catalog.verify_retained()?;
-    // Refuse the exact catalog key even when its policy is intentionally
-    // unavailable, or its expected SHA/IDs disagree. A corrupted/missing
+    // Refuse any catalog-owned package or source identity across versions,
+    // even when its narrow policy is intentionally unavailable or stale.
+    // A corrupted/missing
     // pinned catalog is not generic authority; callers need a held catalog.
-    if catalog.has_entry(package,code)||code<=0||code>i64::from(i32::MAX)||source_ids.is_empty()||source_ids.len()>128||
+    if catalog.reserves_identity(package,source_ids)||code<=0||code>i64::from(i32::MAX)||source_ids.is_empty()||source_ids.len()>128||
         source_ids.iter().any(|id|!source(id)||id=="0")||!crate::read_source_broker::approved_origin::generic_origin_eligible_identity(package,source_ids){
         return Err(GENERIC_UNAVAILABLE);
     }
@@ -236,11 +237,15 @@ mod tests{
         let catalog_root=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_POLICY_QA_ROOT").unwrap());
         let catalog=NativePolicyCatalog::load(&catalog_root).unwrap().unwrap();
         let fixture=PathBuf::from(std::env::var_os("TSUGI_REGISTRY_FIXTURE_ROOT").unwrap());
-        let java=PathBuf::from(std::env::var_os("TSUGI_REGISTRY_JAVA").unwrap());
+        let runtime_root=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_RUNTIME_QA_ROOT").unwrap());
         let signer=fs::read_to_string(fixture.join("signer.txt")).unwrap().trim().to_owned();
         let data=fs::read(fixture.join("v1.jar")).unwrap();
-        let verifier=PassiveVerifier{java,classpath:fixture.join("verifier")};
         let parent=crate::read_native_state::tests::TestDir::new();
+        let owned_runtime=parent.path().join("runtime");
+        let user=CurrentUser::get().unwrap();user.create_root(&owned_runtime).unwrap();user.verify(&owned_runtime,true).unwrap();
+        let runtime=TrustedRuntime::open_or_prepare(&runtime_root,&owned_runtime).unwrap();
+        runtime.verify_retained().unwrap();
+        let verifier=PassiveVerifier{java:runtime.passive_verifier_java().to_owned(),classpath:runtime.passive_verifier_classpath().to_owned()};
         let (mut state,_)=crate::read_native_state_dispatch::open_private_reader(&parent.path().join("generic-native-artifact")).unwrap();
         let repo="https://fixture.example.org/index.pb";
         let url="https://packages.example.org/authored/extension.jar";
@@ -275,6 +280,7 @@ mod tests{
         register(&mut state,repo,&fixture_index_at(&signer,PKG,106002,&ids,url),false);
         assert!(check_candidate(&state,&catalog,&approved.passive.candidate).is_err());
         assert!(active(&state,PKG).unwrap().is_none());
+        runtime.verify_retained().unwrap();
     }
 
 }

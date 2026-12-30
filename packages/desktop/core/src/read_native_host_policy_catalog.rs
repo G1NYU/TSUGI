@@ -90,6 +90,12 @@ impl NativePolicyCatalog{
     pub(crate) fn has_entry(&self,package:&str,code:i64)->bool{
         self.index.contains_key(&(package.to_owned(),code))
     }
+    /// A compiled policy reserves the package and *all* its source IDs across
+    /// versions, even if its reviewed scope is metadata-only. Generic origin
+    /// admission cannot be used to bypass a policy by updating or renaming.
+    pub(crate) fn reserves_identity(&self,package:&str,ids:&BTreeSet<String>)->bool{
+        self.index.iter().any(|((owned,_),row)|owned==package||!row.ids.is_disjoint(ids))
+    }
     pub(crate) fn has_reviewed_package_sources(&self,package:&str,code:i64,ids:&BTreeSet<String>)->bool{
         self.index.get(&(package.to_owned(),code)).is_some_and(|row|&row.ids==ids&&
             self.descriptors_for(package,code,row.jar_sha,ids).is_ok())
@@ -114,8 +120,11 @@ mod tests{
             assert!(descriptors.iter().all(|d|d.capabilities()&16==0));
             assert!(c.has_entry(package,*code)); // includes deliberately unavailable entries
             assert!(!c.has_entry(package,0));
+            assert!(c.reserves_identity(package,&BTreeSet::new()));
+            assert!(c.reserves_identity("eu.kanade.tachiyomi.extension.en.unrelated_fixture",&r.ids));
             assert_eq!(c.has_reviewed_package_sources(package,*code,&r.ids),descriptors.iter().any(|d|d.capabilities()&15!=0));
         }
         assert_eq!(source_count,15);assert!(reviewable>0);
+        assert!(!c.reserves_identity("eu.kanade.tachiyomi.extension.en.authored_unrelated",&[i64::MIN.to_string()].into_iter().collect()));
     }
 }
