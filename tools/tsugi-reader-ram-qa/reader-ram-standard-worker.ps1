@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or -not $IsWindows -or [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { throw 'Disposable hosted Windows CI only' }
-if (-not $Settings -or $Settings.Mode -cne 'benchmark') { throw 'Standard worker requires exact Reader benchmark mode' }
+if (-not $Settings -or $Settings.Mode -notin @('benchmark','seed-only')) { throw 'Standard worker requires exact Reader benchmark mode' }
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 $principal=[Security.Principal.WindowsPrincipal]::new($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Actual standard-account creation requires elevated disposable CI parent' }
@@ -57,6 +57,7 @@ foreach ($row in $rows) {
     $targetSettings[$row[0]]=$destination
 }
 
+if($Settings.Mode -ceq 'benchmark'){
 if($Settings.CandidateCommit -notmatch '^[0-9a-f]{40}$' -or $Settings.OverlaySha -notmatch '^[0-9a-f]{64}$'){throw 'Invalid exact private candidate pins'}
 $overlay=(Resolve-Path -LiteralPath $Settings.OverlayZip).Path
 Assert-Hash $overlay $Settings.OverlaySha
@@ -64,6 +65,7 @@ $overlayCopy=Join-Path $root 'public-b/candidate-overlay.zip'
 Copy-Item -LiteralPath $overlay -Destination $overlayCopy
 Assert-Hash $overlayCopy $Settings.OverlaySha
 $targetSettings.OverlayZip=$overlayCopy
+}
 $node=(Resolve-Path -LiteralPath $Settings.NodeExe).Path
 $nodeHash=File-Sha $node
 $nodeCopy=Join-Path $root 'scripts/node.exe'

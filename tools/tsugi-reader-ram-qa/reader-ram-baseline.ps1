@@ -1,12 +1,12 @@
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory)][ValidateSet('benchmark')][string]$Mode,
+  [Parameter(Mandatory)][ValidateSet('benchmark','seed-only')][string]$Mode,
   [Parameter(Mandatory)][string]$OldInstaller,
   [Parameter(Mandatory)][string]$OldZip,
   [Parameter(Mandatory)][string]$NodeExe,
-  [Parameter(Mandatory)][string]$OverlayZip,
-  [Parameter(Mandatory)][string]$OverlaySha,
-  [Parameter(Mandatory)][string]$CandidateCommit,
+  [string]$OverlayZip,
+  [string]$OverlaySha,
+  [string]$CandidateCommit,
   [Parameter(Mandatory)][string]$Evidence
 )
 $ErrorActionPreference='Stop'
@@ -264,7 +264,7 @@ function Seed-OriginalLibrary($Witness) {
   if(!$library['manga']['inLibrary']){throw 'Actual source local library add not confirmed'}
   $pages=GraphQL $Witness.Pid $Witness.Port 'mutation($input:FetchChapterPagesInput!){fetchChapterPages(input:$input){pages chapter{id pageCount lastPageRead isRead}}}' @{input=@{chapterId=$cid}} 'fetchChapterPages'
   if($pages['pages'].Count -ne 3 -or $pages['chapter']['pageCount'] -ne 3){throw 'Actual local chapter 3-page manifest mismatch'}
-  $progress=GraphQL $Witness.Pid $Witness.Port 'mutation($input:UpdateChapterInput!){updateChapter(input:$input){chapter{id isRead lastPageRead}}}' @{input=@{id=$cid;patch=@{lastPageRead=1;isRead=$false}}} 'updateChapter'
+  $progress=GraphQL $Witness.Pid $Witness.Port 'mutation($input:UpdateChapterInput!){updateChapter(input:$input){chapter{id isRead lastPageRead}}}' @{input=@{id=$cid;patch=@{lastPageRead=1}}} 'updateChapter'
   if($progress['chapter']['id'] -ne $cid -or $progress['chapter']['lastPageRead'] -ne 1 -or $progress['chapter']['isRead'] -ne $false){throw 'Actual exact partial page not saved'}
   $history=GraphQL $Witness.Pid $Witness.Port 'query{chapters(filter:{lastReadAt:{greaterThan:"0"}},order:[{by:LAST_READ_AT,byType:DESC}],first:100){nodes{id name lastReadAt lastPageRead pageCount isRead manga{id title}}}}' @{} 'chapters'
   $rows=@($history['nodes']|Where-Object {$_['id'] -eq $cid -and $_['manga']['id'] -eq $mid})
@@ -318,6 +318,20 @@ try{
   if(-not (Test-Path -LiteralPath $java -PathType Leaf)){throw 'Prepared exact normal package JRE missing'}
   $report.runtime_disk_bytes=(Get-ChildItem -LiteralPath (Join-Path $data 'read-tools') -File -Recurse|Measure-Object -Property Length -Sum).Sum
   Write-Host "READER_RAM_PREPARED exact_jvm_disk_bytes=$($report.runtime_disk_bytes) elapsed_ms=$($report.timings['read-tools-prepare-ms'])"
+  if($Mode -ceq 'seed-only'){
+    $old=Start-Actual 'legacy-public-home'
+    $null=Await-Ui (Start-Ui 'home' 'legacy-public-home')
+    $legacy=Await-Java $old
+    Seed-OriginalLibrary $legacy
+    Close-Actual $old
+    if(Test-Path -LiteralPath $cacheFile){throw 'Legacy public binary unexpectedly produced candidate cache'}
+    if(!(Test-Path -LiteralPath $dbFile -PathType Leaf)){throw 'Authentic persisted public Reader DB absent'}
+    $report['legacy_database_sha256']=File-Sha $dbFile
+    Write-Host 'PASS actual legacy source0 local reading progress and durable DB'
+    Remove-VerifiedInstall $root
+    $report.result='passed'
+    return
+  }
   Assert-Overlay
   if(Test-Path -LiteralPath $readRoot){throw 'Fresh prepared profile unexpectedly already has Reader root'}
   Apply-Overlay
