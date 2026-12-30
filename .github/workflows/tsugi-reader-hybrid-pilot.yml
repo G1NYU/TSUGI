@@ -1,0 +1,48 @@
+name: Reader hybrid synthetic lab
+on:
+  push:
+    branches: [research/tsugi-reader-hybrid-pilot]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify pinned Mango host and prepare signed synthetic fixture
+        run: python tools/tsugi-reader-hybrid-lab/setup.py
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Verify normal build excludes experimental route
+        working-directory: packages/desktop
+        run: |
+          cargo test --locked -p aiostreams-desktop-core --lib read_engines::tests:: -- --test-threads=1
+          if ($LASTEXITCODE -ne 0) { throw 'Normal Reader route regression' }
+      - name: Test real native hybrid host and strict Reader routing
+        working-directory: packages/desktop
+        run: |
+          $result = cargo test --locked -p aiostreams-desktop-core --lib --features reader-hybrid-lab hybrid_ -- --nocapture --test-threads=1
+          $code=$LASTEXITCODE; $result | Write-Host
+          if ($code -ne 0 -or -not ($result -match 'HYBRID_REAL_HOST_FIXTURE_OK') -or -not ($result -match 'test result: ok\. 2 passed;')) { throw 'Hybrid fixture native test failed or skipped' }
+      - name: Test actual embedded WebView2 with native Reader actor
+        working-directory: packages/desktop
+        run: |
+          $result = cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop --features reader-hybrid-lab hybrid_actual_webview_fixture -- --ignored --nocapture --test-threads=1
+          $code=$LASTEXITCODE; $result | Write-Host
+          if ($code -ne 0 -or -not ($result -match 'HYBRID_REAL_WEBVIEW_ACTOR_FIXTURE_OK') -or -not ($result -match 'test result: ok\. 1 passed;')) { throw 'Hybrid fixture browser test failed or skipped' }

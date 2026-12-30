@@ -324,6 +324,8 @@ impl Worker {
         let (stopped, images, reply) = (stop.clone(), cache.clone(), emit.clone());
         let thread = thread::spawn(move || {
             let mut reader: Option<ReadRuntime> = None;
+            #[cfg(feature = "reader-hybrid-lab")]
+            let mut hybrid = aiostreams_desktop_core::read_runtime::hybrid_lab::HybridController::default();
             let mut searches: Vec<JoinHandle<()>> = Vec::new();
             let mut update_stopping = false;
             let mut redo = RedoController::default();
@@ -342,6 +344,8 @@ impl Worker {
                 let work = match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(item) => item,
                     Err(RecvTimeoutError::Timeout) => {
+                        #[cfg(feature = "reader-hybrid-lab")]
+                        hybrid.tick();
                         let can_tick = !update_stopping && worker_admission.lock().is_ok_and(|gate| !gate.updating);
                         if can_tick {
                             if let (Some(actor),Some(reader))=(automatic.as_mut(),reader.as_ref()) { actor.tick(reader); }
@@ -364,6 +368,11 @@ impl Worker {
                             }
                             if !update_stopping {
                                 if let Some(runtime) = &reader { runtime.require_empty_download_queue()?; }
+                            }
+                            #[cfg(feature = "reader-hybrid-lab")]
+                            {
+                                if hybrid.has_open_chapter() { return Err("Close the experimental Reader chapter before installing the update."); }
+                                hybrid.shutdown();
                             }
                             redo.shutdown_for_update()?;
                             if let Some(runtime) = &mut reader {
@@ -393,7 +402,14 @@ impl Worker {
                 // Validate engine ownership before starting a backend or
                 // entering the existing mutation and session guards.
                 let (action, qualified_inventory) = match action {
-                    ReadAction::EngineRead { request: engine_request } => match engine_request.route_with_redo_session(read_redo::inventory_configured(), read_redo::session_configured()) {
+                    ReadAction::EngineRead { request: engine_request } => {
+                        let route = engine_request.route_with_redo_session(read_redo::inventory_configured(), read_redo::session_configured());
+                        #[cfg(feature = "reader-hybrid-lab")]
+                        if hybrid.has_host() && !matches!(&route, Ok(EngineRoute::HybridLab(_) | EngineRoute::Capabilities(_))) {
+                            answer(&reply, request, Err("Close the experimental Reader fixture before using the other engines."));
+                            continue;
+                        }
+                        match route {
                         Ok(EngineRoute::Suwayomi(action)) => {
                             let inventory = matches!(&action, ReadAction::Sources | ReadAction::SourceInventory);
                             (action, inventory)
@@ -439,6 +455,23 @@ impl Worker {
                             if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
                             continue;
                         }
+                        #[cfg(feature = "reader-hybrid-lab")]
+                        Ok(EngineRoute::HybridLab(action)) => {
+                            use aiostreams_desktop_core::read_runtime::hybrid_lab::HybridResponse;
+                            let other = reader.is_some() || redo.has_host() || searches.iter().any(|work| !work.is_finished()) || novels.has_active_session();
+                            let result = hybrid.execute(action, &runtime.with_file_name("read-tools-hybrid-lab"), &stopped, other)
+                                .and_then(|response| match response {
+                                    HybridResponse::Data(value) => Ok(value),
+                                    HybridResponse::Image { image, index, session } => {
+                                        let mut result = stage_image(&images, &mut serial, image)?;
+                                        result["index"] = json!(index);
+                                        result["session"] = json!(session);
+                                        Ok(result)
+                                    }
+                                });
+                            if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
+                            continue;
+                        }
                         Ok(EngineRoute::Capabilities(engines)) => {
                             let result = serde_json::to_value(engines).map_err(|_| "Could not report Reader engine capabilities.");
                             if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
@@ -448,8 +481,16 @@ impl Worker {
                             if !stopped.load(Ordering::Acquire) { answer(&reply, request, Err(error)); }
                             continue;
                         }
+                        }
                     },
-                    legacy => (legacy, false),
+                    legacy => {
+                        #[cfg(feature = "reader-hybrid-lab")]
+                        if hybrid.has_host() {
+                            answer(&reply, request, Err("Close the experimental Reader fixture before using the other engines."));
+                            continue;
+                        }
+                        (legacy, false)
+                    },
                 };
                 if let ReadAction::GlobalCatalogue { source, query } = action {
                     searches.retain(|job| !job.is_finished());
@@ -1055,5 +1096,99 @@ fn execute(
             }
             Ok(result)
         }
+    }
+}
+
+
+#[cfg(all(test, feature="reader-hybrid-lab"))]
+mod hybrid_lab_webview_tests {
+    use super::*;
+    use std::borrow::Cow;
+    use tao::{dpi::LogicalSize,event::Event,event_loop::{ControlFlow,EventLoopBuilder},platform::{run_return::EventLoopExtRunReturn,windows::EventLoopBuilderExtWindows},window::WindowBuilder};
+    use wry::{WebContext,WebViewBuilder,http::{Request,Response}};
+    #[derive(Debug)]
+    enum LabEvent { Reply(String,Option<Value>,Option<String>), Done(bool), Timeout }
+    const HTML:&str=r#"<!doctype html><meta charset="utf-8"><title>TSUGI synthetic hybrid Reader lab</title>
+<h1 id="source"></h1><h2 id="manga"></h2><p id="chapter"></p><img id="page" alt="Synthetic page">
+<script>
+let pending={};let seq=0;
+function send(request){return new Promise((resolve,reject)=>{let id="lab-"+(++seq);pending[id]={resolve,reject};window.ipc.postMessage(JSON.stringify({id,action:{kind:"engine-read",request}}));});}
+window.reply=(id,data,error)=>{let p=pending[id];delete pending[id];if(!p)return;if(error)p.reject(Error(error));else p.resolve(data);};
+const identity=(kind,id)=>({kind,engine:"hybrid-lab",id});
+(async()=>{
+ const inventory=await send({kind:"source-inventory",engine:"hybrid-lab"});
+ const source=inventory.nodes[0];if(source.identity.id!=="922337203685477000")throw Error("source identity");
+ document.querySelector("#source").textContent=source.name;
+ const list=await send({kind:"catalogue",source:source.identity,mode:"search",query:"synthetic",page:1});
+ let manga=list.items[0];if(manga.identity.id!=="922337203685477000:fixture-title")throw Error("manga identity");
+ document.querySelector("#manga").textContent=manga.title;
+ const details=await send({kind:"manga",manga:manga.identity});
+ let chapter=details.chapters[0];if(chapter.identity.id!=="922337203685477000:fixture-chapter")throw Error("chapter identity");
+ document.querySelector("#chapter").textContent=chapter.title;
+ const opened=await send({kind:"chapter",chapter:chapter.identity});
+ const page=await send({kind:"session-page",chapter:chapter.identity,session:opened.session,index:0});
+ if(page.index!==0||page.session!==opened.session)throw Error("page binding");
+ let image=document.querySelector("#page");image.src=page.path;await image.decode();
+ if(image.naturalWidth!==1||image.naturalHeight!==1)throw Error("image decode");
+ const filters=await send({kind:"hybrid-filters",source:source.identity});if(filters.filters.length!==0)throw Error("filters");
+ const prefs=await send({kind:"hybrid-preferences",source:source.identity});if(prefs.preferences.length!==0)throw Error("preferences");
+ const close=await send({kind:"close-chapter",chapter:chapter.identity,session:opened.session});if(!close.closed)throw Error("close");
+ window.ipc.postMessage(JSON.stringify({done:true}));
+})().catch(err=>{document.body.dataset.error=String(err);window.ipc.postMessage(JSON.stringify({done:false}));});
+</script>"#;
+    #[test]
+    #[ignore="requires hosted interactive Windows WebView2"]
+    fn hybrid_actual_webview_fixture(){
+        let root=PathBuf::from(std::env::var_os("TSUGI_HYBRID_LAB_ASSETS").expect("lab assets"));
+        assert_eq!(root.file_name().unwrap(),"read-tools-hybrid-lab");
+        let parent=root.parent().unwrap();let legacy=parent.join("read-tools");
+        let data=parent.join("legacy-data-must-stay-absent");assert!(!data.exists());assert!(!legacy.exists());
+        let mut builder=EventLoopBuilder::<LabEvent>::with_user_event();builder.with_any_thread(true);
+        let mut events=builder.build();let proxy=events.create_proxy();
+        let owner=WindowBuilder::new().with_title("TSUGI synthetic hybrid Reader lab").with_inner_size(LogicalSize::new(700.0,500.0)).build(&events).unwrap();
+        let downloads=Downloads::start(parent.join("lab-download-state.json"),parent.join("lab-downloads"),|_|{});
+        let out=proxy.clone();let worker=Arc::new(Worker::new(legacy.clone(),data.clone(),0,downloads,
+            move|value|{if let Outbound::ReadResult{request,data,error}=value{let _=out.send_event(LabEvent::Reply(request,data,error));}},|_,_|false));
+        let control=worker.clone();let ipc=proxy.clone();let image_worker=worker.clone();
+        let mut context=WebContext::new(Some(parent.join("hybrid-webview-profile")));
+        let view=WebViewBuilder::new_with_web_context(&mut context)
+            .with_custom_protocol("aiostreams".into(),move|_,request:Request<Vec<u8>>|{
+                let path=request.uri().path();
+                if path=="/hybrid-lab.html"{
+                    return Response::builder().status(200).header("Content-Type","text/html").header("Cache-Control","no-store").body(Cow::Borrowed(HTML.as_bytes())).unwrap();
+                }
+                if path.starts_with("/__tsugi_read/page/"){
+                    if let Some((mime,bytes))=image_worker.image(path){return Response::builder().status(200).header("Content-Type",mime).header("Cache-Control","no-store").body(Cow::Owned(bytes)).unwrap();}
+                }
+                Response::builder().status(404).body(Cow::Owned(Vec::new())).unwrap()
+            })
+            .with_ipc_handler(move|request:Request<String>|{
+                let Ok(v)=serde_json::from_str::<Value>(request.body()) else{return};
+                if let Some(done)=v.get("done").and_then(Value::as_bool){let _=ipc.send_event(LabEvent::Done(done));return}
+                let Some(id)=v["id"].as_str() else{return};
+                if let Ok(action)=serde_json::from_value::<ReadAction>(v["action"].clone()){control.request(id.to_owned(),action);}
+            })
+            .with_url("aiostreams://localhost/hybrid-lab.html")
+            .build_as_child(&owner).unwrap();
+        let timeout=proxy.clone();
+        thread::spawn(move||{thread::sleep(Duration::from_secs(60));let _=timeout.send_event(LabEvent::Timeout);});
+        let deadline=Instant::now()+Duration::from_secs(60);let mut done=false;
+        events.run_return(|event,_,flow|{
+            *flow=ControlFlow::WaitUntil(deadline);
+            match event{
+                Event::UserEvent(LabEvent::Reply(id,data,error))=>{
+                    if error.is_some(){println!("HYBRID_WEBVIEW_REPLY_ERROR {id} {error:?}");}
+                    view.evaluate_script(&format!("window.reply({},{},{})",json!(id),json!(data),json!(error))).unwrap();
+                }
+                Event::UserEvent(LabEvent::Done(ok))=>{done=ok;*flow=ControlFlow::Exit;}
+                Event::UserEvent(LabEvent::Timeout)=>*flow=ControlFlow::Exit,
+                _ if Instant::now()>=deadline=>*flow=ControlFlow::Exit,
+                _=>(),
+            }
+        });
+        worker.close();assert!(done,"actual WebView synthetic flow failed");
+        assert!(!data.exists()&&!legacy.exists(),"legacy runtime or data touched");
+        println!("HYBRID_REAL_WEBVIEW_ACTOR_FIXTURE_OK");
+        drop(view);drop(context);drop(owner);
     }
 }

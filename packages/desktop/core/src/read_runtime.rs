@@ -69,6 +69,10 @@ mod feed_tests;
 #[path = "read_metadata_tests.rs"]
 mod metadata_tests;
 
+#[cfg(feature = "reader-hybrid-lab")]
+#[path = "read_hybrid_lab.rs"]
+pub mod hybrid_lab;
+
 const VERSION: &str = "v2.4.2373";
 const USER: &str = "tsugi-read";
 const MAX_RESPONSE: u64 = 2 * 1024 * 1024;

@@ -1,0 +1,425 @@
+//! Experimental synthetic-only Mango compatibility adapter. Never built into
+//! consumer packages. The native actor is its only caller; renderer identities
+//! cannot supply a path, URL, command, credential, artifact, or real source.
+use super::{image_mime, private_storage::CurrentUser, verify_listener, PageImage, ReadJob, NO_WINDOW};
+use crate::read_engines::{EngineCatalogueMode, HybridAction, HYBRID_SOURCE, HYBRID_MANGA, HYBRID_CHAPTER};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde::Deserialize;
+use serde_json::{Value,json};
+use sha2::{Digest,Sha256};
+use std::collections::BTreeSet;
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufRead,BufReader,Read,Write};
+use std::net::{Ipv4Addr,TcpListener};
+use std::os::windows::{fs::{MetadataExt,OpenOptionsExt},process::CommandExt};
+use std::path::{Path,PathBuf};
+use std::process::{Child,Command,Stdio};
+use std::sync::{Arc,atomic::{AtomicBool,Ordering},mpsc};
+use std::thread;
+use std::time::{Duration,Instant};
+
+const PIN: Option<&str> = option_env!("TSUGI_HYBRID_LAB_MANIFEST_SHA256");
+const REVISION: &str = "bf76f3514c1385195b56f04f364afd60b74418f1";
+const INVALID: &str = "Experimental Reader fixture failed integrity validation.";
+const UNAVAILABLE: &str = "Experimental Reader fixture is not configured in this build.";
+const BUSY: &str = "Close the other Reader engine before opening the experimental fixture.";
+const FAILED: &str = "Experimental Reader host request failed.";
+const CHANGED: &str = "Experimental Reader chapter session changed.";
+const IDLE: Duration = Duration::from_secs(30);
+const MAX_FILE: u64 = 256 * 1024 * 1024;
+const MAX_TOTAL: u64 = 512 * 1024 * 1024;
+const MAX_FILES: usize = 1024;
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXYQAAAAASUVORK5CYII=";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest { revision: String, files: Vec<Asset> }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Asset { path: String, bytes: u64, sha256: String }
+struct Package { root: PathBuf, fixture: Vec<u8>, fixture_hash: String, _pins: Vec<File> }
+
+fn digest(bytes: &[u8]) -> String { format!("{:x}", Sha256::digest(bytes)) }
+fn nonce() -> Result<String, &'static str> {
+    let mut bytes=[0u8;16];getrandom::fill(&mut bytes).map_err(|_| FAILED)?;
+    Ok(bytes.iter().map(|b|format!("{b:02x}")).collect())
+}
+fn ordinary(path: &Path, dir: bool) -> Result<(), &'static str> {
+    let m=fs::symlink_metadata(path).map_err(|_|INVALID)?;
+    if m.file_attributes() & 0x400 != 0 || (if dir {!m.is_dir()} else {!m.is_file()}) { return Err(INVALID); }
+    Ok(())
+}
+fn relative(s: &str) -> bool {
+    !s.is_empty() && s.len()<=240 && s.split('/').all(|c| !c.is_empty() && c!="." && c!=".."
+        && !c.ends_with('.') && c.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'-'|b'.'|b'+')))
+}
+fn walk(root:&Path, current:&Path, out:&mut BTreeSet<String>) -> Result<(), &'static str> {
+    ordinary(current,true)?;
+    for item in fs::read_dir(current).map_err(|_|INVALID)? {
+        let p=item.map_err(|_|INVALID)?.path();
+        let m=fs::symlink_metadata(&p).map_err(|_|INVALID)?;
+        if m.file_attributes()&0x400!=0 {return Err(INVALID)}
+        if m.is_dir(){walk(root,&p,out)?}else if m.is_file(){
+            let name=p.strip_prefix(root).map_err(|_|INVALID)?.to_str().ok_or(INVALID)?.replace('\\',"/");
+            if !relative(&name) || !out.insert(name) || out.len()>MAX_FILES+1 {return Err(INVALID)}
+        }else{return Err(INVALID)}
+    } Ok(())
+}
+impl Package {
+    fn open(root:&Path, stopped:&AtomicBool)->Result<Self,&'static str>{
+        let pin=PIN.ok_or(UNAVAILABLE)?;
+        let root=std::path::absolute(root).map_err(|_|INVALID)?;
+        ordinary(&root,true)?;
+        for p in root.ancestors().skip(1) { ordinary(p,true)?; }
+        let manifest_path=root.join("manifest.json");ordinary(&manifest_path,false)?;
+        let bytes=fs::File::open(&manifest_path).map_err(|_|INVALID)?.take(1024*1024+1)
+            .bytes().collect::<Result<Vec<_>,_>>().map_err(|_|INVALID)?;
+        if bytes.len()>1024*1024 || digest(&bytes)!=pin { return Err(INVALID); }
+        let manifest:Manifest=serde_json::from_slice(&bytes).map_err(|_|INVALID)?;
+        if manifest.revision!=REVISION || manifest.files.is_empty() || manifest.files.len()>MAX_FILES { return Err(INVALID); }
+        let mut expected=BTreeSet::from(["manifest.json".to_owned()]);
+        let mut folded=BTreeSet::new();
+        let mut pins=Vec::new();let mut total=0;let mut fixture=None;
+        for asset in manifest.files {
+            if stopped.load(Ordering::Acquire) {return Err(FAILED)}
+            if !relative(&asset.path)||!folded.insert(asset.path.to_ascii_lowercase())||!expected.insert(asset.path.clone())||asset.bytes>MAX_FILE {
+                return Err(INVALID)
+            }
+            total+=asset.bytes;if total>MAX_TOTAL {return Err(INVALID)}
+            let path=root.join(&asset.path);
+            for parent in path.ancestors().skip(1).take_while(|p| *p != root) { ordinary(parent,true)?; }
+            let mut handle=OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000)
+                .open(&path).map_err(|_|INVALID)?;
+            let info=handle.metadata().map_err(|_|INVALID)?;
+            if !info.is_file()||info.file_attributes()&0x400!=0||info.len()!=asset.bytes{return Err(INVALID)}
+            let mut hash=Sha256::new();let mut buffer=[0;65536];let mut left=asset.bytes;let mut saved=Vec::new();
+            while left!=0{
+                if stopped.load(Ordering::Acquire){return Err(FAILED)}
+                let n=left.min(buffer.len() as u64) as usize;
+                handle.read_exact(&mut buffer[..n]).map_err(|_|INVALID)?;hash.update(&buffer[..n]);left-=n as u64;
+                if asset.path=="fixture.jar" {if asset.bytes>1024*1024{return Err(INVALID)}saved.extend_from_slice(&buffer[..n]);}
+            }
+            if format!("{:x}",hash.finalize())!=asset.sha256 {return Err(INVALID)}
+            if asset.path=="fixture.jar" {fixture=Some((saved,asset.sha256));}
+            pins.push(handle);
+        }
+        let mut actual=BTreeSet::new();walk(&root,&root,&mut actual)?;
+        if actual!=expected || !["jre/bin/java.exe","jre/lib/modules","host/mango-host.jar","host/runtime.jar","host/bcprov.jar","gate/TsugiHybridLabLauncher.class","fixture.jar"].iter().all(|x|expected.contains(*x)){
+            return Err(INVALID)
+        }
+        let (fixture,fixture_hash)=fixture.ok_or(INVALID)?;
+        Ok(Self{root,fixture,fixture_hash,_pins:pins})
+    }
+}
+
+// One authored pixel. Loopback only; no forwarding and no public-site request.
+struct FixtureServer { url:String, stop:Arc<AtomicBool>, worker:Option<thread::JoinHandle<()>> }
+impl FixtureServer {
+    fn start()->Result<Self,&'static str>{
+        let listener=TcpListener::bind((Ipv4Addr::LOCALHOST,0)).map_err(|_|FAILED)?;
+        let port=listener.local_addr().map_err(|_|FAILED)?.port();listener.set_nonblocking(true).map_err(|_|FAILED)?;
+        let stop=Arc::new(AtomicBool::new(false));let cancelled=stop.clone();
+        let pixel=STANDARD.decode(PNG).map_err(|_|INVALID)?;
+        let worker=thread::Builder::new().name("hybrid-fixture-image".into()).spawn(move||{
+            while !cancelled.load(Ordering::Acquire) {
+                match listener.accept() {
+                    Ok((mut stream,peer)) if peer.ip().is_loopback()=>{
+                        let _=stream.set_nonblocking(false);
+                        let _=stream.set_read_timeout(Some(Duration::from_secs(1)));
+                        let _=stream.set_write_timeout(Some(Duration::from_secs(1)));
+                        let mut first=String::new();
+                        let accepted=BufReader::new((&mut stream).take(2048)).read_line(&mut first).is_ok()
+                            && first.trim_end()=="GET /synthetic.png HTTP/1.1";
+                        if accepted{
+                            let header=format!("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",pixel.len());
+                            let _=stream.write_all(header.as_bytes());let _=stream.write_all(&pixel);
+                        }else{let _=stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");}
+                    }
+                    Ok(_)=>(),
+                    Err(e) if e.kind()==std::io::ErrorKind::WouldBlock=>thread::sleep(Duration::from_millis(10)),
+                    Err(_)=>break,
+                }
+            }
+        }).map_err(|_|FAILED)?;
+        Ok(Self{url:format!("http://127.0.0.1:{port}"),stop,worker:Some(worker)})
+    }
+}
+impl Drop for FixtureServer{
+    fn drop(&mut self){self.stop.store(true,Ordering::Release);if let Some(w)=self.worker.take(){let _=w.join();}}
+}
+struct Host {
+    child:Child,job:Option<ReadJob>,stdout:Option<thread::JoinHandle<()>>,
+    port:u16,token:String,agent:ureq::Agent,fixture_server:FixtureServer,_package:Package,
+    _data:PathBuf,last_used:Instant,
+}
+impl Host {
+    fn spawn(root:&Path, stopped:&AtomicBool)->Result<Self,&'static str>{
+        let package=Package::open(root,stopped)?;
+        let data=std::env::temp_dir().join(format!("tsugi-hybrid-fixture-{}",nonce()?));
+        let user=CurrentUser::get()?;if !user.create_root(&data)?{return Err(INVALID)}user.verify(&data,true)?;
+        let fixture_server=FixtureServer::start()?;
+        let token=nonce()?;let job=ReadJob::new()?;
+        let cp=std::env::join_paths([package.root.join("gate"),package.root.join("host/mango-host.jar"),package.root.join("host/runtime.jar"),package.root.join("host/bcprov.jar")]).map_err(|_|INVALID)?;
+        let mut command=Command::new(package.root.join("jre/bin/java.exe"));
+        command.env_clear();
+        for name in ["SystemRoot","WINDIR","SystemDrive"] { if let Some(value)=std::env::var_os(name){command.env(name,value);} }
+        command.env("TEMP",&data).env("TMP",&data).env("PATH",package.root.join("jre/bin"))
+            .env("MANGO_HOST_TOKEN",&token).env("MANGO_HOST_PORT","0")
+            .env("MANGO_HOST_DATA",&data).env("MANGO_HOST_WATCH_STDIN","1")
+            .env("MANGO_HOST_WEBVIEW","0").env("MANGO_HOST_IDLE_SECONDS","0")
+            .env("MANGO_HOST_CALL_TIMEOUT_SECONDS","5")
+            .env("MANGO_RUNTIME_VERSION","2.4.2373")
+            .env("TSUGI_BENCH_IMAGE_URL",&fixture_server.url)
+            .args(["-XX:+UseSerialGC","-Xmx256m","-Xss512k","-XX:TieredStopAtLevel=1","-Djava.awt.headless=true"])
+            .arg(format!("-Duser.home={}",data.display())).arg(format!("-Djava.io.tmpdir={}",data.display()))
+            .arg("-cp").arg(cp).arg("TsugiHybridLabLauncher").current_dir(&data).creation_flags(NO_WINDOW)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        let child=command.spawn().map_err(|_|FAILED)?;
+        let mut host=Self {child,job:Some(job),stdout:None,port:0,token,
+            agent:ureq::Agent::config_builder().proxy(None).max_redirects(0).http_status_as_error(false)
+                .timeout_global(Some(Duration::from_secs(5))).build().into(),
+            fixture_server,_package:package,_data:data,last_used:Instant::now()};
+        // The verified Java bootstrap alone runs before this Job gate.
+        host.job.as_ref().ok_or(FAILED)?.attach(&host.child)?;
+        let pipe=host.child.stdout.take().ok_or(FAILED)?;
+        let (tx,rx)=mpsc::sync_channel(1);
+        host.stdout=Some(thread::Builder::new().name("hybrid-host-stdout".into()).spawn(move||{
+            let mut reader=BufReader::new(pipe);
+            let result=(||{
+                let mut consumed=0;
+                loop {
+                    let mut line=String::new();
+                    let n=(&mut reader).take(4097).read_line(&mut line).map_err(|_|FAILED)?;
+                    if n==0||n>4096 {return Err(FAILED)} consumed+=n;if consumed>65536{return Err(FAILED)}
+                    if let Some(rest)=line.trim_end().strip_prefix("MANGO_HOST_READY port="){
+                        let Some((port,"7"))=rest.split_once(" protocol=") else{return Err(FAILED)};
+                        let port=port.parse::<u16>().map_err(|_|FAILED)?;
+                        if port==0{return Err(FAILED)} return Ok(port)
+                    }
+                }
+            })();
+            let _=tx.send(result);
+            // Do not retain logs or block JVM output once readiness is received.
+            let _=std::io::copy(&mut reader,&mut std::io::sink());
+        }).map_err(|_|FAILED)?);
+        if stopped.load(Ordering::Acquire){return Err(FAILED)}
+        host.child.stdin.as_mut().ok_or(FAILED)?.write_all(&[1]).map_err(|_|FAILED)?;
+        let deadline=Instant::now()+Duration::from_secs(15);
+        loop {
+            if stopped.load(Ordering::Acquire)||Instant::now()>=deadline||host.child.try_wait().map_err(|_|FAILED)?.is_some(){return Err(FAILED)}
+            match rx.recv_timeout(Duration::from_millis(30)){
+                Ok(port)=>{host.port=port?;break},
+                Err(mpsc::RecvTimeoutError::Timeout)=>(),
+                Err(_)=>return Err(FAILED)
+            }
+        }
+        verify_listener(host.port,host.child.id())?;
+        // Negative checks: no credentials or a wrong token cannot obtain data.
+        for auth in [None,Some("Bearer invalid")]{
+            let (status,_)=host.request("GET","/health",None,auth,65536)?;
+            if status!=401{return Err(INVALID)}
+        }
+        let health=host.json("GET","/health",None)?;
+        if health["protocol"]!=7 || health["host"]!="0.9.0"||health["installedExtensions"]!=0{return Err(INVALID)}
+        // Only the compiled-in, byte-pinned, signed inert fixture. Never a URL.
+        let installed=host.json("POST","/extensions/install",Some(json!({"jar":STANDARD.encode(&host._package.fixture),
+            "sha256":host._package.fixture_hash,"pkg":"tsugi.bench","versionCode":16001})))?;
+        host.source(&installed)?;
+        host.last_used=Instant::now();Ok(host)
+    }
+    fn request(&self,method:&str,path:&str,body:Option<Value>,auth:Option<&str>,limit:u64)->Result<(u16,Vec<u8>),&'static str>{
+        // Only fixed routes below, and the proved current listener. No redirect, proxy or credentials in relayed output.
+        verify_listener(self.port,self.child.id())?;
+        let endpoint=format!("http://127.0.0.1:{}{path}",self.port);
+        let mut response=if method=="GET" {
+            let mut req=self.agent.get(&endpoint).header("Connection","close");
+            if let Some(token)=auth{req=req.header("Authorization",token)}
+            req.call()
+        }else if method=="POST"{
+            let mut req=self.agent.post(&endpoint).header("Connection","close").header("Content-Type","application/json");
+            if let Some(token)=auth{req=req.header("Authorization",token)}
+            req.send(body.ok_or(INVALID)?.to_string())
+        }else{return Err(INVALID)}.map_err(|_|FAILED)?;
+        if response.headers().get("X-Mango-Protocol").and_then(|v|v.to_str().ok())!=Some("7"){return Err(INVALID)}
+        let status=response.status().as_u16(); let mut bytes=Vec::new();
+        response.body_mut().as_reader().take(limit+1).read_to_end(&mut bytes).map_err(|_|FAILED)?;
+        if bytes.len() as u64>limit{return Err(INVALID)}
+        Ok((status,bytes))
+    }
+    fn json(&self,method:&str,path:&str,body:Option<Value>)->Result<Value,&'static str>{
+        let auth=format!("Bearer {}",self.token);let (status,bytes)=self.request(method,path,body,Some(&auth),2*1024*1024)?;
+        if status!=200{return Err(FAILED)} serde_json::from_slice(&bytes).map_err(|_|INVALID)
+    }
+    fn source(&self,extension:&Value)->Result<(),&'static str>{
+        let sources=extension["sources"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
+        if sources[0]["id"]!=HYBRID_SOURCE||sources[0]["name"]!="TSUGI Synthetic"||sources[0]["lang"]!="en"{return Err(INVALID)}
+        Ok(())
+    }
+    fn call(&self,method:&str,op:&str,body:Option<Value>)->Result<Value,&'static str>{
+        self.json(method,&format!("/sources/{HYBRID_SOURCE}/{op}"),body)
+    }
+    fn stop(&mut self){
+        drop(self.child.stdin.take());let deadline=Instant::now()+Duration::from_secs(2);
+        while Instant::now()<deadline {
+            if self.child.try_wait().ok().flatten().is_some(){break}
+            thread::sleep(Duration::from_millis(20));
+        }
+        drop(self.job.take());let _=self.child.kill();let _=self.child.wait();
+        if let Some(thread)=self.stdout.take(){let _=thread.join();}
+        // Retain the private, uniquely named lab data for disposable-runner evidence.
+        // Never recursive-delete a user-provided location.
+    }
+}
+impl Drop for Host {fn drop(&mut self){self.stop();}}
+fn identity(kind:&str,id:&str)->Value{json!({"kind":kind,"engine":"hybrid-lab","id":id})}
+fn title_from(v:&Value)->Result<Value,&'static str>{
+    if v["url"]!="/fixture/title"||v["title"]!="TSUGI Synthetic Title"{return Err(INVALID)}
+    Ok(json!({"identity":identity("manga",HYBRID_MANGA),"title":"TSUGI Synthetic Title","authors":[],"contentRating":null}))
+}
+fn chapter_from(v:&Value)->Result<Value,&'static str>{
+    if v["url"]!="/fixture/chapter"||v["name"]!="Chapter 1"||v["chapterNumber"].as_f64()!=Some(1.0){return Err(INVALID)}
+    Ok(json!({"identity":identity("chapter",HYBRID_CHAPTER),"title":"Chapter 1","number":1,"scanlator":null}))
+}
+fn updates(host:&Host)->Result<Value,&'static str>{
+    host.call("POST","manga",Some(json!({"manga":{"url":"/fixture/title","title":"TSUGI Synthetic Title"}})))
+}
+pub enum HybridResponse { Data(Value), Image{image:PageImage,session:String,index:usize} }
+
+#[derive(Default)]
+pub struct HybridController { host:Option<Host>, session:Option<String>, page:Option<Value> }
+impl HybridController {
+    pub fn tick(&mut self){
+        if self.session.is_none()&&self.host.as_ref().is_some_and(|h|h.last_used.elapsed()>=IDLE) {self.host=None;}
+    }
+    pub fn has_open_chapter(&self)->bool{self.session.is_some()}
+    pub fn has_host(&self)->bool{self.host.is_some()}
+    pub fn shutdown(&mut self){self.page=None;self.session=None;self.host=None;}
+    pub fn execute(&mut self,action:HybridAction,root:&Path,stopped:&AtomicBool,legacy_active:bool)->Result<HybridResponse,&'static str>{
+        if legacy_active{return Err(BUSY)}
+        if stopped.load(Ordering::Acquire){self.shutdown();return Err(FAILED)}
+        self.tick();
+        if let HybridAction::Close{session}=&action{
+            if self.session.as_ref()!=Some(session){return Err(CHANGED)}
+            self.shutdown();return Ok(HybridResponse::Data(json!({"closed":true})))
+        }
+        // A stale page token cannot start/reopen a host.
+        if let HybridAction::Page{session}=&action{
+            if self.session.as_ref()!=Some(session)||self.page.is_none()||self.host.is_none(){return Err(CHANGED)}
+        }
+        if self.host.is_none(){self.host=Some(Host::spawn(root,stopped)?);}
+        let result=self.execute_live(action);
+        if stopped.load(Ordering::Acquire){self.shutdown();return Err(FAILED)}
+        if result.is_err(){self.shutdown();}
+        result
+    }
+    fn execute_live(&mut self,action:HybridAction)->Result<HybridResponse,&'static str>{
+        let host=self.host.as_mut().ok_or(FAILED)?;host.last_used=Instant::now();
+        let data=match action{
+            HybridAction::Inventory=>{
+                let v=host.json("GET","/extensions",None)?;
+                let installed=v["extensions"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
+                host.source(&installed[0])?;
+                json!({"engine":"hybrid-lab","complete":true,"totalCount":1,"nodes":[{"identity":identity("source",HYBRID_SOURCE),"name":"TSUGI Synthetic","lang":"en","supportsLatest":true,"isConfigurable":false,"contentWarning":"SAFE"}]})
+            }
+            HybridAction::Catalogue{mode,query}=>{
+                let op=match mode{EngineCatalogueMode::Popular=>"popular",EngineCatalogueMode::Latest=>"latest",EngineCatalogueMode::Search=>"search"};
+                let value=host.call("POST",op,Some(json!({"page":1,"query":query.unwrap_or_default()})))?;
+                let rows=value["mangas"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
+                if value["hasNextPage"]!=false{return Err(INVALID)}
+                json!({"engine":"hybrid-lab","items":[title_from(&rows[0])?],"hasNextPage":false})
+            }
+            HybridAction::Manga=>{
+                let v=updates(host)?;
+                let chapters=v["chapters"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
+                json!({"engine":"hybrid-lab","manga":title_from(&v["manga"])?,"chapters":[chapter_from(&chapters[0])?]})
+            }
+            HybridAction::Chapter=>{
+                if self.session.is_some(){return Err(CHANGED)}
+                let v=updates(host)?;let chapters=v["chapters"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
+                chapter_from(&chapters[0])?;
+                let pages=host.call("POST","pages",Some(json!({"chapter":chapters[0]})))?;
+                let page=pages["pages"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?[0].clone();
+                if page["index"]!=0||page["url"]!="/fixture/page"||page["imageUrl"]!=format!("{}/synthetic.png",host.fixture_server.url){return Err(INVALID)}
+                let session=format!("hybrid-{}",nonce()?);self.session=Some(session.clone());self.page=Some(page);
+                json!({"engine":"hybrid-lab","identity":identity("chapter",HYBRID_CHAPTER),"session":session,"pageCount":1})
+            }
+            HybridAction::Page{session}=>{
+                if self.session.as_ref()!=Some(&session){return Err(CHANGED)}
+                let auth=format!("Bearer {}",host.token);
+                let path=format!("/sources/{HYBRID_SOURCE}/image");
+                let (status,bytes)=host.request("POST",&path,Some(json!({"page":self.page.as_ref().ok_or(CHANGED)?})),Some(&auth),1024*1024)?;
+                if status!=200||digest(&bytes)!=digest(&STANDARD.decode(PNG).map_err(|_|INVALID)?)||image_mime(&bytes)!=Some("image/png"){return Err(INVALID)}
+                return Ok(HybridResponse::Image{image:PageImage{mime:"image/png",bytes},session,index:0})
+            }
+            HybridAction::Filters=>{
+                // Only an empty fixture filter list is proven. Do not expose arbitrary controls yet.
+                let v=host.call("GET","filters",None)?;if v["filters"].as_array().is_none_or(|v|!v.is_empty()){return Err(INVALID)}
+                json!({"filters":[]})
+            }
+            HybridAction::Preferences=>{
+                let v=host.call("GET","preferences",None)?;if v["preferences"].as_array().is_none_or(|v|!v.is_empty()){return Err(INVALID)}
+                json!({"preferences":[]})
+            }
+            HybridAction::Close{..}=>return Err(CHANGED),
+        };
+        Ok(HybridResponse::Data(data))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::read_engines::{EngineReadRequest,EngineRoute};
+    fn route(value:Value)->Result<HybridAction,&'static str>{
+        let request:EngineReadRequest=serde_json::from_value(value).map_err(|_|INVALID)?;
+        match request.route()?{EngineRoute::HybridLab(a)=>Ok(a),_=>Err(INVALID)}
+    }
+    fn data(response:HybridResponse)->Value{match response{HybridResponse::Data(v)=>v,_=>panic!("expected data")}}
+    #[test]
+    fn hybrid_routes_are_strict_and_do_not_start_legacy(){
+        let src=identity("source",HYBRID_SOURCE);
+        assert!(route(json!({"kind":"catalogue","source":src,"mode":"search","page":1,"query":"synthetic"})).is_ok());
+        assert!(route(json!({"kind":"catalogue","source":identity("source","9007199254740993"),"mode":"popular","page":1})).is_err());
+        assert!(route(json!({"kind":"manga","manga":identity("chapter",HYBRID_CHAPTER)})).is_err());
+        assert!(route(json!({"kind":"add-repository","engine":"hybrid-lab","url":"https://example.invalid"})).is_err());
+        assert!(route(json!({"kind":"catalogue","source":src,"mode":"search","page":1,"query":"synthetic","url":"https://example.invalid"})).is_err());
+        let mut c=HybridController::default();
+        assert!(c.execute(HybridAction::Inventory,Path::new("not-used"),&AtomicBool::new(false),true).is_err());
+        assert!(c.host.is_none());
+    }
+    #[test]
+    fn hybrid_actual_host_fixture(){
+        let Some(root)=std::env::var_os("TSUGI_HYBRID_LAB_ASSETS") else{return};
+        let root=PathBuf::from(root);let stop=AtomicBool::new(false);
+        let mut c=HybridController::default();
+        let exec=|c:&mut HybridController,v:Value|c.execute(route(v).unwrap(),&root,&stop,false).unwrap();
+        let source=identity("source",HYBRID_SOURCE);let manga=identity("manga",HYBRID_MANGA);
+        let chapter=identity("chapter",HYBRID_CHAPTER);
+        let inv=data(exec(&mut c,json!({"kind":"source-inventory","engine":"hybrid-lab"})));
+        assert_eq!(inv["nodes"][0]["identity"]["id"],HYBRID_SOURCE);
+        let pid=c.host.as_ref().unwrap().child.id();
+        let page=data(exec(&mut c,json!({"kind":"catalogue","source":source,"mode":"search","page":1,"query":"synthetic"})));
+        assert_eq!(page["items"][0]["identity"]["id"],HYBRID_MANGA);
+        let detail=data(exec(&mut c,json!({"kind":"manga","manga":manga})));
+        assert_eq!(detail["chapters"][0]["identity"]["id"],HYBRID_CHAPTER);
+        assert_eq!(data(exec(&mut c,json!({"kind":"hybrid-filters","source":source})))["filters"],json!([]));
+        assert_eq!(data(exec(&mut c,json!({"kind":"hybrid-preferences","source":source})))["preferences"],json!([]));
+        let opened=data(exec(&mut c,json!({"kind":"chapter","chapter":chapter})));
+        let session=opened["session"].as_str().unwrap();
+        assert!(c.execute(HybridAction::Page{session:"hybrid-00000000000000000000000000000000".into()},&root,&stop,false).is_err());
+        let image=exec(&mut c,json!({"kind":"session-page","chapter":chapter,"index":0,"session":session}));
+        match image{HybridResponse::Image{image,index,session:actual}=>{assert_eq!(index,0);assert_eq!(actual,session);assert_eq!(image.bytes,STANDARD.decode(PNG).unwrap())},_=>panic!("expected image")}
+        assert_eq!(c.host.as_ref().unwrap().child.id(),pid);
+        assert!(c.execute(HybridAction::Inventory,&root,&stop,true).is_err());
+        data(exec(&mut c,json!({"kind":"close-chapter","chapter":chapter,"session":session})));
+        assert!(c.host.is_none()&&!c.has_open_chapter());
+        assert!(c.execute(HybridAction::Page{session:session.into()},&root,&stop,false).is_err());
+        assert!(c.host.is_none());
+        let inv=data(exec(&mut c,json!({"kind":"source-inventory","engine":"hybrid-lab"})));
+        assert_eq!(inv["totalCount"],1);
+        c.host.as_mut().unwrap().last_used=Instant::now()-IDLE;c.tick();assert!(c.host.is_none());
+        stop.store(true,Ordering::Release);assert!(c.execute(HybridAction::Inventory,&root,&stop,false).is_err());
+        assert!(c.host.is_none());
+        println!("HYBRID_REAL_HOST_FIXTURE_OK");
+    }
+}

@@ -148,6 +148,9 @@ fn source_for(action: &RedoAction) -> Result<&str, &'static str> {
 }
 
 impl RedoController {
+    #[cfg(feature = "reader-hybrid-lab")]
+    pub fn has_host(&self) -> bool { self.session.is_some() }
+
     pub fn has_open_chapter(&mut self) -> bool {
         self.session.as_mut().is_some_and(|(_, owner)| owner.reader().has_open_chapter())
     }

@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum ReaderEngine { Suwayomi, KotatsuRedo, Kaisoku }
+pub enum ReaderEngine { Suwayomi, KotatsuRedo, Kaisoku,
+    #[cfg(all(windows, feature = "reader-hybrid-lab"))]
+    HybridLab,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
@@ -28,6 +31,8 @@ fn require_suwayomi(engine: ReaderEngine) -> Result<(), &'static str> {
     match engine {
         ReaderEngine::Suwayomi => Ok(()),
         ReaderEngine::KotatsuRedo | ReaderEngine::Kaisoku => Err(NOT_IMPLEMENTED),
+        #[cfg(all(windows, feature = "reader-hybrid-lab"))]
+        ReaderEngine::HybridLab => Err(NOT_IMPLEMENTED),
     }
 }
 
@@ -122,6 +127,10 @@ pub enum EngineReadRequest {
     Page { chapter: ReaderIdentity, index: usize },
     SessionPage { chapter: ReaderIdentity, session: String, index: usize },
     Progress { chapter: ReaderIdentity, session: String, index: usize, finished: bool },
+    #[cfg(all(windows, feature = "reader-hybrid-lab"))]
+    HybridFilters { source: ReaderIdentity },
+    #[cfg(all(windows, feature = "reader-hybrid-lab"))]
+    HybridPreferences { source: ReaderIdentity },
 }
 
 /// A validated, explicit operation for the reviewed Redo backend. These IDs
@@ -419,6 +428,98 @@ pub fn project_redo_inventory(bytes: &[u8]) -> Result<serde_json::Value, &'stati
     redo_registry(bytes)?.project()
 }
 
+
+#[cfg(all(windows, feature = "reader-hybrid-lab"))]
+pub const HYBRID_SOURCE: &str = "922337203685477000";
+#[cfg(all(windows, feature = "reader-hybrid-lab"))]
+pub const HYBRID_MANGA: &str = "922337203685477000:fixture-title";
+#[cfg(all(windows, feature = "reader-hybrid-lab"))]
+pub const HYBRID_CHAPTER: &str = "922337203685477000:fixture-chapter";
+
+#[cfg(all(windows, feature = "reader-hybrid-lab"))]
+#[derive(Debug)]
+pub enum HybridAction {
+    Inventory,
+    Catalogue { mode: EngineCatalogueMode, query: Option<String> },
+    Manga,
+    Chapter,
+    Page { session: String },
+    Close { session: String },
+    Filters,
+    Preferences,
+}
+
+#[cfg(all(windows, feature = "reader-hybrid-lab"))]
+fn hybrid_identity(identity: &ReaderIdentity, kind: IdentityKind) -> Result<(), &'static str> {
+    let valid = match (identity, kind) {
+        (ReaderIdentity::Source { engine: ReaderEngine::HybridLab, id }, IdentityKind::Source) => id == HYBRID_SOURCE,
+        (ReaderIdentity::Manga { engine: ReaderEngine::HybridLab, id }, IdentityKind::Manga) => id == HYBRID_MANGA,
+        (ReaderIdentity::Chapter { engine: ReaderEngine::HybridLab, id }, IdentityKind::Chapter) => id == HYBRID_CHAPTER,
+        _ => false,
+    };
+    if valid { Ok(()) } else { Err(INVALID_ID) }
+}
+
+#[cfg(all(windows, feature = "reader-hybrid-lab"))]
+fn hybrid_token(session: &str) -> Result<String, &'static str> {
+    if session.strip_prefix("hybrid-").is_some_and(|s| s.len() == 32
+        && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) {
+        Ok(session.to_owned())
+    } else { Err(INVALID_ID) }
+}
+
+#[cfg(all(windows, feature = "reader-hybrid-lab"))]
+impl EngineReadRequest {
+    // The pilot is deliberately not in the ordinary capability inventory.
+    // Only an explicitly qualified synthetic identity can select it, and
+    // native dispatch must still independently admit the compiled fixture.
+    fn hybrid_route(&self) -> Result<Option<HybridAction>, &'static str> {
+        let action = match self {
+            Self::Sources { engine: ReaderEngine::HybridLab }
+            | Self::SourceInventory { engine: ReaderEngine::HybridLab } => HybridAction::Inventory,
+            Self::Catalogue { source, page, mode, query } if source.engine() == ReaderEngine::HybridLab => {
+                hybrid_identity(source, IdentityKind::Source)?;
+                if *page != 1 { return Err(INVALID_ID); }
+                let query = match (mode, query) {
+                    (EngineCatalogueMode::Search, Some(query)) if valid_redo_text(query.trim(), 300, false) =>
+                        Some(query.trim().to_owned()),
+                    (EngineCatalogueMode::Search, _) => return Err(INVALID_ID),
+                    (_, None) => None,
+                    _ => return Err(INVALID_ID),
+                };
+                HybridAction::Catalogue { mode: *mode, query }
+            }
+            Self::Manga { manga } if manga.engine() == ReaderEngine::HybridLab => {
+                hybrid_identity(manga, IdentityKind::Manga)?;
+                HybridAction::Manga
+            }
+            Self::Chapter { chapter } if chapter.engine() == ReaderEngine::HybridLab => {
+                hybrid_identity(chapter, IdentityKind::Chapter)?;
+                HybridAction::Chapter
+            }
+            Self::SessionPage { chapter, session, index } if chapter.engine() == ReaderEngine::HybridLab => {
+                hybrid_identity(chapter, IdentityKind::Chapter)?;
+                if *index != 0 { return Err(INVALID_ID); }
+                HybridAction::Page { session: hybrid_token(session)? }
+            }
+            Self::CloseChapter { chapter, session } if chapter.engine() == ReaderEngine::HybridLab => {
+                hybrid_identity(chapter, IdentityKind::Chapter)?;
+                HybridAction::Close { session: hybrid_token(session)? }
+            }
+            Self::HybridFilters { source } => {
+                hybrid_identity(source, IdentityKind::Source)?;
+                HybridAction::Filters
+            }
+            Self::HybridPreferences { source } => {
+                hybrid_identity(source, IdentityKind::Source)?;
+                HybridAction::Preferences
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(action))
+    }
+}
+
 #[derive(Debug)]
 pub enum EngineRoute {
     Capabilities(Vec<EngineCapabilities>),
@@ -426,6 +527,8 @@ pub enum EngineRoute {
     RedoInventory,
     RedoRepository(RedoRepositoryAction),
     Redo(RedoAction),
+    #[cfg(all(windows, feature = "reader-hybrid-lab"))]
+    HybridLab(HybridAction),
 }
 
 impl EngineReadRequest {
@@ -440,6 +543,8 @@ impl EngineReadRequest {
     }
 
     pub fn route_with_redo_session(self, redo_inventory: bool, redo_session: bool) -> Result<EngineRoute, &'static str> {
+        #[cfg(all(windows, feature = "reader-hybrid-lab"))]
+        if let Some(action) = self.hybrid_route()? { return Ok(EngineRoute::HybridLab(action)); }
         let redo_session = redo_inventory && redo_session;
         let action = match self {
             Self::Capabilities {} => return Ok(EngineRoute::Capabilities(
@@ -501,6 +606,8 @@ impl EngineReadRequest {
                 return Ok(EngineRoute::Redo(RedoAction::CloseChapter { id: chapter.redo_id(IdentityKind::Chapter)?,
                     session: redo_token(session)? })),
             Self::SessionPage { .. } => return Err(NOT_IMPLEMENTED),
+            #[cfg(all(windows, feature = "reader-hybrid-lab"))]
+            Self::HybridFilters { .. } | Self::HybridPreferences { .. } => return Err(NOT_IMPLEMENTED),
             Self::Library { engine } => { require_suwayomi(engine)?; ReadAction::Library }
             Self::History { engine } => { require_suwayomi(engine)?; ReadAction::History }
             Self::Sources { engine } => { require_suwayomi(engine)?; ReadAction::Sources }
