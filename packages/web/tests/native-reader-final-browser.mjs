@@ -336,7 +336,7 @@ export async function verifyNativeReaderLazyKotatsuBrowser({browser,origin,insta
       }.toString()+')();'});
       await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
       await page.goto(origin,{waitUntil:'domcontentloaded'});
-      const read=page.locator('[data-page="read"]'),rail=page.getByRole('navigation',{name:'Reading sections'});
+      const read=page.locator('[data-page="read"]'),rail=page.locator('.tsugi-reading-rail');
       await read.getByRole('button',{name:/Tsugi Original Fixture/}).first().waitFor();
       const requestCount=()=>page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request?.engine==='kotatsu-redo'&&['repositories','source-inventory'].includes(a.request.kind)).length);
       assert.equal(await requestCount(),0,'Reader entry does not wake Kotatsu');
