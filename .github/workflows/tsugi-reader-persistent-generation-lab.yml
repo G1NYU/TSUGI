@@ -1,0 +1,80 @@
+name: Private native Reader immutable persistent generation actual restart
+on:
+  push:
+    branches: [research/tsugi-reader-persistent-generation-lab]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-proof:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            tools/reader-persistent-generation-lab
+            packages/desktop/core/src/native_reader_containment
+      - name: Parse exact PowerShell worker and validate unchanged reusable controller before acquisition
+        shell: pwsh
+        working-directory: tools/reader-persistent-generation-lab
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/wrapper.cpp).Trim() -cne '7befef394dac013a541e7e51d57c3bc23fc7c3b8' -or (git rev-parse HEAD^).Trim() -cne '28dc77ec1fec5724d4193dd0494286e69955a1b3') {throw 'Wrong controller source'}
+          foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
+          }
+      - name: Download exact accepted synthetic artifact (no publisher JAR)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52775050590'
+          if ($run.head_sha -cne '29dd3888937d2c09c8fca0e615fdbac13a838d01' -or $run.status -cne 'completed' -or $run.conclusion -cne 'success') {throw 'Wrong or unaccepted producer'}
+          $artifact=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18251545759'
+          if ($artifact.name -cne 'pruned-mango-authored-fixture-bundle' -or $artifact.expired -or $artifact.size_in_bytes -ne 170735710 -or $artifact.digest -cne 'sha256:e17e2602b8a0728902006155fd9b7e82b1a45e0412ade5cb0deff44e11f4757b' -or $artifact.workflow_run.id -ne 52775050590) {throw 'Wrong fixture artifact metadata'}
+          $archive=Join-Path $env:RUNNER_TEMP 'accepted-adapted-mango.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18251545759/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          if ((Get-Item -LiteralPath $archive).Length -ne 170735710 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'e17e2602b8a0728902006155fd9b7e82b1a45e0412ade5cb0deff44e11f4757b') {throw 'Archive bytes mismatch'}
+          $env:TSUGI_MANGO_CONTAINED_ARCHIVE=$archive
+          python tools/reader-persistent-generation-lab/stage-mango.py
+          if ($LASTEXITCODE -ne 0) {throw 'Exact fixture extraction failed'}
+      - name: Actual separate standard-user processes reuse exact pinned generation; tamper refusal
+        shell: pwsh
+        working-directory: tools/reader-persistent-generation-lab
+        run: |
+          $ErrorActionPreference='Stop'
+          $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) {throw 'MSVC toolchain missing'}
+          $bat=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd.exe /s /c "`"$bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1],$matches[2],'Process') }
+          }
+          if ($LASTEXITCODE -ne 0) {throw 'VC environment setup failed'}
+          cl /nologo /EHsc /std:c++17 /O2 /MT /DUNICODE /D_UNICODE containment.cpp /Fe:containment.exe
+          if ($LASTEXITCODE -ne 0) {throw 'Compile failed'}
+          Get-FileHash containment.exe -Algorithm SHA256
+          foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
+          }
+          if ((git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/wrapper.cpp).Trim() -cne '7befef394dac013a541e7e51d57c3bc23fc7c3b8' -or (git rev-parse HEAD^).Trim() -cne '28dc77ec1fec5724d4193dd0494286e69955a1b3') {throw 'Reusable controller source changed'}
+          & .\standard-parent.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: persistent-native-reader-generation-proof
+          path: |
+            tools/reader-persistent-generation-lab/containment.log
+            tools/reader-persistent-generation-lab/standard-token.json
+            tools/reader-persistent-generation-lab/generation-witness.json
+          retention-days: 7
