@@ -745,4 +745,248 @@ mod tests {
         managed.shutdown().unwrap(); drop(managed); fs::remove_dir_all(data).unwrap();
         eprintln!("PASS: native Mihon reconstruction, exact LongString source, chapters, history, categories and local tracker refs persisted; duplicate reimport was idempotent; stale review refused and failed verification rolled back across restart.");
     }
+
+    // QA-only baseline oracle: the current native library is authoritative.
+    // These are invented source and chapter locators, not provider content.
+    fn hybrid_fixture() -> MihonImportInput {
+        serde_json::from_value(json!({
+            "includePartialPages":true,"includeTrackers":false,
+            "categories":["QA A shelf","QA B shelf","QA Offline missing"],
+            "manga":[
+                {"sourceId":"9007199254740995","url":"/qa/shared-title","title":"Shared QA title","categories":["QA A shelf"],
+                 "chapters":[
+                    {"url":"/qa/chapter/1/release-a","name":"Chapter 1","read":false,"bookmark":true,"page":1,"chapterNumber":1.0,"sourceOrder":0,"lastReadAt":"1700000000"},
+                    {"url":"/qa/chapter/1/release-b","name":"Chapter 1","read":true,"bookmark":false,"page":0,"chapterNumber":1.0,"sourceOrder":1,"lastReadAt":"1700000001"}],"trackers":[]},
+                {"sourceId":"9007199254740996","url":"/qa/shared-title","title":"Shared QA title","categories":["QA B shelf"],
+                 "chapters":[
+                    {"url":"/qa/chapter/1/release-a","name":"Chapter 1","read":true,"bookmark":false,"page":0,"chapterNumber":1.0,"sourceOrder":0,"lastReadAt":"1700000002"},
+                    {"url":"/qa/chapter/1/release-b","name":"Chapter 1","read":false,"bookmark":true,"page":2,"chapterNumber":1.0,"sourceOrder":1,"lastReadAt":"1700000003"}],"trackers":[]},
+                {"sourceId":"0","url":"/qa/not-present-offline-file","title":"Shared QA title","categories":["QA Offline missing"],
+                 "chapters":[{"url":"/qa/missing-file/chapter","name":"Chapter 1","read":true,"bookmark":true,"page":0,"chapterNumber":1.0,"sourceOrder":0,"lastReadAt":"1700000004"}],"trackers":[]}
+            ]
+        })).unwrap()
+    }
+
+    #[test]
+    fn hybrid_oracle_exact_decimal_keys_known_counts_and_raw_fields() {
+        let input=hybrid_fixture();
+        let first=merge(&input,&[],&BTreeMap::new(),&BTreeSet::new()).unwrap();
+        assert_eq!(first.expected.len(),2);
+        assert_eq!(first.rows[2]["state"],"local-files-required");
+        assert_eq!(first.rows[0]["partialSkipped"],1);
+        assert_eq!(first.rows[1]["partialSkipped"],1);
+        let source_a="9007199254740995"; let source_b="9007199254740996";
+        let a=backup_identity("tsugi-manga-v1",source_a,"/qa/shared-title");
+        let b=backup_identity("tsugi-manga-v1",source_b,"/qa/shared-title");
+        assert_ne!(a,b);
+        let aa=backup_identity("tsugi-chapter-v1",&a,"/qa/chapter/1/release-a");
+        let ab=backup_identity("tsugi-chapter-v1",&a,"/qa/chapter/1/release-b");
+        let ba=backup_identity("tsugi-chapter-v1",&b,"/qa/chapter/1/release-a");
+        let bb=backup_identity("tsugi-chapter-v1",&b,"/qa/chapter/1/release-b");
+        assert_eq!(BTreeSet::from([aa.clone(),ab.clone(),ba.clone(),bb.clone()]).len(),4);
+        assert_eq!(key(&first.expected[0]).unwrap(),(source_a.into(),"/qa/shared-title".into()));
+        assert_eq!(key(&first.expected[1]).unwrap(),(source_b.into(),"/qa/shared-title".into()));
+        let mut original=first.expected.clone();
+        let mut rows=messages(&original[0],16,10000).unwrap();
+        assert_eq!(chapter_number(&rows[0]).unwrap(),chapter_number(&rows[1]).unwrap());
+        assert_ne!(text_value(&rows[0],1).unwrap(),text_value(&rows[1],1).unwrap());
+        assert_eq!(text_value(&rows[0],3).unwrap(),"","current fresh Mihon DTO cannot carry scanlator");
+        set(&mut rows[0],text_field(3,"QA Scanlator A"));
+        set(&mut rows[1],text_field(3,"QA Scanlator B"));
+        set(&mut rows[0],number_field(17001,444));
+        set(&mut original[0],number_field(17002,555));
+        set_messages(&mut original[0],16,&rows).unwrap();
+        let known=BTreeMap::from([((a.clone(),aa.clone()),(11,3)),((b.clone(),bb.clone()),(12,-1))]);
+        let updated=merge(&input,&original,&known,&BTreeSet::new()).unwrap();
+        let rows=messages(&updated.expected[0],16,10000).unwrap();
+        assert_eq!(int(&rows[0],6).unwrap(),1,"known positive count accepts exact partial progress");
+        assert_eq!(text_value(&rows[0],3).unwrap(),"QA Scanlator A");
+        assert_eq!(text_value(&rows[1],3).unwrap(),"QA Scanlator B");
+        assert_eq!(int(&rows[0],17001).unwrap(),444);
+        assert_eq!(int(&updated.expected[0],17002).unwrap(),555,"pure raw merge retains unknown authoritative fields");
+        assert_eq!(int(&messages(&updated.expected[1],16,10000).unwrap()[1],6).unwrap(),0,"unknown count cannot invent progress");
+        assert_eq!(history(&updated.expected[0]).unwrap()["/qa/chapter/1/release-a"],1700000000000);
+        let mut duplicated=input.clone();duplicated.manga.push(duplicated.manga[0].clone());
+        assert!(validate(&duplicated).is_err());
+    }
+
+    fn hybrid_files(data:&std::path::Path) -> BTreeMap<std::path::PathBuf,Vec<u8>> {
+        let root=data.join("local");let mut pending=vec![std::path::PathBuf::new()];let mut files=BTreeMap::new();
+        while let Some(rel)=pending.pop(){
+            for entry in fs::read_dir(root.join(&rel)).unwrap(){
+                let entry=entry.unwrap();let path=rel.join(entry.file_name());let kind=entry.file_type().unwrap();
+                assert!(!kind.is_symlink());
+                if kind.is_dir(){pending.push(path);}else{
+                    assert!(kind.is_file());let bytes=fs::read(entry.path()).unwrap();
+                    assert!(bytes.len()<=64*1024);files.insert(path,bytes);assert!(files.len()<=20);
+                }
+            }
+        }
+        files
+    }
+    fn hybrid_patch(row:&Value,page:u32) -> crate::bridge::MangaProgressPatch {
+        crate::bridge::MangaProgressPatch{
+            identity:row["identity"].as_str().unwrap().into(),expected_read:row["isRead"].as_bool().unwrap(),
+            expected_bookmarked:row["isBookmarked"].as_bool().unwrap(),expected_last_page:row["lastPageRead"].as_u64().unwrap() as u32,
+            expected_page_count:row["pageCount"].as_u64().unwrap() as u32,expected_last_read_at:row["lastReadAt"].as_str().unwrap().into(),
+            mark_read:false,bookmark:false,page:Some(page),
+        }
+    }
+
+    #[test]
+    #[ignore="actual pinned Windows runtime and original generated CBZ only"]
+    fn packaged_runtime_hybrid_migration_oracle() {
+        let runtime=std::path::PathBuf::from(std::env::var_os("TSUGI_READ_RUNTIME").unwrap());
+        let parent=std::path::PathBuf::from(std::env::var_os("TSUGI_READ_FIXTURE").unwrap());
+        let data=parent.join("hybrid-oracle-library");let inputs=parent.join("hybrid-oracle-inputs");
+        assert!(!data.exists()&&!inputs.exists());fs::create_dir(&inputs).unwrap();
+        let fixtures=parent.join("hybrid-original");
+        let selected=inputs.join("Shared QA title.cbz");
+        let renamed=inputs.join("Different filename same bytes.cbz");
+        fs::copy(fixtures.join("local.cbz"),&selected).unwrap();fs::copy(&selected,&renamed).unwrap();
+        let source_bytes=fs::read(&selected).unwrap();
+        let expected=["1.png","2.png","10.png"].map(|n|fs::read(fixtures.join(n)).unwrap());
+        let stopped=std::sync::atomic::AtomicBool::new(false);
+        let mut managed=ReadRuntime::start(&runtime,&data).unwrap();
+        assert!(managed.query(ReadOperation::Sources).unwrap()["nodes"].as_array().unwrap().iter().all(|row|row["id"]=="0"));
+        let initial=managed.mihon_export().unwrap();
+        let preview=managed.review_local_import(&selected,&stopped).unwrap();
+        assert_eq!(preview.preview()["pageCount"],3);
+        assert_eq!(preview.preview()["duplicate"],false);
+        assert_eq!(managed.mihon_export().unwrap(),initial);
+        assert!(hybrid_files(&data).is_empty(),"CBZ review does not publish owned media");
+        let local=managed.apply_local_import(preview).unwrap();
+        assert_eq!(local["status"],"imported");
+        let local_id=local["mangaId"].as_i64().unwrap() as i32;
+        let local_raw=managed.backup_manga_raw(local_id).unwrap();
+        let local_cid=backup_nodes(&local_raw["chapters"],10_000).unwrap()[0]["id"].as_i64().unwrap() as i32;
+        let pages=managed.chapter(local_cid).unwrap();assert_eq!(pages.len(),3);
+        for (i,png) in expected.iter().enumerate(){assert_eq!(managed.page(&pages,i).unwrap().bytes,*png);}
+        managed.save_progress(&pages,1,false).unwrap();
+        managed.update_chapter_flags(&[local_cid],None,Some(true)).unwrap();
+        let shelf=managed.save_category(None,"QA Owned offline shelf").unwrap();
+        managed.assign_category(local_id,shelf["category"]["id"].as_i64().unwrap() as i32,true).unwrap();
+        let snapshot=managed.backup_manga(local_id).unwrap();
+        assert_eq!(snapshot["sourceId"],"0");assert_eq!(snapshot["title"],"Shared QA title");
+        assert_eq!(snapshot["chapters"][0]["pageCount"],3);
+        assert_eq!(snapshot["chapters"][0]["lastPageRead"],1);
+        let patch=hybrid_patch(&snapshot["chapters"][0],2);
+        assert_eq!(managed.restore_manga_progress(local_id,snapshot["identity"].as_str().unwrap(),&[patch]).unwrap()["complete"],true);
+        let local_before=managed.backup_manga(local_id).unwrap();
+        assert_eq!(local_before["chapters"][0]["lastPageRead"],2);
+        assert_eq!(local_before["chapters"][0]["isRead"],false);
+        assert_eq!(local_before["chapters"][0]["isBookmarked"],true);
+        assert_eq!(local_before["categories"],json!(["QA Owned offline shelf"]));
+        let files=hybrid_files(&data);
+        let repeat=managed.review_local_import(&renamed,&stopped).unwrap();
+        assert_eq!(repeat.preview()["duplicate"],true);
+        assert_eq!(managed.apply_local_import(repeat).unwrap()["mangaId"],local_id);
+        assert_eq!(hybrid_files(&data),files);
+        assert_eq!(managed.backup_manga(local_id).unwrap(),local_before);
+        eprintln!("HYBRID_ORACLE owned CBZ: actual three original pages verified in natural order, known count3 permits exact partial page2, bookmark/category retained, duplicate bytes reused");
+
+        let input=hybrid_fixture();
+        let before=managed.mihon_export().unwrap();let categories=managed.query(ReadOperation::Categories).unwrap();
+        let review=managed.review_mihon_import(input.clone()).unwrap();
+        assert_eq!(review.preview()["rows"][0]["state"],"new");assert_eq!(review.preview()["rows"][1]["state"],"new");
+        assert_eq!(review.preview()["rows"][2]["state"],"local-files-required");
+        assert_eq!(review.preview()["rows"][0]["partialSkipped"],1);assert_eq!(review.preview()["rows"][1]["partialSkipped"],1);
+        assert_eq!(managed.mihon_export().unwrap(),before);
+        assert_eq!(managed.query(ReadOperation::Categories).unwrap(),categories);
+        assert_eq!(hybrid_files(&data),files);
+        assert_eq!(managed.apply_mihon_import(review).unwrap()["status"],"imported");
+        let ids=managed.mihon_ids().unwrap();
+        let a=ids[&("9007199254740995".into(),"/qa/shared-title".into())];
+        let b=ids[&("9007199254740996".into(),"/qa/shared-title".into())];
+        assert_ne!(a,b);assert_ne!(a,local_id);assert_ne!(b,local_id);
+        assert!(!ids.contains_key(&("0".into(),"/qa/not-present-offline-file".into())));
+        let snap_a=managed.backup_manga(a).unwrap();let snap_b=managed.backup_manga(b).unwrap();
+        assert_eq!(snap_a["sourceId"],"9007199254740995");assert_eq!(snap_b["sourceId"],"9007199254740996");
+        assert_eq!(snap_a["title"],snap_b["title"]);assert_ne!(snap_a["identity"],snap_b["identity"]);
+        assert_eq!(snap_a["categories"],json!(["QA A shelf"]));assert_eq!(snap_b["categories"],json!(["QA B shelf"]));
+        let mut chapter_keys=BTreeSet::new();
+        for (id,snap) in [(a,&snap_a),(b,&snap_b)]{
+            let raw=managed.backup_manga_raw(id).unwrap();
+            let raw_rows=backup_nodes(&raw["chapters"],10_000).unwrap();
+            assert_eq!(raw_rows.len(),2);
+            assert!(raw_rows.iter().all(|row|row["pageCount"]==-1),"unavailable source retains native unknown page sentinel");
+            let cached=managed.cached_manga(id).unwrap();
+            assert!(cached["chapters"].as_array().unwrap().iter().all(|row|row["chapterNumber"]==1.0&&row["scanlator"].as_str().unwrap_or("").is_empty()));
+            for row in snap["chapters"].as_array().unwrap(){
+                assert!(chapter_keys.insert(row["identity"].as_str().unwrap().to_owned()));
+                assert_eq!(row["pageCount"],0);assert_eq!(row["lastPageRead"],0);
+            }
+            assert!(snap["chapters"].as_array().unwrap().iter().any(|row|row["isBookmarked"]==true));
+            assert!(snap["chapters"].as_array().unwrap().iter().any(|row|row["isRead"]==true));
+        }
+        assert_eq!(chapter_keys.len(),4);
+        let remote_before=managed.mihon_export().unwrap();
+        let unknown=hybrid_patch(&snap_a["chapters"][0],1);
+        assert!(managed.restore_manga_progress(a,snap_a["identity"].as_str().unwrap(),&[unknown]).is_err());
+        let wrong=hybrid_patch(&snap_b["chapters"][0],1);
+        assert!(managed.restore_manga_progress(a,snap_a["identity"].as_str().unwrap(),&[wrong]).is_err());
+        let unavailable_cid=snap_a["chapters"][0]["id"].as_i64().unwrap() as i32;
+        assert!(managed.chapter(unavailable_cid).is_err(),"no remote extension installed; offline local title must not be substituted");
+        assert_eq!(managed.mihon_export().unwrap(),remote_before);
+        assert_eq!(managed.backup_manga(local_id).unwrap(),local_before);
+        assert_eq!(hybrid_files(&data),files);
+        eprintln!("HYBRID_ORACLE remote: exact decimal source 995/996 and same title/locator remain distinct, four exact chapter identities despite equal numbers, unknown counts/blocked page advance/no title fallback, missing local file unresolved");
+
+        // Test-only authored native backup seed: add scanlator to these
+        // existing exact source/chapter rows, not to the lossy bridge DTO.
+        // This is a private disposable fixture and never a production route.
+        let mut raw_rows=messages(&parse(&remote_before).unwrap(),1,1000).unwrap();
+        raw_rows.retain(|row|key(row).unwrap().0=="9007199254740995"||key(row).unwrap().0=="9007199254740996");
+        assert_eq!(raw_rows.len(),2);
+        for row in &mut raw_rows{
+            let source=key(row).unwrap().0; let mut chapters=messages(row,16,10000).unwrap();
+            for chapter in &mut chapters{
+                let locator=text_value(chapter,1).unwrap();
+                let scanlator=if locator.ends_with("release-a"){"QA Scanlator A"}else{"QA Scanlator B"};
+                set(chapter,text_field(3,&format!("{source} {scanlator}")));
+            }
+            set_messages(row,16,&chapters).unwrap();
+        }
+        let mut seed=Vec::new();set_messages(&mut seed,1,&raw_rows).unwrap();
+        managed.mihon_restore(&gzip(&encode(&seed).unwrap()).unwrap()).unwrap();
+        for (id,source) in [(a,"9007199254740995"),(b,"9007199254740996")]{
+            let cached=managed.cached_manga(id).unwrap();let names=cached["chapters"].as_array().unwrap().iter().map(|r|r["scanlator"].as_str().unwrap().to_owned()).collect::<BTreeSet<_>>();
+            assert_eq!(names,BTreeSet::from([format!("{source} QA Scanlator A"),format!("{source} QA Scanlator B")]));
+        }
+        let authoritative=managed.mihon_export().unwrap();
+        let repeat=managed.review_mihon_import(input.clone()).unwrap();
+        assert_eq!(repeat.preview()["rows"][0]["chapters"],0);assert_eq!(repeat.preview()["rows"][1]["chapters"],0);
+        assert_eq!(repeat.preview()["rows"][0]["partialSkipped"],1);assert_eq!(repeat.preview()["rows"][1]["partialSkipped"],1);
+        assert_eq!(managed.mihon_export().unwrap(),authoritative);
+        assert_eq!(managed.apply_mihon_import(repeat).unwrap()["status"],"imported");
+        assert_eq!(managed.mihon_export().unwrap(),authoritative,"exact same metadata reimport does not duplicate or discard authoritative scanlator");
+        let stale=managed.review_mihon_import(input.clone()).unwrap();
+        managed.save_category(None,"QA Local later shelf").unwrap();
+        assert!(managed.apply_mihon_import(stale).is_err());
+        let preserved=managed.mihon_export().unwrap();
+        let preserved_categories=managed.query(ReadOperation::Categories).unwrap();
+        let mut changed=input.clone();changed.manga.truncate(1);changed.manga[0].url="/qa/only-rollback-target".into();
+        let mut failed=managed.review_mihon_import(changed).unwrap();
+        // Force actual post-restore verifier mismatch, not a fake rollback.
+        set(&mut failed.merged.expected[0],number_field(1,42));
+        assert_eq!(managed.apply_mihon_import(failed).unwrap()["status"],"rolled-back");
+        assert_eq!(managed.mihon_export().unwrap(),preserved);
+        assert_eq!(managed.query(ReadOperation::Categories).unwrap(),preserved_categories);
+        assert_eq!(managed.backup_manga(local_id).unwrap(),local_before);
+        assert_eq!(hybrid_files(&data),files);
+        managed.shutdown().unwrap();drop(managed);
+        let mut managed=ReadRuntime::start(&runtime,&data).unwrap();
+        assert_eq!(managed.mihon_export().unwrap(),preserved);
+        assert_eq!(managed.query(ReadOperation::Categories).unwrap(),preserved_categories);
+        assert_eq!(managed.mihon_ids().unwrap()[&("9007199254740995".into(),"/qa/shared-title".into())],a);
+        assert_eq!(managed.mihon_ids().unwrap()[&("9007199254740996".into(),"/qa/shared-title".into())],b);
+        assert_eq!(managed.backup_manga(local_id).unwrap(),local_before);
+        assert_eq!(hybrid_files(&data),files);assert_eq!(fs::read(&selected).unwrap(),source_bytes);
+        let pages=managed.chapter(local_cid).unwrap();assert_eq!(pages.len(),3);
+        for (i,png) in expected.iter().enumerate(){assert_eq!(managed.page(&pages,i).unwrap().bytes,*png);}
+        managed.shutdown().unwrap();drop(managed);
+        fs::remove_dir_all(&data).unwrap();fs::remove_dir_all(&inputs).unwrap();
+        eprintln!("HYBRID_ORACLE actual scanlators retained on exact reimport, stale preview refused, real post-restore mismatch rolled back, metadata/categories/offline bytes and progress persisted across JVM restart");
+    }
+
 }

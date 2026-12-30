@@ -1,0 +1,64 @@
+name: TSUGI hybrid Reader migration baseline oracle (QA only)
+on:
+  push:
+    branches: [research/tsugi-hybrid-migration-oracle]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact current public source and test-only difference
+        run: |
+          $ErrorActionPreference='Stop'
+          if((git rev-parse HEAD^) -cne 'ef989756554cc4def85fefe202ccefd88f651e3c'){throw 'Wrong exact public source base'}
+          $original=git show HEAD^:packages/desktop/core/src/read_mihon_import.rs
+          $current=Get-Content -LiteralPath packages/desktop/core/src/read_mihon_import.rs
+          $prefix=$original[0..($original.Count-2)]
+          for($i=0;$i -lt $prefix.Count;$i++){if($prefix[$i] -cne $current[$i]){throw 'Existing production/native test source changed'}}
+          Write-Host 'PASS only appended tests to exact native cfg(test) source'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Prepare exact published normal pinned Reader runtime
+        run: |
+          $ErrorActionPreference='Stop'
+          $archive=Join-Path $env:RUNNER_TEMP 'official-111.zip'
+          curl.exe --fail --location --silent --show-error --retry 2 -o $archive 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.11/Tsugi-windows-x64.zip'
+          if($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $archive).Length -ne 221138836 -or (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant() -cne '58e3be8450b24cc046c18cb92b74602bd347482fab2afafbd49e60c177518b03'){throw 'Exact public ZIP changed'}
+          $stage=Join-Path $env:RUNNER_TEMP 'official-111'
+          [IO.Compression.ZipFile]::ExtractToDirectory($archive,$stage)
+          $build=Get-Content -LiteralPath "$stage/BUILD-INFO.json" -Raw|ConvertFrom-Json
+          if($build.commit -cne 'ef989756554cc4def85fefe202ccefd88f651e3c'){throw 'Wrong exact package build'}
+          $p=Start-Process -FilePath "$stage/current/Tsugi.exe" -ArgumentList '--prepare-reading' -Wait -PassThru
+          if($p.ExitCode -ne 0 -or (Get-FileHash -LiteralPath "$stage/current/read-tools/bin/Suwayomi-Server.jar").Hash.ToLowerInvariant() -cne 'dd05d523cc785b7acf90c9feac0bc84c53d5fb3af5ab2a33653646e2076e5217'){throw 'Wrong pinned Reader runtime'}
+          "TSUGI_READ_RUNTIME=$stage/current/read-tools" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          $fixture=Join-Path $env:RUNNER_TEMP 'hybrid-oracle-fixture'
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+          "TSUGI_READ_FIXTURE=$fixture" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+      - name: Generate original local CBZ and PNG pages
+        run: python tools/tsugi-reader-hybrid-qa/original-fixture.py
+      - name: Exact current native identity, raw wire and migration regression oracle
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          cargo test --locked -p aiostreams-desktop-core --lib read_runtime::mihon_import::tests -- --test-threads=1
+          if($LASTEXITCODE -ne 0){throw 'Native identity/merge tests failed'}
+      - name: Actual pinned engine import review, identity, offline bytes and recovery
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          $result=cargo test --locked -p aiostreams-desktop-core --lib read_runtime::mihon_import::tests::packaged_runtime_hybrid_migration_oracle -- --exact --include-ignored --test-threads=1 --nocapture
+          $code=$LASTEXITCODE
+          $result | Write-Host
+          if($code -ne 0 -or -not ($result -match 'test result: ok\. 1 passed;')){throw 'Actual migration oracle failed or ran no tests'}
