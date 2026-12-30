@@ -101,17 +101,98 @@ fn candidate_url(installed: &Value) -> Result<(&str, &'static str), &'static str
     }
 }
 
-fn download_candidate(download: &str, suffix: &str) -> Result<Vec<u8>, &'static str> {
-    extension_download(download, suffix)?;
-    // A redirect is a new download origin and requires a new review. Never
-    // forward runtime credentials or the system proxy to a repository.
-    let agent: ureq::Agent = ureq::Agent::config_builder().proxy(None).max_redirects(0)
+const DOWNLOAD_UNAVAILABLE: &str = "Extension update download is unavailable or redirects to another location.";
+
+fn keiyoushi_release_filename<'a>(index: &str, download: &'a str, suffix: &str) -> Option<&'a str> {
+    // The current Keiyoushi protobuf advertises GitHub release assets instead
+    // of files on its repo branch. Only these equivalent registered index
+    // locations may authorize this one transport exception.
+    if !matches!(index,
+        "https://github.com/keiyoushi/extensions/raw/repo/index.pb" |
+        "https://github.com/keiyoushi/extensions/raw/refs/heads/repo/index.pb" |
+        "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb" |
+        "https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/index.pb") {
+        return None;
+    }
+    extension_download(download, suffix).ok()?;
+    let rest = download.strip_prefix("https://github.com/keiyoushi/extensions/releases/download/")?;
+    let (tag, name) = rest.split_once('/')?;
+    if tag.is_empty() || tag.len() > 128 || matches!(tag, "." | "..")
+        || !tag.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        || name.is_empty() || name.len() > 220 || !name.ends_with(suffix)
+        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
+        return None;
+    }
+    Some(name)
+}
+
+fn keiyoushi_release_redirect(index: &str, download: &str, suffix: &str, location: &str) -> Option<url::Url> {
+    let name = keiyoushi_release_filename(index, download, suffix)?;
+    // github-production-release-asset/740717768 identifies this exact public
+    // GitHub repository. The redirect is issued by the admitted HTTPS origin,
+    // not by renderer input. Do not follow arbitrary domains or more hops.
+    let rest = location.strip_prefix("https://release-assets.githubusercontent.com/github-production-release-asset/740717768/")?;
+    if location.len() > 16_384 || !location.is_ascii()
+        || location.bytes().any(|b| b.is_ascii_control() || b == b' ') {
+        return None;
+    }
+    let (id, _) = rest.split_once('?')?;
+    if id.len() != 36 || !id.bytes().enumerate().all(|(i, b)| {
+        if matches!(i, 8 | 13 | 18 | 23) { b == b'-' }
+        else { b.is_ascii_digit() || (b'a'..=b'f').contains(&b) }
+    }) {
+        return None;
+    }
+    let target = url::Url::parse(location).ok()?;
+    if target.scheme() != "https" || target.host_str() != Some("release-assets.githubusercontent.com")
+        || !target.username().is_empty() || target.password().is_some()
+        || target.port().is_some() || target.fragment().is_some() {
+        return None;
+    }
+    // GitHub's signed redirect binds the reviewed exact filename twice. Its
+    // query is ephemeral transfer data, never shown/logged/stored in review.
+    let disposition = format!("attachment; filename={name}");
+    let mut keys = BTreeSet::new();
+    let mut disposition_count = 0;
+    for (key, value) in target.query_pairs() {
+        if value.is_empty() || value.chars().any(char::is_control) || !keys.insert(key.clone()) { return None; }
+        if matches!(key.as_ref(), "rscd" | "response-content-disposition") {
+            if value != disposition { return None; }
+            disposition_count += 1;
+        }
+    }
+    if disposition_count != 2 || !keys.contains("sig") || !keys.contains("jwt") { return None; }
+    Some(target)
+}
+
+fn extension_transfer_agent() -> ureq::Agent {
+    // No environmental proxy, cookies, credentials, or automatic redirects.
+    ureq::Agent::config_builder().https_only(true).proxy(None).max_redirects(0)
         .http_status_as_error(false).timeout_global(Some(Duration::from_secs(45)))
-        .build().into();
+        .build().into()
+}
+
+fn download_candidate(index: &str, download: &str, suffix: &str) -> Result<Vec<u8>, &'static str> {
+    extension_download(download, suffix)?;
+    let agent = extension_transfer_agent();
     let mut response = agent.get(download).header("Accept", "application/octet-stream")
         .header("Connection", "close").call().map_err(|_| "Could not download the extension update.")?;
+    if response.status().as_u16() == 302 {
+        let target = {
+            let headers = response.headers().get_all("location");
+            let mut locations = headers.iter();
+            let location = locations.next().and_then(|value| value.to_str().ok()).ok_or(DOWNLOAD_UNAVAILABLE)?;
+            if locations.next().is_some() { return Err(DOWNLOAD_UNAVAILABLE); }
+            keiyoushi_release_redirect(index, download, suffix, location).ok_or(DOWNLOAD_UNAVAILABLE)?
+        };
+        drop(response);
+        // A completely fresh direct agent transfers only the approved CDN
+        // URL; no headers/cookies from the initial response are forwarded.
+        response = extension_transfer_agent().get(target.as_str()).header("Accept", "application/octet-stream")
+            .header("Connection", "close").call().map_err(|_| "Could not download the extension update.")?;
+    }
     if response.status().as_u16() != 200 {
-        return Err("Extension update download is unavailable or redirects to another location.");
+        return Err(DOWNLOAD_UNAVAILABLE);
     }
     let mut bytes = Vec::new();
     response.body_mut().as_reader().take(MAX_EXTENSION + 1).read_to_end(&mut bytes)
@@ -319,7 +400,7 @@ impl ReadRuntime {
         repository_index(index)?;
         let store = self.update_store(&installed)?;
         let (download, suffix) = candidate_url(&installed)?;
-        let artifact = download_candidate(download, suffix)?;
+        let artifact = download_candidate(index, download, suffix)?;
         self.build_update_review(installed, store, artifact)
     }
 
@@ -386,7 +467,8 @@ impl ReadRuntime {
         self.require_empty_download_queue()?;
         self.refresh_extensions()?;
         self.recheck_update(&review)?;
-        let fresh = download_candidate(&review.download, review.suffix)?;
+        let index = printable(&review.store["indexUrl"], 2048)?;
+        let fresh = download_candidate(index, &review.download, review.suffix)?;
         if digest(&fresh) != review.sha256 {
             return Err("The extension download changed. Review the update again.");
         }
@@ -617,6 +699,57 @@ mod tests {
             }
             assert!(Instant::now() < deadline, "the JVM did not persist the synthetic preference within the bounded wait");
             std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    #[test]
+    fn keiyoushi_redirect_is_one_exact_repository_asset() {
+        let index = "https://github.com/keiyoushi/extensions/raw/repo/index.pb";
+        let download = "https://github.com/keiyoushi/extensions/releases/download/19bb42f-0/tachiyomi-en.mangakakalot-v1.6.33.jar";
+        let target = "https://release-assets.githubusercontent.com/github-production-release-asset/740717768/e9371d6c-a907-4559-b803-d4b162ebf10f?sig=example&jwt=example&rscd=attachment%3B+filename%3Dtachiyomi-en.mangakakalot-v1.6.33.jar&response-content-disposition=attachment%3B+filename%3Dtachiyomi-en.mangakakalot-v1.6.33.jar";
+        assert!(keiyoushi_release_redirect(index, download, ".jar", target).is_some());
+        assert!(keiyoushi_release_redirect("https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb", download, ".jar", target).is_some());
+        for wrong in [
+            index.replace("keiyoushi", "other"),
+            index.replace("github.com", "github.com.evil.example"),
+            format!("{index}?anything=1"),
+        ] { assert!(keiyoushi_release_redirect(&wrong, download, ".jar", target).is_none()); }
+        for wrong in [
+            download.replace("keiyoushi", "other"),
+            download.replace("19bb42f-0", "../19bb42f-0"),
+            download.replace("19bb42f-0", "%2e%2e/19bb42f-0"),
+            download.replace("19bb42f-0", "foo/19bb42f-0"),
+            download.replace("github.com", "github.com@evil.example"),
+            format!("{download}?token=1"),
+            download.replace("mangakakalot", "other"),
+        ] { assert!(keiyoushi_release_redirect(index, &wrong, ".jar", target).is_none()); }
+        for wrong in [
+            target.replace("https:", "http:"),
+            target.replace("release-assets.githubusercontent.com", "release-assets.githubusercontent.com.evil.example"),
+            target.replace("release-assets.githubusercontent.com", "127.0.0.1"),
+            target.replace("release-assets.githubusercontent.com", "user@release-assets.githubusercontent.com"),
+            target.replace("release-assets.githubusercontent.com", "release-assets.githubusercontent.com:443"),
+            target.replace("740717768", "123456789"),
+            target.replace("e9371d6c", "%2e%2e/e9371d6c"),
+            target.replace("mangakakalot", "other"),
+            target.replace("sig=example&", ""),
+            format!("{target}&sig=second"),
+            format!("{target}#fragment"),
+        ] { assert!(keiyoushi_release_redirect(index, download, ".jar", &wrong).is_none()); }
+    }
+
+    #[test]
+    #[ignore = "read-only official release asset verification; never installs or executes the extension"]
+    fn keiyoushi_public_release_archive_download() {
+        let index = "https://github.com/keiyoushi/extensions/raw/repo/index.pb";
+        for (suffix, expected_sha, expected_bytes) in [
+            (".jar", "bb98644c37fcfc71d36d63ab1443adc8176ff2e4ae5bb683cd37065906e56bed", 230501),
+            (".apk", "414beaf66cd16b14f27e7ee8f17821681cb91476e7530d52d0c09b4d69a79e54", 129391),
+        ] {
+            let download = format!("https://github.com/keiyoushi/extensions/releases/download/19bb42f-0/tachiyomi-en.mangakakalot-v1.6.33{suffix}");
+            let bytes = download_candidate(index, &download, suffix).expect("exact official GitHub release transport");
+            assert_eq!(bytes.len(), expected_bytes);
+            assert_eq!(digest(&bytes), expected_sha);
         }
     }
 
