@@ -42,7 +42,8 @@ jobs:
         run: |
           set -euo pipefail
           java -version 2>&1 | tee "$RUNNER_TEMP/compiler-version.log"
-          grep -F 'Temurin-21.0.13+2' "$RUNNER_TEMP/compiler-version.log"
+          test "$JAVA_HOME" = '/opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64'
+          grep -F 'Temurin-21.0.13.1+2' "$RUNNER_TEMP/compiler-version.log"
           curl -fsSL --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52786547391 > "$RUNNER_TEMP/prior-run.json"
           curl -fsSL --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18256280846 > "$RUNNER_TEMP/prior-artifact.json"
           python -c 'import json,sys; r=json.load(open(sys.argv[1])); a=json.load(open(sys.argv[2])); assert r["head_sha"]=="787a51b5af56231e61ab87ddb1e61fa705f6465f" and r["status"]=="completed" and r["conclusion"]=="success"; assert a["name"]=="minimal-source-compat-compile-witness" and not a["expired"] and a["size_in_bytes"]==77888 and a["digest"]=="sha256:09cb90c75b737543642cde50b6069d9d4c3505cb4587bcd2a0ce9040c97cc1d3" and a["workflow_run"]["id"]==52786547391' "$RUNNER_TEMP/prior-run.json" "$RUNNER_TEMP/prior-artifact.json"
