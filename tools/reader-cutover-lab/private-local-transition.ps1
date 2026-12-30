@@ -55,9 +55,18 @@ function Close-OldForTiming($Process) {
     if ($gone -eq 0) {throw 'No actual old window disappearance witness'}
     return $gone
 }
-function Read-Event($Process,[int]$TimeoutMs) {
+function Read-Event($Process,[int]$TimeoutMs,$ErrorTask) {
     $task=$Process.StandardOutput.ReadLineAsync()
-    if (-not $task.Wait($TimeoutMs) -or [string]::IsNullOrWhiteSpace($task.Result)) {throw 'Local exact stage controller event missing'}
+    if (-not $task.Wait($TimeoutMs) -or [string]::IsNullOrWhiteSpace($task.Result)) {
+        # Preserve failure, but report the exact owned helper's reason instead
+        # of replacing EOF with an opaque missing-event message.
+        $Process.Refresh()
+        if ($Process.HasExited) {
+            $stderr=if($ErrorTask.Wait(2000)){$ErrorTask.Result}else{'<stderr still open>'}
+            throw "Local exact stage controller exited $($Process.ExitCode) without required event: $stderr"
+        }
+        throw 'Local exact stage controller still live without required event; no competing launch or forced termination'
+    }
     return $task.Result | ConvertFrom-Json
 }
 function Start-Local([string]$Mode) {
@@ -68,7 +77,7 @@ function Start-Local([string]$Mode) {
     foreach ($arg in @($root,$NewZip,[string]$B.Bytes,$NewZipSha256,$NewCommit,$Mode)) {$psi.ArgumentList.Add($arg)}
     $p=[Diagnostics.Process]::Start($psi)
     $stderr=$p.StandardError.ReadToEndAsync()
-    $ready=Read-Event $p 180000
+    $ready=Read-Event $p 180000 $stderr
     if ($ready.state -cne 'staged' -or $ready.commit -cne $NewCommit -or $ready.package_sha256 -cne $NewZipSha256) {throw 'Wrong actual prepared archive event'}
     # Exact stage under this disposable install only, never a foreign or user path.
     $path=[string]$ready.path
@@ -79,7 +88,7 @@ function Start-Local([string]$Mode) {
     return [pscustomobject]@{Process=$p;Error=$stderr;Path=$stage;Stage=(Split-Path -Parent (Split-Path -Parent $stage))}
 }
 function Complete-Local($Controller,[string]$Expected) {
-    $e=Read-Event $Controller.Process 90000
+    $e=Read-Event $Controller.Process 90000 $Controller.Error
     if (-not $Controller.Process.WaitForExit(15000) -or $Controller.Process.ExitCode -ne 0 -or $e.state -cne $Expected) {
         $message=if($Controller.Error.IsCompleted){$Controller.Error.Result}else{'<stderr open>'}
         throw "Local controller rejected exact action: $message"
@@ -102,10 +111,13 @@ try {
     if ($cancelled.active -cne $oldCommit -or (Test-Path -LiteralPath $local.Stage)) {throw 'Cancel failed to retain exact old version'}
     Assert-Profile $profile
     $report.cancel=$true
+    Write-Host 'PASS exact locally prepared candidate cancelled while old visible, original journal/profile unchanged.'
     # Reject actual renderer after real READY by withholding its real permit.
     $local=Start-Local reject
+    Write-Host 'Exact reject candidate staged with old app still visible.'
     Close-ExactApp $old.App $oldExe
     $local.Process.StandardInput.BaseStream.WriteByte(1);$local.Process.StandardInput.BaseStream.Flush();$local.Process.StandardInput.Close()
+    Write-Host 'Exact old app exited gracefully; private reject trial permit sent.'
     $rolled=Complete-Local $local 'rolled-back'
     if (-not $rolled.actual_renderer_ready -or $rolled.active -cne $oldCommit -or (Test-Path -LiteralPath $local.Stage)) {throw 'Actual candidate rejection did not roll back'}
     $old=Start-Stable $A $oldExe
