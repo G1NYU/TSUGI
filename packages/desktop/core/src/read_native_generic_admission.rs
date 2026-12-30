@@ -29,7 +29,7 @@ fn generic_identity(catalog:&NativePolicyCatalog,package:&str,code:i64,source_id
     // unavailable, or its expected SHA/IDs disagree. A corrupted/missing
     // pinned catalog is not generic authority; callers need a held catalog.
     if catalog.has_entry(package,code)||code<=0||code>i64::from(i32::MAX)||source_ids.is_empty()||source_ids.len()>128||
-        source_ids.iter().any(|id|!source(id)||id=="0")||!crate::read_source_broker::profiles::generic_origin_eligible_identity(package,source_ids){
+        source_ids.iter().any(|id|!source(id)||id=="0")||!crate::read_source_broker::approved_origin::generic_origin_eligible_identity(package,source_ids){
         return Err(GENERIC_UNAVAILABLE);
     }
     Ok(())
