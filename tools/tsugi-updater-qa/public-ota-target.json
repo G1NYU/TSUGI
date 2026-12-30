@@ -1,13 +1,13 @@
 {
   "format": 1,
   "fixture_only": true,
-  "target_version": "1.1.9",
-  "commit": "6f9630ef8d07460fccd123c4ffadcbcb22308713",
-  "setup_sha256": "08b86fca3199f9736dc2e8a98d68f8bfcdca2054123d20bbd0860870835e1da4",
-  "zip_sha256": "9327db7e9b8ef0f20b006136067f873e0a77fe25ac77e3c0603e74a829142d49",
-  "manifest_sha256": "3e225809ca387891c7b61303bf1605f1d7140133d5d3adc47dc2af47aeab63eb",
-  "producer_run": 52580039527,
-  "artifact_id": 18172101119,
-  "artifact_archive_sha256": "142f5f407614d611a362b50135c74d729c12bf5befaad972069f288a8c5bfe85",
-  "artifact_name": "tsugi-v1.1.9-test-windows-x64"
+  "target_version": "1.1.10",
+  "commit": "8b79133b7e371519ff51ea87fbfff5c75145109b",
+  "setup_sha256": "93939388ae71c6f7d071e4d176b858d181ca7f9e53ee55823db52d8f2b4af344",
+  "zip_sha256": "1de20ea467a28428e3a9dc9422701f770a2861a2398d7aa1db381c10dee6f08d",
+  "manifest_sha256": "2b129b0029041d0081fd4618be457307546ccd3c71b77a4cbb06f5d58d6da76f",
+  "producer_run": 52630546596,
+  "artifact_id": 18192495956,
+  "artifact_archive_sha256": "bbe208b237c7e9f6c4106059c690dc6459dc730d7d9ed251e659ca1f2e792d56",
+  "artifact_name": "tsugi-v1.1.10-test-windows-x64"
 }
