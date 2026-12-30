@@ -236,3 +236,53 @@ mod tests{
     Ok(())
   }
 }
+
+#[cfg(test)]
+mod passive_komga {
+  use super::*;
+  const SHA:&str="d5818dc3b545d5758cd520922e70d4a170930951a54370c7babe60293cf70ff8";
+  const CERT:&str="9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2";
+  const PKG:&str="eu.kanade.tachiyomi.extension.all.komga";
+  const INDEX:&str="https://raw.githubusercontent.com/keiyoushi/extensions/465892bb658c5a71df7fdef21832d8439ecf9e12/index.pb";
+  const JAR:&str="https://github.com/keiyoushi/extensions/releases/download/19bb42f-0/tachiyomi-all.komga-v1.6.78.jar";
+  #[test]
+  #[ignore="explicit passive public metadata/JAR fixture only; no publisher execution"]
+  fn official_komga_passive_admission_no_class_loading()->Result<()>{
+    let root=PathBuf::from(std::env::var("TSUGI_KOMGA_PASSIVE_ROOT")?);
+    let java=PathBuf::from(std::env::var("TSUGI_REGISTRY_JAVA")?);
+    let cat:Catalogue=serde_json::from_slice(&fs::read(root.join("catalogue.json"))?)?;
+    assert_eq!(cat.index,INDEX);
+    let registry=Registry::open(&root.join("passive-registry.sqlite"))?;
+    assert!(registry.review(&cat,PKG,SHA).is_err());
+    // Exact independent known publisher fingerprint, not blindly adopted from the catalogue.
+    registry.approve_repo(INDEX,CERT)?;
+    let review=registry.review(&cat,PKG,SHA)?;
+    assert_eq!(review.signer,CERT);assert_eq!(review.jar,JAR);
+    assert_eq!(review.code,106078);assert_eq!(review.version,"1.6.78");assert_eq!(review.library,"1.6");
+    assert_eq!(review.ids,BTreeSet::from(["4508733312114627536".to_owned(),"8074481155021144106".to_owned(),"5132811728275817394".to_owned()]));
+    let stage=root.join("stage");fs::create_dir(&stage)?;
+    let jar=PinnedJar::stage(&stage,&fs::read(root.join("komga.jar"))?)?;
+    assert_eq!(jar.sha,SHA);assert_eq!(jar.recheck()?,SHA);
+    let mut command=Command::new(java);command.env_clear();
+    #[cfg(windows)] for k in ["SystemRoot","WINDIR","SystemDrive"]{if let Some(v)=std::env::var_os(k){command.env(k,v);}}
+    command.env("TMP",&root).env("TEMP",&root).env("HOME",&root).env("USERPROFILE",&root)
+      .current_dir(&root).arg("-Xmx192m").arg("-Xlog:class+load=info:file=class-load.log").arg(format!("-Djava.io.tmpdir={}",root.display()))
+      .arg("-cp").arg(root.join("verifier")).arg("VerifyKomga").arg(&jar.path);
+    let result=command.output()?;
+    require(result.status.success()&&result.stdout.len()<4096,"Passive JAR verification failed")?;
+    let receipt=std::str::from_utf8(&result.stdout)?.trim_end_matches(['\r','\n']);
+    let wanted=format!("PASSIVE_KOMGA\t{SHA}\t{CERT}\t{PKG}\t106078\t1.6.78\t1.6\tkeiyoushi.source.Generated\t191\t204");
+    assert_eq!(receipt,wanted);
+    let loads=fs::read(root.join("class-load.log"))?;
+    assert!(loads.len()<2*1024*1024);
+    let loads=std::str::from_utf8(&loads)?;
+    assert!(loads.contains("VerifyKomga")&&!loads.contains("keiyoushi.")&&!loads.contains("komga.jar")&&!loads.contains(&format!("{SHA}.jar")));
+    assert_eq!(jar.recheck()?,SHA);
+    // Passive verification deliberately does not construct Verified or activate a package.
+    // Only a separately reviewed contained host inventory can authorize activation.
+    assert!(registry.active(PKG)?.is_none());
+    let count:i64=registry.db.query_row("SELECT count(*) FROM source",[],|r|r.get(0))?;assert_eq!(count,0);
+    println!("NATIVE_KOMGA_PASSIVE_SIGNED_PAYLOADS=204 CLASSES=191 EXACT_METADATA_IDS=3 ACTIVE=0 NO_CLASS_LOADING");
+    Ok(())
+  }
+}
