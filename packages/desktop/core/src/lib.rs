@@ -4,6 +4,8 @@ pub mod community;
 #[cfg(windows)]
 pub mod github_progress_export;
 pub mod read_engines;
+#[cfg(any(windows, test))]
+pub(crate) mod read_source_broker;
 #[cfg(windows)]
 pub mod backup_store;
 #[cfg(windows)]
