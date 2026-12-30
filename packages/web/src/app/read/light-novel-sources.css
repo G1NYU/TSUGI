@@ -335,6 +335,20 @@
 }
 :root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] > .novel-detail-header { grid-area:header; display:grid; gap:8px; min-inline-size:0; }
 :root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] .tsugi-reading-header { min-height:0; margin:0; align-items:flex-start; }
+/* Detail title and destination tabs need the same breathing room as the
+   workspace header; keep the cinematic artwork and existing tab actions. */
+:root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] .novel-detail-header .tsugi-novel-destinations {
+  margin-block-start:16px;
+  column-gap:12px;
+  row-gap:8px;
+}
+@media (max-width:560px) {
+  :root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] .novel-detail-header .tsugi-novel-destinations {
+    margin-block-start:12px;
+    column-gap:8px;
+  }
+}
+
 :root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] > .min-w-0 { grid-area:copy; }
 :root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] > .tsugi-novel-cover { grid-area:cover; align-self:start; justify-self:end; width:min(100%,clamp(150px,17vw,320px)); max-width:none; }
 :root[data-host='desktop'] .yomi-workspace [data-ui='novel-detail-panel'] > .yomi-series-backdrop { inset:0; block-size:100%; inline-size:100%; mask-image:linear-gradient(to bottom,#000 74%,transparent); }

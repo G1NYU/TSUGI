@@ -343,6 +343,20 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     assert.deepEqual(artworkLookups(),beforeEditionArt,'working novel source cover is reused without a title lookup');
     for(const width of [2048,440]){
       await page.setViewportSize({width,height:width===2048?1124:920});
+      const titleTabs=await picker.locator('.novel-detail-header .tsugi-novel-header').evaluate(header=>{
+        const title=header.querySelector('h1'),nav=header.querySelector('[aria-label="Light Novels views"]');
+        const t=title.getBoundingClientRect(),n=nav.getBoundingClientRect(),css=getComputedStyle(nav);
+        return {vertical:n.top-t.bottom,left:n.left-t.left,columnGap:parseFloat(css.columnGap),rowGap:parseFloat(css.rowGap),overflow:nav.scrollWidth-nav.clientWidth,buttons:[...nav.querySelectorAll('button')].map(button=>button.getBoundingClientRect().height)};
+      });
+      assert.ok(titleTabs.vertical>=(width<=560?11:15)&&titleTabs.vertical<=34&&Math.abs(titleTabs.left)<=2,
+        'Light Novel detail title and tabs have deliberate aligned vertical spacing: '+JSON.stringify(titleTabs));
+      assert.ok(titleTabs.columnGap>=(width<=560?8:12)&&titleTabs.rowGap>=8&&titleTabs.overflow<=2&&titleTabs.buttons.every(h=>h>=40),
+        'Light Novel detail tabs keep readable wrap and hit areas: '+JSON.stringify(titleTabs));
+      console.log('Light Novel detail header spacing',width,JSON.stringify(titleTabs));
+      if(screenshotDir){
+        await picker.locator('.reader-edition-hero').evaluate(el=>el.scrollIntoView({block:'start'}));
+        await page.screenshot({path:join(screenshotDir,'light-novel-detail-title-spacing-'+width+'.png'),animations:'disabled'});
+      }
       await assertReaderHeroSeam(page,picker.locator('.reader-edition-hero'));
     }
     await page.setViewportSize({width:1440,height:900});
