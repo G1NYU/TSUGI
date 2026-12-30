@@ -28,6 +28,8 @@ export async function verifySeriesDesignPreview({browser,origin,installDesktopFi
   await hero.getByRole('heading',{name:'Absolute Regression',exact:true}).waitFor();
   await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="source"] img').waitFor();
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-ui="manga-detail-panel"] img')).filter(x=>x.src).every(x=>x.complete&&x.naturalWidth>0));
+  // Existing decoded lead art must supply color, without additional provider requests.
+  await page.waitForFunction(()=>document.querySelector('[data-page="read"]')?.getAttribute('data-workspace-light')==='artwork');
   const table=read.locator('.tsugi-series-chapters');
   const jump=read.locator('.reader-chapter-jump-disclosure');
   const saved=table.locator('[data-read-state="resume"]').first();
@@ -37,11 +39,16 @@ export async function verifySeriesDesignPreview({browser,origin,installDesktopFi
   const separators=await table.locator('.tsugi-chapter-list-item, .tsugi-chapter-selection, .tsugi-reading-list-header, .reader-chapter-jump-disclosure').evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).borderBottomWidth));
   assert.ok(separators.every(width=>width==='0px'),'chapter rows and controls have no dividing lines');
   assert.notEqual(await saved.evaluate(el=>getComputedStyle(el).boxShadow),'none','resume tint/outline remains');
+  const colors=await table.locator('.reader-chapter-number').first().evaluate(el=>({ordinal:getComputedStyle(el).color,title:getComputedStyle(el.parentElement.querySelector('.reader-chapter-title')).color,accent:getComputedStyle(el.closest('.reader-manga-edition')).getPropertyValue('--reader-series-accent').trim()}));
+  assert.ok(colors.accent&&colors.ordinal!==colors.title,'chapter ordinal visibly uses art-derived accent, not uniform text');
   const railLines=await read.locator('.reader-series-inspector :is(.reader-series-progress,.reader-series-details,.reader-series-provider,.yomi-facts,.reader-series-score-grid > div,.reader-series-related,.yomi-series-synopsis)').evaluateAll(nodes=>nodes.map(el=>[getComputedStyle(el).borderTopWidth,getComputedStyle(el).borderBottomWidth]));
   assert.ok(railLines.every(([top,bottom])=>top==='0px'&&bottom==='0px'),'inspector has no horizontal section or row dividers');
   const progress=await read.locator('.reader-series-progress progress').boundingBox();
   assert.ok(progress.width>0&&progress.height>0,'functional reading progress bar remains visible');
   assert.ok(await hero.getByText('Yeong-Hun Jang',{exact:true}).isVisible());assert.ok(await hero.getByText('Jin-Hwan Park',{exact:true}).isVisible());assert.ok(await hero.getByText('Releasing',{exact:true}).isVisible());assert.ok(await hero.getByText('★ 83%',{exact:true}).isVisible());
+  assert.equal(await hero.locator('.reader-series-ratings [data-provider-mark="anilist"]').count(),1);
+  assert.ok(await hero.locator('.reader-series-ratings .reader-series-provider-label img').evaluate(img=>img.complete&&img.naturalWidth>0),'existing MangaBaka artwork decoded');
+  assert.equal(await read.locator('.reader-series-score-grid [data-provider-mark="mal"]').count(),1);
   assert.ok(await hero.getByText('Manhwa',{exact:true}).isVisible());
   assert.equal(await hero.getByText(/published chapters/).count(),0,'not inferred from source chapter count');
   for(const [width,height] of [[2048,1124],[440,920]]){

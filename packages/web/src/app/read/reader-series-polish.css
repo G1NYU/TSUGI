@@ -226,3 +226,84 @@
   border-block-start:0;
   border-block-end:0;
 }
+
+/* The existing lead-art light sampler supplies a restrained hue for Series
+   typography. If sampling is unavailable, the user's theme accent wins.
+   Semantic green and community gold remain distinct from the artwork hue. */
+.reader-manga-edition {
+  --reader-series-accent:color-mix(in srgb,var(--tsugi-workspace-art-light,var(--tsugi-accent)) 45%,#fff 55%);
+  --reader-series-accent-soft:color-mix(in srgb,var(--reader-series-accent) 72%,var(--tsugi-muted));
+  --reader-series-accent-wash:color-mix(in srgb,var(--reader-series-accent) 10%,transparent);
+}
+@supports(color:oklch(from red 0.84 0.10 h)) {
+  .reader-manga-edition {
+    --reader-series-accent:oklch(from var(--tsugi-workspace-art-light,var(--tsugi-accent)) 0.84 0.10 h);
+  }
+}
+.reader-manga-edition .reader-series-credits small { color:var(--reader-series-accent-soft);font-weight:550; }
+.reader-manga-edition .reader-series-credits strong { color:var(--tsugi-ink);font-weight:600; }
+.reader-manga-edition .reader-series-meta > span:not(.reader-series-status,.reader-series-saved) {
+  color:var(--reader-series-accent);background:var(--reader-series-accent-wash);
+}
+.reader-manga-edition .reader-series-meta > .reader-series-count {
+  color:var(--reader-series-accent-soft);border-color:color-mix(in srgb,var(--reader-series-accent) 35%,transparent);
+}
+.reader-manga-edition .reader-series-meta > .reader-series-count strong {color:var(--reader-series-accent);font-weight:650;}
+.yomi-workspace .reader-manga-edition .reader-series-genres .tsugi-manga-genre { color:var(--reader-series-accent-soft);font-weight:550; }
+.reader-manga-edition .reader-series-intro a,.reader-manga-edition .reader-series-provider a { color:var(--reader-series-accent);font-weight:600; }
+.reader-manga-edition .reader-series-ratings a span { color:var(--reader-series-accent-soft); }
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-series-actions > button:first-child {
+  background:var(--reader-series-accent)!important;color:#231c21!important;
+}
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-series-actions > button:first-child:hover:not(:disabled) {
+  background:color-mix(in oklab,var(--reader-series-accent) 85%,white)!important;color:#231c21!important;
+}
+.reader-manga-edition .reader-chapter-count {
+  color:var(--reader-series-accent);background:var(--reader-series-accent-wash);border-color:color-mix(in srgb,var(--reader-series-accent) 28%,transparent);
+  font-weight:650;font-variant-numeric:tabular-nums;
+}
+.reader-manga-edition .reader-chapter-jump-disclosure > summary :is(svg,span) {color:var(--reader-series-accent-soft);}
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-chapter-number {
+  color:var(--reader-series-accent);font-weight:650;
+}
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-chapter-release {
+  color:var(--reader-series-accent-soft);font-weight:550;
+}
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-chapter-list-item[data-read-state='resume'] {
+  background:linear-gradient(90deg,color-mix(in srgb,var(--reader-series-accent) 17%,transparent),color-mix(in srgb,var(--reader-series-accent) 3%,transparent))!important;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--reader-series-accent) 37%,transparent);
+}
+.reader-manga-edition [data-read-state='resume'] .reader-chapter-state {color:var(--reader-series-accent);font-weight:650;}
+.reader-series-inspector .reader-series-progress h3 {color:var(--reader-series-accent);font-weight:650;}
+.reader-series-inspector .reader-series-progress strong {color:var(--reader-series-accent);}
+.reader-series-inspector .reader-series-progress > div > span {color:var(--reader-series-accent-soft);}
+.reader-series-inspector .reader-series-progress progress {accent-color:var(--reader-series-accent);}
+.reader-series-inspector .reader-series-progress progress::-webkit-progress-value {background:var(--reader-series-accent);}
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-series-inspector > h3 {color:var(--tsugi-ink);}
+.reader-series-inspector .yomi-facts > div:is(.reader-series-fact-count,.reader-series-fact-year) dd {color:var(--reader-series-accent);font-weight:650;}
+.reader-series-inspector .yomi-facts dt {color:color-mix(in srgb,var(--tsugi-ink) 70%,var(--tsugi-muted));}
+.reader-series-inspector .reader-series-details:has(.reader-series-score-grid) h3 {color:#f0ca82;}
+.reader-series-inspector .reader-series-score-grid > div span {color:var(--reader-series-accent-soft);font-weight:550;}
+.reader-series-inspector .reader-series-details:has(.reader-series-themes) h3 {color:var(--reader-series-accent);}
+.reader-series-inspector .reader-series-themes span {background:var(--reader-series-accent-wash);color:var(--reader-series-accent);font-weight:550;}
+.reader-series-inspector .reader-series-publishers {color:var(--reader-series-accent-soft);font-weight:550;}
+.reader-series-inspector .reader-series-related span {color:var(--reader-series-accent);font-weight:600;}
+.reader-series-inspector .reader-series-related small {color:var(--tsugi-ink);}
+@media(forced-colors:active){
+  .reader-manga-edition {--reader-series-accent:LinkText;--reader-series-accent-soft:CanvasText;--reader-series-accent-wash:transparent;}
+  :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-series-actions > button:first-child {background:ButtonFace!important;color:ButtonText!important;}
+  .reader-series-inspector .reader-series-progress progress {accent-color:Highlight;}
+}
+
+.reader-series-credits .reader-series-credit-icon {width:17px;height:17px;flex:none;color:var(--reader-series-accent);align-self:center;}
+.reader-series-provider-label {display:inline-flex;align-items:center;gap:8px;min-width:0;}
+.reader-series-provider-label > :is(img,svg,[data-provider-mark]) {width:20px;height:20px;object-fit:contain;flex:none;}
+.reader-series-provider-label > svg {color:var(--reader-series-accent-soft);}
+.reader-series-ratings .reader-series-provider-label > span:last-child {color:var(--tsugi-ink);font-weight:550;}
+.reader-series-score-grid .reader-series-provider-label > span:last-child {color:var(--tsugi-ink);font-weight:550;}
+.reader-series-inspector :is(.reader-series-progress,.reader-series-details) > h3 {display:flex;align-items:center;gap:8px;}
+.reader-series-inspector :is(.reader-series-progress,.reader-series-details) > h3 svg {width:17px;height:17px;flex:none;color:var(--reader-series-accent);}
+.reader-series-inspector .reader-series-details:has(.reader-series-score-grid) > h3 svg {color:#f0ca82;}
+.reader-manga-edition .reader-chapter-release,.reader-manga-edition .reader-chapter-state {display:inline-flex;align-items:center;gap:6px;}
+.reader-manga-edition :is(.reader-chapter-release,.reader-chapter-state)>svg {width:13px;height:13px;flex:none;}
+.reader-manga-edition .tsugi-reader-icon:is(:hover,:focus-visible,[aria-pressed='true']) {color:var(--reader-series-accent);}
