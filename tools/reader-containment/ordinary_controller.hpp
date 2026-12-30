@@ -274,6 +274,7 @@ public:
     }
     const auto data=privateData.wstring();const auto tmp=(privateData/L"tmp").wstring(),profile=(privateData/L"profile").wstring();
     dataPins_.push_back(pin_directory(tmp));exact_acl(dataPins_.back().h,user,exactProfile,true);dataPins_.push_back(pin_directory(profile));exact_acl(dataPins_.back().h,user,exactProfile,true);
+    if(fixture==AuthoredFixture::PublisherV2&&!tsugi_publisher_fixture::BAE){dataPins_.push_back(pin_directory(privateData/L"settings"));exact_acl(dataPins_.back().h,user,exactProfile,true);}
     std::wstring command=quote(java.wstring())+L" -XX:+UseSerialGC -Xmx256m -Xss512k -XX:TieredStopAtLevel=1 -XX:-UsePerfData -Djava.awt.headless=true "+
       quote(L"-Djava.io.tmpdir="+tmp)+L" "+quote(L"-Duser.home="+profile)+L" "+agentArg+L"-cp "+quote(classpath)+L" "+mainAndArgs;
     wchar_t system[32768]{};DWORD wn=GetWindowsDirectoryW(system,32768);require(wn>0&&wn<32768,"system directory");

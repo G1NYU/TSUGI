@@ -1,5 +1,5 @@
 #pragma once
-// Private authored Webnex/Weeb Central virtual callback responses only.
+// Private authored BaeToon/MangaGeko virtual callback responses only.
 // This file has NO network, process, filesystem, credential, or extension loader API.
 #include <cstdint>
 #include <string>
@@ -10,22 +10,22 @@
 #include <algorithm>
 namespace tsugi_publisher_fixture {
 // Exactly one compiled case per disposable worker. Neither name is a network permission.
-#if defined(TSUGI_WEBNEX) && !defined(TSUGI_WEEBCENTRAL)
-inline constexpr uint64_t SOURCE=319678837350572744ULL;
-inline constexpr const char* ORIGIN="https://webnex.cc";
-inline constexpr const char* CASE="webnex";
-inline constexpr const wchar_t* WCASE=L"webnex";
-inline constexpr const char* PACKAGE_SHA="058fcf325badd126e97beb147b34c3567f7862458acb72d76b37b4f78d381bd2";
-inline constexpr uint64_t PACKAGE_SIZE=224384;
-inline constexpr bool WEBNEX=true;
-#elif defined(TSUGI_WEEBCENTRAL) && !defined(TSUGI_WEBNEX)
-inline constexpr uint64_t SOURCE=2131019126180322627ULL;
-inline constexpr const char* ORIGIN="https://weebcentral.com";
-inline constexpr const char* CASE="weebcentral";
-inline constexpr const wchar_t* WCASE=L"weebcentral";
-inline constexpr const char* PACKAGE_SHA="8a1df26de781dc53814d4fef85697c513eb468d66f2a09d1238892f4c46c66eb";
-inline constexpr uint64_t PACKAGE_SIZE=180802;
-inline constexpr bool WEBNEX=false;
+#if defined(TSUGI_BAETOON) && !defined(TSUGI_MANGAGEKO)
+inline constexpr uint64_t SOURCE=6907136690809864188ULL;
+inline constexpr const char* ORIGIN="https://baetoon.com";
+inline constexpr const char* CASE="baetoon";
+inline constexpr const wchar_t* WCASE=L"baetoon";
+inline constexpr const char* PACKAGE_SHA="2d6134afb1bbcf90a1c3c0f96ab5d4f9d430727c39ea12d64f365f57e41b1458";
+inline constexpr uint64_t PACKAGE_SIZE=205914;
+inline constexpr bool BAE=true;
+#elif defined(TSUGI_MANGAGEKO) && !defined(TSUGI_BAETOON)
+inline constexpr uint64_t SOURCE=734865402529567092ULL;
+inline constexpr const char* ORIGIN="https://www.mgeko.cc";
+inline constexpr const char* CASE="mangarawclub";
+inline constexpr const wchar_t* WCASE=L"mangarawclub";
+inline constexpr const char* PACKAGE_SHA="3159dccfb0f8d509ec914915145426ee15fe08fdab4b792ad6087043756c891d";
+inline constexpr uint64_t PACKAGE_SIZE=165995;
+inline constexpr bool BAE=false;
 #else
 #error exactly one reviewed publisher fixture case
 #endif
@@ -124,9 +124,10 @@ public:
     check(ua&&!ua->empty()&&ua->size()<=512&&method=="GET"&&body==0,"exact virtual GET and bounded UA");
     for(const auto& [key,value]:headers){
       if(key=="user-agent")continue;
-      if(key=="referer")check(value==std::string(ORIGIN)+"/"||value==ORIGIN,"exact virtual referer");
+      if(key=="referer")check(value==std::string(ORIGIN)+"/"||value==ORIGIN||(BAE&&value==std::string(ORIGIN)+"/advanced-search"),"exact virtual referer");
       else if(key=="origin")check(value==ORIGIN,"exact virtual origin");
       else if(key=="cache-control")check(value=="max-age=600"||value=="no-cache","virtual cache control");
+      else if(key=="rsc")check(BAE&&value=="1","only fixed BaeToon RSC request header");
       else if(key=="content-length")check(value=="0","bodyless GET");
       else if(key=="accept"||key=="accept-encoding"||key=="accept-language"||key=="x-requested-with"
         ||key=="sec-fetch-site"||key=="sec-fetch-mode"||key=="sec-fetch-dest"||key=="sec-fetch-user"
@@ -144,6 +145,7 @@ inline std::string hex_bytes(std::string_view s){
   std::string out;for(size_t i=0;i<s.size();i+=2)out.push_back((char)((hex(s[i])<<4)|hex(s[i+1])));return out;
 }
 
+
 enum class Purpose{First,Second,Search,Details,PagesA,ImageA1,ImageA2};
 inline uint8_t purpose_op(Purpose p){
   switch(p){
@@ -152,50 +154,63 @@ inline uint8_t purpose_op(Purpose p){
     default:return 5;
   }
 }
-inline std::string catalogue(bool second,bool more){
+inline std::string catalogue(bool second,bool search,const char*& mime){
   const std::string n=second?"2":"1",title=second?"Fixture Second":"Fixture First";
-  const auto cover=std::string(ORIGIN)+"/fixture-cover-"+n+".png";
-  if(WEBNEX)return "<!doctype html><html><head><link rel=\"stylesheet\" href=\"/_next/fixture.css\"></head><body><ul><li class=\"card-item\"><a class=\"card-link\" href=\"/manga/fixture-"+n+"\"><span class=\"card-title\">"+title+"</span><img class=\"cover-img\" src=\""+cover+"\"></a></li></ul>"+(more?"<a aria-label=\"Next page\" href=\"/browse?page=2\">Next</a>":"")+"</body></html>";
-  return "<article><section><a href=\"/series/fixture-"+n+"/fixture-title-"+n+"\"><picture><source srcset=\""+cover+"\"></picture><div>"+title+"</div></a></section></article>"+(more?"<button>Next</button>":"");
+  const std::string img=std::string(ORIGIN)+"/fixture-cover-"+n+".png";
+  if(BAE){
+    mime="application/json";
+    return "{\"data\":[{\"id\":\"fixture-"+n+"\",\"title\":\""+title+"\",\"coverNormal\":\""+img+"\",\"author\":\"Fixture Writer\",\"tags\":[\"Fixture\"],\"status\":\"ongoing\"}],\"pagination\":{\"page\":"+(search?"1":n)+",\"totalPages\":"+(search?"1":"2")+"}}";
+  }
+  if(search)return "<div class=\"novel-item\"><a href=\"/manga/fixture-2/\"><span class=\"novel-title\">Fixture Second</span><span class=\"novel-cover\"><img src=\""+img+"\"></span></a></div>";
+  mime="application/json";
+  return "{\"results_html\":\"<div class=\\\"comic-card\\\"><div class=\\\"comic-card__title\\\"><a href=\\\"/manga/fixture-"+n+"/\\\">"+title+"</a></div><div class=\\\"comic-card__cover\\\"><img src=\\\""+img+"\\\"></div></div>\",\"page\":"+n+",\"num_pages\":2}";
 }
-inline std::string details(){
-  if(WEBNEX)return "<!doctype html><html><head><link rel=\"stylesheet\" href=\"/_next/fixture.css\"></head><body><h1 class=\"series-title\">Fixture First</h1><div class=\"series-top-cover\"><img src=\"/fixture-cover-1.png\"></div><div class=\"series-desc\"><p>Original fixture description.</p></div><ul><li class=\"ch-row\"><a class=\"ch-link\" href=\"/read/fixture-chapter-a\"><span class=\"ch-num\">1</span></a><span class=\"ch-source\">Fixture Team</span><time class=\"ch-time\" datetime=\"2025-01-01T00:00:00Z\"></time></li></ul></body></html>";
-  return "<section x-data=\"fixture\"><section><picture><source srcset=\"/fixture-cover-1.png\"></picture><ul><li><strong>Status</strong><a>Ongoing</a></li></ul></section><section><h1>Fixture First</h1><ul><li><strong>Description</strong><p>Original fixture description.</p></li></ul></section></section>";
+inline std::string detail(){
+  if(BAE)return R"json(0:{"id":"fixture-1","title":"Fixture First","author":"Fixture Writer","description":"Original authored description","status":"ongoing","chapters":[{"number":"1","title":"Chapter 1","sources":[{"id":"fixture-chapter-a","datetime":"2025-01-01T00:00:00Z","sourceName":"Fixture Team A"},{"id":"fixture-chapter-b","datetime":"2025-01-01T00:00:00Z","sourceName":"Fixture Team B"}]}]}
+)json";
+  return "<div class=\"novel-header\"><div class=\"description\">Original authored description</div><div class=\"cover\"><img src=\"/fixture-cover-1.png\"></div></div>";
 }
-inline const char* chapters="<div x-data=\"fixture\"><a href=\"/chapters/fixture-chapter-a\"><span class=\"flex\"><span>Chapter 1</span></span><img src=\"/official.svg\"><time datetime=\"2025-01-01T00:00:00Z\"></time></a></div>";
-inline const char* pages="<section x-data=\"scroll\"><img src=\"/fixture-page-1.png\"><img src=\"/fixture-page-2.png\"></section>";
+inline const char* chapters="<ul class=\"chapter-list\"><li><a href=\"/chapter/fixture-chapter-a/\"><span class=\"chapter-number\">1</span></a><time class=\"chapter-update\" datetime=\"January 1, 2025, 12 AM\"></time></li></ul>";
+inline std::string pages(){
+  if(BAE)return "0:{\"seriesId\":\"fixture-1\",\"seriesTitle\":\"Fixture First\",\"pages\":[\""+std::string(ORIGIN)+"/fixture-page-1.png\",\""+ORIGIN+"/fixture-page-2.png\"]}\n";
+  return "<div id=\"chapter-reader\"><img src=\"/fixture-page-1.png\"><img src=\"/fixture-page-2.png\"></div>";
+}
 class Route {
   Purpose purpose_;uint64_t outer_,next_=1;std::set<std::string> visited_;
 public:
   Route(Purpose p,uint64_t outer):purpose_(p),outer_(outer){check(outer>0,"exact fixture outer sequence");}
   uint8_t op()const{return purpose_op(purpose_);}
-  bool completed()const{return next_==(purpose_==Purpose::Details&&!WEBNEX?3u:2u);}
+  bool completed()const{return next_==(purpose_==Purpose::Details&&!BAE?3u:2u);}
   std::string handle(std::string_view f){
     check(!completed(),"callback after completed operation");
     auto cb=decode(f,op(),outer_,next_);Metadata m(cb.meta,next_,cb.body.size());m.approved(cb.body.size());
     const std::string origin=ORIGIN;check(m.url.rfind(origin+"/",0)==0,"only exact virtual origin (no network)");
     auto path=m.url.substr(origin.size());
     check(visited_.insert(path).second,"duplicate virtual route");
+    const bool rsc=BAE&&(purpose_==Purpose::Details||purpose_==Purpose::PagesA);
+    check(rsc==(m.field("rsc")!=nullptr),"exact expected RSC header");
     std::string body;const char* mime="text/html; charset=utf-8";
     switch(purpose_){
       case Purpose::First:case Purpose::Second:case Purpose::Search:{
         const bool second=purpose_!=Purpose::First,search=purpose_==Purpose::Search;
         std::string expected;
-        if(WEBNEX)expected=search?"/browse?q=fixture%20second":purpose_==Purpose::First?"/browse?sort=coverage":"/browse?sort=coverage&page=2";
-        else expected=search?"/search/data?text=fixture%20second&limit=32&offset=0&display_mode=Full%20Display":
-            "/search/data?text=&sort=Popularity&order=Descending&official=Any&anime=Any&adult=Any&limit=32&offset="+std::string(second?"32":"0")+"&display_mode=Full%20Display";
-        check(path==expected,"exact virtual catalogue path/query");body=catalogue(second,!second);break;
+        if(BAE)expected=search?"/api/titles/search?sort=most-view&text=fixture%20second&page=1&limit=24":
+            "/api/titles/search?sort=most-view&page="+std::string(second?"2":"1")+"&limit=24";
+        else expected=search?"/search/?search=fixture%20second&results=1":
+            "/browse-comics/data/?page="+std::string(second?"2":"1")+"&sort=popular_all_time&safe_mode=1";
+        check(path==expected,"exact virtual catalogue path/query");body=catalogue(second,search,mime);break;
       }
       case Purpose::Details:
-        if(WEBNEX){check(path=="/manga/fixture-1","exact Webnex chapter metadata");body=details();}
-        else if(path=="/series/fixture-1/fixture-title-1")body=details();
-        else if(path=="/series/fixture-1/full-chapter-list")body=chapters;
-        else throw std::runtime_error("unexpected Weeb Central details route");
+        if(BAE){check(path=="/title-detail/fixture-1?_rsc","exact BaeToon detail RSC");body=detail();mime="text/x-component";}
+        else if(path=="/manga/fixture-1/")body=detail();
+        else if(path=="/manga/fixture-1/all-chapters/")body=chapters;
+        else throw std::runtime_error("unexpected MangaGeko details route");
         break;
       case Purpose::PagesA:
-        check(!WEBNEX&&path=="/chapters/fixture-chapter-a/images?is_prev=False&reading_style=long_strip","exact Weeb Central manifest");body=pages;break;
+        check(path==(BAE?"/chapter-detail/fixture-chapter-a?_rsc":"/chapter/fixture-chapter-a/"),"exact virtual chapter manifest");
+        body=pages();if(BAE)mime="text/x-component";break;
       case Purpose::ImageA1:case Purpose::ImageA2:
-        check(!WEBNEX&&path==(purpose_==Purpose::ImageA1?"/fixture-page-1.png":"/fixture-page-2.png"),"exact Weeb Central image");
+        check(path==(purpose_==Purpose::ImageA1?"/fixture-page-1.png":"/fixture-page-2.png"),"exact virtual page image");
         body=hex_bytes(purpose_==Purpose::ImageA1?png1:png2);mime="image/png";break;
     }
     return reply(op(),outer_,next_++,200,mime,body);

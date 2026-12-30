@@ -3,7 +3,7 @@ import hashlib, json, os, pathlib, re, subprocess, tempfile, urllib.error, urlli
 INDEX_SHA="12798723a7c1d1e209affc7a5666c823fd33d08b8ededc9099821e2946d6fa7c"
 INDEX="https://raw.githubusercontent.com/keiyoushi/extensions/465892bb658c5a71df7fdef21832d8439ecf9e12/index.json"
 INDEX_PROVENANCE="https://raw.githubusercontent.com/keiyoushi/extensions/465892bb658c5a71df7fdef21832d8439ecf9e12/index.pb"
-CASES={"webnex":{"name":"Webnex","id":"319678837350572744","host":"https://webnex.cc","version":"1.6.15","code":106015,"entries":176,"classes":166,"payloads":173,"size":224384,"sha":"058fcf325badd126e97beb147b34c3567f7862458acb72d76b37b4f78d381bd2","tag":"19bb42f-1"},"weebcentral":{"name":"Weeb Central","id":"2131019126180322627","host":"https://weebcentral.com","version":"1.6.30","code":106030,"entries":132,"classes":122,"payloads":129,"size":180802,"sha":"8a1df26de781dc53814d4fef85697c513eb468d66f2a09d1238892f4c46c66eb","tag":"19bb42f-1"}}
+CASES={"baetoon":{"name":"Baetoon","id":"6907136690809864188","host":"https://baetoon.com","version":"1.6.1","code":106001,"entries":143,"classes":133,"payloads":140,"size":205914,"sha":"2d6134afb1bbcf90a1c3c0f96ab5d4f9d430727c39ea12d64f365f57e41b1458","tag":"19bb42f-0","warning":0},"mangarawclub":{"name":"MangaGeko","id":"734865402529567092","host":"https://www.mgeko.cc","version":"1.6.3","code":106003,"entries":122,"classes":112,"payloads":119,"size":165995,"sha":"3159dccfb0f8d509ec914915145426ee15fe08fdab4b792ad6087043756c891d","tag":"9b6656f-0","warning":1}}
 CASE=os.environ["TSUGI_PUBLISHER_CASE"]
 c=CASES[CASE]
 JAR_SHA=c["sha"]
@@ -53,7 +53,7 @@ assert store["signingKey"]==CERT
 rows=[x for x in store["extensionList"]["extensions"] if x["packageName"]==PKG]
 assert len(rows)==1
 p=rows[0];assert p["resources"]["jarUrl"]==JAR and p["extensionLib"]=="1.6" and p["versionCode"]==str(c["code"]) and p["versionName"]==c["version"]
-assert p["contentWarning"] in ("MIXED","CONTENT_WARNING_MIXED")
+assert p["contentWarning"]==("CONTENT_WARNING_SAFE" if c["warning"]==0 else "CONTENT_WARNING_MIXED")
 assert len(p["sources"])==1 and {s["id"] for s in p["sources"]}==IDS
 assert p["sources"][0]["name"]==c["name"] and p["sources"][0]["language"]=="en" and p["sources"][0]["homeUrl"]==c["host"]
 # Metadata projection only; names/language/home not a network permission.

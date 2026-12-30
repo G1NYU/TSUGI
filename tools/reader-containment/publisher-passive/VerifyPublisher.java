@@ -9,8 +9,8 @@ public final class VerifyPublisher {
   static final String CLASS="keiyoushi.source.Generated";
   record Case(String sha,long size,int entries,int classes,int payloads,String code,String version){}
   static final Map<String,Case> CASES=Map.of(
-    "webnex",new Case("058fcf325badd126e97beb147b34c3567f7862458acb72d76b37b4f78d381bd2",224384,176,166,173,"106015","1.6.15"),
-    "weebcentral",new Case("8a1df26de781dc53814d4fef85697c513eb468d66f2a09d1238892f4c46c66eb",180802,132,122,129,"106030","1.6.30"));
+    "baetoon",new Case("2d6134afb1bbcf90a1c3c0f96ab5d4f9d430727c39ea12d64f365f57e41b1458",205914,143,133,140,"106001","1.6.1"),
+    "mangarawclub",new Case("3159dccfb0f8d509ec914915145426ee15fe08fdab4b792ad6087043756c891d",165995,122,112,119,"106003","1.6.3"));
   public static void main(String[] args)throws Exception{
     VerifyJar.require(args.length==2&&CASES.containsKey(args[0]),"one fixed case and native staged path");
     var c=CASES.get(args[0]);String pkg="eu.kanade.tachiyomi.extension.en."+args[0];

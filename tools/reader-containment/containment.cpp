@@ -514,6 +514,10 @@ int wmain(int argc,wchar_t**argv){
       stage_java(fs::path(argv[2]),bundle,rootAcl);
       check(CreateDirectoryW(data.c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"tmp").c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"profile").c_str(),&dataAcl.attrs),"private publisher data subdirectories");
 
+      if(!tsugi_publisher_fixture::BAE){
+        check(CreateDirectoryW((data/L"settings").c_str(),&dataAcl.attrs)!=0,"fresh authored safe mode settings");
+        write_file(data/L"settings"/L"source_734865402529567092.xml",&dataAcl,"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE properties SYSTEM \"http://java.sun.com/dtd/properties.dtd\">\n<properties><entry key=\"pref_hide_nsfw\">true</entry></properties>");
+      }
       hostControl();
       {
         tsugi_reader_lab::VerifiedBundle verified(bundle,tsugi_reader_lab::load_manifest_tsv(fs::path(argv[3])));

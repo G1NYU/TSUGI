@@ -116,11 +116,6 @@ public:
       }
     }
   }
-  void reject_pages(const std::string& chapter){
-    ++outer_;send(request(4,outer_,SOURCE,"{\"chapter\":"+chapter+"}"));
-    auto f=read_frame(GetTickCount64()+15000);
-    require(f.substr(0,18)==header(4,outer_,SOURCE)&&get_be(f,18,1)==3&&f.substr(19)==R"json({"error":"source-request-failed"})json","WebView-dependent page route must refuse before callback");
-  }
   void reject_cover(){
     ++outer_;send(request(5,outer_,SOURCE,R"json({"cover":"https://forbidden.invalid/cover.png"})json"));
     auto f=read_frame(GetTickCount64()+15000);
@@ -139,11 +134,11 @@ inline void run(const VerifiedBundle& bundle,const fs::path& data,PSID sid){
   auto inventory=object_array(pipe.inventory(),"sources");
   require(inventory.size()==1,"exact source inventory count");
   contains(inventory[0],"\"id\":\""+std::to_string(SOURCE)+"\"");
-  contains(inventory[0],WEBNEX?"\"name\":\"Webnex\"":"\"name\":\"Weeb Central\"");
+  contains(inventory[0],BAE?"\"name\":\"Baetoon\"":"\"name\":\"MangaGeko\"");
   contains(inventory[0],"\"lang\":\"en\"");contains(inventory[0],"\"supportsLatest\":true");
   contains(inventory[0],"\"baseUrl\":\""+std::string(ORIGIN)+"\"");
   std::printf("WINDOWS_CONTAINED_PUBLISHER_EXACT_FACTORY_OK %s cold_ms=%llu\n",CASE,(unsigned long long)(GetTickCount64()-start));
-  auto locator=[](int n){const auto v=std::to_string(n);return WEBNEX?"fixture-"+v:"/series/fixture-"+v+"/fixture-title-"+v;};
+  auto locator=[](int n){const auto v=std::to_string(n);return BAE?"fixture-"+v:"/manga/fixture-"+v+"/";};
   auto first=pipe.invoke(Purpose::First,R"json({"mode":"popular","page":1})json");
   auto titles=object_array(first,"mangas");require(titles.size()==1,"first title");
   contains(titles[0],"\"title\":\"Fixture First\"");contains(titles[0],"\"url\":\""+locator(1)+"\"");contains(first,"\"hasNextPage\":true");
@@ -157,28 +152,34 @@ inline void run(const VerifiedBundle& bundle,const fs::path& data,PSID sid){
   auto detail=pipe.invoke(Purpose::Details,"{\"manga\":"+titles[0]+",\"chapters\":[],\"fetchDetails\":true,\"fetchChapters\":true}");
   auto manga=object_field(detail,"manga");
   contains(manga,"\"url\":\""+locator(1)+"\"");contains(manga,"\"title\":\"Fixture First\"");
-  auto chapters=object_array(detail,"chapters");require(chapters.size()==1,"exact authored chapter");
-  const auto& chapter=chapters[0];
-  contains(chapter,WEBNEX?"\"url\":\"fixture-chapter-a\"":"\"url\":\"/chapters/fixture-chapter-a\"");
-  contains(chapter,WEBNEX?"\"scanlator\":\"Fixture Team\"":"\"scanlator\":\"Official\"");
-  number_field(chapter,"dateUpload","1735689600000");
-  std::printf("WINDOWS_CONTAINED_PUBLISHER_CHAPTER_METADATA_OK %s\n",CASE);
-  if(WEBNEX){
-    // Source's reader requires WebView cookie script. Do not execute it or
-    // manufacture a session. Verify refusal before any callback.
-    pipe.reject_pages(chapter);
-    std::puts("WINDOWS_CONTAINED_WEBNEX_WEBVIEW_READER_NOT_EXERCISED");
-  }else{
-    auto manifest=pipe.invoke(Purpose::PagesA,"{\"chapter\":"+chapter+"}");
-    auto pages=object_array(manifest,"pages");require(pages.size()==2,"exact two pages");
-    for(size_t i=0;i<pages.size();++i){
-      contains(pages[i],"\"imageUrl\":\""+std::string(ORIGIN)+"/fixture-page-"+std::to_string(i+1)+".png\"");
-      number_field(pages[i],"index",std::to_string(i));
-      auto bytes=pipe.invoke(i==0?Purpose::ImageA1:Purpose::ImageA2,"{\"page\":"+pages[i]+"}");
-      require(bytes==hex_bytes(i==0?png1:png2),"exact original authored image bytes");
+
+  auto chapters=object_array(detail,"chapters");require(chapters.size()==(BAE?2u:1u),"exact authored chapter count");
+  std::string chapter;
+  for(const auto& row:chapters){
+    number_field(row,"dateUpload","1735689600000");
+    if(BAE){
+      number_field(row,"chapterNumber","1","1.0");
+      if(row.find("\"url\":\"fixture-chapter-a\"")!=std::string::npos){
+        require(chapter.empty(),"duplicate first source upload");contains(row,"\"scanlator\":\"Fixture Team A\"");chapter=row;
+      }else{
+        contains(row,"\"url\":\"fixture-chapter-b\"");contains(row,"\"scanlator\":\"Fixture Team B\"");
+      }
+    }else{
+      contains(row,"\"url\":\"/chapter/fixture-chapter-a/\"");contains(row,"\"name\":\"Chapter 1\"");chapter=row;
     }
-    std::puts("WINDOWS_CONTAINED_WEEBCENTRAL_PAGE_BYTES_OK");
   }
+  require(!chapter.empty(),"exact first raw chapter");
+  std::printf("WINDOWS_CONTAINED_PUBLISHER_CHAPTER_METADATA_OK %s\n",CASE);
+  if(BAE)std::puts("WINDOWS_CONTAINED_BAETOON_DISTINCT_SAME_NUMBER_UPLOADS_OK");
+  auto manifest=pipe.invoke(Purpose::PagesA,"{\"chapter\":"+chapter+"}");
+  auto pages=object_array(manifest,"pages");require(pages.size()==2,"exact two pages");
+  for(size_t i=0;i<pages.size();++i){
+    contains(pages[i],"\"imageUrl\":\""+std::string(ORIGIN)+"/fixture-page-"+std::to_string(i+1)+".png\"");
+    number_field(pages[i],"index",std::to_string(i));
+    auto bytes=pipe.invoke(i==0?Purpose::ImageA1:Purpose::ImageA2,"{\"page\":"+pages[i]+"}");
+    require(bytes==hex_bytes(i==0?png1:png2),"exact original authored image bytes");
+  }
+  std::printf("WINDOWS_CONTAINED_PUBLISHER_PAGE_BYTES_OK %s\n",CASE);
   pipe.reject_cover();
   std::printf("WINDOWS_CONTAINED_PUBLISHER_UNAPPROVED_COVER_REFUSED_NO_CALLBACK %s\n",CASE);
   pipe.finish();

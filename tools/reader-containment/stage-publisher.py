@@ -65,8 +65,8 @@ passive=pathlib.Path(os.environ["TSUGI_PUBLISHER_PASSIVE_ROOT"]).resolve()
 admitted=passive/"publisher.jar"
 case=os.environ["TSUGI_PUBLISHER_CASE"]
 expected_jar,expected_size={
- "webnex":("058fcf325badd126e97beb147b34c3567f7862458acb72d76b37b4f78d381bd2",224384),
- "weebcentral":("8a1df26de781dc53814d4fef85697c513eb468d66f2a09d1238892f4c46c66eb",180802)
+ "baetoon":("2d6134afb1bbcf90a1c3c0f96ab5d4f9d430727c39ea12d64f365f57e41b1458",205914),
+ "mangarawclub":("3159dccfb0f8d509ec914915145426ee15fe08fdab4b792ad6087043756c891d",165995)
 }[case]
 assert admitted.stat().st_size==expected_size and hashlib.file_digest(admitted.open("rb"),"sha256").hexdigest()==expected_jar
 # The separately authored Java verifier is invoked in the workflow before this

@@ -1,0 +1,130 @@
+name: Private actual contained publisher against authored virtual data
+on:
+  push:
+    branches: [research/tsugi-reader-second-publisher-contained-fixture]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  contained:
+    runs-on: windows-2022
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [baetoon, mangarawclub]
+    env:
+      TSUGI_PUBLISHER_CASE: ${{ matrix.source }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            tools/reader-containment
+            tools/tsugi-reader-publisher-immutable-plan
+      - name: Gate exact accepted authored async controller and passive admission sources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^).Trim() -cne '761f5b136a2a6e80ea949c6f8c9c906ca2d0a41b') {throw 'Wrong exact accepted Webnex/Weeb Central parent'}
+          $pins=@{
+            'tools/reader-containment/publisher-passive/VerifyJar.java'='37a611af2bb98f7a45a79503bd2b74dfa317999e'
+            'tools/tsugi-reader-publisher-immutable-plan/ApplicationRootDir.kt'='8edb36f26a7cef895c6d426563b7dd5a257345bb'
+            'tools/reader-containment/nested-java/NestedTransport.java'='980aee06c0184808478196f02c31101707defec5'
+          }
+          foreach($p in $pins.Keys){if ((git rev-parse "HEAD:$p").Trim() -cne $pins[$p]){throw 'Wrong accepted passive verifier or ABI source'}}
+          if (@(git diff --name-only HEAD^ HEAD -- tools/reader-containment/nested-java/TerminalAgent.java tools/reader-containment/nested-java/TerminalHook.java tools/reader-containment/standard-parent.ps1 tools/reader-containment/komga-passive).Count -ne 0){throw 'Accepted async agent or standard-account parent changed'}
+          $expected=@('.github/workflows/tsugi-reader-second-publisher-contained-fixture.yml','tools/reader-containment/ordinary_controller.hpp','tools/reader-containment/containment.cpp','tools/reader-containment/standard-worker.ps1','tools/reader-containment/publisher-run.hpp','tools/reader-containment/publisher-callback-fixture.hpp','tools/reader-containment/stage-publisher.py','tools/reader-containment/publisher-passive/VerifyPublisher.java','tools/reader-containment/publisher-passive/prepare_publisher_passive.py','tools/tsugi-reader-publisher-immutable-plan/Main.kt','tools/reader-containment/nested-java/NestedTransport.java')
+          $changes=@(git diff --name-only HEAD^ HEAD)
+          if ($changes.Count -ne $expected.Count -or @(Compare-Object $expected $changes).Count -ne 0){throw 'Unexpected source changes'}
+          foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath "tools/reader-containment/$script").Path,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
+          }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21.0.9'
+      - name: Actual passive exact signer/manifest admission (no publisher classpath)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $java=Join-Path $env:JAVA_HOME 'bin/java.exe'
+          $version=& $java -version 2>&1
+          if (($version -join ' ') -notmatch 'Temurin-21\.0\.9\+10'){throw 'Wrong exact JDK'}
+          python tools/reader-containment/publisher-passive/prepare_publisher_passive.py
+          if ($LASTEXITCODE -ne 0) {throw 'Passive public artifact preparation failed'}
+      - name: Same-run passive Java verification and no class-load witness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Push-Location $env:TSUGI_PUBLISHER_PASSIVE_ROOT
+          try{
+            $java=Join-Path $env:JAVA_HOME 'bin/java.exe'
+            $receipt=& $java '-Xmx192m' '-Xlog:class+load=info:file=class-load.log' -cp (Join-Path $env:TSUGI_PUBLISHER_PASSIVE_ROOT 'verifier') VerifyPublisher $env:TSUGI_PUBLISHER_CASE (Join-Path $env:TSUGI_PUBLISHER_PASSIVE_ROOT 'publisher.jar')
+            if ($LASTEXITCODE -ne 0) {throw 'Exact passive JAR signature failed'}
+            $cert='9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2'
+            $package="eu.kanade.tachiyomi.extension.en.$($env:TSUGI_PUBLISHER_CASE)"
+            $expected=if($env:TSUGI_PUBLISHER_CASE -ceq 'baetoon'){ @('PASSIVE_PUBLISHER','baetoon','2d6134afb1bbcf90a1c3c0f96ab5d4f9d430727c39ea12d64f365f57e41b1458',$cert,$package,'106001','1.6.1','1.6','keiyoushi.source.Generated','133','140') }elseif($env:TSUGI_PUBLISHER_CASE -ceq 'mangarawclub'){@('PASSIVE_PUBLISHER','mangarawclub','3159dccfb0f8d509ec914915145426ee15fe08fdab4b792ad6087043756c891d',$cert,$package,'106003','1.6.3','1.6','keiyoushi.source.Generated','112','119')}else{throw 'Unknown case'}
+            $fields=($receipt -join "`n") -split "`t"
+            if ($fields.Count -ne 12 -or (($fields[0..10] -join "`t") -cne ($expected -join "`t")) -or $fields[11] -cnotmatch '^(0|[1-9][0-9]{0,2})$'){throw 'Wrong passive receipt'}
+            $loads=Get-Content -LiteralPath class-load.log -Raw
+            if ($loads.Length -gt 2097152 -or !$loads.Contains('VerifyPublisher') -or $loads.Contains('keiyoushi.') -or $loads.Contains('publisher.jar')){throw 'Unexpected publisher class load'}
+            Write-Host "PASSIVE_PUBLISHER_FULL_SIGNATURE_NO_CLASS_LOAD $($env:TSUGI_PUBLISHER_CASE) counts=$($fields[9])/$($fields[10]) aliases=$($fields[11])"
+          }finally{Pop-Location}
+      - name: Download exact accepted original immutable authored bundle
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $async=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52774496403'
+          if ($async.head_sha -cne '7891dddd1e5695b31b567fe34b21e6847639daca' -or $async.status -cne 'completed' -or $async.conclusion -cne 'success'){throw 'Exact authored async controller proof not accepted'}
+          $media=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52778962937'
+          if ($media.head_sha -cne '6402c220ce12be9ab6cc708c52d6e5c58c8b3e19' -or $media.status -cne 'completed' -or $media.conclusion -cne 'success'){throw 'Exact synthesized media header proof not accepted'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52766051197'
+          if ($run.head_sha -cne 'b1b66c3bb23489a8134e4b2d782cd0652cdf5991' -or $run.status -cne 'completed' -or $run.conclusion -cne 'success') {throw 'Wrong or unaccepted producer'}
+          $artifact=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18245714706'
+          if ($artifact.name -cne 'adapted-mango-fixture-bundle' -or $artifact.expired -or $artifact.size_in_bytes -ne 201040810 -or $artifact.digest -cne 'sha256:f873537c94347ada83899d583a3e63ef9c182a26a43b6c741393c3486fe7fb7f' -or $artifact.workflow_run.id -ne 52766051197) {throw 'Wrong fixture artifact metadata'}
+          $archive=Join-Path $env:RUNNER_TEMP 'accepted-adapted-mango.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18245714706/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          if ((Get-Item -LiteralPath $archive).Length -ne 201040810 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'f873537c94347ada83899d583a3e63ef9c182a26a43b6c741393c3486fe7fb7f') {throw 'Archive bytes mismatch'}
+          $env:TSUGI_MANGO_CONTAINED_ARCHIVE=$archive
+          python tools/reader-containment/stage-publisher.py
+          if ($LASTEXITCODE -ne 0){throw 'Exact stage/host compilation failed'}
+      - name: Actual reviewed contained publisher fixture only (virtual in-memory callback)
+        shell: pwsh
+        working-directory: tools/reader-containment
+        run: |
+          $ErrorActionPreference='Stop'
+          $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) {throw 'MSVC toolchain missing'}
+          $bat=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd.exe /s /c "`"$bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1],$matches[2],'Process') }
+          }
+          if ($LASTEXITCODE -ne 0) {throw 'VC environment setup failed'}
+          $define=if($env:TSUGI_PUBLISHER_CASE -ceq 'baetoon'){'/DTSUGI_BAETOON'}elseif($env:TSUGI_PUBLISHER_CASE -ceq 'mangarawclub'){'/DTSUGI_MANGAGEKO'}else{throw 'Unknown case'}
+          cl /nologo /EHsc /std:c++17 /O2 /MT /DUNICODE /D_UNICODE $define containment.cpp /Fe:containment.exe
+          if ($LASTEXITCODE -ne 0) {throw 'Compile failed'}
+          Get-FileHash containment.exe -Algorithm SHA256
+          & .\standard-parent.ps1
+          $markers=@('WINDOWS_CONTAINED_PUBLISHER_EXACT_FACTORY_OK','WINDOWS_CONTAINED_PUBLISHER_CATALOGUE_PAGINATION_SEARCH_OK','WINDOWS_CONTAINED_PUBLISHER_CHAPTER_METADATA_OK','WINDOWS_CONTAINED_PUBLISHER_UNAPPROVED_COVER_REFUSED_NO_CALLBACK','WINDOWS_CONTAINED_PUBLISHER_VIRTUAL_CALLBACK_JOB0_OK')
+          foreach ($marker in $markers) {
+            if (!(Select-String -LiteralPath containment.log -SimpleMatch "$marker $($env:TSUGI_PUBLISHER_CASE)" -Quiet)) {throw "Missing exact proof: $marker"}
+          }
+          if(!(Select-String -LiteralPath containment.log -SimpleMatch "WINDOWS_CONTAINED_PUBLISHER_PAGE_BYTES_OK $($env:TSUGI_PUBLISHER_CASE)" -Quiet)){throw 'Missing exact authored page proof'}
+          if($env:TSUGI_PUBLISHER_CASE -ceq 'baetoon' -and !(Select-String -LiteralPath containment.log -SimpleMatch 'WINDOWS_CONTAINED_BAETOON_DISTINCT_SAME_NUMBER_UPLOADS_OK' -Quiet)){throw 'Missing exact chapter upload identity proof'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: private-contained-publisher-virtual-proof-${{ matrix.source }}
+          path: |
+            tools/reader-containment/containment.log
+            tools/reader-containment/standard-token.json
+          retention-days: 7

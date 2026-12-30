@@ -241,10 +241,10 @@ private fun prepareWebView() {
 
 // Explicit reviewed immutable JAR only; no writable registry or install path.
 private const val REVIEWED_PUBLISHER_EXECUTION_ENABLED = true
-private data class Reviewed(val name:String,val id:Long,val base:String,val pkg:String,val sha:String,val size:Long,val entries:Int,val signed:Int,val classes:Int,val code:Int,val version:String,val pages:Boolean)
+private data class Reviewed(val name:String,val id:Long,val base:String,val pkg:String,val sha:String,val size:Long,val entries:Int,val signed:Int,val classes:Int,val code:Int,val version:String,val warning:Int)
 private val reviewed = mapOf(
-    "webnex" to Reviewed("Webnex",319678837350572744L,"https://webnex.cc","eu.kanade.tachiyomi.extension.en.webnex","058fcf325badd126e97beb147b34c3567f7862458acb72d76b37b4f78d381bd2",224384,176,173,166,106015,"1.6.15",false),
-    "weebcentral" to Reviewed("Weeb Central",2131019126180322627L,"https://weebcentral.com","eu.kanade.tachiyomi.extension.en.weebcentral","8a1df26de781dc53814d4fef85697c513eb468d66f2a09d1238892f4c46c66eb",180802,132,129,122,106030,"1.6.30",true)
+    "baetoon" to Reviewed("Baetoon",6907136690809864188L,"https://baetoon.com","eu.kanade.tachiyomi.extension.en.baetoon","2d6134afb1bbcf90a1c3c0f96ab5d4f9d430727c39ea12d64f365f57e41b1458",205914,143,140,133,106001,"1.6.1",0),
+    "mangarawclub" to Reviewed("MangaGeko",734865402529567092L,"https://www.mgeko.cc","eu.kanade.tachiyomi.extension.en.mangarawclub","3159dccfb0f8d509ec914915145426ee15fe08fdab4b792ad6087043756c891d",165995,122,119,112,106003,"1.6.3",1)
 )
 private lateinit var selected:Reviewed
 private const val PUBLISHER_CERT = "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"
@@ -300,7 +300,7 @@ private fun loadReviewedPublisher(jar: Path): List<Source> {
     verifyImmutableJar(jar)
     val found=declared(jar)
     check(found.pkg==selected.pkg && found.className==PUBLISHER_CLASS && found.versionCode==selected.code &&
-        found.versionName==selected.version && found.lib=="1.6" && found.contentWarning==1)
+        found.versionName==selected.version && found.lib=="1.6" && found.contentWarning==selected.warning)
     // Mirror pinned PackageTools loader's exact single-URL ABI without
     // its writable extension-directory install or registry reconstruction.
     check(PackageTools.jarLoaderMap.isEmpty())
@@ -552,11 +552,11 @@ private fun serve(input: DataInputStream, output: DataOutputStream) {
                     routeSource(reply, "POST", id, mode, body)
                 }
                 3 -> { keys(body, setOf("manga","chapters","fetchDetails","fetchChapters")); routeSource(reply,"POST",id,"manga",body) }
-                4 -> { check(selected.pages); keys(body,setOf("chapter")); routeSource(reply,"POST",id,"pages",body) }
+                4 -> { keys(body,setOf("chapter")); routeSource(reply,"POST",id,"pages",body) }
                 5 -> { keys(body,setOf("page","cover")); 
                     // Actual source page request uses the fixed native nested broker terminal;
                     // only reviewed synthetic fixture response data, never a socket.
-                    check(selected.pages && body.obj("page") != null && !body.containsKey("cover"))
+                    check(body.obj("page") != null && !body.containsKey("cover"))
                     routeSource(reply,"POST",id,"image",body)
                 }
             }
@@ -575,12 +575,22 @@ private fun serve(input: DataInputStream, output: DataOutputStream) {
     }
 }
 private fun verifyFixtureSettings(root:Path) {
-    val allowed=setOf("tmp","profile")
+    val manga=selected.name=="MangaGeko"
+    val allowed=if(manga)setOf("tmp","profile","settings") else setOf("tmp","profile")
     val names=Files.list(root).use { stream -> stream.map { it.fileName.toString() }.toList().toSet() }
     check(names==allowed)
     for (name in allowed) { val path=root.resolve(name);check(Files.isDirectory(path) && !Files.isSymbolicLink(path)) }
+    if(manga){
+        val settings=root.resolve("settings")
+        val file=settings.resolve("source_"+ACTIVE_SOURCE+".xml")
+        check(Files.list(settings).use { it.map { p->p.fileName.toString() }.toList() }==listOf(file.fileName.toString()))
+        check(Files.isRegularFile(file) && !Files.isSymbolicLink(file) && Files.size(file)<=4096)
+        val expected="<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"+
+            "<!DOCTYPE properties SYSTEM \"http://java.sun.com/dtd/properties.dtd\">\n"+
+            "<properties><entry key=\"pref_hide_nsfw\">true</entry></properties>"
+        check(Files.readString(file)==expected)
+    }
 }
-
 fun main(args: Array<String>) {
     // Keep protocol stdout independent of runtime/extension println or logging.
     val wire = DataOutputStream(FileOutputStream(FileDescriptor.out))
@@ -599,7 +609,7 @@ fun main(args: Array<String>) {
         verifyImmutableJar(fixture)
         val dataDir = Path.of(System.getenv("MANGO_HOST_DATA") ?: error("private fixture directory required"))
         check(dataDir.isAbsolute && dataDir.normalize() == dataDir && Files.isDirectory(dataDir))
-        // No prior source settings, credentials or profile data are admitted.
+        // Only MangaGeko receives one exact authored safe_mode preference; no credentials or prior profile.
         verifyFixtureSettings(dataDir)
         System.setProperty("suwayomi.tachidesk.config.server.rootDir", dataDir.absolutePathString())
         // Exact ABI and origin of the tiny MPL override, before any runtime configuration.
