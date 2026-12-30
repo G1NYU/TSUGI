@@ -21,9 +21,9 @@ key=base/"adoptium-public.asc"
 fingerprint="3B04D753C9050D9A5D343F39843C48A565F8F04B"
 with urllib.request.urlopen("https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x"+fingerprint,timeout=60) as a,key.open("wb") as b:shutil.copyfileobj(a,b)
 gnupg=base/"gnupg";gnupg.mkdir()
-gpg=["gpg","--batch","--homedir",str(gnupg)]
-subprocess.run(gpg+["--import",str(key)],check=True)
-verification=subprocess.run(gpg+["--status-fd","1","--verify",str(signature),str(archive)],capture_output=True,text=True,check=True)
+gpg=["gpg","--batch","--homedir","gnupg"]
+subprocess.run(gpg+["--import",key.name],cwd=base,check=True)
+verification=subprocess.run(gpg+["--status-fd","1","--verify",signature.name,archive.name],cwd=base,capture_output=True,text=True,check=True)
 assert any(l.startswith("[GNUPG:] VALIDSIG ") and fingerprint in l.split()[2:] for l in verification.stdout.splitlines()),verification.stdout
 print("Verified exact signed official Temurin archive SHA-256:",sha(archive))
 jdkdir=base/"jdk";jdkdir.mkdir()
