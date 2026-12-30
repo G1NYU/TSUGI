@@ -1,0 +1,63 @@
+name: TSUGI Reader transition package shape lab (no release)
+on:
+  push:
+    branches: [research/tsugi-reader-cutover-package-lab]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  layout:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Confirm exact unchanged public v1.1.11 admission source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^).Trim() -cne 'ef989756554cc4def85fefe202ccefd88f651e3c') { throw 'Wrong public verifier parent' }
+          git diff --exit-code HEAD^ HEAD -- packages/desktop/core packages/desktop/Cargo.lock
+          if ($LASTEXITCODE -ne 0) {throw 'Public verifier source changed'}
+      - name: Download exact accepted synthetic artifact (no publisher JAR)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52766051197'
+          if ($run.head_sha -cne 'b1b66c3bb23489a8134e4b2d782cd0652cdf5991' -or $run.status -cne 'completed' -or $run.conclusion -cne 'success') {throw 'Wrong or unaccepted producer'}
+          $artifact=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18245714706'
+          if ($artifact.name -cne 'adapted-mango-fixture-bundle' -or $artifact.expired -or $artifact.size_in_bytes -ne 201040810 -or $artifact.digest -cne 'sha256:f873537c94347ada83899d583a3e63ef9c182a26a43b6c741393c3486fe7fb7f' -or $artifact.workflow_run.id -ne 52766051197) {throw 'Wrong fixture artifact metadata'}
+          $archive=Join-Path $env:RUNNER_TEMP 'accepted-adapted-mango.zip'
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18245714706/zip' -OutFile $archive
+          Remove-Item Env:GH_TOKEN
+          if ((Get-Item -LiteralPath $archive).Length -ne 201040810 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'f873537c94347ada83899d583a3e63ef9c182a26a43b6c741393c3486fe7fb7f') {throw 'Archive bytes mismatch'}
+          $env:TSUGI_MANGO_CONTAINED_ARCHIVE=$archive
+          python tools/reader-cutover-lab/stage-mango.py
+          if ($LASTEXITCODE -ne 0) {throw 'Exact fixture extraction failed'}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Compile unchanged public package verifier and run fixture layout gates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Push-Location packages/desktop
+          try {
+            cargo build --locked -p aiostreams-desktop-core --example verify_tsugi_package
+            if ($LASTEXITCODE -ne 0) {throw 'Exact public verifier build failed'}
+          } finally {Pop-Location}
+          $env:PATH="$env:JAVA_HOME_21_X64/bin;$env:PATH"
+          python tools/reader-cutover-lab/verify_transition.py --asset tools/reader-cutover-lab/java-assets --stage "$env:RUNNER_TEMP/reader-cutover-fixture" --verifier packages/desktop/target/debug/examples/verify_tsugi_package.exe
+          if ($LASTEXITCODE -ne 0) {throw 'Transition layout failed'}
+      - name: Test actual public versioned journal rollback on native fixture
+        shell: pwsh
+        working-directory: packages/desktop
+        run: |
+          cargo test --locked -p aiostreams-desktop-core --lib portable_package::tests::prepared_installed_version_pins_bytes_and_commits_only_exact_trial -- --exact --nocapture
+          if ($LASTEXITCODE -ne 0) {throw 'Previous installed version rollback test failed'}
