@@ -4,6 +4,8 @@ on:
     branches: [research/tsugi-native-reader-actual-bridge-qa]
     paths:
       - .github/workflows/native-reader-bridge-actual.yml
+      - tools/tsugi-reader-native-qa/actual-reader-restart.ps1
+      - tools/tsugi-reader-native-qa/actual-reader-webview.mjs
 permissions:
   contents: read
   actions: read

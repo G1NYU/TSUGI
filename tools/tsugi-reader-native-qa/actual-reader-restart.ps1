@@ -141,9 +141,9 @@ try{
   $app=Start-Actual
   $firstPID=$app.Id
   $firstStarted=$app.StartTime
-  $home=Invoke-ActualUi 'home-first' (Join-Path $Evidence 'home-first.json')
+  $homeWitness=Invoke-ActualUi 'home-first' (Join-Path $Evidence 'home-first.json')
   $localTree=@(Assert-HomeLocal $app)
-  $report.iterations+=@(@{phase='home-first';pid=$firstPID;actual_ui=$home;processes=$localTree})
+  $report.iterations+=@(@{phase='home-first';pid=$firstPID;actual_ui=$homeWitness;processes=$localTree})
   $first=Invoke-ActualUi 'first' $firstOutput
   $tree=Assert-NoLegacyRuntime $app -RequireState
   $report.iterations+=@(@{phase='first';pid=$firstPID;actual_ui=$first;processes=$tree})
@@ -155,9 +155,9 @@ try{
   Assert-Hash $exe $ExeSha256
   $app=Start-Actual
   if($app.Id -eq $firstPID -or $app.StartTime -le $firstStarted){throw 'Reopen did not create an independent process'}
-  $home=Invoke-ActualUi 'home-restart' (Join-Path $Evidence 'home-restart.json')
+  $homeWitness=Invoke-ActualUi 'home-restart' (Join-Path $Evidence 'home-restart.json')
   $localTree=@(Assert-HomeLocal $app)
-  $report.iterations+=@(@{phase='home-restart';pid=$app.Id;actual_ui=$home;processes=$localTree})
+  $report.iterations+=@(@{phase='home-restart';pid=$app.Id;actual_ui=$homeWitness;processes=$localTree})
   $resume=Invoke-ActualUi 'resume' $resumeOutput $firstOutput
   if($resume.chapter_id -cne $first.chapter_id -or $resume.phases.restarted_partial.index -ne 1 -or $resume.phases.restarted_partial.sha256 -cne $first.phases.partial.sha256){throw 'Native resume identity or decoded bytes changed after restart'}
   $tree=Assert-NoLegacyRuntime $app -RequireState
