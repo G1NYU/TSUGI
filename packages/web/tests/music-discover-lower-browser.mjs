@@ -134,7 +134,30 @@ async function brightDiscoverContrast(page,music,player=false){
 // artwork hidden. This catches a visible seam even when CSS says "transparent".
 async function discoverFeather(page,hero){
   const art=hero.locator('.oto-discover-hero-art'),img=art.locator('img');
-  const box=await art.boundingBox(),image=await img.boundingBox();
+  // Resizing across responsive breakpoints can temporarily detach or hide the
+  // art while the actual renderer commits layout. Wait for the intended,
+  // decoded image and two stable painted frames before sampling real pixels.
+  await art.waitFor({state:'visible'});
+  await img.waitFor({state:'visible'});
+  await img.evaluate(async node=>{await node.decode();await document.fonts.ready;});
+  const geometryHandle=await page.waitForFunction(()=>{
+    const art=document.querySelector('[data-page="music"] .oto-discover-hero-art');
+    const image=art?.querySelector('img');
+    if(!art||!image||!art.isConnected||!image.isConnected)return false;
+    const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
+    const current={box:rect(art),image:rect(image)};
+    if(current.box.width<=0||current.box.height<=0||current.image.width<=0||current.image.height<=0||!image.complete||!image.naturalWidth)return false;
+    // The next animation frame must retain the exact geometry measured above.
+    return new Promise(resolve=>requestAnimationFrame(()=>{
+      if(!art.isConnected||!image.isConnected)return resolve(false);
+      const next={box:rect(art),image:rect(image)};
+      resolve(JSON.stringify(current)===JSON.stringify(next)?next:false);
+    }));
+  },null,{timeout:20000});
+  const geometry=await geometryHandle.jsonValue();
+  await geometryHandle.dispose();
+  const {box,image}=geometry;
+  assert.ok(box.width>0&&box.height>0&&image.width>0&&image.height>0,'real decoded artwork has stable positive dimensions');
   const shot=async()=>(await page.screenshot({scale:'css',animations:'disabled'})).toString('base64');
   const painted=await shot();
   let withoutImage,withoutArt;

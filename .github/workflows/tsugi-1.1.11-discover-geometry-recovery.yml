@@ -1,0 +1,77 @@
+name: TSUGI 1.1.11 exact Discover pixel synchronization QA
+on:
+  push:
+    branches: [research/tsugi-1.1.11-discover-geometry-recovery]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_VERSION: '1.1.11'
+  TSUGI_EDITION: kai
+  TSUGI_DISTRIBUTION: tsugi
+  TSUGI_READER_WEBVIEW_TRIAL: '1'
+  TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+  ORIGINAL_MARKER: 'ef989756554cc4def85fefe202ccefd88f651e3c'
+  ORIGINAL_TREE: 'ec9b6799dd1278f28ede25ebeadc15dcc1ec511c'
+  ORIGINAL_RUN: '52748404865'
+  RENDERER_ID: '18239971994'
+  RENDERER_DIGEST: 'b08eb738b34ea4ec10d042042e943dc6532c3f6788724aeca821d9d4bb5cce15'
+  DISCOVER_TEST_BLOB: '145cbcc42aa6875cae6aceef44dcc603587f39a9'
+jobs:
+  pixel-retake:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$ORIGINAL_MARKER"
+          test "$(git rev-parse HEAD^{tree})" != "$ORIGINAL_TREE"
+          git checkout --detach "$ORIGINAL_MARKER"
+          test "$(git rev-parse HEAD^{tree})" = "$ORIGINAL_TREE"
+          git checkout "$GITHUB_SHA" -- packages/web/tests/music-discover-lower-browser.mjs
+          test "$(git rev-parse :packages/web/tests/music-discover-lower-browser.mjs)" = "$DISCOVER_TEST_BLOB"
+          test "$(git diff --name-only HEAD)" = packages/web/tests/music-discover-lower-browser.mjs
+          node --check packages/web/tests/music-discover-lower-browser.mjs
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - name: Retake actual original renderer pixels only after decoded visible stable geometry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$RENDERER_ID" | jq -e --arg id "$RENDERER_ID" --arg sha "$ORIGINAL_MARKER" --arg run "$ORIGINAL_RUN" --arg digest "sha256:$RENDERER_DIGEST" '(.id|tostring)==$id and .name=="kai-validated-renderer" and .digest==$digest and (.expired|not) and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha' >/dev/null
+          curl --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -o "$RUNNER_TEMP/renderer.zip" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$RENDERER_ID/zip"
+          echo "$RENDERER_DIGEST  $RUNNER_TEMP/renderer.zip" | sha256sum -c
+          mkdir -p packages/web/dist-standalone
+          unzip -q "$RUNNER_TEMP/renderer.zip" -d packages/web/dist-standalone
+          npm install --prefix "$RUNNER_TEMP/kai-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/kai-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/kai-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/kai-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/review-evidence"
+          mkdir -p "$TSUGI_DESIGN_SCREENSHOTS"
+          export TSUGI_BROWSER_VERIFIERS=verifyMusicDiscoverLowerBrowser
+          for i in 1 2; do
+            node packages/web/tests/reader-browser-smoke.mjs | tee "$TSUGI_DESIGN_SCREENSHOTS/discover-$i.log"
+            grep -Fx 'Selected independent browser verifiers (not full smoke): verifyMusicDiscoverLowerBrowser' "$TSUGI_DESIGN_SCREENSHOTS/discover-$i.log"
+            grep -F 'Discover actual painted feather editorial 440' "$TSUGI_DESIGN_SCREENSHOTS/discover-$i.log"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: exact-discover-pixel-synchronization
+          path: ${{ runner.temp }}/review-evidence/
+          if-no-files-found: warn
+          retention-days: 14
