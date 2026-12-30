@@ -11,6 +11,8 @@ publish.workspace = true
 native-reader-experiment = ["dep:rusqlite", "dep:zip", "dep:image"]
 # Private authored-only actual Windows containment, never normal release.
 native-reader-contained-fixture = ["native-reader-experiment", "dep:cc"]
+# Production integration seam; normal builds do not enable it until cutover approval.
+native-reader = ["native-reader-experiment", "dep:cc"]
 # Research branch only. Normal and release builds retain the existing transport.
 resident-music-experiment = []
 # Research only; normal and release playback remain unchanged.

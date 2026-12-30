@@ -12,6 +12,10 @@ pub mod read_native_state;
 pub mod read_native_state_dispatch;
 #[cfg(all(windows,feature="native-reader-contained-fixture"))]
 pub mod read_native_host_lab;
+#[cfg(all(windows,any(feature="native-reader-contained-fixture",feature="native-reader")))]
+pub(crate) mod read_native_host_transport;
+#[cfg(all(windows,feature="native-reader"))]
+pub(crate) mod read_native_host_runtime;
 #[cfg(windows)]
 pub mod backup_store;
 #[cfg(windows)]

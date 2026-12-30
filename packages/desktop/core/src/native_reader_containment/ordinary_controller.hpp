@@ -209,10 +209,17 @@ struct AttributeList {
   ~AttributeList(){if(ptr)DeleteProcThreadAttributeList(ptr);}
   void add(DWORD_PTR k,void* v,SIZE_T n){require(UpdateProcThreadAttribute(ptr,0,k,v,n,nullptr,nullptr)!=0,"attributes entry");}
 };
-enum class AuthoredFixture { PipeV1, MangoV2, MangoCallbackV2, PipeNoRead, PipeStall
+enum class AuthoredFixture { PipeV1, MangoV2, MangoCallbackV2, PipeNoRead, PipeStall, NativeSourceV2
 #ifdef TSUGI_READER_SHARED_RUNTIME_QA
 , SharedProbe
 #endif
+};
+// Private native wrapper owns this value from sealed native approval; it
+// receives no renderer paths and never includes arbitrary command arguments.
+struct NativeSourceInputs {
+    const VerifiedBundle& source;
+    const std::vector<std::wstring>& runtimeClasspath;
+    std::wstring jarRelative;
 };
 #ifdef TSUGI_READER_SHARED_RUNTIME_QA
 struct SharedProbeInputs {
@@ -246,7 +253,7 @@ class OrdinaryChild {
     // Last handle close is still a kernel kill-on-close guard.
   }
 public:
-  OrdinaryChild(const VerifiedBundle& bundle,PSID exactProfile,const fs::path& privateData,AuthoredFixture fixture
+  OrdinaryChild(const VerifiedBundle& bundle,PSID exactProfile,const fs::path& privateData,AuthoredFixture fixture,const NativeSourceInputs* admitted=nullptr
 #ifdef TSUGI_READER_SHARED_RUNTIME_QA
     ,const SharedProbeInputs* probe=nullptr
 #endif
@@ -256,19 +263,24 @@ public:
     require(tokenword(token.h,TokenElevation)==0&&tokenword(token.h,TokenIsAppContainer)==0&&integrity(token.h)==SECURITY_MANDATORY_MEDIUM_RID&&!admin_enabled(token.h),"genuine non-elevated medium parent");
     auto parentUser=tokeninfo(token.h,TokenUser);auto user=reinterpret_cast<TOKEN_USER*>(parentUser.data())->User.Sid;
     const DWORD session=tokenword(token.h,TokenSessionId);require(session!=0,"interactive parent session");
+    require((fixture==AuthoredFixture::NativeSourceV2)==(admitted!=nullptr),"exact native source launch mode");
 #ifdef TSUGI_READER_SHARED_RUNTIME_QA
-    require((fixture==AuthoredFixture::SharedProbe)==(probe!=nullptr),"exact QA probe mode");
+    require((fixture==AuthoredFixture::SharedProbe)==(probe!=nullptr)&&!(admitted&&probe),"exact QA probe mode");
+    const bool shared=admitted||probe;
+#else
+    const bool shared=admitted!=nullptr;
+#endif
     PSID runtimeSid=nullptr;
     struct SidFree{PSID p;~SidFree(){if(p)LocalFree(p);}}sidGuard{nullptr};
-    if(probe){
+    if(shared){
         require(ConvertStringSidToSidW(L"S-1-15-2-1",&runtimeSid)!=0,"public runtime SID");
         sidGuard.p=runtimeSid;
         bundle_.verify_acl(user,runtimeSid);
-        probe->source.verify_acl(user,exactProfile);
-        probe->source.recheck();
-    }else
+        if(admitted){admitted->source.verify_acl(user,exactProfile);admitted->source.recheck();}
+#ifdef TSUGI_READER_SHARED_RUNTIME_QA
+        if(probe){probe->source.verify_acl(user,exactProfile);probe->source.recheck();}
 #endif
-    bundle_.verify_acl(user,exactProfile);
+    }else bundle_.verify_acl(user,exactProfile);
     const auto bundleName=folded(bundle_.root().lexically_normal().generic_wstring())+L"/";
     const auto dataName=folded(privateData.lexically_normal().generic_wstring())+L"/";
     require(bundleName.rfind(dataName,0)!=0&&dataName.rfind(bundleName,0)!=0,"separate immutable/writable roots");
@@ -279,6 +291,22 @@ public:
     bundle_.recheck();
     const auto java=bundle_.file(L"jre/bin/java.exe");
     std::wstring classpath,mainAndArgs,agentArg;
+    if(admitted){
+        auto sourceName=folded(admitted->source.root().generic_wstring())+L"/";
+        require(sourceName.rfind(bundleName,0)!=0&&bundleName.rfind(sourceName,0)!=0&&sourceName.rfind(dataName,0)!=0&&dataName.rfind(sourceName,0)!=0,"separate native source immutable/private roots");
+        require(!admitted->runtimeClasspath.empty()&&admitted->runtimeClasspath.size()<=128,"exact thin native classpath");
+        std::set<std::wstring> unique;
+        for(auto& path:admitted->runtimeClasspath){
+            require(relative(path)&&path.rfind(L"host/",0)==0&&unique.insert(folded(path)).second,"manifest-owned native classpath");
+            if(!classpath.empty())classpath+=L";";classpath+=bundle_.file(path).wstring();
+        }
+        const auto agent=bundle_.file(L"host/agent.jar");
+        require(unique.count(L"host/agent.jar")==1,"exact native terminal agent");
+        agentArg=quote(L"-javaagent:"+agent.wstring())+L" ";
+        const auto jar=admitted->source.file(admitted->jarRelative);
+        const auto sha=admitted->source.sha(admitted->jarRelative);
+        mainAndArgs=L"mango.host.MainKt tsugi-native-reader-pipe "+quote(jar.wstring())+L" "+std::wstring(sha.begin(),sha.end());
+    }else
 #ifdef TSUGI_READER_SHARED_RUNTIME_QA
     if(probe){
         require(!probe->runtimeClasspath.empty()&&probe->runtimeClasspath.size()<=128,"exact thin probe classpath");
@@ -353,6 +381,7 @@ public:
       };
       require(identical(inputRead.h,true)&&identical(outputWrite.h,true)&&identical(errorWrite.h,true)&&!identical(decoy.h,false),"three inherited exact objects and no decoy");
       bundle_.recheck();
+      if(admitted){bundle_.verify_acl(user,runtimeSid);admitted->source.recheck();admitted->source.verify_acl(user,exactProfile);}
 #ifdef TSUGI_READER_SHARED_RUNTIME_QA
       if(probe){bundle_.verify_acl(user,runtimeSid);probe->source.recheck();probe->source.verify_acl(user,exactProfile);}
 #endif

@@ -72,7 +72,7 @@ void exercise(const SharedPublicRuntime& runtime,const VerifiedBundle& source,PS
     std::vector<std::wstring> cp;
     for(auto p:shared_probe_pins::classpath)cp.emplace_back(p);
     SharedProbeInputs inputs{source,cp,peerJar,peerData,nativePrivate};
-    OrdinaryChild child(runtime.bundle(),sid,data,AuthoredFixture::SharedProbe,&inputs);
+    OrdinaryChild child(runtime.bundle(),sid,data,AuthoredFixture::SharedProbe,nullptr,&inputs);
     Handle in(child.take_stdin()),out(child.take_stdout()),err(child.take_stderr());
     in.reset();child.wait_clean(15000);
     // Exact fixture emits under 4 KiB total, so waiting before read cannot

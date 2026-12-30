@@ -10,19 +10,19 @@ use serde_json::Value;
 use std::sync::{Arc,atomic::AtomicBool};
 use std::time::Instant;
 
-pub(super) struct MangaTarget {pub(super) handle:i32,pub(super) locator:String}
-pub(super) struct ChapterTarget {pub(super) manga:MangaTarget,pub(super) handle:i32,pub(super) locator:String}
-pub(super) enum Target {
+pub(crate) struct MangaTarget {pub(crate) handle:i32,pub(crate) locator:String}
+pub(crate) struct ChapterTarget {pub(crate) manga:MangaTarget,pub(crate) handle:i32,pub(crate) locator:String}
+pub(crate) enum Target {
     Catalogue{page:u32,search:Option<String>},
     Details(MangaTarget),
     Pages(ChapterTarget),
     Image{chapter:ChapterTarget,manifest_digest:[u8;32],pages:Vec<Value>,slot:usize},
 }
-pub(super) enum BrokerPlan {
+pub(crate) enum BrokerPlan {
     Reviewed{profile:Arc<ReviewedSourceBroker>,binding:ActorBinding,target:Target},
     Authored{broker:Arc<crate::read_source_broker::SourceBroker>,binding:ActorBinding},
 }
-pub(super) struct Scope<'a>{
+pub(crate) struct Scope<'a>{
     binding:&'a ActorBinding,
     operation:BrokerOperation<'a>,
     authored:bool,
@@ -39,7 +39,11 @@ impl ChapterTarget{
     }
 }
 impl BrokerPlan{
-    pub(super) fn begin(&self,op:Op,source:i64,seq:u64,deadline:Instant)->Result<Scope<'_>,&'static str>{
+    pub(crate) fn matches_binding(&self,expected:&ActorBinding)->bool{
+        let b=match self{Self::Reviewed{binding,..}|Self::Authored{binding,..}=>binding};
+        b.source==expected.source&&b.package_sha256==expected.package_sha256&&b.generation==expected.generation
+    }
+    pub(crate) fn begin(&self,op:Op,source:i64,seq:u64,deadline:Instant)->Result<Scope<'_>,&'static str>{
         match self{
             Self::Reviewed{profile,binding,target}=>{
                 if binding.source!=source{return Err(FAILED)}
@@ -68,7 +72,7 @@ impl BrokerPlan{
     }
 }
 impl Scope<'_>{
-    pub(super) fn callback(&self,frame:&[u8],cancel:&AtomicBool)->Result<Vec<u8>,&'static str>{
+    pub(crate) fn callback(&self,frame:&[u8],cancel:&AtomicBool)->Result<Vec<u8>,&'static str>{
         if self.authored{
             let reply=self.operation.callback_authored(self.binding,frame,cancel).map_err(|_|FAILED)?;
             if reply.refusal.is_none(){log::info!("Native Reader authored contained catalogue callback accepted");}
