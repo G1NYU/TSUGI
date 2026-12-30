@@ -34,3 +34,10 @@ tasks.register("runtimeInventory") {
         out.resolve("compat-jar.txt").writeText(tasks.jar.get().archiveFile.get().asFile.absolutePath)
     }
 }
+
+tasks.processResources {
+    dependsOn(":config-resource-generator:generateServerReference")
+    from(project(":config-resource-generator").layout.buildDirectory.dir("generated/main")) {
+        include("server-reference.conf")
+    }
+}

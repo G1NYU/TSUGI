@@ -238,6 +238,13 @@ path=dst/"mango/host/Main.kt";path.parent.mkdir(parents=True,exist_ok=True);path
 (root/"authored-fixture").mkdir()
 for n in ["Synthetic.java","SyntheticFactory.java","verify.py","LICENSE-Mango","NOTICE-Mango","LICENSE-Suwayomi"]:
     shutil.copyfile(h/n,root/"authored-fixture"/n)
+# Generate exact upstream default configuration as a build-only helper.
+# Do not call server-config-generate's full GraphQL/backup generator.
+gen=root/"config-resource-generator"; gen_src=gen/"src/main/kotlin/suwayomi/tachidesk/server/settings/generation"
+gen_src.mkdir(parents=True)
+shutil.copyfile(up/"server/server-config-generate/src/main/kotlin/suwayomi/tachidesk/server/settings/generation/SettingsConfigFileGenerator.kt",gen_src/"SettingsConfigFileGenerator.kt")
+shutil.copyfile(here/"GenerateCompatConfig.kt",gen_src/"GenerateCompatConfig.kt")
+shutil.copyfile(here/"config-resource-generator.gradle.kts",gen/"build.gradle.kts")
 # No root server application/buildSrc/HTTP server or package manager build.
 check(not (root/"server/build.gradle.kts").exists() and not (root/"buildSrc").exists(),"server project accidentally staged")
 check(not (dst/"suwayomi/tachidesk/Main.kt").exists(),"server launcher accidentally staged")

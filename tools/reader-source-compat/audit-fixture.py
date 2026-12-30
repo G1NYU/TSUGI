@@ -12,7 +12,7 @@ rows=[tuple(line.split("\t")) for line in (data/"artifacts.tsv").read_text().spl
 rows=[("project :compat",(data/"compat-jar.txt").read_text().strip())]+rows
 priority={"project :compat":0,"project :AndroidCompat":1,"project :AndroidCompat:Config":2,"project :server:server-config":3}
 rows.sort(key=lambda r:(priority.get(r[0],4),r[0],r[1]))
-paths=[]; entries=[]; classes=collections.defaultdict(list); versions=collections.defaultdict(set)
+paths=[]; entries=[]; classes=collections.defaultdict(list); versions=collections.defaultdict(set); config_resources=[]
 for index,(coord,raw) in enumerate(rows):
     path=pathlib.Path(raw)
     need(path.is_file(),"missing resolved artifact")
@@ -44,11 +44,17 @@ for index,(coord,raw) in enumerate(rows):
     entries.append({"coordinate":coord,"kind":"jar","path":rel,"bytes":dest.stat().st_size,"sha256":sha(dest),"licenses":lic or [{"name":"NOASSERTION"}]})
     with zipfile.ZipFile(dest) as z:
         for i in z.infolist():
+            if i.filename=="server-reference.conf":
+                config_resources.append({"coordinate":coord,"sha256":hashlib.sha256(z.read(i)).hexdigest(),"bytes":i.file_size})
             n=re.sub(r"^META-INF/versions/[0-9]+/","",i.filename)
             if n.endswith(".class") and n!="module-info.class":
                 classes[n].append({"coordinate":coord,"path":i.filename,"sha256":hashlib.sha256(z.read(i)).hexdigest()})
 need(all(len(v)==1 for v in versions.values()),"multiple resolved module versions")
-bad=[n for n in classes if re.match(r"^(?:io/javalin/|org/eclipse/jetty/|jakarta/servlet/|org/h2/|org/postgresql/|com/zaxxer/hikari/|suwayomi/tachidesk/(?:MainKt|server/(?:ServerSetupKt|JavalinSetup|util/(?:WebInterfaceManager|SystemTray))|graphql/(?:server/(?!primitives/)|controller/|queries/|mutations/|subscriptions/)))",n)]
+generated=project/"config-resource-generator/build/generated/main/server-reference.conf"
+need(generated.is_file() and len(config_resources)==1 and config_resources[0]["coordinate"]=="project :compat" and config_resources[0]["sha256"]==sha(generated),"generated compatibility default missing, duplicated, or changed")
+print("EXACT_GENERATED_CONFIG",config_resources,flush=True)
+
+bad=[n for n in classes if re.match(r"^(?:io/javalin/|org/eclipse/jetty/|jakarta/servlet/|org/h2/|org/postgresql/|com/zaxxer/hikari/|suwayomi/tachidesk/(?:MainKt|server/(?:ServerSetupKt|JavalinSetup|settings/generation/|util/(?:WebInterfaceManager|SystemTray))|graphql/(?:server/(?!primitives/)|controller/|queries/|mutations/|subscriptions/)))",n)]
 overlaps={n:v for n,v in classes.items() if len({x["coordinate"] for x in v})>1}
 # AndroidCompat intentionally provides actual Android implementations in place
 # of Android stub class bodies; keep explicit order in this authored prototype.
@@ -57,7 +63,7 @@ def android_override(n,v):
     a={x["coordinate"] for x in v}
     return n.startswith(("android/","androidx/")) and "project :AndroidCompat" in a and len(a)==2 and any(":android-jar:" in x for x in a)
 unexpected={n:v for n,v in overlaps.items() if not android_override(n,v)}
-witness={"artifactInventory":entries,"forbiddenClasses":bad,"allCrossArtifactDuplicates":overlaps,"unreviewedDuplicates":unexpected,"sourceOnlyBuild":True,"productReady":False,"apkConversionSupported":False,"dynamicDexJarLoading":False}
+witness={"artifactInventory":entries,"generatedConfigResource":config_resources,"forbiddenClasses":bad,"allCrossArtifactDuplicates":overlaps,"unreviewedDuplicates":unexpected,"sourceOnlyBuild":True,"productReady":False,"apkConversionSupported":False,"dynamicDexJarLoading":False}
 (project/"dependency-audit.json").write_text(json.dumps(witness,sort_keys=True,indent=2))
 print("MINIMAL_THIN_RUNTIME",len(entries),"artifacts",len(classes),"classes",len(overlaps),"cross-artifact duplicates",len(unexpected),"unreviewed, forbidden",len(bad),flush=True)
 need(not bad,("forbidden server classes",bad[:20]))

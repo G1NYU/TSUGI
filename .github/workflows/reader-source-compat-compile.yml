@@ -1,4 +1,4 @@
-name: JAR-only source compatibility assembly (authored fixture only)
+name: JAR-only source compatibility with exact build-time defaults
 on:
   push:
     branches: [research/tsugi-reader-source-compat-assembly]
@@ -57,6 +57,7 @@ jobs:
             ${{ runner.temp }}/source-compile.log
             ${{ runner.temp }}/source-fixture.log
             ${{ runner.temp }}/reader-source-compat/dependency-audit.json
+            ${{ runner.temp }}/reader-source-compat/config-resource-generator/build/generated/main/server-reference.conf
             ${{ runner.temp }}/reader-source-compat/thin-authored-bundle/manifest.json
             ${{ runner.temp }}/reader-source-compat/source-inventory.json
             ${{ runner.temp }}/reader-source-compat/**/gradle.lockfile
