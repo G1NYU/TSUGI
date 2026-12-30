@@ -68,6 +68,7 @@ import { chapterGroups, neighboringChapter, readerResumeChapter, nextUnreadChapt
 import { BrushHeading } from '@/components/brush-heading';
 import './yomi.css';
 import './manga-shelf.css';
+import './reader-series-polish.css';
 
 type Nodes<T> = { nodes: T[]; totalCount: number };
 type Store = { indexUrl: string; name: string };
@@ -1506,6 +1507,16 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const detailCatalogue=details?catalogueEntry(details.manga):undefined;
   const detailCoverKeys=details?customCoverKeys(detailCatalogue,details.manga):[];
   const detailSynopsis=details?.manga.description?cleanSynopsis(details.manga.description):'';
+  // Only metadata already present on the exact source/library binding. Do not
+  // infer publication status, year, ratings or dates from chapter availability.
+  const detailGroups=details?chapterGroups(details.chapters):[];
+  const detailReadCount=detailGroups.filter(group=>group.some(chapter=>chapter.isRead)).length;
+  const detailReleaseGroups=details?[...new Set(details.chapters.map(chapter=>chapter.scanlator?.trim()).filter((value):value is string=>!!value))]:[];
+  const detailSource=details?sources.find(item=>item.id===details.manga.sourceId):undefined;
+  const detailFormat=details?.manga.genre?.find(genre=>/^(manga|manhwa|manhua|one shot)$/i.test(genre));
+  const detailPublication=detailCatalogue?.mal?{provider:'MAL',total:detailCatalogue.mal.total,volumes:detailCatalogue.mal.volumesTotal,id:detailCatalogue.mal.malId}:
+    detailCatalogue?.anilist?{provider:'AniList',total:detailCatalogue.anilist.total,volumes:detailCatalogue.anilist.volumesTotal,id:detailCatalogue.anilist.anilistId}:undefined;
+
   const detailLibraryAction=details&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => {
     const inLibrary=!details.manga.inLibrary;
     const current=safeLoadMalCollection();
@@ -1615,8 +1626,19 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         <SeriesArtwork key={JSON.stringify([details.manga.id,details.manga.title,details.manga.author,details.manga.artist,details.manga.thumbnailUrl])} manga={details.manga} imported={catalogueEntry(details.manga)} visible={visible} fallbackEnabled={visible && coverFallback}/>
         <div className="min-w-0">
           <BrushHeading as="h2" className="text-3xl font-semibold tracking-tight">{details.manga.title}</BrushHeading>
-          {details.manga.author && <p className="mt-2 text-[--tsugi-muted]">{details.manga.author}</p>}
-          {details.manga.genre?.length ? <div className="my-3 flex flex-wrap gap-2 text-xs text-[--tsugi-muted]">{details.manga.genre.map((genre) => <span className="tsugi-manga-genre" key={genre}>{genre}</span>)}</div> : null}
+          {(details.manga.author||details.manga.artist)&&<div className="reader-series-credits">
+            {details.manga.author&&<span><small><Trans>Story</Trans></small> <strong>{details.manga.author}</strong></span>}
+            {details.manga.artist&&details.manga.artist!==details.manga.author&&<span><small><Trans>Art</Trans></small> <strong>{details.manga.artist}</strong></span>}
+          </div>}
+          <div className="reader-series-meta">
+            {detailFormat&&<span>{detailFormat}</span>}
+            <span className="reader-series-count"><FiBookOpen aria-hidden/><strong>{detailGroups.length}</strong> <Trans>source chapters</Trans></span>
+            {details.manga.inLibrary&&<span className="reader-series-saved"><FiBookmark aria-hidden/><Trans>In library</Trans></span>}
+            {detailSource?.lang&&<span>{languageLabel(detailSource.lang)}</span>}
+            {detailSource&&<span>{detailSource.displayName||detailSource.name}</span>}
+          </div>
+          {details.manga.genre?.filter(genre=>genre!==detailFormat).length ? <div className="reader-series-genres">{details.manga.genre.filter(genre=>genre!==detailFormat).map((genre) => <span className="tsugi-manga-genre" key={genre}>{genre}</span>)}</div> : null}
+          {detailSynopsis&&<div className="reader-series-intro"><p>{detailSynopsis.length>285?detailSynopsis.slice(0,285).trimEnd()+'…':detailSynopsis}</p>{detailSynopsis.length>285&&<a href="#reader-series-synopsis"><Trans>About this story</Trans><FiChevronRight aria-hidden/></a>}</div>}
           <MangaReadingPosition chapters={details.chapters} lastChapterId={details.manga.lastReadChapter?.id}/>
           <div className="tsugi-series-actions">
             {details.chapters.length > 0 && <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void run(async () => { const target = readerResumeChapter(details.chapters, details.manga.lastReadChapter?.id); if (target) await openChapter(target, details.manga); else chooseReaderChapter(details.chapters); })}><FiBookOpen aria-hidden /><span><Trans id="Start or resume reading">Start or resume reading</Trans></span></button>}
@@ -1624,7 +1646,6 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             <button type="button" className="tsugi-read-action reader-manga-tracking" aria-expanded={trackingOpen} disabled={busy} onClick={() => setTrackingOpen(!trackingOpen)}><Trans id="Tracking">Tracking</Trans></button>
             {(!details.manga.inLibrary||!detailCoverKeys.length)&&detailLibraryAction}
           </div>
-          <MangaChapterJump key={String(details.manga.id)} chapters={details.chapters} lastChapterId={details.manga.lastReadChapter?.id} disabled={busy} onOpen={chapter=>void run(()=>openChapter(chapter,details.manga))} onVersions={jumpToChapterVersions}/>
           {details.manga.inLibrary&&<CustomCoverEditor keys={detailCoverKeys} disabled={busy} onRefresh={detailCatalogue?()=>refreshCatalogueJacket(detailCatalogue):undefined} trailingAction={detailLibraryAction}/>}
         </div>
       </aside>
@@ -1634,8 +1655,11 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       <div className="tsugi-reading-list-header"><h3 className="reader-chapter-heading"><Trans id="Chapters">Chapters</Trans> <span data-count-badge="heading" className="reader-chapter-count">{chapterRows.length}</span></h3><div className="tsugi-reading-filters"><label className="tsugi-reading-global reader-manga-chapter-search" data-tsugi-search="compact"><FiSearch aria-hidden/><input data-reader-chapter-filter="" value={chapterFilter} onChange={(event) => setChapterFilter(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} /></label><select className="tsugi-read-input" aria-label={t({ id: "Chapter status", message: "Chapter status" })} value={chapterState} onChange={(event) => setChapterState(event.target.value as typeof chapterState)}><option value="all"><Trans id="All chapters">All chapters</Trans></option><option value="unread"><Trans id="Unread">Unread</Trans></option><option value="read"><Trans id="Read">Read</Trans></option><option value="bookmarked"><Trans id="Bookmarked">Bookmarked</Trans></option></select><button className="tsugi-read-action" onClick={() => setChapterOrder(chapterOrder === 'asc' ? 'desc' : 'asc')}>{chapterOrder === 'asc' ? t({ id: "Oldest first", message: "Oldest first" }) : t({ id: "Newest first", message: "Newest first" })}</button></div></div>
       {!details.chapters.length && <p><Trans id="No chapters found.">No chapters found.</Trans></p>}
       {!chapterRows.length && details.chapters.length > 0 && <p className="py-6 text-[--tsugi-muted]"><Trans id="No chapters match your filters.">No chapters match your filters.</Trans></p>}
+      {!!details.chapters.length&&<details className="reader-chapter-jump-disclosure" key={String(details.manga.id)}><summary><FiGrid aria-hidden/><Trans>Jump to chapter</Trans><span>{detailGroups.length}</span><FiChevronRight aria-hidden/></summary><MangaChapterJump key={String(details.manga.id)} chapters={details.chapters} lastChapterId={details.manga.lastReadChapter?.id} disabled={busy} onOpen={chapter=>void run(()=>openChapter(chapter,details.manga))} onVersions={jumpToChapterVersions}/></details>}
+      <div className="reader-chapter-operations">
       {!!details.chapters.length && <div className="reader-chapter-download-tools"><button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy} onClick={() => void run(() => refreshChapterDownloads(Number(details.manga.id)))}><FiRefreshCw aria-hidden /><Trans id="Refresh download status">Refresh download status</Trans></button><button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy} onClick={() => switchTab('downloads')}><BrushDownload aria-hidden /><Trans id="View Downloads">View Downloads</Trans></button></div>}
       {!!details.chapters.length && details.manga.sourceId !== '0' && <MangaDownloadTools key={JSON.stringify([details.manga.id,details.manga.sourceId,details.manga.readerIdentity])} disabled={busy || downloads.snapshot.busy || !!details.refreshWarning} prepare={prepareMangaDownload} download={confirmMangaDownload}/>}
+      </div>
       {(downloadSelectionAttempted || downloads.snapshot.notice === 'uncertain') && <div className="my-3"><DownloadFeedback snapshot={downloads.snapshot} /></div>}
       {!!chapterRows.length && <div className="tsugi-chapter-selection">
         <label><span className="reader-chapter-check-hit"><input type="checkbox"
@@ -1663,20 +1687,34 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <label className="reader-chapter-check-hit"><input type="checkbox" checked={selectedChapterIds.has(chapter.id)} disabled={busy}
             aria-label={t({ id: "Select chapter", message: "Select chapter" }) + ' ' + chapter.name}
             onChange={event=>setSelectedChapters(ids=>event.target.checked?[...ids,chapter.id]:ids.filter(id=>id!==chapter.id))} /></label>
-          <button data-reader-chapter-id={chapter.id} className="tsugi-read-row tsugi-chapter-row" disabled={busy} onClick={() => void run(() => openChapter(chapter, details.manga))}><span className="reader-chapter-main">{Number.isFinite(chapter.chapterNumber)&&<span className="reader-chapter-number" aria-hidden="true">{String(chapter.chapterNumber).padStart(2,'0')}</span>}<span><span className="block font-medium">{chapter.name}</span><span className="text-xs text-[--tsugi-muted]">{chapter.scanlator || (group.length > 1 ? t({ id: "Unknown translation group", message: "Unknown translation group" }) : '')}</span></span></span><span className="manga-chapter-status text-right text-xs text-[--tsugi-muted]">{chapter.isDownloaded === true && <span className="block" data-chapter-downloaded={chapter.id}><Trans id="Downloaded">Downloaded</Trans></span>}{chapter.isRead ? t({ id: "Read", message: "Read" }) : chapter.lastPageRead > 0 ? t({ id: "Resume", message: "Resume" }) : t({ id: "Unread", message: "Unread" })}</span></button>
+          <button data-reader-chapter-id={chapter.id} className="tsugi-read-row tsugi-chapter-row" disabled={busy} onClick={() => void run(() => openChapter(chapter, details.manga))}><span className="reader-chapter-main"><span className="reader-chapter-number" aria-hidden="true">{Number.isFinite(chapter.chapterNumber)?String(chapter.chapterNumber).padStart(2,'0'):''}</span><span className="reader-chapter-title font-medium">{chapter.name}</span><span className="reader-chapter-release text-xs text-[--tsugi-muted]">{chapter.scanlator || (group.length > 1 ? t({ id: "Unknown translation group", message: "Unknown translation group" }) : '')}</span></span><span className="manga-chapter-status text-right text-xs text-[--tsugi-muted]">{chapter.isDownloaded === true && <span className="reader-downloaded-mark" data-chapter-downloaded={chapter.id}><FiCheck aria-hidden/><Trans id="Downloaded">Downloaded</Trans></span>}<span className="reader-chapter-state">{chapter.isRead ? t({ id: "Read", message: "Read" }) : chapter.lastPageRead > 0 ? t({ id: "Resume", message: "Resume" }) : t({ id: "Unread", message: "Unread" })}</span>{!chapter.isRead&&chapter.lastPageRead>0&&chapter.pageCount>0&&<small>{Math.min(chapter.lastPageRead+1,chapter.pageCount)} / {chapter.pageCount}</small>}</span></button>
           <button className="tsugi-reader-icon" disabled={busy} aria-pressed={!!chapter.isBookmarked} aria-label={chapter.isBookmarked ? t({ id: "Remove bookmark", message: "Remove bookmark" }) : t({ id: "Bookmark chapter", message: "Bookmark chapter" })} onClick={() => void run(() => changeChapters([chapter.id], { bookmarked: !chapter.isBookmarked }))}><FiBookmark aria-hidden /></button>
           {details.manga.sourceId!=='0'&&<button type="button" className="tsugi-reader-icon" disabled={busy || downloads.snapshot.busy || chapter.isDownloaded === true || mangaDownloadLocked(chapter) || knownMangaDownloadQueue.has(chapter.id) || (downloads.snapshot.notice === 'uncertain' && !!downloads.snapshot.error)} aria-label={t({ id: "Download chapter", message: "Download chapter" }) + ' ' + chapter.name} onClick={() => void downloadSelected([chapter.id], false)}><BrushDownload aria-hidden /></button>}
         </div>;
         return group.length === 1 ? chapterRow(first) : <details key={first.id} className="tsugi-chapter-versions"><summary><span className="font-medium">{first.name}</span><span className="text-xs text-[--tsugi-muted]">{group.length} <Trans id="versions">versions</Trans></span></summary><div className="manga-version-rows">{group.map(chapterRow)}</div></details>;
       })}
       </div>
-      <aside className="yomi-series-summary">
+      <aside className="yomi-series-summary reader-series-inspector" id="reader-series-synopsis">
         <h3><Trans id="About this story">About this story</Trans></h3>
         {detailSynopsis ? <div className="yomi-series-synopsis">
           <p className="whitespace-pre-wrap">{expandedSynopsis || detailSynopsis.length<=650 ? detailSynopsis : detailSynopsis.slice(0,650)+'…'}</p>
           {detailSynopsis.length > 650 && <button className="tsugi-library-action mt-2" onClick={() => setExpandedSynopsis(!expandedSynopsis)}>{expandedSynopsis ? t({ id: "Show less", message: "Show less" }) : t({ id: "Read more", message: "Read more" })}</button>}
         </div> : <p className="text-sm text-[--tsugi-muted]"><Trans id="No synopsis is available from this source.">No synopsis is available from this source.</Trans></p>}
-        <dl className="yomi-facts"><div><dt><Trans id="Chapters">Chapters</Trans></dt><dd>{chapterGroups(details.chapters).length}</dd></div><div><dt><Trans id="Read">Read</Trans></dt><dd>{chapterGroups(details.chapters).filter(group => group.some(chapter => chapter.isRead)).length}</dd></div>{details.manga.artist && <div><dt><Trans id="Artist">Artist</Trans></dt><dd>{details.manga.artist}</dd></div>}</dl>
+        <section className="reader-series-details">
+          <h3><Trans>Series details</Trans></h3>
+          <dl className="yomi-facts">
+            <div><dt><Trans>Source chapters</Trans></dt><dd>{detailGroups.length}</dd></div>
+            <div><dt><Trans>Read</Trans></dt><dd>{detailReadCount} / {detailGroups.length}</dd></div>
+            {details.chapters.length!==detailGroups.length&&<div><dt><Trans>Available releases</Trans></dt><dd>{details.chapters.length}</dd></div>}
+            {detailFormat&&<div><dt><Trans>Format</Trans></dt><dd>{detailFormat}</dd></div>}
+            {detailSource&&<div><dt><Trans>Source</Trans></dt><dd>{detailSource.displayName||detailSource.name}</dd></div>}
+            {detailSource?.lang&&<div><dt><Trans>Language</Trans></dt><dd>{languageLabel(detailSource.lang)}</dd></div>}
+            {detailReleaseGroups.length>0&&<div><dt><Trans>Release groups</Trans></dt><dd>{detailReleaseGroups.join(' · ')}</dd></div>}
+            {details.manga.author&&<div><dt><Trans>Story</Trans></dt><dd>{details.manga.author}</dd></div>}
+            {details.manga.artist&&details.manga.artist!==details.manga.author&&<div><dt><Trans>Art</Trans></dt><dd>{details.manga.artist}</dd></div>}
+          </dl>
+          {detailPublication&&<div className="reader-series-provider"><a href={detailPublication.provider==='MAL'?('https://myanimelist.net/manga/'+detailPublication.id):('https://anilist.co/manga/'+detailPublication.id)} target="_blank" rel="noopener noreferrer">{detailPublication.provider}<FiChevronRight aria-hidden/></a>{detailPublication.total>0&&<span>{detailPublication.total} <Trans>published chapters</Trans></span>}{detailPublication.volumes>0&&<span>{detailPublication.volumes} <Trans>volumes</Trans></span>}</div>}
+        </section>
       </aside>
       </div>
       </div>
