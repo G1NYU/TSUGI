@@ -19,6 +19,7 @@
 #pragma comment(lib,"userenv.lib")
 #pragma comment(lib,"advapi32.lib")
 #pragma comment(lib,"ws2_32.lib")
+#pragma comment(lib,"kernelbase.lib")
 namespace fs=std::filesystem;
 static void check(bool ok,const char* what) { if(!ok){ std::fprintf(stderr,"%s: Win32=%lu\n",what,GetLastError()); throw std::runtime_error(what); } }
 struct Handle { HANDLE h=nullptr; Handle()=default; explicit Handle(HANDLE value):h(value){} ~Handle(){if(h&&h!=INVALID_HANDLE_VALUE)CloseHandle(h);} Handle(const Handle&)=delete; Handle& operator=(const Handle&)=delete; };
@@ -64,13 +65,13 @@ static void milestone(const fs::path& root,bool lpac,const char* step){
   // Never grant extra access for diagnostics.
   const auto file=root/L"data"/(lpac?L"lpac-progress.txt":L"app-progress.txt");
   Handle h(CreateFileW(file.c_str(),FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr));
-  if(h.h!=INVALID_HANDLE_VALUE){WriteFile(h.h,line.data(),(DWORD)line.size(),&written,nullptr);FlushFileBuffers(h.h);}
+  if(h.h!=INVALID_HANDLE_VALUE)WriteFile(h.h,line.data(),(DWORD)line.size(),&written,nullptr);
 }
 static int child(int argc,wchar_t**argv){
-  check(argc==9,"child args");
+  check(argc==8,"child args");
   const fs::path root=argv[2];const DWORD pid=std::stoul(argv[3]);const auto port=(unsigned short)std::stoul(argv[4]);
   const std::wstring registry=argv[5], expectedSid=argv[6];
-  const bool lpac=std::wstring(argv[7])==L"lpac"; const uintptr_t decoy=std::stoull(argv[8]);
+  const bool lpac=std::wstring(argv[7])==L"lpac";
   milestone(root,lpac,"entered");
   Handle token;check(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"child token");
   auto caps=tokeninfo(token.h,TokenCapabilities);auto package=tokeninfo(token.h,TokenAppContainerSid);
@@ -86,7 +87,6 @@ static int child(int argc,wchar_t**argv){
   char ping[4]{};DWORD received=0;check(ReadFile(GetStdHandle(STD_INPUT_HANDLE),ping,4,&received,nullptr)!=0,"stdin");
   milestone(root,lpac,"after-stdin");
   const bool pipe=received==4&&std::string(ping,4)=="PING";
-  DWORD decoyFlags=0;const DWORD decoyStatus=GetHandleInformation((HANDLE)decoy,&decoyFlags)?0:GetLastError();
   milestone(root,lpac,"before-files");
   const DWORD allowed=read_file(root/L"allowed.txt"), privateRead=read_file(root/L"private.txt"), allApps=read_file(root/L"all-apps.txt");
   const DWORD writeStage=try_write_existing(root/L"allowed.txt");
@@ -107,10 +107,10 @@ static int child(int argc,wchar_t**argv){
   BOOL spawned=CreateProcessW(exe.c_str(),command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,root.c_str(),&si,&pi);
   DWORD spawn=spawned?0:GetLastError();if(spawned){CloseHandle(pi.hThread);WaitForSingleObject(pi.hProcess,2000);CloseHandle(pi.hProcess);}
   milestone(root,lpac,"after-spawn");
-  std::printf("mode=%s appcontainer=%lu capabilities=%lu elevated=%lu integrity=0x%lx admin=%d sidMatch=%d stdin=%d decoy=%lu allowed=%lu private=%lu allApps=%lu stageWrite=%lu stageCreate=%lu dataWrite=%lu registryRead=%ld registryWrite=%ld parentRead=%lu parentWrite=%lu parentDup=%lu loopback=%d spawn=%lu\n",
-    lpac?"lpac":"appcontainer",app,count,elevated,il,(int)adminEnabled,(int)(actualSid==expectedSid),(int)pipe,decoyStatus,allowed,privateRead,allApps,writeStage,newStage,writeProfile,regRead,regWrite,process,processWrite,processDup,network,spawn);
+  std::printf("mode=%s appcontainer=%lu capabilities=%lu elevated=%lu integrity=0x%lx admin=%d sidMatch=%d stdin=%d allowed=%lu private=%lu allApps=%lu stageWrite=%lu stageCreate=%lu dataWrite=%lu registryRead=%ld registryWrite=%ld parentRead=%lu parentWrite=%lu parentDup=%lu loopback=%d spawn=%lu\n",
+    lpac?"lpac":"appcontainer",app,count,elevated,il,(int)adminEnabled,(int)(actualSid==expectedSid),(int)pipe,allowed,privateRead,allApps,writeStage,newStage,writeProfile,regRead,regWrite,process,processWrite,processDup,network,spawn);
   std::fflush(stdout);
-  bool ok=app==1&&count==0&&elevated==0&&il==SECURITY_MANDATORY_LOW_RID&&!adminEnabled&&actualSid==expectedSid&&pipe&&decoyStatus!=0
+  bool ok=app==1&&count==0&&elevated==0&&il==SECURITY_MANDATORY_LOW_RID&&!adminEnabled&&actualSid==expectedSid&&pipe
     &&allowed==0&&privateRead==ERROR_ACCESS_DENIED&&allApps==(lpac?ERROR_ACCESS_DENIED:0)&&writeStage==ERROR_ACCESS_DENIED&&newStage==ERROR_ACCESS_DENIED
     &&writeProfile==0&&regRead!=ERROR_SUCCESS&&regWrite!=ERROR_SUCCESS&&process==ERROR_ACCESS_DENIED&&processWrite==ERROR_ACCESS_DENIED&&processDup==ERROR_ACCESS_DENIED&&network==WSAEACCES&&spawn!=0;
   return ok?0:10;
@@ -145,7 +145,7 @@ static void run(const fs::path& root,Profile& profile,const std::wstring& regist
   lim.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE|JOB_OBJECT_LIMIT_ACTIVE_PROCESS;lim.BasicLimitInformation.ActiveProcessLimit=1;
   check(SetInformationJobObject(job.h,JobObjectExtendedLimitInformation,&lim,sizeof(lim))!=0,"job limits");
   auto exe=root/L"containment.exe";
-  auto line=quote(exe.wstring())+L" --child "+quote(root.wstring())+L" "+std::to_wstring(GetCurrentProcessId())+L" "+std::to_wstring(port)+L" "+quote(registry)+L" "+quote(sidstr(profile.sid))+L" "+(lpac?L"lpac":L"app")+L" "+std::to_wstring((uintptr_t)decoy.h);
+  auto line=quote(exe.wstring())+L" --child "+quote(root.wstring())+L" "+std::to_wstring(GetCurrentProcessId())+L" "+std::to_wstring(port)+L" "+quote(registry)+L" "+quote(sidstr(profile.sid))+L" "+(lpac?L"lpac":L"app");
   // Explicit disposable environment. Do not send the runner's inherited secrets
   // or user-home paths to the sandbox. Windows may reroute its own AC paths.
   wchar_t windows[32768]{};DWORD wn=GetWindowsDirectoryW(windows,32768);check(wn>0&&wn<32768,"Windows directory");
@@ -164,6 +164,19 @@ static void run(const fs::path& root,Profile& profile,const std::wstring& regist
   auto tApp=tokenword(restricted.h,TokenIsAppContainer),tElevation=tokenword(restricted.h,TokenElevation),tIL=integrity(restricted.h);
   std::printf("pre-resume mode=%s appcontainer=%lu caps=%lu elevated=%lu integrity=0x%lx sidMatch=%d\n",lpac?"lpac":"appcontainer",tApp,tCount,tElevation,tIL,(int)(tSid==sidstr(profile.sid)));std::fflush(stdout);
   check(tApp==1&&tCount==0&&tElevation==0&&tIL==SECURITY_MANDATORY_LOW_RID&&tSid==sidstr(profile.sid),"pre-resume token proof");
+  // Check real kernel object identity before any child code can allocate
+  // or recycle handle slots; no arbitrary parent-handle number sent to child.
+  auto identical=[&](HANDLE expected,bool mustExist){
+    Handle duplicate;
+    if(!DuplicateHandle(process.h,expected,GetCurrentProcess(),&duplicate.h,0,FALSE,DUPLICATE_SAME_ACCESS)){
+      const DWORD error=GetLastError();
+      check(!mustExist&&error==ERROR_INVALID_HANDLE,"duplicate child's handle witness");return false;
+    }
+    return CompareObjectHandles(expected,duplicate.h)!=0;
+  };
+  const bool stdinMatch=identical(inRead.h,true),stdoutMatch=identical(outWrite.h,true),decoyMatch=identical(decoy.h,false);
+  std::printf("pre-resume inherited stdinMatch=%d stdoutMatch=%d decoyMatch=%d\n",(int)stdinMatch,(int)stdoutMatch,(int)decoyMatch);std::fflush(stdout);
+  check(stdinMatch&&stdoutMatch&&!decoyMatch,"exact inherited handle-list witness");
   const DWORD resumeCount=ResumeThread(thread.h);
   std::printf("resume prior suspend count=%lu\n",resumeCount);std::fflush(stdout);
   check(resumeCount==1,"ResumeThread exact count");
