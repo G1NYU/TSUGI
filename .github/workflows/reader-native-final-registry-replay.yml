@@ -1,0 +1,108 @@
+name: Private exact native Reader final registry rerun
+on:
+  push:
+    branches: [research/tsugi-native-reader-final-registry-replay]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_EDITION: kai
+  TSUGI_DISTRIBUTION: tsugi
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: |
+          test "$(git rev-parse e49f0bd931a8fdbe119aee1392dcde791c714056^{tree})" = c562c901ee7e55b873702ccbf1e20a159274d753
+          test "$(git diff --name-only e49f0bd931a8fdbe119aee1392dcde791c714056 HEAD)" =       - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify and extract exact immutable rendered app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18263396274 > "$RUNNER_TEMP/receipt.json"
+          python -c 'import json,sys;r=json.load(open(sys.argv[1]));assert r["name"]=="native-reader-final-verified-renderer" and r["workflow_run"]["id"]==52804234337 and r["size_in_bytes"]==35378123 and r["digest"]=="sha256:35d475cf89000a0f095c09898a1856095f95b306bdf79c528b3c4e2f776d2d72"' "$RUNNER_TEMP/receipt.json"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18263396274/zip -o "$RUNNER_TEMP/renderer.zip"
+          echo "35d475cf89000a0f095c09898a1856095f95b306bdf79c528b3c4e2f776d2d72  $RUNNER_TEMP/renderer.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/renderer.zip" "$RUNNER_TEMP/renderer" <<'PY'
+          import sys,zipfile,pathlib,stat
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for item in z.infolist():
+                  p=pathlib.PurePosixPath(item.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and not stat.S_ISLNK(item.external_attr>>16)
+              assert z.testzip() is None
+              z.extractall(sys.argv[2])
+          PY
+      - name: Replay exact already-built renderer with uninstall state diagnostics
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/series-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/series-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory "$RUNNER_TEMP/renderer" > "$RUNNER_TEMP/series-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/series-browser/node_modules/playwright/index.mjs"
+          mkdir -p "$RUNNER_TEMP/preview"
+          TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/preview" TSUGI_BROWSER_VERIFIERS=verifyNativeReaderRegistryBrowser node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-reader-final-registry-replay-evidence
+          path: ${{ runner.temp }}/preview/
+          if-no-files-found: warn
+          retention-days: 7
+.github/workflows/reader-native-final-registry-replay.yml\npackages/web/tests/native-reader-registry-browser.mjs'
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify and extract exact immutable rendered app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18263396274 > "$RUNNER_TEMP/receipt.json"
+          python -c 'import json,sys;r=json.load(open(sys.argv[1]));assert r["name"]=="native-reader-final-verified-renderer" and r["workflow_run"]["id"]==52804234337 and r["size_in_bytes"]==35378123 and r["digest"]=="sha256:35d475cf89000a0f095c09898a1856095f95b306bdf79c528b3c4e2f776d2d72"' "$RUNNER_TEMP/receipt.json"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18263396274/zip -o "$RUNNER_TEMP/renderer.zip"
+          echo "35d475cf89000a0f095c09898a1856095f95b306bdf79c528b3c4e2f776d2d72  $RUNNER_TEMP/renderer.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/renderer.zip" "$RUNNER_TEMP/renderer" <<'PY'
+          import sys,zipfile,pathlib,stat
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for item in z.infolist():
+                  p=pathlib.PurePosixPath(item.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and not stat.S_ISLNK(item.external_attr>>16)
+              assert z.testzip() is None
+              z.extractall(sys.argv[2])
+          PY
+      - name: Replay exact already-built renderer with uninstall state diagnostics
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/series-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/series-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory "$RUNNER_TEMP/renderer" > "$RUNNER_TEMP/series-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/series-browser/node_modules/playwright/index.mjs"
+          mkdir -p "$RUNNER_TEMP/preview"
+          TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/preview" TSUGI_BROWSER_VERIFIERS=verifyNativeReaderRegistryBrowser node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-reader-final-registry-replay-evidence
+          path: ${{ runner.temp }}/preview/
+          if-no-files-found: warn
+          retention-days: 7

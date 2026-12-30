@@ -155,8 +155,17 @@ export async function verifyNativeReaderRegistryBrowser({browser,origin,installD
     await select.getByRole('button',{name:'Extensions',exact:true}).click();
     await page.evaluate(()=>window.__nativeRegistryFixture.uninstallApproval=true);
     await pkg('review').getByRole('button',{name:'Uninstall',exact:true}).click();
-    await page.getByText('Extension uninstalled. Your reading data and downloads were kept.',{exact:true}).waitFor();
-    await pkg('review').getByRole('button',{name:'Review and install',exact:true}).waitFor();
+    try {
+      await page.waitForFunction(()=>window.__nativeRegistryFixture.requests.filter(a=>a.kind==='uninstall-extension').length===2);
+      assert.equal(await page.evaluate(()=>window.__nativeRegistryFixture.rows[1].isInstalled),false,'Native fixture actually processed the exact uninstall');
+      await pkg('review').getByRole('button',{name:'Review and install',exact:true}).waitFor();
+      await page.getByText('Extension uninstalled. Your reading data and downloads were kept.',{exact:true}).waitFor();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'native-reader-uninstall-complete.png')});
+    } catch(error) {
+      console.error('UNINSTALL-DIAGNOSTIC',JSON.stringify(await page.evaluate(()=>({calls:window.__nativeRegistryFixture.requests.filter(a=>a.kind==='uninstall-extension'),state:window.__nativeRegistryFixture.rows[1],approval:window.__nativeRegistryFixture.uninstallApproval,row:document.querySelector('[data-extension-package="org.tsugi.fixture.review"]')?.innerText,toasts:[...document.querySelectorAll('[data-sonner-toast]')].map(e=>({text:e.innerText,rect:e.getBoundingClientRect().toJSON()})),alerts:[...document.querySelectorAll('[role=alert]')].map(e=>e.innerText)}))));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'native-reader-uninstall-failure.png')});
+      throw error;
+    }
     assert.deepEqual(await requests('uninstall-extension'),[{kind:'uninstall-extension',package:'org.tsugi.fixture.review'},{kind:'uninstall-extension',package:'org.tsugi.fixture.review'}]);
     await select.getByRole('button',{name:'Browse',exact:true}).click();
     await page.getByRole('button',{name:'Sources',exact:true}).click();
