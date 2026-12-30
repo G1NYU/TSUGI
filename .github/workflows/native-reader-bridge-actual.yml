@@ -1,4 +1,5 @@
 name: Private actual authored native Reader consent and combined renderer acceptance
+# Genuine native inventory witness: UI hides Local pseudo-source by design.
 on:
   push:
     branches: [research/tsugi-native-reader-registry-consent-qa]
