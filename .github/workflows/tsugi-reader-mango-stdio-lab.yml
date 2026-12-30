@@ -1,0 +1,56 @@
+name: Reader actual adapted Mango stdio signed fixture
+on:
+  push:
+    branches: [research/tsugi-reader-mango-stdio-lab-4]
+permissions:
+  contents: read
+jobs:
+  owned-host:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require only isolated authored-fixture adaptation
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^).Trim() -cne '8383994dd0a94ab5f0ef6801a61ac1da1d028799') {throw 'Wrong exact experimental actor ancestor'}
+          $changes=@(git diff --name-only HEAD^ HEAD)
+          if ($changes.Count -ne 11 -or @($changes | Where-Object {$_ -ne '.github/workflows/tsugi-reader-mango-stdio-lab.yml' -and $_ -notlike 'tools/tsugi-reader-mango-stdio-lab/*'}).Count -ne 0) {throw 'Unexpected production changes'}
+          $main=Get-Content -Raw -LiteralPath tools/tsugi-reader-mango-stdio-lab/Main.kt
+          if ($main -match 'HttpServer|HttpExchange|MANGO_HOST_WATCH_STDIN|MANGO_HOST_TOKEN|MANGO_HOST_READY') {throw 'Residual HTTP transport'}
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify pinned trusted runtime and compile exact adapted host plus signed authored fixture
+        run: python tools/tsugi-reader-mango-stdio-lab/setup.py
+      - name: Upload immutable disposable fixture bundle for independent containment QA
+        uses: actions/upload-artifact@v7
+        with:
+          name: adapted-mango-fixture-bundle
+          path: ${{ runner.temp }}/tsugi-mango-pipe-build/bundle
+          compression-level: 0
+          include-hidden-files: true
+          retention-days: 1
+      - name: Actual Windows direct stdio lifecycle through adapted Mango and signed HttpSource
+        run: |
+          $result=python tools/tsugi-reader-mango-stdio-lab/verify.py
+          $code=$LASTEXITCODE
+          $result | Set-Content -LiteralPath "$env:RUNNER_TEMP/mango-stdio.log" -Encoding utf8
+          $result | Write-Host
+          if ($code -ne 0 -or -not ($result -match 'MANGO_PIPE_ACTUAL_SIGNED_FIXTURE_OK') -or -not ($result -match 'MANGO_PIPE_REFUSED_oversized') -or -not ($result -match 'MANGO_PIPE_REFUSED_FIXTURE_DIGEST') -or -not ($result -match 'MANGO_PIPE_PATCHED_ROOT_ORIGIN_AND_ABI_OK')) {throw 'Adapted host probe failed'}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: adapted-mango-direct-stdio-proof
+          path: ${{ runner.temp }}/mango-stdio.log
+          if-no-files-found: warn
