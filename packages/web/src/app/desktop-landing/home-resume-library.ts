@@ -78,7 +78,7 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
       }
       setBooks({status:'ready',rows,art});
     }).catch(()=>{if(active)setBooks(failed);});
-    if(canManga)void readRequest<unknown>({kind:'history'}).then(value=>{
+    if(canManga)void readRequest<unknown>({kind:'history',home:true}).then(value=>{
       if(active)setManga({status:'ready',rows:mangaResumeRows(value)});
     }).catch(()=>{if(active)setManga(failed);});
     if(canNovels)void (async()=>{

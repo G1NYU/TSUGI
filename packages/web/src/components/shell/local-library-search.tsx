@@ -4,7 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import { TsugiIcon, type TsugiIconName } from '@/components/tsugi-icons';
 import { SpotlightField } from './search-controls';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
-import { searchLocalLibrary, type LibrarySearchRecord } from '@/lib/local-library-search';
+import { indexLocalLibrary, searchIndexedLocalLibrary, type LibrarySearchRecord } from '@/lib/local-library-search';
 import { readLocalLibrary, type LibrarySnapshot } from '@/lib/local-library-read';
 import { useWorkspaceScope, workspaceScope, readMemory, rememberAction, toggleActionPin, canRememberAction, orderedActions } from '@/lib/workspace-navigation-memory';
 import './local-library-search.css';
@@ -63,7 +63,8 @@ export function LocalLibrarySearch({ initialQuery, initialScope='all', books, re
   const labels={
     all:t`All media`,watch:t`Watch`,manga:t`Manga`,novel:t`Light Novels`,book:t`Books`,playlist:t`Music playlists`,vault:t`Vault downloads`,
   };
-  const results=React.useMemo(()=>snapshot?searchLocalLibrary(snapshot.records,query,snapshot.watchProfile,scope==='all'?undefined:scope):[],[snapshot,query,scope]);
+  const index=React.useMemo(()=>snapshot?indexLocalLibrary(snapshot.records,snapshot.watchProfile):[],[snapshot]);
+  const results=React.useMemo(()=>searchIndexedLocalLibrary(index,query,scope==='all'?undefined:scope),[index,query,scope]);
   const words=query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const profile=useWorkspaceScope();
   const [,refreshActions]=React.useReducer(n=>n+1,0);

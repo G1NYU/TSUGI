@@ -44,6 +44,9 @@ mod downloads;
 #[path = "read_updates.rs"]
 mod update_feed;
 
+#[path = "read_home_history.rs"]
+mod home_history;
+
 #[path = "read_local_import.rs"]
 mod local_import;
 pub use local_import::LocalImportReview;
@@ -1752,6 +1755,8 @@ impl ReadRuntime {
             .map_err(|_| "Could not allocate reading port.")?
             .port();
         let storage = ReadStorage::open(&data, port)?;
+        // A crash cannot inherit an earlier clean-shutdown cache.
+        home_history::invalidate(&data);
         local_import::remove_abandoned_stages(&data);
         drop(listener);
         let (child, client, job) = Self::spawn(&runtime, &data, &storage, port, false)?;
@@ -2808,7 +2813,47 @@ pub(crate) fn wait_for_reader_update_exit(child: &mut Child, job: Option<&ReadJo
     }
 }
 
+fn idle_home_history(reply: Reply) -> Option<Value> {
+    let data = &reply.body["data"];
+    if data["downloadStatus"]["state"] != "STOPPED"
+        || !data["downloadStatus"]["queue"].as_array().is_some_and(Vec::is_empty)
+        || data["libraryUpdateStatus"]["jobsInfo"]["isRunning"] != false { return None; }
+    decode(ReadOperation::History, reply).ok()
+}
+
 impl ReadRuntime {
+    /// Home is not a Reader session. Return only an exact cached projection,
+    /// or ask the worker to fall back to authoritative history.
+    pub fn cached_home_history(data: &Path) -> Option<Value> {
+        home_history::load(data).ok().flatten()
+    }
+
+    pub fn home_history_snapshot(&self) -> Option<Value> {
+        // Optional cache capture must not lengthen shutdown or updater handoff
+        // by a full source-request timeout.
+        let client = ReadClient {
+            owner_pid: self.client.owner_pid,
+            agent: ureq::Agent::config_builder()
+                .proxy(None).max_redirects(0).http_status_as_error(false)
+                .timeout_global(Some(Duration::from_secs(1))).build().into(),
+            port: self.client.port,
+            authorization: self.client.authorization.clone(),
+            global_search: false,
+        };
+        let reply = client.send_document(
+            "query TsugiHomeHistory { chapters(filter: { lastReadAt: { greaterThan: \"0\" } }, order: [{ by: LAST_READ_AT, byType: DESC }], first: 100) { nodes { id name lastReadAt lastPageRead pageCount isRead manga { id title } } totalCount } downloadStatus { state queue { state } } libraryUpdateStatus { jobsInfo { isRunning } } }",
+            json!({}), Some(&client.authorization)).ok()?;
+        idle_home_history(reply)
+    }
+
+    pub fn store_home_history(&self, history: Option<&Value>) {
+        // The caller has stopped the runtime cleanly while still holding
+        // ReadStorage's exclusive lock. Failure only disables this cache.
+        if let Some(history) = history {
+            let _ = home_history::save(&self.data_path, history);
+        }
+    }
+
     pub fn shutdown_for_update(&mut self) -> Result<(), &'static str> {
         drop(self.child.stdin.take());
         wait_for_reader_update_exit(&mut self.child, self.job.as_ref(), SHUTDOWN_TIMEOUT)?;
@@ -2866,6 +2911,26 @@ mod tests {
     use std::sync::{Arc, atomic::{AtomicBool, AtomicUsize, Ordering}};
     use std::thread::JoinHandle;
 
+
+    #[test]
+    fn home_history_snapshot_refuses_busy_or_unverified_jobs() {
+        let baseline = json!({"data":{"chapters":{"nodes":[]},"downloadStatus":{"state":"STOPPED","queue":[]},"libraryUpdateStatus":{"jobsInfo":{"isRunning":false}}}});
+        let reply = |body: Value| Reply {status: 200, challenge:false, body};
+        assert_eq!(idle_home_history(reply(baseline.clone())), Some(json!({"nodes":[]})));
+        for (path,value) in [
+            ("/data/downloadStatus/state",json!("STARTED")),
+            ("/data/downloadStatus/queue",json!([{"state":"QUEUED"}])),
+            ("/data/downloadStatus/queue",Value::Null),
+            ("/data/libraryUpdateStatus/jobsInfo/isRunning",json!(true)),
+            ("/data/libraryUpdateStatus/jobsInfo/isRunning",Value::Null),
+        ] {
+            let mut changed=baseline.clone();
+            *changed.pointer_mut(path).unwrap()=value;
+            assert!(idle_home_history(reply(changed)).is_none());
+        }
+        let mut errors=baseline.clone(); errors["errors"]=json!([{"message":"fixture"}]);
+        assert!(idle_home_history(reply(errors)).is_none());
+    }
 
     #[test]
     fn project_suki_default_is_only_applied_to_the_verified_extension_and_filter() {
@@ -3860,16 +3925,23 @@ mod tests {
         // A second broker cannot start on the same live data directory.
         assert!(ReadRuntime::start(&runtime, &data).is_err());
         let first_port = managed.client.port;
+        let home = managed.home_history_snapshot().expect("bounded idle Home history query");
         managed.shutdown().expect("normal JVM shutdown before reopen");
+        managed.store_home_history(Some(&home));
         eprintln!("PASS: normal JVM shutdown before reopening library.");
         drop(managed);
         assert!(TcpStream::connect_timeout(
             &std::net::SocketAddr::from((Ipv4Addr::LOCALHOST, first_port)),
             Duration::from_secs(2)
         ).is_err());
+        let started = Instant::now();
+        let home = ReadRuntime::cached_home_history(&data).expect("closed database exact Home cache");
+        eprintln!("HOME_CACHE_RUNTIME bytes={} elapsed_ms={:.3}", fs::metadata(data.join("database.mv.db")).unwrap().len(), started.elapsed().as_secs_f64()*1000.0);
+        assert!(home["nodes"].as_array().unwrap().iter().any(|item| item["id"] == id && item["manga"]["id"] == manga_id && item["lastPageRead"] == 1));
         // Reopen using the durable native credential and existing config/DB,
         // not an in-memory copy of the previous broker's state.
         let mut managed = ReadRuntime::start(&runtime, &data).expect("reopen reading library");
+        assert!(ReadRuntime::cached_home_history(&data).is_none(),"active runtime invalidates the clean-shutdown cache");
         let list = managed.query(ReadOperation::Library).expect("persisted library");
         assert!(list["nodes"].as_array().unwrap().iter().any(|item| item["id"] == manga_id.to_string()));
         let categories = managed.query(ReadOperation::Categories).expect("persisted categories");
@@ -3906,9 +3978,19 @@ mod tests {
         managed.update_chapter_flags(&[new_id, id], Some(false), None).unwrap();
         assert_eq!(managed.query(ReadOperation::Updates).unwrap()["totalCount"], 0, "marking old chapters unread is not a discovery");
         eprintln!("PASS: persisted chapter discovery baseline excludes historical chapters and deduplicates updates across restart.");
+        // Marking unread resets progress in the pinned engine; establish a
+        // real new partial read instead of assuming any old page survived.
+        let partial = managed.chapter(id).expect("reopen unread fixture chapter");
+        let saved = managed.save_progress(&partial, 1, false).expect("save new partial reading position");
+        assert_eq!(saved["chapter"]["lastPageRead"], 1);
+        assert_eq!(saved["chapter"]["isRead"], false);
         let port = managed.client.port;
+        let home = managed.home_history_snapshot().expect("idle Home history after partial read");
         managed.shutdown().expect("normal JVM shutdown after restart");
+        managed.store_home_history(Some(&home));
         drop(managed);
+        let home = ReadRuntime::cached_home_history(&data).expect("cached latest Home progress");
+        assert!(home["nodes"].as_array().unwrap().iter().any(|item| item["id"] == id && item["manga"]["id"] == manga_id && item["lastPageRead"] == 1 && item["isRead"] == false));
         assert!(TcpStream::connect_timeout(
             &std::net::SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
             Duration::from_secs(2)

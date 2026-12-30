@@ -51,6 +51,14 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
   assert.equal(blocked.blocked,true);assert.equal(blocked.items.length,0);
   await site.goto(host+'/login');assert.equal((await site.evaluate(extractor)).login,true);
   await site.close();
+  const coverNames=['art-neon.webp','art-torii.webp','art-train.webp','hero-kagezora.webp'];
+  const covers=await Promise.all(coverNames.map(name=>readFile(new URL('../public/design/anime/'+name,import.meta.url))));
+  const titles=['The Sword of the Northern Citadel','All the Quiet Worlds We Left Behind','A Flame Beyond the Horizon','The Travelling Botanist','A Very Long Collection of Stories from a Forgotten Kingdom and the City Beyond the Mountains','星の向こうの物語：失われた季節の記憶','School adventures / Fantasy / Mystery','Distant Shore','Return to the Shadow of the Moonlit Library','An Unbroken Thread'];
+  const bigCapture={url:host+'/library',truncated:true,items:Array.from({length:80},(_,i)=>({
+    title:titles[i%titles.length]+' '+(i+1),url:host+'/title/mixed-'+(i+1),
+    cover:i%11===5?'':host+'/review-cover-'+(i%covers.length)+'.webp',
+    progress:i%4===0?null:i%4===1?'Chapter '+(i+17):i%4===2?'Episode '+(i+1):'Chapter '+(i+20)+' · Updated recently',
+  }))};
   const page=await browser.newPage({viewport:{width:1861,height:1096},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(18000);
   try{
@@ -74,6 +82,8 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
       if(url.origin===host&&url.pathname==='/cover.png')return route.fulfill({contentType:'image/webp',body:cover});
+      const reviewCover=url.origin===host&&url.pathname.match(/^\/review-cover-([0-3])\.webp$/);
+      if(reviewCover)return route.fulfill({contentType:'image/webp',body:covers[Number(reviewCover[1])]});
       if(url.origin===origin&&url.pathname.startsWith('/fixture-api')){
         if(url.pathname.endsWith('/Users/Me'))return route.fulfill({json:{Id:'fixture-user',Name:'Fixture',Policy:{IsAdministrator:true},Configuration:{}}});
         if(url.pathname.endsWith('/System/Info/Public'))return route.fulfill({json:{Id:'fixture',ServerName:'Fixture',aiostreams:{features:{}}}});
@@ -98,6 +108,72 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
     await viewer.waitFor({state:'hidden'});
     const review=shelf.locator('[data-ui="web-source-review"]');
     await review.getByRole('heading',{name:'Review captured titles',exact:true}).waitFor();
+    const baseline=process.env.TSUGI_WEB_REVIEW_BASELINE==='1';
+    const captureLarge=async(targetShelf)=>{
+      await page.evaluate(value=>{window.__webSourceFixture.response=value;window.__webSourceFixture.fail=false;},bigCapture);
+      await targetShelf.getByRole('button',{name:'Open website',exact:true}).click();
+      await viewer.getByRole('button',{name:'Capture current page',exact:true}).click();
+      await viewer.waitFor({state:'hidden'});
+      const panel=targetShelf.locator('[data-ui="web-source-review"]');
+      await panel.getByRole('heading',{name:'Review captured titles',exact:true}).waitFor();
+      assert.equal(await panel.getByRole('checkbox').count(),80);
+      return panel;
+    };
+    const inspectLarge=async(panel,width,height,label)=>{
+      await page.setViewportSize({width,height});
+      await panel.locator('.tsugi-web-source-review-list').evaluate(node=>node.scrollTop=0);
+      await panel.locator('img').first().evaluate(img=>img.decode());
+      await page.evaluate(()=>document.fonts.ready);
+      await panel.scrollIntoViewIfNeeded();
+      const geometry=await panel.evaluate(node=>{
+        const list=node.querySelector('.tsugi-web-source-review-list');
+        const items=[...list.querySelectorAll('label')];
+        const positions=items.map(label=>{
+          const rect=label.getBoundingClientRect(),input=label.querySelector('input').getBoundingClientRect();
+          const art=label.querySelector('.tsugi-web-source-review-art').getBoundingClientRect();
+          const copy=label.lastElementChild.getBoundingClientRect();
+          return {x:rect.x,y:rect.y,w:rect.width,h:rect.height,bottom:rect.bottom,inputRight:input.right,artLeft:art.left,artRight:art.right,copyLeft:copy.left,copyTop:copy.top,copyBottom:copy.bottom,copyRight:copy.right,right:rect.right};
+        });
+        return {panelWidth:node.clientWidth,panelScrollWidth:node.scrollWidth,columns:new Set(positions.filter(p=>Math.abs(p.y-positions[0].y)<1).map(p=>p.x)).size,rows:positions.length,scrollHeight:list.scrollHeight,clientHeight:list.clientHeight,scrollWidth:list.scrollWidth,clientWidth:list.clientWidth,minHeight:Math.min(...positions.map(p=>p.h)),overlap:positions.filter(p=>p.copyTop<p.y-1||p.copyBottom>p.bottom+1||p.copyRight>p.right+1||p.inputRight>p.artLeft+1||p.artRight>p.copyLeft+1).length};
+      });
+      console.log('WEB_REVIEW_GEOMETRY '+label+' '+JSON.stringify(geometry));
+      if(!baseline){
+        assert.equal(geometry.overlap,0,'title and chapter labels stay inside row and their own columns');
+        assert.ok(geometry.minHeight>=64&&geometry.scrollHeight>geometry.clientHeight,'bounded scroll with comfortable rows');
+        assert.ok(geometry.scrollWidth<=geometry.clientWidth+1&&geometry.panelScrollWidth<=geometry.panelWidth+1,'no horizontal overflow');
+        assert.ok(width===440?geometry.columns===1:geometry.columns>=4&&geometry.columns<=7,'intentional responsive density');
+      }
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`web-source-review-${label}-${width}.png`)});
+    };
+    // Capture review retains exact selected URL identities. Use 80 original fixture cards,
+    // mixed-length names, labels and missing images without contacting any provider.
+    await review.getByRole('button',{name:'Cancel',exact:true}).click();
+    let large=await captureLarge(shelf);
+    await inspectLarge(large,2048,1124,baseline?'before':'after');
+    await inspectLarge(large,440,850,baseline?'before':'after');
+    if(!baseline){
+      const first=large.getByRole('checkbox').first(),last=large.getByRole('checkbox').last();
+      await first.focus();
+      await page.keyboard.press('Space');
+      assert.equal(await first.isChecked(),false);
+      await last.focus();
+      await page.keyboard.press('Space');
+      assert.equal(await last.isChecked(),false);
+      assert.ok(await last.evaluate(el=>{const list=el.closest('.tsugi-web-source-review-list');return list.scrollTop>0;}),'keyboard focus scrolls to last captured row');
+      await large.getByRole('button',{name:'Clear selection',exact:true}).click();
+      assert.equal(await large.getByRole('checkbox',{checked:true}).count(),0);
+      assert.ok(await large.getByRole('button',{name:'Save selected titles',exact:true}).isDisabled());
+      await large.getByRole('button',{name:'Select all',exact:true}).click();
+      assert.equal(await large.getByRole('checkbox',{checked:true}).count(),80);
+      await first.uncheck();
+      assert.equal(await large.getByRole('checkbox',{checked:true}).count(),79);
+    }
+    await large.getByRole('button',{name:'Cancel',exact:true}).click();
+    assert.equal(await shelf.locator('.tsugi-web-source-card').count(),0,'cancel does not store captured titles');
+    await page.setViewportSize({width:1861,height:1096});
+    await page.evaluate(value=>window.__webSourceFixture.response=value,initial);
+    await shelf.getByRole('button',{name:'Open website',exact:true}).click();
+    await viewer.getByRole('button',{name:'Capture current page',exact:true}).click();
     await review.getByRole('checkbox',{name:/Other series/}).uncheck();
     await review.getByRole('button',{name:'Save selected titles',exact:true}).click();
     const cards=shelf.locator('.tsugi-web-source-card');
@@ -141,6 +217,23 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
     await chooseAnimeSection(nav,'Web sources');
     await page.locator('[data-kai-pane="anime"] [data-ui="web-sources"]').getByText('Your web shelf is empty',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-web-sources-v1:read')).length),1,'Anime does not overwrite Reader website data');
+    const animeShelf=page.locator('[data-kai-pane="anime"] [data-ui="web-sources"]');
+    await animeShelf.getByRole('button',{name:'Add website',exact:true}).click();
+    await animeShelf.getByLabel('Website name').fill('Example anime library');
+    await animeShelf.getByLabel('Website address').fill(host);
+    await animeShelf.locator('form').getByRole('button',{name:'Add website',exact:true}).click();
+    const animeReview=await captureLarge(animeShelf);
+    await inspectLarge(animeReview,2048,1124,baseline?'anime-before':'anime-after');
+    if(!baseline){
+      await animeReview.getByRole('button',{name:'Clear selection',exact:true}).click();
+      await animeReview.getByRole('checkbox').nth(1).check();
+      await animeReview.getByRole('checkbox').nth(79).check();
+      await animeReview.getByRole('button',{name:'Save selected titles',exact:true}).click();
+      assert.equal(await animeShelf.locator('.tsugi-web-source-card').count(),2);
+      const identities=await page.evaluate(()=>{const scope=window.__webSourceFixture.calls.filter(c=>c.kind==='capture').at(-1).scope;if(!/^anime-\d+$/.test(scope))throw Error('Wrong Anime shelf scope');return JSON.parse(localStorage.getItem('tsugi-web-sources-v1:'+scope))[0].cards.map(item=>item.url).sort();});
+      assert.deepEqual(identities,[bigCapture.items[1].url,bigCapture.items[79].url].sort(),'only explicitly selected URLs saved');
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-web-sources-v1:read'))[0].cards.length),1,'Anime save preserves Reader shelf');
+    }else await animeReview.getByRole('button',{name:'Cancel',exact:true}).click();
     console.log('PASS: real DOM extractor, in-app website viewer, review, exact URL merge, update/history/search, failure retention, compact layout and separate Anime shelf.');
   }finally{await page.close();}
 }

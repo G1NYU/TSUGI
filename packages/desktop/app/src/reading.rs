@@ -228,6 +228,11 @@ fn admit_request(gate: &Arc<Mutex<Admission>>, source: Option<&str>) -> Result<R
     Ok(ReaderRequestPermit(gate.clone(), search))
 }
 
+// Optional Home cache cannot defer authorized background tracker delivery.
+fn home_history_tracker_idle(status: &Value) -> bool {
+    status["busy"] == false && status["storageError"] == false && status["pending"] == 0
+}
+
 fn admit_update(gate: &Arc<Mutex<Admission>>) -> Result<ReaderUpdateGuard, &'static str> {
     let mut state = gate.lock().map_err(|_| READER_BUSY)?;
     if state.updating || state.pending != 0 { return Err(READER_BUSY); }
@@ -238,6 +243,16 @@ fn admit_update(gate: &Arc<Mutex<Admission>>) -> Result<ReaderUpdateGuard, &'sta
 #[cfg(test)]
 mod admission_tests {
     use super::*;
+
+    #[test]
+    fn home_history_keeps_pending_and_unverified_tracker_work_live() {
+        let baseline = json!({"busy":false,"storageError":false,"pending":0});
+        assert!(home_history_tracker_idle(&baseline));
+        for (key,value) in [("busy",json!(true)),("storageError",json!(true)),("pending",json!(1)),("pending",Value::Null)] {
+            let mut status=baseline.clone(); status[key]=value;
+            assert!(!home_history_tracker_idle(&status));
+        }
+    }
 
     #[test]
     fn pending_read_blocks_update_until_the_permit_is_released() {
@@ -368,7 +383,11 @@ impl Worker {
                             redo.shutdown_for_update()?;
                             if let Some(runtime) = &mut reader {
                                 update_stopping = true;
+                                let history = if automatic.as_ref().is_some_and(|actor| home_history_tracker_idle(&actor.status(None))) {
+                                    runtime.home_history_snapshot()
+                                } else { None };
                                 runtime.shutdown_for_update()?;
+                                runtime.store_home_history(history.as_ref());
                                 reader = None;
                                 automatic = None;
                                 update_stopping = false;
@@ -519,6 +538,13 @@ impl Worker {
                     reader = None;
                     automatic = None;
                 }
+                let home_only = matches!(&action, ReadAction::History { home: true }) && reader.is_none();
+                if home_only {
+                    if let Some(history) = ReadRuntime::cached_home_history(&data) {
+                        if !stopped.load(Ordering::Acquire) { answer(&reply, request, Ok(history)); }
+                        continue;
+                    }
+                }
                 let result = (|| {
                     let preparing = matches!(&action, ReadAction::Prepare);
                     if preparing {
@@ -537,6 +563,24 @@ impl Worker {
                     execute(reader.as_mut().unwrap(), &mut automatic, &mut chapter, &mut cleanup, &mut image_cleanup, &mut preferences, &mut local_import, &mut mihon_import, &images, &mut serial, owner, &stopped, &downloads, action)
                 })();
                 let result = if qualified_inventory { result.and_then(project_suwayomi_inventory) } else { result };
+                if home_only && result.is_ok() && chapter.is_none()
+                    && worker_admission.lock().is_ok_and(|gate| gate.pending == 1 && !gate.updating)
+                    && automatic.as_ref().is_some_and(|actor| home_history_tracker_idle(&actor.status(None)))
+                {
+                    // Legacy profile migration: obtain exact history once, then
+                    // free the heavyweight runtime when no Reader work owns it.
+                    if let Some(runtime) = &mut reader {
+                        if let Some(history) = runtime.home_history_snapshot().filter(|_| worker_admission.lock().is_ok_and(|gate| gate.pending == 1 && !gate.updating)) {
+                            update_stopping = true;
+                            if runtime.shutdown_for_update().is_ok() {
+                                runtime.store_home_history(Some(&history));
+                                reader = None;
+                                automatic = None;
+                                update_stopping = false;
+                            }
+                        }
+                    }
+                }
                 if !stopped.load(Ordering::Acquire) {
                     answer(&reply, request, result);
                 }
@@ -544,10 +588,13 @@ impl Worker {
             for job in searches { let _ = job.join(); }
             drop(redo);
             drop(local_import.take());
+            let cache_allowed = automatic.as_ref().is_some_and(|actor| home_history_tracker_idle(&actor.status(None)));
             drop(automatic.take());
             if let Some(mut reader) = reader {
-                if let Err(error) = reader.shutdown() {
-                    log::warn!("Reading shutdown: {error}");
+                let history = if cache_allowed { reader.home_history_snapshot() } else { None };
+                match reader.shutdown() {
+                    Ok(()) => reader.store_home_history(history.as_ref()),
+                    Err(error) => log::warn!("Reading shutdown: {error}"),
                 }
             }
         });
@@ -909,7 +956,7 @@ fn execute(
         ReadAction::SourceInventory => reader.source_inventory(),
         ReadAction::Library => reader.query(ReadOperation::Library),
         ReadAction::LibraryPage { offset } => reader.library_page(offset),
-        ReadAction::History => reader.query(ReadOperation::History),
+        ReadAction::History { .. } => reader.query(ReadOperation::History),
         ReadAction::Updates => reader.query(ReadOperation::Updates),
         ReadAction::Categories => reader.query(ReadOperation::Categories),
         ReadAction::SaveCategory { id, name } => reader.save_category(id, &name),

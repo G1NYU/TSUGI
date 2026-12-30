@@ -502,7 +502,7 @@ impl EngineReadRequest {
                     session: redo_token(session)? })),
             Self::SessionPage { .. } => return Err(NOT_IMPLEMENTED),
             Self::Library { engine } => { require_suwayomi(engine)?; ReadAction::Library }
-            Self::History { engine } => { require_suwayomi(engine)?; ReadAction::History }
+            Self::History { engine } => { require_suwayomi(engine)?; ReadAction::History { home: false } }
             Self::Sources { engine } => { require_suwayomi(engine)?; ReadAction::Sources }
             Self::SourceInventory { engine } => { require_suwayomi(engine)?; ReadAction::SourceInventory }
             Self::Catalogue { source, page, mode, query } => ReadAction::Catalogue {
@@ -813,7 +813,7 @@ mod tests {
         assert!(matches!(dispatch(json!({"kind":"library","engine":"kotatsu-redo"}),true).unwrap(),
             EngineRoute::Redo(RedoAction::Saved { library_only:true })));
         assert!(matches!(dispatch(json!({"kind":"history","engine":"suwayomi"}),true).unwrap(),
-            EngineRoute::Suwayomi(ReadAction::History)));
+            EngineRoute::Suwayomi(ReadAction::History { home: false })));
         let EngineRoute::Capabilities(rows)=dispatch(json!({"kind":"capabilities"}),true).unwrap()
             else { panic!("expected capabilities"); };
         let rows=serde_json::to_value(rows).unwrap();
