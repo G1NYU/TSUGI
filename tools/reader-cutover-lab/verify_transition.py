@@ -8,7 +8,7 @@ This prototype is fixture-only: no real app executable, no publisher execution.
 import argparse, hashlib, json, pathlib, re, shutil, struct, subprocess, zipfile
 BASE=pathlib.Path(__file__).parent
 LEGACY={"current/read-launcher/fetch-read-tools.ps1","current/read-launcher/TsugiReadLauncher.class"}
-ENGINE="mango-pipe-v2-transition"
+ENGINE="mango-pipe-v2-thin-transition"
 BUNDLE="current/reader-mango/"
 FIXTURE_COMMIT="a"*40
 def digest_file(p):
@@ -45,30 +45,34 @@ def new_layout(z,stem,allow_fixture=False):
         require(z.read(p)==(stem/pathlib.PurePosixPath(p).name).read_bytes(),"not exact inert compatibility stub")
     manifest_path=BUNDLE+"manifest.json"
     manifest_bytes=z.read(manifest_path);manifest=json.loads(manifest_bytes)
-    require(digest_bytes(manifest_bytes)==info.get("reader_manifest_sha256")=="7e34503f0827d682373f64e2d561627b2f716ba9abfe6360ffb8a09602cbf212","reader manifest identity")
+    require(digest_bytes(manifest_bytes)==info.get("reader_manifest_sha256")=="0d2be3a6e02fa502dd963530d730f431f7405758a7f85952568572607e35e43b","reader manifest identity")
     actual={p for p in files if p.startswith(BUNDLE)}
     expected={manifest_path}|{BUNDLE+f["path"] for f in manifest["files"]}
     require(actual==expected and len(expected)==len(manifest["files"])+1,"unexpected reader payload")
     for row in manifest["files"]:
         path=BUNDLE+row["path"];i=files[path]
         require(i.file_size==row["bytes"] and read_hash(z,i)==row["sha256"],"exact reader file digest")
-    require({p[len(BUNDLE):] for p in actual if p.endswith(".jar") and not p.startswith(BUNDLE+"jre/")}==
-        {"host/tsugi-mango-pipe.jar","host/runtime.jar","host/bcprov.jar","fixture.jar"},"fixture jar scope")
+    require(len(manifest["classpath"])==79 and len(set(manifest["classpath"]))==79 and manifest["provenance"]["sourceCommit"]=="787a51b5af56231e61ab87ddb1e61fa705f6465f","exact thin classpath provenance")
+    require({p[len(BUNDLE):] for p in actual if p.endswith(".jar") and not p.startswith(BUNDLE+"jre/")}==set(manifest["classpath"])|{"fixture.jar"},"fixture jar scope")
+    require(BUNDLE+"host/runtime.jar" not in actual and not any(k.startswith(("current/reader-redo/","current/reader-redo-source/")) for k in files),"retired runtime/Red o payload present")
     return "transition-fixture"
 def inspect_jars(bundle):
-    clean=True
-    # The stripped compatibility runtime may retain shared Suwayomi classes,
-    # but must not contain the full server launch entry or GraphQL server tree.
-    for p in sorted(bundle.rglob("*.jar")):
-        with zipfile.ZipFile(p) as z:
-            names=z.namelist()
-            exact_server="suwayomi/tachidesk/MainKt.class" in names
-            graphql=sum(n.startswith("suwayomi/tachidesk/graphql/") for n in names)
-            old=sum(n.startswith("suwayomi/tachidesk/") for n in names)
-            web=sum(n.startswith("io/javalin/") for n in names)
-            print("JAR",p.relative_to(bundle).as_posix(),"entries",len(names),"shared tachidesk classes",old,"GraphQL server classes",graphql,"Javalin entries",web,"full server entry",exact_server)
-            clean=clean and not exact_server and graphql==0
-    return clean
+    # Same exact source-owned audit forbidden gate, not broad class-name
+    # matching: pure GraphQL config DTOs required for source ABI are allowed.
+    bad=[];seen={};duplicates=[]
+    pattern=r"^(?:io/javalin/|org/eclipse/jetty/|jakarta/servlet/|org/h2/|org/postgresql/|com/zaxxer/hikari/|suwayomi/tachidesk/(?:MainKt|server/(?:ServerSetupKt|JavalinSetup|settings/generation/|util/(?:WebInterfaceManager|SystemTray))|graphql/(?:server/(?!primitives/)|controller/|queries/|mutations/|subscriptions/)))"
+    manifest=json.loads((bundle/"manifest.json").read_bytes())
+    for name in manifest["classpath"]:
+        with zipfile.ZipFile(bundle/name) as z:
+            for n in z.namelist():
+                n=re.sub(r"^META-INF/versions/[0-9]+/","",n)
+                if n.endswith(".class") and n!="module-info.class":
+                    if re.match(pattern,n):bad.append((name,n))
+                    if n in seen and seen[n]!=name:duplicates.append((seen[n],name,n))
+                    seen[n]=name
+    require(len(seen)==39589 and not bad and not duplicates,"thin source class closure")
+    print("NO_FULL_SERVER_OR_DUPLICATED_CLASSES",len(seen),"classes",flush=True)
+    return True
 def constants(source,name):
     x=re.search(r"const "+name+r":.*?=\s*&\[(.*?)\];",source,re.S)
     require(x is not None,"exact old validator constants")
@@ -101,6 +105,7 @@ def package(out,bundle,stub,old_source,variant):
             for p in sorted(bundle.rglob("*")):
                 if p.is_file():z.write(p,BUNDLE+p.relative_to(bundle).as_posix())
         if variant=="residual-server":z.writestr("current/read-tools/bin/Suwayomi-Server.jar",b"retired runtime marker, not actual jar")
+        if variant=="retired-redo":z.writestr("current/reader-redo/retired.jar",b"retired runtime marker")
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--asset",type=pathlib.Path,required=True)
@@ -121,7 +126,7 @@ def main():
     # not from a modified new validator. Dummy PE/font files mirror its own QA
     # fixture shape; actual reader artifact bytes are preserved and checked.
     for variant,old_ok,new_ok in [("legacy",True,True),("transition",True,True),
-        ("missing-stub",False,False),("bad-stub",True,False),("residual-server",False,False)]:
+        ("missing-stub",False,False),("bad-stub",True,False),("residual-server",False,False),("retired-redo",True,False)]:
         path=args.stage/(variant+".zip");package(path,args.asset,stub,source,variant)
         with zipfile.ZipFile(path) as z:
             try:result=new_layout(z,stub,allow_fixture=True);accepted=True

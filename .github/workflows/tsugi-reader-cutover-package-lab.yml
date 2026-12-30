@@ -1,7 +1,7 @@
 name: TSUGI Reader transition package shape lab (no release)
 on:
   push:
-    branches: [research/tsugi-reader-cutover-package-lab]
+    branches: [research/tsugi-reader-thin-transition-package-lab]
 permissions:
   contents: read
   actions: read
@@ -18,7 +18,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD^).Trim() -cne '1d88d8f2c632cc89564261f7b9abc1391b040aed') { throw 'Wrong public verifier parent' }
+          if ((git rev-parse HEAD^).Trim() -cne 'a015097f0d4ad742e09033f4af25ceb374f27927') { throw 'Wrong public verifier parent' }
           git diff --exit-code HEAD^ HEAD -- packages/desktop/core packages/desktop/Cargo.lock
           if ($LASTEXITCODE -ne 0) {throw 'Public verifier source changed'}
       - name: Download exact accepted synthetic artifact (no publisher JAR)
@@ -28,14 +28,14 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
-          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52766051197'
-          if ($run.head_sha -cne 'b1b66c3bb23489a8134e4b2d782cd0652cdf5991' -or $run.status -cne 'completed' -or $run.conclusion -cne 'success') {throw 'Wrong or unaccepted producer'}
-          $artifact=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18245714706'
-          if ($artifact.name -cne 'adapted-mango-fixture-bundle' -or $artifact.expired -or $artifact.size_in_bytes -ne 201040810 -or $artifact.digest -cne 'sha256:f873537c94347ada83899d583a3e63ef9c182a26a43b6c741393c3486fe7fb7f' -or $artifact.workflow_run.id -ne 52766051197) {throw 'Wrong fixture artifact metadata'}
+          $run=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/runs/52791173076'
+          if ($run.head_sha -cne 'd6a80d36d8ee28c78b402495b9b97b411d764d3a' -or $run.status -cne 'completed' -or $run.conclusion -cne 'success') {throw 'Wrong or unaccepted producer'}
+          $artifact=Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18258800731'
+          if ($artifact.name -cne 'windows-thin-authored-fixture-bundle' -or $artifact.expired -or $artifact.size_in_bytes -ne 156089140 -or $artifact.digest -cne 'sha256:d5564de3f3e5c625ca01ff5bf23ca7682c961872bc5b752086744c53e0a43480' -or $artifact.workflow_run.id -ne 52791173076) {throw 'Wrong fixture artifact metadata'}
           $archive=Join-Path $env:RUNNER_TEMP 'accepted-adapted-mango.zip'
-          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18245714706/zip' -OutFile $archive
+          Invoke-WebRequest -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18258800731/zip' -OutFile $archive
           Remove-Item Env:GH_TOKEN
-          if ((Get-Item -LiteralPath $archive).Length -ne 201040810 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'f873537c94347ada83899d583a3e63ef9c182a26a43b6c741393c3486fe7fb7f') {throw 'Archive bytes mismatch'}
+          if ((Get-Item -LiteralPath $archive).Length -ne 156089140 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'd5564de3f3e5c625ca01ff5bf23ca7682c961872bc5b752086744c53e0a43480') {throw 'Archive bytes mismatch'}
           $env:TSUGI_MANGO_CONTAINED_ARCHIVE=$archive
           python tools/reader-cutover-lab/stage-mango.py
           if ($LASTEXITCODE -ne 0) {throw 'Exact fixture extraction failed'}

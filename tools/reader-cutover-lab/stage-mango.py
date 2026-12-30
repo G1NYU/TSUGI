@@ -1,8 +1,8 @@
 """Extract only the immutable accepted synthetic Mango fixture artifact."""
 import hashlib, json, os, pathlib, re, stat, zipfile
 archive=pathlib.Path(os.environ["TSUGI_MANGO_CONTAINED_ARCHIVE"])
-assert archive.stat().st_size==201040810
-with archive.open("rb") as f:assert hashlib.file_digest(f,"sha256").hexdigest()=="f873537c94347ada83899d583a3e63ef9c182a26a43b6c741393c3486fe7fb7f"
+assert archive.stat().st_size==156089140
+with archive.open("rb") as f:assert hashlib.file_digest(f,"sha256").hexdigest()=="d5564de3f3e5c625ca01ff5bf23ca7682c961872bc5b752086744c53e0a43480"
 target=pathlib.Path(__file__).parent/"java-assets";target.mkdir()
 with zipfile.ZipFile(archive) as z:
     seen=set();total=0
@@ -22,12 +22,15 @@ with zipfile.ZipFile(archive) as z:
                 while data:=src.read(1024*1024):dst.write(data)
             assert p.stat().st_size==i.file_size
 manifest=target/"manifest.json"
-assert hashlib.sha256(manifest.read_bytes()).hexdigest()=="7e34503f0827d682373f64e2d561627b2f716ba9abfe6360ffb8a09602cbf212"
-m=json.loads(manifest.read_bytes());assert m["revision"]=="bf76f3514c1385195b56f04f364afd60b74418f1" and len(m["files"])==256
+assert hashlib.sha256(manifest.read_bytes()).hexdigest()=="0d2be3a6e02fa502dd963530d730f431f7405758a7f85952568572607e35e43b"
+m=json.loads(manifest.read_bytes());assert m["revision"]=="bf76f3514c1385195b56f04f364afd60b74418f1" and len(m["files"])==344
 actual={p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()}
 assert actual=={"manifest.json"}|{f["path"] for f in m["files"]}
 for f in m["files"]:
     p=target/f["path"]
     with p.open("rb") as stream:assert p.stat().st_size==f["bytes"] and hashlib.file_digest(stream,"sha256").hexdigest()==f["sha256"]
-assert {p.name for p in (target/"host").iterdir()}=={"tsugi-mango-pipe.jar","runtime.jar","bcprov.jar"}
-print("Exact accepted synthetic artifact archive and 256 files independently verified")
+assert len(m["classpath"])==79 and len(set(m["classpath"]))==79
+assert set(m["classpath"])=={p.relative_to(target).as_posix() for p in (target/"host").iterdir()}
+assert "host/runtime.jar" not in m["classpath"]
+assert m["provenance"]["sourceCommit"]=="787a51b5af56231e61ab87ddb1e61fa705f6465f"
+print("Exact accepted synthetic artifact archive and 344 files and 79 exact source-built thin JARs independently verified")
