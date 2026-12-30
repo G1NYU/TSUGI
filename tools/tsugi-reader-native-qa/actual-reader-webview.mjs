@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 const [portStr, mode, fixturePath, evidencePath, firstEvidencePath] = process.argv.slice(2);
 const port = Number(portStr);
 if (!Number.isInteger(port) || port < 1024 || port > 65535 ||
-    !['first','resume'].includes(mode) || !fixturePath || !evidencePath || (mode === 'resume' && !firstEvidencePath)) throw new Error('Invalid Reader RAM test inputs');
+    !['first','resume','home-first','home-restart'].includes(mode) || !fixturePath || !evidencePath || (mode === 'resume' && !firstEvidencePath)) throw new Error('Invalid Reader RAM test inputs');
 const sleep = n => new Promise(resolve => setTimeout(resolve, n));
 const deadline = (ms) => Date.now()+ms;
 async function until(fn, ms, desc) { const end=deadline(ms); let last; do {
@@ -127,12 +127,17 @@ async function readPage(index) {
 const resumeDialog="Array.from(document.querySelectorAll('[role=dialog],dialog')).find(el=>("+visibleCode+")(el)&&((el.getAttribute('aria-label')||'')==='Up next'||Array.from(el.querySelectorAll('h1,h2,h3')).some(h=>h.textContent.trim()==='Up next')))";
 const exactArticle="Array.from(("+resumeDialog+")?.querySelectorAll('article')??[]).find(el=>("+visibleCode+")(el)&&Array.from(el.querySelectorAll('h1,h2,h3,h4')).some(h=>h.textContent.trim()==="+JSON.stringify(fixture.title)+")&&el.innerText.includes("+JSON.stringify(fixture.chapter)+"))";
 async function upNext(){
- await clickExpression(exactElement(landing+' .tsugi-world-toolbar button',"(el.getAttribute('aria-label')||el.textContent.trim())==='Up next'"),'Up next');
+ if(!await evaluate('Boolean('+resumeDialog+')')) await clickExpression(exactElement(landing+' .tsugi-world-toolbar button',"(el.getAttribute('aria-label')||el.textContent.trim())==='Up next'"),'Up next');
  await until(()=>evaluate("Boolean("+exactArticle+")"),90000,'Exact source title and chapter absent in real Home Up next');
 }
 async function closeChapter(){
  await click(reader+' .tsugi-reader-exit');
  await until(async()=>!await exists(reader)&&await exists(rail),90000,'Chapter close/progress acknowledgement failed');
+}
+async function hostCheckpoint(){
+ await fs.writeFile(evidencePath+'.page-ready','ready',{flag:'wx'});
+ await until(async()=>{try{return (await fs.readFile(evidencePath+'.host-verified','utf8'))==='verified';}catch{return false;}},30000,'Exact chapter process-tree proof absent');
+ report.phases.host_verified=true;
 }
 async function snap(tag){
  const png=await call('Page.captureScreenshot',{format:'png'});
@@ -140,7 +145,10 @@ async function snap(tag){
 }
 try{
  await detectHome();
- if(mode==='first'){
+ if(mode==='home-first'||mode==='home-restart'){
+   if(mode==='home-restart'){await upNext();report.phases.home_resume_visible=true;}
+   report.phases.home_only=true;await snap(mode);
+ }else if(mode==='first'){
    await click(landing+' .tsugi-world-card[data-world="read"]');
    await until(()=>exists(rail),90000,'Actual Reader rail not visible');
    await click(root+' .tsugi-reading-empty button','Browse sources');
@@ -158,6 +166,7 @@ try{
    report.phases.first_page=await readPage(0);
    await click(reader+' button[aria-label="Next page"]');
    report.phases.partial=await readPage(1);
+   await hostCheckpoint();
    await snap('partial');
    await closeChapter();
    const state=await until(()=>evaluate("document.querySelector("+JSON.stringify(root+' button[data-reader-chapter-id='+JSON.stringify(report.chapter_id)+']')+")?.closest('[data-read-state]')?.dataset.readState==='resume'"),45000,'Closed chapter did not show confirmed partial state');
@@ -176,6 +185,7 @@ try{
    await upNext();
    await clickExpression("Array.from(("+exactArticle+")?.querySelectorAll('button')??[]).find(el=>("+visibleCode+")(el)&&((el.getAttribute('aria-label')||'')==='Resume'||el.textContent.trim()==='Resume'))",'Resume exact native title');
    report.phases.restarted_partial=await readPage(1);
+   await hostCheckpoint();
    await snap('restarted-partial');
    await closeChapter();
    report.chapter_id=await chapterId();
