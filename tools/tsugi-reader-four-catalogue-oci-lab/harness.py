@@ -45,6 +45,7 @@ subprocess.run([java,"-cp",str(ROOT),"VerifyJar",str(CASE/"source.jar"),str(clas
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import ssl
 seen=[]
+filtered_seen=[]
 def title(n):return "Fixture First" if n==1 else "Fixture Second"
 def loc(n):
     if name in ("webnex","baetoon"):return "fixture-"+str(n)
@@ -62,11 +63,14 @@ class Fixture(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in (host,host+":443"):return self.output(421,{})
         seen.append(path)
         # Match only the source's ordinary catalogue route with original fixture records.
+        if name=="baetoon" and path=="/advanced-search":
+            return self.output(200,'0:{"initialGenres":["Fixture"]}\n',"text/x-component")
         if name=="baetoon" and path=="/api/titles/search":
-            page=int(q.get("page",["1"])[0]);term=q.get("text",[""])[0].lower()
-            n=2 if term=="fixture second" else page
+            page=int(q.get("page",["1"])[0]);term=q.get("text",[""])[0].lower();tag=q.get("tag",[""])[0]
+            if tag=="Fixture":filtered_seen.append(tag)
+            n=2 if term=="fixture second" or tag=="Fixture" else page
             if n not in (1,2):return self.output(404,{})
-            return self.output(200,{"data":[{"id":loc(n),"title":title(n),"coverNormal":cover(n),"author":"Fixture Author","tags":["Fixture"],"status":"ongoing"}],"pagination":{"page":page,"totalPages":page if term else 2}})
+            return self.output(200,{"data":[{"id":loc(n),"title":title(n),"coverNormal":cover(n),"author":"Fixture Author","tags":["Fixture"],"status":"ongoing"}],"pagination":{"page":page,"totalPages":page if term or tag else 2}})
         if name=="webnex" and path=="/browse":
             page=int(q.get("page",["1"])[0]);term=q.get("q",[""])[0].lower()
             n=2 if term=="fixture second" else page
@@ -139,7 +143,16 @@ try:
         assert len(p["mangas"])==1 and p["mangas"][0]["title"]==title(n) and p["mangas"][0]["url"]==loc(n)
     result=call("POST",root+"search",{"page":1,"query":"Fixture Second"})
     assert len(result["mangas"])==1 and result["mangas"][0]["title"]==title(2) and result["mangas"][0]["url"]==loc(2) and not result["hasNextPage"]
-    assert len(seen)==3,seen
+    if name=="baetoon":
+        filters=call("GET",root+"filters")["filters"]
+        genre=[(i,f) for i,f in enumerate(filters) if f["name"]=="Genre"]
+        assert len(genre)==1 and genre[0][1]["type"]=="select" and genre[0][1]["values"]==["All Genres","Fixture"]
+        filtered=call("POST",root+"search",{"page":1,"query":"","filters":[{"position":genre[0][0],"state":1}]})
+        assert filtered["mangas"]==p2["mangas"] and not filtered["hasNextPage"] and filtered_seen==["Fixture"]
+        assert seen.count("/api/titles/search")==4 and seen.count("/advanced-search")>=1 and set(seen)=={"/api/titles/search","/advanced-search"},seen
+        print("PUBLISHER_SYNTHETIC_DYNAMIC_GENRE_OK "+name,flush=True)
+    else:
+        assert len(seen)==3,seen
     print("PUBLISHER_SYNTHETIC_CATALOGUE_PAGINATION_SEARCH_OK "+name,flush=True)
 except BaseException:
     with hostlog.open("rb") as log:
