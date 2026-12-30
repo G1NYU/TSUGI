@@ -18,12 +18,12 @@ def emit(rows):
 mf=runtime/"manifest.json"
 need(digest(mf)==expected_manifest,"exact final manifest")
 m=json.loads(mf.read_bytes());rows=m["files"]
-need("launch" in m and m["launch"]=={"mainClass":"mango.host.MainKt","agentJar":"host/agent.jar","verifierClass":"VerifyJar","verifierClasspath":"host/verifier"},"exact production launch schema")
+need("launch" in m and m["launch"]=={"mainClass":"mango.host.MainKt","agentJar":"host/agent.jar","verifierClass":"VerifyPassiveJar","verifierClasspath":"host/verifier"},"exact production launch schema")
 for x in rows:validate(x);need(row(runtime/x["path"],runtime)==x,"exact runtime row")
 listed={x["path"] for x in rows}
 need(len(listed)==len(rows) and listed=={p.relative_to(runtime).as_posix() for p in runtime.rglob("*") if p.is_file() and p!=mf},"exact runtime inventory")
 cp=m["classpath"]
-need(len(cp)==len(set(cp)) and set(cp)=={p for p in listed if p.startswith("host/") and p.endswith(".jar")} and "host/agent.jar" in listed and "host/verifier/VerifyJar.class" in listed and "fixture.jar" not in listed and "host/runtime.jar" not in listed,"exact production thin classpath")
+need(len(cp)==len(set(cp)) and set(cp)=={p for p in listed if p.startswith("host/") and p.endswith(".jar")} and "host/agent.jar" in listed and "host/verifier/VerifyPassiveJar.class" in listed and "fixture.jar" not in listed and "host/runtime.jar" not in listed,"exact production thin classpath")
 p=probe/"probe.jar"
 need(digest(p)==expected_probe and {x.name for x in probe.iterdir()}=={"probe.jar"},"exact authored probe")
 generation="g-"+base64.b32encode(bytes.fromhex(expected_manifest)).decode("ascii").lower().rstrip("=")

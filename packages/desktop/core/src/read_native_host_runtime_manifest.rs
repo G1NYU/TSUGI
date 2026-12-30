@@ -85,8 +85,8 @@ impl RuntimeManifest{
         let l=&m.launch;
         // Exact native protocol entrypoints, not a manifest-supplied command.
         if l.main_class!="mango.host.MainKt"||l.agent_jar!="host/agent.jar"||
-           l.verifier_class!="VerifyJar"||l.verifier_classpath!="host/verifier"||
-           !files.contains(l.agent_jar.as_str())||!files.contains("host/verifier/VerifyJar.class")||
+           l.verifier_class!="VerifyPassiveJar"||l.verifier_classpath!="host/verifier"||
+           !files.contains(l.agent_jar.as_str())||!files.contains("host/verifier/VerifyPassiveJar.class")||
            !files.contains("jre/bin/java.exe")||!files.contains("jre/lib/modules"){return Err(INVALID)}
         let mut cp=BTreeSet::new();
         for path in &m.classpath{
@@ -109,8 +109,8 @@ mod tests{
     fn manifest()->Value{
         let d="a".repeat(64);
         json!({"revision":"b".repeat(40),"classpath":["host/001-core.jar","host/agent.jar"],
-            "files":["host/001-core.jar","host/agent.jar","jre/bin/java.exe","jre/lib/modules","host/verifier/VerifyJar.class"].map(|p|json!({"path":p,"bytes":1,"sha256":d})),
-            "launch":{"mainClass":"mango.host.MainKt","agentJar":"host/agent.jar","verifierClass":"VerifyJar","verifierClasspath":"host/verifier"},
+            "files":["host/001-core.jar","host/agent.jar","jre/bin/java.exe","jre/lib/modules","host/verifier/VerifyPassiveJar.class"].map(|p|json!({"path":p,"bytes":1,"sha256":d})),
+            "launch":{"mainClass":"mango.host.MainKt","agentJar":"host/agent.jar","verifierClass":"VerifyPassiveJar","verifierClasspath":"host/verifier"},
             "provenance":{"classpathHeaderSha256":d,"linuxManifestSha256":d,"linuxTransferArchiveSha256":d,
             "linuxTransferManifestSha256":d,"linuxWitnessSha256":d,"lockedInputReceiptSha256":d,
             "sourceCommit":"c".repeat(40),"windowsJreZipSha256":d}})
