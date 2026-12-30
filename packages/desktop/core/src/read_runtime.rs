@@ -20,6 +20,8 @@ pub(crate) mod extension_languages;
 
 #[path = "read_extension_update.rs"]
 mod extension_update;
+#[cfg(feature="native-reader-experiment")]
+pub(crate) use extension_update::download_reviewed_keiyoushi_jar;
 pub use extension_update::ExtensionUpdateReview;
 
 #[path = "read_download_cleanup.rs"]

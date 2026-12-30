@@ -1,6 +1,8 @@
 //! Native extension metadata/trust and immutable install offers. No external
 //! requests, APK conversion, publisher execution or production activation here.
 use super::{db,source,NativeReaderState,Result};
+#[path="read_native_artifact.rs"]
+pub(crate) mod artifact;
 use crate::read_runtime::extension_languages::store_catalogue_lab::{self,Document,Package,Warning};
 use crate::bridge::{ReadAction,ReadContentWarning};
 use rusqlite::{params,OptionalExtension,TransactionBehavior};
@@ -56,6 +58,19 @@ impl RepositoryReview{
         "suggestedIndex":self.suggested})}
 }
 #[derive(Clone,Debug,PartialEq,Eq)]
+struct ArtifactTarget{repo:String,index_sha:String,signer:String,package:String,metadata:Package,code:i64,ids:BTreeSet<String>}
+impl ArtifactTarget{
+    fn with_hash(&self,sha:&str)->Offer{
+        Offer{repo:self.repo.clone(),index_sha:self.index_sha.clone(),signer:self.signer.clone(),package:self.package.clone(),
+            metadata:self.metadata.clone(),sha:sha.into(),code:self.code,ids:self.ids.clone()}
+    }
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum DigestEvidence{Published,SignerVerifiedComputed}
+impl DigestEvidence{
+    fn label(self)->&'static str{match self{Self::Published=>"official-asset-metadata",Self::SignerVerifiedComputed=>"computed-after-signer-verification"}}
+}
+#[derive(Clone,Debug,PartialEq,Eq)]
 struct Offer{repo:String,index_sha:String,signer:String,package:String,metadata:Package,sha:String,code:i64,ids:BTreeSet<String>}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 enum AdmissionAction{Install,Update}
@@ -69,22 +84,21 @@ impl AdmissionAction{
     }
     fn label(self)->&'static str{match self{Self::Install=>"install",Self::Update=>"update"}}
 }
-/// Sealed expected asset metadata from an independently verified official
-/// release asset record. The index's JAR URL alone is not digest/size evidence.
-/// Only the authored fixture currently constructs this type; future native
-/// acquisition must establish exact repo/release/asset URL and digest/size.
-pub(crate) struct ExpectedArtifact{owner:[u8;16],offer:Offer,size:usize,action:AdmissionAction}
-pub struct InstallCandidate{id:String,owner:[u8;16],created:Instant,offer:Offer,size:usize,action:AdmissionAction}
+/// Sealed expected artifact: native verified published metadata when
+/// available, otherwise computed bytes only after exact passive signer proof.
+/// The index's JAR URL alone is not digest/size or publisher evidence.
+pub(crate) struct ExpectedArtifact{owner:[u8;16],offer:Offer,size:usize,action:AdmissionAction,evidence:DigestEvidence}
+pub struct InstallCandidate{id:String,owner:[u8;16],created:Instant,offer:Offer,size:usize,action:AdmissionAction,evidence:DigestEvidence}
 /// Separate native dialog decision for exact reviewed offer and held verification.
 /// No renderer fields or ordinary production constructor can authorize this.
-pub(crate) struct AdmissionConsent{owner:[u8;16],review_id:String,offer:Offer,size:usize,action:AdmissionAction,consumed:bool}
+pub(crate) struct AdmissionConsent{owner:[u8;16],review_id:String,offer:Offer,size:usize,action:AdmissionAction,evidence:DigestEvidence,consumed:bool}
 impl InstallCandidate{
     pub fn id(&self)->&str{&self.id}
     pub fn preview(&self)->Value{
         let o=&self.offer;json!({"reviewId":self.id,"package":o.package,"name":o.metadata.name,"versionName":o.metadata.version,
             "versionCodeLong":o.code.to_string(),"storeIndexUrl":o.repo,"indexSha256":o.index_sha,
             "signingKey":o.signer,"jarUrl":o.metadata.jar_url,"jarSha256":o.sha,"extensionLib":o.metadata.library,
-            "sourceIds":o.ids,"jarBytes":self.size,"action":self.action.label(),"status":"review-required"})
+            "sourceIds":o.ids,"jarBytes":self.size,"jarDigestEvidence":self.evidence.label(),"action":self.action.label(),"status":"review-required"})
     }
 }
 #[derive(Clone)]
@@ -100,8 +114,8 @@ fn active(state:&NativeReaderState,package:&str)->Result<Option<Active>>{
     let row:Option<(String,String,i64,String,String)>=db(state.db.query_row("SELECT repo,signer,code,sha,metadata FROM extension_active WHERE package=?1",[package],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))).optional())?;
     row.map(|(repo,signer,code,sha,metadata)|Ok(Active{repo,signer,code,sha,metadata:stored_package(&metadata)?})).transpose()
 }
-fn offer(state:&NativeReaderState,repo:&str,package:&str,artifact_sha:&str)->Result<Offer>{
-    if !hex(artifact_sha)||!token(package,200)||!package.starts_with("eu.kanade.tachiyomi.extension."){return Err("Invalid Reader extension offer.");}
+fn artifact_target(state:&NativeReaderState,repo:&str,package:&str)->Result<ArtifactTarget>{
+    if !token(package,200)||!package.starts_with("eu.kanade.tachiyomi.extension."){return Err("Invalid Reader extension offer.");}
     crate::read_runtime::extension_package(package)?;
     let (digest,signer,approved,text):(String,Option<String>,Option<String>,String)=db(state.db.query_row(
         "SELECT r.digest,r.signer,r.approved_signer,e.metadata FROM extension_repo r JOIN extension_offer e ON r.index_url=e.repo
@@ -113,14 +127,22 @@ fn offer(state:&NativeReaderState,repo:&str,package:&str,artifact_sha:&str)->Res
     let code=code(&metadata.code)?;let ids=ids(&metadata);
     if let Some(old)=active(state,package)?{
         if old.repo!=repo||old.signer!=signer{return Err("Extension is owned by a different repository signer.");}
-        if code<old.code||(code==old.code&&old.sha!=artifact_sha){return Err("Downgrade or replaced same-version JAR refused.");}
+        if code<old.code{return Err("Extension downgrade refused.");}
         if !self::ids(&old.metadata).is_subset(&ids){return Err("Source removal requires reviewed migration.");}
     }
     for id in &ids{
         let owner:Option<String>=db(state.db.query_row("SELECT package FROM extension_source WHERE id=?1",[id],|r|r.get(0)).optional())?;
         if owner.as_deref().is_some_and(|p|p!=package){return Err("Extension source identity is already owned.");}
     }
-    Ok(Offer{repo:repo.into(),index_sha:digest,signer,package:package.into(),metadata,sha:artifact_sha.into(),code,ids})
+    Ok(ArtifactTarget{repo:repo.into(),index_sha:digest,signer,package:package.into(),metadata,code,ids})
+}
+fn offer(state:&NativeReaderState,repo:&str,package:&str,artifact_sha:&str)->Result<Offer>{
+    if !hex(artifact_sha){return Err(INVALID);}
+    let target=artifact_target(state,repo,package)?;
+    if active(state,package)?.is_some_and(|old|old.code==target.code&&old.sha!=artifact_sha){
+        return Err("Replaced same-version JAR refused.");
+    }
+    Ok(target.with_hash(artifact_sha))
 }
 impl NativeReaderState{
     /// Typed renderer AddStore carries only the requested index. The native
@@ -255,7 +277,7 @@ impl NativeReaderState{
     }
     // Internal lookup only: a digest alone never creates acquisition or
     // activation authority. Callers must also prove official asset metadata.
-    fn resolve_offer(&self,repo:Option<&str>,package:&str,artifact_sha:&str)->Result<Offer>{
+    fn resolve_repository(&self,repo:Option<&str>,package:&str)->Result<String>{
         let actual_repo=if let Some(repo)=repo{repo.to_owned()}else if let Some(a)=active(self,package)?{a.repo}
         else{
             let mut q=db(self.db.prepare("SELECT e.repo FROM extension_offer e JOIN extension_repo r ON r.index_url=e.repo WHERE e.package=?1 AND r.registered=1 ORDER BY e.repo LIMIT 2"))?;
@@ -263,7 +285,10 @@ impl NativeReaderState{
             let rows=db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
             if rows.len()!=1{return Err("Choose an exact extension repository before installation.");}rows[0].clone()
         };
-        offer(self,&actual_repo,package,artifact_sha)
+        Ok(actual_repo)
+    }
+    fn resolve_offer(&self,repo:Option<&str>,package:&str,artifact_sha:&str)->Result<Offer>{
+        offer(self,&self.resolve_repository(repo,package)?,package,artifact_sha)
     }
     fn check_action(&self,action:AdmissionAction,o:&Offer)->Result<()>{
         match (action,active(self,&o.package)?){
@@ -280,7 +305,7 @@ impl NativeReaderState{
         if expected.owner!=self.instance||expected.action!=kind||package!=o.package||expected.size==0||expected.size>32*1024*1024
             ||self.resolve_offer(None,package,&o.sha)?!=o{return Err(INVALID);}
         self.check_action(kind,&o)?;
-        Ok(InstallCandidate{id:review_token()?,owner:self.instance,created:Instant::now(),offer:o,size:expected.size,action:kind})
+        Ok(InstallCandidate{id:review_token()?,owner:self.instance,created:Instant::now(),offer:o,size:expected.size,action:kind,evidence:expected.evidence})
     }
     pub fn recheck_install_candidate(&self,candidate:&InstallCandidate,review_id:&str)->Result<()>{
         if candidate.owner!=self.instance||candidate.id!=review_id||candidate.created.elapsed()>Duration::from_secs(600)
@@ -320,7 +345,7 @@ impl NativeReaderState{
 /// No normal constructor or renderer action exists; a future approved contained
 /// verifier must independently prove signer, manifest and actual runtime source IDs.
 pub(crate) struct VerifiedAdmission{
-    owner:[u8;16],review_id:String,offer:Offer,size:usize,jar:std::fs::File,root:super::storage::RootPin,artifact_path:std::path::PathBuf,entrypoint:String,consumed:bool
+    owner:[u8;16],review_id:String,offer:Offer,size:usize,evidence:DigestEvidence,jar:std::fs::File,root:super::storage::RootPin,artifact_path:std::path::PathBuf,entrypoint:String,consumed:bool
 }
 fn hash_pinned_artifact(file:&mut std::fs::File)->Result<(String,usize)>{
     use std::io::{Read,Seek};
@@ -347,7 +372,7 @@ impl NativeReaderState{
         let o=&candidate.offer;
         let expected_name=format!("{}.jar",o.sha);
         if consent.consumed||verified.consumed||consent.owner!=self.instance||&consent.offer!=o||consent.size!=candidate.size
-            ||consent.action!=candidate.action||verified.owner!=self.instance||verified.review_id!=candidate.id||&verified.offer!=o
+            ||consent.action!=candidate.action||consent.evidence!=candidate.evidence||verified.evidence!=candidate.evidence||verified.owner!=self.instance||verified.review_id!=candidate.id||&verified.offer!=o
             ||verified.size!=candidate.size||hash_pinned_artifact(&mut verified.jar)?!=(o.sha.clone(),candidate.size)
             ||verified.artifact_path.parent()!=Some(verified.root.path())
             ||verified.artifact_path.file_name().and_then(|n|n.to_str())!=Some(expected_name.as_str())
@@ -382,7 +407,7 @@ mod tests{
     fn blob(out:&mut Vec<u8>,tag:u64,bytes:&[u8]){num(out,tag<<3|2);num(out,bytes.len() as u64);out.extend(bytes);}
     fn string(out:&mut Vec<u8>,tag:u64,value:&str){blob(out,tag,value.as_bytes());}
     fn integer(out:&mut Vec<u8>,tag:u64,n:i64){num(out,tag<<3);num(out,n as u64);}
-    fn fixture_index(signer:&str,pkg:&str,version:i64,source_ids:&[i64])->Vec<u8>{
+    pub(super) fn fixture_index(signer:&str,pkg:&str,version:i64,source_ids:&[i64])->Vec<u8>{
         let mut r=vec![];string(&mut r,1,"Owned fixture extension");string(&mut r,2,pkg);
         let mut resources=vec![];string(&mut resources,501,"https://fixture.invalid/extension.jar");blob(&mut r,3,&resources);
         string(&mut r,4,"1.6");integer(&mut r,5,version);string(&mut r,6,"1.6.1");integer(&mut r,7,1);
@@ -391,9 +416,9 @@ mod tests{
         let mut list=vec![];blob(&mut list,1,&r);let mut out=vec![];
         string(&mut out,1,"Owned fixture repo");string(&mut out,3,signer);blob(&mut out,101,&list);out
     }
-    const REPO:&str="https://fixture.invalid/index.pb";
-    const PKG:&str="eu.kanade.tachiyomi.extension.en.tsugilab";
-    fn register(s:&mut NativeReaderState,repo:&str,bytes:&[u8],approve:bool){
+    pub(super) const REPO:&str="https://fixture.invalid/index.pb";
+    pub(super) const PKG:&str="eu.kanade.tachiyomi.extension.en.tsugilab";
+    pub(super) fn register(s:&mut NativeReaderState,repo:&str,bytes:&[u8],approve:bool){
         let action:ReadAction=serde_json::from_value(json!({"kind":"add-store","index":repo})).unwrap();
         let review=s.review_add_store_action(&action,bytes).unwrap();let token=review.id().to_owned();
         s.commit_repository(review,&token,approve).unwrap();
@@ -403,7 +428,7 @@ mod tests{
     fn request(s:&NativeReaderState,repo:Option<&str>,package:&str,bytes:&[u8],kind:AdmissionAction)->Result<InstallCandidate>{
         let action:ReadAction=serde_json::from_value(json!({"kind":format!("{}-extension",kind.label()),"package":package})).map_err(|_|INVALID)?;
         let offer=s.resolve_offer(repo,package,&sha(bytes))?;
-        let expected=ExpectedArtifact{owner:s.instance,offer,size:bytes.len(),action:kind};
+        let expected=ExpectedArtifact{owner:s.instance,offer,size:bytes.len(),action:kind,evidence:DigestEvidence::Published};
         s.review_install_action(&action,expected)
     }
     fn approved(candidate:&InstallCandidate,verified:&VerifiedAdmission)->AdmissionConsent{
@@ -411,7 +436,7 @@ mod tests{
         assert_eq!(verified.owner,candidate.owner);
         assert_eq!(verified.offer,candidate.offer);
         assert_eq!(verified.size,candidate.size);
-        AdmissionConsent{owner:candidate.owner,review_id:candidate.id.clone(),offer:candidate.offer.clone(),size:candidate.size,action:candidate.action,consumed:false}
+        AdmissionConsent{owner:candidate.owner,review_id:candidate.id.clone(),offer:candidate.offer.clone(),size:candidate.size,action:candidate.action,evidence:candidate.evidence,consumed:false}
     }
     // This verifier executes only the authored fixture class and is compiled
     // solely in a disposable CI test. No production constructor for this receipt.
@@ -438,7 +463,7 @@ mod tests{
             ||v[6]!=lib||v[7]!="fixture.SourceFactory"||v[8].split(',').map(str::to_owned).collect::<BTreeSet<_>>()!=o.ids||hash_pinned_artifact(&mut jar)?!=(o.sha.clone(),candidate.size){
             return Err("Owned signed fixture receipt disagrees.");
         }
-        Ok(VerifiedAdmission{owner:candidate.owner,review_id:candidate.id.clone(),offer:o.clone(),size:candidate.size,jar,root,artifact_path:path,entrypoint:v[7].into(),consumed:false})
+        Ok(VerifiedAdmission{owner:candidate.owner,review_id:candidate.id.clone(),offer:o.clone(),size:candidate.size,evidence:candidate.evidence,jar,root,artifact_path:path,entrypoint:v[7].into(),consumed:false})
     }
     #[test]
     fn native_registry_owned_signed_and_repository_dto(){
@@ -489,11 +514,11 @@ mod tests{
         let install:ReadAction=serde_json::from_value(json!({"kind":"install-extension","package":PKG})).unwrap();
         let update:ReadAction=serde_json::from_value(json!({"kind":"update-extension","package":PKG})).unwrap();
         let exact=s.resolve_offer(None,PKG,&sha(&data)).unwrap();
-        let wrong_kind=ExpectedArtifact{owner:s.instance,offer:exact.clone(),size:data.len(),action:AdmissionAction::Update};
+        let wrong_kind=ExpectedArtifact{owner:s.instance,offer:exact.clone(),size:data.len(),action:AdmissionAction::Update,evidence:DigestEvidence::Published};
         assert!(s.review_install_action(&install,wrong_kind).is_err());
-        let wrong_package=ExpectedArtifact{owner:s.instance,offer:exact.clone(),size:data.len(),action:AdmissionAction::Install};
+        let wrong_package=ExpectedArtifact{owner:s.instance,offer:exact.clone(),size:data.len(),action:AdmissionAction::Install,evidence:DigestEvidence::Published};
         assert!(s.review_install_action(&update,wrong_package).is_err());
-        let wrong_size=ExpectedArtifact{owner:s.instance,offer:exact,size:data.len()+1,action:AdmissionAction::Install};
+        let wrong_size=ExpectedArtifact{owner:s.instance,offer:exact,size:data.len()+1,action:AdmissionAction::Install,evidence:DigestEvidence::Published};
         let wrong_size=s.review_install_action(&install,wrong_size).unwrap();
         assert!(verify_owned(&wrong_size,&stage,&data,&java,&verifier).is_err());
         let candidate=request(&s,None,PKG,&data,AdmissionAction::Install).unwrap();

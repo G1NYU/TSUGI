@@ -1,0 +1,45 @@
+name: Native Reader passive acquired artifact acceptance
+on:
+  push:
+    branches: [research/tsugi-native-reader-artifact-passive]
+permissions:
+  contents: read
+jobs:
+  registry:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21.0.9'
+      - name: Require exact trusted JDK fixture
+        shell: bash
+        run: java -version 2>&1 | grep -F 'Temurin-21.0.9+10'
+      - run: python tools/tsugi-reader-native-registry/prepare.py
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Actual native registry and all native state tests, authored fixtures only
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          cargo test --locked -p aiostreams-desktop-core --features native-reader-experiment --lib read_native_state -- --nocapture
+          if($LASTEXITCODE){throw 'Native Reader core failed'}
+          cargo test --locked -p aiostreams-desktop-core --features native-reader-experiment --lib read_runtime::extension_languages::store_catalogue_lab::tests -- --nocapture
+          if($LASTEXITCODE){throw 'Native Reader metadata parser failed'}
+          git diff --exit-code -- Cargo.lock
+  state:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Exact compiled native state, no publisher or registry networking
+        shell: bash
+        run: cargo test --locked --manifest-path tools/tsugi-reader-state-lab/Cargo.toml -- --nocapture

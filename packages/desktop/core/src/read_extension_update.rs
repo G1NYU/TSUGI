@@ -203,6 +203,14 @@ fn download_candidate(index: &str, download: &str, suffix: &str) -> Result<Vec<u
     Ok(bytes)
 }
 
+/// Experimental native Reader only: do not expand the existing direct
+/// downloader into an arbitrary repository/network capability.
+#[cfg(feature="native-reader-experiment")]
+pub(crate) fn download_reviewed_keiyoushi_jar(index:&str,download:&str)->Result<Vec<u8>,&'static str>{
+    if keiyoushi_release_filename(index,download,".jar").is_none(){return Err(DOWNLOAD_UNAVAILABLE);}
+    download_candidate(index,download,".jar")
+}
+
 fn source_ids(record: &Value) -> Result<BTreeSet<String>, &'static str> {
     let source = &record["source"];
     let rows = source["nodes"].as_array().ok_or("Could not verify extension sources.")?;
