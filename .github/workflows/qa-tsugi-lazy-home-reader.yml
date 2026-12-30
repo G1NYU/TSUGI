@@ -1,0 +1,96 @@
+name: TSUGI lazy Home Reader focused QA
+on:
+  push:
+    branches: [research/qa-tsugi-lazy-home-reader-v2]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_EDITION: kai
+  TSUGI_DISTRIBUTION: tsugi
+  TSUGI_VERSION: '1.1.10'
+  TSUGI_READER_WEBVIEW_TRIAL: '1'
+  TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 70
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact candidate and fixture-free build
+        run: |
+          if ((git rev-parse HEAD^) -cne '306ab5cc2c067b2941fc0ce95ee31020f4b4a79f') { throw 'Wrong candidate' }
+          if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE)) { throw 'Fixture compile flag unexpectedly present' }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Prepare exact published runtime and verified unchanged Kotatsu manifest
+        run: |
+          $ErrorActionPreference='Stop'
+          $archive=Join-Path $env:RUNNER_TEMP 'official-110.zip'
+          curl.exe --fail --location --silent --show-error --retry 2 -o $archive 'https://github.com/G1NYU/TSUGI/releases/download/v1.1.10/Tsugi-windows-x64.zip'
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne '1de20ea467a28428e3a9dc9422701f770a2861a2398d7aa1db381c10dee6f08d') { throw 'Pinned Reader runtime base unavailable' }
+          $stage=Join-Path $env:RUNNER_TEMP 'official-110'
+          [IO.Compression.ZipFile]::ExtractToDirectory($archive,$stage)
+          $manifest=(Get-Content -LiteralPath "$stage/current/reader-redo-source/PACKAGE-MANIFEST.json" -Raw).Trim()
+          if ($manifest.Contains("`n") -or $manifest.Contains("`r")) { throw 'Expected compact verified Reader package manifest' }
+          $null=$manifest | ConvertFrom-Json
+          "TSUGI_REDO_PACKAGE_MANIFEST=$manifest" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "TSUGI_REDO_SESSION_PACKAGE=1" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          $community = Get-Content tools/tsugi-updater-qa/giscus-community.json -Raw | ConvertFrom-Json | ConvertTo-Json -Compress -Depth 20
+          "TSUGI_GISCUS_CONFIG=$community" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          $p=Start-Process -FilePath "$stage/current/Tsugi.exe" -ArgumentList '--prepare-reading' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "$stage/current/read-tools/bin/Suwayomi-Server.jar")) { throw 'Actual pinned reading runtime preparation failed' }
+          if ((Get-FileHash -LiteralPath "$stage/current/read-tools/bin/Suwayomi-Server.jar").Hash.ToLowerInvariant() -cne 'dd05d523cc785b7acf90c9feac0bc84c53d5fb3af5ab2a33653646e2076e5217') { throw 'Wrong pinned runtime jar' }
+          "TSUGI_READ_RUNTIME=$stage/current/read-tools" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          $fixture = Join-Path $env:RUNNER_TEMP 'ram-reader-native-fixture'
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+          "TSUGI_READ_FIXTURE=$fixture" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+      - name: Exact core tests and authentic native Reader data
+        working-directory: packages/desktop
+        run: |
+          cargo test --locked -p aiostreams-desktop-core --lib
+          if ($LASTEXITCODE -ne 0) { throw 'Native core tests failed' }
+          $result = cargo test --locked -p aiostreams-desktop-core --lib read_runtime::tests::packaged_runtime -- --exact --include-ignored --test-threads=1 --nocapture
+          $code=$LASTEXITCODE
+          $result | Write-Host
+          if ($code -ne 0 -or -not ($result -match 'test result: ok\. 1 passed;')) { throw 'Genuine Reader history cache runtime failed or ran no tests' }
+      - name: Build exact normal candidate application
+        working-directory: packages/desktop
+        run: |
+          $tracker = cargo test --locked --release -p aiostreams-desktop --bin aiostreams-desktop home_history_keeps_pending_and_unverified_tracker_work_live -- --nocapture
+          $code=$LASTEXITCODE
+          $tracker | Write-Host
+          if ($code -ne 0 -or -not ($tracker -match 'test result: ok\. 1 passed;')) { throw 'Native app tracker-idle admission guard failed or ran no tests' }
+          cargo build --locked --release -p aiostreams-desktop --bin aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate release application failed' }
+      - name: Verify PE/source identity and package exact executable
+        run: |
+          New-Item -ItemType Directory -Path candidate-exe | Out-Null
+          Copy-Item -LiteralPath packages/desktop/target/release/aiostreams-desktop.exe candidate-exe/Tsugi.exe
+          Copy-Item -Path packages/desktop/vendor/x86_64/*.dll -Destination candidate-exe
+          $program='candidate-exe/Tsugi.exe'
+          $exe=Get-Item -LiteralPath $program
+          if ($exe.VersionInfo.ProductName -cne 'Tsugi' -or $exe.VersionInfo.OriginalFilename -cne 'Tsugi.exe' -or $exe.VersionInfo.ProductVersion -cne $env:TSUGI_VERSION) { throw 'Wrong native PE identity' }
+          foreach ($arg in @('--check-machine-launcher-protocol 1','--check-machine-fixture-disabled')) {
+            $p=Start-Process -FilePath $exe.FullName -ArgumentList $arg -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw 'Candidate fixture-disabled probe failed' }
+          }
+          $hash=(Get-FileHash -LiteralPath $program -Algorithm SHA256).Hash.ToLowerInvariant()
+          @{source=(git rev-parse HEAD^);qa_marker=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;sha256=$hash} | ConvertTo-Json | Set-Content -LiteralPath 'candidate-exe/SOURCE-PROOF.json' -Encoding utf8
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ram-reader-candidate-native
+          path: |
+            candidate-exe/Tsugi.exe
+            candidate-exe/SOURCE-PROOF.json
+          if-no-files-found: error
+          retention-days: 7
