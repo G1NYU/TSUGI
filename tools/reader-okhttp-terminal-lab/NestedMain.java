@@ -54,7 +54,7 @@ public final class NestedMain {
             }
             req(mode.equals("normal"));
             req(body(client,request).equals("{\"title\":\"Fixture\"}"));
-            req(body(client,new Request.Builder().url("https://fixture.example.com/search").post(RequestBody.create("{\"q\":\"Fixture Second\"}",MediaType.get("application/json"))).build()).equals("{\"filtered\":true}"));
+            req(body(client,new Request.Builder().url("https://fixture.example.com/search").post(RequestBody.create("{\"q\":\"Fixture Second\"}".getBytes(StandardCharsets.UTF_8),MediaType.get("application/json"))).build()).equals("{\"filtered\":true}"));
             req(body(client,new Request.Builder().url("https://fixture.example.com/redirect").build()).equals("{\"redirected\":true}"));
             try{body(client,request.newBuilder().header("Authorization","synthetic forbidden").build());throw new AssertionError();}catch(IOException expected){}
             try{body(client,request.newBuilder().url("https://127.0.0.1/catalogue").build());throw new AssertionError();}catch(IOException expected){}
