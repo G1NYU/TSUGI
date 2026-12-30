@@ -1,0 +1,68 @@
+name: Private visible website-reader fallback boundary
+on:
+  push:
+    branches: [research/tsugi-reader-website-fallback-lab]
+permissions:
+  contents: read
+jobs:
+  boundary:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            packages/desktop/core/src
+            packages/desktop/app/src/shell/tao_shell
+            packages/desktop
+            tools/reader-website-fallback-lab
+      - name: Gate exact public policy and unchanged production paths
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^).Trim() -cne 'ef989756554cc4def85fefe202ccefd88f651e3c'){throw 'Wrong public baseline'}
+          if ((git rev-parse HEAD:packages/desktop/core/src/web_sources.rs).Trim() -cne 'd440cb8d0994f444b6c2d99867fe86ef001bb300' -or
+              (git rev-parse HEAD:packages/desktop/Cargo.lock).Trim() -cne '3621349a8913b9d39923f24423176a03ad72f4e3' -or
+              (git rev-parse HEAD:packages/desktop/app/src/shell/tao_shell/web_source_window.rs).Trim() -cne 'fbfc0638fbdb6278a4eb336d7a6ce955f96b78c8'){throw 'Public policy or lock changed'}
+          $expected=@('.github/workflows/tsugi-reader-website-fallback-lab.yml','tools/reader-website-fallback-lab/Cargo.toml','tools/reader-website-fallback-lab/src/lib.rs','tools/reader-website-fallback-lab/README.md')
+          $changes=@(git diff --name-only HEAD^ HEAD)
+          if ($changes.Count -ne $expected.Count -or @(Compare-Object $expected $changes).Count -ne 0){throw 'Unexpected source changes'}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/reader-website-fallback-lab
+      - name: Compile QA-only fixture using the exact public lock dependency set
+        shell: pwsh
+        working-directory: tools/reader-website-fallback-lab
+        run: |
+          $ErrorActionPreference='Stop'
+          Copy-Item ../../packages/desktop/Cargo.lock Cargo.lock
+          cargo test --no-run
+          if ($LASTEXITCODE -ne 0){throw 'Standalone native WebView compile failed'}
+          python -c "import tomllib,pathlib; old=tomllib.loads(pathlib.Path('../../packages/desktop/Cargo.lock').read_text(encoding='utf-8')); new=tomllib.loads(pathlib.Path('Cargo.lock').read_text(encoding='utf-8')); key=lambda p:(p['name'],p['version'],p.get('source'),p.get('checksum')); pins={key(p) for p in old['package']}; assert all(p['name']=='tsugi-reader-website-fallback-lab' or key(p) in pins for p in new['package']); print('EXACT_PUBLIC_LOCK_DEPENDENCY_SUBSET_OK')"
+          if ($LASTEXITCODE -ne 0){throw 'Unexpected dependency'}
+      - name: Exact source route and existing public policy (no external traffic)
+        shell: pwsh
+        working-directory: tools/reader-website-fallback-lab
+        run: |
+          cargo test --locked -- --nocapture --test-threads=1
+          if ($LASTEXITCODE -ne 0){throw 'Pure policy failed'}
+      - name: Actual separate native WebView2 owned inline reader and trusted click scope
+        shell: pwsh
+        working-directory: tools/reader-website-fallback-lab
+        run: |
+          $ErrorActionPreference='Stop'
+          $log=& cargo test --locked actual_owned_visible_reader_has_no_application_bridge -- --ignored --nocapture --test-threads=1 2>&1
+          $code=$LASTEXITCODE
+          $log | Set-Content -LiteralPath "$env:RUNNER_TEMP/website-fallback.log" -Encoding utf8
+          $log | Write-Host
+          if ($code -ne 0 -or -not ($log -match 'WEBSITE_FALLBACK_ACTUAL_VISIBLE_WEBSITE_CHILD_NO_TRUSTED_IPC_OK')){throw 'Native website-reader boundary failed'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: private-website-fallback-boundary-proof
+          path: ${{ runner.temp }}/website-fallback.log
+          if-no-files-found: warn
+          retention-days: 7
