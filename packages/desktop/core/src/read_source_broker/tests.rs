@@ -464,7 +464,7 @@ fn actual_tls_normalizes_source_headers_and_binds_exact_native_referrer_rsc(){
 }
 
 
-use super::profiles::{AdmittedSource,ReviewedKind,ReviewedSourceBroker,StoredMangaTarget,StoredChapterTarget,StoredPageLocator,CatalogueMode,CatalogueTarget};
+use super::profiles::{AdmittedSource,ReviewedKind,ReviewedSourceBroker,StoredMangaTarget,StoredChapterTarget,StoredPageLocator,CatalogueMode,CatalogueTarget,has_reviewed_package_sources,reviewed_package_artifact};
 
 struct ProfileCase{
     kind:ReviewedKind,source:i64,package:&'static str,code:i64,sha:&'static str,origin:&'static str,host:&'static str,
@@ -521,6 +521,15 @@ fn checked_profile_path(op:&BrokerOperation<'_>,case:&ProfileCase,path:&str)->bo
 #[test]
 fn exact_four_reviewed_profiles_source_digest_config_and_observed_routes(){
     for case in PROFILE_CASES{
+        use std::collections::BTreeSet;
+        let ids=BTreeSet::from([case.source.to_string()]);
+        assert!(has_reviewed_package_sources(case.package,case.code,&ids));
+        assert!(reviewed_package_artifact(case.package,case.code,case.sha,&ids));
+        assert!(!has_reviewed_package_sources(case.package,case.code+1,&ids));
+        assert!(!has_reviewed_package_sources(case.package,case.code,&BTreeSet::new()));
+        let mut extra=ids.clone();extra.insert((case.source+1).to_string());
+        assert!(!reviewed_package_artifact(case.package,case.code,case.sha,&extra));
+        assert!(!reviewed_package_artifact(case.package,case.code,&"0".repeat(64),&ids));
         let origins=[case.origin.to_owned()];
         let mut wrong=admitted(case,&origins);wrong.package_sha256[0]^=1;assert!(ReviewedSourceBroker::from_admitted(wrong).is_err());
         let mut wrong=admitted(case,&origins);wrong.version_code+=1;assert!(ReviewedSourceBroker::from_admitted(wrong).is_err());
