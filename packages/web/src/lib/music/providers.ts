@@ -7,6 +7,7 @@ import {
 } from './eclipse';
 import { youtubeMusicProvider, type YouTubeSearchFilter } from './youtube-music';
 import { soundcloudMusicProvider } from './soundcloud';
+import { muzoMetadataRadio, supportsMuzoMetadata, type MuzoMetadataResult } from './muzo-metadata';
 
 /** Shared metadata and resolved-audio contract. The UI never constructs a provider's
  * search, catalog, collection or stream URL. A native provider can supply a
@@ -36,6 +37,10 @@ export interface MusicProvider {
   openCollection?(item: EclipseCatalogItem, signal?: AbortSignal): Promise<MusicPageSession<EclipseDetail>>;
   openRadio?(track: EclipseTrack, signal?: AbortSignal): Promise<MusicPageSession<EclipseTrack[]>>;
   openDiscography?(artist:EclipseCatalogItem, section:MusicDiscographySection, signal?:AbortSignal):Promise<MusicReleasePageSession>;
+  /** Explicit documented Eclipse catalog/detail capability; absence never invents a route. */
+  catalogueDetails?: boolean;
+  /** Explicit metered metadata from the same verified Muzo connection. */
+  metadataRadio?(track:EclipseTrack,signal?:AbortSignal):Promise<MuzoMetadataResult>;
   /** A provider-issued track radio, when explicitly supported. */
   radio?(track: EclipseTrack, signal?: AbortSignal): Promise<EclipseTrack[]>;
   resolve(track: EclipseTrack, signal?: AbortSignal): Promise<EclipseStream>;
@@ -43,17 +48,36 @@ export interface MusicProvider {
 
 type ProviderFactory = (connection: MusicConnection) => MusicProvider;
 
-const eclipseProvider: ProviderFactory = ({ url, id }) => ({
-  kind: 'eclipse',
-  search: (query, signal) => searchAddonAll(url, query, signal),
-  async catalogs(signal) {
-    const manifest = await loadAddon(url, signal);
-    return manifest.resources.includes('catalog') ? manifest.catalogs ?? [] : [];
-  },
-  catalog: (definition, skip = 0, signal) => loadCatalog(url, definition, skip, signal),
-  detail: async (item, signal) => tagOwnedEclipseDetail(await loadDetail(url, item, signal), item, id),
-  resolve: (track, signal) => resolveTrack(url, track, signal),
-});
+const eclipseProvider: ProviderFactory = connection => {
+  const {url,id}=connection;
+  // A fresh manifest may be used for its own returned rows within this provider,
+  // but no caller can manufacture a catalog ID or detail endpoint on an addon.
+  let current=connection.manifest;
+  const hasCatalog=()=>current.resources.includes('catalog');
+  return {
+    kind:'eclipse',
+    catalogueDetails:hasCatalog(),
+    search:(query,signal)=>searchAddonAll(url,query,signal),
+    async catalogs(signal){
+      const refreshed=await loadAddon(url,signal);
+      if(refreshed.id!==connection.manifest.id)throw new Error('The addon identity changed. Reconnect it.');
+      current=refreshed;
+      return hasCatalog()?current.catalogs??[]:[];
+    },
+    catalog:(definition,skip=0,signal)=>{
+      if(!hasCatalog()||!current.catalogs?.some(item=>item.id===definition.id&&item.type===definition.type))
+        return Promise.reject(new Error('This addon has not declared this catalog.'));
+      return loadCatalog(url,definition,skip,signal);
+    },
+    detail:async(item,signal)=>{
+      if(!hasCatalog())throw new Error('This addon has not declared collection details.');
+      return tagOwnedEclipseDetail(await loadDetail(url,item,signal),item,id);
+    },
+    ...(connection.muzoMetadata===true&&supportsMuzoMetadata(connection)?
+      {metadataRadio:(track:EclipseTrack,signal?:AbortSignal)=>muzoMetadataRadio(connection,track,signal)}:{}),
+    resolve:(track,signal)=>resolveTrack(url,track,signal),
+  };
+};
 
 const youtubeMetadata = new YouTubeMetadataCache();
 export function clearYouTubeMusicMetadata(): void { youtubeMetadata.clear(); }

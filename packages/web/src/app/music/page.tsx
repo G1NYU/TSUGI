@@ -42,6 +42,7 @@ import {
 import { SourceHealthBadge, SourceHealthCheck } from '@/components/shell/source-health';
 import { healthSource, readHealthFailure, sourceHealth } from '@/lib/source-health';
 import { providerFor, clearYouTubeMusicMetadata, type MusicPageSession } from '@/lib/music/providers';
+import { supportsMuzoMetadata } from '@/lib/music/muzo-metadata';
 import { mountAddonHls } from '@/lib/music/eclipse-hls';
 import { storage } from '@/lib/storage';
 import { LOCAL_QUEUE_SOURCE, MUSIC_QUEUE_KEY, musicQueueSnapshot, playlistFromMusicQueue } from '@/lib/music/queue-persistence';
@@ -790,7 +791,7 @@ export function MusicPage({
     ...displaySuggestions, tracks:displaySuggestions.tracks.filter(item=>!queue.some(entry=>entry.id===item.id&&entry.queueSourceId===displaySuggestions.sourceId)),
   } : null;
   const automixControl = playing&&playingSource&&canAutoMix ? {
-    enabled:autoMix, addon:eclipsePlaying, soundtrack:suggestions?.kind==='soundtrack', relatedMetadata:eclipsePlaying&&(supportsDeezerMetadata()||supportsYouTubeMusic()),nativeFallback:fallbackEnabled&&connections.some(source=>source.kind==='youtube-music'&&eligibleRadioOwner(source)), suspended:(!eclipsePlaying&&shuffle)||repeat!=='off',
+    enabled:autoMix, addon:eclipsePlaying, soundtrack:suggestions?.kind==='soundtrack', relatedMetadata:eclipsePlaying&&(supportsDeezerMetadata()||supportsYouTubeMusic()||!!playingSource?.muzoMetadata&&supportsMuzoMetadata(playingSource)),nativeFallback:fallbackEnabled&&connections.some(source=>source.kind==='youtube-music'&&eligibleRadioOwner(source)), suspended:(!eclipsePlaying&&shuffle)||repeat!=='off',
     onChange:(enabled:boolean)=>{
       revokeNativeTransition();
       setAutoMixSource(enabled?playingSource.id:null);
@@ -3702,6 +3703,21 @@ export function MusicPage({
                   </div>)}
                 </div>
                 {activeAddon && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Connected to {connectedName}</Trans></p>}
+                {activeSource&&supportsMuzoMetadata(activeSource)&&<div className="space-y-2 pt-3">
+                  <label className="flex items-start gap-3 text-xs text-[--tsugi-muted]">
+                    <input type="checkbox" className="tsugi-settings-switch" checked={activeSource.muzoMetadata===true}
+                      onChange={event=>{
+                        const enabled=event.target.checked,id=activeSource.id;
+                        setConnections(previous=>previous.map(source=>{
+                          if(source.id!==id||!supportsMuzoMetadata(source))return source;
+                          if(enabled)return {...source,muzoMetadata:true};
+                          const {muzoMetadata:_,...unchanged}=source;return unchanged;
+                        }));
+                      }}/>
+                    <span><Trans>Prefer Muzo radio metadata for AutoMix (0.25 credit per radio lookup).</Trans></span>
+                  </label>
+                  <p className="text-xs text-[--tsugi-muted]"><Trans>Uses the same connected Muzo account and exact track IDs. One bounded radio request, with no extra track searches or audio requests. If unavailable, AutoMix may use other enabled sources. Remember your music sources to keep this choice on this device.</Trans></p>
+                </div>}
               </section>
               <section aria-labelledby="music-source-heading" className="tsugi-source-section">
                 <h3 className="tsugi-settings-section-header" id="music-source-heading" ref={connectSourceHeading} tabIndex={-1} data-focus="own"><WatchIcon name="Plug" aria-hidden/><Trans>Connect a music source</Trans></h3>
@@ -3853,7 +3869,7 @@ export function MusicPage({
         onPrevious: previous, onSeek: seek, onVolume: changeVolume,
         crossfadeSeconds, crossfadeAvailable: !broadcast && crossfadeAvailable, onCrossfadeSeconds: changeCrossfade,
         onShuffle: value => { if (!broadcast) { revokeNativeTransition(); setShuffle(value); } }, onRepeat: value => { if (!broadcast) { revokeNativeTransition(); setRepeat(value); if(value!=='off'){setRadioEnd(null);setQueue(items=>withoutUpcomingAutoMix(items,queueIndex));} } }, automix:automixControl,
-        recommendations: suggestionSource&&suggestionSeed&&queueSuggestions&&(queueSuggestions.tracks.length>0||queueSuggestions.loading||queueSuggestions.error) ? <MusicRecommendations compact source={suggestionSource} seed={suggestionSeed} state={queueSuggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/> : undefined,
+        recommendations: suggestionSource&&suggestionSeed&&queueSuggestions&&(queueSuggestions.tracks.length>0||queueSuggestions.loading||queueSuggestions.error||queueSuggestions.muzoMetadata) ? <MusicRecommendations compact source={suggestionSource} seed={suggestionSeed} state={queueSuggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/> : undefined,
         onMoveQueue: (at,direction) => { if (!resolving) { revokeNativeTransition(); setQueue(items => moveUpcoming(items,queueIndex,at,direction)); } },
         onRemoveQueue: (at, entry) => {
           const before=queueRef.current;

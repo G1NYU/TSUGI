@@ -2,10 +2,11 @@ import { isEclipseCatalogueId, safeCatalogueLinks, type EclipseTrack } from './e
 import type { MusicProvider } from './providers';
 import type { QueueEntry } from './queue';
 import { exactDiscoveryTrack } from './metadata-discovery';
+import type { MuzoMetadataNotice } from './muzo-metadata';
 import { soundtrackContext } from './soundtrack-context';
 
 export type SuggestedTrack = EclipseTrack & { suggestionSourceId?: string };
-export type MusicSuggestions = { kind: 'radio' | 'artist' | 'related' | 'soundtrack'; tracks: SuggestedTrack[] };
+export type MusicSuggestions = { kind: 'radio' | 'artist' | 'related' | 'soundtrack'; tracks: SuggestedTrack[]; muzoMetadata?:MuzoMetadataNotice };
 const artistLabel = (name: string) => name.normalize('NFKC').trim().replace(/\s+/g, ' ');
 const artistKey = (name: string) => artistLabel(name).toLowerCase();
 
@@ -33,7 +34,7 @@ function uniqueSuggestions(tracks: EclipseTrack[], seed: EclipseTrack, artist?: 
   return result;
 }
 
-type SearchProvider = Pick<MusicProvider, 'search'> & Partial<Pick<MusicProvider, 'detail'>>;
+type SearchProvider = Pick<MusicProvider, 'search'> & Partial<Pick<MusicProvider, 'detail'|'catalogueDetails'|'metadataRadio'>>;
 type MetadataRadio = Pick<MusicProvider, 'search' | 'radio'>;
 
 /** YouTube's radio can be empty, seed-only or unsupported. Follow the
@@ -179,7 +180,7 @@ async function fetchEclipseArtistSuggestions(addon: SearchProvider, seed: Eclips
   const acceptsSeed=(track:EclipseTrack)=>artistKey(track.artist)===name&&(track.id===seed.id||!!track.isrc&&!!seed.isrc&&track.isrc.toUpperCase()===seed.isrc.toUpperCase());
   const otherTracks = (tracks: EclipseTrack[],scoped=false) => uniqueSuggestions(
     tracks.filter(track => automaticAudio(track) && !sameMixSong(track, seed)&&matchesOwner(track,scoped)), seed, name);
-  if (addon.detail && known.length === 1) {
+  if (addon.detail && addon.catalogueDetails!==false && known.length === 1) {
     const link = known[0];
     try {
       const detail = await addon.detail({ id: link.id, title: link.title, type: 'artist' }, signal);
@@ -198,7 +199,7 @@ async function fetchEclipseArtistSuggestions(addon: SearchProvider, seed: Eclips
   }
   // An artist label is not an identity. Verify the catalogue contains the
   // actual seed recording before choosing between same-name artists.
-  if (!addon.detail) return fallback([]);
+  if (!addon.detail || addon.catalogueDetails===false) return fallback([]);
   const detail = addon.detail.bind(addon);
   const checked = await Promise.all(candidates.slice(0, 5).map(async item => {
     try {
@@ -394,16 +395,51 @@ async function matchEclipseRadio(addon:SearchProvider,seed:EclipseTrack,
  * IDs are usable only when that provider is explicitly connected and enabled.
  * Never run a stream resolver at recommendation-discovery time.
  * Without metadata capability or matches, use honest same-artist results. */
+type RecommendationContext = {excluded?: (track:EclipseTrack)=>boolean; anime?:boolean; deezer?: (seed:EclipseTrack,signal:AbortSignal)=>Promise<EclipseTrack[]>; alternatives?:readonly RecommendationAddon[];metadataOwner?:string};
 export async function fetchEclipseRecommendations(addon: SearchProvider, seed: EclipseTrack,
   metadata: MetadataRadio | undefined, signal?: AbortSignal, sourceId?: string,
-  onMatch?: SuggestionProgress, soundtracks?: SoundtrackMode,
-  context?: {excluded?: (track:EclipseTrack)=>boolean; anime?:boolean; deezer?: (seed:EclipseTrack,signal:AbortSignal)=>Promise<EclipseTrack[]>; alternatives?:readonly RecommendationAddon[];metadataOwner?:string}): Promise<MusicSuggestions> {
+  onMatch?: SuggestionProgress, soundtracks?: SoundtrackMode, context?:RecommendationContext): Promise<MusicSuggestions> {
+  if(soundtracks==='related'&&addon.metadataRadio){
+    // Same exact verified Muzo addon, same documented video-ID namespace.
+    // These are owner IDs, not third-party radio IDs needing per-track
+    // metered searches. Playback still resolves only when the user plays.
+    const preferred=await addon.metadataRadio(seed,signal);
+    signal?.throwIfAborted();
+    const tracks=uniqueSuggestions(preferred.tracks.filter(t=>automaticAudio(t)&&!sameMixSong(t,seed)&&!context?.excluded?.(t)),seed)
+      .filter((track,index,rows)=>!rows.slice(0,index).some(prior=>sameMixSong(prior,track)));
+    const notice:MuzoMetadataNotice={status:preferred.status==='used'&&!tracks.length?'empty':preferred.status,
+      ...(preferred.remaining===undefined?{}:{remaining:preferred.remaining})};
+    if(tracks.length&&preferred.status==='used')return {kind:'related',tracks,muzoMetadata:notice};
+    // Do not repeatedly spend credits searching Muzo after its metered radio
+    // failed, was empty, or refused quota/auth. Other connected authorized
+    // owners may still be matched; display-only Discover remains available.
+    if(!context?.alternatives?.length)return {kind:'related',tracks:[],muzoMetadata:notice};
+    const noPrimary:SearchProvider={catalogueDetails:false,search:async()=>{throw new Error('Preferred metadata unavailable.');}};
+    const fallback=await fetchEclipseRecommendationsCore(noPrimary,seed,metadata,signal,sourceId,onMatch,soundtracks,context);
+    return {...fallback,muzoMetadata:notice};
+  }
+  return fetchEclipseRecommendationsCore(addon,seed,metadata,signal,sourceId,onMatch,soundtracks,context);
+}
+async function fetchEclipseRecommendationsCore(addon: SearchProvider, seed: EclipseTrack,
+  metadata: MetadataRadio | undefined, signal?: AbortSignal, sourceId?: string,
+  onMatch?: SuggestionProgress, soundtracks?: SoundtrackMode, context?:RecommendationContext): Promise<MusicSuggestions> {
   const excluded=context?.excluded??(()=>false);
   const query = metadataQuery(seed);
   if(soundtracks){
     const contextual=await soundtrackSuggestions(addon,seed,soundtracks,signal,onMatch,excluded);
     if(contextual.tracks.length)return contextual;
     if(soundtracks==='same')return soundtrackContext(seed)?contextual:{kind:'related',tracks:await albumSuggestions(addon,seed,signal)};
+  }
+  // A source that explicitly declares the documented Eclipse catalog/detail
+  // capability should provide its own exact artist catalogue before external
+  // recommendation providers. Keep the existing soundtrack context first.
+  let primaryDetails:MusicSuggestions|undefined;
+  if(soundtracks==='related'&&addon.catalogueDetails===true){
+    primaryDetails=await bounded(inner=>fetchEclipseArtistSuggestions(addon,seed,inner,sourceId,true),signal,ECLIPSE_SEARCH_BUDGET)
+      .catch(():MusicSuggestions=>({kind:'artist',tracks:[]}));
+    signal?.throwIfAborted();
+    const tracks=primaryDetails.tracks.filter(track=>!sameMixSong(seed,track)&&!excluded(track));
+    if(tracks.length)return {kind:'artist',tracks};
   }
   if(soundtracks==='related'&&context?.deezer){
     const tracks=await matchEclipseRadio(addon,seed,inner=>context.deezer!(seed,inner),signal,onMatch,excluded,true,context?.alternatives?.length?40_000:22_000,context?.alternatives);
@@ -423,7 +459,7 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
   }
   if (soundtracks === 'related') {
     const [artist, album] = await Promise.all([
-      bounded(inner => fetchEclipseArtistSuggestions(addon, seed, inner, sourceId,true), signal, ECLIPSE_SEARCH_BUDGET)
+      primaryDetails??bounded(inner => fetchEclipseArtistSuggestions(addon, seed, inner, sourceId,true), signal, ECLIPSE_SEARCH_BUDGET)
         .catch(():MusicSuggestions => ({kind:'artist',tracks:[]})),
       albumSuggestions(addon,seed,signal),
     ]);
