@@ -59,7 +59,25 @@ public static class TsugiWorkerDesktop {
     @{admin=$admin;sid=$id.User.Value;session=$session;station=$station;desktop=$desktop} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'standard-token.json') -Encoding utf8
     $exe=Join-Path $root 'containment.exe'
     if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $config.hash) { throw 'Worker executable hash mismatch' }
-    & $exe 2>&1 | ForEach-Object { Write-Host $_ }
+    $javaRoot=Join-Path $root 'java-assets'
+    $manifest=Get-Content -LiteralPath (Join-Path $javaRoot 'manifest.json') -Raw | ConvertFrom-Json
+    if ($manifest.fixture_blob -cne 'a30e564d5e2bd25d1deb60e433fb51aaafc40b85' -or $manifest.runtime_archive_sha256 -cne '01c1c4cfe8c0e04a22a46d3cd1ddd18b9db9fb2a1b0a88ffd90e0aa57420845e') { throw 'Java source/runtime identity mismatch' }
+    $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($f in $manifest.files) {
+        $rel=[string]$f.path
+        if ($rel -cnotmatch '^(jre|classes)/[A-Za-z0-9._+/-]+
+    if ($LASTEXITCODE -ne 0) { throw "Containment returned $LASTEXITCODE" }
+} catch {
+    Write-Host ('WORKER FAILURE: ' + $_.Exception.Message)
+    Write-Host $_.ScriptStackTrace
+    throw
+} finally { Stop-Transcript | Out-Null } -or ($rel -split '/') -contains '..' -or !$seen.Add($rel)) { throw 'Unsafe or duplicate Java fixture file' }
+        $file=Get-Item -LiteralPath (Join-Path $javaRoot $rel)
+        if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -ne [long]$f.bytes -or (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne [string]$f.sha256) { throw 'Java fixture file mismatch' }
+    }
+    if (@(Get-ChildItem -LiteralPath $javaRoot -File -Recurse).Count -ne $seen.Count+1) { throw 'Unexpected Java fixture files' }
+    Write-Host "Verified exact authored Java and JRE files: $($seen.Count)"
+    & $exe --java $javaRoot 2>&1 | ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) { throw "Containment returned $LASTEXITCODE" }
 } catch {
     Write-Host ('WORKER FAILURE: ' + $_.Exception.Message)

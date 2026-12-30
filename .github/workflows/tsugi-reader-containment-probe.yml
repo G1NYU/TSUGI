@@ -7,13 +7,13 @@ permissions:
 jobs:
   native-proof:
     runs-on: windows-2022
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           sparse-checkout: tools/reader-containment
-      - name: Native Win32 probe, no extension or runtime installation
+      - name: Native and exact authored Java containment probe, no publisher JAR
         shell: pwsh
         working-directory: tools/reader-containment
         run: |
@@ -29,6 +29,8 @@ jobs:
           cl /nologo /EHsc /std:c++17 /O2 /MT /DUNICODE /D_UNICODE containment.cpp /Fe:containment.exe
           if ($LASTEXITCODE -ne 0) {throw 'Compile failed'}
           Get-FileHash containment.exe -Algorithm SHA256
+          python prepare-java.py
+          if ($LASTEXITCODE -ne 0) {throw 'Exact authored Java fixture preparation failed'}
           & .\standard-parent.ps1
       - uses: actions/upload-artifact@v4
         if: always()

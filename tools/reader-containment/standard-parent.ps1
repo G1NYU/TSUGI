@@ -30,6 +30,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Could not grant private worker data directory' }
     }
     foreach ($name in @('containment.exe','standard-worker.ps1')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $root $name) }
+    # Authored class + pinned jlinked runtime only, never a publisher JAR.
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'java-assets') -Destination (Join-Path $root 'java-assets') -Recurse
     $hash=(Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'containment.exe') -Algorithm SHA256).Hash
     if ((Get-FileHash -LiteralPath (Join-Path $root 'containment.exe') -Algorithm SHA256).Hash -cne $hash) { throw 'Fixture exe copied incorrectly' }
     $parent=[Diagnostics.Process]::GetCurrentProcess()

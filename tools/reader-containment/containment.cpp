@@ -134,25 +134,32 @@ struct Attributes { std::vector<BYTE> bytes;LPPROC_THREAD_ATTRIBUTE_LIST list=nu
 }~Attributes(){if(list)DeleteProcThreadAttributeList(list);}
   void add(DWORD_PTR k,void* v,SIZE_T n){check(UpdateProcThreadAttribute(list,0,k,v,n,nullptr,nullptr)!=0,"thread attribute");}
 };
-static void run(const fs::path& root,Profile& profile,const std::wstring& registry,unsigned short port,bool lpac){
+static void run(const fs::path& root,Profile& profile,const std::wstring& registry,unsigned short port,bool lpac,bool javaMode=false){
   SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES),nullptr,TRUE};
-  Handle inRead,inWrite,outRead,outWrite,decoy;
+  Handle inRead,inWrite,outRead,outWrite,errRead,errWrite,decoy;
   check(CreatePipe(&inRead.h,&inWrite.h,&inherit,4096)!=0,"stdin pipe");
   check(CreatePipe(&outRead.h,&outWrite.h,&inherit,4096)!=0,"stdout pipe");
+  if(javaMode){check(CreatePipe(&errRead.h,&errWrite.h,&inherit,4096)!=0,"separate Java stderr pipe");check(SetHandleInformation(errRead.h,HANDLE_FLAG_INHERIT,0)!=0,"private Java stderr end");}
   check(SetHandleInformation(inWrite.h,HANDLE_FLAG_INHERIT,0)!=0&&SetHandleInformation(outRead.h,HANDLE_FLAG_INHERIT,0)!=0,"private ends");
   decoy.h=CreateEventW(&inherit,TRUE,FALSE,nullptr);check(decoy.h!=nullptr,"decoy");
-  HANDLE inheritOnly[]={inRead.h,outWrite.h};SECURITY_CAPABILITIES caps{};caps.AppContainerSid=profile.sid;
+  std::vector<HANDLE> inheritOnly={inRead.h,outWrite.h};if(javaMode)inheritOnly.push_back(errWrite.h);SECURITY_CAPABILITIES caps{};caps.AppContainerSid=profile.sid;
   DWORD optout=PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT;
   Attributes a(lpac?3:2);a.add(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,&caps,sizeof(caps));
-  a.add(PROC_THREAD_ATTRIBUTE_HANDLE_LIST,inheritOnly,sizeof(inheritOnly));
+  a.add(PROC_THREAD_ATTRIBUTE_HANDLE_LIST,inheritOnly.data(),inheritOnly.size()*sizeof(HANDLE));
   if(lpac)a.add(PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY,&optout,sizeof(optout));
   STARTUPINFOEXW si{};si.StartupInfo.cb=sizeof(si);si.StartupInfo.dwFlags=STARTF_USESTDHANDLES;
-  si.StartupInfo.hStdInput=inRead.h;si.StartupInfo.hStdOutput=outWrite.h;si.StartupInfo.hStdError=outWrite.h;si.lpAttributeList=a.list;
+  si.StartupInfo.hStdInput=inRead.h;si.StartupInfo.hStdOutput=outWrite.h;si.StartupInfo.hStdError=javaMode?errWrite.h:outWrite.h;si.lpAttributeList=a.list;
   Handle job(CreateJobObjectW(nullptr,nullptr));check(job.h!=nullptr,"job");JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim{};
   lim.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE|JOB_OBJECT_LIMIT_ACTIVE_PROCESS;lim.BasicLimitInformation.ActiveProcessLimit=1;
   check(SetInformationJobObject(job.h,JobObjectExtendedLimitInformation,&lim,sizeof(lim))!=0,"job limits");
-  auto exe=root/L"containment.exe";
+  auto exe=javaMode?(root/L"jre"/L"bin"/L"java.exe"):(root/L"containment.exe");
   auto line=quote(exe.wstring())+L" --child "+quote(root.wstring())+L" "+std::to_wstring(GetCurrentProcessId())+L" "+std::to_wstring(port)+L" "+quote(registry)+L" "+quote(sidstr(profile.sid))+L" "+(lpac?L"lpac":L"app");
+  if(javaMode){
+    const auto temp=(root/L"data").wstring();
+    line=quote(exe.wstring())+L" -Xmx96m -XX:-UsePerfData -Djava.awt.headless=true "+
+      quote(L"-Djava.io.tmpdir="+temp)+L" "+quote(L"-Duser.home="+temp)+L" -cp "+quote((root/L"classes").wstring())+L" TsugiPipeFixture normal";
+  }
+  std::printf("launch mode=%s payload=%s\n",lpac?"lpac":"appcontainer",javaMode?"authored-java":"native");std::fflush(stdout);
   // Explicit disposable environment. Do not send the runner's inherited secrets
   // or user-home paths to the sandbox. Windows may reroute its own AC paths.
   wchar_t windows[32768]{};DWORD wn=GetWindowsDirectoryW(windows,32768);check(wn>0&&wn<32768,"Windows directory");
@@ -185,32 +192,37 @@ static void run(const fs::path& root,Profile& profile,const std::wstring& regist
     }
     return compare(expected,duplicate.h)!=0;
   };
-  const bool stdinMatch=identical(inRead.h,true),stdoutMatch=identical(outWrite.h,true),decoyMatch=identical(decoy.h,false);
-  std::printf("pre-resume inherited stdinMatch=%d stdoutMatch=%d decoyMatch=%d\n",(int)stdinMatch,(int)stdoutMatch,(int)decoyMatch);std::fflush(stdout);
-  check(stdinMatch&&stdoutMatch&&!decoyMatch,"exact inherited handle-list witness");
+  const bool stdinMatch=identical(inRead.h,true),stdoutMatch=identical(outWrite.h,true),stderrMatch=!javaMode||identical(errWrite.h,true),decoyMatch=identical(decoy.h,false);
+  std::printf("pre-resume inherited stdinMatch=%d stdoutMatch=%d stderrMatch=%d decoyMatch=%d\n",(int)stdinMatch,(int)stdoutMatch,(int)stderrMatch,(int)decoyMatch);std::fflush(stdout);
+  check(stdinMatch&&stdoutMatch&&stderrMatch&&!decoyMatch,"exact inherited handle-list witness");
   const DWORD resumeCount=ResumeThread(thread.h);
   std::printf("resume prior suspend count=%lu\n",resumeCount);std::fflush(stdout);
   check(resumeCount==1,"ResumeThread exact count");
   CloseHandle(inRead.h);inRead.h=nullptr;CloseHandle(outWrite.h);outWrite.h=nullptr;
-  DWORD sent=0;check(WriteFile(inWrite.h,"PING",4,&sent,nullptr)!=0&&sent==4,"parent stdin");
+  if(javaMode){CloseHandle(errWrite.h);errWrite.h=nullptr;}
+  const unsigned char inventory[]={0,0,0,18,1,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0};
+  const void* request=javaMode?(const void*)inventory:(const void*)"PING";
+  const DWORD requestSize=javaMode?(DWORD)sizeof(inventory):4;
+  DWORD sent=0;check(WriteFile(inWrite.h,request,requestSize,&sent,nullptr)!=0&&sent==requestSize,"parent stdin");
   CloseHandle(inWrite.h);inWrite.h=nullptr;
   // Drain while child runs. Never wait for exit before consuming its pipe.
   constexpr size_t MAX_OUTPUT=16384;
-  std::string output;
-  bool pipeEnded=false;
-  auto drain=[&](){
-    while(!pipeEnded){
+  std::string output,errors;
+  bool pipeEnded=false,errEnded=!javaMode;
+  auto drainOne=[&](HANDLE pipe,std::string& buffer,bool& ended,bool print){
+    while(!ended){
       DWORD available=0;
-      if(!PeekNamedPipe(outRead.h,nullptr,0,nullptr,&available,nullptr)){
-        auto error=GetLastError();if(error==ERROR_BROKEN_PIPE){pipeEnded=true;return;}check(false,"peek stdout");
+      if(!PeekNamedPipe(pipe,nullptr,0,nullptr,&available,nullptr)){
+        auto error=GetLastError();if(error==ERROR_BROKEN_PIPE){ended=true;return;}check(false,"peek stdout");
       }
       if(!available)return;
-      check(output.size()+available<=MAX_OUTPUT,"bounded stdout");
+      check(buffer.size()+available<=MAX_OUTPUT,"bounded child pipe");
       char buf[1024]{};DWORD got=0;
-      check(ReadFile(outRead.h,buf,min(available,(DWORD)sizeof(buf)),&got,nullptr)!=0&&got>0,"drain stdout");
-      output.append(buf,got);std::printf("%.*s",(int)got,buf);std::fflush(stdout);
+      check(ReadFile(pipe,buf,min(available,(DWORD)sizeof(buf)),&got,nullptr)!=0&&got>0,"drain stdout");
+      buffer.append(buf,got);if(print){std::printf("%.*s",(int)got,buf);std::fflush(stdout);}
     }
   };
+  auto drain=[&](){drainOne(outRead.h,output,pipeEnded,!javaMode);if(javaMode)drainOne(errRead.h,errors,errEnded,true);};
   const auto deadline=GetTickCount64()+15000;DWORD waited=WAIT_TIMEOUT;
   do {drain();waited=WaitForSingleObject(process.h,20);check(waited==WAIT_OBJECT_0||waited==WAIT_TIMEOUT,"wait child");}
     while(waited==WAIT_TIMEOUT&&GetTickCount64()<deadline);
@@ -246,12 +258,21 @@ static void run(const fs::path& root,Profile& profile,const std::wstring& regist
     do{account();if(accounting.ActiveProcesses==0)break;Sleep(20);}while(GetTickCount64()<killDeadline);
   }
   std::printf("job final active=%lu total=%lu\n",accounting.ActiveProcesses,accounting.TotalProcesses);std::fflush(stdout);
-  // Diagnostic witness in granted profile only; cannot affect pass/fail.
+  // Native diagnostic witness in granted profile only; cannot affect pass/fail.
   const auto mark=root/L"data"/(lpac?L"lpac-progress.txt":L"app-progress.txt");
   Handle m(CreateFileW(mark.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr));
   if(m.h!=INVALID_HANDLE_VALUE){char buf[4097]{};DWORD n=0;if(ReadFile(m.h,buf,4096,&n,nullptr)&&n)std::printf("PROFILE_MILESTONES\n%.*s",(int)n,buf);}
   std::fflush(stdout);
-  check(waited==WAIT_OBJECT_0&&naturallyDrained&&accounting.ActiveProcesses==0&&code==0&&pipeEnded&&output.find("mode=")!=std::string::npos,"child proof");
+  check(waited==WAIT_OBJECT_0&&naturallyDrained&&accounting.ActiveProcesses==0&&code==0&&pipeEnded&&errEnded,"child lifecycle proof");
+  if(!javaMode){check(output.find("mode=")!=std::string::npos,"native result");return;}
+  const std::string expected=R"json({"engine":"hybrid-lab","complete":true,"totalCount":2,"nodes":[{"identity":{"kind":"source","engine":"hybrid-lab","id":"922337203685477000"},"name":"TSUGI Synthetic","lang":"en","supportsLatest":true,"isConfigurable":true,"contentWarning":"SAFE"},{"identity":{"kind":"source","engine":"hybrid-lab","id":"-922337203685477000"},"name":"TSUGI Synthetic Other","lang":"fr","supportsLatest":true,"isConfigurable":true,"contentWarning":"SAFE"}]})json";
+  std::string frame;
+  const auto length=(unsigned long)(19+expected.size());
+  for(int shift=24;shift>=0;shift-=8)frame.push_back((char)((length>>shift)&255));
+  const unsigned char replyHeader[]={1,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1};
+  frame.append((const char*)replyHeader,sizeof(replyHeader));frame+=expected;
+  check(output==frame,"exact authored binary frame");
+  std::printf("PASS authored Java inventory mode=%s exact frame=%zu bytes, stderr=%zu bytes, clean EOF\n",lpac?"lpac":"appcontainer",output.size(),errors.size());std::fflush(stdout);
 }
 // Hosted runner starts elevated. Reduce only our own QA broker token via
 // documented LUA_TOKEN; do not change accounts, UAC/policy, or global trust.
@@ -262,10 +283,38 @@ static bool admin_enabled(HANDLE token) {
   for(DWORD i=0;i<g->GroupCount;i++)if(EqualSid(admins,g->Groups[i].Sid)&&(g->Groups[i].Attributes&SE_GROUP_ENABLED))enabled=true;
   FreeSid(admins);return enabled;
 }
+// Copy only the already verified authored Java class and pinned JRE into
+// the disposable stage. Every object grants exact AppContainer RX, never write.
+static void stage_java(const fs::path& source,const fs::path& target,SD& acl){
+  BOOL present=FALSE,defaulted=FALSE;PACL dacl=nullptr;
+  check(GetSecurityDescriptorDacl(acl.p,&present,&dacl,&defaulted)!=0&&present&&dacl,"Java stage ACL");
+  size_t files=0,dirs=0;uint64_t total=0;
+  for(const auto part:{L"jre",L"classes"}){
+    auto from=source/part,to=target/part;
+    auto attributes=GetFileAttributesW(from.c_str());
+    check(attributes!=INVALID_FILE_ATTRIBUTES&&(attributes&FILE_ATTRIBUTE_DIRECTORY)&&!(attributes&FILE_ATTRIBUTE_REPARSE_POINT),"exact Java source directory");
+    check(CreateDirectoryW(to.c_str(),&acl.attrs)!=0,"Java stage root directory");
+    for(const auto& entry:fs::recursive_directory_iterator(from)){
+      auto p=entry.path(),rel=p.lexically_relative(from),out=to/rel;
+      check(!rel.empty()&&rel.native().find(L"..")==std::wstring::npos,"Java relative path");
+      attributes=GetFileAttributesW(p.c_str());check(attributes!=INVALID_FILE_ATTRIBUTES&&!(attributes&FILE_ATTRIBUTE_REPARSE_POINT),"Java stage ordinary object");
+      if(attributes&FILE_ATTRIBUTE_DIRECTORY){check(++dirs<=1024&&CreateDirectoryW(out.c_str(),&acl.attrs)!=0,"Java stage directory");}
+      else{
+        check(entry.is_regular_file()&&++files<=2048,"Java stage file cap");
+        const auto size=entry.file_size();check(size<=256ull*1024*1024&&total<=512ull*1024*1024-size,"Java stage byte cap");total+=size;
+        check(CopyFileW(p.c_str(),out.c_str(),TRUE)!=0&&fs::file_size(out)==size,"copy pinned runtime file");
+        check(SetNamedSecurityInfoW(out.wstring().data(),SE_FILE_OBJECT,DACL_SECURITY_INFORMATION|PROTECTED_DACL_SECURITY_INFORMATION,nullptr,nullptr,dacl,nullptr)==ERROR_SUCCESS,"exact Java file read-only ACL");
+      }
+    }
+  }
+  std::printf("Java read-only stage files=%zu dirs=%zu bytes=%llu\n",files,dirs,(unsigned long long)total);std::fflush(stdout);
+}
 int wmain(int argc,wchar_t**argv){
   try{
     if(argc>1&&std::wstring(argv[1])==L"--grandchild")return 0;
     if(argc>1&&std::wstring(argv[1])==L"--child")return child(argc,argv);
+    const bool runJava=argc==3&&std::wstring(argv[1])==L"--java";
+    check(argc==1||runJava,"parent launch arguments");
     Handle token;check(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"parent token");
     auto u=tokeninfo(token.h,TokenUser);auto user=sidstr(reinterpret_cast<TOKEN_USER*>(u.data())->User.Sid);
     const auto elev=tokenword(token.h,TokenElevation),il=integrity(token.h);
@@ -308,6 +357,14 @@ int wmain(int argc,wchar_t**argv){
     check(regular&&lpac,"both containment modes");
     check(read_file(root.path/L"data"/L"lpac.txt")==0&&read_file(root.path/L"data"/L"app.txt")==0,"profile writes retained");
     std::puts("PASS: regular AppContainer and LPAC containment, no external traffic or privilege changes.");
+    if(runJava){
+      stage_java(fs::path(argv[2]),root.path,rootAcl);
+      bool javaOrdinary=false,javaLpac=false;
+      try{hostControl();run(root.path,profile,registry.path,ntohs(a.sin_port),false,true);emptyListener();hostControl();javaOrdinary=true;}catch(const std::exception&){std::puts("JAVA REGULAR PROBE FAILED");}
+      try{hostControl();run(root.path,profile,registry.path,ntohs(a.sin_port),true,true);emptyListener();hostControl();javaLpac=true;}catch(const std::exception&){std::puts("JAVA LPAC PROBE FAILED");}
+      check(javaOrdinary&&javaLpac,"both authored Java modes");
+      std::puts("PASS exact authored Java protocol under each native containment mode.");
+    }
     return 0;
   }catch(const std::exception&){return 1;}
 }
