@@ -32,7 +32,7 @@ jobs:
             if((Get-Item -LiteralPath $target).Length -ne $size -or (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash){throw 'Pinned artifact bytes changed'}
           }
           Fetch 18268973466 204292886 'afd60a5f06f3d4be9b5ce2e0bb42726b93039633a191344e86545d4ea47be689' 'app.zip'
-          Fetch 18269249205 35418833 '6e79df87d30eac363408c00fce79701fa995c89e878bc14cdd40c59c41f05970' 'renderer.zip'
+          Fetch 18271920555 35418833 '6b773936743074065807f55f5388a54064a0b5b5ca58f404203a87cce04d75bf' 'renderer.zip'
           python tools/tsugi-updater-qa/production-reader-smoke-extract.py "$root"
           if($LASTEXITCODE -ne 0){throw 'Pinned CRC/identity failed'}
       - name: Actual ordinary standard-account WebView2 passive and explicit Kotatsu workflow
@@ -47,7 +47,7 @@ jobs:
           $version=(Get-Item -LiteralPath $app).VersionInfo
           if($version.ProductName -cne 'Tsugi' -or $version.OriginalFilename -cne 'Tsugi.exe' -or $version.ProductVersion -cne '1.1.12' -or $version.FileVersion -cne '1.1.12'){throw 'Not canonical genuine 1.1.12 PE'}
           if((Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant() -cne $receipt.exe_sha256){throw 'Wrong actual executable'}
-          $settings=@{AppRoot=(Join-Path $root 'app');ExeSha256=$receipt.exe_sha256;CandidateCommit='51fa7779b2ce2bedce08a0a0e3e88cfe145188aa';NodeExe=(Get-Command node.exe).Source;Evidence=(Join-Path $root 'evidence');RendererSource='969bacf87021d83907f8603584534c94782370df';RendererArtifact=18269249205;RendererArchiveSha256='6e79df87d30eac363408c00fce79701fa995c89e878bc14cdd40c59c41f05970';CommonSha256=(Get-FileHash -LiteralPath $common -Algorithm SHA256).Hash.ToLowerInvariant()}
+          $settings=@{AppRoot=(Join-Path $root 'app');ExeSha256=$receipt.exe_sha256;CandidateCommit='51fa7779b2ce2bedce08a0a0e3e88cfe145188aa';NodeExe=(Get-Command node.exe).Source;Evidence=(Join-Path $root 'evidence');RendererSource='3a835fdcc65fd4cbe13c45dd39f2a72aa01f4f56';RendererArtifact=18271920555;RendererArchiveSha256='6b773936743074065807f55f5388a54064a0b5b5ca58f404203a87cce04d75bf';CommonSha256=(Get-FileHash -LiteralPath $common -Algorithm SHA256).Hash.ToLowerInvariant()}
           $tokens=$null; $errors=$null
           $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path tools/tsugi-updater-qa/actual-reader-restart.ps1).Path,[ref]$tokens,[ref]$errors)
           if($errors.Count){$errors|ForEach-Object {Write-Host ($_.Extent.StartLineNumber.ToString()+': '+$_.Message)};throw 'QA script syntax invalid'}
