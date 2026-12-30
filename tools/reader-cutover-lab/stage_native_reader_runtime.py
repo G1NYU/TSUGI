@@ -57,9 +57,9 @@ def verify_policy(root,pin):
         required.add(n);packages.add(e["package"])
     need(required=={p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()},"no source artifact or extra policy")
     return d
-def stage(root,current,stubs,policy,pin,policy_pin,class_pin,script_pin):
+def stage(root,current,stubs,policy,pin,policy_pin,class_pin,script_pin,runtime_name="reader-mango"):
     need(current.is_dir() and not current.is_symlink(),"existing fresh native package payload")
-    for n in ("reader-mango","read-launcher","read-tools","reader-redo","reader-redo-source","reader-policies","reader-licenses","data","webview2"):
+    for n in ("reader-mango","reader-runtime","read-launcher","read-tools","reader-redo","reader-redo-source","reader-policies","reader-licenses","data","webview2"):
         need(not (current/n).exists(),"fresh payload only, no retired runtime or user data: "+n)
     m,count,total=verify(root,pin)
     policy_data=verify_policy(policy,policy_pin)
@@ -69,11 +69,11 @@ def stage(root,current,stubs,policy,pin,policy_pin,class_pin,script_pin):
     # The build caller compiles the pinned inert tombstone Java source and
     # copies the pinned fail-closed script, then runs their refusal probes.
     # This helper holds no installed user path and never migrates/deletes.
-    shutil.copytree(root,current/"reader-mango")
+    shutil.copytree(root,current/runtime_name)
     shutil.copytree(stubs,current/"read-launcher")
     shutil.copytree(policy,current/"reader-policies")
     need(verify_policy(current/"reader-policies",policy_pin)==policy_data,"exact policy sibling stage")
-    final,classes,bytes=verify(current/"reader-mango",pin)
+    final,classes,bytes=verify(current/runtime_name,pin)
     need(final==m and classes==count and bytes==total,"exact new runtime stage")
     print("TSUGI_NATIVE_READER_TRANSITION_PAYLOAD",pin,len(m["files"]),len(m["classpath"]),count,total,"policy",policy_pin,len(policy_data["entries"]),flush=True)
 def verify_license(root,pin,runtime,runtime_pin):
@@ -97,9 +97,9 @@ def verify_license(root,pin,runtime,runtime_pin):
 def stage_final(root,current,stubs,policy,license_root,pin,policy_pin,license_pin,class_pin,script_pin):
     # All source-owned evidence admission before copying any stage bytes.
     l,count,total=verify_license(license_root,license_pin,root,pin)
-    stage(root,current,stubs,policy,pin,policy_pin,class_pin,script_pin)
+    stage(root,current,stubs,policy,pin,policy_pin,class_pin,script_pin,runtime_name="reader-runtime")
     shutil.copytree(license_root,current/"reader-licenses")
-    after,n,b=verify_license(current/"reader-licenses",license_pin,current/"reader-mango",pin)
+    after,n,b=verify_license(current/"reader-licenses",license_pin,current/"reader-runtime",pin)
     need(after==l and n==count and b==total,"exact final package-owned notices")
     print("TSUGI_AUTHORITATIVE_LICENSE_SIBLING",license_pin,count,total,flush=True)
 if __name__=="__main__":
