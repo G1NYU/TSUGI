@@ -49,8 +49,16 @@ public final class TerminalAgent {
                             b.with(e);
                         }
                     };
-                    byte[] changed=cf.transformClass(model,ClassTransform.transformingMethodBodies(match,code)
-                        .andThen(ClassTransform.transformingMethodBodies(matchCall,callCode)));
+                    // A single direct class pass: chained class transforms do not expose
+                    // unchanged MethodModel elements in the way this lifted hook needs.
+                    ClassTransform both=(builder,element)->{
+                        if(element instanceof MethodModel m&&match.test(m))
+                            builder.transformMethod(m,MethodTransform.transformingCode(code));
+                        else if(element instanceof MethodModel m&&matchCall.test(m))
+                            builder.transformMethod(m,MethodTransform.transformingCode(callCode));
+                        else builder.with(element);
+                    };
+                    byte[] changed=cf.transformClass(model,both);
                     if(returns.get()!=1){System.err.println("TERMINAL_RETURN_COUNT "+returns.get());fail();}
                     return changed;
                  } catch(Throwable e){
