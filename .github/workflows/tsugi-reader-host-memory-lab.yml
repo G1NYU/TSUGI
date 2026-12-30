@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [mango]
+        host: [mango, hantho]
     steps:
       - uses: actions/checkout@v4
         with:

@@ -42,18 +42,18 @@ def stop(p,err):
     assert p.returncode==0,p.returncode
 jroot=pathlib.Path(os.environ["TSUGI_BENCH_JRE"]);java=jroot/"bin/java.exe";assert java.is_file()
 log(java=str(java),sha256=filehash(java),runtimeBytes=get_tree(jroot),version=subprocess.run([str(java),"-version"],capture_output=True,text=True,check=True).stderr)
+# The published TSUGI JRE omitted the standard HttpServer module Mango needs.
+modules=sorted({l.split("@",1)[0] for l in subprocess.check_output([str(java),"--list-modules"],text=True).splitlines() if l.strip()})
+assert "jdk.httpserver" not in modules
+zulu=download("https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-win_x64.zip","01c1c4cfe8c0e04a22a46d3cd1ddd18b9db9fb2a1b0a88ffd90e0aa57420845e",230212748,"zulu25-exact-jdk.zip")
+zd=ROOT/"zulu25-jdk";extract(zulu,zd); match=list(zd.rglob("bin/jlink.exe"));assert len(match)==1,match;jdk=match[0].parent.parent
+ver=subprocess.run([str(jdk/"bin/java.exe"),"-version"],capture_output=True,text=True,check=True).stderr
+assert "25.0.5.1" in ver and "Zulu25.38+201-CA" in ver,ver
+built=ROOT/"comparison-jre"; subprocess.run([str(jdk/"bin/jlink.exe"),"--module-path",str(jdk/"jmods"),"--add-modules",",".join(modules+["jdk.httpserver"]),"--strip-debug","--no-header-files","--no-man-pages","--compress","zip-6","--output",str(built)],check=True)
+old=get_tree(jroot);jroot=built;java=jroot/"bin/java.exe";actual={l.split("@",1)[0] for l in subprocess.check_output([str(java),"--list-modules"],text=True).splitlines() if l.strip()}
+assert actual==set(modules)|{"jdk.httpserver"},(actual,set(modules))
+log(runtimeAdjusted=True,moduleAdded="jdk.httpserver",modules=sorted(actual),runtimeBytes=get_tree(jroot),publishedJavaRuntimeBytes=old,deltaBytes=get_tree(jroot)-old,sha256=filehash(java),version=ver)
 if host=="mango":
-    # The published TSUGI JRE omitted the standard HttpServer module Mango needs.
-    modules=sorted({l.split("@",1)[0] for l in subprocess.check_output([str(java),"--list-modules"],text=True).splitlines() if l.strip()})
-    assert "jdk.httpserver" not in modules
-    zulu=download("https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-win_x64.zip","01c1c4cfe8c0e04a22a46d3cd1ddd18b9db9fb2a1b0a88ffd90e0aa57420845e",230212748,"zulu25-exact-jdk.zip")
-    zd=ROOT/"zulu25-jdk";extract(zulu,zd); match=list(zd.rglob("bin/jlink.exe"));assert len(match)==1,match;jdk=match[0].parent.parent
-    ver=subprocess.run([str(jdk/"bin/java.exe"),"-version"],capture_output=True,text=True,check=True).stderr
-    assert "25.0.5.1" in ver and "Zulu25.38+201-CA" in ver,ver
-    built=ROOT/"mango-jre"; subprocess.run([str(jdk/"bin/jlink.exe"),"--module-path",str(jdk/"jmods"),"--add-modules",",".join(modules+["jdk.httpserver"]),"--strip-debug","--no-header-files","--no-man-pages","--compress","zip-6","--output",str(built)],check=True)
-    old=get_tree(jroot);jroot=built;java=jroot/"bin/java.exe";actual={l.split("@",1)[0] for l in subprocess.check_output([str(java),"--list-modules"],text=True).splitlines() if l.strip()}
-    assert actual==set(modules)|{"jdk.httpserver"},(actual,set(modules))
-    log(runtimeAdjusted=True,moduleAdded="jdk.httpserver",modules=sorted(actual),runtimeBytes=get_tree(jroot),publishedJavaRuntimeBytes=old,deltaBytes=get_tree(jroot)-old,sha256=filehash(java),version=ver)
     archive=download("https://github.com/apixelsnet/mango/releases/download/v1.9.2/mango-1.9.2-windows-x86_64.zip","b2d5680e45754097b45a8d5941570668e5530b725146ae7c5cbd64e006564f5b",145216488,"mango.zip")
     d=ROOT/"mango";extract(archive,d); matches=list(d.rglob("mango-host.jar"));assert len(matches)==1,matches
     lib=matches[0].parent;rt=lib/"runtime.jar";assert rt.is_file()
@@ -69,35 +69,25 @@ fixture=ROOT/"fixture";fixture.mkdir()
 source=fixture/"Synthetic.java"
 source.write_text("""
 package tsugi.bench;
-import eu.kanade.tachiyomi.source.Source;
-import eu.kanade.tachiyomi.source.SourceFactory;
+import eu.kanade.tachiyomi.source.online.HttpSource;
+import eu.kanade.tachiyomi.source.model.*;
+import kotlin.coroutines.Continuation;
 import java.lang.reflect.*;
 import java.util.*;
-public final class Synthetic implements SourceFactory {
-  public List<Source> createSources() {
-    try { Class<?> c=Class.forName("eu.kanade.tachiyomi.source.CatalogueSource");
-      return List.of((Source)Proxy.newProxyInstance(c.getClassLoader(),new Class<?>[]{c},(p,m,a)-> {
-      String n=m.getName();
-      switch(n) {
-        case "getId": return 922337203685477000L;
-        case "getName": return "TSUGI Synthetic";
-        case "getLang": return "en";
-        case "getSupportsLatest": return true;
-        case "getSupportsRelatedMangas": case "getDisableRelatedMangasBySearch": case "getDisableRelatedMangas": return false;
-        case "getFilterList": return make("FilterList");
-        case "getPopularManga": case "getLatestUpdates": case "getSearchManga":
-        case "fetchPopularManga": case "fetchLatestUpdates": case "fetchSearchManga": return make("MangasPage",List.of(manga()),false);
-        case "getMangaUpdate": return make("SMangaUpdate",manga(),List.of(chapter()));
-        case "getMangaDetails": return manga();
-        case "getChapterList": return List.of(chapter());
-        case "getPageList": return List.of(make("Page",0,"/fixture/page","https://example.invalid/synthetic.png",null));
-        case "toString": return "TSUGI Synthetic";
-        case "hashCode": return System.identityHashCode(p);
-        case "equals":return p==a[0];
-        default: if(m.isDefault())return InvocationHandler.invokeDefault(p,m,a);throw new UnsupportedOperationException(n);
-      }
-    })); } catch(Exception e){throw new RuntimeException(e);}
-  }
+public final class Synthetic extends HttpSource {
+  public long getId(){ return 922337203685477000L; }
+  public String getName(){ return "TSUGI Synthetic"; }
+  public String getLang(){ return "en"; }
+  public boolean getSupportsLatest(){ return true; }
+  public String getBaseUrl(){ return System.getenv("TSUGI_BENCH_IMAGE_URL"); }
+  public String getMangaUrl(SManga m){ return getBaseUrl()+m.getUrl(); }
+  public String getChapterUrl(SChapter c){ return getBaseUrl()+c.getUrl(); }
+  public FilterList getFilterList(){try{return (FilterList)make("FilterList");}catch(Exception e){throw new RuntimeException(e);}}
+  public Object getPopularManga(int page,Continuation c){try{return make("MangasPage",List.of(manga()),false);}catch(Exception e){throw new RuntimeException(e);}}
+  public Object getLatestUpdates(int page,Continuation c){return getPopularManga(page,c);}
+  public Object getSearchManga(int page,String query,FilterList filters,Continuation c){return getPopularManga(page,c);}
+  public Object getMangaUpdate(SManga m,List chapters,boolean details,boolean getChapters,Continuation c){try{return make("SMangaUpdate",manga(),List.of(chapter()));}catch(Exception e){throw new RuntimeException(e);}}
+  public Object getPageList(SChapter c,Continuation cont){try{return List.of(make("Page",0,"/fixture/page",getBaseUrl()+"/synthetic.png",null));}catch(Exception e){throw new RuntimeException(e);}}
   static Object model(String name) throws Exception {
     Class<?> c=Class.forName("eu.kanade.tachiyomi.source.model."+name);
     Object companion=c.getField("Companion").get(null);
@@ -130,9 +120,19 @@ try:
     log(fixtureJarBytes=jar.stat().st_size,sha256=filehash(jar),signed=True)
 except Exception as e:log(fixtureBuildError=str(e));jar=None
 
+# A local authored pixel, never connect to a real content website.
+import http.server
+pixel=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXYQAAAAASUVORK5CYII=")
+class Pixel(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path!="/synthetic.png":self.send_error(404);return
+        self.send_response(200);self.send_header("Content-Type","image/png");self.send_header("Content-Length",str(len(pixel)));self.end_headers();self.wfile.write(pixel)
+    def log_message(self,*args):pass
+server=http.server.ThreadingHTTPServer(("127.0.0.1",0),Pixel)
+threading.Thread(target=server.serve_forever,daemon=True).start()
 for trial in range(1,4):
     data=ROOT/(host+"-data-"+str(trial));data.mkdir()
-    env=os.environ.copy();env.update({"MANGO_HOST_DATA":str(data),"MANGO_HOST_TOKEN":secrets.token_hex(32),"MANGO_HOST_PORT":"0","MANGO_HOST_WATCH_STDIN":"1","MANGO_HOST_WEBVIEW":"0","MANGO_HOST_IDLE_SECONDS":"0","HANTHO_HOME":str(data)})
+    env=os.environ.copy();env.update({"MANGO_HOST_DATA":str(data),"MANGO_HOST_TOKEN":secrets.token_hex(32),"MANGO_HOST_PORT":"0","MANGO_HOST_WATCH_STDIN":"1","MANGO_HOST_WEBVIEW":"0","MANGO_HOST_IDLE_SECONDS":"0","HANTHO_HOME":str(data),"TSUGI_BENCH_IMAGE_URL":"http://127.0.0.1:"+str(server.server_port)})
     flags=["-XX:+UseSerialGC","-Xmx256m","-Xss512k","-XX:TieredStopAtLevel=1","-Djava.awt.headless=true","-Duser.home="+str(data)]
     p,q,t,err=start([str(java),*flags,"-cp",classpath,("mango.host.MainKt" if host=="mango" else "hantho.host.MainKt")],env,data,str(trial))
     seq=0
@@ -140,9 +140,11 @@ for trial in range(1,4):
         global seq
         seq+=1;p.stdin.write(json.dumps({"id":seq,"op":op,**kwargs})+"\n");p.stdin.flush()
         result=json.loads(line(q,time.monotonic()+30));assert result["id"]==seq and result["ok"],result;return result["result"]
-    def mango(method,path,body=None):
+    def mango(method,path,body=None,raw=False):
         req=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),method=method,headers={"Authorization":"Bearer "+env["MANGO_HOST_TOKEN"],"Content-Type":"application/json"})
-        with urllib.request.urlopen(req,timeout=30) as r: return json.load(r)
+        try:
+            with urllib.request.urlopen(req,timeout=30) as r: return r.read() if raw else json.load(r)
+        except urllib.error.HTTPError as e:raise RuntimeError(f"{method} {path}: HTTP{e.code} {e.read(2000)!r}") from e
     try:
         if host=="mango":
             ready=line(q,time.monotonic()+40);deadline=time.monotonic()+40
@@ -164,13 +166,15 @@ for trial in range(1,4):
                     popular=call("popular",{"page":1});search=call("search",{"page":1,"query":"synthetic"});m=popular["mangas"][0];assert m["title"]=="TSUGI Synthetic Title" and search["mangas"][0]["title"]==m["title"]
                     update=call("manga",{"manga":m});ch=update["chapters"][0]; assert ch["name"]=="Chapter 1"
                     pages=call("pages",{"chapter":ch});assert len(pages["pages"])==1
+                    image=mango("POST",f"/sources/{sid}/image",{"page":pages["pages"][0]},raw=True);assert image==pixel
                 else:
                     install=han("load",jar=str(jar));sid=install["sources"][0]["id"];assert str(sid)=="922337203685477000"
                     popular=han("popular",source=sid,page=1);search=han("search",source=sid,query="synthetic",page=1);m=popular["mangas"][0];assert m["title"]=="TSUGI Synthetic Title" and search["mangas"][0]["title"]==m["title"]
                     update=han("manga",source=sid,manga=m);ch=update["chapters"][0];assert ch["name"]=="Chapter 1";pages=han("pages",source=sid,chapter=ch);assert len(pages)==1
-                log(trial=trial,phase="syntheticCatalogSearchDetailsPageManifest",elapsedMs=round((time.perf_counter()-begin)*1000,1),**memory(p.pid))
+                    imagefile=data/"synthetic.png";image=han("image",source=sid,page=pages[0],out=str(imagefile));assert imagefile.read_bytes()==pixel
+                log(trial=trial,phase="syntheticCatalogSearchDetailsPageManifestImage",elapsedMs=round((time.perf_counter()-begin)*1000,1),**memory(p.pid))
                 time.sleep(30);log(trial=trial,phase="loadedIdle30",**memory(p.pid))
-            except Exception as e: log(trial=trial,phase="fixtureFailure",error=str(e))
+            except Exception as e: log(trial=trial,phase="fixtureFailure",error=str(e)); print((OUT/(host+"-"+str(trial)+".stderr.txt")).read_text(errors="replace")[-4000:],flush=True)
     except Exception as exc:
         log(trial=trial,phase="startupOrMeasurementError",error=str(exc));print((OUT/(host+"-"+str(trial)+".stderr.txt")).read_text(errors="replace")[-6000:],flush=True);raise
     finally:stop(p,err)
