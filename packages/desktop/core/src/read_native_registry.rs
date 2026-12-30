@@ -616,5 +616,49 @@ mod tests{
         assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],3);
         assert!(stage.join(format!("{}.jar",sha(&bytes("v1")))).exists());
         assert!(stage.join(format!("{}.jar",sha(&bytes("v2")))).exists());
+        #[cfg(all(windows,feature="native-reader"))]
+        {
+            // Actual owned signed fixture was admitted above; no publisher
+            // execution or network. Seed disposable permission rows only to
+            // verify exact uninstall removes them while keeping user state.
+            let mut s=s;
+            use crate::read_native_state::{MangaInput,ChapterInput,ChapterManifest};
+            let source_id=i64::MIN.to_string();
+            let manga=s.upsert_manga(MangaInput{source:&source_id,locator:"/owned/manga",title:"Owned reading title",
+                author:"",artist:"",description:"",genres:&[],raw:json!({"url":"/owned/manga","title":"Owned reading title"})}).unwrap();
+            let chapter=s.upsert_chapters(manga,&source_id,"/owned/manga",&[ChapterInput{locator:"/owned/chapter",
+                name:"Owned chapter",number:Some(1.0),source_order:1,scanlator:None,raw:json!({"url":"/owned/chapter","name":"Owned chapter"})}]).unwrap()[0];
+            s.set_library(manga,true).unwrap();s.chapter_flags(&[chapter],None,Some(true)).unwrap();
+            let open=s.open_chapter(chapter,ChapterManifest{source:&source_id,manga_locator:"/owned/manga",chapter_locator:"/owned/chapter",pages:3,digest:[9;32]}).unwrap();
+            let session=open["session"].as_str().unwrap();
+            s.record_verified_page(chapter,session,[9;32],1).unwrap();s.save_progress(chapter,session,[9;32],1,false).unwrap();
+            s.close_chapter(chapter,session).unwrap();s.enqueue_downloads(&[chapter]).unwrap();
+            let keep=downloads.join("owned-local-sentinel.cbz");fs::write(&keep,b"owned local archive sentinel").unwrap();
+            let cached=s.cached_manga(manga).unwrap();let history=s.history().unwrap();let downloads_before=s.download_status().unwrap();
+            let digest=[7u8;32];let catalog=[8u8;32];
+            s.db.execute("INSERT INTO extension_source_policy VALUES(?1,?2,106002,?3,?4,'[]','[]',8)",params![source_id,PKG,digest.as_slice(),catalog.as_slice()]).unwrap();
+            s.db.execute("INSERT INTO extension_source_media_origin VALUES(?1,'https://fixture.example.com',?2,106002,?3,?4)",params![source_id,PKG,digest.as_slice(),catalog.as_slice()]).unwrap();
+            let uninstall:ReadAction=serde_json::from_value(json!({"kind":"uninstall-extension","package":PKG})).unwrap();
+            let receipt=s.uninstall_native_extension(&uninstall).unwrap();
+            assert_eq!(receipt["status"],"uninstalled");assert_eq!(receipt["retainedData"],true);
+            assert!(active(&s,PKG).unwrap().is_none());
+            assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],1);
+            let owners:i64=s.db.query_row("SELECT count(*) FROM extension_source WHERE package=?1",[PKG],|r|r.get(0)).unwrap();
+            assert_eq!(owners,2);
+            let policies:i64=s.db.query_row("SELECT count(*) FROM extension_source_policy WHERE package=?1",[PKG],|r|r.get(0)).unwrap();
+            let media:i64=s.db.query_row("SELECT count(*) FROM extension_source_media_origin WHERE package=?1",[PKG],|r|r.get(0)).unwrap();
+            assert_eq!((policies,media),(0,0));
+            assert_eq!(s.cached_manga(manga).unwrap(),cached);assert_eq!(s.history().unwrap(),history);
+            assert_eq!(s.download_status().unwrap(),downloads_before);assert_eq!(fs::read(&keep).unwrap(),b"owned local archive sentinel");
+            assert_eq!(fs::read(stage.join(format!("{}.jar",sha(&bytes("v2"))))).unwrap(),bytes("v2"));
+            // Uninstalled source identity remains owned; different package
+            // cannot claim old manga. Same exact reviewed package is eligible
+            // for a new explicit review, not silently installed.
+            register(&mut s,other_repo,&conflicting,false);
+            assert!(request(&s,Some(other_repo),&format!("{PKG}other"),&bytes("other"),AdmissionAction::Install).is_err());
+            register(&mut s,REPO,&changed,true);
+            assert!(request(&s,Some(REPO),PKG,&bytes("v2"),AdmissionAction::Install).is_ok());
+            println!("ACTUAL_NATIVE_UNINSTALL_TOMBSTONE_AND_USER_STATE_RETAINED");
+        }
     }
 }
