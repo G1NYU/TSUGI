@@ -13,8 +13,8 @@ public final class VerifyKomga {
     VerifyJar.require(args.length==1,"one native staged path");
     Path jar=Path.of(args[0]);
     VerifyJar.require(jar.isAbsolute()&&Files.size(jar)==303832&&VerifyJar.digest(jar).equals(SHA),"exact pinned Komga bytes");
-    var seen=new HashSet<String>();var payloads=new HashSet<String>();
-    byte[] manifest=null;int classes=0,count=0;long total=0;
+    var seen=new HashSet<String>();var payloads=new HashSet<String>();var folded=new HashMap<String,String>();
+    byte[] manifest=null;int classes=0,count=0,classAliases=0;long total=0;
     boolean sf=false,block=false,mf=false;
     try(JarFile file=new JarFile(jar.toFile(),true)){
       var attributes=file.getManifest().getMainAttributes();
@@ -22,7 +22,14 @@ public final class VerifyKomga {
         VerifyJar.require(attributes.getValue(key)==null,"unexpected JAR manifest loader attribute");
       for(var entries=file.entries();entries.hasMoreElements();){
         var entry=entries.nextElement();String n=entry.getName();
-        VerifyJar.require(++count<=4096&&VerifyJar.path(n)&&seen.add(n.toLowerCase(Locale.ROOT)),"archive path or duplicate: "+n);
+        VerifyJar.require(++count<=4096&&VerifyJar.path(n)&&seen.add(n),"archive path or exact duplicate: "+n);
+        // Entire signed JAR is never extracted; JVM class names are case-sensitive.
+        String prior=folded.putIfAbsent(n.toLowerCase(Locale.ROOT),n);
+        if(prior!=null){
+          VerifyJar.require(prior.endsWith(".class")&&n.endsWith(".class")
+            &&prior.substring(0,prior.lastIndexOf('/')+1).equals(n.substring(0,n.lastIndexOf('/')+1)),"non-class or directory case alias");
+          classAliases++;
+        }
         if(entry.isDirectory())continue;
         String lower=n.toLowerCase(Locale.ROOT);
         VerifyJar.require(!lower.endsWith(".jar")&&!lower.endsWith(".apk")&&!lower.endsWith(".dll")&&!lower.endsWith(".so")
@@ -53,6 +60,6 @@ public final class VerifyKomga {
     VerifyJar.require(declared.equals(CLASS)&&payloads.contains(CLASS.replace('.','/')+".class")&&VerifyJar.digest(jar).equals(SHA),"exact manifest class");
     // All publisher bytes were only read as data. Source IDs remain metadata
     // until the separately reviewed contained host actually enumerates them.
-    System.out.println("PASSIVE_KOMGA\t"+SHA+"\t"+CERT+"\t"+PKG+"\t106078\t1.6.78\t1.6\t"+CLASS+"\t191\t204");
+    System.out.println("PASSIVE_KOMGA\t"+SHA+"\t"+CERT+"\t"+PKG+"\t106078\t1.6.78\t1.6\t"+CLASS+"\t191\t204\t"+classAliases);
   }
 }

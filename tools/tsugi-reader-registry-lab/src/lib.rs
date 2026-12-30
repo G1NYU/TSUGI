@@ -273,7 +273,9 @@ mod passive_komga {
     require(result.status.success()&&result.stdout.len()<4096,"Passive JAR verification failed")?;
     let receipt=std::str::from_utf8(&result.stdout)?.trim_end_matches(['\r','\n']);
     let wanted=format!("PASSIVE_KOMGA\t{SHA}\t{CERT}\t{PKG}\t106078\t1.6.78\t1.6\tkeiyoushi.source.Generated\t191\t204");
-    assert_eq!(receipt,wanted);
+    let aliases=receipt.strip_prefix(&(wanted+"\t")).ok_or("Unexpected passive receipt")?.parse::<u32>()?;
+    assert!(aliases>0&&aliases<=191);
+    println!("NATIVE_KOMGA_CASE_SENSITIVE_CLASS_ALIASES={aliases}");
     let loads=fs::read(root.join("class-load.log"))?;
     assert!(loads.len()<2*1024*1024);
     let loads=std::str::from_utf8(&loads)?;
