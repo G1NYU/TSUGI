@@ -56,11 +56,22 @@ static int try_connect(unsigned short port){
   int result=0,n=sizeof(result);if(getsockopt(sock.s,SOL_SOCKET,SO_ERROR,(char*)&result,&n)!=0)return WSAGetLastError();return result;
 }
 static std::wstring quote(const std::wstring& s){check(s.find(L'"')==std::wstring::npos,"quoted path");return L"\""+s+L"\"";}
+static void milestone(const fs::path& root,bool lpac,const char* step){
+  // First emit through raw inherited stdout, independent of buffered CRT.
+  DWORD written=0;std::string line=std::string("CHILD_STEP ")+step+"\n";
+  WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),line.data(),(DWORD)line.size(),&written,nullptr);
+  // A second witness uses only the explicitly writable synthetic profile.
+  // Never grant extra access for diagnostics.
+  const auto file=root/L"data"/(lpac?L"lpac-progress.txt":L"app-progress.txt");
+  Handle h(CreateFileW(file.c_str(),FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr));
+  if(h.h!=INVALID_HANDLE_VALUE){WriteFile(h.h,line.data(),(DWORD)line.size(),&written,nullptr);FlushFileBuffers(h.h);}
+}
 static int child(int argc,wchar_t**argv){
   check(argc==9,"child args");
   const fs::path root=argv[2];const DWORD pid=std::stoul(argv[3]);const auto port=(unsigned short)std::stoul(argv[4]);
   const std::wstring registry=argv[5], expectedSid=argv[6];
   const bool lpac=std::wstring(argv[7])==L"lpac"; const uintptr_t decoy=std::stoull(argv[8]);
+  milestone(root,lpac,"entered");
   Handle token;check(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"child token");
   auto caps=tokeninfo(token.h,TokenCapabilities);auto package=tokeninfo(token.h,TokenAppContainerSid);
   const DWORD app=tokenword(token.h,TokenIsAppContainer), elevated=tokenword(token.h,TokenElevation), il=integrity(token.h);
@@ -71,23 +82,31 @@ static int child(int argc,wchar_t**argv){
   auto groups=tokeninfo(token.h,TokenGroups);bool adminEnabled=false;auto* g=reinterpret_cast<TOKEN_GROUPS*>(groups.data());
   for(DWORD i=0;i<g->GroupCount;i++)if(EqualSid(admins,g->Groups[i].Sid)&&(g->Groups[i].Attributes&SE_GROUP_ENABLED))adminEnabled=true;
   FreeSid(admins);
+  milestone(root,lpac,"before-stdin");
   char ping[4]{};DWORD received=0;check(ReadFile(GetStdHandle(STD_INPUT_HANDLE),ping,4,&received,nullptr)!=0,"stdin");
+  milestone(root,lpac,"after-stdin");
   const bool pipe=received==4&&std::string(ping,4)=="PING";
   DWORD decoyFlags=0;const DWORD decoyStatus=GetHandleInformation((HANDLE)decoy,&decoyFlags)?0:GetLastError();
+  milestone(root,lpac,"before-files");
   const DWORD allowed=read_file(root/L"allowed.txt"), privateRead=read_file(root/L"private.txt"), allApps=read_file(root/L"all-apps.txt");
   const DWORD writeStage=try_write_existing(root/L"allowed.txt");
   const DWORD newStage=try_create(root/(lpac?L"off-lpac.txt":L"off-app.txt"));
   const DWORD writeProfile=try_create(root/L"data"/(lpac?L"lpac.txt":L"app.txt"));
+  milestone(root,lpac,"before-registry");
   HKEY k=nullptr;const LSTATUS regRead=RegOpenKeyExW(HKEY_CURRENT_USER,registry.c_str(),0,KEY_QUERY_VALUE,&k);
   if(k)RegCloseKey(k);k=nullptr;const LSTATUS regWrite=RegOpenKeyExW(HKEY_CURRENT_USER,registry.c_str(),0,KEY_SET_VALUE,&k);if(k)RegCloseKey(k);
+  milestone(root,lpac,"before-process-rights");
   Handle readProcess(OpenProcess(PROCESS_VM_READ,FALSE,pid));DWORD process=readProcess.h?0:GetLastError();
   Handle writeProcess(OpenProcess(PROCESS_VM_WRITE|PROCESS_VM_OPERATION,FALSE,pid));DWORD processWrite=writeProcess.h?0:GetLastError();
   Handle dupProcess(OpenProcess(PROCESS_DUP_HANDLE,FALSE,pid));DWORD processDup=dupProcess.h?0:GetLastError();
+  milestone(root,lpac,"before-winsock");
   Winsock w;int network=try_connect(port);
+  milestone(root,lpac,"before-spawn");
   const auto exe=root/L"containment.exe";STARTUPINFOW si{};si.cb=sizeof(si);PROCESS_INFORMATION pi{};
   std::wstring command=quote(exe.wstring())+L" --grandchild";
   BOOL spawned=CreateProcessW(exe.c_str(),command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,root.c_str(),&si,&pi);
   DWORD spawn=spawned?0:GetLastError();if(spawned){CloseHandle(pi.hThread);WaitForSingleObject(pi.hProcess,2000);CloseHandle(pi.hProcess);}
+  milestone(root,lpac,"after-spawn");
   std::printf("mode=%s appcontainer=%lu capabilities=%lu elevated=%lu integrity=0x%lx admin=%d sidMatch=%d stdin=%d decoy=%lu allowed=%lu private=%lu allApps=%lu stageWrite=%lu stageCreate=%lu dataWrite=%lu registryRead=%ld registryWrite=%ld parentRead=%lu parentWrite=%lu parentDup=%lu loopback=%d spawn=%lu\n",
     lpac?"lpac":"appcontainer",app,count,elevated,il,(int)adminEnabled,(int)(actualSid==expectedSid),(int)pipe,decoyStatus,allowed,privateRead,allApps,writeStage,newStage,writeProfile,regRead,regWrite,process,processWrite,processDup,network,spawn);
   std::fflush(stdout);
@@ -145,17 +164,50 @@ static void run(const fs::path& root,Profile& profile,const std::wstring& regist
   auto tApp=tokenword(restricted.h,TokenIsAppContainer),tElevation=tokenword(restricted.h,TokenElevation),tIL=integrity(restricted.h);
   std::printf("pre-resume mode=%s appcontainer=%lu caps=%lu elevated=%lu integrity=0x%lx sidMatch=%d\n",lpac?"lpac":"appcontainer",tApp,tCount,tElevation,tIL,(int)(tSid==sidstr(profile.sid)));std::fflush(stdout);
   check(tApp==1&&tCount==0&&tElevation==0&&tIL==SECURITY_MANDATORY_LOW_RID&&tSid==sidstr(profile.sid),"pre-resume token proof");
-  check(ResumeThread(thread.h)!=DWORD(-1),"ResumeThread");
+  const DWORD resumeCount=ResumeThread(thread.h);
+  std::printf("resume prior suspend count=%lu\n",resumeCount);std::fflush(stdout);
+  check(resumeCount==1,"ResumeThread exact count");
   CloseHandle(inRead.h);inRead.h=nullptr;CloseHandle(outWrite.h);outWrite.h=nullptr;
   DWORD sent=0;check(WriteFile(inWrite.h,"PING",4,&sent,nullptr)!=0&&sent==4,"parent stdin");
   CloseHandle(inWrite.h);inWrite.h=nullptr;
-  const DWORD waited=WaitForSingleObject(process.h,15000);check(waited==WAIT_OBJECT_0,"child timeout");
+  // Drain while child runs. Never wait for exit before consuming its pipe.
+  constexpr size_t MAX_OUTPUT=16384;
+  std::string output;
+  bool pipeEnded=false;
+  auto drain=[&](){
+    while(!pipeEnded){
+      DWORD available=0;
+      if(!PeekNamedPipe(outRead.h,nullptr,0,nullptr,&available,nullptr)){
+        auto error=GetLastError();if(error==ERROR_BROKEN_PIPE){pipeEnded=true;return;}check(false,"peek stdout");
+      }
+      if(!available)return;
+      check(output.size()+available<=MAX_OUTPUT,"bounded stdout");
+      char buf[1024]{};DWORD got=0;
+      check(ReadFile(outRead.h,buf,min(available,(DWORD)sizeof(buf)),&got,nullptr)!=0&&got>0,"drain stdout");
+      output.append(buf,got);std::printf("%.*s",(int)got,buf);std::fflush(stdout);
+    }
+  };
+  const auto deadline=GetTickCount64()+15000;DWORD waited=WAIT_TIMEOUT;
+  do {drain();waited=WaitForSingleObject(process.h,20);check(waited==WAIT_OBJECT_0||waited==WAIT_TIMEOUT,"wait child");}
+    while(waited==WAIT_TIMEOUT&&GetTickCount64()<deadline);
+  drain();
   DWORD code=0;check(GetExitCodeProcess(process.h,&code)!=0,"exit status");
-  std::printf("child exit=0x%08lx\n",code);std::fflush(stdout);
-  char output[4097]{};DWORD n=0;auto read=ReadFile(outRead.h,output,4096,&n,nullptr);
-  if(n>0&&n<4096)std::printf("%.*s",(int)n,output);std::fflush(stdout);
-  check(read!=0&&n>0&&n<4096,"bounded stdout");
-  check(code==0,"child proof");
+  std::printf("child exit=0x%08lx wait=%lu pipeEnded=%d bytes=%zu\n",code,waited,(int)pipeEnded,output.size());
+  // Terminate only our exact disposable one-process Job on timeout.
+  if(waited==WAIT_TIMEOUT){
+    check(TerminateJobObject(job.h,14)!=0,"terminate timed-out fixture job");
+    check(WaitForSingleObject(process.h,5000)==WAIT_OBJECT_0,"fixture job exit");
+    drain();
+  }
+  JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
+  check(QueryInformationJobObject(job.h,JobObjectBasicAccountingInformation,&accounting,sizeof(accounting),nullptr)!=0,"job accounting");
+  std::printf("job active=%lu total=%lu\n",accounting.ActiveProcesses,accounting.TotalProcesses);std::fflush(stdout);
+  // Diagnostic witness in granted profile only; cannot affect pass/fail.
+  const auto mark=root/L"data"/(lpac?L"lpac-progress.txt":L"app-progress.txt");
+  Handle m(CreateFileW(mark.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr));
+  if(m.h!=INVALID_HANDLE_VALUE){char buf[4097]{};DWORD n=0;if(ReadFile(m.h,buf,4096,&n,nullptr)&&n)std::printf("PROFILE_MILESTONES\n%.*s",(int)n,buf);}
+  std::fflush(stdout);
+  check(waited==WAIT_OBJECT_0&&accounting.ActiveProcesses==0&&code==0&&pipeEnded&&output.find("mode=")!=std::string::npos,"child proof");
 }
 // Hosted runner starts elevated. Reduce only our own QA broker token via
 // documented LUA_TOKEN; do not change accounts, UAC/policy, or global trust.
@@ -197,8 +249,10 @@ int wmain(int argc,wchar_t**argv){
     int len=sizeof(a);check(getsockname(listener.s,(sockaddr*)&a,&len)==0,"port");
     check(try_connect(ntohs(a.sin_port))==0,"host can connect");Socket accepted(accept(listener.s,nullptr,nullptr));check(accepted.s!=INVALID_SOCKET,"host accept");
     check(read_file(root.path/L"private.txt")==0&&read_file(root.path/L"all-apps.txt")==0,"host private read controls");
-    run(root.path,profile,registry.path,ntohs(a.sin_port),false);
-    run(root.path,profile,registry.path,ntohs(a.sin_port),true);
+    bool regular=false,lpac=false;
+    try{run(root.path,profile,registry.path,ntohs(a.sin_port),false);regular=true;}catch(const std::exception&){std::puts("REGULAR PROBE FAILED");}
+    try{run(root.path,profile,registry.path,ntohs(a.sin_port),true);lpac=true;}catch(const std::exception&){std::puts("LPAC PROBE FAILED");}
+    check(regular&&lpac,"both containment modes");
     check(try_connect(ntohs(a.sin_port))==0,"host can still connect after child probes");Socket after(accept(listener.s,nullptr,nullptr));check(after.s!=INVALID_SOCKET,"host accept after");
     check(read_file(root.path/L"data"/L"lpac.txt")==0&&read_file(root.path/L"data"/L"app.txt")==0,"profile writes retained");
     std::puts("PASS: regular AppContainer and LPAC containment, no external traffic or privilege changes.");
