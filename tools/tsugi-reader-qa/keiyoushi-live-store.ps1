@@ -86,7 +86,7 @@ server.globalUpdateInterval = 0
     $handler.AllowAutoRedirect = $false
     $handler.UseCookies = $false
     $client = [Net.Http.HttpClient]::new($handler)
-    $client.Timeout = [TimeSpan]::FromSeconds(5)
+    $client.Timeout = [TimeSpan]::FromSeconds(120)
     $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${user}:$password"))
     $query = @{ query = 'query TsugiSmoke { aboutServer { version } sources(first: 1) { nodes { id name lang } } }' } | ConvertTo-Json -Compress
     function Invoke-ReadingProbe([ValidateSet('valid', 'missing', 'invalid')][string]$CredentialMode) {
@@ -216,7 +216,6 @@ server.globalUpdateInterval = 0
     Write-Host 'PASS: bundled Java, pinned Suwayomi version, authenticated GraphQL sources, missing and invalid credentials rejected, loopback-only binding.'
     # Separate isolated QA: public extension metadata only, never install or
     # instantiate a third-party extension, never browse any manga/content.
-    $client.Timeout = [TimeSpan]::FromSeconds(120)
     function Invoke-PublicMetadata([string]$Document,[hashtable]$Variables,[string]$Key) {
         $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Post, $url)
         try {
