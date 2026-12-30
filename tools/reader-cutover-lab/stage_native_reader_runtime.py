@@ -57,15 +57,17 @@ def verify_policy(root,pin):
         required.add(n);packages.add(e["package"])
     need(required=={p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()},"no source artifact or extra policy")
     return d
+def verify_stubs(stubs,class_pin,script_pin):
+    need({p.name for p in stubs.iterdir()}=={"TsugiReadLauncher.class","fetch-read-tools.ps1"},"only version transition tombstones")
+    for p in stubs.iterdir():need(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<16384,"ordinary bounded tombstones")
+    need(re.fullmatch(r"[a-f0-9]{64}",class_pin) and re.fullmatch(r"[a-f0-9]{64}",script_pin) and sha(stubs/"TsugiReadLauncher.class")==class_pin and sha(stubs/"fetch-read-tools.ps1")==script_pin,"exact compiled inert tombstone pins")
 def stage(root,current,stubs,policy,pin,policy_pin,class_pin,script_pin,runtime_name="reader-mango"):
     need(current.is_dir() and not current.is_symlink(),"existing fresh native package payload")
     for n in ("reader-mango","reader-runtime","read-launcher","read-tools","reader-redo","reader-redo-source","reader-policies","reader-licenses","data","webview2"):
         need(not (current/n).exists(),"fresh payload only, no retired runtime or user data: "+n)
     m,count,total=verify(root,pin)
     policy_data=verify_policy(policy,policy_pin)
-    need({p.name for p in stubs.iterdir()}=={"TsugiReadLauncher.class","fetch-read-tools.ps1"},"only version transition tombstones")
-    for p in stubs.iterdir():need(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<16384,"ordinary bounded tombstones")
-    need(re.fullmatch(r"[a-f0-9]{64}",class_pin) and re.fullmatch(r"[a-f0-9]{64}",script_pin) and sha(stubs/"TsugiReadLauncher.class")==class_pin and sha(stubs/"fetch-read-tools.ps1")==script_pin,"exact compiled inert tombstone pins")
+    verify_stubs(stubs,class_pin,script_pin)
     # The build caller compiles the pinned inert tombstone Java source and
     # copies the pinned fail-closed script, then runs their refusal probes.
     # This helper holds no installed user path and never migrates/deletes.
@@ -118,5 +120,7 @@ if __name__=="__main__":
     p.add_argument("--verify-only",action="store_true")
     a=p.parse_args()
     roots=[x.resolve() for x in (a.runtime,a.current,a.stubs,a.policy_root,a.license_root)]
-    if a.verify_only:print("VERIFIED_NATIVE_RUNTIME",verify(roots[0],a.native_manifest_sha256)[1:],"policy entries",len(verify_policy(roots[3],a.native_policy_sha256)["entries"]),"license",verify_license(roots[4],a.license_manifest_sha256,roots[0],a.native_manifest_sha256)[1:])
+    if a.verify_only:
+        verify_stubs(roots[2],a.stub_class_sha256,a.stub_script_sha256)
+        print("VERIFIED_NATIVE_RUNTIME",verify(roots[0],a.native_manifest_sha256)[1:],"policy entries",len(verify_policy(roots[3],a.native_policy_sha256)["entries"]),"license",verify_license(roots[4],a.license_manifest_sha256,roots[0],a.native_manifest_sha256)[1:])
     else:stage_final(*roots,a.native_manifest_sha256,a.native_policy_sha256,a.license_manifest_sha256,a.stub_class_sha256,a.stub_script_sha256)
