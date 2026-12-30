@@ -497,7 +497,7 @@ impl NativeHostLab {
   if profile_path()?.canonicalize().map_err(|_|INVALID)?!=profile.canonicalize().map_err(|_|INVALID)?{return Err(INVALID)}
   let package_root=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_FIXTURE_BUNDLE").ok_or(UNAVAILABLE)?);
   if !package_root.is_absolute(){return Err(INVALID)}
-  let (state,downloads)=open_private_reader(&profile.join("native-reader-fixture-v2"))?;
+  let (state,downloads)=open_private_reader(&profile.join("native-reader-fixture-v3"))?;
   let host_data=profile.join("native-reader-host-fixtures");
   let user=CurrentUser::get()?;user.create_root(&host_data)?;user.verify(&host_data,true)?;
   Ok(Self{state,transport:V2Transport{package_root,package:None,host:None,host_data,inventory:None,
@@ -658,13 +658,23 @@ impl NativeHostLab {
         match action{
             ReadAction::Prepare=>data(json!({"ready":true})),
             ReadAction::Status=>data(json!({"version":"native-reader-fixture"})),
-            // Exactly no remote stores are configured in this private bundle.
-            ReadAction::Stores=>data(json!({"nodes":[],"totalCount":0})),
+            // Repository metadata is native-owned and passive. The fixture
+            // host has no production verifier/admission or repository mutation route.
+            ReadAction::RemoveStore{..}=>Err(UNSUPPORTED),
             ReadAction::Sources|ReadAction::SourceInventory=>{
+                let native=self.state.registry_source_inventory()?;
+                let rows=native["nodes"].as_array().ok_or(INVALID)?;
+                // Registry installation alone cannot authorize an executable
+                // source. Until an actual contained verifier integration, only
+                // local source0 and the exact separately pinned fixture host
+                // inventory are available.
+                if rows.len()!=1||rows[0]["id"]!="0"{return Err(UNSUPPORTED)}
                 self.ensure_host(stop)?;
                 let mut v=self.transport.inventory.clone().ok_or(INVALID)?;
-                v["nodes"].as_array_mut().ok_or(INVALID)?.push(NativeReaderState::local_source());
-                v["totalCount"]=json!(3);
+                let entries=v["nodes"].as_array_mut().ok_or(INVALID)?;
+                entries.push(rows[0].clone());
+                let total=entries.len();
+                v["totalCount"]=json!(total);
                 data(if qualified{project_suwayomi_inventory(v)?}else{v})
             },
             ReadAction::Catalogue{source,page,mode,query}=>self.catalogue(source,page,mode,query,stop),
@@ -744,6 +754,21 @@ mod tests{
             let mut lab=NativeHostLab::open(&profile).unwrap();
             assert_eq!(val(&mut lab,json!({"kind":"history","home":true}),&stop)["totalCount"],0);
             assert!(lab.transport.host.is_none(),"Home history is native-only");
+            // Authored local metadata only: no URL is contacted, no signer is
+            // approved, and no APK/JAR conversion or activation route exists.
+            let index="https://fixture.invalid/index.min.json";
+            let original=br#"[{"name":"Owned Repo Fixture","pkg":"eu.kanade.tachiyomi.extension.en.registryfixture","apk":"fixture.apk","lang":"en","version":"1.0.0","code":7,"nsfw":0}]"#;
+            let review=lab.state.review_repository(index,original).unwrap();
+            let review_id=review.id().to_owned();
+            lab.state.commit_repository(review,&review_id,false).unwrap();
+            let stores=val(&mut lab,json!({"kind":"stores"}),&stop);
+            assert_eq!(stores["totalCount"],1);
+            let ext=val(&mut lab,json!({"kind":"extensions","offset":0,"query":"Owned Repo Fixture","languages":["en"]}),&stop);
+            assert_eq!(ext["totalCount"],1);
+            assert_eq!(ext["nodes"][0]["admission"],"metadata-only");
+            assert_eq!(ext["nodes"][0]["isInstalled"],false);
+            assert!(lab.execute(action(json!({"kind":"remove-store","index":index})),&stop).is_err());
+            assert!(lab.transport.host.is_none(),"repository metadata never wakes JVM");
             let sources=val(&mut lab,json!({"kind":"source-inventory"}),&stop);
             assert_eq!(sources["nodes"][0]["id"],SOURCE);
             assert_eq!(sources["nodes"][1]["id"],PEER);
@@ -784,6 +809,9 @@ mod tests{
             assert_eq!(history["nodes"][0]["lastPageRead"],1);
             assert_eq!(val(&mut lab,json!({"kind":"library"}),&stop)["nodes"][0]["id"],manga_id);
             assert!(lab.transport.host.is_none(),"restart native Home/library without JVM");
+            assert_eq!(val(&mut lab,json!({"kind":"stores"}),&stop)["totalCount"],1);
+            assert_eq!(val(&mut lab,json!({"kind":"extensions","offset":0,"query":"Owned Repo Fixture"}),&stop)["totalCount"],1);
+            assert!(lab.transport.host.is_none(),"repository metadata persists without JVM");
             assert!(lab.execute(action(json!({"kind":"page","chapterId":chapter_id,"index":1})),&stop).is_err());
             assert!(lab.transport.host.is_none(),"stale page request cannot start JVM");
             let opened=val(&mut lab,json!({"kind":"chapter","id":chapter_id}),&stop);

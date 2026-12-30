@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::bridge::{MangaProgressPatch, ReadContentWarning};
 
 #[path = "read_extension_languages.rs"]
-mod extension_languages;
+pub(crate) mod extension_languages;
 
 #[path = "read_extension_update.rs"]
 mod extension_update;
@@ -1067,7 +1067,7 @@ fn repository_index(value: &str) -> Result<url::Url, &'static str> {
     Ok(parsed)
 }
 
-fn extension_package(value: &str) -> Result<(), &'static str> {
+pub(crate) fn extension_package(value: &str) -> Result<(), &'static str> {
     if value.len() > 200 || !value.contains('.') || value.split('.').any(|part| {
         part.is_empty() || !part.bytes().next().is_some_and(|b| b.is_ascii_alphabetic())
             || !part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
@@ -1077,7 +1077,7 @@ fn extension_package(value: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn extension_download(value: &str, suffix: &str) -> Result<(), &'static str> {
+pub(crate) fn extension_download(value: &str, suffix: &str) -> Result<(), &'static str> {
     let invalid = "Invalid extension download URL.";
     if value.len() > 2048 || value.trim() != value || value.chars().any(char::is_control) {
         return Err(invalid);

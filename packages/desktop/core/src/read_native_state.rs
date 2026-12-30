@@ -11,6 +11,9 @@ const MAX_PAGES: usize = 2000;
 const APP_ID: i32 = 0x54535547;
 #[path = "read_native_offline.rs"]
 pub mod offline;
+#[cfg(all(windows,feature="native-reader-experiment"))]
+#[path = "read_native_registry.rs"]
+pub mod registry;
 #[path = "read_native_storage.rs"]
 pub(crate) mod storage;
 const SCHEMA: &str = "
@@ -56,6 +59,17 @@ CREATE TABLE download(
 CREATE TABLE local_asset(
  manga_id INTEGER PRIMARY KEY REFERENCES manga(id), chapter_id INTEGER NOT NULL UNIQUE REFERENCES chapter(id),
  original_sha256 TEXT NOT NULL UNIQUE, original_bytes INTEGER NOT NULL CHECK(original_bytes>0)) STRICT;
+CREATE TABLE extension_repo(
+ index_url TEXT PRIMARY KEY, direct_url TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+ signer TEXT, approved_signer TEXT, digest TEXT NOT NULL, registered INTEGER NOT NULL CHECK(registered IN(0,1)),
+ legacy INTEGER NOT NULL CHECK(legacy IN(0,1)), suggested_index TEXT) STRICT;
+CREATE TABLE extension_offer(repo TEXT NOT NULL REFERENCES extension_repo(index_url),package TEXT NOT NULL, metadata TEXT NOT NULL,
+ PRIMARY KEY(repo,package)) STRICT;
+CREATE INDEX extension_offer_package ON extension_offer(package);
+CREATE TABLE extension_active(package TEXT PRIMARY KEY,repo TEXT NOT NULL REFERENCES extension_repo(index_url),
+ signer TEXT NOT NULL,version TEXT NOT NULL,code INTEGER NOT NULL CHECK(code>0),sha TEXT NOT NULL,
+ library TEXT NOT NULL,jar_url TEXT NOT NULL,entrypoint TEXT NOT NULL,metadata TEXT NOT NULL) STRICT;
+CREATE TABLE extension_source(id TEXT PRIMARY KEY,package TEXT NOT NULL REFERENCES extension_active(package)) STRICT;
 CREATE TABLE download_control(id INTEGER PRIMARY KEY CHECK(id=1),paused INTEGER NOT NULL CHECK(paused IN (0,1))) STRICT;
 INSERT INTO download_control(id,paused) VALUES(1,0);
 PRAGMA application_id=1414747463; PRAGMA user_version=1;";
