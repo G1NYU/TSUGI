@@ -61,6 +61,7 @@ New-Item -ItemType Directory -Path $data | Out-Null
 [IO.File]::WriteAllText((Join-Path $data '.tsugi-native-reader-fixture'),"TSUGI NATIVE READER FIXTURE 1`n",[Text.UTF8Encoding]::new($false))
 $env:TSUGI_NATIVE_READER_FIXTURE_PROFILE=$data
 $env:TSUGI_NATIVE_READER_FIXTURE_BUNDLE=$HostBundle
+$nativeDiagnosticInputs=[Collections.Generic.List[string]]::new()
 $report=[ordered]@{result='pending';candidate_commit=$CandidateCommit;exe_sha256=$ExeSha256;fixture_sha256=$FixtureSha256;host_manifest_sha256=$HostManifestSha256;real_standard_account=$true;iterations=@()}
 $app=$null
 $originalDebug=$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
@@ -172,8 +173,9 @@ function Start-Actual {
   try{$script:port=$l.LocalEndpoint.Port}finally{$l.Stop()}
   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=$script:port --remote-debugging-address=127.0.0.1"
   $launchTag=[Guid]::NewGuid().ToString('N')
-  $stdout=Join-Path $Evidence ('native-app-'+$launchTag+'.stdout.log')
-  $stderr=Join-Path $Evidence ('native-app-'+$launchTag+'.stderr.log')
+  $stdout=Join-Path $workerTemp ('native-app-'+$launchTag+'.stdout.log')
+  $stderr=Join-Path $workerTemp ('native-app-'+$launchTag+'.stderr.log')
+  $nativeDiagnosticInputs.Add($stdout);$nativeDiagnosticInputs.Add($stderr)
   $p=Start-Process -FilePath $exe -WorkingDirectory $AppRoot -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
   $visible=Wait-ExactApp $exe $ExeSha256 0 90000
   if($p.Id -ne $visible.Id -or $p.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId){throw 'Actual portable app did not own expected window/session'}
@@ -250,6 +252,26 @@ try{
   throw
 }finally{
   if($app -and !$app.HasExited){Close-ExactApp $app $exe}
+  # Actual app fixture emits fixed phase labels only. Raw logs/stdout/stderr
+  # stay within disposable worker storage; never export profile paths or raw
+  # provider/account data. Capture bounded matching diagnostic lines only.
+  $diagnosticRoot=Join-Path $data 'logs'
+  if(Test-Path -LiteralPath $diagnosticRoot -PathType Container){
+    $logRootItem=Get-Item -LiteralPath $diagnosticRoot
+    if(!($logRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)){
+      foreach($file in @(Get-ChildItem -LiteralPath $diagnosticRoot -File -Filter '*.log'|Select-Object -First 8)){$nativeDiagnosticInputs.Add($file.FullName)}
+    }
+  }
+  $fixed=[Collections.Generic.List[string]]::new()
+  foreach($file in $nativeDiagnosticInputs){
+    if(!(Test-Path -LiteralPath $file -PathType Leaf)){continue}
+    $item=Get-Item -LiteralPath $file
+    if($item.Length -gt 262144 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)){continue}
+    foreach($line in @(Get-Content -LiteralPath $file -ErrorAction SilentlyContinue)){
+      if($line -cmatch 'Private Reader fixture: ([A-Za-z0-9 _./():-]{1,140})$' -and $fixed.Count -lt 100){$fixed.Add('Private Reader fixture: '+$Matches[1])}
+    }
+  }
+  if($fixed.Count){$fixed|Set-Content -LiteralPath (Join-Path $Evidence 'private-reader-fixture-diagnostics.log') -Encoding utf8;$fixed|Write-Host}
   Remove-Item Env:TSUGI_NATIVE_READER_FIXTURE_PROFILE,Env:TSUGI_NATIVE_READER_FIXTURE_BUNDLE -ErrorAction SilentlyContinue
   if($null -eq $originalDebug){Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction SilentlyContinue}else{$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=$originalDebug}
   $report|ConvertTo-Json -Depth 20|Set-Content -LiteralPath (Join-Path $Evidence 'actual-reader.json') -Encoding utf8
