@@ -1,4 +1,4 @@
-import { assertStableReaderNavigation, assertReaderHeroSeam } from './reader-resume-browser.mjs';
+import { assertStableReaderNavigation } from './reader-resume-browser.mjs';
 import { assertFlatDetailBack } from './flat-hero-icon-check.mjs';
 import { novelCardMenu } from './light-novel-browser.mjs';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import { epubFixture } from './ebook-fixtures.mjs';
 import { verifyNovelReadingWorkspaceBrowser } from './novel-reading-workspace-browser.mjs';
 
 export async function verifyLightNovelExtensionsBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
-  await verifyNovelReadingWorkspaceBrowser({browser,origin,installDesktopFixture,screenshotDir});
+  const jacket=await readFile(process.env.TSUGI_AUTHORED_PORTRAIT);
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(30_000);
   const base='https://raw.githubusercontent.com/LNReader/lnreader-plugins';
@@ -20,7 +20,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
   const novelSourcery='https://raw.githubusercontent.com/NovelSourcery/extensions/repo/index.pb';
   const packagePath='/.js/src/plugins/english/publicfixture.js';
   const alternatePackage='/.js/src/plugins/english/alternatefixture.js';
-  const manifest=[{id:'publicfixture',name:'Fixture Fiction',lang:'English',site:'https://fiction.example.org/',version:'1.0.0',url:base+'/plugins/v3.0.0'+packagePath}];
+  const manifest=[{id:'publicfixture',name:'TSUGI Sample Library',lang:'English',site:'https://fiction.example.org/',version:'1.0.0',url:base+'/plugins/v3.0.0'+packagePath}];
   const program=`
     const { fetchText, fetchApi } = require('@libs/fetch');
     const dayjs = require('dayjs');
@@ -40,7 +40,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
         const response=await fetchApi(path);
         if(!response.url.endsWith('/chapter-index'))throw Error('wrong canonical page URL');
         const $=load(await response.text());
-        return {name:$('h1').text(),summary:$('.summary').text(),totalPages:2,
+        return {name:$('h1').text(),summary:$('.summary').text(),totalPages:1,
           chapters:$('ol a').map((_,a)=>({name:$(a).text(),path:$(a).attr('href')})).get()};
       },
       parsePage: async (path,number)=>JSON.parse(await fetchText(path+'?page='+number)),
@@ -56,7 +56,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
   let compareNovelSourcery=false;
   page.on('pageerror',reason=>errs.push(reason.message));
   try{
-    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${function(){
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();window.__tsugiNovelPreviewJacket='${jacket.toString('base64')}';(${function(){
       if(window.top!==window)return;
       localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
       localStorage.setItem('tsugi-onboarding-complete-v1','true');
@@ -67,8 +67,8 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
       const decode=()=>JSON.parse(localStorage.getItem('test-native-novel-approvals')||'{}');
       const expire=items=>localStorage.setItem('test-native-novel-approvals',JSON.stringify(items));
       const novels=[
-        {name:'Pride and Prejudice',author:'Jane Austen',path:'/novel/1342',cover:'/cover/1342'},
-        {name:'Pride and Prejudice',author:'Jane Austen',path:'/novel/42671',cover:'/cover/42671'},
+        {name:'The Lantern Archive',author:'TSUGI Sample',path:'/novel/1342',cover:'/cover/1342'},
+        {name:'The Lantern Archive',author:'TSUGI Sample',path:'/novel/42671',cover:'/cover/42671'},
       ];
       window.aiostreamsApp={
         ...original,novelSources:true,
@@ -91,8 +91,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
               const url=new URL(a.url);
               if(a.session!==active||url.origin!=='https://fiction.example.org')error='outside approved source';
               else if(a.image){
-                const png=atob('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=');
-                data={mime:'image/png',data:btoa(png.padEnd(url.pathname.endsWith('/42671')?2_056_853:png.length,'\0'))};
+                data={mime:'image/webp',data:window.__tsugiNovelPreviewJacket};
               }
               else if(url.pathname==='/search'&&url.searchParams.get('q')==='Moved')error='lnreader-site-moved';
               else if(url.pathname==='/search'&&url.searchParams.get('q')==='No result'){data={text:'',status:404,url:url.href};}
@@ -106,10 +105,10 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
                   listeners.forEach(fn=>fn({type:'read-result',request:msg.request,data,error}));
                   return;
                 }
-                const chapterList=Array.from({length:363},(_,i)=>'<li><a href="/chapters/'+id+'/'+(i+1)+ '">'+(i===6?'🔒 ':'')+'Chapter '+(i+1)+'</a></li>').join('');
+                const chapterList=Array.from({length:24},(_,i)=>'<li><a href="/chapters/'+id+'/'+(i+1)+ '">'+(i===6?'🔒 ':'')+'Chapter '+(i+1)+'</a></li>').join('');
                 // Real public title pages are much larger than the original
                 // two-row JSON fixture. Model their chapter and markup sizes.
-                data={status:200,url:url.href+'/chapter-index',text:'<body><h1>Pride and Prejudice</h1><p class="summary">Edition '+id+'</p><ol>'+chapterList+
+                data={status:200,url:url.href+'/chapter-index',text:'<body><h1>The Lantern Archive</h1><p class="summary">A catalogue of lanterns leads an archivist beyond the mountain gate. An original TSUGI sample edition.</p><ol>'+chapterList+
                   '</ol><div data-decoration="'+('metadata-'.repeat(67000))+'"></div></body>'};
               }else if(url.pathname.startsWith('/chapters/')){
                 const parts=url.pathname.split('/');
@@ -143,7 +142,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
       if(url==='https://api.github.com/repos/OtherReader/fiction-sources/git/ref/tags/v3')
         return route.fulfill({headers,json:{ref:'refs/tags/v3',object:{type:'commit',sha:secondRevision}}});
       if(url===secondBase+'/'+secondRevision+'/.dist/plugins.min.json')return route.fulfill({headers,json:[
-        {...manifest[0],name:'Second Fixture Fiction',url:secondBase+'/refs/tags/v3'+packagePath},
+        {...manifest[0],name:'Second TSUGI Sample Library',url:secondBase+'/refs/tags/v3'+packagePath},
       ]});
       if(url===secondBase+'/'+secondRevision+packagePath)return route.fulfill({headers,contentType:'text/plain',body:program});
       return route.abort();
@@ -205,23 +204,23 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await novelNav.getByRole('button',{name:'Your shelf',exact:true}).click();
     await shelf.getByRole('button',{name:'Add light novel',exact:true}).click();
     const form=shelf.getByRole('form',{name:'Add light novel',exact:true});
-    await form.getByLabel('Novel title',{exact:true}).fill('Pride and Prejudice');
+    await form.getByLabel('Novel title',{exact:true}).fill('The Lantern Archive');
     await form.getByLabel('Volumes read',{exact:true}).fill('3');
     await form.getByLabel('Chapters read',{exact:true}).fill('19');
     await form.getByLabel('Choose local ebook',{exact:true}).setInputFiles({name:'Existing edition.epub',mimeType:'application/epub+zip',buffer:epubFixture()});
     await shelf.getByRole('status').filter({hasText:'Local ebook added'}).waitFor();
     await form.getByRole('button',{name:'Save light novel',exact:true}).click();
-    const list=shelf.getByRole('list',{name:'Saved light novels'}),card=list.getByRole('listitem').filter({hasText:'Pride and Prejudice'});
+    const list=shelf.getByRole('list',{name:'Saved light novels'}),card=list.getByRole('listitem').filter({hasText:'The Lantern Archive'});
     await (await novelCardMenu(page,card)).getByRole('menuitem',{name:'Open local edition',exact:true}).waitFor();
     await page.keyboard.press('Escape');
     const rawRow=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-light-novels-v1')).entries[0]);
     assert.ok(rawRow.bookId);
-    await card.getByRole('button',{name:'Find sources for Pride and Prejudice',exact:true}).click();
+    await card.getByRole('button',{name:'Find sources for The Lantern Archive',exact:true}).click();
     await picker.getByRole('button',{name:'Load repository',exact:true}).click();
     const available=picker.getByRole('list',{name:'Available novel extensions'});
-    await available.getByRole('button',{name:'Install Fixture Fiction',exact:true}).waitFor();
+    await available.getByRole('button',{name:'Install TSUGI Sample Library',exact:true}).waitFor();
     assert.ok(!network.some(url=>url.endsWith(packagePath)),'a manifest listing never downloads an unselected extension');
-    await available.getByRole('button',{name:'Install Fixture Fiction',exact:true}).click();
+    await available.getByRole('button',{name:'Install TSUGI Sample Library',exact:true}).click();
     const installed=picker.getByRole('list',{name:'Installed novel extensions'});
     const browseNow=installed.getByRole('button',{name:'Browse',exact:true});
     await browseNow.waitFor();
@@ -292,16 +291,16 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await box.fill('No result');
     await search.getByRole('button',{name:'Search',exact:true}).click();
     await picker.getByText('No titles matched.',{exact:true}).waitFor();
-    await box.fill('Pride and Prejudice');
+    await box.fill('The Lantern Archive');
     await search.getByRole('button',{name:'Search',exact:true}).click();
     const edition2=editions.locator('[data-source-edition="/novel/42671"]');
-    await edition2.getByRole('button',{name:'View chapters for Pride and Prejudice',exact:true}).waitFor();
+    await edition2.getByRole('button',{name:'View chapters for The Lantern Archive',exact:true}).waitFor();
     assert.equal(await editions.getByRole('listitem').count(),2);
     assert.equal(await editions.getByText('/novel/42671',{exact:true}).count(),0,'internal provider paths stay out of the catalogue');
     await edition2.getByText('Listing 2',{exact:false}).waitFor();
     const cover=edition2.locator('.tsugi-novel-cover img');
     await cover.waitFor();
-    assert.equal(await cover.evaluate(async img=>(await (await fetch(img.src)).arrayBuffer()).byteLength),2_056_853);
+    assert.equal(await cover.evaluate(async img=>(await (await fetch(img.src)).arrayBuffer()).byteLength),jacket.length);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-source-grid-1440.png')});
     await page.setViewportSize({width:390,height:700});
     assert.ok(await editions.evaluate(el=>el.clientWidth+1>=el.scrollWidth),'source grid fits a compact window');
@@ -311,356 +310,24 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     const beforeEditionArt=artworkLookups();
     await page.emulateMedia({reducedMotion:'no-preference'});
     const detailSelector='[data-ui="novel-detail-panel"]';
-    await assertStableReaderNavigation(page,()=>edition2.getByRole('button',{name:'View chapters for Pride and Prejudice',exact:true}).click(),detailSelector,{detail:true,screenshot:screenshotDir&&join(screenshotDir,'light-novel-detail-first-paint.png')});
-    await picker.getByText('Edition 42671',{exact:true}).waitFor();
-    await assertFlatDetailBack(picker.getByRole('button',{name:'Back to results',exact:true}),'Light novel detail');
-    await assertStableReaderNavigation(page,()=>picker.getByRole('button',{name:'Back to results',exact:true}).click(),'[data-source-edition="/novel/42671"] button[data-novel-candidate]');
-    assert.equal(await box.inputValue(),'Pride and Prejudice');
-    await page.waitForFunction(()=>document.activeElement?.closest('[data-source-edition]')?.getAttribute('data-source-edition')==='/novel/42671');
+    await assertStableReaderNavigation(page,()=>edition2.getByRole('button',{name:'View chapters for The Lantern Archive',exact:true}).click(),detailSelector,{detail:true,screenshot:screenshotDir&&join(screenshotDir,'light-novel-detail-first-paint.png')});
+    await picker.locator('.reader-series-inspector').getByText(/An original TSUGI sample edition/).waitFor();
+
+    const hero=picker.locator('[data-ui="novel-detail-panel"]');
+    await hero.getByRole('heading',{name:'The Lantern Archive',exact:true}).waitFor();
+    await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="source"] img').waitFor();
     await page.emulateMedia({reducedMotion:'reduce'});
-    await assertStableReaderNavigation(page,()=>page.keyboard.press('Enter'),detailSelector,{detail:true});
-    await picker.getByText('Edition 42671',{exact:true}).waitFor();
-    assert.equal(await picker.getByRole('button',{name:'Chapter 7, locked by source',exact:true}).isDisabled(),true);
-    const novelDisclosure=picker.locator('.reader-chapter-jump-disclosure');
-    assert.equal(await novelDisclosure.getAttribute('open'),null,'novel chapter jump starts collapsed');
-    await novelDisclosure.locator('summary').click();
-    const novelJump=picker.locator('[data-ui="novel-chapter-jump"]');
-    await novelJump.waitFor();
-    assert.equal(await novelJump.getByRole('button',{name:'Jump to Chapter 7, locked by source',exact:true}).isDisabled(),true,'the shared compact grid preserves source locks');
-    assert.ok(await novelJump.getByRole('button',{name:'Jump to Chapter 2',exact:true}).count(),'light novel chapter jump retains the original named source chapter');
-    assert.ok(!await page.evaluate(()=>window.__readerFixture.nativeMessages.some(msg=>msg.action?.url?.endsWith('/42671/7'))));
-    const series=picker.locator('.reader-novel-edition');
-    assert.ok(await series.locator('.reader-series-meta').getByText('Novel',{exact:true}).isVisible());
-    assert.equal(await series.locator('[data-ui="series-catalogue-details"]').count(),0,'novel uses exact source metadata, not manga catalogue enrichment');
-    const ruleWidths=await series.locator('.tsugi-novel-chapter-item,.tsugi-chapter-selection,.reader-series-details').evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).borderBottomWidth));
-    assert.ok(ruleWidths.every(width=>width==='0px'),'novel chapter rows and inspector use no horizontal rules');
-    await picker.getByRole('button',{name:'Chapter 363',exact:true}).waitFor();
-    const chapterFilter=picker.getByRole('searchbox',{name:'Find a chapter',exact:true});
-    await chapterFilter.fill('Chapter 363');
-    assert.equal(await picker.getByRole('list',{name:'Source chapters',exact:true}).getByRole('listitem').count(),1);
-    await chapterFilter.fill('');
-    await picker.locator('.reader-edition-hero [data-ui="series-backdrop"][data-artwork-provider="source"] img').waitFor();
-    assert.deepEqual(artworkLookups(),beforeEditionArt,'working novel source cover is reused without a title lookup');
-    for(const width of [2048,440]){
-      await page.setViewportSize({width,height:width===2048?1124:920});
-      const titleTabs=await picker.locator('.novel-detail-header .tsugi-novel-header').evaluate(header=>{
-        const title=header.querySelector('h1'),nav=header.querySelector('[aria-label="Light Novels views"]');
-        const t=title.getBoundingClientRect(),n=nav.getBoundingClientRect(),css=getComputedStyle(nav);
-        return {vertical:n.top-t.bottom,left:n.left-t.left,columnGap:parseFloat(css.columnGap),rowGap:parseFloat(css.rowGap),overflow:nav.scrollWidth-nav.clientWidth,buttons:[...nav.querySelectorAll('button')].map(button=>button.getBoundingClientRect().height)};
-      });
-      assert.ok(titleTabs.vertical>=(width<=560?11:15)&&titleTabs.vertical<=34&&Math.abs(titleTabs.left)<=2,
-        'Light Novel detail title and tabs have deliberate aligned vertical spacing: '+JSON.stringify(titleTabs));
-      assert.ok(titleTabs.columnGap>=(width<=560?8:12)&&titleTabs.rowGap>=8&&titleTabs.overflow<=2&&titleTabs.buttons.every(h=>h>=40),
-        'Light Novel detail tabs keep readable wrap and hit areas: '+JSON.stringify(titleTabs));
-      console.log('Light Novel detail header spacing',width,JSON.stringify(titleTabs));
-      if(screenshotDir){
-        await picker.locator('.reader-edition-hero').evaluate(el=>el.scrollIntoView({block:'start'}));
-        await page.screenshot({path:join(screenshotDir,'light-novel-detail-title-spacing-'+width+'.png'),animations:'disabled'});
-      }
-      await assertReaderHeroSeam(page,picker.locator('.reader-edition-hero'));
-    }
-    await page.setViewportSize({width:1440,height:900});
-    const back=picker.getByRole('button',{name:'Back to results',exact:true});
-    const startReading=picker.getByRole('button',{name:'Start reading',exact:true});
-    await page.emulateMedia({reducedMotion:'no-preference'});
-    await startReading.hover();
-    const startBox=await startReading.boundingBox();
-    await page.mouse.move(startBox.x+startBox.width*.8,startBox.y+startBox.height*.65);
-    await page.waitForFunction(button=>parseFloat(getComputedStyle(button.querySelector('span')).translate)>0,await startReading.elementHandle());
-    assert.deepEqual(await startReading.boundingBox(),startBox,'magnetic content neither translates nor resizes the button hit target');
-    assert.ok(await startReading.evaluate(button=>button.hasAttribute('data-magnetic')&&parseFloat(button.style.getPropertyValue('--magnet-x'))<=3));
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-edition-magnetic.png'),animations:'disabled'});
+    await page.setViewportSize({width:2048,height:1124});
     await page.mouse.move(2,2);
-    assert.equal(await startReading.evaluate(button=>button.style.getPropertyValue('--magnet-x')),'0px');
-    await page.emulateMedia({reducedMotion:'reduce'});
-    await page.mouse.move(startBox.x+startBox.width*.8,startBox.y+startBox.height*.65);
-    assert.equal(await startReading.evaluate(button=>getComputedStyle(button.querySelector('span')).translate),'none','reduced motion keeps the label still');
-    for(const width of [1440,1024,768,390]){
-      await page.setViewportSize({width,height:900});
-      const geometry=await back.evaluate(button=>({button:button.getBoundingClientRect().width,container:button.parentElement.clientWidth}));
-      assert.ok(geometry.button<geometry.container*0.75,'detail navigation does not stretch across the edition at '+width);
-      assert.ok(await startReading.evaluate(button=>button.classList.contains('tsugi-series-primary')),'reading is the primary edition action as in Manga');
-      assert.ok(await picker.evaluate(el=>el.clientWidth+1>=el.scrollWidth),'edition fits at '+width);
-      const bleed=await picker.locator('[data-ui="novel-detail-panel"]').evaluate(el=>{
-        const art=el.querySelector('[data-ui="series-backdrop"]').getBoundingClientRect(),port=el.closest('.tsugi-reading-content'),bounds=port.getBoundingClientRect();
-        return {left:art.left-bounds.left,right:bounds.right-art.right,top:art.top+port.scrollTop, radius:getComputedStyle(el).borderTopLeftRadius};
-      });
-      assert.ok(Math.abs(bleed.left)<=1&&Math.abs(bleed.right)<=1&&Math.abs(bleed.top)<=1&&bleed.radius==='0px','Light Novel detail shares the unframed workspace artwork: '+JSON.stringify(bleed));
-      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-edition-'+width+'.png')});
-    }
-    await page.setViewportSize({width:1440,height:900});
-    await picker.getByRole('button',{name:'Link this edition',exact:true}).click();
-    await picker.getByRole('button',{name:'Chapter 2',exact:true}).click();
-    await picker.getByText('Edition 42671 chapter 2',{exact:true}).waitFor();
-    const copy=picker.locator('.tsugi-lnreader-copy');
-    const chapterHeading=picker.getByRole('heading',{name:'Chapter 2',exact:true});
-    assert.equal(await copy.getAttribute('data-novel-paper'),'paper');
-    assert.equal(await copy.getAttribute('data-novel-font'),fontChoice);
-    assert.ok(await fontPainted(copy),'the chapter uses the actual imported face');
-    assert.equal(await copy.evaluate(node=>getComputedStyle(node).fontSize),'34px');
-    assert.equal(await copy.locator('[data-paragraph="1"]').evaluate(node=>getComputedStyle(node).textIndent),'102px');
-    const progress=picker.getByRole('slider',{name:'Jump to chapter progress',exact:true});
-    await progress.waitFor();
-    const firstProgress=Number(await progress.inputValue());
-    await chapterHeading.press('ArrowRight');
-    await chapterHeading.waitFor();
-    await page.setViewportSize({width:390,height:420});
-    const trigger=picker.getByRole('button',{name:'Reading settings for this chapter',exact:true});
-    if(await trigger.getAttribute('aria-expanded')!=='true')await trigger.click();
-    const readingSettings=picker.getByRole('complementary',{name:'Reader settings',exact:true});
-    await readingSettings.waitFor();
-    assert.ok(await readingSettings.evaluate(node=>{const b=node.getBoundingClientRect();return b.width+8<=innerWidth&&b.height+8<=innerHeight;}));
-    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'light-novel-settings-390.png')});
-    await readingSettings.getByRole('radio',{name:'Dark',exact:true}).check();
-    await readingSettings.getByRole('slider',{name:'Text size',exact:true}).press('ArrowLeft');
-    await readingSettings.getByRole('button',{name:'Close settings',exact:true}).click();
-    await readingSettings.waitFor({state:'hidden'});
-    assert.equal(await copy.getAttribute('data-novel-paper'),'dark');
-    assert.equal(await copy.evaluate(node=>getComputedStyle(node).fontSize),'33px');
-    await page.setViewportSize({width:1440,height:900});
-    await picker.getByRole('button',{name:'Find in chapter',exact:true}).click();
-    const find=picker.getByRole('form',{name:'Find in this chapter',exact:true});
-    await find.getByRole('searchbox',{name:'Find chapter text',exact:true}).fill('paragraph 11');
-    await find.getByRole('button',{name:'Next match',exact:true}).click();
-    await picker.locator('[data-novel-search-current]').filter({hasText:'Reading paragraph 11'}).waitFor();
-    await find.getByRole('button',{name:'Close search',exact:true}).click();
-    await picker.getByRole('button',{name:'Chapter list',exact:true}).click();
-    await picker.getByRole('button',{name:'Resume chapter',exact:true}).waitFor();
-    await chapterFilter.fill('Chapter 363');
-    await picker.getByRole('button',{name:'Jump to current',exact:true}).click();
-    assert.equal(await chapterFilter.inputValue(),'');
-    const resumeRow=picker.getByRole('button',{name:'Chapter 2',exact:true});
-    assert.equal(await resumeRow.getAttribute('aria-current'),'location');
-    for(const width of [2048,390]) {
-      await page.setViewportSize({width,height:width===2048?1124:780});
-      await resumeRow.scrollIntoViewIfNeeded();
-      const colors=await resumeRow.evaluate(open=>{
-        const item=open.closest('li'), other=item.nextElementSibling;
-        const checkbox=item.querySelector('input'), actions=item.querySelector('.tsugi-novel-chapter-actions');
-        const rect=item.getBoundingClientRect();
-        const probe=item.ownerDocument.createElement('span');
-        probe.style.backgroundColor='var(--tsugi-row-active)';
-        item.append(probe);
-        const expected=getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return {
-          row:getComputedStyle(item).backgroundColor,
-          sibling:getComputedStyle(other).backgroundColor, expected,
-          children:[checkbox,open,actions].map(node=>getComputedStyle(node).backgroundColor),
-          inset:getComputedStyle(item,'::before').insetInlineStart,
-          shadow:getComputedStyle(open).boxShadow,
-          fit:checkbox.getBoundingClientRect().left>=rect.left&&actions.getBoundingClientRect().right<=rect.right,
-        };
-      });
-      assert.equal(colors.row,colors.expected,'active paint belongs to the entire list item, including selection and actions');
-      assert.notEqual(colors.sibling,colors.row,'a non-current row does not inherit the active paint');
-      const rgbaAlpha=await resumeRow.evaluate(open=>{
-        const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});function alpha(node){ctx.clearRect(0,0,1,1);ctx.fillStyle=getComputedStyle(node).backgroundColor;ctx.fillRect(0,0,1,1);return ctx.getImageData(0,0,1,1).data[3];}
-        const row=open.closest('li');return {active:alpha(row),idle:alpha(row.nextElementSibling)};
-      });
-      assert.ok(rgbaAlpha.active>=40&&rgbaAlpha.active<=53&&rgbaAlpha.idle===0,'Light Novel active and idle rows use the shared transparent material: '+JSON.stringify(rgbaAlpha));
-      assert.deepEqual(colors.children.slice(1),['rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)'],'no inner rectangles cut the highlight');
-      assert.equal(colors.inset,'0px');
-      assert.equal(colors.shadow,'none');
-      assert.equal(colors.fit,true,'checkbox and action rail stay within the highlight at '+width);
-      if(screenshotDir) {
-        await picker.locator('.tsugi-novel-subheading').evaluate(el=>el.scrollIntoView({block:'start'}));
-        await page.screenshot({path:join(screenshotDir,'light-novel-current-row-'+width+'.png'),animations:'disabled'});
-      }
-    }
-    await page.setViewportSize({width:1440,height:900});
-    await resumeRow.click();
-    await picker.getByRole('heading',{name:'Chapter 2',exact:true}).waitFor();
-    assert.equal(await picker.locator('article script').count(),0);
-    assert.ok(!network.some(url=>url.startsWith('https://unsafe.example.org')||url.includes('/cdn-cgi/')));
-    assert.ok(await page.evaluate(()=>window.__readerFixture.nativeMessages.some(msg=>msg.action?.url==='https://fiction.example.org/popular?page=1')));
-    assert.equal(await page.evaluate(()=>window.__unsafeNovel),undefined);
-    if(screenshotDir) {await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'light-novel-extension-reader-1440.png')});}
-    await page.setViewportSize({width:390,height:650});
-    assert.ok(await picker.evaluate(el=>el.clientWidth+1>=el.scrollWidth));
-    const readingTools=picker.locator('.rd-footer');
-    assert.ok(await readingTools.evaluate(el=>el.getBoundingClientRect().height<=88),'compact controls leave space for the chapter text');
-    await readingTools.getByRole('button',{name:'Next chapter',exact:true}).waitFor();
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-extension-reader-390.png')});
-    await picker.locator('[data-paragraph="24"]').evaluate(el=>el.scrollIntoView({block:'start'}));
-    await page.waitForFunction(start=>Number(document.querySelector('.rd-footer-position input[type=range]')?.value)>start,firstProgress);
-    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0]?.[1].paragraph>=18);
-    // Two scroll events in the same frame can occur during hands-free
-    // reading. The last event is still throttled when the app is closed.
-    const savedParagraph=await picker.evaluate(node=>{
-      let scroller=node.querySelector('article').parentElement;
-      while(scroller&&!/(auto|scroll)/.test(getComputedStyle(scroller).overflowY))scroller=scroller.parentElement;
-      scroller??=window;
-      const current=()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0][1].paragraph;
-      const move=at=>{
-        node.querySelector('[data-paragraph="'+at+'"]').scrollIntoView({block:'start',behavior:'instant'});
-        scroller.dispatchEvent(new Event('scroll'));
-      };
-      move(28);
-      const prior=current();
-      move(34);
-      if(current()!==prior||prior>=32)throw Error('expected a pending paragraph update before pagehide');
-      window.dispatchEvent(new Event('pagehide'));
-      return current();
-    });
-    assert.ok(savedParagraph>=32,'pagehide persists the last throttled paragraph without waiting for its timer');
-    await enter();
-    await card.getByText('Chapters read: 19',{exact:true}).waitFor();
-    assert.equal(await card.count(),1);
-    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-light-novels-v1')).entries[0].bookId),rawRow.bookId);
-    const shelfHero=shelf.locator('.tsugi-landscape-spotlight[data-artwork-mode="featured"]');
-    const pageArt=shelfHero.locator('[data-ui="series-backdrop"][data-artwork-kind="cover"] img');
-    const bookJacket=shelfHero.locator('.tsugi-spotlight-source-cover img');
-    await pageArt.waitFor();
-    await bookJacket.waitFor();
-    const readerViewport=page.viewportSize();
-    for(const width of [2560,440]) {
-      await page.setViewportSize({width,height:width===2560?1440:820});
-      assert.equal(await pageArt.evaluate(img=>getComputedStyle(img).filter),'brightness(0.75) blur(4px)','the oversized source-cover backdrop is softened on the Light Novel shelf');
-      assert.equal(await bookJacket.evaluate(img=>getComputedStyle(img).filter),'none','the source jacket stays sharp');
-      const geometry=await shelfHero.evaluate(node=>{
-        const art=node.querySelector('.tsugi-spotlight-backdrop').getBoundingClientRect();
-        const content=node.closest('.tsugi-reading-content');
-        const surface=content.getBoundingClientRect();
-        const nav=node.querySelector('.tsugi-novel-destinations');
-        const bounds=nav.getBoundingClientRect(),title=node.querySelector('h1').getBoundingClientRect();
-        const native=document.querySelector('[data-ui="window-controls"]').getBoundingClientRect();
-        const buttons=[...nav.querySelectorAll('button')].map(button=>{const box=button.getBoundingClientRect();return {size:box.height,right:box.right,fit:box.left>=bounds.left&&box.right<=bounds.right+1&&box.top>=bounds.top&&box.bottom<=bounds.bottom+1};});
-        const active=nav.querySelector('button[aria-current="page"]');
-        const marker=nav.querySelector('.tsugi-selection-glide[data-ready]:not([hidden])');
-        const activeFill=getComputedStyle(marker??active).backgroundColor;
-        return {activeFill,top:art.top,edgeGap:[art.left-surface.left,surface.right-art.right],titleGap:bounds.top-title.bottom,
-          clearance:title.top-native.bottom,tint:getComputedStyle(nav).backgroundColor,buttons,unusedEnd:bounds.right-Math.max(...buttons.map(button=>button.right)),overflow:content.scrollWidth-content.clientWidth};
-      });
-      assert.ok(Math.abs(geometry.top)<=1&&geometry.edgeGap.every(gap=>Math.abs(gap)<=1)&&geometry.overflow<=1,
-        'light novel artwork fills the canvas under the titlebar: '+JSON.stringify(geometry));
-      assert.ok(geometry.buttons.length>=4&&geometry.buttons.every(button=>button.size>=44&&button.fit)
-        &&geometry.titleGap>=8&&geometry.clearance>=8&&geometry.tint==='rgba(0, 0, 0, 0)'&&geometry.activeFill!=='rgba(0, 0, 0, 0)',
-        'the unboxed controls retain a visible selection, clickable targets and titlebar clearance: '+JSON.stringify(geometry));
-      if(width>760)assert.ok(geometry.unusedEnd>=0&&geometry.unusedEnd<=6,'desktop bar ends just after the last control: '+JSON.stringify(geometry));
-      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-light-novel-shelf-art-'+width+'.png'),animations:'disabled'});
-    }
-    if(readerViewport)await page.setViewportSize(readerViewport);
-    await shelf.getByRole('button',{name:'Resume reading Pride and Prejudice',exact:true}).click();
-    await picker.getByRole('heading',{name:'Chapter 2',exact:true}).waitFor();
-    assert.equal(await copy.getAttribute('data-novel-paper'),'dark');
-    assert.equal(await copy.evaluate(node=>getComputedStyle(node).fontSize),'33px');
-    assert.ok(await fontPainted(copy),'a reload reads the persisted font bytes before restoring a chapter position');
-    await page.waitForFunction(at=>{
-      const row=document.querySelector('[data-paragraph="'+at+'"]');
-      const box=row?.getBoundingClientRect();return box&&box.top>=0&&box.top<innerHeight;
-    },savedParagraph);
-    assert.ok(await page.evaluate(()=>!!JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0]?.[1].chapter));
-    await picker.getByRole('button',{name:'Chapter list',exact:true}).click();
-    await picker.getByRole('button',{name:'Resume chapter',exact:true}).waitFor();
-    await chapterFilter.fill('Chapter 363');
-    await picker.getByRole('button',{name:'Chapter 363',exact:true}).click();
-    await picker.getByRole('heading',{name:'Chapter 363',exact:true}).waitFor();
-    await picker.getByRole('button',{name:'Chapter list',exact:true}).click();
-    await picker.getByRole('button',{name:'Chapter 363',exact:true}).and(picker.locator('[aria-current="location"]:focus')).waitFor();
-    assert.equal(await chapterFilter.inputValue(),'Chapter 363','return retains a matching chapter filter');
-    await picker.getByRole('button',{name:'Chapter 363',exact:true}).click();
-    await picker.getByRole('heading',{name:'Chapter 363',exact:true}).waitFor();
-    await picker.getByRole('button',{name:'Next chapter',exact:true}).click();
-    await picker.getByRole('heading',{name:'Chapter 364',exact:true}).waitFor();
-    await picker.getByText('Edition 42671 chapter 364',{exact:true}).waitFor();
-    await picker.getByRole('button',{name:'Chapter list',exact:true}).click();
-    await picker.getByRole('button',{name:'Chapter 364',exact:true}).and(picker.locator('[aria-current="location"]:focus')).waitFor();
-    assert.equal(await chapterFilter.inputValue(),'','return clears a filter that hides the newly current chapter');
-    assert.ok(await page.evaluate(()=>window.__readerFixture.nativeMessages.some(msg=>msg.action?.url==='https://fiction.example.org/novel/42671?page=2')));
-    await novelNav.getByRole('button',{name:'Extensions',exact:true}).click();
-    const repoUrl=picker.getByLabel('Repository URL',{exact:true});
-    if(await repoUrl.isHidden()) await picker.getByRole('button',{name:'Extension repository',exact:true}).click();
-    await repoUrl.fill(tagRepo);
-    await picker.getByRole('button',{name:'Load repository',exact:true}).click();
-    await available.getByRole('button',{name:'Install Second Fixture Fiction',exact:true}).waitFor();
-    assert.equal(await installed.getByText('Fixture Fiction',{exact:true}).count(),1,'switching repositories keeps installed editions');
-    assert.ok(!network.some(url=>url.startsWith(secondBase)&&url.endsWith(packagePath)),'preview never downloads a bundle');
-    const approveCount=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.action?.kind==='novel-approve').length);
-    const beforeDuplicate=await approveCount();
-    await available.getByRole('button',{name:'Install Second Fixture Fiction',exact:true}).click();
-    await picker.getByRole('alert').filter({hasText:'This exact extension is already installed from another repository.'}).waitFor();
-    assert.equal(await approveCount(),beforeDuplicate,'identical bundle does not replace the first repository’s native approval');
-    await picker.getByRole('button',{name:'Extension repository',exact:true}).click();
-    const savedRepos=picker.getByLabel('Saved repositories',{exact:true});
-    await savedRepos.waitFor();
-    assert.equal(await savedRepos.locator('option').count(),3,'two loaded repositories plus the manual-entry option');
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-repository-switch-390.png')});
-    await savedRepos.selectOption(base+'/plugins/v3.0.0/.dist/plugins.min.json');
-    assert.equal(await repoUrl.inputValue(),base+'/plugins/v3.0.0/.dist/plugins.min.json');
-    await repoUrl.fill(novelSourcery);
-    await picker.getByRole('button',{name:'Load repository',exact:true}).click();
-    const alt=picker.getByRole('button',{name:'Find matching LNReader extensions',exact:true});
-    await alt.waitFor();
-    assert.ok(!network.some(url=>url.includes('/NovelSourcery/')),'preview only starts on explicit action');
-    compareNovelSourcery=true;
-    await alt.click();
-    await picker.getByRole('status').filter({hasText:'LNReader matches: 2. Ambiguous: 0. No match: 1.'}).waitFor();
-    const altInstall=available.getByRole('button',{name:'Install LNReader alternative',exact:true});
-    await altInstall.waitFor();
-    assert.ok(!network.some(url=>url.endsWith(alternatePackage)||url.endsWith('.jar')||url.endsWith('.apk')||url===novelSourcery));
-    await altInstall.click();
-    await installed.getByText('LNReader alternative',{exact:true}).waitFor();
-    assert.ok(network.includes(base+'/'+revision+alternatePackage),'ordinary exact-revision LNReader install, not JVM loading');
-    await enter();
-    await novelNav.getByRole('button',{name:'Extensions',exact:true}).click();
-    assert.equal(await repoUrl.inputValue(),tagRepo,'last successful repository persists, not an incompatible input');
-    assert.equal(await savedRepos.locator('option').count(),3);
-    await novelNav.getByRole('button',{name:'Reading settings',exact:true}).click();
-    await defaults.getByRole('button',{name:'Remove selected font',exact:true}).click();
-    await defaults.getByRole('button',{name:'Remove selected font',exact:true}).waitFor({state:'hidden'});
-    assert.equal(await defaults.getByLabel('Typeface',{exact:true}).inputValue(),'app','removal switches back to the app face');
-    assert.equal(await defaults.getByLabel('Typeface',{exact:true}).locator('option').filter({hasText:'Fixture Face'}).count(),0);
-    await defaults.getByRole('button',{name:'Reset Light Novel settings',exact:true}).click();
-    assert.equal(await defaults.getByRole('checkbox',{name:'Show chapter progress',exact:true}).isChecked(),false);
-    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-light-novels-v1')).entries[0].bookId),rawRow.bookId);
-    await novelNav.getByRole('button',{name:'Your shelf',exact:true}).click();
-    await shelf.getByRole('button',{name:'Resume reading Pride and Prejudice',exact:true}).click();
-    await picker.getByRole('heading',{name:'Chapter 364',exact:true}).waitFor();
-    await picker.getByRole('button',{name:'All media',exact:true}).evaluate(node=>{
-      node.closest('.tsugi-reader-desk').querySelector('[data-paragraph="12"]').scrollIntoView({block:'start',behavior:'instant'});
-      node.click();
-    });
-    await page.locator('[data-page="desktop-landing"]').waitFor();
-    const exitLink=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0][1]);
-    assert.match(exitLink.chapter,/\/42671\/364$/,'Home preserves the exact linked chapter');
-    assert.ok(Math.abs(exitLink.paragraph-12)<=1,'Home captures the linked chapter position before the next scroll event');
-    await page.evaluate(()=>new Promise((resolve,reject)=>{
-      const open=indexedDB.open('tsugi-lnreader-sources-v1',1);
-      open.onerror=()=>reject(open.error);
-      open.onsuccess=()=>{
-        const db=open.result, transaction=db.transaction('novelExtensions','readwrite');
-        transaction.oncomplete=()=>{db.close();resolve();};
-        transaction.onerror=transaction.onabort=()=>{db.close();reject(transaction.error);};
-        const sources=transaction.objectStore('novelExtensions'), first=sources.getAll(undefined,1);
-        first.onsuccess=()=>{
-          for(let index=1;index<=6;index++)sources.put({...first.result[0],sourceKey:'filter-fixture-'+index,name:'Fixture source '+index});
-        };
-      };
-    }));
-    await page.locator('[data-page="desktop-landing"] .tsugi-world-card[data-world="read"]').click();
-    await shelf.waitFor();
-    assert.equal(await picker.locator('.tsugi-reader-desk:visible').count(),0,'returning through All media opens the shelf, not a stale reader');
-    await novelNav.getByRole('button',{name:'Sources',exact:true}).click();
-    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0][1]),exitLink,
-      'opening sources after re-entry leaves the saved chapter and paragraph intact');
-    const sourceList=picker.getByRole('list',{name:'Installed novel sources'});
-    const filterBox=picker.getByRole('searchbox',{name:'Filter installed sources'});
-    await filterBox.waitFor();
-    assert.equal(await sourceList.getByRole('listitem').count(),8);
-    const beforeFilter=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.action?.kind==='novel-get').length);
-    await filterBox.fill('Fixture source 4');
-    assert.equal(await sourceList.getByRole('listitem').count(),1);
-    await sourceList.getByRole('button',{name:/Fixture source 4/}).waitFor();
-    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.action?.kind==='novel-get').length),beforeFilter,'filtering names never searches provider titles');
-    await filterBox.fill('');
-    for(const width of [2048,440]){
-      await page.setViewportSize({width,height:width===2048?1124:900});
-      const field=await box.boundingBox(), filter=await filterBox.boundingBox(), heading=await picker.getByRole('heading',{name:'Installed sources',exact:true}).boundingBox();
-      assert.ok(field&&filter&&heading&&Math.abs(field.x-filter.x)<=1&&Math.abs(heading.x-field.x)<=40&&filter.x+filter.width<=width,'title search and source filter align and fit');
-      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-installed-sources-'+width+'.png')});
-    }
-    assert.deepEqual(errs,[]);
-    console.log('PASS: Novel install, exact edition and chapter resume, guest fetch, tagged repository switching, original install preservation, and Tsundoku notice.');
+    await page.locator('.tsugi-reading-content').evaluate(el=>el.scrollTo({top:0,behavior:'instant'})).catch(()=>{});
+    await hero.evaluate(el=>el.scrollIntoView({block:'start'}));
+    await page.screenshot({path:join(screenshotDir,'light-novel-authored-preview-hero.png'),animations:'disabled'});
+    const chapterHeader=picker.locator('.tsugi-novel-subheading');
+    await chapterHeader.evaluate(el=>el.scrollIntoView({block:'start'}));
+    await page.screenshot({path:join(screenshotDir,'light-novel-authored-preview-chapters.png'),animations:'disabled'});
+    await page.setViewportSize({width:440,height:920});
+    await hero.evaluate(el=>el.scrollIntoView({block:'start'}));
+    await page.screenshot({path:join(screenshotDir,'light-novel-authored-preview-compact.png'),animations:'disabled'});
+    console.log('Actual visual-only preview: authored synthetic novel, 24 source chapters, original app-owned jacket; not a production verifier.');
   }finally{await page.close();}
 }

@@ -1,0 +1,63 @@
+name: Private authored Light Novel visual preview only
+on:
+  push:
+    branches: [research/tsugi-reader-spacing-authored-visual]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_EDITION: kai
+  TSUGI_DISTRIBUTION: tsugi
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify and extract exact immutable rendered app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18258996825 > "$RUNNER_TEMP/receipt.json"
+          python -c 'import json,sys;r=json.load(open(sys.argv[1]));assert r["name"]=="combined-reader-detail-verified-renderer" and r["workflow_run"]["id"]==52792499504 and r["size_in_bytes"]==35331966 and r["digest"]=="sha256:c74541ac935111743c89396458e08acc7a7ad94b7940e42fa16118ef101ffbbd"' "$RUNNER_TEMP/receipt.json"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18258996825/zip -o "$RUNNER_TEMP/renderer.zip"
+          echo "c74541ac935111743c89396458e08acc7a7ad94b7940e42fa16118ef101ffbbd  $RUNNER_TEMP/renderer.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/renderer.zip" "$RUNNER_TEMP/renderer" <<'PY'
+          import sys,zipfile,pathlib,stat
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for item in z.infolist():
+                  p=pathlib.PurePosixPath(item.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and not stat.S_ISLNK(item.external_attr>>16)
+              assert z.testzip() is None
+              z.extractall(sys.argv[2])
+          PY
+      - name: Render actual private preview using original authored cover
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/series-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/series-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory "$RUNNER_TEMP/renderer" > "$RUNNER_TEMP/series-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/series-browser/node_modules/playwright/index.mjs"
+          mkdir -p "$RUNNER_TEMP/preview"
+          convert "$RUNNER_TEMP/renderer/design/yomi/hero-torii.webp" -crop 627x941+803+0 +repage -quality 92 "$RUNNER_TEMP/portrait.webp"
+          export TSUGI_AUTHORED_PORTRAIT="$RUNNER_TEMP/portrait.webp"
+          TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/preview" TSUGI_BROWSER_VERIFIERS=verifyLightNovelExtensionsBrowser node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: authored-light-novel-spacing-preview
+          path: ${{ runner.temp }}/preview/
+          if-no-files-found: warn
+          retention-days: 7
