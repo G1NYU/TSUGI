@@ -1,0 +1,53 @@
+name: Private genuine production native Reader local-only UI smoke
+on:
+  push:
+    branches: [research/tsugi-native-reader-production-local-smoke]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Fetch and independently verify immutable actual native and compiled renderer archives
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'production-smoke'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          function Fetch($id,$size,$hash,$name){
+            $url="https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$id/zip"
+            $target=Join-Path $root $name
+            & curl.exe -fsSL --retry 3 -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" "$url" -o "$target"
+            if($LASTEXITCODE -ne 0){throw 'Artifact download failed'}
+            if((Get-Item -LiteralPath $target).Length -ne $size -or (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash){throw 'Pinned artifact bytes changed'}
+          }
+          Fetch 18264817843 186820513 '740e732626c8eeb5fd34c4d59ce0ec3f161a7eb1afacc88a59c9080dfa9a6617' 'app.zip'
+          Fetch 18266271178 35418482 '9045dcab655a0eaaceadfc1d12fbc6754d9d8f1dd1fe9f24af733a31e32bef87' 'renderer.zip'
+          python tools/tsugi-updater-qa/production-reader-smoke-extract.py "$root"
+          if($LASTEXITCODE -ne 0){throw 'Pinned CRC/identity failed'}
+      - name: Actual ordinary standard-account WebView2 local-only workflow
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'production-smoke'
+          $common='tools/tsugi-updater-qa/versioned-acceptance-common.ps1'
+          if((git hash-object $common) -cne 'dc1f24a6872409aaa908b744b07a211ef70287b2'){throw 'Trusted process utility differs'}
+          $settings=@{AppRoot=(Join-Path $root 'app');ExeSha256='f3455c3ab9eab760590ec3b6bd437d0fe9fdc44840f48c826b00a0640c6ca623';CandidateCommit='145093fcd7245f28b3eaf44aa6ae63a5ac8794cd';NodeExe=(Get-Command node.exe).Source;Evidence=(Join-Path $root 'evidence');RendererSource='b0750271c52ad75ac6ad6c703830340313f16782';RendererArtifact=18266271178;RendererArchiveSha256='9045dcab655a0eaaceadfc1d12fbc6754d9d8f1dd1fe9f24af733a31e32bef87';CommonSha256=(Get-FileHash -LiteralPath $common -Algorithm SHA256).Hash.ToLowerInvariant()}
+          & tools/tsugi-updater-qa/native-reader-standard-worker.ps1 -Settings $settings
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: production-native-reader-local-evidence
+          path: ${{ runner.temp }}/production-smoke/evidence/
+          if-no-files-found: warn
+          retention-days: 7
