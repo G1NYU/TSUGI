@@ -103,7 +103,7 @@ async function verifyScale({browser,origin,installDesktopFixture,screenshotDir})
         localStorage.setItem('tsugi-streaming-destination-v1',JSON.stringify('home'));
         window.__readerFixture.performanceRows=Array.from({length:n-2},(_,i)=>({
           id:String(1000+i),sourceId:'12345',inLibrary:true,unreadCount:0,
-          title:i>=n-20&&i<n-14?'Épreuve needle '+(i-(n-20))+' 東京':'Fixture item '+i+' 日本語',
+          title:i>=n-20&&i<n-14?'Épreuve needle '+['amber','birch','cedar','dahlia','elm','fir'][i-(n-20)]+' 東京':'Fixture item '+i+' 日本語',
           author:'Créateur '+i,
         }));
         window.__stremioFixture.profiles[0].collections={favorites:[],queue:[]};
@@ -127,8 +127,9 @@ async function verifyScale({browser,origin,installDesktopFixture,screenshotDir})
       await dialog.getByRole('combobox',{name:'Library section'}).selectOption('manga');
       const samples=[];
       for(let trial=0;trial<6;trial++){
-        const query='epreuve needle '+trial+' 東京';
-        const expected='Épreuve needle '+trial+' 東京';
+        const token=['amber','birch','cedar','dahlia','elm','fir'][trial];
+        const query='epreuve needle '+token+' 東京';
+        const expected='Épreuve needle '+token+' 東京';
         await search.evaluate((field,{expected,query})=>{
           const probe=window.__librarySearchScaleProbe={started:0,commit:0,paint:0,trusted:false,source:''};
           const dialog=field.closest('dialog');
@@ -170,8 +171,8 @@ async function verifyScale({browser,origin,installDesktopFixture,screenshotDir})
       // A deliberately missing title and a scoped search never cause provider access.
       await search.fill('definitely absent needle');
       await dialog.getByText('No saved items matched.',{exact:true}).waitFor();
-      await search.fill('epreuve needle 5 東京');
-      await results.getByText('Épreuve needle 5 東京',{exact:true}).waitFor();
+      await search.fill('epreuve needle fir 東京');
+      await results.getByText('Épreuve needle fir 東京',{exact:true}).waitFor();
       assert.equal(await results.getByRole('button').count(),1);
       assert.ok(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'search dialog fits compact width');
       assert.ok(await page.evaluate(()=>window.__readerFixture.requests.some(action=>action.kind==='library')));
