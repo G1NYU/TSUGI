@@ -96,20 +96,26 @@ head=orig[:orig.index("import ")]
 registry=dst/"suwayomi/tachidesk/manga/impl/util/source/GetSource.kt"
 registry.parent.mkdir(parents=True,exist_ok=True)
 registry.write_text(head+'''import eu.kanade.tachiyomi.source.Source
-import java.util.concurrent.ConcurrentHashMap
 
 /** One process per owned Reader session. Nothing is loaded from storage or discovered. */
 object GetSource {
-    private val sourceCache = ConcurrentHashMap<Long, Source>()
+    @Volatile private var sourceCache: Map<Long, Source> = emptyMap()
     suspend fun getSourceOrNull(sourceId: Long): Source? = sourceCache[sourceId]
     suspend fun getSourceOrStub(sourceId: Long): Source = getSourceOrNull(sourceId) ?: StubSource(sourceId)
-    fun registerSource(sourcePair: Pair<Long, Source>) {
+    @Synchronized fun registerSource(sourcePair: Pair<Long, Source>) {
         require(sourcePair.first == sourcePair.second.id)
-        val prior = sourceCache.putIfAbsent(sourcePair.first, sourcePair.second)
+        val prior = sourceCache[sourcePair.first]
         require(prior == null || prior === sourcePair.second)
+        sourceCache = sourceCache + sourcePair
     }
-    fun unregisterSource(sourceId: Long) { sourceCache.remove(sourceId) }
-    fun unregisterAllSources() { (sourceCache - 0L).keys.forEach(sourceCache::remove) }
+    @Synchronized fun unregisterSource(sourceId: Long) { sourceCache = sourceCache - sourceId }
+    @Synchronized fun unregisterAllSources() { sourceCache = sourceCache.filterKeys { it == 0L } }
+    /** Replace a known session's same identities as one immutable map publication. */
+    @Synchronized fun replaceSessionSources(previousIds: Set<Long>, replacements: List<Source>) {
+        val next = replacements.associateBy { it.id }
+        require(next.size == replacements.size && next.keys == previousIds && sourceCache.keys == previousIds)
+        sourceCache = next
+    }
 }
 ''',encoding="utf-8")
 # Ordinary challenge responses are returned unchanged; no FlareSolverr calls,
@@ -197,6 +203,33 @@ m=m[:start]+'''        val absent = dataDir.resolve("must-not-exist.apk")
         check(sha256(fixture)==expected)
         check(installed.keys==setOf("tsugi.bench") && sources.keys==ALLOWED_SOURCES)
 '''+m[end:]
+
+# Restore preference re-instantiation of ONLY the admitted exact fixture,
+# never scan/persist a JAR or instantiate secondary classloaders.
+m=m.replace("private val sources = ConcurrentHashMap<Long, Source>()",
+            "@Volatile private var sources: Map<Long, Source> = emptyMap()\nprivate lateinit var admittedFixturePath: Path\nprivate lateinit var admittedFixtureSha256: String")
+m=m.replace("        val found = declared(fixture)\n", "        admittedFixturePath = fixture\n        admittedFixtureSha256 = expected\n        val found = declared(fixture)\n")
+m=m.replace("            check(sources.putIfAbsent(it.id,it)==null)\n","")
+m=m.replace("        installed[found.pkg] = found.installed(fixture,loaded)\n",
+            "        sources = loaded.associateBy { it.id }\n        check(sources.size == loaded.size)\n        installed[found.pkg] = found.installed(fixture,loaded)\n")
+pref_old='''    synchronized(ext) {
+        ext.sourceIds.forEach { sources.remove(it) }
+        loadedPkgs -= ext.pkg
+    }'''
+pref_new='''    synchronized(ext) {
+        val jar = Path.of(ext.jar)
+        check(jar == admittedFixturePath && sha256(jar) == admittedFixtureSha256)
+        val replacement = loadJar(jar.absolutePathString(), ext.className)
+        val next = replacement.associateBy { it.id }
+        check(next.size == replacement.size && next.keys == ext.sourceIds.toSet() && next.keys == sources.keys)
+        check(replacement.all { Path.of(it.javaClass.protectionDomain.codeSource.location.toURI()) == admittedFixturePath })
+        check(sha256(jar) == admittedFixtureSha256)
+        GetSource.replaceSessionSources(ext.sourceIds.toSet(), replacement)
+        sources = next
+        check(runBlocking { replacement.all { GetSource.getSourceOrNull(it.id) === it } })
+    }'''
+check(m.count(pref_old)==1,"exact prior preference reload path")
+m=m.replace(pref_old,pref_new)
 
 check("rootClass.protectionDomain.codeSource.location == PipeReply::class.java.protectionDomain.codeSource.location" in m,"exact old origin check")
 m=m.replace("rootClass.protectionDomain.codeSource.location == PipeReply::class.java.protectionDomain.codeSource.location",
