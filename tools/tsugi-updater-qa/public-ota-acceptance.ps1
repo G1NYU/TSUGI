@@ -17,17 +17,17 @@ $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.Window
 if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Real per-user public OTA requires genuine standard account' }
 if (-not $env:TSUGI_QA_PROGRAMS -or -not $env:TSUGI_QA_DESKTOP) { throw 'Validated disposable standard-account known folders required' }
 Assert-FreshAccount
-$publicCommit='75940ec1c64102354e8897980eda114d3730a72f'
-$oldSetupSha='ddfd2d9015e9c25da2a7f7e8a4ca54d7cb7ac09b84df23a59ddf222719ad681b'
-$oldZipSha='99c4f35c76b416e22b5efc66ef4ea32e0e96d24c49cbabf71315571aedcf73c9'
-$A=Get-ZipWitness (Resolve-Path -LiteralPath $OldZip).Path $oldZipSha $publicCommit '1.1.8'
-if ($A.Build.ref -cne 'refs/heads/research/tsugi-1.1.8-test') { throw 'Unexpected public v1.1.8 source ref' }
+$publicCommit='6f9630ef8d07460fccd123c4ffadcbcb22308713'
+$oldSetupSha='08b86fca3199f9736dc2e8a98d68f8bfcdca2054123d20bbd0860870835e1da4'
+$oldZipSha='9327db7e9b8ef0f20b006136067f873e0a77fe25ac77e3c0603e74a829142d49'
+$A=Get-ZipWitness (Resolve-Path -LiteralPath $OldZip).Path $oldZipSha $publicCommit '1.1.9'
+if ($A.Build.ref -cne 'refs/heads/research/tsugi-1.1.9-test') { throw 'Unexpected public v1.1.9 source ref' }
 Assert-Hash $OldInstaller $oldSetupSha
 $B=$null
 if ($Mode -ne 'preflight') {
   if ($NewCommit -cnotmatch '^[0-9a-f]{40}$' -or $NewZipSha256 -cnotmatch '^[0-9a-f]{64}$' -or $NewSetupSha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Expected separately admitted exact public candidate pins' }
-  $B=Get-ZipWitness (Resolve-Path -LiteralPath $NewZip).Path $NewZipSha256 $NewCommit '1.1.9'
-  if ($B.Build.ref -cne 'refs/heads/research/tsugi-1.1.9-test' -or $B.Commit -ceq $A.Commit -or $B.Files['current/Tsugi.exe'] -ceq $A.Files['current/Tsugi.exe']) { throw 'Unexpected exact new source/payload identity' }
+  $B=Get-ZipWitness (Resolve-Path -LiteralPath $NewZip).Path $NewZipSha256 $NewCommit '1.1.10'
+  if ($B.Build.ref -cne 'refs/heads/research/tsugi-1.1.10-test' -or $B.Commit -ceq $A.Commit -or $B.Files['current/Tsugi.exe'] -ceq $A.Files['current/Tsugi.exe']) { throw 'Unexpected exact new source/payload identity' }
 }
 New-Item -ItemType Directory -Path $Evidence -Force | Out-Null
 $id=[Guid]::NewGuid().ToString('N')
@@ -175,7 +175,7 @@ try {
     Close-ExactApp $old $legacyExe
     Remove-VerifiedInstall $root
     Assert-Profile $profile;Assert-Hash $unknownFile $unknownHash
-    Pass 'public v1.1.8 real UI checks exact same-build metadata; no unpublished update or production endpoint override'
+    Pass 'public v1.1.9 real UI checks exact same-build metadata; no unpublished update or production endpoint override'
   } else {
     $journalHash=File-Sha $journalPath
     $u=Start-Ui 'prepare' $A $B $NewSetupSha256
