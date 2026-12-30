@@ -56,7 +56,19 @@ jobs:
           if (@(Get-ChildItem -LiteralPath $stage.FullName).Count -ne 2) {throw 'Unexpected bundled payload'}
           $manifest=(Get-FileHash -LiteralPath "$stage/reader-redo-source/PACKAGE-MANIFEST.json").Hash.ToLowerInvariant()
           @{source_commit=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;upstream='d036a84e907d3a01751ba5cfd1606d65b163d703';runtime_manifest_sha256='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345';redo_manifest_sha256=$manifest;external_source_session=false;legacy_server_download=false} | ConvertTo-Json | Set-Content -LiteralPath "$stage/REDO-RECEIPT.json" -Encoding utf8
+          # Independently re-run the original linkage/inventory gate and compare
+          # its exact manifest to emitted bytes before marking success.
+          $verified=python packages/desktop/scripts/read-runtime/redo-package/verify_host_package.py "$stage/reader-redo" "$env:RUNNER_TEMP/reader-runtime/jre/bin/java.exe" "$env:RUNNER_TEMP/tsugi-redo-candidate-linkage"
+          if ($LASTEXITCODE -ne 0 -or ($verified -join "") -cne (Get-Content -LiteralPath "$stage/reader-redo-source/PACKAGE-MANIFEST.json" -Raw).Trim()) {throw 'Redo final linkage/manifest verification failed'}
+          foreach ($line in Get-Content -LiteralPath "$stage/reader-redo-source/SHA256SUMS.txt") {
+            if ($line -cnotmatch '^([0-9a-f]{64})  (kotatsu-redo-upstream.zip|tsugi-redo-host-source.zip|LICENSE|SOURCE.txt|PACKAGE-MANIFEST.json)$') {throw 'Unexpected corresponding source digest'}
+            if ((Get-FileHash -LiteralPath (Join-Path "$stage/reader-redo-source" $Matches[2])).Hash.ToLowerInvariant() -cne $Matches[1]) {throw 'Corresponding source hash disagrees'}
+          }
+          if (@(Get-Content -LiteralPath "$stage/reader-redo-source/SHA256SUMS.txt").Count -ne 5 -or (Get-FileHash -LiteralPath "$stage/reader-redo-source/PACKAGE-MANIFEST.json").Hash.ToLowerInvariant() -cne $manifest) {throw 'Incomplete/mismatched final Redo manifest'}
+          $receipt=Get-Content -LiteralPath "$stage/REDO-RECEIPT.json" -Raw | ConvertFrom-Json
+          if ($receipt.redo_manifest_sha256 -cne $manifest -or $receipt.source_commit -cne $env:GITHUB_SHA -or $receipt.run -cne $env:GITHUB_RUN_ID -or $receipt.legacy_server_download -ne $false -or $receipt.external_source_session -ne $false) {throw 'Invalid Redo proof receipt'}
           Write-Host "REDO_SHARED_RUNTIME_GREEN $manifest"
+          exit 0
       - uses: actions/upload-artifact@v7
         with:
           name: reader-redo-shared-jre
