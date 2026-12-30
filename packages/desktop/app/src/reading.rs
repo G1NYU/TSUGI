@@ -23,6 +23,8 @@ use aiostreams_desktop_core::read_runtime::{CatalogueMode, ChapterPages, Downloa
 use serde_json::{Value, json};
 
 use crate::Args;
+#[cfg(feature="native-reader-fixture-lab")]
+use aiostreams_desktop_core::read_native_host_lab::{self,NativeHostLab,LabResponse};
 
 #[path = "reading_novels.rs"]
 mod reading_novels;
@@ -69,6 +71,8 @@ pub fn bundled_read_section(args: &Args, web: Option<&Path>) -> bool {
 
 pub fn bundled_runtime_path(args: &Args, web: Option<&Path>) -> Option<PathBuf> {
     let dir = bundled_directory(args, web)?;
+    #[cfg(feature="native-reader-fixture-lab")]
+    if read_native_host_lab::enabled(){return Some(dir.join("native-reader-fixture-only"));}
     // Program Files is not writable during ordinary playback. Keep the
     // downloaded runtime with this Windows user's data in installed mode;
     // retain the existing adjacent runtime for portable/development copies.
@@ -81,6 +85,8 @@ pub fn bundled_runtime_path(args: &Args, web: Option<&Path>) -> Option<PathBuf> 
 }
 
 pub fn bundled_runtime(args: &Args, web: Option<&Path>) -> Option<PathBuf> {
+    #[cfg(feature="native-reader-fixture-lab")]
+    if read_native_host_lab::enabled(){return bundled_runtime_path(args,web);}
     bundled_runtime_path(args, web).filter(|path| runtime_ready(path))
 }
 
@@ -88,6 +94,8 @@ pub fn bundled_runtime(args: &Args, web: Option<&Path>) -> Option<PathBuf> {
 /// package. The fixed setup script is an internal implementation detail:
 /// never execute user-supplied scripts, download URLs, or shell arguments.
 pub fn prepare_runtime(runtime: &Path, stopped: &AtomicBool) -> Result<(), &'static str> {
+    #[cfg(feature="native-reader-fixture-lab")]
+    if read_native_host_lab::enabled(){return Err("Private Reader fixture does not install an external runtime.");}
     if runtime_ready(runtime) { return Ok(()); }
     if stopped.load(Ordering::Acquire) { return Err("Reading setup cancelled."); }
     if runtime.exists() {
@@ -339,6 +347,10 @@ impl Worker {
         let (stopped, images, reply) = (stop.clone(), cache.clone(), emit.clone());
         let thread = thread::spawn(move || {
             let mut reader: Option<ReadRuntime> = None;
+            #[cfg(feature="native-reader-fixture-lab")]
+            let fixture_mode=read_native_host_lab::enabled();
+            #[cfg(feature="native-reader-fixture-lab")]
+            let mut fixture:Option<NativeHostLab>=None;
             let mut searches: Vec<JoinHandle<()>> = Vec::new();
             let mut update_stopping = false;
             let mut redo = RedoController::default();
@@ -357,6 +369,8 @@ impl Worker {
                 let work = match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(item) => item,
                     Err(RecvTimeoutError::Timeout) => {
+                        #[cfg(feature="native-reader-fixture-lab")]
+                        if let Some(lab)=fixture.as_mut(){lab.tick();}
                         let can_tick = !update_stopping && worker_admission.lock().is_ok_and(|gate| !gate.updating);
                         if can_tick {
                             if let (Some(actor),Some(reader))=(automatic.as_mut(),reader.as_ref()) { actor.tick(reader); }
@@ -368,6 +382,8 @@ impl Worker {
                 let (request, action, permit) = match work {
                     Work::Read(request, action, permit) => (request, action, permit),
                     Work::PrepareUpdate(guard, callback) => {
+                        #[cfg(feature="native-reader-fixture-lab")]
+                        if fixture_mode{callback(Err("Private Reader fixture cannot install updates."));continue;}
                         let result = (|| {
                             if stopped.load(Ordering::Acquire) { return Err(READER_BUSY); }
                             if chapter.is_some() || redo.has_open_chapter() || novels.has_active_session() {
@@ -400,6 +416,37 @@ impl Worker {
                     }
                 };
                 if stopped.load(Ordering::Acquire) { break; }
+                #[cfg(feature="native-reader-fixture-lab")]
+                if fixture_mode {
+                    // This explicit private mode owns all Reader routes. No
+                    // unsupported action/failure may enter a legacy runtime.
+                    let result=(||{
+                        if fixture.is_none(){
+                            let profile=data.parent().ok_or("Fixture data root unavailable.")?;
+                            fixture=Some(NativeHostLab::open(profile)?);
+                        }
+                        let lab=fixture.as_mut().ok_or("Fixture Reader unavailable.")?;
+                        match lab.execute(action,&stopped)?{
+                            LabResponse::Data{value,clear_image}=>{
+                                if clear_image {if let Ok(mut cache)=images.lock(){*cache=None;}}
+                                Ok(value)
+                            },
+                            LabResponse::Cover(image)=>stage_image(&images,&mut serial,image),
+                            LabResponse::Page{image,delivery}=>{
+                                let index=delivery.index;
+                                let mut value=stage_image(&images,&mut serial,image)?;
+                                if let Err(error)=lab.record_delivered(delivery){
+                                    if let Ok(mut cache)=images.lock(){*cache=None;}
+                                    return Err(error)
+                                }
+                                value["index"]=json!(index);Ok(value)
+                            }
+                        }
+                    })();
+                    drop(permit);
+                    if !stopped.load(Ordering::Acquire){answer(&reply,request,result);}
+                    continue;
+                }
                 if update_stopping {
                     if reader.as_mut().is_some_and(|runtime| !runtime.owned_processes_exited()) {
                         answer(&reply, request, Err("Reader is still closing. Try again shortly."));
@@ -585,6 +632,8 @@ impl Worker {
                     answer(&reply, request, result);
                 }
             }
+            #[cfg(feature="native-reader-fixture-lab")]
+            drop(fixture.take());
             for job in searches { let _ = job.join(); }
             drop(redo);
             drop(local_import.take());

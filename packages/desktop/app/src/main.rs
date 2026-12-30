@@ -540,10 +540,18 @@ fn main() {
         }
         (None, None) => (app_dir(dirs::config_dir()), app_dir(dirs::data_local_dir())),
     };
+    #[cfg(all(windows,feature="native-reader-fixture-lab"))]
+    let (config_dir,data_dir)=if aiostreams_desktop_core::read_native_host_lab::enabled(){
+        let path=aiostreams_desktop_core::read_native_host_lab::profile_path()
+            .unwrap_or_else(|error|platform::fatal(error));
+        (path.clone(),path)
+    }else{(config_dir,data_dir)};
     let download_folder = match (&portable, &installed, dirs::video_dir()) {
         (None, None, Some(videos)) => videos.join("AIOStreams"),
         _ => data_dir.join("downloads"),
     };
+    #[cfg(all(windows,feature="native-reader-fixture-lab"))]
+    let download_folder=if aiostreams_desktop_core::read_native_host_lab::enabled(){data_dir.join("downloads")}else{download_folder};
     let logs = data_dir.join("logs");
     let log_file = logging::init(&logs);
     #[cfg(windows)]
