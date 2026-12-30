@@ -50,22 +50,48 @@ function rank(title: string, subtitle: string, query: string, terms: string[]) {
   return -1;
 }
 
-export function searchLocalLibrary(
-  records: readonly LibrarySearchRecord[], query: string, activeWatchProfile?: number, kind?: LibraryTarget['kind'], limit = 48
+type IndexedRecord = {
+  key: string;
+  record: LibrarySearchRecord;
+  title: string;
+  subtitle: string;
+  normalizedTitle: string;
+  normalizedSubtitle: string;
+};
+
+/** The snapshot is immutable for one library dialog; keep validation and folding off the keystroke path. */
+export function indexLocalLibrary(records: readonly LibrarySearchRecord[], activeWatchProfile?: number): IndexedRecord[] {
+  const indexed: IndexedRecord[] = [];
+  for (const record of records.slice(0, MAX_INPUT)) {
+    const key = exactKey(record.target, activeWatchProfile);
+    if (!key) continue;
+    const title = text(record.title, 512), subtitle = text(record.subtitle, 512);
+    if (!title) continue;
+    // Keep duplicate identities until query time: the first *matching* row wins.
+    indexed.push({key,record,title,subtitle,normalizedTitle:normalized(title),normalizedSubtitle:normalized(subtitle)});
+  }
+  return indexed;
+}
+
+export function searchIndexedLocalLibrary(
+  indexed: readonly IndexedRecord[], query: string, kind?: LibraryTarget['kind'], limit = 48
 ) {
   const clean = normalized(text(query, 200));
   if (clean.length < 2) return [];
   const terms = clean.split(' ').slice(0,16);
-  const hits = new Map<string,{ record: LibrarySearchRecord; score: number }>();
-  for (const record of records.slice(0, MAX_INPUT)) {
-    if (kind && kind !== record.target.kind) continue;
-    const key = exactKey(record.target, activeWatchProfile);
-    if (!key || hits.has(key)) continue;
-    const title = text(record.title, 512), subtitle = text(record.subtitle, 512);
-    if (!title) continue;
-    const score = rank(normalized(title), normalized(subtitle), clean, terms);
-    if (score >= 0) hits.set(key,{record:{...record,title,...(subtitle ? {subtitle} : {subtitle: undefined})},score});
+  const hits = new Map<string,{ item: IndexedRecord; score: number }>();
+  for (const item of indexed) {
+    if ((kind && kind !== item.record.target.kind) || hits.has(item.key)) continue;
+    const score = rank(item.normalizedTitle, item.normalizedSubtitle, clean, terms);
+    if (score >= 0) hits.set(item.key,{item,score});
   }
-  return [...hits.values()].sort((a,b) => b.score-a.score || a.record.title.localeCompare(b.record.title))
-    .slice(0, Math.min(96,Math.max(1,Math.trunc(limit)))).map(result=>result.record);
+  return [...hits.values()].sort((a,b) => b.score-a.score || a.item.title.localeCompare(b.item.title))
+    .slice(0, Math.min(96,Math.max(1,Math.trunc(limit)))).map(({item})=>({...item.record,title:item.title,subtitle:item.subtitle || undefined}));
+}
+
+export function searchLocalLibrary(
+  records: readonly LibrarySearchRecord[], query: string, activeWatchProfile?: number, kind?: LibraryTarget['kind'], limit = 48
+) {
+  if (normalized(text(query, 200)).length < 2) return [];
+  return searchIndexedLocalLibrary(indexLocalLibrary(records, activeWatchProfile),query,kind,limit);
 }
