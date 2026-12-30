@@ -53,24 +53,57 @@ fn check_existing(path:&Path)->Result<()>{
         Err(_)=>Err("Reader storage file unavailable."),
     }
 }
-pub(crate) struct ProfileLock{_root:RootPin,_lock:File}
+pub(crate) struct ProfileLock{_root:RootPin,_lock:File,db_pin:Option<File>,private:bool}
 impl ProfileLock{
-    pub(crate) fn acquire(path:&Path)->Result<Self>{
+    pub(crate) fn acquire(path:&Path,private:bool)->Result<Self>{
         let root=pin_root(path.parent().ok_or("Reader storage path unavailable.")?)?;
         let name=path.file_name().and_then(|n|n.to_str()).ok_or("Invalid Reader storage filename.")?;
         if name.is_empty()||name.contains(':')||name.ends_with('.')||name.ends_with(' '){return Err("Invalid Reader storage filename.");}
-        for suffix in ["","-journal","-wal","-shm"]{check_existing(&root.path.join(format!("{name}{suffix}")))?;}
         let lock=root.path.join(format!("{name}.lock"));check_existing(&lock)?;
         let mut options=OpenOptions::new();
         options.read(true).write(true).create(true).truncate(false);
         #[cfg(windows)] {use std::os::windows::fs::OpenOptionsExt; options.share_mode(0).custom_flags(0x0020_0000);}
         let lock=options.open(lock).map_err(|_|"Reader metadata is already open or unavailable.")?;
         if !ordinary(&lock.metadata().map_err(|_|"Reader metadata lock unavailable.")?,false){return Err("Reader metadata lock redirected.");}
+        verify_file_handle(&lock,private)?;
         lock.try_lock().map_err(|_|"Reader metadata is already open.")?;
-        Ok(Self{_root:root,_lock:lock})
+        // Never reinterpret WAL/SHM sidecars: this store uses rollback journals only.
+        for suffix in ["-wal","-shm"]{
+            match fs::symlink_metadata(root.path.join(format!("{name}{suffix}"))){
+                Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},
+                _=>return Err("Unexpected Reader metadata sidecar; no files were changed."),
+            }
+        }
+        let journal=root.path.join(format!("{name}-journal"));
+        check_existing(&journal)?;
+        if journal.exists(){let f=db_file(&journal,private)?;drop(f);} // allow SQLite's own crash recovery
+        check_existing(path)?;
+        let db_pin=if path.exists(){Some(db_file(path,private)?)}else{None};
+        Ok(Self{_root:root,_lock:lock,db_pin,private})
+    }
+    pub(crate) fn bind_db(&mut self,path:&Path)->Result<()> {
+        if self.db_pin.is_none(){self.db_pin=Some(db_file(path,self.private)?);}
+        verify_file_handle(self.db_pin.as_ref().ok_or("Reader metadata pin unavailable.")?,self.private)
     }
 }
-pub(crate) fn pinned_file(path:&Path,rename:bool)->Result<File>{
+/// Main SQLite file must allow SQLite's own writes but deny deletion/rename.
+fn db_file(path:&Path,private:bool)->Result<File>{
+    check_existing(path)?;
+    let mut options=OpenOptions::new();options.read(true);
+    #[cfg(windows)] {use std::os::windows::fs::OpenOptionsExt; options.share_mode(3).custom_flags(0x0020_0000);}
+    let f=options.open(path).map_err(|_|"Reader metadata file unavailable.")?;
+    verify_file_handle(&f,private)?;Ok(f)
+}
+pub(crate) fn verify_file_handle(f:&File,private:bool)->Result<()>{
+    if !ordinary(&f.metadata().map_err(|_|"Reader storage file unavailable.")?,false){return Err("Reader storage file redirected.");}
+    #[cfg(windows)] if links(f)?!=1{return Err("Reader storage file has unexpected hard links.");}
+    #[cfg(all(windows,feature="native-reader-experiment"))] if private {
+        crate::read_runtime::private_storage::CurrentUser::get()?.verify_descendant_handle(f,false)?;
+    }
+    #[cfg(not(all(windows,feature="native-reader-experiment")))] let _=private;
+    Ok(())
+}
+pub(crate) fn pinned_file(path:&Path,rename:bool,private:bool)->Result<File>{
     check_existing(path)?;
     let mut options=OpenOptions::new();options.read(true);
     #[cfg(windows)] {use std::os::windows::fs::OpenOptionsExt;
@@ -81,8 +114,7 @@ pub(crate) fn pinned_file(path:&Path,rename:bool)->Result<File>{
     }
     #[cfg(not(windows))] let _=rename;
     let file=options.open(path).map_err(|_|"Reader archive unavailable.")?;
-    if !ordinary(&file.metadata().map_err(|_|"Reader archive unavailable.")?,false){return Err("Reader archive redirected.");}
-    #[cfg(windows)] if links(&file)?!=1{return Err("Reader archive has unexpected hard links.");}
+    verify_file_handle(&file,private)?;
     Ok(file)
 }
 #[cfg(windows)]
@@ -149,7 +181,7 @@ mod tests{
         }
         let stage=pins.path().join(".stage.bin");let dest=pins.path().join("dest.bin");
         fs::write(&stage,b"exact fixture").unwrap();fs::write(&dest,b"unknown keep").unwrap();
-        let f=pinned_file(&stage,true).unwrap();
+        let f=pinned_file(&stage,true,false).unwrap();
         assert!(fs::write(&stage,b"mutated").is_err());
         assert!(fs::rename(&stage,actual.join("raced.bin")).is_err());
         assert!(publish_pinned(&f,&dest).is_err());
@@ -160,7 +192,7 @@ mod tests{
         assert!(!stage.exists());
         assert_eq!(fs::read(&fresh).unwrap(),b"exact fixture");
         let link=nested.join("unexpected-hardlink.bin");fs::hard_link(&fresh,&link).unwrap();
-        assert!(pinned_file(&fresh,false).is_err());
+        assert!(pinned_file(&fresh,false,false).is_err());
         assert_eq!(fs::read(&link).unwrap(),b"exact fixture");
     }
 }

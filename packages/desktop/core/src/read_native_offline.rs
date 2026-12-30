@@ -85,8 +85,8 @@ fn paths(root:&Path,t:&DownloadTicket)->Result<(PathBuf,PathBuf)>{
     Ok((root.join(format!(".stage-{}-{}.cbz",t.id,t.lease)),
         root.join(format!("chapter-{}-{}.cbz",t.id,t.lease))))
 }
-fn ordinary_file(path:&Path,rename:bool)->Result<File>{
-    let f=storage::pinned_file(path,rename)?;
+fn ordinary_file(path:&Path,rename:bool,private:bool)->Result<File>{
+    let f=storage::pinned_file(path,rename,private)?;
     if io(f.metadata())?.len()>MAX_ARCHIVE{return Err("Reader archive exceeded size limit.");}
     Ok(f)
 }
@@ -199,16 +199,20 @@ impl NativeReaderState{
           WHERE d.chapter_id=?1 AND d.lease=?2 AND d.state=1 AND m.source=?3 AND m.locator=?4 AND c.locator=?5)",
           params![ticket.id,ticket.lease,manifest.source,manifest.manga_locator,manifest.chapter_locator],|r|r.get(0)))?;
         if !owns||!self.download_live(&ticket)?{return Err("Reader download identity changed or is paused.");}
-        let root=storage::pin_root(root)?;let (stage,_)=paths(root.path(),&ticket)?;
+        let root=self.pinned_download_root(root)?;let (stage,_)=paths(root.path(),&ticket)?;
         let mut options=OpenOptions::new();options.read(true).write(true).create_new(true);
         #[cfg(windows)] {use std::os::windows::fs::OpenOptionsExt; options.share_mode(1).custom_flags(0x0020_0000);}
         let f=io(options.open(stage))?;
+        storage::verify_file_handle(&f,self.private)?;
         Ok(ArchiveBuilder{ticket,root,zip:ZipWriter::new(f),count,digest:manifest.digest,total:0,pixels:0,pages:vec![]})
     }
     /// Durable receipt precedes publication. Interrupted ready rows can be recovered
     /// using only exact verified bytes; unknown files are never deleted.
     pub fn prepare_archive(&mut self,b:ArchiveBuilder)->Result<DownloadTicket>{
         let ArchiveBuilder{ticket,root,zip,count,digest,pages,..}=b;
+        if self.private&&self.download_root.as_ref().is_none_or(|p|p.path()!=root.path()){
+            return Err("Reader archive belongs to another profile.");
+        }
         if pages.len()!=count{return Err("Reader archive is incomplete.");}
         let mut f=z(zip.finish())?;io(f.sync_all())?;use std::io::Seek;io(f.rewind())?;
         let (archive_size,archive_sha256)=archive_digest(&f)?;
@@ -220,7 +224,7 @@ impl NativeReaderState{
         Ok(ticket)
     }
     pub fn publish_archive(&mut self,root:&Path,ticket:&DownloadTicket)->Result<()>{
-        let root=storage::pin_root(root)?;let (stage,final_path)=paths(root.path(),ticket)?;
+        let root=self.pinned_download_root(root)?;let (stage,final_path)=paths(root.path(),ticket)?;
         let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
         let raw:String=db(tx.query_row("SELECT receipt FROM download WHERE chapter_id=?1 AND lease=?2 AND state=3",params![ticket.id,ticket.lease],|r|r.get(0)))?;
         if raw.len()>1024*1024{return Err("Invalid Reader archive receipt.");}
@@ -228,14 +232,14 @@ impl NativeReaderState{
         let prior:Option<Vec<u8>>=db(tx.query_row("SELECT progress_manifest FROM chapter WHERE id=?1",[ticket.id],|r|r.get(0)))?;
         if prior.as_ref().is_some_and(|d|hex(d)!=receipt.transport_digest){return Err("Reader manifest changed. Saved progress was retained.");}
         let _published_pin=if final_path.exists(){
-            let mut f=ordinary_file(&final_path,false)?;verify_archive_file(&mut f,&receipt)?;f
+            let mut f=ordinary_file(&final_path,false,self.private)?;verify_archive_file(&mut f,&receipt)?;f
         }else{
-            let mut f=ordinary_file(&stage,true)?;verify_archive_file(&mut f,&receipt)?;
+            let mut f=ordinary_file(&stage,true,self.private)?;verify_archive_file(&mut f,&receipt)?;
             #[cfg(windows)] {storage::publish_pinned(&f,&final_path)?;verify_archive_file(&mut f,&receipt)?;f}
             #[cfg(not(windows))] {
                 // Disposable Linux lab only: same-volume no-clobber publication.
                 io(fs::hard_link(&stage,&final_path))?;
-                let mut target=ordinary_file(&final_path,false)?;verify_archive_file(&mut target,&receipt)?;target
+                let mut target=ordinary_file(&final_path,false,self.private)?;verify_archive_file(&mut target,&receipt)?;target
             }
         };
         let count=receipt.pages.len() as i32;
@@ -264,9 +268,9 @@ impl NativeReaderState{
     /// Revalidate complete receipt before using it as offline transport. Source
     /// availability is not required, and no unknown file is guessed by title.
     pub fn offline_pages(&self,root:&Path,id:i32)->Result<(usize,[u8;32])>{
-        let root=storage::pin_root(root)?;
+        let root=self.pinned_download_root(root)?;
         let (path,r)=self.offline_receipt(root.path(),id)?;
-        let verified=ordinary_file(&path,false).and_then(|mut f|verify_archive_file(&mut f,&r));
+        let verified=ordinary_file(&path,false,self.private).and_then(|mut f|verify_archive_file(&mut f,&r));
         if let Err(e)=verified{
             db(self.db.execute("UPDATE download SET state=2 WHERE chapter_id=?1 AND state=4",[id]))?;
             return Err(e);
@@ -284,10 +288,10 @@ impl NativeReaderState{
         Ok((file,receipt))
     }
     pub fn offline_page(&self,root:&Path,id:i32,index:usize)->Result<Vec<u8>>{
-        let root=storage::pin_root(root)?;
+        let root=self.pinned_download_root(root)?;
         let (path,r)=self.offline_receipt(root.path(),id)?;
         let p=r.pages.get(index).ok_or("Reader offline page is out of range.")?;
-        let result=(||{let mut a=z(ZipArchive::new(ordinary_file(&path,false)?))?;
+        let result=(||{let mut a=z(ZipArchive::new(ordinary_file(&path,false,self.private)?))?;
             if a.len()!=r.pages.len(){return Err("Reader archive page count changed.");}
             let bytes=verified_entry(&mut a,index,p)?;
             let image=validate_image(&bytes)?;

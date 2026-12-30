@@ -21,8 +21,8 @@ pub fn open_private_reader(root:&std::path::Path)
         Err(_)=>return Err("Reader download directory unavailable."),
     }
     user.verify_descendant(&downloads,true)?;
-    let _downloads_pin=storage::pin_root(&downloads)?;
-    let state=NativeReaderState::open(&root.join("reader.sqlite"))?;
+    let downloads_pin=storage::pin_root(&downloads)?;
+    let state=NativeReaderState::open_private(&root.join("reader.sqlite"),downloads_pin)?;
     Ok((state,downloads))
 }
 
@@ -37,6 +37,7 @@ pub fn dispatch(state:&mut NativeReaderState, action:ReadAction, manifest_digest
         ReadAction::DeleteCategory{id} => state.delete_category(id),
         ReadAction::AssignCategory{manga_id,category_id,assigned} => state.assign_category(manga_id,category_id,assigned),
         ReadAction::CachedManga{id} => state.cached_manga(id),
+        ReadAction::BackupManga{id} => state.backup_manga(id),
         ReadAction::SetLibrary{id,in_library} => state.set_library(id,in_library),
         ReadAction::ChapterFlags{ids,read,bookmarked} => state.chapter_flags(&ids,read,bookmarked),
         ReadAction::DownloadStatus{} => state.download_status(),
@@ -69,6 +70,25 @@ mod tests{
         assert!(open_private_reader(&root).is_err());
         drop(state);
         let (state,_)=open_private_reader(&root).unwrap();drop(state);
+        let db_file=root.join("reader.sqlite");
+        let unexpected=root.join("reader.sqlite-wal");
+        std::fs::write(&unexpected,b"unknown sidecar, keep").unwrap();
+        assert!(open_private_reader(&root).is_err());
+        assert_eq!(std::fs::read(&unexpected).unwrap(),b"unknown sidecar, keep");
+        std::fs::remove_file(unexpected).unwrap();
+        let journal=root.join("reader.sqlite-journal");
+        std::fs::hard_link(&db_file,&journal).unwrap();
+        assert!(open_private_reader(&root).is_err());
+        assert!(journal.exists());std::fs::remove_file(journal).unwrap();
+        let alias=root.join("unrelated-db-link.sqlite");
+        std::fs::hard_link(&db_file,&alias).unwrap();
+        assert!(open_private_reader(&root).is_err());
+        assert!(alias.exists());std::fs::remove_file(alias).unwrap();
+        // Existing ordinary leaf with unexpected DACL must be refused, retained.
+        let result=std::process::Command::new("icacls").arg(&db_file).args(["/grant","*S-1-5-32-545:(R)"]).status().unwrap();
+        assert!(result.success());
+        assert!(open_private_reader(&root).is_err());
+        assert!(db_file.exists());
         std::fs::remove_dir_all(parent).unwrap();
     }
     #[test]

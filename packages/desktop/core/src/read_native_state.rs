@@ -69,7 +69,8 @@ pub struct ChapterManifest<'a> {
     pub pages: usize, pub digest: [u8;32],
 }
 struct Session { id: i32, token: String, pages: usize, digest: [u8;32], verified: std::collections::BTreeSet<usize> }
-pub struct NativeReaderState { db: Connection, session: Option<Session>, _profile_lock: storage::ProfileLock }
+pub struct NativeReaderState { db: Connection, session: Option<Session>, _profile_lock: storage::ProfileLock,
+    private:bool, download_root:Option<storage::RootPin>, cover_supported:bool }
 #[derive(Debug)]
 pub struct HostMangaTarget {pub source:String,pub locator:String,pub raw:Value}
 #[derive(Debug)]
@@ -124,10 +125,16 @@ fn chapter_row(r: &Row<'_>) -> rusqlite::Result<Value> {
 const CHAPTER: &str="id,manga_id,name,number,source_order,scanlator,page_count,last_page,is_read,bookmarked,last_read_at,EXISTS(SELECT 1 FROM download WHERE chapter_id=chapter.id AND state=4)";
 
 impl NativeReaderState {
-    pub fn open(path:&Path)->Result<Self> {
-        let profile_lock=storage::ProfileLock::acquire(path)?;
+    pub fn open(path:&Path)->Result<Self> {Self::open_impl(path,false)}
+    #[cfg(all(windows,feature="native-reader-experiment"))]
+    pub(crate) fn open_private(path:&Path,downloads:storage::RootPin)->Result<Self>{
+        let mut state=Self::open_impl(path,true)?;state.download_root=Some(downloads);Ok(state)
+    }
+    fn open_impl(path:&Path,private:bool)->Result<Self> {
+        let mut profile_lock=storage::ProfileLock::acquire(path,private)?;
         use rusqlite::OpenFlags;
         let mut conn=db(Connection::open_with_flags(path,OpenFlags::SQLITE_OPEN_CREATE|OpenFlags::SQLITE_OPEN_READ_WRITE|OpenFlags::SQLITE_OPEN_NOFOLLOW|OpenFlags::SQLITE_OPEN_NO_MUTEX))?;
+        profile_lock.bind_db(path)?;
         db(conn.busy_timeout(Duration::from_secs(3)))?;
         db(conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF;"))?;
         let version:i64=db(conn.query_row("PRAGMA user_version",[],|r|r.get(0)))?;
@@ -145,9 +152,17 @@ impl NativeReaderState {
         if schema(&conn)?!=schema(&expected)? { return Err("Unrecognized Reader metadata database."); }
         // In-flight transport cannot survive process restart. Ready receipts remain recoverable.
         db(conn.execute("UPDATE download SET state=2 WHERE state=1",[]))?;
-        Ok(Self{db:conn,session:None,_profile_lock:profile_lock})
+        Ok(Self{db:conn,session:None,_profile_lock:profile_lock,private,download_root:None,cover_supported:false})
     }
 
+    /// Native authenticated host generation only, never a renderer preference.
+    pub fn set_cover_capability(&mut self,supported:bool){self.cover_supported=supported;}
+    fn pinned_download_root(&self,root:&Path)->Result<storage::RootPin>{
+        if self.private&&self.download_root.as_ref().is_none_or(|p|p.path()!=root){
+            return Err("Reader download directory does not match the private profile.");
+        }
+        storage::pin_root(root)
+    }
     /// The host has no authority over library flags or progress. Refresh only metadata.
     pub fn upsert_manga(&mut self, m:MangaInput<'_>)->Result<i32> {
         let id=self.upsert_mangas(m.source,std::slice::from_ref(&m))?[0];Ok(id)
@@ -231,9 +246,9 @@ impl NativeReaderState {
         db(rows.collect())
     }
     fn manga(&self,id:i32)->Result<Value> {
-        let (source,loc,title,author,artist,description,genre,library):(String,String,String,String,String,String,String,bool)=db(
-            self.db.query_row("SELECT source,locator,title,author,artist,description,genre,in_library FROM manga WHERE id=?1",[id],
-                |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?,r.get(7)?))))?;
+        let (source,loc,title,author,artist,description,genre,library,snapshot):(String,String,String,String,String,String,String,bool,String)=db(
+            self.db.query_row("SELECT source,locator,title,author,artist,description,genre,in_library,host_snapshot FROM manga WHERE id=?1",[id],
+                |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?,r.get(7)?,r.get(8)?))))?;
         let categories={
             let mut q=db(self.db.prepare("SELECT category_id FROM category_manga WHERE manga_id=?1 ORDER BY category_id"))?;
             let rows=db(q.query_map([id],|r|Ok(json!({"id":r.get::<_,i32>(0)?}))))?;
@@ -242,10 +257,38 @@ impl NativeReaderState {
         let latest=db(self.db.query_row(&format!("SELECT {CHAPTER} FROM chapter WHERE manga_id=?1 AND last_read_at>0 ORDER BY last_read_at DESC,id DESC LIMIT 1"),[id],chapter_row).optional())?;
         let unread:i64=db(self.db.query_row("SELECT count(*) FROM chapter WHERE manga_id=?1 AND is_read=0",[id],|r|r.get(0)))?;
         let genre:Value=serde_json::from_str(&genre).map_err(|_|"Invalid stored Reader genre metadata.")?;
+        let thumbnail=if self.cover_supported&&stored_snapshot(&snapshot,&loc)?["thumbnailUrl"].as_str().is_some_and(locator){
+            Some(format!("native-cover:{id}"))
+        }else{None};
         Ok(json!({"id":id,"sourceId":source,"readerIdentity":identity("tsugi-manga-v1",&source,&loc),
             "title":title,"author":author,"artist":artist,"description":description,"genre":genre,
-            "thumbnailUrl":null,"inLibrary":library,"unreadCount":unread,"categories":{"nodes":categories},
+            "thumbnailUrl":thumbnail,"inLibrary":library,"unreadCount":unread,"categories":{"nodes":categories},
             "lastReadChapter":latest}))
+    }
+    pub fn backup_manga(&self,id:i32)->Result<Value>{
+        let row=self.manga(id)?;
+        if row["inLibrary"]!=true{return Err("Manga is not in the local library.");}
+        let identity=row["readerIdentity"].as_str().ok_or("Invalid Reader backup identity.")?;
+        let title=row["title"].as_str().filter(|s|s.chars().count()<=500).ok_or("Invalid Reader backup title.")?;
+        let categories={
+            let mut q=db(self.db.prepare("SELECT c.name FROM category c JOIN category_manga m ON c.id=m.category_id WHERE m.manga_id=?1 ORDER BY c.name"))?;
+            let rows=db(q.query_map([id],|r|r.get::<_,String>(0)))?;
+            let mut categories=db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
+            categories.sort();categories.dedup();categories
+        };
+        let mut q=db(self.db.prepare("SELECT id,locator,name,is_read,bookmarked,last_page,page_count,last_read_at FROM chapter WHERE manga_id=?1 ORDER BY id LIMIT 10001"))?;
+        let rows=db(q.query_map([id],|r|{
+            let loc:String=r.get(1)?;
+            Ok(json!({"id":r.get::<_,i32>(0)?,"identity":self::identity("tsugi-chapter-v1",identity,&loc),
+                "name":r.get::<_,String>(2)?,"isRead":r.get::<_,bool>(3)?,"isBookmarked":r.get::<_,bool>(4)?,
+                "lastPageRead":r.get::<_,i32>(5)?,"pageCount":r.get::<_,Option<i32>>(6)?.unwrap_or(0),
+                "lastReadAt":r.get::<_,i64>(7)?.to_string()}))
+        }))?;
+        let chapters=db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
+        if chapters.len()>10000||chapters.iter().any(|c|c["name"].as_str().is_none_or(|s|s.chars().count()>500)){
+            return Err("Reader backup chapter list exceeded its limit.");
+        }
+        Ok(json!({"id":id,"identity":identity,"sourceId":row["sourceId"],"title":title,"categories":categories,"chapters":chapters}))
     }
     pub fn cached_manga(&self,id:i32)->Result<Value> {
         let manga=self.manga(id)?;
@@ -402,6 +445,14 @@ mod tests {
             a=s.upsert_manga(m("9007199254740995","/same")).unwrap();
             b=s.upsert_manga(m("9007199254740996","/same")).unwrap();
             assert_ne!(a,b);
+            let mut covered=m("9007199254740995","/same");
+            covered.raw["thumbnailUrl"]=json!("https://example.invalid/original-qa.png");
+            s.upsert_manga(covered).unwrap();
+            assert!(s.cached_manga(a).unwrap()["manga"]["thumbnailUrl"].is_null());
+            s.set_cover_capability(true);
+            assert_eq!(s.cached_manga(a).unwrap()["manga"]["thumbnailUrl"],format!("native-cover:{a}"));
+            assert!(!s.cached_manga(a).unwrap().to_string().contains("example.invalid"));
+            s.set_cover_capability(false);
             assert!(s.catalogue("9007199254740995",&[a,b],false).is_err());
             assert_eq!(s.catalogue("9007199254740995",&[a],true).unwrap()["mangas"][0]["id"],a);
             let mut bad=m("9007199254740995","/invalid");bad.raw["url"]=json!("/other");
@@ -447,6 +498,12 @@ mod tests {
             assert!(s.chapter_flags(&[ab,i32::MAX],Some(true),None).is_err());
             assert_eq!(s.chapter(ab).unwrap()["isRead"],false);
             s.chapter_flags(&[bb],Some(true),Some(true)).unwrap();
+            let backup=s.backup_manga(a).unwrap();
+            assert_eq!(backup["sourceId"],"9007199254740995");
+            assert_eq!(backup["chapters"][0]["lastPageRead"],1);
+            assert_eq!(backup["chapters"][1]["pageCount"],0);
+            assert_ne!(backup["chapters"][0]["identity"],backup["chapters"][1]["identity"]);
+            assert!(!backup.to_string().contains("/same"));
             assert!(s.open_chapter(aa,manifest("9007199254740995","/a",1)).is_err()); // never clamp a partial page
             assert_eq!(s.upsert_chapters(a,"9007199254740995","/same",&[ch("/a","Group A refreshed",1)]).unwrap(),vec![aa]);
             let mut omitted=ch("/a","placeholder",1); omitted.scanlator=None;

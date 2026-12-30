@@ -1360,6 +1360,15 @@ pub(crate) mod private_storage {
                 .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES)
                 .custom_flags(OPEN_REPARSE_POINT | BACKUP_SEMANTICS)
                 .open(path).map_err(|_| "Could not open reading storage for security inspection.")?;
+            self.verify_file_policy(&file, directory, descendant)
+        }
+
+        #[cfg(feature = "native-reader-experiment")]
+        pub(crate) fn verify_descendant_handle(&self, file: &fs::File, directory: bool) -> Result<(), &'static str> {
+            self.verify_file_policy(file, directory, true)
+        }
+
+        fn verify_file_policy(&self, file: &fs::File, directory: bool, descendant: bool) -> Result<(), &'static str> {
             let info = file.metadata().map_err(|_| "Could not inspect reading storage attributes.")?;
             if info.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
                 || (directory && !info.is_dir()) || (!directory && !info.is_file())
