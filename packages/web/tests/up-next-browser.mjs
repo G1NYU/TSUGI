@@ -52,6 +52,10 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     assert.ok(await page.evaluate(()=>window.__readerFixture.requests.filter(item=>item.kind==='history').length)<=1,'Home uses at most one read-only history request before opening Up next');
     await open();
     await row('Tsugi Original Fixture').getByText('Page 3',{exact:true}).waitFor();
+    const homeReads=await page.evaluate(()=>window.__readerFixture.requests);
+    assert.ok(homeReads.some(item=>item.kind==='history'&&item.home===true),'Home requests only the native cache-aware projection');
+    assert.ok(homeReads.filter(item=>item.kind==='history').every(item=>item.home===true));
+    assert.ok(!homeReads.some(item=>['prepare','library','chapter','cached-manga','manga'].includes(item.kind)),'Home avoids explicit Reader work before resume');
     await row('Resume PDF fixture').waitFor();
     await row('Resume music fixture').waitFor();
     await dialog.getByRole('region',{name:'In progress',exact:true}).getByRole('heading',{name:'Resume PDF fixture',exact:true}).waitFor();

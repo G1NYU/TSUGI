@@ -11,7 +11,8 @@ export type MangaProgressPatch = {
 
 export type ReadAction =
   | { kind: 'engine-read'; request: EngineReadRequest }
-  | { kind: 'prepare' | 'status' | 'sources' | 'source-inventory' | 'library' | 'history' | 'updates' | 'categories' | 'library-update-status' | 'start-library-update' | 'stores' | 'refresh-extensions' | 'trackers' }
+  | { kind: 'prepare' | 'status' | 'sources' | 'source-inventory' | 'library' | 'updates' | 'categories' | 'library-update-status' | 'start-library-update' | 'stores' | 'refresh-extensions' | 'trackers' }
+  | { kind: 'history'; home?: boolean }
   | { kind: 'device-sync-status' | 'device-sync-now' | 'device-sync-disconnect' }
   | { kind: 'device-sync-pair'; server: string; token: string }
   | { kind: 'library-page'; offset: number }

@@ -358,7 +358,7 @@ pub enum ReadAction {
     CancelSourcePreferences { review_id: String },
     Library,
     LibraryPage { offset: u32 },
-    History,
+    History { #[serde(default)] home: bool },
     Updates,
     Categories,
     SaveCategory { id: Option<i32>, name: String },
@@ -433,6 +433,14 @@ pub enum ReadAction {
 #[cfg(test)]
 mod reading_metadata_tests {
     use super::*;
+
+    #[test]
+    fn home_history_is_read_only_and_legacy_history_remains_live() {
+        assert!(matches!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"history"})).unwrap(), ReadAction::History { home: false }));
+        assert!(matches!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"history","home":true})).unwrap(), ReadAction::History { home: true }));
+        assert!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"history","home":"yes"})).is_err());
+        assert!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"history","home":true,"path":"outside"})).is_err());
+    }
 
     #[test]
     fn automatic_tracker_bridge_redacts_credentials_and_refuses_extra_authority() {
