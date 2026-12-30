@@ -157,13 +157,59 @@ static void run(const fs::path& root,Profile& profile,const std::wstring& regist
   check(read!=0&&n>0&&n<4096,"bounded stdout");
   check(code==0,"child proof");
 }
+// Hosted runner starts elevated. Reduce only our own QA broker token via
+// documented LUA_TOKEN; do not change accounts, UAC/policy, or global trust.
+static bool admin_enabled(HANDLE token) {
+  SID_IDENTIFIER_AUTHORITY nt=SECURITY_NT_AUTHORITY;PSID admins=nullptr;
+  check(AllocateAndInitializeSid(&nt,2,SECURITY_BUILTIN_DOMAIN_RID,DOMAIN_ALIAS_RID_ADMINS,0,0,0,0,0,0,&admins)!=0,"admins SID");
+  auto groups=tokeninfo(token,TokenGroups);auto* g=reinterpret_cast<TOKEN_GROUPS*>(groups.data());bool enabled=false;
+  for(DWORD i=0;i<g->GroupCount;i++)if(EqualSid(admins,g->Groups[i].Sid)&&(g->Groups[i].Attributes&SE_GROUP_ENABLED))enabled=true;
+  FreeSid(admins);return enabled;
+}
+static int start_medium_broker(){
+  Handle source,restricted;check(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY|TOKEN_DUPLICATE,&source.h)!=0,"source token");
+  check(CreateRestrictedToken(source.h,DISABLE_MAX_PRIVILEGE|LUA_TOKEN,0,nullptr,0,nullptr,0,nullptr,&restricted.h)!=0,"LUA restricted token");
+  PSID medium=nullptr;check(ConvertStringSidToSidW(L"S-1-16-8192",&medium)!=0,"medium SID");
+  TOKEN_MANDATORY_LABEL label{};label.Label.Sid=medium;label.Label.Attributes=SE_GROUP_INTEGRITY;
+  BOOL set=SetTokenInformation(restricted.h,TokenIntegrityLevel,&label,sizeof(label)+GetLengthSid(medium));LocalFree(medium);
+  check(set!=0,"set medium IL");
+  auto elev=tokenword(restricted.h,TokenElevation),il=integrity(restricted.h);bool admin=admin_enabled(restricted.h);
+  std::printf("restricted broker token elevated=%lu integrity=0x%lx admin=%d\n",elev,il,(int)admin);std::fflush(stdout);
+  check(elev==0&&il==SECURITY_MANDATORY_MEDIUM_RID&&!admin,"non-elevated broker token");
+  SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES),nullptr,TRUE};
+  Handle inRead,inWrite,outRead,outWrite;check(CreatePipe(&inRead.h,&inWrite.h,&inherit,4096)!=0&&CreatePipe(&outRead.h,&outWrite.h,&inherit,16384)!=0,"broker pipes");
+  check(SetHandleInformation(inWrite.h,HANDLE_FLAG_INHERIT,0)!=0&&SetHandleInformation(outRead.h,HANDLE_FLAG_INHERIT,0)!=0,"broker private ends");
+  HANDLE inheritOnly[]={inRead.h,outWrite.h};Attributes a(1);a.add(PROC_THREAD_ATTRIBUTE_HANDLE_LIST,inheritOnly,sizeof(inheritOnly));
+  STARTUPINFOEXW si{};si.StartupInfo.cb=sizeof(si);si.StartupInfo.dwFlags=STARTF_USESTDHANDLES;
+  si.StartupInfo.hStdInput=inRead.h;si.StartupInfo.hStdOutput=outWrite.h;si.StartupInfo.hStdError=outWrite.h;si.lpAttributeList=a.list;
+  wchar_t current[32768]{};check(GetModuleFileNameW(nullptr,current,32768)>0,"own broker executable");
+  auto line=quote(current)+L" --broker";
+  PROCESS_INFORMATION pi{};
+  check(CreateProcessAsUserW(restricted.h,current,line.data(),nullptr,nullptr,TRUE,EXTENDED_STARTUPINFO_PRESENT|CREATE_SUSPENDED|CREATE_NO_WINDOW,nullptr,nullptr,&si.StartupInfo,&pi)!=0,"non-elevated broker process");
+  Handle process(pi.hProcess),thread(pi.hThread);
+  Handle actual;check(OpenProcessToken(process.h,TOKEN_QUERY,&actual.h)!=0,"actual broker token");
+  if(tokenword(actual.h,TokenElevation)!=0||integrity(actual.h)!=SECURITY_MANDATORY_MEDIUM_RID||admin_enabled(actual.h)){
+    TerminateProcess(process.h,12);check(false,"actual non-elevated broker token");
+  }
+  check(ResumeThread(thread.h)!=DWORD(-1),"resume broker");
+  CloseHandle(inRead.h);inRead.h=nullptr;CloseHandle(inWrite.h);inWrite.h=nullptr;CloseHandle(outWrite.h);outWrite.h=nullptr;
+  DWORD wait=WaitForSingleObject(process.h,45000);if(wait!=WAIT_OBJECT_0){TerminateProcess(process.h,13);check(false,"broker timed out");}
+  DWORD code=0;check(GetExitCodeProcess(process.h,&code)!=0,"broker exit code");
+  char output[16385]{};DWORD total=0;
+  while(total<16384){DWORD n=0;if(!ReadFile(outRead.h,output+total,16384-total,&n,nullptr)||n==0)break;total+=n;}
+  std::printf("%.*s",(int)total,output);std::printf("broker exit=0x%08lx\n",code);std::fflush(stdout);
+  check(code==0&&total>0&&total<16384,"broker proof");return 0;
+}
 int wmain(int argc,wchar_t**argv){
   try{
     if(argc>1&&std::wstring(argv[1])==L"--grandchild")return 0;
     if(argc>1&&std::wstring(argv[1])==L"--child")return child(argc,argv);
     Handle token;check(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"parent token");
     auto u=tokeninfo(token.h,TokenUser);auto user=sidstr(reinterpret_cast<TOKEN_USER*>(u.data())->User.Sid);
-    std::printf("parent elevated=%lu integrity=0x%lx\n",tokenword(token.h,TokenElevation),integrity(token.h));
+    const auto elev=tokenword(token.h,TokenElevation),il=integrity(token.h);
+    std::printf("parent elevated=%lu integrity=0x%lx admin=%d\n",elev,il,(int)admin_enabled(token.h));std::fflush(stdout);
+    if(elev!=0&&argc==1)return start_medium_broker();
+    check(elev==0&&il==SECURITY_MANDATORY_MEDIUM_RID&&!admin_enabled(token.h),"broker must be non-elevated");
     std::wstring nonce=L"TsugiContainment-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64());
     Profile profile(nonce);auto sid=sidstr(profile.sid);
     auto base=base_acl(user); wchar_t temp[32768]{};DWORD n=GetTempPathW(32768,temp);check(n>0&&n<32768,"temp path");
