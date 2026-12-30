@@ -37,18 +37,18 @@ foreach ($name in @('worker-temp','worker-evidence')) {
     & icacls.exe (Join-Path $root $name) /grant:r "*$($sid):(OI)(CI)M" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Could not grant private worker data directory' }
 }
-foreach ($name in @('actual-reader-restart.ps1','versioned-acceptance-common.ps1','actual-reader-webview.mjs','native-reader-standard-entry.ps1')) {
+foreach ($name in @('actual-reader-restart.ps1','versioned-acceptance-common.ps1','actual-reader-webview.mjs','native-reader-standard-entry.ps1','web-sources-fixture.mjs')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $root "scripts/$name")
 }
 $targetSettings=@{}
 foreach ($key in $Settings.Keys) { $targetSettings[$key]=$Settings[$key] }
 $targetSettings['Evidence']=Join-Path $root 'worker-evidence'
-$stage=(Resolve-Path -LiteralPath $Settings.AppRoot).Path
-Assert-Hash (Join-Path $stage 'Tsugi.exe') $Settings.ExeSha256
-$app=Join-Path $root 'worker-temp/private-app'
-Copy-Item -LiteralPath $stage -Destination $app -Recurse
-Assert-Hash (Join-Path $app 'Tsugi.exe') $Settings.ExeSha256
-$targetSettings.AppRoot=$app
+$setup=(Resolve-Path -LiteralPath $Settings.Setup).Path
+Assert-Hash $setup $Settings.SetupSha256
+$copy=Join-Path $root 'worker-temp/Tsugi-windows-x64-setup.exe'
+Copy-Item -LiteralPath $setup -Destination $copy
+Assert-Hash $copy $Settings.SetupSha256
+$targetSettings.Setup=$copy
 $targetSettings.CommonScript=Join-Path $root 'scripts/versioned-acceptance-common.ps1'
 Assert-Hash $targetSettings.CommonScript $Settings.CommonSha256
 $node=(Resolve-Path -LiteralPath $Settings.NodeExe).Path
