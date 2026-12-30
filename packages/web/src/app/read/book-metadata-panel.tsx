@@ -49,7 +49,7 @@ export function BookMetadataPanel({book,onChanged,disabled=false,initialOpen=fal
     <header><h3><TsugiIcon name="book" aria-hidden/><Trans>About this book</Trans></h3></header>
     {linked?.description ? <p className="yomi-book-description">{linked.description}</p> :
       <p className="book-detail-muted"><Trans>No synopsis has been added.</Trans></p>}
-    {linked && <a className="book-detail-source" href={bookWorkUrl(linked)} target="_blank" rel="noopener noreferrer"><TsugiIcon name="musicLibrary" aria-hidden/><Trans>View on Open Library</Trans><TsugiIcon name="right" aria-hidden/></a>}
+    {linked && <a className="book-detail-source" href={bookWorkUrl(linked)} target="_blank" rel="noopener noreferrer"><img src="/design/providers/openlibrary.svg" data-provider-mark="openlibrary" alt="" aria-hidden="true"/><Trans>View on Open Library</Trans><TsugiIcon name="right" aria-hidden/></a>}
     <details className="book-detail-lookup" ref={disclosure}>
       <summary><TsugiIcon name="search" aria-hidden/><Trans>Manage book metadata</Trans><TsugiIcon name="right" aria-hidden/></summary>
       <p className="book-detail-muted"><Trans>Search Open Library by title, author or ISBN. Only the search text is sent; your book file stays local.</Trans></p>
