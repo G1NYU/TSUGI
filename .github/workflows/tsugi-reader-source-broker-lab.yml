@@ -1,0 +1,60 @@
+name: Reader source broker isolated lab
+on:
+  push:
+    branches: [research/tsugi-reader-source-broker-lab]
+permissions:
+  contents: read
+jobs:
+  broker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+        working-directory: tools/reader-source-broker-lab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile pinned direct dependencies and tests
+        run: |
+          set -euxo pipefail
+          cargo generate-lockfile
+          cargo tree --locked
+          cargo test --locked --no-run --message-format json > "$RUNNER_TEMP/broker-build.jsonl"
+          python - "$RUNNER_TEMP/broker-build.jsonl" <<'PY'
+          import json,os,sys
+          rows=[json.loads(l) for l in open(sys.argv[1])]
+          paths=[r["executable"] for r in rows if r.get("reason")=="compiler-artifact" and r.get("executable") and r.get("target",{}).get("name")=="tsugi_reader_source_broker_lab"]
+          assert len(paths)==1,paths
+          with open(os.environ["GITHUB_ENV"],"a") as out: print("BROKER_TEST="+paths[0],file=out)
+          PY
+      - name: Generate original local TLS test identity
+        run: |
+          set -euxo pipefail
+          d="$RUNNER_TEMP/broker-test-certs"
+          mkdir -m 700 "$d"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=LabCA -addext basicConstraints=critical,CA:TRUE -keyout "$d/ca.key" -out "$d/ca.pem"
+          openssl req -new -newkey rsa:2048 -nodes -subj /CN=fixture.example.com -keyout "$d/server.key" -out "$d/server.csr"
+          printf 'subjectAltName=DNS:fixture.example.com\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:FALSE\n' > "$d/extensions"
+          openssl x509 -req -in "$d/server.csr" -CA "$d/ca.pem" -CAkey "$d/ca.key" -CAcreateserial -days 1 -extfile "$d/extensions" -out "$d/server.pem"
+          openssl x509 -in "$d/ca.pem" -outform DER -out "$d/ca.der"
+          openssl x509 -in "$d/server.pem" -outform DER -out "$d/server.der"
+          openssl pkcs8 -topk8 -nocrypt -in "$d/server.key" -outform DER -out "$d/server-key.der"
+          chmod 600 "$d"/*.der
+      - name: Actual nonroot no-egress broker TLS and negative controls
+        run: |
+          set -euxo pipefail
+          test -x "$BROKER_TEST"
+          sudo unshare --net -- bash -ceu '
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip route show default)"
+            test -z "$(ip -6 route show default)"
+            exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin TSUGI_BROKER_FIXTURE_CERT_DIR="$3" "$4" --test-threads=1 --nocapture
+          ' bash "$(id -u)" "$(id -g)" "$RUNNER_TEMP/broker-test-certs" "$BROKER_TEST"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-broker-lock
+          path: tools/reader-source-broker-lab/Cargo.lock
