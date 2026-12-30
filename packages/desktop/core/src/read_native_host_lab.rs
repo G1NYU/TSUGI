@@ -9,9 +9,9 @@ use crate::read_native_state::offline::worker::{NativeDownloadWorker,DownloadTra
 use serde::Deserialize;
 use serde_json::{Value,json};
 use sha2::{Sha256,Digest};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap,BTreeSet};
 use std::fs::{self,File,OpenOptions};
-use std::io::{Read,Write};
+use std::io::{Read,Seek,Write};
 use std::os::windows::{fs::{MetadataExt,OpenOptionsExt},ffi::OsStrExt,io::FromRawHandle};
 use std::ffi::{c_void,CString};
 use std::ptr::NonNull;
@@ -24,6 +24,16 @@ use crate::read_source_broker::{CALLBACK_OP,MAX_CALLBACK_PAYLOAD};
 use std::thread;
 use std::time::{Duration,Instant};
 const PIN:Option<&str>=option_env!("TSUGI_NATIVE_READER_FIXTURE_MANIFEST_SHA256");
+const AUTHORED_MANIFEST:&str="f6aa80cabc79b2612c8a1f0c351df633cd4cb48d0f1ed071fd9fea02b30a7a4e";
+const AUTHORED_JAR:&str="d9574e745662eb3fa464db345bdc37ce4f67f7ca3de6c6d4c853ffc1158868ea";
+const AUTHORED_SIGNER:&str="81accee7474871db64c9beac7e5c6f82ba0f223e90c32a6a97f1b796db35150e";
+const AUTHORED_BYTES:usize=9467;
+fn authored_mode()->bool{
+    option_env!("TSUGI_NATIVE_READER_AUTHORED_ADMISSION")==Some("1")&&PIN==Some(AUTHORED_MANIFEST)&&
+    option_env!("TSUGI_NATIVE_READER_AUTHORED_JAR_SHA256")==Some(AUTHORED_JAR)&&
+    option_env!("TSUGI_NATIVE_READER_AUTHORED_SIGNER_SHA256")==Some(AUTHORED_SIGNER)&&
+    option_env!("TSUGI_NATIVE_READER_AUTHORED_JAR_BYTES")==Some("9467")
+}
 const REVISION:&str="bf76f3514c1385195b56f04f364afd60b74418f1";
 const INVALID:&str="Native Reader fixture failed integrity validation.";
 const PATH_LIMIT:&str="Native Reader fixture profile path is too long for this Windows build.";
@@ -41,13 +51,14 @@ pub fn enabled()->bool{PIN.is_some()||std::env::var_os("TSUGI_NATIVE_READER_FIXT
 /// explicit disposable fixture profile marker is accepted; never a normal
 /// app data path and never a renderer-controlled location.
 pub fn profile_path()->Result<PathBuf,&'static str>{
-    if PIN.is_none(){return Err(UNAVAILABLE)}
+    if PIN.is_none()||((option_env!("TSUGI_NATIVE_READER_AUTHORED_ADMISSION").is_some()||PIN==Some(AUTHORED_MANIFEST))&&!authored_mode()){return Err(UNAVAILABLE)}
     let path=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_FIXTURE_PROFILE").ok_or(UNAVAILABLE)?);
     if !path.is_absolute()||!path.file_name().and_then(|v|v.to_str()).is_some_and(|v|v.starts_with("TSUGI-native-reader-fixture-")&&v.len()>28){return Err(INVALID)}
     for parent in path.ancestors(){ordinary(parent,true)?;}
     let marker=path.join(".tsugi-native-reader-fixture");
     let mut f=pin_file(&marker)?;let mut b=Vec::new();(&mut f).take(128).read_to_end(&mut b).map_err(|_|INVALID)?;
-    if b.as_slice()!=b"TSUGI NATIVE READER FIXTURE 1\n"{return Err(INVALID)}
+    let expected:&[u8]=if authored_mode(){b"TSUGI NATIVE READER AUTHORED CALLBACK 1\n"}else{b"TSUGI NATIVE READER FIXTURE 1\n"};
+    if b.as_slice()!=expected{return Err(INVALID)}
     Ok(path)
 }
 #[derive(Deserialize)]
@@ -70,13 +81,20 @@ struct Asset { path: String, bytes: u64, sha256: String }
 fn parse_pruned_manifest(bytes:&[u8])->Result<Manifest,&'static str>{
     let manifest:Manifest=serde_json::from_slice(bytes).map_err(|_|INVALID)?;
     let receipt=&manifest.legacy_server_removal;
-    if manifest.revision!=REVISION||manifest.files.len()!=256||
+    if manifest.revision!=REVISION||manifest.files.len()!=(if authored_mode(){258}else{256})||
         receipt.source_manifest_sha256!="6707953afe256cfd2ca4bd44f8995a5e50c5c95f664e6ed3ae1891f52d3f0a9a"||
         receipt.server_endpoint_pruned_runtime_sha256!="409f14edb849a3c89d0cff8d74e9adf6e4f0dfda5172fb9cf35af2035b1d01b8"||
         receipt.removed_entries!=621||
         manifest.files.iter().filter(|a|a.path=="host/runtime.jar"&&a.sha256==receipt.server_endpoint_pruned_runtime_sha256).count()!=1{
         return Err(INVALID)
     }
+    let has=|path:&str,sha:&str,size:u64|manifest.files.iter().filter(|a|a.path==path&&a.sha256==sha&&a.bytes==size).count()==1;
+    if authored_mode(){
+        if !has("fixture.jar",AUTHORED_JAR,AUTHORED_BYTES as u64)||
+           !has("host/agent.jar","f577fd570bb125a1787a2c5b9b77d0dda9257a5df9a65c3a07b869750eb89e1e",16023)||
+           !has("host/tsugi-mango-pipe.jar","408d035150429d65b5fad545871622956b28d1fc4919e76bd2dcad37790584f7",96916)||
+           !has("host/verifier/VerifyPassiveJar.class","fedd81636433217a7ae2fcad63d2e13a11551155f6ab5ddb908ba645baf7ccc5",11152){return Err(INVALID)}
+    }else if manifest.files.iter().any(|a|a.path=="host/agent.jar"||a.path.starts_with("host/verifier/")){return Err(INVALID)}
     Ok(manifest)
 }
 
@@ -84,6 +102,35 @@ struct Package {
     root:PathBuf,assets:Vec<Asset>,generation:Option<Generation>,
     files:BTreeSet<String>,dirs:BTreeSet<String>,
     _file_pins:Vec<File>,_dir_pins:Vec<File>,
+}
+
+// Sealed authored witnesses: no constructor or deserialization outside this
+// actor. Both are exact compile-pinned artifact identities, not publisher input.
+pub(crate) struct AuthoredArtifactWitness{
+    bytes:Vec<u8>,java:PathBuf,classpath:PathBuf,_files:Vec<File>,_dirs:Vec<File>,
+}
+pub(crate) struct AuthoredFactoryWitness{ids:BTreeSet<String>}
+macro_rules! exact_authored_identity{
+    () => {
+        pub(crate) fn manifest_sha(&self)->&str{AUTHORED_MANIFEST}
+        pub(crate) fn package(&self)->&str{"eu.kanade.tachiyomi.extension.en.tsugilab"}
+        pub(crate) fn jar_sha(&self)->&str{AUTHORED_JAR}
+        pub(crate) fn jar_size(&self)->usize{AUTHORED_BYTES}
+        pub(crate) fn signer_sha(&self)->&str{AUTHORED_SIGNER}
+        pub(crate) fn entrypoint(&self)->&str{"tsugi.bench.SyntheticFactory"}
+        pub(crate) fn version_code(&self)->i64{106001}
+        pub(crate) fn version_name(&self)->&str{"1.6.1"}
+    };
+}
+impl AuthoredArtifactWitness{
+    exact_authored_identity!();
+    pub(crate) fn bytes(&self)->&[u8]{&self.bytes}
+    pub(crate) fn verifier_java(&self)->&Path{&self.java}
+    pub(crate) fn verifier_classpath(&self)->&Path{&self.classpath}
+}
+impl AuthoredFactoryWitness{
+    exact_authored_identity!();
+    pub(crate) fn source_ids(&self)->&BTreeSet<String>{&self.ids}
 }
 
 fn digest(bytes: &[u8]) -> String { format!("{:x}", Sha256::digest(bytes)) }
@@ -188,6 +235,33 @@ impl Package {
         #[cfg(test)]
         println!("HYBRID_PACKAGE_VERIFY_MS={} FILE_PINS={} DIR_PINS={}",start.elapsed().as_millis(),pins.len(),dir_pins.len());
         Ok(Self{root,assets:manifest.files,generation:None,files:expected,dirs,_file_pins:pins,_dir_pins:dir_pins})
+    }
+    fn authored_artifact(&self,stop:&AtomicBool)->Result<AuthoredArtifactWitness,&'static str>{
+        if !authored_mode(){return Err(UNSUPPORTED)}
+        self.verify_layout(&self.root)?;
+        let mut files=vec![self._file_pins[0].try_clone().map_err(|_|INVALID)?];
+        let dirs=self._dir_pins.iter().map(|f|f.try_clone().map_err(|_|INVALID)).collect::<Result<Vec<_>,_>>()?;
+        let mut bytes=Vec::new();
+        // Passive verification runs trusted Java before any source class load.
+        // Hash every original held JRE file and the separate verifier/fixture;
+        // native controller independently rehashes the full stage before launch.
+        for (i,asset) in self.assets.iter().enumerate(){
+            if !(asset.path.starts_with("jre/")||asset.path.starts_with("host/verifier/")||asset.path=="fixture.jar"){continue}
+            let mut f=self._file_pins.get(i+1).ok_or(INVALID)?.try_clone().map_err(|_|INVALID)?;
+            f.rewind().map_err(|_|INVALID)?;
+            let mut h=Sha256::new();let mut total=0u64;let mut buf=[0u8;65536];
+            loop{
+                if stop.load(Ordering::Acquire){return Err(FAILED)}
+                let n=f.read(&mut buf).map_err(|_|INVALID)?;if n==0{break}
+                total=total.checked_add(n as u64).filter(|n|*n<=asset.bytes).ok_or(INVALID)?;
+                h.update(&buf[..n]);if asset.path=="fixture.jar"{bytes.extend_from_slice(&buf[..n]);}
+            }
+            if total!=asset.bytes||format!("{:x}",h.finalize())!=asset.sha256{return Err(INVALID)}
+            f.rewind().map_err(|_|INVALID)?;files.push(f);
+        }
+        if bytes.len()!=AUTHORED_BYTES||digest(&bytes)!=AUTHORED_JAR{return Err(INVALID)}
+        self.verify_layout(&self.root)?;
+        Ok(AuthoredArtifactWitness{bytes,java:self.root.join("jre/bin/java.exe"),classpath:self.root.join("host/verifier"),_files:files,_dirs:dirs})
     }
     fn verify_layout(&self, root:&Path)->Result<(),&'static str>{
         // Every original byte remains protected by the same live read-only
@@ -447,31 +521,66 @@ fn validated_inventory(v:&Value)->Result<(Value,bool),&'static str>{
 struct V2Transport {
  package_root:PathBuf,package:Option<Package>,host:Option<PipeHost>,host_data:PathBuf,
  inventory:Option<Value>,cover:bool,last_used:Instant,
+ authored_active:bool,host_generation:u64,authored_brokers:BTreeMap<i64,Arc<crate::read_source_broker::SourceBroker>>,
 }
 impl V2Transport{
  fn close(&mut self){
   if let Some(mut h)=self.host.take(){h.close()}
   self.inventory=None;self.cover=false;
  }
- fn ensure(&mut self,stop:&AtomicBool)->Result<(),&'static str>{
+ fn prepare_package(&mut self,stop:&AtomicBool)->Result<(),&'static str>{
   if stop.load(Ordering::Acquire){return Err(FAILED)}
-  if self.host.is_some(){return Ok(())}
   if self.package.is_none(){self.package=Some(Package::open(&self.package_root,stop).map_err(|e|{
     log::warn!("Private Reader fixture: package admission refused");e
   })?)}
+  Ok(())
+ }
+ fn ensure(&mut self,stop:&AtomicBool)->Result<(),&'static str>{
+  if stop.load(Ordering::Acquire){return Err(FAILED)}
+  if self.host.is_some(){return Ok(())}
+  self.prepare_package(stop)?;
   let mut host=PipeHost::spawn(self.package.as_mut().ok_or(FAILED)?,&self.host_data)?;
   let bytes=host.request(Op::Inventory,0,vec![],stop,Duration::from_secs(15)).map_err(|e|{
     log::warn!("Private Reader fixture: typed inventory response refused");e
   })?;
   let value:Value=serde_json::from_slice(&bytes).map_err(|_|INVALID)?;
   let (inventory,cover)=validated_inventory(&value)?;
+  self.host_generation=self.host_generation.checked_add(1).ok_or(FAILED)?;
   self.host=Some(host);self.inventory=Some(inventory);self.cover=cover;
   self.last_used=Instant::now();Ok(())
  }
+ fn factory_witness(&self)->Result<AuthoredFactoryWitness,&'static str>{
+  if !authored_mode()||!self.host.as_ref().and_then(|h|h.child.as_ref()).is_some_and(ContainedChild::alive){return Err(INVALID)}
+  let package=self.package.as_ref().ok_or(INVALID)?;package.verify_layout(&package.root)?;
+  let rows=self.inventory.as_ref().and_then(|v|v["nodes"].as_array()).ok_or(INVALID)?;
+  let ids=rows.iter().map(|row|row["id"].as_str().map(str::to_owned).ok_or(INVALID)).collect::<Result<BTreeSet<_>,_>>()?;
+  if rows.len()!=2||ids!=BTreeSet::from([SOURCE.to_owned(),PEER.to_owned()]){return Err(INVALID)}
+  Ok(AuthoredFactoryWitness{ids})
+ }
+ fn authored_broker_plan(&mut self,op:Op,id:i64)->Result<Option<BrokerPlan>,&'static str>{
+  if !authored_mode(){return Ok(None)}
+  if !self.authored_active||!matches!(id,922337203685477000|-922337203685477000){return Err(UNSUPPORTED)}
+  if op!=Op::Catalogue{return Ok(None)}
+  use crate::read_source_broker::{ActorBinding,Kind,Method,ReaderOp,RouteDefinition,SourceBroker};
+  let mut digest=[0;32];for(i,p)in AUTHORED_JAR.as_bytes().chunks_exact(2).enumerate(){
+    digest[i]=u8::from_str_radix(std::str::from_utf8(p).map_err(|_|INVALID)?,16).map_err(|_|INVALID)?;
+  }
+  let binding=ActorBinding{source:id,package_sha256:digest,generation:self.host_generation};
+  if !self.authored_brokers.contains_key(&id){
+    let broker=SourceBroker::from_registered(id,digest,&["https://fixture.example.com".into()],&[],
+      vec![RouteDefinition{destination:0,relative_path:"/catalogue",methods:&[Method::Get],query_keys:&[],post_keys:&[],
+        kind:Kind::Document,max_response:1024,operations:&[ReaderOp::Catalogue],referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None}],
+      Duration::from_millis(250)).map_err(|_|INVALID)?;
+    self.authored_brokers.insert(id,Arc::new(broker));
+  }
+  Ok(Some(BrokerPlan::Authored{broker:self.authored_brokers.get(&id).ok_or(INVALID)?.clone(),binding}))
+ }
  fn request(&mut self,op:Op,id:i64,body:Value,stop:&AtomicBool)->Result<Vec<u8>,&'static str>{
+  if authored_mode()&&!self.authored_active{return Err(UNSUPPORTED)}
   self.ensure(stop)?;
+  let plan=self.authored_broker_plan(op,id)?;
   let payload=serde_json::to_vec(&body).map_err(|_|INVALID)?;
-  let r=self.host.as_mut().ok_or(FAILED)?.request(op,id,payload,stop,Duration::from_secs(15));
+  let r=self.host.as_mut().ok_or(FAILED)?.request_scoped(op,id,payload,stop,Duration::from_secs(15),plan);
   self.last_used=Instant::now();
   if r.is_err(){self.close();}
   r
@@ -529,12 +638,12 @@ impl NativeHostLab {
   if profile_path()?.canonicalize().map_err(|_|INVALID)?!=profile.canonicalize().map_err(|_|INVALID)?{return Err(INVALID)}
   let package_root=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_FIXTURE_BUNDLE").ok_or(UNAVAILABLE)?);
   if !package_root.is_absolute(){return Err(INVALID)}
-  let (state,downloads)=open_private_reader(&profile.join("native-reader-fixture-v3"))?;
+  let (state,downloads)=open_private_reader(&profile.join(if authored_mode(){"native-reader-authored-admission-v1"}else{"native-reader-fixture-v3"}))?;
   let host_data=profile.join("reader-host");
   if host_data.as_os_str().encode_wide().count()>=248{return Err(PATH_LIMIT)}
   let user=CurrentUser::get()?;user.create_root(&host_data)?;user.verify(&host_data,true)?;
   Ok(Self{state,transport:V2Transport{package_root,package:None,host:None,host_data,inventory:None,
-   cover:false,last_used:Instant::now()},session:None,downloads,worker:NativeDownloadWorker::new(),
+   cover:false,last_used:Instant::now(),authored_active:false,host_generation:0,authored_brokers:BTreeMap::new()},session:None,downloads,worker:NativeDownloadWorker::new(),
    download_pending:true,download_blocked:false,local_review:None})
  }
  fn close_host(&mut self){self.transport.close();self.state.set_cover_capability(false);}
@@ -549,6 +658,7 @@ impl NativeHostLab {
  pub fn has_download_work(&self)->bool{self.download_pending}
  pub fn has_open_chapter(&self)->bool{self.session.is_some()}
  pub fn tick(&mut self,stop:&AtomicBool){
+  if authored_mode(){match self.refresh_authored(){Ok(true)=>{},Ok(false)=>{self.download_pending=false;return},Err(_)=>{self.shutdown();self.download_pending=false;return}}}
   if self.download_pending{
    let r=self.worker.tick(&mut self.state,&self.downloads,&mut self.transport,stop);
    self.sync_transport();
@@ -561,13 +671,61 @@ impl NativeHostLab {
   if self.session.is_none()&&!self.download_pending&&self.transport.host.is_some()&&self.transport.last_used.elapsed()>=Duration::from_secs(30){self.close_host()}
  }
  fn ensure_host(&mut self,stop:&AtomicBool)->Result<(),&'static str>{
-  let r=self.transport.ensure(stop);self.sync_transport();r
+  if authored_mode()&&!self.refresh_authored()?{return Err(UNSUPPORTED)}
+  let r=(||{self.transport.ensure(stop)?;
+   if authored_mode(){let witness=self.transport.factory_witness()?;self.state.validate_authored_active_factory(&witness)?;}
+   Ok(())})();
+  if r.is_err(){self.close_host();}self.sync_transport();r
  }
  fn request(&mut self,op:Op,id:i64,body:Value,stop:&AtomicBool)->Result<Vec<u8>,&'static str>{
   let r=self.transport.request(op,id,body,stop);self.sync_transport();r
  }
  fn metadata(&mut self,op:Op,id:i64,body:Value,stop:&AtomicBool)->Result<Value,&'static str>{
   let r=self.transport.metadata(op,id,body,stop);self.sync_transport();r
+ }
+ fn refresh_authored(&mut self)->Result<bool,&'static str>{
+  if !authored_mode(){return Ok(false)}
+  match self.state.authored_fixture_active(){
+    Ok(active)=>{self.transport.authored_active=active;if !active&&self.transport.host.is_some(){self.close_host();}Ok(active)},
+    Err(e)=>{self.transport.authored_active=false;self.shutdown();Err(e)}
+  }
+ }
+ fn authored_artifact(&mut self,stop:&AtomicBool)->Result<AuthoredArtifactWitness,&'static str>{
+  self.transport.prepare_package(stop)?;
+  self.transport.package.as_ref().ok_or(INVALID)?.authored_artifact(stop)
+ }
+ fn add_authored_store(&mut self,action:&ReadAction,stop:&AtomicBool,confirm:&mut impl FnMut(&str,&str)->bool)->Result<LabResponse,&'static str>{
+  if !authored_mode(){return Err(UNSUPPORTED)}
+  let witness=self.authored_artifact(stop)?;
+  let value=self.state.review_authored_fixture_repository(action,&witness,|description|{
+    confirm("Tsugi reading repository",description)&&!stop.load(Ordering::Acquire)
+  })?;
+  if value["status"]=="cancelled"{return Err("Repository registration cancelled.")}
+  data(value)
+ }
+ fn install_authored(&mut self,action:&ReadAction,stop:&AtomicBool,confirm:&mut impl FnMut(&str,&str)->bool)->Result<LabResponse,&'static str>{
+  if !authored_mode()||self.refresh_authored()?||self.session.is_some(){return Err(UNSUPPORTED)}
+  let witness=self.authored_artifact(stop)?;
+  let mut passive=self.state.review_authored_fixture_artifact(action,&witness)?;
+  let consent=self.state.approve_authored_fixture(&mut passive,|description|{
+    confirm("Tsugi extension installation",description)&&!stop.load(Ordering::Acquire)
+  })?.ok_or("Extension installation cancelled.")?;
+  if stop.load(Ordering::Acquire){return Err(FAILED)}
+  // Only consented passive bytes authorize the contained factory probe.
+  // No source IDs can be projected or requested until the atomic DB commit.
+  let result=(||{
+    self.transport.ensure(stop)?;
+    let factory=self.transport.factory_witness()?;
+    let mut admission=self.state.pair_authored_contained(passive,consent,&factory)?;
+    if stop.load(Ordering::Acquire){return Err(FAILED)}
+    admission.commit(&mut self.state)?;
+    self.state.validate_authored_active_factory(&factory)?;
+    Ok(())
+  })();
+  if let Err(e)=result{self.close_host();return Err(e)}
+  self.transport.authored_active=true;self.sync_transport();
+  log::info!("Native Reader authored passive and contained factory admission committed");
+  data(json!({"status":"installed","package":"eu.kanade.tachiyomi.extension.en.tsugilab"}))
  }
  pub fn review_local(&mut self,path:&Path,stop:&AtomicBool)->Result<Value,&'static str>{
   self.local_review=None;
@@ -674,12 +832,16 @@ impl NativeHostLab {
         self.state.record_verified_page(del.chapter_id,&del.token,del.digest,del.index)
     }
     pub fn execute(&mut self,action:ReadAction,stop:&AtomicBool)->Result<LabResponse,&'static str>{
-        let result=self.execute_inner(action,stop);
+        self.execute_with_confirm(action,stop,|_,_|false)
+    }
+    pub fn execute_with_confirm(&mut self,action:ReadAction,stop:&AtomicBool,mut confirm:impl FnMut(&str,&str)->bool)->Result<LabResponse,&'static str>{
+        let result=self.execute_inner(action,stop,&mut confirm);
         if result.as_ref().is_err_and(|error|*error==INVALID||*error==FAILED){self.shutdown()}
         result
     }
-    fn execute_inner(&mut self,action:ReadAction,stop:&AtomicBool)->Result<LabResponse,&'static str>{
+    fn execute_inner(&mut self,action:ReadAction,stop:&AtomicBool,confirm:&mut impl FnMut(&str,&str)->bool)->Result<LabResponse,&'static str>{
         if stop.load(Ordering::Acquire){return Err(FAILED)}
+        if authored_mode(){self.refresh_authored()?;}
         let (action,qualified)=match action{
             ReadAction::EngineRead{request}=>match request.route_with_redo_session(false,false)?{
                 EngineRoute::Suwayomi(action)=>{let inventory=matches!(&action,ReadAction::Sources|ReadAction::SourceInventory);(action,inventory)}
@@ -691,21 +853,25 @@ impl NativeHostLab {
         match action{
             ReadAction::Prepare=>data(json!({"ready":true})),
             ReadAction::Status=>data(json!({"version":"native-reader-fixture"})),
-            // Repository metadata is native-owned and passive. The fixture
-            // host has no production verifier/admission or repository mutation route.
+            action@ReadAction::AddStore{..}=>self.add_authored_store(&action,stop,confirm),
+            action@ReadAction::InstallExtension{..}=>self.install_authored(&action,stop,confirm),
+            ReadAction::RefreshExtensions if authored_mode()=>data(json!({"ok":true})),
             ReadAction::RemoveStore{..}=>Err(UNSUPPORTED),
             ReadAction::Sources|ReadAction::SourceInventory=>{
                 let native=self.state.registry_source_inventory()?;
                 let rows=native["nodes"].as_array().ok_or(INVALID)?;
-                // Registry installation alone cannot authorize an executable
-                // source. Until an actual contained verifier integration, only
-                // local source0 and the exact separately pinned fixture host
-                // inventory are available.
-                if rows.len()!=1||rows[0]["id"]!="0"{return Err(UNSUPPORTED)}
+                let local=rows.iter().find(|row|row["id"]=="0").ok_or(INVALID)?.clone();
+                if authored_mode(){
+                    if !self.refresh_authored()?{
+                        if rows.len()!=1{return Err(INVALID)}
+                        return data(if qualified{project_suwayomi_inventory(native)?}else{native});
+                    }
+                    if rows.len()!=3{return Err(INVALID)}
+                }else if rows.len()!=1{return Err(UNSUPPORTED)}
                 self.ensure_host(stop)?;
                 let mut v=self.transport.inventory.clone().ok_or(INVALID)?;
                 let entries=v["nodes"].as_array_mut().ok_or(INVALID)?;
-                entries.push(rows[0].clone());
+                entries.push(local);
                 let total=entries.len();
                 v["totalCount"]=json!(total);
                 data(if qualified{project_suwayomi_inventory(v)?}else{v})

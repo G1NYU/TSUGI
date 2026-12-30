@@ -11,7 +11,7 @@ pub(crate) struct ReviewedJarTarget{owner:[u8;16],target:ArtifactTarget,action:A
 /// A future native official release asset lookup must verify this exact
 /// target, canonical release asset URL, published digest and size. No ordinary
 /// constructor exists today; the controlled test builds an owned witness.
-pub(crate) struct PublishedAsset{owner:[u8;16],target:ArtifactTarget,sha:String,size:usize}
+pub(crate) struct PublishedAsset{owner:[u8;16],target:ArtifactTarget,sha:String,size:usize,evidence:DigestEvidence}
 /// Trusted verifier executable and classpath, never supplied by a renderer or
 /// a repository. Only the pinned CI JDK/compiled verifier constructs it now.
 pub(crate) struct PassiveVerifier{java:PathBuf,classpath:PathBuf}
@@ -67,7 +67,7 @@ impl NativeReaderState{
         if bytes.len()<4||bytes.len()>LIMIT||!bytes.starts_with(b"PK\x03\x04"){return Err(REJECT);}
         let digest=sha(bytes);let size=bytes.len();
         if published.as_ref().is_some_and(|p|p.sha!=digest||p.size!=size){return Err(REJECT);}
-        let evidence=if published.is_some(){DigestEvidence::Published}else{DigestEvidence::SignerVerifiedComputed};
+        let evidence=published.as_ref().map(|p|p.evidence).unwrap_or(DigestEvidence::SignerVerifiedComputed);
         let offer=target.target.with_hash(&digest);
         // Only a private native profile root can stage an immutable JAR.
         let downloads=self.download_root.as_ref().ok_or(REJECT)?;
@@ -95,7 +95,7 @@ impl NativeReaderState{
     }
 }
 fn check_published(target:&ReviewedJarTarget,asset:Option<&PublishedAsset>)->Result<()>{
-    if asset.is_some_and(|p|p.owner!=target.owner||p.target!=target.target||!hex(&p.sha)||p.size==0||p.size>LIMIT){
+    if asset.is_some_and(|p|p.owner!=target.owner||p.target!=target.target||!hex(&p.sha)||p.size==0||p.size>LIMIT||p.evidence==DigestEvidence::SignerVerifiedComputed){
         return Err(REJECT);
     }
     Ok(())
@@ -154,7 +154,7 @@ mod tests{
         // The general network route must not touch the reserved fixture host.
         assert!(state.acquire_passive_jar(&action,state.review_jar_target(&action).unwrap(),None,&verifier).is_err());
         let data=bytes("v1");let target=state.review_jar_target(&action).unwrap();
-        let official=PublishedAsset{owner:state.instance,target:target.target.clone(),sha:sha(&data),size:data.len()};
+        let official=PublishedAsset{owner:state.instance,target:target.target.clone(),sha:sha(&data),size:data.len(),evidence:DigestEvidence::Published};
         let mut receipt=state.passive_jar_bytes(&action,target,Some(official),&data,&verifier).unwrap();
         assert_eq!(receipt.candidate().preview()["jarBytes"],data.len());
         assert_eq!(receipt.candidate().preview()["jarDigestEvidence"],"official-asset-metadata");
@@ -168,10 +168,10 @@ mod tests{
             assert!(state.passive_jar_bytes(&action,target,None,&bytes(bad),&verifier).is_err(),"{bad}");
         }
         let target=state.review_jar_target(&action).unwrap();
-        let wrong=PublishedAsset{owner:state.instance,target:target.target.clone(),sha:sha(&data),size:data.len()+1};
+        let wrong=PublishedAsset{owner:state.instance,target:target.target.clone(),sha:sha(&data),size:data.len()+1,evidence:DigestEvidence::Published};
         assert!(state.passive_jar_bytes(&action,target,Some(wrong),&data,&verifier).is_err());
         let target=state.review_jar_target(&action).unwrap();
-        let wrong=PublishedAsset{owner:state.instance,target:target.target.clone(),sha:"0".repeat(64),size:data.len()};
+        let wrong=PublishedAsset{owner:state.instance,target:target.target.clone(),sha:"0".repeat(64),size:data.len(),evidence:DigestEvidence::Published};
         assert!(state.passive_jar_bytes(&action,target,Some(wrong),&data,&verifier).is_err());
         // This authored class has an unconditional throwing static initializer.
         // Signer/manifest proof succeeds without invoking it or enumerating IDs.
@@ -185,3 +185,9 @@ mod tests{
         assert!(active(&state,PKG).unwrap().is_none());
     }
 }
+
+#[cfg(feature="native-reader-contained-fixture")]
+#[path="read_native_authored_admission.rs"]
+mod authored;
+#[cfg(feature="native-reader-contained-fixture")]
+pub(crate) use authored::AuthoredAdmission;

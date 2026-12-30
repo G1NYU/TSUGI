@@ -66,9 +66,9 @@ impl ArtifactTarget{
     }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum DigestEvidence{Published,SignerVerifiedComputed}
+enum DigestEvidence{Published,SignerVerifiedComputed,AuthoredFixture}
 impl DigestEvidence{
-    fn label(self)->&'static str{match self{Self::Published=>"official-asset-metadata",Self::SignerVerifiedComputed=>"computed-after-signer-verification"}}
+    fn label(self)->&'static str{match self{Self::Published=>"official-asset-metadata",Self::SignerVerifiedComputed=>"computed-after-signer-verification",Self::AuthoredFixture=>"pinned-authored-fixture"}}
 }
 #[derive(Clone,Debug,PartialEq,Eq)]
 struct Offer{repo:String,index_sha:String,signer:String,package:String,metadata:Package,sha:String,code:i64,ids:BTreeSet<String>}

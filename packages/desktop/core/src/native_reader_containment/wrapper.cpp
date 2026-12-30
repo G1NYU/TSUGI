@@ -99,13 +99,15 @@ struct Generation {
  std::unique_ptr<VerifiedBundle> verified;
  uint64_t copied_bytes=0;
  bool recovered_pending=false;
+ bool callback_fixture=false;
  Generation(const fs::path& source,const fs::path& hostRoot,const char* manifestSha,const Entry* entries,size_t count){
    const auto started=GetTickCount64();
    phase=3;
    // This private fixture accepts only the exact independently verified
    // pruned package manifest. The Rust caller also deserializes and pins it.
-   require(manifestSha&&std::string(manifestSha)=="53059cc6ab249d61b77b2bf861b640f92610f571307e4006ccbff15003078ee6"&&
-      entries&&count==256&&source.is_absolute()&&hostRoot.is_absolute()&&source==source.lexically_normal()&&hostRoot==hostRoot.lexically_normal()&&hostRoot.filename()==L"reader-host"&&source!=hostRoot,"exact fixture manifest generation");
+   const bool direct=manifestSha&&std::string(manifestSha)=="53059cc6ab249d61b77b2bf861b640f92610f571307e4006ccbff15003078ee6"&&count==256;
+   callback_fixture=manifestSha&&std::string(manifestSha)=="f6aa80cabc79b2612c8a1f0c351df633cd4cb48d0f1ed071fd9fea02b30a7a4e"&&count==258;
+   require((direct||callback_fixture)&&entries&&source.is_absolute()&&hostRoot.is_absolute()&&source==source.lexically_normal()&&hostRoot==hostRoot.lexically_normal()&&hostRoot.filename()==L"reader-host"&&source!=hostRoot,"exact fixture manifest generation");
    Handle token;require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"parent token");
    require(tokenword(token.h,TokenElevation)==0&&tokenword(token.h,TokenIsAppContainer)==0&&integrity(token.h)==SECURITY_MANDATORY_MEDIUM_RID&&!admin_enabled(token.h),"genuine non-elevated medium parent");
    auto info=tokeninfo(token.h,TokenUser);auto user=reinterpret_cast<TOKEN_USER*>(info.data())->User.Sid;
@@ -234,7 +236,7 @@ struct Child {
    phase=12;
    require(CreateDirectoryW(data.c_str(),&acl.attrs)!=0,"fresh low writable host data");
    require(CreateDirectoryW((data/L"tmp").c_str(),&acl.attrs)!=0&&CreateDirectoryW((data/L"profile").c_str(),&acl.attrs)!=0,"fresh host tmp/profile");
-   phase=13;owned=std::make_unique<OrdinaryChild>(*generation.verified,generation.profile->sid,data,AuthoredFixture::MangoV2);
+   phase=13;owned=std::make_unique<OrdinaryChild>(*generation.verified,generation.profile->sid,data,generation.callback_fixture?AuthoredFixture::MangoCallbackV2:AuthoredFixture::MangoV2);
  }
 };
 }

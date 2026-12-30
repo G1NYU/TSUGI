@@ -523,9 +523,9 @@ impl BrokerOperation<'_>{
     fn callback_with(&self,current:&ActorBinding,f:&[u8],cancel:&AtomicBool,make:impl Fn(&str,Duration,usize)->Attempt)->Result<CallbackReply,Failure>{
         self.callback_execute(current,f,cancel,|meta,body|self.broker.execute_with(meta,body,cancel,make))
     }
-    // Unit-only transport: exact inert authored endpoint and bytes, no socket or
-    // external host resolution. Reuse the real callback, policy and rate gates.
-    #[cfg(test)]
+    // Private authored fixture transport: exact inert endpoint and bytes, no socket or
+    // external host resolution. Only the contained fixture actor can call this. Reuse the real callback, policy and rate gates.
+    #[cfg(any(test,feature="native-reader-contained-fixture"))]
     pub(crate) fn callback_authored(&self,current:&ActorBinding,f:&[u8],cancel:&AtomicBool)->Result<CallbackReply,Failure>{
         self.callback_execute(current,f,cancel,|meta,body|self.broker.execute_with_send(meta,body,cancel,|admitted,method,body,_|{
             if admitted.url.as_str()!="https://fixture.example.com/catalogue"||method!=Method::Get||!body.is_empty(){return Err(Failure::Rejected);}

@@ -209,7 +209,7 @@ struct AttributeList {
   ~AttributeList(){if(ptr)DeleteProcThreadAttributeList(ptr);}
   void add(DWORD_PTR k,void* v,SIZE_T n){require(UpdateProcThreadAttribute(ptr,0,k,v,n,nullptr,nullptr)!=0,"attributes entry");}
 };
-enum class AuthoredFixture { PipeV1, MangoV2, PipeNoRead, PipeStall };
+enum class AuthoredFixture { PipeV1, MangoV2, MangoCallbackV2, PipeNoRead, PipeStall };
 class OrdinaryChild {
   // Caller retains the verified immutable bundle and owning AppContainer
   // profile until this object, and all its IO transport handles, are closed.
@@ -249,19 +249,23 @@ public:
     exact_acl(dataPins_.back().h,user,exactProfile,true);
     bundle_.recheck();
     const auto java=bundle_.file(L"jre/bin/java.exe");
-    std::wstring classpath,mainAndArgs;
-    if(fixture!=AuthoredFixture::MangoV2){
+    std::wstring classpath,mainAndArgs,agentArg;
+    if(fixture!=AuthoredFixture::MangoV2&&fixture!=AuthoredFixture::MangoCallbackV2){
       classpath=bundle_.directory(L"classes").wstring();mainAndArgs=L"TsugiPipeFixture "+std::wstring(fixture==AuthoredFixture::PipeNoRead?L"no-read":fixture==AuthoredFixture::PipeStall?L"stall":L"normal");
     }else{
       classpath=bundle_.file(L"host/tsugi-mango-pipe.jar").wstring()+L";"+bundle_.file(L"host/runtime.jar").wstring()+L";"+bundle_.file(L"host/bcprov.jar").wstring();
       const auto fixtureJar=bundle_.file(L"fixture.jar");
       auto sha=bundle_.sha(L"fixture.jar");
-      mainAndArgs=L"mango.host.MainKt tsugi-fixture-pipe "+quote(fixtureJar.wstring())+L" "+std::wstring(sha.begin(),sha.end());
+      if(fixture==AuthoredFixture::MangoCallbackV2){
+        const auto agent=bundle_.file(L"host/agent.jar");
+        classpath+=L";"+agent.wstring();agentArg=quote(L"-javaagent:"+agent.wstring())+L" ";
+      }
+      mainAndArgs=L"mango.host.MainKt "+std::wstring(fixture==AuthoredFixture::MangoCallbackV2?L"tsugi-fixture-callback-pipe ":L"tsugi-fixture-pipe ")+quote(fixtureJar.wstring())+L" "+std::wstring(sha.begin(),sha.end());
     }
     const auto data=privateData.wstring();const auto tmp=(privateData/L"tmp").wstring(),profile=(privateData/L"profile").wstring();
     dataPins_.push_back(pin_directory(tmp));exact_acl(dataPins_.back().h,user,exactProfile,true);dataPins_.push_back(pin_directory(profile));exact_acl(dataPins_.back().h,user,exactProfile,true);
     std::wstring command=quote(java.wstring())+L" -XX:+UseSerialGC -Xmx256m -Xss512k -XX:TieredStopAtLevel=1 -XX:-UsePerfData -Djava.awt.headless=true "+
-      quote(L"-Djava.io.tmpdir="+tmp)+L" "+quote(L"-Duser.home="+profile)+L" -cp "+quote(classpath)+L" "+mainAndArgs;
+      quote(L"-Djava.io.tmpdir="+tmp)+L" "+quote(L"-Duser.home="+profile)+L" "+agentArg+L"-cp "+quote(classpath)+L" "+mainAndArgs;
     wchar_t system[32768]{};DWORD wn=GetWindowsDirectoryW(system,32768);require(wn>0&&wn<32768,"system directory");
     const std::wstring win(system);
     std::vector<std::wstring> vars={L"APPDATA="+profile,L"HOME="+profile,L"LOCALAPPDATA="+profile,L"MANGO_HOST_DATA="+data,L"PATH="+(bundle_.directory(L"jre/bin")).wstring()+L";"+win+L"\\System32",L"SystemDrive="+win.substr(0,2),L"SystemRoot="+win,L"TEMP="+tmp,L"TMP="+tmp,L"USERPROFILE="+profile,L"windir="+win};

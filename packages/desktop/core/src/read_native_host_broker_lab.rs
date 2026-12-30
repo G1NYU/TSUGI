@@ -20,13 +20,11 @@ pub(super) enum Target {
 }
 pub(super) enum BrokerPlan {
     Reviewed{profile:Arc<ReviewedSourceBroker>,binding:ActorBinding,target:Target},
-    #[cfg(test)]
     Authored{broker:Arc<crate::read_source_broker::SourceBroker>,binding:ActorBinding},
 }
 pub(super) struct Scope<'a>{
     binding:&'a ActorBinding,
     operation:BrokerOperation<'a>,
-    #[cfg(test)]
     authored:bool,
 }
 impl MangaTarget{
@@ -58,10 +56,10 @@ impl BrokerPlan{
                             chapter_locator:&chapter.locator,manifest_digest:*manifest_digest,pages,slot:*slot},deadline),
                     _=>return Err(FAILED),
                 }.map_err(|_|FAILED)?;
-                Ok(Scope{binding,operation,#[cfg(test)]authored:false})
+                Ok(Scope{binding,operation,authored:false})
             },
-            #[cfg(test)]
             Self::Authored{broker,binding}=>{
+                if !cfg!(test)&&!super::authored_mode(){return Err(FAILED)}
                 if source!=binding.source||!matches!(op,Op::Catalogue){return Err(FAILED)}
                 let operation=broker.begin(binding.clone(),seq,ReaderOp::Catalogue,deadline).map_err(|_|FAILED)?;
                 Ok(Scope{binding,operation,authored:true})
@@ -71,8 +69,11 @@ impl BrokerPlan{
 }
 impl Scope<'_>{
     pub(super) fn callback(&self,frame:&[u8],cancel:&AtomicBool)->Result<Vec<u8>,&'static str>{
-        #[cfg(test)]
-        if self.authored{return self.operation.callback_authored(self.binding,frame,cancel).map(|r|r.bytes).map_err(|_|FAILED)}
+        if self.authored{
+            let reply=self.operation.callback_authored(self.binding,frame,cancel).map_err(|_|FAILED)?;
+            if reply.refusal.is_none(){log::info!("Native Reader authored contained catalogue callback accepted");}
+            return Ok(reply.bytes)
+        }
         self.operation.callback(self.binding,frame,cancel).map(|r|r.bytes).map_err(|_|FAILED)
     }
 }

@@ -450,7 +450,7 @@ impl Worker {
                             ReadAction::ApplyLocalImport{review_id}=>return lab.apply_local(review_id,&stopped,|description|confirm(owner,"Tsugi local comic import",description)),
                             other=>other
                         };
-                        match lab.execute(action,&stopped)?{
+                        match lab.execute_with_confirm(action,&stopped,|title,description|confirm(owner,title,description)&&!stopped.load(Ordering::Acquire))?{
                             LabResponse::Data{value,clear_image}=>{
                                 if clear_image {if let Ok(mut cache)=images.lock(){*cache=None;}}
                                 Ok(value)
