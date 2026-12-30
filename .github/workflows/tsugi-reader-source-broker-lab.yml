@@ -19,9 +19,20 @@ jobs:
       - name: Compile pinned direct dependencies and tests
         run: |
           set -euxo pipefail
-          cargo generate-lockfile
+          # Preserve the exact existing product dependency selections, including yanked serde.
+          cp ../../packages/desktop/Cargo.lock Cargo.lock
+          cargo test --no-run --message-format json > "$RUNNER_TEMP/broker-build.jsonl"
           cargo tree --locked
-          cargo test --locked --no-run --message-format json > "$RUNNER_TEMP/broker-build.jsonl"
+          python - <<'PY'
+          import tomllib
+          original=tomllib.load(open("../../packages/desktop/Cargo.lock","rb"))
+          selected=tomllib.load(open("Cargo.lock","rb"))
+          exact={(p["name"],p["version"],p.get("source"),p.get("checksum")) for p in original["package"]}
+          for p in selected["package"]:
+              if p["name"]=="tsugi-reader-source-broker-lab": continue
+              assert (p["name"],p["version"],p.get("source"),p.get("checksum")) in exact,p
+          print("BROKER_DIRECT_TRANSITIVE_PRODUCT_LOCK_PINS_OK")
+          PY
           python - "$RUNNER_TEMP/broker-build.jsonl" <<'PY'
           import json,os,sys
           rows=[json.loads(l) for l in open(sys.argv[1])]
