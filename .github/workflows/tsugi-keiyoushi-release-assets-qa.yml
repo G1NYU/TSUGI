@@ -1,0 +1,57 @@
+name: TSUGI Keiyoushi release asset transport QA
+on:
+  push:
+    branches: [research/tsugi-keiyoushi-release-assets]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Validate exact redirect admission and existing update guards
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib read_runtime::extension_update:: -- --nocapture
+      - name: Fetch exact official public APK and JAR, verify independent asset SHA, no execution
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib keiyoushi_public_release_archive_download -- --ignored --nocapture
+      - name: Fetch and verify pinned reading runtime
+        run: ./packages/desktop/scripts/fetch-read-tools.ps1 -Destination "$env:RUNNER_TEMP/tsugi-read-runtime"
+      - name: Compile exact native Reader launcher and original synthetic update fixtures
+        run: |
+          $java = Join-Path $env:JAVA_HOME_21_X64 'bin'
+          $runtime = "$env:RUNNER_TEMP/tsugi-read-runtime"
+          $classes = "$env:RUNNER_TEMP/tsugi-read-fixture-classes"
+          $fixtures = Join-Path $runtime 'test-fixtures'
+          New-Item -ItemType Directory -Force $classes, $fixtures, "$runtime/launcher" | Out-Null
+          & "$java/javac.exe" --release 21 -d "$runtime/launcher" packages/desktop/scripts/read-runtime/TsugiReadLauncher.java
+          if ($LASTEXITCODE -ne 0) { throw 'Reading launcher compilation failed' }
+          & "$java/javac.exe" --release 21 -cp "$runtime/bin/Suwayomi-Server.jar" -d $classes packages/desktop/scripts/read-runtime/fixture/FixtureSource.java packages/desktop/scripts/read-runtime/fixture/ChangedSource.java
+          if ($LASTEXITCODE -ne 0) { throw 'Original extension fixture compilation failed' }
+          Copy-Item packages/desktop/scripts/read-runtime/fixture/AndroidManifest.xml $classes
+          & "$java/jar.exe" --create --file "$fixtures/tsugi-fixture-v1.6.1.jar" -C $classes .
+          if ($LASTEXITCODE -ne 0) { throw 'Original extension fixture packaging failed' }
+          Copy-Item packages/desktop/scripts/read-runtime/fixture/AndroidManifest-v2.xml "$classes/AndroidManifest.xml" -Force
+          & "$java/jar.exe" --create --file "$fixtures/tsugi-fixture-v1.6.2.jar" -C $classes .
+          if ($LASTEXITCODE -ne 0) { throw 'Updated extension fixture packaging failed' }
+          Copy-Item packages/desktop/scripts/read-runtime/fixture/AndroidManifest-changed-source.xml "$classes/AndroidManifest.xml" -Force
+          & "$java/jar.exe" --create --file "$fixtures/tsugi-fixture-v1.6.3.jar" -C $classes .
+          if ($LASTEXITCODE -ne 0) { throw 'Incompatible extension fixture packaging failed' }
+      - name: Actual synthetic update, saved state and rollback against pinned Reader
+        working-directory: packages/desktop
+        run: |
+          $env:TSUGI_READ_RUNTIME = "$env:RUNNER_TEMP/tsugi-read-runtime"
+          $env:TSUGI_READ_FIXTURE = "$env:RUNNER_TEMP/tsugi-read-native-fixture"
+          New-Item -ItemType Directory -Path $env:TSUGI_READ_FIXTURE | Out-Null
+          cargo test --locked -p aiostreams-desktop-core --lib packaged_runtime_extension_update -- --ignored --test-threads=1 --nocapture
+          if ($LASTEXITCODE -ne 0) { throw 'Native synthetic extension update failed' }
