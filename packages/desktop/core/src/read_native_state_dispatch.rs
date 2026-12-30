@@ -176,7 +176,11 @@ mod tests{
             run(&mut s,json!({"kind":"progress","chapterId":ch,"session":token,"index":1,"finished":false}),Some([4;32])).unwrap();
             run(&mut s,json!({"kind":"chapter-flags","ids":[ch],"bookmarked":true}),None).unwrap();
             assert_eq!(run(&mut s,json!({"kind":"history","home":true}),None).unwrap()["nodes"][0]["lastPageRead"],1);
-            assert!(dispatch(&mut s,ReadAction::Sources,None).is_err()); // no fabricated host result
+            #[cfg(windows)] {
+                let sources=dispatch(&mut s,ReadAction::Sources,None).ok().unwrap().unwrap();
+                assert_eq!(sources["totalCount"],1);assert_eq!(sources["nodes"][0]["id"],"0"); // local only, no fabricated host
+            }
+            #[cfg(not(windows))] assert!(dispatch(&mut s,ReadAction::Sources,None).is_err());
         }
         {
             let mut s=NativeReaderState::open(&path).unwrap();

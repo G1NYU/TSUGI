@@ -360,7 +360,7 @@ mod tests{
         // Explicit read-only legacy metadata, no invented JAR or signer.
         let legacy=br#"[{"name":"Legacy","pkg":"eu.kanade.tachiyomi.extension.en.legacy","apk":"legacy.apk","lang":"en","version":"1.4.0","code":7,"nsfw":0}]"#;
         register(&mut s,"https://legacy.invalid/index.min.json",legacy,false);
-        let delegated=br#"{"meta":{"name":"Legacy descriptor","signingKeyFingerprint":"not-approved"},"indexV2":"https://unreviewed.invalid/index.pb"}"#;
+        let delegated=br#"{"meta":{"name":"Legacy descriptor","signingKeyFingerprint":"not-approved"},"index_v2":"https://unreviewed.invalid/index.pb"}"#;
         let r=s.review_repository("https://legacy.invalid/repo.json",delegated).unwrap();
         assert_eq!(r.preview()["suggestedIndex"],"https://unreviewed.invalid/index.pb");
         let token=r.id().to_owned();s.commit_repository(r,&token,false).unwrap();
