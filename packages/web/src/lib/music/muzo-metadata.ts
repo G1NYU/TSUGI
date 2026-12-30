@@ -13,7 +13,7 @@ const MUZO_MANIFEST = 'in.kouzu.muzo.addon';
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const MAX_BODY_BYTES = 512 * 1024;
 const CACHE_MS = 10 * 60 * 1000;
-const MAX_SESSIONS=64,MAX_SEEDS=64;
+const MAX_SESSIONS=64,MAX_SEEDS=64,MAX_ALL_SEEDS=256;
 
 type Obj = Record<string, unknown>;
 export type MuzoMetadataStatus = 'used' | 'empty' | 'unavailable' | 'rate-limited' | 'access-denied' | 'cost-changed';
@@ -107,7 +107,7 @@ export function parseMuzoAutoqueue(value:unknown,seedId:string):EclipseTrack[]{
     const row=object(raw);if(!row)continue;
     const id=text(row.id,11)??text(row.videoId,11);
     if(!id||!VIDEO_ID.test(id)||seen.has(id)||(row.id!==undefined&&row.id!==id)||(row.videoId!==undefined&&row.videoId!==id))continue;
-    if(row.type==='video'||row.recordingType==='video'||row.isSongItem===false)continue;
+    if(row.type!==undefined&&row.type!=='song'&&row.type!=='track'||row.recordingType!==undefined&&row.recordingType!=='song'||row.isSongItem!==undefined&&row.isSongItem!==true)continue;
     if(row.type!=='song'&&row.type!=='track'&&row.recordingType!=='song'&&row.isSongItem!==true)continue;
     const title=text(row.title);
     const artists=Array.isArray(row.artists)&&row.artists.length<=10?row.artists.map(value=>text(value,120)??text(object(value)?.name,120)):undefined;
@@ -146,12 +146,17 @@ export async function muzoMetadataRadio(source:MusicConnection,seed:EclipseTrack
     if(session.resetAt===undefined||Date.now()<session.resetAt)return result(session.blocked.status,session.blocked.remaining);
     session.blocked=undefined;session.resetAt=undefined;session.remaining=undefined;
   }
-  for(const [id,entry] of session.cached)if(Date.now()-entry.at>=CACHE_MS)session.cached.delete(id);
+  let reservations=0;
+  const now=Date.now();
+  for(const active of sessions.values()){
+    for(const [id,entry] of active.cached)if(now-entry.at>=CACHE_MS)active.cached.delete(id);
+    reservations+=active.cached.size;
+  }
   const cached=session.cached.get(seed.id);
   if(cached)return clone(cached.result);
   // Never evict a still-live billing reservation just to make space. Wait for
   // an existing ten-minute reservation to expire instead of repeat billing.
-  if(session.cached.size>=MAX_SEEDS)return result('unavailable',session.remaining);
+  if(session.cached.size>=MAX_SEEDS||reservations>=MAX_ALL_SEEDS)return result('unavailable',session.remaining);
   if(session.remaining!==undefined&&session.remaining<MUZO_METADATA_CREDIT){
     session.blocked={status:'rate-limited',remaining:session.remaining};session.resetAt=tomorrowUtc();
     return result('rate-limited',session.remaining);

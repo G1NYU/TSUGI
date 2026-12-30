@@ -98,7 +98,8 @@ describe('Explicit Muzo metadata preference (authored fixtures only)',()=>{
   it('keeps rate/auth blocks through ordinary reconstructed or toggled connection objects',async()=>{
     const source=connection(true),fetch=vi.fn().mockResolvedValueOnce(Response.json(manifest)).mockResolvedValueOnce(new Response(null,{status:429}));
     expect((await muzoMetadataRadio(source,seed,undefined,fetch)).status).toBe('rate-limited');
-    expect((await muzoMetadataRadio({...source,muzoMetadata:undefined},next,undefined,fetch)).status).toBe('unavailable');
+    const {muzoMetadata:_,...off}=source;
+    expect((await muzoMetadataRadio(off,next,undefined,fetch)).status).toBe('unavailable');
     expect((await muzoMetadataRadio({...source},next,undefined,fetch)).status).toBe('rate-limited');
     expect(fetch).toHaveBeenCalledTimes(2);
   });
@@ -106,7 +107,11 @@ describe('Explicit Muzo metadata preference (authored fixtures only)',()=>{
     const source=connection(true),fetch=vi.fn().mockResolvedValueOnce(Response.json(manifest)).mockResolvedValueOnce(Response.json(radio(),{headers:{'X-RateLimit-Cost':'1'}}));
     expect((await muzoMetadataRadio(source,seed,undefined,fetch)).status).toBe('cost-changed');
     expect((await muzoMetadataRadio(source,next,undefined,fetch)).status).toBe('cost-changed');expect(fetch).toHaveBeenCalledTimes(2);
-    expect(parseMuzoAutoqueue({tracks:[{id:'VideoSeed01',title:'Authored video',artist:'Original artist',type:'video'}]},seed.id)).toEqual([]);
+    expect(parseMuzoAutoqueue({tracks:[
+      {id:'VideoSeed01',title:'Authored video',artist:'Original artist',type:'video'},
+      {id:'AlbumWrong1',title:'Contradictory album',artist:'Original artist',type:'album',recordingType:'song'},
+      {id:'InvalidFlag',title:'Contradictory item',artist:'Original artist',type:'track',isSongItem:false}
+    ]},seed.id)).toEqual([]);
     expect(()=>parseMuzoAutoqueue({tracks:[],count:1},seed.id)).toThrow('Invalid Muzo radio count');
   });
   it('uses another authorized owner after a Muzo quota stop, without any further Muzo or stream request',async()=>{
