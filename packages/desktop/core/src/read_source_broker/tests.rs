@@ -819,9 +819,9 @@ fn actual_bundled_reviewed_catalog_preserves_exact_fixed_profile_without_real_me
     use sha2::{Digest,Sha256};
     use std::collections::BTreeSet;
     let catalog=include_str!("../../../reader-policies/catalog.json");
-    assert_eq!(format!("{:x}",Sha256::digest(catalog.as_bytes())),"661f9b077edd1ccbb7cca9c57b86411ce9cce739f96768a0fcb70c86ccb0a3e8");
+    assert_eq!(format!("{:x}",Sha256::digest(catalog.as_bytes())),"912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3");
     let doc:serde_json::Value=serde_json::from_str(catalog).unwrap();
-    let entries=doc["entries"].as_array().unwrap();assert_eq!(doc["schema"],1);assert_eq!(entries.len(),4);
+    let entries=doc["entries"].as_array().unwrap();assert_eq!(doc["schema"],1);assert_eq!(entries.len(),14);
     let manifests=[
         ("manifests/64a0be4a8c1e51f2f39bc784321a572e36c7ec1aa5ac888c720ca17ac5f29af0.json",include_str!("../../../reader-policies/manifests/64a0be4a8c1e51f2f39bc784321a572e36c7ec1aa5ac888c720ca17ac5f29af0.json")),
         ("manifests/66fc7815d34edaf598239b9f9c6fdc423df71d06a0c4b805f9a2eb32f23657d0.json",include_str!("../../../reader-policies/manifests/66fc7815d34edaf598239b9f9c6fdc423df71d06a0c4b805f9a2eb32f23657d0.json")),
@@ -924,4 +924,81 @@ fn dynamic_media_origin_review_is_native_manifest_bound_and_no_redirect(){
     let invalid=[serde_json::json!({"index":0,"imageUrl":first}),serde_json::json!({"index":99,"imageUrl":adjacent})];
     assert!(broker.review_media_origin(&actor,stored(case,&actor,&invalid)).is_err());
     println!("BROKER_DYNAMIC_MEDIA_EXPLICIT_NEW_ORIGIN_EXACT_MANIFEST_PAGE_AUTHORED_TLS_OK");
+}
+
+#[test]
+fn expanded_reviewed_catalog_exact_source_shapes_and_no_implicit_media(){
+    use super::manifest::{load_reviewed_policy,ManifestSourceBroker,SourceApproval,POPULAR,SEARCH,DETAILS,PAGES,IMAGE};
+    use sha2::{Digest,Sha256};
+    use std::collections::BTreeSet;
+    let catalog:serde_json::Value=serde_json::from_str(include_str!("../../../reader-policies/catalog.json")).unwrap();
+    let rows=[
+        ("mangadna",include_bytes!("../../../reader-policies/manifests/13f76bf860971be449f43de90b06b55d732cd8000a94cb586afd05782e01b365.json") as &[u8],"manifests/13f76bf860971be449f43de90b06b55d732cd8000a94cb586afd05782e01b365.json","https://mangadna.com",7,false,[Some("/manga/page/2?orderby=trending"),Some("/search?q=Fixture%20Title&page=2"),Some("/manga/fixture-title"),None,Some("/manga/fixture-title"),None]),
+        ("atsumaru",include_bytes!("../../../reader-policies/manifests/1b118cae3d4f1ca31caddf1f4f53b3aa0fcb1235a604f0075d500050f59dd1ad.json") as &[u8],"manifests/1b118cae3d4f1ca31caddf1f4f53b3aa0fcb1235a604f0075d500050f59dd1ad.json","https://atsu.moe",15,true,[Some("/api/home2/popular?offset=40&limit=40&types=Manga%2CManwha%2CManhua%2COEL&mediums=Comic&timeframe=daily"),Some("/collections/manga/documents/search?q=Fixture%20Title&query_by=title%2CenglishTitle%2CotherNames%2Cauthors%2Cacronyms&query_by_weights=4%2C3%2C2%2C2%2C1&num_typos=4%2C3%2C2%2C1%2C0&prefix=true%2Ctrue%2Ctrue%2Ctrue%2Cfalse&include_fields=id%2Ctitle%2CposterMedium&filter_by=medium%3A%21%3D%5B%60Novel%60%5D%20%26%26%20isAdult%3A%3Dfalse%20%26%26%20views%3A%3E0%20%26%26%20hidden%3A%21%3Dtrue&page=2&per_page=40&infix=off%2Coff%2Cfallback%2Coff%2Coff"),Some("/api/manga/page?id=fixture-title"),Some("/api/read/chapter?mangaId=fixture-title&chapterId=fixture-chapter"),Some("fixture-title"),Some("fixture-title/fixture-chapter")]),
+        ("flamecomics",include_bytes!("../../../reader-policies/manifests/96e6757fb6ca7cc54b971d67dac897506779260858585a355b55b395a44a4306.json") as &[u8],"manifests/96e6757fb6ca7cc54b971d67dac897506779260858585a355b55b395a44a4306.json","https://flamecomics.xyz",0,false,[None,None,None,None,None,None]),
+        ("kuramanga",include_bytes!("../../../reader-policies/manifests/97d127fc879634fd817e2fe010ee786f26057a8555d1bccea3092edca5f297f3.json") as &[u8],"manifests/97d127fc879634fd817e2fe010ee786f26057a8555d1bccea3092edca5f297f3.json","https://kuramanga.com",3,false,[Some("/"),Some("/search?ajax=1&page=2&name=Fixture%20Title"),None,None,None,None]),
+        ("mangabuddy",include_bytes!("../../../reader-policies/manifests/77ab6df7a13aaece4255ed7d37a56b999bd06047490b2b99eaf698278e8946c2.json") as &[u8],"manifests/77ab6df7a13aaece4255ed7d37a56b999bd06047490b2b99eaf698278e8946c2.json","https://api.mangak.io",3,false,[Some("/titles/search?sort=views_today&page=2&limit=24"),Some("/titles/search?page=2&limit=24&q=Fixture%20Title"),None,None,None,None]),
+        ("goda",include_bytes!("../../../reader-policies/manifests/28ba9b72bef56f7285fac80287a41cce45e27da96d5fdd00ed57207f7fc6f6f1.json") as &[u8],"manifests/28ba9b72bef56f7285fac80287a41cce45e27da96d5fdd00ed57207f7fc6f6f1.json","https://manhuascans.org",1,false,[Some("/hots/page/2"),None,None,None,None,None]),
+        ("inkora",include_bytes!("../../../reader-policies/manifests/a94a18bc874e899764276dbb8b9725b72ce61404495475b310aabda3491bad4e.json") as &[u8],"manifests/a94a18bc874e899764276dbb8b9725b72ce61404495475b310aabda3491bad4e.json","https://api.spacely.tech",15,true,[Some("/manhwa/index/advanced-search?page=2&per_page=24&sort=follows&order=desc"),Some("/manhwa/index/advanced-search?page=2&per_page=24&q=Fixture%20Title&sort=follows&order=desc"),Some("/manhwa/index/info/fixture-title"),Some("/manhwa/index/read/fixture-chapter"),Some("fixture-title"),Some("fixture-title/fixture-chapter")]),
+        ("mangago",include_bytes!("../../../reader-policies/manifests/94e127f9011bd179b1d3eda89832f0f0b100a14484fa32b8faf848cac29b07be.json") as &[u8],"manifests/94e127f9011bd179b1d3eda89832f0f0b100a14484fa32b8faf848cac29b07be.json","https://www.mangago.me",3,false,[Some("/genre/all/2/?f=1&o=1&sortby=view&e="),Some("/r/l_search?name=Fixture%20Title&page=2"),None,None,None,None]),
+        ("mangakakalot",include_bytes!("../../../reader-policies/manifests/1e25a02a76fb8af7ad5c418bf007e0ed8b78067c7f680027e26abc8a9bd34524.json") as &[u8],"manifests/1e25a02a76fb8af7ad5c418bf007e0ed8b78067c7f680027e26abc8a9bd34524.json","https://www.mangagoku.com",3,false,[Some("/manga-list/hot-manga?page=2"),Some("/search?q=Fixture%20Title&page=2"),None,None,None,None]),
+        ("readcomicsonlinelol",include_bytes!("../../../reader-policies/manifests/cb4873e8117820c4ff8e5c119e10d03b74e9d06adac1c006af5076a59d4e4830.json") as &[u8],"manifests/cb4873e8117820c4ff8e5c119e10d03b74e9d06adac1c006af5076a59d4e4830.json","https://readcomicsonline.lol",1,false,[Some("/comics"),None,None,None,None,None]),
+    ];
+    for (name,bytes,path,origin,caps,dynamic,examples) in rows{
+        let record=catalog["entries"].as_array().unwrap().iter().find(|row|row["manifest_path"]==path).unwrap();
+        let package=record["package"].as_str().unwrap();let code=record["version_code"].as_i64().unwrap();
+        let hex=record["jar_sha256"].as_str().unwrap();let mut sha=[0u8;32];
+        for i in 0..32{sha[i]=u8::from_str_radix(&hex[2*i..2*i+2],16).unwrap();}
+        let digest:[u8;32]=Sha256::digest(bytes).into();
+        assert_eq!(record["manifest_sha256"],format!("{:x}",Sha256::digest(bytes)));
+        let ids=record["source_ids"].as_array().unwrap().iter().map(|x|x.as_str().unwrap().to_owned()).collect::<BTreeSet<_>>();
+        let desc=load_reviewed_policy(bytes,digest,package,code,sha,&ids).unwrap();
+        assert_eq!(desc.len(),ids.len());
+        for d in desc{
+            assert_eq!(d.capabilities(),caps,"{name}");assert_eq!(d.reviewable_media(),dynamic);
+            assert!(d.media_origins().is_empty()&&caps&IMAGE==0);
+            let origins=d.metadata_origins().to_vec();
+            let make=|capabilities|SourceApproval{source:d.source(),package,version_code:code,package_sha256:sha,
+                catalog_digest:digest,metadata_origins:&origins,media_origins:&[],capabilities};
+            assert!(ManifestSourceBroker::from_approved(&d,make(caps|IMAGE)).is_err());
+            if caps==0{assert!(ManifestSourceBroker::from_approved(&d,make(0)).is_err());continue}
+            assert_eq!(origins,[origin]);
+            let broker=ManifestSourceBroker::from_approved(&d,make(caps)).unwrap();
+            let actor=ActorBinding{source:d.source(),package_sha256:sha,generation:19};
+            let deadline=Instant::now()+Duration::from_secs(8);
+            let page=if matches!(name,"kuramanga"|"readcomicsonlinelol"){1}else{2};
+            let op=broker.begin_catalogue(actor.clone(),1,CatalogueTarget{mode:CatalogueMode::Popular,page},deadline).unwrap();
+            let url=format!("{origin}{}",examples[0].unwrap());
+            assert!(op.broker.policy.route(&url,Method::Get).is_ok(),"{name} popular {url}");
+            assert!(op.broker.policy.route(&url,Method::Post).is_err());
+            assert!(op.broker.policy.route(&format!("{origin}/account"),Method::Get).is_err());drop(op);
+            let q=broker.begin_catalogue(actor.clone(),2,CatalogueTarget{mode:CatalogueMode::Search("Fixture Title"),page:2},deadline);
+            if let Some(path)=examples[1]{
+                let op=q.unwrap();let url=format!("{origin}{path}");
+                assert!(op.broker.policy.route(&url,Method::Get).is_ok(),"{name} search {url}");
+                assert!(op.broker.policy.route(&url.replace("Fixture%20Title","Another%20Title"),Method::Get).is_err());drop(op);
+            }else{assert!(q.is_err());}
+            let manga=||StoredMangaTarget{source:d.source(),package_sha256:sha,generation:19,manga_handle:11,manga_locator:examples[4].unwrap_or("fixture-title")};
+            let detail=broker.begin_details(actor.clone(),3,manga(),deadline);
+            if let Some(path)=examples[2]{
+                let op=detail.unwrap();let url=format!("{origin}{path}");
+                assert!(op.broker.policy.route(&url,Method::Get).is_ok(),"{name} detail");
+                assert!(op.broker.policy.route(&url.replace("fixture-title","different-title"),Method::Get).is_err());drop(op);
+            }else{assert!(detail.is_err());}
+            let chapter=StoredChapterTarget{manga:manga(),chapter_handle:22,chapter_locator:examples[5].unwrap_or("fixture-chapter")};
+            let pages=broker.begin_pages(actor.clone(),4,chapter,deadline);
+            if let Some(path)=examples[3]{
+                let op=pages.unwrap();let url=format!("{origin}{path}");
+                assert!(op.broker.policy.route(&url,Method::Get).is_ok(),"{name} chapter manifest");
+                assert!(op.broker.policy.route(&url.replace("fixture-chapter","different-chapter"),Method::Get).is_err());
+                assert!(op.broker.policy.route(&format!("{origin}/api/android/download"),Method::Head).is_err());drop(op);
+                let media=[serde_json::json!({"index":0,"imageUrl":"https://fixture.example.com/images/original.png"})];
+                let coords=StoredPageLocator{source:d.source(),package_sha256:sha,generation:19,manga_handle:11,chapter_handle:22,
+                    manga_locator:examples[4].unwrap(),chapter_locator:examples[5].unwrap(),manifest_digest:[8;32],pages:&media,slot:0};
+                let review=broker.review_media_origin(&actor,coords).unwrap();
+                assert_eq!(review.origin(),"https://fixture.example.com");
+            }else{assert!(pages.is_err());}
+        }
+        println!("BROKER_EXPANDED_PINNED_SOURCE_ROUTE_SHAPE_OK {name}");
+    }
 }

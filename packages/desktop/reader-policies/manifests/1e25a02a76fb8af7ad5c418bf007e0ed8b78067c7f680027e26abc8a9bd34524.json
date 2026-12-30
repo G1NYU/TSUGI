@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "package": "eu.kanade.tachiyomi.extension.en.mangakakalot",
+  "version_code": 106033,
+  "package_sha256": "bb98644c37fcfc71d36d63ab1443adc8176ff2e4ae5bb683cd37065906e56bed",
+  "sources": [
+    {
+      "id": "2528986671771677900",
+      "rate_ms": 500,
+      "manga_locator": null,
+      "chapter_locator": null,
+      "routes": [
+        {
+          "mode": "popular",
+          "origin": "https://www.mangagoku.com",
+          "path": "/manga-list/hot-manga",
+          "query": [
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "search",
+          "origin": "https://www.mangagoku.com",
+          "path": "/search",
+          "query": [
+            {
+              "key": "q",
+              "value": {
+                "kind": "search"
+              }
+            },
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            }
+          ]
+        }
+      ],
+      "media": [],
+      "dynamic_media": false
+    }
+  ]
+}

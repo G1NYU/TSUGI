@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "package": "eu.kanade.tachiyomi.extension.en.atsumaru",
+  "version_code": 106032,
+  "package_sha256": "5422f2167ee58a3d789aab7c75f63752e2c7b489be6d6b0740d85679e8304248",
+  "sources": [
+    {
+      "id": "2327480808438768017",
+      "rate_ms": 500,
+      "manga_locator": "{id}",
+      "chapter_locator": "{id}/{id}",
+      "routes": [
+        {
+          "mode": "popular",
+          "origin": "https://atsu.moe",
+          "path": "/api/home2/popular",
+          "query": [
+            {
+              "key": "offset",
+              "value": {
+                "kind": "offset",
+                "size": 40
+              }
+            },
+            {
+              "key": "limit",
+              "value": {
+                "kind": "fixed",
+                "value": "40"
+              }
+            },
+            {
+              "key": "types",
+              "value": {
+                "kind": "fixed",
+                "value": "Manga,Manwha,Manhua,OEL"
+              }
+            },
+            {
+              "key": "mediums",
+              "value": {
+                "kind": "fixed",
+                "value": "Comic"
+              }
+            },
+            {
+              "key": "timeframe",
+              "value": {
+                "kind": "fixed",
+                "value": "daily"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "search",
+          "origin": "https://atsu.moe",
+          "path": "/collections/manga/documents/search",
+          "query": [
+            {
+              "key": "q",
+              "value": {
+                "kind": "search"
+              }
+            },
+            {
+              "key": "query_by",
+              "value": {
+                "kind": "fixed",
+                "value": "title,englishTitle,otherNames,authors,acronyms"
+              }
+            },
+            {
+              "key": "query_by_weights",
+              "value": {
+                "kind": "fixed",
+                "value": "4,3,2,2,1"
+              }
+            },
+            {
+              "key": "num_typos",
+              "value": {
+                "kind": "fixed",
+                "value": "4,3,2,1,0"
+              }
+            },
+            {
+              "key": "prefix",
+              "value": {
+                "kind": "fixed",
+                "value": "true,true,true,true,false"
+              }
+            },
+            {
+              "key": "include_fields",
+              "value": {
+                "kind": "fixed",
+                "value": "id,title,posterMedium"
+              }
+            },
+            {
+              "key": "filter_by",
+              "value": {
+                "kind": "fixed",
+                "value": "medium:!=[`Novel`] && isAdult:=false && views:>0 && hidden:!=true"
+              }
+            },
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            },
+            {
+              "key": "per_page",
+              "value": {
+                "kind": "fixed",
+                "value": "40"
+              }
+            },
+            {
+              "key": "infix",
+              "value": {
+                "kind": "fixed",
+                "value": "off,off,fallback,off,off"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://atsu.moe",
+          "path": "/api/manga/page",
+          "query": [
+            {
+              "key": "id",
+              "value": {
+                "kind": "manga_segment",
+                "index": 0
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://atsu.moe",
+          "path": "/api/manga/allChapters",
+          "query": [
+            {
+              "key": "mangaId",
+              "value": {
+                "kind": "manga_segment",
+                "index": 0
+              }
+            }
+          ]
+        },
+        {
+          "mode": "pages",
+          "origin": "https://atsu.moe",
+          "path": "/api/read/chapter",
+          "query": [
+            {
+              "key": "mangaId",
+              "value": {
+                "kind": "chapter_segment",
+                "index": 0
+              }
+            },
+            {
+              "key": "chapterId",
+              "value": {
+                "kind": "chapter_segment",
+                "index": 1
+              }
+            }
+          ]
+        }
+      ],
+      "media": [],
+      "dynamic_media": true
+    }
+  ]
+}

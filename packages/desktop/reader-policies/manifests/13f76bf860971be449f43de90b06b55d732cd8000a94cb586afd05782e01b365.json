@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "package": "eu.kanade.tachiyomi.extension.all.mangadna",
+  "version_code": 106004,
+  "package_sha256": "3f34f0a96471fbbe757ef8bd6b56195d4f655ed2ebfc655a88f9241743477ffb",
+  "sources": [
+    {
+      "id": "5181311401760417052",
+      "rate_ms": 500,
+      "manga_locator": "/manga/{id}",
+      "chapter_locator": null,
+      "routes": [
+        {
+          "mode": "popular",
+          "origin": "https://mangadna.com",
+          "path": "/manga/page/{page}",
+          "query": [
+            {
+              "key": "orderby",
+              "value": {
+                "kind": "fixed",
+                "value": "trending"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "search",
+          "origin": "https://mangadna.com",
+          "path": "/search",
+          "query": [
+            {
+              "key": "q",
+              "value": {
+                "kind": "search"
+              }
+            },
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://mangadna.com",
+          "path": "/manga/{m0}",
+          "query": []
+        }
+      ],
+      "media": [],
+      "dynamic_media": false
+    },
+    {
+      "id": "6255493077716027174",
+      "rate_ms": 500,
+      "manga_locator": "/manga/{id}",
+      "chapter_locator": null,
+      "routes": [
+        {
+          "mode": "popular",
+          "origin": "https://mangadna.com",
+          "path": "/manga/page/{page}",
+          "query": [
+            {
+              "key": "orderby",
+              "value": {
+                "kind": "fixed",
+                "value": "trending"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "search",
+          "origin": "https://mangadna.com",
+          "path": "/search",
+          "query": [
+            {
+              "key": "q",
+              "value": {
+                "kind": "search"
+              }
+            },
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://mangadna.com",
+          "path": "/manga/{m0}",
+          "query": []
+        }
+      ],
+      "media": [],
+      "dynamic_media": false
+    }
+  ]
+}

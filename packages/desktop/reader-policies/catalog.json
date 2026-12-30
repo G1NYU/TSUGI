@@ -2,6 +2,27 @@
   "schema": 1,
   "entries": [
     {
+      "package": "eu.kanade.tachiyomi.extension.all.mangadna",
+      "version_code": 106004,
+      "jar_sha256": "3f34f0a96471fbbe757ef8bd6b56195d4f655ed2ebfc655a88f9241743477ffb",
+      "manifest_sha256": "13f76bf860971be449f43de90b06b55d732cd8000a94cb586afd05782e01b365",
+      "manifest_path": "manifests/13f76bf860971be449f43de90b06b55d732cd8000a94cb586afd05782e01b365.json",
+      "source_ids": [
+        "5181311401760417052",
+        "6255493077716027174"
+      ]
+    },
+    {
+      "package": "eu.kanade.tachiyomi.extension.en.atsumaru",
+      "version_code": 106032,
+      "jar_sha256": "5422f2167ee58a3d789aab7c75f63752e2c7b489be6d6b0740d85679e8304248",
+      "manifest_sha256": "1b118cae3d4f1ca31caddf1f4f53b3aa0fcb1235a604f0075d500050f59dd1ad",
+      "manifest_path": "manifests/1b118cae3d4f1ca31caddf1f4f53b3aa0fcb1235a604f0075d500050f59dd1ad.json",
+      "source_ids": [
+        "2327480808438768017"
+      ]
+    },
+    {
       "package": "eu.kanade.tachiyomi.extension.en.baetoon",
       "version_code": 106001,
       "jar_sha256": "2d6134afb1bbcf90a1c3c0f96ab5d4f9d430727c39ea12d64f365f57e41b1458",
@@ -12,6 +33,76 @@
       ]
     },
     {
+      "package": "eu.kanade.tachiyomi.extension.en.flamecomics",
+      "version_code": 106004,
+      "jar_sha256": "b08489680af9f3f4ab0d85811474f2f6c42ad9f56ac38dd651fafbf2ac86b469",
+      "manifest_sha256": "96e6757fb6ca7cc54b971d67dac897506779260858585a355b55b395a44a4306",
+      "manifest_path": "manifests/96e6757fb6ca7cc54b971d67dac897506779260858585a355b55b395a44a4306.json",
+      "source_ids": [
+        "8531542650987673943"
+      ]
+    },
+    {
+      "package": "eu.kanade.tachiyomi.extension.en.goda",
+      "version_code": 106004,
+      "jar_sha256": "cbc0ed2807133f240bc2b5428012b2db96208f026352b6601b0dcdb4769b63e5",
+      "manifest_sha256": "28ba9b72bef56f7285fac80287a41cce45e27da96d5fdd00ed57207f7fc6f6f1",
+      "manifest_path": "manifests/28ba9b72bef56f7285fac80287a41cce45e27da96d5fdd00ed57207f7fc6f6f1.json",
+      "source_ids": [
+        "4273874799952447458"
+      ]
+    },
+    {
+      "package": "eu.kanade.tachiyomi.extension.en.inkora",
+      "version_code": 106002,
+      "jar_sha256": "5971d9145c84a810749cfceaf8a2211a2c02ec4ef27b253fbf25381f0411cdc0",
+      "manifest_sha256": "a94a18bc874e899764276dbb8b9725b72ce61404495475b310aabda3491bad4e",
+      "manifest_path": "manifests/a94a18bc874e899764276dbb8b9725b72ce61404495475b310aabda3491bad4e.json",
+      "source_ids": [
+        "3924688286823005722"
+      ]
+    },
+    {
+      "package": "eu.kanade.tachiyomi.extension.en.kuramanga",
+      "version_code": 106005,
+      "jar_sha256": "80cb88c7e6260df70042d52457c9efa88b0704b839c7a644927f22fc8962ff64",
+      "manifest_sha256": "97d127fc879634fd817e2fe010ee786f26057a8555d1bccea3092edca5f297f3",
+      "manifest_path": "manifests/97d127fc879634fd817e2fe010ee786f26057a8555d1bccea3092edca5f297f3.json",
+      "source_ids": [
+        "7076475127850729187"
+      ]
+    },
+    {
+      "package": "eu.kanade.tachiyomi.extension.en.mangabuddy",
+      "version_code": 106047,
+      "jar_sha256": "aecbcb1798c405ca7f2b3fe684d3ea1c270262c4b686417dd67efe650dcfa547",
+      "manifest_sha256": "77ab6df7a13aaece4255ed7d37a56b999bd06047490b2b99eaf698278e8946c2",
+      "manifest_path": "manifests/77ab6df7a13aaece4255ed7d37a56b999bd06047490b2b99eaf698278e8946c2.json",
+      "source_ids": [
+        "5020395055978987501"
+      ]
+    },
+    {
+      "package": "eu.kanade.tachiyomi.extension.en.mangago",
+      "version_code": 106047,
+      "jar_sha256": "42934bd00fdce8149adaccf3079ff0093901c025a355dc47ed86adc9343f8db6",
+      "manifest_sha256": "94e127f9011bd179b1d3eda89832f0f0b100a14484fa32b8faf848cac29b07be",
+      "manifest_path": "manifests/94e127f9011bd179b1d3eda89832f0f0b100a14484fa32b8faf848cac29b07be.json",
+      "source_ids": [
+        "2470059397662084186"
+      ]
+    },
+    {
+      "package": "eu.kanade.tachiyomi.extension.en.mangakakalot",
+      "version_code": 106033,
+      "jar_sha256": "bb98644c37fcfc71d36d63ab1443adc8176ff2e4ae5bb683cd37065906e56bed",
+      "manifest_sha256": "1e25a02a76fb8af7ad5c418bf007e0ed8b78067c7f680027e26abc8a9bd34524",
+      "manifest_path": "manifests/1e25a02a76fb8af7ad5c418bf007e0ed8b78067c7f680027e26abc8a9bd34524.json",
+      "source_ids": [
+        "2528986671771677900"
+      ]
+    },
+    {
       "package": "eu.kanade.tachiyomi.extension.en.mangarawclub",
       "version_code": 106003,
       "jar_sha256": "3159dccfb0f8d509ec914915145426ee15fe08fdab4b792ad6087043756c891d",
@@ -19,6 +110,16 @@
       "manifest_path": "manifests/66fc7815d34edaf598239b9f9c6fdc423df71d06a0c4b805f9a2eb32f23657d0.json",
       "source_ids": [
         "734865402529567092"
+      ]
+    },
+    {
+      "package": "eu.kanade.tachiyomi.extension.en.readcomicsonlinelol",
+      "version_code": 106002,
+      "jar_sha256": "3c1803dbfff026ac7b361adaf31b1964b9e5f7f65274ffb50b33c3414084aed0",
+      "manifest_sha256": "cb4873e8117820c4ff8e5c119e10d03b74e9d06adac1c006af5076a59d4e4830",
+      "manifest_path": "manifests/cb4873e8117820c4ff8e5c119e10d03b74e9d06adac1c006af5076a59d4e4830.json",
+      "source_ids": [
+        "3920948196044407056"
       ]
     },
     {
