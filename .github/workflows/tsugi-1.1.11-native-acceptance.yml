@@ -7,6 +7,10 @@ permissions:
   actions: read
 jobs:
   benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [fresh, established]
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:
@@ -50,20 +54,68 @@ jobs:
           Write-Host 'PASS exact public source, Setup, ZIP and SHA manifest bytes'
 
 
+
+      - name: Download exact immutable EARLY UNACCEPTED normal candidate package bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $commit='ef989756554cc4def85fefe202ccefd88f651e3c'
+          $producer='52754997947'
+          $producerHead='b0b68ef8b6a39ad2572df180cbb3b3833e1e707a'
+          $producerBranch='research/tsugi-1.1.11-package-recovery-2'
+          $id='18242407795'
+          $name='tsugi-v1.1.11-unaccepted-package-bytes'
+          $digest='30d87094ab6aeb0d086a407ccbddd601d43bfc01f437d55d5456e67b3ff05603'
+          $size=438279548
+          $run=gh api "repos/G1NYU/TSUGI/actions/runs/$producer" | ConvertFrom-Json
+          if([string]$run.id -cne $producer -or $run.head_sha -cne $producerHead -or $run.head_branch -cne $producerBranch){throw 'Exact early recovery producer source mismatch'}
+          $meta=gh api "repos/G1NYU/TSUGI/actions/artifacts/$id" | ConvertFrom-Json
+          if([string]$meta.id -cne $id -or $meta.name -cne $name -or $meta.digest -cne "sha256:$digest" -or $meta.size_in_bytes -ne $size -or $meta.expired -or [string]$meta.workflow_run.id -cne $producer -or $meta.workflow_run.head_sha -cne $producerHead){throw 'Exact candidate artifact identity changed'}
+          $zip=Join-Path $env:RUNNER_TEMP 'candidate-artifact.zip'
+          curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H 'Accept: application/vnd.github+json' -o $zip "https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/$id/zip"
+          if($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $zip).Length -ne $size -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $digest){throw 'Exact candidate artifact archive bytes changed'}
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip,(Join-Path $PWD 'public-b'))
+
+          # This exact artifact is EARLY and UNACCEPTED; its own immutable
+          # archive digest and internal sums only bind the bytes being tested.
+          # The eventual accepted final package must independently match.
+          $lines=@(Get-Content -LiteralPath 'public-b/SHA256SUMS.txt'|Where-Object {$_ -ne ''})
+          if($lines.Count -ne 2){throw 'Early package sum manifest not canonical two entries'}
+          $hashes=@{}
+          foreach($line in $lines){
+            if($line -cmatch '^([0-9a-f]{64})  (Tsugi-windows-x64-setup\.exe|Tsugi-windows-x64\.zip)$'){
+              $leaf=$Matches[2];$hash=$Matches[1]
+              if($hashes.ContainsKey($leaf)){throw 'Duplicate early package sum'}
+              $hashes[$leaf]=$hash
+            }else{throw 'Malformed early package sum'}
+          }
+          foreach($leaf in @('Tsugi-windows-x64-setup.exe','Tsugi-windows-x64.zip')){
+            $path=Join-Path 'public-b' $leaf
+            if((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hashes[$leaf]){throw "Early normal package internal sum mismatch $leaf"}
+            Write-Host "EARLY_PACKAGE_ASSET $leaf sha256=$($hashes[$leaf]) bytes=$((Get-Item -LiteralPath $path).Length)"
+          }
+          $manifest=(Get-FileHash -LiteralPath 'public-b/SHA256SUMS.txt' -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "EARLY_PACKAGE_ASSET SHA256SUMS.txt sha256=$manifest bytes=$((Get-Item -LiteralPath 'public-b/SHA256SUMS.txt').Length)"
+          "EARLY_SETUP_SHA=$($hashes['Tsugi-windows-x64-setup.exe'])" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "EARLY_ZIP_SHA=$($hashes['Tsugi-windows-x64.zip'])" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          Write-Host "PASS exact immutable EARLY UNACCEPTED candidate archive $digest; actual product source $commit will be verified by native package identity after extraction. No publication or final acceptance."
       - name: Compile authored closed H2 database size fixture
         run: |
           $ErrorActionPreference='Stop'
           New-Item -ItemType Directory -Path qa-fixture | Out-Null
           & "$env:JAVA_HOME_21_X64/bin/javac.exe" --release 21 -d qa-fixture tools/tsugi-reader-ram-qa/ReaderDbSizeFixture.java
           if($LASTEXITCODE -ne 0){throw 'Authored H2 benchmark fixture did not compile'}
-      - name: Actual pinned public old runtime, large authored H2 database preflight
+      - name: Actual installed normal candidate Home and owned library acceptance
+        env:
+          MODE: ${{ matrix.mode }}
         run: |
-          $settings=@{Mode='large-preflight';OldInstaller='public-a/Tsugi-windows-x64-setup.exe';OldZip='public-a/Tsugi-windows-x64.zip';NodeExe=(Get-Command node).Source;FixtureClass='qa-fixture/ReaderDbSizeFixture.class';Evidence=(Join-Path $env:RUNNER_TEMP 'reader-ram-evidence')}
+          $settings=@{Mode=$env:MODE;NewInstaller='public-b/Tsugi-windows-x64-setup.exe';NewZip='public-b/Tsugi-windows-x64.zip';NewSetupSha=$env:EARLY_SETUP_SHA;NewZipSha=$env:EARLY_ZIP_SHA;CandidateCommit='ef989756554cc4def85fefe202ccefd88f651e3c';OldInstaller='public-a/Tsugi-windows-x64-setup.exe';OldZip='public-a/Tsugi-windows-x64.zip';NodeExe=(Get-Command node).Source;FixtureClass='qa-fixture/ReaderDbSizeFixture.class';Evidence=(Join-Path $env:RUNNER_TEMP 'reader-ram-evidence')}
           ./tools/tsugi-reader-ram-qa/reader-ram-standard-worker.ps1 -Settings $settings
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: reader-1.1.11-native-evidence
+          name: reader-1.1.11-native-${{ matrix.mode }}-evidence
           path: ${{ runner.temp }}/reader-ram-evidence/
           if-no-files-found: warn
           retention-days: 7

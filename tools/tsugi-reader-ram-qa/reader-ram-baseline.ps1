@@ -303,6 +303,9 @@ function Probe-Storage([string]$Label) {
 function Assert-ExactCache {
   if(!(Test-Path -LiteralPath $cacheFile -PathType Leaf)){throw 'No actual candidate durable history cache'}
   $c=Get-Content -LiteralPath $cacheFile -Raw | ConvertFrom-Json -AsHashtable
+  $size=(Get-Item -LiteralPath $dbFile).Length
+  $report['cache_verified_database_bytes']=$size
+  if($size -lt 50MB -or $size -gt 200MB){throw 'Actual cached Reader DB outside authored large fixture range'}
   $identity=$report['fixture_identity']
   if($c['version'] -ne 1 -or $c['database'] -cne (File-Sha $dbFile)){throw 'Candidate clean cache does not match exact closed DB bytes'}
   $rows=@($c['history']['nodes']|Where-Object {$_['id'] -eq $identity.chapter_id -and $_['manga']['id'] -eq $identity.manga_id})
