@@ -9,8 +9,9 @@ afterEach(()=>vi.unstubAllGlobals());
 // Authored placeholders, not actual recordings, accounts or credentials.
 const placeholder='muzo_live_'+'a'.repeat(48);
 const manifest={id:'in.kouzu.muzo.addon',name:'Muzo Data fixture',version:'2.0.0',resources:['search','stream','lyrics']};
+let sequence=0;
 const connection=(enabled=false):MusicConnection=>({
-  id:'fixture-owner',kind:'eclipse',url:'https://data.kouzu.in/addon/'+placeholder+'/manifest.json',
+  id:'fixture-owner-'+(++sequence),kind:'eclipse',url:'https://data.kouzu.in/addon/'+placeholder+'/manifest.json',
   manifest,...(enabled?{muzoMetadata:true as const}:{})
 });
 const seed:EclipseTrack={id:'AudioSeed01',title:'Original authored song',artist:'Original artist',duration:180,recordingType:'song',isrc:'JPABC2600001'};
@@ -82,6 +83,24 @@ describe('Explicit Muzo metadata preference (authored fixtures only)',()=>{
     const suggestion=await fetchEclipseRecommendations(providerFor(source),seed,undefined,undefined,source.id,undefined,'related',{});
     expect(suggestion.tracks).toEqual([]);expect(suggestion.muzoMetadata?.status).toBe(label);
     expect((await muzoMetadataRadio(source,next,undefined,fetch)).status).toBe(label);expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it('reserves an ambiguously billed request before dispatch, even if caller aborts and reconstructs its connection',async()=>{
+    const source=connection(true),controller=new AbortController();
+    const fetch=vi.fn().mockResolvedValueOnce(Response.json(manifest)).mockImplementationOnce(async(_url:string,init:RequestInit)=>
+      new Promise<Response>((_resolve,reject)=>init.signal?.addEventListener('abort',()=>reject(new DOMException('','AbortError')),{once:true})));
+    const task=muzoMetadataRadio(source,seed,controller.signal,fetch).catch(e=>e);
+    await vi.waitFor(()=>expect(fetch).toHaveBeenCalledTimes(2));
+    controller.abort();expect(await task).toMatchObject({name:'AbortError'});
+    const restored={...source};
+    expect((await muzoMetadataRadio(restored,seed,undefined,fetch)).status).toBe('unavailable');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it('keeps rate/auth blocks through ordinary reconstructed or toggled connection objects',async()=>{
+    const source=connection(true),fetch=vi.fn().mockResolvedValueOnce(Response.json(manifest)).mockResolvedValueOnce(new Response(null,{status:429}));
+    expect((await muzoMetadataRadio(source,seed,undefined,fetch)).status).toBe('rate-limited');
+    expect((await muzoMetadataRadio({...source,muzoMetadata:undefined},next,undefined,fetch)).status).toBe('unavailable');
+    expect((await muzoMetadataRadio({...source},next,undefined,fetch)).status).toBe('rate-limited');
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
   it('refuses changed quota cost and rejects a malformed or video-only response',async()=>{
     const source=connection(true),fetch=vi.fn().mockResolvedValueOnce(Response.json(manifest)).mockResolvedValueOnce(Response.json(radio(),{headers:{'X-RateLimit-Cost':'1'}}));

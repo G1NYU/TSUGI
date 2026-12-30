@@ -13,17 +13,31 @@ const MUZO_MANIFEST = 'in.kouzu.muzo.addon';
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const MAX_BODY_BYTES = 512 * 1024;
 const CACHE_MS = 10 * 60 * 1000;
+const MAX_SESSIONS=64,MAX_SEEDS=64;
 
 type Obj = Record<string, unknown>;
 export type MuzoMetadataStatus = 'used' | 'empty' | 'unavailable' | 'rate-limited' | 'access-denied' | 'cost-changed';
 export type MuzoMetadataNotice = { status: MuzoMetadataStatus; remaining?: number };
 export type MuzoMetadataResult = MuzoMetadataNotice & { tracks: EclipseTrack[] };
 type Session = {
-  checked: boolean; busy: boolean; blocked?: MuzoMetadataNotice; resetAt?: number; remaining?: number;
+  fingerprint:string;version:string;checked: boolean; busy: boolean; blocked?: MuzoMetadataNotice; resetAt?: number; remaining?: number;
   cached: Map<string, { at: number; result: MuzoMetadataResult }>;
 };
-// Session holds bounded public metadata/quota only, not a second API key.
-const sessions = new WeakMap<MusicConnection, Session>();
+// A remembered connection object is reconstructed when the Music workspace
+// mounts or the toggle changes. Keep bounded reservations/blocks by stable
+// local connection ID across these ordinary changes, not by object identity.
+// Fingerprint is one-way and session-only; no second API key or URL is stored.
+const sessions = new Map<string, Session>();
+async function fingerprint(source:MusicConnection):Promise<string|null>{
+  try{
+    if(!globalThis.crypto?.subtle)return null;
+    const bytes=new TextEncoder().encode(source.url);
+    try{
+      const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+      return Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+    }finally{bytes.fill(0);}
+  }catch{return null;}
+}
 function object(value:unknown): Obj | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Obj : null;
 }
@@ -32,7 +46,7 @@ function text(value:unknown,max=300): string | undefined {
     ? value.trim() : undefined;
 }
 function credential(source: MusicConnection): string | null {
-  if ((source.kind!==undefined && source.kind!=='eclipse') || source.manifest.id!==MUZO_MANIFEST ||
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(source.id) || (source.kind!==undefined && source.kind!=='eclipse') || source.manifest.id!==MUZO_MANIFEST ||
       !source.manifest.resources.includes('search') || !source.manifest.resources.includes('stream')) return null;
   try {
     const url=new URL(source.url);
@@ -57,9 +71,13 @@ function clone(value:MuzoMetadataResult):MuzoMetadataResult {
   return {...value,tracks:value.tracks.map(track=>({...track}))};
 }
 async function boundedJson(response:Response):Promise<unknown>{
-  if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get('Content-Type')??''))throw new Error('Unsupported metadata response.');
+  if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get('Content-Type')??'')){
+    void response.body?.cancel().catch(()=>undefined);throw new Error('Unsupported metadata response.');
+  }
   const length=numberHeader(response.headers.get('Content-Length'));
-  if(length!==undefined&&length>MAX_BODY_BYTES)throw new Error('Metadata response too large.');
+  if(length!==undefined&&length>MAX_BODY_BYTES){
+    void response.body?.cancel().catch(()=>undefined);throw new Error('Metadata response too large.');
+  }
   const reader=response.body?.getReader();
   if(!reader)throw new Error('Empty metadata response.');
   const chunks:Uint8Array[]=[];let total=0;
@@ -107,19 +125,37 @@ export async function muzoMetadataRadio(source:MusicConnection,seed:EclipseTrack
   if(signal?.aborted)throw new DOMException('','AbortError');
   // Opt-in is checked here too, not only in the settings UI/provider factory.
   if(source.muzoMetadata!==true||!supportsMuzoMetadata(source)||!VIDEO_ID.test(seed.id)||seed.recordingType==='video')return result('unavailable');
-  let session=sessions.get(source);
-  if(!session){session={checked:false,busy:false,cached:new Map()};sessions.set(source,session);}
+  const mark=await fingerprint(source);
+  if(signal?.aborted)throw new DOMException('','AbortError');
+  if(!mark)return result('unavailable');
+  let session=sessions.get(source.id);
+  if(!session){
+    if(sessions.size>=MAX_SESSIONS)return result('unavailable');
+    session={fingerprint:mark,version:source.manifest.version,checked:false,busy:false,cached:new Map()};
+    sessions.set(source.id,session);
+  }
+  if(session.busy)return result('unavailable',session.remaining);
+  if(session.fingerprint!==mark||session.version!==source.manifest.version){
+    // Reauthorization requires a fresh free manifest. Preserve attempted-seed
+    // reservations and rate/cost blocks, because keys may share one account
+    // quota. Never reuse the previous connection's successful result.
+    session.fingerprint=mark;session.version=source.manifest.version;session.checked=false;
+    for(const entry of session.cached.values())entry.result=result('unavailable',session.remaining);
+  }
   if(session.blocked){
     if(session.resetAt===undefined||Date.now()<session.resetAt)return result(session.blocked.status,session.blocked.remaining);
     session.blocked=undefined;session.resetAt=undefined;session.remaining=undefined;
   }
+  for(const [id,entry] of session.cached)if(Date.now()-entry.at>=CACHE_MS)session.cached.delete(id);
   const cached=session.cached.get(seed.id);
-  if(cached&&Date.now()-cached.at<CACHE_MS)return clone(cached.result);
+  if(cached)return clone(cached.result);
+  // Never evict a still-live billing reservation just to make space. Wait for
+  // an existing ten-minute reservation to expire instead of repeat billing.
+  if(session.cached.size>=MAX_SEEDS)return result('unavailable',session.remaining);
   if(session.remaining!==undefined&&session.remaining<MUZO_METADATA_CREDIT){
     session.blocked={status:'rate-limited',remaining:session.remaining};session.resetAt=tomorrowUtc();
     return result('rate-limited',session.remaining);
   }
-  if(session.busy)return result('unavailable',session.remaining);
   session.busy=true;
   const combined=signal?AbortSignal.any([signal,AbortSignal.timeout(8000)]):AbortSignal.timeout(8000);
   const blocked=(status:MuzoMetadataStatus,resetAt?:number)=>{
@@ -127,7 +163,6 @@ export async function muzoMetadataRadio(source:MusicConnection,seed:EclipseTrack
     return result(status,session!.remaining);
   };
   const remember=(value:MuzoMetadataResult)=>{
-    if(session!.cached.size>=32)session!.cached.delete(session!.cached.keys().next().value!);
     session!.cached.set(seed.id,{at:Date.now(),result:clone(value)});return value;
   };
   try{
@@ -153,6 +188,10 @@ export async function muzoMetadataRadio(source:MusicConnection,seed:EclipseTrack
     url.searchParams.set('id',seed.id);url.searchParams.set('limit',String(MUZO_RADIO_LIMIT));url.searchParams.set('includeSeed','false');
     // Key stays in its existing addon URL storage. Extract only for this exact
     // official origin's documented header; no arbitrary URL, query or redirect.
+    // Reserve BEFORE dispatch: a cancellation/timeout can happen after the
+    // provider billed the request but before we see headers. Keep the
+    // reservation even if the request is aborted or its result is ambiguous.
+    remember(result('unavailable',session.remaining));
     const response=await request(url.href,safeRequest(combined,{'Accept':'application/json','X-API-Key':key}));
     const remaining=numberHeader(response.headers.get('X-RateLimit-Remaining'));
     if(remaining!==undefined)session.remaining=remaining;
