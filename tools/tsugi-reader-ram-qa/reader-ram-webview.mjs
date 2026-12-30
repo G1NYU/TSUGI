@@ -80,13 +80,10 @@ async function witnessHome(){
 try{
  if(mode==='onboard'){
    await until(()=>exists(landing),45000,'Actual desktop landing not visible');
-   if (!await exists(home)){
-     if(await exists(landing+' button','Make it yours')) await click(landing+' button','Make it yours');
-     if(await exists('[data-ui="tsugi-onboarding"]')){
-       const box='[data-ui="tsugi-onboarding"] input[type="text"], [data-ui="tsugi-onboarding"] input:not([type])';
-       if(await exists(box)){ await click(box); await call('Input.insertText',{text:'Benchmark'}); }
-       await click('[data-ui="tsugi-onboarding"] button','Enter Tsugi');
-     }
+   if(!await exists(home)){
+     // Public 1.1.10 uses the welcome card's genuine Explore first action;
+     // Make it yours opens App settings, not the old onboarding modal.
+     await click(landing+' button','Explore first');
    }
    await witnessHome();
  } else if(mode==='home'){
