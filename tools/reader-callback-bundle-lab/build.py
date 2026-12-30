@@ -54,6 +54,10 @@ with zipfile.ZipFile(agent) as z:
     classes={n for n in z.namelist() if n.endswith(".class")}
     assert {"lab/TerminalAgent.class","lab/TerminalHook.class","lab/NestedTransport.class"}<=classes
     assert all(n.startswith(("lab/TerminalAgent","lab/TerminalHook","lab/NestedTransport")) for n in classes)
+# Exact independently accepted passive class; deliberately separate classpath.
+verifier=asset/"host/verifier";verifier.mkdir()
+subprocess.run([str(tools/"javac.exe"),"--release","21","-d",str(verifier),str(here/"VerifyPassiveJar.java")],check=True)
+assert {p.relative_to(verifier).as_posix() for p in verifier.rglob("*") if p.is_file()}=={"VerifyPassiveJar.class"}
 # Recompile only the authored adaptation and fixture. Existing runtime/JRE and
 # original upstream licenses are reused byte-for-byte, not restamped.
 cp=os.pathsep.join(map(str,[runtime,bcprov,agent]))
@@ -81,13 +85,14 @@ old_rows={r["path"]:r for r in old["files"]}
 new_rows=[{"path":p.relative_to(asset).as_posix(),"bytes":p.stat().st_size,"sha256":sha(p)} for p in sorted(asset.rglob("*")) if p.is_file() and p!=manifest]
 new={r["path"]:r for r in new_rows}
 changed={"host/tsugi-mango-pipe.jar","fixture.jar"}
-assert set(new)==set(old_rows)|{"host/agent.jar"} and len(new)==257
+added={"host/agent.jar","host/verifier/VerifyPassiveJar.class"}
+assert set(new)==set(old_rows)|added and len(new)==258
 assert {k for k in old_rows if new[k]!=old_rows[k]}==changed
 old["files"]=new_rows
 manifest.write_bytes(json.dumps(old,separators=(",",":"),sort_keys=True).encode())
 receipt={"format":1,"authored_only":True,"network_execution":False,"source":os.environ["GITHUB_SHA"],
     "original_artifact":18251545759,"original_manifest_sha256":original_sha,"manifest_sha256":sha(manifest),
     "immutable_unchanged_files":254,"signer_sha256":signer_sha,"package":"eu.kanade.tachiyomi.extension.en.tsugilab","version_code":106001,
-    "entrypoint":"tsugi.bench.SyntheticFactory","source_ids":["-922337203685477000","922337203685477000"],"changed_or_added":[new[k] for k in sorted(changed|{"host/agent.jar"})]}
+    "entrypoint":"tsugi.bench.SyntheticFactory","source_ids":["-922337203685477000","922337203685477000"],"changed_or_added":[new[k] for k in sorted(changed|added)]}
 (here/"CALLBACK-FIXTURE-RECEIPT.json").write_text(json.dumps(receipt,sort_keys=True,indent=2),encoding="utf-8")
 print("CALLBACK_AUTHORED_BUNDLE_STATIC_OK",json.dumps(receipt,sort_keys=True),flush=True)
