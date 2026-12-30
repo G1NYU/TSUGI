@@ -1,0 +1,27 @@
+name: Private authored Komga virtual router proof
+on:
+  push:
+    branches: [research/tsugi-reader-komga-virtual-router]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Gate exact passive-admission parent and only owned router files
+        shell: bash
+        run: |
+          set -euxo pipefail
+          test "$(git rev-parse HEAD^)" = 3ba0c8d61b0a5ea1e04350512d43e54eb08f3535
+          test "$(git diff --name-only HEAD^ HEAD | grep -vcE '^tools/reader-containment/komga-(callback-fixture.hpp|router-selftest.cpp)$|^\.github/workflows/tsugi-reader-komga-virtual-router.yml$')" = 0
+      - name: Compile and run authored virtual router alone (no Java or network)
+        shell: bash
+        run: |
+          set -euxo pipefail
+          g++ -std=c++17 -Wall -Wextra -pedantic -O2 tools/reader-containment/komga-router-selftest.cpp -o "$RUNNER_TEMP/komga-router-selftest"
+          "$RUNNER_TEMP/komga-router-selftest"
