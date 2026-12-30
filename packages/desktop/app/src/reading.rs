@@ -345,7 +345,10 @@ impl Worker {
                     Ok(item) => item,
                     Err(RecvTimeoutError::Timeout) => {
                         #[cfg(feature = "reader-hybrid-lab")]
-                        hybrid.tick();
+                        {
+                            let was_running=hybrid.has_host();hybrid.tick();
+                            if was_running && !hybrid.has_host() { if let Ok(mut cache)=images.lock(){*cache=None;} }
+                        }
                         let can_tick = !update_stopping && worker_admission.lock().is_ok_and(|gate| !gate.updating);
                         if can_tick {
                             if let (Some(actor),Some(reader))=(automatic.as_mut(),reader.as_ref()) { actor.tick(reader); }
@@ -459,6 +462,7 @@ impl Worker {
                         Ok(EngineRoute::HybridLab(action)) => {
                             use aiostreams_desktop_core::read_runtime::hybrid_lab::HybridResponse;
                             let other = reader.is_some() || redo.has_host() || searches.iter().any(|work| !work.is_finished()) || novels.has_active_session();
+                            let chapter_open=matches!(&action, aiostreams_desktop_core::read_engines::HybridAction::Chapter);
                             let result = hybrid.execute(action, &runtime.with_file_name("read-tools-hybrid-lab"), &stopped, other)
                                 .and_then(|response| match response {
                                     HybridResponse::Data(value) => Ok(value),
@@ -469,6 +473,9 @@ impl Worker {
                                         Ok(result)
                                     }
                                 });
+                            if !hybrid.has_open_chapter() || (chapter_open && result.is_ok()) {
+                                if let Ok(mut cache)=images.lock(){*cache=None;}
+                            }
                             if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
                             continue;
                         }

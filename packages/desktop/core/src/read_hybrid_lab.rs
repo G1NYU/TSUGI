@@ -124,12 +124,20 @@ impl FixtureServer {
             while !cancelled.load(Ordering::Acquire) {
                 match listener.accept() {
                     Ok((mut stream,peer)) if peer.ip().is_loopback()=>{
+                        let _=stream.set_nonblocking(true);
+                        let deadline=Instant::now()+Duration::from_secs(1);
+                        let mut first=Vec::new();let mut buf=[0u8;256];
+                        while first.len()<2048 && !first.contains(&b'\n') && Instant::now()<deadline && !cancelled.load(Ordering::Acquire){
+                            match stream.read(&mut buf){
+                                Ok(0)=>break,
+                                Ok(n)=>first.extend_from_slice(&buf[..n]),
+                                Err(e) if e.kind()==std::io::ErrorKind::WouldBlock=>thread::sleep(Duration::from_millis(5)),
+                                Err(_)=>break,
+                            }
+                        }
+                        let accepted=first.split(|b|*b==b'\n').next()==Some(&b"GET /synthetic.png HTTP/1.1\r"[..]);
                         let _=stream.set_nonblocking(false);
-                        let _=stream.set_read_timeout(Some(Duration::from_secs(1)));
                         let _=stream.set_write_timeout(Some(Duration::from_secs(1)));
-                        let mut first=String::new();
-                        let accepted=BufReader::new((&mut stream).take(2048)).read_line(&mut first).is_ok()
-                            && first.trim_end()=="GET /synthetic.png HTTP/1.1";
                         if accepted{
                             let header=format!("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",pixel.len());
                             let _=stream.write_all(header.as_bytes());let _=stream.write_all(&pixel);
