@@ -1,0 +1,57 @@
+name: TSUGI lazy Home Reader focused QA
+on:
+  push:
+    branches: [research/qa-tsugi-lazy-home-reader-cover]
+permissions:
+  contents: read
+  actions: read
+env:
+  TSUGI_EDITION: kai
+  TSUGI_DISTRIBUTION: tsugi
+  TSUGI_VERSION: '1.1.10'
+  TSUGI_READER_WEBVIEW_TRIAL: '1'
+  TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD^)" = 50adf52592ee5a1286499fdb60913fe5eac094ee
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web lint
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm exec vitest run packages/web/tests/up-next.test.ts packages/web/tests/novel-up-next.test.ts
+      - run: pnpm -F @aiostreams/web build:standalone
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ram-reader-candidate-renderer
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Real Home and Reader exact resume
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/ram-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/ram-browser/node_modules/.bin/playwright" install chromium
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/ram-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_DIST="$GITHUB_WORKSPACE/packages/web/dist-standalone"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/ram-evidence"
+          mkdir -p "$TSUGI_DESIGN_SCREENSHOTS"
+          node tools/visual-qa/run.mjs verifyUpNextBrowser verifyReaderResumeBrowser verifyReaderSetupBrowser | tee "$TSUGI_DESIGN_SCREENSHOTS/interaction.log"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ram-reader-web-evidence
+          path: ${{ runner.temp }}/ram-evidence/
+          if-no-files-found: warn
+          retention-days: 14
