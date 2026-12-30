@@ -31,9 +31,9 @@ jobs:
             Expand-Archive -LiteralPath $zip -DestinationPath $Dest
           }
           Fetch-Exact 18276571605 'tsugi-v1.1.12-private-reader-parity-UNACCEPTED-package' 753000984 '92c7233df47dc77b09b2bf665a6b43367e544b0063359026d568d4dbe7542f54' 52836706360 '5fb4758c4229792da80754ab63f764571a0b7f90' 'candidate'
-          Fetch-Exact 18268702931 'old-core-private-transition-test-drivers' 2020645 '4f812cd169d538e9dfb8c953e827c59d32061b577b7fe841bf25b7abd6adb6d7' 52817355716 '16b58ecd6d4c9e3efa3a390645ce5d50dc3c94bc' 'old-core'
+          Fetch-Exact 18278521887 'old-core-private-transition-test-drivers' 2018020 '123fbe1c1539645e090511b2580da4c3ec65bf086d86a21fc8a17d80bc137760' 52840762020 'e32c9093f22eae0bdf7f495bcb4597c5cb013d89' 'old-core'
           $receipt=Get-Content -LiteralPath old-core/RECEIPT.json -Raw | ConvertFrom-Json
-          if ($receipt.source_commit -cne '16b58ecd6d4c9e3efa3a390645ce5d50dc3c94bc' -or [string]$receipt.run -cne '52817355716' -or $receipt.old_public_core -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or $receipt.source_only_test_driver -ne $true -or $receipt.executed -ne $false -or $receipt.files.Count -ne 2) {throw 'Invalid old core test driver receipt'}
+          if ($receipt.source_commit -cne 'e32c9093f22eae0bdf7f495bcb4597c5cb013d89' -or [string]$receipt.run -cne '52840762020' -or $receipt.old_public_core -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or $receipt.source_only_test_driver -ne $true -or $receipt.executed -ne $false -or $receipt.files.Count -ne 2) {throw 'Invalid old core test driver receipt'}
           $seen=@{}
           foreach ($f in $receipt.files) {
             if ($f.name -cnotin @('private_local_transition_probe.exe','verify_tsugi_package.exe') -or $seen.ContainsKey($f.name) -or $f.sha256 -cnotmatch '^[0-9a-f]{64}$') {throw 'Unexpected old-core test driver'}
