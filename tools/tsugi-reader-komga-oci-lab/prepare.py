@@ -17,7 +17,7 @@ with tarfile.open(mango) as z:
         assert len(rows)==1 and rows[0].size<150_000_000
         with z.extractfile(rows[0]) as src,(host/name).open("xb") as out:shutil.copyfileobj(src,out)
         assert hashlib.file_digest((host/name).open("rb"),"sha256").hexdigest()==digest
-jre=fetch("https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jre25.0.5.1-linux_x64.tar.gz",61180700,"12277af4957cd249dc7aa50017ddde967a826fa48971b2411752fefe48e5ca8b","zulu.tar.gz")
+jre=fetch("https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jre25.0.5.1-linux_x64.tar.gz",61180668,"12277af4957cd249dc7aa50017ddde967a826fa48971b2411752fefe48e5ca8b","zulu.tar.gz")
 with tarfile.open(jre) as z:
     names={pathlib.PurePosixPath(i.name).parts[0] for i in z.getmembers()}
     assert len(names)==1 and not names.intersection((".","..","/"))
