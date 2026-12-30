@@ -722,7 +722,8 @@ mod tests {
         let b=Broker::new(policy(),Instant::now()+Duration::from_secs(8));let c=AtomicBool::new(false);
         assert_eq!(b.execute_with(&normal(1,"/image"),&[],&c,|h,d|f.agent(h,d)).unwrap().body,png);
         for (seq,path,error) in [(2,"/image",Failure::UnsupportedContent),(3,"/catalogue",Failure::TooLarge),(4,"/catalogue",Failure::TooLarge),(5,"/catalogue",Failure::UnsupportedContent),(6,"/catalogue",Failure::AccessDenied)]{
-            assert!(matches!(b.execute_with(&normal(seq,path),&[],&c,|h,d|f.agent(h,d)),Err(e) if e==error));
+            let actual=b.execute_with(&normal(seq,path),&[],&c,|h,d|f.agent(h,d)).err();
+            assert_eq!(actual,Some(error),"bounded response fixture case {seq}");
         }
         f.finish(6);println!("BROKER_REAL_TLS_BODY_CAP_IMAGE_MAGIC_CHALLENGE_DENIAL_OK");
     }
