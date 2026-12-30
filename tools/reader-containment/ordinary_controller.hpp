@@ -209,7 +209,7 @@ struct AttributeList {
   ~AttributeList(){if(ptr)DeleteProcThreadAttributeList(ptr);}
   void add(DWORD_PTR k,void* v,SIZE_T n){require(UpdateProcThreadAttribute(ptr,0,k,v,n,nullptr,nullptr)!=0,"attributes entry");}
 };
-enum class AuthoredFixture { PipeV1, MangoV2, PipeNoRead, PipeStall, NestedV2 };
+enum class AuthoredFixture { PipeV1, MangoV2, PipeNoRead, PipeStall, NestedV2, KomgaV2 };
 class OrdinaryChild {
   // Caller retains the verified immutable bundle and owning AppContainer
   // profile until this object, and all its IO transport handles, are closed.
@@ -250,7 +250,15 @@ public:
     bundle_.recheck();
     const auto java=bundle_.file(L"jre/bin/java.exe");
     std::wstring classpath,mainAndArgs,agentArg;
-    if(fixture==AuthoredFixture::NestedV2){
+    if(fixture==AuthoredFixture::KomgaV2){
+      auto agent=bundle_.file(L"host/agent.jar");
+      auto jar=bundle_.file(L"komga.jar");
+      const auto sha=bundle_.sha(L"komga.jar");
+      require(sha=="d5818dc3b545d5758cd520922e70d4a170930951a54370c7babe60293cf70ff8","exact admitted Komga artifact");
+      classpath=bundle_.file(L"host/komga-pipe.jar").wstring()+L";"+bundle_.file(L"host/runtime.jar").wstring()+L";"+bundle_.file(L"host/bcprov.jar").wstring()+L";"+agent.wstring();
+      agentArg=quote(L"-javaagent:"+agent.wstring())+L" -Duser.timezone=UTC ";
+      mainAndArgs=L"mango.host.MainKt tsugi-komga-reviewed-fixture-pipe "+quote(jar.wstring())+L" "+std::wstring(sha.begin(),sha.end());
+    }else if(fixture==AuthoredFixture::NestedV2){
       auto agent=bundle_.file(L"host/agent.jar");
       classpath=agent.wstring()+L";"+bundle_.file(L"host/runtime.jar").wstring();
       agentArg=quote(L"-javaagent:"+agent.wstring())+L" ";
@@ -265,6 +273,7 @@ public:
     }
     const auto data=privateData.wstring();const auto tmp=(privateData/L"tmp").wstring(),profile=(privateData/L"profile").wstring();
     dataPins_.push_back(pin_directory(tmp));exact_acl(dataPins_.back().h,user,exactProfile,true);dataPins_.push_back(pin_directory(profile));exact_acl(dataPins_.back().h,user,exactProfile,true);
+    if(fixture==AuthoredFixture::KomgaV2){dataPins_.push_back(pin_directory(privateData/L"settings"));exact_acl(dataPins_.back().h,user,exactProfile,true);}
     std::wstring command=quote(java.wstring())+L" -XX:+UseSerialGC -Xmx256m -Xss512k -XX:TieredStopAtLevel=1 -XX:-UsePerfData -Djava.awt.headless=true "+
       quote(L"-Djava.io.tmpdir="+tmp)+L" "+quote(L"-Duser.home="+profile)+L" "+agentArg+L"-cp "+quote(classpath)+L" "+mainAndArgs;
     wchar_t system[32768]{};DWORD wn=GetWindowsDirectoryW(system,32768);require(wn>0&&wn<32768,"system directory");
