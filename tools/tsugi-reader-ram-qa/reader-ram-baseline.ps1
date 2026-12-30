@@ -66,7 +66,7 @@ function Start-Actual([string]$Name){
   Write-Host "READER_RAM_START $Name visible_ms=$visible ready_ms=$($report.timings["$Name-launcher-ready-ms"]) pid=$($app.Id)"
   $stable.Dispose()
   $null=$app.Handle
-  return [pscustomobject]@{App=$app;Start=$t}
+  return [pscustomobject]@{App=$app;Start=$t;Name=$Name}
 }
 function Process-Tree($App){
   $App.Refresh()
@@ -114,7 +114,7 @@ function Measure-Idle($App,[string]$Phase,[bool]$ExpectJava){
     if(-not $ExpectJava -and $s.categories.java.count -ne 0){throw "Unexpected Reader Java process during $Phase"}
   }
 }
-function Await-Java($Actual){
+function Await-Java($Actual,[long]$RequestStart=($Actual.Start)){
   $app=$Actual.App
   $clock=[Diagnostics.Stopwatch]::StartNew()
   $spawn=$null
@@ -126,7 +126,7 @@ function Await-Java($Actual){
       $j=@(Process-Tree $app|Where-Object {$_.ExecutablePath -and (Same-Path $_.ExecutablePath $java)})
       if($j.Count -gt 1){throw 'Multiple exact JVM processes'}
       if($j.Count -eq 1){
-        if($null -eq $spawn){$spawn=Ms $Actual.Start; $report.timings['prepared-home-first-java-observed-ms']=$spawn}
+        if($null -eq $spawn){$spawn=Ms $RequestStart; $report.timings["$($Actual.Name)-first-java-observed-ms"]=$spawn}
         $ports=@(Get-NetTCPConnection -OwningProcess $j[0].ProcessId -State Listen -ErrorAction SilentlyContinue)
         if(@($ports|Where-Object {$_.LocalAddress -notin @('127.0.0.1','::1')}).Count -gt 0){throw 'Reader JVM listener not exclusively loopback'}
         $v4=@($ports|Where-Object {$_.LocalAddress -eq '127.0.0.1'})
@@ -146,9 +146,9 @@ function Await-Java($Actual){
                 if([int]$res.StatusCode -eq 200){
                   $json=$res.Content.ReadAsStringAsync().GetAwaiter().GetResult()|ConvertFrom-Json -AsHashtable
                   if(-not $json['errors'] -and $json['data']['aboutServer']['version'] -ceq 'v2.4.2373'){
-                    $report.timings['prepared-home-java-authenticated-ready-ms']=Ms $Actual.Start
-                    $report.timings['java-observed-to-authenticated-ready-ms']=[Math]::Round($report.timings['prepared-home-java-authenticated-ready-ms']-$spawn,1)
-                    Write-Host "READER_RAM_JAVA_READY version=v2.4.2373 pid=$($j[0].ProcessId) launch_to_ready_ms=$($report.timings['prepared-home-java-authenticated-ready-ms']) observed_java_to_ready_ms=$($report.timings['java-observed-to-authenticated-ready-ms'])"
+                    $report.timings["$($Actual.Name)-java-authenticated-ready-ms"]=Ms $RequestStart
+                    $report.timings["$($Actual.Name)-observed-java-to-authenticated-ready-ms"]=[Math]::Round($report.timings["$($Actual.Name)-java-authenticated-ready-ms"]-$spawn,1)
+                    Write-Host "READER_RAM_JAVA_READY phase=$($Actual.Name) version=v2.4.2373 pid=$($j[0].ProcessId) request_to_ready_ms=$($report.timings["$($Actual.Name)-java-authenticated-ready-ms"]) observed_java_to_ready_ms=$($report.timings["$($Actual.Name)-observed-java-to-authenticated-ready-ms"])"
                     return [pscustomobject]@{Pid=[int]$j[0].ProcessId;Port=[int]$v4[0].LocalPort}
                   }
                 }
@@ -282,11 +282,11 @@ function Assert-ExactCache {
   return File-Sha $cacheFile
 }
 function Watch-HomeCache($Actual,$Ui,[bool]$ExpectFallback){
-  $seen=$false;$deadline=[DateTime]::UtcNow.AddSeconds(150)
+  $seen=$false;$firstObserved=$null;$deadline=[DateTime]::UtcNow.AddSeconds(150)
   do{
     $j=@(Process-Tree $Actual.App | Where-Object {$_.ExecutablePath -and (Same-Path $_.ExecutablePath $java)})
     if($j.Count -gt 1){throw 'Multiple Reader JVMs during Home resume'}
-    if($j.Count -eq 1){$seen=$true;if(-not $ExpectFallback){throw 'Cached Home unexpectedly spawned heavyweight JVM'}}
+    if($j.Count -eq 1){if(!$seen){$firstObserved=Ms $Actual.Start};$seen=$true;if(-not $ExpectFallback){throw 'Cached Home unexpectedly spawned heavyweight JVM'}}
     if($Ui.Process.HasExited -and $j.Count -eq 0 -and (Test-Path -LiteralPath $cacheFile -PathType Leaf)){break}
     Start-Sleep -Milliseconds 150
   }while([DateTime]::UtcNow -lt $deadline)
@@ -294,7 +294,9 @@ function Watch-HomeCache($Actual,$Ui,[bool]$ExpectFallback){
   $hash=Assert-ExactCache
   if($ExpectFallback -and !$seen){throw 'First established profile fallback JVM not observed'}
   if(!$ExpectFallback -and $seen){throw 'Subsequent cache hit woke JVM'}
-  Write-Host "PASS actual Home cache source exact, observed fallback JVM=$seen"
+  $report.timings["$($Actual.Name)-cache-visible-ready-ms"]=Ms $Actual.Start
+  $report.timings["$($Actual.Name)-first-java-observed-ms"]=$firstObserved
+  Write-Host "PASS actual Home cache source exact, observed fallback JVM=$seen ready_ms=$($report.timings["$($Actual.Name)-cache-visible-ready-ms"])"
   return $hash
 }
 
@@ -339,8 +341,9 @@ try{
   $null=Await-Ui (Start-Ui 'home' 'candidate-fresh-prepared-home')
   Measure-Idle $fresh.App 'candidate-fresh-prepared-home' $false
   if(Test-Path -LiteralPath $readRoot){throw 'Candidate fresh Home created heavyweight Reader data root'}
+  $requestStart=Stamp
   $sourceUi=Start-Ui 'browse' 'candidate-explicit-browse'
-  $witness=Await-Java $fresh
+  $witness=Await-Java $fresh $requestStart
   $sources=Await-Ui $sourceUi
   $report['source_list']=$sources.source_list
   Measure-Idle $fresh.App 'candidate-explicit-reader' $true
@@ -371,13 +374,35 @@ try{
   $secondCache=Watch-HomeCache $next $nextUi $false
   if($secondCache -cne $firstCache){throw 'Cache hit unexpectedly rewrote exact durable Home snapshot'}
   Measure-Idle $next.App 'candidate-cached-home-restart' $false
+  $requestStart=Stamp
   $resumeUi=Start-Ui 'resume' 'candidate-exact-resume'
-  $resumed=Await-Java $next
+  $resumed=Await-Java $next $requestStart
   $ui=Await-Ui $resumeUi
   if($ui.index -ne 1 -or $ui.count -ne 3 -or $ui.chapter -cne 'Chapter 01'){throw 'Actual Reader resume UI did not restore exact page/chapter'}
   if(Test-Path -LiteralPath $cacheFile){throw 'Active candidate Reader did not invalidate clean cache'}
   $report['resume_actual_ui']=$ui
   $report['resume_actual_jvm_pid']=$resumed.Pid
+  # The only local source and chapter are authored lab files. The real
+  # Suwayomi job may finish before Home is shown; report that honestly.
+  $update=GraphQL $resumed.Pid $resumed.Port 'mutation($input:UpdateLibraryInput!){updateLibrary(input:$input){updateStatus{jobsInfo{isRunning totalJobs finishedJobs skippedMangasCount}}}}' @{input=@{categories=$null}} 'updateLibrary'
+  $report['background_update_start']=$update['updateStatus']['jobsInfo']
+  $leaving=Start-Ui 'leave-reader-home' 'candidate-active-reader-return-home'
+  $activeDuringReturn=$false
+  $deadline=[DateTime]::UtcNow.AddSeconds(90)
+  do{
+    $j=@(Process-Tree $next.App | Where-Object {$_.ExecutablePath -and (Same-Path $_.ExecutablePath $java)})
+    if($j.Count -ne 1 -or $j[0].ProcessId -ne $resumed.Pid){throw 'Explicit Reader JVM interrupted while leaving for Home'}
+    $status=GraphQL $resumed.Pid $resumed.Port 'query{libraryUpdateStatus{jobsInfo{isRunning totalJobs finishedJobs skippedMangasCount}}}' @{} 'libraryUpdateStatus'
+    if($status['jobsInfo']['isRunning']){$activeDuringReturn=$true}
+    if($leaving.Process.HasExited -and !($status['jobsInfo']['isRunning'])){break}
+    Start-Sleep -Milliseconds 100
+  }while([DateTime]::UtcNow -lt $deadline)
+  $null=Await-Ui $leaving
+  $report['background_update_running_during_return']=$activeDuringReturn
+  $report['background_update_end']=$status['jobsInfo']
+  if($status['jobsInfo']['isRunning']){throw 'Local source background update remained active beyond test bound'}
+  Write-Host "PASS exact same explicit Reader JVM across Home return/local update; actual active overlap=$activeDuringReturn"
+  Measure-Idle $next.App 'candidate-established-explicit-after-home' $true
   Close-Actual $next
   Restore-Public
   Remove-VerifiedInstall $root

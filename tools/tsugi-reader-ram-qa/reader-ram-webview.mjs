@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 const [portStr, mode, evidencePath] = process.argv.slice(2);
 const port = Number(portStr);
 if (!Number.isInteger(port) || port < 1024 || port > 65535 ||
-    !['onboard','home','browse','return-home','home-resume','resume'].includes(mode)) throw new Error('Invalid Reader RAM test inputs');
+    !['onboard','home','browse','return-home','home-resume','resume','leave-reader-home'].includes(mode)) throw new Error('Invalid Reader RAM test inputs');
 const sleep = n => new Promise(resolve => setTimeout(resolve, n));
 const deadline = (ms) => Date.now()+ms;
 async function until(fn, ms, desc) { const end=deadline(ms); let last; do {
@@ -133,6 +133,10 @@ try{
    await fs.writeFile(evidencePath,JSON.stringify({mode,actual_ui:true,elapsed_ms:Date.now()-clicked,source_list:result}));
    console.log('RAM_UI_PHASE browse source list ready '+JSON.stringify(result));
  } else {
+   if(mode==='leave-reader-home'){
+     await click('.tsugi-chapter-reader .tsugi-reader-exit');
+     await until(()=>exists(rail),90000,'Reader rail did not reappear after exact chapter close');
+   }
    await until(()=>exists(rail),15000,'Reader rail absent before leaving');
    await click(rail+' button[aria-label="All media"], '+rail+' button[title="All media"]');
    await witnessHome();

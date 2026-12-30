@@ -1,16 +1,12 @@
-name: Private Reader legacy local fixture preflight
+name: Private Reader lean Home overlay QA
 on:
   push:
     branches: [research/tsugi-reader-lean-overlay-qa]
 permissions:
   contents: read
 jobs:
-  benchmark:
+  syntax:
     runs-on: windows-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: pwsh
     steps:
       - uses: actions/checkout@v7
         with:
@@ -19,42 +15,13 @@ jobs:
         with:
           node-version: '24'
       - name: Parse isolated benchmark scripts
+        shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          foreach($script in @('reader-ram-baseline.ps1','reader-ram-standard-worker.ps1','reader-ram-standard-worker-entry.ps1','versioned-acceptance-common.ps1')){
+          foreach($script in Get-ChildItem tools/tsugi-reader-ram-qa/*.ps1){
             $tokens=$null;$errors=$null
-            $null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "tools/tsugi-reader-ram-qa/$script"),[ref]$tokens,[ref]$errors)
-            if($errors.Count){$errors|ForEach-Object {Write-Host $_.Message};throw "Unable to parse $script"}
+            $null=[System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$tokens,[ref]$errors)
+            if($errors.Count){$errors|ForEach-Object {Write-Host $_.ToString()};throw "Unable to parse $script"}
           }
           node --check tools/tsugi-reader-ram-qa/reader-ram-webview.mjs
           if($LASTEXITCODE -ne 0){throw 'UI witness script syntax failed'}
-      - name: Exact immutable public release source and asset verification
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference='Stop'
-          $commit='8b79133b7e371519ff51ea87fbfff5c75145109b'
-          $response=gh api repos/G1NYU/TSUGI/releases/tags/v1.1.10 | ConvertFrom-Json
-          $tag=gh api repos/G1NYU/TSUGI/git/ref/tags/v1.1.10 | ConvertFrom-Json
-          if($response.id -ne 503358839 -or $response.target_commitish -cne $commit -or $response.draft -or $response.prerelease -or $tag.object.sha -cne $commit -or $tag.object.type -cne 'commit'){throw 'Exact public release source changed'}
-          New-Item -ItemType Directory -Path public-a | Out-Null
-          foreach($item in @(@('Tsugi-windows-x64-setup.exe','93939388ae71c6f7d071e4d176b858d181ca7f9e53ee55823db52d8f2b4af344',218056384),@('Tsugi-windows-x64.zip','1de20ea467a28428e3a9dc9422701f770a2861a2398d7aa1db381c10dee6f08d',221117015),@('SHA256SUMS.txt','2b129b0029041d0081fd4618be457307546ccd3c71b77a4cbb06f5d58d6da76f',184))){
-            $name,$sha,$size=$item
-            $a=@($response.assets|Where-Object {$_.name -ceq $name -and $_.digest -ceq "sha256:$sha" -and $_.size -eq $size})
-            if($a.Count -ne 1){throw 'Exact public asset metadata changed'}
-            $path=Join-Path 'public-a' $name
-            curl.exe --fail --location --silent --show-error --retry 2 -o $path "https://github.com/G1NYU/TSUGI/releases/download/v1.1.10/$name"
-            if($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $path).Length -ne $size -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $sha){throw 'Exact public asset bytes changed'}
-          }
-          Write-Host 'PASS exact public source, Setup, ZIP and SHA manifest bytes'
-      - name: Real public old app original local chapter and partial page preflight
-        run: |
-          $settings=@{Mode='seed-only';OldInstaller='public-a/Tsugi-windows-x64-setup.exe';OldZip='public-a/Tsugi-windows-x64.zip';NodeExe=(Get-Command node).Source;Evidence=(Join-Path $env:RUNNER_TEMP 'reader-ram-evidence')}
-          ./tools/tsugi-reader-ram-qa/reader-ram-standard-worker.ps1 -Settings $settings
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: reader-legacy-owned-local-fixture-evidence
-          path: ${{ runner.temp }}/reader-ram-evidence/
-          if-no-files-found: warn
-          retention-days: 7
