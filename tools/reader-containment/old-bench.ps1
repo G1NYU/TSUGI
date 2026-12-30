@@ -17,6 +17,28 @@ public sealed class BenchJob : IDisposable {
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool AssignProcessToJobObject(IntPtr h,IntPtr p);
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool QueryInformationJobObject(IntPtr h,int klass,out Accounting a,uint len,IntPtr r);
  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+ [DllImport("kernel32.dll",SetLastError=true,EntryPoint="QueryInformationJobObject")] static extern bool QueryList(IntPtr h,int klass,IntPtr buf,uint len,IntPtr r);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool IsProcessInJob(IntPtr p,IntPtr h,out bool inJob);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateJobObject(IntPtr h,uint code);
+ public void Kill(){if(!TerminateJobObject(h,15))throw new System.ComponentModel.Win32Exception();}
+ public long[] Memory(){
+   IntPtr buf=Marshal.AllocHGlobal(8+64*IntPtr.Size);
+   try{
+     if(!QueryList(h,3,buf,(uint)(8+64*IntPtr.Size),IntPtr.Zero))throw new System.ComponentModel.Win32Exception();
+     int assigned=Marshal.ReadInt32(buf,0),listed=Marshal.ReadInt32(buf,4);
+     if(assigned!=listed||listed<1||listed>64)throw new InvalidOperationException("unstable owned job list");
+     long ws=0,priv=0,peak=0;
+     for(int i=0;i<listed;i++){
+       var raw=Marshal.ReadIntPtr(buf,8+i*IntPtr.Size);using(var p=System.Diagnostics.Process.GetProcessById(raw.ToInt32())){
+         bool match;
+         if(!IsProcessInJob(p.Handle,h,out match)||!match||p.HasExited)throw new InvalidOperationException("job identity changed");
+         p.Refresh();ws+=p.WorkingSet64;priv+=p.PrivateMemorySize64;peak+=p.PeakWorkingSet64;
+       }
+     }
+     if(Active()!=listed)throw new InvalidOperationException("unstable owned job count");
+     return new long[]{ws,priv,peak,listed};
+   }finally{Marshal.FreeHGlobal(buf);}
+ }
  IntPtr h;
  public BenchJob(){ h=CreateJobObjectW(IntPtr.Zero,IntPtr.Zero);if(h==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();var e=new Extended();e.b.flags=0x2000;if(!SetInformationJobObject(h,9,ref e,(uint)Marshal.SizeOf<Extended>())){Dispose();throw new System.ComponentModel.Win32Exception();}}
  public void Attach(IntPtr p){if(!AssignProcessToJobObject(h,p))throw new System.ComponentModel.Win32Exception();}
@@ -72,8 +94,11 @@ server.globalUpdateInterval=0
     }finally{$response.Dispose();$content.Dispose()}
   }
   function Snapshot($phase,$ms){
-    $proc.Refresh();if($proc.HasExited -or $job.Active() -ne 1){throw 'Old service not exactly one live process'}
-    Write-Host "BENCH old $phase ms=$ms ws=$($proc.WorkingSet64) private=$($proc.PrivateMemorySize64) peak_ws=$($proc.PeakWorkingSet64)"
+    $proc.Refresh();if($proc.HasExited){throw 'Old service unexpectedly exited'}
+    $measurement=$null
+    for($attempt=0;$attempt -lt 20;$attempt++){try{$measurement=$job.Memory();break}catch{Start-Sleep -Milliseconds 50}}
+    if($null -eq $measurement){throw 'Exact owned job memory unstable'}
+    Write-Host "BENCH old $phase ms=$ms ws=$($measurement[0]) private=$($measurement[1]) peak_ws=$($measurement[2]) processes=$($measurement[3])"
   }
   function Work {
     $cat=(Query 'mutation BenchCatalog($input: FetchSourceMangaInput!) { fetchSourceManga(input: $input) { hasNextPage mangas { id sourceId title } } }' @{input=@{source='0';page=1;type='POPULAR';query=$null}}).fetchSourceManga
@@ -120,7 +145,10 @@ server.globalUpdateInterval=0
   Write-Host 'PASS old exact three PNGs cold/warm, actual process exit0 and Job0'
 }finally{
   if($client){$client.Dispose()};if($listener){$listener.Stop()}
-  if($job){$job.Dispose()}
+  if($job){try{if($job.Active() -ne 0){$job.Kill();$end=[Diagnostics.Stopwatch]::StartNew();while($job.Active() -ne 0 -and $end.ElapsedMilliseconds -lt 5000){Start-Sleep -Milliseconds 50}}}finally{$job.Dispose()}}
   if($proc){if(!$proc.HasExited){$proc.Kill($true);$proc.WaitForExit(10000)|Out-Null};$proc.Dispose()}
-  Remove-Item -LiteralPath $root -Recurse -Force
+  # No broad chmod/ACL changes. If a DLL is still held, only the exact disposable
+  # worker root is reclaimed by the hosted parent after exit.
+  for($retry=0;$retry -lt 20;$retry++){try{Remove-Item -LiteralPath $root -Recurse -Force;break}catch{Start-Sleep -Milliseconds 100}}
+  if(Test-Path -LiteralPath $root){Write-Host 'Temporary old fixture cleanup deferred to exact hosted worker root'}
 }
