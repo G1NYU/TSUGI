@@ -198,10 +198,10 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     await page.evaluate(()=>{
       const trace=[];window.__focusTrace=trace;
       const describe=e=>e instanceof Element?{tag:e.tagName,label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ui:e.getAttribute('data-ui'),owner:e.hasAttribute('data-shared-menu-owner'),connected:e.isConnected,classes:(e.getAttribute('class')||'').slice(0,120),text:(e.textContent||'').trim().slice(0,60)}:null;
-      const put=(kind,target,extra={})=>{trace.push({t:performance.now().toFixed(2),kind,target:describe(target),active:describe(document.activeElement),...extra}); if(trace.length>300)trace.shift();};
+      const put=(kind,target,extra={})=>{trace.push({t:performance.now().toFixed(2),kind,target:describe(target),active:describe(document.activeElement),...extra}); if(trace.length>120)trace.shift();};
       const native=HTMLElement.prototype.focus;
       HTMLElement.prototype.focus=function(...args){
-        put('focus-call',this,{stack:new Error().stack?.split('\n').slice(2,7).join(' | ')});
+        put('focus-call',this,{});
         const result=native.apply(this,args);put('focus-return',this);return result;
       };
       for(const type of ['focusin','focusout','keydown']) document.addEventListener(type,event=>{
@@ -263,6 +263,39 @@ export async function verifyMusicTrackInformationBrowser({ browser, origin, inst
     await queueOpener.dispose();
     await firstItem.dispose();
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue),beforeLarge,'open/dismiss does not alter queue');
+    // Repeat actual owner restoration at the long-list boundary. Keep
+    // both exact keyboard entry routes and the same original time limits.
+    const rowOwner=await row.elementHandle();
+    assert.ok(rowOwner);
+    for(let i=0;i<20;i++){
+      await row.focus();
+      await page.waitForFunction(button=>document.activeElement===button,rowOwner,{timeout:3500});
+      await row.press('Shift+F10');
+      const detail=rowMenu.getByRole('menuitem',{name:'Track details',exact:true});
+      await detail.waitFor();
+      await page.waitForFunction(()=>document.activeElement?.closest('[role=menu]')?.getAttribute('aria-label')==='Actions for Large fixture track 1000',null,{timeout:3500});
+      await page.keyboard.press('Escape');
+      await rowMenu.waitFor({state:'hidden'});
+      await page.waitForFunction(button=>button.isConnected&&document.activeElement===button,rowOwner,{timeout:3500});
+      await queueButton.focus();
+      const exact=await queueButton.elementHandle();
+      assert.ok(exact);
+      await page.waitForFunction(button=>document.activeElement===button,exact,{timeout:3500});
+      await queueButton.press('Enter');
+      const item=queueMenu.getByRole('menuitem',{name:'Play next',exact:true});
+      await item.waitFor();
+      const exactItem=await item.elementHandle();
+      assert.ok(exactItem);
+      await page.waitForFunction(button=>document.activeElement===button,exactItem,{timeout:3500});
+      await exactItem.dispose();
+      await page.keyboard.press('Escape');
+      await queueMenu.waitFor({state:'detached'});
+      await page.waitForFunction(button=>button.isConnected&&document.activeElement===button,exact,{timeout:3500});
+      assert.ok(await exact.isVisible());
+      await exact.dispose();
+      if(i===19)console.log('PASS 20 repeated row and explicit keyboard menu close cycles');
+    }
+    await rowOwner.dispose();
     await queueButton.click();
     await queueMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
     await page.waitForFunction(sourceId=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.some(track=>track.id==='00000001000'&&track.queueSourceId===sourceId),yt);
