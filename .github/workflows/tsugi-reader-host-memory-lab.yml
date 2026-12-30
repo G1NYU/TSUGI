@@ -1,0 +1,57 @@
+name: Reader host memory lab (isolated)
+on:
+  push:
+    branches: [research/tsugi-reader-host-memory-lab]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [mango, hantho]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build exact Han Tho host only
+        if: matrix.host == 'hantho'
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'hantho-source'
+          git init $dest
+          git -C $dest remote add origin https://github.com/AlPeFe/hantho.git
+          git -C $dest fetch --depth 1 origin 5f4da655093bea6a42ac8b057f46749e216a470e
+          git -C $dest checkout --detach FETCH_HEAD
+          if ((git -C $dest rev-parse HEAD).Trim() -cne '5f4da655093bea6a42ac8b057f46749e216a470e') { throw 'HanTho source mismatch' }
+          Get-Content (Join-Path $dest 'ext-host/gradle/wrapper/gradle-wrapper.properties')
+          Push-Location (Join-Path $dest 'ext-host')
+          try { & .\gradlew.bat installDist --no-daemon; if ($LASTEXITCODE -ne 0) { throw 'Build failed' } } finally { Pop-Location }
+          "HANTHO_HOST_LIB=$(Join-Path $dest 'ext-host/build/install/ext-host/lib')" >> $env:GITHUB_ENV
+      - name: Prepare exact published TSUGI Java runtime
+        shell: pwsh
+        run: |
+          $runtime = Join-Path $env:RUNNER_TEMP 'tsugi-read-runtime'
+          & ./packages/desktop/scripts/fetch-read-tools.ps1 -Destination $runtime
+          if ($LASTEXITCODE -ne 0) { throw 'Read tool download failed' }
+          $jar = Join-Path $runtime 'bin/Suwayomi-Server.jar'
+          if ((Get-FileHash $jar -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'dd05d523cc785b7acf90c9feac0bc84c53d5fb3af5ab2a33653646e2076e5217') { throw 'Suwayomi jar mismatch' }
+          "TSUGI_BENCH_JRE=$(Join-Path $runtime 'jre')" >> $env:GITHUB_ENV
+      - name: Benchmark exact host only
+        shell: pwsh
+        run: python tools/tsugi-reader-host-lab/measure.py ${{ matrix.host }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reader-host-memory-${{ matrix.host }}
+          path: host-benchmark-evidence/
+          if-no-files-found: warn
