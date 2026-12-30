@@ -20,15 +20,15 @@ function installNativeRegistryFixture(){
     {...baseRow,pkgName:'org.tsugi.fixture.unknown',name:'Unknown admission fixture'},
   ];
   const store={name:'Authored repository fixture',indexUrl:repo};
-  const state=window.__nativeRegistryFixture={requests:[],rows,stores:[store],installApproval:false,repoApproval:false,reviewApproval:false,approved:false,source,peer};
+  const state=window.__nativeRegistryFixture={requests:[],rows,stores:[store],installApproval:false,repoApproval:false,reviewApproval:false,approved:false,dynamicOrigins:[],uninstallApproval:false,source,peer};
   base.stores=state.stores;
   const listeners=new Set();
   const subscribe=bridge.subscribe.bind(bridge),send=bridge.send.bind(bridge);
   bridge.subscribe=listener=>{listeners.add(listener);const unsubscribe=subscribe(listener);return()=>{listeners.delete(listener);unsubscribe();};};
   const emit=(request,data,error=null)=>queueMicrotask(()=>{for(const listener of listeners)listener({type:'read-result',request,data,error});});
-  const scope={metadataOrigins:['https://metadata.example.invalid'],mediaOrigins:[],capabilities:15,operations:['popular','search','details','pages']};
-  const empty={metadataOrigins:[],mediaOrigins:[],capabilities:0,operations:[]};
-  const getPermission=id=>({source:id,package:'org.tsugi.fixture.review',versionCodeLong:'106001',artifactSha256:'a'.repeat(64),catalogSha256:id===peer?null:'b'.repeat(64),status:id===peer?'metadata-only':state.approved?'approved':'review-required',reason:id===peer?'No reviewed network descriptor for this source.':null,available:id===peer?empty:scope,approved:id===source&&state.approved?scope:null,networkPolicyVerified:false});
+  const scope={reviewableMedia:true,metadataOrigins:['https://metadata.example.invalid'],mediaOrigins:[],capabilities:15,operations:['popular','search','details','pages']};
+  const empty={reviewableMedia:false,metadataOrigins:[],mediaOrigins:[],capabilities:0,operations:[]};
+  const getPermission=id=>({source:id,package:'org.tsugi.fixture.review',versionCodeLong:'106001',artifactSha256:'a'.repeat(64),catalogSha256:id===peer?null:'b'.repeat(64),status:id===peer?'metadata-only':state.approved?'approved':'review-required',reason:id===peer?'No reviewed network descriptor for this source.':null,available:id===peer?empty:scope,approved:id===source&&state.approved?{...scope,dynamicMediaOrigins:[...state.dynamicOrigins]}:null,networkPolicyVerified:false});
   const sourceRows=()=>rows[1].isInstalled?[{id:source,name:'Authored English source',lang:'en',supportsLatest:false,permissionRecordedForVersion:state.approved,networkPolicyVerified:false},{id:peer,name:'Authored French source',lang:'fr',supportsLatest:false,permissionRecordedForVersion:false,networkPolicyVerified:false}]:[];
   bridge.send=message=>{
     if(message.type!=='read-request')return send(message);
@@ -58,7 +58,12 @@ function installNativeRegistryFixture(){
         state.approved=true;return emit(message.request,getPermission(source));
       case 'revoke-source-permissions':
         if(action.source!==source)return emit(message.request,null,'Wrong source revocation attempted');
-        state.approved=false;return emit(message.request,{status:'revoked',source,revoked:true});
+        state.approved=false;state.dynamicOrigins=[];return emit(message.request,{status:'revoked',source,revoked:true});
+      case 'uninstall-extension':
+        if(action.package!==rows[1].pkgName)return emit(message.request,null,'Wrong uninstall attempted');
+        if(!state.uninstallApproval)return emit(message.request,{status:'cancelled'});
+        Object.assign(rows[1],{admission:'review-required',admissionReason:'Exact signed JAR requires review.',isInstalled:false});state.approved=false;state.dynamicOrigins=[];
+        return emit(message.request,{status:'uninstalled',package:action.package,versionCodeLong:'106001',retainedData:true});
       default:return emit(message.request,null,'Unexpected native operation '+action.kind);
     }
   };
@@ -89,12 +94,14 @@ export async function verifyNativeReaderRegistryBrowser({browser,origin,installD
     assert.deepEqual(await requests('install-extension'),[{kind:'install-extension',package:'org.tsugi.fixture.review'}]);
     await page.evaluate(()=>window.__nativeRegistryFixture.installApproval=true);
     await pkg('review').getByRole('button',{name:'Review and install'}).click();
-    await pkg('review').getByText('Uninstall unavailable. Revoke network access from Sources.',{exact:true}).waitFor();
-    assert.equal(await pkg('review').getByRole('button',{name:'Uninstall',exact:true}).count(),0);
+    await pkg('review').getByRole('button',{name:'Uninstall',exact:true}).waitFor();
+    await pkg('review').getByRole('button',{name:'Uninstall',exact:true}).click();
+    await page.getByText('Uninstall cancelled.',{exact:true}).waitFor();
+    assert.equal(await pkg('review').getByRole('button',{name:'Uninstall',exact:true}).count(),1);
     await pkg('installed').getByRole('button',{name:'Update',exact:true}).click();
     await page.getByText('Updated to 1.6.2.',{exact:true}).waitFor();
     assert.deepEqual(await requests('update-extension'),[{kind:'update-extension',package:'org.tsugi.fixture.installed'}]);
-    assert.deepEqual(await requests('uninstall-extension'),[]);
+    assert.deepEqual(await requests('uninstall-extension'),[{kind:'uninstall-extension',package:'org.tsugi.fixture.review'}]);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'native-reader-registry-list.png')});
     await page.getByRole('button',{name:'Manage repositories',exact:true}).click();
     await page.getByText('Add an HTTPS index to view repository metadata. Adding an index never installs its extensions.',{exact:true}).waitFor();
@@ -115,7 +122,8 @@ export async function verifyNativeReaderRegistryBrowser({browser,origin,installD
     await sourceRow.locator('button[data-source-id]').click();
     await permission.getByText('Network permission not approved',{exact:true}).waitFor();
     await permission.getByText('https://metadata.example.invalid',{exact:true}).waitFor();
-    await permission.getByText('Page image access has not been reviewed for this source.',{exact:true}).waitFor();
+    await permission.getByText('No chapter media origins approved.',{exact:true}).waitFor();
+    await permission.getByText('A selected chapter page may request native review for its exact media origin. Downloads use already-approved origins only.',{exact:true}).waitFor();
     assert.equal(await permission.getByRole('button',{name:'Revoke network access'}).count(),0);
     assert.deepEqual(await requests('catalogue'),[]);
     await permission.getByRole('button',{name:'Review network access'}).click();
@@ -125,6 +133,9 @@ export async function verifyNativeReaderRegistryBrowser({browser,origin,installD
     await permission.getByRole('button',{name:'Review network access'}).click();
     await permission.getByText('Network permission approved',{exact:true}).waitFor();
     await permission.getByText('Approved access',{exact:true}).waitFor();
+    await page.evaluate(()=>window.__nativeRegistryFixture.dynamicOrigins=['https://chapter-cdn.example.invalid']);
+    await permission.getByRole('button',{name:'Reload permissions'}).click();
+    await permission.getByText('https://chapter-cdn.example.invalid',{exact:true}).waitFor();
     assert.deepEqual(await requests('review-source-permissions'),[{kind:'review-source-permissions',source},{kind:'review-source-permissions',source}]);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'native-reader-permission-approved.png')});
     await page.setViewportSize({width:440,height:920});
@@ -139,6 +150,19 @@ export async function verifyNativeReaderRegistryBrowser({browser,origin,installD
     await permission.getByText('Metadata only',{exact:true}).waitFor();
     assert.equal(await permission.getByRole('button',{name:'Review network access'}).count(),0);
     assert.equal(await permission.getByRole('button',{name:'Revoke network access'}).count(),0);
+    await permission.getByRole('button',{name:'Close',exact:true}).click();
+    await permission.waitFor({state:'detached'});
+    await select.getByRole('button',{name:'Extensions',exact:true}).click();
+    await page.evaluate(()=>window.__nativeRegistryFixture.uninstallApproval=true);
+    await pkg('review').getByRole('button',{name:'Uninstall',exact:true}).click();
+    await page.getByText('Extension uninstalled. Your reading data and downloads were kept.',{exact:true}).waitFor();
+    await pkg('review').getByRole('button',{name:'Review and install',exact:true}).waitFor();
+    assert.deepEqual(await requests('uninstall-extension'),[{kind:'uninstall-extension',package:'org.tsugi.fixture.review'},{kind:'uninstall-extension',package:'org.tsugi.fixture.review'}]);
+    await select.getByRole('button',{name:'Browse',exact:true}).click();
+    await page.getByRole('button',{name:'Sources',exact:true}).click();
+    await page.getByText('No installed sources. Install an extension to start browsing.',{exact:true}).waitFor();
+    await select.getByRole('button',{name:'Library',exact:true}).click();
+    await page.locator('[data-page="read"]').getByRole('button',{name:/Tsugi Original Fixture/}).first().waitFor();
     assert.ok((await requests('source-permissions')).every(action=>Object.keys(action).length===2&&[source,peer].includes(action.source)));
     assert.deepEqual(await requests('catalogue'),[]);
     assert.deepEqual(errors,[]);

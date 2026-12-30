@@ -59,7 +59,7 @@ import type { FeedManga } from './source-feed-state';
 import { extensionSourceKey, groupInstalledSources, preferredSourceMember, readPreferredSourceLanguages, savePreferredSourceLanguage, READER_LANGUAGE_CHOICES, readReaderLanguages, readerLanguageMatches, saveReaderLanguages, normalizedContentWarning, readHiddenSourceLanguages, saveSourceLanguageEnabled, saveSourceLanguagePreset, sourceLanguageEnabled, sourceLanguages, sourceMatchesFilters, uniqueSourceLanguages, type ContentFilter, type SourceLanguagePreset, type SourceMetadata as Source } from './source-metadata';
 import { SourceSettings } from './source-settings';
 import { SourcePermissions } from './source-permissions';
-import { canInstallReaderExtension, canUpdateReaderExtension, checkedNativeExtensionResult, type ExtensionAdmission } from './native-reader-registry';
+import { canInstallReaderExtension, canUpdateReaderExtension, canUninstallReaderExtension, checkedNativeExtensionResult, checkedNativeUninstallResult, type ExtensionAdmission } from './native-reader-registry';
 import { GlobalSearchExtensionSection, type GlobalSearchVariant } from './global-search-extension-section';
 import { ReaderLanguageToggle, SourceLanguageMenu, SourceLanguageSettings } from './source-language-controls';
 import { SourceIcon } from './source-icon';
@@ -1077,14 +1077,18 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     });
   }
   async function changeExtension(extension: Extension) {
-    if (nativeRegistry && !canInstallReaderExtension(extension,true)) return;
+    if (nativeRegistry && !(extension.isInstalled ? canUninstallReaderExtension(extension,true) : canInstallReaderExtension(extension,true))) return;
     setExtensionFailures((old) => { const next = { ...old }; delete next[extension.pkgName]; return next; });
     try {
       const response=await readRequest<unknown>({ kind: extension.isInstalled ? 'uninstall-extension' : 'install-extension', package: extension.pkgName });
-      if(nativeRegistry && checkedNativeExtensionResult(response,extension.pkgName,'install').status==='cancelled') {
-        toast.info(t({id:'Installation cancelled.',message:'Installation cancelled.'}));
-        await loadExtensions(offset);
-        return;
+      if(nativeRegistry) {
+        const result=extension.isInstalled ? checkedNativeUninstallResult(response,extension.pkgName) : checkedNativeExtensionResult(response,extension.pkgName,'install');
+        if(result.status==='cancelled'){
+          toast.info(extension.isInstalled ? t({id:'Uninstall cancelled.',message:'Uninstall cancelled.'}) : t({id:'Installation cancelled.',message:'Installation cancelled.'}));
+          await loadExtensions(offset);
+          return;
+        }
+        if(result.status==='uninstalled')toast.success(t({id:'Extension uninstalled. Your reading data and downloads were kept.',message:'Extension uninstalled. Your reading data and downloads were kept.'}));
       }
     } catch (error) {
       setExtensionFailures((old) => ({ ...old, [extension.pkgName]: error instanceof Error ? error.message : t({ id: "Extension operation failed.", message: "Extension operation failed." }) }));
@@ -2029,7 +2033,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             {!nativeRegistry && !extension.isInstalled && <ExtensionHealthBadge status={health === 'not-checked' && website ? website : health} />}
             {canUpdateReaderExtension(extension,nativeRegistry) && <button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => updateExtensions([extension]))}><Trans id="Update">Update</Trans></button>}
             {extension.isInstalled && extension.lang === 'all' && <button type="button" className="tsugi-read-action" disabled={busy} aria-haspopup="dialog" onClick={event => revealExtensionLanguages(extension, event.currentTarget)}><Trans id="Languages">Languages</Trans></button>}
-            {nativeRegistry ? extension.isInstalled ? <span className="text-xs text-[--tsugi-muted] basis-44"><Trans id="Uninstall unavailable. Revoke network access from Sources.">Uninstall unavailable. Revoke network access from Sources.</Trans></span> : <button className="tsugi-read-action" disabled={busy || !canInstallReaderExtension(extension,true)} onClick={() => void run(() => changeExtension(extension))}><Trans id="Review and install">Review and install</Trans></button> : <button className="tsugi-read-action" disabled={busy || (!extension.isInstalled && extension.isObsolete)} onClick={() => void run(() => changeExtension(extension))}>{extension.isInstalled ? t({ id: "Uninstall", message: "Uninstall" }) : t({ id: "Install", message: "Install" })}</button>}
+            {nativeRegistry ? extension.isInstalled ? <button className="tsugi-read-action" title={t({id:'Uninstall extension; keep reading data and downloads',message:'Uninstall extension; keep reading data and downloads'})} disabled={busy || !canUninstallReaderExtension(extension,true)} onClick={()=>void run(()=>changeExtension(extension))}><Trans id="Uninstall">Uninstall</Trans></button> : <button className="tsugi-read-action" disabled={busy || !canInstallReaderExtension(extension,true)} onClick={() => void run(() => changeExtension(extension))}><Trans id="Review and install">Review and install</Trans></button> : <button className="tsugi-read-action" disabled={busy || (!extension.isInstalled && extension.isObsolete)} onClick={() => void run(() => changeExtension(extension))}>{extension.isInstalled ? t({ id: "Uninstall", message: "Uninstall" }) : t({ id: "Install", message: "Install" })}</button>}
             {extensionFailures[extension.pkgName] && <p className="basis-full text-xs text-[--tsugi-muted]" role="alert">{extensionFailures[extension.pkgName]}</p>}
           </div>)}
           {!!extensions?.totalCount && <div className="mt-4 flex items-center justify-between gap-3"><button className="tsugi-read-action" disabled={busy || offset === 0} onClick={() => void run(() => loadExtensions(Math.max(0, offset - 100)))}><Trans id="Previous">Previous</Trans></button><span>{offset + extensions.nodes.length} / {extensions.totalCount}</span><button className="tsugi-read-action" disabled={busy || offset + 100 >= extensions.totalCount} onClick={() => void run(() => loadExtensions(offset + 100))}><Trans id="Next">Next</Trans></button></div>}
