@@ -1,4 +1,4 @@
-name: TSUGI pruned legacy endpoint authored host direct and contained proof
+name: TSUGI reproduce exact pruned authored host artifact
 on:
   push:
     branches: [research/tsugi-reader-pruned-runtime-lab]
@@ -20,7 +20,7 @@ jobs:
         working-directory: tools/reader-containment
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne 'e8c7cd637aea225adf41393d3ae903e5e3f451b9') {throw 'Wrong controller source'}
+          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne '4cffb47ddd132c49db620467b6d3e1d56524b1b3') {throw 'Wrong controller source'}
           foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
             $tokens=$null; $errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
@@ -44,7 +44,7 @@ jobs:
           $env:TSUGI_MANGO_CONTAINED_ARCHIVE=$archive
           python tools/reader-containment/stage-mango.py
           if ($LASTEXITCODE -ne 0) {throw 'Exact fixture extraction failed'}
-      - name: Prune known server endpoint implementation only and rerun exact cover-host direct proof
+      - name: Reproduce reviewed exact pruned runtime and direct cover proof
         shell: pwsh
         working-directory: tools/reader-containment
         run: |
@@ -53,37 +53,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) {throw 'Exact reviewed endpoint prune failed'}
           $env:TSUGI_MANGO_PIPE_BUNDLE=(Resolve-Path java-assets).Path
           $env:TSUGI_MANGO_PIPE_MANIFEST_SHA256=(Get-FileHash -LiteralPath java-assets/manifest.json -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($env:TSUGI_MANGO_PIPE_MANIFEST_SHA256 -cne '53059cc6ab249d61b77b2bf861b640f92610f571307e4006ccbff15003078ee6' -or (Get-FileHash -LiteralPath java-assets/host/runtime.jar -Algorithm SHA256).Hash.ToLowerInvariant() -cne '409f14edb849a3c89d0cff8d74e9adf6e4f0dfda5172fb9cf35af2035b1d01b8') {throw 'Exact previously contained pruned byte identity differs'}
+          python audit-residual.py java-assets
+          if ($LASTEXITCODE -ne 0) {throw 'Static residual inventory failed'}
           python verify.py
           if ($LASTEXITCODE -ne 0) {throw 'Pruned Direct V2 host regression failed'}
-      - name: Native gates and exact pruned Mango V2 ordinary-only authored Java proof
-        shell: pwsh
-        working-directory: tools/reader-containment
-        run: |
-          $ErrorActionPreference='Stop'
-          $vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (!$vs) {throw 'MSVC toolchain missing'}
-          $bat=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
-          cmd.exe /s /c "`"$bat`" >nul && set" | ForEach-Object {
-            if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1],$matches[2],'Process') }
-          }
-          if ($LASTEXITCODE -ne 0) {throw 'VC environment setup failed'}
-          cl /nologo /EHsc /std:c++17 /O2 /MT /DUNICODE /D_UNICODE containment.cpp /Fe:containment.exe
-          if ($LASTEXITCODE -ne 0) {throw 'Compile failed'}
-          Get-FileHash containment.exe -Algorithm SHA256
-          foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
-            $tokens=$null; $errors=$null
-            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
-            if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
-          }
-          if ((git rev-parse HEAD:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD^).Trim() -cne 'e8c7cd637aea225adf41393d3ae903e5e3f451b9') {throw 'Reusable controller source changed'}
-          & .\standard-parent.ps1
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: pruned-mango-ordinary-proof
+          name: pruned-mango-authored-fixture-bundle
+          path: tools/reader-containment/java-assets/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pruned-mango-transform-witness
           path: |
-            tools/reader-containment/containment.log
-            tools/reader-containment/standard-token.json
             tools/reader-containment/legacy-server-removal.json
+            tools/reader-containment/prune-server.py
+            tools/reader-containment/residual-server-inventory.json
+            tools/reader-containment/audit-residual.py
+          if-no-files-found: error
           retention-days: 7
