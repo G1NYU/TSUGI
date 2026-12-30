@@ -23,7 +23,7 @@ password=secrets.token_urlsafe(24)
 call("/auth/onboard", expect=204)
 call("/auth/onboard","POST",{"username":"fixture","password":password},expect=204)
 call("/auth/login","POST",{"username":"fixture","password":password},expect=204)
-_,keybytes=call("/keys/","POST",{"name":"synthetic-qa"},expect=201)
+_,keybytes=call("/keys/","POST",{"name":"synthetic-qa","scopes":["sync"],"created_at":"2026-01-01T00:00:00Z"},expect=201)
 key=json.loads(keybytes)["key"]
 assert key
 def auth(device,**more): return {"X-API-Token":key,"X-Device-ID":device,"Content-Type":"application/octet-stream",**more}
@@ -128,7 +128,7 @@ _,out=call("/sync/v2/snapshot",headers=auth("modern"));r=rows(out)
 assert one(chaprows(r[SOURCES[1]])[CHAPS[1]],6)==2 and one(chaprows(r[SOURCES[0]])[CHAPS[0]],6)==3
 print("Actual legacy -> v2 snapshot exact reciprocal page change passed")
 # Prove current omitted known-fields behavior is destructive for unmodelled fields, separate isolated library.
-_,kb=call("/keys/","POST",{"name":"negative-no-known-fields"},expect=201);key=json.loads(kb)["key"]
+_,kb=call("/keys/","POST",{"name":"negative-no-known-fields","scopes":["sync"],"created_at":"2026-01-01T00:00:00Z"},expect=201);key=json.loads(kb)["key"]
 call("/sync/content","PUT",seed,auth("legacy"))
 call("/sync/v2/merge","POST",u,auth("modern",**{"X-Sync-Full":"true","X-Sync-Cursor":"0"}))
 _,negative=call("/sync/content",headers=auth("legacy")); neg=rows(negative)[SOURCES[0]]
