@@ -433,14 +433,14 @@ function Invoke-ActualUi([string]$Mode,[string]$Output,[string]$Prior=''){
       }
       if($clock.ElapsedMilliseconds -gt 8*60*1000){throw 'Actual UI acceptance timed out'}
     }
+    if($out.Wait(1000)){Write-Host $out.Result}
+    if($p.ExitCode -ne 0){throw ('Actual UI failed (native consent decisions '+$consentIndex+'/'+$consentSteps.Count+'): '+$(if($err.Wait(1000)){$err.Result}else{'no stderr'}))}
     if($p.ExitCode -eq 0 -and $Mode -cin @('first','resume','local','local-restart','registry','registry-restart','admission','admission-restart') -and !$hostObserved){throw 'Actual chapter host lifecycle witness absent'}
     if($Mode -ceq 'admission'){
       if($consentIndex -ne $consentSteps.Count){throw 'Actual exact native consent sequence was incomplete'}
       $consentWitness|ConvertTo-Json -Depth 6|Set-Content -LiteralPath "$Output.native-consent-witness.json" -Encoding utf8
     }
     if($Mode -ceq 'local' -and (!$fileChosen -or !$importConfirmed)){throw 'Exact owned native picker and confirmation were not both witnessed'}
-    if($out.Wait(1000)){Write-Host $out.Result}
-    if($p.ExitCode -ne 0){throw ('Actual UI failed: '+$(if($err.Wait(1000)){$err.Result}else{'no stderr'}))}
     if(!(Test-Path -LiteralPath $Output -PathType Leaf)){throw 'Actual UI witness file absent'}
     return Get-Content -LiteralPath $Output -Raw | ConvertFrom-Json
   }finally{$p.Dispose()}

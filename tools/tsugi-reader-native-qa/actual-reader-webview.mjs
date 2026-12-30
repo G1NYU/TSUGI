@@ -188,6 +188,41 @@ async function verifyPassiveRegistry(retry=false) {
 }
 
 
+// Passive observer of the genuine UI-triggered native source-inventory reply.
+// No readRequest/send call, response modification or application data write.
+async function actualSourceInventory(expected) {
+ const section='[data-ui="source-browser"]';
+ await until(()=>exists(section+' button[aria-label="Reload installed sources"]'),45000,'Actual Sources page absent');
+ await evaluate("(()=>{globalThis.__tsugiQaInventory=null;globalThis.__tsugiQaUnsubscribe?.();globalThis.__tsugiQaUnsubscribe=window.aiostreamsApp.subscribe(m=>{if(m?.type==='read-result'&&m.error==null&&m.data?.complete===true&&Array.isArray(m.data.nodes)&&m.data.nodes.length<=8&&m.data.nodes.every(n=>typeof n.id==='string'&&/^-?[0-9]+$/.test(n.id)&&(typeof n.lang==='string'||n.lang==null)))globalThis.__tsugiQaInventory=m.data.nodes.map(n=>({id:n.id,lang:n.lang}));});return true;})()");
+ try{
+   await click(section+' button[aria-label="Reload installed sources"]');
+   const native=await until(()=>evaluate("globalThis.__tsugiQaInventory"),45000,'No actual complete native inventory response to user reload');
+   assert.deepEqual(native.map(n=>n.id).sort(),expected,'Native authoritative inventory exact ID mismatch');
+   const visibleExpected=expected.filter(id=>id!=='0');
+   const visible=await until(async()=>{
+    const probe=await evaluate("(()=>{const section=document.querySelector('[data-ui=source-browser]');return {ids:[...section.querySelectorAll('button[data-source-id]')].map(e=>e.dataset.sourceId).sort(),status:section.querySelector('[role=status]')?.innerText,empty:section.innerText.includes('No installed sources. Install an extension to start browsing.'),grouped:section.innerText.includes('2 languages')};})()");
+    if(visibleExpected.length===0)return probe.ids.length===0&&probe.empty&&probe.status?.includes('0 / 0')?probe:null;
+    return probe.ids.length>0&&probe.ids.every(id=>visibleExpected.includes(id))&&(probe.ids.length===visibleExpected.length||probe.ids.length===1&&probe.grouped)?probe:null;
+   },45000,'Visible installed source inventory differs from actual native entitlement (local0 intentionally excluded)');
+   return {native,visible:visible.ids,grouped:visible.grouped};
+ }finally{await evaluate("(()=>{globalThis.__tsugiQaUnsubscribe?.();delete globalThis.__tsugiQaUnsubscribe;delete globalThis.__tsugiQaInventory;return true;})()");}
+}
+async function selectActualEnglishSource() {
+ const section='[data-ui="source-browser"]';
+ const idSelector=section+' button[data-source-id='+JSON.stringify(fixture.sourceId)+']';
+ if(!await exists(idSelector)){
+   const select=section+' select[aria-label="Source language"]';
+   await until(()=>exists(select),45000,'Grouped source language filter missing');
+   assert.ok(await evaluate("Array.from(document.querySelector("+JSON.stringify(select)+").options).some(o=>o.value==='en')"),'Exact English source option missing');
+   await click(select);
+   for(const [key,code,vk] of [['Home','Home',36],['ArrowDown','ArrowDown',40],['Enter','Enter',13]]){
+    await call('Input.dispatchKeyEvent',{type:'keyDown',key,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});
+    await call('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk});
+   }
+   assert.equal(await evaluate("document.querySelector("+JSON.stringify(select)+").value"),'en','Native select English filter was not applied');
+ }
+ await click(idSelector);
+}
 async function verifyActualAdmission(restarted=false){
    // The contract is independently supplied from the exact authored
    // signed-receipt actor build; it never comes from registry renderer data.
@@ -225,12 +260,7 @@ async function verifyActualAdmission(restarted=false){
    }
    async function sources(expected){
      await click(browseButtons,'Sources');
-     await until(()=>exists('[data-ui="source-browser"] button[data-source-id="0"]'),45000,'Actual local source absent');
-     const inventory=await until(async()=>{
-       const rows=await evaluate("Array.from(document.querySelectorAll('[data-ui=source-browser] button[data-source-id]')).map(el=>el.dataset.sourceId).sort()");
-       return JSON.stringify(rows)===JSON.stringify(expected)?rows:null;
-     },45000,'Actual source projection differs from admitted scope');
-     return inventory;
+     return actualSourceInventory(expected);
    }
    async function returnHome(){
      await click(rail+' button[aria-label="Library"]');
@@ -305,12 +335,9 @@ try{
    await click(landing+' .tsugi-world-card[data-world="read"]');
    await until(()=>exists(rail),90000,'Actual Reader rail not visible');
    await click(root+' .tsugi-reading-empty button','Browse sources');
-   await until(()=>exists('[data-ui="source-browser"] button[data-source-id='+JSON.stringify(fixture.sourceId)+']'),90000,'Actual pinned source inventory absent');
-   const inventory=await evaluate("Array.from(document.querySelectorAll('[data-ui=source-browser] button[data-source-id]')).map(el=>el.dataset.sourceId).sort()");
-   assert.deepEqual(inventory,['-922337203685477000','0','922337203685477000'],'Only exact admitted synthetic source pair and native local source zero are visible');
-   report.phases.registry_source_ids=inventory;
+   report.phases.registry_source_ids=await actualSourceInventory(['-922337203685477000','0','922337203685477000']);
    await snap('admitted-source-inventory');
-   await click('[data-ui="source-browser"] button[data-source-id='+JSON.stringify(fixture.sourceId)+']');
+   await selectActualEnglishSource();
    await clickExpression(titleButton(root),'Exact catalogue title');
    await until(()=>evaluate('Boolean('+detailTitle+')'),90000,'Exact manga title missing in actual details');
    report.phases.catalogue_details=true;
