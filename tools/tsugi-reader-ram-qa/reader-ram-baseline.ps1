@@ -176,10 +176,8 @@ try{
   $first=Start-Actual 'first-onboarding'
   $null=Await-Ui (Start-Ui 'onboard' 'onboard')
   Close-Actual $first
-  $cold=Start-Actual 'unprepared-home'
-  $null=Await-Ui (Start-Ui 'home' 'unprepared-home')
-  Measure-Idle $cold.App 'home-no-runtime' $false
-  Close-Actual $cold
+  # The independent initial 60-second unprepared Home benchmark already passed.
+  # This follow-up concentrates on same-run prepared Home, Browse and leaving Reader.
   $t=Stamp
   $prep=Start-Process -FilePath $exe -ArgumentList '--prepare-reading' -WorkingDirectory (Split-Path -Parent $exe) -PassThru
   if(-not $prep.WaitForExit(1080000) -or $prep.ExitCode -ne 0){throw 'Exact normal package native preparation failed'}

@@ -93,7 +93,11 @@ try{
    const clicked=Date.now();
    await click(landing+' .tsugi-world-card[data-world="read"]');
    await until(()=>exists(rail),90000,'Actual Reader rail not visible');
-   await click(rail+' button[aria-label="Browse"]');
+   // Empty-library source browse is the visible explicit primary action.
+   // Wait for real library load instead of trying an obscured compact rail.
+   const emptyBrowse='[data-page="read"] .tsugi-reading-empty button';
+   await until(()=>exists(emptyBrowse,'Browse sources'),90000,'Actual empty-library Browse sources action absent');
+   await click(emptyBrowse,'Browse sources');
    const result=await until(async()=>{
      const state=await evaluate("(()=>{const root=document.querySelector('[data-page=read]');if(!root)return null;const header=Array.from(root.querySelectorAll('h2')).find(x=>x.textContent.trim()==='Installed sources');if(!header)return null;const status=header.parentElement?.querySelector('[role=status]')?.textContent.trim()??'';const empty=root.innerText.includes('No installed sources. Install an extension to start browsing.');return {status,empty};})()");
      return state&&(state.empty||state.status.includes('sources shown'))?state:null;
