@@ -2,7 +2,7 @@
 # except none at all here; all update requests come from the actual bundled UI.
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory)][ValidateSet('preflight','ota','cancel')][string]$Mode,
+  [Parameter(Mandatory)][ValidateSet('preflight','ota','cancel','machine-ready')][string]$Mode,
   [Parameter(Mandatory)][string]$OldInstaller,
   [Parameter(Mandatory)][string]$OldZip,
   [Parameter(Mandatory)][string]$NodeExe,
@@ -16,7 +16,9 @@ param(
 $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Real per-user public OTA requires genuine standard account' }
 if (-not $env:TSUGI_QA_PROGRAMS -or -not $env:TSUGI_QA_DESKTOP) { throw 'Validated disposable standard-account known folders required' }
-Assert-FreshAccount
+if($Mode -ne 'machine-ready'){Assert-FreshAccount}else{
+  if((Test-Path -LiteralPath $script:UserReg) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'TSUGI')) -or @(Get-Process -Name 'Tsugi','TsugiLauncher' -ErrorAction SilentlyContinue).Count -ne 0){throw 'Requires fresh ordinary account with no user install/profile or existing app'}
+}
 $publicCommit='6f9630ef8d07460fccd123c4ffadcbcb22308713'
 $oldSetupSha='08b86fca3199f9736dc2e8a98d68f8bfcdca2054123d20bbd0860870835e1da4'
 $oldZipSha='9327db7e9b8ef0f20b006136067f873e0a77fe25ac77e3c0603e74a829142d49'
@@ -33,7 +35,7 @@ New-Item -ItemType Directory -Path $Evidence -Force | Out-Null
 $id=[Guid]::NewGuid().ToString('N')
 $lab=Join-Path $env:RUNNER_TEMP "public-ota-$Mode-$id"
 New-Item -ItemType Directory -Path $lab | Out-Null
-$root=Join-Path $lab 'Custom TSUGI folder'
+$root=if($Mode -eq 'machine-ready'){Join-Path $env:ProgramFiles 'TSUGI'}else{Join-Path $lab 'Custom TSUGI folder'}
 $launcher=Join-Path $root 'TsugiLauncher.exe'
 $legacyExe=Join-Path $root 'current/Tsugi.exe'
 $gate=Join-Path $root '.tsugi-versioned-gate'
@@ -149,6 +151,44 @@ try {
   $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
   $listener.Start();$port=$listener.LocalEndpoint.Port;$listener.Stop()
   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=$port --remote-debugging-address=127.0.0.1"
+  if($Mode -eq 'machine-ready'){
+    # The disposable elevated host installed exact public 1.1.9 in default
+    # HKLM scope. This actual ordinary user handles browsing/download only.
+    # No UAC credential or elevation consent is simulated.
+    Assert-Payload $root $A
+    Assert-Registration $root $A.Version -AllUsers
+    Assert-Links $root -AllUsers
+    foreach($name in @('.tsugi-versioned-user','.tsugi-versioned-machine','TsugiLauncher.exe')){
+      if(Test-Path -LiteralPath (Join-Path $root $name)){throw 'Old canonical machine install must actually be legacy'}
+    }
+    $startAt=[Diagnostics.Stopwatch]::GetTimestamp()
+    $started=Start-Process -FilePath $legacyExe -WorkingDirectory (Split-Path -Parent $legacyExe) -PassThru
+    $old=Wait-ExactApp $legacyExe $A.Files['current/Tsugi.exe']
+    if($old.Id -ne $started.Id){throw 'Unexpected old app process identity'}
+    $report.old_pid=$old.Id
+    $report.initial_visible_ms=[Math]::Round([Diagnostics.Stopwatch]::GetElapsedTime($startAt,$old.TsugiObservedAt).TotalMilliseconds,1)
+    $profile=New-ProfileWitness $data $id
+    $u=Start-Ui 'prepare' $A $B $NewSetupSha256
+    $ui=Await-Ui $u 660000
+    if(-not $ui.actual_ui -or $ui.installed_commit -cne $A.Commit -or $ui.latest_commit -cne $B.Commit -or $ui.published_setup_sha256 -cne $NewSetupSha256){throw 'Actual canonical all-users public READY does not bind exact release'}
+    $report.preparation_elapsed_ms=$ui.prepared_elapsed_ms
+    $old.Refresh()
+    if($old.HasExited -or $old.MainWindowHandle -eq [IntPtr]::Zero -or -not [TsugiAcceptanceWin]::IsWindowVisible($old.MainWindowHandle)){throw 'Old exact ordinary user app not visible at READY'}
+    Assert-Payload $root $A
+    Assert-Registration $root $A.Version -AllUsers
+    Assert-Profile $profile
+    Pass 'Actual ordinary user UI on canonical legacy all-users installation downloaded and SHA-256 verified public Setup; old app still visible and exact HKLM/profile unchanged'
+    Write-Host "PUBLIC_OTA_MACHINE_PREPARATION_MS=$($report.preparation_elapsed_ms) UAC_APPROVAL_NOT_EXERCISED"
+    # Preserve the old install and terminate safely without consent.
+    $u=Start-Ui 'disable-background' $A $B $NewSetupSha256
+    $null=Await-Ui $u
+    Close-ExactApp $old $legacyExe
+    Assert-Payload $root $A
+    Assert-Profile $profile
+    $report.result='passed'
+    Pass 'Stopped before actual Install approval/UAC; no migration or fast timing claimed'
+    return
+  }
   $null=Install-Verified $OldInstaller $oldSetupSha $root
   Assert-Payload $root $A
   Assert-Registration $root $A.Version
