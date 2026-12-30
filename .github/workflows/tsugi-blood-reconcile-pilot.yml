@@ -10,6 +10,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Fetch and verify exact compiler (no installation)
         shell: pwsh
         run: |
@@ -23,7 +25,7 @@ jobs:
           if ($exe.Count -ne 1) { throw 'Unexpected compiler archive contents' }
           $exe[0].Directory.FullName | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
           "BLOOD_EXE=$($exe[0].FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-          $std=Join-Path $exe[0].Directory.Parent.FullName 'std-store'
+          $std=Join-Path $exe[0].Directory.Parent.FullName 'share\blood\std-store'
           if (!(Test-Path $std)) { throw 'Missing std store' }
           "BLOOD_STD_STORE=$std" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
           $version=& $exe[0].FullName --version
