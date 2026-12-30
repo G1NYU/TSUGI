@@ -425,17 +425,17 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       const badgeBox=await badge.boundingBox();
       assert.ok(badgeBox.width>=32&&Math.abs(badgeBox.width-badgeBox.height)<=1,'count stays circular at '+width);
       const about=read.locator('.reader-manga-edition .yomi-series-summary');
-      assert.ok(await about.locator('p').evaluate(p=>parseFloat(getComputedStyle(p).fontSize)>=15&&parseFloat(getComputedStyle(p).lineHeight)>=23),'synopsis has a comfortable reading size');
+      assert.ok(await about.locator('.yomi-series-synopsis p').evaluate(p=>parseFloat(getComputedStyle(p).fontSize)>=15&&parseFloat(getComputedStyle(p).lineHeight)>=23),'synopsis has a comfortable reading size');
       const accentProof=await about.evaluate(aside=>{
         const root=aside.closest('.reader-manga-edition'), badge=root.querySelector('.reader-chapter-count');
         const reference=document.createElement('span');
-        reference.style.color='var(--tsugi-accent)';
+        reference.style.color='var(--reader-series-accent)';
         const normal=document.createElement('span');
         normal.style.color='var(--tsugi-ink)';
         const canvas=document.createElement('span');
         canvas.style.backgroundColor='var(--tsugi-canvas)';
         aside.append(reference,normal,canvas);
-        const title=getComputedStyle(aside.querySelector('h3')).color;
+        const title=getComputedStyle(aside.querySelector('.reader-series-progress h3')).color;
         const expected=getComputedStyle(reference).color;
         const plain=getComputedStyle(normal).color;
         const canvasColor=getComputedStyle(canvas).backgroundColor;
