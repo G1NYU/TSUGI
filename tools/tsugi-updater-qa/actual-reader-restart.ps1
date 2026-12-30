@@ -241,7 +241,7 @@ public static class TsugiGenerationFileWitness {
 }
 
 '@
-function Assert-NoLegacyRuntime([Diagnostics.Process]$App,[switch]$RequireState) {
+function Assert-NoLegacyRuntime([Diagnostics.Process]$App,[switch]$RequireState,[switch]$AllowRedoInventory) {
   $App.Refresh()
   if($App.HasExited){throw 'Exact Reader app disappeared'}
   $rows=@(Get-CimInstance Win32_Process -Filter "SessionId=$($App.SessionId)" -Property ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,CreationDate)
@@ -263,10 +263,15 @@ function Assert-NoLegacyRuntime([Diagnostics.Process]$App,[switch]$RequireState)
       $command=[string]$child.CommandLine
       $tokens=@([regex]::Matches($command,'(?i)(Suwayomi-Server\.jar|suwayomi\.tachidesk|reader-redo(?:-source)?|redo(?:[.-][A-Za-z0-9_]+){1,6}|mango(?:[.-][A-Za-z0-9_]+){1,6}|reader-runtime|reader-host|\bVerifyJar\b|\bjavaw?\.exe\b|\b(?:[A-Za-z0-9_-]+)\.jar\b|--version|-version)')|ForEach-Object {$_.Value}|Select-Object -Unique -First 16)
       $witness=@{pid=[int]$child.ProcessId;parentPid=[int]$child.ParentProcessId;name=$child.Name;parentName=($parent.Name -join ',');relativeExecutable=$relative;commandMarkers=$tokens;legacy=($command -match '(?i)Suwayomi-Server\.jar|suwayomi\.tachidesk')}
+      if($AllowRedoInventory -and !$witness.legacy -and $parent.Count -eq 1 -and $parent[0].ProcessId -eq $App.Id -and $relative -ceq 'reader-runtime\jre\bin\java.exe' -and $tokens -contains 'reader-redo' -and $tokens -contains 'tsugi-redo-gate.jar'){
+        if(!$script:explicitRedoObserved){Write-Host ('EXPLICIT_REDO_CHILD '+($witness|ConvertTo-Json -Compress))}
+        $script:explicitRedoObserved=$true
+        continue
+      }
       Write-Host ('PASSIVE_UNEXPECTED_CHILD '+($witness|ConvertTo-Json -Compress))
       $witness|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $Evidence 'unexpected-reader-child.json') -Encoding utf8
+      throw 'Production local-only Reader unexpectedly woke Java or legacy server'
     }
-    throw 'Production local-only Reader unexpectedly woke Java or legacy server'
   }
   Assert-LegacyPreserved
   if($RequireState -and !(Test-Path -LiteralPath (Join-Path $data 'reading-native') -PathType Container)){throw 'Actual production native reading root absent'}
@@ -331,6 +336,11 @@ function Invoke-ActualUi([string]$Mode,[string]$Output,[string]$Prior=''){
     $fileChosen=$false; $importConfirmed=$false
     $sampleAt=-1000
     while(!$p.WaitForExit(250)){
+      if($Mode -ceq 'explicit-kotatsu'){
+        if([TsugiOwnedLocalDialog]::AnyVisible([uint32]$app.Id)){throw 'Unexpected native modal during local Kotatsu inventory'}
+        $null=Assert-NoLegacyRuntime $app -RequireState -AllowRedoInventory
+        Assert-NoNativeExternalTcp $app.Id
+      }
       if($Mode -ceq 'production-empty'){
         if([TsugiOwnedLocalDialog]::AnyVisible([uint32]$app.Id)){throw 'Unexpected native modal during disconnected status/update checks'}
         if(($clock.ElapsedMilliseconds - $sampleAt) -ge 1000){
@@ -383,6 +393,16 @@ try{
   if($localResume.chapter_id -cne $local.chapter_id -or $localResume.phases.restarted_local.sha256 -cne $local.phases.local_partial.sha256){throw 'Local archive resume identity or decoded bytes changed'}
   Assert-Hash $localFixturePath $localArchiveSha
   $report.iterations+=@(@{phase='local-restarted';actual_ui=$localResume;processes=@(Assert-NoLegacyRuntime $app -RequireState);original_cbz_unchanged=$true})
+  $script:explicitRedoObserved=$false
+  $redo=Invoke-ActualUi 'explicit-kotatsu' (Join-Path $Evidence 'explicit-kotatsu.json')
+  if(!$script:explicitRedoObserved){throw 'Explicit Kotatsu selection returned inventory without observed actual Redo JVM'}
+  $drain=[Diagnostics.Stopwatch]::StartNew()
+  do {
+    $tree=@(Assert-NoLegacyRuntime $app -RequireState -AllowRedoInventory)
+    if(!@($tree|Where-Object {$_.name -match '^(?i:javaw?\.exe)$'}).Count){break}
+    Start-Sleep -Milliseconds 200
+  } while($drain.ElapsedMilliseconds -lt 10000)
+  $report.iterations+=@(@{phase='explicit-kotatsu';actual_ui=$redo;processes=@(Assert-NoLegacyRuntime $app -RequireState);actual_redo_jvm_observed=$true;adapter_idle_ms=$drain.ElapsedMilliseconds})
   Close-ExactApp $app $exe
   $app.Dispose()
   $app=$null

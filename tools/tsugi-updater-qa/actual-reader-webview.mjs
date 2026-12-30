@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 const [portStr, mode, fixturePath, evidencePath, firstEvidencePath] = process.argv.slice(2);
 const port = Number(portStr);
 if (!Number.isInteger(port) || port < 1024 || port > 65535 ||
-    !['home-first','local','local-restart','production-empty'].includes(mode) || !fixturePath || !evidencePath || (['resume','local','local-restart','admission','admission-restart'].includes(mode) && !firstEvidencePath)) throw new Error('Invalid Reader RAM test inputs');
+    !['home-first','local','local-restart','production-empty','explicit-kotatsu'].includes(mode) || !fixturePath || !evidencePath || (['resume','local','local-restart','admission','admission-restart'].includes(mode) && !firstEvidencePath)) throw new Error('Invalid Reader RAM test inputs');
 const sleep = n => new Promise(resolve => setTimeout(resolve, n));
 const deadline = (ms) => Date.now()+ms;
 async function until(fn, ms, desc) { const end=deadline(ms); let last; do {
@@ -381,7 +381,7 @@ async function verifyDisconnectedParity(){
   await evaluate("(()=>{globalThis.__tsugiParityStop?.();return true;})()");
 }
 try{
- if(mode!=='local')await detectHome();
+ if(mode!=='local'&&mode!=='explicit-kotatsu')await detectHome();
  if(mode==='home-first'||mode==='home-restart'){
    if(mode==='home-restart'){await upNext();report.phases.home_resume_visible=true;}
    report.phases.home_only=true;await snap(mode);
@@ -400,6 +400,21 @@ try{
    await snap('production-empty-sources');
    report.phases.empty=true;
    await verifyDisconnectedParity();
+ }else if(mode==='explicit-kotatsu'){
+   await until(()=>exists(rail),45000,'Actual Reader rail absent for explicit Kotatsu activation');
+   await click(rail+' button[title="Browse"], '+rail+' button[aria-label="Browse"]');
+   await evaluate(`(()=>{globalThis.__tsugiActualRedoInventory=null;globalThis.__tsugiActualRedoStop?.();globalThis.__tsugiActualRedoStop=window.aiostreamsApp.subscribe(m=>{const d=m?.data;if(m?.type==='read-result'&&m.error==null&&d?.engine==='kotatsu-redo'&&d.complete===true&&Array.isArray(d.nodes)&&d.totalCount===d.nodes.length)globalThis.__tsugiActualRedoInventory={engine:d.engine,count:d.totalCount,identitiesValid:d.nodes.every(n=>n.identity?.engine==='kotatsu-redo'&&n.identity.kind==='source'&&typeof n.identity.id==='string')};});return true;})()`);
+   await click('[role="group"][aria-label="Sources by engine"] button','Kotatsu sources');
+   const actual=await until(()=>evaluate("globalThis.__tsugiActualRedoInventory"),60000,'Actual explicitly activated native Kotatsu inventory absent');
+   assert.equal(actual.engine,'kotatsu-redo');assert.ok(actual.count>0&&actual.count<=10000);assert.equal(actual.identitiesValid,true);
+   const workspace=root+' [data-ui="redo-workspace"]';
+   await until(()=>exists(workspace+' p','No Kotatsu repositories added.'),45000,'Actual Kotatsu directory surface not ready');
+   report.phases.local_engine_inventory=actual;
+   await snap('canonical-explicit-kotatsu-inventory');
+   // Do not open a publisher, remote catalogue, chapter, or any media.
+   await click('[role="group"][aria-label="Sources by engine"] button','Installed extensions');
+   await until(()=>exists('[data-ui="source-browser"]'),45000,'Explicit Kotatsu did not return to native extension sources');
+   await evaluate("(()=>{globalThis.__tsugiActualRedoStop?.();return true;})()");
  }else if(mode==='admission'||mode==='admission-restart'){
    await verifyActualAdmission(mode==='admission-restart');
  }else if(mode==='registry'||mode==='registry-restart'){
