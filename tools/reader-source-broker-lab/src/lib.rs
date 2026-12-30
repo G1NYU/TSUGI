@@ -796,4 +796,146 @@ mod tests {
         f.finish(2);println!("BROKER_SHARED_NATIVE_SOURCE_RATE_ACROSS_OPERATIONS_OK");
     }
 
+    const OUTER:u64=41;
+    const SOURCE_I64:i64=9007199254740995;
+    const CALLBACK:u8=0x7f;
+    const OUTER_OP:u8=2;
+    const MAX_FRAME:usize=37+MAX_META+MAX_REQUEST_BODY;
+    fn header(op:u8,outer:u64,source:i64)->Vec<u8>{
+        let mut f=vec![2,op];f.extend_from_slice(&outer.to_be_bytes());f.extend_from_slice(&source.to_be_bytes());f
+    }
+    fn send_frame(w:&mut impl Write,f:&[u8])->Result<(),Failure>{
+        let n=u32::try_from(f.len()).map_err(|_|Failure::TooLarge)?;
+        w.write_all(&n.to_be_bytes()).and_then(|_|w.write_all(f)).and_then(|_|w.flush()).map_err(|_|Failure::Unavailable)
+    }
+    fn receive_frame(r:&mut impl Read)->Result<Vec<u8>,Failure>{
+        let mut n=[0;4];r.read_exact(&mut n).map_err(|_|Failure::Unavailable)?;
+        let n=u32::from_be_bytes(n) as usize;
+        if !(19..=MAX_FRAME).contains(&n){return Err(Failure::Rejected);}
+        let mut f=vec![0;n];r.read_exact(&mut f).map_err(|_|Failure::Unavailable)?;Ok(f)
+    }
+    fn reply_frame(seq:u64,reply:Result<Reply,Failure>)->Result<Vec<u8>,Failure>{
+        let mut frame=header(CALLBACK,OUTER,SOURCE_I64);
+        frame.extend_from_slice(&[1,OUTER_OP]);frame.extend_from_slice(&seq.to_be_bytes());
+        let (status,mime,body)=match reply{
+            Ok(r)=>{
+                if r.seq!=seq||r.source!=SOURCE{return Err(Failure::Rejected);}
+                (r.status,r.mime.unwrap_or_default(),r.body)
+            }
+            Err(Failure::Cancelled|Failure::Timeout)=>return Err(Failure::Cancelled),
+            Err(_)=>(0,String::new(),vec![]),
+        };
+        if mime.len()>128||body.len()>MAX_IMAGE{return Err(Failure::TooLarge);}
+        frame.extend_from_slice(&status.to_be_bytes());frame.extend_from_slice(&(mime.len()as u16).to_be_bytes());frame.extend_from_slice(&(body.len()as u32).to_be_bytes());
+        frame.extend_from_slice(mime.as_bytes());frame.extend_from_slice(&body);Ok(frame)
+    }
+    fn nested_exchange(r:&mut impl Read,w:&mut impl Write,broker:&Broker,fixture:Option<&Fixture>,cancel:&AtomicBool,mode:&str)->Result<usize,Failure>{
+        let mut request=header(OUTER_OP,OUTER,SOURCE_I64);
+        request.extend_from_slice(format!(r#"{{"mode":"{mode}"}}"#).as_bytes());send_frame(w,&request)?;
+        let mut seq=1u64;
+        loop {
+            remaining(cancel,broker.deadline)?;
+            let frame=receive_frame(r)?;
+            if frame[..18]==header(OUTER_OP,OUTER,SOURCE_I64) {
+                if frame[18]!=1||&frame[19..]!=b"NESTED_CALLBACK_OK"||seq!=6{return Err(Failure::Rejected);}
+                return Ok((seq-1)as usize);
+            }
+            if frame.len()<37||frame[..18]!=header(CALLBACK,OUTER,SOURCE_I64)||frame[18..21]!=[4,1,OUTER_OP]||seq>24{
+                return Err(Failure::Rejected);
+            }
+            let got=u64::from_be_bytes(frame[21..29].try_into().unwrap());
+            let m=u32::from_be_bytes(frame[29..33].try_into().unwrap())as usize;
+            let b=u32::from_be_bytes(frame[33..37].try_into().unwrap())as usize;
+            if got!=seq||m==0||m>MAX_META||b>MAX_REQUEST_BODY||frame.len()!=37+m+b{return Err(Failure::Rejected);}
+            let meta=&frame[37..37+m];let body=&frame[37+m..];
+            let parsed:WireRequest=serde_json::from_slice(meta).map_err(|_|Failure::Rejected)?;
+            if parsed.seq!=seq||parsed.source!=SOURCE{return Err(Failure::Rejected);}
+            let result=broker.execute_with(meta,body,cancel,|h,d|fixture.expect("invalid scope reached network").agent(h,d));
+            let out=reply_frame(seq,result)?;
+            send_frame(w,&out)?;seq+=1;
+        }
+    }
+    fn run_nested(mode:&str,policy:Policy,fixture:Option<&Fixture>,duration:Duration,cancel_on_server:bool)->(Result<usize,Failure>,Duration,bool){
+        use std::process::{Command,Stdio};
+        let start=Instant::now();
+        let cancel=AtomicBool::new(false);let done=AtomicBool::new(false);
+        let deadline=start+duration;
+        let broker=Broker::new(policy,deadline);
+        let mut child=Command::new("/opt/fixture/jre/bin/java")
+            .args(["-Xmx192m","-Djava.io.tmpdir=/tmp","-javaagent:/opt/fixture/agent.jar","-cp","/opt/fixture/agent.jar:/opt/fixture/runtime.jar","lab.NestedMain"])
+            .env_clear().env("PATH","/usr/bin:/bin").env("HOME","/tmp").current_dir("/tmp")
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().unwrap();
+        let mut input=child.stdin.take().unwrap();let mut output=child.stdout.take().unwrap();
+        let child=Mutex::new(child);let killed=AtomicBool::new(false);
+        let result=thread::scope(|scope|{
+            let watch=scope.spawn(||{
+                while !done.load(Ordering::Acquire){
+                    if Instant::now()>=deadline || (cancel_on_server&&fixture.is_some_and(|f| f.seen.load(O::Acquire)>0)){
+                        cancel.store(true,Ordering::Release);
+                        let mut p=child.lock().unwrap();
+                        if matches!(p.try_wait(),Ok(None)){let _=p.kill();killed.store(true,Ordering::Release);}
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                }
+            });
+            let result=nested_exchange(&mut output,&mut input,&broker,fixture,&cancel,mode);
+            drop(input);drop(output);
+            // Any malformed/truncated callback is terminal for this exact owned child.
+            if result.is_err(){
+                let mut p=child.lock().unwrap();
+                if matches!(p.try_wait(),Ok(None)){p.kill().unwrap();killed.store(true,Ordering::Release);}
+            }
+            // Avoid holding Child lock while waiting: watchdog must remain able to kill on deadline.
+            let status=loop{
+                if let Some(s)=child.lock().unwrap().try_wait().unwrap(){break s;}
+                thread::sleep(Duration::from_millis(10));
+            };
+            done.store(true,Ordering::Release);watch.join().unwrap();
+            if cancel.load(Ordering::Acquire){Err(Failure::Cancelled)}
+            else if result.is_ok()&&!status.success(){Err(Failure::Unavailable)}
+            else{result}
+        });
+        (result,start.elapsed(),killed.load(Ordering::Acquire))
+    }
+    #[test]
+    fn actual_java_nested_callbacks_to_rust_tls_and_denied_requests(){
+        let mut get=plan("GET /catalogue?q=Fixture%20Second HTTP/1.1","200 OK","Content-Type: application/json\r\nSet-Cookie: fixture=do-not-forward\r\n",br#"{"title":"Fixture"}"#);
+        get.required_headers=vec![("x-requested-with".into(),"XMLHttpRequest".into()),("accept-language".into(),"en".into())];
+        let mut post=plan("POST /search HTTP/1.1","200 OK","Content-Type: application/json\r\n",br#"{"filtered":true}"#);
+        post.body=br#"{"q":"Fixture Second"}"#.to_vec();
+        let f=Fixture::start(vec![get,post,
+            plan("GET /redirect HTTP/1.1","302 Found","Location: /final\r\n",b""),
+            plan("GET /final HTTP/1.1","200 OK","Content-Type: application/json\r\n",br#"{"redirected":true}"#)]);
+        let (result,elapsed,killed)=run_nested("normal",policy(),Some(&f),Duration::from_secs(8),false);
+        assert!(matches!(result,Ok(5)),"normal nested result {result:?}");
+        assert!(!killed);f.finish(4);println!("NESTED_ACTUAL_JAVA_RUST_TLS_BROKER_OK elapsed_ms={}",elapsed.as_millis());
+    }
+    #[test]
+    fn actual_java_wrong_outer_source_op_nested_seq_refuses_before_network(){
+        for mode in ["bad-source","bad-op","bad-seq"]{
+            let (result,elapsed,killed)=run_nested(mode,policy(),None,Duration::from_secs(5),false);
+            assert!(matches!(result,Err(Failure::Rejected)),"{mode}: {result:?}");
+            assert!(killed&&elapsed<Duration::from_secs(3));
+        }
+        println!("NESTED_WRONG_SCOPE_AND_SEQUENCE_EXACT_CHILD_TEARDOWN_OK");
+    }
+    #[test]
+    fn actual_java_cancel_mid_tls_and_blocked_reply_pipe_terminate_without_deadlock(){
+        let mut stall=plan("GET /catalogue HTTP/1.1","200 OK","Content-Type: application/json\r\n",b"");
+        stall.wire=b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 32\r\n\r\n".to_vec();stall.hold=Duration::from_millis(1200);
+        let f=Fixture::start(vec![stall]);
+        let (result,elapsed,killed)=run_nested("cancel",policy(),Some(&f),Duration::from_secs(5),true);
+        assert!(matches!(result,Err(Failure::Cancelled))&&killed&&elapsed<Duration::from_secs(3));
+        f.finish(1);
+        // 1MiB reply cannot fit in ordinary Linux anonymous pipe; child deliberately never reads.
+        let mut large_policy=policy();large_policy.routes.iter_mut().find(|r|r.path=="/catalogue").unwrap().max_response=2*1024*1024;
+        let big=vec![b'x';1024*1024];
+        let f=Fixture::start(vec![plan("GET /catalogue HTTP/1.1","200 OK","Content-Type: application/json\r\n",&big)]);
+        let (result,elapsed,killed)=run_nested("no-read",large_policy,Some(&f),Duration::from_secs(3),false);
+        assert!(matches!(result,Err(Failure::Cancelled))&&killed&&elapsed<Duration::from_secs(4));
+        f.finish(1);
+        println!("NESTED_ACTUAL_TLS_CANCEL_AND_FULL_PIPE_DEADLOCK_BOUND_OK");
+    }
+
 }
