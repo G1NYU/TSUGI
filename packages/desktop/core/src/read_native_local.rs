@@ -208,7 +208,11 @@ impl NativeReaderState{
         let mut writer=ArchiveBuilder{ticket:ticket.clone(),root:root_pin,zip:ZipWriter::new(f),count,digest:transport_digest,total:0,pixels:0,pages:vec![]};
         io(review.original.rewind())?;
         let mut original=z(ZipArchive::new(io(review.original.try_clone())?))?;
-        for (i,p) in review.pages.iter().enumerate(){check_stop(stopped)?;writer.push_page(i,transport_digest,&page_bytes(&mut original,p)?)?;}
+        for (i,p) in review.pages.iter().enumerate(){
+            check_stop(stopped)?;
+            let bytes=page_bytes(&mut original,p)?; // exact reviewed size + SHA, not another host assertion
+            writer.push_validated(i,transport_digest,&bytes,p.width,p.height)?;
+        }
         let ArchiveBuilder{root:_pin,zip,pages,..}=writer;
         let mut f=z(zip.finish())?;io(f.sync_all())?;io(f.rewind())?;
         let (archive_size,archive_sha256)=archive_digest(&f)?;
@@ -281,6 +285,14 @@ mod tests{
             assert_eq!(fs::read(&db_path).unwrap(),before);
             drop(r); // cancel without mutation
             assert_eq!(fs::read(&db_path).unwrap(),before);
+            #[cfg(not(windows))] {
+                // Unix lab allows same-user file mutation; reviewed SHA still refuses it.
+                let changed=dir.path().join("changed.cbz");fs::copy(&original,&changed).unwrap();
+                let r=state.review_local_import(&root,&changed).unwrap();let token=r.id().to_owned();
+                fs::write(&changed,b"changed").unwrap();
+                assert!(state.apply_local_import(&root,r,&token).is_err());
+                assert_eq!(fs::read(&db_path).unwrap(),before);
+            }
             let r=state.review_local_import(&root,&original).unwrap();
             let rid=r.id().to_owned();
             assert!(state.apply_local_import_with_stop(&root,r,&rid,&AtomicBool::new(true)).is_err());

@@ -121,16 +121,28 @@ fn verified_entry(zp:&mut ZipArchive<File>,i:usize,p:&PageReceipt)->Result<Vec<u
 }
 impl ArchiveBuilder{
     pub fn push_page(&mut self,index:usize,digest:[u8;32],bytes:&[u8])->Result<()>{
+        self.check_page_slot(index,digest,bytes)?;
+        let image=validate_image(bytes)?;
+        self.push_validated(index,digest,bytes,image.width,image.height)
+    }
+    fn check_page_slot(&self,index:usize,digest:[u8;32],bytes:&[u8])->Result<()>{
         if index!=self.pages.len()||digest!=self.digest||self.pages.len()>=self.count||bytes.is_empty()||bytes.len()>MAX_IMAGE
             ||self.total+bytes.len() as u64>MAX_ARCHIVE-1024*1024{return Err("Reader archive page or size limit exceeded.");}
-        let image=validate_image(bytes)?;
-        let pixels=u64::from(image.width)*u64::from(image.height);
-        if self.pixels+pixels>MAX_CHAPTER_PIXELS{return Err("Reader archive decoded pixel limit exceeded.");}
+        Ok(())
+    }
+    // Local import calls this only after exact reviewed page SHA/size verification;
+    // all host-originated pages must enter through push_page's native full decode.
+    fn push_validated(&mut self,index:usize,digest:[u8;32],bytes:&[u8],width:u32,height:u32)->Result<()>{
+        self.check_page_slot(index,digest,bytes)?;
+        let pixels=u64::from(width)*u64::from(height);
+        if width==0||height==0||width>16384||height>16384||pixels>MAX_PIXELS||self.pixels+pixels>MAX_CHAPTER_PIXELS{
+            return Err("Reader archive decoded pixel limit exceeded.");
+        }
         let ext=image_ext(bytes).ok_or("Unsupported Reader image format.")?;
         let name=page_name(self.pages.len(),ext);
         z(self.zip.start_file(&name,SimpleFileOptions::default().compression_method(CompressionMethod::Stored)))?;
         io(self.zip.write_all(bytes))?;self.total+=bytes.len() as u64;self.pixels+=pixels;
-        self.pages.push(PageReceipt{name,size:bytes.len() as u64,sha256:sha(bytes),width:image.width,height:image.height});
+        self.pages.push(PageReceipt{name,size:bytes.len() as u64,sha256:sha(bytes),width,height});
         Ok(())
     }
 }
