@@ -119,6 +119,8 @@ impl NativeReaderState{
         for (pkg,metadata) in &review.packages{let text=package_json(metadata)?;total=total.checked_add(text.len()).ok_or(INVALID)?;
             if total>MAX_REPO_METADATA{return Err("Reader repository metadata exceeded its size limit.");}encoded.push((pkg,text));}
         let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let alias:bool=db(tx.query_row("SELECT EXISTS(SELECT 1 FROM extension_repo WHERE direct_url=?1 AND index_url<>?2)",params![review.direct,review.index],|r|r.get(0)))?;
+        if alias{return Err("This repository is already registered under another canonical address.");}
         let old:Option<(Option<String>,String)>=db(tx.query_row("SELECT approved_signer,direct_url FROM extension_repo WHERE index_url=?1",[&review.index],|r|Ok((r.get(0)?,r.get(1)?))).optional())?;
         if old.as_ref().is_some_and(|(_,direct)|direct!=&review.direct){return Err("Repository canonical target changed; separate review required.");}
         let approved=if let Some((Some(prior),direct))=&old{
@@ -194,7 +196,7 @@ impl NativeReaderState{
                 ||(!metadata.name.to_lowercase().contains(&needle)&&!pkg.to_lowercase().contains(&needle)){continue;}
             let langs=package_languages(metadata);
             if !languages.is_empty()&&!langs.iter().any(|l|languages.iter().any(|s|s==l)){
-                incomplete|=langs.is_empty();continue;
+                incomplete|=langs.is_empty()||(metadata.sources.is_empty()&&metadata.legacy_language.as_deref()==Some("all"));continue;
             }
             let warn=warning(&metadata.warning);
             if content.as_ref().is_some_and(|c|warn!=Some(match c{ReadContentWarning::Safe=>"SAFE",ReadContentWarning::Mixed=>"MIXED",ReadContentWarning::Nsfw=>"NSFW"})){continue;}
@@ -256,10 +258,61 @@ impl NativeReaderState{
     }
 }
 
+
+/// A sealed native admission receipt retains exact artifact/root handles.
+/// No normal constructor or renderer action exists; a future approved contained
+/// verifier must independently prove signer, manifest and actual runtime source IDs.
+pub(crate) struct VerifiedAdmission{
+    owner:[u8;16],offer:Offer,jar:std::fs::File,root:super::storage::RootPin,artifact_path:std::path::PathBuf,entrypoint:String
+}
+fn hash_pinned_artifact(file:&mut std::fs::File)->Result<String>{
+    use std::io::{Read,Seek};
+    super::storage::verify_file_handle(file,true)?;
+    file.rewind().map_err(|_|INVALID)?;
+    let mut h=Sha256::new();let mut size=0usize;let mut buf=[0u8;65536];
+    loop{let n=file.read(&mut buf).map_err(|_|INVALID)?;if n==0{break;}
+        size+=n;if size>32*1024*1024{return Err(INVALID);}h.update(&buf[..n]);}
+    if size==0{return Err(INVALID);}
+    file.rewind().map_err(|_|INVALID)?;
+    Ok(h.finalize().iter().map(|b|format!("{b:02x}")).collect())
+}
+fn java_entrypoint(value:&str)->bool{
+    value.len()<=512&&value.contains('.')&&value.split('.').all(|part|{
+        let mut b=part.bytes();
+        b.next().is_some_and(|x|x.is_ascii_alphabetic()||b"_$".contains(&x))&&b.all(|x|x.is_ascii_alphanumeric()||b"_$".contains(&x))
+    })
+}
+impl NativeReaderState{
+    /// Only a sealed native verified receipt can reach this transaction. No
+    /// production constructor exists until the contained verifier is integrated.
+    pub(crate) fn activate_verified_candidate(&mut self,candidate:&InstallCandidate,review_id:&str,verified:&mut VerifiedAdmission)->Result<()>{
+        self.recheck_install_candidate(candidate,review_id)?;
+        let o=&candidate.offer;
+        let expected_name=format!("{}.jar",o.sha);
+        if verified.owner!=self.instance||&verified.offer!=o||hash_pinned_artifact(&mut verified.jar)?!=o.sha
+            ||verified.artifact_path.parent()!=Some(verified.root.path())
+            ||verified.artifact_path.file_name().and_then(|n|n.to_str())!=Some(expected_name.as_str())
+            ||!verified.root.path().is_absolute()||!java_entrypoint(&verified.entrypoint){return Err(INVALID);}
+        // Exact single native actor; receipt cannot be supplied by renderer JSON.
+        let tx=db(self.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        db(tx.execute("INSERT INTO extension_active(package,repo,signer,version,code,sha,library,jar_url,entrypoint,metadata)
+          VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
+          ON CONFLICT(package) DO UPDATE SET version=excluded.version,code=excluded.code,sha=excluded.sha,
+           library=excluded.library,jar_url=excluded.jar_url,entrypoint=excluded.entrypoint,metadata=excluded.metadata",
+          params![o.package,o.repo,o.signer,o.metadata.version,o.code,o.sha,o.metadata.library,o.metadata.jar_url,verified.entrypoint,package_json(&o.metadata)?]))?;
+        for id in &o.ids{
+            let owner:Option<String>=db(tx.query_row("SELECT package FROM extension_source WHERE id=?1",[id],|r|r.get(0)).optional())?;
+            if owner.as_deref().is_some_and(|p|p!=o.package){return Err("Source identity collision.");}
+            db(tx.execute("INSERT OR IGNORE INTO extension_source(id,package) VALUES(?1,?2)",params![id,o.package]))?;
+        }
+        db(tx.commit())?;Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
-    use std::{fs::{self,File,OpenOptions},io::{Read,Seek,Write},path::Path,process::Command};
+    use std::{fs::{self,OpenOptions},io::Write,path::Path,process::Command};
 
     // Exact protobuf fixture metadata, same wire contract as live admitted
     // store parser, with original signed fixture-only identities.
@@ -282,13 +335,9 @@ mod tests{
         let review=s.review_repository(repo,bytes).unwrap();let token=review.id().to_owned();
         s.commit_repository(review,&token,approve).unwrap();
     }
-    struct VerifiedFixture{offer:Offer,jar:File,root:super::super::storage::RootPin,entrypoint:String}
-    fn hash_file(f:&mut File)->Result<String>{f.rewind().map_err(|_|INVALID)?;let mut bytes=Vec::new();
-        (&mut *f).take(32*1024*1024+1).read_to_end(&mut bytes).map_err(|_|INVALID)?;
-        if bytes.is_empty()||bytes.len()>32*1024*1024{return Err(INVALID);}Ok(sha(&bytes))}
     // This verifier executes only the authored fixture class and is compiled
     // solely in a disposable CI test. No production constructor for this receipt.
-    fn verify_owned(candidate:&InstallCandidate,stage:&Path,bytes:&[u8],java:&Path,verifier:&Path)->Result<VerifiedFixture>{
+    fn verify_owned(candidate:&InstallCandidate,stage:&Path,bytes:&[u8],java:&Path,verifier:&Path)->Result<VerifiedAdmission>{
         let o=&candidate.offer;if bytes.len()>32*1024*1024||sha(bytes)!=o.sha{return Err(INVALID);}
         let root=super::super::storage::pin_root(stage)?;
         let path=root.path().join(format!("{}.jar",o.sha));
@@ -299,7 +348,7 @@ mod tests{
             Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>{},Err(_)=>return Err(INVALID),
         }
         let mut jar=super::super::storage::pinned_file(&path,false,true)?;
-        if hash_file(&mut jar)?!=o.sha{return Err(INVALID);}
+        if hash_pinned_artifact(&mut jar)?!=o.sha{return Err(INVALID);}
         let version_code=o.code.to_string();let lib=o.metadata.library.as_deref().ok_or(INVALID)?;
         let out=Command::new(java).env_remove("JAVA_TOOL_OPTIONS").env_remove("JDK_JAVA_OPTIONS").env_remove("_JAVA_OPTIONS")
             .arg("-cp").arg(verifier).arg("VerifyJar").arg(&path)
@@ -308,28 +357,10 @@ mod tests{
         let text=std::str::from_utf8(&out.stdout).map_err(|_|INVALID)?;
         let v=text.trim_end_matches(['\r','\n']).split('\t').collect::<Vec<_>>();
         if v.len()!=9||v[0]!="ADMISSION"||v[1]!=o.sha||v[2]!=o.signer||v[3]!=o.package||v[4]!=version_code||v[5]!=o.metadata.version
-            ||v[6]!=lib||v[7]!="fixture.SourceFactory"||v[8].split(',').map(str::to_owned).collect::<BTreeSet<_>>()!=o.ids||hash_file(&mut jar)?!=o.sha{
+            ||v[6]!=lib||v[7]!="fixture.SourceFactory"||v[8].split(',').map(str::to_owned).collect::<BTreeSet<_>>()!=o.ids||hash_pinned_artifact(&mut jar)?!=o.sha{
             return Err("Owned signed fixture receipt disagrees.");
         }
-        Ok(VerifiedFixture{offer:o.clone(),jar,root,entrypoint:v[7].into()})
-    }
-    fn activate_owned(s:&mut NativeReaderState,candidate:&InstallCandidate,verified:&mut VerifiedFixture)->Result<()>{
-        s.recheck_install_candidate(candidate,candidate.id())?;
-        let o=&candidate.offer;
-        if &verified.offer!=o||hash_file(&mut verified.jar)?!=o.sha||!verified.root.path().is_absolute(){return Err(INVALID);}
-        // Exact single native actor; no execution path exists outside this test.
-        let tx=db(s.db.transaction_with_behavior(TransactionBehavior::Immediate))?;
-        db(tx.execute("INSERT INTO extension_active(package,repo,signer,version,code,sha,library,jar_url,entrypoint,metadata)
-          VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
-          ON CONFLICT(package) DO UPDATE SET version=excluded.version,code=excluded.code,sha=excluded.sha,
-           library=excluded.library,jar_url=excluded.jar_url,entrypoint=excluded.entrypoint,metadata=excluded.metadata",
-          params![o.package,o.repo,o.signer,o.metadata.version,o.code,o.sha,o.metadata.library,o.metadata.jar_url,verified.entrypoint,package_json(&o.metadata)?]))?;
-        for id in &o.ids{
-            let owner:Option<String>=db(tx.query_row("SELECT package FROM extension_source WHERE id=?1",[id],|r|r.get(0)).optional())?;
-            if owner.as_deref().is_some_and(|p|p!=o.package){return Err("Source identity collision.");}
-            db(tx.execute("INSERT OR IGNORE INTO extension_source(id,package) VALUES(?1,?2)",params![id,o.package]))?;
-        }
-        db(tx.commit())?;Ok(())
+        Ok(VerifiedAdmission{owner:candidate.owner,offer:o.clone(),jar,root,artifact_path:path,entrypoint:v[7].into()})
     }
     #[test]
     fn native_registry_owned_signed_and_repository_dto(){
@@ -377,19 +408,29 @@ mod tests{
         }
         let data=bytes("v1");let candidate=s.review_install_candidate(None,PKG,&sha(&data)).unwrap();
         let mut verified=verify_owned(&candidate,&stage,&data,&java,&verifier).unwrap();
+        // A receipt tied to another private profile/instance cannot activate
+        // an identical offer, even though its bytes and signature are valid.
+        {
+            let other_profile=parent.path().join("native-reader-other-profile");
+            let (mut other,_)=crate::read_native_state_dispatch::open_private_reader(&other_profile).unwrap();
+            register(&mut other,REPO,&index,true);
+            let other_candidate=other.review_install_candidate(None,PKG,&sha(&data)).unwrap();
+            assert!(other.activate_verified_candidate(&other_candidate,other_candidate.id(),&mut verified).is_err());
+            assert!(active(&other,PKG).unwrap().is_none());
+        }
         let changed=fixture_index(&signer,PKG,106002,&ids);register(&mut s,REPO,&changed,false);
-        assert!(activate_owned(&mut s,&candidate,&mut verified).is_err());
+        assert!(s.activate_verified_candidate(&candidate,candidate.id(),&mut verified).is_err());
         assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],1);
         register(&mut s,REPO,&index,false);
         let candidate=s.review_install_candidate(Some(REPO),PKG,&sha(&data)).unwrap();
         // Force actual SQLite transaction abort after package insert and first
         // source insertion. No partial installed record or source survives.
         s.db.execute_batch("CREATE TEMP TRIGGER fail_second_source BEFORE INSERT ON extension_source WHEN NEW.id='9223372036854775807' BEGIN SELECT RAISE(ABORT,'fixture atomic rollback'); END;").unwrap();
-        assert!(activate_owned(&mut s,&candidate,&mut verified).is_err());
+        assert!(s.activate_verified_candidate(&candidate,candidate.id(),&mut verified).is_err());
         assert!(active(&s,PKG).unwrap().is_none());
         assert_eq!(s.registry_source_inventory().unwrap()["totalCount"],1);
         s.db.execute_batch("DROP TRIGGER fail_second_source;").unwrap();
-        activate_owned(&mut s,&candidate,&mut verified).unwrap();
+        s.activate_verified_candidate(&candidate,candidate.id(),&mut verified).unwrap();
         let sources=s.registry_source_inventory().unwrap();
         assert_eq!(sources["totalCount"],3);
         assert!(sources["nodes"].as_array().unwrap().iter().any(|r|r["id"]==i64::MIN.to_string()));
@@ -399,7 +440,7 @@ mod tests{
         assert_eq!(s.extension_catalogue(0,"fixture",None,&[],Some(true),true,false,None).unwrap()["totalCount"],1);
         let data=bytes("v2");let candidate=s.review_install_candidate(None,PKG,&sha(&data)).unwrap();
         let mut verified2=verify_owned(&candidate,&stage,&data,&java,&verifier).unwrap();
-        activate_owned(&mut s,&candidate,&mut verified2).unwrap();
+        s.activate_verified_candidate(&candidate,candidate.id(),&mut verified2).unwrap();
         register(&mut s,REPO,&index,false);assert!(s.review_install_candidate(None,PKG,&sha(&bytes("v1"))).is_err());
         let fewer=fixture_index(&signer,PKG,106003,&ids[..1]);register(&mut s,REPO,&fewer,false);
         assert!(s.review_install_candidate(None,PKG,&sha(&bytes("removed-source"))).is_err());
