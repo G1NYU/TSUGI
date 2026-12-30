@@ -242,7 +242,7 @@ impl NativeReaderActor{
   self.state.apply_local_import_with_stop(&self.downloads,review,&id,stop)
  }
     pub fn has_open_chapter(&self)->bool{self.session.is_some()}
-    pub fn has_download_work(&self)->bool{self.download_pending&&!self.session.as_ref().is_some_and(|s|s.manifest.is_some())}
+    pub fn has_download_work(&self)->bool{self.cleanup_review.is_none()&&self.download_pending&&!self.session.as_ref().is_some_and(|s|s.manifest.is_some())}
     pub fn close_for_other_engine(&mut self)->Result<()>{
         if self.has_open_chapter(){return Err("Close the current Reader chapter first.")}
         self.transport.close()
