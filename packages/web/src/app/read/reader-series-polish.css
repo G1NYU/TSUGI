@@ -121,7 +121,7 @@
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-chapter-list-item .tsugi-reader-icon { width:38px; min-height:44px; }
 .reader-series-inspector { scroll-margin-block-start:12px; }
 .reader-series-inspector .reader-series-details {
-  border-block-start:1px solid var(--tsugi-line); margin-block-start:24px; padding-block-start:20px;
+  border-block-start:0; margin-block-start:30px; padding-block-start:0;
 }
 .reader-series-inspector .reader-series-details h3 {
   font:var(--tsugi-type-header); font-size:18px; letter-spacing:var(--tsugi-tracking-header); color:var(--tsugi-ink);
@@ -138,7 +138,7 @@
 .reader-series-inspector .yomi-facts dd { font-size:14px; font-weight:550; text-align:end; }
 .reader-series-provider {
   display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-block-start:18px;
-  border-block-start:1px solid var(--tsugi-line); padding-top:12px; color:var(--tsugi-muted); font-size:13px;
+  border-block-start:0; padding-top:0; color:var(--tsugi-muted); font-size:13px;
 }
 @media (min-width:1051px) {
   :root[data-host='desktop'] .yomi-workspace .reader-manga-edition > .yomi-series-body {
@@ -190,7 +190,7 @@
 .reader-manga-edition [data-read-state='resume'] .reader-chapter-state { color:#c6cdf8;font-weight:650; }
 .reader-manga-edition [data-read-state='read'] .reader-chapter-state { color:#a5d6b1; }
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-chapter-release { font-size:13px; color:color-mix(in srgb,var(--tsugi-ink) 70%,var(--tsugi-muted)); }
-.reader-series-inspector .reader-series-progress { margin:0 0 24px;padding:0 0 20px; border-block-end:1px solid var(--tsugi-line);}
+.reader-series-inspector .reader-series-progress { margin:0 0 30px;padding:0; border-block-end:0;}
 .reader-series-progress h3 { margin:0 0 12px;color:var(--tsugi-ink);font-size:18px;font-weight:650; }
 .reader-series-progress > div {display:flex;align-items:baseline;justify-content:space-between;gap:12px;}
 .reader-series-progress strong { font-size:30px;font-weight:650;line-height:1.2;color:var(--tsugi-ink);font-variant-numeric:tabular-nums; }
@@ -200,13 +200,13 @@
 .reader-series-progress progress::-webkit-progress-value {background:#bbc4f2;}
 .reader-series-progress p { margin:0; color:var(--tsugi-muted);font-size:13px; }
 .reader-series-score-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;}
-.reader-series-score-grid > div {min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;border-block-end:1px solid var(--tsugi-line);font-size:13px;}
+.reader-series-score-grid > div {min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;border-block-end:0;font-size:13px;}
 .reader-series-score-grid > div strong {color:#f0ca82;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;}
 .reader-series-score-grid > div span {color:var(--tsugi-muted);}
 .reader-series-themes {display:flex;flex-wrap:wrap;gap:6px;}
 .reader-series-themes span {background:rgba(255,255,255,.055);padding:6px 9px;border-radius:4px;color:var(--tsugi-ink);font-size:12px;}
 .reader-series-publishers {margin:0;color:var(--tsugi-ink);font-size:14px;line-height:1.6;}
-.reader-series-related {display:flex;justify-content:space-between;gap:8px;align-items:center;padding:11px 0;border-block-end:1px solid var(--tsugi-line);font-size:14px;}
+.reader-series-related {display:flex;justify-content:space-between;gap:8px;align-items:center;padding:9px 0;border-block-end:0;font-size:14px;}
 .reader-series-related small {color:var(--tsugi-muted);font-size:12px;text-align:end;}
 @media (max-width:760px){.reader-series-ratings{margin-block:12px 0}.reader-series-score-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media (forced-colors:active){.reader-series-meta>.reader-series-status,.reader-series-ratings a,.reader-series-score-grid>div{border:1px solid ButtonBorder}.reader-series-ratings a strong,.reader-series-score-grid>div strong{color:LinkText}}
@@ -218,4 +218,11 @@
 }
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-series-chapters .tsugi-chapter-versions[open] > summary:not(:focus-visible) {
   box-shadow:none;
+}
+
+/* Use section spacing and type hierarchy rather than rules in the information rail.
+   Keep the desktop rail's vertical boundary and the actual reading progress bar. */
+:root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-series-inspector :is(.reader-series-progress,.reader-series-details,.reader-series-provider,.yomi-facts,.reader-series-score-grid>div,.reader-series-related,.yomi-series-synopsis) {
+  border-block-start:0;
+  border-block-end:0;
 }

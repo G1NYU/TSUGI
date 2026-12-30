@@ -37,7 +37,10 @@ export async function verifySeriesDesignPreview({browser,origin,installDesktopFi
   const separators=await table.locator('.tsugi-chapter-list-item, .tsugi-chapter-selection, .tsugi-reading-list-header, .reader-chapter-jump-disclosure').evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).borderBottomWidth));
   assert.ok(separators.every(width=>width==='0px'),'chapter rows and controls have no dividing lines');
   assert.notEqual(await saved.evaluate(el=>getComputedStyle(el).boxShadow),'none','resume tint/outline remains');
-  assert.equal(await read.locator('.reader-series-progress').evaluate(el=>getComputedStyle(el).borderBottomWidth),'1px','metadata rail remains separated');
+  const railLines=await read.locator('.reader-series-inspector :is(.reader-series-progress,.reader-series-details,.reader-series-provider,.yomi-facts,.reader-series-score-grid > div,.reader-series-related,.yomi-series-synopsis)').evaluateAll(nodes=>nodes.map(el=>[getComputedStyle(el).borderTopWidth,getComputedStyle(el).borderBottomWidth]));
+  assert.ok(railLines.every(([top,bottom])=>top==='0px'&&bottom==='0px'),'inspector has no horizontal section or row dividers');
+  const progress=await read.locator('.reader-series-progress progress').boundingBox();
+  assert.ok(progress.width>0&&progress.height>0,'functional reading progress bar remains visible');
   assert.ok(await hero.getByText('Yeong-Hun Jang',{exact:true}).isVisible());assert.ok(await hero.getByText('Jin-Hwan Park',{exact:true}).isVisible());assert.ok(await hero.getByText('Releasing',{exact:true}).isVisible());assert.ok(await hero.getByText('★ 83%',{exact:true}).isVisible());
   assert.ok(await hero.getByText('Manhwa',{exact:true}).isVisible());
   assert.equal(await hero.getByText(/published chapters/).count(),0,'not inferred from source chapter count');
@@ -55,6 +58,8 @@ export async function verifySeriesDesignPreview({browser,origin,installDesktopFi
    await table.locator('.tsugi-reading-list-header').evaluate(el=>el.scrollIntoView({block:'start'}));
    await port.evaluate(el=>el.scrollBy({top:-86,behavior:'instant'}));await page.mouse.move(2,2);
    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'series-chapters-'+width+'.png'),animations:'disabled'});
+   if(width===2048){await read.locator('.reader-series-score-grid').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));await page.mouse.move(2,2);
+     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'series-inspector-2048.png'),animations:'disabled'});}
   }
   await page.setViewportSize({width:2048,height:1124});
   await jump.locator('summary').click();
