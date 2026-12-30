@@ -157,7 +157,8 @@ it('reserves the final global billing slot atomically after simultaneous free ma
   let paid=0,freeAtBarrier=0,barrier=false;
   let release!:()=>void;
   const gate=new Promise<void>(resolve=>{release=resolve;});
-  const request=vi.fn(async(url:string)=>{
+  const request=vi.fn(async(input:RequestInfo|URL)=>{
+    const url=typeof input==='string'?input:input instanceof URL?input.href:input.url;
     if(new URL(url).pathname.endsWith('/manifest.json')){
       if(barrier){freeAtBarrier++;await gate;}
       return Response.json(manifest);
