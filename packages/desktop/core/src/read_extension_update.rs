@@ -754,6 +754,48 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "read-only repo-wide actual release asset verification; no installation or extension execution"]
+    fn keiyoushi_repo_wide_public_release_archives() {
+        let index = "https://github.com/keiyoushi/extensions/raw/repo/index.pb";
+        // Exact official release API asset digest/size independently fetched
+        // and actual redirect/bytes sampled from current index.pb/index.json.
+        let fixtures = [
+            ("0866b9c", "tachiyomi-zh.yibenmanhua-v1.6.0.apk", "b456060f4e3a828c64d73f73182077d7f29715065080f61200ead4505a4f599b", 60631),
+            ("0866b9c", "tachiyomi-zh.yibenmanhua-v1.6.0.jar", "9e6b42bd36138a96485e686ce221086de970b676befac7a3b9ef6b52f12de2e7", 148798),
+            ("0a06b5f-0", "tachiyomi-all.cloudinsect-v1.6.1.apk", "10788db0932fc7f5e4effc28f18e7fa8abaeda1f26bada8d22c1ed3a1f00f6c8", 66355),
+            ("0a06b5f-0", "tachiyomi-all.cloudinsect-v1.6.1.jar", "2ff6d5137c969490d4bab4a9febe944564a4fb14c9ce91b2f387d81e97880a0e", 140558),
+            ("0a06b5f-1", "tachiyomi-en.kingcomix-v1.6.3.apk", "46ca1966671b69e5a40cb0b2c74bd2bf624f497e614908b0512d6245f8cd4479", 83395),
+            ("0a06b5f-1", "tachiyomi-en.kingcomix-v1.6.3.jar", "e8b37f8f1e0274f07c1e85209570251d012781acd2f6d4944dd7bc60bf42fdaa", 147117),
+            ("0a06b5f-2", "tachiyomi-es.vcpvmp-v1.6.10.apk", "5d1519d5f10d1590dc4bdb6caa090f45313053470b2e5b341393ca6bae3a0ad6", 140195),
+            ("0a06b5f-2", "tachiyomi-es.vcpvmp-v1.6.10.jar", "742b7f941d31b6c001f85a264ad9afdd334f05f29b389981c396c242ec8d214c", 208418),
+            ("0a06b5f-3", "tachiyomi-pt.revistasequadrinhos-v1.6.1.apk", "47bd75d072c9d526a05d6a7f617223e3eb07bac494444cf98ebadfe311d00006", 80391),
+            ("0a06b5f-3", "tachiyomi-pt.revistasequadrinhos-v1.6.1.jar", "55763d14c5c4c6a0d8e80b663af246bb988d0763d6341a1e346437374c8ac9f3", 142760),
+            ("0d27d37", "tachiyomi-ja.wanpanman-v1.6.0.apk", "4673575a145052582759c711fe13468da225676d2c05abc729d16851c3bf0458", 76451),
+            ("0d27d37", "tachiyomi-ja.wanpanman-v1.6.0.jar", "2b0a37c9234243ba7d007e0a3f8eca9ded6363238b5b90de562d833dda7d71dc", 144172),
+            ("1284757-0", "tachiyomi-ar.eshadow-v1.6.3.apk", "9d317a2542ce908e1ede639e38f35e95d73eac6fb2f72a4a22b527038b16d4da", 99691),
+            ("1284757-0", "tachiyomi-ar.eshadow-v1.6.3.jar", "1a05442a16daa31b0203e2f9413d5b2a4a0a926aae37c53b482ed2550bb57bf1", 184976),
+            ("1284757-1", "tachiyomi-id.keikomik-v1.6.2.apk", "8279ab4c9c864901b7573bffec00fd529550025d0f65781f1e470ecdaa9b6272", 63375),
+            ("1284757-1", "tachiyomi-id.keikomik-v1.6.2.jar", "8074dc9aa85872d4b8fcbf93b81d6e63d225ebe207bbd89a5b514070738784e4", 159327),
+            ("19bb42f-0", "tachiyomi-be.anibel-v1.6.0.apk", "ad642cdf658daf25b99721fb9f571ee1099ba8d20619016d441dfbc17e234af9", 126679),
+            ("19bb42f-0", "tachiyomi-be.anibel-v1.6.0.jar", "e1e853c3c1f400306f477131eb982e957f2f13ade1091a9b827d81164473bbbf", 264390),
+            ("19bb42f-1", "tachiyomi-fr.animesama-v1.6.4.apk", "8502369b9568ac91afc939f63b607749eea7c65ea512f3dcd36436318f9576ca", 91235),
+            ("19bb42f-1", "tachiyomi-fr.animesama-v1.6.4.jar", "84bb55c949c7c320c5d5d2e0894574766151ecded30f31212d52016bdbe323f5", 169613),
+            ("19bb42f-2", "tachiyomi-ro.romanga-v1.6.69.apk", "f86b2a35497b2b24e63de55c7a42a679134d0d5f3d5c97c3c150510559d34c29", 107946),
+            ("19bb42f-2", "tachiyomi-ro.romanga-v1.6.69.jar", "92fdafd37315e527af760834761205322ad9feaf6feaf1ad262dbca1805a570c", 225936),
+            ("6f3cd49", "tachiyomi-de.mangatube-v1.6.3.apk", "c84986b06f9ac4ec76fd588ce33de70e96181146edb65ac2e986396b5ee9bea7", 75111),
+            ("6f3cd49", "tachiyomi-de.mangatube-v1.6.3.jar", "5b5c1d407782c3dac53439b9859710b25ed5f8fed17894f42cc850bf5149990b", 200857),
+        ];
+        for (tag, name, sha, size) in fixtures {
+            let suffix = if name.ends_with(".apk") { ".apk" } else { ".jar" };
+            let url = format!("https://github.com/keiyoushi/extensions/releases/download/{tag}/{name}");
+            let actual = download_candidate(index, &url, suffix).unwrap_or_else(|e| panic!("exact public release {tag}/{name}: {e}"));
+            assert_eq!(actual.len(), size, "{tag}/{name}");
+            assert_eq!(digest(&actual), sha, "{tag}/{name}");
+            eprintln!("PASS exact official Keiyoushi archive {tag}/{name} ({size} bytes)");
+        }
+    }
+
+    #[test]
     fn extension_upload_cookies_accept_only_the_pinned_private_session_pair() {
         const SESSION: &str = "JSESSIONID=node0123456789.node0; Path=/; HttpOnly; SameSite=Strict";
         const CSRF: &str = "suwayomi-basic-csrf=123e4567-e89b-42d3-a456-426614174000; Path=/; HttpOnly; SameSite=Strict";
