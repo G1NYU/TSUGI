@@ -89,7 +89,7 @@ int wmain(int argc,wchar_t**argv){
  try{
   require(argc==6&&std::wstring(argv[1])==L"--mango","fixture smoke arguments");
   std::wstring mode=argv[5];
-  require(mode==L"first"||mode==L"reuse"||mode==L"recover"||mode==L"wrong-manifest"||mode==L"bad-root-acl"||mode==L"bad-stage-acl"||mode==L"bad-bytes"||mode==L"bad-pending","exact fixture diagnostic mode");
+  require(mode==L"first"||mode==L"reuse"||mode==L"recover"||mode==L"wrong-manifest"||mode==L"bad-root-acl"||mode==L"bad-stage-acl"||mode==L"bad-bytes"||mode==L"bad-pending"||mode==L"long-path","exact fixture diagnostic mode");
   auto root=fs::absolute(argv[2]).lexically_normal();auto entries=load_manifest_tsv(argv[3]);
   require(entries.size()==256,"exact manifest entries");
   std::vector<Handle> pins;
@@ -108,16 +108,21 @@ int wmain(int argc,wchar_t**argv){
   std::printf("RUST_EQUIVALENT_ORIGINAL_PINS_OK count=%zu\n",pins.size());std::fflush(stdout);
 
   auto hostRoot=fs::absolute(argv[4]).lexically_normal();
-  require(hostRoot.filename()==L"native-reader-host-fixtures"&&hostRoot.parent_path().filename().wstring().rfind(L"TSUGI-native-reader-fixture-",0)==0,"exact disposable native root");
+  require(hostRoot.filename()==L"reader-host"&&hostRoot.parent_path().filename().wstring().rfind(L"TSUGI-native-reader-fixture-",0)==0,"exact disposable native root");
   Handle token;require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"standard parent token");
   auto info=tokeninfo(token.h,TokenUser);auto user=reinterpret_cast<TOKEN_USER*>(info.data())->User.Sid;
   auto who=sidstr(user);Sd rootAcl(L"O:"+who+L"D:P(A;OICI;FA;;;"+who+L")");
-  if(mode==L"first"){require(CreateDirectoryW(hostRoot.c_str(),&rootAcl.attrs)!=0,"fresh exact CurrentUser-style native host root");}
+  if(mode==L"first"||mode==L"long-path"){require(CreateDirectoryW(hostRoot.c_str(),&rootAcl.attrs)!=0,"fresh exact CurrentUser-style native host root");}
   std::vector<Entry> raw;for(auto& e:entries)raw.push_back({e.relative.c_str(),e.bytes,e.sha256.c_str()});
   const auto key=generation_key(pinned_manifest);
   require(key==L"kmczzrvlesowdn33fp4gdnsa7etbb5lrgb7eabwmx7yvaayhr3ta","independent exact full-digest base32 witness");
   const auto stage=hostRoot/(L"g-"+key),pending=hostRoot/(L"p-"+key);
   auto make=[&](const char* hash){return GenPtr(tsugi_reader_generation(root.c_str(),hostRoot.c_str(),hash,raw.data(),raw.size()),tsugi_reader_generation_free);};
+  if(mode==L"long-path"){
+    auto bad=make(pinned_manifest);
+    require(!bad&&tsugi_reader_last_phase()==17&&GetFileAttributesW(stage.c_str())==INVALID_FILE_ATTRIBUTES&&GetFileAttributesW(pending.c_str())==INVALID_FILE_ATTRIBUTES,"unsupported long profile refused before any stage/copy");
+    std::puts("PERSISTENT_LONG_PROFILE_EXPLICITLY_REFUSED");return 0;
+  }
   if(mode==L"wrong-manifest"){
     auto id=file_id(stage);std::string wrong(64,'0');auto bad=make(wrong.c_str());
     require(!bad&&file_id(stage)==id&&GetFileAttributesW(pending.c_str())==INVALID_FILE_ATTRIBUTES,"wrong manifest rejected without generation changes");

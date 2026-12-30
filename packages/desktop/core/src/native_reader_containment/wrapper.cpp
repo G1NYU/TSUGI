@@ -105,10 +105,13 @@ struct Generation {
    // This private fixture accepts only the exact independently verified
    // pruned package manifest. The Rust caller also deserializes and pins it.
    require(manifestSha&&std::string(manifestSha)=="53059cc6ab249d61b77b2bf861b640f92610f571307e4006ccbff15003078ee6"&&
-      entries&&count==256&&source.is_absolute()&&hostRoot.is_absolute()&&source==source.lexically_normal()&&hostRoot==hostRoot.lexically_normal()&&hostRoot.filename()==L"native-reader-host-fixtures"&&source!=hostRoot,"exact fixture manifest generation");
+      entries&&count==256&&source.is_absolute()&&hostRoot.is_absolute()&&source==source.lexically_normal()&&hostRoot==hostRoot.lexically_normal()&&hostRoot.filename()==L"reader-host"&&source!=hostRoot,"exact fixture manifest generation");
    Handle token;require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"parent token");
    require(tokenword(token.h,TokenElevation)==0&&tokenword(token.h,TokenIsAppContainer)==0&&integrity(token.h)==SECURITY_MANDATORY_MEDIUM_RID&&!admin_enabled(token.h),"genuine non-elevated medium parent");
    auto info=tokeninfo(token.h,TokenUser);auto user=reinterpret_cast<TOKEN_USER*>(info.data())->User.Sid;
+   phase=17;
+   require(hostRoot.native().size()<MAX_PATH-12&&(source/L"manifest.json").native().size()<MAX_PATH,"native fixture root/source manifest path exceeds reviewed Windows limit");
+   phase=3;
    // Independently bind the exact source manifest hash; Rust owns all original
    // source path pins and typed entry admission throughout this constructor.
    Handle sourceManifest(CreateFileW((source/L"manifest.json").c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
@@ -117,15 +120,8 @@ struct Generation {
    require(digest_file(sourceManifest.h,mi.nFileSizeLow)==manifestSha,"exact original manifest digest");
    phase=4;
    root_pin=pin_directory(hostRoot);verify_host_root(root_pin.h,user);
-   profile=std::make_unique<Profile>(stable_profile_name(root_pin.h,user));
    const auto key=generation_key(manifestSha);
    stage=hostRoot/(L"g-"+key);
-   auto u=sidstr(user),app=sidstr(profile->sid);
-   auto base=L"O:"+u+L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;"+u+L")";
-   Sd readAcl(base+L"(A;OICI;GRGX;;;"+app+L")");
-   dataAcl=base+L"(A;OICI;0x1301bf;;;"+app+L")S:(ML;OICI;NW;;;LW)";
-   BOOL present=FALSE,defaulted=FALSE;PACL dacl=nullptr;
-   require(GetSecurityDescriptorDacl(readAcl.p,&present,&dacl,&defaulted)!=0&&present&&dacl,"stage DACL");
    std::set<std::wstring> aliases;uint64_t total=0;
    for(size_t i=0;i<count;i++){
      auto e=entries[i];require(e.relative&&e.sha&&relative(e.relative)&&hex_digest(e.sha)&&e.size<=256ull*1024*1024&&total<=512ull*1024*1024-e.size,"owned manifest bounds");
@@ -137,14 +133,29 @@ struct Generation {
    require(sourceName.rfind(hostName,0)!=0&&hostName.rfind(sourceName,0)!=0,"disjoint native source and stage roots");
    // Report only numeric path geometry, never user paths. The old literal
    // hex component could push an otherwise valid bundle past MAX_PATH.
-   size_t oldLongest=0,compactLongest=0;
+   size_t oldLongest=0,compactLongest=0,compactDirLongest=0,sourceLongest=0;
    const auto oldPending=hostRoot/(L".pending-"+std::wstring(manifestSha,manifestSha+64));
    const auto compactPending=hostRoot/(L"p-"+key);
    for(auto& e:manifest){
      oldLongest=(std::max)(oldLongest,(oldPending/e.relative).native().size());
-     compactLongest=(std::max)(compactLongest,(compactPending/e.relative).native().size());
+     auto target=compactPending/e.relative;
+     compactLongest=(std::max)(compactLongest,target.native().size());
+     compactDirLongest=(std::max)(compactDirLongest,target.parent_path().native().size());
+     sourceLongest=(std::max)(sourceLongest,(source/e.relative).native().size());
    }
-   std::printf("manifest generation path geometry: old_hex_max_chars=%zu compact_max_chars=%zu\n",oldLongest,compactLongest);
+   std::printf("manifest generation path geometry: old_hex_max_chars=%zu compact_max_chars=%zu compact_dir_max_chars=%zu source_max_chars=%zu\n",oldLongest,compactLongest,compactDirLongest,sourceLongest);
+   // Explicitly refuse before creating an OS profile, pending stage or
+   // copying any bytes when the exact native-owned profile is too long for
+   // the currently reviewed DOS-path controller. No global path policy.
+   phase=17;
+   require(compactLongest<MAX_PATH&&compactDirLongest<MAX_PATH-12&&sourceLongest<MAX_PATH,"manifest generation path exceeds reviewed Windows limit");
+   profile=std::make_unique<Profile>(stable_profile_name(root_pin.h,user));
+   auto u=sidstr(user),app=sidstr(profile->sid);
+   auto base=L"O:"+u+L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;"+u+L")";
+   Sd readAcl(base+L"(A;OICI;GRGX;;;"+app+L")");
+   dataAcl=base+L"(A;OICI;0x1301bf;;;"+app+L")S:(ML;OICI;NW;;;LW)";
+   BOOL present=FALSE,defaulted=FALSE;PACL dacl=nullptr;
+   require(GetSecurityDescriptorDacl(readAcl.p,&present,&dacl,&defaulted)!=0&&present&&dacl,"stage DACL");
    const DWORD exists=GetFileAttributesW(stage.c_str());
    if(exists==INVALID_FILE_ATTRIBUTES){
      const auto error=GetLastError();require(error==ERROR_FILE_NOT_FOUND||error==ERROR_PATH_NOT_FOUND,"generation lookup failed");

@@ -77,7 +77,7 @@ public static class TsugiWorkerDesktop {
     $manifest.files | ForEach-Object { '{0}' -f ($_.path + [char]9 + [string]$_.bytes + [char]9 + $_.sha256) } | Set-Content -LiteralPath $manifestTsv -Encoding ascii
     $fixtureProfile=Join-Path $env:TEMP ('TSUGI-native-reader-fixture-'+[Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $fixtureProfile | Out-Null
-    $hostRoot=Join-Path $fixtureProfile 'native-reader-host-fixtures'
+    $hostRoot=Join-Path $fixtureProfile 'reader-host'
     $seenWitness=@()
     foreach($mode in @('first','reuse','recover','wrong-manifest','bad-root-acl','bad-stage-acl','reuse','bad-bytes','bad-pending')){
         # Real separate native processes, same exact disposable user and
@@ -104,6 +104,15 @@ public static class TsugiWorkerDesktop {
             }
             if(-not ($out -contains $expected) -or ($out -match 'PERSISTENT_GENERATION_ACTUAL_INVENTORY_JOB0_OK')){throw "Missing fail-closed generation witness: $mode"}
         }
+    }
+    $longProfile=Join-Path $env:TEMP ('TSUGI-native-reader-fixture-'+[Guid]::NewGuid().ToString('N')+('x'*40))
+    New-Item -ItemType Directory -Path $longProfile|Out-Null
+    $longRoot=Join-Path $longProfile 'reader-host'
+    $longOut=@(& $exe --mango $javaRoot $manifestTsv $longRoot 'long-path' 2>&1)
+    $longCode=$LASTEXITCODE
+    $longOut|ForEach-Object {Write-Host $_}
+    if($longCode -ne 0 -or -not ($longOut -contains 'PERSISTENT_LONG_PROFILE_EXPLICITLY_REFUSED') -or ($longOut -match 'PERSISTENT_GENERATION_ACTUAL_INVENTORY_JOB0_OK')){
+        throw 'Unsupported long native-owned profile was not explicitly refused before staging'
     }
     if($seenWitness.Count -ne 4 -or $seenWitness[0].copied -ne 199626003 -or @($seenWitness|Select-Object -Skip 1|Where-Object {$_.copied -ne 0}).Count -ne 0 -or
        @($seenWitness|ForEach-Object {$_.profile}|Select-Object -Unique).Count -ne 1 -or

@@ -1,7 +1,7 @@
 name: Private native Reader immutable persistent generation actual restart
 on:
   push:
-    branches: [research/tsugi-reader-persistent-generation-lab-compact]
+    branches: [research/tsugi-reader-persistent-generation-lab-short-root]
 permissions:
   contents: read
   actions: read
@@ -22,7 +22,7 @@ jobs:
         working-directory: tools/reader-persistent-generation-lab
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/wrapper.cpp).Trim() -cne '6c835310130f312314b9f01e6f8d2b4f73daa8a1' -or (git rev-parse HEAD^).Trim() -cne 'e406db046080f752a983c04baee01b74b535911d') {throw 'Wrong controller source'}
+          if ((git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/wrapper.cpp).Trim() -cne 'd495662b44fd90dc1bf5c004e7354f3488d586e8' -or (git rev-parse HEAD^).Trim() -cne 'aa3a69feaf327df54392eb8311ebf805df23e07a') {throw 'Wrong controller source'}
           foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
             $tokens=$null; $errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
@@ -67,7 +67,7 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
             if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
           }
-          if ((git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/wrapper.cpp).Trim() -cne '6c835310130f312314b9f01e6f8d2b4f73daa8a1' -or (git rev-parse HEAD^).Trim() -cne 'e406db046080f752a983c04baee01b74b535911d') {throw 'Reusable controller source changed'}
+          if ((git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD:packages/desktop/core/src/native_reader_containment/wrapper.cpp).Trim() -cne 'd495662b44fd90dc1bf5c004e7354f3488d586e8' -or (git rev-parse HEAD^).Trim() -cne 'aa3a69feaf327df54392eb8311ebf805df23e07a') {throw 'Reusable controller source changed'}
           & .\standard-parent.ps1
       - uses: actions/upload-artifact@v4
         if: always()
