@@ -1,0 +1,108 @@
+# Draft job for the exact same-run canonical candidate workflow.
+# The workflow producer must provide actual integer IDs/digests and exact renderer source.
+# Package only; no release upload, tag or public update metadata.
+  package:
+    needs: [native-app, machine-helper]
+    runs-on: windows-2025
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: 3988e3451464d430574943640a93e15915d86d97
+          path: policy-immutable
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Fetch exact same-run native and static helper outputs and approved renderer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIVE_ID: ${{ needs.native-app.outputs.app_id }}
+          NATIVE_DIGEST: ${{ needs.native-app.outputs.app_digest }}
+          HELPER_ID: ${{ needs.machine-helper.outputs.helper_id }}
+          HELPER_DIGEST: ${{ needs.machine-helper.outputs.helper_digest }}
+          # Producer-approved renderer pin supplied by enclosing workflow env.
+        run: |
+          $ErrorActionPreference='Stop'
+          function Fetch-Exact([string]$Id,[string]$Name,[string]$Digest,[string]$Run,[string]$Commit,[string]$Dest) {
+            $Digest=$Digest -replace '^sha256:',''
+            if ($Id -cnotmatch '^[1-9][0-9]+$' -or $Run -cnotmatch '^[1-9][0-9]+$' -or $Digest -cnotmatch '^[0-9a-f]{64}$' -or $Commit -cnotmatch '^[0-9a-f]{40}$') {throw 'Invalid artifact pin'}
+            $meta=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$Id" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or [string]$meta.id -cne $Id -or $meta.name -cne $Name -or $meta.digest -cne "sha256:$Digest" -or $meta.expired -or [string]$meta.workflow_run.id -cne $Run -or $meta.workflow_run.head_sha -cne $Commit) {throw "Wrong artifact $Name"}
+            $zip=Join-Path $env:RUNNER_TEMP "$Name.zip"
+            curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o $zip "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$Id/zip"
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $zip).Length -ne $meta.size_in_bytes -or (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant() -cne $Digest) {throw "Artifact archive mismatch $Name"}
+            Expand-Archive -LiteralPath $zip -DestinationPath $Dest
+          }
+          Fetch-Exact $env:NATIVE_ID 'native-reader-production-app' $env:NATIVE_DIGEST $env:GITHUB_RUN_ID $env:GITHUB_SHA 'native-output'
+          Fetch-Exact $env:HELPER_ID 'native-reader-parity-machine-helper' $env:HELPER_DIGEST $env:GITHUB_RUN_ID $env:GITHUB_SHA 'machine-helper'
+          Fetch-Exact $env:RENDERER_ID $env:RENDERER_NAME $env:RENDERER_DIGEST $env:RENDERER_RUN $env:RENDERER_SOURCE 'renderer-output'
+          $prior=gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/v1.1.11" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $prior.id -ne 503955243 -or $prior.target_commitish -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or $prior.draft -or $prior.prerelease -or $prior.assets.Count -ne 3) {throw 'Public predecessor changed'}
+          $pins=@{
+            'Tsugi-windows-x64.zip'=@('58e3be8450b24cc046c18cb92b74602bd347482fab2afafbd49e60c177518b03',221138836)
+            'Tsugi-windows-x64-setup.exe'=@('ed8b3e6dc962944010d93a1e8f2e8a944abe662540ebb0a0f8f9941c323be47b',218077496)
+            'SHA256SUMS.txt'=@('a39c8cf664a65b6a1b10f062502f11ba84030df436bd46a5d852f43ab0a084b4',184)
+          }
+          New-Item -ItemType Directory -Path predecessor|Out-Null
+          foreach ($name in $pins.Keys) {
+            $pin=$pins[$name];$rows=@($prior.assets | Where-Object {$_.name -ceq $name})
+            if ($rows.Count -ne 1 -or $rows[0].digest -cne "sha256:$($pin[0])" -or $rows[0].size -ne $pin[1]) {throw "Predecessor asset metadata changed $name"}
+            $out=Join-Path predecessor $name
+            curl.exe --fail --location --silent --show-error --retry 2 -o $out "https://github.com/G1NYU/TSUGI/releases/download/v1.1.11/$name"
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $out).Length -ne $pin[1] -or (Get-FileHash -LiteralPath $out).Hash.ToLowerInvariant() -cne $pin[0]) {throw "Predecessor file differs $name"}
+          }
+          exit 0
+      - name: Assemble verified actual native payload; no old server setup
+        env:
+          NATIVE_ID: ${{ needs.native-app.outputs.app_id }}
+          NATIVE_DIGEST: ${{ needs.native-app.outputs.app_digest }}
+          HELPER_ID: ${{ needs.machine-helper.outputs.helper_id }}
+          HELPER_DIGEST: ${{ needs.machine-helper.outputs.helper_digest }}
+        run: |
+          $ErrorActionPreference='Stop'
+          & tools/reader-cutover-lab/assemble-native-transition-package.ps1 -NativeRoot native-output -RendererRoot renderer-output -RendererArtifactId $env:RENDERER_ID -RendererArtifactSha256 ($env:RENDERER_DIGEST -replace '^sha256:','') -RendererSourceCommit $env:RENDERER_SOURCE -PreviousZip predecessor/Tsugi-windows-x64.zip -PolicyCheckout policy-immutable -Stage stage -Work "$env:RUNNER_TEMP/native-reader-stage-work" -Receipt NATIVE-READER-PACKAGE-RECEIPT.json
+          $r=Get-Content -LiteralPath NATIVE-READER-PACKAGE-RECEIPT.json -Raw | ConvertFrom-Json
+          & packages/desktop/scripts/verify-kai-stage.ps1 -Stage stage -Version '1.1.12' -MachineUpdater machine-helper/TsugiMachineUpdater.exe -MachineUpdaterManifest machine-helper/MACHINE-HELPER-INFO.json -NativeReaderTransition -NativeReaderStubClassSha256 $r.stub_class_sha256 -NativeReaderStubScriptSha256 $r.stub_script_sha256
+          @{repository=$env:GITHUB_REPOSITORY;commit=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;ref=$env:GITHUB_REF;native_artifact=$env:NATIVE_ID;native_digest=$env:NATIVE_DIGEST;helper_artifact=$env:HELPER_ID;helper_digest=$env:HELPER_DIGEST;renderer_artifact=$env:RENDERER_ID;renderer_digest=$env:RENDERER_DIGEST;renderer_source=$env:RENDERER_SOURCE;redo_manifest_sha256=(Get-FileHash stage/current/reader-redo-source/PACKAGE-MANIFEST.json).Hash.ToLowerInvariant();predecessor_zip_sha256='58e3be8450b24cc046c18cb92b74602bd347482fab2afafbd49e60c177518b03';research_only=$true} | ConvertTo-Json | Set-Content PACKAGE-INPUTS-INFO.json -Encoding utf8
+          exit 0
+      - name: Compile real normal installer and ZIP
+        run: |
+          $ErrorActionPreference='Stop'
+          $compiler=Join-Path $env:RUNNER_TEMP 'native-reader-inno'
+          & packages/desktop/scripts/prepare-kai-inno.ps1 -Destination $compiler
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip=[IO.Path]::GetFullPath('Tsugi-windows-x64.zip')
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path stage).Path,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
+          & packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip $zip -OutputDir installer-output -Compiler (Join-Path $compiler 'ISCC.exe') -Version 1.1.12 -MachineUpdater machine-helper/TsugiMachineUpdater.exe -MachineUpdaterManifest machine-helper/MACHINE-HELPER-INFO.json
+          Copy-Item -LiteralPath $zip,'NATIVE-READER-PACKAGE-RECEIPT.json','PACKAGE-INPUTS-INFO.json','machine-helper/MACHINE-HELPER-INFO.json','machine-helper/MACHINE-IMPORTS.txt' -Destination installer-output
+          "$((Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant())  Tsugi-windows-x64.zip" | Add-Content -LiteralPath installer-output/SHA256SUMS.txt -Encoding ascii
+          exit 0
+      - name: Actual disposable standard-account install, upgrade, repair, uninstall and portable launch
+        run: |
+          $ErrorActionPreference='Stop'
+          $setup='installer-output/Tsugi-windows-x64-setup.exe'
+          $zip='installer-output/Tsugi-windows-x64.zip'
+          $previous='predecessor/Tsugi-windows-x64-setup.exe'
+          & packages/desktop/scripts/test-kai-installer-visual.ps1 -Installer $setup -EvidenceDir installer-output/native-visual
+          & packages/desktop/scripts/test-tsugi-standard-installer.ps1 -Installer $setup -PortableZip $zip -Version 1.1.12 -PreviousInstaller $previous -PreviousVersion 1.1.11 -EvidenceDir installer-output/native-install-current-upgrade
+          & packages/desktop/scripts/test-tsugi-standard-installer.ps1 -Installer $setup -PortableZip $zip -Version 1.1.12 -EvidenceDir installer-output/native-install-fresh-repair
+          & packages/desktop/scripts/test-tsugi-installer.ps1 -Installer $setup -PortableZip $zip -Version 1.1.12 -PreviousInstaller $previous -PreviousVersion 1.1.11 -AllUsers -MachineDefault
+          & packages/desktop/scripts/test-kai-native-launch.ps1 -PortableZip $zip -Version 1.1.12 -EvidenceDir installer-output/native-launch
+          exit 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-v1.1.12-private-reader-parity-windows-x64
+          path: installer-output
+          if-no-files-found: error
+          retention-days: 7
