@@ -69,6 +69,17 @@ class Fixture(BaseHTTPRequestHandler):
         parts=urllib.parse.urlsplit(self.path);q=urllib.parse.parse_qs(parts.query);path=parts.path
         if self.headers.get("Host") not in (host,host+":443"):return self.output(421,{})
         seen.append(path)
+        # Optional dynamic genre metadata requested by the publisher's ordinary search path.
+        if name=="mangadna" and path=="/":
+            return self.output(200,'<a href="/genre/fixture-genre">Fixture Genre</a>',"text/html; charset=utf-8")
+        if name=="atsumaru" and path=="/api/explore/availableFilters":
+            return self.output(200,{"genres":[{"id":"fixture-genre","name":"Fixture Genre"}],"tags":[],"types":[],"statuses":[]})
+        if name=="mangabuddy" and path=="/genres":
+            return self.output(200,{"data":{"items":[{"name":"Fixture Genre","slug":"fixture-genre"}]}})
+        if name=="inkora" and path=="/manhwa/index/genres":
+            return self.output(200,{"genres":[{"name":"Fixture Genre","slug":"fixture-genre"}]})
+        if name=="mangago" and path=="/genre/all/":
+            return self.output(200,'<div id="genre_panel"><div class="genre_select_div" _id="Fixture Genre"></div></div>',"text/html; charset=utf-8")
         # Match only each source's normal catalogue routes; authored fixture metadata.
         if name=="atsumaru" and path=="/api/home2/popular":
             offset=int(q.get("offset",["0"])[0]);assert q.get("limit")==["40"]
@@ -180,7 +191,15 @@ try:
         result=call("POST",root+"search",{"page":1,"query":"Fixture Second"})
         check(result,2);assert not result["hasNextPage"]
         print("PUBLISHER_EXACT_SOURCE_CATALOGUE_OK "+name+" "+SOURCE,flush=True)
-    allowed={"atsumaru":{"/api/home2/popular","/collections/manga/documents/search"},"mangabuddy":{"/titles/search"},"mangadna":{"/manga/page/1","/manga/page/2","/search"},"kuramanga":{"/","/search"},"flamecomics":{"/","/_next/data/fixture-build/browse.json","/_next/data/fixture-build/latest.json"},"goda":{"/hots/page/1","/hots/page/2","/s/Fixture%20Second"},"inkora":{"/manhwa/index/advanced-search"},"mangago":{"/genre/all/1/","/genre/all/2/","/r/l_search"},"mangakakalot":{"/manga-list/hot-manga","/search"},"readcomicsonlinelol":{"/comics","/api/comics/browse"}}
+        if name in ("mangadna","atsumaru","mangabuddy","inkora","mangago"):
+            until=time.monotonic()+6
+            while True:
+                filters=call("GET",root+"filters")["filters"]
+                if "Fixture Genre" in json.dumps(filters):break
+                assert time.monotonic()<until,("fixture genre not exposed",filters)
+                time.sleep(0.15)
+            print("PUBLISHER_AUTHORED_DYNAMIC_GENRE_OK "+name+" "+SOURCE,flush=True)
+    allowed={"atsumaru":{"/api/home2/popular","/collections/manga/documents/search","/api/explore/availableFilters"},"mangabuddy":{"/titles/search","/genres"},"mangadna":{"/manga/page/1","/manga/page/2","/search","/"},"kuramanga":{"/","/search"},"flamecomics":{"/","/_next/data/fixture-build/browse.json","/_next/data/fixture-build/latest.json"},"goda":{"/hots/page/1","/hots/page/2","/s/Fixture%20Second"},"inkora":{"/manhwa/index/advanced-search","/manhwa/index/genres"},"mangago":{"/genre/all/1/","/genre/all/2/","/r/l_search","/genre/all/"},"mangakakalot":{"/manga-list/hot-manga","/search"},"readcomicsonlinelol":{"/comics","/api/comics/browse"}}
     assert set(seen)==allowed[name],seen
     print("PUBLISHER_SYNTHETIC_CATALOGUE_PAGINATION_SEARCH_OK "+name,flush=True)
 except BaseException:
