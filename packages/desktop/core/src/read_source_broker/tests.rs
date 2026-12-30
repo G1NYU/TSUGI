@@ -14,7 +14,7 @@ use ureq::{
 const SOURCE:&str="9007199254740995";
 const HOST:&str="fixture.example.com";
 fn route(path:&'static str, methods:&'static [Method], kind:Kind, max_response:usize)->Route {
-    Route{host:HOST.to_owned(),path:path.to_owned(),methods,query_keys:&["q","page"],post_keys:if methods.contains(&Method::Post){&["q"]}else{&[]},kind,max_response}
+    Route{host:HOST.to_owned(),path:path.to_owned(),methods,query_keys:&["q","page"],post_keys:if methods.contains(&Method::Post){&["q"]}else{&[]},kind,max_response,referrer_paths:&[],allow_rsc:false}
 }
 fn policy()->Policy {
     Policy::new(SOURCE,vec![
@@ -35,7 +35,7 @@ fn never(_: &str,_:Duration,_:usize)->Attempt { panic!("rejected request reached
 fn exact_provider_route_admission_without_any_fetch() {
     // Current official Inkora public catalogue shape (metadata only, never contacted).
     let p=Policy::new("3924688286823005722",vec![Route{host:"api.spacely.tech".to_owned(),path:"/manhwa/index/advanced-search".to_owned(),methods:&[Method::Get],
-        query_keys:&["page","per_page","q","types","status","demographics","genres","genres_mode","sort","order"],post_keys:&[],kind:Kind::Document,max_response:MAX_DOCUMENT}],
+        query_keys:&["page","per_page","q","types","status","demographics","genres","genres_mode","sort","order"],post_keys:&[],kind:Kind::Document,max_response:MAX_DOCUMENT,referrer_paths:&[],allow_rsc:false}],
         vec!["inkora.spacely.tech".to_owned()],Duration::from_millis(500)).unwrap();
     assert!(p.route("https://api.spacely.tech/manhwa/index/advanced-search?page=1&per_page=24&sort=follows&order=desc",Method::Get).is_ok());
     assert!(p.route("https://api.spacely.tech/manhwa/index/read/private",Method::Get).is_err());
@@ -59,8 +59,8 @@ fn exact_provider_route_admission_without_any_fetch() {
     let url=format!("https://{HOST}/catalogue");
     let bad_headers=[
         ("Authorization","Bearer fixture"),("Cookie","fixture=x"),("Proxy-Authorization","Basic fixture"),
-        ("Host","fixture.example.com"),("X-API-Key","fixture"),("Accept-Encoding","gzip"),
-        ("Transfer-Encoding","chunked"),("Connection","close"),("User-Agent","browser"),
+        ("Host","fixture.example.com"),("X-API-Key","fixture"),("Accept-Encoding","gzip\r\nX-Injected: x"),
+        ("Transfer-Encoding","chunked"),("Connection","close"),("User-Agent","browser\nspoof"),("Content-Length","99"),("RSC","1"),
         ("Referer","https://others.example.com/"),("Origin","https://fixture.example.com/path"),
         ("Accept","a\r\nb")
     ];
@@ -186,7 +186,7 @@ impl Fixture {
                 assert_eq!(headers.get("host").map(String::as_str),Some(HOST));
                 assert_eq!(headers.get("accept-encoding").map(String::as_str),Some("identity"));
                 assert_eq!(headers.get("user-agent").map(String::as_str),Some("TSUGI Reader"));
-                for key in ["authorization","cookie","proxy-authorization","x-api-key"] {assert!(!headers.contains_key(key));}
+                for key in ["authorization","cookie","proxy-authorization","x-api-key","sec-fetch-site","sec-fetch-mode","sec-fetch-dest","sec-fetch-user","sec-ch-ua","sec-ch-ua-mobile","sec-ch-ua-platform","cache-control","pragma"] {assert!(!headers.contains_key(key));}
                 for (key,value) in plan.required_headers {assert_eq!(headers.get(&key),Some(&value));}
                 let length=headers.get("content-length").map(|v|v.parse::<usize>().unwrap()).unwrap_or(0);
                 assert_eq!(length,plan.body.len());let mut b=vec![0;length];tls.read_exact(&mut b).unwrap();assert_eq!(b,plan.body);
@@ -221,7 +221,7 @@ fn real_tls_owned_fixture_preserves_approved_headers_body_and_rate() {
     let start=Instant::now();
     let reply=b.execute_with(&req,&[],&c,|h,d,l|f.agent(h,d,l)).unwrap();
     assert_eq!(reply.source,SOURCE);assert_eq!(reply.seq,1);assert_eq!(reply.status,200);assert_eq!(reply.mime.as_deref(),Some("application/json"));assert_eq!(reply.body,br#"{"title":"Fixture"}"#);
-    let req=request(2,"POST",&format!("https://{HOST}/search"),serde_json::json!([{"name":"Content-Type","value":"application/json"}]),body.len());
+    let req=request(2,"POST",&format!("https://{HOST}/search"),serde_json::json!([{"name":"Content-Type","value":"application/json; charset=utf-8"},{"name":"Content-Length","value":body.len().to_string()}]),body.len());
     let reply=b.execute_with(&req,body,&c,|h,d,l|f.agent(h,d,l)).unwrap();assert_eq!(reply.seq,2);assert_eq!(reply.body,br#"{"filtered":true}"#);
     assert!(start.elapsed()>=Duration::from_millis(250));
     f.finish(2);println!("BROKER_REAL_TLS_AUTHORED_HEADERS_JSON_RATE_OK");
@@ -354,9 +354,9 @@ fn raw_wire_incremental_headers_framing_and_absolute_bytes(){
 }
 fn defs()->Vec<RouteDefinition>{
     vec![
-        RouteDefinition{destination:0,relative_path:"/catalogue",methods:&[Method::Get],query_keys:&["q","page"],post_keys:&[],kind:Kind::Document,max_response:64,operations:&[ReaderOp::Catalogue]},
-        RouteDefinition{destination:0,relative_path:"/title/{id}",methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Document,max_response:64,operations:&[ReaderOp::Details]},
-        RouteDefinition{destination:0,relative_path:"/page/{id}",methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Image,max_response:1024,operations:&[ReaderOp::Image]},
+        RouteDefinition{destination:0,relative_path:"/catalogue",methods:&[Method::Get],query_keys:&["q","page"],post_keys:&[],kind:Kind::Document,max_response:64,operations:&[ReaderOp::Catalogue],referrer_paths:&[],allow_rsc:false},
+        RouteDefinition{destination:0,relative_path:"/title/{id}",methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Document,max_response:64,operations:&[ReaderOp::Details],referrer_paths:&[],allow_rsc:false},
+        RouteDefinition{destination:0,relative_path:"/page/{id}",methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Image,max_response:1024,operations:&[ReaderOp::Image],referrer_paths:&[],allow_rsc:false},
     ]
 }
 fn binding(generation:u64)->ActorBinding{ActorBinding{source:SOURCE.parse().unwrap(),package_sha256:[7;32],generation}}
@@ -409,3 +409,53 @@ fn native_approved_config_scope_and_operation_route_actual_callback_wire(){
     println!("BROKER_NATIVE_APPROVED_BASE_ACTOR_OP_SCOPE_AND_REAL_V2_CALLBACK_OK");
 }
 
+
+#[test]
+fn actual_tls_normalizes_source_headers_and_binds_exact_native_referrer_rsc(){
+    let source=SourceBroker::from_registered(SOURCE.parse().unwrap(),[7;32],&[format!("https://{HOST}/reader")],&[format!("https://{HOST}")],
+        vec![RouteDefinition{destination:0,relative_path:"/title/{id}",methods:&[Method::Get],query_keys:&[],post_keys:&[],
+            kind:Kind::Document,max_response:64,operations:&[ReaderOp::Details],referrer_paths:&["/reader/chapter/{id}"],allow_rsc:true}],
+        Duration::from_millis(250)).unwrap();
+    let actor=binding(7);let deadline=Instant::now()+Duration::from_secs(8);
+    let exact=format!("https://{HOST}/reader/chapter/ch-1");
+    assert!(source.begin_with_referrer(actor.clone(),41,ReaderOp::Details,Some("https://other.example.com/reader/chapter/ch-1"),deadline).is_err());
+    assert!(source.begin_with_referrer(actor.clone(),41,ReaderOp::Details,Some(&format!("https://{HOST}/outside/ch-1")),deadline).is_err());
+    let op=source.begin_with_referrer(actor.clone(),41,ReaderOp::Details,Some(&exact),deadline).unwrap();
+    let url=format!("https://{HOST}/reader/title/book1");
+    let c=AtomicBool::new(false);
+    for (seq,hdr) in [
+        (1,serde_json::json!([{"name":"Referer","value":format!("https://{HOST}/reader/chapter/ch-2")} ])),
+        (2,serde_json::json!([{"name":"RSC","value":"2"}])),
+        (3,serde_json::json!([{"name":"Cookie","value":"fixture=forbidden"}])),
+    ]{
+        let meta=request(seq,"GET",&url,hdr,0);
+        let frame=callback_frame(&actor,41,ReaderOp::Details,seq,&meta,&[]);
+        assert_eq!(op.callback_with(&actor,&frame,&c,never).unwrap().refusal,Some(Failure::Rejected));
+    }
+    let mut plan=plan("GET /reader/title/book1 HTTP/1.1","200 OK","Content-Type: application/json\r\n",b"{}");
+    plan.required_headers=vec![("referer".into(),exact.clone()),("origin".into(),format!("https://{HOST}")),("rsc".into(),"1".into()),("accept-language".into(),"en".into())];
+    let f=Fixture::start(vec![plan]);
+    let meta=request(4,"GET",&url,serde_json::json!([
+        {"name":"User-Agent","value":"synthetic source browser value (not forwarded)"},
+        {"name":"Accept-Encoding","value":"gzip, br, zstd"},
+        {"name":"Cache-Control","value":"max-age=600"},
+        {"name":"Sec-Fetch-Site","value":"same-origin"},
+        {"name":"Sec-Fetch-Mode","value":"cors"},
+        {"name":"Sec-Ch-Ua","value":"synthetic UA"},
+        {"name":"Content-Length","value":"0"},
+        {"name":"Referer","value":exact},
+        {"name":"Origin","value":format!("https://{HOST}")},
+        {"name":"RSC","value":"1"},
+        {"name":"Accept-Language","value":"en"}
+    ]),0);
+    let frame=callback_frame(&actor,41,ReaderOp::Details,4,&meta,&[]);
+    let reply=op.callback_with(&actor,&frame,&c,|h,d,l|f.agent(h,d,l)).unwrap();
+    assert_eq!(reply.refusal,None);assert_eq!(&reply.bytes[40..],b"application/json{}");
+    f.finish(1);drop(op);
+    // Without native-owned exact operation referrer, even a reviewed path shape is refused.
+    let op=source.begin(actor.clone(),42,ReaderOp::Details,deadline).unwrap();
+    let meta=request(1,"GET",&url,serde_json::json!([{"name":"Referer","value":format!("https://{HOST}/reader/chapter/ch-1")}]),0);
+    let frame=callback_frame(&actor,42,ReaderOp::Details,1,&meta,&[]);
+    assert_eq!(op.callback_with(&actor,&frame,&c,never).unwrap().refusal,Some(Failure::Rejected));
+    println!("BROKER_ACTUAL_TLS_INERT_HEADER_STRIP_EXACT_NATIVE_REFERRER_RSC_OK");
+}

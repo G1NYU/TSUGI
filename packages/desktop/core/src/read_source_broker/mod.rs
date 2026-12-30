@@ -61,6 +61,8 @@ struct Route {
     post_keys: &'static [&'static str],
     kind: Kind,
     max_response: usize,
+    referrer_paths: &'static [&'static str],
+    allow_rsc: bool,
 }
 #[derive(Clone)]
 struct Policy {
@@ -68,6 +70,7 @@ struct Policy {
     routes: Vec<Route>,
     // Exact secondary origins (e.g. original site for a reviewed API Referer).
     referrer_hosts: Vec<String>,
+    operation_referrer: Option<String>,
     min_gap: Duration,
 }
 struct Admitted<'a> {
@@ -152,27 +155,45 @@ fn clean_headers(policy: &Policy, route: &Route, method: Method, headers: &[Head
         }
         let name = h.name.to_ascii_lowercase();
         if !names.insert(name.clone()) { return Err(Failure::Rejected); }
+        let mut value=h.value.clone();
         match name.as_str() {
             "accept" | "accept-language" => (),
             "x-requested-with" if h.value == "XMLHttpRequest" => (),
-            "content-type" if method == Method::Post && h.value == "application/json" => {
+            "content-type" if method == Method::Post && matches!(h.value.as_str(),"application/json"|"application/json; charset=utf-8") => {
                 let PostFields(object)=serde_json::from_slice::<PostFields>(body).map_err(|_|Failure::Rejected)?;
                 if object.is_empty() || object.iter().any(|(k,v)| !route.post_keys.contains(&k.as_str()) || !scalar(v)) { return Err(Failure::Rejected); }
-                post_type = true;
+                post_type = true;value="application/json".into();
             }
             "origin" | "referer" => {
                 let url = public_url(&h.value)?;
                 let host = url.host_str().ok_or(Failure::Rejected)?;
-                if !policy.referrer_hosts.iter().any(|h|h==host) || url.query().is_some() || url.path()!= "/" ||
-                    (name == "origin" && h.value != url.origin().ascii_serialization()) {
-                    return Err(Failure::Rejected);
+                if !policy.referrer_hosts.iter().any(|h|h==host)||url.query().is_some(){return Err(Failure::Rejected);}
+                if name=="origin"{
+                    if h.value!=url.origin().ascii_serialization(){return Err(Failure::Rejected);}
+                }else if url.path()!="/" {
+                    // A non-root Referer requires the native actor's exact
+                    // approved current locator plus a reviewed route pattern.
+                    if policy.operation_referrer.as_deref()!=Some(h.value.as_str())||
+                        !route.referrer_paths.iter().any(|p|path_matches(p,url.path())) {return Err(Failure::Rejected);}
                 }
             }
-            // Source-supplied cookies/auth, proxy, framing, UA spoofing, arbitrary
-            // X-headers and encodings are unsupported. Native owns the UA/identity encoding.
+            "rsc" if route.allow_rsc && method==Method::Get && h.value=="1" => (),
+            // Inert source presentation/cache hints are bounded and stripped,
+            // not forwarded as a browser identity. Native owns UA/encoding.
+            "user-agent"|"accept-encoding"|"cache-control"|"pragma"|
+            "sec-fetch-site"|"sec-fetch-mode"|"sec-fetch-dest"|"sec-fetch-user"|
+            "sec-ch-ua"|"sec-ch-ua-mobile"|"sec-ch-ua-platform" => {
+                if h.value.len()>512{return Err(Failure::Rejected);}continue;
+            }
+            "content-length" => {
+                if h.value!=body.len().to_string(){return Err(Failure::Rejected);}
+                continue; // native transport generates framing
+            }
+            // No cookies/auth/API keys, arbitrary forwarding headers,
+            // proxy/framing overrides, browser challenges, or solver state.
             _ => return Err(Failure::Rejected),
         }
-        result.push((name, h.value.clone()));
+        result.push((name, value));
     }
     if method == Method::Post {
         if !post_type || body.is_empty() || body.len() > MAX_REQUEST_BODY { return Err(Failure::Rejected); }
@@ -237,7 +258,7 @@ fn path_matches(template:&str,path:&str)->bool{
     }
 }
 impl Policy {
-    fn new(source: &str, routes: Vec<Route>, referrer_hosts: Vec<&'static str>, min_gap: Duration) -> Result<Self, Failure> {
+    fn new(source: &str, routes: Vec<Route>, referrer_hosts: Vec<String>, min_gap: Duration) -> Result<Self, Failure> {
         if !canonical_source(source) || routes.is_empty() || routes.len() > 32 ||
             referrer_hosts.len() > 16 || referrer_hosts.iter().any(|h| !domain(h)) ||
             !(Duration::from_millis(250)..=Duration::from_secs(2)).contains(&min_gap) {
@@ -246,6 +267,13 @@ impl Policy {
         let mut keys = HashSet::new();
         for r in &routes {
             let sample=route_sample(&r.path)?;
+            if r.referrer_paths.len()>8||(!r.referrer_paths.is_empty()&&referrer_hosts.is_empty())||
+                (r.allow_rsc&&(r.kind!=Kind::Document||!r.methods.contains(&Method::Get))) {return Err(Failure::Rejected);}
+            for path in r.referrer_paths{
+                let sample=route_sample(path)?;
+                let u=public_url(&format!("https://fixture.example.com{sample}"))?;
+                if u.path()!=sample||u.query().is_some(){return Err(Failure::Rejected);}
+            }
             let url = public_url(&format!("https://{}{}", r.host, sample))?;
             if !domain(&r.host) || url.host_str() != Some(r.host.as_str()) || url.path()!=sample || url.query().is_some() ||
                 r.methods.is_empty() || r.max_response == 0 ||
@@ -256,7 +284,7 @@ impl Policy {
                 return Err(Failure::Rejected);
             }
         }
-        Ok(Self { source: source.to_owned(), routes, referrer_hosts, min_gap })
+        Ok(Self { source: source.to_owned(), routes, referrer_hosts, operation_referrer:None, min_gap })
     }
     fn route(&self, raw: &str, method: Method) -> Result<(Url, &Route), Failure> {
         let url = public_url(raw)?;
@@ -355,6 +383,8 @@ pub(crate) struct RouteDefinition{
     pub(crate) kind:Kind,
     pub(crate) max_response:usize,
     pub(crate) operations:&'static [ReaderOp],
+    pub(crate) referrer_paths:&'static [&'static str],
+    pub(crate) allow_rsc:bool,
 }
 struct ApprovedBase{host:String,path:String}
 fn approval_base(raw:&str)->Result<ApprovedBase,Failure>{
@@ -429,7 +459,8 @@ impl SourceBroker{
                 return Err(Failure::Rejected);
             }
             let route=Route{host:base.host.clone(),path:format!("{}{}",base.path,d.relative_path),methods:d.methods,
-                query_keys:d.query_keys,post_keys:d.post_keys,kind:d.kind,max_response:d.max_response};
+                query_keys:d.query_keys,post_keys:d.post_keys,kind:d.kind,max_response:d.max_response,
+                referrer_paths:d.referrer_paths,allow_rsc:d.allow_rsc};
             approved.push(ApprovedRoute{route,operations:d.operations});
         }
         let policy=Policy::new(&source.to_string(),approved.iter().map(|r|r.route.clone()).collect(),referrers,min_gap)?;
@@ -437,10 +468,24 @@ impl SourceBroker{
         Ok(Self{source,package_sha256,approved,policy,rate,active:AtomicBool::new(false)})
     }
     pub(crate) fn begin(&self,actor:ActorBinding,outer_seq:u64,op:ReaderOp,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
+        self.begin_with_referrer(actor,outer_seq,op,None,deadline)
+    }
+    /// Optional exact native-owned current public locator. The route must
+    /// already permit its path pattern on an explicitly approved referrer host.
+    pub(crate) fn begin_with_referrer(&self,actor:ActorBinding,outer_seq:u64,op:ReaderOp,referrer:Option<&str>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
         if actor.source!=self.source||actor.package_sha256!=self.package_sha256||actor.generation==0||
             outer_seq==0||outer_seq>i64::MAX as u64||deadline<=Instant::now(){return Err(Failure::Rejected);}
         let routes=self.approved.iter().filter(|r|r.operations.contains(&op)).map(|r|r.route.clone()).collect::<Vec<_>>();
-        let policy=Policy::new(&self.policy.source,routes,self.policy.referrer_hosts.clone(),self.policy.min_gap)?;
+        let mut policy=Policy::new(&self.policy.source,routes,self.policy.referrer_hosts.clone(),self.policy.min_gap)?;
+        if let Some(raw)=referrer{
+            let url=public_url(raw)?;
+            if raw!=url.as_str()||url.query().is_some()||
+                !url.host_str().is_some_and(|host|policy.referrer_hosts.iter().any(|h|h==host))||
+                !policy.routes.iter().any(|r|r.referrer_paths.iter().any(|p|path_matches(p,url.path()))){
+                return Err(Failure::Rejected);
+            }
+            policy.operation_referrer=Some(raw.to_owned());
+        }
         let broker=Broker::with_source(policy,deadline,self.rate.clone())?;
         if self.active.compare_exchange(false,true,Ordering::AcqRel,Ordering::Acquire).is_err(){return Err(Failure::Busy);}
         Ok(BrokerOperation{source:self,actor,seq:outer_seq,op,next:Mutex::new(1),broker})
