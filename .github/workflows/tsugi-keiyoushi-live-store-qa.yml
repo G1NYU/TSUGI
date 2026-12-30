@@ -1,0 +1,20 @@
+name: TSUGI exact pinned JVM public Keiyoushi metadata
+on:
+  push:
+    branches: [research/tsugi-keiyoushi-live-store-qa]
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: ./packages/desktop/scripts/fetch-read-tools.ps1 -Destination "$env:RUNNER_TEMP/tsugi-read-runtime"
+      - name: Query exact public store and extension record without installing extensions
+        run: ./tools/tsugi-reader-qa/keiyoushi-live-store.ps1 -Runtime "$env:RUNNER_TEMP/tsugi-read-runtime"
