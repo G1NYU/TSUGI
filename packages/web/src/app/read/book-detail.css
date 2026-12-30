@@ -254,3 +254,13 @@
   .book-detail-page .book-detail-kind > span {border:1px solid ButtonBorder;}
   :root[data-host='desktop'] .yomi-workspace .book-detail-page .book-detail-actions > button:first-child {background:ButtonFace!important;color:ButtonText!important;}
 }
+
+/* Only the two Book edition cover controls become icon actions; the shelf
+   retains its existing labels, motion, and layout. */
+:root[data-host='desktop'] .yomi-workspace .book-detail-page .book-cover-actions > .book-cover-icon,
+.book-detail-page .book-cover-actions > .book-cover-icon {
+  display:inline-grid;place-items:center;flex:0 0 44px;
+  inline-size:44px;block-size:44px;min-inline-size:44px;min-block-size:44px;padding:0;
+}
+.book-detail-page .book-cover-actions > .book-cover-icon > svg {width:18px;height:18px;}
+.book-detail-page .book-cover-actions > .book-cover-icon:focus-visible {outline:2px solid var(--book-detail-accent);outline-offset:3px;}

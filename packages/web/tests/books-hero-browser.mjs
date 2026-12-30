@@ -304,6 +304,17 @@ export async function verifyBooksHeroBrowser({browser,origin,installDesktopFixtu
     let persisted=await storage();
     assert.equal(persisted.title,longTitle);assert.equal(persisted.position,1);assert.equal(persisted.fraction,.4);
     assert.equal(persisted.metadata.title,'A selected book');
+    const coverControls=details.locator('.book-cover-actions');
+    const checkCoverIcons=async expected=>{
+      const buttons=await coverControls.getByRole('button').evaluateAll(nodes=>nodes.map(node=>({label:node.getAttribute('aria-label'),title:node.title,text:node.textContent.trim(),icons:node.querySelectorAll('svg').length,rect:node.getBoundingClientRect().toJSON()})));
+      assert.deepEqual(buttons.map(b=>b.label),expected,'exact accessible actions retained');
+      assert.ok(buttons.every(b=>b.title===b.label&&b.text===''&&b.icons===1&&b.rect.width>=44&&b.rect.height>=44),'icon-only target with native tooltip and sufficient hit area: '+JSON.stringify(buttons));
+      if(buttons.length===2)assert.ok(Math.abs(buttons[0].rect.y-buttons[1].rect.y)<=1&&buttons[1].rect.left>=buttons[0].rect.right+4,'cover actions stay adjacent in one row');
+      await coverControls.getByRole('button').first().focus();
+      assert.equal(await coverControls.getByRole('button').first().evaluate(node=>document.activeElement===node),true);
+      await coverControls.getByRole('button').first().blur();
+    };
+    await checkCoverIcons(['Choose local cover']);
     const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=160;canvas.height=240;const ctx=canvas.getContext('2d');ctx.fillStyle='#755544';ctx.fillRect(0,0,160,240);ctx.fillStyle='#dca36e';ctx.beginPath();ctx.arc(116,78,27,0,Math.PI*2);ctx.fill();ctx.fillStyle='#382829';ctx.beginPath();ctx.moveTo(0,194);ctx.lineTo(59,104);ctx.lineTo(160,206);ctx.lineTo(160,240);ctx.lineTo(0,240);ctx.fill();ctx.fillStyle='#996743';ctx.beginPath();ctx.moveTo(0,214);ctx.lineTo(92,152);ctx.lineTo(160,217);ctx.lineTo(160,240);ctx.lineTo(0,240);ctx.fill();ctx.fillStyle='#f9e5cd';ctx.font='16px serif';ctx.fillText('The reading',12,28);ctx.fillText('room',12,48);ctx.font='8px sans-serif';ctx.fillText('BOOK FIXTURE',12,225);return canvas.toDataURL('image/png').split(',')[1];});
     const chooser=page.waitForEvent('filechooser');
     await details.getByRole('button',{name:'Choose local cover',exact:true}).click();
@@ -320,6 +331,7 @@ export async function verifyBooksHeroBrowser({browser,origin,installDesktopFixtu
     for(const width of widths){
       await setWidth(width);
       await details.evaluate(node=>{node.closest('.tsugi-reading-content').scrollTop=0;});
+      await checkCoverIcons(['Choose local cover','Remove custom cover']);
       const paint=await detailAppearance();
       assert.ok(paint.scope&&paint.title!==paint.meta&&paint.author!==paint.title,'decoded local artwork produces restrained metadata accents, not a colored title: '+JSON.stringify(paint));
       assert.ok(paint.overflow<=1&&paint.action.height>=44&&paint.plate.left>=paint.scene.left-1&&paint.plate.right<=paint.scene.right+1,'detail without overflow: '+JSON.stringify(paint));
