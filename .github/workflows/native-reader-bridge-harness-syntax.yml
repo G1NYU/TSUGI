@@ -1,0 +1,32 @@
+name: Native Reader actual bridge harness syntax
+on:
+  push:
+    branches: [research/tsugi-native-reader-actual-bridge-qa]
+    paths:
+      - .github/workflows/native-reader-bridge-harness-syntax.yml
+      - tools/tsugi-reader-native-qa/**
+permissions:
+  contents: read
+jobs:
+  syntax-only:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Parse PowerShell and Node harness, exact fixture schema
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $p='tools/tsugi-reader-native-qa'
+          $tokens=$null; $errors=$null
+          $ast=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "$p/actual-reader-restart.ps1").Path,[ref]$tokens,[ref]$errors)
+          if(@($errors).Count){$errors|ForEach-Object {Write-Host $_}; throw 'PowerShell parser failed'}
+          node --check "$p/actual-reader-webview.mjs"
+          if($LASTEXITCODE -ne 0){throw 'Node parser failed'}
+          $f=Get-Content -LiteralPath "$p/mango-authored-fixture.json" -Raw | ConvertFrom-Json
+          if($f.version -ne 1 -or $f.sourceId -cne '922337203685477000' -or $f.title -cne 'TSUGI Synthetic Title' -or $f.chapter -cne 'Chapter 1' -or @($f.pages).Count -ne 3 -or @($f.pages.sha256|Select-Object -Unique).Count -ne 3){throw 'Fixture identity changed'}
+          foreach($page in $f.pages){if($page.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $page.width -ne 8 -or $page.height -ne 12){throw 'Fixture schema mismatch'}}
+          Write-Host "Fixture manifest SHA256 $((Get-FileHash -LiteralPath "$p/mango-authored-fixture.json" -Algorithm SHA256).Hash.ToLowerInvariant())"
+          Write-Host 'PASS syntax and fixture schema ONLY; actual host/native bridge not yet integrated.'
