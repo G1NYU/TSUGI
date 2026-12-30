@@ -47,6 +47,11 @@ if((Get-FileHash -LiteralPath $CommonScript -Algorithm SHA256).Hash.ToLowerInvar
 Assert-Hash $exe $ExeSha256
 Assert-Hash $FixtureManifest $FixtureSha256
 Assert-Hash $hostManifest $HostManifestSha256
+$hostManifestDocument=Get-Content -LiteralPath $hostManifest -Raw | ConvertFrom-Json
+$javaAsset=@($hostManifestDocument.files|Where-Object {$_.path -ceq 'jre/bin/java.exe'})
+if($javaAsset.Count -ne 1 -or $javaAsset[0].sha256 -cnotmatch '^[0-9a-f]{64}$'){throw 'Exact staged Java identity absent from signed fixture manifest'}
+$javaSha=[string]$javaAsset[0].sha256
+Assert-Hash (Join-Path $HostBundle 'jre/bin/java.exe') $javaSha
 if(!(Test-Path -LiteralPath (Join-Path $AppRoot 'web/index.html') -PathType Leaf)){throw 'Actual bundled renderer missing'}
 New-Item -ItemType Directory -Path $Evidence -Force | Out-Null
 if(@(Get-Process -Name Tsugi -ErrorAction SilentlyContinue|Where-Object {$_.Path -and (Same-Path $_.Path $exe)}).Count){throw 'Fixture app already running'}
@@ -59,6 +64,61 @@ $env:TSUGI_NATIVE_READER_FIXTURE_BUNDLE=$HostBundle
 $report=[ordered]@{result='pending';candidate_commit=$CandidateCommit;exe_sha256=$ExeSha256;fixture_sha256=$FixtureSha256;host_manifest_sha256=$HostManifestSha256;real_standard_account=$true;iterations=@()}
 $app=$null
 $originalDebug=$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+# Independent standard-user process token witness. Query only the exact
+# descendant recorded by the app process tree, never arbitrary host processes.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class TsugiContainedTokenWitness {
+  const uint PROCESS_QUERY_LIMITED_INFORMATION=0x1000, TOKEN_QUERY=8;
+  [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,uint pid);
+  [DllImport("advapi32.dll",SetLastError=true)] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
+  [DllImport("advapi32.dll",SetLastError=true)] static extern bool GetTokenInformation(IntPtr token,int info,IntPtr buffer,uint size,out uint needed);
+  [DllImport("kernel32.dll",SetLastError=true)] static extern bool CloseHandle(IntPtr handle);
+  [DllImport("advapi32.dll")] static extern IntPtr GetSidSubAuthorityCount(IntPtr sid);
+  [DllImport("advapi32.dll")] static extern IntPtr GetSidSubAuthority(IntPtr sid,uint n);
+  [DllImport("kernel32.dll",SetLastError=true)] static extern bool IsProcessInJob(IntPtr process,IntPtr job,[MarshalAs(UnmanagedType.Bool)]out bool result);
+  public sealed class Proof {
+    public bool AppContainer {get;set;}
+    public int CapabilityCount {get;set;}
+    public int IntegrityRid {get;set;}
+    public bool InJob {get;set;}
+  }
+  static IntPtr Query(IntPtr token,int kind) {
+    uint needed;
+    GetTokenInformation(token,kind,IntPtr.Zero,0,out needed);
+    if(needed==0||needed>1048576)throw new InvalidOperationException("Invalid bounded token information size");
+    IntPtr result=Marshal.AllocHGlobal((int)needed);
+    if(!GetTokenInformation(token,kind,result,needed,out needed)){Marshal.FreeHGlobal(result);throw new InvalidOperationException("Token information failed");}
+    return result;
+  }
+  public static Proof Read(uint pid) {
+    IntPtr process=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,false,pid);
+    if(process==IntPtr.Zero)throw new InvalidOperationException("Cannot query exact owned host process");
+    try {
+      IntPtr token;
+      if(!OpenProcessToken(process,TOKEN_QUERY,out token))throw new InvalidOperationException("Cannot query exact owned host token");
+      try {
+        IntPtr app=IntPtr.Zero, caps=IntPtr.Zero, level=IntPtr.Zero;
+        try {
+          app=Query(token,29); caps=Query(token,30); level=Query(token,25);
+          IntPtr sid=Marshal.ReadIntPtr(level);
+          if(sid==IntPtr.Zero)throw new InvalidOperationException("Token integrity SID missing");
+          IntPtr countPtr=GetSidSubAuthorityCount(sid);
+          if(countPtr==IntPtr.Zero)throw new InvalidOperationException("Token integrity SID invalid");
+          int count=Marshal.ReadByte(countPtr);
+          if(count<1)throw new InvalidOperationException("Token integrity RID missing");
+          IntPtr ridPtr=GetSidSubAuthority(sid,(uint)(count-1));
+          if(ridPtr==IntPtr.Zero)throw new InvalidOperationException("Token integrity RID invalid");
+          bool inJob;
+          if(!IsProcessInJob(process,IntPtr.Zero,out inJob))throw new InvalidOperationException("Cannot query exact owned host Job");
+          return new Proof{AppContainer=Marshal.ReadInt32(app)!=0,CapabilityCount=Marshal.ReadInt32(caps),IntegrityRid=Marshal.ReadInt32(ridPtr),InJob=inJob};
+        } finally {if(app!=IntPtr.Zero)Marshal.FreeHGlobal(app);if(caps!=IntPtr.Zero)Marshal.FreeHGlobal(caps);if(level!=IntPtr.Zero)Marshal.FreeHGlobal(level);}
+      } finally {CloseHandle(token);}
+    } finally {CloseHandle(process);}
+  }
+}
+'@
 function Assert-NoLegacyRuntime([Diagnostics.Process]$App,[switch]$RequireState) {
   # The replacement may run a bounded Java extension host. Only the original
   # Suwayomi-server process/database is prohibited, not every JVM.
@@ -74,14 +134,26 @@ function Assert-NoLegacyRuntime([Diagnostics.Process]$App,[switch]$RequireState)
     }
   }while($changed)
   $actual=@($rows|Where-Object {$desc.Contains([int]$_.ProcessId)})
+  $javaWitness=@{}
   foreach($java in @($actual|Where-Object {$_.Name -match '^(?i:javaw?\.exe)$'})){
-    if(!$java.ExecutablePath -or !(Same-Path $java.ExecutablePath (Join-Path $HostBundle 'jre/bin/java.exe'))){throw 'Unexpected extension JVM executable'}
+    if(!$java.ExecutablePath){throw 'Exact contained host executable path unavailable'}
+    $hostRoot=Join-Path $data 'native-reader-host-fixtures'
+    $relative=[IO.Path]::GetRelativePath($hostRoot,[IO.Path]::GetFullPath($java.ExecutablePath)).Replace('\','/')
+    if($relative -cnotmatch '^stage-[0-9a-f]{32}/jre/bin/java\.exe$'){throw 'Unexpected native-owned stage/executable'}
+    $stageExe=Join-Path $hostRoot $relative
+    foreach($part in @((Join-Path $hostRoot ($relative.Split('/')[0])),(Split-Path -Parent $stageExe),$stageExe)){
+      if((Get-Item -LiteralPath $part).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Contained host stage has unexpected reparse point'}
+    }
+    Assert-Hash $stageExe $javaSha
+    $token=[TsugiContainedTokenWitness]::Read([uint32]$java.ProcessId)
+    if(!$token.AppContainer -or $token.CapabilityCount -ne 0 -or $token.IntegrityRid -ne 4096 -or !$token.InJob){throw 'Actual contained host token/Job does not meet the exact low zero-capability AppContainer contract'}
+    $javaWitness[[int]$java.ProcessId]=@{stage=$relative;sha256=$javaSha;app_container=$token.AppContainer;capabilities=$token.CapabilityCount;integrity_rid=$token.IntegrityRid;in_job=$token.InJob}
   }
   if(@($actual|Where-Object {$_.CommandLine -match '(?i)Suwayomi-Server\.jar|suwayomi\.tachidesk'}).Count){throw 'Legacy heavy Reader server started'}
   if((Test-Path -LiteralPath (Join-Path $data 'reading/database.mv.db')) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'TSUGI/reading/database.mv.db'))){throw 'Legacy heavy database appeared in fresh native Reader profile'}
   if($RequireState -and !(Test-Path -LiteralPath (Join-Path $data 'native-reader-fixture-v1') -PathType Container)){throw 'Actual native profile state absent'}
   if(@($actual|Where-Object {$_.Name -ieq 'msedgewebview2.exe'}).Count -lt 1){throw 'Actual bundled app WebView2 process missing'}
-  return @($actual|ForEach-Object {@{pid=[int]$_.ProcessId;name=$_.Name}})
+  return @($actual|ForEach-Object { $row=@{pid=[int]$_.ProcessId;name=$_.Name}; if($javaWitness.ContainsKey($row.pid)){$row.host=$javaWitness[$row.pid]};$row })
 }
 function Assert-HomeLocal([Diagnostics.Process]$App) {
   $tree=@()
@@ -122,6 +194,7 @@ function Invoke-ActualUi([string]$Mode,[string]$Output,[string]$Prior=''){
       if(!$hostObserved -and $Mode -cin @('first','resume') -and (Test-Path -LiteralPath "$Output.page-ready" -PathType Leaf)){
         $actual=@(Assert-NoLegacyRuntime $app -RequireState)
         if(@($actual|Where-Object {$_.name -match '^(?i:javaw?\.exe)$'}).Count -ne 1){throw 'Expected exactly one actual owned extension JVM during chapter read'}
+        $actual|ConvertTo-Json -Depth 10|Set-Content -LiteralPath "$Output.contained-host-token.json" -Encoding utf8
         [IO.File]::WriteAllText("$Output.host-verified",'verified')
         $hostObserved=$true
       }
