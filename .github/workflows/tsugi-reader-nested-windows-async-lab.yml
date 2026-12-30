@@ -13,14 +13,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 5
           sparse-checkout: tools/reader-containment
       - name: Parse exact PowerShell worker and verify accepted controller base
         shell: pwsh
         working-directory: tools/reader-containment
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD~3:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD~3).Trim() -cne '4335350862edf8f7b31f4f15733deb713c179b3e') {throw 'Wrong accepted controller base'}
+          if ((git rev-parse HEAD~4:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef' -or (git rev-parse HEAD~4).Trim() -cne '4335350862edf8f7b31f4f15733deb713c179b3e') {throw 'Wrong accepted controller base'}
           foreach ($script in @('standard-parent.ps1','standard-worker.ps1')) {
             $tokens=$null; $errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
@@ -65,7 +65,7 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $script).Path,[ref]$tokens,[ref]$errors) | Out-Null
             if ($errors.Count -ne 0) { $errors | Format-List; throw "Script parse failed: $script" }
           }
-          if ((git rev-parse HEAD~3:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef') {throw 'Reusable controller base changed'}
+          if ((git rev-parse HEAD~4:tools/reader-containment/ordinary_controller.hpp).Trim() -cne '314468382ad21c41c0cf9d363bde52abf36421ef') {throw 'Reusable controller base changed'}
           & .\standard-parent.ps1
           foreach ($marker in @('WINDOWS_CONTAINED_NESTED_ASYNC_CALL_BINDING_OK','WINDOWS_CONTAINED_WRONG_SCOPE_REAPED_OK','WINDOWS_CONTAINED_CALLBACK_CANCEL_AND_BLOCKED_PIPE_JOB0_OK')) {
             if (!(Select-String -LiteralPath containment.log -SimpleMatch $marker -Quiet)) {throw "Missing exact proof: $marker"}

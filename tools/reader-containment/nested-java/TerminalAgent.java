@@ -27,7 +27,8 @@ public final class TerminalAgent {
                     var model=cf.parse(raw);
                     java.util.function.Predicate<MethodModel> match=m->m.methodName().equalsString("<init>")&&m.methodType().equalsString(CTOR);
                     java.util.function.Predicate<MethodModel> matchCall=m->m.methodName().equalsString("newCall")&&m.methodType().equalsString(CALL);
-                    if(model.methods().stream().filter(match).count()!=1||model.methods().stream().filter(matchCall).count()!=1)fail();
+                    long constructors=model.methods().stream().filter(match).count(),calls=model.methods().stream().filter(matchCall).count();
+                    if(constructors!=1||calls!=1){System.err.println("TERMINAL_METHOD_COUNTS ctor="+constructors+" newCall="+calls);fail();}
                     var code=new CodeTransform(){
                         @Override public void atStart(CodeBuilder b){
                             // Only touch initialized Builder argument, not uninitialized this.
@@ -50,9 +51,14 @@ public final class TerminalAgent {
                     };
                     byte[] changed=cf.transformClass(model,ClassTransform.transformingMethodBodies(match,code)
                         .andThen(ClassTransform.transformingMethodBodies(matchCall,callCode)));
-                    if(returns.get()!=1)fail();
+                    if(returns.get()!=1){System.err.println("TERMINAL_RETURN_COUNT "+returns.get());fail();}
                     return changed;
-                } catch(Throwable e){fail();return null;}
+                 } catch(Throwable e){
+                    String message=String.valueOf(e.getMessage()).replaceAll("[\\r\\n\\p{Cntrl}]"," ");
+                    System.err.println("TERMINAL_TRANSFORM_ERROR "+e.getClass().getName()+" "+message.substring(0,Math.min(256,message.length())));
+                    for(var frame:java.util.Arrays.stream(e.getStackTrace()).limit(4).toList())System.err.println(frame.getClassName()+"."+frame.getMethodName()+":"+frame.getLineNumber());
+                    fail();return null;
+                }
             }
         },false);
     }

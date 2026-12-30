@@ -58,6 +58,12 @@ js=list(jdkdir.rglob("bin/javac.exe"));assert len(js)==1
 jdk=js[0].parent.parent
 version=subprocess.run([str(jdk/"bin/java.exe"),"-version"],capture_output=True,text=True,check=True).stderr
 assert "25.0.5.1" in version and "Zulu25.38+201-CA" in version
+# Passive exact method descriptors/bytecode witness; no runtime class loading.
+disasm=subprocess.check_output([str(jdk/"bin/javap.exe"),"-p","-s","-c","-cp",str(runtime),"okhttp3.OkHttpClient"],text=True)
+lines=disasm.splitlines()
+matches=[i for i,line in enumerate(lines) if "newCall(okhttp3.Request)" in line]
+assert matches
+for i in matches:print("\\n".join(lines[i:i+17]))
 classes=base/"classes";classes.mkdir()
 src=pathlib.Path(__file__).parent/"nested-java"
 assert {p.name for p in src.iterdir()}=={"TerminalAgent.java","TerminalHook.java","NestedMain.java","NestedTransport.java","NoSocket.java"}
