@@ -2,7 +2,7 @@
 # except none at all here; all update requests come from the actual bundled UI.
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory)][ValidateSet('preflight','ota','cancel','machine-ready')][string]$Mode,
+  [Parameter(Mandatory)][ValidateSet('preflight','ota','cancel','machine-ready','machine-preflight')][string]$Mode,
   [Parameter(Mandatory)][string]$OldInstaller,
   [Parameter(Mandatory)][string]$OldZip,
   [Parameter(Mandatory)][string]$NodeExe,
@@ -16,7 +16,7 @@ param(
 $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Real per-user public OTA requires genuine standard account' }
 if (-not $env:TSUGI_QA_PROGRAMS -or -not $env:TSUGI_QA_DESKTOP) { throw 'Validated disposable standard-account known folders required' }
-if($Mode -ne 'machine-ready'){Assert-FreshAccount}else{
+if($Mode -notin @('machine-ready','machine-preflight')){Assert-FreshAccount}else{
   if((Test-Path -LiteralPath $script:UserReg) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'TSUGI')) -or @(Get-Process -Name 'Tsugi','TsugiLauncher' -ErrorAction SilentlyContinue).Count -ne 0){throw 'Requires fresh ordinary account with no user install/profile or existing app'}
 }
 $publicCommit='8b79133b7e371519ff51ea87fbfff5c75145109b'
@@ -26,7 +26,7 @@ $A=Get-ZipWitness (Resolve-Path -LiteralPath $OldZip).Path $oldZipSha $publicCom
 if ($A.Build.ref -cne 'refs/heads/research/tsugi-1.1.10-test') { throw 'Unexpected public v1.1.10 source ref' }
 Assert-Hash $OldInstaller $oldSetupSha
 $B=$null
-if ($Mode -ne 'preflight') {
+if ($Mode -notin @('preflight','machine-preflight')) {
   if ($NewCommit -cnotmatch '^[0-9a-f]{40}$' -or $NewZipSha256 -cnotmatch '^[0-9a-f]{64}$' -or $NewSetupSha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Expected separately admitted exact public candidate pins' }
   $B=Get-ZipWitness (Resolve-Path -LiteralPath $NewZip).Path $NewZipSha256 $NewCommit '1.1.11'
   if ($B.Build.ref -cne 'refs/heads/research/tsugi-1.1.11-test' -or $B.Commit -ceq $A.Commit -or $B.Files['current/Tsugi.exe'] -ceq $A.Files['current/Tsugi.exe']) { throw 'Unexpected exact new source/payload identity' }
@@ -35,7 +35,7 @@ New-Item -ItemType Directory -Path $Evidence -Force | Out-Null
 $id=[Guid]::NewGuid().ToString('N')
 $lab=Join-Path $env:RUNNER_TEMP "public-ota-$Mode-$id"
 New-Item -ItemType Directory -Path $lab | Out-Null
-$root=if($Mode -eq 'machine-ready'){Join-Path $env:ProgramFiles 'TSUGI'}else{Join-Path $lab 'Custom TSUGI folder'}
+$root=if($Mode -in @('machine-ready','machine-preflight')){Join-Path $env:ProgramFiles 'TSUGI'}else{Join-Path $lab 'Custom TSUGI folder'}
 $launcher=Join-Path $root 'TsugiLauncher.exe'
 $legacyExe=Join-Path $root 'current/Tsugi.exe'
 $gate=Join-Path $root '.tsugi-versioned-gate'
@@ -152,7 +152,7 @@ try {
   $listener.Start();$port=$listener.LocalEndpoint.Port;$listener.Stop()
   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=$port --remote-debugging-address=127.0.0.1"
 
-  if($Mode -eq 'machine-ready'){
+  if($Mode -in @('machine-ready','machine-preflight')){
     # The disposable elevated host installed the exact public normal 1.1.10
     # protected default HKLM scope. Ordinary account observes actual offer
     # and stops BEFORE the Download click would invoke UAC, never simulates UAC.
@@ -191,11 +191,18 @@ try {
     $old=$start.App;$report.old_pid=$old.Id
     $report.initial_visible_ms=$start.Visible;$report.initial_renderer_ready_ms=$start.Ready
     $profile=New-ProfileWitness $data $id
+    if($Mode -eq 'machine-preflight'){
+      $u=Start-Ui 'preflight' $A $A $oldSetupSha
+      $ui=Await-Ui $u
+      if(-not $ui.actual_ui -or $ui.installed_commit -cne $A.Commit -or $ui.latest_commit -cne $A.Commit){throw 'Actual protected machine same-build UI proof missing'}
+      $report['machine_same_build_preflight']=$true
+    }else{
     $u=Start-Ui 'machine-offer' $A $B $NewSetupSha256
     $ui=Await-Ui $u
     if(-not $ui.actual_ui -or $ui.installed_commit -cne $A.Commit -or $ui.latest_commit -cne $B.Commit -or $ui.published_setup_sha256 -cne $NewSetupSha256 -or -not $ui.machine_fast_offer -or $ui.authorization_started){throw 'Actual canonical all-users public fast offer differs from exact release'}
     $report['machine_fast_offer']=$true
     $report['authorization_started']=$false
+    }
     $old.Refresh()
     if($old.HasExited -or $old.MainWindowHandle -eq [IntPtr]::Zero -or -not [TsugiAcceptanceWin]::IsWindowVisible($old.MainWindowHandle)){throw 'Ordinary old app not visible before authorization'}
     if(@(Get-Process -Name 'TsugiMachineUpdater','TsugiLauncher' -ErrorAction SilentlyContinue).Count){throw 'Actual offer check unexpectedly started privileged helper/ordinary supervisor'}
@@ -204,7 +211,7 @@ try {
     Assert-Hash $machineJournal $journalHash
     Assert-Hash $machineHelper $helperHash
     Assert-Profile $profile
-    Pass 'Actual standard-user public 1.1.10 protected machine GUI offers FAST update to exact public 1.1.11 before UAC, exact old payload, protected authorities and profile unchanged'
+    if($Mode -eq 'machine-preflight'){Pass 'Actual ordinary GUI and same-build metadata on protected default ProgramFiles installation; old payload and authority ACL unchanged'}else{Pass 'Actual standard-user public 1.1.10 protected machine GUI offers FAST update to exact public 1.1.11 before UAC, exact old payload, protected authorities and profile unchanged'}
     Close-ExactApp $old $legacyExe
     Assert-Hash $machineJournal $journalHash
     Assert-Profile $profile

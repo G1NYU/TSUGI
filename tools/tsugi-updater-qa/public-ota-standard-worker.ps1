@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or -not $IsWindows -or [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { throw 'Disposable hosted Windows CI only' }
-if (-not $Settings -or $Settings.Mode -cnotin @('preflight','ota','cancel','machine-ready')) { throw 'Standard worker requires exact public OTA mode' }
+if (-not $Settings -or $Settings.Mode -cnotin @('preflight','ota','cancel','machine-ready','machine-preflight')) { throw 'Standard worker requires exact public OTA mode' }
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 $principal=[Security.Principal.WindowsPrincipal]::new($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Actual standard-account creation requires elevated disposable CI parent' }
@@ -48,7 +48,7 @@ $rows=@(
     @('OldInstaller','93939388ae71c6f7d071e4d176b858d181ca7f9e53ee55823db52d8f2b4af344','public-a/Tsugi-windows-x64-setup.exe'),
     @('OldZip','1de20ea467a28428e3a9dc9422701f770a2861a2398d7aa1db381c10dee6f08d','public-a/Tsugi-windows-x64.zip')
 )
-if ($Settings.Mode -ne 'preflight') { $rows+=,@('NewZip',$Settings.NewZipSha256,'public-b/Tsugi-windows-x64.zip') }
+if ($Settings.Mode -notin @('preflight','machine-preflight')) { $rows+=,@('NewZip',$Settings.NewZipSha256,'public-b/Tsugi-windows-x64.zip') }
 foreach ($row in $rows) {
     $path=(Resolve-Path -LiteralPath $Settings[$row[0]]).Path
     Assert-Hash $path $row[1]
@@ -65,7 +65,7 @@ Assert-Hash $nodeCopy $nodeHash
 $targetSettings.NodeExe=$nodeCopy
 $inputPath=Join-Path $root 'worker-input.json'
 $parent=[Diagnostics.Process]::GetCurrentProcess()
-if($Settings.Mode -eq 'machine-ready'){
+if($Settings.Mode -in @('machine-ready','machine-preflight')){
     Assert-FreshAccount
     $machineRoot=Join-Path $env:ProgramFiles 'TSUGI'
     if(Test-Path -LiteralPath $machineRoot){throw 'Fresh hosted default Program Files TSUGI root required'}
@@ -115,7 +115,7 @@ Write-Host 'PASS actual standard account token, loaded profile and same visible 
 # Do not remove the account/profile while a tested app is still present.
 # The entire hosted runner is disposable, and no credentials were persisted.
 
-if($Settings.Mode -eq 'machine-ready'){
+if($Settings.Mode -in @('machine-ready','machine-preflight')){
     Assert-Registration $machineRoot '1.1.10' -AllUsers
     Remove-VerifiedInstall $machineRoot -AllUsers
     if(Test-Path -LiteralPath $script:MachineReg){throw 'Protected machine test installation registry remains after cleanup'}

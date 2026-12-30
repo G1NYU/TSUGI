@@ -54,7 +54,7 @@ jobs:
           target=tools/tsugi-updater-qa/public-ota-target.json
           if [[ ! -f "$target" ]]; then
             test "$latest" = v1.1.10 || { echo 'Preflight expects public v1.1.10 latest and no admitted next candidate; use exact post-release pins.'; exit 1; }
-            echo 'modes=["preflight"]' >> "$GITHUB_OUTPUT"
+            echo 'modes=["machine-preflight"]' >> "$GITHUB_OUTPUT"
             echo 'Preflight only: actual v1.1.10 same-build UI; cannot exercise unpublished next OTA.'
             exit 0
           fi
@@ -125,7 +125,7 @@ jobs:
             if($lines.Count -ne 2 -or $lines -cnotcontains "$SetupSha  Tsugi-windows-x64-setup.exe" -or $lines -cnotcontains "$ZipSha  Tsugi-windows-x64.zip"){throw 'Published manifest does not bind exact independently pinned assets'}
           }
           Get-VerifiedPublic '1.1.10' '93939388ae71c6f7d071e4d176b858d181ca7f9e53ee55823db52d8f2b4af344' '1de20ea467a28428e3a9dc9422701f770a2861a2398d7aa1db381c10dee6f08d' '2b129b0029041d0081fd4618be457307546ccd3c71b77a4cbb06f5d58d6da76f' public-a
-          if($env:MODE -cne 'preflight'){Get-VerifiedPublic '1.1.11' $env:NEW_SETUP_SHA $env:NEW_ZIP_SHA $env:NEW_MANIFEST_SHA public-b}
+          if($env:MODE -cnotin @('preflight','machine-preflight')){Get-VerifiedPublic '1.1.11' $env:NEW_SETUP_SHA $env:NEW_ZIP_SHA $env:NEW_MANIFEST_SHA public-b}
       - name: Real standard-user bundled UI acceptance, no diagnostic mode
         env:
           MODE: ${{ matrix.mode }}
@@ -141,7 +141,7 @@ jobs:
             NodeExe=(Get-Command node).Source
             Evidence=(Join-Path $env:RUNNER_TEMP 'public-ota-evidence')
           }
-          if($env:MODE -cne 'preflight'){
+          if($env:MODE -cnotin @('preflight','machine-preflight')){
             $settings.NewZip='public-b/Tsugi-windows-x64.zip'
             $settings.NewCommit=$env:NEW_COMMIT
             $settings.NewSetupSha256=$env:NEW_SETUP_SHA
