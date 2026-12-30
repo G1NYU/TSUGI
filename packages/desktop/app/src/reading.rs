@@ -228,6 +228,11 @@ fn admit_request(gate: &Arc<Mutex<Admission>>, source: Option<&str>) -> Result<R
     Ok(ReaderRequestPermit(gate.clone(), search))
 }
 
+// Optional Home cache cannot defer authorized background tracker delivery.
+fn home_history_tracker_idle(status: &Value) -> bool {
+    status["busy"] == false && status["storageError"] == false && status["pending"] == 0
+}
+
 fn admit_update(gate: &Arc<Mutex<Admission>>) -> Result<ReaderUpdateGuard, &'static str> {
     let mut state = gate.lock().map_err(|_| READER_BUSY)?;
     if state.updating || state.pending != 0 { return Err(READER_BUSY); }
@@ -238,6 +243,16 @@ fn admit_update(gate: &Arc<Mutex<Admission>>) -> Result<ReaderUpdateGuard, &'sta
 #[cfg(test)]
 mod admission_tests {
     use super::*;
+
+    #[test]
+    fn home_history_keeps_pending_and_unverified_tracker_work_live() {
+        let baseline = json!({"busy":false,"storageError":false,"pending":0});
+        assert!(home_history_tracker_idle(&baseline));
+        for (key,value) in [("busy",json!(true)),("storageError",json!(true)),("pending",json!(1)),("pending",Value::Null)] {
+            let mut status=baseline.clone(); status[key]=value;
+            assert!(!home_history_tracker_idle(&status));
+        }
+    }
 
     #[test]
     fn pending_read_blocks_update_until_the_permit_is_released() {
@@ -368,7 +383,7 @@ impl Worker {
                             redo.shutdown_for_update()?;
                             if let Some(runtime) = &mut reader {
                                 update_stopping = true;
-                                let history = if automatic.as_ref().is_some_and(|actor| actor.status(None)["pending"] == 0) {
+                                let history = if automatic.as_ref().is_some_and(|actor| home_history_tracker_idle(&actor.status(None))) {
                                     runtime.home_history_snapshot()
                                 } else { None };
                                 runtime.shutdown_for_update()?;
@@ -549,15 +564,13 @@ impl Worker {
                 })();
                 let result = if qualified_inventory { result.and_then(project_suwayomi_inventory) } else { result };
                 if home_only && result.is_ok() && chapter.is_none()
-                    && automatic.as_ref().is_some_and(|actor| {
-                        let status = actor.status(None);
-                        status["busy"] == false && status["storageError"] == false && status["pending"] == 0
-                    })
+                    && worker_admission.lock().is_ok_and(|gate| gate.pending == 1 && !gate.updating)
+                    && automatic.as_ref().is_some_and(|actor| home_history_tracker_idle(&actor.status(None)))
                 {
                     // Legacy profile migration: obtain exact history once, then
                     // free the heavyweight runtime when no Reader work owns it.
                     if let Some(runtime) = &mut reader {
-                        if let Some(history) = runtime.home_history_snapshot() {
+                        if let Some(history) = runtime.home_history_snapshot().filter(|_| worker_admission.lock().is_ok_and(|gate| gate.pending == 1 && !gate.updating)) {
                             update_stopping = true;
                             if runtime.shutdown_for_update().is_ok() {
                                 runtime.store_home_history(Some(&history));
@@ -575,10 +588,7 @@ impl Worker {
             for job in searches { let _ = job.join(); }
             drop(redo);
             drop(local_import.take());
-            let cache_allowed = automatic.as_ref().is_some_and(|actor| {
-                let status = actor.status(None);
-                status["busy"] == false && status["storageError"] == false && status["pending"] == 0
-            });
+            let cache_allowed = automatic.as_ref().is_some_and(|actor| home_history_tracker_idle(&actor.status(None)));
             drop(automatic.take());
             if let Some(mut reader) = reader {
                 let history = if cache_allowed { reader.home_history_snapshot() } else { None };
