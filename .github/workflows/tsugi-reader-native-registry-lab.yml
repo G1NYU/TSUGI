@@ -41,9 +41,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo generate-lockfile
-          echo REGISTRY_LOCK_BEGIN
-          cat Cargo.lock
-          echo REGISTRY_LOCK_END
+          test -f Cargo.lock
+          git diff --exit-code -- Cargo.lock
           cargo test --locked -- --test-threads=1 --nocapture | tee result.log
           grep -F 'NATIVE_REGISTRY_OWNED_SIGNED_FIXTURE exact signer manifest class origin i64 source ids transaction rollback restart retained old version' result.log
+          git diff --exit-code -- Cargo.lock
