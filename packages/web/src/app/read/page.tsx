@@ -1900,10 +1900,10 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
                   <Trans id="Kotatsu repositories">Kotatsu repositories</Trans>
                 </h3>
                 <p className="yomi-repository-trust"><Trans id="Paste a Kotatsu JSON directory URL. Sources with matching parsers appear under Browse. Removing a directory keeps your library and reading progress.">Paste a Kotatsu JSON directory URL. Sources with matching parsers appear under Browse. Removing a directory keeps your library and reading progress.</Trans></p></header>
-                {nativeRegistry ? <>
+                {nativeRegistry ? <div className="yomi-repository-family-body">
                   <button type="button" className="tsugi-read-action" aria-expanded={redoManageOpen} aria-controls="reader-kotatsu-repository-management" disabled={busy} onClick={() => setRedoManageOpen(open => !open)}><Trans id="Manage Kotatsu repositories">Manage Kotatsu repositories</Trans></button>
                   <div id="reader-kotatsu-repository-management" hidden={!redoManageOpen}>{redoManageOpen && <RedoRepositoryPane workspace={redo} manage/>}</div>
-                </> : <RedoRepositoryPane workspace={redo} manage/>}
+                </div> : <RedoRepositoryPane workspace={redo} manage/>}
               </section>}
             </div>
             <button className="tsugi-read-action" disabled={busy} onClick={() => switchTab('browse')}><Trans id="Return to Browse">Return to Browse</Trans></button>

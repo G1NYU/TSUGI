@@ -359,6 +359,9 @@ export async function verifyNativeReaderLazyKotatsuBrowser({browser,origin,insta
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'native-reader-kotatsu-explicit-'+width+'.png'),animations:'disabled'});
       await disclosure.click();
       await manage.waitFor({state:'detached'});
+      await disclosure.focus(); await disclosure.press('Enter');
+      await manage.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
+      await disclosure.press('Space'); await manage.waitFor({state:'detached'});
       const afterDisclosure=await requestCount();
       await rail.getByRole('button',{name:'Library',exact:true}).click();
       await openGeneric();
