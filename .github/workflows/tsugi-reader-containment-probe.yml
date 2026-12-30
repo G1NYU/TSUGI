@@ -1,7 +1,7 @@
-name: TSUGI inert Windows AppContainer containment probe
+name: TSUGI inert Windows Java21 LPAC comparison
 on:
   push:
-    branches: [research/tsugi-reader-containment-probe]
+    branches: [research/tsugi-reader-lpac-java21]
 permissions:
   contents: read
 jobs:

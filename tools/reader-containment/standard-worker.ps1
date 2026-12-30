@@ -61,7 +61,7 @@ public static class TsugiWorkerDesktop {
     if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $config.hash) { throw 'Worker executable hash mismatch' }
     $javaRoot=Join-Path $root 'java-assets'
     $manifest=Get-Content -LiteralPath (Join-Path $javaRoot 'manifest.json') -Raw | ConvertFrom-Json
-    if ($manifest.fixture_blob -cne 'a30e564d5e2bd25d1deb60e433fb51aaafc40b85' -or $manifest.runtime_archive_sha256 -cne '01c1c4cfe8c0e04a22a46d3cd1ddd18b9db9fb2a1b0a88ffd90e0aa57420845e') { throw 'Java source/runtime identity mismatch' }
+    if ($manifest.fixture_blob -cne 'a30e564d5e2bd25d1deb60e433fb51aaafc40b85' -or $manifest.runtime_archive_sha256 -cne '1c67df516e9795c0b09f5714bfe151da2e3cc988082042f5bbb60d75e4e63fb5') { throw 'Java source/runtime identity mismatch' }
     $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($f in $manifest.files) {
         $rel=[string]$f.path
