@@ -434,7 +434,7 @@ impl HybridController {
             }
             HybridAction::Chapter(entry)=>{
                 if self.session.is_some(){return Err(CHANGED)}
-                let v=updates(host,entry)?;let chapters=v["chapters"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
+                let v=updates(host,entry)?;title_from(&v["manga"],entry)?;let chapters=v["chapters"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?;
                 chapter_from(&chapters[0],entry)?;
                 let pages=host.call(entry.source,"POST","pages",Some(json!({"chapter":chapters[0]})))?;
                 let page=pages["pages"].as_array().filter(|x|x.len()==1).ok_or(INVALID)?[0].clone();
@@ -563,6 +563,9 @@ mod tests {
         assert_eq!(page["hasNextPage"],true);
         let second=data(exec(&mut c,json!({"kind":"catalogue","source":source,"mode":"search","page":2,"query":"synthetic"})));
         assert_eq!(second["hasNextPage"],false);assert_eq!(second["items"][0]["identity"]["id"],format!("{HYBRID_SOURCE}:fixture-title2"));
+        let second_detail=data(exec(&mut c,json!({"kind":"manga","manga":second["items"][0]["identity"]})));
+        assert_eq!(second_detail["chapters"][0]["identity"]["id"],format!("{HYBRID_SOURCE}:fixture-chapter2"));
+        assert_eq!(second_detail["chapters"][0]["dateUpload"],1735776000000_i64);
         let other=identity("source",HYBRID_OTHER);
         let secondary=data(exec(&mut c,json!({"kind":"catalogue","source":other,"mode":"popular","page":1})));
         assert_eq!(secondary["items"][0]["identity"]["id"],format!("{HYBRID_OTHER}:fixture-title"));
