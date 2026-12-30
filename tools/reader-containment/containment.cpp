@@ -15,6 +15,8 @@
 #include <memory>
 #include <cwchar>
 #include <cstring>
+#include <thread>
+#include <atomic>
 #include <aclapi.h>
 #pragma comment(lib,"userenv.lib")
 #pragma comment(lib,"advapi32.lib")
@@ -312,9 +314,39 @@ static void stage_java(const fs::path& source,const fs::path& target,SD& acl){
 }
 // Smoke the same exact authored inventory using the reusable ordinary
 // controller, deliberately not a replacement claim for blocked LPAC Java.
+static void ordinary_cancel_smoke(const tsugi_reader_lab::VerifiedBundle& verified,const fs::path& data,PSID sid){
+  using namespace tsugi_reader_lab;
+  for(auto fixture:{AuthoredFixture::PipeNoRead,AuthoredFixture::PipeStall}){
+    OrdinaryChild child(verified,sid,data,fixture);
+    tsugi_reader_lab::Handle input(child.take_stdin()),out(child.take_stdout()),err(child.take_stderr());
+    HANDLE start=CreateEventW(nullptr,TRUE,FALSE,nullptr);require(start!=nullptr,"test start");
+    tsugi_reader_lab::Handle started(start);
+    std::atomic<bool> done{false};DWORD error=0,n=0;BOOL ok=FALSE;
+    std::thread blocked([&]{
+      SetEvent(start);
+      if(fixture==AuthoredFixture::PipeNoRead){std::vector<char> bytes(1024*1024,'x');ok=WriteFile(input.h,bytes.data(),(DWORD)bytes.size(),&n,nullptr);}
+      else{char c;ok=ReadFile(out.h,&c,1,&n,nullptr);}
+      error=ok?0:GetLastError();done=true;
+    });
+    try{
+      require(WaitForSingleObject(start,2000)==WAIT_OBJECT_0,"blocked IO worker start");Sleep(200);require(!done.load(),"IO genuinely blocked before cancel");
+      child.cancel();
+    }catch(...){try{child.cancel();}catch(...){}CancelSynchronousIo(blocked.native_handle());blocked.join();throw;}
+    blocked.join();
+    require(done.load()&&!ok&&(error==ERROR_BROKEN_PIPE||error==ERROR_NO_DATA||error==ERROR_OPERATION_ABORTED),"blocked IO unblocked after exact owned job reaped");
+    input.reset();out.reset();err.reset();
+    std::printf("PASS owned cancel %s error=%lu bytes=%lu; IO joined and handles closed\n",fixture==AuthoredFixture::PipeNoRead?"blocked write":"blocked read",error,n);
+  }
+}
 static void ordinary_controller_smoke(const fs::path& bundle,const fs::path& manifest,const fs::path& data,PSID sid){
   using namespace tsugi_reader_lab;
-  VerifiedBundle verified(bundle,load_manifest_tsv(manifest));
+  auto entries=load_manifest_tsv(manifest);
+  const auto alias=data/L"hardlink-check.bin",target=bundle/L"jre/bin/java.exe";
+  require(CreateHardLinkW(alias.c_str(),target.c_str(),nullptr)!=0,"fixture hardlink control");
+  bool refused=false;try{VerifiedBundle invalid(bundle,entries);}catch(const std::exception&){refused=true;}
+  require(DeleteFileW(alias.c_str())&&refused,"multi-link stage refused");
+  require(!relative(L"aux.txt")&&!relative(L"x/COM1.jar")&&!relative(L"nul")&&relative(L"classes/TsugiPipeFixture.class"),"DOS device path rejection");
+  VerifiedBundle verified(bundle,entries);
   OrdinaryChild child(verified,sid,data,AuthoredFixture::PipeV1);
   tsugi_reader_lab::Handle input(child.take_stdin()),out(child.take_stdout()),err(child.take_stderr());
   const unsigned char inventory[]={0,0,0,18,1,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0};
@@ -343,6 +375,8 @@ static void ordinary_controller_smoke(const fs::path& bundle,const fs::path& man
   frame.append((const char*)header,sizeof(header));frame+=expected;
   require(response==frame,"exact authored binary frame under reusable ordinary controller");
   std::printf("PASS reusable ordinary-only authored controller exact frame=%zu, stderr=%zu, EOF and Job0\n",response.size(),errors.size());std::fflush(stdout);
+  input.reset();out.reset();err.reset();
+  ordinary_cancel_smoke(verified,data,sid);
 }
 int wmain(int argc,wchar_t**argv){
   try{
@@ -393,10 +427,12 @@ int wmain(int argc,wchar_t**argv){
     check(read_file(root.path/L"data"/L"lpac.txt")==0&&read_file(root.path/L"data"/L"app.txt")==0,"profile writes retained");
     std::puts("PASS: regular AppContainer and LPAC containment, no external traffic or privilege changes.");
     if(runJava){
-      const auto bundle=root.path/L"bundle",data=root.path/L"data";
+      const auto bundle=root.path/L"bundle",data=root.path/L"ordinary-data";
+      SD ordinaryDataAcl(base+L"(A;OICI;0x1301bf;;;"+sid+L")S:(ML;OICI;NW;;;LW)");
+      check(CreateDirectoryW(data.c_str(),&ordinaryDataAcl.attrs)!=0,"fresh ordinary data");
       check(CreateDirectoryW(bundle.c_str(),&rootAcl.attrs)!=0,"immutable staged bundle");
       stage_java(fs::path(argv[2]),bundle,rootAcl);
-      check(CreateDirectoryW((data/L"tmp").c_str(),&dataAcl.attrs)&&CreateDirectoryW((data/L"profile").c_str(),&dataAcl.attrs),"private data subdirectories");
+      check(CreateDirectoryW((data/L"tmp").c_str(),&ordinaryDataAcl.attrs)&&CreateDirectoryW((data/L"profile").c_str(),&ordinaryDataAcl.attrs),"private data subdirectories");
       hostControl();ordinary_controller_smoke(bundle,fs::path(argv[3]),data,profile.sid);emptyListener();hostControl();
       std::puts("PASS ordinary-only authored Java test; LPAC Java not certified.");
     }

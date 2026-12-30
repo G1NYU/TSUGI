@@ -1,7 +1,7 @@
 name: TSUGI reusable ordinary-only authored controller proof
 on:
   push:
-    branches: [research/tsugi-reader-ordinary-controller]
+    branches: [research/tsugi-ordinary-controller-hardened]
 permissions:
   contents: read
 jobs:
