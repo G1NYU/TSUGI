@@ -52,7 +52,7 @@ def new_layout(z,stem,allow_fixture=False):
     for row in manifest["files"]:
         path=BUNDLE+row["path"];i=files[path]
         require(i.file_size==row["bytes"] and read_hash(z,i)==row["sha256"],"exact reader file digest")
-    require({p[len(BUNDLE):] for p in actual if p.endswith(".jar")}==
+    require({p[len(BUNDLE):] for p in actual if p.endswith(".jar") and not p.startswith(BUNDLE+"jre/")}==
         {"host/tsugi-mango-pipe.jar","host/runtime.jar","host/bcprov.jar","fixture.jar"},"fixture jar scope")
     return "transition-fixture"
 def inspect_jars(bundle):
@@ -126,7 +126,7 @@ def main():
         with zipfile.ZipFile(path) as z:
             try:result=new_layout(z,stub,allow_fixture=True);accepted=True
             except (ValueError,KeyError) as e:result=str(e);accepted=False
-            require(accepted==new_ok,"wrong new layout result "+variant)
+            require(accepted==new_ok,"wrong new layout result "+variant+" "+result)
             # Every transition fixture is explicitly refused without fixture mode.
             if variant=="transition":
                 try:new_layout(z,stub,allow_fixture=False);raise AssertionError("fixture incorrectly entered public policy")

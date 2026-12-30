@@ -18,7 +18,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD^).Trim() -cne '193c4144478e457810f44b3dbbde109b47063160') { throw 'Wrong public verifier parent' }
+          if ((git rev-parse HEAD^).Trim() -cne '1d88d8f2c632cc89564261f7b9abc1391b040aed') { throw 'Wrong public verifier parent' }
           git diff --exit-code HEAD^ HEAD -- packages/desktop/core packages/desktop/Cargo.lock
           if ($LASTEXITCODE -ne 0) {throw 'Public verifier source changed'}
       - name: Download exact accepted synthetic artifact (no publisher JAR)
