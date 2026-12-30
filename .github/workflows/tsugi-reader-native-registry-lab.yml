@@ -1,0 +1,42 @@
+name: Private Reader native signed registry proof
+on:
+  push:
+    branches: [research/tsugi-reader-native-registry-lab]
+permissions:
+  contents: read
+jobs:
+  registry:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Gate exact metadata baseline and only disposable lab paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = de8a6aecedfed45928b06e47cea4aa97f9c93d67
+          test "$(git rev-parse HEAD:packages/desktop/core/src/read_extension_store_lab.rs)" = e2a21de96f349946108b9bc7aafb787d9e7541b9
+          test "$(git rev-parse HEAD:packages/desktop/core/src/read_extension_languages.rs)" = 491eb343d3697819b03f07d08596737f1c4fd2c9
+          git diff --name-only HEAD^ HEAD
+          test "$(git diff --name-only HEAD^ HEAD | grep -vcE '^tools/tsugi-reader-registry-lab/|^\.github/workflows/tsugi-reader-native-registry-lab.yml$')" = 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21.0.9+10'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Prepare disposable owned signed extension fixtures
+        run: python tools/tsugi-reader-registry-lab/prepare.py
+      - name: Actual native registry signature manifest identity and rollback
+        working-directory: tools/tsugi-reader-registry-lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test -- --test-threads=1 --nocapture | tee result.log
+          grep -F 'NATIVE_REGISTRY_OWNED_SIGNED_FIXTURE exact signer manifest class origin i64 source ids transaction rollback restart retained old version' result.log
