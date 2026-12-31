@@ -102,12 +102,20 @@ Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 public static class TsugiSourceProcessHandle {
     [StructLayout(LayoutKind.Sequential)] struct FT { public uint low, high; public long Value => ((long)high << 32) | low; }
     [DllImport("kernel32.dll", SetLastError=true)] static extern SafeProcessHandle OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetProcessTimes(SafeProcessHandle h,out FT create,out FT exit,out FT kernel,out FT user);
     [DllImport("kernel32.dll", SetLastError=true)] static extern uint WaitForSingleObject(SafeProcessHandle h,uint ms);
+    [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(SafeProcessHandle h,uint flags,StringBuilder name,ref uint length);
+    public static string ImagePath(SafeProcessHandle h) {
+        uint length=32768;
+        var name=new StringBuilder((int)length);
+        if(!QueryFullProcessImageName(h,0,name,ref length)||length==0) throw new Win32Exception(Marshal.GetLastWin32Error());
+        return name.ToString();
+    }
     public static long[] Witness(SafeProcessHandle h) {
         uint state=WaitForSingleObject(h,0);
         if(state!=0 && state!=258) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -204,15 +212,30 @@ function Sample-Owned {
    if($liveOwned.Contains($pidKey)){throw 'Exact owned process native handle capture failed'}
    continue
   }
+  $verifiedPath=$r.ExecutablePath
+  # Early WebView2 startup can return a null CIM ExecutablePath. The same
+  # creation-verified retained native handle supplies the actual full Win32
+  # image path instead; never infer identity from a process name or parent.
+  if($r.Name -match '^(?i:javaw?\.exe|msedgewebview2\.exe|Tsugi\.exe|TsugiLauncher\.exe)$'){
+   try{
+    $verifiedPath=[TsugiSourceProcessHandle]::ImagePath($processHandles[$key])
+    if(!$verifiedPath -or ($r.ExecutablePath -and !(Same-Path $r.ExecutablePath $verifiedPath))){throw 'Native process image and CIM executable disagree'}
+    $sampled[$key].cim_path=$r.ExecutablePath;$sampled[$key].path=$verifiedPath;$sampled[$key].native_image_verified=$true
+   }catch{
+    $sampled[$key].image_error=$_.Exception.Message
+    if($liveOwned.Contains($pidKey)){throw 'Exact owned process native image validation failed'}
+    continue
+   }
+  }
   if($r.Name -match '^(?i:javaw?\.exe)$'){
-   if(!$r.ExecutablePath -or !(Same-Path $r.ExecutablePath $java) -or $r.CommandLine -cnotmatch 'org\.tsugi\.reader\.redo\.InventoryGate"?\s*$'){$class='forbidden'}
-   elseif((File-Sha $r.ExecutablePath) -cne $Settings.JavaSha256){$class='forbidden'}
+   if(!$verifiedPath -or !(Same-Path $verifiedPath $java) -or $r.CommandLine -cnotmatch 'org\.tsugi\.reader\.redo\.InventoryGate"?\s*$'){$class='forbidden'}
+   elseif((File-Sha $verifiedPath) -cne $Settings.JavaSha256){$class='forbidden'}
    else{$class='inventory';$hashVerified=$true}
   }elseif($r.CommandLine -match '(?i:RedoSessionMain|org\.tsugi\.reader\.redo\.SessionGate|MihonExtensionHost|Suwayomi-Server\.jar|suwayomi\.tachidesk)'){$class='forbidden'}
   elseif($r.Name -ieq 'msedgewebview2.exe'){
-   if(!$r.ExecutablePath -or !@($webview|Where-Object {Same-Path $_ $r.ExecutablePath}).Count){$class='forbidden'}else{$class='webview'}
+   if(!$verifiedPath -or !@($webview|Where-Object {Same-Path $_ $verifiedPath}).Count){$class='forbidden'}else{$class='webview'}
   }elseif($r.Name -ieq 'Tsugi.exe'){
-   if(!$r.ExecutablePath -or !(Same-Path $r.ExecutablePath (Join-Path $install 'current/Tsugi.exe'))){$class='forbidden'}else{$class='app'}
+   if(!$verifiedPath -or !(Same-Path $verifiedPath (Join-Path $install 'current/Tsugi.exe'))){$class='forbidden'}else{$class='app'}
   }
   $sampled[$key].classification=$class;$sampled[$key].hash_verified=$hashVerified
   if($class -ceq 'forbidden' -and $liveOwned.Contains($pidKey)){throw 'Unexpected exact owned runtime or unverified executable'}
