@@ -158,6 +158,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     const visibleBadge=await badgeGeometry();
     console.log('Kotatsu repository page badge after scroll',width,visibleBadge);
     assert.ok(visibleBadge.width>0&&visibleBadge.height>0&&visibleBadge.top>=0&&visibleBadge.bottom<=visibleBadge.viewport,'known page limitation is visible inside the viewport');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,`redo-page-support-${width}.png`),animations:'disabled'});
     assert.equal(await repoMangaDex.locator('[data-source-language]').getAttribute('data-source-language'),'all');
     const french=repoSources.locator('[data-repository-source="Original French"]');
     assert.ok(await french.isDisabled());

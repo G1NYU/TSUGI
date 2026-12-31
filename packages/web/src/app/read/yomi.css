@@ -1284,6 +1284,16 @@
 .yomi-repository-origin strong { font-weight:550; color:var(--tsugi-ink); }
 .yomi-repository-origin small { font-size:inherit; }
 @media (max-width:680px) {
+  .yomi-workspace [data-ui='redo-repository-sources'] > .tsugi-read-row {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    justify-items:start;
+    gap:6px;
+  }
+  .yomi-workspace [data-ui='redo-repository-sources'] > .tsugi-read-row > button {
+    width:100%;
+    min-width:0;
+  }
   .yomi-workspace [data-ui='installed-source-row'] .yomi-repository-origin {
     row-gap:2px;
     line-height:1.4;
