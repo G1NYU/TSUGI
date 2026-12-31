@@ -179,6 +179,7 @@
     readingSetup: __READING_SETUP__,
     readingSync: __READING_SETUP__,
     nativeReaderRegistry: __NATIVE_READER__,
+    webReaderPages: __NATIVE_READER__,
     nativeReaderTracking: __NATIVE_READER__,
     nativeReaderDeviceSync: __NATIVE_READER__,
     nativeReaderLibraryUpdates: __NATIVE_READER__,

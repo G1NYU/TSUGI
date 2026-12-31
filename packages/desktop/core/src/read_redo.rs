@@ -210,7 +210,7 @@ fn inventory(java: &Path, runtime: &Path, data: &Path, stopped: &AtomicBool) -> 
 // read from a mutable sidecar or accepted from a renderer. Ordinary builds
 // without the build-time manifest cannot activate the Redo inventory route.
 const PACKAGE_MANIFEST: Option<&str> = option_env!("TSUGI_REDO_PACKAGE_MANIFEST");
-const PACKAGE_REVISION: &str = "d036a84e907d3a01751ba5cfd1606d65b163d703";
+pub(crate) const PACKAGE_REVISION: &str = "e933e8844f9bfd5d0efa8371e13fa2ecc0dbfbf0";
 const MAX_ASSET: u64 = 128 * 1024 * 1024;
 const MAX_PACKAGE: u64 = 512 * 1024 * 1024;
 const PACKAGE_UNAVAILABLE: &str = "Kotatsu Redo is not bundled with this build.";

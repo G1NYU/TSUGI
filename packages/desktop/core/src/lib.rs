@@ -7,6 +7,10 @@ pub mod read_engines;
 #[cfg(any(test,feature="native-reader-experiment"))]
 pub(crate) mod read_source_broker;
 #[cfg(feature="native-reader-experiment")]
+pub mod web_reader_pages {
+    pub use crate::read_source_broker::{Failure,web_chapter::{PageBinding,PageSummary,PageSession,DeliveredImage}};
+}
+#[cfg(feature="native-reader-experiment")]
 pub mod read_native_state;
 #[cfg(feature="native-reader-experiment")]
 pub mod read_native_state_dispatch;

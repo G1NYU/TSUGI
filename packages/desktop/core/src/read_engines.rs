@@ -248,7 +248,7 @@ pub fn project_suwayomi_inventory(value: serde_json::Value) -> Result<serde_json
 // The Redo JVM probe returns metadata only, not verified parser capabilities.
 // Pin the wire format and reject unknown fields, inconsistent counts and wrong
 // engines before any response can be forwarded to the webview.
-const REDO_REVISION: &str = "d036a84e90";
+const REDO_REVISION: &str = "e933e8844f";
 const REDO_API_VERSION: u32 = 2;
 const REDO_SOURCE_LIMIT: usize = 10_000;
 const REDO_OUTPUT_LIMIT: usize = 8 * 1024 * 1024 + 1; // JSON plus newline
@@ -322,6 +322,20 @@ impl RedoRegistry {
         !row.upstream_broken && !row.domains.is_empty() && !matches!(row.content_type.as_str(), "BOOK" | "NOVEL")
     }
 
+    // Known limitations of exact reviewed upstream parser code, not a live health verdict.
+    // Keep catalogue and detail access enabled; do not extend these claims to a future pin.
+    fn reviewed_page_limitation(row: &RedoSourceWire) -> Option<&'static str> {
+        if REDO_REVISION != "e933e8844f" || !Self::is_supported(row) { return None; }
+        match Self::id(row) {
+            // WEBNEX blob cb7304422c.. requires evaluateJs for every chapter;
+            // this desktop host intentionally does not implement that service.
+            "WEBNEX" if row.domains.iter().any(|d| d == "webnex.cc") => Some("viewer-required"),
+            // MANGAGO blob 9d548e8b4e.. may require an unsupported image redraw.
+            "MANGAGO" if row.domains.iter().any(|d| d == "www.mangago.me") => Some("conditional-images"),
+            _ => None,
+        }
+    }
+
     fn id(row: &RedoSourceWire) -> &str {
         match &row.identity {
             ReaderIdentity::Source { id, .. } => id,
@@ -370,6 +384,9 @@ impl RedoRegistry {
                 content_type: Some(row.content_type.clone()), upstream_broken: Some(row.upstream_broken),
             }).map_err(|_| INVALID_INVENTORY)?;
             node["desktopReadable"] = Self::is_supported(row).into();
+            if let Some(limitation) = Self::reviewed_page_limitation(row) {
+                node["pageSupport"] = limitation.into();
+            }
             if let Some(search) = row.supports_search {
                 node["supportsSearch"] = search.into();
             }
@@ -694,6 +711,27 @@ mod tests {
             assert!(row["contentWarning"].is_null());
             assert!(row.get("domains").is_none());
         }
+    }
+
+    #[test]
+    fn reviewed_redo_page_limitations_preserve_catalogue_and_require_exact_identity() {
+        let mut webnex = redo_row("WEBNEX", "en", "MANGA", false);
+        webnex["domains"] = json!(["webnex.cc"]);
+        let mut mangago = redo_row("MANGAGO", "en", "MANGA", false);
+        mangago["domains"] = json!(["www.mangago.me"]);
+        let mut ordinary = redo_row("ORIGINAL", "en", "MANGA", false);
+        ordinary["name"] = json!("Webnex");
+        ordinary["domains"] = json!(["webnex.cc"]);
+        let projected = project_redo(&redo_envelope(vec![webnex, mangago, ordinary])).unwrap();
+        let rows = projected["nodes"].as_array().unwrap();
+        assert_eq!(rows[0]["desktopReadable"], true);
+        assert_eq!(rows[0]["pageSupport"], "viewer-required");
+        assert_eq!(rows[1]["desktopReadable"], true);
+        assert_eq!(rows[1]["pageSupport"], "conditional-images");
+        assert!(rows[2].get("pageSupport").is_none());
+        let mismatched = redo_row("WEBNEX", "en", "MANGA", false);
+        let wrong_domain = project_redo(&redo_envelope(vec![mismatched])).unwrap();
+        assert!(wrong_domain["nodes"][0].get("pageSupport").is_none());
     }
 
     #[test]

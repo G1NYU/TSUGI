@@ -436,6 +436,9 @@ pub fn run(app: App) {
             }
             #[cfg(windows)]
             if req.uri().path().starts_with("/__tsugi_read/page/") {
+                if req.uri().path().starts_with("/__tsugi_read/page/web-") && (req.method()!=wry::http::Method::GET||req.uri().query().is_some()) {
+                    return Response::builder().status(404).body(Cow::Owned(Vec::new())).unwrap();
+                }
                 if let Some((mime, body)) = reading.as_ref().and_then(|worker| worker.image(req.uri().path())) {
                     return Response::builder()
                         .status(200)
@@ -1100,6 +1103,8 @@ pub fn run(app: App) {
     let mut source_window: Option<reader_source_webview::ReaderSourceWindow> = None;
     #[cfg(windows)]
     let mut web_source: Option<web_source_window::WebSourceWindow> = None;
+    #[cfg(all(windows,feature="native-reader"))]
+    let mut web_pages:Option<web_source_window::ActivePages>=None;
     #[cfg(windows)]
     let mut web_source_generation = 0u64;
     #[cfg(windows)]
@@ -1210,8 +1215,16 @@ pub fn run(app: App) {
                     let (data,error) = match result { Ok(data) => (Some(data),None), Err(error) => (None,Some(error.to_owned())) };
                     emit(Outbound::WebSourceResult { request,data,error });
                 };
+                #[cfg(feature="native-reader")]
+                let revoke_pages=|pages:&mut Option<web_source_window::ActivePages>| {
+                    if let Some(mut active)=pages.take(){
+                        if let Some(request)=active.revoke(reading.as_deref()){respond(request,Err("Captured chapter closed."));}
+                    }
+                };
                 match action {
                     Action::Open { scope, source, home, url, bounds } => {
+                        #[cfg(feature="native-reader")]
+                        revoke_pages(&mut web_pages);
                         if let Some(view) = web_source.take() {
                             if let Some(request) = view.pending { respond(request,Err("Website window replaced.")); }
                         }
@@ -1232,6 +1245,40 @@ pub fn run(app: App) {
                             .and_then(|view| view.capture(request.clone(),proxy.clone(),mode,expected_page));
                         if let Err(error) = result { respond(request,Err(error)); }
                     }
+                    #[cfg(feature="native-reader")]
+                    Action::CapturePages { scope,source,expected_page } => {
+                        let result=web_source.as_mut().filter(|view|scope=="read"&&view.matches(&scope,&source)).ok_or("Open the selected chapter first.")
+                            .and_then(|view|view.capture_pages(request.clone(),proxy.clone(),expected_page));
+                        if let Err(error)=result{respond(request,Err(error));}
+                    }
+                    #[cfg(feature="native-reader")]
+                    Action::CancelPageCapture{scope,source,capture_request}=>{
+                        if scope=="read"&&web_sources::valid_request(&capture_request){
+                            if let Some(view)=web_source.as_mut().filter(|view|view.matches(&scope,&source)&&view.pending.as_deref()==Some(capture_request.as_str())){view.pending=None;}
+                            if web_pages.as_ref().is_some_and(|active|active.source==source&&active.capture_request==capture_request){revoke_pages(&mut web_pages);}
+                        }
+                        respond(request,Ok(serde_json::json!({"ok":true})));
+                    }
+                    #[cfg(feature="native-reader")]
+                    Action::ReadPage { scope,source,session,index } => {
+                        let result=(|| {
+                            let active=web_pages.as_mut().filter(|active|scope=="read"&&active.source==source&&active.token==session&&active.pending.is_none()).ok_or("Captured chapter is closed or a page request is already in progress.")?;
+                            let reader=reading.as_ref().ok_or("Native page reader is unavailable.")?;
+                            let generation=active.generation;let reply=request.clone();let result_proxy=proxy.clone();
+                            reader.request_web_page(active.binding.clone(),active.session.clone(),active.token.clone(),index,active.cancel.clone(),move|result|{
+                                let _=result_proxy.send_event(UserEvent::WebSourcePageReady{request:reply,generation,result});
+                            })?;
+                            active.pending=Some(request.clone());Ok(())
+                        })();
+                        if let Err(error)=result{respond(request,Err(error));}
+                    }
+                    #[cfg(feature="native-reader")]
+                    Action::ClosePages { scope,source,session } => {
+                        if web_pages.as_ref().is_some_and(|active|scope=="read"&&active.source==source&&active.token==session){revoke_pages(&mut web_pages);}
+                        respond(request,Ok(serde_json::json!({"ok":true})));
+                    }
+                    #[cfg(not(feature="native-reader"))]
+                    Action::CapturePages{..}|Action::CancelPageCapture{..}|Action::ReadPage{..}|Action::ClosePages{..}=>respond(request,Err("Captured chapter pages are not supported in this build.")),
                     Action::Back { scope, source } => {
                         let result = web_source.as_ref().filter(|view| view.matches(&scope,&source)).ok_or("Open this website first.")
                             .and_then(|view| view.back()).map(|_| serde_json::json!({"ok":true}));
@@ -1246,6 +1293,8 @@ pub fn run(app: App) {
                         respond(request,Ok(serde_json::json!({"ok":true})));
                     }
                     Action::Forget { scope, source, home } => {
+                        #[cfg(feature="native-reader")]
+                        if web_pages.as_ref().is_some_and(|active|scope=="read"&&active.source==source){revoke_pages(&mut web_pages);}
                         if web_source.as_ref().is_some_and(|view| view.matches(&scope,&source)) {
                             if let Some(view) = web_source.take() {
                                 if let Some(request) = view.pending { respond(request,Err("Website window closed.")); }
@@ -1269,6 +1318,8 @@ pub fn run(app: App) {
             }
             #[cfg(windows)]
             Event::UserEvent(UserEvent::WebSourceCloseAll) => {
+                #[cfg(feature="native-reader")]
+                if let Some(mut active)=web_pages.take(){if let Some(request)=active.revoke(reading.as_deref()){emit(Outbound::WebSourceResult{request,data:None,error:Some("Captured chapter closed.".into())});}}
                 if let Some(view) = web_source.take() {
                     if let Some(request) = view.pending { emit(Outbound::WebSourceResult { request, data: None, error: Some("Website viewer closed.".into()) }); }
                 }
@@ -1283,6 +1334,37 @@ pub fn run(app: App) {
                     });
                     let (data,error) = match result { Ok(data)=>(Some(data),None),Err(error)=>(None,Some(error.to_owned())) };
                     emit(Outbound::WebSourceResult { request,data,error });
+                }
+            }
+            #[cfg(all(windows,feature="native-reader"))]
+            Event::UserEvent(UserEvent::WebSourcePagesCaptured{request,source,generation,epoch,result})=>{
+                if let Some(view)=web_source.as_mut().filter(|view|view.generation==generation&&view.matches("read",&source)&&view.pending.as_deref()==Some(request.as_str())){
+                    view.pending=None;
+                    let result=result.and_then(|(binding,session)|{
+                        if !view.pages_still_current(&binding,epoch){return Err("The website navigated during capture.");}
+                        let reader=reading.as_deref().ok_or("Native page reader is unavailable.")?;
+                        let summary=session.summary();
+                        let message=format!("Read {} captured image slots from {}?\n\nThese will be fetched without site cookies, login or redirects. The captured list may be incomplete and will never mark the chapter finished.",summary.count,binding.origin_for_review());
+                        if !crate::reading::confirm(window.hwnd() as isize,"TSUGI captured chapter pages",&message){return Err("Captured page reading cancelled.");}
+                        if !view.pages_still_current(&binding,epoch){return Err("The website navigated during review.");}
+                        web_source_window::ActivePages::new(source,generation,binding,session,request.clone(),reader)
+                    });
+                    let (data,error)=match result{
+                        Ok(mut active)=>match serde_json::to_value(&active.summary){
+                            Ok(value)=>{web_source.take();web_pages=Some(active);(Some(value),None)},
+                            Err(_)=>{active.revoke(reading.as_deref());(None,Some("Could not encode captured chapter summary.".into()))}
+                        },
+                        Err(error)=>(None,Some(error.to_owned()))
+                    };
+                    emit(Outbound::WebSourceResult{request,data,error});
+                }
+            }
+            #[cfg(all(windows,feature="native-reader"))]
+            Event::UserEvent(UserEvent::WebSourcePageReady{request,generation,result})=>{
+                if let Some(active)=web_pages.as_mut().filter(|active|active.generation==generation&&active.pending.as_deref()==Some(request.as_str())){
+                    active.pending=None;
+                    let (data,error)=match result{Ok(value)=>(Some(value),None),Err(error)=>(None,Some(error.to_owned()))};
+                    emit(Outbound::WebSourceResult{request,data,error});
                 }
             }
             #[cfg(windows)]

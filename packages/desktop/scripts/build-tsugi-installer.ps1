@@ -12,6 +12,7 @@ param(
     [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$')][string]$DisplayVersion
 )
 $ErrorActionPreference = 'Stop'
+if ($Version -ceq '1.1.13' -and ($env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.1.13-test' -or $NativeReaderRecoveryManifest -or $MachineFixtureLab -or $DisplayVersion)) {throw 'Private 1.1.13 native candidate requires exact normal same-run branch'}
 $ProgressPreference = 'SilentlyContinue'
 if ($DisplayVersion -and (-not $DisplayVersion.StartsWith("$Version-beta.", [StringComparison]::Ordinal) -or $AcceptedEvaluationManifest)) {
     throw 'Preview display version must match the numeric version and a same-run payload'
@@ -46,7 +47,7 @@ try {
     }
     if ((Test-Path -LiteralPath (Join-Path $stage 'current/Tsugi-Kai.exe')) -or (Test-Path -LiteralPath (Join-Path $stage '.tsugi-kai-installed')) -or (Test-Path -LiteralPath (Join-Path $stage 'data'))) { throw 'Separate Kai or personal data found in TSUGI payload.' }
     if (Test-Path -LiteralPath (Join-Path $stage 'current/read-tools')) { throw 'Unexpected upstream reading runtime in distributable payload' }
-    if ($Version -ceq '1.1.12') {
+    if ($Version -ceq '1.1.12' -or $Version -ceq '1.1.13') {
         $readerPins=@{
             'reader-runtime/manifest.json'='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
             'reader-policies/catalog.json'='912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'
@@ -137,7 +138,7 @@ you want to keep.
 
 The executable and installer are unsigned. Verify the published SHA-256.
 '@ | Set-Content -LiteralPath (Join-Path $stage 'README-INSTALL.txt') -Encoding utf8
-    if ($Version -ceq '1.1.12') {
+    if ($Version -ceq '1.1.12' -or $Version -ceq '1.1.13') {
         $readme=Join-Path $stage 'README-INSTALL.txt'
         $body=[IO.File]::ReadAllText($readme)
         $body=[regex]::Replace($body,'Read downloads its verified Java/server runtime into\r?\n%LOCALAPPDATA%\\TSUGI\\read-tools on first setup, even when TSUGI is installed\r?\nin Program Files\. Internet access and sufficient space are required\.', 'Read includes its lightweight runtime in the application package. Existing Reader user data stays in its original location. Approved online sources may require Internet access.')

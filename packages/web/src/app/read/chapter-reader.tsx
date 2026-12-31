@@ -28,6 +28,8 @@ export type ChapterTransport = {
 
 type Props = {
   transport?: ChapterTransport;
+  capturedOnly?: boolean;
+  onCapturedFallback?: () => void;
   title: string;
   identity?: string;
   commentSeries?: string;
@@ -49,7 +51,7 @@ type Props = {
 type Page = { url: string; ratio?: number; shown?: boolean; error?: string; reviewDeferred?: boolean };
 const MEDIA_REVIEW_DEFERRED='Network origin requires review on a selected page.';
 const MEDIA_REVIEW_CANCELLED='Media origin approval cancelled.';
-export function ChapterReader({ title, identity, commentSeries, visible, onMusic, onAppSettings, chapter, session, count, start, chapters, previous, next, onClose, onChapter, onSaved, completedAt, transport }: Props) {
+export function ChapterReader({ title, identity, commentSeries, visible, onMusic, onAppSettings, chapter, session, count, start, chapters, previous, next, onClose, onChapter, onSaved, completedAt, transport, capturedOnly=false, onCapturedFallback }: Props) {
   const [scope, setScope] = React.useState(() => {
     const local = readTitleReaderPreferences(identity);
     return { enabled: local !== null, value: local ?? readReaderPreferences() };
@@ -154,7 +156,7 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
   const [closing, setClosing] = React.useState(false);
   const presenceChapter = chapter.name;
   const presencePage = index + 1;
-  useMediaPresence(visible && !closing ? { media: 'manga', title,
+  useMediaPresence(visible && !closing && !capturedOnly ? { media: 'manga', title,
     subtitle: t({ id: 'Reading · {presenceChapter} · Page {presencePage} / {count}', message: `Reading · ${presenceChapter} · Page ${presencePage} / ${count}` }),
     imdb: null, position: 0, duration: null, paused: false, browsing: false,
   } : null);
@@ -187,7 +189,7 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
   const finish = React.useRef(false);
   // An explicit jump to the last page is not a natural chapter completion.
   const jumpedToEnd = React.useRef(false);
-  const completed = React.useRef(chapter.isRead);
+  const completed = React.useRef(!capturedOnly&&chapter.isRead);
   const callbacks = React.useRef({ onSaved, onChapter, next, autoNext: preferences.autoNext, boundary });
   callbacks.current = { onSaved, onChapter, next, autoNext: preferences.autoNext, boundary };
   const progressFrame = React.useRef(0);
@@ -325,7 +327,7 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
     // Only resume natural-completion detection after moving away from the last page.
     if (last && last.top >= bounds.bottom + 12) jumpedToEnd.current = false;
     observeVisiblePages();
-    if (!completed.current && atEnd && !jumpedToEnd.current && observed.current.size===count) finish.current = true;
+    if (!capturedOnly && !completed.current && atEnd && !jumpedToEnd.current && observed.current.size===count) finish.current = true;
   }
 
   function queueScroll() {
@@ -361,7 +363,7 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
       // Resume seeds completion from this position, so never save beyond an
       // unseen page in a spread, even after turning to a later group.
       const visible = spreadProgress.current ? Math.min(page, contiguousObserved.current) : page;
-      const wantFinish = finish.current && memory.current[count - 1]?.shown === true;
+      const wantFinish = !capturedOnly && finish.current && memory.current[count - 1]?.shown === true;
       const progress = wantFinish ? count - 1 : visible;
       const ready = !!memory.current[progress]?.shown ||
         (spreadProgress.current && progress >= start && observed.current.has(progress));
@@ -442,11 +444,13 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
           return;
         }
         if (!visibleRef.current) return;
-        const wanted = readerWindow(current.current, count, mode.current, grouping.current.columns);
+        const windowed = readerWindow(current.current, count, mode.current, grouping.current.columns);
+        const {coverFirst,columns,fixedSpreads}=grouping.current;
+        const wanted = capturedOnly ? windowed.filter(page=>mode.current==='scroll'?page===current.current:readerDisplayedPages(current.current,count,mode.current,coverFirst,columns,fixedSpreads).includes(page)) : windowed;
         let evicted = false;
         for (const key of Object.keys(memory.current)) {
           const number = Number(key);
-          if (!wanted.includes(number)) {
+          if (!windowed.includes(number)) {
             const url = memory.current[number].url;
             if (url) URL.revokeObjectURL(url);
             delete memory.current[number];
@@ -522,7 +526,7 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
   }
   function leave(action: () => void, complete = false, release = true) {
     if (closing || closeAction.current || released.current) return;
-    if (complete) {
+    if (complete && !capturedOnly) {
       if (!memory.current[count - 1]?.shown || (!completed.current && observed.current.size!==count)) return;
       finish.current = !completed.current;
     }
@@ -629,7 +633,7 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
     : readerDisplayedPages(index, count, preferences.mode, preferences.coverFirst, columns, fixedSpreads);
   const firstBoundary = readerPageBoundary(index,count,preferences.mode,-1,preferences.coverFirst,columns,fixedSpreads);
   const lastBoundary = readerPageBoundary(index,count,preferences.mode,1,preferences.coverFirst,columns,fixedSpreads);
-  const canFinish = (preferences.mode === 'scroll' ? readAtEnd : lastBoundary) && !!pages[count - 1]?.shown && (coverageComplete||completed.current);
+  const canFinish = !capturedOnly && (preferences.mode === 'scroll' ? readAtEnd : lastBoundary) && !!pages[count - 1]?.shown && (coverageComplete||completed.current);
   const verticalPages = preferences.mode === 'single' && preferences.verticalPages;
   const rotation = preferences.mode === 'scroll' ? 0 : (preferences.rotation ?? 0);
   const filter = readerArtworkFilter(preferences);
@@ -656,7 +660,8 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
 
     <header className="tsugi-chapter-toolbar">
       <DetailBackButton className="tsugi-reader-exit" disabled={closing} onClick={() => leave(onClose)} label={t({ id: "Chapters", message: "Chapters" })}/>
-      <div className="tsugi-reader-title min-w-0 flex-1"><h2 className="truncate font-semibold">{title}</h2><p className="truncate text-xs text-[--tsugi-muted]">{chapter.name}{chapter.scanlator ? ' · ' + chapter.scanlator : ''}</p></div>
+      <div className="tsugi-reader-title min-w-0 flex-1"><h2 className="truncate font-semibold">{title}</h2><p className="truncate text-xs text-[--tsugi-muted]">{chapter.name}{chapter.scanlator ? ' · ' + chapter.scanlator : ''}{capturedOnly&&<> · <Trans id="Captured pages only">Captured pages only</Trans></>}</p></div>
+      {capturedOnly&&onCapturedFallback&&<button className="tsugi-read-action" disabled={closing} onClick={()=>leave(onCapturedFallback)}><Trans id="Open website viewer">Open website viewer</Trans></button>}
       <button ref={chapterTrigger} className="tsugi-read-action" aria-keyshortcuts={bindings.chapters} aria-label={t({ id: "Chapter list", message: "Chapter list" })} aria-expanded={chapterMenu} onClick={() => { setBoundary(null); setChapterMenu(!chapterMenu); setSettings(false); }}><FiList aria-hidden /><span className="tsugi-reader-chapter-label">{chapter.name}</span></button>
       <button className="tsugi-read-action" aria-label={t({ id: "Previous chapter", message: "Previous chapter" })} aria-keyshortcuts={bindings.previousChapter} title={previous?.name} disabled={closing || !previous} onClick={() => previous && leave(() => onChapter(previous))}><FiChevronLeft aria-hidden /></button>
       <button className="tsugi-read-action" aria-label={t({ id: "Next chapter", message: "Next chapter" })} aria-keyshortcuts={bindings.nextChapter} title={next?.name} disabled={closing || !next} onClick={() => next && leave(() => onChapter(next))}><FiChevronRight aria-hidden /></button>

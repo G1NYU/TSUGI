@@ -18,6 +18,10 @@ pub enum Action {
     Open { scope: String, source: String, home: String, url: String, bounds: Bounds },
     Bounds { scope: String, source: String, bounds: Bounds },
     Capture { scope: String, source: String, #[serde(default)] mode: CaptureMode, #[serde(default)] expected_page: Option<String> },
+    CapturePages { scope: String, source: String, expected_page: String },
+    CancelPageCapture { scope: String, source: String, capture_request: String },
+    ReadPage { scope: String, source: String, session: String, index: usize },
+    ClosePages { scope: String, source: String, session: String },
     Back { scope: String, source: String },
     Close { scope: String, source: String },
     Forget { scope: String, source: String, home: String },
@@ -149,6 +153,8 @@ mod tests {
         assert!(captured.items[0].cover.is_none() && captured.items[0].progress.is_none());
         assert_eq!(captured.items[0].url,"https://example.org/chapter/1");
         assert!(serde_json::from_value::<Action>(serde_json::json!({"kind":"capture","scope":"read","source":"a".repeat(32),"mode":"pages"})).is_err());
+        assert!(serde_json::from_value::<Action>(serde_json::json!({"kind":"read-page","scope":"read","source":"a".repeat(32),"session":"b".repeat(32),"index":0})).is_ok());
+        assert!(serde_json::from_value::<Action>(serde_json::json!({"kind":"read-page","scope":"read","source":"a".repeat(32),"session":"b".repeat(32),"index":0,"url":"https://example.org/a.png"})).is_err());
     }
     #[test]
     fn restricts_native_destinations_and_profile_paths() {

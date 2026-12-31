@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn stale_foreign_session_cannot_launch_a_source() {
-        let wire = json!({"engine":"kotatsu-redo","apiVersion":2,"revision":"d036a84e90",
+        let wire = json!({"engine":"kotatsu-redo","apiVersion":2,"revision":"e933e8844f",
             "totalCount":1,"complete":true,"nodes":[{"identity":{"kind":"source",
             "engine":"kotatsu-redo","id":"ORIGINAL_HTML"},"name":"Original HTML","lang":"en",
             "contentType":"COMICS","upstreamBroken":false,"domains":["comic.example.org"]}]});

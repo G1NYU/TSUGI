@@ -111,7 +111,11 @@ impl<C:ChildControl> PipeHost<C> {
         if self.tx.as_ref().unwrap().try_send(Work{op,seq,src,payload,broker,cancel,deadline}).is_err(){self.abort();return Err(FAILED)}
         loop {
             let remaining=deadline.saturating_duration_since(Instant::now());
-            if stop.load(Ordering::Acquire)||remaining.is_zero(){self.abort();return Err(FAILED)}
+            let stopped=stop.load(Ordering::Acquire);
+            if stopped||remaining.is_zero(){
+                if !stopped{log::warn!("Native Reader op={:?} stage=host-wait reason=timeout",op);}
+                self.abort();return Err(FAILED)
+            }
             match self.rx.recv_timeout(remaining.min(Duration::from_millis(20))){
                 Ok(Ok(response))=>{
                     if stop.load(Ordering::Acquire)||Instant::now()>=deadline||!self.child.as_ref().is_some_and(ChildControl::alive){
@@ -119,7 +123,10 @@ impl<C:ChildControl> PipeHost<C> {
                     }
                     self.in_flight.take();return Ok(response)
                 }
-                Ok(Err(_))|Err(mpsc::RecvTimeoutError::Disconnected)=>{self.abort();return Err(FAILED)}
+                Ok(Err(_))|Err(mpsc::RecvTimeoutError::Disconnected)=>{
+                    log::warn!("Native Reader op={:?} stage=host-exchange reason=pipe-or-protocol",op);
+                    self.abort();return Err(FAILED)
+                }
                 Err(mpsc::RecvTimeoutError::Timeout)=>if !self.child.as_ref().is_some_and(ChildControl::alive){self.abort();return Err(FAILED)},
             }
         }

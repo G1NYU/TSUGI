@@ -36,6 +36,29 @@ pub(crate) enum Kind { Document, Image, RepositoryMetadata }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure { Rejected, Busy, Cancelled, Timeout, Unavailable, AccessDenied, TooLarge, UnsupportedContent }
 
+// Diagnostics contain only fixed native stages and the closed refusal enum.
+// Never format a request, response, URL, header, source ID or transport error.
+fn report_failure(stage:&'static str,failure:Failure)->Failure{
+    #[cfg(all(windows,feature="native-reader"))]
+    if failure!=Failure::Cancelled{log::warn!("Native Reader broker stage={} reason={:?}",stage,failure);}
+    #[cfg(not(all(windows,feature="native-reader")))]
+    let _=stage;
+    failure
+}
+fn diagnose<T>(stage:&'static str,result:Result<T,Failure>)->Result<T,Failure>{
+    result.map_err(|failure|report_failure(stage,failure))
+}
+
+#[cfg(test)]
+#[test]
+fn diagnostics_preserve_result_and_every_refusal(){
+    for failure in [Failure::Rejected,Failure::Busy,Failure::Cancelled,Failure::Timeout,
+        Failure::Unavailable,Failure::AccessDenied,Failure::TooLarge,Failure::UnsupportedContent]{
+        assert_eq!(diagnose::<()>("authored-test",Err(failure)),Err(failure));
+    }
+    assert_eq!(diagnose("authored-test",Ok(42)),Ok(42));
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Header { name: String, value: String }
@@ -341,8 +364,8 @@ impl Policy {
         Ok((url, route))
     }
     fn admit(&self, req: &WireRequest, body: &[u8]) -> Result<Admitted<'_>, Failure> {
-        let (url, route) = self.route(&req.url, req.method)?;
-        let headers = clean_headers(self, route, req.method, &req.headers, body)?;
+        let (url, route) = diagnose("request-route",self.route(&req.url, req.method))?;
+        let headers = diagnose("request-headers",clean_headers(self, route, req.method, &req.headers, body))?;
         Ok(Admitted { url, route, headers })
     }
 }
@@ -384,11 +407,11 @@ impl Broker {
         let mut admitted=self.policy.admit(&req,body)?;
         let mut hops=0usize;
         loop {
-            let time=before_send(&mut state,&mut last_send,self.source_rate.gap,cancel,self.deadline)?;
+            let time=diagnose("request-scheduling",before_send(&mut state,&mut last_send,self.source_rate.gap,cancel,self.deadline))?;
             match send(&admitted,req.method,body,time)? {
                 Hop::Reply{status,mime,body}=>return Ok(Reply{seq:req.seq,source:self.policy.source.clone(),status,mime,body}),
                 Hop::Redirect(location)=>{
-                    if !self.policy.allow_redirect||hops>=MAX_HOPS{return Err(Failure::Rejected);}hops+=1;
+                    if !self.policy.allow_redirect||hops>=MAX_HOPS{return diagnose("redirect-policy",Err(Failure::Rejected));}hops+=1;
                     // Revalidate against exact approved route and same origin, not merely public DNS.
                     if location.bytes().any(|b|b.is_ascii_control()||b==b'\\') || location.split('?').next().unwrap_or("").split('/').any(|p|matches!(p,"."|"..")) || location.contains('%') && ["%2f","%5c","%2e","%00","%0d","%0a","%25"].iter().any(|v|location.to_ascii_lowercase().contains(v)) {
                         return Err(Failure::Rejected);
@@ -616,6 +639,8 @@ impl BrokerOperation<'_>{
     }
 }
 
+#[cfg(feature="native-reader-experiment")]
+pub mod web_chapter;
 pub(crate) mod profiles;
 pub(crate) mod manifest;
 #[cfg(test)]

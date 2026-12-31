@@ -300,7 +300,7 @@ mod tests {
             nodes.push(make("FIXTURE_FR2","Original French","fr","COMICS",vec!["reader.example.org"]));
         }
         crate::read_engines::redo_registry(&serde_json::to_vec(&json!({"engine":"kotatsu-redo","apiVersion":2,
-            "revision":"d036a84e90","totalCount":nodes.len(),"complete":true,"nodes":nodes})).unwrap()).unwrap()
+            "revision":"e933e8844f","totalCount":nodes.len(),"complete":true,"nodes":nodes})).unwrap()).unwrap()
     }
 
     #[test]

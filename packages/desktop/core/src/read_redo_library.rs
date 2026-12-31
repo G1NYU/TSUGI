@@ -14,7 +14,8 @@ use crate::read_redo_session::{NativeSession, ReplyData, SavedTitle, SessionOutc
     owns_chapter, valid_saved_title, HostError};
 use crate::read_runtime::private_storage::CurrentUser;
 
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
+const PREVIOUS_VERSION: u32 = 1;
 const ENGINE: &str = "kotatsu-redo";
 const MAX_TITLES: usize = 10_000;
 const MAX_CHAPTERS: usize = 100_000;
@@ -23,6 +24,7 @@ const INVALID: &str = "Invalid saved Redo library data.";
 const IO_FAILED: &str = "Could not save Redo library data. Existing reading data was kept.";
 const SESSION_CHANGED: &str = "Reading session changed. Open the chapter again.";
 const SOURCE_FAILED: &str = "Could not reopen the saved Reader source.";
+const PREVIOUS_LOCATOR: &str = "The source address changed. Your saved entry is preserved; its old locator needs review before reopening.";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -47,6 +49,8 @@ impl Progress {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Entry {
     saved: SavedTitle,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    parser_revision: Option<String>,
     in_library: bool,
     updated: u64,
     last_chapter: Option<String>,
@@ -78,8 +82,8 @@ impl State {
         Self { version: VERSION, engine: ENGINE.to_owned(), generation: 0, titles: BTreeMap::new() }
     }
 
-    fn validate(&self) -> Result<(), &'static str> {
-        if self.version != VERSION || self.engine != ENGINE || self.titles.len() > MAX_TITLES {
+    fn validate(&self, expected_version: u32) -> Result<(), &'static str> {
+        if self.version != expected_version || !matches!(expected_version, VERSION | PREVIOUS_VERSION) || self.engine != ENGINE || self.titles.len() > MAX_TITLES {
             return Err(INVALID);
         }
         let mut count = 0usize;
@@ -87,6 +91,9 @@ impl State {
             let source = id.split(':').next().ok_or(INVALID)?;
             count = count.checked_add(entry.chapters.len()).ok_or(INVALID)?;
             if id != &entry.saved.id || !valid_saved_title(&entry.saved, source)
+                || (expected_version == PREVIOUS_VERSION && entry.parser_revision.is_some())
+                || entry.parser_revision.as_ref().is_some_and(|pin| pin.len() != 40
+                    || !pin.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
                 || entry.updated == 0 || entry.updated > self.generation || count > MAX_CHAPTERS
                 || (!entry.in_library && entry.chapters.is_empty())
                 || entry.last_chapter.as_ref().is_some_and(|id| !entry.chapters.contains_key(id))
@@ -110,7 +117,8 @@ impl State {
         }
         self.generation = self.generation.checked_add(1).ok_or(INVALID)?;
         let entry = self.titles.entry(saved.id.clone()).or_insert_with(|| Entry {
-            saved: saved.clone(), in_library: false, updated: 0,
+            saved: saved.clone(), parser_revision: Some(crate::read_redo::PACKAGE_REVISION.to_owned()),
+            in_library: false, updated: 0,
             last_chapter: None, chapters: BTreeMap::new(),
         });
         entry.saved = saved;
@@ -123,12 +131,12 @@ fn private_file(path: &Path) -> Result<(), &'static str> {
     CurrentUser::get()?.verify(path, false)
 }
 
-fn read_state(path: &Path) -> Result<State, &'static str> {
+fn read_state(path: &Path, version: u32) -> Result<Option<State>, &'static str> {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_file() && meta.file_attributes() & 0x400 == 0
             && meta.len() <= MAX_BYTES as u64 => (),
         Ok(_) => return Err(INVALID),
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(State::empty()),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(IO_FAILED),
     }
     private_file(path)?;
@@ -142,8 +150,8 @@ fn read_state(path: &Path) -> Result<State, &'static str> {
     file.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes).map_err(|_| IO_FAILED)?;
     if bytes.len() > MAX_BYTES { return Err(INVALID); }
     let state: State = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
-    state.validate()?;
-    Ok(state)
+    state.validate(version)?;
+    Ok(Some(state))
 }
 
 fn random_id() -> Result<String, &'static str> {
@@ -181,16 +189,26 @@ impl LibraryStore {
         };
         private_file(&lock_path)?;
         lock.try_lock().map_err(|_| "Redo library is already open.")?;
-        let state = read_state(&root.join("library-v1.json"))?;
+        // A validated v1 is read only; v2 is written atomically on the first
+        // actual mutation. Keep the old file for previous-version rollback.
+        let state = match read_state(&root.join("library-v2.json"), VERSION)? {
+            Some(state) => state,
+            None => {
+                let mut state = read_state(&root.join("library-v1.json"), PREVIOUS_VERSION)?
+                    .unwrap_or_else(State::empty);
+                state.version = VERSION;
+                state
+            }
+        };
         Ok(Self { root, state, _lock: lock })
     }
 
     fn commit(&mut self, next: State) -> Result<(), &'static str> {
-        next.validate()?;
+        next.validate(VERSION)?;
         let bytes = serde_json::to_vec(&next).map_err(|_| INVALID)?;
         if bytes.len() > MAX_BYTES { return Err("Redo library storage limit reached."); }
         CurrentUser::get()?.verify(&self.root, true)?;
-        let path = self.root.join("library-v1.json");
+        let path = self.root.join("library-v2.json");
         match fs::symlink_metadata(&path) {
             Ok(meta) if meta.is_file() && meta.file_attributes() & 0x400 == 0 => private_file(&path)?,
             Ok(_) => return Err(INVALID),
@@ -217,6 +235,7 @@ impl LibraryStore {
 
     fn set_library(&mut self, saved: SavedTitle, in_library: bool) -> Result<(), &'static str> {
         if !in_library && !self.state.titles.contains_key(&saved.id) { return Ok(()); }
+        if in_library { self.require_compatible(&saved.id)?; }
         let mut next = self.state.clone();
         let id = saved.id.clone();
         let entry = next.touch(saved)?;
@@ -227,6 +246,7 @@ impl LibraryStore {
 
     fn save_progress(&mut self, saved: SavedTitle, chapter: &str, index: usize, count: usize, finished: bool)
         -> Result<Progress, &'static str> {
+        self.require_compatible(&saved.id)?;
         let source = saved.id.split(':').next().ok_or(INVALID)?;
         if !owns_chapter(&saved.id, chapter, source) || !(1..=2000).contains(&count)
             || index >= count || (finished && index + 1 != count) { return Err(INVALID); }
@@ -245,6 +265,25 @@ impl LibraryStore {
 
     fn seed(&self, id: &str) -> Option<SavedTitle> {
         self.state.titles.get(id).map(|entry| entry.saved.clone())
+    }
+
+    fn require_compatible(&self, id: &str) -> Result<(), &'static str> {
+        let source = id.split(':').next().ok_or(INVALID)?;
+        // Exact inventory delta d036a84e90 -> e933e8844f: old and new
+        // domain sets are disjoint. Never guess an origin for a v1 locator.
+        // On future revisions review continuity before relaxing this list.
+        let changed = matches!(source, "AINZSCANS" | "LUVYAA" | "MANGASORIGINES" |
+            "MANGATOP" | "MANGA_SCANTRAD" | "MANHUAUS" | "RIMUSCANS");
+        if changed && self.state.titles.get(id).is_some_and(|entry|
+            entry.parser_revision.as_deref() != Some(crate::read_redo::PACKAGE_REVISION)) {
+            return Err(PREVIOUS_LOCATOR);
+        }
+        Ok(())
+    }
+
+    fn compatible_seed(&self, id: &str) -> Result<Option<SavedTitle>, &'static str> {
+        self.require_compatible(id)?;
+        Ok(self.seed(id))
     }
 
     fn resume(&self, id: &str, chapter: &str, count: usize) -> Progress {
@@ -328,7 +367,7 @@ impl SavedReader {
         -> Result<ReplyData, &'static str> {
         // Saved titles use the private reviewed locator in a fresh JVM;
         // unsaved titles must have been obtained through its catalogue.
-        let request = match store.seed(id) {
+        let request = match store.compatible_seed(id)? {
             Some(saved) => SessionRequest::Restore { saved },
             None => SessionRequest::Details { id: id.to_owned() },
         };
@@ -339,7 +378,7 @@ impl SavedReader {
 
     pub fn cover(&mut self, id: &str, store: &LibraryStore, stopped: &AtomicBool)
         -> Result<(ReplyData, Vec<u8>), &'static str> {
-        data(self.session.request(SessionRequest::Cover { id:id.to_owned(), saved:store.seed(id) }, stopped)?)
+        data(self.session.request(SessionRequest::Cover { id:id.to_owned(), saved:store.compatible_seed(id)? }, stopped)?)
     }
 
     pub fn set_library(&mut self, id: &str, in_library: bool, store: &mut LibraryStore, stopped: &AtomicBool)
@@ -352,7 +391,7 @@ impl SavedReader {
         } else {
             // Never accept a locator from the renderer. The ID must be
             // present in this source session or previously saved natively.
-            match store.seed(id) {
+            match store.compatible_seed(id)? {
                 Some(saved) => saved,
                 None => self.snapshot(id, stopped)?,
             }
@@ -362,6 +401,7 @@ impl SavedReader {
 
     pub fn open_chapter(&mut self, id: &str, chapter: &str, store: &LibraryStore, stopped: &AtomicBool)
         -> Result<OpenChapter, &'static str> {
+        store.require_compatible(id)?;
         let source = id.split(':').next().ok_or(INVALID)?;
         if !owns_chapter(id, chapter, source) { return Err(INVALID); }
         let saved = self.snapshot(id, stopped)?;
@@ -481,13 +521,64 @@ mod tests {
     }
 
     #[test]
+    fn v1_disjoint_domain_records_remain_unmodified_and_only_old_identity_is_guarded() {
+        let root = TestRoot::new();
+        drop(LibraryStore::open(&root.0).unwrap()); // establish the private native directory
+        let mut v1 = State::empty();
+        v1.version = PREVIOUS_VERSION;
+        let sources = ["AINZSCANS", "LUVYAA", "MANGASORIGINES", "MANGATOP",
+            "MANGA_SCANTRAD", "MANHUAUS", "RIMUSCANS", "WEBNEX"];
+        for source in sources {
+            let saved = SavedTitle { id: format!("{source}:42"), title: "Original fixture".into(),
+                locator: "/original/series".into(), cover_locator: None };
+            v1.touch(saved.clone()).unwrap().in_library = true;
+            let entry = v1.titles.get_mut(&saved.id).unwrap();
+            entry.parser_revision = None;
+            let chapter = format!("{source}:42:71");
+            entry.last_chapter = Some(chapter.clone());
+            entry.chapters.insert(chapter, Progress { index: 1, page_count: 3, finished: false });
+        }
+        v1.validate(PREVIOUS_VERSION).unwrap();
+        let data = serde_json::to_vec(&v1).unwrap();
+        let path = root.0.join("library-v1.json");
+        fs::write(&path, &data).unwrap();
+        let mut store = LibraryStore::open(&root.0).unwrap();
+        assert_eq!(store.rows(true).len(), sources.len());
+        assert_eq!(store.rows(false).len(), sources.len());
+        for source in &sources[..7] {
+            let id = format!("{source}:42");
+            let saved = store.seed(&id).unwrap();
+            assert_eq!(store.compatible_seed(&id).unwrap_err(), PREVIOUS_LOCATOR);
+            assert_eq!(store.set_library(saved.clone(), true).unwrap_err(), PREVIOUS_LOCATOR);
+            assert_eq!(store.save_progress(saved, &format!("{id}:71"), 2, 3, true).unwrap_err(), PREVIOUS_LOCATOR);
+        }
+        assert!(store.compatible_seed("WEBNEX:42").unwrap().is_some());
+        assert!(!root.0.join("library-v2.json").exists());
+        let current = SavedTitle { id: "MANGASORIGINES:43".into(), title: "New fixture".into(),
+            locator: "/new/series".into(), cover_locator: None };
+        store.set_library(current.clone(), true).unwrap();
+        assert_eq!(store.compatible_seed(&current.id).unwrap(), Some(current.clone()));
+        assert_eq!(store.rows(true).len(), sources.len() + 1);
+        assert_eq!(fs::read(&path).unwrap(), data);
+        drop(store);
+        let mut reopened = LibraryStore::open(&root.0).unwrap();
+        assert_eq!(reopened.compatible_seed(&current.id).unwrap(), Some(current));
+        assert_eq!(reopened.compatible_seed("MANGASORIGINES:42").unwrap_err(), PREVIOUS_LOCATOR);
+        // Explicit library removal remains available and does not erase history.
+        let old = reopened.seed("MANGASORIGINES:42").unwrap();
+        reopened.set_library(old, false).unwrap();
+        assert!(reopened.rows(false).iter().any(|r| r.id == "MANGASORIGINES:42"));
+        assert_eq!(fs::read(&path).unwrap(), data);
+    }
+
+    #[test]
     fn invalid_existing_state_is_not_silently_replaced() {
         let root = TestRoot::new();
         {
             let mut store = LibraryStore::open(&root.0).unwrap();
             store.set_library(fixture(), true).unwrap();
         }
-        let path = root.0.join("library-v1.json");
+        let path = root.0.join("library-v2.json");
         let original = fs::read(&path).unwrap();
         let mut corrupted: serde_json::Value = serde_json::from_slice(&original).unwrap();
         corrupted["engine"] = serde_json::json!("suwayomi");

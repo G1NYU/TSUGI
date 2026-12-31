@@ -7,7 +7,7 @@ param(
     [ValidatePattern('^[0-9a-f]{64}$')][string]$PinnedRuntimeManifestSha256
 )
 $ErrorActionPreference = 'Stop'
-$revision = 'd036a84e907d3a01751ba5cfd1606d65b163d703'
+$revision = 'e933e8844f9bfd5d0efa8371e13fa2ecc0dbfbf0'
 $upstreamRoot = (Resolve-Path -LiteralPath $Upstream).Path
 $scripts = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'read-runtime')).Path
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path

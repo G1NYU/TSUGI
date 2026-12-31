@@ -75,7 +75,7 @@ $sentinel = Join-Path $data "installer-smoke-$id.txt"
 $createdDataDir = -not (Test-Path -LiteralPath $data)
 $runtime = Join-Path $data 'read-tools'
 $runtimeCreated = $false
-$nativeReaderTransition = $Version -ceq '1.1.12'
+$nativeReaderTransition = $Version -ceq '1.1.12' -or $Version -ceq '1.1.13'
 $legacyReaderSentinel = Join-Path $runtime 'preserve-legacy-user-data.txt'
 $legacyReaderHash = $null
 function Assert-LegacyReaderData {

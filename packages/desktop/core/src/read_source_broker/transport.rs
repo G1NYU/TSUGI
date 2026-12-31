@@ -232,42 +232,52 @@ fn send_once(agent:&Agent, admitted:&Admitted<'_>, method:Method, body:&[u8], ca
             for (k,v) in &admitted.headers { r=r.header(k.as_str(),v.as_str()); } r.send(body)
         }
     };
-    let mut response=result.map_err(|e| remaining(cancel,deadline).err().unwrap_or(if matches!(e,HttpError::Timeout(_)){Failure::Timeout}else{Failure::Unavailable}))?;
+    let mut response=result.map_err(|e|{
+        let stage=if matches!(&e,HttpError::HostNotFound){"dns-or-address-policy"}else{"connection-or-response-header"};
+        let failure=remaining(cancel,deadline).err().unwrap_or(if matches!(e,HttpError::Timeout(_)){Failure::Timeout}else{Failure::Unavailable});
+        report_failure(stage,failure)
+    })?;
     remaining(cancel,deadline)?;
     let status=response.status().as_u16();
     let headers=response.headers();
     if one_header(headers,"cf-mitigated")?.is_some_and(|v| v.eq_ignore_ascii_case("challenge")) || matches!(status,401|403|407|429) {
-        return Err(Failure::AccessDenied);
+        #[cfg(all(windows,feature="native-reader"))]
+        log::warn!("Native Reader broker HTTP access refused status={}",status);
+        return diagnose("http-access",Err(Failure::AccessDenied));
     }
     if matches!(status,301|302|303|307|308) {
         if method==Method::Post { return Err(Failure::Rejected); }
         let location=one_header(headers,"location")?.filter(|v|v.len()<=MAX_URL).ok_or(Failure::Rejected)?;
         return Ok(Hop::Redirect(location.to_owned()));
     }
-    if !(200..300).contains(&status) { return Err(Failure::Unavailable); }
+    if !(200..300).contains(&status) {
+        #[cfg(all(windows,feature="native-reader"))]
+        log::warn!("Native Reader broker HTTP response refused status={}",status);
+        return diagnose("http-status",Err(Failure::Unavailable));
+    }
     if one_header(headers,"content-encoding")?.is_some_and(|v|!v.eq_ignore_ascii_case("identity")) {
         return Err(Failure::UnsupportedContent);
     }
     let limit=admitted.route.max_response;
     if let Some(length)=one_header(headers,"content-length")? {
         let n=length.parse::<u64>().map_err(|_|Failure::Rejected)?;
-        if n>limit as u64 { return Err(Failure::TooLarge); }
+        if n>limit as u64 { return diagnose("response-size",Err(Failure::TooLarge)); }
     }
-    let mime=one_header(headers,"content-type")?.map(|v|acceptable_mime(v,admitted.route.kind).ok_or(Failure::UnsupportedContent)).transpose()?;
+    let mime=diagnose("response-mime",one_header(headers,"content-type")?.map(|v|acceptable_mime(v,admitted.route.kind).ok_or(Failure::UnsupportedContent)).transpose())?;
     if method==Method::Head || status==204 { return Ok(Hop::Reply{status,mime,body:vec![]}); }
-    let mime=mime.ok_or(Failure::UnsupportedContent)?;
+    let mime=diagnose("response-mime",mime.ok_or(Failure::UnsupportedContent))?;
     let mut reader=response.body_mut().as_reader().take(limit as u64+1);
     let mut output=Vec::new();
     let mut buf=[0u8;8192];
     loop {
         remaining(cancel,deadline)?;
-        let n=reader.read(&mut buf).map_err(|e| remaining(cancel,deadline).err().unwrap_or(if e.kind()==std::io::ErrorKind::TimedOut{Failure::Timeout}else{Failure::Unavailable}))?;
+        let n=diagnose("response-body-read",reader.read(&mut buf).map_err(|e| remaining(cancel,deadline).err().unwrap_or(if e.kind()==std::io::ErrorKind::TimedOut{Failure::Timeout}else{Failure::Unavailable})))?;
         if n==0 {break;}
         output.extend_from_slice(&buf[..n]);
-        if output.len()>limit {return Err(Failure::TooLarge);}
+        if output.len()>limit {return diagnose("response-size",Err(Failure::TooLarge));}
     }
     remaining(cancel,deadline)?;
-    if admitted.route.kind==Kind::Image && !image_magic(&mime,&output) {return Err(Failure::UnsupportedContent);}
+    if admitted.route.kind==Kind::Image && !image_magic(&mime,&output) {return diagnose("image-signature",Err(Failure::UnsupportedContent));}
     Ok(Hop::Reply{status,mime:Some(mime),body:output})
 }
 pub(super) fn cancellable_send(attempt:Attempt, admitted:&Admitted<'_>, method:Method, body:&[u8], cancel:&AtomicBool, deadline:Instant) -> Result<Hop,Failure> {
@@ -289,6 +299,6 @@ pub(super) fn cancellable_send(attempt:Attempt, admitted:&Admitted<'_>, method:M
     });
     // DNS/connect are not interrupted by shutdown; bounded separately by config.
     remaining(cancel,deadline)?;
-    if let Some(fault)=*attempt.fault.lock().map_err(|_|Failure::Unavailable)? {return Err(fault);}
+    if let Some(fault)=*attempt.fault.lock().map_err(|_|Failure::Unavailable)? {return diagnose("response-wire-policy",Err(fault));}
     result
 }

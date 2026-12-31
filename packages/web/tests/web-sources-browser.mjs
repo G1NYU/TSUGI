@@ -52,9 +52,16 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
   await site.goto(host+'/login');assert.equal((await site.evaluate(extractor)).login,true);
   await site.goto(host+'/library');
   await site.setContent('<main><a href="/chapter/1">Ch. 1</a><a href="https://other.example.test/2">Chapter 2</a><img width="720" height="1200" src="/cover.png"></main>');
+  const pageExtractor=await readFile(new URL('../../desktop/app/src/shell/tao_shell/web_source_page_extract.js',import.meta.url),'utf8');
   const scan=mode=>site.evaluate('((tsugiMode)=>'+extractor+')(\"'+mode+'\")');
   assert.deepEqual((await scan('chapters')).items.map(x=>x.url),[host+'/chapter/1']);
   assert.ok(!(await scan('chapters')).items.some(x=>x.url.endsWith('/cover.png')),'chapter extractor exports no page image URLs');
+  await site.setContent('<main><img src="/cover.png" width="720" height="1200"><img src="/cover.png" width="720" height="1200"><img src="/cover.png" hidden></main>');
+  await site.locator('img').first().evaluate(img=>img.decode());
+  await site.locator('img').nth(1).evaluate(img=>img.decode());
+  const capturedDom=await site.evaluate(pageExtractor);
+  assert.deepEqual(capturedDom.urls,[host+'/cover.png',host+'/cover.png'],'native capture preserves duplicate DOM occurrence order');
+  assert.equal(capturedDom.truncated,false);
   await site.close();
   const coverNames=['art-neon.webp','art-torii.webp','art-train.webp','hero-kagezora.webp'];
   const covers=await Promise.all(coverNames.map(name=>readFile(new URL('../public/design/anime/'+name,import.meta.url))));
@@ -74,14 +81,14 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
       localStorage.setItem('aiostreams-web-server',JSON.stringify(base));
       localStorage.setItem('jellyfin_credentials',JSON.stringify({Servers:[{Id:'fixture',ManualAddress:base,AccessToken:'fixture-token',UserId:'fixture-user',DateLastAccessed:Date.now(),LastConnectionMode:2}]}));
       localStorage.setItem('aiostreams-web-picked-user:'+base,JSON.stringify('fixture-user'));
-      const bridge=window.aiostreamsApp,listeners=new Set();window.__webSourceFixture={calls:[],response:initial,fail:false};
-      window.aiostreamsApp={...bridge,subscribe(listener){listeners.add(listener);const stop=bridge.subscribe(listener);return()=>{listeners.delete(listener);stop();};},
+      const bridge=window.aiostreamsApp,listeners=new Set();window.__webSourceFixture={calls:[],response:initial,fail:false,session:"f".repeat(32),digest:"a".repeat(64)};
+      window.aiostreamsApp={...bridge,webReaderPages:true,subscribe(listener){listeners.add(listener);const stop=bridge.subscribe(listener);return()=>{listeners.delete(listener);stop();};},
         send(message){
           if(message.type!=='web-source-request')return bridge.send(message);
           const f=window.__webSourceFixture,a=message.action;f.calls.push(a);
           const error=a.kind==='capture'&&f.fail?'Open the signed-in library page and try again.':null;
           const data=a.mode==='chapters'?{url:f.overridePage??f.calls.filter(c=>c.kind==='open').at(-1).url,truncated:true,
-            items:[{title:'Chapter 1',url:'https://library.example.test/chapter/1'},{title:'Foreign chapter',url:'https://foreign.example.test/chapter/2'}]}:a.kind==='capture'?f.response:a.kind==='open'?{opened:true}:{ok:true};
+            items:[{title:'Chapter 1',url:'https://library.example.test/chapter/1'},{title:'Foreign chapter',url:'https://foreign.example.test/chapter/2'}]}:a.kind==='capture'?f.response:a.kind==='capture-pages'?{session:f.session,manifestDigest:f.digest,count:3,capturedOnly:true}:a.kind==='read-page'?{session:a.session,index:a.index,path:'/__tsugi_read/page/web-'+a.session+'-'+(a.index+1)}:a.kind==='open'?{opened:true}:{ok:true};
           queueMicrotask(()=>listeners.forEach(listener=>listener({type:'web-source-result',request:message.request,data:error?null:data,error})));
         }};
     }.toString()})(${JSON.stringify(initial)});`});
@@ -90,6 +97,7 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
       if(url.origin===host&&url.pathname==='/cover.png')return route.fulfill({contentType:'image/webp',body:cover});
       const reviewCover=url.origin===host&&url.pathname.match(/^\/review-cover-([0-3])\.webp$/);
       if(reviewCover)return route.fulfill({contentType:'image/webp',body:covers[Number(reviewCover[1])]});
+      if(url.origin===origin&&/^\/__tsugi_read\/page\/web-[a-f0-9]{32}-[1-3]$/.test(url.pathname))return route.fulfill({contentType:'image/webp',body:cover});
       if(url.origin===origin&&url.pathname.startsWith('/fixture-api')){
         if(url.pathname.endsWith('/Users/Me'))return route.fulfill({json:{Id:'fixture-user',Name:'Fixture',Policy:{IsAdministrator:true},Configuration:{}}});
         if(url.pathname.endsWith('/System/Info/Public'))return route.fulfill({json:{Id:'fixture',ServerName:'Fixture',aiostreams:{features:{}}}});
@@ -260,7 +268,34 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
     assert.equal(await page.locator('.tsugi-chapter-reader').count(),0,'web pages remain in the isolated viewer');
     assert.equal(await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.mode==='pages').length),0);
     assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-web-sources-v1:read')).every(site=>site.cards.every(c=>!c.resume))),'opening partial capture never marks native progress');
-    await viewer.getByRole('button',{name:'Back to chapters',exact:true}).click();
+    await page.evaluate(()=>localStorage.setItem('tsugi-reader-preferences',JSON.stringify({mode:'single'})));
+    assert.equal(await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.kind==='capture-pages').length),0,'only explicit native page capture');
+    await viewer.getByRole('button',{name:'Read captured pages',exact:true}).click();
+    const capturedReader=page.locator('.tsugi-chapter-reader');
+    await capturedReader.getByText('Captured pages only',{exact:false}).waitFor();
+    await capturedReader.locator('[data-reader-page="0"] img').evaluate(img=>img.decode());
+    await page.waitForTimeout(500);
+    assert.deepEqual(await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.kind==='read-page').map(c=>c.index)),[0],'single mode performs no offscreen prefetch');
+    await capturedReader.getByRole('button',{name:'Next page',exact:true}).click();
+    await capturedReader.locator('[data-reader-page="1"] img').evaluate(img=>img.decode());
+    await capturedReader.getByRole('button',{name:'Next page',exact:true}).click();
+    await capturedReader.locator('[data-reader-page="2"] img').evaluate(img=>img.decode());
+    assert.equal(await capturedReader.getByRole('button',{name:'Finish chapter',exact:true}).count(),0,'partial captured chapters cannot finish');
+    await capturedReader.getByRole('button',{name:'Chapters',exact:true}).click();
+    await capturedReader.waitFor({state:'hidden'});
+    const savedPartial=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-web-sources-v1:read'))[0].cards[0]);
+    assert.deepEqual(savedPartial.capturedResume,{chapter:host+'/chapter/1',index:2,digest:'a'.repeat(64)});
+    assert.equal(savedPartial.resume,undefined);
+    await openChapter.click();
+    await viewer.getByRole('button',{name:'Read captured pages',exact:true}).click();
+    await capturedReader.locator('[data-reader-page="2"] img').evaluate(img=>img.decode());
+    await capturedReader.getByRole('button',{name:'Open website viewer',exact:true}).click();
+    await viewer.waitFor();
+    await page.evaluate(()=>window.__webSourceFixture.digest='b'.repeat(64));
+    await viewer.getByRole('button',{name:'Read captured pages',exact:true}).click();
+    await capturedReader.locator('[data-reader-page="0"] img').evaluate(img=>img.decode());
+    await capturedReader.getByRole('button',{name:'Chapters',exact:true}).click();
+    await capturedReader.waitFor({state:'hidden'});
     await chapters.getByRole('button',{name:'Back to shelf'}).click();
     await page.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'AIOStreams',exact:true}).click();
     await page.locator('[data-ui="tsugi-desktop-rail"]:visible').getByRole('button',{name:'Anime',exact:true}).click();
@@ -285,6 +320,6 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
       assert.deepEqual(identities,[bigCapture.items[1].url,bigCapture.items[79].url].sort(),'only explicitly selected URLs saved');
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-web-sources-v1:read'))[0].cards.length),1,'Anime save preserves Reader shelf');
     }else await animeReview.getByRole('button',{name:'Cancel',exact:true}).click();
-    console.log('PASS: explicit web chapter capture and isolated viewer, no direct reader or false progress, real DOM extractor, in-app website viewer, review, exact URL merge, update/history/search, failure retention, compact layout and separate Anime shelf.');
+    console.log('PASS: explicit web chapter capture and isolated viewer, opaque authored page slots and exact partial resume, no false completion, real DOM extractor, in-app website viewer, review, exact URL merge, update/history/search, failure retention, compact layout and separate Anime shelf.');
   }finally{await page.close();}
 }

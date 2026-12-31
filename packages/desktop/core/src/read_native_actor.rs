@@ -24,6 +24,43 @@ const REVIEW:&str="Review this source's permissions before using it.";
 const UNSUPPORTED:&str="This action is not supported by the native Reader yet.";
 const CHANGED:&str="Reading session changed. Open the chapter again.";
 type Result<T>=std::result::Result<T,&'static str>;
+// Classify a closed set of native failures; never write arbitrary error text.
+fn error_code(error:&str)->&'static str{
+    match error{
+        UNAVAILABLE|"This package/version/source set does not yet have a reviewed native source policy."|"The published JAR has no reviewed native source policy."|"The signer-verified JAR has no reviewed native source policy."=>"reviewed-policy",
+        "This repository has no supported reviewed JAR. APK conversion is not available."=>"unsupported-jar",
+        "This extension manifest exceeds native host identity limits."=>"identity-limit",
+        "Reader extension artifact verification failed."=>"artifact-verification",
+        "The repository signer is no longer approved."=>"repository-trust",
+        "The Reader extension approval or source inventory changed. Review it again."=>"admission-changed",
+        REVIEW|"Network origin requires review on a selected page."|"This page has no reviewed native media origin."=>"permission-or-origin-review",
+        "Reader request cancelled."|"Extension acquisition cancelled."|"Extension installation cancelled."|"Media origin approval cancelled."=>"cancelled",
+        CHANGED=>"session-changed",
+        UNREAPED=>"unreaped-host",
+        INVALID=>"invalid-metadata",
+        "Native Reader host request failed."=>"host-request",
+        "Reader image exceeded size limit."|"Reader image dimensions exceed limits."=>"image-limit",
+        "Unsupported Reader image format."|"Animated Reader PNG is not supported."|"Animated Reader WebP is not supported."|"Animated Reader GIF is not supported."=>"image-format",
+        "Invalid Reader PNG."|"Invalid Reader JPEG."|"Invalid Reader WebP."|"Invalid Reader GIF."|"Invalid Reader GIF dimensions."|"Reader GIF has no frames."|"Reader GIF decode failed."|"Reader image decode failed."=>"image-decode",
+        _=>"native-failure",
+    }
+}
+fn diagnose<T>(op:&'static str,stage:&'static str,result:Result<T>)->Result<T>{
+    if let Err(error)=&result{
+        let code=error_code(error);
+        if code!="cancelled"{log::warn!("Native Reader op={} stage={} reason={}",op,stage,code);}
+    }
+    result
+}
+#[cfg(test)]
+#[test]
+fn diagnostic_codes_never_return_input(){
+    assert_eq!(error_code(UNAVAILABLE),"reviewed-policy");
+    assert_eq!(error_code(REVIEW),"permission-or-origin-review");
+    assert_eq!(error_code("Invalid Reader PNG."),"image-decode");
+    assert_eq!(error_code("authored unknown text containing private data"),"native-failure");
+    assert_eq!(diagnose::<()>("authored-test","stage",Err(INVALID)),Err(INVALID));
+}
 fn selected_media_prompt(interactive:bool)->Result<()>{if interactive{Ok(())}else{Err("Network origin requires review on a selected page.")}}
 fn check_stop(stop:&AtomicBool)->Result<()>{if stop.load(Ordering::Acquire){Err("Reader request cancelled.")}else{Ok(())}}
 fn text<'a>(v:&'a Value,k:&str)->Result<&'a str>{v.get(k).and_then(Value::as_str).ok_or(INVALID)}
@@ -140,12 +177,12 @@ impl NativeTransport{
     }
     fn manifest(&mut self,state:&NativeReaderState,id:i32,target:&HostChapterTarget,stop:&AtomicBool)->Result<DownloadManifest>{
         let bound=Self::bound_chapter(state,id,target)?;
-        let value=self.metadata(state,&target.source,Op::Chapter,json!({"chapter":target.raw}),Target::Pages(bound),stop)?;
-        let pages=value["pages"].as_array().ok_or(INVALID)?.clone();
+        let value=diagnose("chapter","manifest-request",self.metadata(state,&target.source,Op::Chapter,json!({"chapter":target.raw}),Target::Pages(bound),stop))?;
+        let pages=diagnose("chapter","manifest-shape",value["pages"].as_array().ok_or(INVALID))?.clone();
         let digest=self.digest(target,&pages)?;
         let result=DownloadManifest{source:target.source.clone(),manga_locator:target.manga_locator.clone(),
             chapter_locator:target.chapter_locator.clone(),pages,digest};
-        result.validate(target)?;Ok(result)
+        diagnose("chapter","manifest-validation",result.validate(target))?;Ok(result)
     }
     fn prepare_page(&mut self,state:&NativeReaderState,id:i32,manifest:&DownloadManifest,index:usize,stop:&AtomicBool)->Result<(Value,ImagePlan)>{
         let target=state.chapter_target(id)?;
@@ -361,8 +398,9 @@ impl NativeReaderActor{
         let s=self.session.as_ref().filter(|s|s.id==id&&index<s.page_count).ok_or(CHANGED)?;
         let token=s.token.clone();let digest=s.digest;
         self.state.verify_current_page(id,&token,digest,index)?;
+        let remote=s.manifest.is_some();
         let bytes=if let Some(manifest)=s.manifest.as_ref(){
-            let (body,plan)=self.transport.prepare_page(&self.state,id,manifest,index,stop)?;
+            let (body,plan)=diagnose("page","prepare-image",self.transport.prepare_page(&self.state,id,manifest,index,stop))?;
             let target=match plan{ImagePlan::Static(target)=>target,ImagePlan::Dynamic(review)=>{
                 let active=self.transport.active.as_ref().ok_or(CHANGED)?;
                 let approval=match self.state.load_manifest_media_origin(&active.descriptor,&review)?{
@@ -380,7 +418,7 @@ impl NativeReaderActor{
             }};
             self.transport.request(&self.state,&manifest.source,Op::Page,body,target,stop)?
         }else{self.state.offline_page(&self.downloads,id,index)?};
-        let decoded=offline::validate_image(&bytes)?;
+        let decoded=if remote{diagnose("page","native-image-decode",offline::validate_image(&bytes))?}else{offline::validate_image(&bytes)?};
         Ok(NativeReaderResponse::Page{image:PageImage{mime:decoded.mime,bytes},delivery:DeliveredPage{chapter_id:id,token,digest,index}})
     }
     fn cover(&mut self,id:i32)->Result<NativeReaderResponse>{
@@ -396,20 +434,20 @@ impl NativeReaderActor{
         let (package,is_update)=match action{ReadAction::InstallExtension{package}=>(package,false),ReadAction::UpdateExtension{package}=>(package,true),_=>return Err(INVALID)};
         if self.pending_admission.as_ref().is_some_and(|p|p.package()==package&&p.is_update()==is_update){
             self.transport.close()?;check_stop(stop)?;
-            let value=self.pending_admission.as_mut().ok_or(INVALID)?.commit(&mut self.state)?;
+            let value=diagnose("extension","atomic-activation",self.pending_admission.as_mut().ok_or(INVALID)?.commit(&mut self.state))?;
             self.pending_admission=None;return data(value)
         }
         self.pending_admission=None;
         self.transport.close()?;
         let catalog=self.transport.catalog()?;let runtime=self.transport.runtime(stop)?;
-        let (passive,descriptors)=self.state.acquire_keiyoushi_passive(action,&runtime,&catalog,stop)?;
+        let (passive,descriptors)=diagnose("extension","passive-acquisition",self.state.acquire_keiyoushi_passive(action,&runtime,&catalog,stop))?;
         let mut approved=self.state.approve_install(passive,&catalog,&descriptors,|description|confirm("Tsugi extension installation",description)&&!stop.load(Ordering::Acquire))?.ok_or("Extension installation cancelled.")?;
         self.transport.close()?;check_stop(stop)?;
         let (host,witness)=match runtime.launch_source(&approved.launch_proof()?,&self.transport.owned_sources,stop){Ok(v)=>v,Err(e)=>{if e==UNREAPED{self.transport.switch_blocked=true;}return Err(e)}};
         if host.is_some()||!witness.is_closed_admission(){return Err(INVALID)}
-        let pending=self.state.pair_contained(approved,&catalog,&descriptors,&witness)?;
+        let pending=diagnose("extension","factory-witness",self.state.pair_contained(approved,&catalog,&descriptors,&witness))?;
         check_stop(stop)?;self.pending_admission=Some(pending);
-        let value=self.pending_admission.as_mut().ok_or(INVALID)?.commit(&mut self.state)?;
+        let value=diagnose("extension","atomic-activation",self.pending_admission.as_mut().ok_or(INVALID)?.commit(&mut self.state))?;
         self.pending_admission=None;data(value)
     }
     fn source_permissions(&mut self,source:String,review:bool,stop:&AtomicBool,confirm:&mut impl FnMut(&str,&str)->bool)->Result<NativeReaderResponse>{
@@ -436,7 +474,15 @@ impl NativeReaderActor{
             self.tracker_guard()?;
         }
         if matches!(&action,ReadAction::Chapter{..}|ReadAction::SetLibrary{..}|ReadAction::ChapterFlags{..}|ReadAction::EnqueueDownloads{..}|ReadAction::RetryDownloads{..}|ReadAction::StartLibraryUpdate|ReadAction::UninstallExtension{..}|ReadAction::DeviceSyncNow|ReadAction::ApplyMihonImport{..}|ReadAction::RestoreMangaProgress{..}){self.cleanup_review=None;}
+        let monitored=match &action{
+            ReadAction::Catalogue{..}|ReadAction::GlobalCatalogue{..}=>Some("catalogue"),
+            ReadAction::Extensions{..}|ReadAction::RefreshExtensions=>Some("extension-catalogue"),
+            ReadAction::InstallExtension{..}|ReadAction::UpdateExtension{..}=>Some("extension"),
+            ReadAction::Manga{..}=>Some("details"),ReadAction::Chapter{..}=>Some("chapter"),
+            ReadAction::Page{..}=>Some("page"),_=>None,
+        };
         let result=self.execute_inner(action,stop,&mut confirm);
+        let result=if let Some(op)=monitored{diagnose(op,"operation",result)}else{result};
         if self.transport.active.is_none()&&self.session.as_ref().is_some_and(|s|s.manifest.is_some()){self.invalidate_session()}
         result
     }

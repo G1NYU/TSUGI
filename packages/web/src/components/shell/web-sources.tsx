@@ -1,9 +1,10 @@
 import React from 'react';
+import { ChapterReader, type ChapterTransport } from '@/app/read/chapter-reader';
 import { createPortal } from 'react-dom';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { FiArrowLeft,FiBookOpen,FiGlobe,FiPlus,FiSearch,FiRefreshCw,FiTrash2,FiExternalLink,FiUpload } from 'react-icons/fi';
-import { applyWebCapture,importWebDirectory,parseWebCapture,readWebDirectory,readWebSources,websiteUrl,webSourceRequest,writeWebSources,type SavedWebCard,type WebSource,type WebCapture,type WebSourceBounds,type WebDirectorySite } from '@/lib/hosts/shell/web-sources';
+import { applyWebCapture,importWebDirectory,parseWebCapture,readWebDirectory,readWebSources,websiteUrl,webSourceRequest,writeWebSources,type SavedWebCard,type WebSource,type WebCapture,type WebSourceBounds,type WebDirectorySite, type CapturedPageSummary, parseCapturedPageSummary, readCapturedPage, capturedPageStart, supportsCapturedWebPages } from '@/lib/hosts/shell/web-sources';
 import './web-sources.css';
 
 export function WebSources({scope,visible,showHeading=true}:{scope:string;visible:boolean;showHeading?:boolean}){
@@ -27,6 +28,15 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
   },[reviewCapture,visible]);
   const dismissReview=()=>{setReview(undefined);reviewOriginRef.current?.focus();};
   const [forget,setForget]=React.useState<string>();
+  type CapturedReaderState={source:WebSource;cardUrl:string;chapterUrl:string;chapterTitle:string;title:string;summary:CapturedPageSummary;start:number};
+  const [captured,setCaptured]=React.useState<CapturedReaderState>();
+  const activeCaptured=React.useRef<CapturedReaderState|undefined>(undefined);
+  const closeCaptured=()=>{
+    const current=activeCaptured.current;
+    if(!current)return;
+    activeCaptured.current=undefined;
+    void webSourceRequest({kind:'close-pages',scope:'read',source:current.source.id,session:current.summary.session}).catch(()=>{});
+  };
   const [chapterFilter,setChapterFilter]=React.useState('');
   const [series,setSeries]=React.useState<{sourceId:string;cardUrl:string;chapters:WebCapture}>();
   type Viewer={source:WebSource;url:string;cardUrl?:string;chapter?:boolean};
@@ -39,10 +49,10 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
   const active=React.useRef(visible);active.current=visible;
   React.useEffect(()=>{
     mounted.current=true;
-    return()=>{mounted.current=false;viewerRef.current=undefined;const source=openSource.current;if(source)void webSourceRequest({kind:'close',scope,source}).catch(()=>{});};
+    return()=>{mounted.current=false;closeCaptured();viewerRef.current=undefined;const source=openSource.current;if(source)void webSourceRequest({kind:'close',scope,source}).catch(()=>{});};
   },[scope]);
   React.useEffect(()=>{
-    if(!visible){viewerRef.current=undefined;setViewer(undefined);const source=openSource.current;openSource.current=undefined;if(source)void webSourceRequest({kind:'close',scope,source}).catch(()=>{});}
+    if(!visible){closeCaptured();setCaptured(undefined);viewerRef.current=undefined;setViewer(undefined);const source=openSource.current;openSource.current=undefined;if(source)void webSourceRequest({kind:'close',scope,source}).catch(()=>{});}
   },[scope,visible]);
   const source=sources.find(item=>item.id===selected);
   const persist=(next:WebSource[])=>{writeWebSources(scope,next);setSources(next);};
@@ -129,6 +139,24 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
     setChapterFilter('');
     setSeries({sourceId:expected.source.id,cardUrl:expected.cardUrl,chapters:result});
   };
+  const capturePages=async()=>{
+    const expected=viewer;
+    if(!expected?.cardUrl||!expected.chapter||!viewerReady||!chapterCapture||!supportsCapturedWebPages()||!currentViewer(expected))return;
+    const currentTitle=readWebSources(scope).find(s=>s.id===expected.source.id)?.cards.find(card=>card.url===expected.cardUrl);
+    const chapterTitle=series?.chapters.items.find(row=>row.url===expected.url)?.title;
+    if(!currentTitle||!chapterTitle)return;
+    let summary:CapturedPageSummary;
+    try{summary=parseCapturedPageSummary(await webSourceRequest({kind:'capture-pages',scope:'read',source:expected.source.id,expected_page:expected.url}));}
+    catch(reason){if(currentViewer(expected))throw reason;return;}
+    if(!currentViewer(expected)){
+      void webSourceRequest({kind:'close-pages',scope:'read',source:expected.source.id,session:summary.session}).catch(()=>{});return;
+    }
+    // Native has replaced the exact isolated child with this opaque session.
+    if(openSource.current===expected.source.id)openSource.current=undefined;
+    viewerRef.current=undefined;setViewer(undefined);setViewerReady(false);
+    const next={source:expected.source,cardUrl:expected.cardUrl,chapterUrl:expected.url,chapterTitle,title:currentTitle.title,summary,start:capturedPageStart(currentTitle,expected.url,summary)};
+    activeCaptured.current=next;setCaptured(next);
+  };
   const capture=async(item:WebSource)=>{
     const expected=viewer;
     if(!expected||!currentViewer(expected)||expected.source.id!==item.id||expected.cardUrl)return;
@@ -168,6 +196,12 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
     if(!series||!site||!title||!websiteUrl(url,site.home)||!chapters.some(row=>row.url===url))return;
     open(site,url,title.url,true);
   }
+  if(captured)return <CapturedChapterReader key={captured.summary.session} value={captured} visible={visible} onSave={index=>{
+    if(activeCaptured.current!==captured)throw new Error(t`The captured chapter is no longer open.`);
+    const all=readWebSources(scope);
+    if(!all.some(s=>s.id===captured.source.id&&s.cards.some(c=>c.url===captured.cardUrl)))throw new Error(t`This website title is no longer saved.`);
+    persist(all.map(s=>s.id!==captured.source.id?s:{...s,cards:s.cards.map(card=>card.url!==captured.cardUrl?card:{...card,openedAt:Date.now(),capturedResume:{chapter:captured.chapterUrl,digest:captured.summary.manifestDigest,index}})}));
+  }} onClose={()=>{activeCaptured.current=undefined;setCaptured(undefined);}} onFallback={()=>{activeCaptured.current=undefined;setCaptured(undefined);open(captured.source,captured.chapterUrl,captured.cardUrl,true);}}/>;
   return <section className="tsugi-web-sources" data-ui="web-sources">
     {series&&site&&title?<section className="tsugi-web-chapters">
       <button className="tsugi-read-action" onClick={()=>setSeries(undefined)}><FiArrowLeft aria-hidden/>{t({id:"Back to shelf",message:"Back to shelf"})}</button>
@@ -264,6 +298,7 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
         <div><strong>{viewer.source.name}</strong><small>{new URL(viewer.source.home).hostname}</small></div>
         <div className="tsugi-web-source-actions">
           <button type="button" className="tsugi-read-action" disabled={!viewerReady||busy} title={t({ id: "Browser back", message: "Browser back" })} aria-label={t({ id: "Browser back", message: "Browser back" })} onClick={()=>void run(async()=>{await webSourceRequest({kind:'back',scope,source:viewer.source.id});})}><FiArrowLeft aria-hidden/></button>
+          {viewer.cardUrl&&viewer.chapter&&chapterCapture&&supportsCapturedWebPages()&&<button className="tsugi-read-action tsugi-series-primary" disabled={!viewerReady||busy} onClick={()=>void run(capturePages)}><Trans id="Read captured pages">Read captured pages</Trans></button>}
           {viewer.cardUrl&&!viewer.chapter&&chapterCapture&&<button className="tsugi-read-action tsugi-series-primary" disabled={!viewerReady||busy} onClick={()=>void run(captureChapters)}>
             <Trans id="Capture chapters">Capture chapters</Trans>
           </button>}
@@ -297,4 +332,19 @@ function WebsiteDirectory({sites,disabled,onSelect}:{sites:WebDirectorySite[];di
       </button>)}
     </div>:<p role="status" className="tsugi-watch-muted"><Trans id="No websites match your search.">No websites match your search.</Trans></p>}
   </section>;
+}
+
+function CapturedChapterReader({value,visible,onSave,onClose,onFallback}:{value:{source:WebSource;chapterTitle:string;title:string;summary:CapturedPageSummary;start:number};visible:boolean;onSave:(index:number)=>void;onClose:()=>void;onFallback:()=>void}){
+  const saveRef=React.useRef(onSave);saveRef.current=onSave;
+  const {summary}=value;
+  const transport=React.useMemo<ChapterTransport>(()=>({
+    page:(index,signal)=>readCapturedPage(value.source.id,summary,index,signal),
+    save:async(index,finished)=>{
+      if(finished||!Number.isInteger(index)||index<0||index>=summary.count)throw new Error(t`Captured pages cannot mark a chapter finished.`);
+      saveRef.current(index);return {index,finished:false};
+    },
+    close:async()=>{await webSourceRequest({kind:'close-pages',scope:'read',source:value.source.id,session:summary.session});}
+  }),[value.source.id,summary]);
+  const chapter={id:1,name:value.chapterTitle,isRead:false,lastPageRead:value.start,pageCount:summary.count};
+  return <ChapterReader title={value.title} visible={visible} chapter={chapter} session={summary.session} count={summary.count} start={value.start} chapters={[chapter]} onClose={onClose} onChapter={()=>{}} onSaved={()=>{}} transport={transport} capturedOnly onCapturedFallback={onFallback}/>;
 }

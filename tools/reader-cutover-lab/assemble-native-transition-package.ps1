@@ -14,7 +14,10 @@ param(
     [string]$NativeReaderRecoveryManifest
 )
 $ErrorActionPreference='Stop'
-if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.1.12-test' -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Exact next-candidate source/ref required'}
+$sameRun13=$env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.13-test'
+$expectedVersion=if ($sameRun13) {'1.1.13'} else {'1.1.12'}
+if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or (-not $sameRun13 -and $env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.1.12-test') -or ($sameRun13 -and $NativeReaderRecoveryManifest) -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Exact next-candidate source/ref required'}
+if ($sameRun13 -and $RendererSourceCommit -cne $env:GITHUB_SHA) {throw 'Same-run 1.1.13 renderer source mismatch'}
 $NativeRoot=(Resolve-Path -LiteralPath $NativeRoot).Path
 $RendererRoot=(Resolve-Path -LiteralPath $RendererRoot).Path
 $PreviousZip=(Resolve-Path -LiteralPath $PreviousZip).Path
@@ -35,11 +38,16 @@ if ($NativeReaderRecoveryManifest) {
     }
     if ($recovery.original.native_receipt_sha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath (Join-Path $NativeRoot 'NATIVE-READER-BUILD-RECEIPT.json')).Hash.ToLowerInvariant() -cne $recovery.original.native_receipt_sha256 -or $nativeReceipt.runtime_manifest_sha256 -cne $runtimePin -or $nativeReceipt.policy_catalog_sha256 -cne $policyPin -or $nativeReceipt.redo_manifest_sha256 -cne '5e2d7f8eb3c59399cfc0e836bc6614c62065d7465a0451058af2fe214b72f15f' -or $recovery.renderer.archive_sha256 -cne $RendererArtifactSha256 -or $recovery.renderer.source_commit -cne $RendererSourceCommit -or [string]$recovery.renderer.artifact_id -cne $RendererArtifactId) {throw 'Exact original native/updated renderer recovery identity mismatch'}
 } else {
-    if ($nativeReceipt.commit -cne $env:GITHUB_SHA -or $nativeReceipt.ref -cne $env:GITHUB_REF -or [string]$nativeReceipt.run_id -cne $env:GITHUB_RUN_ID -or [string]$nativeReceipt.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $nativeReceipt.releaseVersion -cne '1.1.12' -or $nativeReceipt.runtime_manifest_sha256 -cne $runtimePin -or $nativeReceipt.policy_catalog_sha256 -cne $policyPin -or $nativeReceipt.renderer_artifact_sha256 -cne $RendererArtifactSha256 -or $nativeReceipt.renderer_source_commit -cne $RendererSourceCommit -or [string]$nativeReceipt.renderer_artifact -cne $RendererArtifactId -or $nativeReceipt.redo_manifest_sha256 -cnotmatch '^[0-9a-f]{64}$') {throw 'Native artifact exact receipt mismatch'}
+    if ($nativeReceipt.commit -cne $env:GITHUB_SHA -or $nativeReceipt.ref -cne $env:GITHUB_REF -or [string]$nativeReceipt.run_id -cne $env:GITHUB_RUN_ID -or [string]$nativeReceipt.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $nativeReceipt.releaseVersion -cne $expectedVersion -or $nativeReceipt.runtime_manifest_sha256 -cne $runtimePin -or $nativeReceipt.policy_catalog_sha256 -cne $policyPin -or $nativeReceipt.renderer_artifact_sha256 -cne $RendererArtifactSha256 -or $nativeReceipt.renderer_source_commit -cne $RendererSourceCommit -or [string]$nativeReceipt.renderer_artifact -cne $RendererArtifactId -or $nativeReceipt.redo_manifest_sha256 -cnotmatch '^[0-9a-f]{64}$') {throw 'Native artifact exact receipt mismatch'}
 }
+if ($sameRun13 -and ($nativeReceipt.redo_artifact -ne 18328947971 -or $nativeReceipt.redo_manifest_sha256 -cne '676918f7396eb92e1308cb61c4c068928a00fbcd9ea8d5effcc9418463deea4a' -or $nativeReceipt.renderer_pending -isnot [bool] -or $nativeReceipt.renderer_pending)) {throw 'Same-run 1.1.13 native receipt lacks exact approved refreshed parser and verified renderer'}
 $exe=Join-Path $NativeRoot Tsugi.exe
 $pe=Get-Item -LiteralPath $exe
-if ($nativeReceipt.exe_sha256 -cne (Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant() -or $pe.VersionInfo.ProductName -cne 'Tsugi' -or $pe.VersionInfo.OriginalFilename -cne 'Tsugi.exe' -or $pe.VersionInfo.ProductVersion.Trim() -cne '1.1.12') {throw 'Real candidate PE identity mismatch'}
+if ($nativeReceipt.exe_sha256 -cne (Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant() -or $pe.VersionInfo.ProductName -cne 'Tsugi' -or $pe.VersionInfo.OriginalFilename -cne 'Tsugi.exe' -or $pe.VersionInfo.ProductVersion.Trim() -cne $expectedVersion) {throw 'Real candidate PE identity mismatch'}
+if ($sameRun13) {
+    $v=$pe.VersionInfo
+    if ("$($v.ProductMajorPart).$($v.ProductMinorPart).$($v.ProductBuildPart).$($v.ProductPrivatePart)" -cne '1.1.13.0' -or "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)" -cne '1.1.13.0') {throw 'Wrong actual 1.1.13 numeric PE versions'}
+}
 foreach ($path in @('reader-runtime/manifest.json','reader-policies/catalog.json','reader-redo-source/PACKAGE-MANIFEST.json')) {
     if (-not (Test-Path -LiteralPath (Join-Path $NativeRoot $path) -PathType Leaf)) {throw "Native input missing $path"}
 }

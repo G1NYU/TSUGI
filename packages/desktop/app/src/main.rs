@@ -76,6 +76,10 @@ pub enum UserEvent {
     WebSourceCloseAll,
     #[cfg(windows)]
     WebSourceCaptured { request: String, generation: u64, result: Result<aiostreams_desktop_core::web_sources::Capture, &'static str> },
+    #[cfg(all(windows,feature="native-reader"))]
+    WebSourcePagesCaptured { request:String,source:String,generation:u64,epoch:u64,result:Result<(aiostreams_desktop_core::web_reader_pages::PageBinding,aiostreams_desktop_core::web_reader_pages::PageSession),&'static str> },
+    #[cfg(all(windows,feature="native-reader"))]
+    WebSourcePageReady { request:String,generation:u64,result:Result<serde_json::Value,&'static str> },
     #[cfg(windows)]
     ReadSourceWebview { request: String, viewer: aiostreams_desktop_core::read_runtime::SourceWebview },
     #[cfg(windows)]

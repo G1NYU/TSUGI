@@ -2,6 +2,11 @@
 //! Website content never gets the trusted app IPC, custom protocols, preload
 //! scripts, downloads, popups or shared app/browser data.
 use std::path::PathBuf;
+use std::sync::{Arc,atomic::{AtomicU64,Ordering}};
+#[cfg(feature="native-reader")]
+use std::sync::{Mutex,atomic::AtomicBool};
+#[cfg(feature="native-reader")]
+use aiostreams_desktop_core::web_reader_pages::{PageBinding,PageSession,PageSummary};
 use aiostreams_desktop_core::web_sources::{self, Bounds, Capture, CaptureMode};
 use tao::{dpi::{PhysicalPosition, PhysicalSize}, event_loop::EventLoopProxy, window::Window};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder};
@@ -15,6 +20,7 @@ pub(super) struct WebSourceWindow {
     home: String,
     bounds: Bounds,
     pub generation: u64,
+    navigation_epoch: Arc<AtomicU64>,
     pub pending: Option<String>,
 }
 fn physical(bounds: Bounds, size: PhysicalSize<u32>) -> Rect {
@@ -41,14 +47,22 @@ impl WebSourceWindow {
             return Err("Invalid website profile folder.");
         }
         let mut context = WebContext::new(Some(profile));
+        let navigation_epoch=Arc::new(AtomicU64::new(1));
+        let navigation=navigation_epoch.clone();let loading=navigation_epoch.clone();
         let webview = WebViewBuilder::new_with_web_context(&mut context)
             .with_bounds(physical(bounds,parent.inner_size()))
             .with_devtools(false).with_download_started_handler(|_, _| false)
-            .with_navigation_handler(move |candidate| web_sources::permits_navigation(&origin, &candidate))
+            .with_navigation_handler(move |candidate| {
+                navigation.fetch_add(1,Ordering::AcqRel);
+                web_sources::permits_navigation(&origin,&candidate)
+            })
+            .with_on_page_load_handler(move |event,_|{
+                if matches!(event,wry::PageLoadEvent::Started){loading.fetch_add(1,Ordering::AcqRel);}
+            })
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
             .build_as_child(parent).map_err(|_| "Could not create isolated website browser.")?;
         webview.load_url(url.as_str()).map_err(|_| "Could not open website.")?;
-        Ok(Self { webview, _context: context, scope, source, home, bounds, generation, pending: None })
+        Ok(Self { webview, _context: context, scope, source, home, bounds, generation, navigation_epoch, pending: None })
     }
     pub fn matches(&self, scope: &str, source: &str) -> bool { self.scope == scope && self.source == source }
     pub fn hide_for_resize(&self) { let _ = self.webview.set_visible(false); }
@@ -63,6 +77,24 @@ impl WebSourceWindow {
         self.webview.url().is_ok_and(|url| url == capture.url)
     }
     pub fn back(&self) -> Result<(), &'static str> { self.webview.go_back().map_err(|_| "Could not go back.") }
+    #[cfg(feature="native-reader")]
+    pub fn pages_still_current(&self,binding:&PageBinding,epoch:u64)->bool{
+        self.navigation_epoch.load(Ordering::Acquire)==epoch&&self.webview.url().is_ok_and(|url|binding.matches_current(&self.source,self.generation,&url))
+    }
+    #[cfg(feature="native-reader")]
+    pub fn capture_pages(&mut self,request:String,proxy:EventLoopProxy<UserEvent>,expected_page:String)->Result<(),&'static str>{
+        if self.scope!="read"||self.pending.is_some(){return Err("A website capture is already in progress or unavailable.");}
+        let current=self.webview.url().map_err(|_|"Could not read the selected website chapter.")?;
+        let binding=PageBinding::from_native(&self.source,&self.home,&expected_page,&current,self.generation).map_err(|_|"Open the exact public chapter first, or read it in the website viewer.")?;
+        let epoch=self.navigation_epoch.load(Ordering::Acquire);let navigation=self.navigation_epoch.clone();
+        let generation=self.generation;let source=self.source.clone();let reply=request.clone();
+        self.webview.evaluate_script_with_callback(include_str!("web_source_page_extract.js"),move |raw|{
+            let result=if navigation.load(Ordering::Acquire)!=epoch{Err("The website navigated during capture.")}
+            else{PageSession::from_child_capture(binding.clone(),&raw).map(|session|(binding.clone(),session)).map_err(|_|"Captured pages are incomplete or unsupported. Read in the isolated website viewer.")};
+            let _=proxy.send_event(UserEvent::WebSourcePagesCaptured{request:reply.clone(),source:source.clone(),generation,epoch,result});
+        }).map_err(|_|"Could not capture visible chapter pages.")?;
+        self.pending=Some(request);Ok(())
+    }
     pub fn capture(&mut self, request: String, proxy: EventLoopProxy<UserEvent>, mode: CaptureMode, expected_page: Option<String>) -> Result<(), &'static str> {
         if self.pending.is_some() { return Err("A website capture is already in progress."); }
         let origin = web_sources::public_url(&self.home).ok_or("Invalid website identity.")?;
@@ -81,6 +113,27 @@ impl WebSourceWindow {
         Ok(())
     }
 }
+
+#[cfg(feature="native-reader")]
+pub(super) struct ActivePages {
+    pub source:String,pub generation:u64,pub binding:PageBinding,pub session:Arc<Mutex<PageSession>>,
+    pub token:String,pub capture_request:String,pub cancel:Arc<AtomicBool>,pub pending:Option<String>,pub summary:PageSummary,
+}
+#[cfg(feature="native-reader")]
+impl ActivePages{
+    pub fn new(source:String,generation:u64,binding:PageBinding,session:PageSession,capture_request:String,reader:&crate::reading::Worker)->Result<Self,&'static str>{
+        let summary=session.summary();let token=summary.session.clone();let cancel=Arc::new(AtomicBool::new(false));
+        reader.activate_web_pages(cancel.clone())?;
+        Ok(Self{source,generation,binding,session:Arc::new(Mutex::new(session)),token,capture_request,cancel,pending:None,summary})
+    }
+    pub fn revoke(&mut self,reader:Option<&crate::reading::Worker>)->Option<String>{
+        self.cancel.store(true,Ordering::Release);
+        if let Some(reader)=reader{reader.close_web_pages(&self.cancel,&self.token);}
+        self.pending.take()
+    }
+}
+#[cfg(feature="native-reader")]
+impl Drop for ActivePages{fn drop(&mut self){self.cancel.store(true,Ordering::Release);}}
 
 #[cfg(test)]
 mod tests {

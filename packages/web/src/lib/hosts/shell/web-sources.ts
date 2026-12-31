@@ -3,11 +3,12 @@ import { appBridge, ask } from './bridge';
 
 export type WebCard = {title:string;url:string;cover?:string|null;progress?:string|null};
 export type WebCapture={url:string;truncated:boolean;items:WebCard[]};
-export type SavedWebCard=WebCard & {resume?:{chapter:string;index:number;finished:boolean};addedAt:number;changedAt:number;openedAt:number};
+export type SavedWebCard=WebCard & {resume?:{chapter:string;index:number;finished:boolean};capturedResume?:{chapter:string;digest:string;index:number};addedAt:number;changedAt:number;openedAt:number};
 export type WebSource={id:string;name:string;home:string;library?:string;lastCapture:number;cards:SavedWebCard[]};
 const storageKey=(scope:string)=>'tsugi-web-sources-v1:'+scope;
 const validScope=(scope:string)=>scope==='read'||/^anime-\d{1,10}$/.test(scope);
 export function supportsWebSources(){return appBridge()?.platform==='windows'&&appBridge()?.backupStore===true;}
+export function supportsCapturedWebPages(){return supportsWebSources()&&appBridge()?.webReaderPages===true;}
 export function websiteUrl(raw:unknown,base?:string):string|undefined{
   if(typeof raw!=='string'||raw.length>2048||/[\u0000-\u001f\u007f]/.test(raw))return;
   try{
@@ -119,7 +120,13 @@ export function readWebSources(scope:string):WebSource[]{
           if(chapter&&typeof index==='number'&&Number.isInteger(index)&&index>=0&&index<2000)
             resume={chapter,index,finished:saved.finished===true};
         }
-        return [{...item,resume,addedAt:time(raw.addedAt),changedAt:time(raw.changedAt),openedAt:time(raw.openedAt)}];
+        const captured=raw.capturedResume;
+        let capturedResume:SavedWebCard['capturedResume'];
+        if(captured&&typeof captured==='object'&&'chapter' in captured&&'digest' in captured&&'index' in captured){
+          const chapter=websiteUrl(captured.chapter,home),digest=captured.digest,index=captured.index;
+          if(chapter&&typeof digest==='string'&&/^[a-f0-9]{64}$/.test(digest)&&typeof index==='number'&&Number.isInteger(index)&&index>=0&&index<512)capturedResume={chapter,digest,index};
+        }
+        return [{...item,resume,capturedResume,addedAt:time(raw.addedAt),changedAt:time(raw.changedAt),openedAt:time(raw.openedAt)}];
       });
       return [{id:r.id,name,home,library:websiteUrl(r.library,home),lastCapture:time(r.lastCapture),cards}];
     });
@@ -137,17 +144,51 @@ export function applyWebCapture(source:WebSource,capture:WebCapture,selected:Rea
     const previous=cards.get(item.url);
     if(!previous&&cards.size>=1000)throw new Error(t`This website has reached the saved-title limit.`);
     const changed=!!source.lastCapture&&(!previous||!!item.progress&&item.progress!==previous.progress);
-    cards.set(item.url,{...item,resume:previous?.resume,progress:item.progress??previous?.progress,addedAt:previous?.addedAt??now,changedAt:changed?now:previous?.changedAt??0,openedAt:previous?.openedAt??0});
+    cards.set(item.url,{...item,resume:previous?.resume,capturedResume:previous?.capturedResume,progress:item.progress??previous?.progress,addedAt:previous?.addedAt??now,changedAt:changed?now:previous?.changedAt??0,openedAt:previous?.openedAt??0});
   }
   return {...source,library:capture.url,lastCapture:now,cards:[...cards.values()]};
 }
 export type WebSourceBounds={x:number;y:number;width:number;height:number};
-type Action={kind:'open';scope:string;source:string;home:string;url:string;bounds:WebSourceBounds}|{kind:'bounds';scope:string;source:string;bounds:WebSourceBounds}|{kind:'capture';scope:string;source:string;mode?:'chapters';expected_page?:string}|{kind:'back'|'close';scope:string;source:string}|{kind:'forget';scope:string;source:string;home:string};
+type Action={kind:'open';scope:string;source:string;home:string;url:string;bounds:WebSourceBounds}|{kind:'bounds';scope:string;source:string;bounds:WebSourceBounds}|{kind:'capture';scope:string;source:string;mode?:'chapters';expected_page?:string}|{kind:'capture-pages';scope:'read';source:string;expected_page:string}|{kind:'cancel-page-capture';scope:'read';source:string;capture_request:string}|{kind:'read-page';scope:'read';source:string;session:string;index:number}|{kind:'close-pages';scope:'read';source:string;session:string}|{kind:'back'|'close';scope:string;source:string}|{kind:'forget';scope:string;source:string;home:string};
 let sequence=0;
 export async function webSourceRequest(action:Action):Promise<unknown>{
   if(!supportsWebSources())throw new Error(t`Website sources require the Windows desktop app.`);
   const request='web-source-'+Date.now()+'-'+(++sequence);
-  const response=await ask({type:'web-source-request',request,action},'web-source-result',{matches:m=>m.request===request,timeoutMs:15000});
-  if(response.error||response.data==null)throw new Error(response.error||t`The website did not respond.`);
-  return response.data;
+  try{
+    const response=await ask({type:'web-source-request',request,action},'web-source-result',{matches:m=>m.request===request,timeoutMs:action.kind==='read-page'?30000:action.kind==='capture-pages'?120000:15000});
+    if(response.error||response.data==null)throw new Error(response.error||t`The website did not respond.`);
+    return response.data;
+  }catch(reason){
+    if(action.kind==='capture-pages')void webSourceRequest({kind:'cancel-page-capture',scope:'read',source:action.source,capture_request:request}).catch(()=>{});
+    throw reason;
+  }
+}
+
+export type CapturedPageSummary={session:string;manifestDigest:string;count:number;capturedOnly:true};
+export function parseCapturedPageSummary(raw:unknown):CapturedPageSummary{
+  if(!raw||typeof raw!=='object')throw new Error(t`The captured pages could not be verified.`);
+  const r=raw as Record<string,unknown>;
+  if(typeof r.session!=='string'||! /^[a-f0-9]{32}$/.test(r.session)||typeof r.manifestDigest!=='string'||! /^[a-f0-9]{64}$/.test(r.manifestDigest)||typeof r.count!=='number'||!Number.isInteger(r.count)||r.count<1||r.count>512||r.capturedOnly!==true)
+    throw new Error(t`The captured pages could not be verified.`);
+  return {session:r.session,manifestDigest:r.manifestDigest,count:r.count,capturedOnly:true};
+}
+export async function readCapturedPage(source:string,summary:CapturedPageSummary,index:number,signal:AbortSignal):Promise<string>{
+  signal.throwIfAborted();
+  if(!Number.isInteger(index)||index<0||index>=summary.count)throw new Error(t`Invalid captured page.`);
+  const raw=await webSourceRequest({kind:'read-page',scope:'read',source,session:summary.session,index});
+  signal.throwIfAborted();
+  if(!raw||typeof raw!=='object')throw new Error(t`Invalid captured page.`);
+  const r=raw as Record<string,unknown>;
+  if(r.session!==summary.session||r.index!==index||typeof r.path!=='string'||!r.path.startsWith('/__tsugi_read/page/web-'+summary.session+'-')||!/^\d+$/.test(r.path.slice(('/__tsugi_read/page/web-'+summary.session+'-').length)))throw new Error(t`Invalid captured page.`);
+  // Only a native-generated same-app slot, never a website URL. Drain this
+  // bounded local response before requesting another native single-slot image.
+  const response=await fetch(r.path,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw new Error(t`Could not load this captured page.`);
+  const blob=await response.blob();signal.throwIfAborted();
+  if(!['image/png','image/jpeg','image/webp','image/gif'].includes(blob.type)||!blob.size||blob.size>16*1024*1024)throw new Error(t`Invalid captured page.`);
+  return URL.createObjectURL(blob);
+}
+export function capturedPageStart(card:SavedWebCard|undefined,chapter:string,summary:CapturedPageSummary):number{
+  const saved=card?.capturedResume;
+  return saved?.chapter===chapter&&saved.digest===summary.manifestDigest&&Number.isInteger(saved.index)&&saved.index>=0&&saved.index<summary.count?saved.index:0;
 }

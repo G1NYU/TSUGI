@@ -3,7 +3,7 @@
 //! The actor must derive this plan only after verified registry admission and
 //! matching current process generation, DB handle relationship and manifest.
 use super::{Op,FAILED};
-use crate::read_source_broker::{ActorBinding,BrokerOperation,ReaderOp};
+use crate::read_source_broker::{ActorBinding,BrokerOperation,Failure,ReaderOp};
 use crate::read_source_broker::manifest::ManifestSourceBroker;
 #[cfg(all(feature="native-reader",target_os="windows"))]
 use crate::read_source_broker::manifest::MediaOriginReview;
@@ -33,6 +33,7 @@ pub(crate) enum BrokerPlan {
 }
 pub(crate) struct Scope<'a>{
     binding:&'a ActorBinding,
+    op:Op,
     operation:BrokerOperation<'a>,
     authored:bool,
 }
@@ -70,8 +71,8 @@ impl BrokerPlan{
                             manga_handle:chapter.manga.handle,chapter_handle:chapter.handle,manga_locator:&chapter.manga.locator,
                             chapter_locator:&chapter.locator,manifest_digest:*manifest_digest,pages,slot:*slot},deadline),
                     _=>return Err(FAILED),
-                }.map_err(|_|FAILED)?;
-                Ok(Scope{binding,operation,authored:false})
+                }.map_err(|failure|{log::warn!("Native Reader op={:?} stage=broker-operation reason={:?}",op,failure);FAILED})?;
+                Ok(Scope{binding,op,operation,authored:false})
             },
             Self::Manifest{profile,binding,target}=>{
                 if binding.source!=source{return Err(FAILED)}
@@ -90,15 +91,15 @@ impl BrokerPlan{
                     (Op::Page,Target::DynamicImage{review,approval})=>
                         profile.begin_reviewed_page_image(binding.clone(),seq,review,approval.as_broker_approval(),deadline),
                     _=>return Err(FAILED),
-                }.map_err(|_|FAILED)?;
-                Ok(Scope{binding,operation,authored:false})
+                }.map_err(|failure|{log::warn!("Native Reader op={:?} stage=broker-operation reason={:?}",op,failure);FAILED})?;
+                Ok(Scope{binding,op,operation,authored:false})
             },
             #[cfg(any(test,feature="native-reader-contained-fixture"))]
             Self::Authored{broker,binding}=>{
                 if !cfg!(test)&&!super::authored_mode(){return Err(FAILED)}
                 if source!=binding.source||!matches!(op,Op::Catalogue){return Err(FAILED)}
                 let operation=broker.begin(binding.clone(),seq,ReaderOp::Catalogue,deadline).map_err(|_|FAILED)?;
-                Ok(Scope{binding,operation,authored:true})
+                Ok(Scope{binding,op,operation,authored:true})
             }
         }
     }
@@ -111,6 +112,10 @@ impl Scope<'_>{
             if reply.refusal.is_none(){log::info!("Native Reader authored contained catalogue callback accepted");}
             return Ok(reply.bytes)
         }
-        self.operation.callback(self.binding,frame,cancel).map(|r|r.bytes).map_err(|_|FAILED)
+        let reply=self.operation.callback(self.binding,frame,cancel).map_err(|failure|{
+            if failure!=Failure::Cancelled{log::warn!("Native Reader op={:?} stage=source-callback reason={:?}",self.op,failure);}FAILED
+        })?;
+        if let Some(failure)=reply.refusal{log::warn!("Native Reader op={:?} stage=source-callback reason={:?}",self.op,failure);}
+        Ok(reply.bytes)
     }
 }

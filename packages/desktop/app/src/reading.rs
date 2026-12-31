@@ -334,7 +334,13 @@ mod admission_tests {
 
 type UpdateReply = Box<dyn FnOnce(Result<ReaderUpdateGuard, &'static str>) + Send>;
 
+#[cfg(feature="native-reader")]
+use aiostreams_desktop_core::web_reader_pages::{PageBinding,PageSession};
+#[cfg(feature="native-reader")]
+type WebPageReply = Box<dyn FnOnce(Result<Value,&'static str>) + Send + 'static>;
 enum Work {
+    #[cfg(feature="native-reader")]
+    WebPage(PageBinding,Arc<Mutex<PageSession>>,String,usize,Arc<AtomicBool>,ReaderRequestPermit,WebPageReply),
     Read(String, ReadAction, ReaderRequestPermit),
     PrepareUpdate(ReaderUpdateGuard, UpdateReply),
 }
@@ -346,6 +352,10 @@ pub struct Worker {
     thread: Mutex<Option<JoinHandle<()>>>,
     cache: Cache,
     emit: Emit,
+    #[cfg(feature="native-reader")]
+    web_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    #[cfg(feature="native-reader")]
+    web_cache: Cache,
 }
 
 impl Worker {
@@ -356,6 +366,10 @@ impl Worker {
         let worker_admission = admission.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let cache: Cache = Arc::new(Mutex::new(None));
+        #[cfg(feature="native-reader")]
+        let web_cache:Cache=Arc::new(Mutex::new(None));
+        #[cfg(feature="native-reader")]
+        let web_images=web_cache.clone();
         let emit: Emit = Arc::new(emit);
         let (stopped, images, reply) = (stop.clone(), cache.clone(), emit.clone());
         let thread = thread::spawn(move || {
@@ -404,6 +418,21 @@ impl Worker {
                 };
                 let (request, action, permit) = match work {
                     Work::Read(request, action, permit) => (request, action, permit),
+                    #[cfg(feature="native-reader")]
+                    Work::WebPage(binding,session,token,index,cancel,permit,callback) => {
+                        let result=(|| {
+                            if stopped.load(Ordering::Acquire)||cancel.load(Ordering::Acquire){return Err("Captured page request cancelled.");}
+                            let image=session.lock().map_err(|_|"Captured pages are unavailable.")?.read_page(&binding,&token,index,&cancel)
+                                .map_err(|_|"Could not load this captured page. Open the isolated website viewer if needed.")?;
+                            let mut cache=web_images.lock().map_err(|_|"Captured page image cache unavailable.")?;
+                            if stopped.load(Ordering::Acquire)||cancel.load(Ordering::Acquire){return Err("Captured page request cancelled.");}
+                            serial=serial.checked_add(1).ok_or("Reading image counter exhausted.")?;
+                            let path=format!("{PAGE_PREFIX}web-{token}-{serial}");
+                            *cache=Some(CachedImage{path:path.clone(),mime:image.mime,bytes:image.bytes});
+                            Ok(json!({"path":path,"index":index,"session":token}))
+                        })();
+                        drop(permit);callback(result);continue;
+                    },
                     Work::PrepareUpdate(guard, callback) => {
                         #[cfg(feature="native-reader-fixture-lab")]
                         if fixture_mode{callback(Err("Private Reader fixture cannot install updates."));continue;}
@@ -760,7 +789,7 @@ impl Worker {
                 }
             }
         });
-        Self { tx, admission, stop, thread: Mutex::new(Some(thread)), cache, emit }
+        Self { tx, admission, stop, thread: Mutex::new(Some(thread)), cache, emit, #[cfg(feature="native-reader")] web_cancel:Mutex::new(None), #[cfg(feature="native-reader")] web_cache }
     }
 
     pub fn request(&self, request: String, action: ReadAction) {
@@ -787,21 +816,52 @@ impl Worker {
         }
     }
 
+    #[cfg(feature="native-reader")]
+    pub(crate) fn activate_web_pages(&self,cancel:Arc<AtomicBool>)->Result<(),&'static str>{
+        if self.stop.load(Ordering::Acquire){return Err(READER_BUSY);}
+        let _permit=admit_request(&self.admission,None)?;
+        let mut active=self.web_cancel.lock().map_err(|_|READER_BUSY)?;
+        if active.as_ref().is_some_and(|stop|!stop.load(Ordering::Acquire)){return Err("Close the current captured chapter first.");}
+        *active=Some(cancel);Ok(())
+    }
+    #[cfg(feature="native-reader")]
+    pub(crate) fn request_web_page(&self,binding:PageBinding,session:Arc<Mutex<PageSession>>,token:String,index:usize,cancel:Arc<AtomicBool>,callback:impl FnOnce(Result<Value,&'static str>)+Send+'static)->Result<(),&'static str>{
+        if self.stop.load(Ordering::Acquire)||cancel.load(Ordering::Acquire)||!self.web_cancel.lock().is_ok_and(|active|active.as_ref().is_some_and(|stop|Arc::ptr_eq(stop,&cancel))){return Err("Captured chapter is no longer open.");}
+        let permit=admit_request(&self.admission,None)?;
+        self.tx.try_send(Work::WebPage(binding,session,token,index,cancel,permit,Box::new(callback))).map_err(|_|READER_BUSY)
+    }
+    #[cfg(feature="native-reader")]
+    pub(crate) fn close_web_pages(&self,cancel:&Arc<AtomicBool>,token:&str){
+        cancel.store(true,Ordering::Release);
+        if let Ok(mut active)=self.web_cancel.lock(){if active.as_ref().is_some_and(|stop|Arc::ptr_eq(stop,cancel)){*active=None;}}
+        if let Ok(mut cache)=self.web_cache.lock(){if cache.as_ref().is_some_and(|image|image.path.starts_with(&format!("{PAGE_PREFIX}web-{token}-"))){*cache=None;}}
+    }
+
     pub fn prepare_update(&self, callback: impl FnOnce(Result<ReaderUpdateGuard, &'static str>) + Send + 'static)
         -> Result<(), &'static str> {
         if self.stop.load(Ordering::Acquire) { return Err(READER_BUSY); }
         let guard = admit_update(&self.admission)?;
+        #[cfg(feature="native-reader")]
+        if self.web_cancel.lock().map_err(|_|READER_BUSY)?.as_ref().is_some_and(|stop|!stop.load(Ordering::Acquire)){return Err("Close the current captured chapter before installing the update.");}
         self.tx.try_send(Work::PrepareUpdate(guard, Box::new(callback))).map_err(|_| READER_BUSY)
     }
 
     pub fn image(&self, path: &str) -> Option<(&'static str, Vec<u8>)> {
-        let cache = self.cache.lock().ok()?;
+        #[cfg(feature="native-reader")]
+        let source=if path.starts_with(&format!("{PAGE_PREFIX}web-")){&self.web_cache}else{&self.cache};
+        #[cfg(not(feature="native-reader"))]
+        let source=&self.cache;
+        let cache=source.lock().ok()?;
         let image = cache.as_ref().filter(|image| image.path == path)?;
         Some((image.mime, image.bytes.clone()))
     }
 
     pub fn close(&self) {
         self.stop.store(true, Ordering::Release);
+        #[cfg(feature="native-reader")]
+        if let Ok(mut active)=self.web_cancel.lock(){if let Some(cancel)=active.take(){cancel.store(true,Ordering::Release);}}
+        #[cfg(feature="native-reader")]
+        if let Ok(mut cache)=self.web_cache.lock(){*cache=None;}
         let Ok(mut thread) = self.thread.lock() else { return };
         let Some(handle) = thread.take() else { return };
         // Normal JVM shutdown can flush the DB. A blocked upstream operation
@@ -834,7 +894,7 @@ fn answer(emit: &Emit, request: String, result: Result<Value, &'static str>) {
 
 // Every executable install requires a native dialog. A web message is
 // insufficient consent, even if it came from the bundled origin.
-fn confirm(owner: isize, title: &str, message: &str) -> bool {
+pub(crate) fn confirm(owner: isize, title: &str, message: &str) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_YESNO, MessageBoxW,
     };

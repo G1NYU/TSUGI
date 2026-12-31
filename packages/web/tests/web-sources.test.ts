@@ -1,7 +1,7 @@
 import { afterEach,describe,it,expect,vi } from 'vitest';
 vi.mock('@lingui/core/macro',()=>({t:(value:TemplateStringsArray|{message:string})=>'message' in value?value.message:value.join('')}));
 vi.mock('../src/lib/hosts/shell/bridge',()=>({appBridge:()=>null,ask:()=>Promise.reject(new Error('No native fixture'))}));
-import { applyWebCapture,readWebSources,writeWebSources,importWebDirectory,parseWebCapture,readWebDirectory,websiteUrl,websiteCoverUrl,type WebSource } from '../src/lib/hosts/shell/web-sources';
+import { applyWebCapture,readWebSources,writeWebSources,importWebDirectory,parseWebCapture,readWebDirectory,websiteUrl,websiteCoverUrl,parseCapturedPageSummary,capturedPageStart,type WebSource } from '../src/lib/hosts/shell/web-sources';
 
 const home='https://example.org/';
 const source:WebSource={id:'a'.repeat(32),name:'Example',home,lastCapture:0,cards:[]};
@@ -69,5 +69,17 @@ describe('Website shelf boundaries',()=>{
     const changed=applyWebCapture(saved,next,new Set([home+'one']),2);
     expect(changed.cards.length).toBe(2);expect(changed.cards[0].changedAt).toBe(2);expect(changed.cards[1].changedAt).toBe(0);
     expect(()=>parseWebCapture({url:'https://other.example.org/library',truncated:false,items:[]},home)).toThrow();
+  });
+});
+
+describe('Captured page identity',()=>{
+  it('accepts only opaque bounded partial summaries and exact manifest resume',()=>{
+    const summary=parseCapturedPageSummary({session:'a'.repeat(32),manifestDigest:'b'.repeat(64),count:3,capturedOnly:true});
+    const card={title:'One',url:home+'title/1',addedAt:0,openedAt:0,changedAt:0,capturedResume:{chapter:home+'chapter/1',digest:summary.manifestDigest,index:2}};
+    expect(capturedPageStart(card,home+'chapter/1',summary)).toEqual(2);
+    expect(capturedPageStart(card,home+'chapter/2',summary)).toEqual(0);
+    expect(capturedPageStart(card,home+'chapter/1',{...summary,manifestDigest:'c'.repeat(64)})).toEqual(0);
+    expect(capturedPageStart(card,home+'chapter/1',{...summary,count:1})).toEqual(0);
+    for(const bad of [{...summary,count:513},{...summary,count:0},{...summary,capturedOnly:false},{...summary,session:'https://example.org/page.png'},{...summary,manifestDigest:'x'}])expect(()=>parseCapturedPageSummary(bad)).toThrow();
   });
 });
