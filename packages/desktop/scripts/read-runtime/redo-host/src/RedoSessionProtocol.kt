@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import org.jsoup.HttpStatusException
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.InputStream
@@ -67,6 +68,19 @@ internal class RedoSessionProtocol(private val session: RedoSourceSession) {
                 replyError(writer, sequence, "unsupported")
                 sequence++
                 continue
+            } catch (error: HttpStatusException) {
+                val status = error.statusCode.takeIf { it in 100..599 && it !in 200..299 }
+                replyError(writer, sequence, if (status != null) "http-status" else "source-failed", status)
+                sequence++
+                continue
+            } catch (_: RedoBrowserVerificationException) {
+                replyError(writer, sequence, "browser-verification")
+                sequence++
+                continue
+            } catch (error: RedoImageException) {
+                replyError(writer, sequence, error.failure.wireCode)
+                sequence++
+                continue
             } catch (_: IllegalArgumentException) {
                 replyError(writer, sequence, "rejected")
                 sequence++
@@ -96,9 +110,10 @@ internal class RedoSessionProtocol(private val session: RedoSourceSession) {
 
     private fun envelope(seq: Long) = JSONObject().put("version", VERSION).put("seq", seq)
 
-    private fun replyError(writer: DataOutputStream, seq: Long, error: String) {
-        val bytes = envelope(seq).put("data", JSONObject.NULL).put("error", error)
-            .put("bodyBytes", 0).toString().toByteArray(Charsets.UTF_8)
+    private fun replyError(writer: DataOutputStream, seq: Long, error: String, httpStatus: Int? = null) {
+        val metadata = envelope(seq).put("data", JSONObject.NULL).put("error", error).put("bodyBytes", 0)
+        if (httpStatus != null) metadata.put("httpStatus", httpStatus)
+        val bytes = metadata.toString().toByteArray(Charsets.UTF_8)
         writer.writeInt(bytes.size)
         writer.write(bytes)
         writer.flush()

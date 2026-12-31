@@ -23,7 +23,6 @@ const MAX_BYTES: usize = 32 * 1024 * 1024;
 const INVALID: &str = "Invalid saved Redo library data.";
 const IO_FAILED: &str = "Could not save Redo library data. Existing reading data was kept.";
 const SESSION_CHANGED: &str = "Reading session changed. Open the chapter again.";
-const SOURCE_FAILED: &str = "Could not reopen the saved Reader source.";
 const PREVIOUS_LOCATOR: &str = "The source address changed. Your saved entry is preserved; its old locator needs review before reopening.";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -347,13 +346,13 @@ pub struct SavedReader {
     active: Option<ActiveChapter>,
 }
 
-fn data(outcome: SessionOutcome) -> Result<(ReplyData, Vec<u8>), &'static str> {
+fn data(outcome: SessionOutcome, failure: &'static str) -> Result<(ReplyData, Vec<u8>), &'static str> {
     match outcome {
         SessionOutcome::Data { data, image } => Ok((data, image)),
         SessionOutcome::Rejected(HostError::Unsupported) =>
             Err("This source requires a feature Kotatsu Reader does not support."),
         SessionOutcome::Rejected(HostError::Timeout) => Err("The Kotatsu source timed out."),
-        SessionOutcome::Rejected(_) => Err(SOURCE_FAILED),
+        SessionOutcome::Rejected(_) => Err(failure),
     }
 }
 
@@ -368,7 +367,7 @@ impl SavedReader {
 
     fn snapshot(&mut self, id: &str, stopped: &AtomicBool) -> Result<SavedTitle, &'static str> {
         let (ReplyData::Snapshot { saved }, _) = data(self.session.request(
-            SessionRequest::Snapshot { id: id.to_owned() }, stopped)?)?
+            SessionRequest::Snapshot { id: id.to_owned() }, stopped)?, "Could not prepare this Kotatsu title for saving or reading.")?
             else { return Err(INVALID); };
         Ok(saved)
     }
@@ -376,7 +375,7 @@ impl SavedReader {
     pub fn catalogue(&mut self, request: SessionRequest, stopped: &AtomicBool)
         -> Result<ReplyData, &'static str> {
         if !matches!(&request, SessionRequest::First { .. } | SessionRequest::Next) { return Err(INVALID); }
-        Ok(data(self.session.request(request, stopped)?)?.0)
+        Ok(data(self.session.request(request, stopped)?, "Could not load this Kotatsu catalogue.")?.0)
     }
 
     pub fn details(&mut self, id: &str, store: &LibraryStore, stopped: &AtomicBool)
@@ -387,14 +386,14 @@ impl SavedReader {
             Some(saved) => SessionRequest::Restore { saved },
             None => SessionRequest::Details { id: id.to_owned() },
         };
-        let details = data(self.session.request(request, stopped)?)?.0;
+        let details = data(self.session.request(request, stopped)?, "Could not load this Kotatsu series or chapter list.")?.0;
         self.active = None;
         Ok(details)
     }
 
     pub fn cover(&mut self, id: &str, store: &LibraryStore, stopped: &AtomicBool)
         -> Result<(ReplyData, Vec<u8>), &'static str> {
-        data(self.session.request(SessionRequest::Cover { id:id.to_owned(), saved:store.compatible_seed(id)? }, stopped)?)
+        data(self.session.request(SessionRequest::Cover { id:id.to_owned(), saved:store.compatible_seed(id)? }, stopped)?, "Could not load this Kotatsu cover.")
     }
 
     pub fn set_library(&mut self, id: &str, in_library: bool, store: &mut LibraryStore, stopped: &AtomicBool)
@@ -423,7 +422,7 @@ impl SavedReader {
         let saved = self.snapshot(id, stopped)?;
         let session = format!("redo-{}", random_id()?);
         let (ReplyData::Chapter { count, .. }, _) = data(self.session.request(
-            SessionRequest::Chapter { manga_id: id.to_owned(), id: chapter.to_owned() }, stopped)?)?
+            SessionRequest::Chapter { manga_id: id.to_owned(), id: chapter.to_owned() }, stopped)?, "Could not open this Kotatsu chapter.")?
             else { return Err(INVALID); };
         let resume = store.resume(id, chapter, count);
         self.active = Some(ActiveChapter { saved, chapter: chapter.to_owned(), session: session.clone(), count });
@@ -438,7 +437,7 @@ impl SavedReader {
     pub fn page(&mut self, chapter: &str, session: &str, index: usize, stopped: &AtomicBool)
         -> Result<(ReplyData, Vec<u8>), &'static str> {
         if index >= self.active(chapter, session)?.count { return Err(INVALID); }
-        data(self.session.request(SessionRequest::Page { chapter_id: chapter.to_owned(), index }, stopped)?)
+        data(self.session.request(SessionRequest::Page { chapter_id: chapter.to_owned(), index }, stopped)?, "Could not load this Kotatsu page.")
     }
 
     pub fn progress(&mut self, chapter: &str, session: &str, index: usize, finished: bool,
@@ -457,7 +456,7 @@ impl SavedReader {
     pub fn close_chapter(&mut self, chapter: &str, session: &str, stopped: &AtomicBool)
         -> Result<bool, &'static str> {
         if self.active(chapter, session).is_err() { return Ok(false); }
-        data(self.session.request(SessionRequest::CloseChapter { id: chapter.to_owned() }, stopped)?)?;
+        data(self.session.request(SessionRequest::CloseChapter { id: chapter.to_owned() }, stopped)?, "Could not close this Kotatsu chapter.")?;
         self.active = None;
         Ok(true)
     }
@@ -474,7 +473,7 @@ impl SavedReader {
 
     pub fn shutdown(&mut self, stopped: &AtomicBool) -> Result<(), &'static str> {
         self.active = None;
-        data(self.session.request(SessionRequest::Shutdown, stopped)?)?;
+        data(self.session.request(SessionRequest::Shutdown, stopped)?, "Could not close the Kotatsu reader.")?;
         Ok(())
     }
 }
@@ -482,6 +481,17 @@ impl SavedReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parser_rejections_report_stage_without_exposing_provider_data() {
+        let stage = "Could not load this Kotatsu catalogue.";
+        assert_eq!(data(SessionOutcome::Rejected(HostError::Rejected), stage).unwrap_err(), stage);
+        assert_eq!(data(SessionOutcome::Rejected(HostError::SourceFailed), stage).unwrap_err(), stage);
+        assert_eq!(data(SessionOutcome::Rejected(HostError::Unsupported), stage).unwrap_err(),
+            "This source requires a feature Kotatsu Reader does not support.");
+        assert_eq!(data(SessionOutcome::Rejected(HostError::Timeout), stage).unwrap_err(),
+            "The Kotatsu source timed out.");
+    }
 
     struct TestRoot(PathBuf);
     impl TestRoot {
