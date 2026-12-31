@@ -65,7 +65,14 @@ pub(super) fn config(remaining: Duration, #[cfg(test)] fixture_tls: Option<ureq:
  * can hide Content-Encoding. The underlying pinned connector still handles
  * TLS, socket identity, deadlines and shutdown. One agent per one hop.
  */
-pub(super) struct Attempt { agent: Agent, fault: Arc<Mutex<Option<Failure>>> }
+pub(super) struct Attempt {
+    agent: Agent,
+    fault: Arc<Mutex<Option<Failure>>>,
+    #[cfg(windows)] stop: Arc<AtomicBool>,
+}
+#[cfg(windows)]
+#[path = "transport_windows.rs"]
+mod windows;
 pub(super) struct WireState {
     header: Vec<u8>,
     done: bool,
@@ -145,7 +152,12 @@ impl Transport for GuardedTransport{
     fn is_open(&mut self)->bool{self.inner.is_open()}
     fn is_tls(&self)->bool{self.inner.is_tls()}
 }
-struct GuardedConnector{inner:DefaultConnector,limit:usize,fault:Arc<Mutex<Option<Failure>>>}
+struct GuardedConnector {
+    #[cfg(not(windows))] inner: DefaultConnector,
+    #[cfg(windows)] inner: windows::PollingConnector,
+    limit:usize,
+    fault:Arc<Mutex<Option<Failure>>>,
+}
 impl fmt::Debug for GuardedConnector{
     fn fmt(&self,f:&mut fmt::Formatter<'_>)->fmt::Result{f.write_str("StrictReaderConnector")}
 }
@@ -160,9 +172,14 @@ impl Connector for GuardedConnector{
 }
 pub(super) fn guarded_agent<R:Resolver>(cfg:Config,resolver:R,limit:usize)->Attempt{
     let fault=Arc::new(Mutex::new(None));
-    let connector=GuardedConnector{inner:DefaultConnector::default(),limit,fault:fault.clone()};
+    #[cfg(windows)] let stop=Arc::new(AtomicBool::new(false));
+    let connector=GuardedConnector{
+        #[cfg(not(windows))] inner:DefaultConnector::default(),
+        #[cfg(windows)] inner:windows::PollingConnector::new(stop.clone()),
+        limit,fault:fault.clone(),
+    };
     let agent=Agent::with_parts(cfg,connector,resolver);
-    Attempt{agent,fault}
+    Attempt{agent,fault,#[cfg(windows)] stop}
 }
 
 pub(super) fn public_agent(host: &str, remaining: Duration, limit:usize) -> Attempt {
@@ -276,9 +293,14 @@ pub(super) fn cancellable_send(attempt:Attempt, admitted:&Admitted<'_>, method:M
     let result=thread::scope(|scope| {
         let clone=agent.clone();
         let finished=&done;
+        #[cfg(windows)] let stop=attempt.stop.clone();
         let watch=scope.spawn(move || {
             while !finished.load(Ordering::Acquire) {
-                if remaining(cancel,deadline).is_err() { clone.shutdown(); return; }
+                if remaining(cancel,deadline).is_err() {
+                    #[cfg(windows)] stop.store(true,Ordering::Release);
+                    clone.shutdown();
+                    return;
+                }
                 thread::sleep(Duration::from_millis(10));
             }
         });
