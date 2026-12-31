@@ -1,0 +1,269 @@
+# Hosted-only standard-account wrapper for actual installed source-selection QA.
+# Never use on a person's computer.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][hashtable]$Settings
+)
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or -not $IsWindows -or [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { throw 'Disposable hosted Windows CI only' }
+if (-not $Settings -or $Settings.CandidateCommit -cnotmatch '^[0-9a-f]{40}$') { throw 'Standard worker requires exact candidate source' }
+$identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+$principal=[Security.Principal.WindowsPrincipal]::new($identity)
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Actual standard-account creation requires elevated disposable CI parent' }
+. (Join-Path $PSScriptRoot 'versioned-acceptance-common.ps1')
+$id=[Guid]::NewGuid().ToString('N')
+$name='tsugiq' + $id.Substring(0,12)
+# Random ephemeral account credential, never emitted to logs or source/artifacts.
+$password=ConvertTo-SecureString (([Guid]::NewGuid().ToString('N')) + 'aA!9') -AsPlainText -Force
+$user=New-LocalUser -Name $name -Password $password -Description 'Disposable TSUGI native acceptance fixture'
+$sid=$user.SID.Value
+$usersSid=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+if (@(Get-LocalGroupMember -SID $usersSid | Where-Object { $_.SID.Value -ceq $sid }).Count -eq 0) { Add-LocalGroupMember -SID $usersSid -Member $user }
+$adminsSid=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+if (@(Get-LocalGroupMember -SID $adminsSid | Where-Object { $_.SID.Value -ceq $sid }).Count -ne 0) { throw 'Worker account unexpectedly administrative' }
+$credential=[System.Management.Automation.PSCredential]::new("$env:COMPUTERNAME\$name",$password)
+$root=Join-Path $env:SystemDrive "TSUGI-QA-$id"
+if (Test-Path -LiteralPath $root) { throw 'Disposable root unexpectedly exists' }
+New-Item -ItemType Directory -Path $root | Out-Null
+# Read/execute for the standard worker at the parent-owned fixture root;
+# write permission ONLY in explicit worker-owned temporary/evidence subdirs.
+& icacls.exe $root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*$($sid):(OI)(CI)RX" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Could not isolate standard-worker fixture root' }
+foreach ($name in @('scripts','worker-temp','worker-evidence')) {
+    New-Item -ItemType Directory -Path (Join-Path $root $name) | Out-Null
+}
+foreach ($name in @('worker-temp','worker-evidence')) {
+    & icacls.exe (Join-Path $root $name) /grant:r "*$($sid):(OI)(CI)M" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Could not grant private worker data directory' }
+}
+foreach ($name in @('actual-reader-restart.ps1','versioned-acceptance-common.ps1','actual-reader-webview.mjs','native-reader-standard-entry.ps1')) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $root "scripts/$name")
+}
+$targetSettings=@{}
+foreach ($key in $Settings.Keys) { $targetSettings[$key]=$Settings[$key] }
+$targetSettings['Evidence']=Join-Path $root 'worker-evidence'
+$setup=(Resolve-Path -LiteralPath $Settings.Setup).Path
+Assert-Hash $setup $Settings.SetupSha256
+$copy=Join-Path $root 'worker-temp/Tsugi-windows-x64-setup.exe'
+Copy-Item -LiteralPath $setup -Destination $copy
+Assert-Hash $copy $Settings.SetupSha256
+$targetSettings.Setup=$copy
+$descriptor=(Resolve-Path -LiteralPath $Settings.DescriptorFile).Path
+Assert-Hash $descriptor $Settings.DescriptorSha256
+$targetSettings.DescriptorFile=Join-Path $root 'scripts/descriptors.json'
+Copy-Item -LiteralPath $descriptor -Destination $targetSettings.DescriptorFile
+Assert-Hash $targetSettings.DescriptorFile $Settings.DescriptorSha256
+$targetSettings.CommonScript=Join-Path $root 'scripts/versioned-acceptance-common.ps1'
+Assert-Hash $targetSettings.CommonScript $Settings.CommonSha256
+$node=(Resolve-Path -LiteralPath $Settings.NodeExe).Path
+$nodeHash=File-Sha $node
+$nodeCopy=Join-Path $root 'scripts/node.exe'
+Copy-Item -LiteralPath $node -Destination $nodeCopy
+Assert-Hash $nodeCopy $nodeHash
+$targetSettings.NodeExe=$nodeCopy
+$inputPath=Join-Path $root 'worker-input.json'
+$parent=[Diagnostics.Process]::GetCurrentProcess()
+@{
+    format=1; fixture_only=$true; root=$root; workerSid=$sid; parentSession=$parent.SessionId
+    probeOnly=$false; settings=$targetSettings
+} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $inputPath -Encoding utf8
+
+$entry=Join-Path $root 'scripts/native-reader-standard-entry.ps1'
+$pwsh=(Get-Command pwsh).Source
+$install=Join-Path $root 'worker-temp/installed'
+$java=Join-Path $install 'current/reader-runtime/jre/bin/java.exe'
+# Use only the disposable user's SID; program-specific exact paths are an
+# additional deny even if the child uses a different token. No global firewall
+# settings or host/certificate/resolver alterations.
+$programs=@((Join-Path $install 'TsugiLauncher.exe'),(Join-Path $install 'current/Tsugi.exe'),$java,(Join-Path $install 'current/reader-runtime/jre/bin/javaw.exe'))
+$webview=@(foreach($baseDir in (@(${env:ProgramFiles(x86)},$env:ProgramFiles)|Select-Object -Unique)){
+ if(!$baseDir){continue}
+ $application=Join-Path $baseDir 'Microsoft/EdgeWebView/Application'
+ if(Test-Path -LiteralPath $application){Get-ChildItem -LiteralPath $application -Directory | ForEach-Object {
+  $candidate=Join-Path $_.FullName 'msedgewebview2.exe'
+  if(Test-Path -LiteralPath $candidate -PathType Leaf){$candidate}
+ }}
+})
+if(!$webview.Count){throw 'No installed system WebView2 program found for exact outbound deny'}
+$programs+=@($webview|Select-Object -Unique)
+$remote=@('0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff')
+$userSddl="D:(A;;CC;;;$sid)"
+$ruleNames=[Collections.Generic.List[string]]::new()
+$rules=[Collections.Generic.List[object]]::new()
+$starts=[Collections.Generic.List[object]]::new()
+$stops=[Collections.Generic.List[object]]::new()
+$owned=[Collections.Generic.HashSet[int]]::new()
+$sampled=@{};$cdpWitness=@{};$worker=$null;$monitorError=$null;$sampleTimes=[Collections.Generic.List[long]]::new()
+$startName="TSUGI-source-save-start-$id";$stopName="TSUGI-source-save-stop-$id"
+$evidence=$Settings.Evidence
+New-Item -ItemType Directory -Path $evidence -Force | Out-Null
+function Add-Deny([string]$Program,[string]$LocalUser) {
+ $ruleName="TSUGI-source-save-$id-$($ruleNames.Count)"
+ $ruleNames.Add($ruleName)
+ $options=@{Name=$ruleName;DisplayName=$ruleName;Direction='Outbound';Action='Block';Enabled='True';Profile='Any';RemoteAddress=$remote;Protocol='Any';ErrorAction='Stop'}
+ if($Program){$options.Program=$Program}
+ if($LocalUser){$options.LocalUser=$LocalUser}
+ $null=New-NetFirewallRule @options
+ $active=Get-NetFirewallRule -PolicyStore ActiveStore -Name $ruleName
+ if($active.Enabled -ne 'True' -or $active.Direction -ne 'Outbound' -or $active.Action -ne 'Block' -or $active.Profile -ne 'Any'){throw 'Exact outbound denial not active'}
+ $addresses=@(($active|Get-NetFirewallAddressFilter).RemoteAddress)
+ if(@(Compare-Object ($remote|Sort-Object) ($addresses|Sort-Object)).Count){throw "Unexpected active outbound address filter: $($addresses -join ',')"}
+ if($Program -and !(Same-Path ($active|Get-NetFirewallApplicationFilter).Program $Program)){throw 'Unexpected active outbound program filter'}
+ if($LocalUser -and ($active|Get-NetFirewallSecurityFilter).LocalUser -cne $LocalUser){throw 'Unexpected active outbound worker SID filter'}
+ $rules.Add(@{name=$ruleName;program=$Program;local_user=$LocalUser;remote=$addresses;active=$true;action='Block'})
+}
+function Drain-Trace {
+ foreach($name in @($startName,$stopName)){
+  foreach($event in @(Get-Event -SourceIdentifier $name -ErrorAction SilentlyContinue)){
+   $row=$event.SourceEventArgs.NewEvent
+   if($row.SessionID -eq $parent.SessionId){
+    if($name -ceq $startName){$starts.Add(@{pid=[int]$row.ProcessID;parent=[int]$row.ParentProcessID;name=[string]$row.ProcessName;utc=$event.TimeGenerated.ToUniversalTime().ToString('o')})}
+    else{$stops.Add(@{pid=[int]$row.ProcessID;name=[string]$row.ProcessName;utc=$event.TimeGenerated.ToUniversalTime().ToString('o')})}
+   }
+   Remove-Event -EventIdentifier $event.EventIdentifier
+  }
+ }
+ if(!$worker){return}
+ $null=$owned.Add($worker.Id)
+ do{
+  $changed=$false
+  foreach($row in $starts){
+   if($owned.Contains($row.parent) -and $owned.Add($row.pid)){$changed=$true}
+  }
+ }while($changed)
+}
+function Sample-Owned {
+ $sampleTimes.Add([Diagnostics.Stopwatch]::GetTimestamp())
+ Drain-Trace
+ $rows=@(Get-CimInstance Win32_Process -Filter "SessionId=$($parent.SessionId)" -Property ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,CreationDate)
+ do{
+  $changed=$false
+  foreach($r in $rows){
+   if($owned.Contains([int]$r.ParentProcessId) -and $owned.Add([int]$r.ProcessId)){$changed=$true}
+  }
+ }while($changed)
+ foreach($r in ($rows|Where-Object {$owned.Contains([int]$_.ProcessId)})){
+  $key=[int]$r.ProcessId
+  $born=$r.CreationDate.ToUniversalTime().ToString('o')
+  if($sampled.ContainsKey($key)){
+   if($sampled[$key].created -cne $born){throw 'Owned process ID reused; discard evidence'}
+   continue
+  }
+  $class='other'
+  if($r.Name -match '^(?i:javaw?\.exe)$'){
+   if(!$r.ExecutablePath -or !(Same-Path $r.ExecutablePath $java) -or $r.CommandLine -cnotmatch 'org\.tsugi\.reader\.redo\.InventoryGate"?\s*$'){throw 'Owned Java process did not execute only exact packaged InventoryGate'}
+   Assert-Hash $r.ExecutablePath $Settings.JavaSha256
+   $class='inventory'
+  }elseif($r.CommandLine -match '(?i:RedoSessionMain|org\.tsugi\.reader\.redo\.SessionGate|MihonExtensionHost|Suwayomi-Server\.jar|suwayomi\.tachidesk)'){throw 'Unexpected live Reader session/legacy process'}
+  elseif($r.Name -ieq 'msedgewebview2.exe'){
+   if(!$r.ExecutablePath -or !@($webview|Where-Object {Same-Path $_ $r.ExecutablePath}).Count){throw 'Owned WebView2 program not covered by exact firewall denial'}
+   $class='webview'
+  }elseif($r.Name -ieq 'Tsugi.exe'){
+   if(!$r.ExecutablePath -or !(Same-Path $r.ExecutablePath (Join-Path $install 'current/Tsugi.exe'))){throw 'Unexpected owned TSUGI executable'}
+   $class='app'
+  }
+  $sampled[$key]=@{pid=$key;parent=[int]$r.ParentProcessId;name=$r.Name;path=$r.ExecutablePath;created=$born;classification=$class}
+ }
+ foreach($phase in @('add','remove','survivor')){
+  if($cdpWitness.ContainsKey($phase)){continue}
+  $file=Join-Path $root "worker-evidence/launch-$phase.json"
+  if(!(Test-Path -LiteralPath $file)){continue}
+  try{$launch=Get-Content -LiteralPath $file -Raw|ConvertFrom-Json}catch{continue}
+  if(!$sampled.ContainsKey([int]$launch.app_pid) -or $sampled[[int]$launch.app_pid].classification -cne 'app'){continue}
+  $listeners=@(Get-NetTCPConnection -LocalPort ([int]$launch.port) -State Listen -ErrorAction SilentlyContinue)
+  if(!$listeners.Count){continue}
+  foreach($socket in $listeners){
+   $pidKey=[int]$socket.OwningProcess
+   if($socket.LocalAddress -cnotin @('127.0.0.1','::1') -or !$sampled.ContainsKey($pidKey) -or $sampled[$pidKey].classification -cne 'webview'){throw 'CDP listener not exact owned loopback WebView2'}
+  }
+  $cdpWitness[$phase]=@{port=[int]$launch.port;owned_pids=@($listeners|ForEach-Object {[int]$_.OwningProcess});loopback_only=$true}
+ }
+}
+function Copy-Evidence{
+ foreach($item in Get-ChildItem -LiteralPath (Join-Path $root 'worker-evidence') -File){Copy-Item -LiteralPath $item.FullName -Destination $evidence -Force}
+}
+try {
+ $profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore)
+ if(!$profiles.Count -or @($profiles|Where-Object {$_.Enabled -ne 'True'}).Count){throw 'Firewall active profiles must all be enabled'}
+ Add-Deny '' $userSddl
+ # The WebView rules remain SID scoped to avoid affecting any other runner
+ # process. App/JRE/launcher paths are unique to this lab and can be denied
+ # regardless of token.
+ foreach($program in $programs){
+  if($program -in $webview){Add-Deny $program $userSddl}else{Add-Deny $program ''}
+ }
+ $rules|ConvertTo-Json -Depth 10|Set-Content -LiteralPath (Join-Path $evidence 'outbound-denials.json') -Encoding utf8
+ $null=Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStartTrace WHERE SessionID=$($parent.SessionId)" -SourceIdentifier $startName
+ $null=Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStopTrace WHERE SessionID=$($parent.SessionId)" -SourceIdentifier $stopName
+ $worker=Start-Process -FilePath $pwsh -ArgumentList @('-NoLogo','-NoProfile','-File',('"' + $entry + '"'),'-InputFile',('"' + $inputPath + '"')) -Credential $credential -LoadUserProfile -WorkingDirectory (Join-Path $root 'scripts') -PassThru
+ $clock=[Diagnostics.Stopwatch]::StartNew()
+ do{
+  Sample-Owned
+  if($clock.ElapsedMilliseconds -gt 25*60*1000){throw 'Actual source-save worker timed out'}
+  if($worker.HasExited){break}
+  Start-Sleep -Milliseconds 100
+ }while($true)
+ Start-Sleep -Milliseconds 1200
+ Sample-Owned
+ Copy-Evidence
+ if($worker.ExitCode -ne 0){throw "Actual ordinary worker returned $($worker.ExitCode)"}
+ $proof=Get-Content -LiteralPath (Join-Path $evidence 'standard-token.json') -Raw|ConvertFrom-Json
+ if($proof.admin -or $proof.sid -cne $sid -or $proof.session -ne $parent.SessionId -or $proof.station -cne 'WinSta0' -or $proof.desktop -cne 'Default'){throw 'Wrong actual worker token/desktop'}
+ $report=Get-Content -LiteralPath (Join-Path $evidence 'installed-source-save-result.json') -Raw|ConvertFrom-Json
+ if($report.result -cne 'passed' -or $report.package_commit -cne $Settings.CandidateCommit -or $report.setup_sha256 -cne $Settings.SetupSha256 -or $report.exe_sha256 -cne $Settings.ExeSha256 -or $report.launcher_sha256 -cne $Settings.LauncherSha256 -or $report.java_sha256 -cne $Settings.JavaSha256 -or $report.descriptor_sha256 -cne $Settings.DescriptorSha256 -or ($report.phases.phase -join ',') -cne 'add,remove,survivor' -or $report.phases.Count -ne 3 -or @($report.phases.launch.app_pid|Select-Object -Unique).Count -ne 3 -or $cdpWitness.Count -ne 3){throw 'Missing exact three phase/package/window/loopback witnesses'}
+ foreach($name in $ruleNames){
+  $active=Get-NetFirewallRule -PolicyStore ActiveStore -Name $name
+  if($active.Enabled -ne 'True' -or $active.Direction -ne 'Outbound' -or $active.Action -ne 'Block'){throw 'Outbound denial ceased to be active during acceptance'}
+ }
+ $ownedStarts=@($starts|Where-Object {$owned.Contains($_.pid)})
+ $ownedStops=@($stops|Where-Object {$owned.Contains($_.pid)})
+ if(@($ownedStarts|Group-Object pid|Where-Object Count -gt 1).Count){throw 'Owned process ID reuse in start trace'}
+ $inventory=@($ownedStarts|Where-Object {$_.name -match '^(?i:javaw?\.exe)$'})
+ if(!$inventory.Count){throw 'No observed passive InventoryGate process-start trace'}
+ foreach($r in $inventory){
+  if(!$sampled.ContainsKey($r.pid) -or $sampled[$r.pid].classification -cne 'inventory' -or !@($ownedStops|Where-Object {$_.pid -eq $r.pid -and $_.utc -ge $r.utc}).Count){throw 'Inventory start/commandline/stop witness incomplete'}
+ }
+ foreach($phase in $report.phases){
+  if(!$phase.graceful_hwnd_close -or !$phase.inventory_reaped_before_close -or !$phase.inventory_reaped_after_close){throw 'Missing graceful close/reap proof'}
+  $appPid=[int]$phase.launch.app_pid
+  $appStart=@($ownedStarts|Where-Object {$_.pid -eq $appPid})
+  if(!$sampled.ContainsKey($appPid) -or $sampled[$appPid].classification -cne 'app' -or $appStart.Count -ne 1 -or !@($ownedStops|Where-Object {$_.pid -eq $appPid -and $_.utc -ge $appStart[0].utc}).Count){throw 'Actual app start/exit trace missing'}
+  if(!@($inventory|Where-Object {$_.parent -eq $appPid}).Count){throw 'No pinned passive inventory start directly owned by actual app phase'}
+ }
+ $maxGapMs=0
+ for($i=1;$i -lt $sampleTimes.Count;$i++){$maxGapMs=[Math]::Max($maxGapMs,1000.0*($sampleTimes[$i]-$sampleTimes[$i-1])/[Diagnostics.Stopwatch]::Frequency)}
+ @{actual_owned_start=$ownedStarts;actual_owned_stop=$ownedStops;sampled=@($sampled.Values);cdp=$cdpWitness;interval_target_ms=100;actual_sample_count=$sampleTimes.Count;actual_max_sample_gap_ms=$maxGapMs;inventory_count=$inventory.Count;result='pass'}|ConvertTo-Json -Depth 12|Set-Content -LiteralPath (Join-Path $evidence 'owned-process-witness.json') -Encoding utf8
+ Write-Host 'PASS scoped outbound denies, exact stable-launch process start/stop, pinned passive inventory start/exit and three loopback CDP witnesses.'
+}catch{$monitorError=$_.Exception.Message;throw}
+finally{
+ # Failure cleanup is limited to verified disposable-owned processes, never
+ # a name-wide kill. Preserve firewall denies if process cleanup cannot be
+ # proven, then discard the hosted runner.
+ if($worker){
+  try{Sample-Owned}catch{Write-Host "Cleanup monitor: $($_.Exception.Message)"}
+  $live=@(Get-CimInstance Win32_Process -Filter "SessionId=$($parent.SessionId)" -Property ProcessId,CreationDate,Name,ExecutablePath | Where-Object {$owned.Contains([int]$_.ProcessId)})
+  if($monitorError){
+   foreach($r in $live){
+    $pidKey=[int]$r.ProcessId
+    if($sampled.ContainsKey($pidKey) -and $sampled[$pidKey].created -ceq $r.CreationDate.ToUniversalTime().ToString('o')){
+     $owner=Invoke-CimMethod -InputObject $r -MethodName GetOwnerSid -ErrorAction SilentlyContinue
+     if($owner -and $owner.ReturnValue -eq 0 -and $owner.Sid -ceq $sid){Stop-Process -Id $pidKey -Force -ErrorAction SilentlyContinue}
+    }
+   }
+  }
+  $cleanupClock=[Diagnostics.Stopwatch]::StartNew()
+  do{
+   $live=@(Get-CimInstance Win32_Process -Filter "SessionId=$($parent.SessionId)" -Property ProcessId | Where-Object {$owned.Contains([int]$_.ProcessId)})
+   if(!$live.Count){break}
+   Start-Sleep -Milliseconds 100
+  }while($cleanupClock.ElapsedMilliseconds -lt 10000)
+ }else{$live=@()}
+ foreach($name in @($startName,$stopName)){Unregister-Event -SourceIdentifier $name -ErrorAction SilentlyContinue;Get-Event -SourceIdentifier $name -ErrorAction SilentlyContinue|Remove-Event}
+ Copy-Evidence
+ $escaped=@(Get-CimInstance Win32_Process -Filter "SessionId=$($parent.SessionId)" -Property ExecutablePath | Where-Object {$_.ExecutablePath -and $_.ExecutablePath.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase)})
+ if($live.Count -or $escaped.Count){throw 'Disposable owned or exact lab processes remain. Keep denies active; discard hosted runner.'}
+ foreach($name in $ruleNames){Remove-NetFirewallRule -Name $name -ErrorAction SilentlyContinue}
+ if(@(foreach($name in $ruleNames){Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue}).Count){throw 'Scoped firewall deny cleanup not confirmed; discard runner'}
+ 'PASS exact temporary outbound denial rules removed after owned processes reaped.'|Set-Content -LiteralPath (Join-Path $evidence 'firewall-cleanup.txt') -Encoding utf8
+}

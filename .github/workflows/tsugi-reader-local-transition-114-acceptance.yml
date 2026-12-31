@@ -1,0 +1,113 @@
+name: Private exact local Reader transition acceptance
+on:
+  push:
+    branches: [research/tsugi-1.1.14-postpackage-qa]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  local-user:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-1.1.14-postpackage-qa' && github.event.head_commit.message == 'Test actual 1.1.14 post-package [updater and source-save qa]'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require exact candidate parent and QA-only additions
+        run: |
+          $ErrorActionPreference='Stop'
+          $p=(Get-Content -LiteralPath postpackage114-transition-pins.json -Raw|ConvertFrom-Json).candidate
+          if ($p.commit -cnotmatch '^[0-9a-f]{40}$' -or (git rev-parse HEAD^) -cne $p.commit -or $LASTEXITCODE -ne 0) {throw 'Exact final package source parent is required'}
+          $expected=@('.github/workflows/tsugi-reader-local-transition-114-acceptance.yml','postpackage114-transition-pins.json','tools/reader-cutover-lab/private-local-transition.ps1','tools/reader-cutover-lab/private-local-transition-entry.ps1','tools/reader-cutover-lab/private-local-transition-wrapper.ps1','tools/reader-cutover-lab/versioned-acceptance-common.ps1','tools/tsugi-updater-qa/fetch-postpackage114-transition.ps1','tools/tsugi-updater-qa/transition-package114-extract.py','.github/workflows/tsugi-114-installed-source-save-qa.yml','source-save-pins.json','tools/tsugi-updater-qa/actual-reader-restart.ps1','tools/tsugi-updater-qa/actual-reader-webview.mjs','tools/tsugi-updater-qa/native-reader-standard-entry.ps1','tools/tsugi-updater-qa/native-reader-standard-worker.ps1','tools/tsugi-updater-qa/prepare-source-save-inputs.py')
+          $changed=@(git diff --name-only HEAD^ HEAD)
+          if ($LASTEXITCODE -ne 0 -or $changed.Count -ne $expected.Count -or @(Compare-Object ($changed|Sort-Object) ($expected|Sort-Object) -CaseSensitive).Count -ne 0) {throw 'Unexpected post-package source changes'}
+          exit 0
+      - name: Fetch and authenticate exact private candidate and old-core test drivers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          function Fetch-Exact([long]$Id,[string]$Name,[long]$Size,[string]$Digest,[long]$Run,[string]$Commit,[string]$Dest) {
+            $m=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$Id" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $m.id -ne $Id -or $m.name -cne $Name -or $m.size_in_bytes -ne $Size -or $m.digest -cne "sha256:$Digest" -or $m.expired -or $m.workflow_run.id -ne $Run -or $m.workflow_run.head_sha -cne $Commit) {throw "Wrong artifact $Name"}
+            $zip=Join-Path $env:RUNNER_TEMP "$Name.zip"
+            curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o $zip "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$Id/zip"
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $zip).Length -ne $Size -or (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant() -cne $Digest) {throw 'Exact artifact archive mismatch'}
+            Expand-Archive -LiteralPath $zip -DestinationPath $Dest
+          }
+          & tools/tsugi-updater-qa/fetch-postpackage114-transition.ps1 -Root candidate -Pins postpackage114-transition-pins.json
+          Fetch-Exact 18278521887 'old-core-private-transition-test-drivers' 2018020 '123fbe1c1539645e090511b2580da4c3ec65bf086d86a21fc8a17d80bc137760' 52840762020 'e32c9093f22eae0bdf7f495bcb4597c5cb013d89' 'old-core'
+          $driverRun=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/52840762020" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $driverRun.id -ne 52840762020 -or $driverRun.head_sha -cne 'e32c9093f22eae0bdf7f495bcb4597c5cb013d89' -or $driverRun.status -cne 'completed' -or $driverRun.conclusion -cne 'success') {throw 'Wrong validated old-core driver producer'}
+          $receipt=Get-Content -LiteralPath old-core/RECEIPT.json -Raw | ConvertFrom-Json
+          if ($receipt.source_commit -cne 'e32c9093f22eae0bdf7f495bcb4597c5cb013d89' -or [string]$receipt.run -cne '52840762020' -or $receipt.old_public_core -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or $receipt.source_only_test_driver -ne $true -or $receipt.executed -ne $false -or $receipt.files.Count -ne 2) {throw 'Invalid old core test driver receipt'}
+          $seen=@{}
+          foreach ($f in $receipt.files) {
+            if ($f.name -cnotin @('private_local_transition_probe.exe','verify_tsugi_package.exe') -or $seen.ContainsKey($f.name) -or $f.sha256 -cnotmatch '^[0-9a-f]{64}$') {throw 'Unexpected old-core test driver'}
+            $seen[$f.name]=$true
+            $path=Join-Path old-core $f.name
+            if ((Get-Item -LiteralPath $path).Length -ne $f.bytes -or (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant() -cne $f.sha256) {throw 'Old core driver bytes mismatch'}
+          }
+          $p=(Get-Content -LiteralPath candidate/verified-package-pins.json -Raw|ConvertFrom-Json).candidate
+          "CANDIDATE_COMMIT=$($p.commit)"|Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "CANDIDATE_ZIP_SHA=$($p.zip_sha256)"|Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          "LOCAL_HELPER_SHA=$((Get-FileHash -LiteralPath old-core/private_local_transition_probe.exe).Hash.ToLowerInvariant())" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          exit 0
+      - name: Fetch immutable public predecessor and run actual public old package verifier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/v1.1.13" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $m.id -ne 505720938 -or $m.tag_name -cne 'v1.1.13' -or $m.target_commitish -cne 'research/tsugi-1.1.13-test' -or $m.draft -or $m.prerelease -or $m.assets.Count -ne 3) {throw 'Public predecessor changed'}
+          $tag=gh api "repos/$env:GITHUB_REPOSITORY/commits/v1.1.13" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $tag.sha -cne 'cae1d31e1a1321c03dc109e8d0db364d9d294e97' -or $tag.commit.tree.sha -cne '4d96180e94cc7d5bfe5868f129b8ebb526cb9d6b') {throw 'Public predecessor tag moved'}
+          $pins=@{
+            'Tsugi-windows-x64.zip'=@('8898f4b8e907861ef7f40b51345e67db2927bcd9cd0772b68f6d3ca60b2662a0',379880564,979682048)
+            'Tsugi-windows-x64-setup.exe'=@('8d3da1c761134c744c440e25aa072d1eeb7681386623369c68bea7513c54a078',375581490,979679613)
+            'SHA256SUMS.txt'=@('d84d6c3a0d7da7c30556d63613be894e58c22eb1b678d439c8e56ffecf78d728',184,979683919)
+          }
+          New-Item -ItemType Directory -Path predecessor|Out-Null
+          foreach ($name in $pins.Keys) {
+            $pin=$pins[$name];$rows=@($m.assets | Where-Object {$_.name -ceq $name})
+            if ($rows.Count -ne 1 -or $rows[0].id -ne $pin[2] -or $rows[0].state -cne 'uploaded' -or $rows[0].digest -cne "sha256:$($pin[0])" -or $rows[0].size -ne $pin[1]) {throw 'Public predecessor metadata differs'}
+            $dest=Join-Path predecessor $name
+            curl.exe --fail --location --silent --show-error --retry 2 -o $dest "https://github.com/G1NYU/TSUGI/releases/download/v1.1.13/$name"
+            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $dest).Length -ne $pin[1] -or (Get-FileHash -LiteralPath $dest).Hash.ToLowerInvariant() -cne $pin[0]) {throw 'Public predecessor bytes differ'}
+          }
+          $zip=(Resolve-Path candidate/Tsugi-windows-x64.zip).Path
+          $size=(Get-Item -LiteralPath $zip).Length
+          & ./old-core/verify_tsugi_package.exe $zip $size $env:CANDIDATE_ZIP_SHA $env:CANDIDATE_COMMIT
+          if ($LASTEXITCODE -ne 0) {throw 'Actual old package admission rejected candidate'}
+          & ./old-core/verify_tsugi_package.exe --stage-probe $zip $size $env:CANDIDATE_ZIP_SHA $env:CANDIDATE_COMMIT
+          if ($LASTEXITCODE -ne 0) {throw 'Actual old immutable staging rejected candidate'}
+          exit 0
+      - name: Actual private local standard-user cancellation, READY reject rollback and commit
+        run: |
+          $ErrorActionPreference='Stop'
+          $settings=@{
+            OldInstaller=(Resolve-Path predecessor/Tsugi-windows-x64-setup.exe).Path
+            OldZip=(Resolve-Path predecessor/Tsugi-windows-x64.zip).Path
+            NewZip=(Resolve-Path candidate/Tsugi-windows-x64.zip).Path
+            NewZipSha256=$env:CANDIDATE_ZIP_SHA
+            NewCommit=$env:CANDIDATE_COMMIT
+            LocalHelper=(Resolve-Path old-core/private_local_transition_probe.exe).Path
+            HelperSha256=$env:LOCAL_HELPER_SHA
+            Evidence=(Join-Path $env:RUNNER_TEMP local-transition-evidence)
+          }
+          & tools/reader-cutover-lab/private-local-transition-wrapper.ps1 -Settings $settings
+          $e=Get-Content -LiteralPath (Join-Path $settings.Evidence 'private-local-transition.json') -Raw | ConvertFrom-Json
+          if ($e.result -cne 'pass' -or $e.candidate -cne $env:CANDIDATE_COMMIT -or $e.candidate_zip_sha256 -cne $env:CANDIDATE_ZIP_SHA -or $e.old_commit -cne 'cae1d31e1a1321c03dc109e8d0db364d9d294e97' -or $e.real_public_ota_exercised -ne $false -or $e.local_trusted_archive_acceptance -ne $true -or $e.cancel -ne $true -or $e.rollback.actual_candidate_renderer_ready -ne $true -or $e.rollback.old_reopened -ne $true -or $e.commit.old_launcher_bytes_unchanged -ne $true -or $e.commit.close_to_actual_visible_ms -le 0 -or $e.commit.close_to_actual_committed_ready_ms -le 0 -or $e.commit.close_to_actual_committed_ready_ms -lt $e.commit.close_to_actual_visible_ms -or $e.stable_reopen.actual_visible_ms -le 0 -or $e.stable_reopen.actual_renderer_ready_ms -lt $e.stable_reopen.actual_visible_ms) {throw 'Incomplete actual private handoff evidence'}
+          exit 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reader-114-private-local-transition-evidence
+          path: ${{ runner.temp }}/local-transition-evidence/
+          if-no-files-found: warn
+          retention-days: 7
