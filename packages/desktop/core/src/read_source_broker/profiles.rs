@@ -24,6 +24,11 @@ const PINS:&[Pin]=&[
     Pin{kind:ReviewedKind::MangaGeko,source:734865402529567092,package:"eu.kanade.tachiyomi.extension.en.mangarawclub",version_code:106003,
         sha:"3159dccfb0f8d509ec914915145426ee15fe08fdab4b792ad6087043756c891d",origin:"https://www.mgeko.cc",rate_ms:500},
 ];
+/// Generic verification must never take ownership of an exact specialist's
+/// package or any of its source IDs, even across versions or catalog changes.
+pub(crate) fn fixed_identity_reserved(package:&str,source_ids:&BTreeSet<String>)->bool{
+    PINS.iter().any(|p|p.package==package||source_ids.contains(&p.source.to_string()))
+}
 /// Complete exact reviewed package source set. Metadata can remain visible
 /// for everything else, but no unsupported/missing/extra ID is executable.
 pub(crate) fn has_reviewed_package_sources(package:&str,version_code:i64,source_ids:&BTreeSet<String>)->bool{

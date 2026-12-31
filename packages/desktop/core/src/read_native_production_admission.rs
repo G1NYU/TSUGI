@@ -7,6 +7,11 @@ use crate::read_source_broker::manifest::PolicyDescriptor;
 #[path="read_native_source_permission.rs"]
 mod permission;
 pub(crate) use permission::{NativePolicyApproval,NativeMediaOriginApproval};
+// Deliberately not connected to ReadAction, renderer, or installed inventory.
+// This verification kernel requires independent Windows acceptance before use.
+#[allow(dead_code)]
+#[path="read_native_generic_passive.rs"]
+mod generic_passive;
 const NOT_READY:&str="The Reader extension approval or source inventory changed. Review it again.";
 
 struct LaunchIdentity{

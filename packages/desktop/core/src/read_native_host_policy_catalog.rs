@@ -85,6 +85,14 @@ impl NativePolicyCatalog{
         let d=load_reviewed_policy(&bytes,row.descriptor_sha,package,code,actual_sha,ids).map_err(|_|INVALID)?;
         if !d.iter().any(|p|p.capabilities()&15!=0){return Err(INVALID)}Ok(d)
     }
+    /// Reservation is deliberately across versions, and includes metadata-only
+    /// catalog entries and the fixed policy identities, not just executable
+    /// route descriptors. Never silently fall through to generic verification.
+    pub(crate) fn reserves_identity(&self,package:&str,ids:&BTreeSet<String>)->Result<bool,&'static str>{
+        self.verify_retained()?;
+        Ok(crate::read_source_broker::profiles::fixed_identity_reserved(package,ids)||
+            self.index.iter().any(|((p,_),row)|p==package||!row.ids.is_disjoint(ids)))
+    }
     pub(crate) fn has_reviewed_package_sources(&self,package:&str,code:i64,ids:&BTreeSet<String>)->bool{
         self.reviewed_routes(package,code,ids).is_some()
     }
