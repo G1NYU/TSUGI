@@ -35,6 +35,20 @@ class HostPackageTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected host class"):
             verify_host_package(self.root)
 
+    def test_diagnostic_classes_required_and_exact(self):
+        names = {"ImageFailure", "RedoImageException", "RedoBrowserVerificationException"}
+        self.assertTrue(names <= HOST_TYPES)
+        for name in sorted(names):
+            entry = HOST_PREFIX + name + ".class"
+            self.jar("jars/parser.jar", [path for path in self.host if path != entry])
+            with self.assertRaisesRegex(ValueError, "Missing compiled"):
+                verify_host_package(self.root)
+            self.jar("jars/parser.jar", self.host + [HOST_PREFIX + name + "$Unexpected.class"])
+            with self.assertRaisesRegex(ValueError, "Unexpected host class"):
+                verify_host_package(self.root)
+        self.jar("jars/parser.jar", self.host)
+        self.assertEqual(len(verify_host_package(self.root)["files"]), 3)
+
     def test_reject_test_runtime_and_duplicate_classes(self):
         self.jar("jars/dependency.jar", ["org/junit/jupiter/api/Test.class"])
         with self.assertRaisesRegex(ValueError, "Test runtime"):
