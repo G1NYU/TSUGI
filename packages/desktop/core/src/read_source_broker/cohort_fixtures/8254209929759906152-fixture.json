@@ -1,0 +1,131 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "mangacatalog",
+  "variant": "source_table_chapters_and_details",
+  "source": "8254209929759906152",
+  "package": "eu.kanade.tachiyomi.extension.en.readonepunchmanmangaonlinetwo",
+  "version_code": 106003,
+  "version_name": "1.6.3",
+  "source_ids": [
+    "8254209929759906152"
+  ],
+  "jar_sha256": "d9287528ec4c8143173dd9217e14e29cf37317f9ed1d88a6028bffd69c7758e7",
+  "jar_bytes": 150006,
+  "jar_asset_id": 926219635,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/216ab6d/tachiyomi-en.readonepunchmanmangaonlinetwo-v1.6.3.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "216ab6d473dc983c386965e5124ccc1d61b777c2",
+    "source_and_theme_blobs": {
+      "lib-multisrc/mangacatalog/build.gradle.kts": "588cb07dda17e0c9b0492a30f8b3279be49d8a8d",
+      "lib-multisrc/mangacatalog/src/eu/kanade/tachiyomi/multisrc/mangacatalog/MangaCatalog.kt": "36c6d2515c8774fd14b80eb5845edd2ea6adbd30",
+      "src/en/readonepunchmanmangaonlinetwo/build.gradle.kts": "50c94111b5b85b1e60493472a8532836e736dd47",
+      "src/en/readonepunchmanmangaonlinetwo/src/eu/kanade/tachiyomi/extension/en/readonepunchmanmangaonlinetwo/ReadOnePunchManMangaOnlineTwo.kt": "2a69c98e6a8003c319995ff1654805fcb8e15d57"
+    }
+  },
+  "metadata_origin": "https://ww7.readopm.com",
+  "declared_media_origin": "https://ww7.readopm.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime capability changes pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.search.in_memory.callback_denied",
+    "catalogue.popular.in_memory.callback_denied",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment"
+  ],
+  "catalogue": {
+    "query": "One Punch Man",
+    "expected_catalogue_title": "One Punch Man",
+    "exact_manga_locator": "one-punch-man",
+    "in_memory": true,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://ww7.readopm.com",
+      "path": "/manga/one-punch-man/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c68323e3c7370616e3e4d616e67613a204f776e65642066697874757265207469746c65203930363135323c2f7370616e3e3c2f68323e3c64697620636c6173733d22636172642d626f6479223e3c703e4f726967696e616c20617574686f7265642066697874757265207265636f72642e3c2f703e3c2f6469763e3c696d6720636c6173733d22636172642d696d672d726967687422207372633d2268747470733a2f2f7777372e726561646f706d2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383235343230393932393735393930363135322f636f7665722e706e67223e3c7461626c653e3c74626f64793e3c74723e3c74643e3c6120687265663d222f63686170746572732f666978747572652d6f70656e2d38323534323039393239373539393036313532223e436861707465722039313030313c2f613e3c2f74643e3c74643e4a616e20312c20323032353c2f74643e3c2f74723e3c74723e3c74643e3c6120687265663d222f63686170746572732f666978747572652d756e617661696c61626c652d38323534323039393239373539393036313532223e436861707465722039313030323c2f613e3c2f74643e3c74643e4a616e20312c20323032353c2f74643e3c2f74723e3c2f74626f64793e3c2f7461626c653e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "efafffb2026f0ec23ed09b7533e6a7e710cfb7153ff1005ae1a7ffaf56e8ea61"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://ww7.readopm.com",
+      "path": "/chapters/fixture-open-8254209929759906152",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c66696775726520636c6173733d22706167652d736c6f74223e3c696d67207372633d2268747470733a2f2f7777372e726561646f706d2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383235343230393932393735393930363135322f312e706e67223e3c2f6669677572653e3c66696775726520636c6173733d22706167652d736c6f74223e3c696d6720646174612d7372633d2268747470733a2f2f7777372e726561646f706d2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383235343230393932393735393930363135322f322e706e67223e3c2f6669677572653e3c66696775726520636c6173733d22706167652d736c6f74223e3c696d6720646174612d7372633d2268747470733a2f2f7777372e726561646f706d2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f383235343230393932393735393930363135322f332e706e67223e3c2f6669677572653e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "7b370668f7400c9b8ec1c37fb4f0f81f8d2952b61826834ae776d495e9daaab9"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://ww7.readopm.com",
+      "path": "/chapters/fixture-unavailable-8254209929759906152",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "4669787475726520756e617661696c61626c653b206e65766572207365727665207061676520646174612e",
+      "body_sha256": "be9e756547f94ea814785ceaa3f82e03ace802d9d56625dc6a45ee1afd1bd4e2"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://ww7.readopm.com",
+      "path": "/owned-tsugi-fixture-pages/8254209929759906152/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6358e4ac0d44000865022132f1406d0000000049454e44ae426082",
+      "body_sha256": "7990b34fc49cdef489bc69e2f28e984e829643689e747268dce0a1e7b9eee778",
+      "slot": 0,
+      "expected_rgb": [
+        162,
+        67,
+        43
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://ww7.readopm.com",
+      "path": "/owned-tsugi-fixture-pages/8254209929759906152/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6348532904220006ce01f718dbaf6b0000000049454e44ae426082",
+      "body_sha256": "f110db8204d3c82bcbc716d521141808976cde11b84c905edc644b0c1dddd474",
+      "slot": 1,
+      "expected_rgb": [
+        102,
+        36,
+        113
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "one-punch-man",
+    "unlocked_chapter": "/chapters/fixture-open-8254209929759906152",
+    "unavailable_chapter": "/chapters/fixture-unavailable-8254209929759906152",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://ww7.readopm.com/owned-tsugi-fixture-pages/8254209929759906152/1.png",
+      "https://ww7.readopm.com/owned-tsugi-fixture-pages/8254209929759906152/2.png",
+      "https://ww7.readopm.com/owned-tsugi-fixture-pages/8254209929759906152/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

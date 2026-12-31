@@ -1,0 +1,118 @@
+//! Test only: immutable, wholly authored responses, never a network transport.
+use super::*;
+use sha2::{Digest,Sha256};
+use std::collections::{BTreeMap,BTreeSet};
+use std::sync::{Arc,Mutex};
+
+#[derive(Clone,Copy)]
+pub(crate) struct CasePin {
+    pub source:&'static str,pub family:&'static str,pub package:&'static str,pub version:&'static str,
+    pub code:i64,pub count:usize,pub ids_sha:&'static str,pub tag:&'static str,pub release_id:i64,
+    pub asset_id:i64,pub filename:&'static str,pub jar_sha:&'static str,pub size:usize,
+    pub fixture_sha:&'static str,pub policy_sha:&'static str,pub fixture:&'static [u8],pub policy:&'static [u8],
+}
+include!("cohort_fixture_pins.rs");
+pub(crate) fn digest(b:&[u8])->String{Sha256::digest(b).iter().map(|x|format!("{x:02x}")).collect()}
+pub(crate) fn hex32(s:&str)->[u8;32]{let mut b=[0;32];assert_eq!(s.len(),64);for (i,v) in b.iter_mut().enumerate(){*v=u8::from_str_radix(&s[i*2..i*2+2],16).unwrap();}b}
+fn unhex(s:&str)->Option<Vec<u8>>{if !s.is_ascii()||s.len()%2!=0||s.len()>128*1024{return None} (0..s.len()).step_by(2).map(|i|u8::from_str_radix(&s[i..i+2],16).ok()).collect()}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Catalogue{pub query:String,pub expected_catalogue_title:String,pub exact_manga_locator:String,pub in_memory:bool,require_no_callback_if_in_memory:bool}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Assertions{pub selected_series:String,pub unlocked_chapter:String,pub unavailable_chapter:String,pub exact_page_count:usize,pub ordered_page_urls:Vec<String>,
+    read_first_middle:bool,fresh_close_reopen_exact_middle_slot:bool,no_third_page_or_false_completion:bool,no_unavailable_image_request:bool,no_external_provider_requests:bool,no_activation_or_durable_permission:bool,verify_wrong_source_generation_slot_and_changed_origin_denied:bool,no_claim_actual_provider_access_or_locked_source_feature:bool}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Route{operation:String,method:String,origin:String,path:String,decoded_query:BTreeMap<String,String>,status:u16,mime:String,body_hex:String,body_sha256:String,pub slot:Option<usize>,pub expected_rgb:Option<[u8;3]>}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Fixture {
+    schema:String,pub family:String,variant:String,pub source:String,pub package:String,version_code:i64,version_name:String,pub source_ids:BTreeSet<String>,jar_sha256:String,jar_bytes:usize,jar_asset_id:i64,jar_url:String,signer_sha256:String,source_code_provenance:serde_json::Value,pub metadata_origin:String,pub declared_media_origin:String,requires_independent_selected_page_media_confirmation:bool,test_scope:String,required_typed_capabilities:Vec<String>,pub catalogue:Catalogue,pub routes:Vec<Route>,pub assertions:Assertions,
+}
+impl Route {pub(crate) fn bytes(&self)->Vec<u8>{unhex(&self.body_hex).expect("fixed validated fixture bytes")}}
+impl Fixture {
+    pub(crate) fn load(pin:&CasePin)->Result<Self,&'static str>{
+        if pin.fixture.len()>65536||pin.policy.len()>65536||digest(pin.fixture)!=pin.fixture_sha||digest(pin.policy)!=pin.policy_sha{return Err("fixture pin")}
+        let v:Self=serde_json::from_slice(pin.fixture).map_err(|_|"fixture shape")?;
+        let a=&v.assertions;
+        if v.schema!="test-only-family-replay-plan-v1"||v.family!=pin.family||v.source!=pin.source||v.package!=pin.package||v.version_name!=pin.version||v.version_code!=pin.code||v.jar_sha256!=pin.jar_sha||v.jar_bytes!=pin.size||v.jar_asset_id!=pin.asset_id||v.source_ids.len()!=pin.count||!v.source_ids.contains(pin.source)||digest(v.source_ids.iter().cloned().collect::<Vec<_>>().join(",").as_bytes())!=pin.ids_sha||
+            v.jar_url!=format!("https://github.com/keiyoushi/extensions/releases/download/{}/{}",pin.tag,pin.filename)||v.signer_sha256!="9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"||
+            !v.requires_independent_selected_page_media_confirmation||v.variant.is_empty()||v.source_code_provenance.as_object().is_none()||v.test_scope.is_empty()||v.required_typed_capabilities.is_empty()||
+            a.selected_series!=v.catalogue.exact_manga_locator||a.unlocked_chapter==a.unavailable_chapter||a.exact_page_count!=3||a.ordered_page_urls.len()!=3||!a.read_first_middle||!a.fresh_close_reopen_exact_middle_slot||!a.no_third_page_or_false_completion||!a.no_unavailable_image_request||!a.no_external_provider_requests||!a.no_activation_or_durable_permission||!a.verify_wrong_source_generation_slot_and_changed_origin_denied||!a.no_claim_actual_provider_access_or_locked_source_feature||
+            !v.catalogue.require_no_callback_if_in_memory||v.routes.len()>8{return Err("fixture identity")}
+        let mut keys=BTreeSet::new();let mut images=BTreeSet::new();let mut counts=BTreeMap::new();let mut refused=0;
+        for r in &v.routes{
+            let url=url::Url::parse(&format!("{}{}",r.origin,r.path)).map_err(|_|"route URL")?;
+            if url.scheme()!="https"||url.origin().ascii_serialization()!=r.origin||url.path()!=r.path||url.query().is_some()||url.fragment().is_some()||!url.username().is_empty()||url.password().is_some()||r.method!="GET"||!keys.insert((&r.operation,&r.origin,&r.path,&r.decoded_query)){return Err("route identity")}
+            let bytes=unhex(&r.body_hex).ok_or("route encoding")?;
+            if digest(&bytes)!=r.body_sha256{return Err("route digest")}
+            *counts.entry(r.operation.as_str()).or_insert(0)+=1;
+            if r.operation=="Image"{
+                let slot=r.slot.ok_or("image slot")?;
+                if r.status!=200||r.mime!="image/png"||r.origin!=v.declared_media_origin||slot>1||!images.insert(slot)||!r.decoded_query.is_empty()||url.as_str()!=a.ordered_page_urls[slot]||r.expected_rgb.is_none(){return Err("image route")}
+            }else{
+                if r.origin!=v.metadata_origin||r.slot.is_some()||r.expected_rgb.is_some()||!matches!(r.operation.as_str(),"Catalogue"|"Details"|"Pages")||!matches!(r.mime.as_str(),"text/html"|"application/json"|"text/plain"){return Err("metadata route")}
+                if r.status==403&&r.operation=="Pages"{refused+=1}else if r.status!=200{return Err("route status")}
+            }
+        }
+        if images!=BTreeSet::from([0,1])||refused!=1||counts.get("Details")!=Some(&1)||counts.get("Pages")!=Some(&2)||counts.get("Catalogue").copied().unwrap_or(0)!=(if v.catalogue.in_memory{0}else{2}){return Err("fixture route count")}
+        Ok(v)
+    }
+    pub(crate) fn image(&self,slot:usize)->&Route{self.routes.iter().find(|r|r.slot==Some(slot)).expect("validated image slot")}
+}
+#[derive(Clone,Default)]
+pub(crate) struct Stats{pub attempts:usize,pub denied:usize,pub expected_access_refusals:usize,pub admitted:Vec<usize>}
+pub(crate) struct CohortReplay{pub fixture:Arc<Fixture>,binding:ActorBinding,stats:Mutex<Stats>}
+impl CohortReplay{
+    pub(crate) fn new(fixture:Arc<Fixture>,binding:ActorBinding,pin:&CasePin)->Result<Self,&'static str>{
+        if fixture.source.parse::<i64>().ok()!=Some(binding.source)||binding.package_sha256!=hex32(pin.jar_sha)||binding.generation==0{return Err("replay binding")}
+        let n=fixture.routes.len();Ok(Self{fixture,binding,stats:Mutex::new(Stats{admitted:vec![0;n],..Stats::default()})})
+    }
+    pub(crate) fn stats(&self)->Stats{self.stats.lock().unwrap().clone()}
+    pub(crate) fn note_unexpected_callback(&self){let mut s=self.stats.lock().unwrap();s.attempts+=1;s.denied+=1;}
+    pub(crate) fn callback(&self,op:&BrokerOperation<'_>,binding:&ActorBinding,f:&[u8],cancel:&AtomicBool)->Result<CallbackReply,Failure>{
+        {self.stats.lock().unwrap().attempts+=1;}
+        if *binding!=self.binding{self.stats.lock().unwrap().denied+=1;return Err(Failure::Rejected)}
+        let exact_refusal=std::cell::Cell::new(false);
+        let reply=op.callback_execute(binding,f,cancel,|meta,body|{
+            // Closed booleans only; no URLs, headers, body or credentials in receipts.
+            let wire:WireRequest=serde_json::from_slice(meta).map_err(|_|Failure::Rejected)?;
+            let has_root=|h:&Header|h.name.eq_ignore_ascii_case("referer")&&h.value==format!("{}/",self.fixture.metadata_origin);
+            let route=op.broker.policy.route(&wire.url,wire.method);
+            let (headers_ok,without_hint)=if let Ok((_,route))=&route{
+                let filtered=wire.headers.iter().filter(|h|!has_root(h)).map(|h|Header{name:h.name.clone(),value:h.value.clone()}).collect::<Vec<_>>();
+                (clean_headers(&op.broker.policy,route,wire.method,&wire.headers,body).is_ok(),clean_headers(&op.broker.policy,route,wire.method,&filtered,body).is_ok())
+            }else{(false,false)};
+            eprintln!("COHORT_PREFLIGHT op={:?} route={} headers={} exact_root_hint={} without_hint={}",op.op,route.is_ok(),headers_ok,wire.headers.iter().any(has_root),without_hint);
+            op.broker.execute_with_send(meta,body,cancel,|admitted,method,body,_|{
+                if method!=Method::Get||!body.is_empty()||admitted.headers.iter().any(|(name,_)|["referer","origin","authorization","cookie"].iter().any(|h|name.eq_ignore_ascii_case(h))){return Err(Failure::Rejected)}
+                let pairs=admitted.url.query_pairs().map(|(k,v)|(k.into_owned(),v.into_owned())).collect::<Vec<_>>();
+                let query=pairs.iter().cloned().collect::<BTreeMap<_,_>>();if query.len()!=pairs.len(){return Err(Failure::Rejected)}
+                let opname=format!("{:?}",op.op);let origin=admitted.url.origin().ascii_serialization();
+                let (i,r)=self.fixture.routes.iter().enumerate().find(|(_,r)|r.operation==opname&&r.origin==origin&&r.path==admitted.url.path()&&r.decoded_query==query).ok_or(Failure::Rejected)?;
+                self.stats.lock().unwrap().admitted[i]+=1;
+                // Match the real transport: no 403 response body or headers reach the host.
+                if r.status==403 {exact_refusal.set(true);return Err(Failure::AccessDenied)}
+                Ok(Hop::Reply{status:r.status,mime:Some(r.mime.clone()),body:r.bytes()})
+            })
+        });
+        match reply.as_ref(){
+            Ok(r) if exact_refusal.get()&&r.refusal==Some(Failure::AccessDenied)=>{self.stats.lock().unwrap().expected_access_refusals+=1;},
+            Ok(r) if !exact_refusal.get()&&r.refusal.is_none()=>{},
+            _=>{self.stats.lock().unwrap().denied+=1;},
+        }
+        reply
+    }
+    pub(crate) fn image_hits(&self,slot:usize)->usize{let s=self.stats();self.fixture.routes.iter().enumerate().filter(|(_,r)|r.slot==Some(slot)).map(|(i,_)|s.admitted[i]).sum()}
+    pub(crate) fn hits(&self,operation:&str,status:u16)->usize{let s=self.stats();self.fixture.routes.iter().enumerate().filter(|(_,r)|r.operation==operation&&r.status==status).map(|(i,_)|s.admitted[i]).sum()}
+}
+#[test]
+fn pinned_cohort_fixture_shapes_and_decoded_pixels(){
+    let mut ids=BTreeSet::new();let mut images=BTreeSet::new();assert_eq!(CASES.len(),27);
+    for pin in CASES{assert!(ids.insert(pin.source));let f=Fixture::load(pin).unwrap();
+        let mut bad=*pin;bad.fixture_sha="00";assert!(Fixture::load(&bad).is_err());bad=*pin;bad.policy_sha="00";assert!(Fixture::load(&bad).is_err());
+        for slot in [0,1]{let r=f.image(slot);assert!(images.insert(r.body_sha256.clone()));
+            let im=image::load_from_memory_with_format(&r.bytes(),image::ImageFormat::Png).unwrap().to_rgb8();assert_eq!(im.dimensions(),(2,1));assert!(im.pixels().all(|p|p.0==r.expected_rgb.unwrap()));}
+    }
+}

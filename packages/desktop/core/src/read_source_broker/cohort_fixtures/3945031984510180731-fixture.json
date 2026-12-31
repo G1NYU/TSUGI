@@ -1,0 +1,131 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "mangacatalog",
+  "variant": "base",
+  "source": "3945031984510180731",
+  "package": "eu.kanade.tachiyomi.extension.en.readnanatsunotaizai7deadlysinsmangaonline",
+  "version_code": 106003,
+  "version_name": "1.6.3",
+  "source_ids": [
+    "3945031984510180731"
+  ],
+  "jar_sha256": "e8b12db35bcfbed26b23d10d1993f13f8d57cc11badaf6911e85c77f61b2ad53",
+  "jar_bytes": 136383,
+  "jar_asset_id": 926219560,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/216ab6d/tachiyomi-en.readnanatsunotaizai7deadlysinsmangaonline-v1.6.3.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "216ab6d473dc983c386965e5124ccc1d61b777c2",
+    "source_and_theme_blobs": {
+      "lib-multisrc/mangacatalog/build.gradle.kts": "588cb07dda17e0c9b0492a30f8b3279be49d8a8d",
+      "lib-multisrc/mangacatalog/src/eu/kanade/tachiyomi/multisrc/mangacatalog/MangaCatalog.kt": "36c6d2515c8774fd14b80eb5845edd2ea6adbd30",
+      "src/en/readnanatsunotaizai7deadlysinsmangaonline/build.gradle.kts": "8291b9ca82acb807733786bef5ea1e96c52e9159",
+      "src/en/readnanatsunotaizai7deadlysinsmangaonline/src/eu/kanade/tachiyomi/extension/en/readnanatsunotaizai7deadlysinsmangaonline/ReadNanatsuNoTaizai7DeadlySinsMangaOnline.kt": "027ff8e5839685d79faf1f0b4ddd5382353802c4"
+    }
+  },
+  "metadata_origin": "https://ww8.read7deadlysins.com",
+  "declared_media_origin": "https://ww8.read7deadlysins.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime capability changes pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.search.in_memory.callback_denied",
+    "catalogue.popular.in_memory.callback_denied",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment"
+  ],
+  "catalogue": {
+    "query": "Four Horsemen of the Apocalypse",
+    "expected_catalogue_title": "Four Horsemen of the Apocalypse",
+    "exact_manga_locator": "four-horsemen-of-the-apocalypse",
+    "in_memory": true,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://ww8.read7deadlysins.com",
+      "path": "/manga/four-horsemen-of-the-apocalypse/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c73656374696f6e20636c6173733d227365726965732d6f76657276696577223e3c68313e4f776e65642066697874757265207469746c65203138303733313c2f68313e3c7020636c6173733d227365726965732d6465736372697074696f6e223e4f726967696e616c20617574686f7265642066697874757265207265636f72642e3c2f703e3c64697620636c6173733d227365726965732d636f766572223e3c696d67207372633d2268747470733a2f2f7777382e7265616437646561646c7973696e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f333934353033313938343531303138303733312f636f7665722e706e67223e3c2f6469763e3c64697620636c6173733d2267656e72652d6c697374223e3c613e466978747572653c2f613e3c2f6469763e3c646c20636c6173733d227365726965732d6661637473223e3c64743e5374617475733c2f64743e3c64643e7075626c697368696e673c2f64643e3c2f646c3e3c2f73656374696f6e3e3c756c2069643d22636861707465722d656e7472696573223e3c6c6920646174612d636861707465722d656e7472793d2231223e3c6120687265663d222f63686170746572732f666978747572652d6f70656e2d33393435303331393834353130313830373331223e3c7370616e20636c6173733d22636861707465722d726f772d636f7079223e436861707465722039313030313c2f7370616e3e3c74696d65206461746574696d653d22323032352d30312d30315430303a30303a30305a223e4a616e20313c2f74696d653e3c2f613e3c2f6c693e3c6c6920646174612d636861707465722d656e7472793d2231223e3c6120687265663d222f63686170746572732f666978747572652d756e617661696c61626c652d33393435303331393834353130313830373331223e3c7370616e20636c6173733d22636861707465722d726f772d636f7079223e436861707465722039313030323c2f7370616e3e3c74696d65206461746574696d653d22323032352d30312d30315430303a30303a30305a223e4a616e20313c2f74696d653e3c2f613e3c2f6c693e3c2f756c3e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "4ca1072bb45aa56b0d89e7ef3e05e7206462441db36bf20ce55ff5d769f46588"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://ww8.read7deadlysins.com",
+      "path": "/chapters/fixture-open-3945031984510180731",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c66696775726520636c6173733d22706167652d736c6f74223e3c696d67207372633d2268747470733a2f2f7777382e7265616437646561646c7973696e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f333934353033313938343531303138303733312f312e706e67223e3c2f6669677572653e3c66696775726520636c6173733d22706167652d736c6f74223e3c696d6720646174612d7372633d2268747470733a2f2f7777382e7265616437646561646c7973696e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f333934353033313938343531303138303733312f322e706e67223e3c2f6669677572653e3c66696775726520636c6173733d22706167652d736c6f74223e3c696d6720646174612d7372633d2268747470733a2f2f7777382e7265616437646561646c7973696e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f333934353033313938343531303138303733312f332e706e67223e3c2f6669677572653e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "886bea76c8398c65137c089e2ccc41f7e86d0bbda5bfe4576a546c152238ef8e"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://ww8.read7deadlysins.com",
+      "path": "/chapters/fixture-unavailable-3945031984510180731",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "4669787475726520756e617661696c61626c653b206e65766572207365727665207061676520646174612e",
+      "body_sha256": "be9e756547f94ea814785ceaa3f82e03ace802d9d56625dc6a45ee1afd1bd4e2"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://ww8.read7deadlysins.com",
+      "path": "/owned-tsugi-fixture-pages/3945031984510180731/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6348f5be09440009de0313c44e93a70000000049454e44ae426082",
+      "body_sha256": "9c2c131971cc747f437a1cfbbe44708d12953d1656e2eeb5dfb8d18813899778",
+      "slot": 0,
+      "expected_rgb": [
+        101,
+        75,
+        217
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://ww8.read7deadlysins.com",
+      "path": "/owned-tsugi-fixture-pages/3945031984510180731/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6330a84a0522000706021fb30902b80000000049454e44ae426082",
+      "body_sha256": "8b31757b179fb4daa53066a7b86f2625f471d356ebdb7be8b77256bce304b205",
+      "slot": 1,
+      "expected_rgb": [
+        48,
+        122,
+        101
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "four-horsemen-of-the-apocalypse",
+    "unlocked_chapter": "/chapters/fixture-open-3945031984510180731",
+    "unavailable_chapter": "/chapters/fixture-unavailable-3945031984510180731",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://ww8.read7deadlysins.com/owned-tsugi-fixture-pages/3945031984510180731/1.png",
+      "https://ww8.read7deadlysins.com/owned-tsugi-fixture-pages/3945031984510180731/2.png",
+      "https://ww8.read7deadlysins.com/owned-tsugi-fixture-pages/3945031984510180731/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

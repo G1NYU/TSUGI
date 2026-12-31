@@ -1,0 +1,131 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "solomanga",
+  "variant": "source_override_chapterFromElement",
+  "source": "7167497376777041176",
+  "package": "eu.kanade.tachiyomi.extension.en.maidsamamangaonline",
+  "version_code": 106003,
+  "version_name": "1.6.3",
+  "source_ids": [
+    "7167497376777041176"
+  ],
+  "jar_sha256": "8003989766d2f04235da2a427f8072d29c6b5560a5a9cb45cc5794116791c8fd",
+  "jar_bytes": 135374,
+  "jar_asset_id": 920198885,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/0a06b5f-1/tachiyomi-en.maidsamamangaonline-v1.6.3.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "0a06b5f3d105b4ccc0f78d8d2b15b42fc4290629",
+    "source_and_theme_blobs": {
+      "lib-multisrc/solomanga/build.gradle.kts": "5c1d08e2a09ab1a91fc0e2f79568353c091415e7",
+      "lib-multisrc/solomanga/src/eu/kanade/tachiyomi/multisrc/solomanga/SoloManga.kt": "b2301bfefda7090680262fd64818fc642372e271",
+      "src/en/maidsamamangaonline/build.gradle.kts": "90e104e22714feab9bda17a2f1819472a21aa06c",
+      "src/en/maidsamamangaonline/src/eu/kanade/tachiyomi/extension/en/maidsamamangaonline/MaidSamaMangaOnline.kt": "6a8e0d864d6c8c2940af05937ebacfc0918fd0b2"
+    }
+  },
+  "metadata_origin": "https://w14.maid-sama.com",
+  "declared_media_origin": "https://w14.maid-sama.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime capability changes pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.search.in_memory.callback_denied",
+    "catalogue.popular.in_memory.callback_denied",
+    "exact_singleton_root_manga_locator",
+    "exact_stored_chapter_segment"
+  ],
+  "catalogue": {
+    "query": "Maid Sama",
+    "expected_catalogue_title": "Maid Sama",
+    "exact_manga_locator": "/",
+    "in_memory": true,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://w14.maid-sama.com",
+      "path": "/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c686561643e3c6d6574612070726f70657274793d226f673a696d6167652220636f6e74656e743d2268747470733a2f2f7731342e6d6169642d73616d612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f373136373439373337363737373034313137362f636f7665722e706e67223e3c6d6574612070726f70657274793d226f673a6465736372697074696f6e2220636f6e74656e743d224f726967696e616c20617574686f7265642066697874757265207265636f72642e204e6f207075626c697368657220636f6e74656e742e223e3c7469746c653e4f776e65642066697874757265207469746c65203034313137363c2f7469746c653e3c2f686561643e3c626f64793e3c6469762069643d2263656f5f6c61746573745f636f6d6963735f7769646765742d33223e3c6120687265663d222f63686170746572732f666978747572652d6f70656e2d37313637343937333736373737303431313736223e3c7370616e3e436861707465722039313030313c2f7370616e3e3c2f613e3c6120687265663d222f63686170746572732f666978747572652d756e617661696c61626c652d37313637343937333736373737303431313736223e3c7370616e3e436861707465722039313030323c2f7370616e3e3c2f613e3c2f6469763e3c64697620636c6173733d2272696768742d636f6e74656e74223e3c7020636c6173733d2277702d626c6f636b2d706172616772617068223e4f726967696e616c20617574686f7265642066697874757265207265636f72642e3c2f703e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "c4bbc6947d33900017972b6ffc9eb51ef21ce2cd57abcfbe7c30bb62f78f1170"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://w14.maid-sama.com",
+      "path": "/chapters/fixture-open-7167497376777041176",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d22656e7472792d636f6e74656e74223e3c696d6720646174612d7372633d2268747470733a2f2f7731342e6d6169642d73616d612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f373136373439373337363737373034313137362f312e706e6722207372633d22646174613a696d6167652f6769663b6261736536342c52306c474f446c6841514142414941414141414141502f2f2f79483542414541414141414c41414141414142414145414141494252414137223e3c696d6720646174612d7372633d2268747470733a2f2f7731342e6d6169642d73616d612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f373136373439373337363737373034313137362f322e706e6722207372633d22646174613a696d6167652f6769663b6261736536342c52306c474f446c6841514142414941414141414141502f2f2f79483542414541414141414c41414141414142414145414141494252414137223e3c696d6720646174612d7372633d2268747470733a2f2f7731342e6d6169642d73616d612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f373136373439373337363737373034313137362f332e706e6722207372633d22646174613a696d6167652f6769663b6261736536342c52306c474f446c6841514142414941414141414141502f2f2f79483542414541414141414c41414141414142414145414141494252414137223e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "d1b76d8431b7d87dfe2e0afa52340e223f3035bee6a6fb0fc3efb5bbc6bd420a"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://w14.maid-sama.com",
+      "path": "/chapters/fixture-unavailable-7167497376777041176",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "4669787475726520756e617661696c61626c653b206e65766572207365727665207061676520646174612e",
+      "body_sha256": "be9e756547f94ea814785ceaa3f82e03ace802d9d56625dc6a45ee1afd1bd4e2"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://w14.maid-sama.com",
+      "path": "/owned-tsugi-fixture-pages/7167497376777041176/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63485cec0544000957029da11586b60000000049454e44ae426082",
+      "body_sha256": "68a891a39f0bad579906747c096e0c6dc4725c8e86e717f960ab5e35250e7758",
+      "slot": 0,
+      "expected_rgb": [
+        97,
+        163,
+        74
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://w14.maid-sama.com",
+      "path": "/owned-tsugi-fixture-pages/7167497376777041176/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63e04ad603220003fc0137ca8e2a700000000049454e44ae426082",
+      "body_sha256": "0f3f2b984e4c563733a5a8ff9a958cbe1f2fd1cc62b05ad0863c2006c59567eb",
+      "slot": 1,
+      "expected_rgb": [
+        10,
+        99,
+        46
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/",
+    "unlocked_chapter": "/chapters/fixture-open-7167497376777041176",
+    "unavailable_chapter": "/chapters/fixture-unavailable-7167497376777041176",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://w14.maid-sama.com/owned-tsugi-fixture-pages/7167497376777041176/1.png",
+      "https://w14.maid-sama.com/owned-tsugi-fixture-pages/7167497376777041176/2.png",
+      "https://w14.maid-sama.com/owned-tsugi-fixture-pages/7167497376777041176/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

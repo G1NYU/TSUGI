@@ -1,0 +1,528 @@
+{
+  "cases": [
+    {
+      "asset_id": 926219224,
+      "family": "mangacatalog",
+      "filename": "tachiyomi-en.readattackontitanshingekinokyojinmanga-v1.6.3.jar",
+      "fixture_sha256": "9971e318d774db88bdeff8cd1bd1779136afbf4762058d72c3978f5c6d132480",
+      "jar_sha256": "519568a4257849e469a5dbe9168a91a5899061d2d61d09ef1f270c675379bb87",
+      "jar_size": 175232,
+      "package": "eu.kanade.tachiyomi.extension.en.readattackontitanshingekinokyojinmanga",
+      "release_id": 494112348,
+      "release_tag": "216ab6d",
+      "shard": 0,
+      "source": "8930801332831394412",
+      "source_ids": [
+        "8930801332831394412"
+      ],
+      "test_policy_sha256": "b3d54d07b73ef56b7a43aa4eea642b975b23363338d904f473dba76e6c59d485",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 926219306,
+      "family": "mangacatalog",
+      "filename": "tachiyomi-en.readbleachmangaonline-v1.6.3.jar",
+      "fixture_sha256": "442d08d1296f13393e1e1ea55b4880f5a572d1ccdb86312bf2f630974959ce5a",
+      "jar_sha256": "2540030ec8dcf42b1e7a6a0a5eff47d8d9a4306974df900dcbb5b48e5f6c2a7a",
+      "jar_size": 217981,
+      "package": "eu.kanade.tachiyomi.extension.en.readbleachmangaonline",
+      "release_id": 494112348,
+      "release_tag": "216ab6d",
+      "shard": 1,
+      "source": "8536242988682411945",
+      "source_ids": [
+        "8536242988682411945"
+      ],
+      "test_policy_sha256": "f50d5252db0b2bb9e92f07f8b551fb23008b1456be293f45493563b8bac06021",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 926219312,
+      "family": "mangacatalog",
+      "filename": "tachiyomi-en.readbluelockmangaonline-v1.6.3.jar",
+      "fixture_sha256": "550a37f13635421152fa52a91a5692c5234984e84fd422cbe03886d5c9f10dc0",
+      "jar_sha256": "08edacbdc74a367319dbde36c377758932dc56c6a20b82b85350bdaee1d0bb6e",
+      "jar_size": 209819,
+      "package": "eu.kanade.tachiyomi.extension.en.readbluelockmangaonline",
+      "release_id": 494112348,
+      "release_tag": "216ab6d",
+      "shard": 2,
+      "source": "808579735886687031",
+      "source_ids": [
+        "808579735886687031"
+      ],
+      "test_policy_sha256": "0abf74b0516b5b91431bd1c185db21a3058bfa76deaaf1f40cd1f7ef1ccbda10",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 926219385,
+      "family": "mangacatalog",
+      "filename": "tachiyomi-en.readichithewitchmangaonline-v1.6.3.jar",
+      "fixture_sha256": "1480dbba87d6400cf3ffec40000253c7d10a84a8bd11b425a463148876436255",
+      "jar_sha256": "81b7ff6a4e1a0546601e178d46bed7ad9cf3d8484faf8f786bc3473b9ca33344",
+      "jar_size": 217767,
+      "package": "eu.kanade.tachiyomi.extension.en.readichithewitchmangaonline",
+      "release_id": 494112348,
+      "release_tag": "216ab6d",
+      "shard": 3,
+      "source": "3152007240050380198",
+      "source_ids": [
+        "3152007240050380198"
+      ],
+      "test_policy_sha256": "8c6a2595587b0bff2d799706d28e3d179f16f3ccdf806af017023aa50110f84f",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 926219457,
+      "family": "mangacatalog",
+      "filename": "tachiyomi-en.readjujutsukaisenmangaonline-v1.6.3.jar",
+      "fixture_sha256": "66b6d67cdc0346d885603e3584081dab50b6a917229698615de667a7e1ed401e",
+      "jar_sha256": "5b07fd7eb162a52cb71b98a3560ac9dae34e9d38f288cab49b39cfdef7cc14f7",
+      "jar_size": 183876,
+      "package": "eu.kanade.tachiyomi.extension.en.readjujutsukaisenmangaonline",
+      "release_id": 494112348,
+      "release_tag": "216ab6d",
+      "shard": 4,
+      "source": "808850989053853006",
+      "source_ids": [
+        "808850989053853006"
+      ],
+      "test_policy_sha256": "295ba6301c6af812569b5b5302612c79e5bac854f38b0beecc2902f36a464bf4",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 926219467,
+      "family": "mangacatalog",
+      "filename": "tachiyomi-en.readkagurabachimangaonline-v1.6.3.jar",
+      "fixture_sha256": "d176a5b4d0e06ba66e2ffee336b3980c0b85f666fb103371bbd41ed50ff1f3dc",
+      "jar_sha256": "030e56ef5184e3448c68ed207e9821d84b11614db686a4c1520789dc8c7b41fb",
+      "jar_size": 227405,
+      "package": "eu.kanade.tachiyomi.extension.en.readkagurabachimangaonline",
+      "release_id": 494112348,
+      "release_tag": "216ab6d",
+      "shard": 5,
+      "source": "5627354626280682563",
+      "source_ids": [
+        "5627354626280682563"
+      ],
+      "test_policy_sha256": "5629533e48f14c0b106f57c94570f93a5b38c3c0c796f0fdc620f4b2071c3a68",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 926219560,
+      "family": "mangacatalog",
+      "filename": "tachiyomi-en.readnanatsunotaizai7deadlysinsmangaonline-v1.6.3.jar",
+      "fixture_sha256": "6aff08692e1c516088153452b548317e04ff04128a02c490d0680a59a09394ae",
+      "jar_sha256": "e8b12db35bcfbed26b23d10d1993f13f8d57cc11badaf6911e85c77f61b2ad53",
+      "jar_size": 136383,
+      "package": "eu.kanade.tachiyomi.extension.en.readnanatsunotaizai7deadlysinsmangaonline",
+      "release_id": 494112348,
+      "release_tag": "216ab6d",
+      "shard": 0,
+      "source": "3945031984510180731",
+      "source_ids": [
+        "3945031984510180731"
+      ],
+      "test_policy_sha256": "05e946bfe781c6c0772ae982bf60df1063dfcd3599f0fb921785b5b6bbf09a74",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 926219636,
+      "family": "mangacatalog",
+      "filename": "tachiyomi-en.readsakamotodaysmangaonline-v1.6.3.jar",
+      "fixture_sha256": "d8a9b97ef37fdcaf763a9fe7d88ced3af4a1b452efaabee2502b901dea8ab11b",
+      "jar_sha256": "c9524edf0b7eb7e5b6c49d3cdbd9493a1454db3e84f5e2796fda2f1d25a44bba",
+      "jar_size": 226068,
+      "package": "eu.kanade.tachiyomi.extension.en.readsakamotodaysmangaonline",
+      "release_id": 494112348,
+      "release_tag": "216ab6d",
+      "shard": 1,
+      "source": "9061586347786095111",
+      "source_ids": [
+        "9061586347786095111"
+      ],
+      "test_policy_sha256": "611262c9ce1c90adbd1c370892407c8299c32cde502965f2dc6bb8974e211537",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 926219714,
+      "family": "mangacatalog",
+      "filename": "tachiyomi-en.readtokyoghoulretokyoghoulmangaonline-v1.6.3.jar",
+      "fixture_sha256": "32a303de9de55f913efdc966ff4ed8a68a84e57b6c6c75cd079cb6fa4bbdc591",
+      "jar_sha256": "5594d25a329dca39cfd798cd970ab7805356da37ebfabb22608e07acaf72d2ab",
+      "jar_size": 194766,
+      "package": "eu.kanade.tachiyomi.extension.en.readtokyoghoulretokyoghoulmangaonline",
+      "release_id": 494112348,
+      "release_tag": "216ab6d",
+      "shard": 2,
+      "source": "6468833665354206027",
+      "source_ids": [
+        "6468833665354206027"
+      ],
+      "test_policy_sha256": "b6fcc5c9a20b20f8e9d0999f81717805b5bae8fa2d56a3e642c456c44c0d592c",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 945652392,
+      "family": "mangacatalog",
+      "filename": "tachiyomi-en.readsololevelingmangamanhwaonline-v1.6.4.jar",
+      "fixture_sha256": "0e8570e2f544ac3dbb9ace75006512c87b78e3b097092387774adbea0eef272b",
+      "jar_sha256": "5e72b7541c37a16ef985fec393ac3cf8b77689a74f53db53c432e3575c100a8d",
+      "jar_size": 229599,
+      "package": "eu.kanade.tachiyomi.extension.en.readsololevelingmangamanhwaonline",
+      "release_id": 498256172,
+      "release_tag": "1284757-0",
+      "shard": 3,
+      "source": "1374366734159205648",
+      "source_ids": [
+        "1374366734159205648"
+      ],
+      "test_policy_sha256": "ec5d38a19a33ba4d8dae5c224dd3d9c07d98a76f3a18160a2f1c9e0555b1f83d",
+      "version": "1.6.4",
+      "version_code": 106004
+    },
+    {
+      "asset_id": 926219635,
+      "family": "mangacatalog",
+      "filename": "tachiyomi-en.readonepunchmanmangaonlinetwo-v1.6.3.jar",
+      "fixture_sha256": "6171e1ed4c7a2fe0b1053e74843ae2187ef421efec80c2727149ce07216616da",
+      "jar_sha256": "d9287528ec4c8143173dd9217e14e29cf37317f9ed1d88a6028bffd69c7758e7",
+      "jar_size": 150006,
+      "package": "eu.kanade.tachiyomi.extension.en.readonepunchmanmangaonlinetwo",
+      "release_id": 494112348,
+      "release_tag": "216ab6d",
+      "shard": 4,
+      "source": "8254209929759906152",
+      "source_ids": [
+        "8254209929759906152"
+      ],
+      "test_policy_sha256": "aed7bf5e224fe054f099df58cff0848a8fe88ece7ff5186b3ef97dd8d1eb331f",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 920170153,
+      "family": "pizzareader",
+      "filename": "tachiyomi-all.hniscantrad-v1.6.12.jar",
+      "fixture_sha256": "85a6b081972ed0216d05ef5ad3928750b8dd730e4d84ee418003e55871e082b8",
+      "jar_sha256": "4f825c90ad8676c109d53fd16ac2764aecdc22f78411162af17463295f658d36",
+      "jar_size": 240683,
+      "package": "eu.kanade.tachiyomi.extension.all.hniscantrad",
+      "release_id": 492400703,
+      "release_tag": "0a06b5f-0",
+      "shard": 5,
+      "source": "4972198006998831006",
+      "source_ids": [
+        "4972198006998831006"
+      ],
+      "test_policy_sha256": "0d4fcb21dc86bc9fb24da755c55abd3158962c05ba0220e1bb2df354c574fc62",
+      "version": "1.6.12",
+      "version_code": 106012
+    },
+    {
+      "asset_id": 920231062,
+      "family": "pizzareader",
+      "filename": "tachiyomi-fr.bluesolo-v1.6.7.jar",
+      "fixture_sha256": "c34d2e24e403d61a76e73a23a2ba7af9b4cde2a1d1fd6561822ba7a7ce5080a7",
+      "jar_sha256": "b1c6a0d444d9b45f3c32ebf41e54aa58e4f4d726458fb625b99e2f363deca8f3",
+      "jar_size": 149302,
+      "package": "eu.kanade.tachiyomi.extension.fr.bluesolo",
+      "release_id": 492416771,
+      "release_tag": "0a06b5f-2",
+      "shard": 0,
+      "source": "2095949455655924623",
+      "source_ids": [
+        "2095949455655924623"
+      ],
+      "test_policy_sha256": "ad53279f3b0e0d214fd651f50c689d69b115ffd45d565ed2a899ebba5b45670c",
+      "version": "1.6.7",
+      "version_code": 106007
+    },
+    {
+      "asset_id": 920233483,
+      "family": "pizzareader",
+      "filename": "tachiyomi-fr.mangacorporation-v1.6.8.jar",
+      "fixture_sha256": "86f4964d793fed80d4b9d389fc13f13a998787e50658314505fb239fad39ab7c",
+      "jar_sha256": "55ebd44e376192ec56cda28f17e05eee18516b06943a03ebd240c44b799bbf33",
+      "jar_size": 153473,
+      "package": "eu.kanade.tachiyomi.extension.fr.mangacorporation",
+      "release_id": 492416771,
+      "release_tag": "0a06b5f-2",
+      "shard": 1,
+      "source": "1528177119657303302",
+      "source_ids": [
+        "1528177119657303302"
+      ],
+      "test_policy_sha256": "b1972d5d8d008d432e1b2c6e64a18428cc9148c2b4d592fd45cf63f53cad617f",
+      "version": "1.6.8",
+      "version_code": 106008
+    },
+    {
+      "asset_id": 920243557,
+      "family": "pizzareader",
+      "filename": "tachiyomi-it.gto-v1.6.10.jar",
+      "fixture_sha256": "14673cd89446a74270a70ca4b578bd24d350046c125af008d0c1623626ff7a9c",
+      "jar_sha256": "2c7acce1f9d0f9f0e678ea2a8a2b421f85c83e9c237d6c535d6b23553f4b5a52",
+      "jar_size": 176803,
+      "package": "eu.kanade.tachiyomi.extension.it.gto",
+      "release_id": 492416771,
+      "release_tag": "0a06b5f-2",
+      "shard": 2,
+      "source": "2773063800266255222",
+      "source_ids": [
+        "2773063800266255222"
+      ],
+      "test_policy_sha256": "25908a99ace9850cf4010133e80db19bd1d22cf81ff30dba858bd933e57f80c7",
+      "version": "1.6.10",
+      "version_code": 106010
+    },
+    {
+      "asset_id": 920243784,
+      "family": "pizzareader",
+      "filename": "tachiyomi-it.lupiteam-v1.6.10.jar",
+      "fixture_sha256": "045e6ddfa8c80ecbd6b8171938c49eda3fab53298126d71de7ff6cb30720eeb0",
+      "jar_sha256": "eb142ac33b6609e8f078777c45f19f8658a786b61a222a4752fe931aec930787",
+      "jar_size": 181358,
+      "package": "eu.kanade.tachiyomi.extension.it.lupiteam",
+      "release_id": 492416771,
+      "release_tag": "0a06b5f-2",
+      "shard": 3,
+      "source": "148102640598931038",
+      "source_ids": [
+        "148102640598931038"
+      ],
+      "test_policy_sha256": "a2c62e2989b50213cf4cd6957f77c04740297beafdcbb48f00dfd58488bcd8d4",
+      "version": "1.6.10",
+      "version_code": 106010
+    },
+    {
+      "asset_id": 920243970,
+      "family": "pizzareader",
+      "filename": "tachiyomi-it.phoenixscans-v1.6.11.jar",
+      "fixture_sha256": "d998b74cf92aecf20bdb87c1957dd7d3e2cb218dd372ad87051e7085e88b297c",
+      "jar_sha256": "1cf66831ad67363975f9cee3d6a5e4bff244ae0257a6b7cfe7227b203a5fe177",
+      "jar_size": 192724,
+      "package": "eu.kanade.tachiyomi.extension.it.phoenixscans",
+      "release_id": 492416771,
+      "release_tag": "0a06b5f-2",
+      "shard": 4,
+      "source": "6272882172599295519",
+      "source_ids": [
+        "6272882172599295519"
+      ],
+      "test_policy_sha256": "a247e6a04a38573b619997e0571f21fb7e632060ea0384d8d2ef8e50b6ec98c2",
+      "version": "1.6.11",
+      "version_code": 106011
+    },
+    {
+      "asset_id": 920244000,
+      "family": "pizzareader",
+      "filename": "tachiyomi-it.tuttoanimemanga-v1.6.12.jar",
+      "fixture_sha256": "a144db526f370e5a8c6741cd375a659c07713db3d92a493ec58f34ff44a0bdec",
+      "jar_sha256": "bea291957b70c6ffec18fa8bf34e041aa1898a2af6bc106f484e1fbd657ecba4",
+      "jar_size": 217879,
+      "package": "eu.kanade.tachiyomi.extension.it.tuttoanimemanga",
+      "release_id": 492416771,
+      "release_tag": "0a06b5f-2",
+      "shard": 5,
+      "source": "2102507871480604746",
+      "source_ids": [
+        "2102507871480604746"
+      ],
+      "test_policy_sha256": "228c0a58a2c418d9f02f4d0bfbf50a9b52d561e6cabe1e7ba016256bba2484a0",
+      "version": "1.6.12",
+      "version_code": 106012
+    },
+    {
+      "asset_id": 920231185,
+      "family": "pizzareader",
+      "filename": "tachiyomi-fr.fmteam-v1.6.11.jar",
+      "fixture_sha256": "8173e9b9efc497b03cf511c2dcb46b62ba8a203e8b3894920b1e5c16ef2a7a4f",
+      "jar_sha256": "4c30844fcd5cdaadd3a19ef7039d0406125f5c5094bab7a4a0cfa23584a5df3b",
+      "jar_size": 147821,
+      "package": "eu.kanade.tachiyomi.extension.fr.fmteam",
+      "release_id": 492416771,
+      "release_tag": "0a06b5f-2",
+      "shard": 0,
+      "source": "7699632518084274667",
+      "source_ids": [
+        "7699632518084274667"
+      ],
+      "test_policy_sha256": "18952200772dc5f6cb4cbfc6ef69cd100377085f0b9bba76bbcbfa83574a02e9",
+      "version": "1.6.11",
+      "version_code": 106011
+    },
+    {
+      "asset_id": 957685416,
+      "family": "pizzareader",
+      "filename": "tachiyomi-it.ddtteam-v1.6.8.jar",
+      "fixture_sha256": "a40aaa86680382e2a6ff16f37926cae48282b38fa2a13de0e8e64d112251e812",
+      "jar_sha256": "6e4c732b1e416694eb85985bb3cf85e2a37672adc5342f0ecfb8a2defffbc25d",
+      "jar_size": 177213,
+      "package": "eu.kanade.tachiyomi.extension.it.ddtteam",
+      "release_id": 500667277,
+      "release_tag": "19bb42f-1",
+      "shard": 1,
+      "source": "4975929166626394514",
+      "source_ids": [
+        "4975929166626394514"
+      ],
+      "test_policy_sha256": "22e98211bb4b8ee8fcb0ac0590ca5871112a85b9b7a1e06fb11090fac53bbec1",
+      "version": "1.6.8",
+      "version_code": 106008
+    },
+    {
+      "asset_id": 957685422,
+      "family": "pizzareader",
+      "filename": "tachiyomi-it.hastateam-v1.6.8.jar",
+      "fixture_sha256": "7bd59bfde89f3f372eaccd5afc05bc836072dcbd60e69cfaef1f58552c7c2c8a",
+      "jar_sha256": "841241741f6770324720df01fb897d3d15e93bc7e041bdc150a7c64f2b6f4701",
+      "jar_size": 166527,
+      "package": "eu.kanade.tachiyomi.extension.it.hastateam",
+      "release_id": 500667277,
+      "release_tag": "19bb42f-1",
+      "shard": 2,
+      "source": "3278618591126542009",
+      "source_ids": [
+        "3278618591126542009"
+      ],
+      "test_policy_sha256": "c40adaf66318be19aeb35ae499298cda9917752e7a7325ae9824aef4099cbedb",
+      "version": "1.6.8",
+      "version_code": 106008
+    },
+    {
+      "asset_id": 920213625,
+      "family": "solomanga",
+      "filename": "tachiyomi-en.ruridragonmangaonline-v1.6.3.jar",
+      "fixture_sha256": "ea902562179b1a61ff9b0786cd569d0d4d5c65ec2d6e6fee76dbe261409bb5b2",
+      "jar_sha256": "5514459b4dba8316136bc3ba3bfd3a07fd9940715c9f43d1d2fdc597d8dbc9e1",
+      "jar_size": 134458,
+      "package": "eu.kanade.tachiyomi.extension.en.ruridragonmangaonline",
+      "release_id": 492408800,
+      "release_tag": "0a06b5f-1",
+      "shard": 3,
+      "source": "2796812439185810666",
+      "source_ids": [
+        "2796812439185810666"
+      ],
+      "test_policy_sha256": "6654ced7774adc005e8a2b9fa2e150808f655ede2c4d6facdb99739668390894",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 920216127,
+      "family": "solomanga",
+      "filename": "tachiyomi-en.thebeginningaftertheendmangaonline-v1.6.3.jar",
+      "fixture_sha256": "d8bfeb05aa59dc1c506be9d50747f584d5191bb899c0fb76dc87c28c5b12eb2d",
+      "jar_sha256": "3e01c8d89e5153cd85443482783962984adefbe5998964593a0bd61be68eb95f",
+      "jar_size": 127941,
+      "package": "eu.kanade.tachiyomi.extension.en.thebeginningaftertheendmangaonline",
+      "release_id": 492408800,
+      "release_tag": "0a06b5f-1",
+      "shard": 4,
+      "source": "1751128597475577885",
+      "source_ids": [
+        "1751128597475577885"
+      ],
+      "test_policy_sha256": "4a405a26e5ada7f4fb5b2499153a0cae10e8da836470223e0649acbc6fa74e50",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 920197245,
+      "family": "solomanga",
+      "filename": "tachiyomi-en.kaijimangaonline-v1.6.3.jar",
+      "fixture_sha256": "217483055fdcaa23e3c7665262dff78bc978442f5dc41b398b7e0c08d11583d1",
+      "jar_sha256": "b4d8bfec1f65dbbbe10839298e872649b6a08be484f0671ee2c824f0ac58ddbf",
+      "jar_size": 154267,
+      "package": "eu.kanade.tachiyomi.extension.en.kaijimangaonline",
+      "release_id": 492400703,
+      "release_tag": "0a06b5f-0",
+      "shard": 5,
+      "source": "4534836110470234374",
+      "source_ids": [
+        "4534836110470234374"
+      ],
+      "test_policy_sha256": "cbe61d6e1ea8b622d8a9fa8eb81688e87472f6346ec5c95d809a9eba1e948e43",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 920198885,
+      "family": "solomanga",
+      "filename": "tachiyomi-en.maidsamamangaonline-v1.6.3.jar",
+      "fixture_sha256": "ac6a1aa78ccdaa7eabebef34945243ccab162fb0d83dcfceee46125cec21d028",
+      "jar_sha256": "8003989766d2f04235da2a427f8072d29c6b5560a5a9cb45cc5794116791c8fd",
+      "jar_size": 135374,
+      "package": "eu.kanade.tachiyomi.extension.en.maidsamamangaonline",
+      "release_id": 492408800,
+      "release_tag": "0a06b5f-1",
+      "shard": 0,
+      "source": "7167497376777041176",
+      "source_ids": [
+        "7167497376777041176"
+      ],
+      "test_policy_sha256": "6e42a775bd13f3f781dccd6918e8a5665a1680e9de3b59f4c72d3c94731fe0b2",
+      "version": "1.6.3",
+      "version_code": 106003
+    },
+    {
+      "asset_id": 920210031,
+      "family": "solomanga",
+      "filename": "tachiyomi-en.onepunchmanonline-v1.6.5.jar",
+      "fixture_sha256": "69fd713e97c682781dd9aa27bfb24e092aaf016364c4ab260e2edf5bcaf4060d",
+      "jar_sha256": "2c0e56bf97521500f3bb9605fdc51d65143010dcd0971d6b864aec11820cd2d2",
+      "jar_size": 217590,
+      "package": "eu.kanade.tachiyomi.extension.en.onepunchmanonline",
+      "release_id": 492408800,
+      "release_tag": "0a06b5f-1",
+      "shard": 1,
+      "source": "897097334505121559",
+      "source_ids": [
+        "897097334505121559"
+      ],
+      "test_policy_sha256": "677ae1bb559d31157e79d8ffb55b22f36857fe16ceab0bfc00d92b84f42805c1",
+      "version": "1.6.5",
+      "version_code": 106005
+    },
+    {
+      "asset_id": 920216201,
+      "family": "solomanga",
+      "filename": "tachiyomi-en.theexiledheavyknightmangaonline-v1.6.4.jar",
+      "fixture_sha256": "0214fba7e9b3b7021f4ed61a18e0de7b639d548e232c06b43361907effe576e4",
+      "jar_sha256": "c072376ba98ac948d746c6a6d753882ddf35b14675829a03d8f6a29fafc2dce1",
+      "jar_size": 158269,
+      "package": "eu.kanade.tachiyomi.extension.en.theexiledheavyknightmangaonline",
+      "release_id": 492408800,
+      "release_tag": "0a06b5f-1",
+      "shard": 2,
+      "source": "7393909338134202317",
+      "source_ids": [
+        "7393909338134202317"
+      ],
+      "test_policy_sha256": "564a130b6dd6e33ec3df5cc392207570faae4a8055a928f5ca36580e4f2114b7",
+      "version": "1.6.4",
+      "version_code": 106004
+    }
+  ],
+  "fixture_only": true,
+  "fixture_plan_sha256": "ec242627ffbff17a4d0b6dffb9ca399672fbbe773c5c7ba47377c5ea9632f1e3",
+  "held": [
+    {
+      "reason": "nonroot stored locator to singleton root detail not reviewed",
+      "source": "7174981474350393136"
+    }
+  ],
+  "index_sha256": "12798723a7c1d1e209affc7a5666c823fd33d08b8ededc9099821e2946d6fa7c",
+  "schema": 1,
+  "test_policy_index_sha256": "eeab8ce3ad0f434a3c845f2701cf6a31b9ab5778c1c04213be63b768d9971ac7"
+}

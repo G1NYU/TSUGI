@@ -128,3 +128,6 @@ fn actual_generic_signed_factory_comparative(){
 
 #[path="read_native_generic_selected_fixture.rs"]
 mod selected_fixture;
+
+#[path="read_native_generic_cohort_fixture.rs"]
+mod cohort_fixture;

@@ -1,0 +1,154 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "pizzareader",
+  "variant": "base",
+  "source": "2773063800266255222",
+  "package": "eu.kanade.tachiyomi.extension.it.gto",
+  "version_code": 106010,
+  "version_name": "1.6.10",
+  "source_ids": [
+    "2773063800266255222"
+  ],
+  "jar_sha256": "2c7acce1f9d0f9f0e678ea2a8a2b421f85c83e9c237d6c535d6b23553f4b5a52",
+  "jar_bytes": 176803,
+  "jar_asset_id": 920243557,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/0a06b5f-2/tachiyomi-it.gto-v1.6.10.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "0a06b5f3d105b4ccc0f78d8d2b15b42fc4290629",
+    "source_and_theme_blobs": {
+      "lib-multisrc/pizzareader/build.gradle.kts": "ba50aa3093c1843f39d61f6a5039d6c31aac0ab5",
+      "lib-multisrc/pizzareader/src/eu/kanade/tachiyomi/multisrc/pizzareader/PizzaReader.kt": "0bab18dcb47055fcd58e565494743c8e7870f835",
+      "lib-multisrc/pizzareader/src/eu/kanade/tachiyomi/multisrc/pizzareader/PizzaReaderDto.kt": "7806a5d46b335a259379e80605e7dd618dbd8252",
+      "src/it/gto/build.gradle.kts": "76fc0c6c08bbcfd3e40845fcd20931e5979ef81f",
+      "src/it/gto/src/eu/kanade/tachiyomi/extension/it/gto/GTO.kt": "d4b0b2296465bdbcf1d368b2b26815feab93fe60"
+    }
+  },
+  "metadata_origin": "https://reader.gtothegreatsite.net",
+  "declared_media_origin": "https://reader.gtothegreatsite.net",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime capability changes pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.search.escaped_exact_single_path_segment",
+    "catalogue.popular.exact_get",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment"
+  ],
+  "catalogue": {
+    "query": "OwnedFixture255222",
+    "expected_catalogue_title": "Owned fixture title 255222",
+    "exact_manga_locator": "/comics/fixture-series-2773063800266255222",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://reader.gtothegreatsite.net",
+      "path": "/api/comics",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22636f6d696373223a5b7b22617274697374223a224669787475726520617274697374222c22617574686f72223a224669787475726520617574686f72222c226465736372697074696f6e223a224f726967696e616c20617574686f7265642066697874757265207265636f72642e222c2267656e726573223a5b7b226e616d65223a2246697874757265227d5d2c22737461747573223a224f6e20676f696e67222c227468756d626e61696c223a2268747470733a2f2f7265616465722e67746f7468656772656174736974652e6e65742f6f776e65642d74737567692d666978747572652d70616765732f323737333036333830303236363235353232322f636f7665722e706e67222c227469746c65223a224f776e65642066697874757265207469746c6520323535323232222c2275726c223a222f636f6d6963732f666978747572652d7365726965732d32373733303633383030323636323535323232227d5d7d",
+      "body_sha256": "f4a3d8c2f385a3106012225d2e8455ebf02d8d8cecafdb0f6fc206b87a5220d5"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://reader.gtothegreatsite.net",
+      "path": "/api/search/OwnedFixture255222",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22636f6d696373223a5b7b22617274697374223a224669787475726520617274697374222c22617574686f72223a224669787475726520617574686f72222c226465736372697074696f6e223a224f726967696e616c20617574686f7265642066697874757265207265636f72642e222c2267656e726573223a5b7b226e616d65223a2246697874757265227d5d2c22737461747573223a224f6e20676f696e67222c227468756d626e61696c223a2268747470733a2f2f7265616465722e67746f7468656772656174736974652e6e65742f6f776e65642d74737567692d666978747572652d70616765732f323737333036333830303236363235353232322f636f7665722e706e67222c227469746c65223a224f776e65642066697874757265207469746c6520323535323232222c2275726c223a222f636f6d6963732f666978747572652d7365726965732d32373733303633383030323636323535323232227d5d7d",
+      "body_sha256": "f4a3d8c2f385a3106012225d2e8455ebf02d8d8cecafdb0f6fc206b87a5220d5"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://reader.gtothegreatsite.net",
+      "path": "/api/comics/fixture-series-2773063800266255222",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22636f6d6963223a7b22617274697374223a224669787475726520617274697374222c22617574686f72223a224669787475726520617574686f72222c226368617074657273223a5b7b2263686170746572223a39313030312c2266756c6c5f7469746c65223a2243686170746572203931303031222c227061676573223a5b5d2c227075626c69736865645f6f6e223a22323032352d30312d30315430303a30303a30305a222c2273756263686170746572223a302c227465616d73223a5b7b226e616d65223a2246697874757265207465616d227d5d2c2275726c223a222f63686170746572732f666978747572652d6f70656e2d32373733303633383030323636323535323232227d2c7b2263686170746572223a39313030322c2266756c6c5f7469746c65223a2243686170746572203931303032222c227061676573223a5b5d2c227075626c69736865645f6f6e223a22323032352d30312d30315430303a30303a30305a222c2273756263686170746572223a302c227465616d73223a5b7b226e616d65223a2246697874757265207465616d227d5d2c2275726c223a222f63686170746572732f666978747572652d756e617661696c61626c652d32373733303633383030323636323535323232227d5d2c226465736372697074696f6e223a224f726967696e616c20617574686f7265642066697874757265207265636f72642e222c2267656e726573223a5b7b226e616d65223a2246697874757265227d5d2c22737461747573223a224f6e20676f696e67222c227468756d626e61696c223a2268747470733a2f2f7265616465722e67746f7468656772656174736974652e6e65742f6f776e65642d74737567692d666978747572652d70616765732f323737333036333830303236363235353232322f636f7665722e706e67222c227469746c65223a224f776e65642066697874757265207469746c6520323535323232222c2275726c223a222f636f6d6963732f666978747572652d7365726965732d32373733303633383030323636323535323232227d7d",
+      "body_sha256": "f590f788df019728efb7d5b4adb2892404e9b0c76050647a1d6b58811d405dd1"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://reader.gtothegreatsite.net",
+      "path": "/api/chapters/fixture-open-2773063800266255222",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b2263686170746572223a7b2263686170746572223a39313030312c2266756c6c5f7469746c65223a2243686170746572203931303031222c227061676573223a5b2268747470733a2f2f7265616465722e67746f7468656772656174736974652e6e65742f6f776e65642d74737567692d666978747572652d70616765732f323737333036333830303236363235353232322f312e706e67222c2268747470733a2f2f7265616465722e67746f7468656772656174736974652e6e65742f6f776e65642d74737567692d666978747572652d70616765732f323737333036333830303236363235353232322f322e706e67222c2268747470733a2f2f7265616465722e67746f7468656772656174736974652e6e65742f6f776e65642d74737567692d666978747572652d70616765732f323737333036333830303236363235353232322f332e706e67225d2c227075626c69736865645f6f6e223a22323032352d30312d30315430303a30303a30305a222c2273756263686170746572223a302c227465616d73223a5b7b226e616d65223a2246697874757265207465616d227d5d2c2275726c223a222f63686170746572732f666978747572652d6f70656e2d32373733303633383030323636323535323232227d7d",
+      "body_sha256": "a368fa2040e236567cfe5aac9ad61e0a711b26a062f5b5980c2b7a3ceb882f1b"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://reader.gtothegreatsite.net",
+      "path": "/api/chapters/fixture-unavailable-2773063800266255222",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "application/json",
+      "body_hex": "7b2263686170746572223a6e756c6c7d",
+      "body_sha256": "8f28d2a4fd6755f9b4213764b9e90017dc17f0c0155ebb05738729cb38d644d1"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://reader.gtothegreatsite.net",
+      "path": "/owned-tsugi-fixture-pages/2773063800266255222/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6388ea4a02220008e1028df124f8610000000049454e44ae426082",
+      "body_sha256": "3bbd8a89c9e12d201ccbf43edaf6fa05a9face6abb72f62f6552cb17e132f9bd",
+      "slot": 0,
+      "expected_rgb": [
+        90,
+        138,
+        98
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://reader.gtothegreatsite.net",
+      "path": "/owned-tsugi-fixture-pages/2773063800266255222/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63685f6d0844000a6802c79fbfe88e0000000049454e44ae426082",
+      "body_sha256": "5d22b90295995a4e042f230e93d6466539df1dc164afecce208f2634e9fd0f4b",
+      "slot": 1,
+      "expected_rgb": [
+        135,
+        171,
+        49
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/comics/fixture-series-2773063800266255222",
+    "unlocked_chapter": "/chapters/fixture-open-2773063800266255222",
+    "unavailable_chapter": "/chapters/fixture-unavailable-2773063800266255222",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://reader.gtothegreatsite.net/owned-tsugi-fixture-pages/2773063800266255222/1.png",
+      "https://reader.gtothegreatsite.net/owned-tsugi-fixture-pages/2773063800266255222/2.png",
+      "https://reader.gtothegreatsite.net/owned-tsugi-fixture-pages/2773063800266255222/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

@@ -1,0 +1,154 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "pizzareader",
+  "variant": "base",
+  "source": "2095949455655924623",
+  "package": "eu.kanade.tachiyomi.extension.fr.bluesolo",
+  "version_code": 106007,
+  "version_name": "1.6.7",
+  "source_ids": [
+    "2095949455655924623"
+  ],
+  "jar_sha256": "b1c6a0d444d9b45f3c32ebf41e54aa58e4f4d726458fb625b99e2f363deca8f3",
+  "jar_bytes": 149302,
+  "jar_asset_id": 920231062,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/0a06b5f-2/tachiyomi-fr.bluesolo-v1.6.7.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "0a06b5f3d105b4ccc0f78d8d2b15b42fc4290629",
+    "source_and_theme_blobs": {
+      "lib-multisrc/pizzareader/build.gradle.kts": "ba50aa3093c1843f39d61f6a5039d6c31aac0ab5",
+      "lib-multisrc/pizzareader/src/eu/kanade/tachiyomi/multisrc/pizzareader/PizzaReader.kt": "0bab18dcb47055fcd58e565494743c8e7870f835",
+      "lib-multisrc/pizzareader/src/eu/kanade/tachiyomi/multisrc/pizzareader/PizzaReaderDto.kt": "7806a5d46b335a259379e80605e7dd618dbd8252",
+      "src/fr/bluesolo/build.gradle.kts": "abbe30b91aff1d45e7ed352b6d8880f4d028e2be",
+      "src/fr/bluesolo/src/eu/kanade/tachiyomi/extension/fr/bluesolo/BlueSolo.kt": "19cc41e77e270c2fddd48c33a7b8be3fdc378ae2"
+    }
+  },
+  "metadata_origin": "https://bluesolo.org",
+  "declared_media_origin": "https://bluesolo.org",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime capability changes pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.search.escaped_exact_single_path_segment",
+    "catalogue.popular.exact_get",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment"
+  ],
+  "catalogue": {
+    "query": "OwnedFixture924623",
+    "expected_catalogue_title": "Owned fixture title 924623",
+    "exact_manga_locator": "/comics/fixture-series-2095949455655924623",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://bluesolo.org",
+      "path": "/api/comics",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22636f6d696373223a5b7b22617274697374223a224669787475726520617274697374222c22617574686f72223a224669787475726520617574686f72222c226465736372697074696f6e223a224f726967696e616c20617574686f7265642066697874757265207265636f72642e222c2267656e726573223a5b7b226e616d65223a2246697874757265227d5d2c22737461747573223a224f6e20676f696e67222c227468756d626e61696c223a2268747470733a2f2f626c7565736f6c6f2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f323039353934393435353635353932343632332f636f7665722e706e67222c227469746c65223a224f776e65642066697874757265207469746c6520393234363233222c2275726c223a222f636f6d6963732f666978747572652d7365726965732d32303935393439343535363535393234363233227d5d7d",
+      "body_sha256": "28c0ff23aa09680ef1f8af03d0977f4c9754bd8e58a01bf7a0945daa88ce2b6a"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://bluesolo.org",
+      "path": "/api/search/OwnedFixture924623",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22636f6d696373223a5b7b22617274697374223a224669787475726520617274697374222c22617574686f72223a224669787475726520617574686f72222c226465736372697074696f6e223a224f726967696e616c20617574686f7265642066697874757265207265636f72642e222c2267656e726573223a5b7b226e616d65223a2246697874757265227d5d2c22737461747573223a224f6e20676f696e67222c227468756d626e61696c223a2268747470733a2f2f626c7565736f6c6f2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f323039353934393435353635353932343632332f636f7665722e706e67222c227469746c65223a224f776e65642066697874757265207469746c6520393234363233222c2275726c223a222f636f6d6963732f666978747572652d7365726965732d32303935393439343535363535393234363233227d5d7d",
+      "body_sha256": "28c0ff23aa09680ef1f8af03d0977f4c9754bd8e58a01bf7a0945daa88ce2b6a"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://bluesolo.org",
+      "path": "/api/comics/fixture-series-2095949455655924623",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22636f6d6963223a7b22617274697374223a224669787475726520617274697374222c22617574686f72223a224669787475726520617574686f72222c226368617074657273223a5b7b2263686170746572223a39313030312c2266756c6c5f7469746c65223a2243686170746572203931303031222c227061676573223a5b5d2c227075626c69736865645f6f6e223a22323032352d30312d30315430303a30303a30305a222c2273756263686170746572223a302c227465616d73223a5b7b226e616d65223a2246697874757265207465616d227d5d2c2275726c223a222f63686170746572732f666978747572652d6f70656e2d32303935393439343535363535393234363233227d2c7b2263686170746572223a39313030322c2266756c6c5f7469746c65223a2243686170746572203931303032222c227061676573223a5b5d2c227075626c69736865645f6f6e223a22323032352d30312d30315430303a30303a30305a222c2273756263686170746572223a302c227465616d73223a5b7b226e616d65223a2246697874757265207465616d227d5d2c2275726c223a222f63686170746572732f666978747572652d756e617661696c61626c652d32303935393439343535363535393234363233227d5d2c226465736372697074696f6e223a224f726967696e616c20617574686f7265642066697874757265207265636f72642e222c2267656e726573223a5b7b226e616d65223a2246697874757265227d5d2c22737461747573223a224f6e20676f696e67222c227468756d626e61696c223a2268747470733a2f2f626c7565736f6c6f2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f323039353934393435353635353932343632332f636f7665722e706e67222c227469746c65223a224f776e65642066697874757265207469746c6520393234363233222c2275726c223a222f636f6d6963732f666978747572652d7365726965732d32303935393439343535363535393234363233227d7d",
+      "body_sha256": "bc8c905b0caa3cd7e1891a2e3eeee3987e6fd3b4910cfa1805253d9d96570971"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://bluesolo.org",
+      "path": "/api/chapters/fixture-open-2095949455655924623",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b2263686170746572223a7b2263686170746572223a39313030312c2266756c6c5f7469746c65223a2243686170746572203931303031222c227061676573223a5b2268747470733a2f2f626c7565736f6c6f2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f323039353934393435353635353932343632332f312e706e67222c2268747470733a2f2f626c7565736f6c6f2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f323039353934393435353635353932343632332f322e706e67222c2268747470733a2f2f626c7565736f6c6f2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f323039353934393435353635353932343632332f332e706e67225d2c227075626c69736865645f6f6e223a22323032352d30312d30315430303a30303a30305a222c2273756263686170746572223a302c227465616d73223a5b7b226e616d65223a2246697874757265207465616d227d5d2c2275726c223a222f63686170746572732f666978747572652d6f70656e2d32303935393439343535363535393234363233227d7d",
+      "body_sha256": "ab9906d71ab1dd96eb11b44ada0e37cec62aa23056e2d5a7f6971a0bb61375c6"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://bluesolo.org",
+      "path": "/api/chapters/fixture-unavailable-2095949455655924623",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "application/json",
+      "body_hex": "7b2263686170746572223a6e756c6c7d",
+      "body_sha256": "8f28d2a4fd6755f9b4213764b9e90017dc17f0c0155ebb05738729cb38d644d1"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://bluesolo.org",
+      "path": "/owned-tsugi-fixture-pages/2095949455655924623/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6310b7ba03440006b8025bcbf670090000000049454e44ae426082",
+      "body_sha256": "8137e34c9efa88412a73dc25a9d3453e7e56f8815bc740dd5686a92408bf4b3e",
+      "slot": 0,
+      "expected_rgb": [
+        23,
+        58,
+        220
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://bluesolo.org",
+      "path": "/owned-tsugi-fixture-pages/2095949455655924623/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6388e8fb0544000be303c1a9c4936d0000000049454e44ae426082",
+      "body_sha256": "e6c86cf9bea0e1eccda7dfcd0a3024c448c3896002c4ca00174d81318b60b163",
+      "slot": 1,
+      "expected_rgb": [
+        88,
+        142,
+        250
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/comics/fixture-series-2095949455655924623",
+    "unlocked_chapter": "/chapters/fixture-open-2095949455655924623",
+    "unavailable_chapter": "/chapters/fixture-unavailable-2095949455655924623",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://bluesolo.org/owned-tsugi-fixture-pages/2095949455655924623/1.png",
+      "https://bluesolo.org/owned-tsugi-fixture-pages/2095949455655924623/2.png",
+      "https://bluesolo.org/owned-tsugi-fixture-pages/2095949455655924623/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

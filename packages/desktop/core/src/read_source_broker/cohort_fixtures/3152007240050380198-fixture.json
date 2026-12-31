@@ -1,0 +1,131 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "mangacatalog",
+  "variant": "base",
+  "source": "3152007240050380198",
+  "package": "eu.kanade.tachiyomi.extension.en.readichithewitchmangaonline",
+  "version_code": 106003,
+  "version_name": "1.6.3",
+  "source_ids": [
+    "3152007240050380198"
+  ],
+  "jar_sha256": "81b7ff6a4e1a0546601e178d46bed7ad9cf3d8484faf8f786bc3473b9ca33344",
+  "jar_bytes": 217767,
+  "jar_asset_id": 926219385,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/216ab6d/tachiyomi-en.readichithewitchmangaonline-v1.6.3.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "216ab6d473dc983c386965e5124ccc1d61b777c2",
+    "source_and_theme_blobs": {
+      "lib-multisrc/mangacatalog/build.gradle.kts": "588cb07dda17e0c9b0492a30f8b3279be49d8a8d",
+      "lib-multisrc/mangacatalog/src/eu/kanade/tachiyomi/multisrc/mangacatalog/MangaCatalog.kt": "36c6d2515c8774fd14b80eb5845edd2ea6adbd30",
+      "src/en/readichithewitchmangaonline/build.gradle.kts": "119cda28fe16b828d3b6adf7cd0800013c35c67b",
+      "src/en/readichithewitchmangaonline/src/eu/kanade/tachiyomi/extension/en/readichithewitchmangaonline/ReadIchiTheWitchMangaOnline.kt": "269e2f5fcd04ceb79de5c3e9fcd224c0d61a4ab6"
+    }
+  },
+  "metadata_origin": "https://ww2.readichithewitch.com",
+  "declared_media_origin": "https://ww2.readichithewitch.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime capability changes pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.search.in_memory.callback_denied",
+    "catalogue.popular.in_memory.callback_denied",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment"
+  ],
+  "catalogue": {
+    "query": "Ichi the Witch",
+    "expected_catalogue_title": "Ichi the Witch",
+    "exact_manga_locator": "ichi-the-witch",
+    "in_memory": true,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://ww2.readichithewitch.com",
+      "path": "/manga/ichi-the-witch/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c73656374696f6e20636c6173733d227365726965732d6f76657276696577223e3c68313e4f776e65642066697874757265207469746c65203338303139383c2f68313e3c7020636c6173733d227365726965732d6465736372697074696f6e223e4f726967696e616c20617574686f7265642066697874757265207265636f72642e3c2f703e3c64697620636c6173733d227365726965732d636f766572223e3c696d67207372633d2268747470733a2f2f7777322e726561646963686974686577697463682e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f333135323030373234303035303338303139382f636f7665722e706e67223e3c2f6469763e3c64697620636c6173733d2267656e72652d6c697374223e3c613e466978747572653c2f613e3c2f6469763e3c646c20636c6173733d227365726965732d6661637473223e3c64743e5374617475733c2f64743e3c64643e7075626c697368696e673c2f64643e3c2f646c3e3c2f73656374696f6e3e3c756c2069643d22636861707465722d656e7472696573223e3c6c6920646174612d636861707465722d656e7472793d2231223e3c6120687265663d222f63686170746572732f666978747572652d6f70656e2d33313532303037323430303530333830313938223e3c7370616e20636c6173733d22636861707465722d726f772d636f7079223e436861707465722039313030313c2f7370616e3e3c74696d65206461746574696d653d22323032352d30312d30315430303a30303a30305a223e4a616e20313c2f74696d653e3c2f613e3c2f6c693e3c6c6920646174612d636861707465722d656e7472793d2231223e3c6120687265663d222f63686170746572732f666978747572652d756e617661696c61626c652d33313532303037323430303530333830313938223e3c7370616e20636c6173733d22636861707465722d726f772d636f7079223e436861707465722039313030323c2f7370616e3e3c74696d65206461746574696d653d22323032352d30312d30315430303a30303a30305a223e4a616e20313c2f74696d653e3c2f613e3c2f6c693e3c2f756c3e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "fa0b0db0c729137fd177e572d283a56d46fae39882b1982c43dbe037dc6ed203"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://ww2.readichithewitch.com",
+      "path": "/chapters/fixture-open-3152007240050380198",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c66696775726520636c6173733d22706167652d736c6f74223e3c696d67207372633d2268747470733a2f2f7777322e726561646963686974686577697463682e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f333135323030373234303035303338303139382f312e706e67223e3c2f6669677572653e3c66696775726520636c6173733d22706167652d736c6f74223e3c696d6720646174612d7372633d2268747470733a2f2f7777322e726561646963686974686577697463682e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f333135323030373234303035303338303139382f322e706e67223e3c2f6669677572653e3c66696775726520636c6173733d22706167652d736c6f74223e3c696d6720646174612d7372633d2268747470733a2f2f7777322e726561646963686974686577697463682e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f333135323030373234303035303338303139382f332e706e67223e3c2f6669677572653e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "c646d41e6e6af9c1c04d80c14a0c74eb4b5067f53b8035e8a0cd0619374eba7b"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://ww2.readichithewitch.com",
+      "path": "/chapters/fixture-unavailable-3152007240050380198",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "4669787475726520756e617661696c61626c653b206e65766572207365727665207061676520646174612e",
+      "body_sha256": "be9e756547f94ea814785ceaa3f82e03ace802d9d56625dc6a45ee1afd1bd4e2"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://ww2.readichithewitch.com",
+      "path": "/owned-tsugi-fixture-pages/3152007240050380198/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6388616f02220005fe01cbf53081370000000049454e44ae426082",
+      "body_sha256": "c434f1f484529d0d4f3fd8065e95a558eb534c823ac5482d363b1c9360acf14c",
+      "slot": 0,
+      "expected_rgb": [
+        92,
+        7,
+        130
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://ww2.readichithewitch.com",
+      "path": "/owned-tsugi-fixture-pages/3152007240050380198/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6350d5e103220002ce00bfbb771a0a0000000049454e44ae426082",
+      "body_sha256": "c1a306c265e0858a83071d9ec67bdfc2b6a4a50a78dbdba359934c9b72ac7a4e",
+      "slot": 1,
+      "expected_rgb": [
+        37,
+        44,
+        14
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "ichi-the-witch",
+    "unlocked_chapter": "/chapters/fixture-open-3152007240050380198",
+    "unavailable_chapter": "/chapters/fixture-unavailable-3152007240050380198",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://ww2.readichithewitch.com/owned-tsugi-fixture-pages/3152007240050380198/1.png",
+      "https://ww2.readichithewitch.com/owned-tsugi-fixture-pages/3152007240050380198/2.png",
+      "https://ww2.readichithewitch.com/owned-tsugi-fixture-pages/3152007240050380198/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

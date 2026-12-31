@@ -1,0 +1,154 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "pizzareader",
+  "variant": "base",
+  "source": "6272882172599295519",
+  "package": "eu.kanade.tachiyomi.extension.it.phoenixscans",
+  "version_code": 106011,
+  "version_name": "1.6.11",
+  "source_ids": [
+    "6272882172599295519"
+  ],
+  "jar_sha256": "1cf66831ad67363975f9cee3d6a5e4bff244ae0257a6b7cfe7227b203a5fe177",
+  "jar_bytes": 192724,
+  "jar_asset_id": 920243970,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/0a06b5f-2/tachiyomi-it.phoenixscans-v1.6.11.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "0a06b5f3d105b4ccc0f78d8d2b15b42fc4290629",
+    "source_and_theme_blobs": {
+      "lib-multisrc/pizzareader/build.gradle.kts": "ba50aa3093c1843f39d61f6a5039d6c31aac0ab5",
+      "lib-multisrc/pizzareader/src/eu/kanade/tachiyomi/multisrc/pizzareader/PizzaReader.kt": "0bab18dcb47055fcd58e565494743c8e7870f835",
+      "lib-multisrc/pizzareader/src/eu/kanade/tachiyomi/multisrc/pizzareader/PizzaReaderDto.kt": "7806a5d46b335a259379e80605e7dd618dbd8252",
+      "src/it/phoenixscans/build.gradle.kts": "e828fcd0e880323e942616f7c2b24de88e1c00dd",
+      "src/it/phoenixscans/src/eu/kanade/tachiyomi/extension/it/phoenixscans/PhoenixScans.kt": "fd8e590c29aeff31fa85ab696c08be164329b898"
+    }
+  },
+  "metadata_origin": "https://www.phoenixscans.com",
+  "declared_media_origin": "https://www.phoenixscans.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime capability changes pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.search.escaped_exact_single_path_segment",
+    "catalogue.popular.exact_get",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment"
+  ],
+  "catalogue": {
+    "query": "OwnedFixture295519",
+    "expected_catalogue_title": "Owned fixture title 295519",
+    "exact_manga_locator": "/comics/fixture-series-6272882172599295519",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://www.phoenixscans.com",
+      "path": "/api/comics",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22636f6d696373223a5b7b22617274697374223a224669787475726520617274697374222c22617574686f72223a224669787475726520617574686f72222c226465736372697074696f6e223a224f726967696e616c20617574686f7265642066697874757265207265636f72642e222c2267656e726573223a5b7b226e616d65223a2246697874757265227d5d2c22737461747573223a224f6e20676f696e67222c227468756d626e61696c223a2268747470733a2f2f7777772e70686f656e69787363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363237323838323137323539393239353531392f636f7665722e706e67222c227469746c65223a224f776e65642066697874757265207469746c6520323935353139222c2275726c223a222f636f6d6963732f666978747572652d7365726965732d36323732383832313732353939323935353139227d5d7d",
+      "body_sha256": "3209e68ea1b2f40898f7208a66b52167a2f43a8a1f912555ea49dcc73a372dfd"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://www.phoenixscans.com",
+      "path": "/api/search/OwnedFixture295519",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22636f6d696373223a5b7b22617274697374223a224669787475726520617274697374222c22617574686f72223a224669787475726520617574686f72222c226465736372697074696f6e223a224f726967696e616c20617574686f7265642066697874757265207265636f72642e222c2267656e726573223a5b7b226e616d65223a2246697874757265227d5d2c22737461747573223a224f6e20676f696e67222c227468756d626e61696c223a2268747470733a2f2f7777772e70686f656e69787363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363237323838323137323539393239353531392f636f7665722e706e67222c227469746c65223a224f776e65642066697874757265207469746c6520323935353139222c2275726c223a222f636f6d6963732f666978747572652d7365726965732d36323732383832313732353939323935353139227d5d7d",
+      "body_sha256": "3209e68ea1b2f40898f7208a66b52167a2f43a8a1f912555ea49dcc73a372dfd"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://www.phoenixscans.com",
+      "path": "/api/comics/fixture-series-6272882172599295519",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22636f6d6963223a7b22617274697374223a224669787475726520617274697374222c22617574686f72223a224669787475726520617574686f72222c226368617074657273223a5b7b2263686170746572223a39313030312c2266756c6c5f7469746c65223a2243686170746572203931303031222c227061676573223a5b5d2c227075626c69736865645f6f6e223a22323032352d30312d30315430303a30303a30305a222c2273756263686170746572223a302c227465616d73223a5b7b226e616d65223a2246697874757265207465616d227d5d2c2275726c223a222f63686170746572732f666978747572652d6f70656e2d36323732383832313732353939323935353139227d2c7b2263686170746572223a39313030322c2266756c6c5f7469746c65223a2243686170746572203931303032222c227061676573223a5b5d2c227075626c69736865645f6f6e223a22323032352d30312d30315430303a30303a30305a222c2273756263686170746572223a302c227465616d73223a5b7b226e616d65223a2246697874757265207465616d227d5d2c2275726c223a222f63686170746572732f666978747572652d756e617661696c61626c652d36323732383832313732353939323935353139227d5d2c226465736372697074696f6e223a224f726967696e616c20617574686f7265642066697874757265207265636f72642e222c2267656e726573223a5b7b226e616d65223a2246697874757265227d5d2c22737461747573223a224f6e20676f696e67222c227468756d626e61696c223a2268747470733a2f2f7777772e70686f656e69787363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363237323838323137323539393239353531392f636f7665722e706e67222c227469746c65223a224f776e65642066697874757265207469746c6520323935353139222c2275726c223a222f636f6d6963732f666978747572652d7365726965732d36323732383832313732353939323935353139227d7d",
+      "body_sha256": "85f06ed9962d2432acfc119b69cdc97a0d7826f44a89c5118e74c89616734de1"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://www.phoenixscans.com",
+      "path": "/api/chapters/fixture-open-6272882172599295519",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b2263686170746572223a7b2263686170746572223a39313030312c2266756c6c5f7469746c65223a2243686170746572203931303031222c227061676573223a5b2268747470733a2f2f7777772e70686f656e69787363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363237323838323137323539393239353531392f312e706e67222c2268747470733a2f2f7777772e70686f656e69787363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363237323838323137323539393239353531392f322e706e67222c2268747470733a2f2f7777772e70686f656e69787363616e732e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363237323838323137323539393239353531392f332e706e67225d2c227075626c69736865645f6f6e223a22323032352d30312d30315430303a30303a30305a222c2273756263686170746572223a302c227465616d73223a5b7b226e616d65223a2246697874757265207465616d227d5d2c2275726c223a222f63686170746572732f666978747572652d6f70656e2d36323732383832313732353939323935353139227d7d",
+      "body_sha256": "38a2fd0e9643caa8571b7d1c62e7f846cd59acbe556e487fb93dd0dd810392bb"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://www.phoenixscans.com",
+      "path": "/api/chapters/fixture-unavailable-6272882172599295519",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "application/json",
+      "body_hex": "7b2263686170746572223a6e756c6c7d",
+      "body_sha256": "8f28d2a4fd6755f9b4213764b9e90017dc17f0c0155ebb05738729cb38d644d1"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://www.phoenixscans.com",
+      "path": "/owned-tsugi-fixture-pages/6272882172599295519/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63782a1c0e44000a4c029f5bfb7c320000000049454e44ae426082",
+      "body_sha256": "741289e5556fbb0ef901e722ca6beb95663dfba2d8588179695f7762120f8122",
+      "slot": 0,
+      "expected_rgb": [
+        229,
+        19,
+        87
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://www.phoenixscans.com",
+      "path": "/owned-tsugi-fixture-pages/6272882172599295519/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6378e32e0c44000aa3028d4eef6add0000000049454e44ae426082",
+      "body_sha256": "a02797e6bfbb71ec434aeaa09881c957ad6396f411a60220f150b512e0750538",
+      "slot": 1,
+      "expected_rgb": [
+        236,
+        71,
+        19
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/comics/fixture-series-6272882172599295519",
+    "unlocked_chapter": "/chapters/fixture-open-6272882172599295519",
+    "unavailable_chapter": "/chapters/fixture-unavailable-6272882172599295519",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://www.phoenixscans.com/owned-tsugi-fixture-pages/6272882172599295519/1.png",
+      "https://www.phoenixscans.com/owned-tsugi-fixture-pages/6272882172599295519/2.png",
+      "https://www.phoenixscans.com/owned-tsugi-fixture-pages/6272882172599295519/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

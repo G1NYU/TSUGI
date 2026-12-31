@@ -1,0 +1,131 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "solomanga",
+  "variant": "source_override_chapterFromElement",
+  "source": "4534836110470234374",
+  "package": "eu.kanade.tachiyomi.extension.en.kaijimangaonline",
+  "version_code": 106003,
+  "version_name": "1.6.3",
+  "source_ids": [
+    "4534836110470234374"
+  ],
+  "jar_sha256": "b4d8bfec1f65dbbbe10839298e872649b6a08be484f0671ee2c824f0ac58ddbf",
+  "jar_bytes": 154267,
+  "jar_asset_id": 920197245,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/0a06b5f-0/tachiyomi-en.kaijimangaonline-v1.6.3.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "0a06b5f3d105b4ccc0f78d8d2b15b42fc4290629",
+    "source_and_theme_blobs": {
+      "lib-multisrc/solomanga/build.gradle.kts": "5c1d08e2a09ab1a91fc0e2f79568353c091415e7",
+      "lib-multisrc/solomanga/src/eu/kanade/tachiyomi/multisrc/solomanga/SoloManga.kt": "b2301bfefda7090680262fd64818fc642372e271",
+      "src/en/kaijimangaonline/build.gradle.kts": "7b6f811eb7bf1ee66bf3418d754e1e21694d223d",
+      "src/en/kaijimangaonline/src/eu/kanade/tachiyomi/extension/en/kaijimangaonline/KaijiMangaOnline.kt": "f824d4ce7bdc699c548e1bef41cbce79e4dce3f6"
+    }
+  },
+  "metadata_origin": "https://w9.kaijimanga.com",
+  "declared_media_origin": "https://w9.kaijimanga.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime capability changes pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.search.in_memory.callback_denied",
+    "catalogue.popular.in_memory.callback_denied",
+    "exact_singleton_root_manga_locator",
+    "exact_stored_chapter_segment"
+  ],
+  "catalogue": {
+    "query": "Kaiji",
+    "expected_catalogue_title": "Kaiji",
+    "exact_manga_locator": "/",
+    "in_memory": true,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://w9.kaijimanga.com",
+      "path": "/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c686561643e3c6d6574612070726f70657274793d226f673a696d6167652220636f6e74656e743d2268747470733a2f2f77392e6b61696a696d616e67612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f343533343833363131303437303233343337342f636f7665722e706e67223e3c6d6574612070726f70657274793d226f673a6465736372697074696f6e2220636f6e74656e743d224f726967696e616c20617574686f7265642066697874757265207265636f72642e204e6f207075626c697368657220636f6e74656e742e223e3c7469746c653e4f776e65642066697874757265207469746c65203233343337343c2f7469746c653e3c2f686561643e3c626f64793e3c6469762069643d2263656f5f6c61746573745f636f6d6963735f7769646765742d33223e3c6120687265663d222f6d616e67612f6b61696a692d636861707465722d39313030312f223e3c7370616e3e436861707465722039313030313c2f7370616e3e3c2f613e3c6120687265663d222f6d616e67612f6b61696a692d636861707465722d39313030322f223e3c7370616e3e436861707465722039313030323c2f7370616e3e3c2f613e3c2f6469763e3c64697620636c6173733d2272696768742d636f6e74656e74223e3c7020636c6173733d2277702d626c6f636b2d706172616772617068223e4f726967696e616c20617574686f7265642066697874757265207265636f72642e3c2f703e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "4539675025a6c354b0d989b052dabc84205b44063045ef0d8d9b278236157b8c"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://w9.kaijimanga.com",
+      "path": "/manga/kaiji-chapter-91001/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d22656e7472792d636f6e74656e74223e3c696d6720646174612d7372633d2268747470733a2f2f77392e6b61696a696d616e67612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f343533343833363131303437303233343337342f312e706e6722207372633d22646174613a696d6167652f6769663b6261736536342c52306c474f446c6841514142414941414141414141502f2f2f79483542414541414141414c41414141414142414145414141494252414137223e3c696d6720646174612d7372633d2268747470733a2f2f77392e6b61696a696d616e67612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f343533343833363131303437303233343337342f322e706e6722207372633d22646174613a696d6167652f6769663b6261736536342c52306c474f446c6841514142414941414141414141502f2f2f79483542414541414141414c41414141414142414145414141494252414137223e3c696d6720646174612d7372633d2268747470733a2f2f77392e6b61696a696d616e67612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f343533343833363131303437303233343337342f332e706e6722207372633d22646174613a696d6167652f6769663b6261736536342c52306c474f446c6841514142414941414141414141502f2f2f79483542414541414141414c41414141414142414145414141494252414137223e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "dc3322aff4167d4bac04231d8ed6b89cc14c6965e15ffe070b6f86f6dacba706"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://w9.kaijimanga.com",
+      "path": "/manga/kaiji-chapter-91002/",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "4669787475726520756e617661696c61626c653b206e65766572207365727665207061676520646174612e",
+      "body_sha256": "be9e756547f94ea814785ceaa3f82e03ace802d9d56625dc6a45ee1afd1bd4e2"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://w9.kaijimanga.com",
+      "path": "/owned-tsugi-fixture-pages/4534836110470234374/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63b07f780f88000cbb03fdb3ed46d80000000049454e44ae426082",
+      "body_sha256": "a7744ea7c096f8c48201bba438048f1b61aa75fa611ddf153f2b21ded37c22d0",
+      "slot": 0,
+      "expected_rgb": [
+        63,
+        225,
+        222
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://w9.kaijimanga.com",
+      "path": "/owned-tsugi-fixture-pages/4534836110470234374/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63b890d00744000cbd037d80eddb150000000049454e44ae426082",
+      "body_sha256": "bc29345029f795530a34c35e69ed4c1c341e898b2baa7af34b205196720d6aa7",
+      "slot": 1,
+      "expected_rgb": [
+        208,
+        96,
+        142
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/",
+    "unlocked_chapter": "/manga/kaiji-chapter-91001/",
+    "unavailable_chapter": "/manga/kaiji-chapter-91002/",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://w9.kaijimanga.com/owned-tsugi-fixture-pages/4534836110470234374/1.png",
+      "https://w9.kaijimanga.com/owned-tsugi-fixture-pages/4534836110470234374/2.png",
+      "https://w9.kaijimanga.com/owned-tsugi-fixture-pages/4534836110470234374/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}
