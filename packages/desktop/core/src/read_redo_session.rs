@@ -286,6 +286,7 @@ fn image_header(mime: &str, body: &[u8]) -> bool {
         "image/jpeg" => body.starts_with(b"\xff\xd8\xff"),
         "image/gif" => body.starts_with(b"GIF87a") || body.starts_with(b"GIF89a"),
         "image/webp" => body.starts_with(b"RIFF") && body.get(8..12) == Some(b"WEBP"),
+        "image/avif" => crate::read_runtime::reader_avif(body),
         _ => false,
     }
 }
@@ -624,6 +625,40 @@ mod tests {
         let mut oversized = valid;
         oversized["bodyBytes"] = json!(MAX_IMAGE + 1);
         assert_eq!(read_reply(&mut Cursor::new(frame(oversized, &[]))).unwrap_err(), INVALID);
+    }
+
+    #[test]
+    fn still_avif_image_frame_requires_exact_mime_owner_and_index() {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
+        let avif = STANDARD.decode("AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAKQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAEAAAABgAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAMW1kYXQSAAoJGA0+7RAQ0GhAMhoUx4eGZQIIIJ5QAAAAVYGS+JZsUuU7lHuysA==").unwrap();
+        let request = SessionRequest::Page { chapter_id:"ORIGINAL_HTML:1:2".into(), index:1 };
+        let check = |mime: &str, owner: &str, index: usize, body: &[u8]| {
+            let metadata=json!({"version":1,"seq":1,"data":{"kind":"image","chapterId":owner,
+                "index":index,"mime":mime},"error":null,"bodyBytes":body.len()});
+            validate_reply("ORIGINAL_HTML",1,&request,read_reply(&mut Cursor::new(frame(metadata,body))).unwrap()).is_ok()
+        };
+        let owner = "ORIGINAL_HTML:1:2";
+        assert!(check("image/avif",owner,1,&avif));
+        let mut compatible=avif.clone();
+        compatible[8..12].copy_from_slice(b"mif1");
+        assert!(check("image/avif",owner,1,&compatible));
+        compatible[16..20].copy_from_slice(b"heic");
+        assert!(!check("image/avif",owner,1,&compatible));
+        for brand in [b"avis",b"isom",b"heic"] {
+            let mut invalid=avif.clone();
+            invalid[8..12].copy_from_slice(brand);
+            assert!(!check("image/avif",owner,1,&invalid));
+        }
+        for size in [0_u32,1,15,17,4097,u32::MAX] {
+            let mut invalid=avif.clone();
+            invalid[..4].copy_from_slice(&size.to_be_bytes());
+            assert!(!check("image/avif",owner,1,&invalid));
+        }
+        assert!(!check("image/avif",owner,1,&avif[..32]));
+        assert!(!check("image/avif",owner,1,&avif[..15]));
+        assert!(!check("application/octet-stream",owner,1,&avif));
+        assert!(!check("image/avif","ORIGINAL_HTML:1:3",1,&avif));
+        assert!(!check("image/avif",owner,0,&avif));
     }
 
     #[test]

@@ -31,6 +31,8 @@ internal class RedoHostTest {
     private val requests = CopyOnWriteArrayList<String>()
     @Volatile private var badPage = false
     @Volatile private var failDetails = false
+    private var chapterNumber = "1"
+    private var chapterTitle = "Original chapter"
 
     private fun manga(id: String, title: String): JSONObject = JSONObject()
         .put("id", id).put("type", "manga")
@@ -43,7 +45,7 @@ internal class RedoHostTest {
 
     private fun feed(): JSONObject = JSONObject().put("result", "ok").put("total", 1)
         .put("data", JSONArray().put(JSONObject().put("id", chapterA)
-            .put("attributes", JSONObject().put("title", "Original chapter").put("chapter", "1")
+            .put("attributes", JSONObject().put("title", chapterTitle).put("chapter", chapterNumber)
                 .put("volume", "1").put("translatedLanguage", "en")
                 .put("externalUrl", JSONObject.NULL).put("publishAt", "2026-01-01T00:00:00+00:00"))
             .put("relationships", JSONArray())))
@@ -145,6 +147,10 @@ internal class RedoHostTest {
     // policy still checks each request and no source can receive network calls.
     @Test
     fun updatedMangaGekoReadsAndRestoresOriginalFixture(): Unit = runBlocking {
+        assertMangaGekoChapterFixture("1")
+    }
+
+    private suspend fun assertMangaGekoChapterFixture(chapterLabel: String): ChapterSummary {
         val domain = "www.mgeko.cc"
         val images = "original-images.example.org"
         val locator = "/manga/original-geko/"
@@ -160,7 +166,7 @@ internal class RedoHostTest {
                     .put("results_html", """<article class="comic-card"><div class="comic-card__title"><a href="$locator">Original Geko</a></div><div class="comic-card__cover"><img src="https://$images/cover.png"></div></article>"""))
                 domain to "/search/" -> """<div class="novel-item"><a href="$locator"></a><div class="novel-title">Original Geko</div><div class="novel-cover"><img src="https://$images/cover.png"></div></div>""".toResponseBody(html)
                 domain to locator -> """<div class="novel-header"><h1 class="novel-title">Original Geko</h1><div class="description">Original authored summary</div></div>""".toResponseBody(html)
-                domain to "/manga/original-geko/all-chapters/" -> """<ul class="chapter-list"><li><a href="$chapterLocator"><span class="chapter-title">1</span></a></li></ul>""".toResponseBody(html)
+                domain to "/manga/original-geko/all-chapters/" -> """<ul class="chapter-list"><li><a href="$chapterLocator"><span class="chapter-title">$chapterLabel</span></a></li></ul>""".toResponseBody(html)
                 domain to chapterLocator -> """<div id="chapter-reader"><img src="https://$images/first.png"><img src="https://$images/second.png"></div>""".toResponseBody(html)
                 images to "/cover.png", images to "/first.png", images to "/second.png" -> png.toResponseBody("image/png".toMediaType())
                 else -> throw IOException("Unexpected authored Geko request; no live access")
@@ -184,6 +190,35 @@ internal class RedoHostTest {
         assertArrayEquals(png, reopened.page(chapter.id, 0).bytes)
         assertArrayEquals(png, reopened.page(chapter.id, 1).bytes)
         assertArrayEquals(png, reopened.cover(title.id, saved).bytes)
+        for (page in 0..1) {
+            val decoded = javax.imageio.ImageIO.read(reopened.page(chapter.id, page).bytes.inputStream())
+            assertEquals(16, decoded.width)
+            assertEquals(24, decoded.height)
+        }
+        return chapter
+    }
+
+    @Test
+    fun mangaGekoOversizedOptionalChapterTitleDoesNotDiscardChapters(): Unit = runBlocking {
+        val normal = assertMangaGekoChapterFixture("1 Original label")
+        val long = assertMangaGekoChapterFixture("1 Original label " + "x".repeat(600))
+        assertEquals(normal.copy(title = null), long)
+        assertTrue(normal.title.orEmpty().contains("Original label"))
+    }
+
+    @Test
+    fun malformedUnnumberedChapterTitleRemainsRejected(): Unit = runBlocking {
+        chapterNumber = "0"
+        val session = offlineSession()
+        val title = session.first(CatalogueMode.POPULAR).items.first()
+        val normal = session.details(title.id).chapters.single()
+        assertNull(normal.number, "Unnumbered chapter fixture must exercise the grouping fallback")
+        assertEquals("Original chapter", normal.title)
+        chapterTitle += "x".repeat(600)
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { session.details(title.id) }
+        }
+        assertEquals("Invalid Reader metadata", failure.message)
         Unit
     }
 
@@ -192,7 +227,9 @@ internal class RedoHostTest {
     // not grounds to discard a valid source-local catalogue or chapter.
     private enum class ImageFault { HTTP_403, HTTP_503, MIME, INVALID, CHALLENGE }
     private fun weebFixture(author: String, fetchedPages: MutableList<String> = mutableListOf(),
-                            imageFault: ImageFault? = null, catalogueStatus: Int? = null): RedoSourceSession {
+                            imageFault: ImageFault? = null, catalogueStatus: Int? = null,
+                            chapterLabel: String = "Chapter 1",
+                            middleImage: ByteArray = png, middleMime: String = "image/png"): RedoSourceSession {
         val domain = "weebcentral.com"
         val images = "original-images.example.org"
         val html = "text/html".toMediaType()
@@ -223,12 +260,13 @@ internal class RedoHostTest {
                     """.toResponseBody(html)
                 domain to "/series/original-weeb" -> """
                     <section x-data><section><img src="https://$images/cover.png"><ul></ul></section><section><h1>Original Weeb title</h1></section></section>
-                    <div x-data><a href="/chapters/original-chapter"><span class="flex"><span>Chapter 1</span></span></a></div>
+                    <div x-data><a href="/chapters/original-chapter"><span class="flex"><span>$chapterLabel</span></span></a></div>
                     """.toResponseBody(html)
                 domain to "/chapters/original-chapter/images" -> """
                     <section x-data="scroll"><img src="https://$images/first.png"><img src="https://$images/middle.png"><img src="https://$images/last.png"></section>
                     """.toResponseBody(html)
-                images to "/cover.png", images to "/first.png", images to "/middle.png", images to "/last.png" -> png.toResponseBody("image/png".toMediaType())
+                images to "/middle.png" -> middleImage.toResponseBody(middleMime.toMediaType())
+                images to "/cover.png", images to "/first.png", images to "/last.png" -> png.toResponseBody("image/png".toMediaType())
                 else -> throw IOException("Unexpected original Weeb fixture request; no live access")
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
@@ -279,6 +317,74 @@ internal class RedoHostTest {
         assertEquals(24, javax.imageio.ImageIO.read(image.bytes.inputStream()).height)
         assertEquals(listOf("/first.png", "/middle.png", "/middle.png"), fetched)
         Unit
+    }
+
+    @Test
+    fun weebOversizedOptionalChapterTitleDoesNotDiscardChapters(): Unit = runBlocking {
+        suspend fun read(label: String): ChapterSummary {
+            val first = weebFixture("Original creator", chapterLabel = label)
+            val title = first.first(CatalogueMode.POPULAR).items.single()
+            val chapter = first.details(title.id).chapters.single()
+            val saved = first.snapshot(title.id)
+            val reopened = weebFixture("Original creator", chapterLabel = label)
+            assertEquals(chapter, reopened.restore(saved).chapters.single())
+            assertEquals(3, reopened.openChapter(title.id, chapter.id).count)
+            for (page in 0..1) {
+                val decoded = javax.imageio.ImageIO.read(reopened.page(chapter.id, page).bytes.inputStream())
+                assertEquals(16, decoded.width)
+                assertEquals(24, decoded.height)
+            }
+            return chapter
+        }
+        val normal = read("Chapter 1 Original label")
+        val long = read("Chapter 1 Original label " + "x".repeat(600))
+        assertEquals(normal.copy(title = null), long)
+        assertTrue(normal.title.orEmpty().contains("Original label"))
+    }
+
+    @Test
+    fun stillAvifUsesGenericParserPageAndRestoresWithoutAcceptingOtherFormats(): Unit = runBlocking {
+        val avif = Base64.getDecoder().decode("AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAKQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAEAAAABgAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAMW1kYXQSAAoJGA0+7RAQ0GhAMhoUx4eGZQIIIJ5QAAAAVYGS+JZsUuU7lHuysA==")
+        suspend fun opened(bytes: ByteArray, mime: String, valid: Boolean = false): Pair<RedoSourceSession, ChapterSummary> {
+            val initial = weebFixture("Original creator", middleImage = bytes, middleMime = mime)
+            val title = initial.first(CatalogueMode.POPULAR).items.single()
+            val chapter = initial.details(title.id).chapters.single()
+            val saved = initial.snapshot(title.id)
+            assertEquals(3, initial.openChapter(title.id, chapter.id).count)
+            assertArrayEquals(png, initial.page(chapter.id, 0).bytes)
+            if (valid) {
+                val middle = initial.page(chapter.id, 1)
+                assertEquals(mime, middle.mime)
+                assertArrayEquals(bytes, middle.bytes)
+            }
+            initial.closeChapter(chapter.id)
+            val restored = weebFixture("Original creator", middleImage = bytes, middleMime = mime)
+            assertEquals(chapter, restored.restore(saved).chapters.single())
+            assertEquals(3, restored.openChapter(title.id, chapter.id).count)
+            return restored to chapter
+        }
+        fun changed(bytes: ByteArray, offset: Int, brand: String): ByteArray =
+            bytes.copyOf().also { brand.toByteArray(Charsets.US_ASCII).copyInto(it, offset) }
+        val compatible = changed(avif, 8, "mif1")
+        for (bytes in listOf(avif, compatible)) {
+            val (session, chapter) = opened(bytes, "image/avif", valid = true)
+            val image = session.page(chapter.id, 1)
+            assertEquals("image/avif", image.mime)
+            assertArrayEquals(bytes, image.bytes)
+        }
+        val malformed = listOf(changed(avif, 8, "avis"), changed(avif, 8, "isom"),
+            changed(avif, 8, "heic"), changed(compatible, 16, "heic"), avif.copyOf(32),
+            avif.copyOf(15)) + listOf(0, 1, 15, 17, 4097, -1).map { size ->
+            avif.copyOf().also { java.nio.ByteBuffer.wrap(it).putInt(size) }
+        }
+        for (bytes in malformed) {
+            val (session, chapter) = opened(bytes, "image/avif")
+            val error = wireError(session, JSONObject().put("kind", "page").put("chapterId", chapter.id).put("index", 1))
+            assertEquals("invalid-image", error.getString("error"))
+        }
+        val (session, chapter) = opened(avif, "application/octet-stream")
+        val error = wireError(session, JSONObject().put("kind", "page").put("chapterId", chapter.id).put("index", 1))
+        assertEquals("unsupported-image-mime", error.getString("error"))
     }
 
     private fun wireError(session: RedoSourceSession, request: JSONObject): JSONObject {

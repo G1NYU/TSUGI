@@ -311,8 +311,13 @@ internal class RedoSourceSession private constructor(
             text(chapter.url, 4096)
             val chapterId = chapterId(fresh.id, chapter.id)
             require(indexed.put(chapterId, chapter) == null) { "Duplicate chapter identity" }
-            ChapterSummary(chapterId, chapter.title?.let { text(it, 500, true) },
-                chapter.number.takeIf { it.isFinite() && it > 0f },
+            val number = chapter.number.takeIf { it.isFinite() && it > 0f }
+            // Unnumbered chapters use their title for grouping; keep strict validation there.
+            // A malformed display label must not discard an otherwise numbered chapter.
+            ChapterSummary(chapterId, chapter.title?.let {
+                if (number != null) it.takeIf { label -> label.length <= 500 && label.none { char -> char.isISOControl() } }
+                else text(it, 500, true)
+            }, number,
                 chapter.volume.takeIf { it > 0 }, chapter.branch?.let { text(it, 500, true) },
                 chapter.scanlator?.let { text(it, 500, true) })
         }
@@ -369,7 +374,7 @@ internal class RedoSourceSession private constructor(
             val body = requireNotNull(reply.body)
             val type = body.contentType()
             val mime = type?.let { it.type + "/" + it.subtype } ?: ""
-            if (mime !in setOf("image/png", "image/jpeg", "image/gif", "image/webp"))
+            if (mime !in setOf("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"))
                 throw RedoImageException(ImageFailure.UNSUPPORTED_MIME)
             if (body.contentLength() > limit) throw RedoImageException(ImageFailure.INVALID_IMAGE)
             val bytes = body.byteStream().use { it.readNBytes(limit + 1) }
@@ -392,6 +397,19 @@ internal class RedoSourceSession private constructor(
         "image/gif" -> bytes.size >= 6 && (String(bytes, 0, 6, Charsets.US_ASCII) in setOf("GIF87a", "GIF89a"))
         "image/webp" -> bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF"
             && String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP"
+        "image/avif" -> stillAvif(bytes)
         else -> false
+    }
+
+    // Same bounded ordinary still-AVIF file-type box as the Rust Reader.
+    private fun stillAvif(bytes: ByteArray): Boolean {
+        if (bytes.size < 16) return false
+        val size = java.nio.ByteBuffer.wrap(bytes, 0, 4).int
+        if (size !in 16..4096 || size % 4 != 0 || size >= bytes.size ||
+            String(bytes, 4, 4, Charsets.US_ASCII) != "ftyp") return false
+        val major = String(bytes, 8, 4, Charsets.US_ASCII)
+        return major == "avif" || (major == "mif1" && (16 until size step 4).any {
+            String(bytes, it, 4, Charsets.US_ASCII) == "avif"
+        })
     }
 }

@@ -668,7 +668,9 @@ readerSmoke: try {
               f.active='redo-'+(++state.serial).toString(16).padStart(32,'0');
               data={identity:q.chapter,session:f.active,pageCount:2,resume:f.progress??{index:0,pageCount:2,finished:false}};
             } else if (q.kind === 'session-page' && session() && [0,1].includes(q.index)) {
-              data={path:image(),index:q.index,session:q.session};
+              const path=image();
+              (state.redoPagePaths ??= {})[path]=q.index;
+              data={path,index:q.index,session:q.session};
             } else if (q.kind === 'progress' && session() && [0,1].includes(q.index)) {
               f.progress={index:q.index,pageCount:2,finished:q.finished||!!f.progress?.finished};data=f.progress;
             } else if (q.kind === 'close-chapter') {

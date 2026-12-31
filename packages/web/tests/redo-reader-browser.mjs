@@ -9,13 +9,19 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64');
+  const avif = Buffer.from('AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAKQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAEAAAABgAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAMW1kYXQSAAoJGA0+7RAQ0GhAMhoUx4eGZQIIIJ5QAAAAVYGS+JZsUuU7lHuysA==', 'base64');
+  let avifRequests=0;
   const sourceId = 'ORIGINAL_HTML', sourceName = 'Original HTML source';
   const mangaId = sourceId + ':-9223372036854775808', chapterId = mangaId + ':71';
   try {
     await page.route('**/__tsugi_read/page/*', async route => {
-      const current = await page.evaluate(() => window.__readerFixture.lastPath);
-      await route.fulfill(new URL(route.request().url()).pathname===current
-        ? {status:200,contentType:'image/png',body:image,headers:{'cache-control':'no-store'}}
+      const path=new URL(route.request().url()).pathname;
+      const {current,index}=await page.evaluate(path=>({
+        current:window.__readerFixture.lastPath,index:window.__readerFixture.redoPagePaths?.[path]
+      }),path);
+      if(path===current&&index===1) avifRequests++;
+      await route.fulfill(path===current
+        ? {status:200,contentType:index===1?'image/avif':'image/png',body:index===1?avif:image,headers:{'cache-control':'no-store'}}
         : {status:404,body:'expired image capability'});
     });
     await page.route('**/*', route => route.request().url().startsWith(origin+'/') ? route.fallback() : route.abort());
@@ -283,7 +289,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     const reader=page.locator('.tsugi-chapter-reader');
     await reader.waitFor();
     assert.equal(await reader.getAttribute('data-mode'),'single');
-    await page.waitForFunction(()=>{const img=document.querySelector('[data-reader-page="0"] img');return img?.complete&&img.naturalWidth>0;});
+    await page.waitForFunction(()=>{const img=document.querySelector('[data-reader-page="0"] img');return img?.complete&&img.naturalWidth===16&&img.naturalHeight===24;});
     const firstSession=await page.evaluate(()=>window.__readerFixture.redoFixture.active);
     const comments=reader.locator('header').getByRole('button',{name:'Chapter comments',exact:true});
     const commentsBox=await comments.boundingBox();
@@ -295,11 +301,13 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await comments.press('Enter');
     const legacyAt=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>['chapter','page','progress','close-chapter'].includes(a.kind)).length);
     await reader.getByRole('button',{name:'Next page',exact:true}).click();
-    await page.waitForFunction(()=>{const img=document.querySelector('[data-reader-page="1"] img');return img?.complete&&img.naturalWidth>0;});
+    await page.waitForFunction(()=>{const img=document.querySelector('[data-reader-page="1"] img');return img?.complete&&img.naturalWidth===16&&img.naturalHeight===24;});
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`redo-shared-reader-${width}.png`),animations:'disabled'});
     await reader.getByRole('button',{name:'Chapters',exact:true}).first().click();
     await details.waitFor();
     await page.waitForFunction(()=>window.__readerFixture.redoFixture.active===null&&window.__readerFixture.redoFixture.progress?.index===1);
+    assert.ok(avifRequests>0,"AVIF capability served for the decoded page");
+    const avifBeforeReopen=avifRequests;
     // Reopen from catalogue, not a saved-row projection. Exact per-chapter
     // native progress must remain visible and no automatic write occurs.
     const writesBefore=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='progress').length);
@@ -318,7 +326,8 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await saved.click();
     await hero.getByRole('button',{name:'Start or resume reading',exact:true}).click();
     await reader.waitFor();
-    await page.waitForFunction(()=>{const img=document.querySelector('[data-reader-page="1"] img');return img?.complete&&img.naturalWidth>0;});
+    await page.waitForFunction(()=>{const img=document.querySelector('[data-reader-page="1"] img');return img?.complete&&img.naturalWidth===16&&img.naturalHeight===24;});
+    assert.ok(avifRequests>avifBeforeReopen,"AVIF capability served again after reopening");
     assert.notEqual(await page.evaluate(()=>window.__readerFixture.redoFixture.active),firstSession);
     await comments.press('Enter');
     assert.equal(await page.evaluate(()=>window.__readerFixture.chapterDiscussions.at(-1)?.key),record.key,'the same Kotatsu chapter keeps its thread after reopening');
