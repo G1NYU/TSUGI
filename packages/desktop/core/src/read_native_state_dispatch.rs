@@ -38,7 +38,7 @@ pub fn dispatch(state:&mut NativeReaderState, action:ReadAction, manifest_digest
         #[cfg(windows)]
         ReadAction::RemoveStore{index} => state.remove_repository(&index),
         #[cfg(windows)]
-        ReadAction::Extensions{offset,query,store,language,languages,installed,updates_only,obsolete_only,content_warning} => {
+        ReadAction::Extensions{offset,query,store,language,languages,installed,updates_only,obsolete_only,content_warning,..} => {
             let languages=languages.unwrap_or_else(||language.into_iter().collect());
             state.extension_catalogue(offset,query.as_deref().unwrap_or(""),store.as_deref(),&languages,installed,updates_only,obsolete_only,content_warning)
         }

@@ -238,10 +238,10 @@ impl NativeReaderState{
     }
     pub fn extension_catalogue(&self,offset:u32,term:&str,store:Option<&str>,languages:&[String],installed:Option<bool>,
         updates_only:bool,obsolete_only:bool,content:Option<ReadContentWarning>)->Result<Value>{
-        self.extension_catalogue_checked(offset,term,store,languages,installed,updates_only,obsolete_only,content,None)
+        self.extension_catalogue_checked(offset,term,store,languages,installed,updates_only,obsolete_only,content,None,false)
     }
     fn extension_catalogue_checked(&self,offset:u32,term:&str,store:Option<&str>,languages:&[String],installed:Option<bool>,
-        updates_only:bool,obsolete_only:bool,content:Option<ReadContentWarning>,policy:PolicyAvailability<'_>)->Result<Value>{
+        updates_only:bool,obsolete_only:bool,content:Option<ReadContentWarning>,policy:PolicyAvailability<'_>,reviewed_only:bool)->Result<Value>{
         if offset>100000||term.len()>512||languages.len()>256||languages.iter().any(|x|!language(x))
             ||term.chars().any(char::is_control){return Err("Invalid Reader extension filter.");}
         if let Some(store)=store{
@@ -281,6 +281,9 @@ impl NativeReaderState{
             }
             let warn=warning(&metadata.warning);
             if content.as_ref().is_some_and(|c|warn!=Some(match c{ReadContentWarning::Safe=>"SAFE",ReadContentWarning::Mixed=>"MIXED",ReadContentWarning::Nsfw=>"NSFW"})){continue;}
+            // Admission filtering belongs before pagination, but the unfiltered catalogue
+            // need not evaluate expensive transport descriptors for rows off the page.
+            if reviewed_only && owned.is_none() && (owned_elsewhere || ambiguous || !exact.is_some_and(|r|admissible(&pkg,r,policy))) {continue;}
             if total>=offset as usize&&nodes.len()<100{
                 let admission=if owned_elsewhere{"owned-elsewhere"}else if ambiguous{"ambiguous"}else if obsolete{"obsolete"}else if owned.is_some(){"installed"}
                     else if exact.is_some_and(|r|admissible(&pkg,r,policy)){"review-required"}else if !eligible_jar(metadata)||exact.is_some_and(|r|!transport_supported(&pkg,r,policy)){"metadata-only"}else{"untrusted"};
@@ -529,6 +532,8 @@ mod tests{
         assert_eq!(s.extension_catalogue(0,"",Some("https://legacy.invalid/repo.json"),&[],None,false,false,None).unwrap()["totalCount"],0);
         let rows=s.extension_catalogue(0,"legacy",None,&["en".into()],None,false,false,None).unwrap();
         assert_eq!(rows["nodes"][0]["admission"],"metadata-only");
+        let reviewed=s.extension_catalogue_checked(0,"legacy",None,&["en".into()],None,false,false,None,None,true).unwrap();
+        assert_eq!(reviewed["totalCount"],0);assert_eq!(reviewed["nodes"],json!([]));
         assert!(request(&s,None,"eu.kanade.tachiyomi.extension.en.legacy",&bytes("v1"),AdmissionAction::Install).is_err());
         let other_repo="https://other.invalid/index.pb";register(&mut s,other_repo,&index,true);
         assert!(request(&s,None,PKG,&bytes("v1"),AdmissionAction::Install).is_err());
@@ -588,6 +593,10 @@ mod tests{
         s.activate_verified_candidate(&candidate,&mut consent,&mut verified).unwrap();
         assert!(consent.consumed&&verified.consumed);
         assert!(s.activate_verified_candidate(&candidate,&mut consent,&mut verified).is_err());
+        let reviewed=s.extension_catalogue_checked(0,"",None,&[],None,false,false,None,None,true).unwrap();
+        assert_eq!(reviewed["totalCount"],1);assert_eq!(reviewed["nodes"][0]["pkgName"],PKG);
+        assert_eq!(reviewed["nodes"][0]["isInstalled"],true);
+        assert_eq!(s.extension_catalogue_checked(1,"",None,&[],None,false,false,None,None,true).unwrap()["nodes"],json!([]));
         let sources=s.registry_source_inventory().unwrap();
         assert_eq!(sources["totalCount"],3);
         assert!(sources["nodes"].as_array().unwrap().iter().any(|r|r["id"]==i64::MIN.to_string()));

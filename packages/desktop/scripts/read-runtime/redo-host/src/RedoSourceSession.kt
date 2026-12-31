@@ -10,6 +10,7 @@ import okhttp3.HttpUrl
 import okhttp3.Request
 import java.net.URI
 import org.jsoup.Jsoup
+import org.jsoup.HttpStatusException
 import org.koitharu.kotatsu.parsers.MangaParser
 import org.koitharu.kotatsu.parsers.model.ContentType
 import org.koitharu.kotatsu.parsers.model.Manga
@@ -49,6 +50,10 @@ internal data class TitleDetails(
 )
 internal data class PageSet(val chapterId: String, val count: Int)
 internal data class PageBytes(val mime: String, val bytes: ByteArray)
+internal enum class ImageFailure(val wireCode: String) {
+    UNSUPPORTED_MIME("unsupported-image-mime"), INVALID_IMAGE("invalid-image")
+}
+internal class RedoImageException(val failure: ImageFailure) : IllegalArgumentException("Invalid Reader image")
 
 /**
  * One reviewed source per session. Identities include their owning source
@@ -116,8 +121,11 @@ internal class RedoSourceSession private constructor(
         owned(manga.source)
         text(manga.url, 4096)
         require(manga.authors.size <= 100) { "Too many authors" }
+        // Credits are optional display metadata, not part of a title's identity.
+        // Some parsers return empty or aggregated author strings.
+        val authors = manga.authors.filter { it.length <= 500 && it.isNotBlank() && it.none { char -> char.isISOControl() } }
         return TitleSummary(titleId(manga.id), text(manga.title, 500),
-            manga.authors.map { text(it, 500) }.sorted(), manga.contentRating?.name, manga.state?.name)
+            authors.sorted(), manga.contentRating?.name, manga.state?.name)
     }
 
     private fun chooseOrder(parser: MangaParser, mode: CatalogueMode): SortOrder {
@@ -303,8 +311,13 @@ internal class RedoSourceSession private constructor(
             text(chapter.url, 4096)
             val chapterId = chapterId(fresh.id, chapter.id)
             require(indexed.put(chapterId, chapter) == null) { "Duplicate chapter identity" }
-            ChapterSummary(chapterId, chapter.title?.let { text(it, 500, true) },
-                chapter.number.takeIf { it.isFinite() && it > 0f },
+            val number = chapter.number.takeIf { it.isFinite() && it > 0f }
+            // Unnumbered chapters use their title for grouping; keep strict validation there.
+            // A malformed display label must not discard an otherwise numbered chapter.
+            ChapterSummary(chapterId, chapter.title?.let {
+                if (number != null) it.takeIf { label -> label.length <= 500 && label.none { char -> char.isISOControl() } }
+                else text(it, 500, true)
+            }, number,
                 chapter.volume.takeIf { it > 0 }, chapter.branch?.let { text(it, 500, true) },
                 chapter.scanlator?.let { text(it, 500, true) })
         }
@@ -357,14 +370,16 @@ internal class RedoSourceSession private constructor(
 
     private suspend fun fetchImage(request: Request, limit: Int): PageBytes = withContext(Dispatchers.IO) {
         context.httpClient.newCall(request).execute().use { reply ->
-            require(reply.isSuccessful) { "Image request failed" }
+            if (!reply.isSuccessful) throw HttpStatusException("Image request failed", reply.code, "")
             val body = requireNotNull(reply.body)
             val type = body.contentType()
             val mime = type?.let { it.type + "/" + it.subtype } ?: ""
-            require(mime in setOf("image/png", "image/jpeg", "image/gif", "image/webp")) { "Unsupported image" }
-            require(body.contentLength() <= limit) { "Image exceeds host limit" }
+            if (mime !in setOf("image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"))
+                throw RedoImageException(ImageFailure.UNSUPPORTED_MIME)
+            if (body.contentLength() > limit) throw RedoImageException(ImageFailure.INVALID_IMAGE)
             val bytes = body.byteStream().use { it.readNBytes(limit + 1) }
-            require(bytes.isNotEmpty() && bytes.size <= limit && imageHeader(mime, bytes)) { "Invalid image" }
+            if (bytes.isEmpty() || bytes.size > limit || !imageHeader(mime, bytes))
+                throw RedoImageException(ImageFailure.INVALID_IMAGE)
             PageBytes(mime, bytes)
         }
     }
@@ -382,6 +397,19 @@ internal class RedoSourceSession private constructor(
         "image/gif" -> bytes.size >= 6 && (String(bytes, 0, 6, Charsets.US_ASCII) in setOf("GIF87a", "GIF89a"))
         "image/webp" -> bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF"
             && String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP"
+        "image/avif" -> stillAvif(bytes)
         else -> false
+    }
+
+    // Same bounded ordinary still-AVIF file-type box as the Rust Reader.
+    private fun stillAvif(bytes: ByteArray): Boolean {
+        if (bytes.size < 16) return false
+        val size = java.nio.ByteBuffer.wrap(bytes, 0, 4).int
+        if (size !in 16..4096 || size % 4 != 0 || size >= bytes.size ||
+            String(bytes, 4, 4, Charsets.US_ASCII) != "ftyp") return false
+        val major = String(bytes, 8, 4, Charsets.US_ASCII)
+        return major == "avif" || (major == "mif1" && (16 until size step 4).any {
+            String(bytes, it, 4, Charsets.US_ASCII) == "avif"
+        })
     }
 }

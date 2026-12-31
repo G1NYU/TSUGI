@@ -12,7 +12,8 @@ public final class PackageLinkage {
             "CatalogueMode", "TitleSummary", "SavedTitle", "CatalogueBatch",
             "ChapterSummary", "TitleDetails", "PageSet", "PageBytes",
             "DesktopLoaderContext", "RedoSourceSession", "RedoSessionProtocol",
-            "RedoSessionMain", "MangaDexTransport", "RedoPublicTransport"
+            "RedoSessionMain", "MangaDexTransport", "RedoPublicTransport",
+            "ImageFailure", "RedoImageException", "RedoBrowserVerificationException"
         }) {
             Class<?> type = Class.forName(PREFIX + name, false, loader);
             type.getDeclaredConstructors();

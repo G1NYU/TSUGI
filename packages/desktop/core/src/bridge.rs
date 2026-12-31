@@ -380,7 +380,7 @@ pub enum ReadAction {
     RemoveStore { index: String },
     RefreshExtensions,
     ExtensionWebsiteStatus { package: String, version: String, store: String },
-    Extensions { offset: u32, query: Option<String>, store: Option<String>, language: Option<String>, #[serde(default)] languages: Option<Vec<String>>, installed: Option<bool>, #[serde(default)] updates_only: bool, #[serde(default)] obsolete_only: bool, content_warning: Option<ReadContentWarning> },
+    Extensions { offset: u32, query: Option<String>, store: Option<String>, language: Option<String>, #[serde(default)] languages: Option<Vec<String>>, #[serde(default)] reviewed_only: bool, installed: Option<bool>, #[serde(default)] updates_only: bool, #[serde(default)] obsolete_only: bool, content_warning: Option<ReadContentWarning> },
     InstallExtension { package: String },
     UpdateExtension { package: String },
     UninstallExtension { package: String },
@@ -505,7 +505,10 @@ mod reading_metadata_tests {
     #[test]
     fn extension_metadata_filters_preserve_old_defaults_and_accept_only_known_labels() {
         let action: ReadAction = serde_json::from_value(serde_json::json!({"kind": "extensions", "offset": 0})).unwrap();
-        assert!(matches!(action, ReadAction::Extensions { updates_only: false, obsolete_only: false, content_warning: None, .. }));
+        assert!(matches!(action, ReadAction::Extensions { updates_only: false, obsolete_only: false, reviewed_only: false, content_warning: None, .. }));
+        let reviewed:ReadAction=serde_json::from_value(serde_json::json!({"kind":"extensions","offset":0,"reviewedOnly":true})).unwrap();
+        assert!(matches!(reviewed,ReadAction::Extensions{reviewed_only:true,..}));
+        assert!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"extensions","offset":0,"reviewedOnly":"true"})).is_err());
         for (label, expected) in [("SAFE", ReadContentWarning::Safe), ("MIXED", ReadContentWarning::Mixed), ("NSFW", ReadContentWarning::Nsfw)] {
             let action: ReadAction = serde_json::from_value(serde_json::json!({"kind": "extensions", "offset": 100,
                 "contentWarning": label, "obsoleteOnly": true})).unwrap();

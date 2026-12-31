@@ -67,6 +67,7 @@ fn image(mime: &str, bytes: Vec<u8>) -> Result<PageImage, &'static str> {
     let mime = match mime {
         "image/png" => "image/png", "image/jpeg" => "image/jpeg",
         "image/gif" => "image/gif", "image/webp" => "image/webp",
+        "image/avif" => "image/avif",
         _ => return Err(INVALID),
     };
     Ok(PageImage { mime, bytes })
@@ -240,6 +241,18 @@ mod tests {
 
     fn result(value: RedoResponse) -> Value {
         match value { RedoResponse::Data(value)=>value, _=>panic!("expected metadata") }
+    }
+
+    #[test]
+    fn validated_avif_frame_keeps_static_mime_at_dispatch() {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
+        let bytes = STANDARD.decode("AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAKQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAEAAAABgAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAMW1kYXQSAAoJGA0+7RAQ0GhAMhoUx4eGZQIIIJ5QAAAAVYGS+JZsUuU7lHuysA==").unwrap();
+        let page = image("image/avif",bytes.clone()).unwrap();
+        assert_eq!(page.mime,"image/avif");
+        assert_eq!(page.bytes,bytes);
+        for invalid in ["video/mp4","image/heic","application/octet-stream","image/avif; charset=utf-8"] {
+            assert_eq!(image(invalid,bytes.clone()).err(),Some(INVALID));
+        }
     }
 
     #[test]

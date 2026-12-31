@@ -1176,7 +1176,7 @@ fn image_mime(bytes: &[u8]) -> Option<&'static str> {
 
 // Sniff a bounded, ordinary ISO BMFF file-type box, not arbitrary HEIF or video.
 // Recognize the still AVIF brand only; the WebView decoder validates the image.
-fn reader_avif(bytes: &[u8]) -> bool {
+pub(crate) fn reader_avif(bytes: &[u8]) -> bool {
     let Some(header) = bytes.get(..16) else { return false; };
     let size = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as usize;
     if header.get(4..8) != Some(b"ftyp") || !(16..=4096).contains(&size)

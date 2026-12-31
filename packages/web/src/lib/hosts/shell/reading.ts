@@ -22,7 +22,7 @@ export type ReadAction =
   | { kind: 'assign-category'; mangaId: number; categoryId: number; assigned: boolean }
   | { kind: 'add-store' | 'remove-store'; index: string }
   | { kind: 'extension-website-status'; package: string; version: string; store: string }
-  | { kind: 'extensions'; offset: number; query?: string; store?: string; language?: string; languages?: string[]; installed?: boolean; updatesOnly?: boolean; obsoleteOnly?: boolean; contentWarning?: 'SAFE' | 'MIXED' | 'NSFW' }
+  | { kind: 'extensions'; offset: number; reviewedOnly?: boolean; query?: string; store?: string; language?: string; languages?: string[]; installed?: boolean; updatesOnly?: boolean; obsoleteOnly?: boolean; contentWarning?: 'SAFE' | 'MIXED' | 'NSFW' }
   | { kind: 'install-extension' | 'update-extension' | 'uninstall-extension'; package: string }
   | { kind: 'extension-icon'; package: string }
   | { kind: 'source-preferences' | 'open-source-webview' | 'source-permissions' | 'review-source-permissions' | 'revoke-source-permissions'; source: string }
