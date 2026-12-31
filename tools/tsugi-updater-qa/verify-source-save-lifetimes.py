@@ -27,9 +27,13 @@ def path_eq(a, b):
 
 def reconstruct(raw):
     need(raw['exit_witness']=='retained_exact_kernel_handle_FILETIME_and_signal','Missing native exit witness method')
+    barrier=raw['postinstall_barrier']
+    need(barrier['result']=='armed' and barrier['install_worker_signaled'] is True and barrier['install_worker_exit']==0 and not barrier['live_before_source'] and barrier['continuous_firewall_rules']>=6,'Missing verified post-install vacant baseline / continuous firewall')
+    need(0<barrier['install_worker_created_tick']<barrier['install_worker_exit_tick']<=barrier['baseline_tick']<=barrier['observer_armed_tick']<raw['worker']['created'],'Post-install observer armed before verified install worker exit or after source worker launch')
     starts = list(canonical(raw['starts'], ('pid','parent','name','tick')))
     stops = list(canonical(raw['stops'], ('pid','name','tick')))
     samples = raw['sampled']
+    need(all(e['tick']>=barrier['observer_armed_tick'] for e in starts) and all(s['created_tick']>=barrier['observer_armed_tick'] for s in samples),'Historical installer or pre-arm process included in source scope')
     bypid = collections.defaultdict(list)
     matched = {}
     intervals = []
@@ -136,6 +140,7 @@ def self_test():
     def add(pid,parent,name,t,end,cls,path):
         raw['starts'].append({'pid':pid,'parent':parent,'name':name,'tick':t*T});raw['stops'].append({'pid':pid,'name':name,'tick':end*T})
         raw['sampled'].append({'pid':pid,'parent':parent,'name':name,'created_tick':t*T,'first_tick':(t+1)*T,'last_tick':(end-1)*T,'path':path,'classification':cls,'scope_owned':True,'hash_verified':cls=='inventory','handle_created_tick':t*T,'handle_exit_tick':end*T,'handle_signaled':True})
+    raw['postinstall_barrier']={'result':'armed','install_worker_signaled':True,'install_worker_exit':0,'live_before_source':[],'continuous_firewall_rules':6,'install_worker_created_tick':T,'install_worker_exit_tick':4*T,'baseline_tick':5*T,'observer_armed_tick':6*T}
     add(1,99,'pwsh.exe',10,95,'other','pwsh.exe')
     for phase,pid,t in [('add',2,20),('remove',3,40),('survivor',4,60)]:
         add(pid,1,'Tsugi.exe',t,t+15,'app','C:/lab/Tsugi.exe')
@@ -166,11 +171,17 @@ def self_test():
     bad=deepcopy(raw);bad['sampled'][2]['handle_created_tick']+=1000;negative.append(bad)
     bad=deepcopy(raw);bad['stops'][-1]['tick']=101*T;negative.append(bad)
     bad=deepcopy(raw);bad['sampled'][2]['handle_exit_tick']=45*T;negative.append(bad)
+    bad=deepcopy(raw);bad['postinstall_barrier']['live_before_source']=[123];negative.append(bad)
+    bad=deepcopy(raw);bad['postinstall_barrier']['install_worker_signaled']=False;negative.append(bad)
+    bad=deepcopy(raw);bad['postinstall_barrier']['install_worker_exit_tick']=7*T;negative.append(bad)
+    bad=deepcopy(raw);bad['postinstall_barrier']['observer_armed_tick']=11*T;negative.append(bad)
+    bad=deepcopy(raw);bad['postinstall_barrier']['continuous_firewall_rules']=0;negative.append(bad)
+    bad=deepcopy(raw);bad['starts'].append({'pid':55,'parent':1,'name':'TsugiLauncher.exe','tick':5*T});negative.append(bad)
     for i,bad in enumerate(negative):
         try:reconstruct(bad)
         except ValueError:continue
         raise AssertionError(f'Unsafe synthetic case {i} accepted')
-    print(f'PASS exact signaled native handle exits with absent WMI stops, sequential reuse, exact duplicate, {len(negative)} unsafe cases rejected')
+    print(f'PASS exact signaled native handle exits with absent WMI stops, sequential reuse, exact duplicate, verified post-install boundary, {len(negative)} unsafe cases rejected')
 
 if __name__=='__main__':
     if sys.argv[1:]==['--self-test']:self_test()

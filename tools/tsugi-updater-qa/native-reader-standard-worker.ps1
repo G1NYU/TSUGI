@@ -43,6 +43,7 @@ foreach ($name in @('actual-reader-restart.ps1','versioned-acceptance-common.ps1
 $targetSettings=@{}
 foreach ($key in $Settings.Keys) { $targetSettings[$key]=$Settings[$key] }
 $targetSettings['Evidence']=Join-Path $root 'worker-evidence'
+$targetSettings['Phase']='install'
 $setup=(Resolve-Path -LiteralPath $Settings.Setup).Path
 Assert-Hash $setup $Settings.SetupSha256
 $copy=Join-Path $root 'worker-temp/Tsugi-windows-x64-setup.exe'
@@ -64,10 +65,11 @@ Assert-Hash $nodeCopy $nodeHash
 $targetSettings.NodeExe=$nodeCopy
 $inputPath=Join-Path $root 'worker-input.json'
 $parent=[Diagnostics.Process]::GetCurrentProcess()
-@{
+$inputConfig=@{
     format=1; fixture_only=$true; root=$root; workerSid=$sid; parentSession=$parent.SessionId
     probeOnly=$false; settings=$targetSettings
-} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $inputPath -Encoding utf8
+}
+$inputConfig | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $inputPath -Encoding utf8
 
 $entry=Join-Path $root 'scripts/native-reader-standard-entry.ps1'
 $pwsh=(Get-Command pwsh).Source
@@ -95,7 +97,7 @@ $starts=[Collections.Generic.List[object]]::new()
 $stops=[Collections.Generic.List[object]]::new()
 $owned=[Collections.Generic.HashSet[int]]::new()
 $sampled=@{};$cdpWitness=@{};$worker=$null;$workerBorn=$null;$monitorError=$null;$sampleTimes=[Collections.Generic.List[long]]::new()
-$processHandles=@{}
+$processHandles=@{};$setupWorker=$null;$setupHandle=$null;$barrier=$null;$observerArmed=$false
 # Use SYNCHRONIZE + PROCESS_QUERY_LIMITED_INFORMATION only. Retaining the
 # exact kernel handle prevents PID reuse from being mistaken for process exit.
 Add-Type -TypeDefinition @'
@@ -271,6 +273,21 @@ function Get-LiveOwned {
   return $owner -and $owner.ReturnValue -eq 0 -and $owner.Sid -ceq $sid
  })
 }
+# Whole disposable-account and exact lab-path baseline, independently of
+# the post-install WMI ancestry set. A relevant image with unavailable owner
+# is not accepted as a clean baseline.
+function Get-DisposableLive {
+ @(Get-CimInstance Win32_Process -Filter "SessionId=$($parent.SessionId)" -Property ProcessId,Name,ExecutablePath,CommandLine,CreationDate | ForEach-Object {
+  $r=$_
+  if($r.ExecutablePath -and $r.ExecutablePath.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase)){return $r}
+  $owner=Invoke-CimMethod -InputObject $r -MethodName GetOwnerSid -ErrorAction SilentlyContinue
+  if($owner -and $owner.ReturnValue -eq 0){if($owner.Sid -ceq $sid){return $r}}
+  elseif($r.Name -match '(?i:tsugi|java|suwayomi|mihon|redosession|msedgewebview2)' -or $r.CommandLine -match '(?i:tsugi|suwayomi|mihon|redosession)'){throw 'Cannot prove ownership of relevant live runtime at setup boundary'}
+ })
+}
+function Start-StandardWorker {
+ Start-Process -FilePath $pwsh -ArgumentList @('-NoLogo','-NoProfile','-File',('"' + $entry + '"'),'-InputFile',('"' + $inputPath + '"')) -Credential $credential -LoadUserProfile -WorkingDirectory (Join-Path $root 'scripts') -PassThru
+}
 function Write-TraceEvidence {
  $maxGapMs=0
  for($i=1;$i -lt $sampleTimes.Count;$i++){$maxGapMs=[Math]::Max($maxGapMs,1000.0*($sampleTimes[$i]-$sampleTimes[$i-1])/[Diagnostics.Stopwatch]::Frequency)}
@@ -286,7 +303,7 @@ function Write-TraceEvidence {
  $rootWorker=if($worker){@{pid=$worker.Id;created=$workerBorn}}else{@{pid=0;created=0}}
  $liveIds=@(-1)
  try{$liveIds=@(Get-LiveOwned|ForEach-Object {[int]$_.ProcessId})}catch{}
- @{starts=@($starts|Where-Object {$owned.Contains($_.pid)});stops=@($stops|Where-Object {$owned.Contains($_.pid)});sampled=@($sampled.Values);cdp=$cdpWitness;worker=$rootWorker;phases=$phases;expected_java=$java;expected_exe=(Join-Path $install 'current/Tsugi.exe');expected_webviews=$webview;final_tick=[DateTime]::UtcNow.ToFileTimeUtc();live_owned_after_worker=$liveIds;actual_sample_count=$sampleTimes.Count;actual_max_sample_gap_ms=$maxGapMs;monitor_error=$monitorError;exit_witness='retained_exact_kernel_handle_FILETIME_and_signal'}|ConvertTo-Json -Depth 20|Set-Content -LiteralPath (Join-Path $evidence 'raw-process-lifecycles.json') -Encoding utf8
+ @{starts=@($starts|Where-Object {$owned.Contains($_.pid)});stops=@($stops|Where-Object {$owned.Contains($_.pid)});sampled=@($sampled.Values);cdp=$cdpWitness;worker=$rootWorker;phases=$phases;expected_java=$java;expected_exe=(Join-Path $install 'current/Tsugi.exe');expected_webviews=$webview;final_tick=[DateTime]::UtcNow.ToFileTimeUtc();live_owned_after_worker=$liveIds;actual_sample_count=$sampleTimes.Count;actual_max_sample_gap_ms=$maxGapMs;monitor_error=$monitorError;postinstall_barrier=$barrier;exit_witness='retained_exact_kernel_handle_FILETIME_and_signal'}|ConvertTo-Json -Depth 20|Set-Content -LiteralPath (Join-Path $evidence 'raw-process-lifecycles.json') -Encoding utf8
 }
 function Copy-Evidence{
  foreach($item in Get-ChildItem -LiteralPath (Join-Path $root 'worker-evidence') -File){Copy-Item -LiteralPath $item.FullName -Destination $evidence -Force}
@@ -302,9 +319,41 @@ try {
   if($program -in $webview){Add-Deny $program $userSddl}else{Add-Deny $program ''}
  }
  $rules|ConvertTo-Json -Depth 10|Set-Content -LiteralPath (Join-Path $evidence 'outbound-denials.json') -Encoding utf8
+ # The installer-only ordinary worker is separately authenticated, under
+ # the same disposable SID and continuous outbound firewall. Its process
+ # tree must be vacant before the source observer is armed. No historical
+ # installer StartTrace is dropped or substituted into the source trace.
+ $setupWorker=Start-StandardWorker
+ $setupBorn=$setupWorker.StartTime.ToUniversalTime().ToFileTimeUtc()
+ $setupHandle=[TsugiSourceProcessHandle]::Capture($setupWorker.Id,$setupBorn)
+ if(!$setupWorker.WaitForExit(300000)){throw 'Exact standard-user installation worker timed out'}
+ if($setupWorker.ExitCode -ne 0){throw 'Exact standard-user installation worker failed'}
+ $setupLife=[TsugiSourceProcessHandle]::Witness($setupHandle)
+ if($setupLife[2] -ne 1 -or $setupLife[1] -le $setupLife[0]){throw 'Installer worker has no exact signaled exit witness'}
+ $installReceipt=Join-Path $root 'worker-evidence/install-ready.json'
+ $receipt=Get-Content -LiteralPath $installReceipt -Raw|ConvertFrom-Json
+ $installToken=Get-Content -LiteralPath (Join-Path $root 'worker-evidence/standard-token.json') -Raw|ConvertFrom-Json
+ if($installToken.admin -or $installToken.sid -cne $sid -or $installToken.session -ne $parent.SessionId -or $installToken.station -cne 'WinSta0' -or $installToken.desktop -cne 'Default' -or $receipt.result -cne 'installed' -or $receipt.setup_exit -ne 0 -or $receipt.sid -cne $sid -or $receipt.profile -cne $installToken.profile -or $receipt.session -ne $parent.SessionId -or !(Same-Path $receipt.install $install) -or $receipt.candidate_commit -cne $Settings.CandidateCommit -or $receipt.setup_sha256 -cne $Settings.SetupSha256 -or $receipt.exe_sha256 -cne $Settings.ExeSha256 -or $receipt.launcher_sha256 -cne $Settings.LauncherSha256 -or $receipt.java_sha256 -cne $Settings.JavaSha256 -or $receipt.receipt_tick -le $setupLife[0] -or $receipt.receipt_tick -gt $setupLife[1]){throw 'Exact standard installer/token receipt differs'}
+ Assert-Hash (Join-Path $install 'current/Tsugi.exe') $Settings.ExeSha256
+ Assert-Hash (Join-Path $install 'TsugiLauncher.exe') $Settings.LauncherSha256
+ Assert-Hash $java $Settings.JavaSha256
+ Copy-Item -LiteralPath (Join-Path $root 'worker-evidence/standard-token.json') -Destination (Join-Path $evidence 'install-token.json')
+ Copy-Item -LiteralPath (Join-Path $root 'worker-evidence/standard-worker.log') -Destination (Join-Path $evidence 'install-worker.log')
+ $vacantClock=[Diagnostics.Stopwatch]::StartNew()
+ do{$baseline=@(Get-DisposableLive);if(!$baseline.Count){break};Start-Sleep -Milliseconds 100}while($vacantClock.ElapsedMilliseconds -lt 10000)
+ if($baseline.Count){throw 'Installer left disposable process alive before source observer'}
+ $baselineTick=[DateTime]::UtcNow.ToFileTimeUtc()
+ foreach($name in $ruleNames){$active=Get-NetFirewallRule -PolicyStore ActiveStore -Name $name;if($active.Enabled -ne 'True' -or $active.Direction -ne 'Outbound' -or $active.Action -ne 'Block'){throw 'Outbound deny ceased before source observer'}}
  $null=Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStartTrace WHERE SessionID=$($parent.SessionId)" -SourceIdentifier $startName
  $null=Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStopTrace WHERE SessionID=$($parent.SessionId)" -SourceIdentifier $stopName
- $worker=Start-Process -FilePath $pwsh -ArgumentList @('-NoLogo','-NoProfile','-File',('"' + $entry + '"'),'-InputFile',('"' + $inputPath + '"')) -Credential $credential -LoadUserProfile -WorkingDirectory (Join-Path $root 'scripts') -PassThru
+ $observerArmed=$true
+ $armedTick=[DateTime]::UtcNow.ToFileTimeUtc()
+ $barrier=@{result='armed';sid=$sid;profile=$installToken.profile;session=$parent.SessionId;candidate_commit=$Settings.CandidateCommit;setup_sha256=$Settings.SetupSha256;exe_sha256=$Settings.ExeSha256;launcher_sha256=$Settings.LauncherSha256;java_sha256=$Settings.JavaSha256;install_receipt_sha256=(File-Sha $installReceipt);install_worker_pid=$setupWorker.Id;install_worker_created_tick=$setupLife[0];install_worker_exit_tick=$setupLife[1];install_worker_signaled=$true;install_worker_exit=0;live_before_source=@();baseline_tick=$baselineTick;observer_armed_tick=$armedTick;continuous_firewall_rules=$ruleNames.Count}
+ $barrier|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $root 'source-barrier.json') -Encoding utf8
+ Copy-Item -LiteralPath (Join-Path $root 'source-barrier.json') -Destination (Join-Path $evidence 'source-barrier.json')
+ $inputConfig.settings.Phase='source'
+ $inputConfig|ConvertTo-Json -Depth 8|Set-Content -LiteralPath $inputPath -Encoding utf8
+ $worker=Start-StandardWorker
  $workerBorn=$worker.StartTime.ToUniversalTime().ToFileTimeUtc()
  $clock=[Diagnostics.Stopwatch]::StartNew()
  do{
@@ -318,13 +367,14 @@ try {
  Copy-Evidence
  if($worker.ExitCode -ne 0){throw "Actual ordinary worker returned $($worker.ExitCode)"}
  $proof=Get-Content -LiteralPath (Join-Path $evidence 'standard-token.json') -Raw|ConvertFrom-Json
- if($proof.admin -or $proof.sid -cne $sid -or $proof.session -ne $parent.SessionId -or $proof.station -cne 'WinSta0' -or $proof.desktop -cne 'Default'){throw 'Wrong actual worker token/desktop'}
+ if($proof.admin -or $proof.sid -cne $sid -or $proof.session -ne $parent.SessionId -or $proof.station -cne 'WinSta0' -or $proof.desktop -cne 'Default' -or $proof.profile -cne $installToken.profile -or $proof.localAppData -cne $installToken.localAppData){throw 'Wrong actual worker token/desktop/profile'}
  $report=Get-Content -LiteralPath (Join-Path $evidence 'installed-source-save-result.json') -Raw|ConvertFrom-Json
  if($report.result -cne 'passed' -or $report.package_commit -cne $Settings.CandidateCommit -or $report.setup_sha256 -cne $Settings.SetupSha256 -or $report.exe_sha256 -cne $Settings.ExeSha256 -or $report.launcher_sha256 -cne $Settings.LauncherSha256 -or $report.java_sha256 -cne $Settings.JavaSha256 -or $report.descriptor_sha256 -cne $Settings.DescriptorSha256 -or ($report.phases.phase -join ',') -cne 'add,remove,survivor' -or $report.phases.Count -ne 3 -or $cdpWitness.Count -ne 3){throw 'Missing exact three phase/package/window/loopback witnesses'}
  foreach($name in $ruleNames){
   $active=Get-NetFirewallRule -PolicyStore ActiveStore -Name $name
   if($active.Enabled -ne 'True' -or $active.Direction -ne 'Outbound' -or $active.Action -ne 'Block'){throw 'Outbound denial ceased to be active during acceptance'}
  }
+ if(@(Get-DisposableLive).Count){throw 'Disposable process remains after actual source worker'}
  Write-TraceEvidence
  $python=(Get-Command python.exe).Source
  & $python (Join-Path $PSScriptRoot 'verify-source-save-lifetimes.py') --self-test
@@ -355,13 +405,14 @@ finally{
    if(!$live.Count){break}
    Start-Sleep -Milliseconds 100
   }while($cleanupClock.ElapsedMilliseconds -lt 10000)
- }else{$live=@()}
+ }else{$live=@(Get-DisposableLive)}
  if($monitorError){try{Drain-Trace;Write-TraceEvidence}catch{Write-Host "Raw trace serialization failed: $($_.Exception.Message)"}}
  foreach($name in @($startName,$stopName)){Unregister-Event -SourceIdentifier $name -ErrorAction SilentlyContinue;Get-Event -SourceIdentifier $name -ErrorAction SilentlyContinue|Remove-Event}
  Copy-Evidence
  $escaped=@(Get-CimInstance Win32_Process -Filter "SessionId=$($parent.SessionId)" -Property ExecutablePath | Where-Object {$_.ExecutablePath -and $_.ExecutablePath.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase)})
  foreach($handle in $processHandles.Values){$handle.Dispose()}
- if($live.Count -or $escaped.Count){throw 'Disposable owned or exact lab processes remain. Keep denies active; discard hosted runner.'}
+ if($setupHandle){$setupHandle.Dispose()}
+ if($live.Count -or $escaped.Count -or @(Get-DisposableLive).Count){throw 'Disposable owned or exact lab processes remain. Keep denies active; discard hosted runner.'}
  foreach($name in $ruleNames){Remove-NetFirewallRule -Name $name -ErrorAction SilentlyContinue}
  if(@(foreach($name in $ruleNames){Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue}).Count){throw 'Scoped firewall deny cleanup not confirmed; discard runner'}
  'PASS exact temporary outbound denial rules removed after owned processes reaped.'|Set-Content -LiteralPath (Join-Path $evidence 'firewall-cleanup.txt') -Encoding utf8

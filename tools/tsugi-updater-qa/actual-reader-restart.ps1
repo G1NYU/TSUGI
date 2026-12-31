@@ -11,6 +11,7 @@ param(
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$DescriptorSha256,
  [Parameter(Mandatory)][string]$NodeExe,
  [Parameter(Mandatory)][string]$Evidence,
+ [Parameter(Mandatory)][ValidateSet('install','source')][string]$Phase,
  [Parameter(Mandatory)][string]$CommonScript,
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$CommonSha256
 )
@@ -38,16 +39,33 @@ $CommonScript=Under $CommonScript $lab
 $Evidence=Under $Evidence $lab
 if((Get-FileHash -LiteralPath $CommonScript -Algorithm SHA256).Hash.ToLowerInvariant() -cne $CommonSha256){throw 'Wrong pinned process utility'}
 . $CommonScript
-Assert-FreshAccount
 Assert-Hash $Setup $SetupSha256
 foreach($name in @('TSUGI_NATIVE_READER_FIXTURE_PROFILE','TSUGI_NATIVE_READER_FIXTURE_BUNDLE')){if(Test-Path ('Env:'+$name)){throw 'Unexpected fixture activation in genuine production route'}}
 $install=Join-Path $workerTemp 'installed'
-$null=Install-Verified $Setup $SetupSha256 $install
+if($Phase -ceq 'install'){
+ Assert-FreshAccount
+ $setupExit=Install-Verified $Setup $SetupSha256 $install
+ if($setupExit -ne 0){throw 'Exact installation failed'}
+}
 Assert-Registration $install '1.1.14'
 $launcher=Join-Path $install 'TsugiLauncher.exe'
 $exe=Join-Path $install 'current/Tsugi.exe'
 Assert-Hash $exe $ExeSha256
 if(!(Test-Path -LiteralPath $launcher -PathType Leaf)){throw 'Stable installed launcher absent'}
+$java=Join-Path $install 'current/reader-runtime/jre/bin/java.exe'
+Assert-Hash $launcher $LauncherSha256
+Assert-Hash $java $JavaSha256
+if($Phase -ceq 'install'){
+ @{result='installed';setup_exit=$setupExit;candidate_commit=$CandidateCommit;setup_sha256=$SetupSha256;exe_sha256=$ExeSha256;launcher_sha256=$LauncherSha256;java_sha256=$JavaSha256;sid=$identity.User.Value;profile=$profile;session=[Diagnostics.Process]::GetCurrentProcess().SessionId;install=$install;receipt_tick=[DateTime]::UtcNow.ToFileTimeUtc()}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $Evidence 'install-ready.json') -Encoding utf8
+ return
+}
+# Only the parent can write this barrier in the worker's read-only lab root.
+# The second genuine standard worker does not install or activate anything
+# until the exact installer receipt and parent acknowledgement match.
+$barrier=Get-Content -LiteralPath (Join-Path $lab 'source-barrier.json') -Raw|ConvertFrom-Json
+if($barrier.result -cne 'armed' -or $barrier.sid -cne $identity.User.Value -or $barrier.profile -cne $profile -or $barrier.session -ne [Diagnostics.Process]::GetCurrentProcess().SessionId -or $barrier.candidate_commit -cne $CandidateCommit -or $barrier.setup_sha256 -cne $SetupSha256 -or $barrier.exe_sha256 -cne $ExeSha256 -or $barrier.launcher_sha256 -cne $LauncherSha256 -or $barrier.java_sha256 -cne $JavaSha256 -or $barrier.install_worker_exit -ne 0 -or !$barrier.install_worker_signaled -or @($barrier.live_before_source).Count -ne 0 -or $barrier.observer_armed_tick -ge [Diagnostics.Process]::GetCurrentProcess().StartTime.ToUniversalTime().ToFileTimeUtc()){throw 'Missing exact post-install parent acknowledgement'}
+Assert-Hash (Join-Path $Evidence 'install-ready.json') $barrier.install_receipt_sha256
+
 $data=Join-Path $env:LOCALAPPDATA 'TSUGI'
 $legacy=Join-Path $data 'reading'
 $sentinel=Join-Path $legacy 'authored-old-reader-sentinel.dat'
