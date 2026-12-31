@@ -1,0 +1,184 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "comiciviewer",
+  "variant": "inherited_comiciviewer_search_direct_free",
+  "catalogue_mode": "search_only",
+  "unavailable_mode": "locked_metadata_refusal",
+  "source": "1153097454471755439",
+  "package": "eu.kanade.tachiyomi.extension.ja.mangalt",
+  "version_code": 106004,
+  "version_name": "1.6.4",
+  "source_ids": [
+    "1153097454471755439"
+  ],
+  "jar_sha256": "9bd4bd6f4a3456bec5d913bd8f33a4bb9a3aa8b85c074fe6090e3bab3cf724dc",
+  "jar_bytes": 243785,
+  "jar_asset_id": 950877264,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/c7833cf/tachiyomi-ja.mangalt-v1.6.4.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "c7833cf159309b52be3d6bb47d23732fadf0403b",
+    "source_and_theme_blobs": {
+      "src/ja/mangalt/build.gradle.kts": "69e0a9cafb22f5563959c758cb467c950bd9238f",
+      "src/ja/mangalt/res/mipmap-hdpi/ic_launcher.png": "8c704e49b81b56d62d272f2906306637619ed3aa",
+      "src/ja/mangalt/res/mipmap-mdpi/ic_launcher.png": "cf91c14a89854fbcb6fdec9ecb40869750379b10",
+      "src/ja/mangalt/res/mipmap-xhdpi/ic_launcher.png": "85f1911a2c3cf7b157aef98ac1edb094d008c0fb",
+      "src/ja/mangalt/res/mipmap-xxhdpi/ic_launcher.png": "62cf2dcba42b3cc96592c5556b22e35ac5dbf30b",
+      "src/ja/mangalt/res/mipmap-xxxhdpi/ic_launcher.png": "6d312648f97ac410fb75fe8f1c65c30a140a9fd4",
+      "src/ja/mangalt/src/eu/kanade/tachiyomi/extension/ja/mangalt/Mangalt.kt": "eaa76305d3780a683c17adbfd844d2582b432c69",
+      "lib-multisrc/comiciviewer/build.gradle.kts": "f8e9d685c0f27538267d368f4a4b9123dae7912e",
+      "lib-multisrc/comiciviewer/res/mipmap-hdpi/ic_launcher.png": "fd3ebed27d1ddaa907b6631d582ccf1993674c85",
+      "lib-multisrc/comiciviewer/res/mipmap-mdpi/ic_launcher.png": "5efa4c383c86354d736b110c5c116398eab3d987",
+      "lib-multisrc/comiciviewer/res/mipmap-xhdpi/ic_launcher.png": "2890f4a463676238435ac766a72e9e05555f1780",
+      "lib-multisrc/comiciviewer/res/mipmap-xxhdpi/ic_launcher.png": "5249aa952f5f5299614fd259cb3e3124f9075425",
+      "lib-multisrc/comiciviewer/res/mipmap-xxxhdpi/ic_launcher.png": "293ad4dd7c2e073cb3c4658f6e57a644203664ee",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ComiciViewer.kt": "2e02a80034b3ffcf597c040bba5f77a866e462e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Dto.kt": "461ffe2dc63c4efc0ee826473a27f9ffc37a299b",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Filters.kt": "5c4014c95e5a52ed2b139ba15ade97f66b25a7e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ImageInterceptor.kt": "fa4fb6d637072c69a954dcff6d2912a2d12b3994"
+    }
+  },
+  "metadata_origin": "https://mangalt.jp",
+  "declared_media_origin": "https://mangalt.jp",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress Search/direct-free authored callback only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Popular/latest, login, viewer, scramble, protected and paid chapters held.",
+  "required_typed_capabilities": [
+    "catalogue.search.exact_nonblank_query_page_size",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "details.exact_episode_bounds",
+    "details.locked_access_metadata",
+    "pages.direct_free_only",
+    "pages.locked_metadata_refusal",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 755439",
+    "expected_catalogue_title": "Owned fixture title 755439",
+    "exact_manga_locator": "ab37f13c0bed2",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://mangalt.jp",
+      "path": "/api/search",
+      "decoded_query": {
+        "q": "Owned fixture 755439",
+        "page": "1",
+        "size": "24"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736561726368526573756c74223a7b22736572696573223a7b22736572696573223a5b7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2261623337663133633062656432222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520373535343339222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d5d2c22746f74616c223a317d7d7d",
+      "body_sha256": "0f25dbe93bf4601d10ac8880662a10d6bbff10cddec98b6cc13894d8a68869da"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://mangalt.jp",
+      "path": "/api/episodes",
+      "decoded_query": {
+        "seriesHash": "ab37f13c0bed2",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573223a7b22657069736f646573223a5b7b22646174655075626c6973686564223a313733353638393630302c226964223a2236323762613465636632623163222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22312de291a0227d2c7b22646174655075626c6973686564223a313733353638393630302c226964223a2230353732643264316164646464222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22322de291a0227d5d2c2273756d6d617279223a7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2261623337663133633062656432222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520373535343339222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d7d7d",
+      "body_sha256": "f4715f944a23e1e2705e7f521013495af11b0380f7c171ec0cf40b7c352b39e8"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://mangalt.jp",
+      "path": "/api/series/access",
+      "decoded_query": {
+        "seriesHash": "ab37f13c0bed2",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573416363657373223a7b22657069736f64654163636573736573223a5b7b2261636365737354797065223a2266726565222c22657069736f64654964223a2236323762613465636632623163222c22686173416363657373223a747275657d2c7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2230353732643264316164646464222c22686173416363657373223a66616c73657d5d7d7d",
+      "body_sha256": "0761a6ca05081088f87fce82b6f990a910de7451572b5eb6b1c97574efaf4a0f"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://mangalt.jp",
+      "path": "/api/episodes/627ba4ecf2b1c",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a2266726565222c22657069736f64654964223a2236323762613465636632623163222c22686173416363657373223a747275657d2c22636f6e74656e74223a5b7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6d616e67616c742e6a702f6f776e65642d74737567692d666978747572652d70616765732f313135333039373435343437313735353433392f312e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6d616e67616c742e6a702f6f776e65642d74737567692d666978747572652d70616765732f313135333039373435343437313735353433392f322e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6d616e67616c742e6a702f6f776e65642d74737567692d666978747572652d70616765732f313135333039373435343437313735353433392f332e706e67222c227669657765724964223a6e756c6c7d5d2c22636f6e74656e744964223a312c22736572696573223a7b226964223a2261623337663133633062656432227d7d7d",
+      "body_sha256": "3df98145d1df6eaee08a2d5ce0cc0619b2e53dfd221175fec3fe8793c519d5fb"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://mangalt.jp",
+      "path": "/api/episodes/0572d2d1adddd",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2230353732643264316164646464222c22686173416363657373223a66616c73657d2c22636f6e74656e74223a6e756c6c2c22636f6e74656e744964223a322c22736572696573223a7b226964223a2261623337663133633062656432227d7d7d",
+      "body_sha256": "3f81af9f10ddbb98e87acaffd795fca4cd3f7b8fafeccd6481dc4a97b9c3c0c3"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://mangalt.jp",
+      "path": "/owned-tsugi-fixture-pages/1153097454471755439/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000e49444154789c63983a69011001000c62038f5c473d120000000049454e44ae426082",
+      "body_sha256": "0b5760400d02ddc4de5ed30dcca154a73d67cfdb8ae387faa2a5f320298af6a3",
+      "slot": 0,
+      "expected_rgb": [
+        149,
+        146,
+        160
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://mangalt.jp",
+      "path": "/owned-tsugi-fixture-pages/1153097454471755439/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6388883b094400099e02ff66fb20e80000000049454e44ae426082",
+      "body_sha256": "fe08c8e85e4539bb25b8b2ce23c6acbaeb5ea79c01649eb54fbe7a20ff6135bf",
+      "slot": 1,
+      "expected_rgb": [
+        88,
+        94,
+        201
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "ab37f13c0bed2",
+    "unlocked_chapter": "627ba4ecf2b1c",
+    "unavailable_chapter": "0572d2d1adddd",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://mangalt.jp/owned-tsugi-fixture-pages/1153097454471755439/1.png",
+      "https://mangalt.jp/owned-tsugi-fixture-pages/1153097454471755439/2.png",
+      "https://mangalt.jp/owned-tsugi-fixture-pages/1153097454471755439/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

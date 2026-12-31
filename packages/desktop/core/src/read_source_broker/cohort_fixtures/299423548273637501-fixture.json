@@ -1,0 +1,184 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "comiciviewer",
+  "variant": "inherited_comiciviewer_search_direct_free",
+  "catalogue_mode": "search_only",
+  "unavailable_mode": "locked_metadata_refusal",
+  "source": "299423548273637501",
+  "package": "eu.kanade.tachiyomi.extension.all.comicgrowl",
+  "version_code": 106004,
+  "version_name": "1.6.4",
+  "source_ids": [
+    "299423548273637501"
+  ],
+  "jar_sha256": "58498285b0dd059f32d60b6cc9ce296f0988b0d6cb37068ce40563806e02d4ed",
+  "jar_bytes": 254544,
+  "jar_asset_id": 950874201,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/c7833cf/tachiyomi-all.comicgrowl-v1.6.4.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "c7833cf159309b52be3d6bb47d23732fadf0403b",
+    "source_and_theme_blobs": {
+      "src/all/comicgrowl/build.gradle.kts": "bd9b6eb165b70eeab927fbd696c1319fb2d6262e",
+      "src/all/comicgrowl/res/mipmap-hdpi/ic_launcher.png": "fea67422a11ac4761bbecac7503c40736ad91aa2",
+      "src/all/comicgrowl/res/mipmap-mdpi/ic_launcher.png": "2fa5c91fbd80e4944dbf085bf0d5db129973ce1e",
+      "src/all/comicgrowl/res/mipmap-xhdpi/ic_launcher.png": "707a9099bea96b5a7e3fdf0c02823fbf620fc0ce",
+      "src/all/comicgrowl/res/mipmap-xxhdpi/ic_launcher.png": "22d46ddc1ea6129887f5cc25b225c1f03c5c984c",
+      "src/all/comicgrowl/res/mipmap-xxxhdpi/ic_launcher.png": "6d230752adb025af972f95c57e569867fd2b511f",
+      "src/all/comicgrowl/src/eu/kanade/tachiyomi/extension/all/comicgrowl/ComicGrowl.kt": "f18d74f2491b6c406bf3df4e953aeb07292b01ba",
+      "lib-multisrc/comiciviewer/build.gradle.kts": "f8e9d685c0f27538267d368f4a4b9123dae7912e",
+      "lib-multisrc/comiciviewer/res/mipmap-hdpi/ic_launcher.png": "fd3ebed27d1ddaa907b6631d582ccf1993674c85",
+      "lib-multisrc/comiciviewer/res/mipmap-mdpi/ic_launcher.png": "5efa4c383c86354d736b110c5c116398eab3d987",
+      "lib-multisrc/comiciviewer/res/mipmap-xhdpi/ic_launcher.png": "2890f4a463676238435ac766a72e9e05555f1780",
+      "lib-multisrc/comiciviewer/res/mipmap-xxhdpi/ic_launcher.png": "5249aa952f5f5299614fd259cb3e3124f9075425",
+      "lib-multisrc/comiciviewer/res/mipmap-xxxhdpi/ic_launcher.png": "293ad4dd7c2e073cb3c4658f6e57a644203664ee",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ComiciViewer.kt": "2e02a80034b3ffcf597c040bba5f77a866e462e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Dto.kt": "461ffe2dc63c4efc0ee826473a27f9ffc37a299b",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Filters.kt": "5c4014c95e5a52ed2b139ba15ade97f66b25a7e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ImageInterceptor.kt": "fa4fb6d637072c69a954dcff6d2912a2d12b3994"
+    }
+  },
+  "metadata_origin": "https://comic-growl.com",
+  "declared_media_origin": "https://comic-growl.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress Search/direct-free authored callback only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Popular/latest, login, viewer, scramble, protected and paid chapters held.",
+  "required_typed_capabilities": [
+    "catalogue.search.exact_nonblank_query_page_size",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "details.exact_episode_bounds",
+    "details.locked_access_metadata",
+    "pages.direct_free_only",
+    "pages.locked_metadata_refusal",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 637501",
+    "expected_catalogue_title": "Owned fixture title 637501",
+    "exact_manga_locator": "bd04505fd14cd",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/api/search",
+      "decoded_query": {
+        "q": "Owned fixture 637501",
+        "page": "1",
+        "size": "24"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736561726368526573756c74223a7b22736572696573223a7b22736572696573223a5b7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2262643034353035666431346364222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520363337353031222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d5d2c22746f74616c223a317d7d7d",
+      "body_sha256": "7bd5917c9c8f240660e694af01168937a313794af4f45f5e5990d87190b5d2f8"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/api/episodes",
+      "decoded_query": {
+        "seriesHash": "bd04505fd14cd",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573223a7b22657069736f646573223a5b7b22646174655075626c6973686564223a313733353638393630302c226964223a2262626637613134616464376537222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22312de291a0227d2c7b22646174655075626c6973686564223a313733353638393630302c226964223a2262653133616331383561313462222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22322de291a0227d5d2c2273756d6d617279223a7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2262643034353035666431346364222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520363337353031222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d7d7d",
+      "body_sha256": "ad0a46e13625a81230a61bd252791d22cb8d55ff35ca307209ad9d3c51ecd978"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/api/series/access",
+      "decoded_query": {
+        "seriesHash": "bd04505fd14cd",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573416363657373223a7b22657069736f64654163636573736573223a5b7b2261636365737354797065223a2266726565222c22657069736f64654964223a2262626637613134616464376537222c22686173416363657373223a747275657d2c7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2262653133616331383561313462222c22686173416363657373223a66616c73657d5d7d7d",
+      "body_sha256": "502effb2ef6cdd254f7a086a8072909160ba4898a526875ea58d91a7cfca775d"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/api/episodes/bbf7a14add7e7",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a2266726565222c22657069736f64654964223a2262626637613134616464376537222c22686173416363657373223a747275657d2c22636f6e74656e74223a5b7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f636f6d69632d67726f776c2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3239393432333534383237333633373530312f312e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f636f6d69632d67726f776c2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3239393432333534383237333633373530312f322e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f636f6d69632d67726f776c2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f3239393432333534383237333633373530312f332e706e67222c227669657765724964223a6e756c6c7d5d2c22636f6e74656e744964223a312c22736572696573223a7b226964223a2262643034353035666431346364227d7d7d",
+      "body_sha256": "86153d18e3872c66c1eb2f3e298dee1a5202c2365fbacd46d38068bc61f60240"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/api/episodes/be13ac185a14b",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2262653133616331383561313462222c22686173416363657373223a66616c73657d2c22636f6e74656e74223a6e756c6c2c22636f6e74656e744964223a322c22736572696573223a7b226964223a2262643034353035666431346364227d7d7d",
+      "body_sha256": "7678488abf8140ca4353389f45e8b0c71b694b80ace3f401672715f4b6fa983d"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/owned-tsugi-fixture-pages/299423548273637501/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6350e80b06220006a8020317f896610000000049454e44ae426082",
+      "body_sha256": "acad965152f8c5224fd597b6231be00f58b0e0ce9d38b0048a64461886283c91",
+      "slot": 0,
+      "expected_rgb": [
+        32,
+        142,
+        83
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/owned-tsugi-fixture-pages/299423548273637501/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63783b810d88000c6a0307fd6300cb0000000049454e44ae426082",
+      "body_sha256": "b526762f6f81fe64ddd4a00c47e3937e3400005cc84d933092111ddc47a3d2e4",
+      "slot": 1,
+      "expected_rgb": [
+        237,
+        144,
+        6
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "bd04505fd14cd",
+    "unlocked_chapter": "bbf7a14add7e7",
+    "unavailable_chapter": "be13ac185a14b",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://comic-growl.com/owned-tsugi-fixture-pages/299423548273637501/1.png",
+      "https://comic-growl.com/owned-tsugi-fixture-pages/299423548273637501/2.png",
+      "https://comic-growl.com/owned-tsugi-fixture-pages/299423548273637501/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

@@ -3,12 +3,12 @@
 use super::*;
 use crate::{read_native_host_runtime::NativeContainedHost,
     read_native_host_transport::{Op,broker_lab::{BrokerPlan,Target,MangaTarget,ChapterTarget,ReplayFixture}},
-    read_source_broker::{cohort_fixture::{self as f,CasePin,Fixture,CohortReplay},manifest::{load_reviewed_policy,ManifestSourceBroker,PolicyDescriptor,SourceApproval,MediaOriginApproval},profiles::StoredPageLocator},
+    read_source_broker::{cohort_fixture::{self as f,CasePin,Fixture,CohortReplay},manifest::{load_reviewed_policy,ManifestSourceBroker,PolicyDescriptor,SourceApproval,MediaOriginApproval,POPULAR},profiles::{StoredPageLocator,CatalogueMode,CatalogueTarget}},
     read_native_state::{MangaInput,ChapterInput,ChapterManifest,HostChapterTarget,offline::{validate_image,worker::DownloadManifest}}};
 use std::sync::Arc;
 use sha2::{Digest,Sha256};
 type R<T>=std::result::Result<T,&'static str>;
-const STAGES:&[&str]=&["signed_artifact","closed_full_factory","selected_source","test_metadata_approval","popular","search_exact_unique_title_locator","details_and_chapter_list","exact_manifest","first_native_decode","middle_native_decode","saved_partial_not_finished","unavailable_403_no_media","first_host_reaped","reopened_host_reaped","fresh_reopen_exact_middle","no_activation_or_durable_grant"];
+const STAGES:&[&str]=&["signed_artifact","closed_full_factory","selected_source","test_metadata_approval","catalogue_scope_verified","search_exact_unique_title_locator","details_and_chapter_list","exact_manifest","first_native_decode","middle_native_decode","saved_partial_not_finished","unavailable_exact_no_media","first_host_reaped","reopened_host_reaped","fresh_reopen_exact_middle","no_activation_or_durable_grant"];
 fn check(ok:bool,reason:&'static str)->R<()>{if ok{Ok(())}else{Err(reason)}}
 fn stage(v:&mut Value,k:&str){v["stages"][k]=json!(true);}
 fn txt<'a>(v:&'a Value,k:&str)->R<&'a str>{v[k].as_str().ok_or("host field")}
@@ -106,16 +106,24 @@ fn with_selected<T>(state:&mut NativeReaderState,runtime:Rc<TrustedRuntime>,sour
 struct Saved{mid:i32,cid:i32,token:String,digest:[u8;32],generation:u64}
 fn first(state:&mut NativeReaderState,host:&mut NativeContainedHost,b:&Arc<ManifestSourceBroker>,r:&Arc<CohortReplay>,d:&PolicyDescriptor,stop:&AtomicBool,v:&mut Value,pin:&CasePin)->R<Saved>{
     let c=&r.fixture.catalogue;let a=&r.fixture.assertions;
-    let popular=parsed(request(host,b,r,Op::Catalogue,json!({"mode":"popular","page":1}),Target::Catalogue{page:1,search:None},stop)?)?;
-    let _=choose(&popular["mangas"],&c.expected_catalogue_title,&c.exact_manga_locator)?;stage(v,"popular");
+    if r.fixture.search_only(){
+        check(d.capabilities()&POPULAR==0,"search-only policy unexpectedly allows popular")?;
+        check(b.begin_catalogue(host.actor_binding(),999,CatalogueTarget{mode:CatalogueMode::Popular,page:1},std::time::Instant::now()+Duration::from_secs(2)).is_err(),"search-only popular not refused")?;
+        check(r.stats().attempts==0,"search-only made a popular callback")?;
+    }else{
+        let popular=parsed(request(host,b,r,Op::Catalogue,json!({"mode":"popular","page":1}),Target::Catalogue{page:1,search:None},stop)?)?;
+        let _=choose(&popular["mangas"],&c.expected_catalogue_title,&c.exact_manga_locator)?;
+        v["popular_executed"]=json!(true);
+    }
+    stage(v,"catalogue_scope_verified");
     let search=parsed(request(host,b,r,Op::Catalogue,json!({"mode":"search","page":1,"query":c.query}),Target::Catalogue{page:1,search:Some(c.query.clone())},stop)?)?;
     let manga=choose(&search["mangas"],&c.expected_catalogue_title,&c.exact_manga_locator)?;
-    check(r.stats().attempts==(if c.in_memory{0}else{2})&&r.hits("Catalogue",200)==(if c.in_memory{0}else{2}),"catalogue callback cardinality")?;
+    check(r.stats().attempts==r.fixture.expected_catalogue()&&r.hits("Catalogue",200)==r.fixture.expected_catalogue(),"catalogue callback cardinality")?;
     stage(v,"search_exact_unique_title_locator");
     let locator=&c.exact_manga_locator;
     let mid=state.upsert_manga(MangaInput{source:pin.source,locator,title:txt(manga,"title")?,author:optional(manga,"author"),artist:optional(manga,"artist"),description:optional(manga,"description"),genres:&[],raw:manga.clone()})?;
     let details=parsed(request(host,b,r,Op::Manga,json!({"manga":manga,"chapters":[],"fetchDetails":true,"fetchChapters":true}),Target::Details(manga_target(locator,mid)),stop)?)?;
-    check(r.hits("Details",200)==1,"detail callback missing")?;
+    check(r.hits("Details",200)==r.fixture.expected_details(),"detail callback missing")?;
     let rows=details["chapters"].as_array().ok_or("details chapter rows")?;
     check(rows.len()==2,"chapter count")?;
     let free=choose_chapter(&details["chapters"],&a.unlocked_chapter)?;
@@ -135,8 +143,18 @@ fn first(state:&mut NativeReaderState,host:&mut NativeContainedHost,b:&Arc<Manif
     let denied_target=state.chapter_target(unavailable_id)?;
     check(&denied_target.raw==unavailable&&denied_target.source==pin.source&&denied_target.manga_locator==locator.as_str()&&denied_target.chapter_locator==a.unavailable_chapter,"exact unavailable stored identity")?;
     let before=r.hits("Image",200);let response=request(host,b,r,Op::Chapter,json!({"chapter":denied_target.raw}),Target::Pages(chapter_target(locator,mid,&denied_target.chapter_locator,unavailable_id)),stop);
-    if let Ok(bytes)=response{let parsed=parsed(bytes)?;check(parsed["pages"].as_array().is_none_or(|p|p.is_empty()),"unavailable produced pages")?;}
-    check(r.hits("Pages",403)==1&&r.hits("Pages",200)==1&&r.hits("Image",200)==before&&r.stats().expected_access_refusals==1&&r.stats().denied==0,"explicit unavailable 403 no image")?;stage(v,"unavailable_403_no_media");
+    if r.fixture.locked_metadata(){
+        // Exact memberOnlyFree source code throws on needsLogin. An ordinary
+        // empty successful manifest does not prove that specific lock refusal.
+        check(response.is_err(),"locked member-only request did not refuse")?;
+    }else if let Ok(bytes)=response{let parsed=parsed(bytes)?;check(parsed["pages"].as_array().is_none_or(|p|p.is_empty()),"unavailable produced pages")?;}
+    if r.fixture.locked_metadata(){
+        check(r.locked_metadata_hits()==1&&r.hits("Pages",403)==0&&r.hits("Pages",200)==2&&r.stats().expected_access_refusals==0,"exact Comici locked metadata refusal")?;
+    }else{
+        check(r.hits("Pages",403)==1&&r.hits("Pages",200)==1&&r.stats().expected_access_refusals==1,"explicit unavailable 403 refusal")?;
+    }
+    check(r.hits("Image",200)==before&&r.stats().denied==0&&r.stats().admitted.iter().all(|n|*n==1),"unavailable or exact per-route callback cardinality")?;
+    stage(v,"unavailable_exact_no_media");
     Ok(Saved{mid,cid,token,digest:m.digest,generation:host.actor_binding().generation})
 }
 fn reopen(state:&mut NativeReaderState,host:&mut NativeContainedHost,b:&Arc<ManifestSourceBroker>,r:&Arc<CohortReplay>,d:&PolicyDescriptor,stop:&AtomicBool,v:&mut Value,pin:&CasePin,s:&Saved)->R<()>{
@@ -150,17 +168,19 @@ fn reopen(state:&mut NativeReaderState,host:&mut NativeContainedHost,b:&Arc<Mani
     check(token!=s.token&&session["lastPageRead"]==1&&session["isRead"]==false,"resume exact partial index")?;
     check(state.verify_current_page(s.cid,&s.token,m.digest,1).is_err(),"expired native session accepted")?;
     state.verify_current_page(s.cid,token,m.digest,1)?;decode(host,b,r,d,&m,s.mid,s.cid,1,stop)?;state.record_verified_page(s.cid,token,m.digest,1)?;
-    check(r.hits("Image",200)==1&&r.image_hits(0)==0&&r.image_hits(1)==1&&r.hits("Pages",200)==1&&r.stats().denied==0&&r.stats().expected_access_refusals==0&&state.save_progress(s.cid,token,m.digest,1,true).is_err(),"reopen exact image only")?;
+    check(r.hits("Image",200)==1&&r.image_hits(0)==0&&r.image_hits(1)==1&&r.hits("Pages",200)==1&&r.locked_metadata_hits()==0&&r.stats().denied==0&&r.stats().expected_access_refusals==0&&state.save_progress(s.cid,token,m.digest,1,true).is_err(),"reopen exact image only")?;
     check(state.close_chapter(s.cid,token)?["closed"]==true,"reopen close")?;stage(v,"fresh_reopen_exact_middle");Ok(())
 }
 #[test]
 #[ignore="requires exact immutable signed distribution, ordinary hosted Windows and independently verified no-egress firewall"]
 fn actual_generic_cohort_selected_source(){
     let key=std::env::var("TSUGI_COHORT_SOURCE").expect("exact source ID");
-    let pin=f::CASES.iter().find(|p|p.source==key).expect("exact admitted authored case");
-    let mut receipt=json!({"source":pin.source,"family":pin.family,"package":pin.package,"version":pin.version,"asset_id":pin.asset_id,"jar_size":pin.size,"jar_sha256":pin.jar_sha,"fixture_sha256":pin.fixture_sha,"policy_sha256":pin.policy_sha,"live_provider":false,"rendered_ui":false,"activated":false,"stages":{"signed_artifact":false,"closed_full_factory":false,"selected_source":false,"test_metadata_approval":false,"popular":false,"search_exact_unique_title_locator":false,"details_and_chapter_list":false,"exact_manifest":false,"first_native_decode":false,"middle_native_decode":false,"saved_partial_not_finished":false,"unavailable_403_no_media":false,"first_host_reaped":false,"reopened_host_reaped":false,"fresh_reopen_exact_middle":false,"no_activation_or_durable_grant":false},"cleanup":false});
+    let pin=f::SECOND_CASES.iter().find(|p|p.source==key).expect("exact admitted authored case");
+    let mut receipt=json!({"source":pin.source,"family":pin.family,"package":pin.package,"version":pin.version,"asset_id":pin.asset_id,"jar_size":pin.size,"jar_sha256":pin.jar_sha,"fixture_sha256":pin.fixture_sha,"policy_sha256":pin.policy_sha,"live_provider":false,"rendered_ui":false,"activated":false,"popular_executed":false,"catalogue_mode":"unassigned","unavailable_mode":"unassigned","stages":{"signed_artifact":false,"closed_full_factory":false,"selected_source":false,"test_metadata_approval":false,"catalogue_scope_verified":false,"search_exact_unique_title_locator":false,"details_and_chapter_list":false,"exact_manifest":false,"first_native_decode":false,"middle_native_decode":false,"saved_partial_not_finished":false,"unavailable_exact_no_media":false,"first_host_reaped":false,"reopened_host_reaped":false,"fresh_reopen_exact_middle":false,"no_activation_or_durable_grant":false},"cleanup":false});
     let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||->R<()>{
         let data=Arc::new(Fixture::load(pin)?);
+        receipt["catalogue_mode"]=json!(if data.search_only(){"search_only"}else{"popular_and_search"});
+        receipt["unavailable_mode"]=json!(if data.locked_metadata(){"locked_metadata_refusal"}else{"http403"});
         let fixture=PathBuf::from(std::env::var_os("TSUGI_GENERIC_FACTORY_FIXTURE_ROOT").ok_or("fixture root")?);
         let runtime_root=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_RUNTIME_QA_ROOT").ok_or("runtime root")?);
         let index=bounded(&fixture,"index.json",1891428);check(index.len()==1891428&&sha(&index)==INDEX_SHA,"exact index")?;
@@ -185,7 +205,7 @@ fn actual_generic_cohort_selected_source(){
             Err(e)=>Err(e)
         };
         // Any launch or cleanup uncertainty quarantines the exclusive root.
-        check(receipt["stages"]["first_host_reaped"]==true&&(receipt["stages"]["saved_partial_not_finished"]!=true||receipt["stages"]["unavailable_403_no_media"]!=true||receipt["stages"]["reopened_host_reaped"]==true),"host cleanup uncertain")?;
+        check(receipt["stages"]["first_host_reaped"]==true&&(receipt["stages"]["saved_partial_not_finished"]!=true||receipt["stages"]["unavailable_exact_no_media"]!=true||receipt["stages"]["reopened_host_reaped"]==true),"host cleanup uncertain")?;
         drop(runtime);
         check(fs::read_to_string(&marker).ok().as_deref()==Some(token.as_str())&&fs::read(&sentinel).ok().as_deref()==Some(b"unchanged sibling".as_slice()),"owned sentinel before cleanup")?;
         let mut budget=(0,0);safe_owned_tree(&profile,&mut budget,64*1024*1024);fs::remove_dir_all(&profile).map_err(|_|"profile cleanup")?;

@@ -1,0 +1,162 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "mangathemesia",
+  "variant": "html_base_manga",
+  "source": "5160001879976399540",
+  "package": "eu.kanade.tachiyomi.extension.en.ravenscans",
+  "version_code": 106008,
+  "version_name": "1.6.8",
+  "source_ids": [
+    "5160001879976399540"
+  ],
+  "jar_sha256": "64d450995b5064cd1dee295f3238144c59172bc2a2df832ef6bc084c669a9b6e",
+  "jar_bytes": 178869,
+  "jar_asset_id": 957655296,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-1/tachiyomi-en.ravenscans-v1.6.8.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "lib-multisrc/mangathemesia/build.gradle.kts": "8940a98c38a226ab804043aa80abefd819f6207b",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesia.kt": "a29d0d80873352be90c684ea49652a730bfb444e",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaAlt.kt": "2d391383958c856f5723dfd072942684a7767fb0",
+      "lib-multisrc/mangathemesia/src/eu/kanade/tachiyomi/multisrc/mangathemesia/MangaThemesiaPaidChapterHelper.kt": "52d42803bbc63ae6da36347896d84b8199973f7f",
+      "src/en/ravenscans/build.gradle.kts": "7587e4bf38b880be2b51e6cbe9d524bc8759383c",
+      "src/en/ravenscans/src/eu/kanade/tachiyomi/extension/en/ravenscans/RavenScans.kt": "fb4485e147feb05a2ba23f716592addb7ab70fd3"
+    }
+  },
+  "metadata_origin": "https://ravenscans.org",
+  "declared_media_origin": "https://ravenscans.org",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.exact_page_and_popular_order",
+    "catalogue.exact_search_query_and_page",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "no_view_count_post_or_script_execution"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 399540",
+    "expected_catalogue_title": "Owned fixture title 399540",
+    "exact_manga_locator": "/manga/fixture-series-5160001879976399540/",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://ravenscans.org",
+      "path": "/manga/",
+      "decoded_query": {
+        "page": "1",
+        "order": "popular"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f726176656e7363616e732e6f72672f6d616e67612f666978747572652d7365726965732d353136303030313837393937363339393534302f22207469746c653d224f776e65642066697874757265207469746c6520333939353430223e3c696d67207372633d2268747470733a2f2f726176656e7363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f353136303030313837393937363339393534302f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "4f4ed38c92d117d5862adc1dc7afb214bdea8fb76b9237a13c699f4cce1b35be"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://ravenscans.org",
+      "path": "/manga/",
+      "decoded_query": {
+        "title": "Owned fixture title 399540",
+        "page": "1"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d226c697374757064223e3c64697620636c6173733d226273223e3c64697620636c6173733d22627378223e3c6120687265663d2268747470733a2f2f726176656e7363616e732e6f72672f6d616e67612f666978747572652d7365726965732d353136303030313837393937363339393534302f22207469746c653d224f776e65642066697874757265207469746c6520333939353430223e3c696d67207372633d2268747470733a2f2f726176656e7363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f353136303030313837393937363339393534302f636f7665722e706e67223e3c2f613e3c2f6469763e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "4f4ed38c92d117d5862adc1dc7afb214bdea8fb76b9237a13c699f4cce1b35be"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://ravenscans.org",
+      "path": "/manga/fixture-series-5160001879976399540/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d22626967636f6e74656e74223e3c683120636c6173733d22656e7472792d7469746c65223e4f776e65642066697874757265207469746c65203339393534303c2f68313e3c64697620636c6173733d227468756d62223e3c696d67207372633d2268747470733a2f2f726176656e7363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f353136303030313837393937363339393534302f636f7665722e706e67223e3c2f6469763e3c64697620636c6173733d2264657363223e4f726967696e616c20617574686f7265642066697874757265207265636f72642e3c2f6469763e3c64697620636c6173733d22696d70746474223e417574657572203c693e4669787475726520417574686f723c2f693e3c2f6469763e3c64697620636c6173733d22696d70746474223e41727469737465203c693e46697874757265204172746973743c2f693e3c2f6469763e3c2f6469763e3c6469762069643d22636861707465726c697374223e3c756c3e3c6c693e3c6120687265663d2268747470733a2f2f726176656e7363616e732e6f72672f666978747572652d6f70656e2d353136303030313837393937363339393534302f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030313c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6c693e3c6c693e3c6120687265663d2268747470733a2f2f726176656e7363616e732e6f72672f666978747572652d756e617661696c61626c652d353136303030313837393937363339393534302f223e3c7370616e20636c6173733d22636861707465726e756d223e436861707465722039313030323c2f7370616e3e3c7370616e20636c6173733d226368617074657264617465223e4a616e7561727920312c20323032353c2f7370616e3e3c2f613e3c2f6c693e3c2f756c3e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "f5a086f4e1a096c129431e7ce0f776d2dd9263ffc03586663e54b0ddc3228c4e"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://ravenscans.org",
+      "path": "/fixture-open-5160001879976399540/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6469762069643d2272656164657261726561223e3c696d67207372633d2268747470733a2f2f726176656e7363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f353136303030313837393937363339393534302f312e706e67223e3c696d67207372633d2268747470733a2f2f726176656e7363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f353136303030313837393937363339393534302f322e706e67223e3c696d67207372633d2268747470733a2f2f726176656e7363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f353136303030313837393937363339393534302f332e706e67223e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "e0dfcf4a0b1fdb628d8ae81757030f73c632473289e94520a1577b4a00f4623c"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://ravenscans.org",
+      "path": "/fixture-unavailable-5160001879976399540/",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f72656420756e617661696c61626c65207369626c696e673b206e6f207061676520636f6e74656e742e",
+      "body_sha256": "393c6bb9ced2b02b4bcbb596c24c02a8a3106ba273375c1081771aeccea47b60"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://ravenscans.org",
+      "path": "/owned-tsugi-fixture-pages/5160001879976399540/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63e012f4022200024a00cbca5fcd300000000049454e44ae426082",
+      "body_sha256": "a9e449801492a286b9244a78c8c0e64622aeca14cbfda4f02ee1b555479bdedf",
+      "slot": 0,
+      "expected_rgb": [
+        10,
+        17,
+        74
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://ravenscans.org",
+      "path": "/owned-tsugi-fixture-pages/5160001879976399540/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63a8be940044000bf8035bbc8b033a0000000049454e44ae426082",
+      "body_sha256": "927b5cf82e88a9667fcd5281b3d9a0b7a8f8b2cfcb87d09645d6eb5ecf035d9c",
+      "slot": 1,
+      "expected_rgb": [
+        123,
+        210,
+        96
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/manga/fixture-series-5160001879976399540/",
+    "unlocked_chapter": "/fixture-open-5160001879976399540/",
+    "unavailable_chapter": "/fixture-unavailable-5160001879976399540/",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://ravenscans.org/owned-tsugi-fixture-pages/5160001879976399540/1.png",
+      "https://ravenscans.org/owned-tsugi-fixture-pages/5160001879976399540/2.png",
+      "https://ravenscans.org/owned-tsugi-fixture-pages/5160001879976399540/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

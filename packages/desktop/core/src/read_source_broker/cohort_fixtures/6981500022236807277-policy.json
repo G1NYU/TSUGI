@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "package": "eu.kanade.tachiyomi.extension.ja.herosweb",
+  "version_code": 106004,
+  "package_sha256": "a50c3647fff0752cccdb20c7fdec1a9a1d6281d6a1a3a9a6b0ded08e8e30a506",
+  "sources": [
+    {
+      "id": "6981500022236807277",
+      "family": "declarative",
+      "rate_ms": 500,
+      "dynamic_media": true,
+      "manga_locator": "{id}",
+      "chapter_locator": "{id}",
+      "routes": [
+        {
+          "mode": "search",
+          "origin": "https://heros-web.com",
+          "path": "/api/search",
+          "query": [
+            {
+              "key": "q",
+              "value": {
+                "kind": "search"
+              }
+            },
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            },
+            {
+              "key": "size",
+              "value": {
+                "kind": "fixed",
+                "value": "24"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://heros-web.com",
+          "path": "/api/episodes",
+          "query": [
+            {
+              "key": "seriesHash",
+              "value": {
+                "kind": "manga_segment",
+                "index": 0
+              }
+            },
+            {
+              "key": "episodeFrom",
+              "value": {
+                "kind": "fixed",
+                "value": "1"
+              }
+            },
+            {
+              "key": "episodeTo",
+              "value": {
+                "kind": "fixed",
+                "value": "9999"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://heros-web.com",
+          "path": "/api/series/access",
+          "query": [
+            {
+              "key": "seriesHash",
+              "value": {
+                "kind": "manga_segment",
+                "index": 0
+              }
+            },
+            {
+              "key": "episodeFrom",
+              "value": {
+                "kind": "fixed",
+                "value": "1"
+              }
+            },
+            {
+              "key": "episodeTo",
+              "value": {
+                "kind": "fixed",
+                "value": "9999"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "pages",
+          "origin": "https://heros-web.com",
+          "path": "/api/episodes/{c0}",
+          "query": []
+        }
+      ],
+      "media": []
+    }
+  ]
+}

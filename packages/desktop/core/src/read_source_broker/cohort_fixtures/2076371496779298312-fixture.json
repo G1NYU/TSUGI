@@ -1,0 +1,181 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "keyoapp",
+  "variant": "v2_ajax_get",
+  "source": "2076371496779298312",
+  "package": "eu.kanade.tachiyomi.extension.en.asmotoon",
+  "version_code": 106039,
+  "version_name": "1.6.39",
+  "source_ids": [
+    "2076371496779298312"
+  ],
+  "jar_sha256": "9e4edcb0cc9563f5fa3c8c17dbb5e86abe4eec0b6d66004867e280b5421d49b5",
+  "jar_bytes": 195297,
+  "jar_asset_id": 957632104,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-0/tachiyomi-en.asmotoon-v1.6.39.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "lib-multisrc/keyoapp/build.gradle.kts": "a983f3dd86bec4449a9aec982f7e5a09d3b355a0",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/Filters.kt": "a5539df87d5946d54428491269f8bacbc2b89237",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/Keyoapp.kt": "0be00bd7437ea1b54ca48ad7c0082c83286b6ce7",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappBase.kt": "95734a7287f359e45b9f43da990c472d69116d31",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappLivewire.kt": "4080d8d9402d08cdaf1c3f0a7c3873632a4ff852",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappV2.kt": "b3f02972a0576ee9fc89357ef6ba7ee5dcc7fa3c",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappV2Dto.kt": "9ebf17603a67c91e6f0979a478c91eda824539cc",
+      "src/en/asmotoon/build.gradle.kts": "c19c2e817ada6c61c3f8f722b665521085cd7e64",
+      "src/en/asmotoon/src/eu/kanade/tachiyomi/extension/en/asmotoon/Asmotoon.kt": "9d7dd630448ad7e27f342b3ab0ec33494502af6b"
+    }
+  },
+  "metadata_origin": "https://asmotoon.com",
+  "declared_media_origin": "https://asmotoon.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.exact_fixed_ajax_get_and_offset20",
+    "catalogue.exact_search_query_and_offset20",
+    "details.exact_second_get_bound_manga_segment",
+    "exact_stored_chapter_segment",
+    "no_paid_chapter_override"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 298312",
+    "expected_catalogue_title": "Owned fixture title 298312",
+    "exact_manga_locator": "/fixture-series-2076371496779298312",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://asmotoon.com",
+      "path": "/",
+      "decoded_query": {
+        "_ajax": "search",
+        "sort": "popular",
+        "offset": "0"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b226861735f6d6f7265223a66616c73652c2268746d6c223a223c6120636c6173733d5c2267726f75705c2220687265663d5c2268747470733a2f2f61736d6f746f6f6e2e636f6d2f666978747572652d7365726965732d323037363337313439363737393239383331325c223e3c68323e4f776e65642066697874757265207469746c65203239383331323c2f68323e3c696d6720646174612d7372633d5c2268747470733a2f2f61736d6f746f6f6e2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323037363337313439363737393239383331322f636f7665722e706e675c223e3c2f613e227d",
+      "body_sha256": "9f654509f55c6b2f6d053c621c38e7003949bab71c72e1f141f3c98f93218a6b"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://asmotoon.com",
+      "path": "/",
+      "decoded_query": {
+        "_ajax": "search",
+        "q": "Owned fixture title 298312",
+        "offset": "0"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b226861735f6d6f7265223a66616c73652c2268746d6c223a223c6120636c6173733d5c2267726f75705c2220687265663d5c2268747470733a2f2f61736d6f746f6f6e2e636f6d2f666978747572652d7365726965732d323037363337313439363737393239383331325c223e3c68323e4f776e65642066697874757265207469746c65203239383331323c2f68323e3c696d6720646174612d7372633d5c2268747470733a2f2f61736d6f746f6f6e2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323037363337313439363737393239383331322f636f7665722e706e675c223e3c2f613e227d",
+      "body_sha256": "9f654509f55c6b2f6d053c621c38e7003949bab71c72e1f141f3c98f93218a6b"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://asmotoon.com",
+      "path": "/fixture-series-2076371496779298312",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c686561643e3c6d6574612070726f70657274793d226f673a696d6167652220636f6e74656e743d2268747470733a2f2f61736d6f746f6f6e2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323037363337313439363737393239383331322f636f7665722e706e67223e3c2f686561643e3c626f64793e3c64697620646174612d7365726965732d7569643d226f776e65642d323037363337313439363737393239383331322220646174612d7365726965732d736c75673d22666978747572652d7365726965732d32303736333731343936373739323938333132223e3c68313e4f776e65642066697874757265207469746c65203239383331323c2f68313e3c702069643d227365726965732d64657363223e4f726967696e616c20617574686f7265642066697874757265207265636f72642e3c2f703e3c7370616e3e4f6e676f696e673c2f7370616e3e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "34d3a811db4908b847bea83e1c7ecd3244c131beac2de5ad0f57b72cda82e15a"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://asmotoon.com",
+      "path": "/",
+      "decoded_query": {
+        "_chapters_html": "1",
+        "series_slug": "fixture-series-2076371496779298312"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22726f77735f68746d6c223a223c6120636c6173733d5c22636861707465722d726f775c2220687265663d5c2268747470733a2f2f61736d6f746f6f6e2e636f6d2f666978747572652d6f70656e2d323037363337313439363737393239383331325c2220646174612d63682d6c6f636b65643d5c22305c2220646174612d63682d6c6162656c3d5c22436861707465722039313030315c2220646174612d63682d646174653d5c22313733353638393630305c223e3c2f613e3c6120636c6173733d5c22636861707465722d726f775c2220687265663d5c2268747470733a2f2f61736d6f746f6f6e2e636f6d2f666978747572652d756e617661696c61626c652d323037363337313439363737393239383331325c2220646174612d63682d6c6f636b65643d5c22305c2220646174612d63682d6c6162656c3d5c22436861707465722039313030325c2220646174612d63682d646174653d5c22313733353638393630305c223e3c2f613e227d",
+      "body_sha256": "4e0fc3938d925d5c083eddcf3b2d5b1532f946ced06c1d1fc3158a824dda58dd"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://asmotoon.com",
+      "path": "/fixture-open-2076371496779298312",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6469762069643d2273747269702d726561646572223e3c696d6720636c6173733d227265616465722d7061676522207372633d2268747470733a2f2f61736d6f746f6f6e2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323037363337313439363737393239383331322f312e706e67223e3c696d6720636c6173733d227265616465722d7061676522207372633d2268747470733a2f2f61736d6f746f6f6e2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323037363337313439363737393239383331322f322e706e67223e3c696d6720636c6173733d227265616465722d7061676522207372633d2268747470733a2f2f61736d6f746f6f6e2e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f323037363337313439363737393239383331322f332e706e67223e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "6a917764ed02fb4d795ca23f52609003cc29f7976c1d1be4dde31c06f24206d5"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://asmotoon.com",
+      "path": "/fixture-unavailable-2076371496779298312",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f72656420756e617661696c61626c65207369626c696e673b206e6f207061676520636f6e74656e742e",
+      "body_sha256": "393c6bb9ced2b02b4bcbb596c24c02a8a3106ba273375c1081771aeccea47b60"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://asmotoon.com",
+      "path": "/owned-tsugi-fixture-pages/2076371496779298312/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6358b8370f88000d01039981690c7f0000000049454e44ae426082",
+      "body_sha256": "ac1d91bb18f41eb06325073c39041e96c8294e2d81c1723e6fd223fb0e56395a",
+      "slot": 0,
+      "expected_rgb": [
+        161,
+        189,
+        110
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://asmotoon.com",
+      "path": "/owned-tsugi-fixture-pages/2076371496779298312/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63d07a5c0e44000a090309cc9dfd970000000049454e44ae426082",
+      "body_sha256": "b43e880c7c7fd45fde96b6979e096ab4d0831063c42fe91969b22ef680e5a879",
+      "slot": 1,
+      "expected_rgb": [
+        42,
+        227,
+        119
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/fixture-series-2076371496779298312",
+    "unlocked_chapter": "/fixture-open-2076371496779298312",
+    "unavailable_chapter": "/fixture-unavailable-2076371496779298312",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://asmotoon.com/owned-tsugi-fixture-pages/2076371496779298312/1.png",
+      "https://asmotoon.com/owned-tsugi-fixture-pages/2076371496779298312/2.png",
+      "https://asmotoon.com/owned-tsugi-fixture-pages/2076371496779298312/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

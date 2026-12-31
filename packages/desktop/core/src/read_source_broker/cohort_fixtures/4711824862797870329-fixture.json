@@ -1,0 +1,184 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "comiciviewer",
+  "variant": "inherited_comiciviewer_search_direct_free",
+  "catalogue_mode": "search_only",
+  "unavailable_mode": "locked_metadata_refusal",
+  "source": "4711824862797870329",
+  "package": "eu.kanade.tachiyomi.extension.ja.mangacross",
+  "version_code": 106004,
+  "version_name": "1.6.4",
+  "source_ids": [
+    "4711824862797870329"
+  ],
+  "jar_sha256": "9434b9201c9add727ced8dea03abb44dfb0bc6eaea246c7f7e9c159b828c56ff",
+  "jar_bytes": 232728,
+  "jar_asset_id": 950877255,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/c7833cf/tachiyomi-ja.mangacross-v1.6.4.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "c7833cf159309b52be3d6bb47d23732fadf0403b",
+    "source_and_theme_blobs": {
+      "src/ja/championcross/build.gradle.kts": "f757c6c157a0d61fd4beee2abeaabe2439596d42",
+      "src/ja/championcross/res/mipmap-hdpi/ic_launcher.png": "4c8441b8cce96c5c5539aecbc2c80384b4c5c402",
+      "src/ja/championcross/res/mipmap-mdpi/ic_launcher.png": "cbd773ab297e60deb209f3e93a1490a762329041",
+      "src/ja/championcross/res/mipmap-xhdpi/ic_launcher.png": "f4bf6901c719b777ae8682ac46e36437c415fb46",
+      "src/ja/championcross/res/mipmap-xxhdpi/ic_launcher.png": "358a01535fac7325c887c8376872f3dffdee4238",
+      "src/ja/championcross/res/mipmap-xxxhdpi/ic_launcher.png": "21613241224f6c91324c9a699322f113198f2443",
+      "src/ja/championcross/src/eu/kanade/tachiyomi/extension/ja/championcross/ChampionCross.kt": "3c67a9b7e26b871a3a8d6009bf9282e222158220",
+      "lib-multisrc/comiciviewer/build.gradle.kts": "f8e9d685c0f27538267d368f4a4b9123dae7912e",
+      "lib-multisrc/comiciviewer/res/mipmap-hdpi/ic_launcher.png": "fd3ebed27d1ddaa907b6631d582ccf1993674c85",
+      "lib-multisrc/comiciviewer/res/mipmap-mdpi/ic_launcher.png": "5efa4c383c86354d736b110c5c116398eab3d987",
+      "lib-multisrc/comiciviewer/res/mipmap-xhdpi/ic_launcher.png": "2890f4a463676238435ac766a72e9e05555f1780",
+      "lib-multisrc/comiciviewer/res/mipmap-xxhdpi/ic_launcher.png": "5249aa952f5f5299614fd259cb3e3124f9075425",
+      "lib-multisrc/comiciviewer/res/mipmap-xxxhdpi/ic_launcher.png": "293ad4dd7c2e073cb3c4658f6e57a644203664ee",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ComiciViewer.kt": "2e02a80034b3ffcf597c040bba5f77a866e462e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Dto.kt": "461ffe2dc63c4efc0ee826473a27f9ffc37a299b",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Filters.kt": "5c4014c95e5a52ed2b139ba15ade97f66b25a7e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ImageInterceptor.kt": "fa4fb6d637072c69a954dcff6d2912a2d12b3994"
+    }
+  },
+  "metadata_origin": "https://championcross.jp",
+  "declared_media_origin": "https://championcross.jp",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress Search/direct-free authored callback only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Popular/latest, login, viewer, scramble, protected and paid chapters held.",
+  "required_typed_capabilities": [
+    "catalogue.search.exact_nonblank_query_page_size",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "details.exact_episode_bounds",
+    "details.locked_access_metadata",
+    "pages.direct_free_only",
+    "pages.locked_metadata_refusal",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 870329",
+    "expected_catalogue_title": "Owned fixture title 870329",
+    "exact_manga_locator": "1bde5e77b16f3",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://championcross.jp",
+      "path": "/api/search",
+      "decoded_query": {
+        "q": "Owned fixture 870329",
+        "page": "1",
+        "size": "24"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736561726368526573756c74223a7b22736572696573223a7b22736572696573223a5b7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2231626465356537376231366633222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520383730333239222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d5d2c22746f74616c223a317d7d7d",
+      "body_sha256": "374d40e7276962435eaa81ab844736c24edfd8f44413d89776e9ea2ee0d5fac4"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://championcross.jp",
+      "path": "/api/episodes",
+      "decoded_query": {
+        "seriesHash": "1bde5e77b16f3",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573223a7b22657069736f646573223a5b7b22646174655075626c6973686564223a313733353638393630302c226964223a2265376232643332393863623563222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22312de291a0227d2c7b22646174655075626c6973686564223a313733353638393630302c226964223a2235383631393634393663643637222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22322de291a0227d5d2c2273756d6d617279223a7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2231626465356537376231366633222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520383730333239222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d7d7d",
+      "body_sha256": "136a2be98837547d206d9a92d303bfc303ce99f6e487e144b3d475650c44ff70"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://championcross.jp",
+      "path": "/api/series/access",
+      "decoded_query": {
+        "seriesHash": "1bde5e77b16f3",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573416363657373223a7b22657069736f64654163636573736573223a5b7b2261636365737354797065223a2266726565222c22657069736f64654964223a2265376232643332393863623563222c22686173416363657373223a747275657d2c7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2235383631393634393663643637222c22686173416363657373223a66616c73657d5d7d7d",
+      "body_sha256": "2b061edbc50384f0f5fa4f2b458146c0fafd9bc6aad53bf0410820220b51d332"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://championcross.jp",
+      "path": "/api/episodes/e7b2d3298cb5c",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a2266726565222c22657069736f64654964223a2265376232643332393863623563222c22686173416363657373223a747275657d2c22636f6e74656e74223a5b7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6368616d70696f6e63726f73732e6a702f6f776e65642d74737567692d666978747572652d70616765732f343731313832343836323739373837303332392f312e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6368616d70696f6e63726f73732e6a702f6f776e65642d74737567692d666978747572652d70616765732f343731313832343836323739373837303332392f322e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6368616d70696f6e63726f73732e6a702f6f776e65642d74737567692d666978747572652d70616765732f343731313832343836323739373837303332392f332e706e67222c227669657765724964223a6e756c6c7d5d2c22636f6e74656e744964223a312c22736572696573223a7b226964223a2231626465356537376231366633227d7d7d",
+      "body_sha256": "c9a525f6758c41db816b00c3f2c4838ee4ad829f04298471b5df7ef539a9be12"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://championcross.jp",
+      "path": "/api/episodes/586196496cd67",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2235383631393634393663643637222c22686173416363657373223a66616c73657d2c22636f6e74656e74223a6e756c6c2c22636f6e74656e744964223a322c22736572696573223a7b226964223a2231626465356537376231366633227d7d7d",
+      "body_sha256": "726052463a2f6f563093891b714fa96a8e6e180eb08f375634039de437b0536c"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://championcross.jp",
+      "path": "/owned-tsugi-fixture-pages/4711824862797870329/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63687cba1688000e340427654415cc0000000049454e44ae426082",
+      "body_sha256": "f749bf03c8496a65421149f730b2535a9d8f970af809b2621a3e69f2c5233371",
+      "slot": 0,
+      "expected_rgb": [
+        129,
+        229,
+        173
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://championcross.jp",
+      "path": "/owned-tsugi-fixture-pages/4711824862797870329/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63283ffc0c88000e090441b8df97ea0000000049454e44ae426082",
+      "body_sha256": "2b25518998d4244d3db73c7ab03c0326daab57febeffe29312081e34515f48ce",
+      "slot": 1,
+      "expected_rgb": [
+        119,
+        195,
+        230
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "1bde5e77b16f3",
+    "unlocked_chapter": "e7b2d3298cb5c",
+    "unavailable_chapter": "586196496cd67",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://championcross.jp/owned-tsugi-fixture-pages/4711824862797870329/1.png",
+      "https://championcross.jp/owned-tsugi-fixture-pages/4711824862797870329/2.png",
+      "https://championcross.jp/owned-tsugi-fixture-pages/4711824862797870329/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

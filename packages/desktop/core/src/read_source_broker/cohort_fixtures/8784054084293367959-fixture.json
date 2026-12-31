@@ -1,0 +1,184 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "comiciviewer",
+  "variant": "inherited_comiciviewer_search_direct_free",
+  "catalogue_mode": "search_only",
+  "unavailable_mode": "locked_metadata_refusal",
+  "source": "8784054084293367959",
+  "package": "eu.kanade.tachiyomi.extension.ja.rimacomiplus",
+  "version_code": 106004,
+  "version_name": "1.6.4",
+  "source_ids": [
+    "8784054084293367959"
+  ],
+  "jar_sha256": "d02a1357e288c9809e2850e022759caf6b578fa754270f865d32957706c084cf",
+  "jar_bytes": 239431,
+  "jar_asset_id": 950877371,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/c7833cf/tachiyomi-ja.rimacomiplus-v1.6.4.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "c7833cf159309b52be3d6bb47d23732fadf0403b",
+    "source_and_theme_blobs": {
+      "src/ja/rimacomiplus/build.gradle.kts": "992fa87039fe15800c9aa8f6583885d83bdfa88b",
+      "src/ja/rimacomiplus/res/mipmap-hdpi/ic_launcher.png": "adc452b30b02c8742b46ddf15d6e589f17b58c73",
+      "src/ja/rimacomiplus/res/mipmap-mdpi/ic_launcher.png": "4fa29a8e1f83321785f0fd807effa28ee05805d2",
+      "src/ja/rimacomiplus/res/mipmap-xhdpi/ic_launcher.png": "46b0f7d72a5f6825b194b1349d6dc6f9be958127",
+      "src/ja/rimacomiplus/res/mipmap-xxhdpi/ic_launcher.png": "0070885e489697c7103e36b547d37d2912bca796",
+      "src/ja/rimacomiplus/res/mipmap-xxxhdpi/ic_launcher.png": "7d4eb1eeee33397fbd1d1f65fd192bf7923f7f3e",
+      "src/ja/rimacomiplus/src/eu/kanade/tachiyomi/extension/ja/rimacomiplus/RimacomiPlus.kt": "834063ce81cb5da80be8f0be1a647bf0e70d4d63",
+      "lib-multisrc/comiciviewer/build.gradle.kts": "f8e9d685c0f27538267d368f4a4b9123dae7912e",
+      "lib-multisrc/comiciviewer/res/mipmap-hdpi/ic_launcher.png": "fd3ebed27d1ddaa907b6631d582ccf1993674c85",
+      "lib-multisrc/comiciviewer/res/mipmap-mdpi/ic_launcher.png": "5efa4c383c86354d736b110c5c116398eab3d987",
+      "lib-multisrc/comiciviewer/res/mipmap-xhdpi/ic_launcher.png": "2890f4a463676238435ac766a72e9e05555f1780",
+      "lib-multisrc/comiciviewer/res/mipmap-xxhdpi/ic_launcher.png": "5249aa952f5f5299614fd259cb3e3124f9075425",
+      "lib-multisrc/comiciviewer/res/mipmap-xxxhdpi/ic_launcher.png": "293ad4dd7c2e073cb3c4658f6e57a644203664ee",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ComiciViewer.kt": "2e02a80034b3ffcf597c040bba5f77a866e462e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Dto.kt": "461ffe2dc63c4efc0ee826473a27f9ffc37a299b",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Filters.kt": "5c4014c95e5a52ed2b139ba15ade97f66b25a7e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ImageInterceptor.kt": "fa4fb6d637072c69a954dcff6d2912a2d12b3994"
+    }
+  },
+  "metadata_origin": "https://rimacomiplus.jp",
+  "declared_media_origin": "https://rimacomiplus.jp",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress Search/direct-free authored callback only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Popular/latest, login, viewer, scramble, protected and paid chapters held.",
+  "required_typed_capabilities": [
+    "catalogue.search.exact_nonblank_query_page_size",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "details.exact_episode_bounds",
+    "details.locked_access_metadata",
+    "pages.direct_free_only",
+    "pages.locked_metadata_refusal",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 367959",
+    "expected_catalogue_title": "Owned fixture title 367959",
+    "exact_manga_locator": "eeee377dbe2dd",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://rimacomiplus.jp",
+      "path": "/api/search",
+      "decoded_query": {
+        "q": "Owned fixture 367959",
+        "page": "1",
+        "size": "24"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736561726368526573756c74223a7b22736572696573223a7b22736572696573223a5b7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2265656565333737646265326464222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520333637393539222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d5d2c22746f74616c223a317d7d7d",
+      "body_sha256": "25385a7d933f2d4fa42ba1c19132e2547f208c78afa556bf77d852907ea66704"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://rimacomiplus.jp",
+      "path": "/api/episodes",
+      "decoded_query": {
+        "seriesHash": "eeee377dbe2dd",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573223a7b22657069736f646573223a5b7b22646174655075626c6973686564223a313733353638393630302c226964223a2230363931303139616337663761222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22312de291a0227d2c7b22646174655075626c6973686564223a313733353638393630302c226964223a2230313564386232613464383033222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22322de291a0227d5d2c2273756d6d617279223a7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2265656565333737646265326464222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520333637393539222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d7d7d",
+      "body_sha256": "1adbaa2cdb9ddb37906876c97bd49a031e1466c6258a51ed2708f6c4b13da948"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://rimacomiplus.jp",
+      "path": "/api/series/access",
+      "decoded_query": {
+        "seriesHash": "eeee377dbe2dd",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573416363657373223a7b22657069736f64654163636573736573223a5b7b2261636365737354797065223a2266726565222c22657069736f64654964223a2230363931303139616337663761222c22686173416363657373223a747275657d2c7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2230313564386232613464383033222c22686173416363657373223a66616c73657d5d7d7d",
+      "body_sha256": "92e2e42b532815c7ee74483336614cdb0a6665ff7d8e33bcd09baedfeb0752fe"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://rimacomiplus.jp",
+      "path": "/api/episodes/0691019ac7f7a",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a2266726565222c22657069736f64654964223a2230363931303139616337663761222c22686173416363657373223a747275657d2c22636f6e74656e74223a5b7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f72696d61636f6d69706c75732e6a702f6f776e65642d74737567692d666978747572652d70616765732f383738343035343038343239333336373935392f312e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f72696d61636f6d69706c75732e6a702f6f776e65642d74737567692d666978747572652d70616765732f383738343035343038343239333336373935392f322e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f72696d61636f6d69706c75732e6a702f6f776e65642d74737567692d666978747572652d70616765732f383738343035343038343239333336373935392f332e706e67222c227669657765724964223a6e756c6c7d5d2c22636f6e74656e744964223a312c22736572696573223a7b226964223a2265656565333737646265326464227d7d7d",
+      "body_sha256": "e3d035b3363d28dc1fd72e4a9a6310d628d25dbf63f3a66903c102bf2fdad59c"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://rimacomiplus.jp",
+      "path": "/api/episodes/015d8b2a4d803",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2230313564386232613464383033222c22686173416363657373223a66616c73657d2c22636f6e74656e74223a6e756c6c2c22636f6e74656e744964223a322c22736572696573223a7b226964223a2265656565333737646265326464227d7d7d",
+      "body_sha256": "0f9b2b04c686625118912df2bce6c9c87e67841d38b713ae2e8522973b9976cf"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://rimacomiplus.jp",
+      "path": "/owned-tsugi-fixture-pages/8784054084293367959/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6378d87f0488000fad0469e2bf0bfd0000000049454e44ae426082",
+      "body_sha256": "30c1e42a839d984f5a228ce7859271f69d160098e01a8a76b4ebbef546e96813",
+      "slot": 0,
+      "expected_rgb": [
+        225,
+        143,
+        196
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://rimacomiplus.jp",
+      "path": "/owned-tsugi-fixture-pages/8784054084293367959/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6368df1c0044000b3b03150d7f429d0000000049454e44ae426082",
+      "body_sha256": "934f088a19036177d24d09a93c1df8636f304b24267db0ac2883c05b819f5b55",
+      "slot": 1,
+      "expected_rgb": [
+        135,
+        179,
+        80
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "eeee377dbe2dd",
+    "unlocked_chapter": "0691019ac7f7a",
+    "unavailable_chapter": "015d8b2a4d803",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://rimacomiplus.jp/owned-tsugi-fixture-pages/8784054084293367959/1.png",
+      "https://rimacomiplus.jp/owned-tsugi-fixture-pages/8784054084293367959/2.png",
+      "https://rimacomiplus.jp/owned-tsugi-fixture-pages/8784054084293367959/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

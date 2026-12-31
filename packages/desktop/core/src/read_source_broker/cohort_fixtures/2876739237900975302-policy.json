@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "package": "eu.kanade.tachiyomi.extension.ja.jnbooks",
+  "version_code": 106004,
+  "package_sha256": "9b73666013e8f2ddbee89844d2e767c56b63fc7b04783417dde01a2b08371817",
+  "sources": [
+    {
+      "id": "2876739237900975302",
+      "family": "declarative",
+      "rate_ms": 500,
+      "dynamic_media": true,
+      "manga_locator": "{id}",
+      "chapter_locator": "{id}",
+      "routes": [
+        {
+          "mode": "search",
+          "origin": "https://comic.j-nbooks.jp",
+          "path": "/api/search",
+          "query": [
+            {
+              "key": "q",
+              "value": {
+                "kind": "search"
+              }
+            },
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            },
+            {
+              "key": "size",
+              "value": {
+                "kind": "fixed",
+                "value": "24"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://comic.j-nbooks.jp",
+          "path": "/api/episodes",
+          "query": [
+            {
+              "key": "seriesHash",
+              "value": {
+                "kind": "manga_segment",
+                "index": 0
+              }
+            },
+            {
+              "key": "episodeFrom",
+              "value": {
+                "kind": "fixed",
+                "value": "1"
+              }
+            },
+            {
+              "key": "episodeTo",
+              "value": {
+                "kind": "fixed",
+                "value": "9999"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://comic.j-nbooks.jp",
+          "path": "/api/series/access",
+          "query": [
+            {
+              "key": "seriesHash",
+              "value": {
+                "kind": "manga_segment",
+                "index": 0
+              }
+            },
+            {
+              "key": "episodeFrom",
+              "value": {
+                "kind": "fixed",
+                "value": "1"
+              }
+            },
+            {
+              "key": "episodeTo",
+              "value": {
+                "kind": "fixed",
+                "value": "9999"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "pages",
+          "origin": "https://comic.j-nbooks.jp",
+          "path": "/api/episodes/{c0}",
+          "query": []
+        }
+      ],
+      "media": []
+    }
+  ]
+}

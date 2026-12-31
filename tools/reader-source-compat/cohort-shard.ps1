@@ -1,6 +1,6 @@
 # TEST ONLY. Run on a fresh GitHub-hosted disposable Windows worker, not a local PC.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidateRange(0,5)][int]$Shard,
+param([Parameter(Mandatory)][ValidateRange(0,9)][int]$Shard,
       [Parameter(Mandatory)][string]$CompiledRoot,[Parameter(Mandatory)][string]$ReceiptSha,
       [Parameter(Mandatory)][string]$ExpectedSource,[Parameter(Mandatory)][string]$ExpectedTree,
       [Parameter(Mandatory)][string]$ExpectedMarker,[Parameter(Mandatory)][string]$ExpectedRun,[Parameter(Mandatory)][string]$ExpectedAttempt,
@@ -10,10 +10,10 @@ Set-StrictMode -Version Latest
 if (!$IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {throw 'Disposable hosted Windows only'}
 if ($ExpectedRun -cne $env:GITHUB_RUN_ID -or $ExpectedAttempt -cne $env:GITHUB_RUN_ATTEMPT -or $ExpectedMarker -cne $env:GITHUB_SHA -or $ReceiptSha -cnotmatch '^[a-f0-9]{64}$') {throw 'Exact same-run producer pins required'}
 $planPath=Join-Path $PSScriptRoot 'cohort-plan.json'
-if ((Get-FileHash -LiteralPath $planPath).Hash.ToLowerInvariant() -cne '852599b9a73fb8586dd66a6f371713081f1ac4b38e43b50c828fd784ff462db7') {throw 'Exact case plan mismatch'}
+if ((Get-FileHash -LiteralPath $planPath).Hash.ToLowerInvariant() -cne '740ad90595157257d236079486df6b6605585c94381de46e896b6a512eaadb16') {throw 'Exact case plan mismatch'}
 $plan=Get-Content -LiteralPath $planPath -Raw|ConvertFrom-Json
 $cases=@($plan.cases|Where-Object {$_.shard -eq $Shard})
-if ($cases.Count -ne $(if ($Shard -lt 3) {5}else{4})) {throw 'Exact shard size mismatch'}
+if ($cases.Count -ne $(if ($Shard -eq 0) {6}else{5})) {throw 'Exact shard size mismatch'}
 $receiptPath=Join-Path $CompiledRoot 'compiled-receipt.json'
 if ((Get-FileHash -LiteralPath $receiptPath).Hash.ToLowerInvariant() -cne $ReceiptSha) {throw 'Compiled producer receipt mismatch'}
 $r=Get-Content -LiteralPath $receiptPath -Raw|ConvertFrom-Json

@@ -1,0 +1,181 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "keyoapp",
+  "variant": "v2_ajax_get",
+  "source": "9063123408669132087",
+  "package": "eu.kanade.tachiyomi.extension.en.timelesstoons",
+  "version_code": 106034,
+  "version_name": "1.6.34",
+  "source_ids": [
+    "9063123408669132087"
+  ],
+  "jar_sha256": "5ff8f7303f59eea6c79dae4ebeb93704f293e09dd223a0897a608fc933d59580",
+  "jar_bytes": 211566,
+  "jar_asset_id": 957656221,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-1/tachiyomi-en.timelesstoons-v1.6.34.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "lib-multisrc/keyoapp/build.gradle.kts": "a983f3dd86bec4449a9aec982f7e5a09d3b355a0",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/Filters.kt": "a5539df87d5946d54428491269f8bacbc2b89237",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/Keyoapp.kt": "0be00bd7437ea1b54ca48ad7c0082c83286b6ce7",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappBase.kt": "95734a7287f359e45b9f43da990c472d69116d31",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappLivewire.kt": "4080d8d9402d08cdaf1c3f0a7c3873632a4ff852",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappV2.kt": "b3f02972a0576ee9fc89357ef6ba7ee5dcc7fa3c",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappV2Dto.kt": "9ebf17603a67c91e6f0979a478c91eda824539cc",
+      "src/en/timelesstoons/build.gradle.kts": "290ed241d857fd8db481ef85da6fc33d6051649e",
+      "src/en/timelesstoons/src/eu/kanade/tachiyomi/extension/en/timelesstoons/TimelessToons.kt": "1b7f8bbafb617d877818adcbb12990cf1ed5117d"
+    }
+  },
+  "metadata_origin": "https://timelesstoons.net",
+  "declared_media_origin": "https://timelesstoons.net",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.exact_fixed_ajax_get_and_offset20",
+    "catalogue.exact_search_query_and_offset20",
+    "details.exact_second_get_bound_manga_segment",
+    "exact_stored_chapter_segment",
+    "no_paid_chapter_override"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 132087",
+    "expected_catalogue_title": "Owned fixture title 132087",
+    "exact_manga_locator": "/fixture-series-9063123408669132087",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://timelesstoons.net",
+      "path": "/",
+      "decoded_query": {
+        "_ajax": "search",
+        "sort": "popular",
+        "offset": "0"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b226861735f6d6f7265223a66616c73652c2268746d6c223a223c6120636c6173733d5c2267726f75705c2220687265663d5c2268747470733a2f2f74696d656c657373746f6f6e732e6e65742f666978747572652d7365726965732d393036333132333430383636393133323038375c223e3c68323e4f776e65642066697874757265207469746c65203133323038373c2f68323e3c696d6720646174612d7372633d5c2268747470733a2f2f74696d656c657373746f6f6e732e6e65742f6f776e65642d74737567692d666978747572652d70616765732f393036333132333430383636393133323038372f636f7665722e706e675c223e3c2f613e227d",
+      "body_sha256": "2471aa98c0b5e23b38466cf568afb75d93b23db8afbba516e89c17fd35c4238b"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://timelesstoons.net",
+      "path": "/",
+      "decoded_query": {
+        "_ajax": "search",
+        "q": "Owned fixture title 132087",
+        "offset": "0"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b226861735f6d6f7265223a66616c73652c2268746d6c223a223c6120636c6173733d5c2267726f75705c2220687265663d5c2268747470733a2f2f74696d656c657373746f6f6e732e6e65742f666978747572652d7365726965732d393036333132333430383636393133323038375c223e3c68323e4f776e65642066697874757265207469746c65203133323038373c2f68323e3c696d6720646174612d7372633d5c2268747470733a2f2f74696d656c657373746f6f6e732e6e65742f6f776e65642d74737567692d666978747572652d70616765732f393036333132333430383636393133323038372f636f7665722e706e675c223e3c2f613e227d",
+      "body_sha256": "2471aa98c0b5e23b38466cf568afb75d93b23db8afbba516e89c17fd35c4238b"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://timelesstoons.net",
+      "path": "/fixture-series-9063123408669132087",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c686561643e3c6d6574612070726f70657274793d226f673a696d6167652220636f6e74656e743d2268747470733a2f2f74696d656c657373746f6f6e732e6e65742f6f776e65642d74737567692d666978747572652d70616765732f393036333132333430383636393133323038372f636f7665722e706e67223e3c2f686561643e3c626f64793e3c64697620646174612d7365726965732d7569643d226f776e65642d393036333132333430383636393133323038372220646174612d7365726965732d736c75673d22666978747572652d7365726965732d39303633313233343038363639313332303837223e3c68313e4f776e65642066697874757265207469746c65203133323038373c2f68313e3c702069643d227365726965732d64657363223e4f726967696e616c20617574686f7265642066697874757265207265636f72642e3c2f703e3c7370616e3e4f6e676f696e673c2f7370616e3e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "9dcb4b21362ab12bd88a1712d6f0b0cc930f1d8426dcf5a9a9c1a7106676e116"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://timelesstoons.net",
+      "path": "/",
+      "decoded_query": {
+        "_chapters_html": "1",
+        "series_slug": "fixture-series-9063123408669132087"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22726f77735f68746d6c223a223c6120636c6173733d5c22636861707465722d726f775c2220687265663d5c2268747470733a2f2f74696d656c657373746f6f6e732e6e65742f666978747572652d6f70656e2d393036333132333430383636393133323038375c2220646174612d63682d6c6f636b65643d5c22305c2220646174612d63682d6c6162656c3d5c22436861707465722039313030315c2220646174612d63682d646174653d5c22313733353638393630305c223e3c2f613e3c6120636c6173733d5c22636861707465722d726f775c2220687265663d5c2268747470733a2f2f74696d656c657373746f6f6e732e6e65742f666978747572652d756e617661696c61626c652d393036333132333430383636393133323038375c2220646174612d63682d6c6f636b65643d5c22305c2220646174612d63682d6c6162656c3d5c22436861707465722039313030325c2220646174612d63682d646174653d5c22313733353638393630305c223e3c2f613e227d",
+      "body_sha256": "c60638e47f359d9a16ad7af36bd2530b4d441f26417b43bee4233a4861d5002e"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://timelesstoons.net",
+      "path": "/fixture-open-9063123408669132087",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6469762069643d2273747269702d726561646572223e3c696d6720636c6173733d227265616465722d7061676522207372633d2268747470733a2f2f74696d656c657373746f6f6e732e6e65742f6f776e65642d74737567692d666978747572652d70616765732f393036333132333430383636393133323038372f312e706e67223e3c696d6720636c6173733d227265616465722d7061676522207372633d2268747470733a2f2f74696d656c657373746f6f6e732e6e65742f6f776e65642d74737567692d666978747572652d70616765732f393036333132333430383636393133323038372f322e706e67223e3c696d6720636c6173733d227265616465722d7061676522207372633d2268747470733a2f2f74696d656c657373746f6f6e732e6e65742f6f776e65642d74737567692d666978747572652d70616765732f393036333132333430383636393133323038372f332e706e67223e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "058f78b9bc148120296a7396641db7371a09c440fe8871cb3dce47cfcceac56f"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://timelesstoons.net",
+      "path": "/fixture-unavailable-9063123408669132087",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f72656420756e617661696c61626c65207369626c696e673b206e6f207061676520636f6e74656e742e",
+      "body_sha256": "393c6bb9ced2b02b4bcbb596c24c02a8a3106ba273375c1081771aeccea47b60"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://timelesstoons.net",
+      "path": "/owned-tsugi-fixture-pages/9063123408669132087/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6338e5100044000a7102b552a7660c0000000049454e44ae426082",
+      "body_sha256": "b429d795de32a3a4fb2f9b8f491824774c1f8921ec5391e1f2ae1a59806c9c87",
+      "slot": 0,
+      "expected_rgb": [
+        202,
+        64,
+        80
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://timelesstoons.net",
+      "path": "/owned-tsugi-fixture-pages/9063123408669132087/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63387f510a88000d870375849029740000000049454e44ae426082",
+      "body_sha256": "c74b9d6c20b3b1c4202c67a9d1db5b11f3cab74e8cf0456036e6d00c2608aa0e",
+      "slot": 1,
+      "expected_rgb": [
+        207,
+        209,
+        26
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/fixture-series-9063123408669132087",
+    "unlocked_chapter": "/fixture-open-9063123408669132087",
+    "unavailable_chapter": "/fixture-unavailable-9063123408669132087",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://timelesstoons.net/owned-tsugi-fixture-pages/9063123408669132087/1.png",
+      "https://timelesstoons.net/owned-tsugi-fixture-pages/9063123408669132087/2.png",
+      "https://timelesstoons.net/owned-tsugi-fixture-pages/9063123408669132087/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

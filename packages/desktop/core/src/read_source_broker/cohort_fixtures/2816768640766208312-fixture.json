@@ -1,0 +1,161 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "keyoapp",
+  "variant": "plain_html",
+  "source": "2816768640766208312",
+  "package": "eu.kanade.tachiyomi.extension.en.kewnscans",
+  "version_code": 106033,
+  "version_name": "1.6.33",
+  "source_ids": [
+    "2816768640766208312"
+  ],
+  "jar_sha256": "2b0221b68eba886a1335fc88d40511fc5cae52caeab27346205845e00e89ef46",
+  "jar_bytes": 162566,
+  "jar_asset_id": 957641204,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-0/tachiyomi-en.kewnscans-v1.6.33.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "lib-multisrc/keyoapp/build.gradle.kts": "a983f3dd86bec4449a9aec982f7e5a09d3b355a0",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/Filters.kt": "a5539df87d5946d54428491269f8bacbc2b89237",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/Keyoapp.kt": "0be00bd7437ea1b54ca48ad7c0082c83286b6ce7",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappBase.kt": "95734a7287f359e45b9f43da990c472d69116d31",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappLivewire.kt": "4080d8d9402d08cdaf1c3f0a7c3873632a4ff852",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappV2.kt": "b3f02972a0576ee9fc89357ef6ba7ee5dcc7fa3c",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappV2Dto.kt": "9ebf17603a67c91e6f0979a478c91eda824539cc",
+      "src/en/kewnscans/build.gradle.kts": "215960f42b4aa81a43820b1d208bfd480312d015",
+      "src/en/kewnscans/src/eu/kanade/tachiyomi/extension/en/kewnscans/KewnScans.kt": "4e2707382e631176b718af529d9b690eb9989e25"
+    }
+  },
+  "metadata_origin": "https://kewnscans.org",
+  "declared_media_origin": "https://cdn.keyoapp.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.exact_root_get_and_search_query",
+    "exact_stored_manga_and_chapter_segments",
+    "separate_exact_selected_media_origin",
+    "inert_cdn_metadata_parse_no_execution",
+    "no_paid_chapter_override"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 208312",
+    "expected_catalogue_title": "Owned fixture title 208312",
+    "exact_manga_locator": "/series/fixture-series-2816768640766208312",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://kewnscans.org",
+      "path": "/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6469763e506f70756c61723c2f6469763e3c6469763e3c64697620636c6173733d2267726f7570206f766572666c6f772d68696464656e2067726964223e3c646976207374796c653d226261636b67726f756e642d696d6167653a75726c282768747470733a2f2f6b65776e7363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f323831363736383634303736363230383331322f636f7665722e706e672729223e3c2f6469763e3c6120687265663d2268747470733a2f2f6b65776e7363616e732e6f72672f7365726965732f666978747572652d7365726965732d3238313637363836343037363632303833313222207469746c653d224f776e65642066697874757265207469746c6520323038333132223e4f776e65642066697874757265207469746c65203230383331323c2f613e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "fc7f579ac980a84345ea4b8f21ec1601f3a8983d3083ee1e5691d7c2a40485ca"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://kewnscans.org",
+      "path": "/series",
+      "decoded_query": {
+        "q": "Owned fixture title 208312"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6469762069643d2273656172636865645f7365726965735f70616765223e3c627574746f6e207469746c653d224f776e65642066697874757265207469746c6520323038333132223e3c646976207374796c653d226261636b67726f756e642d696d6167653a75726c282768747470733a2f2f6b65776e7363616e732e6f72672f6f776e65642d74737567692d666978747572652d70616765732f323831363736383634303736363230383331322f636f7665722e706e672729223e3c2f6469763e3c6120687265663d2268747470733a2f2f6b65776e7363616e732e6f72672f7365726965732f666978747572652d7365726965732d3238313637363836343037363632303833313222207469746c653d224f776e65642066697874757265207469746c6520323038333132223e4f776e65642066697874757265207469746c65203230383331323c2f613e3c2f627574746f6e3e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "74aa6506f7acafe672137a7dfb5e9bc083fc9aabfe34ebf0ef350503d68117ce"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://kewnscans.org",
+      "path": "/series/fixture-series-2816768640766208312",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d2267726964223e3c68313e4f776e65642066697874757265207469746c65203230383331323c2f68313e3c6469762069643d22657870616e645f636f6e74656e74223e3c703e4f726967696e616c20617574686f7265642066697874757265207265636f72642e3c2f703e3c2f6469763e3c2f6469763e3c6469762069643d226368617074657273223e3c6469763e3c6120687265663d2268747470733a2f2f6b65776e7363616e732e6f72672f7365726965732f666978747572652d7365726965732d323831363736383634303736363230383331322f666978747572652d6f70656e2d32383136373638363430373636323038333132223e3c7370616e20636c6173733d22746578742d736d223e436861707465722039313030313c2f7370616e3e3c7370616e20636c6173733d22746578742d7873223e4a616e20312c20323032353c2f7370616e3e3c2f613e3c2f6469763e3c6469763e3c6120687265663d2268747470733a2f2f6b65776e7363616e732e6f72672f7365726965732f666978747572652d7365726965732d323831363736383634303736363230383331322f666978747572652d756e617661696c61626c652d32383136373638363430373636323038333132223e3c7370616e20636c6173733d22746578742d736d223e436861707465722039313030323c2f7370616e3e3c7370616e20636c6173733d22746578742d7873223e4a616e20312c20323032353c2f7370616e3e3c2f613e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "9ae2a9dc89c27cf544672bc7b647eec788629be635c6c66bfe95990ce9245644"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://kewnscans.org",
+      "path": "/series/fixture-series-2816768640766208312/fixture-open-2816768640766208312",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c7363726970743e636f6e7374207265616c55726c203d206068747470733a2f2f63646e2e6b65796f6170702e636f6d2f75706c6f616473603b3c2f7363726970743e3c6469762069643d227061676573223e3c696d67207569643d226f776e65642d74737567692d666978747572652d70616765732f323831363736383634303736363230383331322f312e706e67223e3c696d67207569643d226f776e65642d74737567692d666978747572652d70616765732f323831363736383634303736363230383331322f322e706e67223e3c696d67207569643d226f776e65642d74737567692d666978747572652d70616765732f323831363736383634303736363230383331322f332e706e67223e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "0293f815f334eb35e29e0d7757d1ff2042ce8c08c9409d63858ed3a7fcd23c46"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://kewnscans.org",
+      "path": "/series/fixture-series-2816768640766208312/fixture-unavailable-2816768640766208312",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f72656420756e617661696c61626c65207369626c696e673b206e6f207061676520636f6e74656e742e",
+      "body_sha256": "393c6bb9ced2b02b4bcbb596c24c02a8a3106ba273375c1081771aeccea47b60"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://cdn.keyoapp.com",
+      "path": "/uploads/owned-tsugi-fixture-pages/2816768640766208312/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c633064ce02220003e7013d262378ad0000000049454e44ae426082",
+      "body_sha256": "f3b793352a6d1e5904f412d97da8ddb5fb2fb7a0494fc61d4c360f2110f49bd1",
+      "slot": 0,
+      "expected_rgb": [
+        49,
+        3,
+        106
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://cdn.keyoapp.com",
+      "path": "/uploads/owned-tsugi-fixture-pages/2816768640766208312/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000e49444154789c6378b3661310010010810495830dac9a0000000049454e44ae426082",
+      "body_sha256": "37d35ee1818cc420bb3bea8ffa35e3bf5a44fd958dfc2b4264fd3c22bb31ae4a",
+      "slot": 1,
+      "expected_rgb": [
+        236,
+        172,
+        178
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/series/fixture-series-2816768640766208312",
+    "unlocked_chapter": "/series/fixture-series-2816768640766208312/fixture-open-2816768640766208312",
+    "unavailable_chapter": "/series/fixture-series-2816768640766208312/fixture-unavailable-2816768640766208312",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://cdn.keyoapp.com/uploads/owned-tsugi-fixture-pages/2816768640766208312/1.png",
+      "https://cdn.keyoapp.com/uploads/owned-tsugi-fixture-pages/2816768640766208312/2.png",
+      "https://cdn.keyoapp.com/uploads/owned-tsugi-fixture-pages/2816768640766208312/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

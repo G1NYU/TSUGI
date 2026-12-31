@@ -1,0 +1,184 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "comiciviewer",
+  "variant": "inherited_comiciviewer_search_direct_free",
+  "catalogue_mode": "search_only",
+  "unavailable_mode": "locked_metadata_refusal",
+  "source": "1066937743995646358",
+  "package": "eu.kanade.tachiyomi.extension.ja.mangazegra",
+  "version_code": 106004,
+  "version_name": "1.6.4",
+  "source_ids": [
+    "1066937743995646358"
+  ],
+  "jar_sha256": "d9c968a8a6d60015d2c306c04ac9ee9a53b4234f779f112a19ec10c8db966f66",
+  "jar_bytes": 249893,
+  "jar_asset_id": 950877310,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/c7833cf/tachiyomi-ja.mangazegra-v1.6.4.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "c7833cf159309b52be3d6bb47d23732fadf0403b",
+    "source_and_theme_blobs": {
+      "src/ja/mangazegra/build.gradle.kts": "b0c0fb645ce8afb3382ed34a5952e86be02d0819",
+      "src/ja/mangazegra/res/mipmap-hdpi/ic_launcher.png": "0728309b5cd6263a2f9bbf09b7604b079ccc8679",
+      "src/ja/mangazegra/res/mipmap-mdpi/ic_launcher.png": "f94bfc31f5a75c9ba6d057c6785d3563ae0f466a",
+      "src/ja/mangazegra/res/mipmap-xhdpi/ic_launcher.png": "c9cbe85f50701e202553673b9eb47bdbaa21a639",
+      "src/ja/mangazegra/res/mipmap-xxhdpi/ic_launcher.png": "068c6e59706d30d82f2169980c09e1dff3d2b727",
+      "src/ja/mangazegra/res/mipmap-xxxhdpi/ic_launcher.png": "e21f81c18d81d1efdbfa61967396b04095267f9f",
+      "src/ja/mangazegra/src/eu/kanade/tachiyomi/extension/ja/mangazegra/MangaZegra.kt": "7cdfba3ebc5f9f96e9409d881e074cc8a3487276",
+      "lib-multisrc/comiciviewer/build.gradle.kts": "f8e9d685c0f27538267d368f4a4b9123dae7912e",
+      "lib-multisrc/comiciviewer/res/mipmap-hdpi/ic_launcher.png": "fd3ebed27d1ddaa907b6631d582ccf1993674c85",
+      "lib-multisrc/comiciviewer/res/mipmap-mdpi/ic_launcher.png": "5efa4c383c86354d736b110c5c116398eab3d987",
+      "lib-multisrc/comiciviewer/res/mipmap-xhdpi/ic_launcher.png": "2890f4a463676238435ac766a72e9e05555f1780",
+      "lib-multisrc/comiciviewer/res/mipmap-xxhdpi/ic_launcher.png": "5249aa952f5f5299614fd259cb3e3124f9075425",
+      "lib-multisrc/comiciviewer/res/mipmap-xxxhdpi/ic_launcher.png": "293ad4dd7c2e073cb3c4658f6e57a644203664ee",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ComiciViewer.kt": "2e02a80034b3ffcf597c040bba5f77a866e462e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Dto.kt": "461ffe2dc63c4efc0ee826473a27f9ffc37a299b",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Filters.kt": "5c4014c95e5a52ed2b139ba15ade97f66b25a7e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ImageInterceptor.kt": "fa4fb6d637072c69a954dcff6d2912a2d12b3994"
+    }
+  },
+  "metadata_origin": "https://manga-zegra.com",
+  "declared_media_origin": "https://manga-zegra.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress Search/direct-free authored callback only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Popular/latest, login, viewer, scramble, protected and paid chapters held.",
+  "required_typed_capabilities": [
+    "catalogue.search.exact_nonblank_query_page_size",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "details.exact_episode_bounds",
+    "details.locked_access_metadata",
+    "pages.direct_free_only",
+    "pages.locked_metadata_refusal",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 646358",
+    "expected_catalogue_title": "Owned fixture title 646358",
+    "exact_manga_locator": "043e5172990dc",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://manga-zegra.com",
+      "path": "/api/search",
+      "decoded_query": {
+        "q": "Owned fixture 646358",
+        "page": "1",
+        "size": "24"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736561726368526573756c74223a7b22736572696573223a7b22736572696573223a5b7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2230343365353137323939306463222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520363436333538222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d5d2c22746f74616c223a317d7d7d",
+      "body_sha256": "217aa020f99ccb6500e758477c4854b719576c2bb315abe378cf82ea68840e87"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://manga-zegra.com",
+      "path": "/api/episodes",
+      "decoded_query": {
+        "seriesHash": "043e5172990dc",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573223a7b22657069736f646573223a5b7b22646174655075626c6973686564223a313733353638393630302c226964223a2231313031333564376439656331222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22312de291a0227d2c7b22646174655075626c6973686564223a313733353638393630302c226964223a2263323231633761376662386436222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22322de291a0227d5d2c2273756d6d617279223a7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2230343365353137323939306463222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520363436333538222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d7d7d",
+      "body_sha256": "db096fe8ff320c97b3e4e3c67a573b7839a049ef54644cfa0b5d7080359904db"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://manga-zegra.com",
+      "path": "/api/series/access",
+      "decoded_query": {
+        "seriesHash": "043e5172990dc",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573416363657373223a7b22657069736f64654163636573736573223a5b7b2261636365737354797065223a2266726565222c22657069736f64654964223a2231313031333564376439656331222c22686173416363657373223a747275657d2c7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2263323231633761376662386436222c22686173416363657373223a66616c73657d5d7d7d",
+      "body_sha256": "c6b2785171f64dfc054043bf3c8adf8da1a01443847226e2a9a78d198fc29b9b"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://manga-zegra.com",
+      "path": "/api/episodes/110135d7d9ec1",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a2266726565222c22657069736f64654964223a2231313031333564376439656331222c22686173416363657373223a747275657d2c22636f6e74656e74223a5b7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6d616e67612d7a656772612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313036363933373734333939353634363335382f312e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6d616e67612d7a656772612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313036363933373734333939353634363335382f322e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6d616e67612d7a656772612e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f313036363933373734333939353634363335382f332e706e67222c227669657765724964223a6e756c6c7d5d2c22636f6e74656e744964223a312c22736572696573223a7b226964223a2230343365353137323939306463227d7d7d",
+      "body_sha256": "2a26e2c6fe6d9b19cadabb58aa3a7be5a5f1ea0f3036e1273208bd2e46ca93de"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://manga-zegra.com",
+      "path": "/api/episodes/c221c7a7fb8d6",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2263323231633761376662386436222c22686173416363657373223a66616c73657d2c22636f6e74656e74223a6e756c6c2c22636f6e74656e744964223a322c22736572696573223a7b226964223a2230343365353137323939306463227d7d7d",
+      "body_sha256": "398cdefb5335ea443f9f56d4c9b538e7125f9edc4c6786a945afe8a0433365d2"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://manga-zegra.com",
+      "path": "/owned-tsugi-fixture-pages/1066937743995646358/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6368e4ec0522000790022f92092ef20000000049454e44ae426082",
+      "body_sha256": "e7104e79fd1d4f1dfcb22ea0fd8243dcaae295f90e390e88cba55dd0a33720a2",
+      "slot": 0,
+      "expected_rgb": [
+        129,
+        9,
+        141
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://manga-zegra.com",
+      "path": "/owned-tsugi-fixture-pages/1066937743995646358/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000e49444154789c6338b8ff11100100107304c5549d4bd00000000049454e44ae426082",
+      "body_sha256": "02b4fed2296e308f06b622279cce4756c9ad7a3d390bafeb116cde50755357cf",
+      "slot": 1,
+      "expected_rgb": [
+        193,
+        191,
+        226
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "043e5172990dc",
+    "unlocked_chapter": "110135d7d9ec1",
+    "unavailable_chapter": "c221c7a7fb8d6",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://manga-zegra.com/owned-tsugi-fixture-pages/1066937743995646358/1.png",
+      "https://manga-zegra.com/owned-tsugi-fixture-pages/1066937743995646358/2.png",
+      "https://manga-zegra.com/owned-tsugi-fixture-pages/1066937743995646358/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

@@ -1,0 +1,184 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "comiciviewer",
+  "variant": "inherited_comiciviewer_search_direct_free",
+  "catalogue_mode": "search_only",
+  "unavailable_mode": "locked_metadata_refusal",
+  "source": "3726193166490568923",
+  "package": "eu.kanade.tachiyomi.extension.ja.bibibicomic",
+  "version_code": 106004,
+  "version_name": "1.6.4",
+  "source_ids": [
+    "3726193166490568923"
+  ],
+  "jar_sha256": "65a03aef7a67f9d582d2ba4504b366f0ebefc73d644cfefb23811694982d27b7",
+  "jar_bytes": 250622,
+  "jar_asset_id": 950876931,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/c7833cf/tachiyomi-ja.bibibicomic-v1.6.4.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "c7833cf159309b52be3d6bb47d23732fadf0403b",
+    "source_and_theme_blobs": {
+      "src/ja/bibibicomic/build.gradle.kts": "89c6834d01faf9373b2e1c3e359aafa70e52ddfc",
+      "src/ja/bibibicomic/res/mipmap-hdpi/ic_launcher.png": "2708f183d81c303a503d2314a5fc20fed73cbe15",
+      "src/ja/bibibicomic/res/mipmap-mdpi/ic_launcher.png": "2c4fd0dec138897bbbf212edb8503b3d9ef80c63",
+      "src/ja/bibibicomic/res/mipmap-xhdpi/ic_launcher.png": "fbfe3244e804709fce5882944da77667d8da712f",
+      "src/ja/bibibicomic/res/mipmap-xxhdpi/ic_launcher.png": "096cbe577cf2c0a4de8d062e131d28306946adb7",
+      "src/ja/bibibicomic/res/mipmap-xxxhdpi/ic_launcher.png": "1d73b25dc4bc5ecc5655cbbd4dd077d7be378519",
+      "src/ja/bibibicomic/src/eu/kanade/tachiyomi/extension/ja/bibibicomic/BibibiComic.kt": "72c40609bdaf14f2817880ad06d78b0429964e7c",
+      "lib-multisrc/comiciviewer/build.gradle.kts": "f8e9d685c0f27538267d368f4a4b9123dae7912e",
+      "lib-multisrc/comiciviewer/res/mipmap-hdpi/ic_launcher.png": "fd3ebed27d1ddaa907b6631d582ccf1993674c85",
+      "lib-multisrc/comiciviewer/res/mipmap-mdpi/ic_launcher.png": "5efa4c383c86354d736b110c5c116398eab3d987",
+      "lib-multisrc/comiciviewer/res/mipmap-xhdpi/ic_launcher.png": "2890f4a463676238435ac766a72e9e05555f1780",
+      "lib-multisrc/comiciviewer/res/mipmap-xxhdpi/ic_launcher.png": "5249aa952f5f5299614fd259cb3e3124f9075425",
+      "lib-multisrc/comiciviewer/res/mipmap-xxxhdpi/ic_launcher.png": "293ad4dd7c2e073cb3c4658f6e57a644203664ee",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ComiciViewer.kt": "2e02a80034b3ffcf597c040bba5f77a866e462e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Dto.kt": "461ffe2dc63c4efc0ee826473a27f9ffc37a299b",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Filters.kt": "5c4014c95e5a52ed2b139ba15ade97f66b25a7e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ImageInterceptor.kt": "fa4fb6d637072c69a954dcff6d2912a2d12b3994"
+    }
+  },
+  "metadata_origin": "https://bibibi-comic.com",
+  "declared_media_origin": "https://bibibi-comic.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress Search/direct-free authored callback only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Popular/latest, login, viewer, scramble, protected and paid chapters held.",
+  "required_typed_capabilities": [
+    "catalogue.search.exact_nonblank_query_page_size",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "details.exact_episode_bounds",
+    "details.locked_access_metadata",
+    "pages.direct_free_only",
+    "pages.locked_metadata_refusal",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 568923",
+    "expected_catalogue_title": "Owned fixture title 568923",
+    "exact_manga_locator": "fdda07f713e99",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://bibibi-comic.com",
+      "path": "/api/search",
+      "decoded_query": {
+        "q": "Owned fixture 568923",
+        "page": "1",
+        "size": "24"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736561726368526573756c74223a7b22736572696573223a7b22736572696573223a5b7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2266646461303766373133653939222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520353638393233222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d5d2c22746f74616c223a317d7d7d",
+      "body_sha256": "8750775b75e8035c34f2946f35058c377932ddf484ee54f7191c3333cd4db850"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://bibibi-comic.com",
+      "path": "/api/episodes",
+      "decoded_query": {
+        "seriesHash": "fdda07f713e99",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573223a7b22657069736f646573223a5b7b22646174655075626c6973686564223a313733353638393630302c226964223a2234313433336234396237663064222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22312de291a0227d2c7b22646174655075626c6973686564223a313733353638393630302c226964223a2239613636323938633361326464222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22322de291a0227d5d2c2273756d6d617279223a7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2266646461303766373133653939222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520353638393233222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d7d7d",
+      "body_sha256": "6a040b50f09257705f2ae25f0ab545a0f4d86340a5d003232ed40b81af408290"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://bibibi-comic.com",
+      "path": "/api/series/access",
+      "decoded_query": {
+        "seriesHash": "fdda07f713e99",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573416363657373223a7b22657069736f64654163636573736573223a5b7b2261636365737354797065223a2266726565222c22657069736f64654964223a2234313433336234396237663064222c22686173416363657373223a747275657d2c7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2239613636323938633361326464222c22686173416363657373223a66616c73657d5d7d7d",
+      "body_sha256": "d73810cb044d75bf4c8114fe63c742c2a8301a7f2224e729a05b981b764a03bd"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://bibibi-comic.com",
+      "path": "/api/episodes/41433b49b7f0d",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a2266726565222c22657069736f64654964223a2234313433336234396237663064222c22686173416363657373223a747275657d2c22636f6e74656e74223a5b7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6269626962692d636f6d69632e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f333732363139333136363439303536383932332f312e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6269626962692d636f6d69632e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f333732363139333136363439303536383932332f322e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6269626962692d636f6d69632e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f333732363139333136363439303536383932332f332e706e67222c227669657765724964223a6e756c6c7d5d2c22636f6e74656e744964223a312c22736572696573223a7b226964223a2266646461303766373133653939227d7d7d",
+      "body_sha256": "b5199cb9d939d57999b0c7906c843492c18785fd66203e2229adff33e0364196"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://bibibi-comic.com",
+      "path": "/api/episodes/9a66298c3a2dd",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2239613636323938633361326464222c22686173416363657373223a66616c73657d2c22636f6e74656e74223a6e756c6c2c22636f6e74656e744964223a322c22736572696573223a7b226964223a2266646461303766373133653939227d7d7d",
+      "body_sha256": "c6876a45a68f974bbe8b7b6e03e28d66b8b438d587399cf70e6805484fc8c347"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://bibibi-comic.com",
+      "path": "/owned-tsugi-fixture-pages/3726193166490568923/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6310b87f0a88000aa20373a2726d320000000049454e44ae426082",
+      "body_sha256": "bb3074cd31ac07fd7a753f4e2e1f2e62ff1ee42748c8300e00f1f27efabcc9f4",
+      "slot": 0,
+      "expected_rgb": [
+        16,
+        223,
+        202
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://bibibi-comic.com",
+      "path": "/owned-tsugi-fixture-pages/3726193166490568923/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63a8aeb90f44000c1903ade55993220000000049454e44ae426082",
+      "body_sha256": "ceface86a981301c4a5fdfbb64b95489398ffbc9efae119562f64bb4ffd3b9f5",
+      "slot": 1,
+      "expected_rgb": [
+        123,
+        124,
+        223
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "fdda07f713e99",
+    "unlocked_chapter": "41433b49b7f0d",
+    "unavailable_chapter": "9a66298c3a2dd",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://bibibi-comic.com/owned-tsugi-fixture-pages/3726193166490568923/1.png",
+      "https://bibibi-comic.com/owned-tsugi-fixture-pages/3726193166490568923/2.png",
+      "https://bibibi-comic.com/owned-tsugi-fixture-pages/3726193166490568923/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

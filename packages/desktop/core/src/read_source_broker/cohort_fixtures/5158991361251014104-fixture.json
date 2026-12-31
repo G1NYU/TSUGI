@@ -1,0 +1,184 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "comiciviewer",
+  "variant": "inherited_comiciviewer_search_direct_free",
+  "catalogue_mode": "search_only",
+  "unavailable_mode": "locked_metadata_refusal",
+  "source": "5158991361251014104",
+  "package": "eu.kanade.tachiyomi.extension.ja.takecomic",
+  "version_code": 106004,
+  "version_name": "1.6.4",
+  "source_ids": [
+    "5158991361251014104"
+  ],
+  "jar_sha256": "8b82d0f3301466578212593c0c9cd8e866a9540416c40327e7bc487296f2cc9b",
+  "jar_bytes": 236516,
+  "jar_asset_id": 950877383,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/c7833cf/tachiyomi-ja.takecomic-v1.6.4.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "c7833cf159309b52be3d6bb47d23732fadf0403b",
+    "source_and_theme_blobs": {
+      "src/ja/takecomic/build.gradle.kts": "c741eefb335c5ec8a88d9e441768bd1bdc3a09bd",
+      "src/ja/takecomic/res/mipmap-hdpi/ic_launcher.png": "73ec950213ca8e7bc45eb702e26c0a06a4e580c6",
+      "src/ja/takecomic/res/mipmap-mdpi/ic_launcher.png": "5f9b55464a130233d488a19af1f10a1d078b3949",
+      "src/ja/takecomic/res/mipmap-xhdpi/ic_launcher.png": "bbb0447cd5db61951bf997c8cc1d434464a1a5be",
+      "src/ja/takecomic/res/mipmap-xxhdpi/ic_launcher.png": "ab60162cc129df59fa5c31367462efe1b89b0bcb",
+      "src/ja/takecomic/res/mipmap-xxxhdpi/ic_launcher.png": "fdda3e84899bd51e87827c3730799580921254ef",
+      "src/ja/takecomic/src/eu/kanade/tachiyomi/extension/ja/takecomic/TakeComic.kt": "1156f7db1b148e5a2479f2106b231c46ad2ed4b1",
+      "lib-multisrc/comiciviewer/build.gradle.kts": "f8e9d685c0f27538267d368f4a4b9123dae7912e",
+      "lib-multisrc/comiciviewer/res/mipmap-hdpi/ic_launcher.png": "fd3ebed27d1ddaa907b6631d582ccf1993674c85",
+      "lib-multisrc/comiciviewer/res/mipmap-mdpi/ic_launcher.png": "5efa4c383c86354d736b110c5c116398eab3d987",
+      "lib-multisrc/comiciviewer/res/mipmap-xhdpi/ic_launcher.png": "2890f4a463676238435ac766a72e9e05555f1780",
+      "lib-multisrc/comiciviewer/res/mipmap-xxhdpi/ic_launcher.png": "5249aa952f5f5299614fd259cb3e3124f9075425",
+      "lib-multisrc/comiciviewer/res/mipmap-xxxhdpi/ic_launcher.png": "293ad4dd7c2e073cb3c4658f6e57a644203664ee",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ComiciViewer.kt": "2e02a80034b3ffcf597c040bba5f77a866e462e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Dto.kt": "461ffe2dc63c4efc0ee826473a27f9ffc37a299b",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Filters.kt": "5c4014c95e5a52ed2b139ba15ade97f66b25a7e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ImageInterceptor.kt": "fa4fb6d637072c69a954dcff6d2912a2d12b3994"
+    }
+  },
+  "metadata_origin": "https://takecomic.jp",
+  "declared_media_origin": "https://takecomic.jp",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress Search/direct-free authored callback only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Popular/latest, login, viewer, scramble, protected and paid chapters held.",
+  "required_typed_capabilities": [
+    "catalogue.search.exact_nonblank_query_page_size",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "details.exact_episode_bounds",
+    "details.locked_access_metadata",
+    "pages.direct_free_only",
+    "pages.locked_metadata_refusal",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 014104",
+    "expected_catalogue_title": "Owned fixture title 014104",
+    "exact_manga_locator": "88e64b6dc4bf0",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://takecomic.jp",
+      "path": "/api/search",
+      "decoded_query": {
+        "q": "Owned fixture 014104",
+        "page": "1",
+        "size": "24"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736561726368526573756c74223a7b22736572696573223a7b22736572696573223a5b7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2238386536346236646334626630222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520303134313034222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d5d2c22746f74616c223a317d7d7d",
+      "body_sha256": "a4886320ede29385b981ccd3a0cdfc6ef1de116185d1979321739b2d3e1d719e"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://takecomic.jp",
+      "path": "/api/episodes",
+      "decoded_query": {
+        "seriesHash": "88e64b6dc4bf0",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573223a7b22657069736f646573223a5b7b22646174655075626c6973686564223a313733353638393630302c226964223a2237333664306363343032626135222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22312de291a0227d2c7b22646174655075626c6973686564223a313733353638393630302c226964223a2264616265646666333134646132222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22322de291a0227d5d2c2273756d6d617279223a7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2238386536346236646334626630222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520303134313034222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d7d7d",
+      "body_sha256": "d6ca0d59c355c8a74dac777584c96cdf978b6c3cd1988a16ad64db7fe7315854"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://takecomic.jp",
+      "path": "/api/series/access",
+      "decoded_query": {
+        "seriesHash": "88e64b6dc4bf0",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573416363657373223a7b22657069736f64654163636573736573223a5b7b2261636365737354797065223a2266726565222c22657069736f64654964223a2237333664306363343032626135222c22686173416363657373223a747275657d2c7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2264616265646666333134646132222c22686173416363657373223a66616c73657d5d7d7d",
+      "body_sha256": "3c8d24d72948ca257934d5ad64f056d9086a2e13e3ce0a8010cc9f9807307acd"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://takecomic.jp",
+      "path": "/api/episodes/736d0cc402ba5",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a2266726565222c22657069736f64654964223a2237333664306363343032626135222c22686173416363657373223a747275657d2c22636f6e74656e74223a5b7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f74616b65636f6d69632e6a702f6f776e65642d74737567692d666978747572652d70616765732f353135383939313336313235313031343130342f312e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f74616b65636f6d69632e6a702f6f776e65642d74737567692d666978747572652d70616765732f353135383939313336313235313031343130342f322e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f74616b65636f6d69632e6a702f6f776e65642d74737567692d666978747572652d70616765732f353135383939313336313235313031343130342f332e706e67222c227669657765724964223a6e756c6c7d5d2c22636f6e74656e744964223a312c22736572696573223a7b226964223a2238386536346236646334626630227d7d7d",
+      "body_sha256": "80546af092d0ce907d95d6f328364eb4a284370293d31744b59ef3b4f59efa81"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://takecomic.jp",
+      "path": "/api/episodes/dabedff314da2",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2264616265646666333134646132222c22686173416363657373223a66616c73657d2c22636f6e74656e74223a6e756c6c2c22636f6e74656e744964223a322c22736572696573223a7b226964223a2238386536346236646334626630227d7d7d",
+      "body_sha256": "f36f4a9087162e0541d5e6981c5582a4a8d2780b626e0c30f918cff7770abff8"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://takecomic.jp",
+      "path": "/owned-tsugi-fixture-pages/5158991361251014104/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6390ba780288000a9003676e9eee480000000049454e44ae426082",
+      "body_sha256": "8ac35a66b166f5fc07af56db7c8f383344f9edd4599058748e38db080a39d86c",
+      "slot": 0,
+      "expected_rgb": [
+        26,
+        209,
+        200
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://takecomic.jp",
+      "path": "/owned-tsugi-fixture-pages/5158991361251014104/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000e49444154789c6358fcfc1e100100106904d178dea6800000000049454e44ae426082",
+      "body_sha256": "03b5fef1c2bb77ea7f0c89e7a4b22e1aa70bccd610b65d4e6245a7e03dba22c7",
+      "slot": 1,
+      "expected_rgb": [
+        163,
+        231,
+        222
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "88e64b6dc4bf0",
+    "unlocked_chapter": "736d0cc402ba5",
+    "unavailable_chapter": "dabedff314da2",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://takecomic.jp/owned-tsugi-fixture-pages/5158991361251014104/1.png",
+      "https://takecomic.jp/owned-tsugi-fixture-pages/5158991361251014104/2.png",
+      "https://takecomic.jp/owned-tsugi-fixture-pages/5158991361251014104/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

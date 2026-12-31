@@ -12,6 +12,7 @@ pub(crate) struct CasePin {
     pub fixture_sha:&'static str,pub policy_sha:&'static str,pub fixture:&'static [u8],pub policy:&'static [u8],
 }
 include!("cohort_fixture_pins.rs");
+include!("cohort_second_fixture_pins.rs");
 pub(crate) fn digest(b:&[u8])->String{Sha256::digest(b).iter().map(|x|format!("{x:02x}")).collect()}
 pub(crate) fn hex32(s:&str)->[u8;32]{let mut b=[0;32];assert_eq!(s.len(),64);for (i,v) in b.iter_mut().enumerate(){*v=u8::from_str_radix(&s[i*2..i*2+2],16).unwrap();}b}
 fn unhex(s:&str)->Option<Vec<u8>>{if !s.is_ascii()||s.len()%2!=0||s.len()>128*1024{return None} (0..s.len()).step_by(2).map(|i|u8::from_str_radix(&s[i..i+2],16).ok()).collect()}
@@ -25,10 +26,16 @@ pub(crate) struct Assertions{pub selected_series:String,pub unlocked_chapter:Str
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Route{operation:String,method:String,origin:String,path:String,decoded_query:BTreeMap<String,String>,status:u16,mime:String,body_hex:String,body_sha256:String,pub slot:Option<usize>,pub expected_rgb:Option<[u8;3]>}
+#[derive(Clone,Copy,Default,PartialEq,serde::Deserialize)]
+#[serde(rename_all="snake_case")]
+enum CataloguePlanMode{#[default] PopularAndSearch,SearchOnly}
+#[derive(Clone,Copy,Default,PartialEq,serde::Deserialize)]
+#[serde(rename_all="snake_case")]
+enum UnavailablePlanMode{#[default]Http403,LockedMetadataRefusal}
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Fixture {
-    schema:String,pub family:String,variant:String,pub source:String,pub package:String,version_code:i64,version_name:String,pub source_ids:BTreeSet<String>,jar_sha256:String,jar_bytes:usize,jar_asset_id:i64,jar_url:String,signer_sha256:String,source_code_provenance:serde_json::Value,pub metadata_origin:String,pub declared_media_origin:String,requires_independent_selected_page_media_confirmation:bool,test_scope:String,required_typed_capabilities:Vec<String>,pub catalogue:Catalogue,pub routes:Vec<Route>,pub assertions:Assertions,
+    schema:String,pub family:String,variant:String,pub source:String,pub package:String,version_code:i64,version_name:String,pub source_ids:BTreeSet<String>,jar_sha256:String,jar_bytes:usize,jar_asset_id:i64,jar_url:String,signer_sha256:String,source_code_provenance:serde_json::Value,pub metadata_origin:String,pub declared_media_origin:String,requires_independent_selected_page_media_confirmation:bool,test_scope:String,required_typed_capabilities:Vec<String>,#[serde(default)]catalogue_mode:CataloguePlanMode,#[serde(default)]unavailable_mode:UnavailablePlanMode,pub catalogue:Catalogue,pub routes:Vec<Route>,pub assertions:Assertions,
 }
 impl Route {pub(crate) fn bytes(&self)->Vec<u8>{unhex(&self.body_hex).expect("fixed validated fixture bytes")}}
 impl Fixture {
@@ -41,6 +48,10 @@ impl Fixture {
             !v.requires_independent_selected_page_media_confirmation||v.variant.is_empty()||v.source_code_provenance.as_object().is_none()||v.test_scope.is_empty()||v.required_typed_capabilities.is_empty()||
             a.selected_series!=v.catalogue.exact_manga_locator||a.unlocked_chapter==a.unavailable_chapter||a.exact_page_count!=3||a.ordered_page_urls.len()!=3||!a.read_first_middle||!a.fresh_close_reopen_exact_middle_slot||!a.no_third_page_or_false_completion||!a.no_unavailable_image_request||!a.no_external_provider_requests||!a.no_activation_or_durable_permission||!a.verify_wrong_source_generation_slot_and_changed_origin_denied||!a.no_claim_actual_provider_access_or_locked_source_feature||
             !v.catalogue.require_no_callback_if_in_memory||v.routes.len()>8{return Err("fixture identity")}
+        // Closed reviewed family contracts; no arbitrary relaxation of prior cases.
+        let comici=v.family=="comiciviewer";
+        if comici!=(v.catalogue_mode==CataloguePlanMode::SearchOnly)||comici!=(v.unavailable_mode==UnavailablePlanMode::LockedMetadataRefusal)||comici&&v.catalogue.in_memory{return Err("fixture family mode")}
+        if !matches!(v.family.as_str(),"mangacatalog"|"pizzareader"|"solomanga"|"mangathemesia"|"keyoapp"|"comiciviewer"){return Err("fixture family unknown")}
         let mut keys=BTreeSet::new();let mut images=BTreeSet::new();let mut counts=BTreeMap::new();let mut refused=0;
         for r in &v.routes{
             let url=url::Url::parse(&format!("{}{}",r.origin,r.path)).map_err(|_|"route URL")?;
@@ -56,9 +67,23 @@ impl Fixture {
                 if r.status==403&&r.operation=="Pages"{refused+=1}else if r.status!=200{return Err("route status")}
             }
         }
-        if images!=BTreeSet::from([0,1])||refused!=1||counts.get("Details")!=Some(&1)||counts.get("Pages")!=Some(&2)||counts.get("Catalogue").copied().unwrap_or(0)!=(if v.catalogue.in_memory{0}else{2}){return Err("fixture route count")}
+        if images!=BTreeSet::from([0,1])||refused!=v.expected_access_refusals()||counts.get("Details")!=Some(&v.expected_details())||counts.get("Pages")!=Some(&2)||counts.get("Catalogue").copied().unwrap_or(0)!=v.expected_catalogue(){return Err("fixture route count")}
+        if comici{
+            let free=v.routes.iter().find(|r|r.operation=="Pages"&&r.path==format!("/api/episodes/{}",a.unlocked_chapter)&&r.status==200&&r.decoded_query.is_empty()).ok_or("Comici free exact route")?;
+            let locked=v.routes.iter().find(|r|r.operation=="Pages"&&r.path==format!("/api/episodes/{}",a.unavailable_chapter)&&r.status==200&&r.decoded_query.is_empty()).ok_or("Comici locked exact route")?;
+            let free:serde_json::Value=serde_json::from_slice(&free.bytes()).map_err(|_|"Comici free authored JSON")?;
+            let locked:serde_json::Value=serde_json::from_slice(&locked.bytes()).map_err(|_|"Comici locked authored JSON")?;
+            let content=free["episode"]["content"].as_array().ok_or("Comici free content")?;
+            if free["episode"]["access"]["episodeId"]!=a.unlocked_chapter||free["episode"]["access"]["hasAccess"]!=true||free["episode"]["access"]["accessType"]!="free"||content.len()!=3||!content.iter().enumerate().all(|(i,row)|row["type"]=="image"&&row["viewerId"].is_null()&&row["url"]==a.ordered_page_urls[i])||
+                locked["episode"]["access"]["episodeId"]!=a.unavailable_chapter||locked["episode"]["access"]["hasAccess"]!=false||locked["episode"]["access"]["accessType"]!="memberOnlyFree"||!locked["episode"]["content"].is_null(){return Err("Comici exact free/locked response")}
+        }
         Ok(v)
     }
+    pub(crate) fn search_only(&self)->bool{self.catalogue_mode==CataloguePlanMode::SearchOnly}
+    pub(crate) fn locked_metadata(&self)->bool{self.unavailable_mode==UnavailablePlanMode::LockedMetadataRefusal}
+    pub(crate) fn expected_catalogue(&self)->usize{if self.catalogue.in_memory{0}else if self.search_only(){1}else{2}}
+    pub(crate) fn expected_details(&self)->usize{if self.family=="comiciviewer"||self.family=="keyoapp"&&self.variant=="v2_ajax_get"{2}else{1}}
+    pub(crate) fn expected_access_refusals(&self)->usize{if self.locked_metadata(){0}else{1}}
     pub(crate) fn image(&self,slot:usize)->&Route{self.routes.iter().find(|r|r.slot==Some(slot)).expect("validated image slot")}
 }
 #[derive(Clone,Default)]
@@ -104,13 +129,16 @@ impl CohortReplay{
         }
         reply
     }
+    pub(crate) fn locked_metadata_hits(&self)->usize{if !self.fixture.locked_metadata(){return 0}let path=format!("/api/episodes/{}",self.fixture.assertions.unavailable_chapter);let s=self.stats();
+        self.fixture.routes.iter().enumerate().filter(|(_,r)|r.operation=="Pages"&&r.path==path&&r.status==200&&r.decoded_query.is_empty()).map(|(i,_)|s.admitted[i]).sum()
+    }
     pub(crate) fn image_hits(&self,slot:usize)->usize{let s=self.stats();self.fixture.routes.iter().enumerate().filter(|(_,r)|r.slot==Some(slot)).map(|(i,_)|s.admitted[i]).sum()}
     pub(crate) fn hits(&self,operation:&str,status:u16)->usize{let s=self.stats();self.fixture.routes.iter().enumerate().filter(|(_,r)|r.operation==operation&&r.status==status).map(|(i,_)|s.admitted[i]).sum()}
 }
 #[test]
 fn pinned_cohort_fixture_shapes_and_decoded_pixels(){
-    let mut ids=BTreeSet::new();let mut images=BTreeSet::new();assert_eq!(CASES.len(),27);
-    for pin in CASES{assert!(ids.insert(pin.source));let f=Fixture::load(pin).unwrap();
+    let mut ids=BTreeSet::new();let mut images=BTreeSet::new();assert_eq!(CASES.len(),27);assert_eq!(SECOND_CASES.len(),51);
+    for pin in CASES.iter().chain(SECOND_CASES){assert!(ids.insert(pin.source));let f=Fixture::load(pin).unwrap();
         let mut bad=*pin;bad.fixture_sha="00";assert!(Fixture::load(&bad).is_err());bad=*pin;bad.policy_sha="00";assert!(Fixture::load(&bad).is_err());
         for slot in [0,1]{let r=f.image(slot);assert!(images.insert(r.body_sha256.clone()));
             let im=image::load_from_memory_with_format(&r.bytes(),image::ImageFormat::Png).unwrap().to_rgb8();assert_eq!(im.dimensions(),(2,1));assert!(im.pixels().all(|p|p.0==r.expected_rgb.unwrap()));}

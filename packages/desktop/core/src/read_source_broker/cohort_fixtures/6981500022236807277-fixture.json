@@ -1,0 +1,184 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "comiciviewer",
+  "variant": "inherited_comiciviewer_search_direct_free",
+  "catalogue_mode": "search_only",
+  "unavailable_mode": "locked_metadata_refusal",
+  "source": "6981500022236807277",
+  "package": "eu.kanade.tachiyomi.extension.ja.herosweb",
+  "version_code": 106004,
+  "version_name": "1.6.4",
+  "source_ids": [
+    "6981500022236807277"
+  ],
+  "jar_sha256": "a50c3647fff0752cccdb20c7fdec1a9a1d6281d6a1a3a9a6b0ded08e8e30a506",
+  "jar_bytes": 240831,
+  "jar_asset_id": 950877137,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/c7833cf/tachiyomi-ja.herosweb-v1.6.4.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "c7833cf159309b52be3d6bb47d23732fadf0403b",
+    "source_and_theme_blobs": {
+      "src/ja/herosweb/build.gradle.kts": "7b919b2d7ed105505d35c53fe25dbdd0450c177c",
+      "src/ja/herosweb/res/mipmap-hdpi/ic_launcher.png": "641808a46cd528d50625842b5671cfc0a9b7eda2",
+      "src/ja/herosweb/res/mipmap-mdpi/ic_launcher.png": "a19f45ed780050e0eebcbb2e3a48f0c98771b829",
+      "src/ja/herosweb/res/mipmap-xhdpi/ic_launcher.png": "d3dcc0ca41e3c91829326d3a9661b9bbc93b6c0a",
+      "src/ja/herosweb/res/mipmap-xxhdpi/ic_launcher.png": "dbe204790203b01beb423106629d36c123bb3efb",
+      "src/ja/herosweb/res/mipmap-xxxhdpi/ic_launcher.png": "d6feb4a48fe1d1d3c9f9acbd46456fb818e12975",
+      "src/ja/herosweb/src/eu/kanade/tachiyomi/extension/ja/herosweb/HerosWeb.kt": "db6c64d8de21657ccde7d888671dd4df5b8cdd68",
+      "lib-multisrc/comiciviewer/build.gradle.kts": "f8e9d685c0f27538267d368f4a4b9123dae7912e",
+      "lib-multisrc/comiciviewer/res/mipmap-hdpi/ic_launcher.png": "fd3ebed27d1ddaa907b6631d582ccf1993674c85",
+      "lib-multisrc/comiciviewer/res/mipmap-mdpi/ic_launcher.png": "5efa4c383c86354d736b110c5c116398eab3d987",
+      "lib-multisrc/comiciviewer/res/mipmap-xhdpi/ic_launcher.png": "2890f4a463676238435ac766a72e9e05555f1780",
+      "lib-multisrc/comiciviewer/res/mipmap-xxhdpi/ic_launcher.png": "5249aa952f5f5299614fd259cb3e3124f9075425",
+      "lib-multisrc/comiciviewer/res/mipmap-xxxhdpi/ic_launcher.png": "293ad4dd7c2e073cb3c4658f6e57a644203664ee",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ComiciViewer.kt": "2e02a80034b3ffcf597c040bba5f77a866e462e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Dto.kt": "461ffe2dc63c4efc0ee826473a27f9ffc37a299b",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/Filters.kt": "5c4014c95e5a52ed2b139ba15ade97f66b25a7e2",
+      "lib-multisrc/comiciviewer/src/eu/kanade/tachiyomi/multisrc/comiciviewer/ImageInterceptor.kt": "fa4fb6d637072c69a954dcff6d2912a2d12b3994"
+    }
+  },
+  "metadata_origin": "https://heros-web.com",
+  "declared_media_origin": "https://heros-web.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress Search/direct-free authored callback only. Never production policy; no provider media bytes. Runtime acceptance pending; no source authorization inherited. Popular/latest, login, viewer, scramble, protected and paid chapters held.",
+  "required_typed_capabilities": [
+    "catalogue.search.exact_nonblank_query_page_size",
+    "exact_stored_manga_segment",
+    "exact_stored_chapter_segment",
+    "details.exact_episode_bounds",
+    "details.locked_access_metadata",
+    "pages.direct_free_only",
+    "pages.locked_metadata_refusal",
+    "media.exact_selected_slot_independent_origin_consent"
+  ],
+  "catalogue": {
+    "query": "Owned fixture 807277",
+    "expected_catalogue_title": "Owned fixture title 807277",
+    "exact_manga_locator": "fcc36f2739c62",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://heros-web.com",
+      "path": "/api/search",
+      "decoded_query": {
+        "q": "Owned fixture 807277",
+        "page": "1",
+        "size": "24"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736561726368526573756c74223a7b22736572696573223a7b22736572696573223a5b7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2266636333366632373339633632222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520383037323737222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d5d2c22746f74616c223a317d7d7d",
+      "body_sha256": "c280d03d60dd48822b0cbda354d00b944ecec53931e018dc7beab904fa9ad71b"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://heros-web.com",
+      "path": "/api/episodes",
+      "decoded_query": {
+        "seriesHash": "fcc36f2739c62",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573223a7b22657069736f646573223a5b7b22646174655075626c6973686564223a313733353638393630302c226964223a2264393963613731323739313834222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22312de291a0227d2c7b22646174655075626c6973686564223a313733353638393630302c226964223a2233633164303031663830353261222c226e756d4c696b6573223a312c227468756d626e61696c496d61676573223a6e756c6c2c227469746c65223a22322de291a0227d5d2c2273756d6d617279223a7b22617574686f72223a5b7b226e616d65223a224669787475726520617574686f72222c22726f6c65223a2241727420262053746f7279227d5d2c226465736372697074696f6e223a6e756c6c2c226964223a2266636333366632373339633632222c22696d61676573223a6e756c6c2c226973436f6d706c65746564223a66616c73652c22697345787472656d6545787072657373696f6e223a66616c73652c22697353657875616c45787072657373696f6e223a66616c73652c226e616d65223a224f776e65642066697874757265207469746c6520383037323737222c226e756d4661766f72697465223a312c226e756d4c696b6573546f74616c223a312c22737461747573223a226f6e676f696e67222c22746167223a5b7b226e616d65223a2246697874757265227d5d7d7d7d",
+      "body_sha256": "711e4912a41d3e67883ed7432b168963a93b46faa94d80bd6cdaa9835064dde8"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://heros-web.com",
+      "path": "/api/series/access",
+      "decoded_query": {
+        "seriesHash": "fcc36f2739c62",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22736572696573416363657373223a7b22657069736f64654163636573736573223a5b7b2261636365737354797065223a2266726565222c22657069736f64654964223a2264393963613731323739313834222c22686173416363657373223a747275657d2c7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2233633164303031663830353261222c22686173416363657373223a66616c73657d5d7d7d",
+      "body_sha256": "e009c18684eab685c134190c41435c71a9e6285d04fefb8154aa0eb030d104e0"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://heros-web.com",
+      "path": "/api/episodes/d99ca71279184",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a2266726565222c22657069736f64654964223a2264393963613731323739313834222c22686173416363657373223a747275657d2c22636f6e74656e74223a5b7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6865726f732d7765622e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363938313530303032323233363830373237372f312e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6865726f732d7765622e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363938313530303032323233363830373237372f322e706e67222c227669657765724964223a6e756c6c7d2c7b2274797065223a22696d616765222c2275726c223a2268747470733a2f2f6865726f732d7765622e636f6d2f6f776e65642d74737567692d666978747572652d70616765732f363938313530303032323233363830373237372f332e706e67222c227669657765724964223a6e756c6c7d5d2c22636f6e74656e744964223a312c22736572696573223a7b226964223a2266636333366632373339633632227d7d7d",
+      "body_sha256": "e4688c24105dc63ee609d2f3c9ae919fc6754cee7ada10fc8e7992cb8790bf64"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://heros-web.com",
+      "path": "/api/episodes/3c1d001f8052a",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "application/json",
+      "body_hex": "7b22657069736f6465223a7b22616363657373223a7b2261636365737354797065223a226d656d6265724f6e6c7946726565222c22657069736f64654964223a2233633164303031663830353261222c22686173416363657373223a66616c73657d2c22636f6e74656e74223a6e756c6c2c22636f6e74656e744964223a322c22736572696573223a7b226964223a2266636333366632373339633632227d7d7d",
+      "body_sha256": "700fb3ec1c9bee50fe4c36f3b6d63307fbb9819a87cf7c98d6036e0fd20f0616"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://heros-web.com",
+      "path": "/owned-tsugi-fixture-pages/6981500022236807277/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000e49444154789c63f8ff7f3210010012d60523bd363f8f0000000049454e44ae426082",
+      "body_sha256": "e9b16683d1eb4646316ea078c2aa0ce4fdd065fb1ed4c1b0f8b917d6cb1417b2",
+      "slot": 0,
+      "expected_rgb": [
+        255,
+        255,
+        147
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://heros-web.com",
+      "path": "/owned-tsugi-fixture-pages/6981500022236807277/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000e49444154789c63583475091001000d0003b7a1db4bb40000000049454e44ae426082",
+      "body_sha256": "ffa379fa64cf7e23318fd046e813257908923848c004870eb1457494681334b4",
+      "slot": 1,
+      "expected_rgb": [
+        162,
+        149,
+        164
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "fcc36f2739c62",
+    "unlocked_chapter": "d99ca71279184",
+    "unavailable_chapter": "3c1d001f8052a",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://heros-web.com/owned-tsugi-fixture-pages/6981500022236807277/1.png",
+      "https://heros-web.com/owned-tsugi-fixture-pages/6981500022236807277/2.png",
+      "https://heros-web.com/owned-tsugi-fixture-pages/6981500022236807277/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}

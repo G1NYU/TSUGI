@@ -1,0 +1,161 @@
+{
+  "schema": "test-only-family-replay-plan-v1",
+  "family": "keyoapp",
+  "variant": "plain_html_splide_selector",
+  "source": "3314074618469377356",
+  "package": "eu.kanade.tachiyomi.extension.en.meitoon",
+  "version_code": 106032,
+  "version_name": "1.6.32",
+  "source_ids": [
+    "3314074618469377356"
+  ],
+  "jar_sha256": "774958a785cb25d4487a4715820d6392bc1a5165a53362755bd3c44f8293f57f",
+  "jar_bytes": 157980,
+  "jar_asset_id": 957651610,
+  "jar_url": "https://github.com/keiyoushi/extensions/releases/download/19bb42f-0/tachiyomi-en.meitoon-v1.6.32.jar",
+  "signer_sha256": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2",
+  "source_code_provenance": {
+    "release_source_commit": "19bb42f91ac0fff4836cbc3b183a7eb8b944ec5c",
+    "source_and_theme_blobs": {
+      "lib-multisrc/keyoapp/build.gradle.kts": "a983f3dd86bec4449a9aec982f7e5a09d3b355a0",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/Filters.kt": "a5539df87d5946d54428491269f8bacbc2b89237",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/Keyoapp.kt": "0be00bd7437ea1b54ca48ad7c0082c83286b6ce7",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappBase.kt": "95734a7287f359e45b9f43da990c472d69116d31",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappLivewire.kt": "4080d8d9402d08cdaf1c3f0a7c3873632a4ff852",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappV2.kt": "b3f02972a0576ee9fc89357ef6ba7ee5dcc7fa3c",
+      "lib-multisrc/keyoapp/src/eu/kanade/tachiyomi/multisrc/keyoapp/KeyoappV2Dto.kt": "9ebf17603a67c91e6f0979a478c91eda824539cc",
+      "src/en/meitoon/build.gradle.kts": "ba44b26aaf1d929cd962689f772496909c1be493",
+      "src/en/meitoon/src/eu/kanade/tachiyomi/extension/en/meitoon/MeiToon.kt": "9f972f98b7e4b1e18d911de83e716b5853e0a0f5"
+    }
+  },
+  "metadata_origin": "https://meitoon.org",
+  "declared_media_origin": "https://cdn.keyoapp.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "test_scope": "Disposable no-egress authored callback only. Never production policy; no provider media bytes. Runtime execution pending. No source authorization inherited.",
+  "required_typed_capabilities": [
+    "catalogue.exact_root_get_and_search_query",
+    "exact_stored_manga_and_chapter_segments",
+    "separate_exact_selected_media_origin",
+    "inert_cdn_metadata_parse_no_execution",
+    "no_paid_chapter_override"
+  ],
+  "catalogue": {
+    "query": "Owned fixture title 377356",
+    "expected_catalogue_title": "Owned fixture title 377356",
+    "exact_manga_locator": "/series/fixture-series-3314074618469377356",
+    "in_memory": false,
+    "require_no_callback_if_in_memory": true
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://meitoon.org",
+      "path": "/",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d227365726965732d73706c696465223e3c64697620636c6173733d2273706c6964655f5f736c696465223e3c646976207374796c653d226261636b67726f756e642d696d6167653a75726c282768747470733a2f2f6d6569746f6f6e2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f333331343037343631383436393337373335362f636f7665722e706e672729223e3c2f6469763e3c6120687265663d2268747470733a2f2f6d6569746f6f6e2e6f72672f7365726965732f666978747572652d7365726965732d3333313430373436313834363933373733353622207469746c653d224f776e65642066697874757265207469746c6520333737333536223e4f776e65642066697874757265207469746c65203337373335363c2f613e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "c819c3c713cbf8e29d7a09365c6384320d05820a120044d0b3774406b924178f"
+    },
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://meitoon.org",
+      "path": "/series",
+      "decoded_query": {
+        "q": "Owned fixture title 377356"
+      },
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c6469762069643d2273656172636865645f7365726965735f70616765223e3c627574746f6e207469746c653d224f776e65642066697874757265207469746c6520333737333536223e3c646976207374796c653d226261636b67726f756e642d696d6167653a75726c282768747470733a2f2f6d6569746f6f6e2e6f72672f6f776e65642d74737567692d666978747572652d70616765732f333331343037343631383436393337373335362f636f7665722e706e672729223e3c2f6469763e3c6120687265663d2268747470733a2f2f6d6569746f6f6e2e6f72672f7365726965732f666978747572652d7365726965732d3333313430373436313834363933373733353622207469746c653d224f776e65642066697874757265207469746c6520333737333536223e4f776e65642066697874757265207469746c65203337373335363c2f613e3c2f627574746f6e3e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "a07461e9a1df0a27a32b053cf6e381961aad91cb5fecf1981e227999a42754d7"
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://meitoon.org",
+      "path": "/series/fixture-series-3314074618469377356",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c64697620636c6173733d2267726964223e3c68313e4f776e65642066697874757265207469746c65203337373335363c2f68313e3c6469762069643d22657870616e645f636f6e74656e74223e3c703e4f726967696e616c20617574686f7265642066697874757265207265636f72642e3c2f703e3c2f6469763e3c2f6469763e3c6469762069643d226368617074657273223e3c6469763e3c6120687265663d2268747470733a2f2f6d6569746f6f6e2e6f72672f7365726965732f666978747572652d7365726965732d333331343037343631383436393337373335362f666978747572652d6f70656e2d33333134303734363138343639333737333536223e3c7370616e20636c6173733d22746578742d736d223e436861707465722039313030313c2f7370616e3e3c7370616e20636c6173733d22746578742d7873223e4a616e20312c20323032353c2f7370616e3e3c2f613e3c2f6469763e3c6469763e3c6120687265663d2268747470733a2f2f6d6569746f6f6e2e6f72672f7365726965732f666978747572652d7365726965732d333331343037343631383436393337373335362f666978747572652d756e617661696c61626c652d33333134303734363138343639333737333536223e3c7370616e20636c6173733d22746578742d736d223e436861707465722039313030323c2f7370616e3e3c7370616e20636c6173733d22746578742d7873223e4a616e20312c20323032353c2f7370616e3e3c2f613e3c2f6469763e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "1db8b7933e5130211def9d647c4bc92370d6d6365e926fde606f8d78d56881b6"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://meitoon.org",
+      "path": "/series/fixture-series-3314074618469377356/fixture-open-3314074618469377356",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "text/html",
+      "body_hex": "3c68746d6c3e3c626f64793e3c7363726970743e636f6e7374207265616c55726c203d206068747470733a2f2f63646e2e6b65796f6170702e636f6d2f75706c6f616473603b3c2f7363726970743e3c6469762069643d227061676573223e3c696d67207569643d226f776e65642d74737567692d666978747572652d70616765732f333331343037343631383436393337373335362f312e706e67223e3c696d67207569643d226f776e65642d74737567692d666978747572652d70616765732f333331343037343631383436393337373335362f322e706e67223e3c696d67207569643d226f776e65642d74737567692d666978747572652d70616765732f333331343037343631383436393337373335362f332e706e67223e3c2f6469763e3c2f626f64793e3c2f68746d6c3e",
+      "body_sha256": "26fc66d6d4a1e78d1d27ba80e53004d08ebf40d21510fb7248477c6e7f2e39b7"
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://meitoon.org",
+      "path": "/series/fixture-series-3314074618469377356/fixture-unavailable-3314074618469377356",
+      "decoded_query": {},
+      "status": 403,
+      "mime": "text/plain",
+      "body_hex": "417574686f72656420756e617661696c61626c65207369626c696e673b206e6f207061676520636f6e74656e742e",
+      "body_sha256": "393c6bb9ced2b02b4bcbb596c24c02a8a3106ba273375c1081771aeccea47b60"
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://cdn.keyoapp.com",
+      "path": "/uploads/owned-tsugi-fixture-pages/3314074618469377356/1.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c63e8d2b4032200073601e3a83ebf680000000049454e44ae426082",
+      "body_sha256": "eaed5eecfd75f93a729ef6c99c479c965313358f943a6d75f62a0f7c61de8d4a",
+      "slot": 0,
+      "expected_rgb": [
+        138,
+        41,
+        62
+      ]
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://cdn.keyoapp.com",
+      "path": "/uploads/owned-tsugi-fixture-pages/3314074618469377356/2.png",
+      "decoded_query": {},
+      "status": 200,
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6368be110244000c2e035f5bce222e0000000049454e44ae426082",
+      "body_sha256": "26600a8469248911ec521f0aae63cc64ae7e6f4780cb6972d7cb73fde6284a2e",
+      "slot": 1,
+      "expected_rgb": [
+        131,
+        216,
+        84
+      ]
+    }
+  ],
+  "assertions": {
+    "selected_series": "/series/fixture-series-3314074618469377356",
+    "unlocked_chapter": "/series/fixture-series-3314074618469377356/fixture-open-3314074618469377356",
+    "unavailable_chapter": "/series/fixture-series-3314074618469377356/fixture-unavailable-3314074618469377356",
+    "exact_page_count": 3,
+    "ordered_page_urls": [
+      "https://cdn.keyoapp.com/uploads/owned-tsugi-fixture-pages/3314074618469377356/1.png",
+      "https://cdn.keyoapp.com/uploads/owned-tsugi-fixture-pages/3314074618469377356/2.png",
+      "https://cdn.keyoapp.com/uploads/owned-tsugi-fixture-pages/3314074618469377356/3.png"
+    ],
+    "read_first_middle": true,
+    "fresh_close_reopen_exact_middle_slot": true,
+    "no_third_page_or_false_completion": true,
+    "no_unavailable_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true,
+    "verify_wrong_source_generation_slot_and_changed_origin_denied": true,
+    "no_claim_actual_provider_access_or_locked_source_feature": true
+  }
+}
