@@ -38,7 +38,8 @@ foreach ($path in @('data','.tsugi-installed','.tsugi-kai-installed','.tsugi-ver
 }
 foreach ($path in @('.portable','LICENSE','current/Tsugi.exe','current/libmpv-2.dll','current/vulkan/vulkan-1.dll','current/web/index.html','current/read-launcher/TsugiReadLauncher.class','current/read-launcher/fetch-read-tools.ps1','current/music-tools/yt-dlp.exe','current/music-tools/deno.exe','current/vault-tools/aria2-next.exe','current/media-tools/ffmpeg.exe','current/media-tools/ffprobe.exe','current/reader-redo/tsugi-redo-gate.jar','current/reader-redo-source/PACKAGE-MANIFEST.json')) { Require-File (Join-Path $root $path) }
 if ($NativeReaderTransition) {
-    if ($Version -cne '1.1.12' -and ($Version -cne '1.1.13' -or $env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.1.13-test' -or $NativeReaderRecoveryManifest -or $MachineFixtureLab -or -not $MachineUpdater)) {throw 'Native Reader cutover requires an exact reviewed candidate version and branch'}
+    $normalCandidate=($Version -ceq '1.1.13' -and $env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.13-test') -or ($Version -ceq '1.1.14' -and $env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.14-test')
+    if ($Version -cne '1.1.12' -and (-not $normalCandidate -or $NativeReaderRecoveryManifest -or $MachineFixtureLab -or -not $MachineUpdater)) {throw 'Native Reader cutover requires an exact reviewed candidate version and branch'}
     foreach ($path in @('current/reader-runtime/manifest.json','current/reader-policies/catalog.json','current/reader-licenses/manifest.json')) {Require-File (Join-Path $root $path)}
     $runtimePin='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
     $policyPin='912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'

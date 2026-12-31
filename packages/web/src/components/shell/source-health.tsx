@@ -86,7 +86,7 @@ export function SourceHealthCheck({ source, disabled, onCheck, compact = false, 
     </button>;
   }
   return <button type="button" className="tsugi-read-action tsugi-source-health-check" disabled={disabled || !source.enabled}
-    onClick={onCheck}><BrushRefresh aria-hidden /><Trans>Check source</Trans></button>;
+    title={t`Check source`} onClick={onCheck}><BrushRefresh aria-hidden /><span><Trans>Check source</Trans></span></button>;
 }
 
 const PAGE = 12;

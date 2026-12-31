@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const bridge = vi.hoisted(() => ({ appBridge: vi.fn(), ask: vi.fn() }));
 vi.mock('../src/lib/hosts/shell/bridge', () => bridge);
 vi.mock('@lingui/core/macro', () => ({ t: ({ message }: { message: string }) => message }));
-import { readEngineCover, readImage } from '../src/lib/hosts/shell/reading';
+import { readEngineCover, readEnginePage, readImage } from '../src/lib/hosts/shell/reading';
 
 describe('Reader cover delivery', () => {
   const fetchImage = vi.fn();
@@ -39,6 +39,53 @@ describe('Reader cover delivery', () => {
     URL.revokeObjectURL(await readEngineCover(identity));
     expect(bridge.ask.mock.calls.map(([message]) => message.action.request.manga)).toEqual([identity, identity]);
     expect(fetchImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows still AVIF for exact Kotatsu page and cover capabilities', async () => {
+    const chapter = { engine: 'kotatsu-redo', kind: 'chapter', id: 'PROJECT_SUKI:85:71' } as const;
+    const manga = { engine: 'kotatsu-redo', kind: 'manga', id: 'PROJECT_SUKI:86' } as const;
+    const session = 'redo-00000000000000000000000000000001';
+    const avif = () => new Response(new Uint8Array([0x61, 0x76, 0x69, 0x66]), { headers: { 'Content-Type': 'image/avif' } });
+    bridge.ask.mockResolvedValueOnce(reply(20, { index: 1, session })).mockResolvedValueOnce(reply(21, { mangaId: manga.id }));
+    fetchImage.mockResolvedValueOnce(avif()).mockResolvedValueOnce(avif());
+    const pageUrl = await readEnginePage({ kind: 'session-page', chapter, session, index: 1 });
+    const coverUrl = await readEngineCover(manga);
+    expect(pageUrl).toMatch(/^blob:/);
+    expect(coverUrl).toMatch(/^blob:/);
+    URL.revokeObjectURL(pageUrl);
+    URL.revokeObjectURL(coverUrl);
+    expect(fetchImage.mock.calls.map(([path]) => path)).toEqual(['/__tsugi_read/page/20', '/__tsugi_read/page/21']);
+  });
+
+  it('does not broaden AVIF MIME to other native engines, icons or invalid capabilities', async () => {
+    const chapter = { engine: 'kotatsu-redo', kind: 'chapter', id: 'PROJECT_SUKI:86:72' } as const;
+    const session = 'redo-00000000000000000000000000000002';
+    const page = { kind: 'session-page', chapter, session, index: 1 } as const;
+    const kaisokuManga = { engine: 'kaisoku', kind: 'manga', id: 'fixture:100' } as const;
+    const response = (type: string) => new Response(new Uint8Array([0x61, 0x76, 0x69, 0x66]), { headers: { 'Content-Type': type } });
+    bridge.ask.mockResolvedValueOnce(reply(22, { index: 1, session }))
+      .mockResolvedValueOnce(reply(23, { index: 1, session }))
+      .mockResolvedValueOnce(reply(24, { mangaId: kaisokuManga.id }))
+      .mockResolvedValueOnce(reply(25))
+      .mockResolvedValueOnce(reply(26, { index: 0, session }))
+      .mockResolvedValueOnce(reply(27, { index: 1, session: 'wrong' }))
+      .mockResolvedValueOnce(reply(28, { index: 1, session }))
+      .mockResolvedValueOnce(reply(29, { index: 1, session }));
+    fetchImage.mockResolvedValueOnce(response('image/avif'))
+      .mockResolvedValueOnce(response('image/avif'))
+      .mockResolvedValueOnce(response('image/avif'))
+      .mockResolvedValueOnce(response('image/avif'))
+      .mockResolvedValueOnce(response('image/heic'))
+      .mockResolvedValueOnce(response('application/octet-stream'));
+    await expect(readEnginePage({ ...page, chapter: { ...chapter, engine: 'kaisoku' } })).rejects.toThrow('Invalid reading image.');
+    await expect(readEnginePage({ ...page, chapter: { ...chapter, engine: 'suwayomi' } })).rejects.toThrow('Invalid reading image.');
+    await expect(readEngineCover(kaisokuManga)).rejects.toThrow('Invalid reading image.');
+    await expect(readImage({ kind: 'extension-icon', package: 'fixture.avif.icon' })).rejects.toThrow('Invalid reading image.');
+    await expect(readEnginePage(page)).rejects.toThrow('Invalid reading image.');
+    await expect(readEnginePage(page)).rejects.toThrow('Invalid reading image.');
+    await expect(readEnginePage(page)).rejects.toThrow('Invalid reading image.');
+    await expect(readEnginePage(page)).rejects.toThrow('Invalid reading image.');
+    expect(fetchImage.mock.calls.map(([path]) => path)).toEqual(['/__tsugi_read/page/22', '/__tsugi_read/page/23', '/__tsugi_read/page/24', '/__tsugi_read/page/25', '/__tsugi_read/page/28', '/__tsugi_read/page/29']);
   });
 
   it('stops after the second missing capability', async () => {

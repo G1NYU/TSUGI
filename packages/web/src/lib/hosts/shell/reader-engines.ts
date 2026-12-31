@@ -25,12 +25,14 @@ export type EngineSource = {
   // Native exact-revision limitation, not a live reading result.
   pageSupport?: 'viewer-required' | 'conditional-images';
   supportsSearch?: boolean;
+  sourceBinding?: string; // Native fingerprint of engine/ID/language/type and exact domains.
 };
 export type EngineSourceInventory = {
   engine: ReaderEngine;
   nodes: EngineSource[];
   totalCount: number;
   complete: boolean;
+  revision?: string; // Full native-owned compiled parser revision.
 };
 export type EngineReadRequest =
   | { kind: 'capabilities' }

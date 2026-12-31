@@ -642,8 +642,8 @@ readerSmoke: try {
               data=repositories(null);
             } else if (q.kind === 'source-inventory' && q.engine === engine) {
               const nodes = [[sourceId,sourceName,'en'],['FRENCH','Fixture French','fr'],['PORTUGUESE','Fixture Portuguese','pt-BR'],['UNKNOWN','Fixture unknown',''],['MULTILINGUAL','Fixture multilingual','all']]
-                .map(([id,name,lang]) => ({ identity:identity('source',id), name,lang,displayName:null,supportsLatest:null,isConfigurable:null,contentWarning:null,contentType:'MANGA',upstreamBroken:false, ...(f.sourceId ? {desktopReadable:id===sourceId,supportsSearch:id===sourceId,...(id===sourceId&&f.pageSupport ? {pageSupport:f.pageSupport}: {})} : {}) }));
-              data = { engine,nodes,totalCount:nodes.length,complete:true };
+                .map(([id,name,lang]) => ({ identity:identity('source',id), name,lang,displayName:null,supportsLatest:null,isConfigurable:null,contentWarning:null,contentType:'MANGA',sourceBinding:id===sourceId?(f.binding??'a'.repeat(64)):'b'.repeat(64),upstreamBroken:false, ...(f.sourceId ? {desktopReadable:id===sourceId,supportsSearch:id===sourceId,...(id===sourceId&&f.pageSupport ? {pageSupport:f.pageSupport}: {})} : {}) }));
+              data = { engine,nodes,totalCount:nodes.length,complete:true,revision:f.revision??'a'.repeat(40) };
             } else if (q.kind === 'catalogue' && same(q.source,'source',sourceId) && [1,2].includes(q.page)) {
               if(f.failCatalogue)error='Fixture catalogue failure';else data = { engine,source:q.source,items:q.page===1?[title]:[],nextPage:q.page===1?2:null };
             } else if (q.kind === 'manga' && same(q.manga,'manga',mangaId)) {
@@ -668,7 +668,9 @@ readerSmoke: try {
               f.active='redo-'+(++state.serial).toString(16).padStart(32,'0');
               data={identity:q.chapter,session:f.active,pageCount:2,resume:f.progress??{index:0,pageCount:2,finished:false}};
             } else if (q.kind === 'session-page' && session() && [0,1].includes(q.index)) {
-              data={path:image(),index:q.index,session:q.session};
+              const path=image();
+              (state.redoPagePaths ??= {})[path]=q.index;
+              data={path,index:q.index,session:q.session};
             } else if (q.kind === 'progress' && session() && [0,1].includes(q.index)) {
               f.progress={index:q.index,pageCount:2,finished:q.finished||!!f.progress?.finished};data=f.progress;
             } else if (q.kind === 'close-chapter') {

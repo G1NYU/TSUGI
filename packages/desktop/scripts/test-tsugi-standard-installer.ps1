@@ -28,6 +28,7 @@ $previousHash=$null
 $previousCommit=$null
 if ($PreviousVersion) {
     $previousPins=@{
+        '1.1.13'=@{ sha='8d3da1c761134c744c440e25aa072d1eeb7681386623369c68bea7513c54a078'; commit='cae1d31e1a1321c03dc109e8d0db364d9d294e97' }
         '1.1.11'=@{ sha='ed8b3e6dc962944010d93a1e8f2e8a944abe662540ebb0a0f8f9941c323be47b'; commit='ef989756554cc4def85fefe202ccefd88f651e3c' }
         '1.1.9'=@{ sha='08b86fca3199f9736dc2e8a98d68f8bfcdca2054123d20bbd0860870835e1da4'; commit='6f9630ef8d07460fccd123c4ffadcbcb22308713' }
         '1.1.8'=@{ sha='ddfd2d9015e9c25da2a7f7e8a4ca54d7cb7ac09b84df23a59ddf222719ad681b'; commit='75940ec1c64102354e8897980eda114d3730a72f' }

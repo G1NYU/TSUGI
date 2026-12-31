@@ -10,12 +10,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "redo"))
 from package_manifest import make_manifest
 
 HOST_PREFIX = "org/tsugi/reader/redo/host/"
+# These diagnostic-only Kotlin types compile as exact top-level classes.
+DIAGNOSTIC_TYPES = frozenset({"ImageFailure", "RedoImageException", "RedoBrowserVerificationException"})
 HOST_TYPES = frozenset({
     "CatalogueMode", "TitleSummary", "SavedTitle", "CatalogueBatch",
     "ChapterSummary", "TitleDetails", "PageSet", "PageBytes",
     "DesktopLoaderContext", "RedoSourceSession", "RedoSessionProtocol",
     "RedoSessionMain", "MangaDexTransport", "RedoPublicTransport",
-})
+}) | DIAGNOSTIC_TYPES
 TEST_PREFIXES = (
     "org/junit/", "junit/", "org/opentest4j/", "org/apiguardian/",
     "io/webfolder/quickjs/", "kotlinx/coroutines/test/",
@@ -50,7 +52,8 @@ def verify_host_package(root):
                     # package additions instead of silently including them.
                     local = path[len(HOST_PREFIX):]
                     owner = local.removesuffix(".class").split("$", 1)[0]
-                    require(owner in HOST_TYPES, "Unexpected host class: " + path)
+                    require(owner in HOST_TYPES and (owner not in DIAGNOSTIC_TYPES or local == owner + ".class"),
+                            "Unexpected host class: " + path)
                     host_jars.add(name)
                 elif path not in (GATE, SESSION_GATE, PROBE):
                     continue

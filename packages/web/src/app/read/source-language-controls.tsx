@@ -82,9 +82,9 @@ export function SourceLanguageSettings({ name, members, hidden, label, busy, sav
 }
 
 /** One saved selection for source discovery, not a change to an installed package. */
-export function ReaderLanguageToggle({ languages, enabled, label, busy, onApply }: {
+export function ReaderLanguageToggle({ languages, enabled, label, busy, onApply, compact = false }: {
   languages: readonly string[]; enabled: readonly string[]; label: LanguageLabel;
-  busy: boolean; onApply: (languages: string[]) => boolean;
+  busy: boolean; onApply: (languages: string[]) => boolean; compact?: boolean;
 }) {
   const dialog = React.useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = React.useState<string[]>([]);
@@ -105,10 +105,9 @@ export function ReaderLanguageToggle({ languages, enabled, label, busy, onApply 
   const shown = options.filter(code => `${optionLabel(code)} ${code}`.toLocaleLowerCase().includes(term));
   const open = () => { setDraft([...enabled]); setQuery(''); setSaveError(false); dialog.current?.showModal(); };
   return <>
-    <button type="button" className="tsugi-read-action yomi-source-language-chip" aria-haspopup="dialog"
+    <button type="button" className={compact?"yomi-directory-icon":"tsugi-read-action yomi-source-language-chip"} title={compact?t`Reader languages`:undefined} aria-haspopup="dialog"
       aria-label={t`Reader languages`} disabled={busy} onClick={open}>
-      {enabled.length === 1 && <SourceLanguageMark language={enabled[0]} />}
-      <span>{enabled.length === 1 ? label(enabled[0]) : enabled.length ? t`${enabledCount} languages` : t`Reader languages`}</span><FiMoreHorizontal aria-hidden />
+      {compact?<>{enabled.length===1?<SourceLanguageMark language={enabled[0]}/>:<FiGlobe aria-hidden/>}</>:<>{enabled.length === 1 && <SourceLanguageMark language={enabled[0]} />}<span>{enabled.length === 1 ? label(enabled[0]) : enabled.length ? t`${enabledCount} languages` : t`Reader languages`}</span><FiMoreHorizontal aria-hidden /></>}
     </button>
     <dialog ref={dialog} className="tsugi-global-settings yomi-source-language-settings tsugi-settings-surface tsugi-reader-preferences-modal" aria-label={t`Reader languages`} data-ui="reader-language-preferences"
       onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); dialog.current?.close(); } }}>

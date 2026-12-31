@@ -249,6 +249,7 @@ pub fn project_suwayomi_inventory(value: serde_json::Value) -> Result<serde_json
 // Pin the wire format and reject unknown fields, inconsistent counts and wrong
 // engines before any response can be forwarded to the webview.
 const REDO_REVISION: &str = "e933e8844f";
+pub(crate) const REDO_PACKAGE_REVISION: &str = "e933e8844f9bfd5d0efa8371e13fa2ecc0dbfbf0";
 const REDO_API_VERSION: u32 = 2;
 const REDO_SOURCE_LIMIT: usize = 10_000;
 const REDO_OUTPUT_LIMIT: usize = 8 * 1024 * 1024 + 1; // JSON plus newline
@@ -384,6 +385,14 @@ impl RedoRegistry {
                 content_type: Some(row.content_type.clone()), upstream_broken: Some(row.upstream_broken),
             }).map_err(|_| INVALID_INVENTORY)?;
             node["desktopReadable"] = Self::is_supported(row).into();
+            // Compiled parser identity, rather than a pasted directory row, owns a saved source.
+            // The domain set is order-independent; a changed host or locale requires a new selection.
+            let mut domains = row.domains.clone();
+            domains.sort_unstable();
+            let binding = serde_json::to_vec(&("kotatsu-redo", Self::id(row), &row.lang, &row.content_type, domains))
+                .map_err(|_| INVALID_INVENTORY)?;
+            use sha2::{Digest, Sha256};
+            node["sourceBinding"] = format!("{:x}", Sha256::digest(binding)).into();
             if let Some(limitation) = Self::reviewed_page_limitation(row) {
                 node["pageSupport"] = limitation.into();
             }
@@ -393,7 +402,7 @@ impl RedoRegistry {
             Ok(node)
         }).collect::<Result<Vec<_>, &'static str>>()?;
         Ok(serde_json::json!({"engine":ReaderEngine::KotatsuRedo,"totalCount":nodes.len(),
-            "complete":true,"nodes":nodes}))
+            "complete":true,"revision":REDO_PACKAGE_REVISION,"nodes":nodes}))
     }
 }
 
@@ -682,6 +691,21 @@ mod tests {
 
     fn project_redo(raw: &Value) -> Result<Value, &'static str> {
         project_redo_inventory(&serde_json::to_vec(raw).unwrap())
+    }
+
+    #[test]
+    fn redo_saved_source_binding_is_exact_and_order_independent() {
+        let mut row = redo_row("FIXTURE_EN","en","COMICS",false);
+        row["domains"] = json!(["reader.example.org","pages.example.org"]);
+        let project = |row| project_redo(&redo_envelope(vec![row])).unwrap();
+        let first = project(row.clone());
+        assert_eq!(first["revision"], REDO_PACKAGE_REVISION);
+        let binding = first["nodes"][0]["sourceBinding"].as_str().unwrap();
+        assert_eq!(binding.len(),64);
+        row["domains"] = json!(["pages.example.org","reader.example.org"]);
+        assert_eq!(project(row.clone())["nodes"][0]["sourceBinding"],binding);
+        row["domains"] = json!(["new.example.org","reader.example.org"]);
+        assert_ne!(project(row)["nodes"][0]["sourceBinding"],binding);
     }
 
     #[test]

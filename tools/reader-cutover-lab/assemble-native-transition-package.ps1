@@ -15,18 +15,21 @@ param(
 )
 $ErrorActionPreference='Stop'
 $sameRun13=$env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.13-test'
-$expectedVersion=if ($sameRun13) {'1.1.13'} else {'1.1.12'}
-if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or (-not $sameRun13 -and $env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.1.12-test') -or ($sameRun13 -and $NativeReaderRecoveryManifest) -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Exact next-candidate source/ref required'}
-if ($sameRun13 -and $RendererSourceCommit -cne $env:GITHUB_SHA) {throw 'Same-run 1.1.13 renderer source mismatch'}
+$sameRun14=$env:GITHUB_REF -ceq 'refs/heads/research/tsugi-1.1.14-test'
+$sameRun=$sameRun13 -or $sameRun14
+$expectedVersion=if ($sameRun14) {'1.1.14'} elseif ($sameRun13) {'1.1.13'} else {'1.1.12'}
+if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or (-not $sameRun -and $env:GITHUB_REF -cne 'refs/heads/research/tsugi-1.1.12-test') -or ($sameRun -and $NativeReaderRecoveryManifest) -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Exact next-candidate source/ref required'}
+if ($sameRun -and $RendererSourceCommit -cne $env:GITHUB_SHA) {throw 'Same-run renderer source mismatch'}
 $NativeRoot=(Resolve-Path -LiteralPath $NativeRoot).Path
 $RendererRoot=(Resolve-Path -LiteralPath $RendererRoot).Path
 $PreviousZip=(Resolve-Path -LiteralPath $PreviousZip).Path
 $runtimePin='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
 $policyPin='912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'
 $licensePin='f7458afc67bf2af4d391674edee4dc277a30a1d7afd3a2653f4beb1e728127b8'
-$previousCommit='ef989756554cc4def85fefe202ccefd88f651e3c'
-$previousDigest='58e3be8450b24cc046c18cb92b74602bd347482fab2afafbd49e60c177518b03'
-if ((Get-Item -LiteralPath $PreviousZip).Length -ne 221138836 -or (Get-FileHash -LiteralPath $PreviousZip).Hash.ToLowerInvariant() -cne $previousDigest) {throw 'Wrong immutable public predecessor ZIP'}
+$previousCommit=if ($sameRun14) {'cae1d31e1a1321c03dc109e8d0db364d9d294e97'} else {'ef989756554cc4def85fefe202ccefd88f651e3c'}
+$previousDigest=if ($sameRun14) {'8898f4b8e907861ef7f40b51345e67db2927bcd9cd0772b68f6d3ca60b2662a0'} else {'58e3be8450b24cc046c18cb92b74602bd347482fab2afafbd49e60c177518b03'}
+$previousSize=if ($sameRun14) {379880564} else {221138836}
+if ((Get-Item -LiteralPath $PreviousZip).Length -ne $previousSize -or (Get-FileHash -LiteralPath $PreviousZip).Hash.ToLowerInvariant() -cne $previousDigest) {throw 'Wrong immutable public predecessor ZIP'}
 git diff --exit-code $previousCommit HEAD -- packages/desktop/scripts/fetch-music-tools.ps1 packages/desktop/scripts/verify-music-tools.ps1 packages/desktop/scripts/fetch-vault-tools.ps1 packages/desktop/scripts/build-media-tools.sh
 if ($LASTEXITCODE -ne 0) {throw 'Cannot reuse prior tool bytes after changed tool scripts'}
 $nativeReceipt=Get-Content -LiteralPath (Join-Path $NativeRoot 'NATIVE-READER-BUILD-RECEIPT.json') -Raw | ConvertFrom-Json
@@ -41,12 +44,14 @@ if ($NativeReaderRecoveryManifest) {
     if ($nativeReceipt.commit -cne $env:GITHUB_SHA -or $nativeReceipt.ref -cne $env:GITHUB_REF -or [string]$nativeReceipt.run_id -cne $env:GITHUB_RUN_ID -or [string]$nativeReceipt.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $nativeReceipt.releaseVersion -cne $expectedVersion -or $nativeReceipt.runtime_manifest_sha256 -cne $runtimePin -or $nativeReceipt.policy_catalog_sha256 -cne $policyPin -or $nativeReceipt.renderer_artifact_sha256 -cne $RendererArtifactSha256 -or $nativeReceipt.renderer_source_commit -cne $RendererSourceCommit -or [string]$nativeReceipt.renderer_artifact -cne $RendererArtifactId -or $nativeReceipt.redo_manifest_sha256 -cnotmatch '^[0-9a-f]{64}$') {throw 'Native artifact exact receipt mismatch'}
 }
 if ($sameRun13 -and ($nativeReceipt.redo_artifact -ne 18328947971 -or $nativeReceipt.redo_manifest_sha256 -cne '676918f7396eb92e1308cb61c4c068928a00fbcd9ea8d5effcc9418463deea4a' -or $nativeReceipt.renderer_pending -isnot [bool] -or $nativeReceipt.renderer_pending)) {throw 'Same-run 1.1.13 native receipt lacks exact approved refreshed parser and verified renderer'}
+if ($sameRun14 -and ($nativeReceipt.redo_artifact -ne 18358556026 -or $nativeReceipt.redo_manifest_sha256 -cne '34d3eb1f4907556424351c291bab6b57a6a8276a4618549dad45b1307c54aa92' -or $nativeReceipt.renderer_pending -isnot [bool] -or $nativeReceipt.renderer_pending)) {throw 'Same-run 1.1.14 native receipt lacks exact approved diagnostics/title/AVIF parser and verified renderer'}
 $exe=Join-Path $NativeRoot Tsugi.exe
 $pe=Get-Item -LiteralPath $exe
 if ($nativeReceipt.exe_sha256 -cne (Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant() -or $pe.VersionInfo.ProductName -cne 'Tsugi' -or $pe.VersionInfo.OriginalFilename -cne 'Tsugi.exe' -or $pe.VersionInfo.ProductVersion.Trim() -cne $expectedVersion) {throw 'Real candidate PE identity mismatch'}
-if ($sameRun13) {
+if ($sameRun) {
     $v=$pe.VersionInfo
-    if ("$($v.ProductMajorPart).$($v.ProductMinorPart).$($v.ProductBuildPart).$($v.ProductPrivatePart)" -cne '1.1.13.0' -or "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)" -cne '1.1.13.0') {throw 'Wrong actual 1.1.13 numeric PE versions'}
+    $numericVersion="$expectedVersion.0"
+    if ("$($v.ProductMajorPart).$($v.ProductMinorPart).$($v.ProductBuildPart).$($v.ProductPrivatePart)" -cne $numericVersion -or "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)" -cne $numericVersion) {throw 'Wrong actual numeric PE versions'}
 }
 foreach ($path in @('reader-runtime/manifest.json','reader-policies/catalog.json','reader-redo-source/PACKAGE-MANIFEST.json')) {
     if (-not (Test-Path -LiteralPath (Join-Path $NativeRoot $path) -PathType Leaf)) {throw "Native input missing $path"}

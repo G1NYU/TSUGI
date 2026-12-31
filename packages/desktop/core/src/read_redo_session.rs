@@ -89,7 +89,44 @@ pub enum ReplyData {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum HostError { Rejected, Unsupported, SourceFailed, Timeout }
+pub enum HostError {
+    Rejected, Unsupported, SourceFailed, Timeout,
+    HttpStatus, BrowserVerification, UnsupportedImageMime, InvalidImage,
+}
+
+impl HostError {
+    fn reason(self) -> &'static str {
+        match self {
+            Self::Rejected => "rejected",
+            Self::Unsupported => "unsupported",
+            Self::SourceFailed => "source-failed",
+            Self::Timeout => "timeout",
+            Self::HttpStatus => "http-status",
+            Self::BrowserVerification => "browser-verification",
+            Self::UnsupportedImageMime => "unsupported-image-mime",
+            Self::InvalidImage => "invalid-image",
+        }
+    }
+}
+
+fn diagnostic_line(request: &SessionRequest, reason: &'static str, status: Option<u16>) -> String {
+    let stage = match request {
+        SessionRequest::Ready => "ready",
+        SessionRequest::First { .. } | SessionRequest::Next => "catalogue",
+        SessionRequest::Details { .. } => "details",
+        SessionRequest::Snapshot { .. } => "snapshot",
+        SessionRequest::Restore { .. } => "restore",
+        SessionRequest::Cover { .. } => "cover",
+        SessionRequest::Chapter { .. } => "chapter",
+        SessionRequest::Page { .. } => "page",
+        SessionRequest::CloseChapter { .. } => "close-chapter",
+        SessionRequest::Shutdown => "shutdown",
+    };
+    match status {
+        Some(status) => format!("Kotatsu Reader stage={stage} reason={reason} http={status}"),
+        None => format!("Kotatsu Reader stage={stage} reason={reason}"),
+    }
+}
 
 #[derive(Debug)]
 pub enum SessionOutcome {
@@ -112,6 +149,8 @@ struct ReplyEnvelope {
     seq: u32,
     data: Option<ReplyData>,
     error: Option<HostError>,
+    #[serde(default)]
+    http_status: Option<u16>,
     body_bytes: usize,
 }
 
@@ -247,6 +286,7 @@ fn image_header(mime: &str, body: &[u8]) -> bool {
         "image/jpeg" => body.starts_with(b"\xff\xd8\xff"),
         "image/gif" => body.starts_with(b"GIF87a") || body.starts_with(b"GIF89a"),
         "image/webp" => body.starts_with(b"RIFF") && body.get(8..12) == Some(b"WEBP"),
+        "image/avif" => crate::read_runtime::reader_avif(body),
         _ => false,
     }
 }
@@ -259,8 +299,19 @@ fn validate_reply(source: &str, seq: u32, request: &SessionRequest, reply: WireR
     }
     if let Some(error) = envelope.error {
         if envelope.data.is_some() || !image.is_empty() { return Err(INVALID); }
+        match (error, envelope.http_status) {
+            (HostError::HttpStatus, Some(status)) if (100..=599).contains(&status) && !(200..=299).contains(&status) => (),
+            (HostError::HttpStatus, _) | (_, Some(_)) => return Err(INVALID),
+            (_, None) => (),
+        }
+        if matches!(error, HostError::UnsupportedImageMime | HostError::InvalidImage)
+            && !matches!(request, SessionRequest::Cover { .. } | SessionRequest::Page { .. }) {
+            return Err(INVALID);
+        }
+        log::warn!("{}", diagnostic_line(request, error.reason(), envelope.http_status));
         return Ok(SessionOutcome::Rejected(error));
     }
+    if envelope.http_status.is_some() { return Err(INVALID); }
     let data = envelope.data.ok_or(INVALID)?;
     let valid = match (request, &data) {
         (SessionRequest::Ready, ReplyData::Ready { source: actual }) => actual == source,
@@ -391,7 +442,17 @@ impl NativeSession {
             }
         };
         match &result {
-            Err(_) => self.terminate(),
+            Err(error) => {
+                let reason = match *error {
+                    CANCELLED => None,
+                    TIMED_OUT => Some("timeout"),
+                    INVALID => Some("protocol"),
+                    IO_FAILED => Some("pipe"),
+                    _ => Some("pipe-or-protocol"),
+                };
+                if let Some(reason) = reason { log::warn!("{}", diagnostic_line(&request, reason, None)); }
+                self.terminate();
+            }
             Ok(SessionOutcome::Data { data: ReplyData::Closed, .. })
                 if matches!(request, SessionRequest::Shutdown) => self.finish(),
             _ => (),
@@ -502,6 +563,52 @@ mod tests {
     }
 
     #[test]
+    fn diagnostic_errors_accept_legacy_frames_and_only_closed_status_values() {
+        let source = "MANGADEX";
+        let request = SessionRequest::First { mode: CatalogueMode::Search, query: Some("private-query-canary".into()) };
+        for (error, expected, status) in [
+            ("rejected", HostError::Rejected, None),
+            ("unsupported", HostError::Unsupported, None),
+            ("source-failed", HostError::SourceFailed, None),
+            ("timeout", HostError::Timeout, None),
+            ("http-status", HostError::HttpStatus, Some(403u16)),
+            ("http-status", HostError::HttpStatus, Some(503)),
+            ("browser-verification", HostError::BrowserVerification, None),
+            ("unsupported-image-mime", HostError::UnsupportedImageMime, None),
+            ("invalid-image", HostError::InvalidImage, None),
+        ] {
+            let mut value = json!({"version":1,"seq":1,"data":null,"error":error,"bodyBytes":0});
+            if let Some(status) = status { value["httpStatus"] = json!(status); }
+            let reply = read_reply(&mut Cursor::new(frame(value, &[]))).unwrap();
+            let page = SessionRequest::Page { chapter_id: "private-chapter-canary".into(), index: 42 };
+            let (request, stage) = if matches!(expected, HostError::UnsupportedImageMime | HostError::InvalidImage) {
+                (&page, "page")
+            } else { (&request, "catalogue") };
+            assert!(matches!(validate_reply(source,1,request,reply).unwrap(), SessionOutcome::Rejected(reason) if reason == expected));
+            let line = diagnostic_line(request, expected.reason(), status);
+            let mut expected = format!("Kotatsu Reader stage={stage} reason={error}");
+            if let Some(status) = status { expected.push_str(&format!(" http={status}")); }
+            assert_eq!(line, expected);
+        }
+        for status in [None, Some(99), Some(200), Some(299), Some(600)] {
+            let mut value = json!({"version":1,"seq":1,"data":null,"error":"http-status","bodyBytes":0});
+            if let Some(status) = status { value["httpStatus"] = json!(status); }
+            let reply = read_reply(&mut Cursor::new(frame(value,&[]))).unwrap();
+            assert_eq!(validate_reply(source,1,&request,reply).unwrap_err(),INVALID);
+        }
+        let value = json!({"version":1,"seq":1,"data":null,"error":"source-failed","bodyBytes":0,"httpStatus":403});
+        assert_eq!(validate_reply(source,1,&request,read_reply(&mut Cursor::new(frame(value,&[]))).unwrap()).unwrap_err(),INVALID);
+        let value = json!({"version":1,"seq":1,"data":null,"error":"http-status","bodyBytes":0,"httpStatus":"private-canary"});
+        assert!(read_reply(&mut Cursor::new(frame(value,&[]))).is_err());
+        let value = json!({"version":1,"seq":1,"data":null,"error":"invalid-image","bodyBytes":0});
+        assert_eq!(validate_reply(source,1,&request,read_reply(&mut Cursor::new(frame(value,&[]))).unwrap()).unwrap_err(),INVALID);
+        let page = SessionRequest::Page { chapter_id: "private-chapter-canary".into(), index: 42 };
+        assert_eq!(diagnostic_line(&page,"invalid-image",None), "Kotatsu Reader stage=page reason=invalid-image");
+        let title = SessionRequest::Restore { saved: SavedTitle { id: "private-title-canary".into(), title: "private-name-canary".into(), locator: "https://private-url-canary.invalid".into(), cover_locator: Some("private-cover-canary".into()) } };
+        assert_eq!(diagnostic_line(&title,"pipe",None), "Kotatsu Reader stage=restore reason=pipe");
+    }
+
+    #[test]
     fn image_requires_expected_owner_index_signature_and_bounded_body() {
         let request = SessionRequest::Page { chapter_id: "MANGADEX:1:2".into(), index: 0 };
         let png = b"\x89PNG\r\n\x1a\noriginal";
@@ -518,6 +625,40 @@ mod tests {
         let mut oversized = valid;
         oversized["bodyBytes"] = json!(MAX_IMAGE + 1);
         assert_eq!(read_reply(&mut Cursor::new(frame(oversized, &[]))).unwrap_err(), INVALID);
+    }
+
+    #[test]
+    fn still_avif_image_frame_requires_exact_mime_owner_and_index() {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
+        let avif = STANDARD.decode("AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAKQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAEAAAABgAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAMW1kYXQSAAoJGA0+7RAQ0GhAMhoUx4eGZQIIIJ5QAAAAVYGS+JZsUuU7lHuysA==").unwrap();
+        let request = SessionRequest::Page { chapter_id:"ORIGINAL_HTML:1:2".into(), index:1 };
+        let check = |mime: &str, owner: &str, index: usize, body: &[u8]| {
+            let metadata=json!({"version":1,"seq":1,"data":{"kind":"image","chapterId":owner,
+                "index":index,"mime":mime},"error":null,"bodyBytes":body.len()});
+            validate_reply("ORIGINAL_HTML",1,&request,read_reply(&mut Cursor::new(frame(metadata,body))).unwrap()).is_ok()
+        };
+        let owner = "ORIGINAL_HTML:1:2";
+        assert!(check("image/avif",owner,1,&avif));
+        let mut compatible=avif.clone();
+        compatible[8..12].copy_from_slice(b"mif1");
+        assert!(check("image/avif",owner,1,&compatible));
+        compatible[16..20].copy_from_slice(b"heic");
+        assert!(!check("image/avif",owner,1,&compatible));
+        for brand in [b"avis",b"isom",b"heic"] {
+            let mut invalid=avif.clone();
+            invalid[8..12].copy_from_slice(brand);
+            assert!(!check("image/avif",owner,1,&invalid));
+        }
+        for size in [0_u32,1,15,17,4097,u32::MAX] {
+            let mut invalid=avif.clone();
+            invalid[..4].copy_from_slice(&size.to_be_bytes());
+            assert!(!check("image/avif",owner,1,&invalid));
+        }
+        assert!(!check("image/avif",owner,1,&avif[..32]));
+        assert!(!check("image/avif",owner,1,&avif[..15]));
+        assert!(!check("application/octet-stream",owner,1,&avif));
+        assert!(!check("image/avif","ORIGINAL_HTML:1:3",1,&avif));
+        assert!(!check("image/avif",owner,0,&avif));
     }
 
     #[test]
