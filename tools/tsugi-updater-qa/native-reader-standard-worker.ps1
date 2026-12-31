@@ -95,6 +95,38 @@ $starts=[Collections.Generic.List[object]]::new()
 $stops=[Collections.Generic.List[object]]::new()
 $owned=[Collections.Generic.HashSet[int]]::new()
 $sampled=@{};$cdpWitness=@{};$worker=$null;$workerBorn=$null;$monitorError=$null;$sampleTimes=[Collections.Generic.List[long]]::new()
+$processHandles=@{}
+# Use SYNCHRONIZE + PROCESS_QUERY_LIMITED_INFORMATION only. Retaining the
+# exact kernel handle prevents PID reuse from being mistaken for process exit.
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+public static class TsugiSourceProcessHandle {
+    [StructLayout(LayoutKind.Sequential)] struct FT { public uint low, high; public long Value => ((long)high << 32) | low; }
+    [DllImport("kernel32.dll", SetLastError=true)] static extern SafeProcessHandle OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetProcessTimes(SafeProcessHandle h,out FT create,out FT exit,out FT kernel,out FT user);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern uint WaitForSingleObject(SafeProcessHandle h,uint ms);
+    public static long[] Witness(SafeProcessHandle h) {
+        uint state=WaitForSingleObject(h,0);
+        if(state!=0 && state!=258) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if(!GetProcessTimes(h,out FT c,out FT e,out FT k,out FT u)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if(c.Value<=0 || (state==0 && e.Value<=c.Value)) throw new InvalidOperationException("Invalid real kernel process FILETIME");
+        return new long[]{c.Value,e.Value,state==0 ? 1L : 0L};
+    }
+    public static SafeProcessHandle Capture(int pid,long expectedCreation) {
+        SafeProcessHandle h=OpenProcess(0x00101000,false,pid);
+        if(h.IsInvalid){int err=Marshal.GetLastWin32Error();h.Dispose();throw new Win32Exception(err);}
+        try {
+            var w=Witness(h);
+            if(Math.Abs(w[0]-expectedCreation)>10)throw new InvalidOperationException("PID reused before native handle capture");
+            return h;
+        }catch{h.Dispose();throw;}
+    }
+}
+'@
+
 $startName="TSUGI-source-save-start-$id";$stopName="TSUGI-source-save-stop-$id"
 $evidence=$Settings.Evidence
 New-Item -ItemType Directory -Path $evidence -Force | Out-Null
@@ -164,6 +196,14 @@ function Sample-Owned {
    continue
   }
   $class='other';$hashVerified=$false
+  # Persist the sample before opening: even a failed handle capture remains
+  # evidence; incomplete owned lifetimes can never become accepted.
+  $sampled[$key]=@{pid=$pidKey;parent=[int]$r.ParentProcessId;name=$r.Name;path=$r.ExecutablePath;created_tick=$born;first_tick=$seenAt;last_tick=$seenAt;scope_owned=$liveOwned.Contains($pidKey);classification='unverified';hash_verified=$false;handle_created_tick=0;handle_exit_tick=0;handle_signaled=$false}
+  try{$processHandles[$key]=[TsugiSourceProcessHandle]::Capture($pidKey,$born)}catch{
+   $sampled[$key].handle_error=$_.Exception.Message
+   if($liveOwned.Contains($pidKey)){throw 'Exact owned process native handle capture failed'}
+   continue
+  }
   if($r.Name -match '^(?i:javaw?\.exe)$'){
    if(!$r.ExecutablePath -or !(Same-Path $r.ExecutablePath $java) -or $r.CommandLine -cnotmatch 'org\.tsugi\.reader\.redo\.InventoryGate"?\s*$'){$class='forbidden'}
    elseif((File-Sha $r.ExecutablePath) -cne $Settings.JavaSha256){$class='forbidden'}
@@ -174,7 +214,7 @@ function Sample-Owned {
   }elseif($r.Name -ieq 'Tsugi.exe'){
    if(!$r.ExecutablePath -or !(Same-Path $r.ExecutablePath (Join-Path $install 'current/Tsugi.exe'))){$class='forbidden'}else{$class='app'}
   }
-  $sampled[$key]=@{pid=$pidKey;parent=[int]$r.ParentProcessId;name=$r.Name;path=$r.ExecutablePath;created_tick=$born;first_tick=$seenAt;last_tick=$seenAt;scope_owned=$liveOwned.Contains($pidKey);classification=$class;hash_verified=$hashVerified}
+  $sampled[$key].classification=$class;$sampled[$key].hash_verified=$hashVerified
   if($class -ceq 'forbidden' -and $liveOwned.Contains($pidKey)){throw 'Unexpected exact owned runtime or unverified executable'}
  }
  foreach($phase in @('add','remove','survivor')){
@@ -214,10 +254,16 @@ function Write-TraceEvidence {
  $phases=@()
  $reportFile=Join-Path $root 'worker-evidence/installed-source-save-result.json'
  if(Test-Path -LiteralPath $reportFile){try{$phases=@((Get-Content -LiteralPath $reportFile -Raw|ConvertFrom-Json).phases)}catch{}}
+ foreach($key in $processHandles.Keys){
+  try{
+   $w=[TsugiSourceProcessHandle]::Witness($processHandles[$key])
+   $sampled[$key].handle_created_tick=$w[0];$sampled[$key].handle_exit_tick=$w[1];$sampled[$key].handle_signaled=$w[2] -eq 1
+  }catch{$sampled[$key].handle_error=$_.Exception.Message}
+ }
  $rootWorker=if($worker){@{pid=$worker.Id;created=$workerBorn}}else{@{pid=0;created=0}}
  $liveIds=@(-1)
  try{$liveIds=@(Get-LiveOwned|ForEach-Object {[int]$_.ProcessId})}catch{}
- @{starts=@($starts|Where-Object {$owned.Contains($_.pid)});stops=@($stops|Where-Object {$owned.Contains($_.pid)});sampled=@($sampled.Values);cdp=$cdpWitness;worker=$rootWorker;phases=$phases;expected_java=$java;expected_exe=(Join-Path $install 'current/Tsugi.exe');expected_webviews=$webview;final_tick=[DateTime]::UtcNow.ToFileTimeUtc();live_owned_after_worker=$liveIds;actual_sample_count=$sampleTimes.Count;actual_max_sample_gap_ms=$maxGapMs;monitor_error=$monitorError}|ConvertTo-Json -Depth 20|Set-Content -LiteralPath (Join-Path $evidence 'raw-process-lifecycles.json') -Encoding utf8
+ @{starts=@($starts|Where-Object {$owned.Contains($_.pid)});stops=@($stops|Where-Object {$owned.Contains($_.pid)});sampled=@($sampled.Values);cdp=$cdpWitness;worker=$rootWorker;phases=$phases;expected_java=$java;expected_exe=(Join-Path $install 'current/Tsugi.exe');expected_webviews=$webview;final_tick=[DateTime]::UtcNow.ToFileTimeUtc();live_owned_after_worker=$liveIds;actual_sample_count=$sampleTimes.Count;actual_max_sample_gap_ms=$maxGapMs;monitor_error=$monitorError;exit_witness='retained_exact_kernel_handle_FILETIME_and_signal'}|ConvertTo-Json -Depth 20|Set-Content -LiteralPath (Join-Path $evidence 'raw-process-lifecycles.json') -Encoding utf8
 }
 function Copy-Evidence{
  foreach($item in Get-ChildItem -LiteralPath (Join-Path $root 'worker-evidence') -File){Copy-Item -LiteralPath $item.FullName -Destination $evidence -Force}
@@ -262,7 +308,7 @@ try {
  if($LASTEXITCODE -ne 0){throw 'QA lifecycle negative tests failed'}
  & $python (Join-Path $PSScriptRoot 'verify-source-save-lifetimes.py') (Join-Path $evidence 'raw-process-lifecycles.json') (Join-Path $evidence 'owned-process-witness.json')
  if($LASTEXITCODE -ne 0){throw 'Actual timestamped process-lifetime evidence validation failed'}
- Write-Host 'PASS scoped outbound denies, exact stable-launch process start/stop, pinned passive inventory start/exit and three loopback CDP witnesses.'
+ Write-Host 'PASS scoped outbound denies, exact WMI starts + retained native handle exits, pinned passive inventory and three loopback CDP witnesses.'
 }catch{$monitorError=$_.Exception.Message;throw}
 finally{
  # Failure cleanup is limited to verified disposable-owned processes, never
@@ -291,6 +337,7 @@ finally{
  foreach($name in @($startName,$stopName)){Unregister-Event -SourceIdentifier $name -ErrorAction SilentlyContinue;Get-Event -SourceIdentifier $name -ErrorAction SilentlyContinue|Remove-Event}
  Copy-Evidence
  $escaped=@(Get-CimInstance Win32_Process -Filter "SessionId=$($parent.SessionId)" -Property ExecutablePath | Where-Object {$_.ExecutablePath -and $_.ExecutablePath.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase)})
+ foreach($handle in $processHandles.Values){$handle.Dispose()}
  if($live.Count -or $escaped.Count){throw 'Disposable owned or exact lab processes remain. Keep denies active; discard hosted runner.'}
  foreach($name in $ruleNames){Remove-NetFirewallRule -Name $name -ErrorAction SilentlyContinue}
  if(@(foreach($name in $ruleNames){Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue}).Count){throw 'Scoped firewall deny cleanup not confirmed; discard runner'}
