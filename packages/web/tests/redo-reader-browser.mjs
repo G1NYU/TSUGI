@@ -53,7 +53,8 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
       localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
       localStorage.setItem('tsugi-reader-preferences',JSON.stringify({mode:'single',rtl:false,resume:true}));
       window.__readerFixture.enableChapterDiscussionFixture();
-      window.__readerFixture.redoFixture={saved:false,progress:null,active:null,sourceId:'ORIGINAL_HTML',testOrigins:true,alternateRelease:true};
+      const failedCover=sessionStorage.getItem('tsugi-fixture-failed-cover')==='yes';
+      window.__readerFixture.redoFixture={saved:failedCover,progress:failedCover?{index:1,pageCount:2,finished:true}:null,active:null,sourceId:'ORIGINAL_HTML',testOrigins:true,alternateRelease:true,...(failedCover?{failCover:true,repoUrls:['https://directory.example.org/kotatsu.json']}: {})};
       window.__readerFixture.stores.push({name:'Keiyoushi',indexUrl:'https://keiyoushi.example.org/index.min.json'},{name:'Reader community',indexUrl:'https://community.example.org/reader/index.min.json'});
     }.toString()+')();'});
     await page.goto(origin,{waitUntil:'domcontentloaded'});
@@ -305,7 +306,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     // Two distinct volumes both start at chapter one, and neither next release
     // matches the completed chapter. The CTA must focus the actual next group
     // without opening an arbitrary edition or jumping back to volume one.
-    await page.evaluate(()=>{const f=window.__readerFixture.redoFixture;f.progress={index:1,pageCount:2,finished:true};f.volumeReset=true;f.ambiguousNext=true;f.failCover=true;});
+    await page.evaluate(()=>{const f=window.__readerFixture.redoFixture;f.progress={index:1,pageCount:2,finished:true};f.volumeReset=true;f.ambiguousNext=true;});
     await hero.getByRole('button',{name:'Back',exact:true}).click();
     await workspace.getByRole('button',{name:'History',exact:true}).click();
     await workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:'Original Redo title'}).click();
@@ -320,13 +321,6 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='chapter').length),beforeOpen);
     assert.equal(await inspector.locator('progress').getAttribute('value'),'1');
     assert.equal(await inspector.locator('progress').getAttribute('max'),'3');
-    // Source cover failed; the existing artwork lookup may now render
-    // the exact authored AniList banner, never random or unrelated art.
-    await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="anilist"]').waitFor();
-    if(screenshotDir) {
-      await hero.evaluate(el=>el.closest('.tsugi-reading-content').scrollTo({top:0,behavior:'instant'}));
-      await page.screenshot({path:join(screenshotDir,`kotatsu-fallback-${width}.png`),animations:'disabled'});
-    }
     await openSettings();
     const remove=(index)=>manage.locator('.yomi-redo-repository-row').filter({hasText:index}).getByRole('button',{name:'Remove',exact:true}).click();
     await remove(url);
@@ -361,6 +355,29 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
       assert.deepEqual(q.chapter,{kind:'chapter',engine:'kotatsu-redo',id:chapterId});
     }
     assert.equal(requests.filter(a=>['chapter','page','progress','close-chapter'].includes(a.kind)).length,legacyAt);
+    // A valid source cover remains cached across title visits. Test an actual
+    // failed cover from a fresh renderer session, not a synthetic backend flag
+    // which never reaches the native image queue after a successful cache hit.
+    await page.evaluate(()=>sessionStorage.setItem('tsugi-fixture-failed-cover','yes'));
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.getByText('Tsugi Original Fixture',{exact:true}).last().waitFor();
+    await rail.getByRole('button',{name:'Browse',exact:true}).click();
+    await openKotatsu();
+    await workspace.getByRole('button',{name:'History',exact:true}).click();
+    await workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:title}).click();
+    await hero.getByRole('heading',{name:title,exact:true}).waitFor();
+    await hero.evaluate(el=>el.closest('.tsugi-reading-content').scrollTo({top:0,behavior:'instant'}));
+    await hero.locator('.tsugi-manga-cover').scrollIntoViewIfNeeded();
+    await page.waitForFunction(id=>window.__readerFixture.requests.some(a=>a.kind==='engine-read'&&a.request.kind==='cover'&&a.request.manga.id===id),mangaId);
+    const artwork=hero.locator('[data-ui="series-backdrop"][data-artwork-provider="anilist"][data-artwork-kind="banner"]');
+    await artwork.waitFor();
+    assert.equal(await artwork.locator('img').getAttribute('src'),banner);
+    assert.ok(await artwork.locator('img').evaluate(img=>img.complete&&img.naturalWidth===1600));
+    assert.equal(await hero.locator('.tsugi-manga-cover img').count(),0,'failed cover did not impersonate a source image');
+    if(screenshotDir) {
+      await hero.evaluate(el=>el.closest('.tsugi-reading-content').scrollTo({top:0,behavior:'instant'}));
+      await page.screenshot({path:join(screenshotDir,`kotatsu-fallback-${width}.png`),animations:'disabled'});
+    }
     assert.deepEqual(errors,[]);
   } catch (error) {
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,`redo-failure-${width}.png`)}).catch(()=>{});
