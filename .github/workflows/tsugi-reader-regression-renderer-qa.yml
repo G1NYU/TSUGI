@@ -1,0 +1,91 @@
+
+name: Reader regression source-only renderer QA
+on:
+  push:
+    branches: [research/tsugi-reader-regression-renderer-qa]
+permissions:
+  contents: read
+env:
+  PRODUCT_SOURCE: 'b64ed579057f63a39ce9a325d3cadb61116e85bd'
+  PRODUCT_TREE: '39f1f1c5e7a538f1f375fdd3c2688c7a10c84f20'
+jobs:
+  renderer:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-reader-regression-renderer-qa' && github.event.head_commit.message == 'Verify composed Reader source flow [renderer qa]'
+    env:
+      TSUGI_EDITION: kai
+      TSUGI_DISTRIBUTION: tsugi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require exact reviewed source and QA-only workflow
+        run: |
+          set -euo pipefail
+          [[ "$PRODUCT_SOURCE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_TREE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD^)" = "$PRODUCT_SOURCE"
+          test "$(git rev-parse "$PRODUCT_SOURCE^{tree}")" = "$PRODUCT_TREE"
+          test "$(git rev-parse "$PRODUCT_SOURCE^")" = cae1d31e1a1321c03dc109e8d0db364d9d294e97
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/tsugi-reader-regression-renderer-qa.yml'
+          git diff --exit-code cae1d31e1a1321c03dc109e8d0db364d9d294e97 HEAD^ -- pnpm-lock.yaml packages/desktop/Cargo.lock
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - name: Authored saved source preference tests
+        run: node --experimental-strip-types --test packages/web/tests/redo-source-preferences.test.ts
+      - name: Authored Reader regression tests
+        run: pnpm exec vitest run packages/web/tests/reader-utils.test.ts packages/web/tests/series-artwork.test.ts packages/web/tests/series-metadata.test.ts packages/web/tests/web-sources.test.ts packages/web/tests/native-reader-registry.test.ts packages/web/tests/manga-backup.test.ts packages/web/tests/muzo-metadata.test.ts packages/web/tests/eclipse.test.ts packages/web/tests/automix-continuation.test.ts --maxWorkers=2
+      - name: Scoped Reader and Music lint
+        run: pnpm -F @aiostreams/web exec eslint src/app/read/page.tsx src/app/read/redo-source-directory.tsx src/app/read/redo-source-preferences.ts src/lib/hosts/shell/reading.ts src/app/read/redo-workspace.tsx src/app/read/reader-utils.ts src/app/read/reader-series-metadata-ui.tsx src/app/read/native-reader-registry.ts src/lib/hosts/shell/bridge.ts src/app/read/chapter-reader.tsx src/components/shell/web-sources.tsx src/lib/hosts/shell/web-sources.ts src/lib/hosts/shell/reader-engines.ts src/lib/music/muzo-metadata.ts src/lib/music/providers.ts src/lib/music/suggestions.ts
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Real hosted Chromium with authored or intercepted fixture traffic only
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/series-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/series-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/series-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/series-browser/node_modules/playwright/index.mjs"
+          "$RUNNER_TEMP/series-browser/node_modules/.bin/playwright" --version
+          mkdir -p "$RUNNER_TEMP/series-evidence/kotatsu" "$RUNNER_TEMP/series-evidence/native" "$RUNNER_TEMP/series-evidence/other"
+          (TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/series-evidence/kotatsu" TSUGI_REDO_READER_ONLY=1 node packages/web/tests/reader-browser-smoke.mjs) > "$RUNNER_TEMP/series-evidence/kotatsu/verification.log" 2>&1 &
+          redo=$!
+          (TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/series-evidence/native" TSUGI_BROWSER_VERIFIERS=verifyNativeReaderRegistryBrowser,verifyNativeReaderDynamicMediaBrowser,verifyNativeReaderLazyKotatsuBrowser,verifySeriesMetadataBrowser,verifyNativeMihonImportBrowser,verifyNativeReaderDeviceSyncBrowser,verifyNativePortableRestoreBrowser,verifyNativeReaderTrackingBrowser node packages/web/tests/reader-browser-smoke.mjs) > "$RUNNER_TEMP/series-evidence/native/verification.log" 2>&1 &
+          native=$!
+          (TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/series-evidence/other" TSUGI_BROWSER_VERIFIERS=verifyWebSourcesBrowser,verifyBooksCarouselBrowser,verifyReaderPagedProgressBrowser,verifyReaderProgressRaceBrowser,verifyReaderContinuousBrowser,verifyReaderHeroBrowser,verifyLightNovelExtensionsBrowser node packages/web/tests/reader-browser-smoke.mjs) > "$RUNNER_TEMP/series-evidence/other/verification.log" 2>&1 &
+          others=$!
+          mkdir -p "$RUNNER_TEMP/series-evidence/legacy"
+          (TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/series-evidence/legacy" TSUGI_BROWSER_VERIFIERS=verifyExtensionUpdatesBrowser,verifyReaderRepositoriesBrowser,verifySourceMetadataBrowser,verifyMihonImportBrowser,verifyMihonReconstructionBrowser,verifyReaderDeviceSyncBrowser,verifyDownloadCleanupBrowser node packages/web/tests/reader-browser-smoke.mjs) > "$RUNNER_TEMP/series-evidence/legacy/verification.log" 2>&1 &
+          legacy=$!
+          set +e
+          wait "$redo"; r=$?
+          wait "$native"; n=$?
+          wait "$others"; o=$?
+          wait "$legacy"; l=$?
+          set -e
+          cat "$RUNNER_TEMP/series-evidence/kotatsu/verification.log" "$RUNNER_TEMP/series-evidence/native/verification.log" "$RUNNER_TEMP/series-evidence/other/verification.log"
+          cat "$RUNNER_TEMP/series-evidence/legacy/verification.log"
+          if [ "$r" -ne 0 ] || [ "$n" -ne 0 ] || [ "$o" -ne 0 ] || [ "$l" -ne 0 ]; then exit 1; fi
+          mkdir -p "$RUNNER_TEMP/series-evidence/unified-sources"
+          TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/series-evidence/unified-sources" TSUGI_REDO_READER_ONLY=1 TSUGI_UNIFIED_SOURCES_ONLY=1 node packages/web/tests/reader-browser-smoke.mjs > "$RUNNER_TEMP/series-evidence/unified-sources/verification.log" 2>&1 || { cat "$RUNNER_TEMP/series-evidence/unified-sources/verification.log"; exit 1; }
+          cat "$RUNNER_TEMP/series-evidence/unified-sources/verification.log"
+          mkdir -p "$RUNNER_TEMP/series-evidence/music"
+          TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/series-evidence/music" TSUGI_BROWSER_VERIFIERS=verifyEclipseCatalogueBrowser,verifyDiscoverSuggestionFallbackBrowser node packages/web/tests/reader-browser-smoke.mjs > "$RUNNER_TEMP/series-evidence/music/verification.log" 2>&1 || { cat "$RUNNER_TEMP/series-evidence/music/verification.log"; exit 1; }
+          cat "$RUNNER_TEMP/series-evidence/music/verification.log"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        id: browser_evidence
+        with:
+          name: tsugi-reader-regression-source-only-browser-evidence
+          path: ${{ runner.temp }}/series-evidence/
+          if-no-files-found: warn
+          retention-days: 7
