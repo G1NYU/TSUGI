@@ -1,0 +1,196 @@
+name: Promote exact tested TSUGI v1.1.13
+on:
+  push:
+    branches: [research/tsugi-1.1.13-promotion]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tsugi-v1.1.13-promotion
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-1.1.13-promotion' && github.event.head_commit.message == 'Publish exact QA-passed TSUGI v1.1.13'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    env:
+      REPO: G1NYU/TSUGI
+      TAG: v1.1.13
+      TARGET: cae1d31e1a1321c03dc109e8d0db364d9d294e97
+      PREV_RELEASE: '503955243'
+      PREV_TARGET: ef989756554cc4def85fefe202ccefd88f651e3c
+      DIR: ${{ runner.temp }}/tsugi-promote-113
+    steps:
+      - name: Authenticate candidate and exact successful QA, extract only release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$DIR"
+          cd "$DIR"
+          python3 - <<'PY'
+          import json, os, subprocess
+          def api(path): return json.loads(subprocess.check_output(['gh','api',path]))
+          repo=os.environ['REPO']
+          target=os.environ['TARGET']
+          assert os.environ["GITHUB_REPOSITORY"]==repo
+          assert os.environ["GITHUB_REF"]=="refs/heads/research/tsugi-1.1.13-promotion"
+          commit=api(f'repos/{repo}/git/commits/{target}')
+          assert commit['tree']['sha']=='4d96180e94cc7d5bfe5868f129b8ebb526cb9d6b'
+          assert [p['sha'] for p in commit['parents']]==['739ef7af26cf3937ca4a8bbcbe0b5d5d291b9e0c']
+          assert api(f'repos/{repo}/git/commits/739ef7af26cf3937ca4a8bbcbe0b5d5d291b9e0c')['tree']['sha']=='fdf4f9d2a9007f23183ea14f3330eecf91668d7e'
+          post='ece036721ac2e79a90f69e51fc6e40d09acd9584'
+          for run,head,branch,jobs in [
+              (52982453746,target,'research/tsugi-1.1.13-test',{'renderer','native-app','machine-helper','package','portable-clean'}),
+              (52988743867,post,'research/tsugi-1.1.13-postpackage-qa',{'smoke'}),
+              (52988743831,post,'research/tsugi-1.1.13-postpackage-qa',{'local-user'}),
+          ]:
+              r=api(f'repos/{repo}/actions/runs/{run}')
+              assert (r['id'],r['head_sha'],r['head_branch'],r['run_attempt'],r['status'],r['conclusion'],r['event'])==(run,head,branch,1,'completed','success','push')
+              js=api(f'repos/{repo}/actions/runs/{run}/attempts/1/jobs?per_page=100')['jobs']
+              assert len(js)==len(jobs) and {j['name'] for j in js}==jobs and all(j['status']=='completed' and j['conclusion']=='success' for j in js)
+          a=api(f'repos/{repo}/actions/artifacts/18339341556')
+          assert (a['id'],a['name'],a['size_in_bytes'],a['digest'],a['expired'])==(18339341556,'tsugi-v1.1.13-private-UNACCEPTED-package',754426899,'sha256:7efa50cae5ef8c8032e8b5a0e2f6571678dd9de258851620a324ef7cc2a98933',False)
+          w=a['workflow_run']
+          assert (w['id'],w['head_sha'],w['head_branch'],w['repository_id'],w['head_repository_id'])==(52982453746,target,'research/tsugi-1.1.13-test',1468593786,1468593786)
+          PY
+          # Standard GitHub Actions artifact API; curl does not forward auth on cross-origin redirects.
+          curl --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/G1NYU/TSUGI/actions/artifacts/18339341556/zip' -o package.zip
+          echo '7efa50cae5ef8c8032e8b5a0e2f6571678dd9de258851620a324ef7cc2a98933  package.zip' | sha256sum --check
+          curl --fail --location --silent --show-error 'https://raw.githubusercontent.com/G1NYU/TSUGI/ece036721ac2e79a90f69e51fc6e40d09acd9584/postpackage113-pins.json' -o pins.json
+          curl --fail --location --silent --show-error 'https://raw.githubusercontent.com/G1NYU/TSUGI/ece036721ac2e79a90f69e51fc6e40d09acd9584/tools/tsugi-updater-qa/installed-web-source-extract.py' -o verify.py
+          echo '6a9c87ae38fc9eefb55a04084fbb8e581a03527bec7f926ab545d149d44d588c  pins.json' | sha256sum --check
+          echo '03402a049ef0e94ab037f79f393fa4bbc42b8657586a7b8df50ece4a751cd5dc  verify.py' | sha256sum --check
+          # Do not expose the write token to code fetched from the reviewed QA tree.
+          env -u GH_TOKEN python3 -I verify.py "$DIR" pins.json
+          python3 - <<'PY'
+          import hashlib,pathlib,zipfile
+          with zipfile.ZipFile('package.zip') as z:
+              checksum=z.read('SHA256SUMS.txt')
+          expected=('8d3da1c761134c744c440e25aa072d1eeb7681386623369c68bea7513c54a078  Tsugi-windows-x64-setup.exe\r\n'
+                    '8898f4b8e907861ef7f40b51345e67db2927bcd9cd0772b68f6d3ca60b2662a0  Tsugi-windows-x64.zip\r\n').encode('ascii')
+          assert checksum==expected and len(checksum)==184
+          assert hashlib.sha256(checksum).hexdigest()=='d84d6c3a0d7da7c30556d63613be894e58c22eb1b678d439c8e56ffecf78d728'
+          pathlib.Path('SHA256SUMS.txt').write_bytes(checksum)
+          PY
+          sha256sum --check SHA256SUMS.txt
+          echo 'Exact archive and release assets authenticated.'
+      - name: Create draft, upload and verify exact assets, then make latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$DIR"
+          cat > notes.md <<'NOTES'
+          ## What's new
+
+          - **Lighter Reader:** the bundled full Suwayomi-server route is replaced for normal reading by a native-owned engine and isolated, on-demand thin Java runtime. Previous profile files are retained; existing Reader libraries and extensions are not automatically migrated or merged and may need reimporting/reinstalling.
+          - **Refreshed Kotatsu Redo:** updated parser catalogue (1,006 eligible sources, up from 985, not a guarantee of live reading), redesigned manga details with provider metadata and ratings, grouped chapter releases, compact layout, saved reading progress/history resume, explicit unsupported-page labels and website fallback. Books and light novels use consistent visual detail polish; Books animation is preserved.
+          - **Web Sources:** JSON directory import/search, explicit shelf and chapter capture, isolated website viewer, opt-in native captured-page reading where reviewed static same-origin pages are supported. Partial capture cannot mark a chapter finished or sync remotely. Dynamic, protected, cross-host and unsupported pages remain in the viewer.
+          - **Mihon extension support:** experimental and limited to exact reviewed versions (14 packages/15 source IDs, 5 chapter-manifest-capable packages). Native install/update and explicit source/media-origin approval protect permissions; the catalogue does not guarantee live chapter playback. Webnex's Kotatsu native chapter path remains viewer-required.
+          - **Reader data and sync:** Kotatsu uses a separate versioned local library, retaining the old file; entries from seven source domains that changed require review. Native Reader retains local state and supports manual chapter metadata sync with reviewed remote page suggestions. Previous SyncYomi pairing must be re-entered. Full cross-device page parity and complete Kotatsu feature parity are not claimed.
+          - **Music:** add-on-owned declared metadata now takes priority, with external fallback when needed. Optional Muzo radio metadata is off by default and its documented 0.25-credit lookup requires explicit opt-in; playback sources unchanged.
+
+          ### Windows downloads
+          Use Setup EXE for normal installation, or ZIP for portability. Use the in-app update or install over the current version; no uninstall is required. SHA256SUMS.txt contains checksums for both downloads.
+
+          Verified on actual Windows installation, upgrade, repair, uninstall, fresh portable and trusted local 1.1.11 updater transition (0.87 seconds from old window closure to new window, 1.40 seconds to committed renderer). The local acceptance run did not test live public OTA or live third-party source reading.
+          NOTES
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, time, urllib.error, urllib.request
+          repo,tag,target=os.environ['REPO'],os.environ['TAG'],os.environ['TARGET']
+          prior_id=int(os.environ['PREV_RELEASE'])
+          prior_target=os.environ['PREV_TARGET']
+          token=os.environ['GH_TOKEN']
+          # Exact API statuses are checked; a network/auth failure cannot masquerade as an absent tag.
+          def api(path,method='GET',payload=None,expected=200,authenticated=True):
+              headers={'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'TSUGI-exact-release-promotion'}
+              if authenticated: headers['Authorization']='Bearer '+token
+              if payload is not None: headers['Content-Type']='application/json'
+              req=urllib.request.Request('https://api.github.com/'+path,data=json.dumps(payload).encode() if payload is not None else None,headers=headers,method=method)
+              try:
+                  with urllib.request.urlopen(req,timeout=60) as response:
+                      assert response.status==expected
+                      return json.load(response)
+              except urllib.error.HTTPError as error:
+                  if error.code==expected==404:return None
+                  raise
+          def check_prior():
+              r=api(f'repos/{repo}/releases/latest')
+              assert r['id']==prior_id and r['tag_name']=='v1.1.11' and r['target_commitish']==prior_target and not r['draft'] and not r['prerelease']
+          check_prior()
+          api(f'repos/{repo}/git/ref/tags/{tag}',expected=404)
+          api(f'repos/{repo}/releases/tags/{tag}',expected=404)
+          # Check all releases (including drafts) for tag before creating a new draft.
+          for page in range(1,101):
+              rows=api(f'repos/{repo}/releases?per_page=100&page={page}')
+              assert not any(r['tag_name']==tag for r in rows)
+              if len(rows)<100: break
+          else: raise RuntimeError('Release list exceeds bounded check')
+          files={'SHA256SUMS.txt':'d84d6c3a0d7da7c30556d63613be894e58c22eb1b678d439c8e56ffecf78d728','Tsugi-windows-x64-setup.exe':'8d3da1c761134c744c440e25aa072d1eeb7681386623369c68bea7513c54a078','Tsugi-windows-x64.zip':'8898f4b8e907861ef7f40b51345e67db2927bcd9cd0772b68f6d3ca60b2662a0'}
+          expected={}
+          for name,digest in files.items():
+              p=pathlib.Path(name)
+              assert p.is_file()
+              with p.open('rb') as f: assert hashlib.file_digest(f,'sha256').hexdigest()==digest
+              expected[name]=(p.stat().st_size,'sha256:'+digest)
+          body=pathlib.Path('notes.md').read_text(encoding='utf-8')
+          draft=api(f'repos/{repo}/releases',method='POST',payload={'tag_name':tag,'target_commitish':target,'name':'TSUGI v1.1.13','body':body,'draft':True,'prerelease':False,'make_latest':'false'},expected=201)
+          rid=draft['id']
+          assert draft['draft'] is True and draft['prerelease'] is False and draft['tag_name']==tag and draft['target_commitish']==target and not draft['assets']
+          print(f'Created unpublished release draft {rid}; verifying exact assets before publication.',flush=True)
+          for name in files:
+              # No redirect and no retry of uncertain uploads; a failed check leaves only the draft.
+              response=subprocess.check_output(['curl','--fail','--silent','--show-error','--max-time','600','-X','POST','-H','Authorization: Bearer '+token,'-H','Content-Type: application/octet-stream','--data-binary','@'+name,f'https://uploads.github.com/repos/{repo}/releases/{rid}/assets?name={name}'])
+              asset=json.loads(response)
+              assert asset['name']==name and asset['size']==expected[name][0] and asset['state']=='uploaded'
+          def check_assets(r):
+              assert len(r['assets'])==len(expected)
+              assert {a['name']:(a['size'],a['digest']) for a in r['assets']}==expected
+              assert all(a['state']=='uploaded' and a['browser_download_url']==f'https://github.com/{repo}/releases/download/{tag}/{a["name"]}' for a in r['assets'])
+          # Verify the durable draft state, not just individual upload receipts.
+          for i in range(10):
+              r=api(f'repos/{repo}/releases/{rid}')
+              assert r['draft'] is True and not r['prerelease'] and r['tag_name']==tag and r['target_commitish']==target and r['body'].rstrip()==body.rstrip()
+              try: check_assets(r);break
+              except AssertionError:
+                  if i==9:raise
+                  time.sleep(2)
+          check_prior()
+          # GitHub might create the new tag at draft creation or publication. Never replace a ref.
+          try:
+              ref=api(f'repos/{repo}/git/ref/tags/{tag}')
+              assert ref['object']['type']=='commit' and ref['object']['sha']==target
+          except urllib.error.HTTPError as error:
+              if error.code!=404:raise
+          print('All three durable draft assets match exact local size and SHA-256.',flush=True)
+          published=api(f'repos/{repo}/releases/{rid}',method='PATCH',payload={'draft':False,'prerelease':False,'make_latest':'true'})
+          assert published['id']==rid and not published['draft'] and not published['prerelease'] and published['target_commitish']==target and published['tag_name']==tag
+          check_assets(published)
+          print(f'Published ${repo}/releases/tag/{tag}',flush=True)
+          # Confirm anonymous release/latest metadata and immutable commit/tag binding after publication.
+          for i in range(15):
+              try:
+                  for path in (f'repos/{repo}/releases/latest',f'repos/{repo}/releases/tags/{tag}'):
+                      r=api(path,authenticated=False)
+                      assert r['id']==rid and r['tag_name']==tag and r['target_commitish']==target and not r['draft'] and not r['prerelease']
+                      check_assets(r)
+                  ref=api(f'repos/{repo}/git/ref/tags/{tag}',authenticated=False)
+                  assert ref['object']['type']=='commit' and ref['object']['sha']==target
+                  break
+              except (AssertionError,urllib.error.HTTPError):
+                  if i==14:raise
+                  time.sleep(2)
+          for name,(size,digest) in expected.items(): print(f'PUBLIC ASSET {name} {size} {digest}',flush=True)
+          PY
+          # Independently fetch public downloadable bytes after publication, not the draft assets.
+          mkdir public-downloads
+          for name in SHA256SUMS.txt Tsugi-windows-x64-setup.exe Tsugi-windows-x64.zip; do
+            curl --fail --location --silent --show-error --retry 2 "https://github.com/$REPO/releases/download/$TAG/$name" -o "public-downloads/$name"
+          done
+          (cd public-downloads && sha256sum --check SHA256SUMS.txt)
+          echo 'd84d6c3a0d7da7c30556d63613be894e58c22eb1b678d439c8e56ffecf78d728  public-downloads/SHA256SUMS.txt' | sha256sum --check
+          echo "PUBLIC RELEASE VERIFIED: https://github.com/$REPO/releases/tag/$TAG"
