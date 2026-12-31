@@ -1,0 +1,87 @@
+name: Private native Web Sources and broker authored gate
+on:
+  push:
+    branches: [research/qa-tsugi-reader-windows-cancel]
+permissions:
+  contents: read
+env:
+  TSUGI_NATIVE_READER_RUNTIME_MANIFEST_SHA256: fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345
+  TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256: 912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3
+jobs:
+  focused:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require exact private product and unchanged lock
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^).Trim() -cne 'e88d89cbd245047ce7e71da5a39274b3749417da') { throw 'Wrong source' }
+          if ((git rev-parse 'HEAD^^{tree}').Trim() -cne 'caa173247035b5dff138d5e6abef7e6b0df6b8b4') { throw 'Wrong source tree' }
+          $paths=@(git diff --name-only HEAD^ HEAD)
+          if ($paths.Count -ne 1 -or $paths[0] -cne '.github/workflows/tsugi-web-reader-transport-qa.yml') { throw 'QA marker changed product' }
+          if (@(git diff 5fb4758c4229792da80754ab63f764571a0b7f90 HEAD^ -- packages/desktop/Cargo.lock).Count -ne 0) { throw 'Dependency lock changed' }
+          if ((Get-FileHash packages/desktop/reader-policies/catalog.json).Hash.ToLowerInvariant() -cne $env:TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256) { throw 'Wrong policy catalog' }
+          if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_NATIVE_READER_AUTHORED_ADMISSION)) {throw 'Diagnostic production fixture flags forbidden'}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Generate exact original local TLS test identity
+        run: |
+          $ErrorActionPreference='Stop'
+          $openssl=(Get-Command openssl.exe -ErrorAction SilentlyContinue).Source
+          if (!$openssl) { $openssl=Join-Path $env:ProgramFiles 'Git/usr/bin/openssl.exe' }
+          if (!(Test-Path -LiteralPath $openssl)) { throw 'Owned TLS fixture requires OpenSSL' }
+          function Run-Tls { & $openssl @args; if ($LASTEXITCODE -ne 0) {throw 'Owned TLS certificate command failed'} }
+          $d=Join-Path $env:RUNNER_TEMP 'web-reader-owned-tls'
+          New-Item -ItemType Directory -Path $d | Out-Null
+          Run-Tls req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=LabCA' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$d/ca.key" -out "$d/ca.pem"
+          Run-Tls req -new -newkey rsa:2048 -nodes -subj '/CN=fixture.example.com' -keyout "$d/server.key" -out "$d/server.csr"
+          @('subjectAltName=DNS:fixture.example.com,DNS:webnex.cc,DNS:weebcentral.com,DNS:baetoon.com,DNS:www.mgeko.cc','extendedKeyUsage=serverAuth','basicConstraints=critical,CA:FALSE') | Set-Content -Encoding ascii "$d/extensions"
+          Run-Tls x509 -req -in "$d/server.csr" -CA "$d/ca.pem" -CAkey "$d/ca.key" -CAcreateserial -days 1 -extfile "$d/extensions" -out "$d/server.pem"
+          Run-Tls x509 -in "$d/ca.pem" -outform DER -out "$d/ca.der"
+          Run-Tls x509 -in "$d/server.pem" -outform DER -out "$d/server.der"
+          Run-Tls pkcs8 -topk8 -nocrypt -in "$d/server.key" -outform DER -out "$d/server-key.der"
+          "TSUGI_BROKER_FIXTURE_CERT_DIR=$d" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Compile actual native core once and run no-egress authored fixtures
+        working-directory: packages/desktop
+        run: |
+          $ErrorActionPreference='Stop'
+          $messages=cargo test --locked -p aiostreams-desktop-core --lib --features native-reader --no-run --message-format json-render-diagnostics
+          if ($LASTEXITCODE -ne 0) {$messages|ForEach-Object {try {$msg=$_|ConvertFrom-Json;if($msg.reason -eq 'compiler-message' -and $msg.message.level -eq 'error') {$msg.message.rendered|Write-Host}}catch{}};throw 'Native core compile failed'}
+          $binaries=@($messages|ForEach-Object {try {$_|ConvertFrom-Json} catch {}}|Where-Object {$_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'aiostreams_desktop_core' -and $_.profile.test -eq $true -and $_.executable})
+          if ($binaries.Count -ne 1) {throw 'Expected one native core test executable'}
+          # Windows Firewall requires a plain Win32 executable path. Copy the
+          # verified test binary to a short disposable path, never a build or
+          # product executable supplied from elsewhere.
+          $original=(Get-Item -LiteralPath ([string]$binaries[0].executable)).FullName
+          $stage=Join-Path $env:RUNNER_TEMP 'tsugi_core_test.exe'
+          Copy-Item -LiteralPath $original -Destination $stage
+          $exe=(Get-Item -LiteralPath $stage).FullName
+          if ((Get-FileHash -LiteralPath $original).Hash -cne (Get-FileHash -LiteralPath $exe).Hash) {throw 'Exact compiled test copy mismatch'}
+          $env:PATH="$(Split-Path -Parent $original);$env:PATH"
+          $rule=New-NetFirewallRule -DisplayName 'Private authored Reader core isolated network' -Direction Outbound -Program $exe -Action Block -Profile Any
+          if ($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block' -or $rule.Direction -ne 'Outbound') {throw 'Cannot ensure no outbound network'}
+          try {
+            $expected=@{'read_source_broker::'=24;'web_sources::tests'=3}
+            foreach ($filter in @('read_source_broker::','web_sources::tests')) {
+              $lines=@(& $exe $filter --nocapture --test-threads=1)
+              $code=$LASTEXITCODE; $lines | Write-Host
+              if ($code -ne 0 -or !($lines -match "test result: ok\. $($expected[$filter]) passed; 0 failed;")) {throw "Required authored test failed: $filter"}
+            }
+            $env:TSUGI_NATIVE_READER_POLICY_QA_ROOT=(Resolve-Path reader-policies).Path
+            $lines=@(& $exe actual_reviewed_policy_catalog_pins --ignored --nocapture --test-threads=1)
+            $code=$LASTEXITCODE; $lines | Write-Host
+            if ($code -ne 0 -or !($lines -match 'test result: ok\. 1 passed; 0 failed;')) {throw 'Exact reviewed policy catalogue test failed'}
+          } finally {
+            $rule | Remove-NetFirewallRule
+          }
+          Write-Host 'PASS actual native core, complete existing broker regression including cancellation, exact authored web capture and local TLS image slots. No live provider traffic.'
