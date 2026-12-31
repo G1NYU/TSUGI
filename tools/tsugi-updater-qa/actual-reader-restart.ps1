@@ -98,7 +98,7 @@ try {
   $null=Start-Process -FilePath $launcher -WorkingDirectory $install -PassThru
   $app=Wait-ExactApp $exe $ExeSha256 0 90000
   if($app.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId){throw 'Wrong actual app desktop'}
-  $launch=[ordered]@{phase=$phase;app_pid=$app.Id;hwnd=$app.MainWindowHandle.ToInt64();port=$port;session=$app.SessionId}
+  $launch=[ordered]@{phase=$phase;app_pid=$app.Id;app_created_tick=$app.StartTime.ToUniversalTime().ToFileTimeUtc();hwnd=$app.MainWindowHandle.ToInt64();port=$port;session=$app.SessionId}
   $launch|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $Evidence "launch-$phase.json") -Encoding utf8
   $uiFile=Join-Path $Evidence "actual-source-$phase.json"
   $psi=[Diagnostics.ProcessStartInfo]::new()

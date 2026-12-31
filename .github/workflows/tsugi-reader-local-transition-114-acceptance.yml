@@ -7,9 +7,9 @@ permissions:
   actions: read
 jobs:
   local-user:
-    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-1.1.14-postpackage-qa' && github.event.head_commit.message == 'Test actual 1.1.14 post-package [updater and source-save qa]'
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-1.1.14-postpackage-qa' && github.event.head_commit.message == 'Test corrected 1.1.14 post-package [updater and source-save qa]'
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -17,35 +17,74 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Require exact candidate parent and QA-only additions
         run: |
           $ErrorActionPreference='Stop'
           $p=(Get-Content -LiteralPath postpackage114-transition-pins.json -Raw|ConvertFrom-Json).candidate
-          if ($p.commit -cnotmatch '^[0-9a-f]{40}$' -or (git rev-parse HEAD^) -cne $p.commit -or $LASTEXITCODE -ne 0) {throw 'Exact final package source parent is required'}
-          $expected=@('.github/workflows/tsugi-reader-local-transition-114-acceptance.yml','postpackage114-transition-pins.json','tools/reader-cutover-lab/private-local-transition.ps1','tools/reader-cutover-lab/private-local-transition-entry.ps1','tools/reader-cutover-lab/private-local-transition-wrapper.ps1','tools/reader-cutover-lab/versioned-acceptance-common.ps1','tools/tsugi-updater-qa/fetch-postpackage114-transition.ps1','tools/tsugi-updater-qa/transition-package114-extract.py','.github/workflows/tsugi-114-installed-source-save-qa.yml','source-save-pins.json','tools/tsugi-updater-qa/actual-reader-restart.ps1','tools/tsugi-updater-qa/actual-reader-webview.mjs','tools/tsugi-updater-qa/native-reader-standard-entry.ps1','tools/tsugi-updater-qa/native-reader-standard-worker.ps1','tools/tsugi-updater-qa/prepare-source-save-inputs.py')
+          if ($p.commit -cnotmatch '^[0-9a-f]{40}$' -or (git rev-parse HEAD^) -cne '8b980dfd6194975ff206303f2fca69be16c3c523' -or $LASTEXITCODE -ne 0 -or (git rev-parse 'HEAD~2') -cne $p.commit -or $LASTEXITCODE -ne 0 -or (git rev-parse 'HEAD~2^{tree}') -cne $p.tree -or $LASTEXITCODE -ne 0) {throw 'Exact failed QA marker and final canonical source parent required'}
+          $expected=@('.github/workflows/tsugi-reader-local-transition-114-acceptance.yml','.github/workflows/tsugi-114-installed-source-save-qa.yml','postpackage114-transition-pins.json','tools/reader-cutover-lab/local-transition-probe.rs','tools/tsugi-updater-qa/native-reader-standard-worker.ps1','tools/tsugi-updater-qa/actual-reader-restart.ps1','tools/tsugi-updater-qa/verify-source-save-lifetimes.py')
           $changed=@(git diff --name-only HEAD^ HEAD)
           if ($LASTEXITCODE -ne 0 -or $changed.Count -ne $expected.Count -or @(Compare-Object ($changed|Sort-Object) ($expected|Sort-Object) -CaseSensitive).Count -ne 0) {throw 'Unexpected post-package source changes'}
           exit 0
-      - name: Fetch and authenticate exact private candidate and old-core test drivers
+      - uses: actions/checkout@v7
+        with:
+          ref: cae1d31e1a1321c03dc109e8d0db364d9d294e97
+          path: old-public
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: old-public/packages/desktop
+      - name: Compile exact public 1.1.13 core test drivers only (no update or production fixture mode)
+        run: |
+          $ErrorActionPreference='Stop'
+          $p=(Get-Content -LiteralPath postpackage114-transition-pins.json -Raw|ConvertFrom-Json).old_driver
+          if ($p.mode -cne 'same-run-isolated-exact-public-core' -or $p.public_core -cne 'cae1d31e1a1321c03dc109e8d0db364d9d294e97' -or $p.public_core_tree -cne '4d96180e94cc7d5bfe5868f129b8ebb526cb9d6b' -or $p.prior_source_commit -cne 'e32c9093f22eae0bdf7f495bcb4597c5cb013d89' -or $p.prior_source_blob -cne '7808df83cc1bc22f244dcd2c08c6f183ff8e89e5') {throw 'Wrong exact fixture provenance'}
+          if ((git -C old-public rev-parse HEAD).Trim() -cne $p.public_core -or (git -C old-public rev-parse 'HEAD^{tree}').Trim() -cne $p.public_core_tree -or (git -C old-public status --porcelain)) {throw 'Wrong clean public predecessor source'}
+          if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_NATIVE_READER_AUTHORED_ADMISSION) -or (Test-Path Env:CARGO_PROFILE_RELEASE_LTO) -or (Test-Path Env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS)) {throw 'No diagnostic fixture flag'}
+          $lab='tools/reader-cutover-lab'
+          foreach ($script in @('private-local-transition.ps1','private-local-transition-wrapper.ps1','private-local-transition-entry.ps1','versioned-acceptance-common.ps1')) {
+            $tokens=$null;$errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "$lab/$script").Path,[ref]$tokens,[ref]$errors)|Out-Null
+            if ($errors.Count -ne 0) {throw "$script AST failed: $($errors|Out-String)"}
+          }
+          $driver="$lab/local-transition-probe.rs"
+          $verifier='packages/desktop/core/examples/verify_tsugi_package.rs'
+          if ($p.driver_source_sha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $driver).Hash.ToLowerInvariant() -cne $p.driver_source_sha256 -or $p.verify_source_sha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath "old-public/$verifier").Hash.ToLowerInvariant() -cne $p.verify_source_sha256 -or (git -C old-public rev-parse "HEAD:$verifier").Trim() -cne $p.verify_source_blob) {throw 'Wrong exact reviewed driver/verifier source'}
+          $example='packages/desktop/core/examples/private_local_transition_probe.rs'
+          if (Test-Path -LiteralPath "old-public/$example") {throw 'Unexpected existing test driver'}
+          Copy-Item -LiteralPath $driver -Destination "old-public/$example"
+          if ((Get-FileHash -LiteralPath "old-public/$example").Hash.ToLowerInvariant() -cne $p.driver_source_sha256) {throw 'Exact driver copy mismatch'}
+          Push-Location old-public/packages/desktop
+          try {
+            cargo build --locked -p aiostreams-desktop-core --example private_local_transition_probe --example verify_tsugi_package
+            if ($LASTEXITCODE -ne 0) {throw 'Exact public core test driver compile failed'}
+          } finally {Pop-Location}
+          if ((git -C old-public diff --name-only) -or @(git -C old-public ls-files --others --exclude-standard).Count -ne 1 -or (git -C old-public ls-files --others --exclude-standard) -cne $example) {throw 'Old core source changed outside test driver'}
+          if ((Get-FileHash -LiteralPath "old-public/$example").Hash.ToLowerInvariant() -cne $p.driver_source_sha256 -or (Get-FileHash -LiteralPath "old-public/$verifier").Hash.ToLowerInvariant() -cne $p.verify_source_sha256) {throw 'Compiled source changed'}
+          New-Item -ItemType Directory -Path old-core|Out-Null
+          Copy-Item -LiteralPath old-public/packages/desktop/target/debug/examples/private_local_transition_probe.exe,old-public/packages/desktop/target/debug/examples/verify_tsugi_package.exe -Destination old-core
+          $files=@(Get-ChildItem -LiteralPath old-core -File | Sort-Object Name | ForEach-Object {@{name=$_.Name;bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}})
+          if ($files.Count -ne 2) {throw 'Exact two test driver files required'}
+          @{source_commit=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;run_attempt=$env:GITHUB_RUN_ATTEMPT;old_public_core=$p.public_core;old_public_tree=$p.public_core_tree;driver_source_sha256=$p.driver_source_sha256;verify_source_sha256=$p.verify_source_sha256;source_only_test_driver=$true;executed=$false;files=$files} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath old-core/RECEIPT.json -Encoding utf8
+          Write-Host 'PASS exact public 1.1.13 old core and both disposable test drivers compiled; no app or update launched.'
+          exit 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: old-core-113-private-transition-test-drivers
+          path: old-core/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Authenticate exact private candidate and freshly compiled old-core test drivers
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference='Stop'
-          function Fetch-Exact([long]$Id,[string]$Name,[long]$Size,[string]$Digest,[long]$Run,[string]$Commit,[string]$Dest) {
-            $m=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$Id" | ConvertFrom-Json
-            if ($LASTEXITCODE -ne 0 -or $m.id -ne $Id -or $m.name -cne $Name -or $m.size_in_bytes -ne $Size -or $m.digest -cne "sha256:$Digest" -or $m.expired -or $m.workflow_run.id -ne $Run -or $m.workflow_run.head_sha -cne $Commit) {throw "Wrong artifact $Name"}
-            $zip=Join-Path $env:RUNNER_TEMP "$Name.zip"
-            curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o $zip "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$Id/zip"
-            if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $zip).Length -ne $Size -or (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant() -cne $Digest) {throw 'Exact artifact archive mismatch'}
-            Expand-Archive -LiteralPath $zip -DestinationPath $Dest
-          }
           & tools/tsugi-updater-qa/fetch-postpackage114-transition.ps1 -Root candidate -Pins postpackage114-transition-pins.json
-          Fetch-Exact 18278521887 'old-core-private-transition-test-drivers' 2018020 '123fbe1c1539645e090511b2580da4c3ec65bf086d86a21fc8a17d80bc137760' 52840762020 'e32c9093f22eae0bdf7f495bcb4597c5cb013d89' 'old-core'
-          $driverRun=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/52840762020" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $driverRun.id -ne 52840762020 -or $driverRun.head_sha -cne 'e32c9093f22eae0bdf7f495bcb4597c5cb013d89' -or $driverRun.status -cne 'completed' -or $driverRun.conclusion -cne 'success') {throw 'Wrong validated old-core driver producer'}
+          $driverPins=(Get-Content -LiteralPath postpackage114-transition-pins.json -Raw|ConvertFrom-Json).old_driver
           $receipt=Get-Content -LiteralPath old-core/RECEIPT.json -Raw | ConvertFrom-Json
-          if ($receipt.source_commit -cne 'e32c9093f22eae0bdf7f495bcb4597c5cb013d89' -or [string]$receipt.run -cne '52840762020' -or $receipt.old_public_core -cne 'ef989756554cc4def85fefe202ccefd88f651e3c' -or $receipt.source_only_test_driver -ne $true -or $receipt.executed -ne $false -or $receipt.files.Count -ne 2) {throw 'Invalid old core test driver receipt'}
+          if ($receipt.source_commit -cne $env:GITHUB_SHA -or [string]$receipt.run -cne $env:GITHUB_RUN_ID -or [string]$receipt.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $receipt.old_public_core -cne $driverPins.public_core -or $receipt.old_public_tree -cne $driverPins.public_core_tree -or $receipt.driver_source_sha256 -cne $driverPins.driver_source_sha256 -or $receipt.verify_source_sha256 -cne $driverPins.verify_source_sha256 -or $receipt.source_only_test_driver -ne $true -or $receipt.executed -ne $false -or $receipt.files.Count -ne 2) {throw 'Invalid exact freshly compiled old core test driver receipt'}
           $seen=@{}
           foreach ($f in $receipt.files) {
             if ($f.name -cnotin @('private_local_transition_probe.exe','verify_tsugi_package.exe') -or $seen.ContainsKey($f.name) -or $f.sha256 -cnotmatch '^[0-9a-f]{64}$') {throw 'Unexpected old-core test driver'}

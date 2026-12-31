@@ -56,11 +56,13 @@
     }
   },
   "old_driver": {
-    "id": 18278521887,
-    "name": "old-core-private-transition-test-drivers",
-    "size": 2018020,
-    "sha256": "123fbe1c1539645e090511b2580da4c3ec65bf086d86a21fc8a17d80bc137760",
-    "run": 52840762020,
-    "commit": "e32c9093f22eae0bdf7f495bcb4597c5cb013d89"
+    "mode": "same-run-isolated-exact-public-core",
+    "prior_source_commit": "e32c9093f22eae0bdf7f495bcb4597c5cb013d89",
+    "prior_source_blob": "7808df83cc1bc22f244dcd2c08c6f183ff8e89e5",
+    "public_core": "cae1d31e1a1321c03dc109e8d0db364d9d294e97",
+    "public_core_tree": "4d96180e94cc7d5bfe5868f129b8ebb526cb9d6b",
+    "driver_source_sha256": "5df776e622c7342d624a3482f14514881cee27f9a57c0564225ce91698d6f3b7",
+    "verify_source_sha256": "623bc82c8df194df15e23de669f5aa16ec052e32dd21601d0135b1e6ad169e9c",
+    "verify_source_blob": "2c3652e8dea9e6867da278605dfae790f500c8ae"
   }
 }

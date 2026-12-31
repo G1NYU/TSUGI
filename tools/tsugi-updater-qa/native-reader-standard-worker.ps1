@@ -94,7 +94,7 @@ $rules=[Collections.Generic.List[object]]::new()
 $starts=[Collections.Generic.List[object]]::new()
 $stops=[Collections.Generic.List[object]]::new()
 $owned=[Collections.Generic.HashSet[int]]::new()
-$sampled=@{};$cdpWitness=@{};$worker=$null;$monitorError=$null;$sampleTimes=[Collections.Generic.List[long]]::new()
+$sampled=@{};$cdpWitness=@{};$worker=$null;$workerBorn=$null;$monitorError=$null;$sampleTimes=[Collections.Generic.List[long]]::new()
 $startName="TSUGI-source-save-start-$id";$stopName="TSUGI-source-save-stop-$id"
 $evidence=$Settings.Evidence
 New-Item -ItemType Directory -Path $evidence -Force | Out-Null
@@ -118,8 +118,8 @@ function Drain-Trace {
   foreach($event in @(Get-Event -SourceIdentifier $name -ErrorAction SilentlyContinue)){
    $row=$event.SourceEventArgs.NewEvent
    if($row.SessionID -eq $parent.SessionId){
-    if($name -ceq $startName){$starts.Add(@{pid=[int]$row.ProcessID;parent=[int]$row.ParentProcessID;name=[string]$row.ProcessName;utc=$event.TimeGenerated.ToUniversalTime().ToString('o')})}
-    else{$stops.Add(@{pid=[int]$row.ProcessID;name=[string]$row.ProcessName;utc=$event.TimeGenerated.ToUniversalTime().ToString('o')})}
+    if($name -ceq $startName){$starts.Add(@{pid=[int]$row.ProcessID;parent=[int]$row.ParentProcessID;name=[string]$row.ProcessName;tick=[long]$row.TIME_CREATED})}
+    else{$stops.Add(@{pid=[int]$row.ProcessID;name=[string]$row.ProcessName;tick=[long]$row.TIME_CREATED})}
    }
    Remove-Event -EventIdentifier $event.EventIdentifier
   }
@@ -137,48 +137,87 @@ function Sample-Owned {
  $sampleTimes.Add([Diagnostics.Stopwatch]::GetTimestamp())
  Drain-Trace
  $rows=@(Get-CimInstance Win32_Process -Filter "SessionId=$($parent.SessionId)" -Property ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,CreationDate)
+ $seenAt=[DateTime]::UtcNow.ToFileTimeUtc()
+ $liveByPid=@{};$liveOwned=[Collections.Generic.HashSet[int]]::new()
+ foreach($r in $rows){
+  $pidKey=[int]$r.ProcessId
+  $born=$r.CreationDate.ToUniversalTime().ToFileTimeUtc()
+  $key="$pidKey/$born"
+  $liveByPid[$pidKey]=$r
+  if(($worker -and $pidKey -eq $worker.Id -and [Math]::Abs($born-$workerBorn) -le 10) -or ($sampled.ContainsKey($key) -and $sampled[$key].scope_owned)){$null=$liveOwned.Add($pidKey)}
+  if($r.ExecutablePath -and $r.ExecutablePath.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase)){$null=$liveOwned.Add($pidKey)}
+ }
  do{
   $changed=$false
   foreach($r in $rows){
-   if($owned.Contains([int]$r.ParentProcessId) -and $owned.Add([int]$r.ProcessId)){$changed=$true}
+   $parentId=[int]$r.ParentProcessId
+   if($liveOwned.Contains($parentId) -and $liveByPid.ContainsKey($parentId) -and $liveByPid[$parentId].CreationDate -le $r.CreationDate -and $liveOwned.Add([int]$r.ProcessId)){$changed=$true}
   }
  }while($changed)
+ foreach($pidKey in $liveOwned){$null=$owned.Add($pidKey)}
  foreach($r in ($rows|Where-Object {$owned.Contains([int]$_.ProcessId)})){
-  $key=[int]$r.ProcessId
-  $born=$r.CreationDate.ToUniversalTime().ToString('o')
+  $pidKey=[int]$r.ProcessId
+  $born=$r.CreationDate.ToUniversalTime().ToFileTimeUtc();$key="$pidKey/$born"
   if($sampled.ContainsKey($key)){
-   if($sampled[$key].created -cne $born){throw 'Owned process ID reused; discard evidence'}
+   $sampled[$key].last_tick=$seenAt
+   if($liveOwned.Contains($pidKey)){$sampled[$key].scope_owned=$true}
    continue
   }
-  $class='other'
+  $class='other';$hashVerified=$false
   if($r.Name -match '^(?i:javaw?\.exe)$'){
-   if(!$r.ExecutablePath -or !(Same-Path $r.ExecutablePath $java) -or $r.CommandLine -cnotmatch 'org\.tsugi\.reader\.redo\.InventoryGate"?\s*$'){throw 'Owned Java process did not execute only exact packaged InventoryGate'}
-   Assert-Hash $r.ExecutablePath $Settings.JavaSha256
-   $class='inventory'
-  }elseif($r.CommandLine -match '(?i:RedoSessionMain|org\.tsugi\.reader\.redo\.SessionGate|MihonExtensionHost|Suwayomi-Server\.jar|suwayomi\.tachidesk)'){throw 'Unexpected live Reader session/legacy process'}
+   if(!$r.ExecutablePath -or !(Same-Path $r.ExecutablePath $java) -or $r.CommandLine -cnotmatch 'org\.tsugi\.reader\.redo\.InventoryGate"?\s*$'){$class='forbidden'}
+   elseif((File-Sha $r.ExecutablePath) -cne $Settings.JavaSha256){$class='forbidden'}
+   else{$class='inventory';$hashVerified=$true}
+  }elseif($r.CommandLine -match '(?i:RedoSessionMain|org\.tsugi\.reader\.redo\.SessionGate|MihonExtensionHost|Suwayomi-Server\.jar|suwayomi\.tachidesk)'){$class='forbidden'}
   elseif($r.Name -ieq 'msedgewebview2.exe'){
-   if(!$r.ExecutablePath -or !@($webview|Where-Object {Same-Path $_ $r.ExecutablePath}).Count){throw 'Owned WebView2 program not covered by exact firewall denial'}
-   $class='webview'
+   if(!$r.ExecutablePath -or !@($webview|Where-Object {Same-Path $_ $r.ExecutablePath}).Count){$class='forbidden'}else{$class='webview'}
   }elseif($r.Name -ieq 'Tsugi.exe'){
-   if(!$r.ExecutablePath -or !(Same-Path $r.ExecutablePath (Join-Path $install 'current/Tsugi.exe'))){throw 'Unexpected owned TSUGI executable'}
-   $class='app'
+   if(!$r.ExecutablePath -or !(Same-Path $r.ExecutablePath (Join-Path $install 'current/Tsugi.exe'))){$class='forbidden'}else{$class='app'}
   }
-  $sampled[$key]=@{pid=$key;parent=[int]$r.ParentProcessId;name=$r.Name;path=$r.ExecutablePath;created=$born;classification=$class}
+  $sampled[$key]=@{pid=$pidKey;parent=[int]$r.ParentProcessId;name=$r.Name;path=$r.ExecutablePath;created_tick=$born;first_tick=$seenAt;last_tick=$seenAt;scope_owned=$liveOwned.Contains($pidKey);classification=$class;hash_verified=$hashVerified}
+  if($class -ceq 'forbidden' -and $liveOwned.Contains($pidKey)){throw 'Unexpected exact owned runtime or unverified executable'}
  }
  foreach($phase in @('add','remove','survivor')){
   if($cdpWitness.ContainsKey($phase)){continue}
   $file=Join-Path $root "worker-evidence/launch-$phase.json"
   if(!(Test-Path -LiteralPath $file)){continue}
   try{$launch=Get-Content -LiteralPath $file -Raw|ConvertFrom-Json}catch{continue}
-  if(!$sampled.ContainsKey([int]$launch.app_pid) -or $sampled[[int]$launch.app_pid].classification -cne 'app'){continue}
+  $appMatches=@($sampled.Values|Where-Object {$_.pid -eq $launch.app_pid -and [Math]::Abs($_.created_tick-[long]$launch.app_created_tick) -le 10 -and $_.classification -ceq 'app'})
+  if($appMatches.Count -gt 1){throw 'Ambiguous sampled app creation epoch'}
+  if($appMatches.Count -ne 1){continue}
   $listeners=@(Get-NetTCPConnection -LocalPort ([int]$launch.port) -State Listen -ErrorAction SilentlyContinue)
   if(!$listeners.Count){continue}
-  foreach($socket in $listeners){
+  $listenerProof=@(foreach($socket in $listeners){
    $pidKey=[int]$socket.OwningProcess
-   if($socket.LocalAddress -cnotin @('127.0.0.1','::1') -or !$sampled.ContainsKey($pidKey) -or $sampled[$pidKey].classification -cne 'webview'){throw 'CDP listener not exact owned loopback WebView2'}
-  }
-  $cdpWitness[$phase]=@{port=[int]$launch.port;owned_pids=@($listeners|ForEach-Object {[int]$_.OwningProcess});loopback_only=$true}
+   if(!$liveByPid.ContainsKey($pidKey)){throw 'Unobserved CDP listener process'}
+   $born=$liveByPid[$pidKey].CreationDate.ToUniversalTime().ToFileTimeUtc()
+   $key="$pidKey/$born"
+   if($socket.LocalAddress -cnotin @('127.0.0.1','::1') -or !$sampled.ContainsKey($key) -or $sampled[$key].classification -cne 'webview'){throw 'CDP listener not exact owned loopback WebView2'}
+   @{pid=$pidKey;created_tick=$born}
+  })
+  $cdpWitness[$phase]=@{port=[int]$launch.port;listeners=$listenerProof;loopback_only=$true;tick=[DateTime]::UtcNow.ToFileTimeUtc()}
  }
+}
+function Get-LiveOwned {
+ @(Get-CimInstance Win32_Process -Filter "SessionId=$($parent.SessionId)" -Property ProcessId,CreationDate,Name,ExecutablePath | Where-Object {
+  $pidKey=[int]$_.ProcessId
+  if(!$owned.Contains($pidKey) -and !($_.ExecutablePath -and $_.ExecutablePath.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase))){return $false}
+  $born=$_.CreationDate.ToUniversalTime().ToFileTimeUtc();$key="$pidKey/$born"
+  if($sampled.ContainsKey($key) -and $sampled[$key].scope_owned){return $true}
+  $owner=Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue
+  return $owner -and $owner.ReturnValue -eq 0 -and $owner.Sid -ceq $sid
+ })
+}
+function Write-TraceEvidence {
+ $maxGapMs=0
+ for($i=1;$i -lt $sampleTimes.Count;$i++){$maxGapMs=[Math]::Max($maxGapMs,1000.0*($sampleTimes[$i]-$sampleTimes[$i-1])/[Diagnostics.Stopwatch]::Frequency)}
+ $phases=@()
+ $reportFile=Join-Path $root 'worker-evidence/installed-source-save-result.json'
+ if(Test-Path -LiteralPath $reportFile){try{$phases=@((Get-Content -LiteralPath $reportFile -Raw|ConvertFrom-Json).phases)}catch{}}
+ $rootWorker=if($worker){@{pid=$worker.Id;created=$workerBorn}}else{@{pid=0;created=0}}
+ $liveIds=@(-1)
+ try{$liveIds=@(Get-LiveOwned|ForEach-Object {[int]$_.ProcessId})}catch{}
+ @{starts=@($starts|Where-Object {$owned.Contains($_.pid)});stops=@($stops|Where-Object {$owned.Contains($_.pid)});sampled=@($sampled.Values);cdp=$cdpWitness;worker=$rootWorker;phases=$phases;expected_java=$java;expected_exe=(Join-Path $install 'current/Tsugi.exe');expected_webviews=$webview;final_tick=[DateTime]::UtcNow.ToFileTimeUtc();live_owned_after_worker=$liveIds;actual_sample_count=$sampleTimes.Count;actual_max_sample_gap_ms=$maxGapMs;monitor_error=$monitorError}|ConvertTo-Json -Depth 20|Set-Content -LiteralPath (Join-Path $evidence 'raw-process-lifecycles.json') -Encoding utf8
 }
 function Copy-Evidence{
  foreach($item in Get-ChildItem -LiteralPath (Join-Path $root 'worker-evidence') -File){Copy-Item -LiteralPath $item.FullName -Destination $evidence -Force}
@@ -197,6 +236,7 @@ try {
  $null=Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStartTrace WHERE SessionID=$($parent.SessionId)" -SourceIdentifier $startName
  $null=Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStopTrace WHERE SessionID=$($parent.SessionId)" -SourceIdentifier $stopName
  $worker=Start-Process -FilePath $pwsh -ArgumentList @('-NoLogo','-NoProfile','-File',('"' + $entry + '"'),'-InputFile',('"' + $inputPath + '"')) -Credential $credential -LoadUserProfile -WorkingDirectory (Join-Path $root 'scripts') -PassThru
+ $workerBorn=$worker.StartTime.ToUniversalTime().ToFileTimeUtc()
  $clock=[Diagnostics.Stopwatch]::StartNew()
  do{
   Sample-Owned
@@ -211,29 +251,17 @@ try {
  $proof=Get-Content -LiteralPath (Join-Path $evidence 'standard-token.json') -Raw|ConvertFrom-Json
  if($proof.admin -or $proof.sid -cne $sid -or $proof.session -ne $parent.SessionId -or $proof.station -cne 'WinSta0' -or $proof.desktop -cne 'Default'){throw 'Wrong actual worker token/desktop'}
  $report=Get-Content -LiteralPath (Join-Path $evidence 'installed-source-save-result.json') -Raw|ConvertFrom-Json
- if($report.result -cne 'passed' -or $report.package_commit -cne $Settings.CandidateCommit -or $report.setup_sha256 -cne $Settings.SetupSha256 -or $report.exe_sha256 -cne $Settings.ExeSha256 -or $report.launcher_sha256 -cne $Settings.LauncherSha256 -or $report.java_sha256 -cne $Settings.JavaSha256 -or $report.descriptor_sha256 -cne $Settings.DescriptorSha256 -or ($report.phases.phase -join ',') -cne 'add,remove,survivor' -or $report.phases.Count -ne 3 -or @($report.phases.launch.app_pid|Select-Object -Unique).Count -ne 3 -or $cdpWitness.Count -ne 3){throw 'Missing exact three phase/package/window/loopback witnesses'}
+ if($report.result -cne 'passed' -or $report.package_commit -cne $Settings.CandidateCommit -or $report.setup_sha256 -cne $Settings.SetupSha256 -or $report.exe_sha256 -cne $Settings.ExeSha256 -or $report.launcher_sha256 -cne $Settings.LauncherSha256 -or $report.java_sha256 -cne $Settings.JavaSha256 -or $report.descriptor_sha256 -cne $Settings.DescriptorSha256 -or ($report.phases.phase -join ',') -cne 'add,remove,survivor' -or $report.phases.Count -ne 3 -or $cdpWitness.Count -ne 3){throw 'Missing exact three phase/package/window/loopback witnesses'}
  foreach($name in $ruleNames){
   $active=Get-NetFirewallRule -PolicyStore ActiveStore -Name $name
   if($active.Enabled -ne 'True' -or $active.Direction -ne 'Outbound' -or $active.Action -ne 'Block'){throw 'Outbound denial ceased to be active during acceptance'}
  }
- $ownedStarts=@($starts|Where-Object {$owned.Contains($_.pid)})
- $ownedStops=@($stops|Where-Object {$owned.Contains($_.pid)})
- if(@($ownedStarts|Group-Object pid|Where-Object Count -gt 1).Count){throw 'Owned process ID reuse in start trace'}
- $inventory=@($ownedStarts|Where-Object {$_.name -match '^(?i:javaw?\.exe)$'})
- if(!$inventory.Count){throw 'No observed passive InventoryGate process-start trace'}
- foreach($r in $inventory){
-  if(!$sampled.ContainsKey($r.pid) -or $sampled[$r.pid].classification -cne 'inventory' -or !@($ownedStops|Where-Object {$_.pid -eq $r.pid -and $_.utc -ge $r.utc}).Count){throw 'Inventory start/commandline/stop witness incomplete'}
- }
- foreach($phase in $report.phases){
-  if(!$phase.graceful_hwnd_close -or !$phase.inventory_reaped_before_close -or !$phase.inventory_reaped_after_close){throw 'Missing graceful close/reap proof'}
-  $appPid=[int]$phase.launch.app_pid
-  $appStart=@($ownedStarts|Where-Object {$_.pid -eq $appPid})
-  if(!$sampled.ContainsKey($appPid) -or $sampled[$appPid].classification -cne 'app' -or $appStart.Count -ne 1 -or !@($ownedStops|Where-Object {$_.pid -eq $appPid -and $_.utc -ge $appStart[0].utc}).Count){throw 'Actual app start/exit trace missing'}
-  if(!@($inventory|Where-Object {$_.parent -eq $appPid}).Count){throw 'No pinned passive inventory start directly owned by actual app phase'}
- }
- $maxGapMs=0
- for($i=1;$i -lt $sampleTimes.Count;$i++){$maxGapMs=[Math]::Max($maxGapMs,1000.0*($sampleTimes[$i]-$sampleTimes[$i-1])/[Diagnostics.Stopwatch]::Frequency)}
- @{actual_owned_start=$ownedStarts;actual_owned_stop=$ownedStops;sampled=@($sampled.Values);cdp=$cdpWitness;interval_target_ms=100;actual_sample_count=$sampleTimes.Count;actual_max_sample_gap_ms=$maxGapMs;inventory_count=$inventory.Count;result='pass'}|ConvertTo-Json -Depth 12|Set-Content -LiteralPath (Join-Path $evidence 'owned-process-witness.json') -Encoding utf8
+ Write-TraceEvidence
+ $python=(Get-Command python.exe).Source
+ & $python (Join-Path $PSScriptRoot 'verify-source-save-lifetimes.py') --self-test
+ if($LASTEXITCODE -ne 0){throw 'QA lifecycle negative tests failed'}
+ & $python (Join-Path $PSScriptRoot 'verify-source-save-lifetimes.py') (Join-Path $evidence 'raw-process-lifecycles.json') (Join-Path $evidence 'owned-process-witness.json')
+ if($LASTEXITCODE -ne 0){throw 'Actual timestamped process-lifetime evidence validation failed'}
  Write-Host 'PASS scoped outbound denies, exact stable-launch process start/stop, pinned passive inventory start/exit and three loopback CDP witnesses.'
 }catch{$monitorError=$_.Exception.Message;throw}
 finally{
@@ -242,11 +270,11 @@ finally{
  # proven, then discard the hosted runner.
  if($worker){
   try{Sample-Owned}catch{Write-Host "Cleanup monitor: $($_.Exception.Message)"}
-  $live=@(Get-CimInstance Win32_Process -Filter "SessionId=$($parent.SessionId)" -Property ProcessId,CreationDate,Name,ExecutablePath | Where-Object {$owned.Contains([int]$_.ProcessId)})
+  $live=@(Get-LiveOwned)
   if($monitorError){
    foreach($r in $live){
     $pidKey=[int]$r.ProcessId
-    if($sampled.ContainsKey($pidKey) -and $sampled[$pidKey].created -ceq $r.CreationDate.ToUniversalTime().ToString('o')){
+    if($sampled.ContainsKey("$pidKey/$($r.CreationDate.ToUniversalTime().ToFileTimeUtc())")){
      $owner=Invoke-CimMethod -InputObject $r -MethodName GetOwnerSid -ErrorAction SilentlyContinue
      if($owner -and $owner.ReturnValue -eq 0 -and $owner.Sid -ceq $sid){Stop-Process -Id $pidKey -Force -ErrorAction SilentlyContinue}
     }
@@ -254,11 +282,12 @@ finally{
   }
   $cleanupClock=[Diagnostics.Stopwatch]::StartNew()
   do{
-   $live=@(Get-CimInstance Win32_Process -Filter "SessionId=$($parent.SessionId)" -Property ProcessId | Where-Object {$owned.Contains([int]$_.ProcessId)})
+   $live=@(Get-LiveOwned)
    if(!$live.Count){break}
    Start-Sleep -Milliseconds 100
   }while($cleanupClock.ElapsedMilliseconds -lt 10000)
  }else{$live=@()}
+ if($monitorError){try{Drain-Trace;Write-TraceEvidence}catch{Write-Host "Raw trace serialization failed: $($_.Exception.Message)"}}
  foreach($name in @($startName,$stopName)){Unregister-Event -SourceIdentifier $name -ErrorAction SilentlyContinue;Get-Event -SourceIdentifier $name -ErrorAction SilentlyContinue|Remove-Event}
  Copy-Evidence
  $escaped=@(Get-CimInstance Win32_Process -Filter "SessionId=$($parent.SessionId)" -Property ExecutablePath | Where-Object {$_.ExecutablePath -and $_.ExecutablePath.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase)})
