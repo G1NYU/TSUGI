@@ -1,0 +1,79 @@
+name: Private installed Web Sources authored HTTPS fixture
+on:
+  push:
+    branches: [research/tsugi-1.1.13-postpackage-qa]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    if: github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Test actual 1.1.13 post-package [reader local qa]'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Verify exact genuine privately built package and inner hashes before execution
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'web-source-smoke'
+          & tools/tsugi-updater-qa/fetch-postpackage113.ps1 -Root $root -Pins postpackage113-pins.json
+      - name: Genuine ordinary standard-account installed Web Sources UI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'web-source-smoke'
+          $common='tools/tsugi-updater-qa/versioned-acceptance-common.ps1'
+          if((git hash-object $common) -cne 'dc1f24a6872409aaa908b744b07a211ef70287b2'){throw 'Trusted process utility differs'}
+          foreach($script in @('actual-reader-restart.ps1','native-reader-standard-worker.ps1','capture-consent.ps1')){
+            $tokens=$null; $errors=$null
+            $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path "tools/tsugi-updater-qa/$script").Path,[ref]$tokens,[ref]$errors)
+            if($errors.Count){$errors|ForEach-Object {Write-Host ($_.Extent.StartLineNumber.ToString()+': '+$_.Message)};throw 'QA script syntax invalid'}
+          }
+          foreach($script in @('actual-reader-webview.mjs','web-sources-fixture.mjs')){
+            node --check "tools/tsugi-updater-qa/$script"
+            if($LASTEXITCODE -ne 0){throw 'QA JS syntax invalid'}
+          }
+          $p=(Get-Content -LiteralPath (Join-Path $root 'verified-package-pins.json') -Raw|ConvertFrom-Json).candidate
+          $settings=@{Setup=(Join-Path $root 'Tsugi-windows-x64-setup.exe');SetupSha256=$p.setup_sha256;ExeSha256=$p.exe_sha256;CandidateCommit=$p.commit;NodeExe=(Get-Command node.exe).Source;Evidence=(Join-Path $root 'evidence');CommonSha256=(Get-FileHash -LiteralPath $common -Algorithm SHA256).Hash.ToLowerInvariant()}
+          # Only the disposable hosted VM, never the owner's machine. Write in place
+          # to preserve the original file ACL; verify exact bytes and descriptor on exit.
+          if(!$IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted'){throw 'Hosted-only authored DNS fixture'}
+          $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+          if(!([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Hosted worker DNS fixture requires parent administrator'}
+          $hosts=Join-Path $env:SystemRoot 'System32/drivers/etc/hosts'
+          $item=Get-Item -LiteralPath $hosts -Force
+          if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Hosts is not a regular file'}
+          $original=[IO.File]::ReadAllBytes($hosts)
+          $originalSha=(Get-FileHash -LiteralPath $hosts -Algorithm SHA256).Hash
+          $descriptor=(Get-Acl -LiteralPath $hosts).Sddl
+          if($original.Length -gt 65536 -or [Array]::IndexOf($original,[byte]0) -ge 0 -or [Text.Encoding]::UTF8.GetString($original) -match '(?im)^[^#\r\n]*\bfixture\.example\.com\b'){throw 'Unexpected existing fixture mapping or hosts format'}
+          $addition=[Text.Encoding]::ASCII.GetBytes("`r`n127.0.0.1 fixture.example.com # TSUGI authored HTTPS fixture`r`n")
+          try {
+            [IO.File]::WriteAllBytes($hosts,[byte[]]($original + $addition))
+            if((Get-Acl -LiteralPath $hosts).Sddl -cne $descriptor){throw 'Temporary hosts ACL changed'}
+            Clear-DnsClientCache
+            $addresses=@([Net.Dns]::GetHostAddresses('fixture.example.com')|ForEach-Object {$_.ToString()})
+            if($addresses.Count -ne 1 -or $addresses[0] -cne '127.0.0.1'){throw 'Exact authored fixture DNS did not resolve solely to private loopback'}
+            & tools/tsugi-updater-qa/native-reader-standard-worker.ps1 -Settings $settings
+          } finally {
+            [IO.File]::WriteAllBytes($hosts,$original)
+            if((Get-Acl -LiteralPath $hosts).Sddl -cne $descriptor){throw 'Hosts ACL differs from original; discard hosted runner'}
+            if((Get-FileHash -LiteralPath $hosts -Algorithm SHA256).Hash -cne $originalSha){throw 'Hosts bytes differ from original; discard hosted runner'}
+            Clear-DnsClientCache
+            Write-Host 'PASS restored authored fixture hosts mapping to exact original bytes and security descriptor.'
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installed-web-source-authored-https-evidence
+          path: ${{ runner.temp }}/web-source-smoke/evidence/
+          if-no-files-found: warn
+          retention-days: 7

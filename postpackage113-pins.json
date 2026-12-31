@@ -1,0 +1,53 @@
+{
+  "repository": "G1NYU/TSUGI",
+  "releaseVersion": "1.1.13",
+  "candidate": {
+    "id": 18339341556,
+    "name": "tsugi-v1.1.13-private-UNACCEPTED-package",
+    "size": 754426899,
+    "sha256": "7efa50cae5ef8c8032e8b5a0e2f6571678dd9de258851620a324ef7cc2a98933",
+    "run": 52982453746,
+    "commit": "cae1d31e1a1321c03dc109e8d0db364d9d294e97",
+    "source_parent": "739ef7af26cf3937ca4a8bbcbe0b5d5d291b9e0c",
+    "ref": "refs/heads/research/tsugi-1.1.13-test",
+    "setup_sha256": null,
+    "zip_sha256": null,
+    "exe_sha256": "0200a4ff7cdad65587365861e9e0490cf183d92cc31769474820597b4dc2de48",
+    "native": {
+      "id": 18338512484,
+      "name": "native-reader-production-app",
+      "digest": "sha256:25cd453663cc8607472924481f9d033a0126617a5fbb47ee02615d0a99425ff5",
+      "size": 204982529
+    },
+    "helper": {
+      "id": 18337394333,
+      "name": "native-reader-parity-machine-helper",
+      "digest": "sha256:ddcb0e2a430123866691671c10e08e929f21b4a7d578e6338ff0eb580f582108",
+      "size": 1615823,
+      "exe_sha256": "dc9f4958eeddc72483755f7ae4b0e98b558ce96f30b3ff76b6f12855f9ee0eae",
+      "receipt_sha256": "3e2e9f03c50451d1f10f061fa1f9b8275e9d2755aab4a7ae826644d6656c1283"
+    },
+    "renderer": {
+      "id": 18337831388,
+      "name": "tsugi-1.1.13-private-verified-renderer",
+      "digest": "sha256:82869635fe2d12f3ee1e73f7d5b1cf1f1927cb113928b13b37f3800b351c57f7"
+    },
+    "browser": {
+      "id": 18337537375,
+      "name": "tsugi-1.1.13-private-browser-evidence",
+      "digest": "sha256:5b1b896212f678495b1bdb8455988b3e61517c658ce7286aa6f0d82997035c73"
+    },
+    "tree": "4d96180e94cc7d5bfe5868f129b8ebb526cb9d6b",
+    "source_tree": "fdf4f9d2a9007f23183ea14f3330eecf91668d7e",
+    "run_attempt": 1,
+    "inner_hashes_from_pinned_outer": true
+  },
+  "old_driver": {
+    "id": 18278521887,
+    "name": "old-core-private-transition-test-drivers",
+    "size": 2018020,
+    "sha256": "123fbe1c1539645e090511b2580da4c3ec65bf086d86a21fc8a17d80bc137760",
+    "run": 52840762020,
+    "commit": "e32c9093f22eae0bdf7f495bcb4597c5cb013d89"
+  }
+}
