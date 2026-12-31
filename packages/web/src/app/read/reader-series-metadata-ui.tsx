@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { ProviderMark, providerMarkId } from '@/components/provider-mark';
@@ -58,4 +59,20 @@ export function SeriesMetadataExtras({records,status,title}:{records:ReaderSerie
     {related&&<section className="reader-series-details"><h3><TsugiIcon name="migrate" aria-hidden/><Trans>Related series</Trans><span className="reader-series-data-provider">{seriesProviderName(related.provider)}</span></h3>{[...new Map(related.related.map(row=>[JSON.stringify([row.page,row.relation]),row])).values()].map(row=><a href={row.page} target="_blank" rel="noopener noreferrer" className="reader-series-related" key={row.page+row.relation}><span>{row.title}</span><small>{row.relation.replaceAll('_',' ').toLowerCase()}</small></a>)}</section>}
     <div className="reader-series-provider">{records.map(row=><a key={row.provider} href={row.page} target="_blank" rel="noopener noreferrer"><SeriesProviderLabel label={seriesProviderName(row.provider)}/><TsugiIcon name="right" aria-hidden/></a>)}</div>
   </div>;
+}
+
+export function SeriesSynopsis({text}:{text:string}) {
+  const [expanded,setExpanded] = useState(false);
+  return <>
+    <h3><Trans id="About this story">About this story</Trans></h3>
+    {text ? <div className="yomi-series-synopsis">
+      <p className="whitespace-pre-wrap">{expanded || text.length<=650 ? text : text.slice(0,650)+'…'}</p>
+      {text.length > 650 && <button className="tsugi-library-action mt-2" onClick={() => setExpanded(!expanded)}>{expanded ? t({ id: "Show less", message: "Show less" }) : t({ id: "Read more", message: "Read more" })}</button>}
+    </div> : <p className="text-sm text-[--tsugi-muted]"><Trans id="No synopsis is available from this source.">No synopsis is available from this source.</Trans></p>}
+  </>;
+}
+
+export function SeriesReadingProgress({read,total,knownOnly=false}:{read:number;total:number;knownOnly?:boolean}) {
+  const percent=total?(knownOnly?Math.floor(read/total*100):Math.round(read/total*100)):0;
+  return <section className="reader-series-progress"><h3><TsugiIcon name="history" aria-hidden/>{knownOnly?<Trans id="Known reading progress">Known reading progress</Trans>:<Trans id="Reading progress">Reading progress</Trans>}</h3><div><strong>{read}<small> / {total}</small></strong><span>{knownOnly?'≥ ':''}{percent}%</span></div><progress value={read} max={Math.max(1,total)} aria-label={t({id:'Chapter reading progress',message:'Chapter reading progress'})}/>{knownOnly?<p><Trans id="Only opened and saved chapter progress is available.">Only opened and saved chapter progress is available.</Trans></p>:<p>{total-read} <Trans id="unread chapters">unread chapters</Trans></p>}</section>;
 }

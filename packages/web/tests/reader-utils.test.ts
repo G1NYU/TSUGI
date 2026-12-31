@@ -1,6 +1,6 @@
 import { DEFAULT_READER_SHORTCUTS, assignReaderShortcut, normalizeReaderShortcuts, availableReaderShortcutKeys } from '../src/app/read/reader-shortcuts';
 import { describe, expect, it, vi } from 'vitest';
-import { chapterGroups, neighboringChapter, readerResumeChapter, nextUnreadChapter, previousUnreadChapters, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, readerPageBoundary, initialReaderCoverage, readerClickCommand, readerGroupTurn, readerDisplayedPages, readerViewportColumns, type ReadingChapter } from '../src/app/read/reader-utils';
+import { chapterGroups, neighboringChapter, readerResumeChapter, readerResumeChoiceGroup, nextUnreadChapter, previousUnreadChapters, readerWindow, cleanSynopsis, nextPageIndex, visibleReadingPage, readerKeyCommand, readerPageBoundary, initialReaderCoverage, readerClickCommand, readerGroupTurn, readerDisplayedPages, readerViewportColumns, type ReadingChapter } from '../src/app/read/reader-utils';
 import { normalizeReaderPreferences, normalizeReaderScroll, portableReaderPreferences, readerArtworkFilter, parseTitleReaderPreferences, DEFAULT_READER_SCROLL, READER_DEFAULTS } from '../src/app/read/reader-preferences';
 import { readFileSync } from 'node:fs';
 import { mangaBakaTransferRows, exportMalMangaXml } from '../src/app/read/reader-transfer-format';
@@ -59,6 +59,23 @@ describe('reader navigation', () => {
     expect(chapterGroups(chapters).map((group) => group.map((item) => item.id))).toEqual([[1, 2], [4, 5]]);
     expect(neighboringChapter(chapters, chapters[2], 1)?.id).toBe(5);
     expect(neighboringChapter(chapters, chapters[0], 1)).toBeUndefined();
+  });
+  it('keeps volume resets separate and sends an ambiguous following release to explicit choice', () => {
+    const saved = {...chapter(1,1,'A'), volumeNumber:1, isRead:true};
+    const next = {...chapter(2,2,'B'), volumeNumber:1};
+    const alternate = {...chapter(3,2,'C'), volumeNumber:1};
+    const reset = {...chapter(4,1,'A'), volumeNumber:2};
+    const chapters = [reset, next, saved, alternate];
+    expect(chapterGroups(chapters).map(group=>group.map(row=>row.id))).toEqual([[1],[2,3],[4]]);
+    expect(readerResumeChapter(chapters,1)).toBeUndefined();
+    expect(readerResumeChoiceGroup(chapters,1)).toEqual([next,alternate]);
+    expect(neighboringChapter(chapters,saved,1,true)).toBeUndefined();
+    expect(neighboringChapter(chapters,next,1,true)).toBe(reset);
+    expect(readerResumeChoiceGroup(chapters,999)).toBeUndefined();
+    const mixed = [reset,{...next,volumeNumber:undefined}];
+    expect(chapterGroups(mixed).map(group=>group.map(row=>row.id))).toEqual([[4],[2]]);
+    expect(readerResumeChapter(mixed)).toBeUndefined();
+    expect(readerResumeChoiceGroup(mixed)).toBeUndefined();
   });
   it('bounds prefetches at chapter boundaries and prioritizes visible pages', () => {
     expect(readerWindow(0, 2, 'scroll')).toEqual([0, 1]);

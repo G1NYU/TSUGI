@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { assertReaderHeroSeam } from './reader-resume-browser.mjs';
 
 export async function verifyRedoReaderBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   for (const width of [2048, 440]) {
@@ -18,13 +19,41 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
         : {status:404,body:'expired image capability'});
     });
     await page.route('**/*', route => route.request().url().startsWith(origin+'/') ? route.fallback() : route.abort());
+    // Exact-title + creator public metadata, intercepted only for the original authored title.
+    const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'content-type'};
+    const title='Original Redo title',author='Fixture artist';
+    const mal={mal_id:321,type:'Manhwa',title,authors:[{name:author,role:'Story'}],explicit_genres:[],status:'Publishing',published:{prop:{from:{year:2024}}},score:8.22,scored_by:52,chapters:120,volumes:null,titles:[{type:'Synonym',title:'Fixture Alternate'}],themes:[{name:'Martial Arts'}],serializations:[{name:'Fixture serialization'}]};
+    const banner='https://s4.anilist.co/file/anilistcdn/media/manga/banner/original-fixture.jpg';
+    const ani={id:654,idMal:321,type:'MANGA',format:'MANGA',isAdult:false,title:{english:title},staff:{nodes:[{name:{full:author}}],edges:[{role:'Story',node:{name:{full:author}}}]},status:'RELEASING',startDate:{year:2024},countryOfOrigin:'KR',averageScore:83,chapters:null,volumes:4,bannerImage:banner,tags:[{name:'Safe theme',isAdult:false,isMediaSpoiler:false,isGeneralSpoiler:false},{name:'Plot spoiler',isAdult:false,isMediaSpoiler:true,isGeneralSpoiler:false}],relations:{edges:[]}};
+    const baka={id:1186,state:'active',content_rating:'safe',type:'manhwa',title,authors:[author],source:{anilist:{id:654},my_anime_list:{id:321}}};
+    const metadataRequests=[];
+    await page.route('https://api.tenrai.org/v1/manga?*',async route=>{
+      const url=new URL(route.request().url());
+      if(url.searchParams.get('q')!==title)return route.abort();
+      metadataRequests.push('mal');
+      await route.fulfill({headers,json:{data:[mal],pagination:{has_next_page:false}}});
+    });
+    await page.route('https://graphql.anilist.co/**',async route=>{
+      if(route.request().method()==='OPTIONS')return route.fulfill({headers,status:204});
+      const body=route.request().postDataJSON();
+      if(body.variables?.id!==321&&body.variables?.id!==654&&body.variables?.search!==title)return route.abort();
+      if(body.query.includes('averageScore'))metadataRequests.push('anilist');
+      await route.fulfill({headers,json:{data:{Page:{pageInfo:{hasNextPage:false},media:[ani]}}}});
+    });
+    await page.route('https://api.mangabaka.org/v1/series/search?*',async route=>{
+      if(new URL(route.request().url()).searchParams.get('q')!==title)return route.abort();
+      metadataRequests.push('mangabaka');
+      await route.fulfill({headers,json:{data:[baka],pagination:{next:null}}});
+    });
+    await page.route(banner,route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600"><rect width="1600" height="600" fill="#795078"/><circle cx="1300" cy="230" r="220" fill="#df9873"/></svg>'}));
+
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+function(){
       if(window.top!==window)return;
       localStorage.setItem('tsugi-onboarding-complete-v1','true');
       localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
       localStorage.setItem('tsugi-reader-preferences',JSON.stringify({mode:'single',rtl:false,resume:true}));
       window.__readerFixture.enableChapterDiscussionFixture();
-      window.__readerFixture.redoFixture={saved:false,progress:null,active:null,sourceId:'ORIGINAL_HTML',testOrigins:true};
+      window.__readerFixture.redoFixture={saved:false,progress:null,active:null,sourceId:'ORIGINAL_HTML',testOrigins:true,alternateRelease:true};
       window.__readerFixture.stores.push({name:'Keiyoushi',indexUrl:'https://keiyoushi.example.org/index.min.json'},{name:'Reader community',indexUrl:'https://community.example.org/reader/index.min.json'});
     }.toString()+')();'});
     await page.goto(origin,{waitUntil:'domcontentloaded'});
@@ -119,7 +148,15 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await repoSources.locator('[data-ui="reader-repository-origin"]').getByText('directory.example.org/kotatsu.json',{exact:true}).waitFor();
     assert.ok(await repoMangaDex.isEnabled());
     assert.equal(await repoMangaDex.locator('[data-source-language]').getAttribute('data-source-language'),'all');
-    assert.ok(await repoSources.locator('[data-repository-source="Original French"]').isDisabled());
+    const french=repoSources.locator('[data-repository-source="Original French"]');
+    assert.ok(await french.isDisabled());
+    const matched=repoSources.getByRole('checkbox',{name:'Only sources with a matching parser'});
+    await matched.check();
+    assert.equal(await french.count(),0);
+    assert.ok(await repoMangaDex.isEnabled());
+    await repoSources.getByText('Parser matched · Live status unknown').first().waitFor();
+    await matched.uncheck();
+    assert.ok(await french.isDisabled());
     await repoSources.getByRole('combobox',{name:'Repository source language'}).selectOption('pt-BR');
     assert.equal(await repoMangaDex.count(),0);
     assert.ok(await repoSources.locator('[data-repository-source="Original Portuguese"]').isDisabled());
@@ -144,6 +181,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await catalogue.getByRole('button',{name:'More results',exact:true}).waitFor();
     await card.locator('img').waitFor();
     assert.ok(await card.locator('img').evaluate(img=>img.complete&&img.naturalWidth>0));
+    assert.deepEqual(metadataRequests,[],'no Kotatsu metadata lookup from catalogue');
     await page.evaluate(()=>{window.__readerFixture.redoFixture.failDetails=true;});
     await card.click();
     await workspace.getByRole('alert').filter({hasText:'Fixture details unavailable'}).waitFor();
@@ -151,10 +189,47 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await page.evaluate(()=>{window.__readerFixture.redoFixture.failDetails=false;});
     await workspace.getByRole('button',{name:'Retry opening title',exact:true}).click();
     const details=workspace.locator('[data-ui="redo-details"]');
+    const hero=details.locator('[data-ui="manga-detail-panel"]');
+    await hero.getByRole('heading',{name:'Series',exact:true}).waitFor();
+    const edges=await hero.evaluate(el=>{
+      const art=el.querySelector('[data-ui="series-backdrop"]').getBoundingClientRect();
+      const port=el.closest('.tsugi-reading-content');
+      return {left:art.left,top:art.top,right:innerWidth-art.right,overflow:port.scrollWidth-port.clientWidth};
+    });
+    assert.ok(Object.values(edges).every(value=>Math.abs(value)<=1),'Kotatsu artwork fills the window behind the rail and header '+JSON.stringify(edges));
+    const inspector=details.locator('.reader-series-inspector');
+    await hero.locator('.reader-series-ratings strong').filter({hasText:'8.22/10'}).waitFor();
+    await hero.locator('.reader-series-ratings strong').filter({hasText:'83/100'}).waitFor();
+    assert.ok(await hero.locator('[data-provider-mark="kotatsu"]').evaluate(img=>img.complete&&img.naturalWidth>0));
+    assert.equal(await hero.locator('.reader-series-ratings [data-provider-mark="mal"]').count(),1);
+    assert.equal(await hero.locator('.reader-series-ratings [data-provider-mark="anilist"]').count(),1);
+    assert.equal(await inspector.locator('.reader-series-fact-count').filter({hasText:'Source chapters'}).locator('dd').textContent(),'2');
+    assert.equal(await inspector.locator('.reader-series-fact-count').filter({hasText:'MAL published chapters'}).locator('dd').textContent(),'120');
+    await inspector.getByText('Safe theme',{exact:true}).waitFor();
+    assert.equal(await inspector.getByText('Plot spoiler',{exact:true}).count(),0);
+    assert.deepEqual(metadataRequests,['mal','anilist','mangabaka']);
+    assert.ok(await details.locator('.reader-series-inspector :is(.reader-series-progress,.reader-series-details,.reader-series-provider,.yomi-facts,.reader-series-score-grid>div,.reader-series-related), .tsugi-series-chapters :is(.tsugi-chapter-list-item,.reader-chapter-jump-disclosure)').evaluateAll(rows=>rows.every(el=>getComputedStyle(el).borderBottomWidth==='0px'&&getComputedStyle(el).borderTopWidth==='0px')));
+    await assertReaderHeroSeam(page,hero);
+    if(screenshotDir) {
+      await page.screenshot({path:join(screenshotDir,`kotatsu-hero-${width}.png`),animations:'disabled'});
+      await inspector.locator('.reader-series-progress').evaluate(el=>el.scrollIntoView({block:'start'}));
+      await page.screenshot({path:join(screenshotDir,`kotatsu-inspector-${width}.png`),animations:'disabled'});
+      await hero.evaluate(el=>el.closest('.tsugi-reading-content').scrollTo({top:0,behavior:'instant'}));
+    }
     await details.getByRole('button',{name:'Add to library',exact:true}).click();
     await details.getByRole('button',{name:'Remove from library',exact:true}).waitFor();
     await details.getByText('Kotatsu Redo · ' + sourceName).waitFor();
     assert.equal(await details.locator('[data-count-badge="heading"]').innerText(),'2');
+    const chapterFilter=details.getByLabel('Find a chapter',{exact:true});
+    await chapterFilter.fill('Other group');
+    assert.equal(await details.locator('.reader-chapter-release').innerText(),'Other group');
+    await details.locator('.reader-chapter-jump-disclosure > summary').click();
+    await details.getByRole('button',{name:'Choose a release for Original next chapter'}).click();
+    const versions=details.locator('.tsugi-chapter-versions[open]');
+    await versions.waitFor();
+    assert.equal(await chapterFilter.inputValue(),'');
+    assert.deepEqual(await versions.locator('[data-engine-chapter]').evaluateAll(rows=>rows.map(row=>row.dataset.engineChapter)),[mangaId+':72',mangaId+':73']);
+    await details.locator('.reader-chapter-jump-disclosure > summary').click();
     const chapter=details.locator('[data-engine-chapter="'+chapterId+'"]');
     await page.mouse.move(1,1);
     await page.evaluate(()=>document.activeElement?.blur());
@@ -168,16 +243,18 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
         return {alpha:ctx.getImageData(0,0,1,1).data[3],image:style.backgroundImage,width:row.getBoundingClientRect().width};
       });
     });
+    const solidHover=await page.evaluate(()=>matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)').matches);
+    const hoverTint=alpha=>solidHover ? alpha===255 : alpha>=25&&alpha<=40;
     const [base, alternate] = await rowPaint();
     assert.ok(base.alpha===0&&alternate.alpha===0&&base.image==='none'&&alternate.image==='none','idle chapter rows share the ambient material without stripes');
     assert.ok(Math.abs(base.width-alternate.width)<1);
     await chapter.hover();
     const [hovered, sibling] = await rowPaint();
-    assert.ok(hovered.alpha>=25&&hovered.alpha<=40&&sibling.alpha===0,'hover tints only the target row: '+JSON.stringify([hovered,sibling]));
+    assert.ok(hoverTint(hovered.alpha)&&sibling.alpha===0,'hover tints only the target row: '+JSON.stringify([hovered,sibling]));
     await page.mouse.move(1,1);
     await chapter.focus();
     const [focused, idle] = await rowPaint();
-    assert.ok(focused.alpha>=25&&focused.alpha<=40&&idle.alpha===0,'keyboard focus exposes the same glass state');
+    assert.ok(hoverTint(focused.alpha)&&idle.alpha===0,'keyboard focus matches the hover preference');
     await page.keyboard.press('Tab');
     assert.equal(await page.locator(':focus-visible').count(),1);
     await page.mouse.move(1,1);
@@ -213,10 +290,11 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await page.evaluate(()=>document.activeElement?.blur());
     const [resumed, untouched] = await rowPaint();
     assert.ok(resumed.alpha>=40&&resumed.alpha<=53&&untouched.alpha===0,'exact saved chapter retains its own translucent resume state: '+JSON.stringify([resumed,untouched]));
+    await hero.getByRole('button',{name:'Back',exact:true}).click();
     await workspace.getByRole('button',{name:'History',exact:true}).click();
     const saved=workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:'Original Redo title'});
     await saved.click();
-    await details.getByRole('button',{name:'Resume · Original Redo chapter · 2/2',exact:true}).click();
+    await hero.getByRole('button',{name:'Start or resume reading',exact:true}).click();
     await reader.waitFor();
     await page.waitForFunction(()=>{const img=document.querySelector('[data-reader-page="1"] img');return img?.complete&&img.naturalWidth>0;});
     assert.notEqual(await page.evaluate(()=>window.__readerFixture.redoFixture.active),firstSession);
@@ -224,6 +302,31 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.equal(await page.evaluate(()=>window.__readerFixture.chapterDiscussions.at(-1)?.key),record.key,'the same Kotatsu chapter keeps its thread after reopening');
     await reader.getByRole('button',{name:'Chapters',exact:true}).first().click();
     await details.waitFor();
+    // Two distinct volumes both start at chapter one, and neither next release
+    // matches the completed chapter. The CTA must focus the actual next group
+    // without opening an arbitrary edition or jumping back to volume one.
+    await page.evaluate(()=>{const f=window.__readerFixture.redoFixture;f.progress={index:1,pageCount:2,finished:true};f.volumeReset=true;f.ambiguousNext=true;f.failCover=true;});
+    await hero.getByRole('button',{name:'Back',exact:true}).click();
+    await workspace.getByRole('button',{name:'History',exact:true}).click();
+    await workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:'Original Redo title'}).click();
+    await hero.getByRole('heading',{name:title,exact:true}).waitFor();
+    assert.equal(await details.locator('.reader-chapter-count').textContent(),'3');
+    const reset=details.locator('[data-engine-chapter="'+mangaId+':74"]');
+    assert.ok(await reset.isVisible(),'same chapter number in a different volume remains distinct');
+    const beforeOpen=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='chapter').length);
+    await hero.getByRole('button',{name:'Start or resume reading',exact:true}).click();
+    await page.waitForFunction(id=>document.activeElement?.getAttribute('data-engine-chapter')===id,mangaId+':72');
+    assert.deepEqual(await versions.locator('[data-engine-chapter]').evaluateAll(rows=>rows.map(row=>row.dataset.engineChapter)),[mangaId+':72',mangaId+':73']);
+    assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='chapter').length),beforeOpen);
+    assert.equal(await inspector.locator('progress').getAttribute('value'),'1');
+    assert.equal(await inspector.locator('progress').getAttribute('max'),'3');
+    // Source cover failed; the existing artwork lookup may now render
+    // the exact authored AniList banner, never random or unrelated art.
+    await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="anilist"]').waitFor();
+    if(screenshotDir) {
+      await hero.evaluate(el=>el.closest('.tsugi-reading-content').scrollTo({top:0,behavior:'instant'}));
+      await page.screenshot({path:join(screenshotDir,`kotatsu-fallback-${width}.png`),animations:'disabled'});
+    }
     await openSettings();
     const remove=(index)=>manage.locator('.yomi-redo-repository-row').filter({hasText:index}).getByRole('button',{name:'Remove',exact:true}).click();
     await remove(url);

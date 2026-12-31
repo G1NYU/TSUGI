@@ -39,9 +39,14 @@ export function MangaChapterJump<T extends ReadingChapter>({ chapters,lastChapte
   const groups=React.useMemo(()=>chapterGroups(chapters),[chapters]);
   const saved=chapters.find(chapter=>chapter.id===lastChapterId);
   const current=readerResumeChapter(chapters,lastChapterId)??saved;
+  const occurrences=new Map<number,number>();
+  for (const [first] of groups) if (first.chapterNumber!==undefined)
+    occurrences.set(first.chapterNumber,(occurrences.get(first.chapterNumber)??0)+1);
   const entries=groups.map(group=>{
     const first=group[0],exact=group.length===1;
-    return {key:String(first.id),name:first.name,label:Number.isFinite(first.chapterNumber)&&first.chapterNumber!>0?String(first.chapterNumber):first.name,
+    const number=Number.isFinite(first.chapterNumber)&&first.chapterNumber!>0?String(first.chapterNumber):undefined;
+    const repeated=number!==undefined&&first.volumeNumber!==undefined&&(occurrences.get(first.chapterNumber!)??0)>1;
+    return {key:String(first.id),name:first.name,label:number!==undefined?(repeated?'V'+first.volumeNumber+':'+number:number):first.name,
       current:group.some(chapter=>chapter.id===current?.id),read:group.some(chapter=>chapter.isRead),versions:!exact,
       open:()=>exact?onOpen(first):onVersions(group)};
   });

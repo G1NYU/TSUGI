@@ -20,7 +20,7 @@ import { CardContextMenu, CardContextMenuHost, type CardContextAction } from '@/
 import { ProviderMark } from '@/components/provider-mark';
 import { TsugiIcon } from '@/components/tsugi-icons';
 import { useReaderSeriesMetadata } from './use-reader-series-metadata';
-import { SeriesProviderLabel, SeriesRatings, SeriesMetadataExtras, seriesProviderName, seriesStatus, seriesCountry, seriesFormat } from './reader-series-metadata-ui';
+import { SeriesSynopsis, SeriesReadingProgress, SeriesProviderLabel, SeriesRatings, SeriesMetadataExtras, seriesProviderName, seriesStatus, seriesCountry, seriesFormat } from './reader-series-metadata-ui';
 import type { ReaderSeriesMetadataIdentity } from './series-artwork';
 import { BrushBack as FiArrowLeft, BrushBook as FiBookOpen, BrushRight as FiChevronRight, BrushCompass as FiCompass, BrushGrid as FiGrid, BrushSearch as FiSearch, BrushHistory as FiClock, BrushRefresh as FiRefreshCw, BrushBookmark as FiBookmark, BrushFolder as FiFolder, BrushBell as FiBell, BrushPlus as FiPlus, BrushCheck as FiCheck } from '@/components/tsugi-icons';
 import mangaEmptyArt from '@/assets/design/resume/manga-volume.webp';
@@ -323,7 +323,6 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [reader, setReader] = React.useState<Reader | null>(null);
   const chapterReturn = React.useRef<{ mangaId: string; sourceId: string; chapterId: number; scrollTop?: number; offset?: number } | null>(null);
   const chapterOrigin = React.useRef<{ mangaId: string; sourceId: string; chapterId: number; scrollTop: number; offset?: number } | null>(null);
-  const [expandedSynopsis, setExpandedSynopsis] = React.useState(false);
   const [chapterFilter, setChapterFilter] = React.useState('');
   const [chapterOrder, setChapterOrder] = React.useState<'asc' | 'desc'>('asc');
   const [chapterState, setChapterState] = React.useState<'all' | 'unread' | 'read' | 'bookmarked'>('all');
@@ -366,6 +365,10 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   }, [redoSettings, visible]);
   const redoManageActive = redoSettings && (!nativeRegistry || redoManageOpen);
   const redo = useRedoWorkspace({ probe: visible && (tab === 'browse' || redoSettings), active: redoActive || redoManageActive, inventoryActive: redoActive, visible, busy, releaseChapter, request: serializedRequest });
+  const kotatsuTitle = redoActive && redo.view === 'details' ? redo.details?.title.identity.id : undefined;
+  React.useLayoutEffect(() => {
+    if (kotatsuTitle) content.current?.scrollTo(0, 0);
+  }, [kotatsuTitle]);
   const mangaScrollPort = React.useCallback(() => content.current, []);
   useWorkspaceScrollMemory('manga', visible && !reader && (tab!=='library'||library!==null) && !(redoActive && redo.open && redo.details), mangaScrollPort, tab==='library'&&(libraryView==='all'||libraryView==='reading'));
   const downloads = useReaderDownloads(visible && tab === 'downloads' && !details && !reader, serializedRequest);
@@ -798,7 +801,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       if (!current()) return;
       const same = details && sameReaderTitle(details.manga, data.manga);
       if (!same) {
-        setTrackingOpen(false); setExpandedSynopsis(false); setChapterFilter(''); setChapterState('all');
+        setTrackingOpen(false); setChapterFilter(''); setChapterState('all');
         setSelectedChapters([]); setDownloadSelectionAttempted(false);
         content.current?.scrollTo(0, 0);
       }
@@ -826,7 +829,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       if(String(data.manga.id)!==String(target.mangaId)||data.manga.sourceId!==target.sourceId||!data.manga.inLibrary){
         throw Error(t({ id: "This saved manga is no longer available from the original source.", message: "This saved manga is no longer available from the original source." }));
       }
-      stopGlobalSearch();clearPreview();setTrackingOpen(false);setChapterFilter('');setChapterState('all');setSelectedChapters([]);setExpandedSynopsis(false);
+      stopGlobalSearch();clearPreview();setTrackingOpen(false);setChapterFilter('');setChapterState('all');setSelectedChapters([]);
       setImportedTitleKey(null);setDetails(data);content.current?.scrollTo(0,0);
     });
     // The fixed target is a one-shot handoff; ignore later unrelated view changes.
@@ -1618,9 +1621,11 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     setDetails({...details,manga:{...details.manga,inLibrary}});
   })}>{details.manga.inLibrary?<Trans id="Remove from library">Remove from library</Trans>:<Trans id="Add to library">Add to library</Trans>}</button>;
 
+  const kotatsuSeries = !!kotatsuTitle;
+  const seriesView = kotatsuSeries || !!(details || previewManga || importedEntry);
   const libraryHero=visible&&!details&&!previewManga&&!importedEntry&&!reader&&tab==='library';
   const readingHeader=<header className="tsugi-reading-header">
-        <div><h1 tabIndex={-1}>{details || previewManga || importedEntry ? t({ id: "Series", message: "Series" }) : tab==='browse'&&browseTab==='web-sources'?t({ id: "Web sources", message: "Web sources" }):tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
+        <div><h1 tabIndex={-1}>{seriesView ? t({ id: "Series", message: "Series" }) : tab==='browse'&&browseTab==='web-sources'?t({ id: "Web sources", message: "Web sources" }):tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
           {!details && tab === 'settings' && settingsPage === null && <p className="yomi-settings-summary"><Trans id="Set up your sources, reading layout and connected trackers.">Set up your sources, reading layout and connected trackers.</Trans></p>}
           {!details && !importedEntry && tab === 'library' && (library || collectionItems.length>0) && <p className="tsugi-library-summary"><Trans id="Saved titles">Saved titles</Trans> <strong data-count-badge="compact">{collectionItems.length}</strong><span aria-hidden="true"> · </span><Trans id="Unread chapters">Unread chapters</Trans> <strong data-count-badge="compact">{allLibrary.reduce((sum, manga) => sum + (manga.unreadCount || 0), 0)}</strong></p>}
         </div>
@@ -1659,7 +1664,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       </header>;
   const readingFeedback=<>{busy && <p className="mb-4 text-sm text-[--tsugi-muted]" role="status"><Trans id="Working…">Working…</Trans></p>}
     {error && <div role="alert" className="tsugi-read-error mb-4 flex flex-wrap items-center gap-2"><span className="grow">{error}{readerRecoveryHint(error) && <small className="block">{readerRecoveryHint(error)}</small>}</span>{chapterRetry && details && sameReaderTitle(chapterRetry.manga, details.manga) && details.chapters.some(chapter => chapter.id === chapterRetry.chapter.id) && <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { const exact = details.chapters.find(chapter => chapter.id === chapterRetry.chapter.id); if (exact) await openChapter(exact, details.manga); })}><Trans id="Retry chapter">Retry chapter</Trans> · {chapterRetry.chapter.name}</button>}</div>} </>;
-  return <main onLoadCapture={captureWorkspaceLight} data-page="read" data-read-view={details || previewManga || importedEntry ? 'series' : tab === 'browse' ? browseTab : tab} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
+  return <main onLoadCapture={captureWorkspaceLight} data-page="read" data-read-view={seriesView ? 'series' : tab === 'browse' ? browseTab : tab} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
     <TsugiRail area="read" disabled={busy || transferBusy} workspaceSettings={{ label: t({ id: 'Open Reader settings', message: 'Open Reader settings' }), open: () => switchTab('settings') }} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t({ id: "Reading tools", message: "Reading tools" })}><button title={t({ id: "Import local comic", message: "Import local comic" })} aria-label={t({ id: "Import local comic", message: "Import local comic" })} disabled={busy || transferBusy} onClick={() => { setVaultImportId(undefined); setLocalImportOpen(true); void localImport.controller.begin(); }}><WatchIcon name="Plus"/><span><Trans id="Import local comic">Import local comic</Trans></span></button><button title={t({ id: "Settings", message: "Settings" })} aria-current={tab === 'settings' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchTab('settings')}><WatchIcon name="SlidersHorizontal" data-settings-scope="workspace"/><span><Trans id="Settings">Settings</Trans></span></button></nav>}>
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
         <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t({ id: "Global search", message: "Global search" })} title={t({ id: "Global search", message: "Global search" })} aria-current={tab === 'browse' && browseTab === 'search' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => { switchBrowse('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><WatchIcon name="Search"/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
@@ -1677,7 +1682,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       </nav>
     </TsugiRail>
     <div className="tsugi-reading-content" ref={content}>
-      {!libraryHero&&!details&&readingHeader}
+      {!libraryHero&&!details&&!kotatsuSeries&&readingHeader}
     {libraryHero && <LandscapeSpotlight
       readingHeader={{area:'library',content:readingHeader}}
       designArea="read" localArtwork="/design/yomi/hero-torii.webp"
@@ -1694,7 +1699,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       featuredPresentation={featured ? <SeriesArtwork key={String(featured.id)} manga={featured} imported={catalogueEntry(featured)} featured visible={visible} fallbackEnabled={visible && coverFallback} /> : undefined}
       onNextFeatured={featured && continuing.length>1 ? ()=>selectFeatured(continuing[(continuing.indexOf(featured)+1)%continuing.length]) : undefined}
       onAction={() => { if (featured) void run(() => resumeManga(featured)); else switchBrowse('sources'); }} disabled={busy} />}
-    {!details&&readingFeedback}
+    {!details&&!kotatsuSeries&&readingFeedback}
     {importedEntry ? <ImportedMangaDetail key={importedEntry.key} entry={importedEntry} collection={malCollection} categories={categories} onShelves={async names=>{saveImportedShelves(importedTitleKeys(importedEntry),names);}} visible={visible} busy={busy} run={run} onBack={closeImportedManga} onRemove={()=>removeImportedManga(importedEntry)} onOpen={async manga=>{await loadLibrary();await showManga(manga,true);}} openExtensions={()=>switchBrowse('extensions')}/> : previewManga ? <section aria-label={t({id:"Opening manga",message:"Opening manga"})}>
       <DetailBackButton className="mb-6" label={t({id:"Back",message:"Back"})} onClick={()=>{clearPreview();setError('');}}/>
       <div className="tsugi-manga-detail yomi-series-hero">
@@ -1719,21 +1724,21 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <BrushHeading as="h2" className="text-3xl font-semibold tracking-tight">{details.manga.title}</BrushHeading>
           {(heroStaff.length>0||details.manga.author||details.manga.artist)&&<div className="reader-series-credits">
             <TsugiIcon name="people" className="reader-series-credit-icon" aria-hidden/>
-            {heroStaff.length&&detailStaff?<>{heroStaff.map(row=><span key={JSON.stringify([row.role,row.name])}>{row.role&&<small>{row.role}</small>} <strong><bdi>{row.name}</bdi></strong></span>)}<span className="reader-series-data-provider">{seriesProviderName(detailStaff.provider)}</span></>:<>{details.manga.author&&<span><small><Trans>Author</Trans></small> <strong>{details.manga.author}</strong></span>}
-            {details.manga.artist&&details.manga.artist!==details.manga.author&&<span><small><Trans>Artist</Trans></small> <strong>{details.manga.artist}</strong></span>}</>}
+            {heroStaff.length&&detailStaff?<>{heroStaff.map(row=><span key={JSON.stringify([row.role,row.name])}>{row.role&&<small>{row.role}</small>} <strong><bdi>{row.name}</bdi></strong></span>)}<span className="reader-series-data-provider">{seriesProviderName(detailStaff.provider)}</span></>:<>{details.manga.author&&<span><small><Trans id="Author">Author</Trans></small> <strong>{details.manga.author}</strong></span>}
+            {details.manga.artist&&details.manga.artist!==details.manga.author&&<span><small><Trans id="Artist">Artist</Trans></small> <strong>{details.manga.artist}</strong></span>}</>}
           </div>}
           <div className="reader-series-meta">
             {detailFormat&&<span><TsugiIcon name="file" aria-hidden/>{detailFormat}</span>}
             {detailStatus&&<span className="reader-series-status" data-status={detailStatus.tone} title={detailPrimary?seriesProviderName(detailPrimary.provider):undefined}><i aria-hidden/>{detailStatus.text}</span>}
             {detailPrimary?.year&&<span title={seriesProviderName(detailPrimary.provider)}><TsugiIcon name="calendar" aria-hidden/>{detailPrimary.year}</span>}
-            <span className="reader-series-count"><TsugiIcon name="musicLibrary" aria-hidden/><strong>{detailGroups.length}</strong> <Trans>source chapters</Trans></span>
-            {details.manga.inLibrary&&<span className="reader-series-saved"><FiBookmark aria-hidden/><Trans>In library</Trans></span>}
+            <span className="reader-series-count"><TsugiIcon name="musicLibrary" aria-hidden/><strong>{detailGroups.length}</strong> <Trans id="source chapters">source chapters</Trans></span>
+            {details.manga.inLibrary&&<span className="reader-series-saved"><FiBookmark aria-hidden/><Trans id="In library">In library</Trans></span>}
             {detailSource?.lang&&<span>{languageLabel(detailSource.lang)}</span>}
             {detailSource&&<span>{detailSource.displayName||detailSource.name}</span>}
           </div>
           {details.manga.genre?.filter(genre=>genre!==detailFormat).length ? <div className="reader-series-genres">{details.manga.genre.filter(genre=>genre!==detailFormat).map((genre) => <span className="tsugi-manga-genre" key={genre}>{genre}</span>)}</div> : null}
           <SeriesRatings records={detailRecords}/>
-          {detailSynopsis&&<div className="reader-series-intro"><a href="#reader-series-synopsis"><Trans>Full synopsis</Trans><FiChevronRight aria-hidden/></a></div>}
+          {detailSynopsis&&<div className="reader-series-intro"><a href="#reader-series-synopsis"><Trans id="Full synopsis">Full synopsis</Trans><FiChevronRight aria-hidden/></a></div>}
           <MangaReadingPosition chapters={details.chapters} lastChapterId={details.manga.lastReadChapter?.id}/>
           <div className="tsugi-series-actions">
             {details.chapters.length > 0 && <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void run(async () => { const target = readerResumeChapter(details.chapters, details.manga.lastReadChapter?.id); if (target) await openChapter(target, details.manga); else chooseReaderChapter(details.chapters); })}><FiBookOpen aria-hidden /><span><Trans id="Start or resume reading">Start or resume reading</Trans></span></button>}
@@ -1750,7 +1755,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       <div className="tsugi-reading-list-header"><h3 className="reader-chapter-heading"><Trans id="Chapters">Chapters</Trans> <span data-count-badge="heading" className="reader-chapter-count">{chapterRows.length}</span></h3><div className="tsugi-reading-filters"><label className="tsugi-reading-global reader-manga-chapter-search" data-tsugi-search="compact"><FiSearch aria-hidden/><input data-reader-chapter-filter="" value={chapterFilter} onChange={(event) => setChapterFilter(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} /></label><select className="tsugi-read-input" aria-label={t({ id: "Chapter status", message: "Chapter status" })} value={chapterState} onChange={(event) => setChapterState(event.target.value as typeof chapterState)}><option value="all"><Trans id="All chapters">All chapters</Trans></option><option value="unread"><Trans id="Unread">Unread</Trans></option><option value="read"><Trans id="Read">Read</Trans></option><option value="bookmarked"><Trans id="Bookmarked">Bookmarked</Trans></option></select><button className="tsugi-read-action" onClick={() => setChapterOrder(chapterOrder === 'asc' ? 'desc' : 'asc')}>{chapterOrder === 'asc' ? t({ id: "Oldest first", message: "Oldest first" }) : t({ id: "Newest first", message: "Newest first" })}</button></div></div>
       {!details.chapters.length && <p><Trans id="No chapters found.">No chapters found.</Trans></p>}
       {!chapterRows.length && details.chapters.length > 0 && <p className="py-6 text-[--tsugi-muted]"><Trans id="No chapters match your filters.">No chapters match your filters.</Trans></p>}
-      {!!details.chapters.length&&<details className="reader-chapter-jump-disclosure" key={String(details.manga.id)}><summary><FiGrid aria-hidden/><Trans>Jump to chapter</Trans><span>{detailGroups.length}</span><FiChevronRight aria-hidden/></summary><MangaChapterJump key={String(details.manga.id)} chapters={details.chapters} lastChapterId={details.manga.lastReadChapter?.id} disabled={busy} onOpen={chapter=>void run(()=>openChapter(chapter,details.manga))} onVersions={jumpToChapterVersions}/></details>}
+      {!!details.chapters.length&&<details className="reader-chapter-jump-disclosure" key={String(details.manga.id)}><summary><FiGrid aria-hidden/><Trans id="Jump to chapter">Jump to chapter</Trans><span>{detailGroups.length}</span><FiChevronRight aria-hidden/></summary><MangaChapterJump key={String(details.manga.id)} chapters={details.chapters} lastChapterId={details.manga.lastReadChapter?.id} disabled={busy} onOpen={chapter=>void run(()=>openChapter(chapter,details.manga))} onVersions={jumpToChapterVersions}/></details>}
       <div className="reader-chapter-operations">
       {!!details.chapters.length && <div className="reader-chapter-download-tools"><button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy} onClick={() => void run(() => refreshChapterDownloads(Number(details.manga.id)))}><FiRefreshCw aria-hidden /><Trans id="Refresh download status">Refresh download status</Trans></button><button className="tsugi-read-action" disabled={busy || downloads.snapshot.busy} onClick={() => switchTab('downloads')}><BrushDownload aria-hidden /><Trans id="View Downloads">View Downloads</Trans></button></div>}
       {!!details.chapters.length && details.manga.sourceId !== '0' && <MangaDownloadTools key={JSON.stringify([details.manga.id,details.manga.sourceId,details.manga.readerIdentity])} disabled={busy || downloads.snapshot.busy || !!details.refreshWarning} prepare={prepareMangaDownload} download={confirmMangaDownload}/>}
@@ -1790,29 +1795,25 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       })}
       </div>
       <aside className="yomi-series-summary reader-series-inspector" id="reader-series-synopsis">
-        <section className="reader-series-progress"><h3><TsugiIcon name="history" aria-hidden/><Trans>Reading progress</Trans></h3><div><strong>{detailReadCount}<small> / {detailGroups.length}</small></strong><span>{detailGroups.length?Math.round(detailReadCount/detailGroups.length*100):0}%</span></div><progress value={detailReadCount} max={Math.max(1,detailGroups.length)} aria-label={t({id:'Chapter reading progress',message:'Chapter reading progress'})}/><p>{detailGroups.length-detailReadCount} <Trans>unread chapters</Trans></p></section>
-        <h3><Trans id="About this story">About this story</Trans></h3>
-        {detailSynopsis ? <div className="yomi-series-synopsis">
-          <p className="whitespace-pre-wrap">{expandedSynopsis || detailSynopsis.length<=650 ? detailSynopsis : detailSynopsis.slice(0,650)+'…'}</p>
-          {detailSynopsis.length > 650 && <button className="tsugi-library-action mt-2" onClick={() => setExpandedSynopsis(!expandedSynopsis)}>{expandedSynopsis ? t({ id: "Show less", message: "Show less" }) : t({ id: "Read more", message: "Read more" })}</button>}
-        </div> : <p className="text-sm text-[--tsugi-muted]"><Trans id="No synopsis is available from this source.">No synopsis is available from this source.</Trans></p>}
+        <SeriesReadingProgress read={detailReadCount} total={detailGroups.length}/>
+        <SeriesSynopsis key={details.manga.id} text={detailSynopsis}/>
         <section className="reader-series-details">
-          <h3><Trans>Series details</Trans></h3>
+          <h3><Trans id="Series details">Series details</Trans></h3>
           <dl className="yomi-facts">
-            <div className="reader-series-fact-count"><dt><Trans>Source chapters</Trans></dt><dd>{detailGroups.length}</dd></div>
-            {detailPrimary&&(detailStatus||detailPrimary.year)&&<div className="reader-series-fact-year"><dt><Trans>Publication</Trans> · {seriesProviderName(detailPrimary.provider)}</dt><dd>{detailStatus?.text}{detailStatus&&detailPrimary.year?' · ':''}{detailPrimary.year}</dd></div>}
-            {detailOrigin?.origin&&<div><dt><Trans>Origin</Trans> · {seriesProviderName(detailOrigin.provider)}</dt><dd>{seriesCountry(detailOrigin.origin)}</dd></div>}
-            {detailRecords.map(row=><React.Fragment key={row.provider}>{row.publicationChapters!==undefined&&<div className="reader-series-fact-count"><dt>{seriesProviderName(row.provider)} <Trans>published chapters</Trans></dt><dd>{row.publicationChapters}</dd></div>}{row.publicationVolumes!==undefined&&<div className="reader-series-fact-count"><dt>{seriesProviderName(row.provider)} <Trans>volumes</Trans></dt><dd>{row.publicationVolumes}</dd></div>}</React.Fragment>)}
-            {details.chapters.length!==detailGroups.length&&<div><dt><Trans>Available releases</Trans></dt><dd>{details.chapters.length}</dd></div>}
-            {detailFormat&&<div><dt><Trans>Format</Trans></dt><dd>{detailFormat}</dd></div>}
-            {detailSource&&<div><dt><Trans>Source</Trans></dt><dd>{detailSource.displayName||detailSource.name}</dd></div>}
-            {detailSource?.lang&&<div><dt><Trans>Language</Trans></dt><dd>{languageLabel(detailSource.lang)}</dd></div>}
-            {detailReleaseGroups.length>0&&<div><dt><Trans>Release groups</Trans></dt><dd>{detailReleaseGroups.join(' · ')}</dd></div>}
+            <div className="reader-series-fact-count"><dt><Trans id="Source chapters">Source chapters</Trans></dt><dd>{detailGroups.length}</dd></div>
+            {detailPrimary&&(detailStatus||detailPrimary.year)&&<div className="reader-series-fact-year"><dt><Trans id="Publication">Publication</Trans> · {seriesProviderName(detailPrimary.provider)}</dt><dd>{detailStatus?.text}{detailStatus&&detailPrimary.year?' · ':''}{detailPrimary.year}</dd></div>}
+            {detailOrigin?.origin&&<div><dt><Trans id="Origin">Origin</Trans> · {seriesProviderName(detailOrigin.provider)}</dt><dd>{seriesCountry(detailOrigin.origin)}</dd></div>}
+            {detailRecords.map(row=><React.Fragment key={row.provider}>{row.publicationChapters!==undefined&&<div className="reader-series-fact-count"><dt>{seriesProviderName(row.provider)} <Trans id="published chapters">published chapters</Trans></dt><dd>{row.publicationChapters}</dd></div>}{row.publicationVolumes!==undefined&&<div className="reader-series-fact-count"><dt>{seriesProviderName(row.provider)} <Trans id="volumes">volumes</Trans></dt><dd>{row.publicationVolumes}</dd></div>}</React.Fragment>)}
+            {details.chapters.length!==detailGroups.length&&<div><dt><Trans id="Available releases">Available releases</Trans></dt><dd>{details.chapters.length}</dd></div>}
+            {detailFormat&&<div><dt><Trans id="Format">Format</Trans></dt><dd>{detailFormat}</dd></div>}
+            {detailSource&&<div><dt><Trans id="Source">Source</Trans></dt><dd>{detailSource.displayName||detailSource.name}</dd></div>}
+            {detailSource?.lang&&<div><dt><Trans id="Language">Language</Trans></dt><dd>{languageLabel(detailSource.lang)}</dd></div>}
+            {detailReleaseGroups.length>0&&<div><dt><Trans id="Release groups">Release groups</Trans></dt><dd>{detailReleaseGroups.join(' · ')}</dd></div>}
             {detailStaff?heroStaff.map(row=><div key={JSON.stringify([row.role,row.name])}><dt>{row.role||t({id:'Contributor',message:'Contributor'})} · {seriesProviderName(detailStaff.provider)}</dt><dd><bdi>{row.name}</bdi></dd></div>):<>
-            {details.manga.author&&<div><dt><Trans>Author</Trans></dt><dd>{details.manga.author}</dd></div>}
-            {details.manga.artist&&details.manga.artist!==details.manga.author&&<div><dt><Trans>Artist</Trans></dt><dd>{details.manga.artist}</dd></div>}</>}
+            {details.manga.author&&<div><dt><Trans id="Author">Author</Trans></dt><dd>{details.manga.author}</dd></div>}
+            {details.manga.artist&&details.manga.artist!==details.manga.author&&<div><dt><Trans id="Artist">Artist</Trans></dt><dd>{details.manga.artist}</dd></div>}</>}
           </dl>
-          {detailPublication&&!detailRecords.some(row=>seriesProviderName(row.provider)===detailPublication.provider)&&<div className="reader-series-provider"><a href={detailPublication.provider==='MAL'?('https://myanimelist.net/manga/'+detailPublication.id):('https://anilist.co/manga/'+detailPublication.id)} target="_blank" rel="noopener noreferrer"><SeriesProviderLabel label={detailPublication.provider}/><Trans>Imported snapshot</Trans><FiChevronRight aria-hidden/></a>{detailPublication.total>0&&<span>{detailPublication.total} <Trans>published chapters</Trans></span>}{detailPublication.volumes>0&&<span>{detailPublication.volumes} <Trans>volumes</Trans></span>}</div>}
+          {detailPublication&&!detailRecords.some(row=>seriesProviderName(row.provider)===detailPublication.provider)&&<div className="reader-series-provider"><a href={detailPublication.provider==='MAL'?('https://myanimelist.net/manga/'+detailPublication.id):('https://anilist.co/manga/'+detailPublication.id)} target="_blank" rel="noopener noreferrer"><SeriesProviderLabel label={detailPublication.provider}/><Trans id="Imported snapshot">Imported snapshot</Trans><FiChevronRight aria-hidden/></a>{detailPublication.total>0&&<span>{detailPublication.total} <Trans id="published chapters">published chapters</Trans></span>}{detailPublication.volumes>0&&<span>{detailPublication.volumes} <Trans id="volumes">volumes</Trans></span>}</div>}
         </section>
         <SeriesMetadataExtras records={detailRecords} status={detailMetadata.status} title={details.manga.title}/>
       </aside>
@@ -1994,6 +1995,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       </section>
     ) : tab === 'browse' ? (
       <section>
+        {!kotatsuSeries && <>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <nav className="tsugi-read-subnav" data-selection-glide="border" aria-label={t({ id: "Browse sections", message: "Browse sections" })}>
           {[{ id: 'sources' as const, label: t({ id: "Sources", message: "Sources" }), Icon: FiCompass }, { id: 'feed' as const, label: t({ id: "Feed", message: "Feed" }), Icon: FiCompass }, { id: 'extensions' as const, label: t({ id: "Extensions", message: "Extensions" }), Icon: FiGrid }, { id: 'search' as const, label: t({ id: "Global search", message: "Global search" }), Icon: FiSearch }, ...(supportsWebSources()?[{id:'web-sources' as const,label:t({ id: "Web sources", message: "Web sources" }),Icon:FiCompass}]:[])].map(({ id, label, Icon }) =>
@@ -2007,7 +2009,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <button type="button" aria-pressed={browseTab === 'sources'} disabled={busy} onClick={() => switchBrowse('sources')}><Trans id="Installed extensions">Installed extensions</Trans></button>
           <button type="button" aria-pressed={browseTab === 'redo'} disabled={busy} onClick={() => switchBrowse('redo')}><Trans id="Kotatsu sources">Kotatsu sources</Trans></button>
         </div>}
-        {browseTab === 'web-sources' ? <WebSources scope="read" visible={visible} showHeading={false}/> : browseTab === 'redo' && redo.capability?.inventory ? <RedoBrowser workspace={redo} visible={visible} enabledLanguages={readerLanguages} onManage={() => { setRedoManageOpen(true); openSettings('repositories'); }}/> : browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser" ref={websiteStatus.panel}>
+        </>}
+        {browseTab === 'web-sources' ? <WebSources scope="read" visible={visible} showHeading={false}/> : browseTab === 'redo' && redo.capability?.inventory ? <RedoBrowser header={<>{readingHeader}{readingFeedback}</>} workspace={redo} visible={visible} enabledLanguages={readerLanguages} onManage={() => { setRedoManageOpen(true); openSettings('repositories'); }}/> : browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser" ref={websiteStatus.panel}>
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <h2 className="mr-auto text-xl font-semibold"><Trans id="Extensions">Extensions</Trans></h2>
             {redo.capability?.inventory && <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => switchBrowse('redo')}><Trans id="Browse Kotatsu sources">Browse Kotatsu sources</Trans></button>}

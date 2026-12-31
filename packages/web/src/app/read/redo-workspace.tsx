@@ -5,12 +5,19 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { CompactSearch } from '@/components/shell/search-controls';
-import { BrushBook, BrushRight } from '@/components/tsugi-icons';
+import { BrushBookmark as FiBookmark, BrushBook as FiBookOpen, BrushCheck as FiCheck, BrushRight as FiChevronRight, BrushGrid as FiGrid } from '@/components/tsugi-icons';
+import { BrushHeading } from '@/components/brush-heading';
+import { MangaChapterJump, MangaReadingPosition } from './manga-chapter-jump';
+import { magneticAction } from '@/components/interaction-motion';
+import { SeriesSynopsis, SeriesReadingProgress, SeriesRatings, SeriesMetadataExtras, seriesProviderName, seriesStatus, seriesCountry, seriesFormat } from './reader-series-metadata-ui';
+import { useReaderSeriesMetadata } from './use-reader-series-metadata';
+import { SeriesBackdrop } from './series-backdrop';
+import { BrushBook, BrushRight, TsugiIcon } from '@/components/tsugi-icons';
 import { readEngineRequest, readEngineCover, readEnginePage, type ReadAction } from '@/lib/hosts/shell/reading';
 import type { EngineCatalogue, EngineChapter, EngineDetails, EngineOpenChapter, EngineProgress,
   EngineReadRequest, EngineSaved, EngineSource, EngineSourceInventory, ReaderEngineCapabilities, ReaderIdentity, RedoRepositorySnapshot } from '@/lib/hosts/shell/reader-engines';
 import { ChapterReader, type ChapterTransport } from './chapter-reader';
-import { neighboringChapter, type ReadingChapter } from './reader-utils';
+import { chapterGroups, cleanSynopsis, neighboringChapter, readerResumeChapter, readerResumeChoiceGroup, type ReadingChapter } from './reader-utils';
 import { SourceIcon } from './source-icon';
 import { ReaderRepositoryOrigin } from './repository-origin';
 
@@ -258,7 +265,7 @@ function languageLabel(code: string) {
 function LanguageBadge({ code }: { code: string }) {
   return <span className="tsugi-search-language shrink-0" title={languageLabel(code)} data-source-language={code}>{code ? code.toUpperCase() : '?'}</span>;
 }
-function EngineCover({ identity, title, visible }: { identity: ReaderIdentity<'manga'>; title: string; visible: boolean }) {
+function EngineCover({ identity, title, visible, hero, author }: { hero?: boolean; author?: string; identity: ReaderIdentity<'manga'>; title: string; visible: boolean }) {
   const box = React.useRef<HTMLDivElement>(null);
   const [url, setUrl] = React.useState('');
   const [failed, setFailed] = React.useState(false);
@@ -279,9 +286,12 @@ function EngineCover({ identity, title, visible }: { identity: ReaderIdentity<'m
     observer.observe(node);
     return () => { controller.abort(); observer.disconnect(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [identity.engine, identity.id, visible]);
-  return <div ref={box} className="tsugi-manga-cover">{url && !failed
+  return <>
+    {hero && <SeriesBackdrop identity={{title,author}} active={visible} cover={url && !failed ? {url,provider:'source',kind:'cover'} : failed ? null : undefined}/>}
+    <div ref={box} className="tsugi-manga-cover">{url && !failed
     ? <img src={url} alt="" decoding="async" data-cover-origin="source" onError={() => setFailed(true)}/>
-    : <span className="yomi-cover-fallback" aria-hidden="true"><BrushBook/><span>{title}</span></span>}</div>;
+    : <span className="yomi-cover-fallback" aria-hidden="true"><BrushBook/><span>{title}</span></span>}</div>
+  </>;
 }
 function chapterName(chapter: EngineChapter, index: number) {
   if (chapter.title) return chapter.title;
@@ -303,6 +313,7 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
   const [filter,setFilter] = React.useState('');
   const [language,setLanguage] = React.useState('*');
   const [page,setPage] = React.useState(0);
+  const [matchedOnly,setMatchedOnly] = React.useState(false);
   const [hideWarnings,setHideWarnings] = React.useState(false);
   const selected = w.repositories?.selected;
   React.useEffect(() => { setFilter(''); setLanguage('*'); setPage(0); }, [selected?.summary.url]);
@@ -316,7 +327,7 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
     return !row.upstreamBroken && !!source && w.reviewed(source);
   };
   const effectiveLanguage = languages.includes(language) ? language : '*';
-  const matches=rows.filter(row=>(!hideWarnings||!row.upstreamBroken)&&(effectiveLanguage==='*'||row.lang===effectiveLanguage)&&
+  const matches=rows.filter(row=>(!matchedOnly||available(row))&&(!hideWarnings||!row.upstreamBroken)&&(effectiveLanguage==='*'||row.lang===effectiveLanguage)&&
     (!term||[row.name,row.lang,languageLabel(row.lang)].join(' ').toLocaleLowerCase().includes(term)))
     .sort((a,b)=>Number(available(b))-Number(available(a))||a.name.localeCompare(b.name));
   const pages=Math.max(1,Math.ceil(matches.length/SOURCE_PAGE)), currentPage=Math.min(page,pages-1);
@@ -338,9 +349,9 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
       {(w.repositories?.repositories??[]).map(repo=><div key={repo.url} className="yomi-redo-repository-row">
         {manage ? <div className="yomi-repository-identity">
           <strong>{repo.url}</strong>
-          <span><Trans id="Matched parsers">Matched parsers</Trans> <span data-count-badge="compact">{repo.matchedCount}</span></span>
+          <span><Trans id="Matched parsers">Matched parsers</Trans> <span data-count-badge="compact">{repo.matchedCount} / {repo.siteCount}</span></span>
         </div> : <button type="button" className="tsugi-read-row text-left" aria-pressed={selected?.summary.url===repo.url} disabled={w.busy} onClick={()=>void w.repositoryAction('repository-sources',repo.url)}>
-          <span className="yomi-repository-identity"><strong>{repo.url}</strong><span><Trans id="Matched parsers">Matched parsers</Trans> <span data-count-badge="compact">{repo.matchedCount}</span></span></span><BrushRight aria-hidden/>
+          <span className="yomi-repository-identity"><strong>{repo.url}</strong><span><Trans id="Matched parsers">Matched parsers</Trans> <span data-count-badge="compact">{repo.matchedCount} / {repo.siteCount}</span></span></span><BrushRight aria-hidden/>
         </button>}
         {manage && <div className="flex flex-wrap gap-2">
           <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={()=>void w.repositoryAction('refresh-repository',repo.url)}><Trans id="Refresh">Refresh</Trans></button>
@@ -362,8 +373,12 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
           <option value="*"><Trans id="All languages">All languages</Trans></option>{languages.map(code=><option key={code} value={code}>{languageLabel(code)}</option>)}
         </select>
       </div>
+      <label className="mb-3 me-5 inline-flex items-center gap-2 text-sm text-[--tsugi-muted]">
+        <input type="checkbox" checked={matchedOnly} onChange={event=>{setMatchedOnly(event.target.checked);setPage(0);}} />
+        <Trans id="Only sources with a matching parser">Only sources with a matching parser</Trans>
+      </label>
       <label className="mb-3 inline-flex items-center gap-2 text-sm text-[--tsugi-muted]">
-        <input type="checkbox" checked={hideWarnings} onChange={event=>{setHideWarnings(event.target.checked);setPage(0);}} />
+        <input type="checkbox" disabled={matchedOnly} checked={matchedOnly||hideWarnings} onChange={event=>{setHideWarnings(event.target.checked);setPage(0);}} />
         <Trans id="Hide sources marked broken upstream">Hide sources marked broken upstream</Trans>
       </label>
       <p className="mb-3 text-xs text-[--tsugi-muted]" role="status">{matches.length} / {rows.length} <Trans id="sources shown">sources shown</Trans></p>
@@ -373,7 +388,7 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
           <button type="button" data-repository-source={row.name} className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={w.busy||!available(row)} onClick={()=>{if(source)void w.browse({...source,lang:row.lang},'popular');}}>
             <SourceIcon/><span className="min-w-0 flex-1"><span className="block break-words font-medium">{row.name}</span><small className="text-[--tsugi-muted]">{languageLabel(row.lang)} · {row.contentType}</small></span><LanguageBadge code={row.lang}/><BrushRight aria-hidden className="shrink-0"/>
           </button>
-          {row.upstreamBroken ? <ExtensionHealthBadge status="upstream-broken" /> : <span className="text-xs text-[--tsugi-muted]">{available(row)?<Trans id="Desktop supported">Desktop supported</Trans>:row.matchStatus==='ambiguous'?<Trans id="Multiple parser matches">Multiple parser matches</Trans>:row.matchStatus==='unsupported'?<Trans id="Unsupported on desktop">Unsupported on desktop</Trans>:<Trans id="Parser not available">Parser not available</Trans>}</span>}
+          {row.upstreamBroken ? <ExtensionHealthBadge status="upstream-broken" /> : <span className="text-xs text-[--tsugi-muted]">{available(row)?<Trans id="Parser matched · Live status unknown">Parser matched · Live status unknown</Trans>:row.matchStatus==='ambiguous'?<Trans id="Multiple parser matches">Multiple parser matches</Trans>:row.matchStatus==='unsupported'?<Trans id="Unsupported on desktop">Unsupported on desktop</Trans>:<Trans id="Parser not available">Parser not available</Trans>}</span>}
         </div>;
       })}
       {!matches.length&&<p className="py-6 text-[--tsugi-muted]"><Trans id="No sources match these filters.">No sources match these filters.</Trans></p>}
@@ -382,17 +397,24 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
   </section>;
 }
 
-export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages = [] }: { workspace: Workspace; visible: boolean; onManage: () => void; enabledLanguages?: readonly string[] }) {
+export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages = [], header }: { header: React.ReactNode; workspace: Workspace; visible: boolean; onManage: () => void; enabledLanguages?: readonly string[] }) {
   const [query, setQuery] = React.useState('');
-  const rows = w.inventory?.nodes ?? [];
-  const detailsSourceId = w.details?.title.identity.id.split(':')[0];
-  const detailsSource = detailsSourceId && rows.find(row => row.identity.id === detailsSourceId)?.name;
-  const resume = w.details?.chapters.find(chapter => chapter.identity.id === w.lastOpened && w.progress[chapter.identity.id] && !w.progress[chapter.identity.id].finished);
   const card = (row: {identity: ReaderIdentity<'manga'>; title: string}, saved?: SavedRow) =>
     <button type="button" className="tsugi-manga-card" key={row.identity.id} disabled={w.busy} onClick={() => void w.showDetails(row.identity,saved)}>
       <EngineCover identity={row.identity} title={row.title} visible={visible}/><span className="tsugi-manga-title">{row.title}</span>
       {saved?.progress && <span className="text-xs text-[--tsugi-muted]">{saved.progress.finished ? <Trans id="Read">Read</Trans> : <Trans id="Resume">Resume</Trans>} · {saved.progress.index + 1}/{saved.progress.pageCount}</span>}
     </button>;
+  const feedback = <>
+    {w.error && <div role="alert" className="tsugi-read-error mb-4 flex flex-wrap items-center gap-2"><span className="grow">{w.error}</span>
+      {w.chapterRetry && w.view === 'details' && <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={() => { if (w.chapterRetry) void w.openChapter(w.chapterRetry); }}><Trans id="Retry chapter">Retry chapter</Trans></button>}
+      {w.detailRetry && <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={() => { if (w.detailRetry) void w.showDetails(w.detailRetry.manga, w.detailRetry.previous); }}><Trans id="Retry opening title">Retry opening title</Trans></button>}
+      {!w.chapterRetry && !w.detailRetry && (w.view === 'library' || w.view === 'history') && <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={() => { if (w.view === 'library' || w.view === 'history') void w.showSaved(w.view); }}><Trans id="Retry">Retry</Trans></button>}
+    </div>}
+    {w.busy && <p role="status" className="yomi-loading"><Trans id="Loading…">Loading…</Trans></p>}
+  </>;
+  if (w.view === 'details' && w.details) return <section data-ui="redo-workspace">
+    <RedoDetails key={w.details.title.identity.id} workspace={w} details={w.details} visible={visible} header={<>{header}{feedback}</>}/>
+  </section>;
   return <section data-ui="redo-workspace">
     <div className="tsugi-reading-list-header">
       <h2 className="text-xl font-semibold"><Trans id="Kotatsu sources">Kotatsu sources</Trans></h2>
@@ -402,12 +424,7 @@ export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages 
         <button type="button" aria-pressed={w.view === 'history'} disabled={w.busy} onClick={() => void w.showSaved('history')}><Trans id="History">History</Trans></button></>}
       </nav>
     </div>
-    {w.error && <div role="alert" className="tsugi-read-error mb-4 flex flex-wrap items-center gap-2"><span className="grow">{w.error}</span>
-      {w.chapterRetry && w.view === 'details' && <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={() => { if (w.chapterRetry) void w.openChapter(w.chapterRetry); }}><Trans id="Retry chapter">Retry chapter</Trans></button>}
-      {w.detailRetry && <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={() => { if (w.detailRetry) void w.showDetails(w.detailRetry.manga, w.detailRetry.previous); }}><Trans id="Retry opening title">Retry opening title</Trans></button>}
-      {!w.chapterRetry && !w.detailRetry && (w.view === 'library' || w.view === 'history') && <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={() => { if (w.view === 'library' || w.view === 'history') void w.showSaved(w.view); }}><Trans id="Retry">Retry</Trans></button>}
-    </div>}
-    {w.busy && <p role="status" className="yomi-loading"><Trans id="Loading…">Loading…</Trans></p>}
+    {feedback}
     {w.view === 'repositories' ? <RedoRepositoryPane workspace={w} onManage={onManage} enabledLanguages={enabledLanguages}/> : w.view === 'catalogue' && w.source ? <section data-ui="redo-catalogue">
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <DetailBackButton disabled={w.busy} onClick={w.showCatalogueOrigin} label={t({id:"Back",message:"Back"})}/>
@@ -427,28 +444,6 @@ export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages 
       <div className="tsugi-manga-grid">{w.catalogue?.result.items.map(row => card(row))}</div>
       {w.catalogue && !w.catalogue.result.items.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No manga found.">No manga found.</Trans></p>}
       {w.catalogue?.result.nextPage && <button className="tsugi-read-action mt-4" disabled={w.busy} onClick={() => void w.browse(w.source!,w.catalogue!.mode,w.catalogue!.query,true)}><Trans id="More results">More results</Trans></button>}
-    </section> : w.view === 'details' && w.details ? <section data-ui="redo-details">
-      <DetailBackButton className="mb-5" disabled={w.busy} onClick={w.back} label={t({id:"Back",message:"Back"})}/>
-      <div className="mb-6 flex flex-wrap items-start gap-6"><div className="w-[156px] max-w-full shrink-0"><EngineCover identity={w.details.title.identity} title={w.details.title.title} visible={visible}/></div>
-        <div className="min-w-0 flex-1"><p className="mb-2 text-sm text-[--tsugi-muted]"><Trans id="Kotatsu Redo">Kotatsu Redo</Trans>{detailsSourceId && <> · {detailsSource || detailsSourceId}</>}</p><h3 className="mb-2 text-2xl font-semibold break-words">{w.details.title.title}</h3>
-          <p className="mb-4 text-sm text-[--tsugi-muted]">{w.details.title.authors.join(' · ')}</p>
-          <button className="tsugi-read-action tsugi-series-primary" disabled={w.busy} onClick={() => void w.toggleLibrary()}>{w.details.saved ? <Trans id="Remove from library">Remove from library</Trans> : <Trans id="Add to library">Add to library</Trans>}</button>
-          {w.lastOpened && !w.details.chapters.some(chapter => chapter.identity.id === w.lastOpened) && <p role="status" className="mt-2 text-sm text-[--tsugi-muted]"><Trans id="The saved chapter is no longer available. Choose an exact chapter from the list.">The saved chapter is no longer available. Choose an exact chapter from the list.</Trans></p>}
-          {resume && <button type="button" className="tsugi-read-action ml-2" disabled={w.busy} onClick={() => void w.openChapter(resume)}><Trans id="Resume">Resume</Trans> · {chapterName(resume,w.details.chapters.indexOf(resume))} · {w.progress[resume.identity.id].index + 1}/{w.progress[resume.identity.id].pageCount}</button>}
-          {w.details.description && <p className="mt-4 whitespace-pre-wrap break-words">{w.details.description}</p>}
-        </div></div>
-      <h3 className="reader-chapter-heading mb-3"><Trans id="Chapters">Chapters</Trans> <span className="reader-chapter-count" data-count-badge="heading">{w.details.chapters.length}</span></h3>
-      <div className="tsugi-series-chapters">{w.details.chapters.map((chapter,index) => {
-        const progress = w.progress[chapter.identity.id];
-        return <div key={chapter.identity.id} className="tsugi-chapter-list-item" data-read-state={progress?.finished ? 'read' : progress ? 'resume' : 'unread'}>
-          <button type="button" className="tsugi-read-row tsugi-chapter-row w-full focus-visible:rounded-md focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[-2px] focus-visible:outline-[--tsugi-accent]" data-engine-chapter={chapter.identity.id} disabled={w.busy} onClick={() => void w.openChapter(chapter)}>
-            <span className="reader-chapter-main min-w-0 flex-1 text-left">{chapter.number !== null && <span className="reader-chapter-number" aria-hidden="true">{String(chapter.number).padStart(2, '0')}</span>}
-              <span className="min-w-0"><span className="block break-words font-medium">{chapterName(chapter,index)}</span><small className="text-xs text-[--tsugi-muted]">{[chapter.branch,chapter.scanlator].filter(Boolean).join(' · ')}</small></span>
-            </span>
-            <span className="manga-chapter-status text-xs text-[--tsugi-muted]">{progress?.finished ? <Trans id="Read">Read</Trans> : progress ? <Trans id="Resume">Resume</Trans> : <Trans id="Unread">Unread</Trans>}</span>
-          </button>
-        </div>;
-      })}</div>
     </section> : <section data-ui="redo-saved">
       <p className="mb-4 text-sm text-[--tsugi-muted]"><Trans id="This collection belongs to Kotatsu Redo. Your Suwayomi library is unchanged.">This collection belongs to Kotatsu Redo. Your Suwayomi library is unchanged.</Trans></p>
       <div className="tsugi-manga-grid">{w.saved?.items.map(row => card(row,row))}</div>
@@ -457,16 +452,171 @@ export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages 
   </section>;
 }
 
+// Local row numbers are presentation-only. Every request uses the exact engine chapter.
+function readingChapters(details: EngineDetails, progress: Workspace['progress']) {
+  const volumes = new Set(details.chapters.map(chapter => chapter.volume).filter(volume => volume !== null && Number.isFinite(volume) && volume >= 0));
+  return details.chapters.map((chapter,index) => {
+    const saved = progress[chapter.identity.id];
+    const volume = chapter.volume !== null && Number.isFinite(chapter.volume) && chapter.volume >= 0 ? chapter.volume : undefined;
+    const name = chapterName(chapter,index);
+    const release = [...new Set([chapter.branch?.trim(),chapter.scanlator?.trim()].filter(Boolean))].join(' · ');
+    return {
+      id: index + 1, name: volumes.size > 1 && volume !== undefined ? t({id:'Volume {volume} · {name}',message:`Volume ${volume} · ${name}`}) : name, chapterNumber: chapter.number ?? undefined, volumeNumber: volume,
+      sourceOrder: index, scanlator: release, isRead: !!saved?.finished,
+      lastPageRead: saved?.index ?? 0, pageCount: saved?.pageCount ?? 0,
+    } satisfies ReadingChapter;
+  });
+}
+
+function RedoDetails({ workspace: w, details, visible, header }: { header: React.ReactNode; workspace: Workspace; details: EngineDetails; visible: boolean }) {
+  const [filter,setFilter] = React.useState('');
+  const [status,setStatus] = React.useState('all');
+  const [newest,setNewest] = React.useState(false);
+  const list = React.useRef<HTMLDivElement>(null);
+  const sourceId = details.title.identity.id.split(':')[0];
+  const source = w.source?.identity.id === sourceId ? w.source : w.inventory?.nodes.find(row => row.identity.id === sourceId);
+  const sourceName = source?.displayName || source?.name || sourceId;
+  // Only public title and actual creator credits reach the existing, exact-match catalogue hook.
+  const author = details.title.authors.filter(name => typeof name === 'string' && name.trim()).join('; ');
+  const metadata = useReaderSeriesMetadata(visible && author ? {title:details.title.title,author} : null,details.title.identity.id);
+  const records = metadata.records;
+  const primary = records.find(row => row.provider === 'anilist' && (row.status || row.year)) ?? records.find(row => row.status || row.year) ?? records[0];
+  const publicationStatus=seriesStatus(primary?.status);
+  const format=seriesFormat(records.find(row=>row.provider==='mal'&&row.format)?.format??primary?.format);
+  const origin=records.find(row=>row.origin);
+  const chapters = React.useMemo(() => readingChapters(details,w.progress),[details,w.progress]);
+  const groups = React.useMemo(() => chapterGroups(chapters),[chapters]);
+  const last = chapters.find(row => details.chapters[row.sourceOrder].identity.id === w.lastOpened);
+  const synopsis = cleanSynopsis(details.description ?? '');
+  const resume = w.lastOpened && !last ? undefined : readerResumeChapter(chapters,last?.id);
+  const choiceGroup = resume || (w.lastOpened && !last) ? undefined : readerResumeChoiceGroup(chapters,last?.id);
+  const readCount = groups.filter(group=>group.some(row=>row.isRead)).length;
+  const releaseGroups = [...new Set(chapters.map(row=>row.scanlator).filter(Boolean))];
+  const query = filter.trim().toLowerCase();
+  const rows = groups.map(group => group.filter(row =>
+    (status === 'all' || row.isRead === (status === 'read')) &&
+    [row.name,row.scanlator,row.chapterNumber].some(value => value?.toString().toLowerCase().includes(query))
+  )).filter(group => group.length);
+  if (newest) rows.reverse();
+
+  function jumpToVersions(group?: ReadingChapter[]) {
+    setFilter(''); setStatus('all');
+    requestAnimationFrame(() => {
+      if (!group?.length) {
+        const heading = list.current?.querySelector<HTMLElement>('.reader-chapter-heading');
+        heading?.scrollIntoView({block:'center'});
+        heading?.focus({preventScroll:true});
+        return;
+      }
+      const row = list.current?.querySelector<HTMLButtonElement>(`[data-reader-chapter-id="${group[0].id}"]`);
+      const versions = row?.closest('details');
+      if (versions) versions.open = true;
+      row?.scrollIntoView({block:'center'});
+      row?.focus({preventScroll:true});
+    });
+  }
+
+  function chapterRow(row: typeof chapters[number]) {
+    const chapter = details.chapters[row.sourceOrder];
+    return <div key={chapter.identity.id} className="tsugi-chapter-list-item" data-read-state={row.isRead ? 'read' : row.pageCount ? 'resume' : 'unread'}>
+      <button type="button" className="tsugi-read-row tsugi-chapter-row w-full focus-visible:rounded-md focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[-2px] focus-visible:outline-[--tsugi-accent]" data-engine-chapter={chapter.identity.id} data-reader-chapter-id={row.id} disabled={w.busy} onClick={() => void w.openChapter(chapter)}>
+        <span className="reader-chapter-main">
+          <span className="reader-chapter-number" aria-hidden="true">{row.chapterNumber?.toString().padStart(2,'0')}</span>
+          <span className="reader-chapter-title font-medium">{row.name}</span>
+          <span className="reader-chapter-release">{row.scanlator && <TsugiIcon name="people" aria-hidden/>}{row.scanlator}</span>
+        </span>
+        <span className="manga-chapter-status text-xs text-[--tsugi-muted]">
+          <span className="reader-chapter-state">{row.isRead ? <><FiCheck aria-hidden/><Trans id="Read">Read</Trans></> : row.pageCount ? <><TsugiIcon name="play" aria-hidden/><Trans id="Resume">Resume</Trans></> : <Trans id="Unread">Unread</Trans>}</span>
+          {row.pageCount > 0 && !row.isRead && <small>{row.lastPageRead + 1} / {row.pageCount}</small>}
+        </span>
+      </button>
+    </div>;
+  }
+
+  return <section data-ui="redo-details" className="tsugi-series-layout reader-manga-edition">
+    <aside className="tsugi-manga-detail yomi-series-hero reader-edition-hero" data-ui="manga-detail-panel" data-read-hero="series">
+      <div className="manga-detail-header">
+        {header}
+        <DetailBackButton disabled={w.busy} onClick={w.back} label={t({id:"Back",message:"Back"})}/>
+      </div>
+      <EngineCover hero identity={details.title.identity} title={details.title.title} author={author} visible={visible}/>
+      <div className="min-w-0">
+        <BrushHeading as="h2" className="text-3xl font-semibold tracking-tight">{details.title.title}</BrushHeading>
+        {!!details.title.authors.length && <div className="reader-series-credits"><TsugiIcon name="people" className="reader-series-credit-icon" aria-hidden/><strong className="break-words">{details.title.authors.join(' · ')}</strong></div>}
+        <div className="reader-series-meta">
+          {format && <span><TsugiIcon name="file" aria-hidden/>{format}</span>}
+          {publicationStatus && <span className="reader-series-status" data-status={publicationStatus.tone} title={primary?seriesProviderName(primary.provider):undefined}><i aria-hidden/>{publicationStatus.text}</span>}
+          {primary?.year && <span title={seriesProviderName(primary.provider)}><TsugiIcon name="calendar" aria-hidden/>{primary.year}</span>}
+          <span className="reader-series-count"><TsugiIcon name="musicLibrary" aria-hidden/><strong>{groups.length}</strong> <Trans id="source chapters">source chapters</Trans></span>
+          {details.saved && <span className="reader-series-saved"><FiBookmark aria-hidden/><Trans id="In library">In library</Trans></span>}
+          <span><img src="/reader-marks/kotatsu.png" alt="" width="14" height="14" data-provider-mark="kotatsu"/><Trans id="Kotatsu Redo">Kotatsu Redo</Trans> · {sourceName}</span>
+        </div>
+        <SeriesRatings records={records}/>
+        {w.lastOpened && !last && <p role="status" className="mt-2 text-sm text-[--tsugi-muted]"><Trans id="The saved chapter is no longer available. Choose an exact chapter from the list.">The saved chapter is no longer available. Choose an exact chapter from the list.</Trans></p>}
+        {synopsis && <div className="reader-series-intro"><a href="#kotatsu-synopsis"><Trans id="Full synopsis">Full synopsis</Trans><FiChevronRight aria-hidden/></a></div>}
+        {(!w.lastOpened||last)&&<MangaReadingPosition chapters={chapters} lastChapterId={last?.id}/>}
+        <div className="tsugi-series-actions">
+          {!!groups.length && <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={w.busy}
+            onClick={() => resume ? void w.openChapter(details.chapters[resume.sourceOrder]) : jumpToVersions(choiceGroup)}>
+            <FiBookOpen aria-hidden/><span><Trans id="Start or resume reading">Start or resume reading</Trans></span>
+          </button>}
+          <button className="tsugi-read-action" disabled={w.busy} onClick={() => void w.toggleLibrary()}>{details.saved ? <Trans id="Remove from library">Remove from library</Trans> : <Trans id="Add to library">Add to library</Trans>}</button>
+        </div>
+      </div>
+    </aside>
+    <div className="yomi-series-body">
+      <div className="tsugi-series-chapters" ref={list}>
+        <div className="tsugi-reading-list-header">
+          <h3 className="reader-chapter-heading" tabIndex={-1}><Trans id="Chapters">Chapters</Trans> <span className="reader-chapter-count" data-count-badge="heading">{rows.length}</span></h3>
+          <div className="tsugi-reading-filters">
+            <CompactSearch fieldClass="tsugi-reading-global reader-manga-chapter-search" value={filter} onChange={event => setFilter(event.target.value)} aria-label={t({id:'Find a chapter',message:'Find a chapter'})} placeholder={t({id:'Find a chapter',message:'Find a chapter'})}/>
+            <select className="tsugi-read-input" aria-label={t({id:'Chapter status',message:'Chapter status'})} value={status} onChange={event => setStatus(event.target.value)}>
+              <option value="all"><Trans id="All chapters">All chapters</Trans></option>
+              <option value="unread"><Trans id="Unread">Unread</Trans></option>
+              <option value="read"><Trans id="Read">Read</Trans></option>
+            </select>
+            <button type="button" className="tsugi-read-action" onClick={() => setNewest(!newest)}>{newest ? <Trans id="Newest first">Newest first</Trans> : <Trans id="Oldest first">Oldest first</Trans>}</button>
+          </div>
+        </div>
+        {!!groups.length && <details className="reader-chapter-jump-disclosure">
+          <summary><FiGrid aria-hidden/><Trans id="Jump to chapter">Jump to chapter</Trans><span>{groups.length}</span><FiChevronRight aria-hidden/></summary>
+          <MangaChapterJump chapters={chapters} lastChapterId={last?.id} disabled={w.busy}
+            onOpen={row => void w.openChapter(details.chapters[row.sourceOrder])} onVersions={jumpToVersions}/>
+        </details>}
+        {!groups.length ? <p><Trans id="No chapters found.">No chapters found.</Trans></p> : !rows.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No chapters match your filters.">No chapters match your filters.</Trans></p>}
+        {rows.map(group => group.length === 1 ? chapterRow(group[0]) :
+          <details key={group[0].id} className="tsugi-chapter-versions" open={!!last && group.includes(last)}>
+            <summary><span className="font-medium">{group[0].name}</span><span className="text-xs text-[--tsugi-muted]">{group.length} <Trans id="versions">versions</Trans></span></summary>
+            <div className="manga-version-rows">{group.map(chapterRow)}</div>
+          </details>)}
+      </div>
+      <aside className="yomi-series-summary reader-series-inspector" id="kotatsu-synopsis">
+        <SeriesReadingProgress read={readCount} total={groups.length} knownOnly/>
+        <SeriesSynopsis text={synopsis}/>
+        <section className="reader-series-details">
+          <h3><Trans id="Series details">Series details</Trans></h3>
+          <dl className="yomi-facts">
+            <div className="reader-series-fact-count"><dt><Trans id="Source chapters">Source chapters</Trans></dt><dd>{groups.length}</dd></div>
+            {primary&&(publicationStatus||primary.year)&&<div className="reader-series-fact-year"><dt><Trans id="Publication">Publication</Trans> · {seriesProviderName(primary.provider)}</dt><dd>{publicationStatus?.text}{publicationStatus&&primary.year?' · ':''}{primary.year}</dd></div>}
+            {origin?.origin&&<div><dt><Trans id="Origin">Origin</Trans> · {seriesProviderName(origin.provider)}</dt><dd>{seriesCountry(origin.origin)}</dd></div>}
+            {records.map(row=><React.Fragment key={row.provider}>{row.publicationChapters!==undefined&&<div className="reader-series-fact-count"><dt>{seriesProviderName(row.provider)} <Trans id="published chapters">published chapters</Trans></dt><dd>{row.publicationChapters}</dd></div>}{row.publicationVolumes!==undefined&&<div className="reader-series-fact-count"><dt>{seriesProviderName(row.provider)} <Trans id="volumes">volumes</Trans></dt><dd>{row.publicationVolumes}</dd></div>}</React.Fragment>)}
+            {details.chapters.length!==groups.length&&<div><dt><Trans id="Available releases">Available releases</Trans></dt><dd>{details.chapters.length}</dd></div>}
+            {format&&<div><dt><Trans id="Format">Format</Trans></dt><dd>{format}</dd></div>}
+            <div><dt><Trans id="Source">Source</Trans></dt><dd>{sourceName}</dd></div>
+            {source?.lang&&<div><dt><Trans id="Language">Language</Trans></dt><dd>{languageLabel(source.lang)}</dd></div>}
+            {!!releaseGroups.length&&<div><dt><Trans id="Release groups">Release groups</Trans></dt><dd>{releaseGroups.join(' · ')}</dd></div>}
+            {!!details.title.authors.length&&<div><dt><Trans id="Author">Author</Trans></dt><dd>{details.title.authors.join(' · ')}</dd></div>}
+          </dl>
+        </section>
+        <SeriesMetadataExtras records={records} status={metadata.status} title={details.title.title}/>
+      </aside>
+    </div>
+  </section>;
+}
+
 export function RedoReader({ workspace: w, visible, onMusic, onAppSettings }: { workspace: Workspace; visible: boolean; onMusic?: () => void; onAppSettings?: () => void }) {
   const open = w.open!, details = w.details!;
-  // The shared presentation component uses local row numbers. Native
-  // requests always carry the engine-qualified chapter and exact token.
-  const chapters: ReadingChapter[] = details.chapters.map((chapter,index) => ({
-    id: index + 1, name: chapterName(chapter,index), chapterNumber: chapter.number ?? undefined,
-    sourceOrder: index, scanlator: [chapter.branch,chapter.scanlator].filter(Boolean).join(' · '),
-    isRead: !!w.progress[chapter.identity.id]?.finished, lastPageRead: w.progress[chapter.identity.id]?.index ?? 0,
-    pageCount: w.progress[chapter.identity.id]?.pageCount ?? 0,
-  }));
+  const chapters = readingChapters(details,w.progress);
   const index = details.chapters.findIndex(chapter => sameIdentity(chapter.identity,open.identity));
   const chapter = chapters[index];
   const transport = React.useMemo<ChapterTransport>(() => ({
@@ -482,7 +632,7 @@ export function RedoReader({ workspace: w, visible, onMusic, onAppSettings }: { 
   return <ChapterReader key={open.session} transport={transport} title={details.title.title} identity={w.readerKey}
     visible={visible} onMusic={onMusic} onAppSettings={onAppSettings} chapter={{...chapter,sourceCommentId:w.chapterCommentId}} session={open.session}
     count={open.pageCount} start={open.resume.index} chapters={chapters}
-    previous={neighboringChapter(chapters,chapter,-1)} next={neighboringChapter(chapters,chapter,1)}
+    previous={neighboringChapter(chapters,chapter,-1,true)} next={neighboringChapter(chapters,chapter,1,true)}
     onClose={w.closeReader} onChapter={row => { const selected = details.chapters[row.id - 1]; if (selected) void w.openChapter(selected); }}
     onSaved={w.savedProgress}/>;
 }

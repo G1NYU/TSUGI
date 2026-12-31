@@ -648,12 +648,16 @@ readerSmoke: try {
             } else if (q.kind === 'manga' && same(q.manga,'manga',mangaId)) {
               if(f.failDetails){error='Fixture details unavailable';break;}
               data = { title,description:'Original deterministic fixture.',saved:f.saved,chapters:[{identity:identity('chapter',chapterId),title:'Original Redo chapter',number:1,volume:1,branch:'English',scanlator:'Fixture'}, {identity:identity('chapter',mangaId+':72'),title:'Original next chapter',number:2,volume:1,branch:'English',scanlator:'Fixture'}] };
+              if (f.alternateRelease) data.chapters.push({identity:identity('chapter',mangaId+':73'),title:'Second release',number:2,volume:1,branch:'Other group',scanlator:'Other group'});
+              if (f.ambiguousNext) { data.chapters[1].branch='Another group'; data.chapters[1].scanlator='Another group'; }
+              if (f.volumeReset) data.chapters.push({identity:identity('chapter',mangaId+':74'),title:'Original volume reset',number:1,volume:2,branch:'English',scanlator:'Fixture'});
+
             } else if (q.kind === 'set-library' && same(q.manga,'manga',mangaId)) {
               f.saved=q.inLibrary; data={identity:q.manga,inLibrary:f.saved};
             } else if (['library','history'].includes(q.kind) && q.engine===engine) {
               data={engine,items:(q.kind==='library'?f.saved:f.progress!==null)?[{identity:title.identity,title:title.title,inLibrary:f.saved,lastChapter:f.progress?identity('chapter',chapterId):null,progress:f.progress}]:[]};
             } else if (q.kind === 'cover' && same(q.manga,'manga',mangaId)) {
-              data={path:image(),mangaId};
+              if(f.failCover)error='Fixture cover unavailable';else data={path:image(),mangaId};
             } else if (q.kind === 'chapter' && same(q.chapter,'chapter',chapterId)) {
               if(f.failChapter){error='Fixture chapter unavailable';break;}
               f.active='redo-'+(++state.serial).toString(16).padStart(32,'0');

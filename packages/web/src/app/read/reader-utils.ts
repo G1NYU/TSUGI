@@ -8,6 +8,7 @@ export type ReadingChapter = {
   mangaDexChapterId?: string;
   sourceCommentId?: string;
   chapterNumber?: number;
+  volumeNumber?: number;
   sourceOrder?: number;
   scanlator?: string | null;
   isRead: boolean;
@@ -22,23 +23,31 @@ export function chapterGroups<T extends ReadingChapter>(chapters: T[]) {
   const groups = new Map<string, T[]>();
   for (const chapter of chapters) {
     const number = chapter.chapterNumber;
-    const key = typeof number === 'number' && Number.isFinite(number) && number >= 0
-      ? 'number:' + number + (number === 0 ? ':' + chapter.name.trim().toLowerCase() : '') : 'name:' + chapter.name.trim().toLowerCase();
+    const volume = Number.isFinite(chapter.volumeNumber) && chapter.volumeNumber! >= 0 ? 'volume:' + chapter.volumeNumber + ':' : '';
+    const key = volume + (typeof number === 'number' && Number.isFinite(number) && number >= 0
+      ? 'number:' + number + (number === 0 ? ':' + chapter.name.trim().toLowerCase() : '') : 'name:' + chapter.name.trim().toLowerCase());
     const group = groups.get(key);
     if (group) group.push(chapter);
     else groups.set(key, [chapter]);
   }
   const result = [...groups.values()];
   // Numeric chapter lists can be returned newest-first by a source.
-  if (result.every((group) => typeof group[0].chapterNumber === 'number' && group[0].chapterNumber! >= 0))
-    result.sort((a, b) => a[0].chapterNumber! - b[0].chapterNumber!);
+  const knownVolume = (group: T[]) => Number.isFinite(group[0].volumeNumber) && group[0].volumeNumber! >= 0;
+  const allVolumesKnown = result.every(knownVolume);
+  const uniformVolumes = allVolumesKnown || result.every(group => !knownVolume(group));
+  if (uniformVolumes && result.every((group) => typeof group[0].chapterNumber === 'number' && Number.isFinite(group[0].chapterNumber) && group[0].chapterNumber! >= 0))
+    result.sort((a, b) => (allVolumesKnown ? a[0].volumeNumber! - b[0].volumeNumber! : 0) || a[0].chapterNumber! - b[0].chapterNumber!);
   return result;
 }
 
-export function neighboringChapter(chapters: ReadingChapter[], current: ReadingChapter, delta: number) {
+export function neighboringChapter(chapters: ReadingChapter[], current: ReadingChapter, delta: number, exactRelease = false) {
   const groups = chapterGroups(chapters);
   const position = groups.findIndex((group) => group.some((chapter) => chapter.id === current.id));
   const group = position >= 0 ? groups[position + delta] : undefined;
+  if (exactRelease && group && group.length > 1) {
+    const matching = group.filter(chapter => current.scanlator && chapter.scanlator === current.scanlator);
+    return matching.length === 1 ? matching[0] : undefined;
+  }
   return group?.find((chapter) => current.scanlator && chapter.scanlator === current.scanlator) || group?.[0];
 }
 
@@ -50,6 +59,10 @@ export function nextUnreadChapter<T extends ReadingChapter>(chapters: T[], lastC
   const unread = groups.filter(group => group.every(chapter => !chapter.isRead));
   if (!unread.length) return { choices: [] };
   if (unread.length === 1 && unread[0].length === 1) return { chapter: unread[0][0], choices: [unread[0][0].id] };
+  // A list mixing known and unknown volumes has no unambiguous numeric order.
+  const knownVolume = (chapter: T) => Number.isFinite(chapter.volumeNumber) && chapter.volumeNumber! >= 0;
+  if (!(chapters.every(knownVolume) || chapters.every(chapter => !knownVolume(chapter))))
+    return { choices: unread.flat().map(chapter => chapter.id) };
   if (!chapters.every(chapter => typeof chapter.chapterNumber === 'number' && Number.isFinite(chapter.chapterNumber) && chapter.chapterNumber >= 0))
     return { choices: unread.flat().map(chapter => chapter.id) };
   const group = unread[0];
@@ -96,6 +109,19 @@ export function readerResumeChapter<T extends ReadingChapter>(chapters: T[], las
   if (unread.choices.length) return unread.chapter;
   const first = chapterGroups(chapters)[0];
   return first?.length === 1 ? first[0] : undefined;
+}
+
+/** Focus the relevant release choices, without guessing an edition or a removed chapter. */
+export function readerResumeChoiceGroup<T extends ReadingChapter>(chapters: T[], lastChapterId?: number): T[] | undefined {
+  const groups = chapterGroups(chapters);
+  if (lastChapterId !== undefined) {
+    const saved = chapters.find(chapter => chapter.id === lastChapterId);
+    if (!saved?.isRead) return undefined;
+    return groups[groups.findIndex(group => group.some(chapter => chapter.id === lastChapterId)) + 1];
+  }
+  if (chapters.some(chapter => !chapter.isRead && chapter.lastPageRead > 0)) return undefined;
+  const choices = nextUnreadChapter(chapters).choices;
+  return choices.length ? groups.find(group => choices.every(id => group.some(chapter => chapter.id === id))) : groups[0];
 }
 
 export type ReaderColumns = 1 | 2 | 3;
