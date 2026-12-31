@@ -173,7 +173,10 @@ export async function verifyNativeReaderRegistryBrowser({browser,origin,installD
     assert.deepEqual(await requests('uninstall-extension'),[{kind:'uninstall-extension',package:'org.tsugi.fixture.review'},{kind:'uninstall-extension',package:'org.tsugi.fixture.review'}]);
     await select.getByRole('button',{name:'Browse',exact:true}).click();
     await page.getByRole('button',{name:'Sources',exact:true}).click();
-    await page.getByText('No installed sources. Install an extension to start browsing.',{exact:true}).waitFor();
+    const emptySources=page.locator('[data-ui="source-browser"]');
+    await emptySources.getByText('No sources yet. Add a Kotatsu source or install a Mihon extension.',{exact:true}).waitFor();
+    assert.equal(await emptySources.locator('[data-ui="installed-source-row"],[data-ui="saved-redo-source-row"]').count(),0);
+    assert.ok(await emptySources.getByRole('button',{name:'Add sources',exact:true}).isEnabled());
     await select.getByRole('button',{name:'Library',exact:true}).click();
     await page.locator('[data-page="read"]').getByRole('button',{name:/Tsugi Original Fixture/}).first().waitFor();
     assert.ok((await requests('source-permissions')).every(action=>Object.keys(action).length===2&&[source,peer].includes(action.source)));

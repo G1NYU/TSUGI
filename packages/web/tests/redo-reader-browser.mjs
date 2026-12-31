@@ -244,8 +244,8 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     const repositoryPageSupport=repoMangaDex.locator('[data-page-support="viewer-required"]');
     const badgeGeometry=()=>repositoryPageSupport.evaluate(el=>{const style=getComputedStyle(el),r=el.getBoundingClientRect();return {display:style.display,visibility:style.visibility,width:r.width,height:r.height,top:r.top,bottom:r.bottom,viewport:innerHeight};});
     console.log('Kotatsu repository page badge before scroll',width,await badgeGeometry());
-    await repoMangaDex.scrollIntoViewIfNeeded();
     await repositoryPageSupport.getByText('Chapter uses website viewer',{exact:true}).waitFor();
+    await repositoryPageSupport.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
     const visibleBadge=await badgeGeometry();
     console.log('Kotatsu repository page badge after scroll',width,visibleBadge);
     assert.ok(visibleBadge.width>0&&visibleBadge.height>0&&visibleBadge.top>=0&&visibleBadge.bottom<=visibleBadge.viewport,'known page limitation is visible inside the viewport');
