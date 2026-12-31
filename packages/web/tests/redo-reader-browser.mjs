@@ -148,7 +148,16 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await repoMangaDex.waitFor();
     await repoSources.locator('[data-ui="reader-repository-origin"]').getByText('directory.example.org/kotatsu.json',{exact:true}).waitFor();
     assert.ok(await repoMangaDex.isEnabled());
-    await repoMangaDex.locator('[data-page-support="viewer-required"]').getByText('Chapter uses website viewer',{exact:true}).waitFor();
+    // The compact source list can be below the fold. Witness the actual badge
+    // geometry before and after a user-equivalent scroll, not a hidden DOM match.
+    const repositoryPageSupport=repoMangaDex.locator('[data-page-support="viewer-required"]');
+    const badgeGeometry=()=>repositoryPageSupport.evaluate(el=>{const style=getComputedStyle(el),r=el.getBoundingClientRect();return {display:style.display,visibility:style.visibility,width:r.width,height:r.height,top:r.top,bottom:r.bottom,viewport:innerHeight};});
+    console.log('Kotatsu repository page badge before scroll',width,await badgeGeometry());
+    await repoMangaDex.scrollIntoViewIfNeeded();
+    await repositoryPageSupport.getByText('Chapter uses website viewer',{exact:true}).waitFor();
+    const visibleBadge=await badgeGeometry();
+    console.log('Kotatsu repository page badge after scroll',width,visibleBadge);
+    assert.ok(visibleBadge.width>0&&visibleBadge.height>0&&visibleBadge.top>=0&&visibleBadge.bottom<=visibleBadge.viewport,'known page limitation is visible inside the viewport');
     assert.equal(await repoMangaDex.locator('[data-source-language]').getAttribute('data-source-language'),'all');
     const french=repoSources.locator('[data-repository-source="Original French"]');
     assert.ok(await french.isDisabled());
