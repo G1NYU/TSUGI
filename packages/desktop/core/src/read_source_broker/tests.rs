@@ -173,6 +173,7 @@ impl Fixture {
                         Err(e)=>panic!("fixture accept {e}"),
                     }
                 };
+                stream.set_nonblocking(false).unwrap();
                 stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();stream.set_write_timeout(Some(Duration::from_secs(3))).unwrap();
                 let mut tls=StreamOwned::new(ServerConnection::new(server.clone()).unwrap(),stream);
                 let mut head=Vec::new();
@@ -190,6 +191,7 @@ impl Fixture {
                 assert_eq!(headers.get("accept-encoding").map(String::as_str),Some("identity"));
                 assert_eq!(headers.get("user-agent").map(String::as_str),Some("TSUGI Reader"));
                 for key in ["authorization","cookie","proxy-authorization","x-api-key","sec-fetch-site","sec-fetch-mode","sec-fetch-dest","sec-fetch-user","sec-ch-ua","sec-ch-ua-mobile","sec-ch-ua-platform","cache-control","pragma"] {assert!(!headers.contains_key(key));}
+                assert_eq!(headers.contains_key("referer"),plan.required_headers.iter().any(|(key,_)|key=="referer"));
                 for (key,value) in plan.required_headers {assert_eq!(headers.get(&key),Some(&value));}
                 let length=headers.get("content-length").map(|v|v.parse::<usize>().unwrap()).unwrap_or(0);
                 assert_eq!(length,plan.body.len());let mut b=vec![0;length];tls.read_exact(&mut b).unwrap();assert_eq!(b,plan.body);
@@ -903,14 +905,27 @@ fn dynamic_media_origin_review_is_native_manifest_bound_and_no_redirect(){
     assert!(op.broker.policy.route(&adjacent,Method::Get).is_err());
     assert!(op.broker.policy.route(&format!("{media_origin}/images/ch-a/other.png"),Method::Get).is_err());
     let cancel=AtomicBool::new(false);
-    let frame=callback_frame(&actor,1,ReaderOp::Image,1,&profile_meta(&actor,1,&first,serde_json::json!([{"name":"Referer","value":case.origin}])),&[]);
-    assert_eq!(op.callback_with(&actor,&frame,&cancel,never).unwrap().refusal,Some(Failure::Rejected));
-    let png=hex_png();let mut image_plan=plan("GET /images/ch-a/1.png HTTP/1.1","200 OK","Content-Type: image/png\r\n",&png);
-    image_plan.required_headers=vec![("accept".into(),"image/png,image/jpeg,image/webp,image/gif,image/avif".into())];
-    let f=Fixture::start_for(HOST,vec![image_plan]);
-    let frame=callback_frame(&actor,1,ReaderOp::Image,2,&profile_meta(&actor,2,&first,serde_json::json!([])),&[]);
-    let reply=op.callback_with(&actor,&frame,&cancel,|h,d,l|f.agent(h,d,l)).unwrap();
-    assert_eq!(reply.refusal,None);assert!(reply.bytes.ends_with(&png));f.finish(1);drop(op);
+    for (seq,name,value) in [
+        (1,"Referer",case.origin.to_owned()),
+        (2,"Referer",format!("{}/chapter-detail/{}",case.origin,case.chapter_locator)),
+        (3,"Referer",format!("{media_origin}/")),
+        (4,"Origin",case.origin.to_owned()),
+    ] {
+        let headers=serde_json::json!([{"name":name,"value":value}]);
+        let frame=callback_frame(&actor,1,ReaderOp::Image,seq,&profile_meta(&actor,seq,&first,headers),&[]);
+        assert_eq!(op.callback_with(&actor,&frame,&cancel,never).unwrap().refusal,Some(Failure::Rejected));
+    }
+    let png=hex_png();
+    let source_root=serde_json::json!([{"name":"Referer","value":format!("{}/",case.origin)}]);
+    for (seq,headers) in [(5,source_root),(6,serde_json::json!([]))] {
+        let frame=callback_frame(&actor,1,ReaderOp::Image,seq,&profile_meta(&actor,seq,&first,headers),&[]);
+        let mut image_plan=plan("GET /images/ch-a/1.png HTTP/1.1","200 OK","Content-Type: image/png\r\n",&png);
+        image_plan.required_headers=vec![("accept".into(),"image/png,image/jpeg,image/webp,image/gif,image/avif".into())];
+        let f=Fixture::start_for(HOST,vec![image_plan]);
+        let reply=op.callback_with(&actor,&frame,&cancel,|h,d,l|f.agent(h,d,l)).unwrap();
+        assert_eq!(reply.refusal,None);assert!(reply.bytes.ends_with(&png));f.finish(1);
+    }
+    drop(op);
     let op=broker.begin_reviewed_page_image(actor.clone(),2,&review,approval(),deadline).unwrap();
     let f=Fixture::start_for(HOST,vec![plan("GET /images/ch-a/1.png HTTP/1.1","302 Found","Location: /images/ch-a/1.png\r\n",b"")]);
     let frame=callback_frame(&actor,2,ReaderOp::Image,1,&profile_meta(&actor,1,&first,serde_json::json!([])),&[]);

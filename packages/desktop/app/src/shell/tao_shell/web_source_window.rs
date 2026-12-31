@@ -2,7 +2,7 @@
 //! Website content never gets the trusted app IPC, custom protocols, preload
 //! scripts, downloads, popups or shared app/browser data.
 use std::path::PathBuf;
-use aiostreams_desktop_core::web_sources::{self, Bounds, Capture};
+use aiostreams_desktop_core::web_sources::{self, Bounds, Capture, CaptureMode};
 use tao::{dpi::{PhysicalPosition, PhysicalSize}, event_loop::EventLoopProxy, window::Window};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder};
 use crate::UserEvent;
@@ -59,16 +59,22 @@ impl WebSourceWindow {
         self.webview.set_visible(true).map_err(|_| "Could not restore website viewer.")?;
         Ok(())
     }
+    pub fn capture_still_current(&self, capture: &Capture) -> bool {
+        self.webview.url().is_ok_and(|url| url == capture.url)
+    }
     pub fn back(&self) -> Result<(), &'static str> { self.webview.go_back().map_err(|_| "Could not go back.") }
-    pub fn capture(&mut self, request: String, proxy: EventLoopProxy<UserEvent>) -> Result<(), &'static str> {
+    pub fn capture(&mut self, request: String, proxy: EventLoopProxy<UserEvent>, mode: CaptureMode, expected_page: Option<String>) -> Result<(), &'static str> {
         if self.pending.is_some() { return Err("A website capture is already in progress."); }
         let origin = web_sources::public_url(&self.home).ok_or("Invalid website identity.")?;
         let current = self.webview.url().map_err(|_| "Could not read the current website page.")?;
         let expected = web_sources::same_origin(&origin,&current).ok_or("Open your signed-in library page and try again.")?;
+        if mode == CaptureMode::Chapters && expected_page.as_deref() != Some(expected.as_str()) { return Err("The website changed pages. Return to the selected title and retry."); }
         let generation = self.generation;
         let reply = request.clone();
-        self.webview.evaluate_script_with_callback(include_str!("web_source_extract.js"), move |raw| {
-            let result: Result<Capture, &'static str> = web_sources::parse_capture(&expected,&raw);
+        let label = match mode { CaptureMode::Shelf => "shelf", CaptureMode::Chapters => "chapters" };
+        let script = format!("((tsugiMode) => {})('{label}')", include_str!("web_source_extract.js"));
+        self.webview.evaluate_script_with_callback(&script, move |raw| {
+            let result: Result<Capture, &'static str> = web_sources::parse_content(&expected,&raw,mode);
             let _ = proxy.send_event(UserEvent::WebSourceCaptured { request: reply.clone(), generation, result });
         }).map_err(|_| "Could not capture this page.")?;
         self.pending = Some(request);

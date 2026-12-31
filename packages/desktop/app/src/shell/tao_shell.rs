@@ -1226,9 +1226,10 @@ pub fn run(app: App) {
                             .and_then(|view| view.set_bounds(bounds,window.inner_size())).map(|_| serde_json::json!({"ok":true}));
                         respond(request,result);
                     }
-                    Action::Capture { scope, source } => {
-                        let result = web_source.as_mut().filter(|view| view.matches(&scope,&source)).ok_or("Open this website first.")
-                            .and_then(|view| view.capture(request.clone(),proxy.clone()));
+                    Action::Capture { scope, source, mode, expected_page } => {
+                        let result = web_source.as_mut().filter(|view| view.matches(&scope,&source)
+                            && (scope == "read" || mode == web_sources::CaptureMode::Shelf)).ok_or("Open this website first.")
+                            .and_then(|view| view.capture(request.clone(),proxy.clone(),mode,expected_page));
                         if let Err(error) = result { respond(request,Err(error)); }
                     }
                     Action::Back { scope, source } => {
@@ -1276,7 +1277,10 @@ pub fn run(app: App) {
             Event::UserEvent(UserEvent::WebSourceCaptured { request, generation, result }) => {
                 if let Some(view) = web_source.as_mut().filter(|view| view.generation == generation && view.pending.as_deref() == Some(request.as_str())) {
                     view.pending = None;
-                    let result = result.and_then(|capture| serde_json::to_value(capture).map_err(|_| "Could not encode website metadata."));
+                    let result = result.and_then(|capture| {
+                        if !view.capture_still_current(&capture) { return Err("The website page changed during capture."); }
+                        serde_json::to_value(capture).map_err(|_| "Could not encode website metadata.")
+                    });
                     let (data,error) = match result { Ok(data)=>(Some(data),None),Err(error)=>(None,Some(error.to_owned())) };
                     emit(Outbound::WebSourceResult { request,data,error });
                 }

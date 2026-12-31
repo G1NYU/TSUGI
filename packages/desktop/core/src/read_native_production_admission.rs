@@ -120,7 +120,7 @@ impl NativeReaderState{
         production_profile(self)?;if let Some(catalog)=catalog{catalog.verify_retained()?;}
         let ReadAction::Extensions{offset,query,store,language,languages,installed,updates_only,obsolete_only,content_warning}=action else{return Err(NOT_READY);};
         let languages=languages.unwrap_or_else(||language.into_iter().collect());
-        let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.is_some_and(|c|c.has_reviewed_package_sources(package,code,ids));
+        let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.and_then(|c|c.reviewed_routes(package,code,ids));
         self.extension_catalogue_checked(offset,query.as_deref().unwrap_or(""),store.as_deref(),&languages,installed,
             updates_only,obsolete_only,content_warning,Some(&available))
     }
@@ -128,7 +128,7 @@ impl NativeReaderState{
     /// verified by the contained factory and exact durable source permission.
     pub(crate) fn inventory_with_catalog(&self,catalog:Option<&NativePolicyCatalog>)->Result<Value>{
         production_profile(self)?;if let Some(catalog)=catalog{catalog.verify_retained()?;}
-        let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.is_some_and(|c|c.has_reviewed_package_sources(package,code,ids));
+        let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.and_then(|c|c.reviewed_routes(package,code,ids));
         let mut inventory=self.registry_source_inventory_checked(Some(&available))?;
         let nodes=inventory["nodes"].as_array_mut().ok_or(NOT_READY)?;
         for node in nodes.iter_mut(){

@@ -8,12 +8,16 @@ use url::{Host, Url};
 const MAX_CAPTURE: usize = 512 * 1024;
 const MAX_CARDS: usize = 80;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CaptureMode { #[default] Shelf, Chapters }
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Action {
     Open { scope: String, source: String, home: String, url: String, bounds: Bounds },
     Bounds { scope: String, source: String, bounds: Bounds },
-    Capture { scope: String, source: String },
+    Capture { scope: String, source: String, #[serde(default)] mode: CaptureMode, #[serde(default)] expected_page: Option<String> },
     Back { scope: String, source: String },
     Close { scope: String, source: String },
     Forget { scope: String, source: String, home: String },
@@ -98,6 +102,10 @@ fn sign_in_route(url: &Url) -> bool {
     url.path_segments().is_some_and(|mut parts| parts.any(|part| matches!(part.to_ascii_lowercase().as_str(), "login"|"signin"|"sign-in"|"register"|"signup"|"sign-up"|"auth")))
 }
 pub fn parse_capture(expected: &Url, raw: &str) -> Result<Capture, &'static str> {
+    parse_content(expected, raw, CaptureMode::Shelf)
+}
+
+pub fn parse_content(expected: &Url, raw: &str, mode: CaptureMode) -> Result<Capture, &'static str> {
     if raw.len() > MAX_CAPTURE { return Err("The website returned too much data."); }
     // Wry returns a JSON-serialized value; the script returns an object, never
     // raw executable markup. Reject a result after navigation or a login wall.
@@ -106,12 +114,14 @@ pub fn parse_capture(expected: &Url, raw: &str) -> Result<Capture, &'static str>
     if &page != expected { return Err("The website page changed during capture."); }
     if parsed.blocked { return Err("This website is showing an access check or block. If the site lets you continue, return to its library page and try again."); }
     if parsed.login || sign_in_route(&page) { return Err("Open the signed-in library page and try again."); }
-    if parsed.items.len() > MAX_CARDS { return Err("The website returned too many cards."); }
+    let limit = if mode == CaptureMode::Shelf { MAX_CARDS } else { 2000 };
+    if parsed.items.len() > limit { return Err("The website returned too many cards."); }
     let mut seen = HashSet::new();
     let items = parsed.items.into_iter().filter_map(|row| {
         let title = cleaned(&row.title, 512)?;
         let url = same_origin(expected, &row.url)?;
         if url == page || sign_in_route(&url) || !seen.insert(url.to_string()) { return None; }
+        if mode == CaptureMode::Chapters { return Some(Card { title, url: url.to_string(), cover: None, progress: None }); }
         let cover = cover_url(expected, &row.cover).map(|u| u.to_string());
         // The script passes only a visibly labelled chapter/episode count;
         // never infer progress or write it to the originating website.
@@ -127,6 +137,19 @@ pub fn parse_capture(expected: &Url, raw: &str) -> Result<Capture, &'static str>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn chapter_capture_never_exports_media_or_foreign_chapters() {
+        let page = public_url("https://example.org/title/1").unwrap();
+        let data = serde_json::json!({"url":page.as_str(),"login":false,"truncated":true,
+          "items":[{"title":"Chapter 1","url":"https://example.org/chapter/1","cover":"https://images.example.org/1.jpg","lines":["Chapter 1"]},
+                   {"title":"Chapter 2","url":"https://other.example/2"}]});
+        let captured = parse_content(&page,&data.to_string(),CaptureMode::Chapters).unwrap();
+        assert!(captured.truncated);
+        assert_eq!(captured.items.len(),1);
+        assert!(captured.items[0].cover.is_none() && captured.items[0].progress.is_none());
+        assert_eq!(captured.items[0].url,"https://example.org/chapter/1");
+        assert!(serde_json::from_value::<Action>(serde_json::json!({"kind":"capture","scope":"read","source":"a".repeat(32),"mode":"pages"})).is_err());
+    }
     #[test]
     fn restricts_native_destinations_and_profile_paths() {
         for raw in ["http://example.org", "https://127.0.0.1", "https://[::1]", "https://local.lan", "https://foo.localhost", "https://user:pass@example.org", "https://example.org:444", "https://example.org/a?access_token=x", "https://example.org/#code=x"] { assert!(public_url(raw).is_none(), "{raw}"); }

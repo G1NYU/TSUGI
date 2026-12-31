@@ -86,8 +86,14 @@ impl NativePolicyCatalog{
         if !d.iter().any(|p|p.capabilities()&15!=0){return Err(INVALID)}Ok(d)
     }
     pub(crate) fn has_reviewed_package_sources(&self,package:&str,code:i64,ids:&BTreeSet<String>)->bool{
-        self.index.get(&(package.to_owned(),code)).is_some_and(|row|&row.ids==ids&&
-            self.descriptors_for(package,code,row.jar_sha,ids).is_ok())
+        self.reviewed_routes(package,code,ids).is_some()
+    }
+    pub(crate) fn reviewed_routes(&self,package:&str,code:i64,ids:&BTreeSet<String>)->Option<&'static str>{
+        use crate::read_source_broker::manifest::{PAGES,DETAILS};
+        let row=self.index.get(&(package.to_owned(),code)).filter(|r|&r.ids==ids)?;
+        let sources=self.descriptors_for(package,code,row.jar_sha,ids).ok()?;
+        let supports=|bit:u32|sources.iter().all(|source|source.capabilities() & bit != 0);
+        Some(if supports(PAGES){"pages"}else if supports(DETAILS){"details"}else{"catalogue"})
     }
 }
 

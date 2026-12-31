@@ -198,6 +198,9 @@ fn clean_headers(policy: &Policy, route: &Route, method: Method, headers: &[Head
                 if object.is_empty() || object.iter().any(|(k,v)| !route.post_keys.contains(&k.as_str()) || !scalar(v)) { return Err(Failure::Rejected); }
                 post_type = true;value="application/json".into();
             }
+            // Keiyoushi adds the source root to image requests. Never forward it to the media host.
+            "referer" if policy.canonical_query && route.kind == Kind::Image && method == Method::Get &&
+                policy.referrer_hosts.iter().any(|host| h.value == format!("https://{host}/")) => continue,
             "origin" | "referer" if policy.canonical_query=>return Err(Failure::Rejected),
             "origin" | "referer" => {
                 let url = public_url(&h.value)?;

@@ -1,10 +1,50 @@
-import { describe,it,expect,vi } from 'vitest';
-vi.mock('@lingui/core/macro',()=>({t:(strings:TemplateStringsArray)=>strings.join('')}));
+import { afterEach,describe,it,expect,vi } from 'vitest';
+vi.mock('@lingui/core/macro',()=>({t:(value:TemplateStringsArray|{message:string})=>'message' in value?value.message:value.join('')}));
 vi.mock('../src/lib/hosts/shell/bridge',()=>({appBridge:()=>null,ask:()=>Promise.reject(new Error('No native fixture'))}));
-import { applyWebCapture,parseWebCapture,websiteUrl,websiteCoverUrl,type WebSource } from '../src/lib/hosts/shell/web-sources';
+import { applyWebCapture,readWebSources,writeWebSources,importWebDirectory,parseWebCapture,readWebDirectory,websiteUrl,websiteCoverUrl,type WebSource } from '../src/lib/hosts/shell/web-sources';
 
 const home='https://example.org/';
 const source:WebSource={id:'a'.repeat(32),name:'Example',home,lastCapture:0,cards:[]};
+describe('Website directory',()=>{
+  it('returns only same-origin chapter metadata and rejects page-image mode',()=>{
+    const result={url:home+'title/1',truncated:true,items:[{title:'Chapter 1',url:home+'chapter/1',cover:'https://img.example.org/1.jpg',progress:'Chapter 1'},{title:'Foreign',url:'https://elsewhere.test/2'}]};
+    expect(parseWebCapture(result,home,'chapters')).toEqual({url:result.url,truncated:true,items:[{title:'Chapter 1',url:home+'chapter/1'}]});
+    expect(()=>parseWebCapture(result,home,'pages' as 'chapters')).toThrow();
+    expect(()=>parseWebCapture({...result,url:'https://elsewhere.test/title/1'},home,'chapters')).toThrow();
+  });
+  it('keeps the local resume page through capture and reload without changing site progress',()=>{
+    const storage=new Map<string,string>();
+    vi.stubGlobal('localStorage',{setItem:storage.set.bind(storage),getItem:storage.get.bind(storage)});
+    const capture={url:home+'library',truncated:false,items:[{title:'One',url:home+'one',progress:'Ch. 9'}]};
+    const selected=new Set([home+'one']);
+    const saved=applyWebCapture(source,capture,selected);
+    const resume={chapter:home+'chapter/2',index:3,finished:false};
+    saved.cards[0].resume=resume;
+    writeWebSources('read',[applyWebCapture(saved,capture,selected)]);
+    expect(readWebSources('read')[0].cards[0]).toMatchObject({resume,progress:'Ch. 9'});
+  });
+  afterEach(()=>vi.unstubAllGlobals());
+  it('imports current, legacy and simple lists without running extensions or mixing shelves',async()=>{
+    const storage=new Map<string,string>();
+    vi.stubGlobal('localStorage',{setItem:storage.set.bind(storage),getItem:storage.get.bind(storage)});
+    const file=(data:unknown)=>new File([JSON.stringify(data)],'index.json');
+    const sources=[
+      {name:'Example',homeUrl:'https://EXAMPLE.org',language:'en',id:'9999999999999999999'},
+      {name:'Example',homeUrl:home,language:'fr'},
+      {homeUrl:'https://127.0.0.1'},{homeUrl:'javascript:alert(1)'},{homeUrl:home+'?token=private'},
+    ];
+    await importWebDirectory('read',file({extensionList:{extensions:[{sources,apk:'ignored.apk'}]}}));
+    expect(readWebDirectory('read')).toEqual([{name:'Example',url:home,languages:['en','fr']}]);
+    expect(readWebDirectory('anime-1')).toEqual([]);
+    expect(storage.size).toBe(1);
+    await importWebDirectory('anime-1',file([{name:'Legacy',sources:[{baseUrl:home,lang:'en'}]},{name:'Simple',url:home+'new'}]));
+    expect(readWebDirectory('anime-1')).toEqual([{name:'Legacy',url:home,languages:['en']},{name:'Simple',url:home+'new',languages:[]}]);
+    for(const bad of [new File(['{'],'index.json'),file([]),file([{url:'http://example.org'}]),new File([new Uint8Array(8*1024*1024+1)],'large.json')]){
+      await expect(importWebDirectory('read',bad)).rejects.toThrow();
+    }
+    expect(readWebDirectory('read')).toEqual([{name:'Example',url:home,languages:['en','fr']}]);
+  });
+});
 describe('Website shelf boundaries',()=>{
   it('rejects credentials, local destinations and cross-origin card URLs',()=>{
     for(const url of ['http://example.org','https://127.0.0.1','https://[::1]','https://foo.localhost','https://a.local','https://x:y@example.org','https://example.org/a?token=x','https://example.org/#code=x'])expect(websiteUrl(url)).toBeUndefined();

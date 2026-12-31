@@ -38,6 +38,18 @@
     [...document.querySelectorAll('input[type="password"]')].some(rendered);
   if (login) return { url:location.href, login:true, truncated:false, items:[] };
   const items = new Map(), anchors = document.querySelectorAll('a[href]');
+  if (typeof tsugiMode !== 'undefined' && tsugiMode === 'chapters') {
+    let truncated = anchors.length > 5000;
+    for (let i=0;i<Math.min(anchors.length,5000);i++) {
+      const node=anchors[i];
+      if (!rendered(node) || node.closest(chrome+',aside,[hidden],button')) continue;
+      const url=same(node.href), title=clean(node.innerText || node.title);
+      if (!url || url===location.href || !/^(?:chapter|ch\.?|episode|ep\.?)\s*[:#]?\s*\d/i.test(title) || items.has(url)) continue;
+      if (items.size>=2000) { truncated=true; break; }
+      items.set(url,{title:title.slice(0,120),url});
+    }
+    return {url:location.href,login:false,truncated,items:[...items.values()]};
+  }
   let truncated = anchors.length > 2000;
   for (let i=0;i<Math.min(anchors.length,2000);i++) {
     const a=anchors[i], url=same(a.getAttribute('href'));

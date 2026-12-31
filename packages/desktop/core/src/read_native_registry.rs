@@ -105,13 +105,13 @@ impl InstallCandidate{
 struct Active{repo:String,signer:String,code:i64,sha:String,metadata:Package}
 #[derive(Clone)]
 struct RowOffer{repo:String,approved:Option<String>,signer:Option<String>,metadata:Package}
-type PolicyAvailability<'a>=Option<&'a dyn Fn(&str,i64,&BTreeSet<String>)->bool>;
+type PolicyAvailability<'a>=Option<&'a dyn Fn(&str,i64,&BTreeSet<String>)->Option<&'static str>>;
 fn transport_supported(package:&str,row:&RowOffer,policy:PolicyAvailability<'_>)->bool{
     #[cfg(feature="native-reader")]
     {return row.metadata.jar_url.as_deref().is_some_and(|url|crate::read_runtime::reviewed_keiyoushi_jar(&row.repo,url))
         &&code(&row.metadata.code).is_ok_and(|version|version<=i64::from(i32::MAX)
             &&row.metadata.sources.len()<=128
-            &&policy.is_some_and(|check|check(package,version,&ids(&row.metadata))));}
+            &&policy.and_then(|check|check(package,version,&ids(&row.metadata))).is_some());}
     #[cfg(not(feature="native-reader"))]
     {let _=(package,row,policy);true}
 }
@@ -284,7 +284,10 @@ impl NativeReaderState{
             if total>=offset as usize&&nodes.len()<100{
                 let admission=if owned_elsewhere{"owned-elsewhere"}else if ambiguous{"ambiguous"}else if obsolete{"obsolete"}else if owned.is_some(){"installed"}
                     else if exact.is_some_and(|r|admissible(&pkg,r,policy)){"review-required"}else if !eligible_jar(metadata)||exact.is_some_and(|r|!transport_supported(&pkg,r,policy)){"metadata-only"}else{"untrusted"};
-                nodes.push(json!({"pkgName":pkg,"name":metadata.name,"lang":package_lang(metadata),
+                let routes=if matches!(admission,"review-required"|"installed"){
+                    policy.and_then(|check|check(&pkg,code(&metadata.code).ok()?,&ids(metadata)))
+                }else{None};
+                nodes.push(json!({"nativeRoutes":routes,"pkgName":pkg,"name":metadata.name,"lang":package_lang(metadata),
                     "versionName":metadata.version,"versionCodeLong":metadata.code,
                     "storeIndexUrl":if ambiguous{None}else{owned.as_ref().map(|a|a.repo.as_str()).or_else(||exact.map(|r|r.repo.as_str()))},
                     "isInstalled":owned.is_some(),"isObsolete":obsolete,"hasUpdate":update,"contentWarning":warn,

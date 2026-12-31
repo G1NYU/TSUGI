@@ -50,6 +50,11 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
   await site.goto(host+'/blocked');const blocked=await site.evaluate(extractor);
   assert.equal(blocked.blocked,true);assert.equal(blocked.items.length,0);
   await site.goto(host+'/login');assert.equal((await site.evaluate(extractor)).login,true);
+  await site.goto(host+'/library');
+  await site.setContent('<main><a href="/chapter/1">Ch. 1</a><a href="https://other.example.test/2">Chapter 2</a><img width="720" height="1200" src="/cover.png"></main>');
+  const scan=mode=>site.evaluate('((tsugiMode)=>'+extractor+')(\"'+mode+'\")');
+  assert.deepEqual((await scan('chapters')).items.map(x=>x.url),[host+'/chapter/1']);
+  assert.ok(!(await scan('chapters')).items.some(x=>x.url.endsWith('/cover.png')),'chapter extractor exports no page image URLs');
   await site.close();
   const coverNames=['art-neon.webp','art-torii.webp','art-train.webp','hero-kagezora.webp'];
   const covers=await Promise.all(coverNames.map(name=>readFile(new URL('../public/design/anime/'+name,import.meta.url))));
@@ -75,7 +80,8 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
           if(message.type!=='web-source-request')return bridge.send(message);
           const f=window.__webSourceFixture,a=message.action;f.calls.push(a);
           const error=a.kind==='capture'&&f.fail?'Open the signed-in library page and try again.':null;
-          const data=a.kind==='capture'?f.response:a.kind==='open'?{opened:true}:{ok:true};
+          const data=a.mode==='chapters'?{url:f.overridePage??f.calls.filter(c=>c.kind==='open').at(-1).url,truncated:true,
+            items:[{title:'Chapter 1',url:'https://library.example.test/chapter/1'},{title:'Foreign chapter',url:'https://foreign.example.test/chapter/2'}]}:a.kind==='capture'?f.response:a.kind==='open'?{opened:true}:{ok:true};
           queueMicrotask(()=>listeners.forEach(listener=>listener({type:'web-source-result',request:message.request,data:error?null:data,error})));
         }};
     }.toString()})(${JSON.stringify(initial)});`});
@@ -101,9 +107,28 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
     await shelf.getByLabel('Website name').fill('Example library');
     await shelf.getByLabel('Website address').fill(host);
     await shelf.locator('form').getByRole('button',{name:'Add website',exact:true}).click();
-    await shelf.getByRole('button',{name:'Open website',exact:true}).click();
+    const sources=Array.from({length:75},(_,n)=>({name:'Directory '+n,language:'en',homeUrl:'https://site'+n+'.example.test'}));
+    sources.push({name:'Example library',language:'en',homeUrl:host});
+    const chooser=page.waitForEvent('filechooser');
+    await shelf.getByRole('button',{name:'Import JSON'}).click();
+    await (await chooser).setFiles({name:'index.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify({extensionList:{extensions:[{sources}]}}))});
+    const directory=shelf.locator('.tsugi-web-directory');
+    await directory.getByRole('button',{name:/Example library/}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.kind==='open').length),0);
+    for(const width of [2560,440]){
+      await page.setViewportSize({width,height:width===440?850:1406});
+      assert.ok(await directory.locator('.tsugi-web-directory-list').evaluate(el=>el.scrollHeight>el.clientHeight&&el.scrollWidth<=el.clientWidth+1));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`web-directory-${width}.png`),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1861,height:1096});
+    await directory.getByRole('searchbox').fill('library.example');
+    assert.equal(await directory.getByRole('button').count(),1);
+    await directory.getByRole('button',{name:/Example library/}).click();
     const viewer=page.getByRole('dialog',{name:'Website viewer',exact:true});
     await viewer.getByRole('button',{name:'Capture current page',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__webSourceFixture.calls.find(c=>c.kind==='open').url),host+'/');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-web-sources-v1:read')).length),1);
     await viewer.getByRole('button',{name:'Capture current page',exact:true}).click();
     await viewer.waitFor({state:'hidden'});
     const review=shelf.locator('[data-ui="web-source-review"]');
@@ -211,6 +236,32 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
     assert.ok(await shelf.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'the compact website shelf fits');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'web-sources-library-440.png')});
     await page.setViewportSize({width:1861,height:1096});
+    await page.evaluate(()=>window.__webSourceFixture.fail=false);
+    await cards.first().click();
+    const chapters=page.locator('.tsugi-web-chapters');
+    const captureChapters=viewer.getByRole('button',{name:'Capture chapters',exact:true});
+    await captureChapters.waitFor();
+    assert.equal(await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.mode==='chapters').length),0,'no automatic chapter capture');
+    await page.evaluate(()=>window.__webSourceFixture.overridePage='https://library.example.test/title/changed');
+    await captureChapters.click();
+    await viewer.getByRole('alert').getByText('The website changed pages.',{exact:false}).waitFor();
+    assert.equal(await chapters.count(),0,'stale title capture cannot replace the shelf');
+    await page.evaluate(()=>{delete window.__webSourceFixture.overridePage;});
+    await captureChapters.click();
+    const openChapter=chapters.getByRole('button',{name:/Chapter 1.*Open in viewer/});
+    await openChapter.waitFor();
+    assert.equal(await chapters.getByRole('button',{name:/Foreign chapter/}).count(),0);
+    await chapters.getByText('Only part of this chapter list was captured.',{exact:true}).waitFor();
+    await openChapter.click();
+    await viewer.getByRole('button',{name:'Back to chapters',exact:true}).waitFor();
+    const captured=await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.mode==='chapters').at(-1));
+    assert.equal(captured.expected_page,await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.kind==='open').at(-2).url));
+    assert.equal(await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.kind==='open').at(-1).url),host+'/chapter/1');
+    assert.equal(await page.locator('.tsugi-chapter-reader').count(),0,'web pages remain in the isolated viewer');
+    assert.equal(await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.mode==='pages').length),0);
+    assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-web-sources-v1:read')).every(site=>site.cards.every(c=>!c.resume))),'opening partial capture never marks native progress');
+    await viewer.getByRole('button',{name:'Back to chapters',exact:true}).click();
+    await chapters.getByRole('button',{name:'Back to shelf'}).click();
     await page.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'AIOStreams',exact:true}).click();
     await page.locator('[data-ui="tsugi-desktop-rail"]:visible').getByRole('button',{name:'Anime',exact:true}).click();
     const nav=page.locator('[data-kai-pane="anime"] .tsugi-anime-nav');
@@ -234,6 +285,6 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
       assert.deepEqual(identities,[bigCapture.items[1].url,bigCapture.items[79].url].sort(),'only explicitly selected URLs saved');
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-web-sources-v1:read'))[0].cards.length),1,'Anime save preserves Reader shelf');
     }else await animeReview.getByRole('button',{name:'Cancel',exact:true}).click();
-    console.log('PASS: real DOM extractor, in-app website viewer, review, exact URL merge, update/history/search, failure retention, compact layout and separate Anime shelf.');
+    console.log('PASS: explicit web chapter capture and isolated viewer, no direct reader or false progress, real DOM extractor, in-app website viewer, review, exact URL merge, update/history/search, failure retention, compact layout and separate Anime shelf.');
   }finally{await page.close();}
 }
