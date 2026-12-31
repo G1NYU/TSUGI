@@ -6,8 +6,8 @@ on:
 permissions:
   contents: read
 env:
-  PRODUCT_SOURCE: 'b64ed579057f63a39ce9a325d3cadb61116e85bd'
-  PRODUCT_TREE: '39f1f1c5e7a538f1f375fdd3c2688c7a10c84f20'
+  PRODUCT_SOURCE: '4f4c1c42dfd29051f5b7d4c4cd709121386943f8'
+  PRODUCT_TREE: '1666556bedc58ce17d4dc142a68b407d01ca7e59'
 jobs:
   renderer:
     if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-reader-regression-renderer-qa' && github.event.head_commit.message == 'Verify composed Reader source flow [renderer qa]'
@@ -27,7 +27,11 @@ jobs:
           [[ "$PRODUCT_SOURCE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_TREE" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD^)" = "$PRODUCT_SOURCE"
           test "$(git rev-parse "$PRODUCT_SOURCE^{tree}")" = "$PRODUCT_TREE"
-          test "$(git rev-parse "$PRODUCT_SOURCE^")" = cae1d31e1a1321c03dc109e8d0db364d9d294e97
+          test "$(git rev-parse "$PRODUCT_SOURCE^")" = 621f615f656bf4229a03f718a129391436f0011f
+          test "$(git rev-parse "$PRODUCT_SOURCE^^")" = b64ed579057f63a39ce9a325d3cadb61116e85bd
+          test "$(git rev-parse "$PRODUCT_SOURCE^^^")" = cae1d31e1a1321c03dc109e8d0db364d9d294e97
+          test "$(git rev-parse "$PRODUCT_SOURCE^^{tree}")" = 1582279cd93ba26f9d11b939daea4f59317fcb2d
+          test "$(git diff --name-only "$PRODUCT_SOURCE^" "$PRODUCT_SOURCE" | LC_ALL=C sort)" = "$(printf '%s\n' packages/web/tests/native-reader-registry-browser.mjs packages/web/tests/redo-reader-browser.mjs)"
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/tsugi-reader-regression-renderer-qa.yml'
           git diff --exit-code cae1d31e1a1321c03dc109e8d0db364d9d294e97 HEAD^ -- pnpm-lock.yaml packages/desktop/Cargo.lock
       - uses: pnpm/action-setup@v6
