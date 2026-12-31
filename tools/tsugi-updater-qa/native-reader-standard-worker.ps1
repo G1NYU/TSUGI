@@ -43,7 +43,7 @@ foreach ($name in @('actual-reader-restart.ps1','versioned-acceptance-common.ps1
 $targetSettings=@{}
 foreach ($key in $Settings.Keys) { $targetSettings[$key]=$Settings[$key] }
 $targetSettings['Evidence']=Join-Path $root 'worker-evidence'
-$targetSettings['Phase']='install'
+$targetSettings['WorkerStage']='install'
 $setup=(Resolve-Path -LiteralPath $Settings.Setup).Path
 Assert-Hash $setup $Settings.SetupSha256
 $copy=Join-Path $root 'worker-temp/Tsugi-windows-x64-setup.exe'
@@ -351,7 +351,7 @@ try {
  $barrier=@{result='armed';sid=$sid;profile=$installToken.profile;session=$parent.SessionId;candidate_commit=$Settings.CandidateCommit;setup_sha256=$Settings.SetupSha256;exe_sha256=$Settings.ExeSha256;launcher_sha256=$Settings.LauncherSha256;java_sha256=$Settings.JavaSha256;install_receipt_sha256=(File-Sha $installReceipt);install_worker_pid=$setupWorker.Id;install_worker_created_tick=$setupLife[0];install_worker_exit_tick=$setupLife[1];install_worker_signaled=$true;install_worker_exit=0;live_before_source=@();baseline_tick=$baselineTick;observer_armed_tick=$armedTick;continuous_firewall_rules=$ruleNames.Count}
  $barrier|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $root 'source-barrier.json') -Encoding utf8
  Copy-Item -LiteralPath (Join-Path $root 'source-barrier.json') -Destination (Join-Path $evidence 'source-barrier.json')
- $inputConfig.settings.Phase='source'
+ $inputConfig.settings.WorkerStage='source'
  $inputConfig|ConvertTo-Json -Depth 8|Set-Content -LiteralPath $inputPath -Encoding utf8
  $worker=Start-StandardWorker
  $workerBorn=$worker.StartTime.ToUniversalTime().ToFileTimeUtc()

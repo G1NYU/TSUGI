@@ -11,7 +11,7 @@ param(
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$DescriptorSha256,
  [Parameter(Mandatory)][string]$NodeExe,
  [Parameter(Mandatory)][string]$Evidence,
- [Parameter(Mandatory)][ValidateSet('install','source')][string]$Phase,
+ [Parameter(Mandatory)][ValidateSet('install','source')][string]$WorkerStage,
  [Parameter(Mandatory)][string]$CommonScript,
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$CommonSha256
 )
@@ -42,7 +42,7 @@ if((Get-FileHash -LiteralPath $CommonScript -Algorithm SHA256).Hash.ToLowerInvar
 Assert-Hash $Setup $SetupSha256
 foreach($name in @('TSUGI_NATIVE_READER_FIXTURE_PROFILE','TSUGI_NATIVE_READER_FIXTURE_BUNDLE')){if(Test-Path ('Env:'+$name)){throw 'Unexpected fixture activation in genuine production route'}}
 $install=Join-Path $workerTemp 'installed'
-if($Phase -ceq 'install'){
+if($WorkerStage -ceq 'install'){
  Assert-FreshAccount
  $setupExit=Install-Verified $Setup $SetupSha256 $install
  if($setupExit -ne 0){throw 'Exact installation failed'}
@@ -55,7 +55,7 @@ if(!(Test-Path -LiteralPath $launcher -PathType Leaf)){throw 'Stable installed l
 $java=Join-Path $install 'current/reader-runtime/jre/bin/java.exe'
 Assert-Hash $launcher $LauncherSha256
 Assert-Hash $java $JavaSha256
-if($Phase -ceq 'install'){
+if($WorkerStage -ceq 'install'){
  @{result='installed';setup_exit=$setupExit;candidate_commit=$CandidateCommit;setup_sha256=$SetupSha256;exe_sha256=$ExeSha256;launcher_sha256=$LauncherSha256;java_sha256=$JavaSha256;sid=$identity.User.Value;profile=$profile;session=[Diagnostics.Process]::GetCurrentProcess().SessionId;install=$install;receipt_tick=[DateTime]::UtcNow.ToFileTimeUtc()}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $Evidence 'install-ready.json') -Encoding utf8
  return
 }
