@@ -645,3 +645,7 @@ pub(crate) mod profiles;
 pub(crate) mod manifest;
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(test,windows,feature="native-reader"))]
+#[path="baetoon_fixture.rs"]
+pub(crate) mod baetoon_fixture;

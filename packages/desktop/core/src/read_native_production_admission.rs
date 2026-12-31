@@ -355,3 +355,47 @@ impl NativeReaderState{
         check_factory(&artifact.launch_proof()?,w)
     }
 }
+
+// The production acquisition above stays network-only. This ignored Windows test
+// helper consumes the immutable official distribution bytes prepared externally
+// by the test workflow, never a renderer path or arbitrary publisher identity.
+#[cfg(test)]
+impl NativeReaderState {
+    pub(crate) fn acquire_baetoon_fixture(&mut self, root:&Path, runtime:&TrustedRuntime, catalog:&NativePolicyCatalog)
+        ->Result<(PassiveArtifact,Vec<PolicyDescriptor>)>{
+        use crate::read_source_broker::baetoon_fixture as b;
+        use std::fs;
+        production_profile(self)?;runtime.verify_retained()?;catalog.verify_retained()?;
+        if !root.is_absolute(){return Err(NOT_READY)}
+        let bounded=|name:&str,limit:usize|->Result<Vec<u8>>{
+            let p=root.join(name);let meta=fs::symlink_metadata(&p).map_err(|_|NOT_READY)?;
+            if !meta.is_file()||meta.file_type().is_symlink()||meta.len()>limit as u64{return Err(NOT_READY)}
+            let data=fs::read(&p).map_err(|_|NOT_READY)?;
+            if data.len() as u64!=meta.len(){return Err(NOT_READY)}Ok(data)
+        };
+        let index=bounded("index.json",b::INDEX_SIZE)?;
+        if index.len()!=b::INDEX_SIZE||sha(&index)!=b::INDEX_SHA{return Err(NOT_READY)}
+        let release:Value=serde_json::from_slice(&bounded("release.json",8*1024*1024)?).map_err(|_|NOT_READY)?;
+        if release["id"]!=500657898||release["tag_name"]!="19bb42f-0"||release["draft"]!=false||release["prerelease"]!=false{return Err(NOT_READY)}
+        let list=release["assets"].as_array().filter(|a|a.len()<=2000).ok_or(NOT_READY)?;
+        let mut rows=list.iter().filter(|a|a["name"]=="tachiyomi-en.baetoon-v1.6.1.jar"||a["browser_download_url"]==b::JAR_URL);
+        let row=rows.next().ok_or(NOT_READY)?;
+        if rows.next().is_some()||row["id"]!=957632456||row["state"]!="uploaded"||row["name"]!="tachiyomi-en.baetoon-v1.6.1.jar"||
+            row["browser_download_url"]!=b::JAR_URL||row["size"].as_u64()!=Some(b::JAR_SIZE as u64)||row["digest"]!=format!("sha256:{}",b::JAR_SHA){return Err(NOT_READY)}
+        let bytes=bounded("publisher.jar",b::JAR_SIZE)?;
+        if bytes.len()!=b::JAR_SIZE||sha(&bytes)!=b::JAR_SHA{return Err(NOT_READY)}
+        let review=self.review_repository(b::REPO,&index)?;
+        if review.signer.as_deref()!=Some(b::SIGNER){return Err(NOT_READY)}
+        let id=review.id().to_owned();self.commit_repository(review,&id,true)?;
+        let action=ReadAction::InstallExtension{package:b::PACKAGE.into()};let target=self.review_jar_target(&action)?;
+        if target.target.metadata.jar_url.as_deref()!=Some(b::JAR_URL)||target.target.code!=106001||
+            target.target.ids!=BTreeSet::from([b::SOURCE_TEXT.into()])||target.target.signer!=b::SIGNER{return Err(NOT_READY)}
+        let descriptors=catalog.descriptors_for(b::PACKAGE,106001,permission::sha_bytes(b::JAR_SHA)?,&target.target.ids)?;
+        let published=PublishedAsset{owner:self.instance,target:target.target.clone(),sha:b::JAR_SHA.into(),size:b::JAR_SIZE,evidence:DigestEvidence::Published};
+        let tool=PassiveVerifier{java:runtime.passive_verifier_java().to_owned(),classpath:runtime.passive_verifier_classpath().to_owned()};
+        let mut passive=self.passive_jar_bytes(&action,target,Some(published),&bytes,&tool)?;
+        runtime.verify_retained()?;catalog.verify_retained()?;passive.verify_retained()?;
+        permission::validate_candidate_descriptors(&passive.candidate,&descriptors)?;
+        Ok((passive,descriptors))
+    }
+}

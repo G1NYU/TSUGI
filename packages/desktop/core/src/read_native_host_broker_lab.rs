@@ -27,7 +27,8 @@ pub(crate) enum Target {
 }
 pub(crate) enum BrokerPlan {
     Reviewed{profile:Arc<ReviewedSourceBroker>,binding:ActorBinding,target:Target},
-    Manifest{profile:Arc<ManifestSourceBroker>,binding:ActorBinding,target:Target},
+    Manifest{profile:Arc<ManifestSourceBroker>,binding:ActorBinding,target:Target,
+        #[cfg(all(test,windows,feature="native-reader"))] baetoon_fixture:bool},
     #[cfg(any(test,feature="native-reader-contained-fixture"))]
     Authored{broker:Arc<crate::read_source_broker::SourceBroker>,binding:ActorBinding},
 }
@@ -36,6 +37,7 @@ pub(crate) struct Scope<'a>{
     op:Op,
     operation:BrokerOperation<'a>,
     authored:bool,
+    #[cfg(all(test,windows,feature="native-reader"))] baetoon_fixture:bool,
 }
 impl MangaTarget{
     fn stored<'a>(&'a self,b:&ActorBinding)->StoredMangaTarget<'a>{
@@ -72,9 +74,11 @@ impl BrokerPlan{
                             chapter_locator:&chapter.locator,manifest_digest:*manifest_digest,pages,slot:*slot},deadline),
                     _=>return Err(FAILED),
                 }.map_err(|failure|{log::warn!("Native Reader op={:?} stage=broker-operation reason={:?}",op,failure);FAILED})?;
-                Ok(Scope{binding,op,operation,authored:false})
+                Ok(Scope{binding,op,operation,authored:false,
+                    #[cfg(all(test,windows,feature="native-reader"))] baetoon_fixture:false})
             },
-            Self::Manifest{profile,binding,target}=>{
+            Self::Manifest{profile,binding,target,
+                #[cfg(all(test,windows,feature="native-reader"))] baetoon_fixture}=>{
                 if binding.source!=source{return Err(FAILED)}
                 let operation=match (op,target){
                     (Op::Catalogue,Target::Catalogue{page,search})=>
@@ -92,14 +96,16 @@ impl BrokerPlan{
                         profile.begin_reviewed_page_image(binding.clone(),seq,review,approval.as_broker_approval(),deadline),
                     _=>return Err(FAILED),
                 }.map_err(|failure|{log::warn!("Native Reader op={:?} stage=broker-operation reason={:?}",op,failure);FAILED})?;
-                Ok(Scope{binding,op,operation,authored:false})
+                Ok(Scope{binding,op,operation,authored:false,
+                    #[cfg(all(test,windows,feature="native-reader"))] baetoon_fixture:*baetoon_fixture})
             },
             #[cfg(any(test,feature="native-reader-contained-fixture"))]
             Self::Authored{broker,binding}=>{
                 if !cfg!(test)&&!super::authored_mode(){return Err(FAILED)}
                 if source!=binding.source||!matches!(op,Op::Catalogue){return Err(FAILED)}
                 let operation=broker.begin(binding.clone(),seq,ReaderOp::Catalogue,deadline).map_err(|_|FAILED)?;
-                Ok(Scope{binding,op,operation,authored:true})
+                Ok(Scope{binding,op,operation,authored:true,
+                    #[cfg(all(test,windows,feature="native-reader"))] baetoon_fixture:false})
             }
         }
     }
@@ -111,6 +117,15 @@ impl Scope<'_>{
             let reply=self.operation.callback_authored(self.binding,frame,cancel).map_err(|_|FAILED)?;
             if reply.refusal.is_none(){log::info!("Native Reader authored contained catalogue callback accepted");}
             return Ok(reply.bytes)
+        }
+        #[cfg(all(test,windows,feature="native-reader"))]
+        if self.baetoon_fixture {
+            // Run real framing, source binding, operation/path and header policies.
+            // Owned fixture response is the only transport, never production network.
+            let reply=crate::read_source_broker::baetoon_fixture::callback(&self.operation,self.binding,frame,cancel)
+                .map_err(|failure|{eprintln!("BAETOON_FIXTURE_SCOPE op={:?} reason={:?}",self.op,failure);FAILED})?;
+            if let Some(failure)=reply.refusal{eprintln!("BAETOON_FIXTURE_POLICY op={:?} reason={:?}",self.op,failure);}
+            return Ok(reply.bytes);
         }
         let reply=self.operation.callback(self.binding,frame,cancel).map_err(|failure|{
             if failure!=Failure::Cancelled{log::warn!("Native Reader op={:?} stage=source-callback reason={:?}",self.op,failure);}FAILED

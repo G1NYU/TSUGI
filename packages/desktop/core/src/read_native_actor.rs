@@ -97,6 +97,7 @@ struct NativeTransport{
     package_root:PathBuf,owned_runtime:PathBuf,owned_sources:PathBuf,
     catalog:Option<Rc<NativePolicyCatalog>>,runtime:Option<Rc<TrustedRuntime>>,
     active:Option<ActiveHost>,last_used:Instant,switch_blocked:bool,
+    #[cfg(test)] baetoon_fixture:bool,
 }
 impl NativeTransport{
     fn catalog(&self)->Result<Rc<NativePolicyCatalog>>{self.catalog.clone().ok_or(UNAVAILABLE)}
@@ -145,7 +146,8 @@ impl NativeTransport{
             // Revalidate exact current native DB source approval and current
             // catalog descriptor for every actual operation, including downloads.
             state.validate_active_permission(&active.artifact,&active.descriptor)?;
-            let plan=BrokerPlan::Manifest{profile:active.broker.clone(),binding:active.host.actor_binding(),target};
+            let plan=BrokerPlan::Manifest{profile:active.broker.clone(),binding:active.host.actor_binding(),target,
+                #[cfg(test)] baetoon_fixture:self.baetoon_fixture};
             let bytes=serde_json::to_vec(&body).map_err(|_|INVALID)?;
             active.host.request(op,bytes,stop,Some(plan))
         })();
@@ -254,7 +256,8 @@ impl NativeReaderActor{
         // leaves all unproved packages unavailable and no source can launch.
         let catalog=match NativePolicyCatalog::load(&catalog_root){Ok(v)=>v.map(Rc::new),Err(_)=>{log::warn!("Reader reviewed source policy catalog refused");None}};
         Ok(Self{state,transport:NativeTransport{package_root:package_root.to_owned(),owned_runtime,owned_sources,
-            catalog,runtime:None,active:None,last_used:Instant::now(),switch_blocked:false},downloads,profile:profile.to_owned(),tracker,updates:NativeLibraryUpdate::default(),session:None,worker:NativeDownloadWorker::new(),
+            catalog,runtime:None,active:None,last_used:Instant::now(),switch_blocked:false,
+            #[cfg(test)] baetoon_fixture:false},downloads,profile:profile.to_owned(),tracker,updates:NativeLibraryUpdate::default(),session:None,worker:NativeDownloadWorker::new(),
             download_pending:true,download_blocked:false,local_review:None,cleanup_review:None,pending_mihon:None,pending_admission:None,download_error:cleanup_recovery_error})
     }
  pub fn review_local(&mut self,path:&Path,stop:&AtomicBool)->Result<Value>{
@@ -730,5 +733,87 @@ mod tests{
         assert_eq!(fs::read(&archive).unwrap(),original);
         assert!(!parent.join("read-tools").exists());
         fs::remove_dir_all(parent).unwrap();
+    }
+
+    // Actual Windows contained publisher, production NativeReader actor and
+    // exact current review policy. The only substitute is authorized, static
+    // authored publisher response bytes after native policy admission.
+    #[test]
+    #[ignore="requires exact production runtime/catalog and pinned BaeToon distribution fixture in ordinary Windows account"]
+    fn actual_baetoon_actor_authored_page_and_resume(){
+        use crate::read_source_broker::baetoon_fixture as b;
+        let runtime=PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_RUNTIME_QA_ROOT").expect("pinned runtime fixture"));
+        let assets=PathBuf::from(std::env::var_os("TSUGI_BAETOON_FIXTURE_ROOT").expect("pinned official publisher distribution fixture"));
+        // Fresh isolated worker TEMP, exclusive creation; predictable only so hosted parent can firewall the copied runtime before launch.
+        let parent=std::env::temp_dir().join("tsugi-baetoon-actor-qa");
+        fs::create_dir(&parent).unwrap();let profile=parent.join("reading-native");
+        let stop=AtomicBool::new(false);let chapter;
+        {
+            let mut actor=NativeReaderActor::open(&runtime,&profile).expect("private test profile");
+            actor.transport.baetoon_fixture=true;
+            let catalog=actor.transport.catalog().expect("exact policy catalog");
+            let trusted=actor.transport.runtime(&stop).expect("exact thin runtime");
+            let (passive,descriptors)=actor.state.acquire_baetoon_fixture(&assets,&trusted,&catalog).expect("official index, release and JAR passive proof");
+            let mut approved=actor.state.approve_install(passive,&catalog,&descriptors,|description|{
+                assert!(description.contains(b::JAR_SHA)&&description.contains(b::SOURCE_TEXT));true
+            }).expect("native exact package review").expect("fixture approved");
+            let (host,witness)=trusted.launch_source(&approved.launch_proof().expect("held JAR"),&actor.transport.owned_sources,&stop).expect("actual factory witness");
+            assert!(host.is_none()&&witness.is_closed_admission());
+            let mut pending=actor.state.pair_contained(approved,&catalog,&descriptors,&witness).expect("contained factory receipt");
+            assert_eq!(pending.commit(&mut actor.state).expect("atomic activation")["status"],"installed");
+            eprintln!("BAETOON_FIXTURE_SIGNED_ADMISSION_AND_FACTORY_PASSED");
+            // Exact source permission; selected dynamic media origin remains unapproved.
+            match actor.execute_with_confirm(ReadAction::ReviewSourcePermissions{source:b::SOURCE_TEXT.into()},&stop,|title,description|{
+                assert_eq!(title,"Tsugi source metadata access");assert!(description.contains("https://baetoon.com"));true
+            }).expect("reviewed source permission"){
+                NativeReaderResponse::Data{value,..}=>assert_eq!(value["status"],"approved"),_=>panic!("expected data")
+            }
+            let listed=act(&mut actor,json!({"kind":"catalogue","source":b::SOURCE_TEXT,"mode":"popular","page":1}),&stop);
+            let titles=listed["mangas"].as_array().unwrap();assert_eq!(titles.len(),1);
+            let manga=titles[0]["id"].as_i64().unwrap() as i32;
+            assert_eq!(titles[0]["sourceId"],b::SOURCE_TEXT);assert_eq!(actor.state.manga_target(manga).unwrap().locator,"fixture-1");
+            let details=act(&mut actor,json!({"kind":"manga","id":manga}),&stop);
+            let chapters=details["chapters"].as_array().unwrap();assert_eq!(chapters.len(),2);
+            let found=chapters.iter().map(|row|row["id"].as_i64().unwrap() as i32).find(|id|actor.state.chapter_target(*id).unwrap().chapter_locator=="fixture-chapter-a").expect("exact first alternate release");
+            chapter=found;
+            assert!(chapters.iter().any(|row|actor.state.chapter_target(row["id"].as_i64().unwrap() as i32).unwrap().chapter_locator=="fixture-chapter-b"));
+            let opened=act(&mut actor,json!({"kind":"chapter","id":chapter}),&stop);
+            assert_eq!(opened["pageCount"],3);assert_eq!(opened["isRead"],false);
+            let session=opened["session"].as_str().unwrap().to_owned();
+            eprintln!("BAETOON_FIXTURE_CATALOGUE_DETAILS_AND_MANIFEST_PASSED");
+            // Prefetch cannot grant a media origin. Refusal is not a delivered page.
+            let background=actor.execute_with_confirm(ReadAction::Page{chapter_id:chapter,index:0,interactive:false},&stop,|_,_|panic!("background cannot prompt"));
+            assert!(matches!(background,Err("Network origin requires review on a selected page.")));
+            let denied=actor.execute_with_confirm(ReadAction::Page{chapter_id:chapter,index:0,interactive:true},&stop,|title,_|{assert_eq!(title,"Tsugi source media origin");false});
+            assert!(matches!(denied,Err("Media origin approval cancelled.")));
+            for i in [0,1] {
+                let page=actor.execute_with_confirm(ReadAction::Page{chapter_id:chapter,index:i,interactive:i==0},&stop,|title,description|{
+                    assert_eq!(i,0,"approved origin reused, no background prompt");assert_eq!(title,"Tsugi source media origin");assert!(description.contains("https://baetoon.com"));true
+                }).expect("actual selected fixture page through reviewed native broker");
+                match page{NativeReaderResponse::Page{image,delivery}=>{
+                    assert_eq!(image.mime,"image/png");assert_eq!(image.bytes,b::png(i));assert_eq!(delivery.index,i);
+                    // The page response was decoded by the production actor before this receipt.
+                    actor.record_delivered(delivery).expect("exact verified page receipt");
+                },_=>panic!("expected decoded image response")}
+            }
+            act(&mut actor,json!({"kind":"progress","chapterId":chapter,"session":session,"index":1,"finished":false}),&stop);
+            act(&mut actor,json!({"kind":"close-chapter","chapterId":chapter,"session":session}),&stop);
+            actor.transport.close().expect("actual publisher job reaped");
+            eprintln!("BAETOON_FIXTURE_FIRST_MIDDLE_DECODE_AND_PROGRESS_PASSED");
+        }
+        {
+            let mut actor=NativeReaderActor::open(&runtime,&profile).expect("reopen exact private profile");
+            actor.transport.baetoon_fixture=true;
+            let opened=act(&mut actor,json!({"kind":"chapter","id":chapter}),&stop);
+            assert_eq!(opened["pageCount"],3);assert_eq!(opened["lastPageRead"],1);assert_eq!(opened["isRead"],false);
+            let session=opened["session"].as_str().unwrap().to_owned();
+            let page=actor.execute_with_confirm(ReadAction::Page{chapter_id:chapter,index:1,interactive:false},&stop,|_,_|panic!("durable origin permission changed")).expect("reopened exact page");
+            match page{NativeReaderResponse::Page{image,delivery}=>{assert_eq!(image.bytes,b::png(1));assert_eq!(delivery.index,1);actor.record_delivered(delivery).unwrap();},_=>panic!("expected actual resumed page")}
+            act(&mut actor,json!({"kind":"close-chapter","chapterId":chapter,"session":session}),&stop);
+            actor.transport.close().expect("actual publisher job reaped after restart");
+        }
+        assert!(!parent.join("read-tools").exists());
+        fs::remove_dir_all(parent).unwrap();
+        eprintln!("BAETOON_FIXTURE_EXACT_RESTART_AND_UNFINISHED_PROGRESS_PASSED");
     }
 }
