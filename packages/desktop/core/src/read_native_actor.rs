@@ -147,7 +147,7 @@ impl NativeTransport{
             // catalog descriptor for every actual operation, including downloads.
             state.validate_active_permission(&active.artifact,&active.descriptor)?;
             let plan=BrokerPlan::Manifest{profile:active.broker.clone(),binding:active.host.actor_binding(),target,
-                #[cfg(test)] baetoon_fixture:self.baetoon_fixture};
+                #[cfg(test)] replay:self.baetoon_fixture.then_some(crate::read_native_host_transport::broker_lab::ReplayFixture::BaeToon)};
             let bytes=serde_json::to_vec(&body).map_err(|_|INVALID)?;
             active.host.request(op,bytes,stop,Some(plan))
         })();

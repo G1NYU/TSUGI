@@ -649,3 +649,6 @@ mod tests;
 #[cfg(all(test,windows,feature="native-reader"))]
 #[path="baetoon_fixture.rs"]
 pub(crate) mod baetoon_fixture;
+
+#[cfg(all(test,windows,feature="native-reader"))]
+pub(crate) mod comicgrowl_fixture;

@@ -83,6 +83,22 @@ public static class TsugiWorkerDesktop {
     foreach ($case in @('pre-cancel','decline','cancel-after-consent',$sample)) {if (@($lines|Where-Object {$_ -ceq "GENERIC_FIXTURE_DISPOSABLE_CASE_CLEANED case=$case"}).Count -ne 1) {throw "Missing owned fixture cleanup case: $case"}}
     if (@($lines|Where-Object {$_ -ceq 'GENERIC_FIXTURE_PASSIVE_SIGNED_MANIFEST_PASSED'}).Count -ne 3 -or @($lines|Where-Object {$_ -ceq 'GENERIC_FIXTURE_CONTAINED_FACTORY_START'}).Count -ne 1) {throw 'Unexpected passive or contained factory invocation counts'}
     Write-Host 'PASS real standard-token comparative signed factory proof, no activation, exact disposable case cleanup'
+    # Separate actual selected-source replay, current production broker
+    # unchanged. Previous disposable test root has to be gone before start.
+    if ($sample -cne 'comicgrowl' -or (Test-Path -LiteralPath (Join-Path $env:TEMP 'tsugi-generic-factory-qa'))) {throw 'Exact isolated selected-source lane required'}
+    $selected=@(& $exe 'actual_generic_comicgrowl_selected_source' --ignored --nocapture --test-threads=1 2>&1 | ForEach-Object { "$_" })
+    $selectedCode=$LASTEXITCODE;$selected|Write-Host
+    if ($selectedCode -ne 0 -or !($selected -match 'test result: ok\. 1 passed; 0 failed;')) {throw 'Native selected source fixture failed; inspect closed stage evidence'}
+    foreach ($stage in @('COMICGROWL_EXACT_SIGNED_FACTORY_CLOSED','COMICGROWL_SELECTED_CATALOGUE_PASSED','COMICGROWL_SELECTED_DETAILS_MANIFEST_PASSED',
+        'COMICGROWL_SELECTED_FIRST_MIDDLE_DECODE_PASSED','COMICGROWL_SELECTED_LOCKED_SIBLING_UNREADABLE','COMICGROWL_SELECTED_NO_ACTIVATION_ROOT_CLEANED')) {
+        if (@($selected|Where-Object {$_ -ceq $stage}).Count -ne 1) {throw "Missing exact selected-source stage: $stage"}
+    }
+    foreach ($op in @('Catalogue','Details','Pages','Image')) {
+        $expected=if ($op -ceq 'Catalogue') {1} else {2}
+        if (@($selected|Where-Object {$_ -ceq "COMICGROWL_FIXTURE_ADMITTED op=$op"}).Count -ne $expected) {throw "Incorrect selected-source callback count: $op"}
+    }
+    if (Test-Path -LiteralPath (Join-Path $env:TEMP 'tsugi-generic-factory-qa')) {throw 'Selected source returned with unclean exact root'}
+    Write-Host 'PASS actual signed selected source, first/middle authored image decode, locked sibling refusal, no activation or provider traffic'
 } catch {
     Write-Host ('WORKER FAILURE: ' + $_.Exception.Message)
     throw

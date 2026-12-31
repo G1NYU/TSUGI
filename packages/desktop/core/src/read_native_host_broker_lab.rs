@@ -17,6 +17,9 @@ use std::time::Instant;
 
 pub(crate) struct MangaTarget {pub(crate) handle:i32,pub(crate) locator:String}
 pub(crate) struct ChapterTarget {pub(crate) manga:MangaTarget,pub(crate) handle:i32,pub(crate) locator:String}
+#[cfg(all(test,windows,feature="native-reader"))]
+#[derive(Clone,Copy)]
+pub(crate) enum ReplayFixture { BaeToon, ComicGrowl }
 pub(crate) enum Target {
     Catalogue{page:u32,search:Option<String>},
     Details(MangaTarget),
@@ -24,11 +27,14 @@ pub(crate) enum Target {
     Image{chapter:ChapterTarget,manifest_digest:[u8;32],pages:Vec<Value>,slot:usize},
     #[cfg(all(feature="native-reader",target_os="windows"))]
     DynamicImage{review:MediaOriginReview,approval:NativeMediaOriginApproval},
+    // Ephemeral test-owned approval; cannot be compiled into production.
+    #[cfg(all(test,windows,feature="native-reader"))]
+    ReplayImage{review:MediaOriginReview,origin:String},
 }
 pub(crate) enum BrokerPlan {
     Reviewed{profile:Arc<ReviewedSourceBroker>,binding:ActorBinding,target:Target},
     Manifest{profile:Arc<ManifestSourceBroker>,binding:ActorBinding,target:Target,
-        #[cfg(all(test,windows,feature="native-reader"))] baetoon_fixture:bool},
+        #[cfg(all(test,windows,feature="native-reader"))] replay:Option<ReplayFixture>},
     #[cfg(any(test,feature="native-reader-contained-fixture"))]
     Authored{broker:Arc<crate::read_source_broker::SourceBroker>,binding:ActorBinding},
 }
@@ -37,7 +43,7 @@ pub(crate) struct Scope<'a>{
     op:Op,
     operation:BrokerOperation<'a>,
     authored:bool,
-    #[cfg(all(test,windows,feature="native-reader"))] baetoon_fixture:bool,
+    #[cfg(all(test,windows,feature="native-reader"))] replay:Option<ReplayFixture>,
 }
 impl MangaTarget{
     fn stored<'a>(&'a self,b:&ActorBinding)->StoredMangaTarget<'a>{
@@ -75,10 +81,10 @@ impl BrokerPlan{
                     _=>return Err(FAILED),
                 }.map_err(|failure|{log::warn!("Native Reader op={:?} stage=broker-operation reason={:?}",op,failure);FAILED})?;
                 Ok(Scope{binding,op,operation,authored:false,
-                    #[cfg(all(test,windows,feature="native-reader"))] baetoon_fixture:false})
+                    #[cfg(all(test,windows,feature="native-reader"))] replay:None})
             },
             Self::Manifest{profile,binding,target,
-                #[cfg(all(test,windows,feature="native-reader"))] baetoon_fixture}=>{
+                #[cfg(all(test,windows,feature="native-reader"))] replay}=>{
                 if binding.source!=source{return Err(FAILED)}
                 let operation=match (op,target){
                     (Op::Catalogue,Target::Catalogue{page,search})=>
@@ -94,10 +100,14 @@ impl BrokerPlan{
                     #[cfg(all(feature="native-reader",target_os="windows"))]
                     (Op::Page,Target::DynamicImage{review,approval})=>
                         profile.begin_reviewed_page_image(binding.clone(),seq,review,approval.as_broker_approval(),deadline),
+                    #[cfg(all(test,windows,feature="native-reader"))]
+                    (Op::Page,Target::ReplayImage{review,origin}) if matches!(replay,Some(ReplayFixture::ComicGrowl))=>
+                        profile.begin_reviewed_page_image(binding.clone(),seq,review,crate::read_source_broker::manifest::MediaOriginApproval{
+                            source:binding.source,package_sha256:binding.package_sha256,catalog_digest:review.catalog_digest(),origin},deadline),
                     _=>return Err(FAILED),
                 }.map_err(|failure|{log::warn!("Native Reader op={:?} stage=broker-operation reason={:?}",op,failure);FAILED})?;
                 Ok(Scope{binding,op,operation,authored:false,
-                    #[cfg(all(test,windows,feature="native-reader"))] baetoon_fixture:*baetoon_fixture})
+                    #[cfg(all(test,windows,feature="native-reader"))] replay:*replay})
             },
             #[cfg(any(test,feature="native-reader-contained-fixture"))]
             Self::Authored{broker,binding}=>{
@@ -105,7 +115,7 @@ impl BrokerPlan{
                 if source!=binding.source||!matches!(op,Op::Catalogue){return Err(FAILED)}
                 let operation=broker.begin(binding.clone(),seq,ReaderOp::Catalogue,deadline).map_err(|_|FAILED)?;
                 Ok(Scope{binding,op,operation,authored:true,
-                    #[cfg(all(test,windows,feature="native-reader"))] baetoon_fixture:false})
+                    #[cfg(all(test,windows,feature="native-reader"))] replay:None})
             }
         }
     }
@@ -119,12 +129,15 @@ impl Scope<'_>{
             return Ok(reply.bytes)
         }
         #[cfg(all(test,windows,feature="native-reader"))]
-        if self.baetoon_fixture {
+        if let Some(replay)=self.replay {
             // Run real framing, source binding, operation/path and header policies.
             // Owned fixture response is the only transport, never production network.
-            let reply=crate::read_source_broker::baetoon_fixture::callback(&self.operation,self.binding,frame,cancel)
-                .map_err(|failure|{eprintln!("BAETOON_FIXTURE_SCOPE op={:?} reason={:?}",self.op,failure);FAILED})?;
-            if let Some(failure)=reply.refusal{eprintln!("BAETOON_FIXTURE_POLICY op={:?} reason={:?}",self.op,failure);}
+            let reply=match replay {
+                ReplayFixture::BaeToon=>crate::read_source_broker::baetoon_fixture::callback(&self.operation,self.binding,frame,cancel),
+                ReplayFixture::ComicGrowl=>crate::read_source_broker::comicgrowl_fixture::callback(&self.operation,self.binding,frame,cancel),
+            }
+                .map_err(|failure|{eprintln!("REPLAY_FIXTURE_SCOPE op={:?} reason={:?}",self.op,failure);FAILED})?;
+            if let Some(failure)=reply.refusal{eprintln!("REPLAY_FIXTURE_POLICY op={:?} reason={:?}",self.op,failure);}
             return Ok(reply.bytes);
         }
         let reply=self.operation.callback(self.binding,frame,cancel).map_err(|failure|{

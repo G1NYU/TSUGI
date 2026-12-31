@@ -125,3 +125,6 @@ fn actual_generic_signed_factory_comparative(){
     eprintln!("GENERIC_FIXTURE_SHARED_RUNTIME_AND_ROOT_CLEANED");
     eprintln!("GENERIC_FIXTURE_SELECTED_CLOSED_FACTORY_AND_NO_ACTIVATION_PASSED package={}",spec.key);
 }
+
+#[path="read_native_generic_selected_fixture.rs"]
+mod selected_fixture;

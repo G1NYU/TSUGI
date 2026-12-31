@@ -1,0 +1,248 @@
+{
+  "schema": "test-only-authored-selected-source-replay-v1",
+  "source": "299423548273637501",
+  "package": "eu.kanade.tachiyomi.extension.all.comicgrowl",
+  "jar_sha256": "58498285b0dd059f32d60b6cc9ce296f0988b0d6cb37068ce40563806e02d4ed",
+  "version_code": 106004,
+  "metadata_origin": "https://comic-growl.com",
+  "declared_media_origin": "https://comic-growl.com",
+  "requires_independent_selected_page_media_confirmation": true,
+  "source_code_provenance": {
+    "release_source_ref": "c7833cf",
+    "ComicGrowl.kt": "f18d74f2491b6c406bf3df4e953aeb07292b01ba",
+    "ComiciViewer.kt": "2e02a80034b3ffcf597c040bba5f77a866e462e2",
+    "Dto.kt": "461ffe2dc63c4efc0ee826473a27f9ffc37a299b",
+    "ImageInterceptor.kt": "fa4fb6d637072c69a954dcff6d2912a2d12b3994"
+  },
+  "routes": [
+    {
+      "operation": "Catalogue",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/api/search",
+      "decoded_query": {
+        "q": "Owned fixture",
+        "page": "1",
+        "size": "24"
+      },
+      "mime": "application/json",
+      "body": {
+        "searchResult": {
+          "series": {
+            "total": 1,
+            "series": [
+              {
+                "id": "a11b22c33d44e",
+                "name": "Owned fixture title",
+                "description": null,
+                "author": [
+                  {
+                    "name": "Fixture author",
+                    "role": "Art & Story"
+                  }
+                ],
+                "images": null,
+                "tag": [
+                  {
+                    "name": "Fixture"
+                  }
+                ],
+                "status": "ongoing",
+                "isCompleted": false,
+                "isSexualExpression": false,
+                "isExtremeExpression": false,
+                "numFavorite": 1,
+                "numLikesTotal": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/api/episodes",
+      "decoded_query": {
+        "seriesHash": "a11b22c33d44e",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "mime": "application/json",
+      "body": {
+        "series": {
+          "summary": {
+            "id": "a11b22c33d44e",
+            "name": "Owned fixture title",
+            "description": null,
+            "author": [
+              {
+                "name": "Fixture author",
+                "role": "Art & Story"
+              }
+            ],
+            "images": null,
+            "tag": [
+              {
+                "name": "Fixture"
+              }
+            ],
+            "status": "ongoing",
+            "isCompleted": false,
+            "isSexualExpression": false,
+            "isExtremeExpression": false,
+            "numFavorite": 1,
+            "numLikesTotal": 1
+          },
+          "episodes": [
+            {
+              "id": "f11e22d33c44b",
+              "title": "1-①",
+              "datePublished": 1735689600,
+              "numLikes": 1,
+              "thumbnailImages": null
+            },
+            {
+              "id": "a99b88c77d66e",
+              "title": "2-①",
+              "datePublished": 1735689600,
+              "numLikes": 1,
+              "thumbnailImages": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operation": "Details",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/api/series/access",
+      "decoded_query": {
+        "seriesHash": "a11b22c33d44e",
+        "episodeFrom": "1",
+        "episodeTo": "9999"
+      },
+      "mime": "application/json",
+      "body": {
+        "seriesAccess": {
+          "episodeAccesses": [
+            {
+              "episodeId": "f11e22d33c44b",
+              "hasAccess": true,
+              "accessType": "free"
+            },
+            {
+              "episodeId": "a99b88c77d66e",
+              "hasAccess": false,
+              "accessType": "memberOnlyFree"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/api/episodes/f11e22d33c44b",
+      "decoded_query": {},
+      "mime": "application/json",
+      "body": {
+        "episode": {
+          "series": {
+            "id": "a11b22c33d44e"
+          },
+          "content": [
+            {
+              "type": "image",
+              "viewerId": null,
+              "url": "https://comic-growl.com/owned-tsugi-fixture-pages/1.png"
+            },
+            {
+              "type": "image",
+              "viewerId": null,
+              "url": "https://comic-growl.com/owned-tsugi-fixture-pages/2.png"
+            },
+            {
+              "type": "image",
+              "viewerId": null,
+              "url": "https://comic-growl.com/owned-tsugi-fixture-pages/3.png"
+            }
+          ],
+          "contentId": 1,
+          "access": {
+            "episodeId": "f11e22d33c44b",
+            "hasAccess": true,
+            "accessType": "free"
+          }
+        }
+      }
+    },
+    {
+      "operation": "Pages",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/api/episodes/a99b88c77d66e",
+      "decoded_query": {},
+      "mime": "application/json",
+      "body": {
+        "episode": {
+          "series": {
+            "id": "a11b22c33d44e"
+          },
+          "content": null,
+          "contentId": 2,
+          "access": {
+            "episodeId": "a99b88c77d66e",
+            "hasAccess": false,
+            "accessType": "memberOnlyFree"
+          }
+        }
+      }
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/owned-tsugi-fixture-pages/1.png",
+      "decoded_query": {},
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6310f39d00440005b801e7719c505a0000000049454e44ae426082",
+      "body_sha256": "2b53954254f523841d23ffe9860d89dfc7825aaf3a11484f8d3ec5514bba0041",
+      "expected_rgb": [
+        22,
+        77,
+        144
+      ],
+      "slot": 0
+    },
+    {
+      "operation": "Image",
+      "method": "GET",
+      "origin": "https://comic-growl.com",
+      "path": "/owned-tsugi-fixture-pages/2.png",
+      "decoded_query": {},
+      "mime": "image/png",
+      "body_hex": "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000d49444154789c6398e02b06440007a001e7da76b7420000000049454e44ae426082",
+      "body_sha256": "bc6467b009833ea16f39cb38782b27a3d00c6c2f72d82db024ab4a16947ed663",
+      "expected_rgb": [
+        144,
+        77,
+        22
+      ],
+      "slot": 1
+    }
+  ],
+  "assertions": {
+    "selected_series": "a11b22c33d44e",
+    "unlocked_chapter": "f11e22d33c44b",
+    "locked_chapter": "a99b88c77d66e",
+    "exact_page_count": 3,
+    "read_first_middle": true,
+    "no_locked_image_request": true,
+    "no_external_provider_requests": true,
+    "no_activation_or_durable_permission": true
+  }
+}
