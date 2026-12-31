@@ -20,6 +20,8 @@ import java.net.Proxy
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
+internal class RedoBrowserVerificationException : IOException("This source requires browser verification")
+
 /**
  * One client per worker, restricted to ordinary public HTTPS. The pinned
  * parser, not a downloaded directory record or renderer message, creates
@@ -120,7 +122,7 @@ internal object RedoPublicTransport {
             val reply = chain.proceed(sent)
             if (reply.header("cf-mitigated").equals("challenge", ignoreCase = true)) {
                 reply.close()
-                throw IOException("This source requires browser verification")
+                throw RedoBrowserVerificationException()
             }
             val location = reply.header("Location")
             if (reply.code !in redirectCodes || location == null) {

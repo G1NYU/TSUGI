@@ -53,8 +53,9 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
       localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
       localStorage.setItem('tsugi-reader-preferences',JSON.stringify({mode:'single',rtl:false,resume:true}));
       window.__readerFixture.enableChapterDiscussionFixture();
+      window.__readerFixture.installed=true;
       const failedCover=sessionStorage.getItem('tsugi-fixture-failed-cover')==='yes';
-      window.__readerFixture.redoFixture={saved:failedCover,progress:failedCover?{index:1,pageCount:2,finished:true}:null,active:null,sourceId:'ORIGINAL_HTML',testOrigins:true,alternateRelease:true,pageSupport:failedCover?'conditional-images':'viewer-required',...(failedCover?{failCover:true,repoUrls:['https://directory.example.org/kotatsu.json']}: {})};
+      window.__readerFixture.redoFixture={binding:sessionStorage.getItem('tsugi-fixture-redo-binding')??'a'.repeat(64),revision:sessionStorage.getItem('tsugi-fixture-redo-revision')??'a'.repeat(40),saved:failedCover,progress:failedCover?{index:1,pageCount:2,finished:true}:null,active:null,sourceId:'ORIGINAL_HTML',testOrigins:true,alternateRelease:true,pageSupport:failedCover?'conditional-images':'viewer-required',...(failedCover?{failCover:true,repoUrls:['https://directory.example.org/kotatsu.json']}: {})};
       window.__readerFixture.stores.push({name:'Keiyoushi',indexUrl:'https://keiyoushi.example.org/index.min.json'},{name:'Reader community',indexUrl:'https://community.example.org/reader/index.min.json'});
     }.toString()+')();'});
     await page.goto(origin,{waitUntil:'domcontentloaded'});
@@ -75,11 +76,101 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.equal(await originA.count(),0);
     await rail.getByRole('button',{name:'Browse',exact:true}).click();
     const browseNav=page.getByRole('navigation',{name:'Browse sections'});
-    const sourceSwitch=page.getByRole('group',{name:'Sources by engine'});
-    const openKotatsu=()=>sourceSwitch.getByRole('button',{name:'Kotatsu sources',exact:true}).click();
-    assert.equal(await browseNav.getByText('Kotatsu Redo',{exact:true}).count(),0);
+    const openKotatsu=async()=>{
+      await rail.getByRole('button',{name:'Extensions',exact:true}).click();
+      await page.getByRole('group',{name:'Extension engine'}).getByRole('button',{name:'Kotatsu',exact:true}).click();
+      await page.locator('[data-ui="redo-source-directory"]').waitFor();
+      const directories=page.locator('[data-ui="kotatsu-directory-disclosure"]').getByRole('button',{name:'Source directories'});
+      if(await directories.getAttribute('aria-expanded')!=='true')await directories.click();
+    };
+    const openHistory=async()=>{
+      await rail.getByRole('button',{name:'Browse',exact:true}).click();
+      await page.locator('[data-ui="source-browser"]').getByRole('button',{name:'More source actions'}).click();
+      await page.getByRole('menuitem',{name:'Kotatsu history'}).click();
+    };
+    assert.equal(await page.getByRole('group',{name:'Sources by engine'}).count(),0);
     await openKotatsu();
     const workspace=page.locator('[data-ui="redo-workspace"]');
+    const discovery=page.locator('[data-ui="redo-source-directory"]');
+    const sourceList=page.locator('[data-ui="source-browser"]');
+    const selected=discovery.locator(`[data-redo-discover="${sourceId}"]`);
+    await selected.waitFor();
+    await selected.getByRole('button',{name:'Add source',exact:true}).click();
+    await selected.getByRole('button',{name:'Remove source',exact:true}).waitFor();
+    if(screenshotDir){await page.mouse.move(1,1);await selected.getByRole('button',{name:'Remove source',exact:true}).waitFor();await page.screenshot({path:join(screenshotDir,`unified-discover-${width}.png`),animations:'disabled'});}
+    await rail.getByRole('button',{name:'Browse',exact:true}).click();
+    const savedSource=sourceList.locator(`[data-redo-source="${sourceId}"]`);
+    await savedSource.waitFor();
+    await savedSource.locator('.yomi-source-directory-main').waitFor();
+    await sourceList.locator('[data-ui="installed-source-row"]').waitFor();
+    assert.equal(await sourceList.locator('[data-ui="installed-source-row"]').count(),1);
+    await page.waitForFunction(()=>window.__readerFixture.requests.some(a=>a.kind==='source-inventory'));
+    assert.equal(await savedSource.locator('.yomi-source-directory-main').isEnabled(),true);
+    const languageButton=sourceList.getByRole('button',{name:'Reader languages',exact:true});
+    await languageButton.focus();await page.keyboard.press('Enter');
+    await page.getByRole('dialog',{name:'Reader languages',exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog',{name:'Reader languages',exact:true}).waitFor({state:'hidden'});
+    const overflowButton=sourceList.getByRole('button',{name:'More source actions',exact:true});
+    await overflowButton.focus();await page.keyboard.press('Enter');
+    await page.getByRole('menuitem',{name:'Kotatsu library',exact:true}).waitFor();
+    await page.getByRole('menuitem',{name:'Kotatsu history',exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('menuitem',{name:'Kotatsu library',exact:true}).waitFor({state:'hidden'});
+    assert.ok(await overflowButton.evaluate(node=>document.activeElement===node),'closing actions restores keyboard focus');
+    assert.ok(await sourceList.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'source list fits viewport');
+
+    if(screenshotDir){await page.mouse.move(1,1);await page.screenshot({path:join(screenshotDir,`unified-sources-${width}.png`),animations:'disabled'});}
+    await savedSource.locator('.yomi-source-directory-main').click();
+    await workspace.locator('[data-ui="redo-catalogue"] .tsugi-manga-card').first().waitFor();
+    await workspace.locator('[data-ui="redo-catalogue"]').getByRole('button',{name:'Sources',exact:true}).click();
+    await savedSource.waitFor();
+    const savedSelection=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-kotatsu-saved-sources-v1')));
+    assert.equal(savedSelection[0].id,sourceId);assert.equal(savedSelection[0].revision,'a'.repeat(40));assert.equal(savedSelection[0].binding,'a'.repeat(64));
+    await savedSource.getByRole('button',{name:'Remove source',exact:true}).focus();
+    await page.keyboard.press('Enter');
+    await savedSource.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-kotatsu-saved-sources-v1')).length),0);
+    await openKotatsu();
+    await discovery.locator(`[data-redo-discover="${sourceId}"]`).getByRole('button',{name:'Add source',exact:true}).click();
+    if(process.env.TSUGI_UNIFIED_SOURCES_ONLY==='1') {
+      await page.evaluate(()=>sessionStorage.setItem('tsugi-fixture-redo-revision','b'.repeat(40)));
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.getByText('Tsugi Original Fixture',{exact:true}).last().waitFor();
+      await rail.getByRole('button',{name:'Browse',exact:true}).click();
+      await savedSource.waitFor();
+      await page.waitForFunction(id=>!document.querySelector(`[data-redo-source="${id}"] .yomi-source-directory-main`)?.disabled,sourceId);
+      await savedSource.locator('.yomi-source-directory-main').click();
+      await workspace.locator('[data-ui="redo-catalogue"] .tsugi-manga-card').first().waitFor();
+      await workspace.locator('[data-ui="redo-catalogue"]').getByRole('button',{name:'Sources',exact:true}).click();
+      await savedSource.waitFor();
+      await page.evaluate(()=>sessionStorage.setItem('tsugi-fixture-redo-binding','b'.repeat(64)));
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.getByText('Tsugi Original Fixture',{exact:true}).last().waitFor();
+      await rail.getByRole('button',{name:'Browse',exact:true}).click();
+      await savedSource.getByText('Source changed or unavailable. Review in Extensions.').waitFor();
+      assert.equal(await savedSource.locator('.yomi-source-directory-main').isDisabled(),true);
+      await openKotatsu();
+      await selected.getByRole('button',{name:'Replace saved source',exact:true}).click();
+      await rail.getByRole('button',{name:'Browse',exact:true}).click();
+      await savedSource.waitFor();
+      await page.waitForFunction(id=>!document.querySelector(`[data-redo-source="${id}"] .yomi-source-directory-main`)?.disabled,sourceId);
+      const filterBox=sourceList.getByRole('textbox',{name:'Filter installed sources'});
+      await filterBox.fill('Original HTML');
+      assert.equal(await sourceList.locator('[data-ui="installed-source-row"]').count(),0);
+      await filterBox.fill('');
+      assert.equal(await sourceList.locator('[data-ui="installed-source-row"]').count(),1);
+      if(screenshotDir){await page.mouse.move(1,1);await page.screenshot({path:join(screenshotDir,`unified-sources-final-${width}.png`),animations:'disabled'});}
+      const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-kotatsu-saved-sources-v1')));
+      assert.equal(persisted.length,1);assert.equal(persisted[0].binding,'b'.repeat(64));assert.equal(persisted[0].revision,'b'.repeat(40));
+      await savedSource.getByRole('button',{name:'Remove source',exact:true}).click();
+      await savedSource.waitFor({state:'detached'});
+      const requests=await page.evaluate(()=>window.__readerFixture.requests);
+      assert.equal(requests.filter(a=>['install-extension','uninstall-extension','set-library'].includes(a.kind)).length,0);
+      assert.equal(requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='set-library').length,0);
+      assert.deepEqual(errors,[]);
+      continue;
+    }
     const settings=page.locator('[data-ui="reader-repositories"]');
     const manage=settings.locator('[data-ui="redo-repositories"]');
     const openSettings=async()=>{
@@ -87,8 +178,8 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
       await page.getByRole('button',{name:/Extension repositories Add or remove/}).click();
       await manage.waitFor();
     };
-    await workspace.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
-    await workspace.getByRole('button',{name:'Manage repositories',exact:true}).click();
+    await page.locator('[data-ui="redo-repositories"]').getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
+    await page.locator('[data-ui="redo-repositories"]').getByRole('button',{name:'Manage repositories',exact:true}).click();
     await manage.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
     const wotaku=settings.getByRole('link',{name:'Wotaku directory',exact:true});
     assert.equal(await wotaku.getAttribute('href'),'https://wotaku.wiki/ext/');
@@ -138,7 +229,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.equal(await manage.getByText(url,{exact:true}).count(),1,'both directories can list the same source');
     await settings.getByRole('button',{name:'Return to Browse',exact:true}).click();
     await openKotatsu();
-    const repos=workspace.locator('[data-ui="redo-repositories"]');
+    const repos=page.locator('[data-ui="redo-repositories"]');
     const repoSources=repos.locator('[data-ui="redo-repository-sources"]');
     await repos.getByRole('button',{name:/replacement\.example\.org/}).click();
     await repoSources.locator('[data-ui="reader-repository-origin"]').getByText('replacement.example.org/redo.json',{exact:true}).waitFor();
@@ -313,7 +404,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     const [resumed, untouched] = await rowPaint();
     assert.ok(resumed.alpha>=40&&resumed.alpha<=53&&untouched.alpha===0,'exact saved chapter retains its own translucent resume state: '+JSON.stringify([resumed,untouched]));
     await hero.getByRole('button',{name:'Back',exact:true}).click();
-    await workspace.getByRole('button',{name:'History',exact:true}).click();
+    await openHistory();
     const saved=workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:'Original Redo title'});
     await saved.click();
     await hero.getByRole('button',{name:'Start or resume reading',exact:true}).click();
@@ -329,7 +420,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     // without opening an arbitrary edition or jumping back to volume one.
     await page.evaluate(()=>{const f=window.__readerFixture.redoFixture;f.progress={index:1,pageCount:2,finished:true};f.volumeReset=true;f.ambiguousNext=true;});
     await hero.getByRole('button',{name:'Back',exact:true}).click();
-    await workspace.getByRole('button',{name:'History',exact:true}).click();
+    await openHistory();
     await workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:'Original Redo title'}).click();
     await hero.getByRole('heading',{name:title,exact:true}).waitFor();
     assert.equal(await details.locator('.reader-chapter-count').textContent(),'3');
@@ -378,8 +469,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='progress').length),nativeWritesBefore);
     await page.evaluate(()=>{window.__readerFixture.redoFixture.unsupportedChapter=false;});
     await browseNav.getByRole('button',{name:'Sources',exact:true}).click();
-    await openKotatsu();
-    await workspace.getByRole('button',{name:'History',exact:true}).click();
+    await openHistory();
     await workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:title}).click();
     await details.waitFor();
     await openSettings();
@@ -391,9 +481,9 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await manage.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
     await settings.getByRole('button',{name:'Return to Browse',exact:true}).click();
     await openKotatsu();
-    await workspace.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
-    assert.equal(await workspace.locator('[data-repository-source],[data-engine-source]').count(),0);
-    await workspace.getByRole('button',{name:'History',exact:true}).click();
+    await page.locator('[data-ui="redo-repositories"]').getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
+    assert.equal(await page.locator('[data-ui="redo-repositories"]').locator('[data-repository-source],[data-engine-source]').count(),0);
+    await openHistory();
     await workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:'Original Redo title'}).waitFor();
     await openSettings();
     await field.fill(replacement);
@@ -423,8 +513,9 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await page.reload({waitUntil:'domcontentloaded'});
     await page.getByText('Tsugi Original Fixture',{exact:true}).last().waitFor();
     await rail.getByRole('button',{name:'Browse',exact:true}).click();
-    await openKotatsu();
-    await workspace.getByRole('button',{name:'History',exact:true}).click();
+    await sourceList.locator(`[data-redo-source="${sourceId}"] .yomi-source-directory-main`).waitFor();
+    await page.waitForFunction(id=>!document.querySelector(`[data-redo-source="${id}"] button`).disabled,sourceId);
+    await openHistory();
     await workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:title}).click();
     await hero.getByRole('heading',{name:title,exact:true}).waitFor();
     await hero.evaluate(el=>el.closest('.tsugi-reading-content').scrollTo({top:0,behavior:'instant'}));
@@ -451,5 +542,5 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     throw error;
   } finally {await page.unrouteAll({behavior:'ignoreErrors'}); await page.close();}
   }
-  console.log('PASS: Redo pasted repository, language/compatibility filtering, failed refresh recovery, catalogue, cover, shared Reader, save/close/resume, repository removal preserves history and Suwayomi library.');
+  console.log(process.env.TSUGI_UNIFIED_SOURCES_ONLY==='1'?'PASS: Unified saved Kotatsu/Mihon list, Add/remove, catalogue return, compatible revision restart, changed-domain replacement review, shared filter, no library/install mutations (2048/440).':'PASS: Redo pasted repository, language/compatibility filtering, failed refresh recovery, catalogue, cover, shared Reader, save/close/resume, repository removal preserves history and Suwayomi library.');
 }

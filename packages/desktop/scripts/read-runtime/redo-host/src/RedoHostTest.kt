@@ -187,6 +187,148 @@ internal class RedoHostTest {
         Unit
     }
 
+    // Actual pinned Weeb Central parser, with entirely original offline HTML.
+    // Missing credits or an aggregated author string are display-only defects,
+    // not grounds to discard a valid source-local catalogue or chapter.
+    private enum class ImageFault { HTTP_403, HTTP_503, MIME, INVALID, CHALLENGE }
+    private fun weebFixture(author: String, fetchedPages: MutableList<String> = mutableListOf(),
+                            imageFault: ImageFault? = null, catalogueStatus: Int? = null): RedoSourceSession {
+        val domain = "weebcentral.com"
+        val images = "original-images.example.org"
+        val html = "text/html".toMediaType()
+        val fixture = Interceptor { chain ->
+            val request = chain.request()
+            val u = request.url
+            require(request.method == "GET" && u.isHttps)
+            if (u.host == images && u.encodedPath.endsWith(".png")) fetchedPages.add(u.encodedPath)
+            if ((u.host == images && u.encodedPath == "/first.png" && imageFault != null) ||
+                (u.host == domain && u.encodedPath == "/search/data" && catalogueStatus != null)) {
+                val code = catalogueStatus ?: when (imageFault) {
+                    ImageFault.HTTP_403, ImageFault.CHALLENGE -> 403
+                    ImageFault.HTTP_503 -> 503
+                    else -> 200
+                }
+                val mime = if (imageFault == ImageFault.INVALID) "image/png" else "text/html"
+                return@Interceptor Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                    .code(code).message("private-response-message-canary")
+                    .header("X-Private-Header", "private-header-canary")
+                    .apply { if (imageFault == ImageFault.CHALLENGE) header("cf-mitigated", "challenge") }
+                    .body("private-image-body-canary".toResponseBody(mime.toMediaType())).build()
+            }
+            val body = when (u.host to u.encodedPath) {
+                domain to "/search/data" -> """
+                    <article><section><a href="/series/original-weeb/original"><picture><img src="https://$images/cover.png"></picture></a></section>
+                    <div class="text-ellipsis truncate text-white text-center text-lg z-20 w-[90%]">Original Weeb title</div></article>
+                    <div>author: <a>$author</a></div>
+                    """.toResponseBody(html)
+                domain to "/series/original-weeb" -> """
+                    <section x-data><section><img src="https://$images/cover.png"><ul></ul></section><section><h1>Original Weeb title</h1></section></section>
+                    <div x-data><a href="/chapters/original-chapter"><span class="flex"><span>Chapter 1</span></span></a></div>
+                    """.toResponseBody(html)
+                domain to "/chapters/original-chapter/images" -> """
+                    <section x-data="scroll"><img src="https://$images/first.png"><img src="https://$images/middle.png"><img src="https://$images/last.png"></section>
+                    """.toResponseBody(html)
+                images to "/cover.png", images to "/first.png", images to "/middle.png", images to "/last.png" -> png.toResponseBody("image/png".toMediaType())
+                else -> throw IOException("Unexpected original Weeb fixture request; no live access")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("Original fixture").body(body).build()
+        }
+        return RedoSourceSession.open(DesktopLoaderContext(ParsersBundleImpl,
+            OkHttpClient.Builder().dns { throw IOException("Network disabled") }
+                .addInterceptor(RedoPublicTransport.requestPolicy()).addInterceptor(fixture).build()), "WEEBCENTRAL")
+    }
+
+    @Test
+    fun weebCatalogueIgnoresOversizedDisplayCredit(): Unit = runBlocking {
+        val title = weebFixture("Original credit ".repeat(40)).first(CatalogueMode.POPULAR).items.single()
+        assertEquals("Original Weeb title", title.title)
+        assertTrue(title.id.startsWith("WEEBCENTRAL:"))
+        assertTrue(title.authors.isEmpty())
+    }
+
+    @Test
+    fun weebAuthorlessDetailsReadFirstAndMiddleAndRestore(): Unit = runBlocking {
+        val fetched = mutableListOf<String>()
+        val initial = weebFixture("Original creator", fetched)
+        val title = initial.first(CatalogueMode.POPULAR).items.single()
+        assertEquals(listOf("Original creator"), title.authors)
+        val details = initial.details(title.id)
+        assertEquals(title.id, details.title.id)
+        assertTrue(details.title.authors.isEmpty())
+        val saved = initial.snapshot(title.id)
+        assertEquals("original-weeb", saved.locator)
+        val chapter = details.chapters.single()
+        assertEquals(3, initial.openChapter(title.id, chapter.id).count)
+        // Decode the actual original image bytes, not just page URL counts.
+        for (page in listOf(0, 1)) {
+            val image = initial.page(chapter.id, page)
+            assertEquals("image/png", image.mime)
+            assertArrayEquals(png, image.bytes)
+            val decoded = javax.imageio.ImageIO.read(image.bytes.inputStream())
+            assertEquals(16, decoded.width)
+            assertEquals(24, decoded.height)
+        }
+        initial.closeChapter(chapter.id)
+        val reopened = weebFixture("Original creator", fetched)
+        val reopenedChapter = reopened.restore(saved).chapters.single()
+        assertEquals(chapter.id, reopenedChapter.id)
+        assertEquals(3, reopened.openChapter(title.id, reopenedChapter.id).count)
+        val image = reopened.page(reopenedChapter.id, 1)
+        assertArrayEquals(png, image.bytes)
+        assertEquals(24, javax.imageio.ImageIO.read(image.bytes.inputStream()).height)
+        assertEquals(listOf("/first.png", "/middle.png", "/middle.png"), fetched)
+        Unit
+    }
+
+    private fun wireError(session: RedoSourceSession, request: JSONObject): JSONObject {
+        val raw = request.put("version", 1).put("seq", 1).toString().toByteArray(Charsets.UTF_8)
+        val input = java.io.ByteArrayOutputStream().also {
+            java.io.DataOutputStream(it).apply { writeInt(raw.size); write(raw); flush() }
+        }
+        val response = java.io.ByteArrayOutputStream()
+        RedoSessionProtocol(session).serve(input.toByteArray().inputStream(), response)
+        val output = java.io.DataInputStream(response.toByteArray().inputStream())
+        val json = JSONObject(String(output.readNBytes(output.readInt()), Charsets.UTF_8))
+        assertEquals(-1, output.read(), "No response body, image or private metadata may be emitted")
+        assertTrue(json.isNull("data"))
+        assertEquals(0, json.getInt("bodyBytes"))
+        assertFalse(json.toString().contains("private-"))
+        assertFalse(json.toString().contains("original-weeb"))
+        assertFalse(json.toString().contains("weebcentral.com"))
+        return json
+    }
+
+    @Test
+    fun imageAndHttpDiagnosticsExposeOnlyClosedReasons(): Unit = runBlocking {
+        val cases = listOf(
+            Triple(ImageFault.HTTP_403, "http-status", 403),
+            Triple(ImageFault.HTTP_503, "http-status", 503),
+            Triple(ImageFault.MIME, "unsupported-image-mime", null),
+            Triple(ImageFault.INVALID, "invalid-image", null),
+            Triple(ImageFault.CHALLENGE, "browser-verification", null),
+        )
+        for ((fault, reason, status) in cases) {
+            val session = weebFixture("Original creator", imageFault = fault)
+            val title = session.first(CatalogueMode.POPULAR).items.single()
+            val chapter = session.details(title.id).chapters.single()
+            assertEquals(3, session.openChapter(title.id, chapter.id).count)
+            val response = wireError(session, JSONObject().put("kind", "page").put("chapterId", chapter.id).put("index", 0))
+            assertEquals(reason, response.getString("error"))
+            assertEquals(status, if (response.has("httpStatus")) response.getInt("httpStatus") else null)
+            assertEquals(setOf("version", "seq", "data", "error", "bodyBytes") +
+                if (status != null) setOf("httpStatus") else emptySet(), response.keySet())
+            // Failure must not break reading another admitted page.
+            assertArrayEquals(png, session.page(chapter.id, 1).bytes)
+        }
+        // Upstream's typed HTTP failure during catalogue parsing: no raw error text/URL.
+        val catalogue = wireError(weebFixture("Original creator", catalogueStatus = 503),
+            JSONObject().put("kind", "first").put("mode", "popular").put("query", JSONObject.NULL))
+        assertEquals("http-status", catalogue.getString("error"))
+        assertEquals(503, catalogue.getInt("httpStatus"))
+        Unit
+    }
+
     @Test
     fun actualPinnedParserCatalogueDetailsChapterAndPage(): Unit = runBlocking {
         val session = RedoSourceSession.open(context(), "MANGADEX", setOf("MANGADEX"))

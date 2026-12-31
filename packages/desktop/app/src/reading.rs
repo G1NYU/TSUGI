@@ -1257,7 +1257,7 @@ fn execute(
             reader.uninstall_extension(&package)
         }
         ReadAction::ExtensionWebsiteStatus { package, version, store } => reader.extension_website_status(&package, &version, &store, stopped),
-        ReadAction::Extensions { offset, query, store, language, languages, installed, updates_only, obsolete_only, content_warning } => {
+        ReadAction::Extensions { offset, query, store, language, languages, installed, updates_only, obsolete_only, content_warning, .. } => {
             let query = query.as_deref().unwrap_or("");
             if let Some(languages) = languages {
                 reader.extensions_for_source_languages(offset, query, store.as_deref(), &languages, installed, updates_only, obsolete_only, content_warning)

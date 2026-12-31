@@ -36,7 +36,7 @@ function installNativeRegistryFixture(){
     if(!['extensions','sources','source-inventory','stores','refresh-extensions','add-store','remove-store','install-extension','update-extension','uninstall-extension','source-permissions','review-source-permissions','revoke-source-permissions','extension-website-status','catalogue'].includes(action.kind))return send(message);
     state.requests.push(action);
     switch(action.kind){
-      case 'extensions':{const chosen=rows.filter(row=>(action.installed===undefined||row.isInstalled===action.installed)&&(!action.updatesOnly||row.hasUpdate)&&(!action.store||row.storeIndexUrl===action.store));return emit(message.request,{nodes:chosen,totalCount:chosen.length,languageMetadataIncomplete:false});}
+      case 'extensions':{const chosen=rows.filter(row=>(!action.reviewedOnly||row.isInstalled||row.admission==='review-required')&&(action.installed===undefined||row.isInstalled===action.installed)&&(!action.updatesOnly||row.hasUpdate)&&(!action.store||row.storeIndexUrl===action.store));return emit(message.request,{nodes:chosen,totalCount:chosen.length,languageMetadataIncomplete:false});}
       case 'sources':case 'source-inventory':{const chosen=[{id:'0',name:'Local',lang:'all',supportsLatest:false},...sourceRows()];return emit(message.request,{nodes:chosen,totalCount:chosen.length,complete:true});}
       case 'stores':return emit(message.request,{nodes:state.stores,totalCount:state.stores.length});
       case 'refresh-extensions':return emit(message.request,{status:'refreshed',repositories:state.stores.length});
@@ -83,6 +83,10 @@ export async function verifyNativeReaderRegistryBrowser({browser,origin,installD
     await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     await select.getByRole('button',{name:'Extensions',exact:true}).click();
+    await pkg('review').waitFor();
+    assert.equal(await pkg('catalogue').count(),0);
+    assert.equal((await requests('extensions')).at(-1).reviewedOnly,true);
+    await page.getByRole('checkbox',{name:'Show all extensions (including unsupported)'}).check();
     await pkg('catalogue').getByText('Metadata only · Unsupported',{exact:true}).waitFor();
     assert.equal(await pkg('catalogue').getByRole('button',{name:'Review and install'}).isDisabled(),true);
     for(const name of ['untrusted','conflict','unknown'])assert.equal(await pkg(name).getByRole('button',{name:'Review and install'}).isDisabled(),true);

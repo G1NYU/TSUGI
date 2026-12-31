@@ -370,8 +370,10 @@ export async function verifyNativeReaderLazyKotatsuBrowser({browser,origin,insta
       await page.waitForTimeout(300);
       assert.equal(await requestCount(),afterDisclosure,'Revisiting generic repositories does not reactivate Kotatsu');
       await rail.getByRole('button',{name:'Browse',exact:true}).click();
-      await read.getByRole('group',{name:'Sources by engine'}).getByRole('button',{name:'Kotatsu sources',exact:true}).click();
-      const workspace=read.locator('[data-ui="redo-workspace"]');
+      await rail.getByRole('button',{name:'Extensions',exact:true}).click();
+      await read.getByRole('group',{name:'Extension engine'}).getByRole('button',{name:'Kotatsu',exact:true}).click();
+      await read.locator('[data-ui="kotatsu-directory-disclosure"]').getByRole('button',{name:'Source directories'}).click();
+      const workspace=read.locator('[data-ui="redo-repositories"]');
       await workspace.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
       assert.ok(await requestCount()>afterDisclosure,'Explicit Kotatsu source tab still loads actual engine request');
       await workspace.getByRole('button',{name:'Manage repositories',exact:true}).click();

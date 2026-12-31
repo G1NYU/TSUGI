@@ -118,11 +118,11 @@ impl NativeReaderState{
     /// catalog availability as install admission; no Java process is needed.
     pub(crate) fn extensions_with_catalog(&self,action:ReadAction,catalog:Option<&NativePolicyCatalog>)->Result<Value>{
         production_profile(self)?;if let Some(catalog)=catalog{catalog.verify_retained()?;}
-        let ReadAction::Extensions{offset,query,store,language,languages,installed,updates_only,obsolete_only,content_warning}=action else{return Err(NOT_READY);};
+        let ReadAction::Extensions{offset,query,store,language,languages,installed,updates_only,obsolete_only,content_warning,reviewed_only}=action else{return Err(NOT_READY);};
         let languages=languages.unwrap_or_else(||language.into_iter().collect());
         let available=|package:&str,code:i64,ids:&BTreeSet<String>|catalog.and_then(|c|c.reviewed_routes(package,code,ids));
         self.extension_catalogue_checked(offset,query.as_deref().unwrap_or(""),store.as_deref(),&languages,installed,
-            updates_only,obsolete_only,content_warning,Some(&available))
+            updates_only,obsolete_only,content_warning,Some(&available),reviewed_only)
     }
     /// Registry inventory stays native; live source capability is separately
     /// verified by the contained factory and exact durable source permission.

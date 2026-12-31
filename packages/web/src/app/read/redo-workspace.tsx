@@ -66,6 +66,7 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
   const [repositories, setRepositories] = React.useState<RedoRepositorySnapshot | null>(null);
   const [view, setView] = React.useState<View>('repositories');
   const [source, setSource] = React.useState<EngineSource | null>(null);
+  const [sourceRepository, setSourceRepository] = React.useState<string | null>(null);
   const [catalogue, setCatalogue] = React.useState<Catalogue | null>(null);
   const [catalogueRetry, setCatalogueRetry] = React.useState<{ source: EngineSource; mode: Mode; query: string; next: boolean } | null>(null);
   const [chapterRetry, setChapterRetry] = React.useState<EngineChapter | null>(null);
@@ -92,7 +93,7 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
     if (!active) {
       revision.current++;
       attempted.current = false;
-      setOpen(null); setDetails(null); setSource(null); setCatalogue(null); setCatalogueRetry(null); setChapterRetry(null); setDetailRetry(null); setSaved(null); setRepositories(null);
+      setOpen(null); setDetails(null); setSource(null); setSourceRepository(null); setCatalogue(null); setCatalogueRetry(null); setChapterRetry(null); setDetailRetry(null); setSaved(null); setRepositories(null);
       setView('repositories'); setProgress({}); setLastOpened(undefined); setError('');
     }
   }, [active]);
@@ -159,13 +160,13 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
   }
   function showCatalogueOrigin() {
     if (flight.current) return;
-    setDetails(null); setError(''); setView('repositories');
+    revision.current++; setOpen(null); setDetails(null); setError(''); setView('repositories'); setCatalogueRetry(null); setChapterRetry(null); setDetailRetry(null);
   }
   function reviewed(item: EngineSource) {
     return capability?.browse === true && !item.upstreamBroken &&
       (item.desktopReadable ?? capability.reviewedSources?.includes(item.identity.id)) === true;
   }
-  function browse(item: EngineSource, mode: Mode, query = '', next = false) {
+  function browse(item: EngineSource, mode: Mode, query = '', next = false, repository?: string | null) {
     if (!reviewed(item) || (mode === 'latest' && item.supportsLatest === false) ||
       (mode === 'search' && item.supportsSearch === false)) return Promise.resolve();
     const term = mode === 'search' ? query.trim() : '';
@@ -174,7 +175,7 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
     if (!page || (next && (!catalogue || catalogue.mode !== mode || catalogue.query !== term ||
       !sameIdentity(catalogue.result.source, item.identity)))) return Promise.resolve();
     return run(async current => {
-      setSource(item); setView('catalogue');
+      setSource(item); if(repository!==undefined)setSourceRepository(repository); setView('catalogue');
       if (!catalogue || !sameIdentity(catalogue.result.source, item.identity)) setCatalogue(null);
       setCatalogueRetry({ source: item, mode, query: term, next });
       const result = await send<EngineCatalogue>({ kind: 'catalogue', source: item.identity, page, mode, ...(term ? { query: term } : {}) });
@@ -263,7 +264,7 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
     if (!open) return;
     setProgress(previous => ({ ...previous, [open.identity.id]: { index, pageCount: open.pageCount, finished: finished || !!previous[open.identity.id]?.finished } }));
   }
-  return { capability, inventory, view, source, catalogue, saved, details, open, progress, lastOpened, readerKey, chapterCommentId, error,
+  return { capability, inventory, view, source, sourceRepository, catalogue, saved, details, open, progress, lastOpened, readerKey, chapterCommentId, error,
     busy: busy || working, reviewed, loadSources, browse, showSaved, showDetails, back, toggleLibrary, openChapter,
     repositories, repositoryAction, showCatalogueOrigin, catalogueRetry, chapterRetry, detailRetry,
     savedProgress, closeReader: () => setOpen(null) };
@@ -317,7 +318,7 @@ function chapterName(chapter: EngineChapter, index: number) {
   return t({ id: 'Chapter {number}', message: `Chapter ${number}` });
 }
 
-export function RedoRepositoryPane({ workspace: w, manage = false, onManage, enabledLanguages = [] }: { workspace: Workspace; manage?: boolean; onManage?: () => void; enabledLanguages?: readonly string[] }) {
+export function RedoRepositoryPane({ workspace: w, manage = false, onManage, onBrowse, onAdd, isAdded, enabledLanguages = [] }: { workspace: Workspace; manage?: boolean; onManage?: () => void; onBrowse?: (source:EngineSource,repository:string)=>void; onAdd?: (source:EngineSource)=>void; isAdded?: (source:EngineSource)=>boolean; enabledLanguages?: readonly string[] }) {
   // Managed directories are persisted by the native engine, not seeded from the
   // bundled parser inventory. A removed directory stays removed on re-entry.
   const attempted = React.useRef(false);
@@ -404,9 +405,10 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
         const source=actualSource(row.parserId);
         const pageSupport=sourcePageSupport(available(row) ? source : undefined);
         return <div key={currentPage*SOURCE_PAGE+index} className="tsugi-read-row flex-wrap gap-3">
-          <button type="button" data-repository-source={row.name} className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={w.busy||!available(row)} onClick={()=>{if(source)void w.browse({...source,lang:row.lang},'popular');}}>
+          <button type="button" data-repository-source={row.name} className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={w.busy||!available(row)} onClick={()=>{if(source){if(onBrowse)onBrowse({...source,lang:row.lang},selected.summary.url);else void w.browse({...source,lang:row.lang},'popular','',false,selected.summary.url);}}}>
             <SourceIcon/><span className="min-w-0 flex-1"><span className="block break-words font-medium">{row.name}</span><small className="text-[--tsugi-muted]">{languageLabel(row.lang)} · {row.contentType}</small>{pageSupport&&<small data-page-support={source?.pageSupport} className="block text-[--tsugi-muted]">{pageSupport}</small>}</span><LanguageBadge code={row.lang}/><BrushRight aria-hidden className="shrink-0"/>
           </button>
+          {source&&available(row)&&onAdd&&<button type="button" className="tsugi-read-action" disabled={w.busy||isAdded?.(source)} onClick={()=>onAdd(source)}>{isAdded?.(source)?<Trans id="Added">Added</Trans>:<Trans id="Add source">Add source</Trans>}</button>}
           {row.upstreamBroken ? <ExtensionHealthBadge status="upstream-broken" /> : <span className="text-xs text-[--tsugi-muted]">{available(row)?<Trans id="Parser matched · Live status unknown">Parser matched · Live status unknown</Trans>:row.matchStatus==='ambiguous'?<Trans id="Multiple parser matches">Multiple parser matches</Trans>:row.matchStatus==='unsupported'?<Trans id="Unsupported on desktop">Unsupported on desktop</Trans>:<Trans id="Parser not available">Parser not available</Trans>}</span>}
         </div>;
       })}
@@ -416,7 +418,7 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
   </section>;
 }
 
-export function RedoBrowser({ workspace: w, visible, onManage, onWebSources, enabledLanguages = [], header }: { header: React.ReactNode; workspace: Workspace; visible: boolean; onManage: () => void; onWebSources?: () => void; enabledLanguages?: readonly string[] }) {
+export function RedoBrowser({ workspace: w, visible, onManage, onWebSources, onReturnToSources, enabledLanguages = [], header }: { onReturnToSources?: () => void; header: React.ReactNode; workspace: Workspace; visible: boolean; onManage: () => void; onWebSources?: () => void; enabledLanguages?: readonly string[] }) {
   const [query, setQuery] = React.useState('');
   const card = (row: {identity: ReaderIdentity<'manga'>; title: string}, saved?: SavedRow) =>
     <button type="button" className="tsugi-manga-card" key={row.identity.id} disabled={w.busy} onClick={() => void w.showDetails(row.identity,saved)}>
@@ -441,21 +443,21 @@ export function RedoBrowser({ workspace: w, visible, onManage, onWebSources, ena
     <RedoDetails key={w.details.title.identity.id} workspace={w} details={w.details} visible={visible} header={<>{header}{feedback}</>}/>
   </section>;
   return <section data-ui="redo-workspace">
-    <div className="tsugi-reading-list-header">
-      <h2 className="text-xl font-semibold"><Trans id="Kotatsu sources">Kotatsu sources</Trans></h2>
+    {w.view !== 'catalogue' && <div className="tsugi-reading-list-header">
+      <h2 className="text-xl font-semibold"><Trans id="Kotatsu collection">Kotatsu collection</Trans></h2>
       <nav className="tsugi-hub-source-filters flex flex-wrap gap-2" aria-label={t({ id: 'Kotatsu sections', message: 'Kotatsu sections' })}>
-        <button type="button" aria-pressed={w.view === 'repositories'} disabled={w.busy} onClick={()=>void w.repositoryAction('repositories')}><Trans id="Source directories">Source directories</Trans></button>
+        <button type="button" disabled={w.busy} onClick={onReturnToSources??w.showCatalogueOrigin}><Trans id="Sources">Sources</Trans></button>
         {w.capability?.library && <><button type="button" aria-pressed={w.view === 'library'} disabled={w.busy} onClick={() => void w.showSaved('library')}><Trans id="Library">Library</Trans></button>
         <button type="button" aria-pressed={w.view === 'history'} disabled={w.busy} onClick={() => void w.showSaved('history')}><Trans id="History">History</Trans></button></>}
       </nav>
-    </div>
+    </div>}
     {feedback}
     {w.view === 'repositories' ? <RedoRepositoryPane workspace={w} onManage={onManage} enabledLanguages={enabledLanguages}/> : w.view === 'catalogue' && w.source ? <section data-ui="redo-catalogue">
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <DetailBackButton disabled={w.busy} onClick={w.showCatalogueOrigin} label={t({id:"Back",message:"Back"})}/>
+        <DetailBackButton disabled={w.busy} onClick={onReturnToSources??w.showCatalogueOrigin} label={t({id:"Sources",message:"Sources"})}/>
         <div className="mr-auto min-w-0">
           <h3 className="text-xl font-semibold">{w.source.name}</h3>
-          {w.repositories?.selected && <ReaderRepositoryOrigin index={w.repositories.selected.summary.url}/>}
+          {w.sourceRepository && <ReaderRepositoryOrigin index={w.sourceRepository}/>}
           {sourcePageSupport(w.source)&&<p data-page-support={w.source.pageSupport} className="mt-1 text-xs text-[--tsugi-muted]">{sourcePageSupport(w.source)}</p>}
         </div>
         <LanguageBadge code={w.source.lang}/>
