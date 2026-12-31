@@ -94,7 +94,11 @@ fn actual_generic_comicgrowl_selected_source(){
         if let Ok(bytes)=result {let v:Value=serde_json::from_slice(&bytes).map_err(|_|"locked shape")?;assert!(v["pages"].as_array().is_none_or(|a|a.is_empty()),"locked source must not return readable pages");}
         eprintln!("COMICGROWL_SELECTED_LOCKED_SIBLING_UNREADABLE");Ok(())
     })();
-    host.close().expect("selected source Job must reap");result.expect("selected-source authored route failed");drop(broker);drop(passive);no_activation(&state);drop(state);drop(runtime);
+    host.close().expect("selected source Job must reap");result.expect("selected-source authored route failed");
+    // The verified selected factory witness owns a cloned, delete-denying JAR
+    // handle. Release it only after the actual source Job has been reaped and
+    // all selected-source assertions passed, before exact disposable cleanup.
+    drop(witness);drop(broker);drop(passive);no_activation(&state);drop(state);drop(runtime);
     assert_eq!(fs::read_to_string(&marker).unwrap(),token);assert_eq!(fs::read(&sentinel).unwrap(),b"unchanged sibling");
     let mut budget=(0,0);safe_owned_tree(&profile,&mut budget,64*1024*1024);fs::remove_dir_all(&profile).unwrap();
     let mut budget=(0,0);safe_owned_tree(&owned_runtime,&mut budget,512*1024*1024);fs::remove_dir_all(&owned_runtime).unwrap();
