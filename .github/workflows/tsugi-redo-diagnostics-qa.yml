@@ -6,9 +6,9 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: '473f920f77aa119cb14d7363170ce21f7751a072'
-  PRODUCT_TREE: '8c5b63fbf990557af9de6c7e38381d160869d3ca'
-  PRODUCT_PARENT: 'ce7bf6958829463ce224df000db6424624e1051f'
+  PRODUCT_SOURCE: '2cad5ff9c8f75c03a63da4138e21a0316f5e0829'
+  PRODUCT_TREE: '0bdeb43988ea5e89425caf111dfefdca2700a433'
+  PRODUCT_PARENT: '81412f2736e497ffc8ab79197e66bc0ccde675a0'
   PUBLIC_BASE: 'cae1d31e1a1321c03dc109e8d0db364d9d294e97'
 jobs:
   redo:
@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 5
+          fetch-depth: 7
       - name: Require exact reviewed host source and QA-only marker
         shell: bash
         run: |
@@ -167,7 +167,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 5
+          fetch-depth: 7
       - name: Require exact reviewed host source and QA-only marker
         shell: bash
         run: |
@@ -219,7 +219,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 5
+          fetch-depth: 7
       - name: Require exact reviewed host source and QA-only marker
         shell: bash
         run: |
