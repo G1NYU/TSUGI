@@ -6,8 +6,9 @@ permissions:
   contents: read
   actions: read
 env:
-  PRODUCT_SOURCE: '9d2c2a252d2af4d0ed69dc029bd3237e68523946'
-  PRODUCT_TREE: '6b70603f0d90c6ce0bf9ed93673be0bd1782fde3'
+  PRODUCT_SOURCE: '473f920f77aa119cb14d7363170ce21f7751a072'
+  PRODUCT_TREE: '8c5b63fbf990557af9de6c7e38381d160869d3ca'
+  PRODUCT_PARENT: 'ce7bf6958829463ce224df000db6424624e1051f'
   PUBLIC_BASE: 'cae1d31e1a1321c03dc109e8d0db364d9d294e97'
 jobs:
   redo:
@@ -25,15 +26,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 5
       - name: Require exact reviewed host source and QA-only marker
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$PRODUCT_SOURCE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_TREE" =~ ^[0-9a-f]{40}$ && "$PUBLIC_BASE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PRODUCT_SOURCE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_TREE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_PARENT" =~ ^[0-9a-f]{40}$ && "$PUBLIC_BASE" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD^)" = "$PRODUCT_SOURCE"
           test "$(git rev-parse "$PRODUCT_SOURCE^{tree}")" = "$PRODUCT_TREE"
-          test "$(git rev-parse "$PRODUCT_SOURCE^")" = "$PUBLIC_BASE"
+          test "$(git rev-parse "$PRODUCT_SOURCE^")" = "$PRODUCT_PARENT"
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/tsugi-redo-diagnostics-qa.yml'
           git diff --exit-code "$PUBLIC_BASE" "$PRODUCT_SOURCE" -- pnpm-lock.yaml packages/desktop/Cargo.lock
       - uses: actions/checkout@v7
@@ -166,15 +167,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 5
       - name: Require exact reviewed host source and QA-only marker
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$PRODUCT_SOURCE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_TREE" =~ ^[0-9a-f]{40}$ && "$PUBLIC_BASE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PRODUCT_SOURCE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_TREE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_PARENT" =~ ^[0-9a-f]{40}$ && "$PUBLIC_BASE" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD^)" = "$PRODUCT_SOURCE"
           test "$(git rev-parse "$PRODUCT_SOURCE^{tree}")" = "$PRODUCT_TREE"
-          test "$(git rev-parse "$PRODUCT_SOURCE^")" = "$PUBLIC_BASE"
+          test "$(git rev-parse "$PRODUCT_SOURCE^")" = "$PRODUCT_PARENT"
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/tsugi-redo-diagnostics-qa.yml'
           git diff --exit-code "$PUBLIC_BASE" "$PRODUCT_SOURCE" -- pnpm-lock.yaml packages/desktop/Cargo.lock
       - uses: actions/checkout@v7
@@ -218,15 +219,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 5
       - name: Require exact reviewed host source and QA-only marker
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$PRODUCT_SOURCE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_TREE" =~ ^[0-9a-f]{40}$ && "$PUBLIC_BASE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PRODUCT_SOURCE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_TREE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_PARENT" =~ ^[0-9a-f]{40}$ && "$PUBLIC_BASE" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD^)" = "$PRODUCT_SOURCE"
           test "$(git rev-parse "$PRODUCT_SOURCE^{tree}")" = "$PRODUCT_TREE"
-          test "$(git rev-parse "$PRODUCT_SOURCE^")" = "$PUBLIC_BASE"
+          test "$(git rev-parse "$PRODUCT_SOURCE^")" = "$PRODUCT_PARENT"
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/tsugi-redo-diagnostics-qa.yml'
           git diff --exit-code "$PUBLIC_BASE" "$PRODUCT_SOURCE" -- pnpm-lock.yaml packages/desktop/Cargo.lock
       - uses: actions/checkout@v7
