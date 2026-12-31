@@ -192,6 +192,7 @@ impl Fixture {
                 assert_eq!(headers.get("user-agent").map(String::as_str),Some("TSUGI Reader"));
                 for key in ["authorization","cookie","proxy-authorization","x-api-key","sec-fetch-site","sec-fetch-mode","sec-fetch-dest","sec-fetch-user","sec-ch-ua","sec-ch-ua-mobile","sec-ch-ua-platform","cache-control","pragma"] {assert!(!headers.contains_key(key));}
                 assert_eq!(headers.contains_key("referer"),plan.required_headers.iter().any(|(key,_)|key=="referer"));
+                assert_eq!(headers.contains_key("origin"),plan.required_headers.iter().any(|(key,_)|key=="origin"));
                 for (key,value) in plan.required_headers {assert_eq!(headers.get(&key),Some(&value));}
                 let length=headers.get("content-length").map(|v|v.parse::<usize>().unwrap()).unwrap_or(0);
                 assert_eq!(length,plan.body.len());let mut b=vec![0;length];tls.read_exact(&mut b).unwrap();assert_eq!(b,plan.body);
@@ -1016,4 +1017,33 @@ fn expanded_reviewed_catalog_exact_source_shapes_and_no_implicit_media(){
         }
         println!("BROKER_EXPANDED_PINNED_SOURCE_ROUTE_SHAPE_OK {name}");
     }
+}
+
+
+#[cfg(feature="native-reader-experiment")]
+#[test]
+fn web_captured_page_slots_real_owned_tls_no_redirect_or_credentials(){
+    let home=format!("https://{HOST}/");let chapter=format!("https://{HOST}/chapter/1");
+    let binding=web_chapter::PageBinding::from_native("0123456789abcdef0123456789abcdef",&home,&chapter,&chapter,1).unwrap();
+    let raw=serde_json::json!({"page":chapter,"login":false,"blocked":false,"truncated":false,
+        "urls":[format!("https://{HOST}/p/a.png"),format!("https://{HOST}/p/b.png"),format!("https://{HOST}/p/a.png"),format!("https://{HOST}/p/c.png")]}).to_string();
+    let mut session=web_chapter::PageSession::from_child_capture(binding.clone(),&raw).unwrap();
+    let summary=session.summary();
+    let mut png=std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(2,2).write_to(&mut png,image::ImageFormat::Png).unwrap();
+    let png=png.into_inner();
+    let plans=vec![
+        plan("GET /p/a.png HTTP/1.1","200 OK","Content-Type: image/png\r\nSet-Cookie: fixture=do-not-forward\r\n",&png),
+        plan("GET /p/b.png HTTP/1.1","302 Found","Location: https://127.0.0.1/forbidden.png\r\n",b""),
+        plan("GET /p/a.png HTTP/1.1","200 OK","Content-Type: image/png\r\n",&png),
+        plan("GET /p/c.png HTTP/1.1","200 OK","Content-Type: image/png\r\n",b"\x89PNG\r\n\x1a\nnot a decoded image")
+    ];
+    let fixture=Fixture::start(plans);let stop=AtomicBool::new(false);
+    let read=|session:&mut web_chapter::PageSession,index|session.read_page_with(&binding,&summary.session,index,&stop,|h,d,l|fixture.agent(h,d,l));
+    assert!(matches!(read(&mut session,4),Err(Failure::Rejected)));
+    let first=read(&mut session,0).unwrap();assert_eq!(first.mime,"image/png");assert_eq!(first.bytes,png);
+    assert!(matches!(read(&mut session,1),Err(Failure::Rejected)));
+    let repeated=read(&mut session,2).unwrap();assert_eq!(repeated.bytes,png);
+    assert!(matches!(read(&mut session,3),Err(Failure::UnsupportedContent)));
+    fixture.finish(4);
 }

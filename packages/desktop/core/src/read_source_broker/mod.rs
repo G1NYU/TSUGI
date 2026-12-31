@@ -616,6 +616,8 @@ impl BrokerOperation<'_>{
     }
 }
 
+#[cfg(feature="native-reader-experiment")]
+pub mod web_chapter;
 pub(crate) mod profiles;
 pub(crate) mod manifest;
 #[cfg(test)]
