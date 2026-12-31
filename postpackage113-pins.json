@@ -10,8 +10,8 @@
     "commit": "cae1d31e1a1321c03dc109e8d0db364d9d294e97",
     "source_parent": "739ef7af26cf3937ca4a8bbcbe0b5d5d291b9e0c",
     "ref": "refs/heads/research/tsugi-1.1.13-test",
-    "setup_sha256": null,
-    "zip_sha256": null,
+    "setup_sha256": "8d3da1c761134c744c440e25aa072d1eeb7681386623369c68bea7513c54a078",
+    "zip_sha256": "8898f4b8e907861ef7f40b51345e67db2927bcd9cd0772b68f6d3ca60b2662a0",
     "exe_sha256": "0200a4ff7cdad65587365861e9e0490cf183d92cc31769474820597b4dc2de48",
     "native": {
       "id": 18338512484,
@@ -40,7 +40,7 @@
     "tree": "4d96180e94cc7d5bfe5868f129b8ebb526cb9d6b",
     "source_tree": "fdf4f9d2a9007f23183ea14f3330eecf91668d7e",
     "run_attempt": 1,
-    "inner_hashes_from_pinned_outer": true
+    "inner_hashes_from_pinned_outer": false
   },
   "old_driver": {
     "id": 18278521887,

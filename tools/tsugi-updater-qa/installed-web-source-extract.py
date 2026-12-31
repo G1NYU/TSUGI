@@ -47,7 +47,12 @@ with zipfile.ZipFile(root/'package.zip') as z:
     assert inputs["research_only"] is True and inputs["fresh_native_and_renderer"] is True
     assert "recovery_manifest_sha256" not in inputs
     for alias,key in [("native","native"),("helper","helper"),("renderer","renderer"),("browser","browser_evidence")]:
-        check_fields(inputs,{key+"_artifact":pins[alias]["id"],key+"_digest":pins[alias]["digest"]})
+        check_fields(inputs,{key+"_artifact":pins[alias]["id"]})
+        # upload-artifact emits bare 64-hex; the REST metadata uses sha256:.
+        # Accept only those two exact spellings of the independently pinned hash.
+        digest=pins[alias]["digest"]
+        assert re.fullmatch(r"sha256:[0-9a-f]{64}",digest)
+        assert inputs[key+"_digest"] in (digest,digest.removeprefix("sha256:")), f"Candidate receipt mismatch: {key}_digest"
     app=jread(z,"NATIVE-READER-BUILD-RECEIPT.json")
     check_fields(app,{**expected,"run_id":pins["run"],"run_attempt":pins["run_attempt"],"exe_sha256":pins["exe_sha256"],"architecture":"windows-x64","redo_artifact":18328947971,"redo_manifest_sha256":redo,"runtime_artifact":18260861785,"runtime_manifest_sha256":runtime,"policy_catalog_sha256":policy,"renderer_artifact":pins["renderer"]["id"],"renderer_artifact_sha256":pins["renderer"]["digest"].removeprefix("sha256:"),"renderer_source_commit":pins["commit"]})
     assert app["renderer_pending"] is False
