@@ -313,7 +313,11 @@ impl ManifestSourceBroker{
         let seed=Route{host:public_url(seed_host)?.host_str().ok_or(Failure::Rejected)?.to_owned(),path:"/".into(),
             methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Document,max_response:MAX_DOCUMENT,
             referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None,expected_query:Some(BTreeMap::new())};
-        let policy=Policy::new(&d.source.to_string(),vec![seed],vec![],Duration::from_millis(d.spec.rate_ms))?;
+        // Already approved metadata hosts only. Canonical request admission
+        // can discard a publisher's inert exact root Referer, but never
+        // transmit it, accept another origin, or allow an additional route.
+        let referrer_hosts=metadata.iter().map(|o|Ok(public_url(o)?.host_str().ok_or(Failure::Rejected)?.to_owned())).collect::<Result<Vec<_>,Failure>>()?;
+        let policy=Policy::new(&d.source.to_string(),vec![seed],referrer_hosts,Duration::from_millis(d.spec.rate_ms))?;
         let rate=SourceRate::new(&policy);
         // No publicly reusable seed route: only exact per-operation resolved routes below.
         let broker=SourceBroker{source:d.source,package_sha256:d.package_sha256,approved:Vec::new(),policy,rate,active:AtomicBool::new(false)};

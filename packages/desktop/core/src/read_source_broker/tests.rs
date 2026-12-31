@@ -795,10 +795,19 @@ fn declarative_catalog_descriptor_exact_native_target_and_no_redirect(){
     let raw=format!("{origin}/catalogue?sort=popular&page=1");
     assert_eq!(op.broker.policy.route(&raw,Method::Get).unwrap().0.as_str(),format!("{origin}/catalogue?page=1&sort=popular"));
     assert!(op.broker.policy.route(&raw.replace("page=1","page=2"),Method::Get).is_err());
+    let (_,route)=op.broker.policy.route(&raw,Method::Get).unwrap();
+    let root_ref=Header{name:"Referer".into(),value:format!("{origin}/")};
+    assert!(clean_headers(&op.broker.policy,route,Method::Get,&[root_ref],&[]).unwrap().iter().all(|(k,_)|!k.eq_ignore_ascii_case("referer")));
+    for (name,value) in [("Referer",origin.clone()),("Referer",format!("{origin}/chapter/private")),("Referer",format!("{origin}/?token=forbidden")),
+        ("Referer","https://other.example.com/".into()),("Referer","https://127.0.0.1/".into()),("Origin",origin.clone())]{
+        assert!(clean_headers(&op.broker.policy,route,Method::Get,&[Header{name:name.into(),value}],&[]).is_err());
+    }
+    let mut cross=op.broker.policy.clone();cross.referrer_hosts.push("other.example.com".into());
+    assert!(clean_headers(&cross,route,Method::Get,&[Header{name:"Referer".into(),value:"https://other.example.com/".into()}],&[]).is_err());
     let mut exact=plan("GET /catalogue?page=1&sort=popular HTTP/1.1","200 OK","Content-Type: application/json\r\n",b"{}");
     exact.required_headers=vec![("accept".into(),"application/json,text/html,text/plain,application/xhtml+xml".into())];
     let f=Fixture::start_for(HOST,vec![exact]);
-    let meta=profile_meta(&actor,1,&raw,serde_json::json!([{"name":"Accept","value":"fixture arbitrary"}]));
+    let meta=profile_meta(&actor,1,&raw,serde_json::json!([{"name":"Accept","value":"fixture arbitrary"},{"name":"Referer","value":format!("{origin}/")} ]));
     let callback=callback_frame(&actor,1,ReaderOp::Catalogue,1,&meta,&[]);
     let reply=op.callback_with(&actor,&callback,&cancel,|h,d,l|f.agent(h,d,l)).unwrap();assert_eq!(reply.refusal,None);f.finish(1);
     let f=Fixture::start_for(HOST,vec![plan("GET /catalogue?page=1&sort=popular HTTP/1.1","302 Found","Location: /catalogue?page=1&sort=popular\r\n",b"")]);
@@ -821,7 +830,13 @@ fn declarative_catalog_descriptor_exact_native_target_and_no_redirect(){
     fn stored_manifest(pages:&[serde_json::Value])->StoredPageLocator<'_>{StoredPageLocator{source:42,package_sha256:[7;32],generation:7,manga_handle:11,chapter_handle:22,
         manga_locator:"/manga/title-a",chapter_locator:"/chapter/ch-a",manifest_digest:[6;32],pages,slot:0}}
     let op=broker.begin_exact_page_image(actor.clone(),5,stored_manifest(&pages),deadline).unwrap();
-    assert!(op.broker.policy.route(&first,Method::Get).is_ok()&&op.broker.policy.route(&adjacent,Method::Get).is_err());drop(op);
+    assert!(op.broker.policy.route(&first,Method::Get).is_ok()&&op.broker.policy.route(&adjacent,Method::Get).is_err());
+    let (_,route)=op.broker.policy.route(&first,Method::Get).unwrap();
+    assert!(clean_headers(&op.broker.policy,route,Method::Get,&[Header{name:"Referer".into(),value:format!("{origin}/")}],&[]).unwrap().iter().all(|(k,_)|!k.eq_ignore_ascii_case("referer")));
+    for value in [origin.clone(),format!("{origin}/images/ch-a/"),"https://other.example.com/".into(),"http://127.0.0.1/".into()]{
+        assert!(clean_headers(&op.broker.policy,route,Method::Get,&[Header{name:"Referer".into(),value}],&[]).is_err());
+    }
+    drop(op);
     for url in [format!("{origin}/logout"),format!("{origin}/images/ch-a/logout"),format!("{first}?token=x"),"https://other.example.com/images/ch-a/1.png".into()]{
         let rows=[serde_json::json!({"index":0,"imageUrl":url})];
         assert!(broker.begin_exact_page_image(actor.clone(),6,stored_manifest(&rows),deadline).is_err());
