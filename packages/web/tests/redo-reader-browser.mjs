@@ -54,7 +54,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
       localStorage.setItem('tsugi-reader-preferences',JSON.stringify({mode:'single',rtl:false,resume:true}));
       window.__readerFixture.enableChapterDiscussionFixture();
       const failedCover=sessionStorage.getItem('tsugi-fixture-failed-cover')==='yes';
-      window.__readerFixture.redoFixture={saved:failedCover,progress:failedCover?{index:1,pageCount:2,finished:true}:null,active:null,sourceId:'ORIGINAL_HTML',testOrigins:true,alternateRelease:true,...(failedCover?{failCover:true,repoUrls:['https://directory.example.org/kotatsu.json']}: {})};
+      window.__readerFixture.redoFixture={saved:failedCover,progress:failedCover?{index:1,pageCount:2,finished:true}:null,active:null,sourceId:'ORIGINAL_HTML',testOrigins:true,alternateRelease:true,pageSupport:failedCover?'conditional-images':'viewer-required',...(failedCover?{failCover:true,repoUrls:['https://directory.example.org/kotatsu.json']}: {})};
       window.__readerFixture.stores.push({name:'Keiyoushi',indexUrl:'https://keiyoushi.example.org/index.min.json'},{name:'Reader community',indexUrl:'https://community.example.org/reader/index.min.json'});
     }.toString()+')();'});
     await page.goto(origin,{waitUntil:'domcontentloaded'});
@@ -148,9 +148,11 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await repoMangaDex.waitFor();
     await repoSources.locator('[data-ui="reader-repository-origin"]').getByText('directory.example.org/kotatsu.json',{exact:true}).waitFor();
     assert.ok(await repoMangaDex.isEnabled());
+    await repoMangaDex.locator('[data-page-support="viewer-required"]').getByText('Chapter uses website viewer',{exact:true}).waitFor();
     assert.equal(await repoMangaDex.locator('[data-source-language]').getAttribute('data-source-language'),'all');
     const french=repoSources.locator('[data-repository-source="Original French"]');
     assert.ok(await french.isDisabled());
+    assert.equal(await french.locator('[data-page-support]').count(),0,'unknown page support has no warning');
     const matched=repoSources.getByRole('checkbox',{name:'Only sources with a matching parser'});
     await matched.check();
     assert.equal(await french.count(),0);
@@ -167,6 +169,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     const catalogue=workspace.locator('[data-ui="redo-catalogue"]');
     const card=catalogue.locator('.tsugi-manga-card').filter({hasText:'Original Redo title'});
     await card.waitFor();
+    await catalogue.locator('[data-page-support="viewer-required"]').getByText('Chapter uses website viewer',{exact:true}).waitFor();
     await catalogue.locator('[data-ui="reader-repository-origin"]').getByText('directory.example.org/kotatsu.json',{exact:true}).waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`redo-catalogue-origin-${width}.png`),animations:'disabled'});
     await catalogue.getByRole('button',{name:'More results',exact:true}).click();
@@ -199,6 +202,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     });
     assert.ok(Object.values(edges).every(value=>Math.abs(value)<=1),'Kotatsu artwork fills the window behind the rail and header '+JSON.stringify(edges));
     const inspector=details.locator('.reader-series-inspector');
+    await hero.locator('[data-page-support="viewer-required"]').getByText('Chapter uses website viewer',{exact:true}).waitFor();
     await hero.locator('.reader-series-ratings strong').filter({hasText:'8.22/10'}).waitFor();
     await hero.locator('.reader-series-ratings strong').filter({hasText:'83/100'}).waitFor();
     assert.ok(await hero.locator('[data-provider-mark="kotatsu"]').evaluate(img=>img.complete&&img.naturalWidth>0));
@@ -374,6 +378,11 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.equal(await artwork.locator('img').getAttribute('src'),banner);
     assert.ok(await artwork.locator('img').evaluate(img=>img.complete&&img.naturalWidth===1600));
     assert.equal(await hero.locator('.tsugi-manga-cover img').count(),0,'failed cover did not impersonate a source image');
+    await hero.locator('[data-page-support="conditional-images"]').getByText('Some chapter images may not be supported',{exact:true}).waitFor();
+    const placeholder=hero.getByRole('img',{name:title,exact:true});
+    await placeholder.waitFor();
+    assert.equal(await placeholder.locator('span').isVisible(),width>560,'compact fallback portrait is icon-only; full heading and accessible name remain');
+    assert.ok(await hero.getByRole('heading',{name:title,exact:true}).isVisible());
     if(screenshotDir) {
       await hero.evaluate(el=>el.closest('.tsugi-reading-content').scrollTo({top:0,behavior:'instant'}));
       await page.screenshot({path:join(screenshotDir,`kotatsu-fallback-${width}.png`),animations:'disabled'});

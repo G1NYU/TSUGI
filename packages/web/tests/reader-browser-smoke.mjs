@@ -641,7 +641,7 @@ readerSmoke: try {
               data=repositories(null);
             } else if (q.kind === 'source-inventory' && q.engine === engine) {
               const nodes = [[sourceId,sourceName,'en'],['FRENCH','Fixture French','fr'],['PORTUGUESE','Fixture Portuguese','pt-BR'],['UNKNOWN','Fixture unknown',''],['MULTILINGUAL','Fixture multilingual','all']]
-                .map(([id,name,lang]) => ({ identity:identity('source',id), name,lang,displayName:null,supportsLatest:null,isConfigurable:null,contentWarning:null,contentType:'MANGA',upstreamBroken:false, ...(f.sourceId ? {desktopReadable:id===sourceId,supportsSearch:id===sourceId} : {}) }));
+                .map(([id,name,lang]) => ({ identity:identity('source',id), name,lang,displayName:null,supportsLatest:null,isConfigurable:null,contentWarning:null,contentType:'MANGA',upstreamBroken:false, ...(f.sourceId ? {desktopReadable:id===sourceId,supportsSearch:id===sourceId,...(id===sourceId&&f.pageSupport ? {pageSupport:f.pageSupport}: {})} : {}) }));
               data = { engine,nodes,totalCount:nodes.length,complete:true };
             } else if (q.kind === 'catalogue' && same(q.source,'source',sourceId) && [1,2].includes(q.page)) {
               if(f.failCatalogue)error='Fixture catalogue failure';else data = { engine,source:q.source,items:q.page===1?[title]:[],nextPage:q.page===1?2:null };

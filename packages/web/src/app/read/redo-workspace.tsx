@@ -265,6 +265,10 @@ function languageLabel(code: string) {
 function LanguageBadge({ code }: { code: string }) {
   return <span className="tsugi-search-language shrink-0" title={languageLabel(code)} data-source-language={code}>{code ? code.toUpperCase() : '?'}</span>;
 }
+function sourcePageSupport(source?: EngineSource | null) {
+  if (source?.pageSupport === 'viewer-required') return t({id:'Chapter uses website viewer',message:'Chapter uses website viewer'});
+  if (source?.pageSupport === 'conditional-images') return t({id:'Some chapter images may not be supported',message:'Some chapter images may not be supported'});
+}
 function EngineCover({ identity, title, visible, hero, author }: { hero?: boolean; author?: string; identity: ReaderIdentity<'manga'>; title: string; visible: boolean }) {
   const box = React.useRef<HTMLDivElement>(null);
   const [url, setUrl] = React.useState('');
@@ -290,7 +294,7 @@ function EngineCover({ identity, title, visible, hero, author }: { hero?: boolea
     {hero && <SeriesBackdrop identity={{title,author}} active={visible} cover={url && !failed ? {url,provider:'source',kind:'cover'} : failed ? null : undefined}/>}
     <div ref={box} className="tsugi-manga-cover">{url && !failed
     ? <img src={url} alt="" decoding="async" data-cover-origin="source" onError={() => setFailed(true)}/>
-    : <span className="yomi-cover-fallback" aria-hidden="true"><BrushBook/><span>{title}</span></span>}</div>
+    : <span className="yomi-cover-fallback" role={hero ? "img" : undefined} aria-label={hero ? title : undefined} aria-hidden={hero ? undefined : true}><BrushBook aria-hidden/><span aria-hidden="true">{title}</span></span>}</div>
   </>;
 }
 function chapterName(chapter: EngineChapter, index: number) {
@@ -384,9 +388,10 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
       <p className="mb-3 text-xs text-[--tsugi-muted]" role="status">{matches.length} / {rows.length} <Trans id="sources shown">sources shown</Trans></p>
       {matches.slice(currentPage*SOURCE_PAGE,(currentPage+1)*SOURCE_PAGE).map((row,index)=>{
         const source=actualSource(row.parserId);
+        const pageSupport=sourcePageSupport(available(row) ? source : undefined);
         return <div key={currentPage*SOURCE_PAGE+index} className="tsugi-read-row flex-wrap gap-3">
           <button type="button" data-repository-source={row.name} className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={w.busy||!available(row)} onClick={()=>{if(source)void w.browse({...source,lang:row.lang},'popular');}}>
-            <SourceIcon/><span className="min-w-0 flex-1"><span className="block break-words font-medium">{row.name}</span><small className="text-[--tsugi-muted]">{languageLabel(row.lang)} · {row.contentType}</small></span><LanguageBadge code={row.lang}/><BrushRight aria-hidden className="shrink-0"/>
+            <SourceIcon/><span className="min-w-0 flex-1"><span className="block break-words font-medium">{row.name}</span><small className="text-[--tsugi-muted]">{languageLabel(row.lang)} · {row.contentType}</small>{pageSupport&&<small data-page-support={source?.pageSupport} className="block text-[--tsugi-muted]">{pageSupport}</small>}</span><LanguageBadge code={row.lang}/><BrushRight aria-hidden className="shrink-0"/>
           </button>
           {row.upstreamBroken ? <ExtensionHealthBadge status="upstream-broken" /> : <span className="text-xs text-[--tsugi-muted]">{available(row)?<Trans id="Parser matched · Live status unknown">Parser matched · Live status unknown</Trans>:row.matchStatus==='ambiguous'?<Trans id="Multiple parser matches">Multiple parser matches</Trans>:row.matchStatus==='unsupported'?<Trans id="Unsupported on desktop">Unsupported on desktop</Trans>:<Trans id="Parser not available">Parser not available</Trans>}</span>}
         </div>;
@@ -431,6 +436,7 @@ export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages 
         <div className="mr-auto min-w-0">
           <h3 className="text-xl font-semibold">{w.source.name}</h3>
           {w.repositories?.selected && <ReaderRepositoryOrigin index={w.repositories.selected.summary.url}/>}
+          {sourcePageSupport(w.source)&&<p data-page-support={w.source.pageSupport} className="mt-1 text-xs text-[--tsugi-muted]">{sourcePageSupport(w.source)}</p>}
         </div>
         <LanguageBadge code={w.source.lang}/>
         <button className="tsugi-read-action" disabled={w.busy} aria-pressed={w.catalogue?.mode === 'popular'} onClick={() => void w.browse(w.source!,'popular')}><Trans id="Popular">Popular</Trans></button>
@@ -476,6 +482,7 @@ function RedoDetails({ workspace: w, details, visible, header }: { header: React
   const sourceId = details.title.identity.id.split(':')[0];
   const source = w.source?.identity.id === sourceId ? w.source : w.inventory?.nodes.find(row => row.identity.id === sourceId);
   const sourceName = source?.displayName || source?.name || sourceId;
+  const pageSupport = sourcePageSupport(source);
   // Only public title and actual creator credits reach the existing, exact-match catalogue hook.
   const author = details.title.authors.filter(name => typeof name === 'string' && name.trim()).join('; ');
   const metadata = useReaderSeriesMetadata(visible && author ? {title:details.title.title,author} : null,details.title.identity.id);
@@ -550,6 +557,7 @@ function RedoDetails({ workspace: w, details, visible, header }: { header: React
           <span className="reader-series-count"><TsugiIcon name="musicLibrary" aria-hidden/><strong>{groups.length}</strong> <Trans id="source chapters">source chapters</Trans></span>
           {details.saved && <span className="reader-series-saved"><FiBookmark aria-hidden/><Trans id="In library">In library</Trans></span>}
           <span><img src="/reader-marks/kotatsu.png" alt="" width="14" height="14" data-provider-mark="kotatsu"/><Trans id="Kotatsu Redo">Kotatsu Redo</Trans> · {sourceName}</span>
+          {pageSupport&&<span data-page-support={source?.pageSupport}><TsugiIcon name={source?.pageSupport === 'viewer-required' ? 'panel' : 'file'} aria-hidden/>{pageSupport}</span>}
         </div>
         <SeriesRatings records={records}/>
         {w.lastOpened && !last && <p role="status" className="mt-2 text-sm text-[--tsugi-muted]"><Trans id="The saved chapter is no longer available. Choose an exact chapter from the list.">The saved chapter is no longer available. Choose an exact chapter from the list.</Trans></p>}

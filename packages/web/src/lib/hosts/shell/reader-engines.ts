@@ -22,6 +22,8 @@ export type EngineSource = {
   contentType?: string;
   upstreamBroken?: boolean;
   desktopReadable?: boolean;
+  // Native exact-revision limitation, not a live reading result.
+  pageSupport?: 'viewer-required' | 'conditional-images';
   supportsSearch?: boolean;
 };
 export type EngineSourceInventory = {
