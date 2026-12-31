@@ -11,7 +11,7 @@ public final class SourceInventory {
         String mode = Files.readString(Path.of("fixture-mode")).trim();
         switch (mode) {
             case "ok" -> System.out.write(("{\"engine\":\"kotatsu-redo\",\"apiVersion\":2,"
-                + "\"revision\":\"d036a84e90\",\"totalCount\":1,\"complete\":true,\"nodes\":["
+                + "\"revision\":\"e933e8844f\",\"totalCount\":1,\"complete\":true,\"nodes\":["
                 + "{\"identity\":{\"kind\":\"source\",\"engine\":\"kotatsu-redo\",\"id\":\"FIXTURE_SOURCE\"},"
                 + "\"name\":\"Original fixture\",\"lang\":\"pt-BR\",\"contentType\":\"COMICS\",\"upstreamBroken\":false,\"domains\":[\"reader.example.org\"]}]}\n")
                 .getBytes(StandardCharsets.UTF_8));

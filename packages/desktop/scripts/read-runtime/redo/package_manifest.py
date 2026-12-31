@@ -6,7 +6,7 @@ import re
 import sys
 import zipfile
 
-REVISION = "d036a84e907d3a01751ba5cfd1606d65b163d703"
+REVISION = "e933e8844f9bfd5d0efa8371e13fa2ecc0dbfbf0"
 MAX_ASSET = 128 * 1024 * 1024
 MAX_PACKAGE = 512 * 1024 * 1024
 

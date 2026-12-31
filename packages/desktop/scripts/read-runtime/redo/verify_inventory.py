@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-REVISION = "d036a84e90"
+REVISION = "e933e8844f"
 MAX_BYTES = 8 * 1024 * 1024
 
 

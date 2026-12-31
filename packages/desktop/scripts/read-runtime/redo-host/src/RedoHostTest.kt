@@ -140,6 +140,53 @@ internal class RedoHostTest {
         Unit
     }
 
+    // Original fixture for the updated desktop-compatible HTTP MangaGeko parser.
+    // Every request terminates inside this interceptor; the production
+    // policy still checks each request and no source can receive network calls.
+    @Test
+    fun updatedMangaGekoReadsAndRestoresOriginalFixture(): Unit = runBlocking {
+        val domain = "www.mgeko.cc"
+        val images = "original-images.example.org"
+        val locator = "/manga/original-geko/"
+        val chapterLocator = "/chapter/original-geko-1/"
+        val html = "text/html".toMediaType()
+        val fixture = Interceptor { chain ->
+            val request = chain.request()
+            val u = request.url
+            require(request.method == "GET" && u.isHttps)
+            val body = when (u.host to u.encodedPath) {
+                domain to "/browse-comics/data/" -> json(JSONObject()
+                    .put("num_pages", 1)
+                    .put("results_html", """<article class="comic-card"><div class="comic-card__title"><a href="$locator">Original Geko</a></div><div class="comic-card__cover"><img src="https://$images/cover.png"></div></article>"""))
+                domain to "/search/" -> """<div class="novel-item"><a href="$locator"></a><div class="novel-title">Original Geko</div><div class="novel-cover"><img src="https://$images/cover.png"></div></div>""".toResponseBody(html)
+                domain to locator -> """<div class="novel-header"><h1 class="novel-title">Original Geko</h1><div class="description">Original authored summary</div></div>""".toResponseBody(html)
+                domain to "/manga/original-geko/all-chapters/" -> """<ul class="chapter-list"><li><a href="$chapterLocator"><span class="chapter-title">1</span></a></li></ul>""".toResponseBody(html)
+                domain to chapterLocator -> """<div id="chapter-reader"><img src="https://$images/first.png"><img src="https://$images/second.png"></div>""".toResponseBody(html)
+                images to "/cover.png", images to "/first.png", images to "/second.png" -> png.toResponseBody("image/png".toMediaType())
+                else -> throw IOException("Unexpected authored Geko request; no live access")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("Original fixture").body(body).build()
+        }
+        fun session() = RedoSourceSession.open(DesktopLoaderContext(ParsersBundleImpl,
+            OkHttpClient.Builder().dns { throw IOException("Network disabled") }
+                .addInterceptor(RedoPublicTransport.requestPolicy()).addInterceptor(fixture).build()), "MANGAGEKO")
+        val first = session()
+        val title = first.first(CatalogueMode.POPULAR).items.single()
+        assertTrue(title.id.startsWith("MANGAGEKO:"))
+        assertEquals(title.id, first.first(CatalogueMode.SEARCH, "Original").items.single().id)
+        assertArrayEquals(png, first.cover(title.id, null).bytes)
+        val saved = first.snapshot(title.id)
+        assertEquals(locator, saved.locator)
+        val reopened = session()
+        val chapter = reopened.restore(saved).chapters.single()
+        assertEquals(2, reopened.openChapter(title.id, chapter.id).count)
+        assertArrayEquals(png, reopened.page(chapter.id, 0).bytes)
+        assertArrayEquals(png, reopened.page(chapter.id, 1).bytes)
+        assertArrayEquals(png, reopened.cover(title.id, saved).bytes)
+        Unit
+    }
+
     @Test
     fun actualPinnedParserCatalogueDetailsChapterAndPage(): Unit = runBlocking {
         val session = RedoSourceSession.open(context(), "MANGADEX", setOf("MANGADEX"))
