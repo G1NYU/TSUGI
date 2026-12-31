@@ -22,13 +22,13 @@ jobs:
       TARGET: cae1d31e1a1321c03dc109e8d0db364d9d294e97
       PREV_RELEASE: '503955243'
       PREV_TARGET: ef989756554cc4def85fefe202ccefd88f651e3c
-      DIR: ${{ runner.temp }}/tsugi-promote-113
     steps:
       - name: Authenticate candidate and exact successful QA, extract only release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          export DIR="$RUNNER_TEMP/tsugi-promote-113"
           mkdir "$DIR"
           cd "$DIR"
           python3 - <<'PY'
@@ -83,6 +83,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          export DIR="$RUNNER_TEMP/tsugi-promote-113"
           cd "$DIR"
           cat > notes.md <<'NOTES'
           ## What's new
