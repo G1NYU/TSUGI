@@ -1,0 +1,58 @@
+name: Private Kotatsu focused cold-cover renderer QA
+on:
+  push:
+    branches: [research/qa-tsugi-kotatsu-cold-cover-20261231]
+permissions:
+  contents: read
+env:
+  TSUGI_EDITION: kai
+  TSUGI_DISTRIBUTION: tsugi
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require exact reviewed source and QA-only workflow
+        run: |
+          test "$(git diff --name-only a7f1c396752400f355378fde7010c33c6ba68520 HEAD)" = '.github/workflows/tsugi-kotatsu-cold-cover-qa.yml'
+          test "$(git rev-parse a7f1c396752400f355378fde7010c33c6ba68520^{tree})" = '73b63b01e736a7a1406faba918f55b46135a6455'
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Real hosted Chromium with authored or intercepted fixture traffic only
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/series-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/series-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/series-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_ORIGIN=http://127.0.0.1:4179
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/series-browser/node_modules/playwright/index.mjs"
+          "$RUNNER_TEMP/series-browser/node_modules/.bin/playwright" --version
+          mkdir -p "$RUNNER_TEMP/series-evidence/kotatsu"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/series-evidence/kotatsu"
+          export TSUGI_REDO_READER_ONLY=1
+          node packages/web/tests/reader-browser-smoke.mjs 2>&1 | tee "$RUNNER_TEMP/series-evidence/kotatsu/verification.log"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: kotatsu-cold-cover-browser-evidence
+          path: ${{ runner.temp }}/series-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kotatsu-cold-cover-verified-renderer
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 7
