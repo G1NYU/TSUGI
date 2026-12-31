@@ -197,9 +197,9 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
     open(site,url,title.url,true);
   }
   if(captured)return <CapturedChapterReader key={captured.summary.session} value={captured} visible={visible} onSave={index=>{
-    if(activeCaptured.current!==captured)throw new Error(t`The captured chapter is no longer open.`);
+    if(activeCaptured.current!==captured)throw new Error(t({id:"The captured chapter is no longer open.",message:"The captured chapter is no longer open."}));
     const all=readWebSources(scope);
-    if(!all.some(s=>s.id===captured.source.id&&s.cards.some(c=>c.url===captured.cardUrl)))throw new Error(t`This website title is no longer saved.`);
+    if(!all.some(s=>s.id===captured.source.id&&s.cards.some(c=>c.url===captured.cardUrl)))throw new Error(t({id:"This website title is no longer saved.",message:"This website title is no longer saved."}));
     persist(all.map(s=>s.id!==captured.source.id?s:{...s,cards:s.cards.map(card=>card.url!==captured.cardUrl?card:{...card,openedAt:Date.now(),capturedResume:{chapter:captured.chapterUrl,digest:captured.summary.manifestDigest,index}})}));
   }} onClose={()=>{activeCaptured.current=undefined;setCaptured(undefined);}} onFallback={()=>{activeCaptured.current=undefined;setCaptured(undefined);open(captured.source,captured.chapterUrl,captured.cardUrl,true);}}/>;
   return <section className="tsugi-web-sources" data-ui="web-sources">
@@ -340,7 +340,7 @@ function CapturedChapterReader({value,visible,onSave,onClose,onFallback}:{value:
   const transport=React.useMemo<ChapterTransport>(()=>({
     page:(index,signal)=>readCapturedPage(value.source.id,summary,index,signal),
     save:async(index,finished)=>{
-      if(finished||!Number.isInteger(index)||index<0||index>=summary.count)throw new Error(t`Captured pages cannot mark a chapter finished.`);
+      if(finished||!Number.isInteger(index)||index<0||index>=summary.count)throw new Error(t({id:"Captured pages cannot mark a chapter finished.",message:"Captured pages cannot mark a chapter finished."}));
       saveRef.current(index);return {index,finished:false};
     },
     close:async()=>{await webSourceRequest({kind:'close-pages',scope:'read',source:value.source.id,session:summary.session});}

@@ -57,7 +57,9 @@ export type EngineProgress = { index: number; pageCount: number; finished: boole
 export type EngineCatalogue = {
   engine: ReaderEngine; source: ReaderIdentity<'source'>; items: EngineTitle[]; nextPage: number | null;
 };
-export type EngineDetails = { title: EngineTitle; description: string | null; chapters: EngineChapter[]; saved: boolean };
+export type EngineDetails = { title: EngineTitle; description: string | null; chapters: EngineChapter[]; saved: boolean;
+  lastChapter: ReaderIdentity<'chapter'> | null; chapterProgress: Record<string, EngineProgress>;
+};
 export type EngineOpenChapter = {
   identity: ReaderIdentity<'chapter'>; session: string; pageCount: number; resume: EngineProgress;
 };

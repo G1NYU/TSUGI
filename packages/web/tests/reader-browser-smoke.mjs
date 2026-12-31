@@ -585,6 +585,7 @@ readerSmoke: try {
           } else if (message.action === 'stop') state.nativeRequest = null;
           return;
         }
+        if (message.type === 'web-source-request' && state.redoFixture) { (state.redoWebSourceRequests ??= []).push(message.action); return; }
         if (message.type !== 'read-request') return;
         const a = message.action;
         state.requests.push(a.kind === 'auto-tracker-connect' ? { kind: a.kind, id: a.id } : a);
@@ -651,6 +652,9 @@ readerSmoke: try {
               if (f.alternateRelease) data.chapters.push({identity:identity('chapter',mangaId+':73'),title:'Second release',number:2,volume:1,branch:'Other group',scanlator:'Other group'});
               if (f.ambiguousNext) { data.chapters[1].branch='Another group'; data.chapters[1].scanlator='Another group'; }
               if (f.volumeReset) data.chapters.push({identity:identity('chapter',mangaId+':74'),title:'Original volume reset',number:1,volume:2,branch:'English',scanlator:'Fixture'});
+              data.lastChapter=f.progress?identity('chapter',chapterId):null;
+              data.chapterProgress=Object.fromEntries(data.chapters.flatMap(row=>{const progress=row.identity.id===chapterId?f.progress:f.otherProgress?.[row.identity.id];return progress?[[row.identity.id,progress]]:[];}));
+              if(f.badProgress)data.chapterProgress[mangaId+':999']={index:1,pageCount:2,finished:true};
 
             } else if (q.kind === 'set-library' && same(q.manga,'manga',mangaId)) {
               f.saved=q.inLibrary; data={identity:q.manga,inLibrary:f.saved};
@@ -659,6 +663,7 @@ readerSmoke: try {
             } else if (q.kind === 'cover' && same(q.manga,'manga',mangaId)) {
               if(f.failCover)error='Fixture cover unavailable';else data={path:image(),mangaId};
             } else if (q.kind === 'chapter' && same(q.chapter,'chapter',chapterId)) {
+              if(f.unsupportedChapter){error='This source requires a feature Kotatsu Reader does not support.';break;}
               if(f.failChapter){error='Fixture chapter unavailable';break;}
               f.active='redo-'+(++state.serial).toString(16).padStart(32,'0');
               data={identity:q.chapter,session:f.active,pageCount:2,resume:f.progress??{index:0,pageCount:2,finished:false}};

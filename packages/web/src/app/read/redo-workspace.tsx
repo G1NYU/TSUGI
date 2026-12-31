@@ -36,6 +36,14 @@ function checkedProgress(value: EngineProgress, count: number) {
   return !!value && Number.isSafeInteger(value.index) && value.index >= 0 && value.index < count &&
     value.pageCount === count && typeof value.finished === 'boolean';
 }
+function belongsToManga(chapter: ReaderIdentity<'chapter'> | null | undefined, manga: ReaderIdentity<'manga'>) {
+  if (chapter?.engine !== ENGINE || chapter.kind !== 'chapter' || typeof chapter.id !== 'string' ||
+      !chapter.id.startsWith(manga.id + ':')) return false;
+  const suffix = chapter.id.slice(manga.id.length + 1);
+  if (!/^(?:0|-?[1-9]\d{0,18})$/.test(suffix)) return false;
+  const id = BigInt(suffix);
+  return id >= -9223372036854775808n && id <= 9223372036854775807n;
+}
 function invalid() {
   return new Error(t({ id: 'Could not verify the Reader engine response.', message: 'Could not verify the Reader engine response.' }));
 }
@@ -196,11 +204,17 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
       const result = await send<EngineDetails>({ kind: 'manga', manga });
       if (!current()) return;
       if (!result?.title?.identity || !sameIdentity(result.title.identity, manga) || !Array.isArray(result.chapters) ||
-          result.chapters.some(chapter => chapter.identity?.engine !== ENGINE || chapter.identity.kind !== 'chapter' ||
-            !chapter.identity.id.startsWith(manga.id + ':')) || typeof result.saved !== 'boolean') throw invalid();
+          result.chapters.length > 10_000 || result.chapters.some(chapter => !belongsToManga(chapter?.identity,manga)) ||
+          typeof result.saved !== 'boolean' || (result.lastChapter !== null && !belongsToManga(result.lastChapter,manga)) ||
+          !result.chapterProgress || typeof result.chapterProgress !== 'object' || Array.isArray(result.chapterProgress)) throw invalid();
+      const ids = new Set(result.chapters.map(chapter => chapter.identity.id));
+      const entries = Object.entries(result.chapterProgress);
+      if (ids.size !== result.chapters.length || entries.length > ids.size || entries.some(([id,progress]) =>
+          !ids.has(id) || !progress || !Number.isSafeInteger(progress.pageCount) || progress.pageCount < 1 ||
+          progress.pageCount > 2000 || !checkedProgress(progress,progress.pageCount))) throw invalid();
       returnView.current = view;
-      setLastOpened(previous?.lastChapter?.id);
-      setProgress(previous?.lastChapter && previous.progress ? { [previous.lastChapter.id]: previous.progress } : {});
+      setLastOpened(result.lastChapter?.id);
+      setProgress(Object.fromEntries(entries));
       setDetails(result); setDetailRetry(null); setView('details');
     });
   }
@@ -402,16 +416,22 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
   </section>;
 }
 
-export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages = [], header }: { header: React.ReactNode; workspace: Workspace; visible: boolean; onManage: () => void; enabledLanguages?: readonly string[] }) {
+export function RedoBrowser({ workspace: w, visible, onManage, onWebSources, enabledLanguages = [], header }: { header: React.ReactNode; workspace: Workspace; visible: boolean; onManage: () => void; onWebSources?: () => void; enabledLanguages?: readonly string[] }) {
   const [query, setQuery] = React.useState('');
   const card = (row: {identity: ReaderIdentity<'manga'>; title: string}, saved?: SavedRow) =>
     <button type="button" className="tsugi-manga-card" key={row.identity.id} disabled={w.busy} onClick={() => void w.showDetails(row.identity,saved)}>
       <EngineCover identity={row.identity} title={row.title} visible={visible}/><span className="tsugi-manga-title">{row.title}</span>
       {saved?.progress && <span className="text-xs text-[--tsugi-muted]">{saved.progress.finished ? <Trans id="Read">Read</Trans> : <Trans id="Resume">Resume</Trans>} · {saved.progress.index + 1}/{saved.progress.pageCount}</span>}
     </button>;
+  const failedManga = w.details?.title.identity;
+  const failedSourceId = failedManga?.id.split(':')[0];
+  const failedSource = w.inventory?.nodes.find(row=> row.identity.id === failedSourceId);
+  const viewerRequired = w.view === 'details' && !!failedManga && !!w.chapterRetry &&
+    w.details?.chapters.some(row=>sameIdentity(row.identity,w.chapterRetry!.identity)) &&
+    failedSource?.pageSupport === 'viewer-required' && w.error === 'This source requires a feature Kotatsu Reader does not support.';
   const feedback = <>
     {w.error && <div role="alert" className="tsugi-read-error mb-4 flex flex-wrap items-center gap-2"><span className="grow">{w.error}</span>
-      {w.chapterRetry && w.view === 'details' && <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={() => { if (w.chapterRetry) void w.openChapter(w.chapterRetry); }}><Trans id="Retry chapter">Retry chapter</Trans></button>}
+      {viewerRequired ? <><span className="grow text-sm"><Trans id="Open the website and choose this chapter there. Reading progress is not synchronized.">Open the website and choose this chapter there. Reading progress is not synchronized.</Trans></span>{onWebSources&&<button type="button" className="tsugi-read-action" disabled={w.busy} onClick={onWebSources}><Trans id="Open Web Sources">Open Web Sources</Trans></button>}</> : w.chapterRetry && w.view === 'details' && <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={() => { if (w.chapterRetry) void w.openChapter(w.chapterRetry); }}><Trans id="Retry chapter">Retry chapter</Trans></button>}
       {w.detailRetry && <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={() => { if (w.detailRetry) void w.showDetails(w.detailRetry.manga, w.detailRetry.previous); }}><Trans id="Retry opening title">Retry opening title</Trans></button>}
       {!w.chapterRetry && !w.detailRetry && (w.view === 'library' || w.view === 'history') && <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={() => { if (w.view === 'library' || w.view === 'history') void w.showSaved(w.view); }}><Trans id="Retry">Retry</Trans></button>}
     </div>}

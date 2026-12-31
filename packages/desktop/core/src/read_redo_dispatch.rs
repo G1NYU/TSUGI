@@ -102,9 +102,10 @@ fn dispatch(reader: &mut SavedReader, library: Option<&mut LibraryStore>, cursor
             let store = required_library(library)?;
             let ReplyData::Details { title: value, description, chapters } = reader.details(&id, store, stopped)?
                 else { return Err(INVALID); };
+            let (saved, last, progress) = store.detail_progress(&id, &chapters)?;
             json!({"title":title(value),"description":description,
-                "chapters":chapters.into_iter().map(chapter).collect::<Vec<_>>(),
-                "saved":store.rows(true).iter().any(|row| row.id == id)})
+                "chapters":chapters.into_iter().map(chapter).collect::<Vec<_>>(), "saved":saved,
+                "lastChapter":last.as_deref().map(|id| identity("chapter",id)), "chapterProgress":progress})
         }
         RedoAction::Cover { id } => {
             let (ReplyData::CoverImage { mime, .. }, bytes) = reader.cover(&id,required_library(library)?,stopped)?
@@ -302,7 +303,11 @@ mod tests {
         assert_eq!(history["items"][0]["identity"]["id"],id);
         assert_eq!(history["items"][0]["progress"]["finished"],true);
         assert!(!history.to_string().contains("locator"));
-        assert_eq!(result(dispatch(&mut reader,None,&mut cursor,RedoAction::CloseChapter{id:chapter,session},&stopped).unwrap())["closed"],true);
+        assert_eq!(result(dispatch(&mut reader,None,&mut cursor,RedoAction::CloseChapter{id:chapter.clone(),session},&stopped).unwrap())["closed"],true);
+        let reopened=result(dispatch(&mut reader,Some(&mut library),&mut cursor,RedoAction::Manga{id:id.clone()},&stopped).unwrap());
+        assert_eq!(reopened["lastChapter"]["id"],chapter);
+        assert_eq!(reopened["chapterProgress"][chapter.as_str()]["finished"],true);
+        assert!(!reopened.to_string().contains("locator"));
         reader.shutdown(&stopped).unwrap();
         drop(library);
         assert_eq!(saved(&LibraryStore::open(&root.0).unwrap(),false),history);

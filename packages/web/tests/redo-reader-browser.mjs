@@ -290,6 +290,13 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await reader.getByRole('button',{name:'Chapters',exact:true}).first().click();
     await details.waitFor();
     await page.waitForFunction(()=>window.__readerFixture.redoFixture.active===null&&window.__readerFixture.redoFixture.progress?.index===1);
+    // Reopen from catalogue, not a saved-row projection. Exact per-chapter
+    // native progress must remain visible and no automatic write occurs.
+    const writesBefore=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='progress').length);
+    await hero.getByRole('button',{name:'Back',exact:true}).click();
+    await card.click();
+    await details.locator('.tsugi-chapter-list-item[data-read-state="resume"]').filter({has:page.locator('[data-engine-chapter="'+chapterId+'"]')}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='progress').length),writesBefore);
     await details.locator('.tsugi-chapter-list-item[data-read-state="resume"]').filter({has:page.locator('[data-engine-chapter="'+chapterId+'"]')}).waitFor();
     await page.mouse.move(1,1);
     await page.evaluate(()=>document.activeElement?.blur());
@@ -325,6 +332,46 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='chapter').length),beforeOpen);
     assert.equal(await inspector.locator('progress').getAttribute('value'),'1');
     assert.equal(await inspector.locator('progress').getAttribute('max'),'3');
+    // Seed two already-persisted exact groups independently; the duplicate
+    // alternative must not inherit another release's progress, nor a volume
+    // reset inherit chapter one of the previous volume.
+    await page.evaluate(id=>{const f=window.__readerFixture.redoFixture;f.otherProgress={[id+':73']:{index:0,pageCount:2,finished:false},[id+':74']:{index:1,pageCount:2,finished:true}};},mangaId);
+    await hero.getByRole('button',{name:'Back',exact:true}).click();
+    await workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:title}).click();
+    await details.waitFor();
+    const rowState=id=>details.locator('.tsugi-chapter-list-item').filter({has:page.locator('[data-engine-chapter="'+id+'"]')}).getAttribute('data-read-state');
+    assert.equal(await rowState(mangaId+':72'),'unread');
+    assert.equal(await rowState(mangaId+':73'),'resume');
+    assert.equal(await rowState(mangaId+':74'),'read');
+    assert.equal(await inspector.locator('progress').getAttribute('value'),'2');
+    // A malformed bridge result cannot silently count an unrelated chapter.
+    await page.evaluate(()=>{window.__readerFixture.redoFixture.badProgress=true;});
+    await hero.getByRole('button',{name:'Back',exact:true}).click();
+    await workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:title}).click();
+    await workspace.getByRole('alert').filter({hasText:'Could not verify the Reader engine response.'}).waitFor();
+    await page.evaluate(()=>{window.__readerFixture.redoFixture.badProgress=false;});
+    await workspace.getByRole('button',{name:'Retry opening title',exact:true}).click();
+    await details.waitFor();
+    // Only the exact native Unsupported error for a viewer-required source
+    // offers a manual Web Sources route; the prior transient error above
+    // continued to offer Retry. Never open a guessed URL or mark it read.
+    await page.evaluate(()=>{window.__readerFixture.redoFixture.unsupportedChapter=true;});
+    await details.locator('[data-engine-chapter="'+chapterId+'"]').click();
+    const unsupported=workspace.getByRole('alert').filter({hasText:'This source requires a feature Kotatsu Reader does not support.'});
+    await unsupported.getByText('Open the website and choose this chapter there. Reading progress is not synchronized.',{exact:true}).waitFor();
+    assert.equal(await unsupported.getByRole('button',{name:'Retry chapter',exact:true}).count(),0);
+    const nativeWritesBefore=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='progress').length);
+    const websiteOpensBefore=await page.evaluate(()=>(window.__readerFixture.redoWebSourceRequests??[]).filter(a=>a.kind==='open').length);
+    await unsupported.getByRole('button',{name:'Open Web Sources',exact:true}).click();
+    await page.getByRole('heading',{name:'Web sources',exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>(window.__readerFixture.redoWebSourceRequests??[]).filter(a=>a.kind==='open').length),websiteOpensBefore);
+    assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='engine-read'&&a.request.kind==='progress').length),nativeWritesBefore);
+    await page.evaluate(()=>{window.__readerFixture.redoFixture.unsupportedChapter=false;});
+    await browseNav.getByRole('button',{name:'Sources',exact:true}).click();
+    await openKotatsu();
+    await workspace.getByRole('button',{name:'History',exact:true}).click();
+    await workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:title}).click();
+    await details.waitFor();
     await openSettings();
     const remove=(index)=>manage.locator('.yomi-redo-repository-row').filter({hasText:index}).getByRole('button',{name:'Remove',exact:true}).click();
     await remove(url);

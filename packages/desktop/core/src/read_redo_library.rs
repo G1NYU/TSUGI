@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicBool;
 
 use serde::{Deserialize, Serialize};
 
-use crate::read_redo_session::{NativeSession, ReplyData, SavedTitle, SessionOutcome, SessionRequest,
+use crate::read_redo_session::{Chapter, NativeSession, ReplyData, SavedTitle, SessionOutcome, SessionRequest,
     owns_chapter, valid_saved_title, HostError};
 use crate::read_runtime::private_storage::CurrentUser;
 
@@ -292,6 +292,22 @@ impl LibraryStore {
             .unwrap_or(Progress { index: 0, page_count: count, finished: false })
     }
 
+    /// Project only the selected, compatible title and currently accepted
+    /// chapter identities. Keep a missing last marker so the caller can ask
+    /// for an explicit new choice instead of guessing. This is read-only.
+    pub(crate) fn detail_progress(&self, id: &str, chapters: &[Chapter])
+        -> Result<(bool, Option<String>, BTreeMap<String, Progress>), &'static str> {
+        self.require_compatible(id)?;
+        let source = id.split(':').next().ok_or(INVALID)?;
+        if chapters.len() > 10_000 || chapters.iter().any(|chapter| !owns_chapter(id, &chapter.id, source)) {
+            return Err(INVALID);
+        }
+        let Some(entry) = self.state.titles.get(id) else { return Ok((false, None, BTreeMap::new())); };
+        let progress = chapters.iter().filter_map(|chapter|
+            entry.chapters.get(&chapter.id).map(|p| (chapter.id.clone(), p.clone()))).collect();
+        Ok((entry.in_library, entry.last_chapter.clone(), progress))
+    }
+
     /// The library and history share the saved identity, not display-name
     /// matches. Removing a library item does not discard its reading history.
     pub fn rows(&self, library_only: bool) -> Vec<LibraryRow> {
@@ -518,6 +534,39 @@ mod tests {
         assert_eq!(reopened.rows(false).len(), 1);
         assert!(reopened.rows(true).is_empty());
         assert_eq!(reopened.seed(&saved.id), Some(saved));
+    }
+
+    #[test]
+    fn detail_progress_is_exact_bounded_read_only_and_survives_reopen() {
+        let root = TestRoot::new();
+        let saved = fixture();
+        let row = |id: &str, number, volume| Chapter { id: id.into(), title: None,
+            number: Some(number), volume: Some(volume), branch: None, scanlator: None };
+        let current = [row("MANGADEX:42:71", 1.0, 1), row("MANGADEX:42:72", 1.0, 1),
+            row("MANGADEX:42:73", 1.0, 2)];
+        {
+            let mut store = LibraryStore::open(&root.0).unwrap();
+            store.set_library(saved.clone(), true).unwrap();
+            store.save_progress(saved.clone(), "MANGADEX:42:71", 2, 3, true).unwrap();
+            store.save_progress(saved.clone(), "MANGADEX:42:73", 0, 3, false).unwrap();
+            store.save_progress(saved.clone(), "MANGADEX:42:74", 0, 3, false).unwrap();
+            let other = SavedTitle { id:"MANGADEX:43".into(), locator:"10000000-0000-4000-8000-000000000002".into(), ..saved.clone() };
+            store.save_progress(other, "MANGADEX:43:71", 2, 3, true).unwrap();
+        }
+        let mut store = LibraryStore::open(&root.0).unwrap();
+        let generation = store.state.generation;
+        let (in_library, last, progress) = store.detail_progress(&saved.id, &current).unwrap();
+        assert!(in_library);
+        assert_eq!(last.as_deref(), Some("MANGADEX:42:74"));
+        assert_eq!(progress.keys().map(String::as_str).collect::<Vec<_>>(), ["MANGADEX:42:71", "MANGADEX:42:73"]);
+        assert!(progress["MANGADEX:42:71"].finished);
+        assert!(!progress["MANGADEX:42:73"].finished);
+        assert_eq!(store.state.generation, generation);
+        assert!(store.detail_progress(&saved.id, &[row("MANGADEX:43:71", 1.0, 1)]).is_err());
+        let pinned = SavedTitle { id:"AINZSCANS:42".into(), locator:"/original/series".into(), ..saved };
+        store.set_library(pinned.clone(), true).unwrap();
+        store.state.titles.get_mut(&pinned.id).unwrap().parser_revision = None;
+        assert_eq!(store.detail_progress(&pinned.id, &[]).unwrap_err(), PREVIOUS_LOCATOR);
     }
 
     #[test]

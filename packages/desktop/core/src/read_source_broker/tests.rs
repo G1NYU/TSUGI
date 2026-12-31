@@ -141,10 +141,10 @@ impl Resolver for FixtureResolver {
         let mut out=self.empty();out.push(self.0);Ok(out)
     }
 }
-struct Plan { line:String, required_headers:Vec<(String,String)>,body:Vec<u8>,wire:Vec<u8>,hold:Duration }
+struct Plan { line:String, required_headers:Vec<(String,String)>,body:Vec<u8>,wire:Vec<u8>,hold:Duration,tail:Vec<u8> }
 fn plan(line:&str,status:&str,headers:&str,body:&[u8])->Plan{
     let mut wire=format!("HTTP/1.1 {status}\r\nConnection: close\r\n{headers}Content-Length: {}\r\n\r\n",body.len()).into_bytes();wire.extend_from_slice(body);
-    Plan{line:line.into(),required_headers:vec![],body:vec![],wire,hold:Duration::ZERO}
+    Plan{line:line.into(),required_headers:vec![],body:vec![],wire,hold:Duration::ZERO,tail:vec![]}
 }
 struct Fixture {
     address:SocketAddr, ca:Vec<u8>, host:&'static str,
@@ -200,6 +200,7 @@ impl Fixture {
                 tls.write_all(&plan.wire).unwrap();tls.flush().unwrap();
                 counter.fetch_add(1,O::Release);
                 if !plan.hold.is_zero(){thread::sleep(plan.hold);}
+                if !plan.tail.is_empty(){tls.write_all(&plan.tail).unwrap();tls.flush().unwrap();}
                 tls.conn.send_close_notify();let _=tls.flush();
             }
         });
@@ -291,9 +292,21 @@ fn cancellation_interrupts_actual_tls_read_and_busy_refuses_second_callback(){
         assert!(matches!(other.execute_with(&normal(1,"/catalogue"),&[],&c,never),Err(Failure::Busy)));
         let start=Instant::now();c.store(true,O::Release);
         assert!(matches!(task.join().unwrap(),Err(Failure::Cancelled)));
+        println!("BROKER_CANCEL_ELAPSED_MS={}",start.elapsed().as_millis());
         assert!(start.elapsed()<Duration::from_secs(1),"cancel waited for response instead of shutdown");
     });
     f.finish(1);println!("BROKER_REAL_TLS_CANCEL_AND_BUSY_OK");
+}
+#[test]
+fn slow_valid_tls_body_survives_cancellation_polling(){
+    let mut slow=plan("GET /catalogue HTTP/1.1","200 OK","Content-Type: application/json\r\n",b"");
+    slow.wire=b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n".to_vec();
+    slow.hold=Duration::from_millis(700);slow.tail=b"{}".to_vec();
+    let f=Fixture::start(vec![slow]);
+    let b=Broker::new(policy(),Instant::now()+Duration::from_secs(4));let c=AtomicBool::new(false);
+    let start=Instant::now();let reply=b.execute_with(&normal(1,"/catalogue"),&[],&c,|h,d,l|f.agent(h,d,l)).unwrap();
+    assert_eq!(reply.body,b"{}");assert!(start.elapsed()>=Duration::from_millis(700));
+    f.finish(1);println!("BROKER_SLOW_TLS_VALID_BODY_OK");
 }
 #[test]
 fn absolute_deadline_interrupts_actual_tls_body(){
