@@ -71,7 +71,8 @@ function Assert-Rule($Record) {
         if ($null -eq $items[0] -or [string]$items[0] -ceq '') {throw "Active firewall ${Field}: empty"}
         throw "Active firewall ${Field}: unexpected non-Any value"
     }
-    Assert-Unrestricted 'Package' $app.Package
+    # Package is an optional Store package SID; this exact desktop Program was verified above.
+    Assert-Unrestricted 'Package' $app.Package -Inapplicable
     Assert-Unrestricted 'LocalPort' $port.LocalPort -Inapplicable
     Assert-Unrestricted 'RemotePort' $port.RemotePort -Inapplicable
     Assert-Unrestricted 'IcmpType' $port.IcmpType -Inapplicable
