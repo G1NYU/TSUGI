@@ -8,7 +8,8 @@ permissions:
 env:
   TSUGI_NATIVE_READER_RUNTIME_MANIFEST_SHA256: fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345
   TSUGI_NATIVE_READER_POLICY_CATALOG_SHA256: 6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472
-  BROKER_TEST_COUNT: '30'
+  BROKER_TEST_COUNT: '31'
+  CORRECTION_PARENT: 3fd198e878ac162d4657f9377dff14b9257bf4c2
   PREVIOUS_MARKER: 9b3ab702e108dd6e99f0d01b3910b90c45f0c841
   SOURCE_BASE: f7530985ebb7729301df40e62ff1f9b8b21ed872
   SOURCE_TREE: 3edf019e874fc87d35e1678dba65c8a704bc2018
@@ -35,10 +36,10 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           if ($env:SOURCE_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$') {throw 'Exact reviewed pin required'}
-          if ((git rev-parse 'HEAD^').Trim() -cne $env:PREVIOUS_MARKER -or (git rev-parse 'HEAD^^').Trim() -cne $env:SOURCE_COMMIT -or (git rev-parse 'HEAD^^^').Trim() -cne $env:SOURCE_BASE) {throw 'Wrong exact reviewed source ancestry'}
+          if ((git rev-parse 'HEAD^').Trim() -cne $env:CORRECTION_PARENT -or (git rev-parse 'HEAD^^').Trim() -cne $env:PREVIOUS_MARKER -or (git rev-parse 'HEAD^^^').Trim() -cne $env:SOURCE_COMMIT -or (git rev-parse 'HEAD^^^^').Trim() -cne $env:SOURCE_BASE) {throw 'Wrong exact reviewed source ancestry'}
           if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Wrong checked out QA marker'}
-          if ((git rev-parse 'HEAD^^^{tree}').Trim() -cne $env:SOURCE_TREE) {throw 'Wrong independently reviewed source tree'}
-          $delta=@(git diff --name-only HEAD^^ HEAD)
+          if ((git rev-parse 'HEAD^^^^{tree}').Trim() -cne $env:SOURCE_TREE) {throw 'Wrong independently reviewed source tree'}
+          $delta=@(git diff --name-only HEAD^^^ HEAD)
           $correction=@(git diff --name-only HEAD^ HEAD)
           if ($delta.Count -ne 1 -or $delta[0] -cne '.github/workflows/tsugi-thin-reader-family-101-actor-qa.yml' -or $correction.Count -ne 1 -or $correction[0] -cne '.github/workflows/tsugi-thin-reader-family-101-actor-qa.yml') {throw 'Unexpected QA marker changes'}
           if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_NATIVE_READER_AUTHORED_ADMISSION) -or (Test-Path Env:CARGO_PROFILE_RELEASE_LTO) -or (Test-Path Env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS)) {throw 'Diagnostic or noncanonical profile forbidden'}
@@ -204,8 +205,8 @@ jobs:
       - name: Require exact immutable reviewed source and marker
         run: |
           $ErrorActionPreference='Stop'
-          if ($env:SOURCE_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$' -or (git rev-parse 'HEAD^').Trim() -cne $env:PREVIOUS_MARKER -or (git rev-parse 'HEAD^^').Trim() -cne $env:SOURCE_COMMIT -or (git rev-parse 'HEAD^^^').Trim() -cne $env:SOURCE_BASE -or (git rev-parse 'HEAD^^^{tree}').Trim() -cne $env:SOURCE_TREE -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Exact reviewed source ancestry required'}
-          $delta=@(git diff --name-only HEAD^^ HEAD)
+          if ($env:SOURCE_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:SOURCE_TREE -cnotmatch '^[a-f0-9]{40}$' -or (git rev-parse 'HEAD^').Trim() -cne $env:CORRECTION_PARENT -or (git rev-parse 'HEAD^^').Trim() -cne $env:PREVIOUS_MARKER -or (git rev-parse 'HEAD^^^').Trim() -cne $env:SOURCE_COMMIT -or (git rev-parse 'HEAD^^^^').Trim() -cne $env:SOURCE_BASE -or (git rev-parse 'HEAD^^^^{tree}').Trim() -cne $env:SOURCE_TREE -or (git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) {throw 'Exact reviewed source ancestry required'}
+          $delta=@(git diff --name-only HEAD^^^ HEAD)
           $correction=@(git diff --name-only HEAD^ HEAD)
           if ($delta.Count -ne 1 -or $delta[0] -cne '.github/workflows/tsugi-thin-reader-family-101-actor-qa.yml' -or $correction.Count -ne 1 -or $correction[0] -cne '.github/workflows/tsugi-thin-reader-family-101-actor-qa.yml') {throw 'Unexpected QA marker changes'}
           if ((Test-Path Env:TSUGI_VERSIONED_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_MACHINE_UPDATE_FIXTURE) -or (Test-Path Env:TSUGI_NATIVE_READER_AUTHORED_ADMISSION) -or (Test-Path Env:CARGO_PROFILE_RELEASE_LTO) -or (Test-Path Env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS)) {throw 'Diagnostic or noncanonical profile forbidden'}
