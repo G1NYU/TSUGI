@@ -113,6 +113,57 @@ function Assert-Prepared([string]$Directory,[string]$MovedStageRoot="") {
  if($actualPaths.Count -ne $seen.Count -or @($actualPaths|Where-Object {!$seen.Contains($_)}).Count){throw 'Unexpected prepared file cohort'}
  Assert-OwnedTreePlain $Directory
 }
+function Write-WorkerFailureDiagnostic([string]$OwnedRoot,[int]$WorkerExit) {
+  Write-Host "Standard worker exit code: $WorkerExit"
+  try {
+    $dir=Get-Item -LiteralPath (Join-Path $OwnedRoot 'worker-evidence') -Force
+    if(!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unsafe failure directory'}
+    $file=Get-Item -LiteralPath (Join-Path $dir.FullName 'failure-diagnostic.json') -Force
+    if($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -lt 1 -or $file.Length -gt 1024){throw 'Unsafe failure receipt'}
+    $links=@(& fsutil.exe hardlink list $file.FullName)
+    if($LASTEXITCODE -ne 0 -or @($links|Where-Object {$_.Trim()}).Count -ne 1){throw 'Unsafe failure receipt links'}
+    $stream=[IO.File]::Open($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    try{
+      if($stream.Length -lt 1 -or $stream.Length -gt 1024){throw 'Unsafe failure receipt length'}
+      $reader=[IO.StreamReader]::new($stream,[Text.UTF8Encoding]::new($false,$true))
+      try{$proof=$reader.ReadToEnd()|ConvertFrom-Json -AsHashtable -Depth 3}finally{$reader.Dispose()}
+    }finally{$stream.Dispose()}
+    $stages=@('input','hosted-guard','token','proxy-hash','environment','create-profile','control-setup','control','renderer','remove-profile','control-unclassified-after-renderer')
+    if($proof -isnot [System.Collections.IDictionary] -or $proof.Count -ne 4 -or @('schema','stage','scriptLine','childExit'|Where-Object {!$proof.Contains($_)}).Count -ne 0 -or $proof.schema -isnot [long] -or $proof.schema -ne 1 -or $proof.stage -isnot [string] -or $proof.stage -cnotin $stages -or $proof.scriptLine -isnot [long] -or $proof.scriptLine -lt 0 -or $proof.scriptLine -gt 10000 -or ($null -ne $proof.childExit -and ($proof.childExit -isnot [long] -or $proof.childExit -lt [int]::MinValue -or $proof.childExit -gt [int]::MaxValue))){throw 'Invalid failure receipt shape'}
+    $child=if($null -eq $proof.childExit){'not-observed'}else{[string]$proof.childExit}
+    Write-Host "Standard worker failure stage: $($proof.stage); worker script line: $($proof.scriptLine); child exit: $child"
+  }catch{Write-Host 'Standard worker failure receipt unavailable or rejected'}
+}
+
+# The proxy phase stream is untrusted failure-only evidence, never success proof.
+# Fixed path/size/one link/strict UTF8/exact ordered prefix; no child stderr.
+function Write-NativeFailurePhases([string]$OwnedRoot) {
+  $common=@('entry','token','exemption')
+  $run=@('run-gate','run-exemption','manifest','stage-acl','sentinel','data','listener','launch','relay','post-witness','post-stage','post-sentinel','classify','receipt')
+  foreach($mode in @('create-profile','control','reading','remove-profile')){
+    try{
+      $dir=Get-Item -LiteralPath (Join-Path $OwnedRoot 'worker-evidence') -Force
+      if(!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unsafe failure directory'}
+      $path=Join-Path $dir.FullName ("native-"+$mode+"-phases.txt")
+      if(!(Test-Path -LiteralPath $path)){continue}
+      $file=Get-Item -LiteralPath $path -Force
+      if($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -lt 1 -or $file.Length -gt 1024){throw 'Unsafe phase file'}
+      $links=@(& fsutil.exe hardlink list $file.FullName)
+      if($LASTEXITCODE -ne 0 -or @($links|Where-Object {$_.Trim()}).Count -ne 1){throw 'Unsafe failure phase links'}
+      $stream=[IO.File]::Open($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+      try{
+        if($stream.Length -lt 1 -or $stream.Length -gt 1024){throw 'Unsafe phase length'}
+        $reader=[IO.StreamReader]::new($stream,[Text.UTF8Encoding]::new($false,$true))
+        try{$raw=$reader.ReadToEnd()}finally{$reader.Dispose()}
+      }finally{$stream.Dispose()}
+      if(!$raw.EndsWith("`n") -or $raw -cmatch '[^a-z\-\n]'){throw 'Invalid native phase characters'}
+      $lines=@($raw.Substring(0,$raw.Length-1).Split([char]10))
+      $expected=if($mode -ceq 'create-profile'){$common+@('profile-create','profile-created')}elseif($mode -ceq 'remove-profile'){$common+@('profile-remove','profile-removed')}else{$common+$run}
+      if($lines.Count -lt 1 -or $lines.Count -gt $expected.Count -or (($lines -join ':') -cne ($expected[0..($lines.Count-1)] -join ':'))){throw 'Invalid ordered phase prefix'}
+      Write-Host "Native $mode last entered stage: $($lines[-1])"
+    }catch{Write-Host "Native $mode phase record unavailable or rejected"}
+  }
+}
 function Assert-NoOwnedProcesses([string]$Account,[string]$ExpectedSid,[string]$OwnedRoot) {
  $byName=@(Get-Process -IncludeUserName -ErrorAction Stop)
  if(@($byName|Where-Object {$_.UserName -ieq $Account}).Count){throw 'Exact disposable account owns a process'}
@@ -207,7 +258,17 @@ try {
  if([IO.Path]::GetFullPath([string]$observed.LocalPath) -ine $profilePath -or !(Test-Path -LiteralPath "Registry::HKEY_USERS\$sid")){throw 'Exact standard profile mismatch'}
  if(!$worker.WaitForExit(480000)){throw 'Standard worker timeout; retained'}
  Assert-ActiveFirewall;Assert-NoOwnedProcesses "$env:COMPUTERNAME\$name" $sid $root
- if($worker.ExitCode -ne 0){throw "Standard authored worker failed: $($worker.ExitCode); no success artifact"}
+ if($worker.ExitCode -ne 0){
+   # Reaping and firewall were verified immediately above. Recheck immutable
+   # inputs before reading any bounded failure-only evidence; never upload it.
+   try{
+     Assert-Prepared $inputRoot $root
+     if((Get-FileHash -LiteralPath $proxy).Hash.ToLowerInvariant() -cne $CompiledProxySha256){throw 'Proxy changed'}
+     Write-WorkerFailureDiagnostic $root $worker.ExitCode
+     Write-NativeFailurePhases $root
+   }catch{Write-Host "Standard worker exit code: $($worker.ExitCode); failure diagnostics withheld because immutable inputs could not be verified"}
+   throw "Standard authored worker failed: $($worker.ExitCode); no success artifact"
+ }
  Assert-OwnedTreePlain $root
  Assert-Prepared $inputRoot $root
  if((Get-FileHash -LiteralPath $proxy).Hash.ToLowerInvariant() -cne $CompiledProxySha256){throw 'Proxy changed'}

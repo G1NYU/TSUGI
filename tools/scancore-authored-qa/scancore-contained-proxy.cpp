@@ -11,6 +11,7 @@
 #include <array>
 #include <sstream>
 #include <regex>
+#include <cstring>
 #define TSUGI_SCANCORE_AUTHORED_QA
 #include "ordinary_controller.scancore-qa.hpp"
 #pragma comment(lib,"Ws2_32.lib")
@@ -308,6 +309,23 @@ struct RelayJoin {
     ~RelayJoin(){done.store(true);join_bounded(input);join_bounded(output);join_bounded(errors);}
 };
 
+// Failure-only diagnostic stream; fixed authored mode/path/labels only.
+// No arbitrary exception or guest output. No acceptance predicate depends on it.
+Handle phaseFile;
+void phase(const char* label) noexcept {
+    if(!phaseFile.valid())return;
+    DWORD wrote=0;const DWORD n=static_cast<DWORD>(std::strlen(label));
+    if(!WriteFile(phaseFile.h,label,n,&wrote,nullptr)||wrote!=n||
+       !WriteFile(phaseFile.h,"\n",1,&wrote,nullptr)||wrote!=1){phaseFile.reset();return;}
+}
+void begin_phases(const fs::path& root,const std::wstring& mode) noexcept {
+    try{
+        if(mode!=L"create-profile"&&mode!=L"remove-profile"&&mode!=L"control"&&mode!=L"reading")return;
+        auto path=root/L"worker-evidence"/(L"native-"+mode+L"-phases.txt");
+        phaseFile=Handle(CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr));
+        phase("entry");
+    }catch(...){}
+}
 void write_receipt(const fs::path& root,const std::wstring& mode,DWORD childPid,const char* outcome){
     const auto pid=GetCurrentProcessId();
     auto path=root/L"worker-evidence"/(L"scancore-receipt-"+std::to_wstring(pid)+L".json");
@@ -321,31 +339,40 @@ void write_receipt(const fs::path& root,const std::wstring& mode,DWORD childPid,
     write_all(file.h,json.data(),(DWORD)json.size());
 }
 int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
+    phase("run-gate");
     const bool control=mode==L"control",reading=mode==L"reading";
     require(control||reading,"fixed authored Scancore mode");
     Handle actualOutput=duplicate_standard(STD_OUTPUT_HANDLE),actualInput=duplicate_standard(STD_INPUT_HANDLE);
     StdoutQuiet quiet;
     if(control)validate_initial_gate(actualInput.h,false,false);
     else require(GetFileType(actualInput.h)==FILE_TYPE_PIPE,"reading stdio pipe only");
+    phase("run-exemption");
     assert_no_exemption(sid);
+    phase("manifest");
     auto manifestPath=root/L"contained-manifest.tsv";
     auto manifestPin=pin_manifest(manifestPath,"c3e2cf8f14a6dd3551258ecbbfddde5e6a47d6c92b5654f0802a2fd6fb829991");
     auto manifest=load_manifest_tsv(manifestPath);
+    phase("stage-acl");
     VerifiedBundle bundle(root/L"contained-stage",manifest);bundle.verify_acl(user,sid);
+    phase("sentinel");
     auto sentinel=root/L"parent-only"/L"fixture-sentinel.txt";
     auto sentinelHash="f18403c10eca4d6e6c402b9a054dbdede29457764b1f76c0477984acf74e547b";
     auto sentinelParent=pin_directory(sentinel.parent_path());
     auto sentinelPin=pin_manifest(sentinel,sentinelHash);
+    phase("data");
     auto data=root/L"worker-evidence"/(L"contained-data-"+std::to_wstring(GetCurrentProcessId()));
     make_data(data,user,sid);
+    phase("listener");
     LocalWitness witness;
     ScancoreAuthoredInputs spec{classpath,control?ScancoreAuthoredMode::Control:ScancoreAuthoredMode::Reading,sentinel,witness.port()};
     if(reading){
       const std::string prelude="SCANCORE_QA_PORT "+std::to_string(witness.port())+"\n";
       write_all(actualOutput.h,prelude.data(),(DWORD)prelude.size());
     }
+    phase("launch");
     OrdinaryChild child(bundle,sid,data,AuthoredFixture::ScancoreAuthored,nullptr,&spec);
     const auto javaPid=GetProcessId(child.process_handle());require(javaPid&&javaPid!=GetCurrentProcessId(),"actual JVM child PID");
+    phase("relay");
     Handle in(child.take_stdin()),out(child.take_stdout()),err(child.take_stderr());
     std::atomic<bool> done{false},bad{false};std::string errorText,controlOutput;
     std::thread tIn,tOut,tErr;bool exitedClean=false;
@@ -362,13 +389,17 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
             child.wait_clean(45000);exitedClean=true;
         }catch(...){child.cancel();}
     }
+    phase("post-witness");
     require(!bad.load(),"all contained proxy streams completed");
     witness.assert_no_connection();witness.positive_control();witness.assert_no_connection();
+    phase("post-stage");
     assert_no_exemption(sid);bundle.recheck();bundle.verify_acl(user,sid);
+    phase("post-sentinel");
     BY_HANDLE_FILE_INFORMATION info{};LARGE_INTEGER zero{};
     require(GetFileInformationByHandle(sentinelPin.h,&info)&&info.nFileSizeHigh==0&&
             info.nNumberOfLinks==1&&SetFilePointerEx(sentinelPin.h,zero,nullptr,FILE_BEGIN)&&
             digest_file(sentinelPin.h,info.nFileSizeLow)==sentinelHash,"parent sentinel byte witness");
+    phase("classify");
     const std::string fileLF="SCANCORE_QA_FILE_DENIED\n",fileCRLF="SCANCORE_QA_FILE_DENIED\r\n";
     if(control){
       require(controlOutput.empty(),"control stdout must be empty");
@@ -377,7 +408,7 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
       const bool timeout=errorText==fileLF+"SCANCORE_QA_LOOPBACK_BOUNDED_TIMEOUT\n"||
         errorText==fileCRLF+"SCANCORE_QA_LOOPBACK_BOUNDED_TIMEOUT\r\n";
       if(exitedClean&&(permission||timeout)){
-          write_receipt(root,mode,javaPid,permission?"permission-denied":"bounded-timeout");return 0;
+          phase("receipt");write_receipt(root,mode,javaPid,permission?"permission-denied":"bounded-timeout");return 0;
       }
       const bool sentinelDenied=errorText.rfind(fileLF,0)==0||errorText.rfind(fileCRLF,0)==0;
       if(sentinelDenied)std::fputs("SCANCORE_QA_CONTROL_UNCLASSIFIED_NO_CONNECTION_REAPED\n",stderr);
@@ -386,7 +417,7 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
     const bool readingPrefix=errorText.rfind(fileLF+"SCANCORE_QA_HOST_DISPATCH\n",0)==0||
         errorText.rfind(fileCRLF+"SCANCORE_QA_HOST_DISPATCH\r\n",0)==0;
     require(exitedClean&&readingPrefix,"exact reading control and natural JVM exit");
-    write_receipt(root,mode,javaPid,"reading-complete");return 0;
+    phase("receipt");write_receipt(root,mode,javaPid,"reading-complete");return 0;
 }
 }
 int wmain(int argc,wchar_t**argv){
@@ -394,6 +425,7 @@ int wmain(int argc,wchar_t**argv){
         require(argc==2,"exact one QA mode");
         auto root=owned_root();auto name=profile_name(root);Sid sid(name);
         const std::wstring mode(argv[1]);
+        begin_phases(root,mode);phase("token");
         Handle token;require(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.h)!=0,"actual parent or worker token");
         if(mode==L"derive-profile-sid"){
             require(tokenword(token.h,TokenElevation)==1&&tokenword(token.h,TokenIsAppContainer)==0&&admin_enabled(token.h),"actual elevated derivation parent");
@@ -402,16 +434,16 @@ int wmain(int argc,wchar_t**argv){
         require(tokenword(token.h,TokenElevation)==0&&tokenword(token.h,TokenIsAppContainer)==0&&
             integrity(token.h)==SECURITY_MANDATORY_MEDIUM_RID&&!admin_enabled(token.h),"actual standard worker");
         auto info=tokeninfo(token.h,TokenUser);auto user=reinterpret_cast<TOKEN_USER*>(info.data())->User.Sid;
-        assert_no_exemption(sid.p);
+        phase("exemption");assert_no_exemption(sid.p);
         if(mode==L"create-profile"){
-            PSID actual=nullptr;HRESULT r=CreateAppContainerProfile(name.c_str(),L"TSUGI authored Scancore fixture",L"Disposable test only",nullptr,0,&actual);
+            phase("profile-create");PSID actual=nullptr;HRESULT r=CreateAppContainerProfile(name.c_str(),L"TSUGI authored Scancore fixture",L"Disposable test only",nullptr,0,&actual);
             struct Free{PSID p;~Free(){if(p)FreeSid(p);}} free{actual};
             require(SUCCEEDED(r)&&actual&&EqualSid(actual,sid.p),"fresh exact disposable profile");
-            assert_no_exemption(sid.p);return 0;
+            assert_no_exemption(sid.p);phase("profile-created");return 0;
         }
         if(mode==L"remove-profile"){
-            require(SUCCEEDED(DeleteAppContainerProfile(name.c_str())),"exact profile removed");
-            assert_no_exemption(sid.p);return 0;
+            phase("profile-remove");require(SUCCEEDED(DeleteAppContainerProfile(name.c_str())),"exact profile removed");
+            assert_no_exemption(sid.p);phase("profile-removed");return 0;
         }
         return run(root,mode,user,sid.p);
     }catch(...){std::fputs("contained authored Scancore QA failed\n",stderr);return 125;}
