@@ -33,9 +33,9 @@
     },
     {
       "path": "controller/Cargo.toml",
-      "bytes": 759,
-      "sha256": "1618a43660e8bc0f88b5334d2b1fe146a71844d9502aafdf6754f365ea3e2a22",
-      "git_blob": "42308147db946cbfbc7b2ada7208508addae4424"
+      "bytes": 792,
+      "sha256": "6000c0e6979c0a9f7035a75ef4dd947d836a5206320fe51ab0914be9d022baa3",
+      "git_blob": "4e223d541c769d6fb55774172896a8bc69f2c81f"
     },
     {
       "path": "controller/fixtures/cover.png",
@@ -81,15 +81,15 @@
     },
     {
       "path": "controller/run-disposable-qa.ps1",
-      "bytes": 37213,
-      "sha256": "db5b1ba769aad8e89faef321500795a6c7c0ee8401629c83f411147d58369db4",
-      "git_blob": "3db842089993a43d2acdaeceb88448af240f6f5b"
+      "bytes": 38186,
+      "sha256": "683fe51e9237f0f1803cf78138c793fffec7aa90af1683e4fe29df51686c1c9d",
+      "git_blob": "f15ecc6e525783dba4b9c4c25535b0ca30f6b54b"
     },
     {
       "path": "controller/src/bin/containment-probe.rs",
-      "bytes": 2522,
-      "sha256": "16b463a7da86afc021fbb48e5d4b5572db6944256e7b90bd36905b530d5b4f76",
-      "git_blob": "35eadaf39f2493f50efcb34a7353568d87ccb42c"
+      "bytes": 2818,
+      "sha256": "b494adfbd026ba163e52ee6051a1a9724e32ea9f0dd8e2f90e7e4ff6d00b7ffb",
+      "git_blob": "742a56846daf23636310df468a6d2cb5b51f0323"
     },
     {
       "path": "controller/src/fixture.rs",
@@ -123,9 +123,9 @@
     },
     {
       "path": "controller/src/win.rs",
-      "bytes": 47450,
-      "sha256": "518152b5abefbc63e6a5df0dce182447b55c5d2a7647f74466bf70a222d142a2",
-      "git_blob": "bd61c1b0beff03b47582633484c666eff9a4c5ac"
+      "bytes": 50077,
+      "sha256": "b771ba158c9f26d20a219dea10b035ccc5c678fe2632bf15d19212456506efff",
+      "git_blob": "63fede68624d4a5ead3ba1d9e18bad9c3e8d8c23"
     },
     {
       "path": "loopback-worker/Cargo.lock",

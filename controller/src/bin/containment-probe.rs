@@ -12,12 +12,15 @@ fn main() -> anyhow::Result<()> {
         path::PathBuf,
         time::Duration,
     };
-    use windows_sys::Win32::System::Threading::SetEvent;
+    use windows_sys::Win32::System::{Threading::SetEvent,Diagnostics::Debug::{GetErrorMode,SEM_FAILCRITICALERRORS,SEM_NOGPFAULTERRORBOX}};
     fn milestone(marker:&'static [u8])->anyhow::Result<()>{
         let mut out=std::io::stdout().lock();
         out.write_all(marker)?;out.flush()?;Ok(())
     }
     milestone(b"QA-PROBE enter\n")?;
+    let required=SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX;
+    let inherited=unsafe{GetErrorMode()}&required==required;
+    ensure!(inherited,"QA error mode not inherited");
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     ensure!(args.len() == 3, "probe args");
     let sentinel = PathBuf::from(&args[0]);
@@ -53,7 +56,7 @@ fn main() -> anyhow::Result<()> {
     ensure!(file && network, "sandbox access unexpectedly allowed");
     println!(
         "{}",
-        serde_json::json!({"protected_file_denied":file,"loopback_denied":network,"redirected_local_appdata":same})
+        serde_json::json!({"protected_file_denied":file,"loopback_denied":network,"redirected_local_appdata":same,"qa_error_mode_inherited":inherited})
     );
     Ok(())
 }

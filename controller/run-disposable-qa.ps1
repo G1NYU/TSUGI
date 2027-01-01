@@ -234,7 +234,7 @@ function Get-ControllerErrorClass([string]$Text) {
       'create job','bound worker job','create suspended zero-cap AppContainer','worker process','worker thread','assign exact job','not AppContainer','wrong AppContainer SID',
       'unexpected capabilities','integrity SID','unexpected integrity level','job membership','not in exact job','worker exit','job accounting',
       'unexpected process lifetime','cannot verify worker exit','worker did not exit within contained deadline','worker did not complete successfully',
-      'decoy handle inherited','probe reply','sandbox proof failed','unexpected loopback callback','delete exact AppContainer profile','probe contained deadline','probe did not complete successfully'
+      'decoy handle inherited','probe reply','sandbox proof failed','unexpected loopback callback','delete exact AppContainer profile','probe contained deadline','probe did not complete successfully','QA error mode changed during setup','QA error mode not exact','QA error mode restoration failed'
     )
     $first=($Text -split "`r?`n",2)[0]
     $kind=if ($Text.Length -eq 0) {'none'} else {'unclassified'}
@@ -379,6 +379,7 @@ function Assert-AppContainerStageWitness($Request,[string]$ExpectedPackages,[str
     if ($Request.profile_data -ieq $expectedAc) {'AC'} else {'root'}
 }
 $sentinelWitness=$null
+$errorModePreviouslySet=$null
 foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
     $requestPath=Join-Path $requests "$role.json"
     $deadline=[DateTime]::UtcNow.AddSeconds(25)
@@ -400,6 +401,10 @@ foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
         $sentinelWitness=$witness
         Write-Host "Token profile sentinel witness: exact standard SID/profile/LocalAppData/owner/hash; inherited LOCALAPPDATA matched=$($witness.inheritedLocalAppDataMatches)"
     } elseif ($witness.path -ine $sentinelWitness.path -or $witness.inheritedLocalAppDataMatches -ne $sentinelWitness.inheritedLocalAppDataMatches) {throw 'Sentinel witness changed between stages'}
+    if ($request.qa_error_mode_exact -isnot [bool] -or !$request.qa_error_mode_exact -or $request.qa_error_mode_preexisting -isnot [bool]) {throw 'Exact controller error mode witness missing'}
+    if ($null -eq $errorModePreviouslySet) {$errorModePreviouslySet=$request.qa_error_mode_preexisting}
+    elseif ($request.qa_error_mode_preexisting -ne $errorModePreviouslySet) {throw 'Controller error mode witness changed between stages'}
+    Write-Host "QA inherited error-mode gate: both bits exact; previously present=$errorModePreviouslySet"
     Write-Host "AppContainer stage witness: role=$role; exact generated root; data=$layout; standard owner/hash/single link verified"
     $ruleName=Add-Block $request.staged_path
     $stages.Add($request)
@@ -443,7 +448,7 @@ foreach($file in @($stderr,$stdout)) {Assert-PlainPath $file.FullName; Assert-Si
 if ($stderr.Length -ne 0 -or $stdout.Length -gt 262144) {throw 'Unexpected controller output'}
 $result=Get-Content -LiteralPath $stdout.FullName -Raw|ConvertFrom-Json
 foreach($key in @('exact_3_handles','zero_capability_token','job_single_process_reaped','profile_deleted')) { if ($result.$key -ne $true) {throw "Missing $key receipt"} }
-if ($null -eq $sentinelWitness -or $result.exact_profile_layout -isnot [bool] -or !$result.exact_profile_layout -or $result.staged_owner_verified -isnot [bool] -or !$result.staged_owner_verified -or $result.exact_token_profile -isnot [bool] -or !$result.exact_token_profile -or $result.sentinel_owner_verified -isnot [bool] -or !$result.sentinel_owner_verified -or $result.inherited_local_appdata_matches -isnot [bool] -or $result.inherited_local_appdata_matches -ne $sentinelWitness.inheritedLocalAppDataMatches -or $result.provider_requests -ne 0 -or @($result.real_sources).Count -ne 3 -or $result.cancelled_after_actual_callback -ne $true -or $result.probe.protected_file_denied -ne $true -or $result.probe.loopback_denied -ne $true -or $result.probe.redirected_local_appdata -isnot [bool] -or !$result.probe.redirected_local_appdata) {throw 'Wrong fixture receipt'}
+if ($null -eq $sentinelWitness -or $result.exact_profile_layout -isnot [bool] -or !$result.exact_profile_layout -or $result.staged_owner_verified -isnot [bool] -or !$result.staged_owner_verified -or $result.exact_token_profile -isnot [bool] -or !$result.exact_token_profile -or $result.sentinel_owner_verified -isnot [bool] -or !$result.sentinel_owner_verified -or $result.inherited_local_appdata_matches -isnot [bool] -or $result.inherited_local_appdata_matches -ne $sentinelWitness.inheritedLocalAppDataMatches -or $result.provider_requests -ne 0 -or @($result.real_sources).Count -ne 3 -or $result.cancelled_after_actual_callback -ne $true -or $result.probe.protected_file_denied -ne $true -or $result.probe.loopback_denied -ne $true -or $result.probe.redirected_local_appdata -isnot [bool] -or !$result.probe.redirected_local_appdata -or $result.probe.qa_error_mode_inherited -isnot [bool] -or !$result.probe.qa_error_mode_inherited -or $result.qa_error_mode_restored -isnot [bool] -or !$result.qa_error_mode_restored -or $result.qa_error_mode_preexisting -isnot [bool] -or $result.qa_error_mode_preexisting -ne $errorModePreviouslySet) {throw 'Wrong fixture receipt'}
 $expectedSources=@('en.atsumaru','en.baetoon','en.mangak')
 $expectedCounts=@(5,3,4)
 for($i=0;$i -lt 3;$i++) {

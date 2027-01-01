@@ -25,7 +25,7 @@ use windows_sys::Win32::{
     Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, GetFileInformationByHandle,
     },
-    System::{Com::CoTaskMemFree, JobObjects::*, Pipes::CreatePipe, Threading::*},
+    System::{Com::CoTaskMemFree, Diagnostics::Debug::{GetErrorMode,SetErrorMode,SEM_FAILCRITICALERRORS,SEM_NOGPFAULTERRORBOX}, JobObjects::*, Pipes::CreatePipe, Threading::*},
     UI::Shell::{FOLDERID_LocalAppData, GetUserProfileDirectoryW, SHGetKnownFolderPath},
 };
 fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
@@ -502,6 +502,38 @@ fn check_file(path: &Path, expected: &str,user:&StandardUserPaths) -> Result<Fil
     );
     Ok(f)
 }
+// QA-only disposable standard-account controller. Microsoft documents
+// these two process error-mode bits as inherited by child processes and
+// suppressing critical-error dialogs/WER. Preserve every preexisting bit,
+// change no system setting, and restore/verify on every normal return.
+const QA_ERROR_FLAGS:u32=SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX;
+struct QaErrorMode{old:u32,restored:bool}
+impl QaErrorMode{
+    fn enter()->Result<Self>{
+        unsafe{
+            let before=GetErrorMode();
+            let old=SetErrorMode(before|QA_ERROR_FLAGS);
+            let mode=Self{old,restored:false};
+            ensure!(old==before,"QA error mode changed during setup");
+            mode.verify()?;
+            Ok(mode)
+        }
+    }
+    fn verify(&self)->Result<()>{
+        ensure!(!self.restored&&unsafe{GetErrorMode()}==self.old|QA_ERROR_FLAGS,"QA error mode not exact");
+        Ok(())
+    }
+    fn previously_set(&self)->bool{self.old&QA_ERROR_FLAGS==QA_ERROR_FLAGS}
+    fn restore(&mut self)->Result<()>{
+        unsafe{SetErrorMode(self.old);}
+        self.restored=unsafe{GetErrorMode()}==self.old;
+        ensure!(self.restored,"QA error mode restoration failed");
+        Ok(())
+    }
+}
+impl Drop for QaErrorMode{
+    fn drop(&mut self){if !self.restored{unsafe{SetErrorMode(self.old);}}}
+}
 fn stage_gate(
     profile: &Profile,
     app: &Path,
@@ -511,9 +543,11 @@ fn stage_gate(
     grants: &Path,
     user:&StandardUserPaths,
     sentinel:&Path,
+    error_mode:&QaErrorMode,
 ) -> Result<()> {
+    error_mode.verify()?;
     let name = String::from_utf16(&profile.name[..profile.name.len() - 1])?;
-    let request = json!({"format":1,"fixture_only":true,"role":role,"profile_name":name,"profile_sid":profile.sid_text,"profile_root":profile.root,"profile_data":profile.data,"staged_owner_verified":true,"staged_path":app,"staged_sha256":sha,"token_user_sid":user.sid,"token_profile_path":user.profile,"token_local_appdata":user.local_appdata,"inherited_local_appdata_matches":user.inherited_local_appdata_matches,"sentinel_path":sentinel,"sentinel_owner_verified":true});
+    let request = json!({"format":1,"fixture_only":true,"role":role,"profile_name":name,"profile_sid":profile.sid_text,"profile_root":profile.root,"profile_data":profile.data,"staged_owner_verified":true,"staged_path":app,"staged_sha256":sha,"token_user_sid":user.sid,"token_profile_path":user.profile,"token_local_appdata":user.local_appdata,"inherited_local_appdata_matches":user.inherited_local_appdata_matches,"sentinel_path":sentinel,"sentinel_owner_verified":true,"qa_error_mode_exact":true,"qa_error_mode_preexisting":error_mode.previously_set()});
     let temp = requests.join(format!("{role}.tmp"));
     let dest = requests.join(format!("{role}.json"));
     ensure!(!dest.try_exists().context("prestage request path check")?, "request collision");
@@ -666,6 +700,7 @@ fn launch<T: Send + 'static>(
     user:&StandardUserPaths,
     sentinel:&Path,
     probe_progress:Option<&ProbeTrace>,
+    error_mode:&QaErrorMode,
 ) -> Result<Option<T>> {
     ensure!(
         expected_sha.len() == 64
@@ -684,7 +719,7 @@ fn launch<T: Send + 'static>(
     out.sync_all().context("prestage worker stage sync")?;
     drop(out);
     let staged_pin=check_file(&app,expected_sha,user)?;
-    stage_gate(&profile, &app, expected_sha, role, requests, grants,user,sentinel)?;
+    stage_gate(&profile, &app, expected_sha, role, requests, grants,user,sentinel,error_mode)?;
     let (stdin, write) = pipe(true)?;
     let (stdout, read) = pipe(false)?;
     let (stderr, errors) = pipe(false)?;
@@ -717,6 +752,7 @@ fn launch<T: Send + 'static>(
     plain_profile_dir(&temp)?;
     let env=minimal_child_environment(&system_root,&user.local_appdata,&temp)?;
     let j = job()?;
+    error_mode.verify()?;
     unsafe {
         let mut si: STARTUPINFOEXW = zeroed();
         si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
@@ -866,6 +902,17 @@ fn launch<T: Send + 'static>(
 struct OwnedSentinel(PathBuf);
 pub fn main() -> Result<()> {
     parent_unprivileged()?;
+    let mut error_mode=QaErrorMode::enter()?;
+    let result=run(&error_mode);
+    // Always check restoration, including failed probe/worker/cleanup paths.
+    // The final success receipt cannot be printed before exact restoration.
+    error_mode.restore()?;
+    let mut receipt=result?;
+    receipt["qa_error_mode_restored"]=json!(true);
+    println!("{}",receipt);
+    Ok(())
+}
+fn run(error_mode:&QaErrorMode) -> Result<serde_json::Value> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     ensure!(
         args.len() == 9,
@@ -933,10 +980,11 @@ pub fn main() -> Result<()> {
         &user,
         &sentinel.0,
         Some(&progress),
+        error_mode,
     )?;
     let probe_json: serde_json::Value = serde_json::from_slice(&result.context("probe reply")?)?;
     ensure!(
-        probe_json == json!({"protected_file_denied":true,"loopback_denied":true,"redirected_local_appdata":true}),
+        probe_json == json!({"protected_file_denied":true,"loopback_denied":true,"redirected_local_appdata":true,"qa_error_mode_inherited":true}),
         "sandbox proof failed"
     );
     ensure!(
@@ -975,6 +1023,7 @@ pub fn main() -> Result<()> {
         &user,
         &sentinel.0,
                     None,
+                    error_mode,
                 )?
                 .context("missing contained result")
             },
@@ -1006,6 +1055,7 @@ pub fn main() -> Result<()> {
         &user,
         &sentinel.0,
                 None,
+                error_mode,
             )?;
             ensure!(result.is_none(), "unexpected cancellation success");
             Ok(())
@@ -1021,11 +1071,7 @@ pub fn main() -> Result<()> {
     );
     fs::remove_file(&sentinel.0)?;
     ensure!(!sentinel.0.try_exists()?, "original sentinel cleanup");
-    println!(
-        "{}",
-        json!({"probe":probe_json,"real_sources":real_receipts,"cancelled_after_actual_callback":true,"exact_3_handles":true,"zero_capability_token":true,"job_single_process_reaped":true,"profile_deleted":true,"exact_profile_layout":true,"staged_owner_verified":true,"exact_token_profile":true,"sentinel_owner_verified":true,"inherited_local_appdata_matches":user.inherited_local_appdata_matches,"provider_requests":0})
-    );
-    Ok(())
+    Ok(json!({"probe":probe_json,"real_sources":real_receipts,"cancelled_after_actual_callback":true,"exact_3_handles":true,"zero_capability_token":true,"job_single_process_reaped":true,"profile_deleted":true,"exact_profile_layout":true,"staged_owner_verified":true,"exact_token_profile":true,"sentinel_owner_verified":true,"inherited_local_appdata_matches":user.inherited_local_appdata_matches,"provider_requests":0,"qa_error_mode_preexisting":error_mode.previously_set()}))
 }
 
 #[cfg(test)]
@@ -1033,6 +1079,15 @@ mod profile_layout_tests{
  use super::*;
  #[test]
  fn exact_generated_profile_root_or_ac_only(){
+   // Exact one-test hosted job: no other test changes this process mode.
+   let original=unsafe{GetErrorMode()};
+   let mut mode=QaErrorMode::enter().unwrap();
+   assert_eq!(mode.old,original);
+   assert_eq!(unsafe{GetErrorMode()},original|QA_ERROR_FLAGS);
+   assert_eq!(mode.previously_set(),original&QA_ERROR_FLAGS==QA_ERROR_FLAGS);
+   mode.restore().unwrap();
+   assert_eq!(unsafe{GetErrorMode()},original);
+   assert!(mode.verify().is_err());
    let local=Path::new(r"C:\Users\fixture\AppData\Local");
    let moniker="Tsugi.AidokuQA.42.123456";
    let root=local.join("Packages").join(moniker);
