@@ -1,0 +1,74 @@
+{
+  "repository": "G1NYU/TSUGI",
+  "releaseVersion": "1.1.14",
+  "candidate": {
+    "id": 18387481228,
+    "name": "tsugi-v1.1.14-private-UNACCEPTED-package",
+    "size": 754681552,
+    "sha256": "d3935dfa719ba8790ce96a9c3952097068ee0554dcaf33095a207173a8d1d485",
+    "run": 53100732420,
+    "commit": "5999350b8ef935b95476aaef4e51b59a1ea1b2d8",
+    "source_parent": "bacd105e1fe918478a32eea913ec1535997af615",
+    "ref": "refs/heads/research/tsugi-1.1.14-reader-extended-qa",
+    "setup_sha256": "68b0613637973a304722e5cc0eadeec474ff025eaf7710f6f2dd3d5416fa0154",
+    "zip_sha256": "49f79cde474bf2100bde27f857f17b94fd2c503cfcace98c77d9f3dfd7740aff",
+    "exe_sha256": "bcd5ef35e22868592e172d3c8987d836700c898558a0009af17f4cd7aa4ef5be",
+    "launcher_sha256": "bcd5ef35e22868592e172d3c8987d836700c898558a0009af17f4cd7aa4ef5be",
+    "native": {
+      "id": 18386329319,
+      "name": "native-reader-production-app",
+      "digest": "sha256:8312e601ffd83fcd1c2fb6deda330b1b50c8cba09c3ac3f56df3fdf6e87d9855",
+      "size": 205107449,
+      "receipt_sha256": "d486b4be557e8e56bbafdc1210df01257b323a99ebcb3e4a57f6a05acfcb1b6d",
+      "java_sha256": "b1deb50ce304cd7536a3f18bb49f64a5257da7973a90ac3ecbae516f5a5f5b1f"
+    },
+    "helper": {
+      "id": 18386057837,
+      "name": "native-reader-parity-machine-helper",
+      "digest": "sha256:5d4a3602cd00496851800a1aa9f5b93293d2e3f8c7de87831ccbfd923b2968c5",
+      "size": 1615861,
+      "exe_sha256": "2c810dafe98b93a37af719dd9ab8972c25ba90678b26a01d3e11f4164c34cb84",
+      "receipt_sha256": "4eaa8272d7cd43799a1a7981381fc1584e4f0e646c4eceefc8f88697c4a6dcd1"
+    },
+    "renderer": {
+      "id": 18385909351,
+      "name": "tsugi-1.1.14-private-verified-renderer",
+      "digest": "sha256:369588cacbcad17bf325ce9c1f354d0be299d8b7680beedf5040c7a97531d7c2",
+      "size": 35479838
+    },
+    "browser": {
+      "id": 18386930471,
+      "name": "tsugi-1.1.14-private-browser-evidence",
+      "digest": "sha256:7c21a68999c35da882f547b6e22504011fcc35ebd1214de99e6a5699b4825fad",
+      "size": 63523186
+    },
+    "tree": "09621a103a216aa00ddaa7e1bdbf069a60517982",
+    "source_tree": "c977e4c2a697f17ffd31b99fd3ecf61c292b9d24",
+    "run_attempt": 1,
+    "inner_hashes_from_pinned_outer": false,
+    "policy_catalog_sha256": "6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472",
+    "redo": {
+      "id": 18358556026,
+      "commit": "dde4d9b00875fb3a5b703ed9d3220377a3e82ee8",
+      "run": 53033828476,
+      "digest": "de6ceaebaa44686fc540d1283b4e34df9a17a07fea2dc4c50498709c9d49a240",
+      "manifest_sha256": "34d3eb1f4907556424351c291bab6b57a6a8276a4618549dad45b1307c54aa92",
+      "name": "reader-redo-diagnostics-shared-jre",
+      "size": 17987354
+    },
+    "source_parents": [
+      "f7530985ebb7729301df40e62ff1f9b8b21ed872",
+      "2483ee366cc5be1a76797d5f14cc7e69e597d276"
+    ]
+  },
+  "old_driver": {
+    "mode": "same-run-isolated-exact-public-core",
+    "prior_source_commit": "e32c9093f22eae0bdf7f495bcb4597c5cb013d89",
+    "prior_source_blob": "7808df83cc1bc22f244dcd2c08c6f183ff8e89e5",
+    "public_core": "cae1d31e1a1321c03dc109e8d0db364d9d294e97",
+    "public_core_tree": "4d96180e94cc7d5bfe5868f129b8ebb526cb9d6b",
+    "driver_source_sha256": "5df776e622c7342d624a3482f14514881cee27f9a57c0564225ce91698d6f3b7",
+    "verify_source_sha256": "623bc82c8df194df15e23de669f5aa16ec052e32dd21601d0135b1e6ad169e9c",
+    "verify_source_blob": "2c3652e8dea9e6867da278605dfae790f500c8ae"
+  }
+}

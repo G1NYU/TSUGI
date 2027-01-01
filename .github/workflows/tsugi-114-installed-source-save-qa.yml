@@ -1,0 +1,113 @@
+name: Private installed Reader source-selection acceptance
+on:
+  push:
+    branches: [research/tsugi-1.1.14-reader-extended-postpackage-qa]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source-save:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-1.1.14-reader-extended-postpackage-qa' && github.event.head_commit.message == 'Test exact integrated 1.1.14 post-package [updater and source-save qa]'
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Require exact candidate parent and QA-only additions
+        run: |
+          $ErrorActionPreference='Stop'
+          $p=(Get-Content -LiteralPath postpackage114-transition-pins.json -Raw|ConvertFrom-Json).candidate
+          if ($p.commit -cne '5999350b8ef935b95476aaef4e51b59a1ea1b2d8' -or $p.tree -cne '09621a103a216aa00ddaa7e1bdbf069a60517982' -or (git rev-parse HEAD^).Trim() -cne $p.commit -or $LASTEXITCODE -ne 0 -or (git rev-parse 'HEAD^^{tree}').Trim() -cne $p.tree -or $LASTEXITCODE -ne 0) {throw 'Wrong immutable final integrated candidate parent'}
+          $expected=@('.github/workflows/tsugi-114-installed-source-save-qa.yml', '.github/workflows/tsugi-reader-local-transition-114-acceptance.yml', 'postpackage114-transition-pins.json', 'source-save-pins.json', 'tools/reader-cutover-lab/local-transition-probe.rs', 'tools/reader-cutover-lab/private-local-transition-entry.ps1', 'tools/reader-cutover-lab/private-local-transition-wrapper.ps1', 'tools/reader-cutover-lab/private-local-transition.ps1', 'tools/reader-cutover-lab/versioned-acceptance-common.ps1', 'tools/tsugi-updater-qa/actual-reader-restart.ps1', 'tools/tsugi-updater-qa/actual-reader-webview.mjs', 'tools/tsugi-updater-qa/fetch-postpackage114-transition.ps1', 'tools/tsugi-updater-qa/native-reader-standard-entry.ps1', 'tools/tsugi-updater-qa/native-reader-standard-worker.ps1', 'tools/tsugi-updater-qa/prepare-source-save-inputs.py', 'tools/tsugi-updater-qa/transition-package114-extract.py', 'tools/tsugi-updater-qa/verify-source-save-lifetimes.py')
+          $changed=@(git diff --name-only HEAD^ HEAD)
+          $statuses=@(git diff --name-status HEAD^ HEAD)
+          if ($LASTEXITCODE -ne 0 -or $changed.Count -ne $expected.Count -or $statuses.Count -ne $expected.Count -or @($statuses|Where-Object {$_ -cnotmatch '^A\s'}).Count -ne 0 -or @(Compare-Object ($changed|Sort-Object) ($expected|Sort-Object) -CaseSensitive).Count -ne 0) {throw 'Unexpected post-package source changes'}
+          exit 0
+      - name: Authenticate exact canonical package and compiled inventory evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'exact-candidate-114'
+          $p=Get-Content -LiteralPath source-save-pins.json -Raw|ConvertFrom-Json
+          $shared=(Get-Content -LiteralPath postpackage114-transition-pins.json -Raw|ConvertFrom-Json).candidate
+          foreach($key in @('commit','tree','source_parent','source_tree','ref','run','run_attempt','setup_sha256','zip_sha256','exe_sha256','policy_catalog_sha256')){
+            if($null -eq $p.$key -or [string]$p.$key -cne [string]$shared.$key){throw "Source-selection and shared package pin differ: $key"}
+          }
+          if($p.source_parents.Count -ne 2 -or $p.source_parents[0] -cne 'f7530985ebb7729301df40e62ff1f9b8b21ed872' -or $p.source_parents[1] -cne '2483ee366cc5be1a76797d5f14cc7e69e597d276' -or $p.source_tree -cne 'c977e4c2a697f17ffd31b99fd3ecf61c292b9d24'){throw 'Wrong exact two-parent product provenance'}
+          if($p.package_id -ne $shared.id -or $p.package_size -ne $shared.size -or $p.package_sha256 -cne $shared.sha256 -or $p.redo_manifest_sha256 -cne $shared.redo.manifest_sha256){throw 'Wrong shared package/Redo pin'}
+          foreach($key in @('redo','renderer','browser','native','helper')){
+            foreach($field in @('id','size','digest')){
+              if([string]$p.$key.$field -cne [string]$shared.$key.$field){throw "Wrong shared $key producer $field"}
+            }
+          }
+          if($p.redo.run -ne $shared.redo.run -or $p.redo.commit -cne $shared.redo.commit -or $p.helper.exe_sha256 -cne $shared.helper.exe_sha256 -or $p.helper.receipt_sha256 -cne $shared.helper.receipt_sha256 -or $p.native.receipt_sha256 -cne $shared.native.receipt_sha256 -or $p.java_sha256 -cne $shared.native.java_sha256){throw 'Wrong exact Redo host or machine-helper producer'}
+          & tools/tsugi-updater-qa/fetch-postpackage114-transition.ps1 -Root $root -Pins postpackage114-transition-pins.json
+          $verified=(Get-Content -LiteralPath (Join-Path $root 'verified-package-pins.json') -Raw|ConvertFrom-Json).candidate
+          if($verified.commit -cne $p.commit -or $verified.setup_sha256 -cne $p.setup_sha256 -or $verified.zip_sha256 -cne $p.zip_sha256 -or $verified.exe_sha256 -cne $p.exe_sha256){throw 'Verified candidate bytes differ'}
+          $i=$p.inventory_artifact
+          if($i.run -ne $p.redo.run -or $i.commit -cne $p.redo.commit -or $i.id -ne 18359140117 -or $i.name -cne 'redo-refresh-inventory-evidence' -or $i.size -ne 2335 -or $i.digest -cne '8240218df6ba7b8e99ececcc2e5ec687f44b8b6db160660dc497e6f235e9d442'){throw 'Wrong exact same-host compiled inventory proof pin'}
+          $run=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($i.run)"|ConvertFrom-Json
+          if($LASTEXITCODE -ne 0 -or $run.id -ne $i.run -or $run.head_sha -cne $i.commit -or $run.head_branch -cne $i.branch -or $run.status -cne 'completed' -or $run.conclusion -cne 'success'){throw 'Wrong exact completed inventory producer'}
+          $m=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($i.id)"|ConvertFrom-Json
+          if($LASTEXITCODE -ne 0 -or $m.id -ne $i.id -or $m.name -cne $i.name -or $m.size_in_bytes -ne $i.size -or $m.digest -cne "sha256:$($i.digest)" -or $m.expired -or $m.workflow_run.id -ne $i.run -or $m.workflow_run.head_sha -cne $i.commit){throw 'Wrong immutable inventory evidence metadata'}
+          $zip=Join-Path $env:RUNNER_TEMP 'exact-redo-inventory-evidence.zip'
+          curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o $zip "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($i.id)/zip"
+          if($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $zip).Length -ne $i.size -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $i.digest){throw 'Exact inventory evidence archive mismatch'}
+      - name: Actual Windows standard-user source selection / three stable launches
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if(!$IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI'){throw 'Disposable hosted QA only'}
+          $root=Join-Path $env:RUNNER_TEMP 'exact-candidate-114'
+          $inventory=Join-Path $env:RUNNER_TEMP 'exact-redo-inventory-evidence.zip'
+          $pins='source-save-pins.json' # exact final independent pins; template intentionally fails
+          $scripts='tools/tsugi-updater-qa'
+          $p=Get-Content -LiteralPath $pins -Raw|ConvertFrom-Json
+          $common=Join-Path $scripts 'versioned-acceptance-common.ps1'
+          if((Get-FileHash -LiteralPath $common -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'c4da9581c269e153be5936a891037535d0d89a568559216c82acade2da12aed4'){throw 'Trusted process utility differs'}
+          $entry=Join-Path $scripts 'native-reader-standard-entry.ps1'
+          if((Get-FileHash -LiteralPath $entry -Algorithm SHA256).Hash.ToLowerInvariant() -cne '2afcf12dd37461a97c2b889f5100f483cfde04169357a1b68e1b6f7454bc8c6b'){throw 'Trusted standard-worker entry differs'}
+          foreach($script in @('actual-reader-restart.ps1','native-reader-standard-worker.ps1','native-reader-standard-entry.ps1')){
+            $tokens=$null; $errors=$null
+            $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path (Join-Path $scripts $script)).Path,[ref]$tokens,[ref]$errors)
+            if($errors.Count){$errors|ForEach-Object {Write-Host ($_.Extent.StartLineNumber.ToString()+': '+$_.Message)};throw 'QA script syntax invalid'}
+          }
+          node --check (Join-Path $scripts 'actual-reader-webview.mjs')
+          if($LASTEXITCODE -ne 0){throw 'QA JS syntax invalid'}
+          $descriptors=Join-Path $root 'exact-descriptors.json'
+          python (Join-Path $scripts 'prepare-source-save-inputs.py') $root $pins $inventory $descriptors
+          if($LASTEXITCODE -ne 0){throw 'Exact package/descriptor validation failed'}
+          $evidence=Join-Path $root 'source-save-evidence'
+          $settings=@{
+            Setup=(Join-Path $root 'Tsugi-windows-x64-setup.exe')
+            SetupSha256=$p.setup_sha256
+            ExeSha256=$p.exe_sha256
+            LauncherSha256=$p.launcher_sha256
+            JavaSha256=$p.java_sha256
+            CandidateCommit=$p.commit
+            DescriptorFile=$descriptors
+            DescriptorSha256=(Get-FileHash -LiteralPath $descriptors -Algorithm SHA256).Hash.ToLowerInvariant()
+            NodeExe=(Get-Command node.exe).Source
+            CommonSha256=(Get-FileHash -LiteralPath $common -Algorithm SHA256).Hash.ToLowerInvariant()
+            Evidence=$evidence
+          }
+          & (Join-Path $scripts 'native-reader-standard-worker.ps1') -Settings $settings
+          $ui=Get-Content -LiteralPath (Join-Path $evidence 'installed-source-save-result.json') -Raw|ConvertFrom-Json
+          $process=Get-Content -LiteralPath (Join-Path $evidence 'owned-process-witness.json') -Raw|ConvertFrom-Json
+          if($ui.result -cne 'passed' -or $ui.package_commit -cne $p.commit -or $ui.phases.Count -ne 3 -or $process.result -cne 'pass' -or $process.inventory_count -lt 3 -or !(Test-Path -LiteralPath (Join-Path $evidence 'firewall-cleanup.txt'))){throw 'Incomplete actual acceptance evidence'}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-114-installed-source-save-evidence
+          path: ${{ runner.temp }}/exact-candidate-114/source-save-evidence/
+          if-no-files-found: warn
+          retention-days: 7
