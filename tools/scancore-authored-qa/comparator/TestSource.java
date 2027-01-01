@@ -18,7 +18,7 @@ public final class TestSource extends HttpSource {
     private OkHttpClient own;
     public TestSource(){
         URI u=URI.create(base);
-        if(!"http".equals(u.getScheme())||!"127.0.0.1".equals(u.getHost())||u.getPort()<1||u.getRawQuery()!=null||u.getRawUserInfo()!=null||!u.getPath().isEmpty())throw new IllegalArgumentException("authored loopback only");
+        if(!"https://authored.invalid".equals(base)||!"https".equals(u.getScheme())||!"authored.invalid".equals(u.getHost())||u.getPort()!=-1||u.getRawQuery()!=null||u.getRawUserInfo()!=null||!u.getPath().isEmpty())throw new IllegalArgumentException("exact authored no-egress origin");
     }
     @Override public String getName(){return "Test Source";}
     @Override public String getLang(){return "en";}
@@ -28,7 +28,7 @@ public final class TestSource extends HttpSource {
         if(own==null)own=super.getClient().newBuilder().followRedirects(false).followSslRedirects(false).addInterceptor(chain->{
             String link=chain.request().url().toString();
             if(!link.startsWith(base+"/"))throw new IOException("only authored fixture origin");
-            Response response=chain.proceed(chain.request().newBuilder().header("X-Test-Source","1").build());
+            Response response=chain.proceed(chain.request().newBuilder().header("Accept","application/json, image/png").build());
             if("image/png".equals(response.header("Content-Type"))){
                 if(!"stripped".equals(response.header("X-Test-Network-Response")))throw new IOException("network response transformation absent");
                 return stripMarker(response,"tsugi-app\0proof");
@@ -36,7 +36,7 @@ public final class TestSource extends HttpSource {
             return response;
         }).addNetworkInterceptor(chain->{
             if(chain.connection()!=null)throw new IOException("broker test must have no socket connection");
-            Response response=chain.proceed(chain.request().newBuilder().header("X-Test-Network","1").build());
+            Response response=chain.proceed(chain.request().newBuilder().header("Referer",base+"/fixture-network").build());
             if("image/png".equals(response.header("Content-Type")))return stripMarker(response,"tsugi-network\0proof").newBuilder().header("X-Test-Network-Response","stripped").build();
             return response;
         }).build();
@@ -64,7 +64,7 @@ public final class TestSource extends HttpSource {
     @Override protected SManga mangaDetailsParse(Response r){JsonObject o=obj(r);SManga m=SManga.Companion.create();m.setTitle(text(o,"title"));m.setAuthor(text(o,"author"));m.setDescription(text(o,"description"));m.setGenre("Adventure");m.setStatus(SManga.ONGOING);return m;}
     @Override protected Request chapterListRequest(SManga m){return get(m.getUrl()+"/chapters");}
     @Override protected List<SChapter> chapterListParse(Response r){JsonObject o=obj(r);List<SChapter> rows=new ArrayList<>();for(JsonElement item:(JsonArray)o.get("chapters")){JsonObject x=(JsonObject)item;SChapter c=SChapter.Companion.create();c.setUrl(text(x,"url"));c.setName(text(x,"name"));c.setChapter_number(Float.parseFloat(text(x,"number")));rows.add(c);}return rows;}
-    @Override protected Request pageListRequest(SChapter c){return get(c.getUrl()+"/pages").newBuilder().header("X-Test-Chapter",c.getName()).build();}
+    @Override protected Request pageListRequest(SChapter c){if(!"Chapter 2".equals(c.getName()))throw new IllegalArgumentException("exact chapter context");return get(c.getUrl()+"/pages").newBuilder().header("Origin",base).build();}
     @Override protected List<Page> pageListParse(Response r){JsonObject o=obj(r);List<Page> rows=new ArrayList<>();for(JsonElement item:(JsonArray)o.get("pages")){JsonObject x=(JsonObject)item;String image=text(x,"image");rows.add(new Page(rows.size(),text(x,"page"),image==null?null:base+image,(android.net.Uri)null));}return rows;}
     @Override protected Request imageUrlRequest(Page p){if(!"/page/1".equals(p.getUrl()))throw new IllegalArgumentException("only authored middle resolver");return get(p.getUrl());}
     @Override protected String imageUrlParse(Response r){return base+text(obj(r),"image");}

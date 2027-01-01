@@ -7,7 +7,7 @@ import base64, ctypes, hashlib, http.server, json, msvcrt, os, pathlib, queue, r
 ROOT=pathlib.Path(__file__).resolve().parent
 PKG="com.tsugi.fixture.scancore"
 TITLE="Fixture One"
-PIN="published-windows-runtime-21-674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f"
+PIN="source-derived-windows-runtime-21-8dee952623f2d722cd248f97e8919a603d0761cdfc907b1bb0312649f76c8037"
 def sha(b):return hashlib.sha256(b).hexdigest()
 PSHA=[sha((ROOT/f"original-slot-{i}.png").read_bytes()) for i in range(3)]
 COVER=(ROOT/"cover.png").read_bytes()
@@ -43,6 +43,53 @@ def observed_exit(source,name,value):
     try:
         with (source/"worker-evidence"/name).open("xb") as f:f.write((str(value)+"\n").encode("ascii"))
     except OSError:pass
+def classify_load_error(reply,expected_id):
+    """Classify only the exact published LOAD error envelope; never emit text."""
+    if type(reply) is not dict or set(reply)!={"id","error"} or type(reply["id"]) is not int or reply["id"]!=expected_id:return None
+    error=reply["error"]
+    if type(error) is not dict or set(error)!={"message","status"}:return None
+    code=error["status"];msg=error["message"]
+    if type(code) is not int or code not in {400,403,404,422,426,500,501,502,504} or type(msg) is not str or not 1<=len(msg)<=4096:return None
+    category={
+        (404,"The extension's file is missing. Install it again."):"package-missing",
+        (403,"The extension is signed with a key SCANCORE did not trust."):"signer-untrusted",
+        (403,"The extension is not signed."):"unsigned-package",
+        (422,"The extension has no manifest."):"manifest-missing",
+        (422,"The extension does not say which sources it has."):"source-missing",
+        (500,"The extension could not be saved."):"conversion-save",
+        (422,"The extension could not be converted to run on this computer."):"conversion-failed",
+        (500,"The converted extension could not be saved."):"conversion-save",
+        (400,"The request has no pkg."):"request-shape",
+        (400,"The request has no apk."):"request-shape",
+        (400,"The host could not read a request."):"request-shape",
+        (504,"The site took too long to respond."):"timeout",
+        (403,"Access check unavailable"):"access-check-unavailable",
+        (502,"Worker network unavailable"):"network-unavailable",
+        (502,"Worker transport refused"):"io-error",
+        (500,"Worker operation failed"):"runtime-error",
+        (501,"Worker operation unavailable"):"unsupported-operation",
+    }.get((code,msg))
+    if category is None:
+        # Match only upstream template framing, and never retain interpolated values.
+        if code==403 and msg.startswith("The extension's signature does not check out (") and msg.endswith(")."):category="signature-check"
+        elif code==403 and msg.startswith("The extension has a file that is not signed (") and msg.endswith(")."):category="unsigned-entry"
+        elif code==426 and msg.startswith("This extension uses lib ") and msg.endswith(", which this SCANCORE does not run."):category="library-version"
+        elif code==422 and msg.startswith("The extension's class ") and msg.endswith(" is not a source."):category="source-type"
+        elif code==502 and msg.startswith("Could not reach the site (") and msg.endswith(")."):category="io-error"
+        elif code==500 and msg.startswith("The extension failed: "):category="runtime-error"
+        elif code==501:category="unsupported-operation"
+        else:category="other-load-error"
+    return code,category
+def record_load_error(source,proxy_pid,reply,expected_id):
+    answer=classify_load_error(reply,expected_id)
+    if answer is None:return
+    code,category=answer
+    try:
+        # Pinned standard parent, fixed private location, create once. No payload.
+        with (source/"worker-evidence"/"load-error.txt").open("xb") as f:f.write((str(code)+":"+category+"\n").encode("ascii"))
+        if type(proxy_pid) is int and 0<proxy_pid<=2**32-1:
+            with (source/"worker-evidence"/"load-proxy-pid.txt").open("xb") as f:f.write((str(proxy_pid)+"\n").encode("ascii"))
+    except OSError:pass
 class Fixture(http.server.BaseHTTPRequestHandler):
     replies={
       "/search":{"items":[{"url":"/series/1","title":TITLE,"cover":"/img/cover.png"}],"next":"false"},
@@ -65,11 +112,11 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         self.send_response(200);self.send_header("Content-Type",mime);self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body)
 class Host:
     def __init__(self,source,artifact,work,base):
-        self.source=source;self.work=work;self.base=base;self.callbacks=[];self.next_ask=1;self.generation=secrets.token_hex(16);self.path=artifact.resolve();self.signer='ba348ce8738689bfda8a56a5f8ab8669d916614425338081f405ac11b8b3f03c'
+        self.source=source;self.work=work;self.base=base;self.callbacks=[];self.next_ask=1;self.generation=secrets.token_hex(16);self.path=artifact.resolve();self.signer='8717deba63bc51da2a8a5017d8417723ec300815c3a2a17fe52b3e6899b31814'
         require(re.fullmatch(r"[a-f0-9]{64}",self.signer),"signer")
         require(artifact.name in ["testext.apk","testext.jar"] and artifact.is_file(),"exact fixture name")
         require(artifact.stat().st_size<=8*1024*1024,"fixture package cap")
-        self.digest=sha(artifact.read_bytes());require(self.digest=='6f4a54bf2780f47a5212cace5e6b0e5d2b0ca4499b550e9e6a14809851094000','exact signed authored fixture'); self.seq=0;self.queue=queue.Queue(maxsize=16);self.stderr=work/'host-stderr.log'
+        self.digest=sha(artifact.read_bytes());require(self.digest=='f028755cf2978da0ed92565e23412e235bc06cccbd0e721717c3e49d7bafcb2c','exact signed authored fixture'); self.seq=0;self.queue=queue.Queue(maxsize=16);self.stderr=work/'host-stderr.log'
         # No SCANCORE_HOST_TEST_LOOPBACK mapping or other network-policy changes.
         # The exact authored extension receives only a private literal loopback URL.
         env={k:v for k,v in os.environ.items() if k.upper() in {"SYSTEMROOT","WINDIR","TEMP","TMP","PATH","COMSPEC","USERPROFILE","LOCALAPPDATA","APPDATA","PATHEXT","HOME","LANG"}}
@@ -101,7 +148,7 @@ class Host:
             require(isinstance(first,dict) and set(first)=={"prelude"},"exact native port prelude")
             match=re.fullmatch(r"SCANCORE_QA_PORT ([1-9]\d{0,4})",first["prelude"])
             require(match and 1<=int(match[1])<=65535,"exact local authoring port")
-            self.base="http://127.0.0.1:"+match[1]
+            self.base="https://authored.invalid"
             phase("prelude-validated");phase("hello")
             info=self.call("hello",{},owner=False);require(info["version"]=="21" and "1.6" in info["libs"],"host revision")
             phase("hello-validated");phase("load")
@@ -138,16 +185,19 @@ class Host:
             try:r=self.queue.get(timeout=max(0.001,deadline-time.monotonic()))
             except queue.Empty:rpc("timeout");raise RuntimeError("host timeout")
             if isinstance(r,dict) and set(r)=={"ask","method","params"}:
-                rpc("callback");count+=1;require(count<=8 and len(self.callbacks)<32 and r["method"]=="tsugi-authored-broker" and type(r["ask"]) is int and r["ask"]==self.next_ask,"callback exact sequence")
+                rpc("callback");count+=1;require(count<=8 and len(self.callbacks)<32 and r["method"]=="tsugi-native-broker-v1" and type(r["ask"]) is int and r["ask"]==self.next_ask,"callback exact sequence")
                 self.next_ask+=1
                 p=r["params"];require(set(p)=={"method","url","headers"} and p["method"]=="GET","callback method")
                 u=urllib.parse.urlsplit(p["url"]);base=urllib.parse.urlsplit(self.base)
                 require(u.scheme==base.scheme and u.netloc==base.netloc and not u.fragment and not u.username and not u.password,"authored exact origin")
-                headers=p["headers"];require(isinstance(headers,dict) and headers.get("X-Test-Source")=="1" and headers.get("X-Test-Network")=="1","both source interceptors preserved")
+                headers=p["headers"]
+                expected_headers={"accept":"application/json, image/png","referer":self.base+"/fixture-network","user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"}
+                if method=="pages":expected_headers["origin"]=self.base
+                require(type(headers) is dict and headers==expected_headers,"exact authored source and network headers")
                 if method=="search":allowed={"/search"};require(u.query=="q=one","exact search query")
                 elif method=="details": allowed={"/series/1"};require(not u.query,"details query")
                 elif method=="chapters":allowed={"/series/1/chapters"};require(not u.query,"chapters query")
-                elif method=="pages":allowed={"/chapter/2/pages"};require(not u.query and headers.get("X-Test-Chapter")=="Chapter 2","exact chapter context")
+                elif method=="pages":allowed={"/chapter/2/pages"};require(not u.query and headers.get("origin")==self.base,"exact chapter context")
                 elif method=="fetchImage":
                     page=params["page"]; i=page["index"]
                     allowed={"/img/cover.png"} if params.get("cover") else {f"/img/{i}.png"}|({"/page/1"} if i==1 else set())
@@ -163,14 +213,16 @@ class Host:
                         b=b"tEXt"+marker;return struct.pack(">I",len(marker))+b+struct.pack(">I",zlib.crc32(b)&0xffffffff)
                     require(body[:8]==b"\x89PNG\r\n\x1a\n" and body[12:16]==b"IHDR" and body[8:12]==bytes([0,0,0,13]),"authored PNG structure")
                     body=body[:33]+text_chunk(b"tsugi-network\0proof")+text_chunk(b"tsugi-app\0proof")+body[33:]
-                self.callbacks.append({"generation":self.generation,"outerSeq":self.seq,"callbackSeq":r["ask"],"method":method,"path":path,"sourceHeader":True,"networkHeader":True,"chapter":headers.get("X-Test-Chapter"),"terminalSha":sha(body),"originalSha":original})
+                self.callbacks.append({"generation":self.generation,"outerSeq":self.seq,"callbackSeq":r["ask"],"method":method,"path":path,"sourceHeader":True,"networkHeader":True,"chapter":"Chapter 2" if method=="pages" and headers.get("origin")==self.base else None,"terminalSha":sha(body),"originalSha":original})
                 reply={"id":0,"method":"answer","params":{"ask":r["ask"],"result":{"status":"200","mime":mime,"bodyHex":body.hex()}}}
                 self.p.stdin.write((dump(reply)+"\n").encode());self.p.stdin.flush();rpc("answered");continue
             break
         # Any browser solver or unknown callback fails closed.
         if not (isinstance(r,dict) and set(r)=={"id","result"} and r["id"]==self.seq):
             if isinstance(r,dict) and set(r)=={"invalid"}:rpc("invalid-frame")
-            elif isinstance(r,dict) and set(r)=={"id","error"}:rpc("error-response")
+            elif isinstance(r,dict) and set(r)=={"id","error"}:
+                rpc("error-response")
+                if method=="load":record_load_error(self.source,self.p.pid,r,self.seq)
             else:rpc("unexpected-response")
         require(isinstance(r,dict) and set(r)=={"id","result"} and r["id"]==self.seq,"host response refused")
         self.timings.append({"method":method,"elapsedMs":round((time.monotonic()-start)*1000)})
@@ -298,7 +350,8 @@ def main():
     require(re.fullmatch(r"TSUGI-SCANCORE-QA-[a-f0-9]{32}",source.name) and source.parent==pathlib.Path(source.anchor),"exact disposable owned root")
     global TRACE,RPC,WIRE
     TRACE=PhaseTrace(source,"adapter-phases.txt");RPC=PhaseTrace(source,"adapter-rpc.txt");WIRE=PhaseTrace(source,"adapter-wire.txt");phase("manifest")
-    require(sha((source/"contained-manifest.tsv").read_bytes())=="c3e2cf8f14a6dd3551258ecbbfddde5e6a47d6c92b5654f0802a2fd6fb829991","exact staged manifest")
+    require(sha((source/"contained-manifest.tsv").read_bytes())=="5b82a0540e2b8014cf744e60f6bc46439b2b4d864f171d983c81b49d292839cf","exact staged manifest")
+    require(sha((source/"contained-stage/runtime-manifest.json").read_bytes())=="8dee952623f2d722cd248f97e8919a603d0761cdfc907b1bb0312649f76c8037","exact source-derived runtime manifest")
     with tempfile.TemporaryDirectory(prefix="scancore-parent-",dir=source/"worker-evidence") as tmp:
         work=pathlib.Path(tmp);h=None
         try:
@@ -321,7 +374,7 @@ def main():
             require(all(c["terminalSha"]!=c["originalSha"] for c in h.callbacks if c["path"].startswith("/img/")),"response transformations")
             require(all(any(idx==i and digest==PSHA[i] for idx,digest in adapter.image_digests) for i in range(3)),"exact three original images")
             require(adapter.session is None,"chapter closed")
-            report={"fixtureOnly":True,"installedTsugiWindows":False,"upstream":PIN,"runtimeArchiveSha":"674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f","authoredSourceSha":sha((ROOT/"TestSource.java").read_bytes()),"artifact":"testext.jar","artifactSha":h.digest,"sourceId":h.owner["source"],"coldHostLoadMs":h.cold_ms,"operationTimings":h.timings,"images":adapter.image_digests,"parentAuthoredCallbacks":h.callbacks,"allContentSourceAndNetworkHeader":True,"warmupDisabled":True,"bothResponseTransformsExact":True}
+            report={"fixtureOnly":True,"installedTsugiWindows":False,"upstream":PIN,"runtimeArchiveSha":"674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f","sourceDerivedManifestSha":"8dee952623f2d722cd248f97e8919a603d0761cdfc907b1bb0312649f76c8037","authoredSourceSha":sha((ROOT/"TestSource.java").read_bytes()),"artifact":"testext.jar","artifactSha":h.digest,"sourceId":h.owner["source"],"coldHostLoadMs":h.cold_ms,"operationTimings":h.timings,"images":adapter.image_digests,"parentAuthoredCallbacks":h.callbacks,"allContentSourceAndNetworkHeader":True,"warmupDisabled":True,"bothResponseTransformsExact":True}
             phase("shutdown");child_pid=h.p.pid;finishing=h;h=None;finishing.shutdown()
             phase("native-receipt");report["nativeContainment"]=native_receipt(source,child_pid)
             report["nativeWorkerExitedCleanly"]=True

@@ -385,12 +385,12 @@ public:
 #endif
 #ifdef TSUGI_SCANCORE_AUTHORED_QA
     if(scancore){
-      // Exact staged public runtime21 jars + separately pinned terminal
-      // override and authored probe; explicitly no wildcard/classpath input.
+      // Exact source-derived complete runtime21 module JARs and authored probe;
+      // original replaced modules and classpath overlays are not staged.
       require(!scancore->classpath.empty()&&scancore->classpath.size()<=128&&scancore->port>0,"exact authored Scancore inputs");
       require(scancore->sentinel.is_absolute()&&scancore->sentinel==scancore->sentinel.lexically_normal()&&
               scancore->sentinel.filename()==L"fixture-sentinel.txt","exact parent-only authored sentinel");
-      classpath=bundle_.directory(L"qa-classes").wstring()+L";"+bundle_.file(L"terminal-override.jar").wstring();
+      classpath=bundle_.directory(L"qa-classes").wstring();
       std::set<std::wstring> unique;
       for(const auto& path:scancore->classpath){
         require(relative(path)&&path.rfind(L"host/",0)==0&&path.size()>4&&path.substr(path.size()-4)==L".jar"&&unique.insert(folded(path)).second,"exact authored Scancore classpath");

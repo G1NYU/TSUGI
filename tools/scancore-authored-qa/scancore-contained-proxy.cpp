@@ -135,7 +135,7 @@ const std::vector<std::wstring> classpath={
     L"host/annotations-23.0.0.jar",
     L"host/antlr-runtime-3.5.3.jar",
     L"host/antlr4-runtime-4.13.2.jar",
-    L"host/api.jar",
+    L"host/tsugi-scancore-api.jar",
     L"host/apk-parser-2.6.10.jar",
     L"host/apksig-9.4.1.jar",
     L"host/asm-analysis-9.10.1.jar",
@@ -146,13 +146,13 @@ const std::vector<std::wstring> classpath={
     L"host/common-io-3.15.3.jar",
     L"host/common-lang-3.15.3.jar",
     L"host/compat.jar",
-    L"host/core.jar",
+    L"host/tsugi-scancore-core.jar",
     L"host/d2j-base-cmd-2.4.38.jar",
     L"host/d2j-external-2.4.38.jar",
     L"host/d2j-jasmin-2.4.38.jar",
     L"host/d2j-smali-2.4.38.jar",
     L"host/dec-0.1.2.jar",
-    L"host/desktop.jar",
+    L"host/tsugi-scancore-desktop.jar",
     L"host/dex-ir-2.4.38.jar",
     L"host/dex-reader-2.4.38.jar",
     L"host/dex-reader-api-2.4.38.jar",
@@ -180,7 +180,7 @@ const std::vector<std::wstring> classpath={
     L"host/nanohttpd-2.3.1.jar",
     L"host/okhttp-brotli-5.5.0.jar",
     L"host/okhttp-dnsoverhttps-5.5.0.jar",
-    L"host/okhttp-jvm-5.5.0.jar",
+    L"host/tsugi-okhttp.jar",
     L"host/okhttp-zstd-5.5.0.jar",
     L"host/okio-jvm-3.18.2.jar",
     L"host/quickjs-jvm.jar",
@@ -362,7 +362,7 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
     assert_no_exemption(sid);
     phase("manifest");
     auto manifestPath=root/L"contained-manifest.tsv";
-    auto manifestPin=pin_manifest(manifestPath,"c3e2cf8f14a6dd3551258ecbbfddde5e6a47d6c92b5654f0802a2fd6fb829991");
+    auto manifestPin=pin_manifest(manifestPath,"5b82a0540e2b8014cf744e60f6bc46439b2b4d864f171d983c81b49d292839cf");
     auto manifest=load_manifest_tsv(manifestPath);
     phase("stage-acl");
     VerifiedBundle bundle(root/L"contained-stage",manifest);bundle.verify_acl(user,sid);

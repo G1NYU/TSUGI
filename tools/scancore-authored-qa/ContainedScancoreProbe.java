@@ -49,7 +49,7 @@ public final class ContainedScancoreProbe {
         }
         // Terminal transport will send only stdio callbacks for authored data.
         // No real TCP requests are required or allowed.
-        System.setProperty("scancore.testext.base","http://127.0.0.1:"+port);
+        System.setProperty("scancore.testext.base","https://authored.invalid");
         System.err.println("SCANCORE_QA_HOST_DISPATCH");
         try {
             Class.forName("com.mediumdev.scancore.host.desktop.MainKt")
