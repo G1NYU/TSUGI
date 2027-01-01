@@ -264,7 +264,13 @@ function Get-ControllerErrorClass([string]$Text) {
       'prestage worker stage create','prestage worker input open','prestage worker stage copy','prestage worker stage sync',
       'prestage worker path canonicalize','prestage probe path canonicalize','prestage requests path canonicalize','prestage grants path canonicalize',
       'prestage sentinel create','prestage sentinel write','prestage sentinel read','prestage loopback bind',
-      'prestage loopback address','prestage loopback connect','prestage loopback accept','prestage loopback nonblocking'
+      'prestage loopback address','prestage loopback connect','prestage loopback accept','prestage loopback nonblocking',
+      'prestage token profile path shape','prestage token profile path metadata','prestage token profile reparse refusal','prestage token user SID',
+      'prestage token user SID string','prestage token user SID length','prestage token user SID format','prestage token profile open',
+      'prestage token profile handle','prestage token profile length','prestage token profile lookup','prestage token profile termination',
+      'prestage token known local folder','prestage token known local folder pointer','prestage token known local folder length','prestage token known local folder mismatch',
+      'prestage sentinel token SID changed','prestage sentinel owner query','prestage sentinel owner mismatch','prestage sentinel file identity',
+      'prestage sentinel link refusal'
     )
     $first=($Text -split "`r?`n",2)[0]
     $kind=if ($Text.Length -eq 0) {'none'} else {'unclassified'}
@@ -275,7 +281,7 @@ function Get-ControllerErrorClass([string]$Text) {
     $os='none';$hr='none'
     $osMatch=[regex]::Matches($Text,'\(os error ([0-9]{1,8})\)')
     if ($osMatch.Count -eq 1) {$os=$osMatch[0].Groups[1].Value}
-    $hrMatch=[regex]::Match($first,'^Error: (?:create unique AppContainer \(never reuse\)|profile folder): HRESULT (0x[0-9a-fA-F]{8})$')
+    $hrMatch=[regex]::Match($first,'^Error: (?:create unique AppContainer \(never reuse\)|profile folder|prestage token known local folder): HRESULT (0x[0-9a-fA-F]{8})$')
     if ($hrMatch.Success) {$hr=$hrMatch.Groups[1].Value.ToLowerInvariant()}
     [pscustomobject]@{kind=$kind;os=$os;hr=$hr}
 }
@@ -305,6 +311,22 @@ function Report-ControllerStageFailure([string]$Role,[bool]$Exited) {
         } finally {$stream.Dispose()}
     } catch {Write-Host "Controller stage diagnostic: role=$Role; exited=True; reason=bounded-diagnostic-unavailable"}
 }
+function Assert-TokenProfileWitness($Request,[string]$ExpectedSid,[string]$ExpectedProfile,[int]$ControllerPid) {
+    $expectedLocal=Join-Path $ExpectedProfile 'AppData\Local'
+    # Never open an arbitrary path supplied by the controller: first prove the exact existing standard profile.
+    if ($Request.token_user_sid -isnot [string] -or $Request.token_user_sid -cne $ExpectedSid -or $Request.token_profile_path -isnot [string] -or $Request.token_profile_path -ine $ExpectedProfile -or $Request.token_local_appdata -isnot [string] -or $Request.token_local_appdata -ine $expectedLocal -or $Request.sentinel_owner_verified -isnot [bool] -or !$Request.sentinel_owner_verified -or $Request.inherited_local_appdata_matches -isnot [bool]) {throw 'Exact token profile witness mismatch'}
+    $path=$Request.sentinel_path
+    if ($path -isnot [string]) {throw 'Sentinel witness path type'}
+    $leaf=Split-Path -Leaf $path
+    if ($leaf -cnotmatch "^TsugiAidokuQA-$ControllerPid-\d+\.txt$" -or $path -ine (Join-Path $expectedLocal $leaf)) {throw 'Unexpected exact sentinel path'}
+    Assert-PlainPath $path
+    Assert-SingleLink $path
+    $owner=(Get-Acl -LiteralPath $path -ErrorAction Stop).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    if ($owner -cne $ExpectedSid) {throw 'Exact sentinel owner not standard user'}
+    Assert-Digest $path 'f6d55e18e407050260fa512f0dc746423efa0699d799bf3829aaee915530e7e1'
+    [pscustomobject]@{path=$path;inheritedLocalAppDataMatches=$Request.inherited_local_appdata_matches}
+}
+$sentinelWitness=$null
 foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
     $requestPath=Join-Path $requests "$role.json"
     $deadline=[DateTime]::UtcNow.AddSeconds(25)
@@ -321,6 +343,11 @@ foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
     if ($request.format -ne 1 -or $request.fixture_only -ne $true -or $request.role -cne $role -or $request.profile_name -cnotmatch '^Tsugi\.AidokuQA\.\d+\.\d+$' -or $request.profile_sid -cnotmatch '^S-1-15-2-(\d+-){6}\d+$' -or $request.staged_sha256 -cne $expected) { throw 'Malformed request' }
     if ($request.profile_name -cnotmatch "^Tsugi\.AidokuQA\.$($proc.Id)\.") { throw 'Wrong process owner moniker' }
     if ($request.profile_root -ine (Join-Path $packages $request.profile_name) -or $request.staged_path -ine (Join-Path $request.profile_root 'fixture-worker.exe')) { throw 'Unexpected owned profile path' }
+    $witness=Assert-TokenProfileWitness $request $sid $profilePath $proc.Id
+    if ($null -eq $sentinelWitness) {
+        $sentinelWitness=$witness
+        Write-Host "Token profile sentinel witness: exact standard SID/profile/LocalAppData/owner/hash; inherited LOCALAPPDATA matched=$($witness.inheritedLocalAppDataMatches)"
+    } elseif ($witness.path -ine $sentinelWitness.path -or $witness.inheritedLocalAppDataMatches -ne $sentinelWitness.inheritedLocalAppDataMatches) {throw 'Sentinel witness changed between stages'}
     Assert-Digest $request.staged_path $expected
     Assert-SingleLink $request.staged_path
     $ruleName=Add-Block $request.staged_path
@@ -364,7 +391,7 @@ foreach($file in @($stderr,$stdout)) {Assert-PlainPath $file.FullName; Assert-Si
 if ($stderr.Length -ne 0 -or $stdout.Length -gt 262144) {throw 'Unexpected controller output'}
 $result=Get-Content -LiteralPath $stdout.FullName -Raw|ConvertFrom-Json
 foreach($key in @('exact_3_handles','zero_capability_token','job_single_process_reaped','profile_deleted')) { if ($result.$key -ne $true) {throw "Missing $key receipt"} }
-if ($result.provider_requests -ne 0 -or @($result.real_sources).Count -ne 3 -or $result.cancelled_after_actual_callback -ne $true -or $result.probe.protected_file_denied -ne $true -or $result.probe.loopback_denied -ne $true) {throw 'Wrong fixture receipt'}
+if ($null -eq $sentinelWitness -or $result.exact_token_profile -isnot [bool] -or !$result.exact_token_profile -or $result.sentinel_owner_verified -isnot [bool] -or !$result.sentinel_owner_verified -or $result.inherited_local_appdata_matches -isnot [bool] -or $result.inherited_local_appdata_matches -ne $sentinelWitness.inheritedLocalAppDataMatches -or $result.provider_requests -ne 0 -or @($result.real_sources).Count -ne 3 -or $result.cancelled_after_actual_callback -ne $true -or $result.probe.protected_file_denied -ne $true -or $result.probe.loopback_denied -ne $true) {throw 'Wrong fixture receipt'}
 $expectedSources=@('en.atsumaru','en.baetoon','en.mangak')
 $expectedCounts=@(5,3,4)
 for($i=0;$i -lt 3;$i++) {

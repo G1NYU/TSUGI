@@ -20,11 +20,12 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::*,
-    Security::{Authorization::ConvertSidToStringSidW, Isolation::*, *},
+    Security::{Authorization::{ConvertSidToStringSidW, GetSecurityInfo, SE_FILE_OBJECT}, Isolation::*, *},
     Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, GetFileInformationByHandle,
     },
     System::{Com::CoTaskMemFree, JobObjects::*, Pipes::CreatePipe, Threading::*},
+    UI::Shell::{FOLDERID_LocalAppData, GetUserProfileDirectoryW, SHGetKnownFolderPath},
 };
 fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain([0]).collect()
@@ -68,6 +69,90 @@ impl Drop for Handle {
         }
     }
 }
+// Only token-derived profile paths are used. Start-Process can leave inherited
+// environment variables pointing at a different user's profile.
+struct StandardUserPaths {
+    profile: PathBuf,
+    local_appdata: PathBuf,
+    sid: String,
+    inherited_local_appdata_matches: bool,
+}
+fn same_profile_path(a:&Path,b:&Path)->bool{
+    a.is_absolute()&&b.is_absolute()&&a.to_str().zip(b.to_str()).is_some_and(|(x,y)|x.eq_ignore_ascii_case(y))
+}
+fn plain_profile_dir(path:&Path)->Result<()> {
+    ensure!(path.is_absolute()&&!path.components().any(|c|matches!(c,std::path::Component::ParentDir|std::path::Component::CurDir)),"prestage token profile path shape");
+    for p in path.ancestors(){
+      let md=fs::symlink_metadata(p).context("prestage token profile path metadata")?;
+      ensure!(md.is_dir()&&md.file_attributes()&FILE_ATTRIBUTE_REPARSE_POINT==0,"prestage token profile reparse refusal");
+    }
+    Ok(())
+}
+fn token_user_sid_text(t:&Handle)->Result<String>{
+    unsafe{
+      let user=token_data(t,TokenUser)?;
+      let sid=(*(user.as_ptr().cast::<TOKEN_USER>())).User.Sid;
+      ensure!(!sid.is_null()&&IsValidSid(sid)!=0,"prestage token user SID");
+      let mut ptr=null_mut();
+      check(ConvertSidToStringSidW(sid,&mut ptr),"prestage token user SID string")?;
+      let n=(0..256).find(|i|*ptr.add(*i)==0);
+      let result=n.context("prestage token user SID length").and_then(|n|String::from_utf16(std::slice::from_raw_parts(ptr,n)).context("prestage token user SID format"));
+      LocalFree(ptr.cast());result
+    }
+}
+impl StandardUserPaths{
+    fn current()->Result<Self>{
+      unsafe{
+        // The current controller was already shown to have a genuine standard
+        // process token. Explicit own-token lookup, no admin impersonation.
+        let mut h=null_mut();
+        check(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY|TOKEN_IMPERSONATE|TOKEN_DUPLICATE,&mut h),"prestage token profile open")?;
+        let t=Handle::new(h,"prestage token profile handle")?;
+        let sid=token_user_sid_text(&t)?;
+        let mut n=0u32;
+        let first=GetUserProfileDirectoryW(t.0,null_mut(),&mut n);
+        ensure!(first==0&&GetLastError()==ERROR_INSUFFICIENT_BUFFER&&(2..=32768).contains(&n),"prestage token profile length");
+        let mut raw=vec![0u16;n as usize];
+        check(GetUserProfileDirectoryW(t.0,raw.as_mut_ptr(),&mut n),"prestage token profile lookup")?;
+        let end=raw.iter().position(|c|*c==0).context("prestage token profile termination")?;
+        let profile=PathBuf::from(OsString::from_wide(&raw[..end]));
+        let expected=profile.join("AppData").join("Local");
+        let mut ptr=null_mut();
+        let hr=SHGetKnownFolderPath(&FOLDERID_LocalAppData,0,t.0,&mut ptr);
+        let result=if hr!=0 {Err(anyhow::anyhow!("prestage token known local folder: HRESULT 0x{:08x}",hr as u32))}else if ptr.is_null(){Err(anyhow::anyhow!("prestage token known local folder pointer"))}else{
+          let n=(0..32768).find(|i|*ptr.add(*i)==0).context("prestage token known local folder length");
+          n.map(|n|PathBuf::from(OsString::from_wide(std::slice::from_raw_parts(ptr,n))))
+        };
+        if !ptr.is_null(){CoTaskMemFree(ptr.cast());}
+        let local_appdata=result?;
+        // This is a newly-created disposable profile: no redirected folders or
+        // inherited environment path accepted. The admin wrapper independently
+        // requires the same exact token SID/profile/local folder before granting.
+        ensure!(same_profile_path(&local_appdata,&expected),"prestage token known local folder mismatch");
+        plain_profile_dir(&profile)?;plain_profile_dir(&local_appdata)?;
+        let inherited_local_appdata_matches=std::env::var_os("LOCALAPPDATA").is_some_and(|x|same_profile_path(Path::new(&x),&local_appdata));
+        Ok(Self{profile,local_appdata,sid,inherited_local_appdata_matches})
+      }
+    }
+    fn verify_sentinel_owner(&self,file:&File)->Result<()>{
+      unsafe{
+        let token=token(GetCurrentProcess())?;
+        ensure!(token_user_sid_text(&token)?==self.sid,"prestage sentinel token SID changed");
+        let user=token_data(&token,TokenUser)?;
+        let expected=(*(user.as_ptr().cast::<TOKEN_USER>())).User.Sid;
+        let mut owner=null_mut();let mut desc=null_mut();
+        let code=GetSecurityInfo(file.as_raw_handle(),SE_FILE_OBJECT,OWNER_SECURITY_INFORMATION,&mut owner,null_mut(),null_mut(),null_mut(),&mut desc);
+        let same=code==0&&!owner.is_null()&&!expected.is_null()&&IsValidSid(owner)!=0&&EqualSid(owner,expected)!=0;
+        if !desc.is_null(){LocalFree(desc.cast());}
+        if code!=0 {bail!("prestage sentinel owner query: {}",std::io::Error::from_raw_os_error(code as i32));}
+        ensure!(same,"prestage sentinel owner mismatch");
+        let mut info:BY_HANDLE_FILE_INFORMATION=zeroed();
+        check(GetFileInformationByHandle(file.as_raw_handle(),&mut info),"prestage sentinel file identity")?;
+        ensure!(info.nNumberOfLinks==1&&info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT==0,"prestage sentinel link refusal");
+        Ok(())
+      }
+    }
+}
 struct Profile {
     name: Vec<u16>,
     sid: PSID,
@@ -77,7 +162,7 @@ struct Profile {
     deleted: bool,
 }
 impl Profile {
-    fn create() -> Result<Self> {
+    fn create(user:&StandardUserPaths) -> Result<Self> {
         unsafe {
             let name = wide(format!(
                 "Tsugi.AidokuQA.{}.{}",
@@ -119,7 +204,7 @@ impl Profile {
             CoTaskMemFree(folder.cast());
             ensure!(root.is_absolute(), "profile path not absolute");
             p.root = root;
-            check_root(&p.root)?;
+            check_root(&p.root,&user.local_appdata)?;
             p.safe = true;
             Ok(p)
         }
@@ -354,9 +439,8 @@ fn quote(s: &OsStr) -> Result<String> {
     );
     Ok(format!("\"{s}\""))
 }
-fn check_root(root: &Path) -> Result<()> {
-    let packages =
-        PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA")?).join("Packages");
+fn check_root(root: &Path, local_appdata:&Path) -> Result<()> {
+    let packages=local_appdata.join("Packages");
     ensure!(
         root.parent() == Some(packages.as_path()),
         "unexpected profile root"
@@ -400,9 +484,11 @@ fn stage_gate(
     role: &str,
     requests: &Path,
     grants: &Path,
+    user:&StandardUserPaths,
+    sentinel:&Path,
 ) -> Result<()> {
     let name = String::from_utf16(&profile.name[..profile.name.len() - 1])?;
-    let request = json!({"format":1,"fixture_only":true,"role":role,"profile_name":name,"profile_sid":profile.sid_text,"profile_root":profile.root,"staged_path":app,"staged_sha256":sha});
+    let request = json!({"format":1,"fixture_only":true,"role":role,"profile_name":name,"profile_sid":profile.sid_text,"profile_root":profile.root,"staged_path":app,"staged_sha256":sha,"token_user_sid":user.sid,"token_profile_path":user.profile,"token_local_appdata":user.local_appdata,"inherited_local_appdata_matches":user.inherited_local_appdata_matches,"sentinel_path":sentinel,"sentinel_owner_verified":true});
     let temp = requests.join(format!("{role}.tmp"));
     let dest = requests.join(format!("{role}.json"));
     ensure!(!dest.try_exists().context("prestage request path check")?, "request collision");
@@ -431,7 +517,7 @@ fn stage_gate(
                 .is_some_and(|x| x.starts_with("TsugiAidokuQA-") && x.len() <= 128),
         "firewall grant mismatch"
     );
-    check_root(&profile.root)?;
+    check_root(&profile.root,&user.local_appdata)?;
     check_file(app, sha)?;
     Ok(())
 }
@@ -445,6 +531,8 @@ fn launch<T: Send + 'static>(
     role: &str,
     requests: &Path,
     grants: &Path,
+    user:&StandardUserPaths,
+    sentinel:&Path,
 ) -> Result<Option<T>> {
     ensure!(
         expected_sha.len() == 64
@@ -452,7 +540,7 @@ fn launch<T: Send + 'static>(
             && sha(exe)? == expected_sha,
         "worker identity mismatch"
     );
-    let mut profile = Profile::create()?;
+    let mut profile = Profile::create(user)?;
     let app = profile.root.join("fixture-worker.exe");
     ensure!(!app.try_exists().context("prestage worker path check")?, "fresh owned scratch executable exists");
     let mut out = fs::OpenOptions::new()
@@ -463,7 +551,7 @@ fn launch<T: Send + 'static>(
     out.sync_all().context("prestage worker stage sync")?;
     drop(out);
     check_file(&app, expected_sha)?;
-    stage_gate(&profile, &app, expected_sha, role, requests, grants)?;
+    stage_gate(&profile, &app, expected_sha, role, requests, grants,user,sentinel)?;
     let (stdin, write) = pipe(true)?;
     let (stdout, read) = pipe(false)?;
     let (stderr, errors) = pipe(false)?;
@@ -624,16 +712,18 @@ pub fn main() -> Result<()> {
         bInheritHandle: 1,
     };
     let decoy = Handle::new(unsafe { CreateEventW(&a, 1, 0, null()) }, "decoy event")?;
-    let sentinel_path = PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA")?)
-        .join(format!(
+    let user=StandardUserPaths::current()?;
+    let sentinel_path = user.local_appdata.join(format!(
             "TsugiAidokuQA-{}-{}.txt",
             std::process::id(),
             SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
         ));
     let mut f = fs::OpenOptions::new()
         .create_new(true)
+        .read(true)
         .write(true)
         .open(&sentinel_path).context("prestage sentinel create")?;
+    user.verify_sentinel_owner(&f)?;
     let sentinel = OwnedSentinel(sentinel_path);
     let requests = PathBuf::from(&args[7]).canonicalize().context("prestage requests path canonicalize")?;
     let grants = PathBuf::from(&args[8]).canonicalize().context("prestage grants path canonicalize")?;
@@ -668,6 +758,8 @@ pub fn main() -> Result<()> {
         "probe",
         &requests,
         &grants,
+        &user,
+        &sentinel.0,
     )?;
     let probe_json: serde_json::Value = serde_json::from_slice(&result.context("probe reply")?)?;
     ensure!(
@@ -707,6 +799,8 @@ pub fn main() -> Result<()> {
                     role,
                     &requests,
                     &grants,
+        &user,
+        &sentinel.0,
                 )?
                 .context("missing contained result")
             },
@@ -735,6 +829,8 @@ pub fn main() -> Result<()> {
                 "cancel-baetoon",
                 &requests,
                 &grants,
+        &user,
+        &sentinel.0,
             )?;
             ensure!(result.is_none(), "unexpected cancellation success");
             Ok(())
@@ -752,7 +848,7 @@ pub fn main() -> Result<()> {
     ensure!(!sentinel.0.try_exists()?, "original sentinel cleanup");
     println!(
         "{}",
-        json!({"probe":probe_json,"real_sources":real_receipts,"cancelled_after_actual_callback":true,"exact_3_handles":true,"zero_capability_token":true,"job_single_process_reaped":true,"profile_deleted":true,"provider_requests":0})
+        json!({"probe":probe_json,"real_sources":real_receipts,"cancelled_after_actual_callback":true,"exact_3_handles":true,"zero_capability_token":true,"job_single_process_reaped":true,"profile_deleted":true,"exact_token_profile":true,"sentinel_owner_verified":true,"inherited_local_appdata_matches":user.inherited_local_appdata_matches,"provider_requests":0})
     );
     Ok(())
 }
