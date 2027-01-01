@@ -18,6 +18,9 @@ function installNativeRegistryFixture(){
     {...baseRow,pkgName:'org.tsugi.fixture.conflict',name:'Conflicting fixture',admission:'ambiguous',admissionReason:'Repository offers disagree.',storeIndexUrl:null},
     {...baseRow,pkgName:'org.tsugi.fixture.installed',name:'Installed update fixture',admission:'installed',isInstalled:true,hasUpdate:true,admissionReason:null},
     {...baseRow,pkgName:'org.tsugi.fixture.unknown',name:'Unknown admission fixture'},
+    {...baseRow,pkgName:'org.tsugi.fixture.proven',name:'Exact fixture chapter proof',admission:'review-required',nativeRoutes:'fixture-pages'},
+    {...baseRow,pkgName:'org.tsugi.fixture.searchonly',name:'Exact search-only fixture proof',admission:'review-required',nativeRoutes:'fixture-search-pages'},
+    {...baseRow,pkgName:'org.tsugi.fixture.oldpages',name:'Prior chapter policy',admission:'review-required',nativeRoutes:'pages'},
   ];
   const store={name:'Authored repository fixture',indexUrl:repo};
   const state=window.__nativeRegistryFixture={requests:[],rows,stores:[store],installApproval:false,repoApproval:false,reviewApproval:false,approved:false,dynamicOrigins:[],uninstallApproval:false,source,peer};
@@ -26,10 +29,10 @@ function installNativeRegistryFixture(){
   const subscribe=bridge.subscribe.bind(bridge),send=bridge.send.bind(bridge);
   bridge.subscribe=listener=>{listeners.add(listener);const unsubscribe=subscribe(listener);return()=>{listeners.delete(listener);unsubscribe();};};
   const emit=(request,data,error=null)=>queueMicrotask(()=>{for(const listener of listeners)listener({type:'read-result',request,data,error});});
-  const scope={reviewableMedia:true,metadataOrigins:['https://metadata.example.invalid'],mediaOrigins:[],capabilities:15,operations:['popular','search','details','pages']};
+  const scope={reviewableMedia:true,metadataOrigins:['https://metadata.example.invalid'],mediaOrigins:[],capabilities:14,operations:['search','details','pages']};
   const empty={reviewableMedia:false,metadataOrigins:[],mediaOrigins:[],capabilities:0,operations:[]};
   const getPermission=id=>({source:id,package:'org.tsugi.fixture.review',versionCodeLong:'106001',artifactSha256:'a'.repeat(64),catalogSha256:id===peer?null:'b'.repeat(64),status:id===peer?'metadata-only':state.approved?'approved':'review-required',reason:id===peer?'No reviewed network descriptor for this source.':null,available:id===peer?empty:scope,approved:id===source&&state.approved?{...scope,dynamicMediaOrigins:[...state.dynamicOrigins]}:null,networkPolicyVerified:false});
-  const sourceRows=()=>rows[1].isInstalled?[{id:source,name:'Authored English source',lang:'en',supportsLatest:false,permissionRecordedForVersion:state.approved,networkPolicyVerified:false},{id:peer,name:'Authored French source',lang:'fr',supportsLatest:false,permissionRecordedForVersion:false,networkPolicyVerified:false}]:[];
+  const sourceRows=()=>rows[1].isInstalled?[{id:source,name:'Authored English source',lang:'en',supportsLatest:false,nativePageEvidence:'authored-fixture',nativePopularSupported:false,permissionRecordedForVersion:state.approved,networkPolicyVerified:false},{id:peer,name:'Authored French source',lang:'fr',supportsLatest:false,permissionRecordedForVersion:false,networkPolicyVerified:false}]:[];
   bridge.send=message=>{
     if(message.type!=='read-request')return send(message);
     const action=message.action;
@@ -51,6 +54,9 @@ function installNativeRegistryFixture(){
         if(action.package!==rows[4].pkgName)return emit(message.request,null,'Wrong update attempted');
         Object.assign(rows[4],{versionName:'1.6.2',versionCodeLong:'106002',hasUpdate:false});
         return emit(message.request,{status:'installed',action:'update',package:action.package,versionName:'1.6.2',versionCodeLong:'106002'});
+      case 'catalogue':
+        if(action.source!==source||action.mode!=='search'||action.query!=='Authored title'||!state.approved)return emit(message.request,null,'Unexpected source catalogue mode');
+        return emit(message.request,{mangas:[],hasNextPage:false});
       case 'source-permissions':return emit(message.request,getPermission(action.source));
       case 'review-source-permissions':
         if(action.source!==source)return emit(message.request,null,'Wrong source permission attempted');
@@ -84,6 +90,12 @@ export async function verifyNativeReaderRegistryBrowser({browser,origin,installD
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     await select.getByRole('button',{name:'Extensions',exact:true}).click();
     await pkg('review').waitFor();
+    await pkg('proven').getByText('Chapter path tested (fixture) · Live status unknown',{exact:true}).waitFor();
+    await pkg('searchonly').getByText('Search and chapter path tested (fixture) · Live status unknown',{exact:true}).waitFor();
+    await pkg('oldpages').getByText('Chapter support · Live status unknown',{exact:true}).waitFor();
+    assert.equal(await pkg('review').locator('[data-native-routes="fixture-pages"]').count(),0);
+    assert.ok(await pkg('proven').getByRole('button',{name:'Review and install'}).isEnabled());
+    assert.deepEqual(await requests('install-extension'),[]);
     assert.equal(await pkg('catalogue').count(),0);
     assert.equal((await requests('extensions')).at(-1).reviewedOnly,true);
     await page.getByRole('checkbox',{name:'Show all extensions (including unsupported)'}).check();
@@ -123,9 +135,15 @@ export async function verifyNativeReaderRegistryBrowser({browser,origin,installD
     const sourceRow=page.locator('[data-ui="installed-source-row"]').filter({has:page.locator('button[data-source-id="'+source+'"]')});
     const peerRow=page.locator('[data-ui="installed-source-row"]').filter({has:page.locator('button[data-source-id="'+peer+'"]')});
     await sourceRow.getByText('Network access needs review',{exact:true}).waitFor();
+    await sourceRow.getByText('Search and chapter path tested (fixture) · Live status unknown',{exact:true}).waitFor();
+    assert.equal(await peerRow.locator('[data-native-page-evidence]').count(),0);
+    assert.equal(await sourceRow.locator('[data-network-permission-recorded="false"]').count(),1);
+    console.log('PASS exact controlled fixture evidence label does not imply live status, sibling support, install or permission.');
     await sourceRow.locator('button[data-source-id]').click();
     await permission.getByText('Network permission not approved',{exact:true}).waitFor();
     await permission.getByText('https://metadata.example.invalid',{exact:true}).waitFor();
+    await permission.getByText('Search · Title details · Chapter page lists',{exact:true}).waitFor();
+    assert.equal(await permission.getByText(/Browse catalogue/).count(),0);
     await permission.getByText('No chapter media origins approved.',{exact:true}).waitFor();
     await permission.getByText('A selected chapter page may request native review for its exact media origin. Downloads use already-approved origins only.',{exact:true}).waitFor();
     assert.equal(await permission.getByRole('button',{name:'Revoke network access'}).count(),0);
@@ -145,6 +163,20 @@ export async function verifyNativeReaderRegistryBrowser({browser,origin,installD
     await page.setViewportSize({width:440,height:920});
     assert.ok(await permission.evaluate(el=>el.clientWidth>=el.scrollWidth-1&&el.getBoundingClientRect().right<=innerWidth),'Permission dialog fits compact width');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'native-reader-permission-compact.png')});
+    await permission.getByRole('button',{name:'Close',exact:true}).click();
+    await permission.waitFor({state:'detached'});
+    await sourceRow.getByText('Network permission recorded',{exact:true}).waitFor();
+    await sourceRow.locator('button[data-source-id]').click();
+    await page.getByText('Search this source to find manga. Popular browsing is not supported.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Popular',exact:true}).count(),0);
+    assert.deepEqual(await requests('catalogue'),[]);
+    await page.getByRole('textbox',{name:'Search manga'}).fill('Authored title');
+    await page.locator('form').filter({has:page.getByRole('textbox',{name:'Search manga'})}).getByRole('button',{name:'Search',exact:true}).click();
+    await page.getByText('No manga found.',{exact:true}).waitFor();
+    assert.deepEqual(await requests('catalogue'),[{kind:'catalogue',source,mode:'search',page:1,query:'Authored title'}]);
+    await page.getByRole('button',{name:'Sources',exact:true}).last().click();
+    await sourceRow.locator('button[data-source-id]').waitFor();
+    await sourceRow.getByRole('button',{name:/Network permissions for Authored English source/}).click();
     await permission.getByRole('button',{name:'Revoke network access'}).click();
     await permission.getByText('Network permission not approved',{exact:true}).waitFor();
     assert.deepEqual(await requests('revoke-source-permissions'),[{kind:'revoke-source-permissions',source}]);
@@ -180,7 +212,7 @@ export async function verifyNativeReaderRegistryBrowser({browser,origin,installD
     await select.getByRole('button',{name:'Library',exact:true}).click();
     await page.locator('[data-page="read"]').getByRole('button',{name:/Tsugi Original Fixture/}).first().waitFor();
     assert.ok((await requests('source-permissions')).every(action=>Object.keys(action).length===2&&[source,peer].includes(action.source)));
-    assert.deepEqual(await requests('catalogue'),[]);
+    assert.deepEqual(await requests('catalogue'),[{kind:'catalogue',source,mode:'search',page:1,query:'Authored title'}]);
     assert.deepEqual(errors,[]);
     console.log('PASS native registry UI uses exact bridge-reported admission and permissions, rejects unsupported/malformed paths, retains legacy behavior in separate verifier; no production native approvals simulated as real.');
   }finally{await page.close();}
