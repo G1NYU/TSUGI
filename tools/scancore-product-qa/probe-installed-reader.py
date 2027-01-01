@@ -57,6 +57,13 @@ def single(ui,label,kind="Button",partial=False,timeout=60):
 def click(ui,label,partial=False,timeout=60):
     single(ui,label,partial=partial,timeout=timeout).invoke()
 
+def select_option(ui,label,partial=False):
+    option=single(ui,label,partial=partial)
+    if option.get_toggle_state()==0:
+        option.toggle()
+    until(lambda: single(ui,label,partial=partial,timeout=5).get_toggle_state()==1,
+          10,f"Reader option did not become selected: {label}")
+
 def text(ui,label,partial=False,timeout=60):
     return ui.wait(label,partial=partial,timeout=timeout)
 
@@ -94,7 +101,7 @@ def select_repo_and_source(proc,ui):
     ui.enter()
     click(ui,"Browse")
     click(ui,"Add sources")
-    click(ui,"Mihon")
+    select_option(ui,"Mihon")
     # Fresh account must use normal registered official repo action, never DB injection.
     click(ui,"Add Keiyoushi repository")
     native_yes(proc,"Tsugi reading repository",[REPO,SIGNER])
@@ -168,8 +175,8 @@ def run(exe,out):
         click(ui,"Start or resume reading")
         text(ui,CHAPTER,partial=True)
         click(ui,"Reader settings")
-        click(ui,"Single",partial=True)
-        click(ui,"Fit height")
+        select_option(ui,"Single",partial=True)
+        select_option(ui,"Fit height")
         click(ui,"Close settings")
         evidence=[];pixels=[]
         for i,dims in enumerate(PAGE_DIMS):
