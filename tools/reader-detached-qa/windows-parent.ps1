@@ -103,6 +103,208 @@ function Assert-OwnedTreePlain([string]$OwnedRoot) {
     }
   }
 }
+# Read only the fixed standalone proxy stderr selected by a validated
+# worker failure receipt, after firewall and exact owned process reaping.
+# Every emitted label is one of the static require() literals from the
+# already-reviewed native QA proxy/controller. Never print raw stderr.
+function Write-ContainedProxyStderrDiagnostic([string]$OwnedEvidenceDirectory,[string]$WorkerStage) {
+  try {
+    $filename=switch -CaseSensitive ($WorkerStage){
+      'probe-link' {'link.stderr.log'}
+      'probe-denied' {'inventory-denied.stderr.log'}
+      'probe-inventory' {'inventory.stderr.log'}
+      default {throw 'Not a standalone proxy stage'}
+    }
+    $dir=Get-Item -LiteralPath $OwnedEvidenceDirectory -Force
+    if(!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Invalid evidence directory'}
+    $file=Get-Item -LiteralPath (Join-Path $dir.FullName $filename) -Force
+    if($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -lt 1 -or $file.Length -gt 65536){throw 'Invalid bounded standalone stderr'}
+    $links=@(& fsutil.exe hardlink list $file.FullName)
+    if($LASTEXITCODE -ne 0 -or @($links|Where-Object {$_.Trim()}).Count -ne 1){throw 'Invalid standalone stderr link'}
+    $stream=[IO.File]::Open($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    try{
+      if($stream.Length -lt 1 -or $stream.Length -gt 65536){throw 'Invalid bounded standalone stderr'}
+      $reader=[IO.StreamReader]::new($stream,[Text.UTF8Encoding]::new($false,$true))
+      try{$body=$reader.ReadToEnd()}finally{$reader.Dispose()}
+    }finally{$stream.Dispose()}
+    # Exact static strings, not exception messages obtained from the worker.
+    $labels=@(
+      'ACL entry'
+      'QA SID'
+      'QA data ACL'
+      'QA launcher identity'
+      'SHA algorithm'
+      'SHA finish'
+      'SHA hash'
+      'SHA object length'
+      'SHA update'
+      'Winsock startup'
+      'absolute manifest-owned bundle'
+      'actual JVM child PID'
+      'actual detached child exit'
+      'actual elevated derivation parent'
+      'actual image load mitigation flags'
+      'actual loopback configuration'
+      'actual output pipe EOF'
+      'actual parent or worker token'
+      'actual standard worker'
+      'actual stderr pipe EOF'
+      'admins SID'
+      'all and only four exact principals'
+      'all contained proxy streams completed'
+      'assign owned job'
+      'attributes'
+      'attributes entry'
+      'attributes size'
+      'bounded authored output'
+      'bounded authored stderr'
+      'bounded owned pipe write'
+      'canonical data root'
+      'canonical final path'
+      'casefold unique stage directory'
+      'child exit'
+      'complete manifest'
+      'created token'
+      'duplicate exact child handle'
+      'exact ACL principals'
+      'exact ACL rights'
+      'exact Java loopback denial receipt'
+      'exact QA probe mode'
+      'exact contained manifest digest'
+      'exact derived profile'
+      'exact detached Redo QA classpath'
+      'exact detached Redo QA inputs'
+      'exact detached Redo QA mode'
+      'exact detached test expected exit'
+      'exact disposable launcher root'
+      'exact final path (no alias/reparse)'
+      'exact loopback address'
+      'exact low label'
+      'exact manifest SHA'
+      'exact manifest SHA syntax'
+      'exact native source launch mode'
+      'exact native terminal agent'
+      'exact one QA mode'
+      'exact ordinary manifest'
+      'exact owned profile'
+      'exact profile removed'
+      'exact redirected file EOF'
+      'exact same user SID and session'
+      'exact stage inventory'
+      'exact stage/data owner and DACL'
+      'exact staged SHA-256'
+      'exact staged bytes'
+      'exact startup gate'
+      'exact startup gate timeout'
+      'exact startup input transport'
+      'exact startup pipe EOF'
+      'exact thin native classpath'
+      'exact thin probe classpath'
+      'exact thin probe classpath path'
+      'exact unique manifest identity'
+      'exclusive owned listener'
+      'explicit allow only'
+      'explicit low mandatory label'
+      'fixed detached Redo QA mode'
+      'fixed exact detached command'
+      'fresh containment receipt'
+      'fresh exact disposable profile'
+      'fresh exact low data directory'
+      'genuine non-elevated medium parent'
+      'interactive parent session'
+      'kernel object identity controls'
+      'label entry'
+      'loaded KernelBase'
+      'local control'
+      'local listener'
+      'loopback configuration API'
+      'loopback configuration API symbol'
+      'loopback only listener'
+      'manifest TSV bounds'
+      'manifest TSV fields'
+      'manifest TSV open'
+      'manifest bounds'
+      'manifest directory bound'
+      'manifest entry'
+      'manifest owned digest'
+      'manifest-owned directory'
+      'manifest-owned file'
+      'manifest-owned native classpath'
+      'native input EOF'
+      'native input read'
+      'native input total bound'
+      'no contained loopback connection observed'
+      'no exact profile loopback exemption'
+      'no trailing standalone probe input'
+      'nonblocking local witness'
+      'one process job'
+      'ordinary detached fixture timeout'
+      'ordinary detached fixture wrong exit or active Job'
+      'ordinary directory'
+      'ordinary fixture timeout'
+      'ordinary fixture unclean exit or Job'
+      'ordinary single-link pinned file'
+      'ordinary suspended process'
+      'owned argument quote'
+      'owned cancellation reaped'
+      'owned job'
+      'owned proxy standard stream'
+      'parent token'
+      'pin staged directory'
+      'pin staged file'
+      'positive control accepted'
+      'positive loopback control'
+      'private parent handles'
+      'protected stage/data DACL'
+      'public runtime SID'
+      'read exact startup gate'
+      'resume exact suspension'
+      'separate QA diagnostics from protocol'
+      'separate immutable/writable roots'
+      'separate native source immutable/private roots'
+      'staged file length'
+      'staged ordinary object'
+      'staged relative path'
+      'stderr already transferred'
+      'stdin already transferred'
+      'stdout already transferred'
+      'system directory'
+      'three inherited exact objects and no decoy'
+      'three pipes'
+      'token flag'
+      'token info'
+      'token info bound'
+      'trusted ACL SID'
+      'unexpected staged directory'
+      'unexpected staged file'
+      'unlisted decoy'
+      'verify staged file'
+      'zero-cap exact low nonadmin child'
+    )
+    $events=@();$milestones=@()
+    foreach($line in ($body -split '\r?\n')){
+      if($line -cmatch '^ordinary-controller: ([ -~]{1,100}) Win32=([0-9]{1,10})$'){
+        $label=$Matches[1];$code=[uint64]$Matches[2]
+        if($label -cin $labels -and $code -le [uint32]::MaxValue){
+          if($events.Count -lt 4){$events+=@(@{label=$label;code=$code})}
+        }
+      }elseif($line -cmatch '^verified immutable authored bundle [0-9]{1,4} files, [0-9]{1,12} bytes$'){
+        $milestones+=@('bundle-pinned')
+      }elseif($line -ceq 'actual mitigation: NoRemote=1 NoLowLabel=1 PreferSystem32=1; same user SID/session'){
+        $milestones+=@('child-mitigation')
+      }elseif($line -ceq 'ordinary fixture process: zero-cap low nonadmin exact AppContainer; three proved pipe handles; decoy absent'){
+        $milestones+=@('child-resumed')
+      }elseif($line -cmatch '^ordinary detached fixture actual exit (0|2); Job active0 naturally$'){
+        $milestones+=@('child-reaped')
+      }
+    }
+    foreach($event in $events){Write-Host "Contained proxy fixed failure site: $($event.label); Win32 observation: $($event.code)"}
+    $unique=@($milestones|Select-Object -Unique)
+    if($unique.Count){Write-Host "Contained proxy observed diagnostic milestones: $($unique -join ', ')"}
+    if(!$events.Count){Write-Host 'Contained proxy stderr contained no allowlisted failure site'}
+  }catch{Write-Host 'Contained proxy stderr unavailable or rejected'}
+}
+
 # Failure-only diagnostics are untrusted worker evidence, not acceptance proof.
 # Print a bounded allowlisted receipt only after observing process exit.
 function Write-WorkerFailureDiagnostic([string]$OwnedRoot,[int]$WorkerExit) {
@@ -124,6 +326,7 @@ function Write-WorkerFailureDiagnostic([string]$OwnedRoot,[int]$WorkerExit) {
     if($proof -isnot [System.Collections.IDictionary] -or $proof.Count -ne 4 -or @('schema','stage','scriptLine','childExit'|Where-Object {!$proof.Contains($_)}).Count -ne 0 -or $proof.schema -isnot [long] -or $proof.schema -ne 1 -or $proof.stage -isnot [string] -or $proof.stage -cnotin $stages -or $proof.scriptLine -isnot [long] -or $proof.scriptLine -lt 0 -or $proof.scriptLine -gt 10000 -or ($null -ne $proof.childExit -and ($proof.childExit -isnot [long] -or $proof.childExit -lt [int]::MinValue -or $proof.childExit -gt [int]::MaxValue))){throw 'Invalid failure receipt shape'}
     $child=if($null -eq $proof.childExit){'not-observed'}else{[string]$proof.childExit}
     Write-Host "Standard worker failure stage: $($proof.stage); worker script line: $($proof.scriptLine); child exit: $child"
+    if($proof.childExit -eq 125 -and $proof.stage -cin @('probe-link','probe-denied','probe-inventory')){Write-ContainedProxyStderrDiagnostic $dir.FullName $proof.stage}
   }catch{Write-Host 'Standard worker failure receipt unavailable or rejected'}
 }
 function Assert-NoOwnedProcesses([string]$Account,[string]$ExpectedSid,[string]$OwnedRoot,[string]$Java,[string]$NativeExe){
