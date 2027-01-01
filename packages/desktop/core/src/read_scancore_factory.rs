@@ -21,12 +21,12 @@ const OKHTTP_SOURCE:&str="a94bdf152084d11acecd44dcd09ffef203f4f0aaf";
 // Exact currently reviewed source-compile checkpoint (49 changed outputs,
 // not a complete runtime bundle). Any future source change requires a new
 // reviewed compiler receipt and manifest pin before a production mint exists.
-const HOST_PATCH:&str="1c97e312049e85952b04b29846f0b6e172908989655d24644d551ede7b87762a";
+const HOST_PATCH:&str="d39b08ea103f6012a7c3d5322db719ecb003f5e303e8ad6803db82d77e6850f5";
 const OKHTTP_PATCH:&str="8b24f695953fccf647d48dbd16fe33043cb150cb3c63a38534404f662574669e";
 const COMPILER:&str="7cc140e76daf416a0424a5557f99afd7ca89ebd463ea1101261e3e01c33e75cd";
 const UPSTREAM_ARCHIVE:&str="674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f";
 const LOCKED_INPUTS:&str="a76115c579ac6ea1c5900a4ab96e903dbf2ad32ff58ef2d60bedbd65a5d81ea7";
-const CLASS_MANIFEST:&str="cd29ebe9fdaeb6f28c90cc4a6e1fa3e6e7c67f9353262f7bacc69583bfde17de";
+const CLASS_MANIFEST:&str="8cc852b39b33c829e4dc8c85af66af8ac5aa81f791e4ed333fd4046195c2ed21";
 const HOST_API:&str="host/tsugi-scancore-api.jar";
 const HOST_CORE:&str="host/tsugi-scancore-core.jar";
 const HOST_DESKTOP:&str="host/tsugi-scancore-desktop.jar";
