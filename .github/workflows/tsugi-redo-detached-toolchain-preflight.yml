@@ -1,0 +1,76 @@
+name: TSUGI detached Redo installed toolchain preflight
+on:
+  push:
+    branches: [research/tsugi-redo-detached-runtime-qa]
+    paths: ['.github/workflows/tsugi-redo-detached-toolchain-preflight.yml']
+permissions:
+  contents: read
+concurrency:
+  group: tsugi-redo-detached-runtime-qa
+  cancel-in-progress: false
+jobs:
+  installed-toolchain:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # same reviewed v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact read-only marker scope
+        run: |
+          $ErrorActionPreference='Stop'
+          function Checked-Git([Parameter(Mandatory)][string[]]$Arguments){$result=& git.exe @Arguments;if($LASTEXITCODE -ne 0){throw 'Exact source git guard failed'};return $result}
+          if($env:GITHUB_RUN_ATTEMPT -cne '1' -or $env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:GITHUB_REF -cne 'refs/heads/research/tsugi-redo-detached-runtime-qa'){throw 'Exact preflight scope required'}
+          if((Checked-Git -Arguments @('rev-parse','HEAD')) -cne $env:GITHUB_SHA -or (Checked-Git -Arguments @('rev-parse','HEAD^1')) -cne '1dd36546ad5da810ffd9675757e5cc76596edd40' -or (Checked-Git -Arguments @('rev-parse','HEAD^1^{tree}')) -cne 'e7a3973e2325f82dced93c55199636b452b8c28d'){throw 'Exact failed marker lineage'}
+          if(@((Checked-Git -Arguments @('rev-list','--parents','-n','1','HEAD')) -split " ").Count -ne 2){throw 'Unexpected merge ancestry'}
+          if((Checked-Git -Arguments @('show','-s','--format=%s','HEAD')) -cne 'Describe installed Windows MSVC SDK for detached Redo QA [no release]'){throw 'Exact marker subject required'}
+          $expected=@("D`t.github/workflows/tsugi-redo-detached-runtime-qa.yml","A`t.github/workflows/tsugi-redo-detached-toolchain-preflight.yml")
+          $actual=@(Checked-Git -Arguments @('diff','--name-status','--no-renames','HEAD^1','HEAD'))
+          if($actual.Count -ne 2 -or @(Compare-Object @($expected|Sort-Object) @($actual|Sort-Object) -CaseSensitive).Count){throw 'Preflight must replace only the prior failing workflow'}
+          if(Checked-Git -Arguments @('status','--porcelain')){throw 'Dirty source checkout'}
+      - name: Inspect installed x64 MSVC and Windows SDK bytes only
+        run: |
+          $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
+          if(!$IsWindows -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted'){throw 'Hosted Windows only'}
+          # Read file names, metadata and hashes only. No package downloads,
+          # compiler/SDK tool execution, Java, native tests, network or edits.
+          function File-Digest([string]$Path) {
+            $file=Get-Item -LiteralPath $Path -Force
+            if($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -lt 1 -or $file.Length -gt 256MB){throw 'Expected ordinary installed tool'}
+            return (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          $vsRoot=Join-Path $env:ProgramFiles 'Microsoft Visual Studio'
+          $compilers=@(foreach($year in @(Get-ChildItem -LiteralPath $vsRoot -Directory)){
+            if($year.Name -cnotmatch '^(2022|2026|17|18)$'){continue}
+            foreach($edition in @(Get-ChildItem -LiteralPath $year.FullName -Directory)){
+              if($edition.Name -cnotin @('Enterprise','Professional','Community','BuildTools')){continue}
+              $msvc=Join-Path $edition.FullName 'VC/Tools/MSVC'
+              if(!(Test-Path -LiteralPath $msvc -PathType Container)){continue}
+              foreach($toolset in @(Get-ChildItem -LiteralPath $msvc -Directory)){
+                if($toolset.Name -cnotmatch '^14\.[0-9]{2}\.[0-9]{5}$'){continue}
+                $cl=Join-Path $toolset.FullName 'bin/Hostx64/x64/cl.exe'
+                $link=Join-Path $toolset.FullName 'bin/Hostx64/x64/link.exe'
+                if(!(Test-Path -LiteralPath $cl -PathType Leaf) -or !(Test-Path -LiteralPath $link -PathType Leaf)){continue}
+                @{year=$year.Name;edition=$edition.Name;toolset=$toolset.Name;clSha256=(File-Digest $cl);linkSha256=(File-Digest $link)}
+              }
+            }
+          })
+          $sdkRoot=Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10'
+          $sdkFiles=@('um/Windows.h','um/NetFw.h','um/UserEnv.h','um/x64/Userenv.Lib','um/x64/Advapi32.Lib','um/x64/Bcrypt.Lib','um/x64/Ws2_32.Lib')
+          $sdks=@(foreach($version in @(Get-ChildItem -LiteralPath (Join-Path $sdkRoot 'Include') -Directory)){
+            if($version.Name -cnotmatch '^10\.0\.[0-9]{5}\.0$'){continue}
+            $paths=@(foreach($relative in $sdkFiles){
+              $folder=if($relative -clike '*.h'){'Include'}else{'Lib'}
+              $path=Join-Path $sdkRoot "$folder/$($version.Name)/$relative"
+              if(!(Test-Path -LiteralPath $path -PathType Leaf)){continue}
+              @{relative="$folder/$relative";sha256=(File-Digest $path)}
+            })
+            if($paths.Count -eq $sdkFiles.Count){@{sdkVersion=$version.Name;files=$paths}}
+          })
+          if($compilers.Count -lt 1 -or $compilers.Count -gt 16 -or $sdks.Count -lt 1 -or $sdks.Count -gt 16){throw 'No bounded complete installed compiler/SDK inventory'}
+          $receipt=@{schema=1;purpose='installed Windows toolchain inspection only';compiled=$false;runtimeExecuted=$false;productionActivation=$false;compilers=$compilers;sdks=$sdks}
+          Write-Host ('EXACT_INSTALLED_TOOLCHAIN_PREFLIGHT '+($receipt|ConvertTo-Json -Depth 6 -Compress))
