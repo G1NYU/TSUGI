@@ -281,7 +281,7 @@ function Write-ContainedProxyStderrDiagnostic([string]$OwnedEvidenceDirectory,[s
       'verify staged file'
       'zero-cap exact low nonadmin child'
     )
-    $events=@();$milestones=@();$childStatus=$null;$javaObservations=@();$javaPhases=@();$launcherObservations=@()
+    $events=@();$milestones=@();$childStatus=$null;$javaObservations=@();$javaPhases=@();$launcherObservations=@();$wsaObservation=$null
     foreach($line in ($body -split '\r?\n')){
       if($line -cmatch '^ordinary-controller: ([ -~]{1,100}) Win32=([0-9]{1,10})$'){
         $label=$Matches[1];$code=[uint64]$Matches[2]
@@ -292,6 +292,11 @@ function Write-ContainedProxyStderrDiagnostic([string]$OwnedEvidenceDirectory,[s
         $reason=$Matches[1];$expected=[uint32]$Matches[2];$actual=[uint64]$Matches[3];$queried=[uint32]$Matches[4];$active=[uint64]$Matches[5]
         if($actual -le [uint32]::MaxValue -and $active -le [uint32]::MaxValue -and ($queried -eq 1 -or $active -eq 0) -and (($reason -ceq 'wrong-exit') -eq ($actual -ne $expected))){
           $childStatus=@{reason=$reason;expected=$expected;actual=$actual;queried=$queried;active=$active}
+        }
+      }elseif(!$wsaObservation -and $line -cmatch '^REDO_QA_WSA_OBSERVATION source=(mapped|unrecognized|unknown) code=([0-9]{1,5}) op=(connect|getsockopt|select|socket|setsocketopt|setsockopt|ioctlsocket|bind|getsockname|getpeername|no-detail|listen|accept|poll|shutdown|send|recv|fast-loopback|bare|unknown) shape=(plain|exact-endpoint) type=(socket|connect|bind|no-route|other) stack=(connect|poll-connect|socket|other)$'){
+        $source=$Matches[1];$code=[uint32]$Matches[2];$op=$Matches[3];$shape=$Matches[4];$type=$Matches[5];$stack=$Matches[6]
+        if($code -le 65535 -and (($source -ceq 'unknown' -and $code -eq 0 -and $op -ceq 'unknown') -or ($source -cne 'unknown' -and $code -gt 0 -and $op -cne 'unknown'))){
+          $wsaObservation=@{source=$source;code=$code;op=$op;shape=$shape;type=$type;stack=$stack}
         }
       }elseif($line -cmatch '^REDO_QA_JAVA_OBSERVATION (permission-getsockopt|permission-select|permission-no-detail|permission-socket|socket-other|denial-receipt|main-socket-timeout|main-socket-exception|main-target-exception|main-reflection-exception|main-linkage-error|main-argument-error|main-state-error|main-security-error|main-other|unclassified)$'){
         if($javaObservations.Count -lt 3 -and $Matches[1] -cnotin $javaObservations){$javaObservations+=@($Matches[1])}
@@ -314,6 +319,7 @@ function Write-ContainedProxyStderrDiagnostic([string]$OwnedEvidenceDirectory,[s
       $activeText=if($childStatus.queried -eq 1){[string]$childStatus.active}else{'query-failed'}
       Write-Host "Contained child failure observation: reason=$($childStatus.reason); expected=$($childStatus.expected); actual=$($childStatus.actual); active=$activeText"
     }
+    if($wsaObservation){Write-Host "Contained Java Winsock mapping observation: source=$($wsaObservation.source); code=$($wsaObservation.code); op=$($wsaObservation.op); shape=$($wsaObservation.shape); type=$($wsaObservation.type); stack=$($wsaObservation.stack)"}
     if($javaPhases.Count){Write-Host "Contained Java phase observations: $($javaPhases -join ', ')"}
     if($javaObservations.Count){Write-Host "Contained Java failure observations: $($javaObservations -join ', ')"}
     if($launcherObservations.Count){Write-Host "Contained launcher failure observations: $($launcherObservations -join ', ')"}

@@ -10,6 +10,7 @@
 #include <memory>
 #include <array>
 #include <sstream>
+#include <regex>
 #define TSUGI_REDO_DETACHED_QA
 #include "ordinary_controller.detached-qa.hpp"
 #pragma comment(lib,"Ws2_32.lib")
@@ -271,9 +272,22 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
             "main-socket-timeout","main-socket-exception","main-target-exception","main-reflection-exception",
             "main-linkage-error","main-argument-error","main-state-error","main-security-error","main-other"};
           std::set<std::string> seen;
+          // Full-line finite fields only; numeric code is a Java mapped
+          // observation, not an actual WSAGetLastError measurement.
+          const std::regex wsaPattern(R"(^REDO_QA_WSA_OBSERVATION source=(mapped|unrecognized|unknown) code=([0-9]{1,5}) op=(connect|getsockopt|select|socket|setsocketopt|setsockopt|ioctlsocket|bind|getsockname|getpeername|no-detail|listen|accept|poll|shutdown|send|recv|fast-loopback|bare|unknown) shape=(plain|exact-endpoint) type=(socket|connect|bind|no-route|other) stack=(connect|poll-connect|socket|other)$)");
           std::istringstream lines(errorText);std::string line;
           while(std::getline(lines,line)){
             if(!line.empty()&&line.back()=='\r')line.pop_back();
+            std::smatch wsa;
+            if(!seen.count("wsa")&&std::regex_match(line,wsa,wsaPattern)){
+              const auto code=std::stoul(wsa[2].str());
+              const bool unknown=wsa[1]=="unknown";
+              if(code<=65535&&((unknown&&code==0&&wsa[3]=="unknown")||(!unknown&&code>0&&wsa[3]!="unknown"))){
+                std::fprintf(stderr,"REDO_QA_WSA_OBSERVATION source=%s code=%lu op=%s shape=%s type=%s stack=%s\n",
+                  wsa[1].str().c_str(),code,wsa[3].str().c_str(),wsa[4].str().c_str(),wsa[5].str().c_str(),wsa[6].str().c_str());
+                seen.insert("wsa");reported=true;
+              }
+            }
             for(auto phase:phases){
               if(line==std::string("REDO_QA_JAVA_PHASE ")+phase&&seen.insert(phase).second){
                 std::fprintf(stderr,"REDO_QA_JAVA_PHASE_OBSERVATION %s\n",phase);reported=true;
