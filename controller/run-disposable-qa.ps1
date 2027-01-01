@@ -400,6 +400,42 @@ function Assert-AppContainerStageWitness($Request,[string]$ExpectedPackages,[str
     # Return only the fixed layout label, no paths in the diagnostic output.
     if ($Request.profile_data -ieq $expectedAc) {'AC'} else {'root'}
 }
+function Grant-ProbeWithAudit {
+    $changed=@()
+    try {
+        foreach($category in 'Filtering Platform Packet Drop','Filtering Platform Connection') {
+            $policy=auditpol.exe /get "/subcategory:$category" /r | ConvertFrom-Csv
+            if ($LASTEXITCODE -ne 0 -or @($policy).Count -ne 1 -or $policy.'Setting Value' -notmatch '^[0-3]$') {throw 'Cannot determine filtering audit settings'}
+            if (!([int]$policy.'Setting Value' -band 2)) {
+                auditpol.exe /set "/subcategory:$category" /failure:enable | Out-Null
+                if ($LASTEXITCODE -ne 0) {throw 'Cannot enable filtering failure evidence'}
+                $changed+=$category
+            }
+        }
+        $start=Get-Date
+        Move-Item -LiteralPath $tmp -Destination $dest
+        $next=Join-Path $requests 'atsumaru.json'
+        while (!$proc.WaitForExit(100)) {
+            if ((Test-Path -LiteralPath $next) -or (Get-Date) -gt $start.AddSeconds(6)) {return}
+        }
+        $events=Get-WinEvent -FilterHashtable @{LogName='Security';Id=5152,5157;StartTime=$start} -ErrorAction SilentlyContinue
+        $hits=0
+        foreach($event in $events) {
+            $data=@{}
+            foreach($item in ([xml]$event.ToXml()).Event.EventData.Data) {$data[$item.Name]=$item.InnerText}
+            if ($data.Protocol -eq '6' -and $data.DestAddress -eq '127.0.0.1' -and $data.Application -and $data.Application.EndsWith($request.staged_path.Substring(2),[StringComparison]::OrdinalIgnoreCase)) {
+                $hits++
+                Write-Host "Probe loopback denial event $($event.Id) on layer $($data.LayerRTID)"
+            }
+        }
+        Write-Host "Probe loopback denial events matched by staged path: $hits"
+    } finally {
+        foreach($category in $changed) {
+            auditpol.exe /set "/subcategory:$category" /failure:disable | Out-Null
+            if ($LASTEXITCODE -ne 0) {throw 'Cannot restore filtering audit settings'}
+        }
+    }
+}
 $sentinelWitness=$null
 $errorModePreviouslySet=$null
 foreach ($role in @('loader-control','probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
@@ -441,7 +477,7 @@ foreach ($role in @('loader-control','probe','atsumaru','baetoon','mangak','canc
     Assert-PlainPath $tmp
     Assert-SingleLink $tmp
     Assert-AllRules
-    Move-Item -LiteralPath $tmp -Destination $dest
+    if ($role -ceq 'probe') {Grant-ProbeWithAudit} else {Move-Item -LiteralPath $tmp -Destination $dest}
 }
 if (!$proc.WaitForExit(20000)) {Report-ControllerStageFailure 'final-controller' $false;throw 'Exact controller did not finish cleanly'}
 if ($proc.ExitCode -ne 0) {Report-ControllerStageFailure 'final-controller' $true;throw 'Exact controller did not finish cleanly'}
