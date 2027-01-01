@@ -335,7 +335,7 @@ mod admission_tests {
 type UpdateReply = Box<dyn FnOnce(Result<ReaderUpdateGuard, &'static str>) + Send>;
 
 #[cfg(feature="native-reader")]
-use aiostreams_desktop_core::web_reader_pages::{PageBinding,PageSession};
+use aiostreams_desktop_core::web_reader_pages::{Failure as WebPageFailure,PageBinding,PageSession};
 #[cfg(feature="native-reader")]
 type WebPageReply = Box<dyn FnOnce(Result<Value,&'static str>) + Send + 'static>;
 enum Work {
@@ -423,7 +423,16 @@ impl Worker {
                         let result=(|| {
                             if stopped.load(Ordering::Acquire)||cancel.load(Ordering::Acquire){return Err("Captured page request cancelled.");}
                             let image=session.lock().map_err(|_|"Captured pages are unavailable.")?.read_page(&binding,&token,index,&cancel)
-                                .map_err(|_|"Could not load this captured page. Open the isolated website viewer if needed.")?;
+                                .map_err(|failure| match failure {
+                                    WebPageFailure::AccessDenied=>"The website refused this image request. Open the website viewer to read on the site.",
+                                    WebPageFailure::UnsupportedContent=>"The page image format or content is unsupported. Open the website viewer.",
+                                    WebPageFailure::TooLarge=>"The captured page exceeds native reader limits. Open the website viewer.",
+                                    WebPageFailure::Rejected=>"The captured page or redirect is not allowed. Open the website viewer.",
+                                    WebPageFailure::Timeout=>"The captured page took too long to load. Retry or open the website viewer.",
+                                    WebPageFailure::Cancelled=>"Captured page request cancelled.",
+                                    WebPageFailure::Busy=>"The reader is busy. Retry this page.",
+                                    WebPageFailure::Unavailable=>"Could not load this captured page. Retry or open the website viewer.",
+                                })?;
                             let mut cache=web_images.lock().map_err(|_|"Captured page image cache unavailable.")?;
                             if stopped.load(Ordering::Acquire)||cancel.load(Ordering::Acquire){return Err("Captured page request cancelled.");}
                             serial=serial.checked_add(1).ok_or("Reading image counter exhausted.")?;

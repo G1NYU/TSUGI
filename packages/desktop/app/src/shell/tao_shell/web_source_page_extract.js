@@ -6,6 +6,7 @@
   const blocked = /just a moment|attention required|access denied|verify you are human/.test(text) || !!document.querySelector('#cf-challenge-running, #challenge-form');
   const login = !!document.querySelector('input[type="password"]');
   const root = document.querySelector('main') || document.querySelector('article') || document.body;
+  if(document.readyState==='loading') return {page,login,blocked,loading:true,truncated:true,urls:[]};
   const urls = []; let truncated = false;
   for (const img of root ? root.querySelectorAll('img') : []) {
     const rect = img.getBoundingClientRect();

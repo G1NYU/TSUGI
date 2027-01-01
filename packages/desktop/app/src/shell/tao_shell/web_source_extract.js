@@ -32,21 +32,30 @@
   };
   const rendered = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   // Access-check pages are not empty libraries. Never attempt to solve or bypass them.
-  const blocked=/attention required.*cloudflare|verify (?:that )?you are human|just a moment|checking your browser|access denied/i.test(document.title);
+  const blocked=/attention required.*cloudflare|verify (?:that )?you are human|just a moment|checking your browser|access denied/i.test(document.title) || !!document.querySelector('#cf-challenge-running, #challenge-form');
   if(blocked) return {url:location.href,login:false,blocked:true,truncated:false,items:[]};
   const login = /(^|\/)(login|signin|sign-in|register|signup|sign-up|auth)(\/|$)/i.test(location.pathname) ||
     [...document.querySelectorAll('input[type="password"]')].some(rendered);
   if (login) return { url:location.href, login:true, truncated:false, items:[] };
   const items = new Map(), anchors = document.querySelectorAll('a[href]');
   if (typeof tsugiMode !== 'undefined' && tsugiMode === 'chapters') {
+    // The viewer may have opened before the document has finished its initial
+    // parse. Keep the explicit action; never poll, navigate or expand for users.
+    if(document.readyState==='loading') return {url:location.href,login:false,loading:true,truncated:false,items:[]};
+    const chapterLabel=/^(?:(?:season|volume|vol\.?)[.\s]*\d+[.\s]+)?(?:chapter|ch\.?|episode|eps?\.?|ep\.?)\s*[:#]?\s*\d/i;
     let truncated = anchors.length > 5000;
     for (let i=0;i<Math.min(anchors.length,5000);i++) {
       const node=anchors[i];
-      if (!rendered(node) || node.closest(chrome+',aside,[hidden],button')) continue;
-      const url=same(node.href), title=clean(node.innerText || node.title);
-      if (!url || url===location.href || !/^(?:chapter|ch\.?|episode|ep\.?)\s*[:#]?\s*\d/i.test(title) || items.has(url)) continue;
+      if (!rendered(node) || node.closest(chrome+',aside,[hidden],[aria-hidden="true"],button') || /(?:^|\s)(?:next|prev|previous)(?:\s|$)/i.test(node.rel)) continue;
+      const url=same(node.href);
+      if(!url || url===location.href || items.has(url) || /\.(?:css|js|json|pdf|zip|png|jpe?g|webp|gif|avif|svg|ico)$/i.test(new URL(url).pathname)) continue;
+      // Actual explicit on-link text/accessible labels only. A date or action
+      // line must not mask a chapter label, and URLs alone prove no title.
+      const visible=(node.innerText||'').slice(0,1000);
+      const title=[clean(visible),...visible.split(/\n+/).map(clean),clean(node.getAttribute('aria-label')),clean(node.getAttribute('title'))].find(label=>chapterLabel.test(label));
+      if (!title) continue;
       if (items.size>=2000) { truncated=true; break; }
-      items.set(url,{title:title.slice(0,120),url});
+      items.set(url,{title:Array.from(title).slice(0,120).join(''),url});
     }
     return {url:location.href,login:false,truncated,items:[...items.values()]};
   }

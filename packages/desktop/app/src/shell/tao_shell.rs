@@ -1239,6 +1239,11 @@ pub fn run(app: App) {
                             .and_then(|view| view.set_bounds(bounds,window.inner_size())).map(|_| serde_json::json!({"ok":true}));
                         respond(request,result);
                     }
+                    Action::Navigate { scope, source, expected_page, url } => {
+                        let result=web_source.as_ref().filter(|view|scope=="read"&&view.matches(&scope,&source)).ok_or("Open the selected website first.")
+                            .and_then(|view|view.navigate(&expected_page,&url)).map(|_|serde_json::json!({"ok":true}));
+                        respond(request,result);
+                    }
                     Action::Capture { scope, source, mode, expected_page } => {
                         let result = web_source.as_mut().filter(|view| view.matches(&scope,&source)
                             && (scope == "read" || mode == web_sources::CaptureMode::Shelf)).ok_or("Open this website first.")
@@ -1325,11 +1330,11 @@ pub fn run(app: App) {
                 }
             }
             #[cfg(windows)]
-            Event::UserEvent(UserEvent::WebSourceCaptured { request, generation, result }) => {
+            Event::UserEvent(UserEvent::WebSourceCaptured { request, generation, epoch, result }) => {
                 if let Some(view) = web_source.as_mut().filter(|view| view.generation == generation && view.pending.as_deref() == Some(request.as_str())) {
                     view.pending = None;
                     let result = result.and_then(|capture| {
-                        if !view.capture_still_current(&capture) { return Err("The website page changed during capture."); }
+                        if !view.capture_still_current(&capture,epoch) { return Err("The website page changed during capture."); }
                         serde_json::to_value(capture).map_err(|_| "Could not encode website metadata.")
                     });
                     let (data,error) = match result { Ok(data)=>(Some(data),None),Err(error)=>(None,Some(error.to_owned())) };

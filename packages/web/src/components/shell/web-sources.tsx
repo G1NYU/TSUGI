@@ -39,7 +39,8 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
   };
   const [chapterFilter,setChapterFilter]=React.useState('');
   const [series,setSeries]=React.useState<{sourceId:string;cardUrl:string;chapters:WebCapture}>();
-  type Viewer={source:WebSource;url:string;cardUrl?:string;chapter?:boolean};
+  type Viewer={instance:number;source:WebSource;url:string;cardUrl?:string;chapter?:boolean};
+  const viewerSequence=React.useRef(0);
   const [viewer,setViewer]=React.useState<Viewer>();
   const viewerRef=React.useRef<Viewer|undefined>(undefined);
   const [viewerReady,setViewerReady]=React.useState(false);
@@ -79,7 +80,7 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
   };
   const open=(item:WebSource,url:string,cardUrl?:string,chapter?:boolean)=>{
     setError('');setNotice('');setViewerReady(false);setSelected(item.id);
-    const next={source:item,url,cardUrl,chapter};viewerRef.current=next;setViewer(next);
+    const next={instance:++viewerSequence.current,source:item,url,cardUrl,chapter};viewerRef.current=next;setViewer(next);
   };
   const measure=():WebSourceBounds|undefined=>{
     const box=browserRef.current?.getBoundingClientRect();
@@ -98,8 +99,12 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
     viewerRef.current=undefined;setViewer(undefined);setViewerReady(false);
     return true;
   };
+  const viewerInstance=viewer?.instance;
   React.useLayoutEffect(()=>{
-    if(!viewer||!visible||!dialogRef.current)return;
+    // The native child belongs to this explicit open, not to the current
+    // selected chapter. In-place chapter navigation preserves the child.
+    const viewer=viewerRef.current;
+    if(!viewer||viewer.instance!==viewerInstance||!visible||!dialogRef.current)return;
     const dialog=dialogRef.current,box=browserRef.current;
     if(!dialog.open)dialog.showModal();
     const bounds=measure();
@@ -124,7 +129,18 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
       if(dialog.open)dialog.close();
       if(openSource.current===source){openSource.current=undefined;void webSourceRequest({kind:'close',scope,source}).catch(()=>{});}
     };
-  },[viewer,visible,scope]);
+  },[viewerInstance,visible,scope]);
+  const navigateCapturedChapter=async(url:string)=>{
+    const expected=viewerRef.current;
+    if(scope!=='read'||!expected?.cardUrl||!viewerReady||!currentViewer(expected)||
+       series?.sourceId!==expected.source.id||series.cardUrl!==expected.cardUrl)return;
+    const chapter=url!==expected.cardUrl;
+    if(!websiteUrl(url,expected.source.home)||(chapter&&!series.chapters.items.some(row=>row.url===url)))return;
+    if(url===expected.url)return;
+    await webSourceRequest({kind:'navigate',scope:'read',source:expected.source.id,expected_page:expected.url,url});
+    if(!currentViewer(expected))return;
+    const next={...expected,url,chapter};viewerRef.current=next;setViewer(next);
+  };
   const captureChapters=async()=>{
     const expected=viewer;
     if(!expected?.cardUrl||expected.chapter||!viewerReady||!chapterCapture||!currentViewer(expected))return;
@@ -298,7 +314,11 @@ export function WebSources({scope,visible,showHeading=true}:{scope:string;visibl
         <div><strong>{viewer.source.name}</strong><small>{new URL(viewer.source.home).hostname}</small></div>
         <div className="tsugi-web-source-actions">
           <button type="button" className="tsugi-read-action" disabled={!viewerReady||busy} title={t({ id: "Browser back", message: "Browser back" })} aria-label={t({ id: "Browser back", message: "Browser back" })} onClick={()=>void run(async()=>{await webSourceRequest({kind:'back',scope,source:viewer.source.id});})}><FiArrowLeft aria-hidden/></button>
-          {viewer.cardUrl&&viewer.chapter&&chapterCapture&&supportsCapturedWebPages()&&<button className="tsugi-read-action tsugi-series-primary" disabled={!viewerReady||busy} onClick={()=>void run(capturePages)}><Trans id="Read captured pages">Read captured pages</Trans></button>}
+          {viewer.cardUrl&&series?.sourceId===viewer.source.id&&series.cardUrl===viewer.cardUrl&&chapterCapture&&<select className="tsugi-read-action max-w-48 truncate" aria-label={t({id:"Choose a captured chapter",message:"Choose a captured chapter"})} value={viewer.url} disabled={!viewerReady||busy} onChange={event=>void run(()=>navigateCapturedChapter(event.target.value))}>
+            <option value={viewer.cardUrl}>{t({id:"Series page",message:"Series page"})}</option>
+            {series.chapters.items.map(row=><option key={row.url} value={row.url}>{row.title}</option>)}
+          </select>}
+          {viewer.cardUrl&&viewer.chapter&&chapterCapture&&supportsCapturedWebPages()&&<button className="tsugi-read-action" disabled={!viewerReady||busy} title={t({id:"Optional native reader for supported public images",message:"Optional native reader for supported public images"})} onClick={()=>void run(capturePages)}><Trans id="Read captured pages">Read captured pages</Trans></button>}
           {viewer.cardUrl&&!viewer.chapter&&chapterCapture&&<button className="tsugi-read-action tsugi-series-primary" disabled={!viewerReady||busy} onClick={()=>void run(captureChapters)}>
             <Trans id="Capture chapters">Capture chapters</Trans>
           </button>}

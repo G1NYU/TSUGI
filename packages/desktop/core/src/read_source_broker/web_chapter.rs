@@ -44,7 +44,7 @@ impl PageBinding{
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawCapture{page:String,login:bool,blocked:bool,truncated:bool,urls:Vec<String>}
+struct RawCapture{page:String,login:bool,blocked:bool,#[serde(default)]loading:bool,truncated:bool,urls:Vec<String>}
 #[derive(serde::Serialize)]
 #[serde(rename_all="camelCase")]
 pub struct PageSummary{
@@ -86,14 +86,19 @@ impl PageSession{
     /// Accept an ordered exact capture only after the parent has verified the
     /// selected page and still-current generation. Equal URLs remain distinct
     /// ordinal occurrences. Visible elements cannot prove chapter completeness.
-    pub fn from_child_capture(binding:PageBinding,raw:&str)->Result<Self,Failure>{
-        if raw.len()>MAX_CAPTURE_BYTES{return Err(Failure::TooLarge);}
-        let capture:RawCapture=serde_json::from_str(raw).map_err(|_|Failure::Rejected)?;
-        if capture.login||capture.blocked||capture.truncated||canonical(&capture.page)?!=binding.chapter||
-            capture.urls.is_empty()||capture.urls.len()>MAX_SLOTS{return Err(Failure::Rejected);}
-        let urls=capture.urls.iter().map(|u|image_slot(&binding,u)).collect::<Result<Vec<_>,_>>()?;
+    pub fn from_child_capture(binding:PageBinding,raw:&str)->Result<Self,&'static str>{
+        if raw.len()>MAX_CAPTURE_BYTES{return Err("Too many captured page details. Continue in the website viewer.");}
+        let capture:RawCapture=serde_json::from_str(raw).map_err(|_|"Could not inspect chapter pages. Continue in the website viewer.")?;
+        if canonical(&capture.page).ok().as_ref()!=Some(&binding.chapter){return Err("The selected chapter changed during capture.");}
+        if capture.blocked{return Err("The website is showing an access check. Continue only on the website itself.");}
+        if capture.login{return Err("Sign in on the website itself to read this chapter.");}
+        if capture.loading{return Err("The chapter is still loading. Wait for the images or read in the website viewer.");}
+        if capture.truncated||capture.urls.len()>MAX_SLOTS{return Err("Some page images are not loaded, or there are too many. Continue in the website viewer.");}
+        if capture.urls.is_empty(){return Err("No loaded chapter images were detected. Continue in the website viewer.");}
+        let urls=capture.urls.iter().map(|u|image_slot(&binding,u)).collect::<Result<Vec<_>,_>>()
+            .map_err(|_|"Some images use an unsupported CDN, URL or file format. Continue in the website viewer.")?;
         let digest=digest(&binding,&urls);
-        let mut token_bytes=[0u8;16];getrandom::fill(&mut token_bytes).map_err(|_|Failure::Unavailable)?;
+        let mut token_bytes=[0u8;16];getrandom::fill(&mut token_bytes).map_err(|_|"The optional native reader is unavailable. Continue in the website viewer.")?;
         let token=token_bytes.iter().map(|v|format!("{v:02x}")).collect::<String>();
         Ok(Self{binding,attempts:vec![0;urls.len()],urls,token,digest,last:None,expires:Instant::now()+SESSION_TTL,consumed:0})
     }
@@ -174,6 +179,24 @@ mod tests{
         c.store(true,Ordering::Release);
         assert!(matches!(s.read_page_with(&binding(1),&summary.session,0,&c,no_network),Err(Failure::Cancelled)));
         assert_eq!(s.attempts,[0,0,0]);
+    }
+    #[test]
+    fn capture_refusals_report_actionable_static_reasons_without_locators(){
+        let one=raw(&["https://fixture.example.com/a.png"]);
+        for (field,message) in [
+            ("blocked","The website is showing an access check. Continue only on the website itself."),
+            ("login","Sign in on the website itself to read this chapter."),
+            ("truncated","Some page images are not loaded, or there are too many. Continue in the website viewer."),
+        ]{
+            let mut value:serde_json::Value=serde_json::from_str(&one).unwrap();value[field]=serde_json::json!(true);
+            assert_eq!(PageSession::from_child_capture(binding(1),&value.to_string()).unwrap_err(),message);
+        }
+        let mut value:serde_json::Value=serde_json::from_str(&one).unwrap();value["loading"]=serde_json::json!(true);
+        assert_eq!(PageSession::from_child_capture(binding(1),&value.to_string()).unwrap_err(),"The chapter is still loading. Wait for the images or read in the website viewer.");
+        assert_eq!(PageSession::from_child_capture(binding(1),&raw(&[])).unwrap_err(),"No loaded chapter images were detected. Continue in the website viewer.");
+        for locator in ["https://cdn.fixture.example.com/private-canary.png","https://fixture.example.com/private-canary.png?token=secret","https://fixture.example.com/private-canary.avif"]{
+            assert_eq!(PageSession::from_child_capture(binding(1),&raw(&[locator])).unwrap_err(),"Some images use an unsupported CDN, URL or file format. Continue in the website viewer.");
+        }
     }
     #[test]
     fn rejects_ambiguous_or_foreign_capture_and_signed_or_api_slots(){

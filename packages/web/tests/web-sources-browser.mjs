@@ -56,6 +56,28 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
   const scan=mode=>site.evaluate('((tsugiMode)=>'+extractor+')(\"'+mode+'\")');
   assert.deepEqual((await scan('chapters')).items.map(x=>x.url),[host+'/chapter/1']);
   assert.ok(!(await scan('chapters')).items.some(x=>x.url.endsWith('/cover.png')),'chapter extractor exports no page image URLs');
+  // Same-origin, explicitly labelled chapter links in common accessible/card
+  // layouts. Dates/actions must not mask their label or admit foreign/page media.
+  await site.setContent(`<main><a href="/chapter/1">Ch. 1</a><a href="/chapter/2">Season.3 Ch.134</a>
+    <a href="/chapter/3" aria-label="Chapter 3"><span aria-hidden="true">Read</span></a>
+    <a href="/chapter/4"><span style="display:block">2026-12-30</span><strong>Chapter 4: Original label</strong></a>
+    <a href="/chapter/5" title="Chapter 5">Read now</a><a href="/chapter/1">Chapter 1 duplicate</a>
+    <a href="/chapter/hidden" hidden>Chapter 7</a><nav><a href="/chapter/nav">Chapter 8</a></nav>
+    <a rel="next" href="/chapter/paginate">Chapter 9</a><a href="/images/page.png">Chapter 10</a>
+    <a href="https://other.example.test/1">Chapter 11</a><a href="/library">12</a></main>`);
+  const chapterCapture=await scan('chapters');
+  assert.deepEqual(chapterCapture.items.map(x=>[x.title,x.url]),[
+    ['Ch. 1',host+'/chapter/1'],['Season.3 Ch.134',host+'/chapter/2'],['Chapter 3',host+'/chapter/3'],
+    ['Chapter 4: Original label',host+'/chapter/4'],['Chapter 5',host+'/chapter/5'],
+  ]);
+  assert.ok(chapterCapture.items.every(x=>!('cover' in x)&&!('lines' in x)),'chapter metadata contains no page media');
+  await site.setContent('<main><form id="challenge-form"></form><a href="/chapter/1">Chapter 1</a></main>');
+  const blockedChapters=await scan('chapters');assert.equal(blockedChapters.blocked,true);assert.equal(blockedChapters.items.length,0);
+  await site.setContent('<main><a href="/chapter/1">Chapter 1</a></main>');
+  await site.evaluate(()=>Object.defineProperty(document,'readyState',{configurable:true,get:()=> 'loading'}));
+  const loadingChapters=await scan('chapters');assert.equal(loadingChapters.loading,true);assert.equal(loadingChapters.items.length,0);
+  const loadingPages=await site.evaluate(pageExtractor);assert.equal(loadingPages.loading,true);assert.equal(loadingPages.truncated,true);assert.equal(loadingPages.urls.length,0);
+  await site.evaluate(()=>delete document.readyState);
   await site.setContent('<main><img src="/cover.png" width="720" height="1200"><img src="/cover.png" width="720" height="1200"><img src="/cover.png" hidden></main>');
   await site.locator('img').first().evaluate(img=>img.decode());
   await site.locator('img').nth(1).evaluate(img=>img.decode());
@@ -86,9 +108,9 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
         send(message){
           if(message.type!=='web-source-request')return bridge.send(message);
           const f=window.__webSourceFixture,a=message.action;f.calls.push(a);
-          const error=a.kind==='capture'&&f.fail?'Open the signed-in library page and try again.':null;
+          const error=a.kind==='capture'&&f.fail?'Open the signed-in library page and try again.':a.kind==='navigate'&&f.failNavigate?'The selected page is still opening or the website changed pages. Wait for it or reopen the selected title.':null;
           const data=a.mode==='chapters'?{url:f.overridePage??f.calls.filter(c=>c.kind==='open').at(-1).url,truncated:true,
-            items:[{title:'Chapter 1',url:'https://library.example.test/chapter/1'},{title:'Foreign chapter',url:'https://foreign.example.test/chapter/2'}]}:a.kind==='capture'?f.response:a.kind==='capture-pages'?{session:f.session,manifestDigest:f.digest,count:3,capturedOnly:true}:a.kind==='read-page'?{session:a.session,index:a.index,path:'/__tsugi_read/page/web-'+a.session+'-'+(a.index+1)}:a.kind==='open'?{opened:true}:{ok:true};
+            items:[{title:'Chapter 1',url:'https://library.example.test/chapter/1'},{title:'Chapter 2',url:'https://library.example.test/chapter/2'},{title:'Foreign chapter',url:'https://foreign.example.test/chapter/2'}]}:a.kind==='capture'?f.response:a.kind==='capture-pages'?{session:f.session,manifestDigest:f.digest,count:3,capturedOnly:true}:a.kind==='read-page'?{session:a.session,index:a.index,path:'/__tsugi_read/page/web-'+a.session+'-'+(a.index+1)}:a.kind==='open'?{opened:true}:{ok:true};
           queueMicrotask(()=>listeners.forEach(listener=>listener({type:'web-source-result',request:message.request,data:error?null:data,error})));
         }};
     }.toString()})(${JSON.stringify(initial)});`});
@@ -266,6 +288,27 @@ export async function verifyWebSourcesBrowser({browser,origin,installDesktopFixt
     assert.equal(captured.expected_page,await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.kind==='open').at(-2).url));
     assert.equal(await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.kind==='open').at(-1).url),host+'/chapter/1');
     assert.equal(await page.locator('.tsugi-chapter-reader').count(),0,'web pages remain in the isolated viewer');
+    const chapterChoice=viewer.getByRole('combobox',{name:'Choose a captured chapter'});
+    await chapterChoice.waitFor();
+    const lifecycleCount=await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>['open','close'].includes(c.kind)).length);
+    const seriesPage=await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.mode==='chapters').at(-1).expected_page);
+    assert.equal(await chapterChoice.locator('option').count(),3,'only captured same-site chapters plus their exact series title');
+    await chapterChoice.selectOption(host+'/chapter/2');
+    await page.waitForFunction(()=>window.__webSourceFixture.calls.filter(c=>c.kind==='navigate').length===1);
+    assert.equal(await chapterChoice.inputValue(),host+'/chapter/2');
+    await chapterChoice.selectOption(seriesPage);
+    await viewer.getByRole('button',{name:'Capture chapters',exact:true}).waitFor();
+    await chapterChoice.selectOption(host+'/chapter/1');
+    await viewer.getByRole('button',{name:'Read captured pages',exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.kind==='navigate').map(c=>[c.expected_page,c.url])),[
+      [host+'/chapter/1',host+'/chapter/2'],[host+'/chapter/2',seriesPage],[seriesPage,host+'/chapter/1']]);
+    assert.equal(await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>['open','close'].includes(c.kind)).length),lifecycleCount,'same visible browser instance retained for chapters and series');
+    await page.evaluate(()=>window.__webSourceFixture.failNavigate=true);
+    await chapterChoice.selectOption(host+'/chapter/2');
+    await viewer.getByRole('alert').getByText('The selected page is still opening',{exact:false}).waitFor();
+    assert.equal(await chapterChoice.inputValue(),host+'/chapter/1','refused navigation leaves selected exact chapter unchanged');
+    await page.evaluate(()=>window.__webSourceFixture.failNavigate=false);
+
     assert.equal(await page.evaluate(()=>window.__webSourceFixture.calls.filter(c=>c.mode==='pages').length),0);
     assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-web-sources-v1:read')).every(site=>site.cards.every(c=>!c.resume))),'opening partial capture never marks native progress');
     await page.evaluate(()=>localStorage.setItem('tsugi-reader-preferences',JSON.stringify({mode:'single'})));

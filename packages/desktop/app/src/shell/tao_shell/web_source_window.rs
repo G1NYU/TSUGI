@@ -30,6 +30,7 @@ fn physical(bounds: Bounds, size: PhysicalSize<u32>) -> Rect {
     let bottom = ((bounds.y + bounds.height) * f64::from(size.height)).round() as u32;
     Rect { position: PhysicalPosition::new(x as i32,y as i32).into(),size:PhysicalSize::new(right.saturating_sub(x),bottom.saturating_sub(y)).into() }
 }
+fn capture_epoch_matches(navigation:&AtomicU64,epoch:u64)->bool { navigation.load(Ordering::Acquire)==epoch }
 impl WebSourceWindow {
     pub fn open(parent: &Window, root: PathBuf, scope: String, source: String, home: String, url: String, bounds: Bounds, generation: u64) -> Result<Self, &'static str> {
         if !bounds.valid() || bounds.y * f64::from(parent.inner_size().height) < 48.0 { return Err("Invalid website viewer bounds."); }
@@ -73,10 +74,19 @@ impl WebSourceWindow {
         self.webview.set_visible(true).map_err(|_| "Could not restore website viewer.")?;
         Ok(())
     }
-    pub fn capture_still_current(&self, capture: &Capture) -> bool {
-        self.webview.url().is_ok_and(|url| url == capture.url)
+    pub fn capture_still_current(&self, capture: &Capture, epoch: u64) -> bool {
+        capture_epoch_matches(&self.navigation_epoch,epoch) && self.webview.url().is_ok_and(|url| url == capture.url)
     }
     pub fn back(&self) -> Result<(), &'static str> { self.webview.go_back().map_err(|_| "Could not go back.") }
+    pub fn navigate(&self,expected_page:&str,url:&str)->Result<(),&'static str>{
+        if self.scope!="read"||self.pending.is_some(){return Err("Finish the current website capture first.");}
+        let home=web_sources::public_url(&self.home).ok_or("Invalid website identity.")?;
+        let current=self.webview.url().map_err(|_|"Could not read the selected website page.")?;
+        let target=web_sources::selected_navigation(&home,&current,expected_page,url)?;
+        if target.as_str()==current{return Ok(());}
+        self.navigation_epoch.fetch_add(1,Ordering::AcqRel);
+        self.webview.load_url(target.as_str()).map_err(|_|"Could not open the selected chapter.")
+    }
     #[cfg(feature="native-reader")]
     pub fn pages_still_current(&self,binding:&PageBinding,epoch:u64)->bool{
         self.navigation_epoch.load(Ordering::Acquire)==epoch&&self.webview.url().is_ok_and(|url|binding.matches_current(&self.source,self.generation,&url))
@@ -85,12 +95,13 @@ impl WebSourceWindow {
     pub fn capture_pages(&mut self,request:String,proxy:EventLoopProxy<UserEvent>,expected_page:String)->Result<(),&'static str>{
         if self.scope!="read"||self.pending.is_some(){return Err("A website capture is already in progress or unavailable.");}
         let current=self.webview.url().map_err(|_|"Could not read the selected website chapter.")?;
-        let binding=PageBinding::from_native(&self.source,&self.home,&expected_page,&current,self.generation).map_err(|_|"Open the exact public chapter first, or read it in the website viewer.")?;
+        if current!=expected_page{return Err("The selected chapter is still opening or the website changed pages. Wait for it or continue in the website viewer.");}
+        let binding=PageBinding::from_native(&self.source,&self.home,&expected_page,&current,self.generation).map_err(|_|"This chapter address is not supported by the native reader. Continue in the website viewer.")?;
         let epoch=self.navigation_epoch.load(Ordering::Acquire);let navigation=self.navigation_epoch.clone();
         let generation=self.generation;let source=self.source.clone();let reply=request.clone();
         self.webview.evaluate_script_with_callback(include_str!("web_source_page_extract.js"),move |raw|{
             let result=if navigation.load(Ordering::Acquire)!=epoch{Err("The website navigated during capture.")}
-            else{PageSession::from_child_capture(binding.clone(),&raw).map(|session|(binding.clone(),session)).map_err(|_|"Captured pages are incomplete or unsupported. Read in the isolated website viewer.")};
+            else{PageSession::from_child_capture(binding.clone(),&raw).map(|session|(binding.clone(),session))};
             let _=proxy.send_event(UserEvent::WebSourcePagesCaptured{request:reply.clone(),source:source.clone(),generation,epoch,result});
         }).map_err(|_|"Could not capture visible chapter pages.")?;
         self.pending=Some(request);Ok(())
@@ -100,14 +111,16 @@ impl WebSourceWindow {
         let origin = web_sources::public_url(&self.home).ok_or("Invalid website identity.")?;
         let current = self.webview.url().map_err(|_| "Could not read the current website page.")?;
         let expected = web_sources::same_origin(&origin,&current).ok_or("Open your signed-in library page and try again.")?;
-        if mode == CaptureMode::Chapters && expected_page.as_deref() != Some(expected.as_str()) { return Err("The website changed pages. Return to the selected title and retry."); }
+        if mode == CaptureMode::Chapters && expected_page.as_deref() != Some(expected.as_str()) { return Err("The selected title is still opening or the website changed pages. Wait for it or return to the selected title and retry."); }
         let generation = self.generation;
+        let epoch=self.navigation_epoch.load(Ordering::Acquire);let navigation=self.navigation_epoch.clone();
         let reply = request.clone();
         let label = match mode { CaptureMode::Shelf => "shelf", CaptureMode::Chapters => "chapters" };
         let script = format!("((tsugiMode) => {})('{label}')", include_str!("web_source_extract.js"));
         self.webview.evaluate_script_with_callback(&script, move |raw| {
-            let result: Result<Capture, &'static str> = web_sources::parse_content(&expected,&raw,mode);
-            let _ = proxy.send_event(UserEvent::WebSourceCaptured { request: reply.clone(), generation, result });
+            let result: Result<Capture, &'static str> = if !capture_epoch_matches(&navigation,epoch) {Err("The website navigated during capture.")}
+                else {web_sources::parse_content(&expected,&raw,mode)};
+            let _ = proxy.send_event(UserEvent::WebSourceCaptured { request: reply.clone(), generation, epoch, result });
         }).map_err(|_| "Could not capture this page.")?;
         self.pending = Some(request);
         Ok(())
@@ -141,6 +154,22 @@ mod tests {
     use tao::{event::Event, event_loop::{ControlFlow,EventLoopBuilder},platform::{run_return::EventLoopExtRunReturn,windows::EventLoopBuilderExtWindows},window::WindowBuilder,dpi::LogicalSize};
     use wry::PageLoadEvent;
     use std::time::{Duration,Instant};
+
+    #[test]
+    fn metadata_capture_epoch_rejects_stale_same_url_navigation() {
+        let navigation=AtomicU64::new(1);
+        let captured=navigation.load(Ordering::Acquire);
+        assert!(capture_epoch_matches(&navigation,captured));
+        // A reload or same-URL navigation invalidates the response even when
+        // the URL comparison itself would still match.
+        navigation.fetch_add(1,Ordering::AcqRel);
+        assert!(!capture_epoch_matches(&navigation,captured));
+        let fresh=navigation.load(Ordering::Acquire);
+        assert!(capture_epoch_matches(&navigation,fresh));
+        navigation.fetch_add(1,Ordering::AcqRel);
+        assert!(!capture_epoch_matches(&navigation,fresh));
+        assert!(capture_epoch_matches(&navigation,3));
+    }
 
     // Hosted Windows GUI witness; opt in only on the dedicated feature gate.
     // No remote page, credentials, network or test-only production URL exception.

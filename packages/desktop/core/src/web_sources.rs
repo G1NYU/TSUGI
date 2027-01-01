@@ -17,6 +17,7 @@ pub enum CaptureMode { #[default] Shelf, Chapters }
 pub enum Action {
     Open { scope: String, source: String, home: String, url: String, bounds: Bounds },
     Bounds { scope: String, source: String, bounds: Bounds },
+    Navigate { scope: String, source: String, expected_page: String, url: String },
     Capture { scope: String, source: String, #[serde(default)] mode: CaptureMode, #[serde(default)] expected_page: Option<String> },
     CapturePages { scope: String, source: String, expected_page: String },
     CancelPageCapture { scope: String, source: String, capture_request: String },
@@ -71,6 +72,15 @@ pub fn same_origin(origin: &Url, raw: &str) -> Option<Url> {
     let url = public_url(raw)?;
     (url.origin() == origin.origin()).then_some(url)
 }
+/// Explicit navigation never reuses a browser whose current page has changed.
+/// No request is made here; the existing isolated child navigates only on demand.
+pub fn selected_navigation(home:&Url,current:&str,expected:&str,target:&str)->Result<Url,&'static str>{
+    let current=same_origin(home,current).ok_or("The selected page is still opening or the website changed pages. Wait for it or reopen the selected title.")?;
+    if current.as_str()!=expected {return Err("The selected page is still opening or the website changed pages. Wait for it or reopen the selected title.");}
+    let target=same_origin(home,target).ok_or("The chapter must belong to this website.")?;
+    if sign_in_route(&target){return Err("Open this website directly to sign in.");}
+    Ok(target)
+}
 /// Passive cover images may use the selected site's child host or the exact
 /// public cover CDN witnessed for Mangago. No other external host is allowed.
 fn cover_url(origin: &Url, raw: &str) -> Option<Url> {
@@ -89,7 +99,7 @@ pub fn browser_key(scope: &str, source: &str, home: &str) -> Option<String> {
 }
 
 #[derive(Debug, Deserialize)]
-struct RawCapture { url: String, login: bool, #[serde(default)] blocked: bool, truncated: bool, items: Vec<RawItem> }
+struct RawCapture { url: String, login: bool, #[serde(default)] blocked: bool, #[serde(default)] loading: bool, truncated: bool, items: Vec<RawItem> }
 #[derive(Debug, Deserialize)]
 struct RawItem { title: String, url: String, #[serde(default)] cover: String, #[serde(default)] lines: Vec<String> }
 
@@ -118,6 +128,7 @@ pub fn parse_content(expected: &Url, raw: &str, mode: CaptureMode) -> Result<Cap
     if &page != expected { return Err("The website page changed during capture."); }
     if parsed.blocked { return Err("This website is showing an access check or block. If the site lets you continue, return to its library page and try again."); }
     if parsed.login || sign_in_route(&page) { return Err("Open the signed-in library page and try again."); }
+    if parsed.loading { return Err("The website is still loading. Wait for the chapter list and retry."); }
     let limit = if mode == CaptureMode::Shelf { MAX_CARDS } else { 2000 };
     if parsed.items.len() > limit { return Err("The website returned too many cards."); }
     let mut seen = HashSet::new();
@@ -155,6 +166,25 @@ mod tests {
         assert!(serde_json::from_value::<Action>(serde_json::json!({"kind":"capture","scope":"read","source":"a".repeat(32),"mode":"pages"})).is_err());
         assert!(serde_json::from_value::<Action>(serde_json::json!({"kind":"read-page","scope":"read","source":"a".repeat(32),"session":"b".repeat(32),"index":0})).is_ok());
         assert!(serde_json::from_value::<Action>(serde_json::json!({"kind":"read-page","scope":"read","source":"a".repeat(32),"session":"b".repeat(32),"index":0,"url":"https://example.org/a.png"})).is_err());
+    }
+    #[test]
+    fn loading_chapter_capture_is_not_a_valid_empty_list() {
+        let page=public_url("https://example.org/title/1").unwrap();
+        let raw=serde_json::json!({"url":page.as_str(),"login":false,"loading":true,"truncated":false,"items":[]});
+        assert_eq!(parse_content(&page,&raw.to_string(),CaptureMode::Chapters).unwrap_err(),"The website is still loading. Wait for the chapter list and retry.");
+    }
+    #[test]
+    fn selected_navigation_requires_exact_current_page_and_same_origin(){
+        let home=public_url("https://example.org/library").unwrap();
+        let current="https://example.org/chapter/1";
+        let target="https://example.org/chapter/2";
+        assert_eq!(selected_navigation(&home,current,current,target).unwrap().as_str(),target);
+        assert_eq!(selected_navigation(&home,current,current,current).unwrap().as_str(),current);
+        assert!(selected_navigation(&home,current,target,target).is_err());
+        for invalid in ["https://other.example.org/chapter/2","https://images.example.org/chapter/2","https://example.org/chapter/2?token=bad","https://example.org/login","http://example.org/chapter/2"]{
+            assert!(selected_navigation(&home,current,current,invalid).is_err());
+        }
+        assert!(serde_json::from_value::<Action>(serde_json::json!({"kind":"navigate","scope":"read","source":"a".repeat(32),"expected_page":current,"url":target,"home":"https://other.example.org"})).is_err());
     }
     #[test]
     fn restricts_native_destinations_and_profile_paths() {
