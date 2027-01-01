@@ -1,0 +1,43 @@
+name: TSUGI exact upstream Redo detached JVM pack QA
+on:
+  push:
+    branches: [research/tsugi-redo-detached-pack-qa]
+    paths: ['.github/workflows/tsugi-redo-detached-pack-qa.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Build exact Redo detached parser pack [compile only]'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Guard QA-only marker
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^ )" = '9b6ba26e4d35b3d7ba850907efcc5a0d04dce29e'
+          test "$(git diff --name-only HEAD^ HEAD | sort)" = $'.github/workflows/tsugi-redo-detached-pack-qa.yml\ntools/reader-source-compat/build-detached-redo-pack.py'
+          test "$(sha256sum tools/reader-source-compat/build-detached-redo-pack.py | cut -d' ' -f1)" = 'd29d8909af28df525fc541dbbed99200bd255ce1fae4557c04a650f94c878559'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Kotatsu-Redo/kotatsu-parsers-redo
+          ref: 84b9c53dc83c8cbd5d6dfccb488cf47f45262714
+          path: redo-upstream
+          persist-credentials: false
+      - name: Build exact upstream contract and classes-only JAR twice; no parser tests
+        shell: bash
+        run: python tools/reader-source-compat/build-detached-redo-pack.py redo-upstream "$RUNNER_TEMP/tsugi-redo-detached-pack"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: redo-detached-pack-${{ matrix.os }}
+          path: ${{ runner.temp }}/tsugi-redo-detached-pack/first
+          if-no-files-found: error
+          retention-days: 7
