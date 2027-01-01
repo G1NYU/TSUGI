@@ -192,3 +192,5 @@ fn scancore_native_launcher_actual_signed_worker(){
     println!("ACTUAL_WINDOWS_NATIVE_SCANCORE_HOSTILE_SOCKET_NO_CONNECTION_JOB0_GREEN outcome={outcome}");
 
 }
+
+include!("read_scancore_peppercarrot_launcher_fixture.rs");

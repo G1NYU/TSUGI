@@ -10,6 +10,9 @@ use std::{collections::{BTreeMap,BTreeSet},fs::File,io::{Read,Seek}};
 
 #[path="read_scancore_launcher.rs"]
 mod launcher;
+#[cfg(test)]
+#[path="read_scancore_peppercarrot_factory.rs"]
+pub(crate) mod peppercarrot_qa;
 
 const INVALID:&str="Scancore factory identity or runtime integrity refused.";
 const MAX_MANIFEST:usize=1024*1024;
@@ -24,12 +27,12 @@ const OKHTTP_SOURCE:&str="a94bdf152084d11acecd44dcd09ffef203f4f0aaf";
 // Exact currently reviewed source-compile checkpoint (see pinned receipt,
 // not a complete runtime bundle). Any future source change requires a new
 // reviewed compiler receipt and manifest pin before a production mint exists.
-const HOST_PATCH:&str="cf3b97a08fe1a23f1e532b67fb953c5da382da83ddb562f253d183d6eff02ea8";
+const HOST_PATCH:&str="a434465c3198143cdf96afd3621e795bd038e40305d8be3b6b260e81c5f6b760";
 const OKHTTP_PATCH:&str="8b24f695953fccf647d48dbd16fe33043cb150cb3c63a38534404f662574669e";
 const COMPILER:&str="7cc140e76daf416a0424a5557f99afd7ca89ebd463ea1101261e3e01c33e75cd";
 const UPSTREAM_ARCHIVE:&str="674bd17fe9ec0b47826bb7a947b47d17e344bf382998770dd18a19160afed45f";
 const LOCKED_INPUTS:&str="a76115c579ac6ea1c5900a4ab96e903dbf2ad32ff58ef2d60bedbd65a5d81ea7";
-const CLASS_MANIFEST:&str="9a60678a4bcc4bb719bc0d8441dfdc5cc7dd41dc59c42b13a02cbb46581303a6";
+const CLASS_MANIFEST:&str="b2df0344688e4f40b9933e5c931637f525d014b90c7d63de9031824715a67880";
 const HOST_API:&str="host/tsugi-scancore-api.jar";
 const HOST_CORE:&str="host/tsugi-scancore-core.jar";
 const HOST_DESKTOP:&str="host/tsugi-scancore-desktop.jar";

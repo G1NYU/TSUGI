@@ -520,3 +520,6 @@ impl ManifestSourceBroker{
 
 #[path="scancore_page.rs"]
 pub(crate) mod scancore_page;
+
+#[path="scancore_cover.rs"]
+pub(crate) mod scancore_cover;

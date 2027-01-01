@@ -570,9 +570,21 @@ impl SourceBroker{
         self.begin_routes_mode(actor,outer_seq,op,referrer,deadline,routes,false)
     }
     fn begin_routes_mode(&self,actor:ActorBinding,outer_seq:u64,op:ReaderOp,referrer:Option<&str>,deadline:Instant,routes:Vec<Route>,strict_manifest:bool)->Result<BrokerOperation<'_>,Failure>{
+        self.begin_routes_policy(actor,outer_seq,op,referrer,deadline,routes,strict_manifest,false)
+    }
+    // Only the separately reviewed Scancore cover receipt invokes this
+    // helper. Legacy cover operations keep their existing referrer policy.
+    fn begin_scancore_cover_routes(&self,actor:ActorBinding,outer_seq:u64,deadline:Instant,routes:Vec<Route>)->Result<BrokerOperation<'_>,Failure>{
+        self.begin_routes_policy(actor,outer_seq,ReaderOp::Cover,None,deadline,routes,true,true)
+    }
+    fn begin_routes_policy(&self,actor:ActorBinding,outer_seq:u64,op:ReaderOp,referrer:Option<&str>,deadline:Instant,routes:Vec<Route>,strict_manifest:bool,scancore_cover:bool)->Result<BrokerOperation<'_>,Failure>{
         if actor.source!=self.source||actor.package_sha256!=self.package_sha256||actor.generation==0||
             outer_seq==0||outer_seq>i64::MAX as u64||deadline<=Instant::now(){return Err(Failure::Rejected);}
-        let mut policy=Policy::new(&self.policy.source,routes,self.policy.referrer_hosts.clone(),self.policy.min_gap)?;
+        let referrer_hosts=if scancore_cover {
+            if op!=ReaderOp::Cover||referrer.is_some()||!strict_manifest{return Err(Failure::Rejected)}
+            Vec::new()
+        }else{self.policy.referrer_hosts.clone()};
+        let mut policy=Policy::new(&self.policy.source,routes,referrer_hosts,self.policy.min_gap)?;
         if strict_manifest{policy.allow_redirect=false;policy.canonical_query=true;}
         if let Some(raw)=referrer{
             let url=public_url(raw)?;
@@ -674,3 +686,6 @@ pub(crate) mod profiles;
 pub(crate) mod manifest;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+pub(crate) mod peppercarrot_qa;

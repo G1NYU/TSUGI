@@ -12,6 +12,8 @@ use std::sync::atomic::{AtomicBool,Ordering};
 pub(crate) mod factory;
 #[path="read_scancore_relay.rs"]
 pub(crate) mod relay;
+#[path="read_scancore_cover.rs"]
+pub(crate) mod cover;
 
 const CHANGED:&str="Reading session changed. Open the chapter again.";
 const UNAVAILABLE:&str="This page has no reviewed native media origin.";
@@ -49,6 +51,8 @@ pub(crate) struct ScancoreRuntimeAdmission {
     binding:ActorBinding, language:String, runtime_sha:[u8;32],
 }
 impl ScancoreRuntimeAdmission {
+    #[cfg(test)]
+    pub(crate) fn authored_for_cover(binding:ActorBinding,language:&str,runtime_sha:[u8;32])->Self{Self{binding,language:language.into(),runtime_sha}}
     pub(crate) fn matches(&self,binding:&ActorBinding,language:&str)->bool{
         self.binding==*binding&&self.runtime_sha!=[0;32]&&self.language==language
             &&!language.is_empty()&&language.len()<=32&&language.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-')

@@ -74,6 +74,13 @@ impl MediaRelay{
             ||!hex(&self.owner.signer,64)||w.payload.len()>REQUEST_MAX-18{return Err(FAILED)}
         let Some(BrokerPlan::Manifest{binding,target,..})=w.broker.as_ref()else{return Err(FAILED)};
         if binding!=b{return Err(FAILED)}
+        if let (Op::Cover,Target::Cover{receipt,..})=(w.op,target){
+            let mut expected=json!({"imageUrl":receipt.image_url()});
+            if serde_json::to_vec(&expected).map_err(|_|FAILED)?!=w.payload{return Err(FAILED)}
+            expected["pkg"]=json!(self.owner.package);expected["apk"]=json!(self.owner.jar);
+            expected["signer"]=json!(self.owner.signer);expected["source"]=json!(b.source.to_string());
+            return Ok(json!({"id":w.seq,"method":"coverBytes","params":expected}))
+        }
         let (page,slot,derived,method)=match(w.op,target){
             (Op::ResolveImage,Target::ResolvePage{pages,slot,..})=>(pages.get(*slot).ok_or(FAILED)?,*slot,None,"resolveImage"),
             (Op::Page,Target::Image{pages,slot,..})=>(pages.get(*slot).ok_or(FAILED)?,*slot,None,"pageBytes"),
@@ -109,7 +116,7 @@ impl MediaRelay{
         let size=u32::from_be_bytes(f[36..40].try_into().map_err(|_|FAILED)?)as usize;
         if status!=200||m>128||m==0||size==0||40usize.checked_add(m).and_then(|n|n.checked_add(size))!=Some(f.len()){return Err(FAILED)}
         let mime=std::str::from_utf8(&f[40..40+m]).map_err(|_|FAILED)?;
-        if (w.op==Op::Page&&(!image(mime)||size>MAX_MEDIA))||(w.op==Op::ResolveImage&&(!document(mime)||size>MAX_DOCUMENT)){return Err(FAILED)}
+        if (matches!(w.op,Op::Page|Op::Cover)&&(!image(mime)||size>MAX_MEDIA))||(w.op==Op::ResolveImage&&(!document(mime)||size>MAX_DOCUMENT)){return Err(FAILED)}
         Ok(json!({"id":0,"method":"answer","params":{"ask":self.ask,"result":{"status":"200","mime":mime,"bodyHex":encode(&f[40+m..])}}}))
     }
     // Caller must use the existing bounded Job-owning pipe runner semantics:
@@ -140,6 +147,9 @@ impl MediaRelay{
                     if r.id!=w.seq||nested==0||!text(&r.result.image_url,4096){return Err(FAILED)}
                     // Native session independently validates approved media receipt.
                     serde_json::to_vec(&json!({"imageUrl":r.result.image_url})).map_err(|_|FAILED)?},
+                Op::Cover=>{let r:Response<Media>=serde_json::from_slice(&line).map_err(|_|FAILED)?;
+                    if r.id!=w.seq||nested==0{return Err(FAILED)}
+                    super::cover::cover_wire(&r.result.mime,decode(&r.result.body_hex)?)?},
                 Op::Page=>{let r:Response<Media>=serde_json::from_slice(&line).map_err(|_|FAILED)?;
                     if r.id!=w.seq||nested==0||!image(&r.result.mime){return Err(FAILED)}decode(&r.result.body_hex)?},
                 _=>return Err(FAILED),
@@ -249,3 +259,7 @@ mod tests{
 #[cfg(all(test,windows,feature="native-reader",feature="native-reader-contained-fixture"))]
 #[path="read_scancore_relay_fixture.rs"]
 pub(crate) mod fixture;
+
+#[cfg(all(test,windows,feature="native-reader",feature="native-reader-contained-fixture"))]
+#[path="read_scancore_peppercarrot_relay.rs"]
+pub(crate) mod peppercarrot_qa;
