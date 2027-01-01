@@ -221,8 +221,34 @@ if ($owner.ReturnValue -ne 0 -or $owner.Sid -ne $sid -or $cim.ExecutablePath -in
 $profile=Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid"
 $profilePath=[Environment]::ExpandEnvironmentVariables($profile.ProfileImagePath)
 Assert-PlainPath $profilePath
-$loadedProfile=@(Get-CimInstance Win32_UserProfile -Filter "SID='$sid'")
-if ($loadedProfile.Count -ne 1 -or $loadedProfile[0].SID -ne $sid -or $loadedProfile[0].LocalPath -ine $profilePath -or $loadedProfile[0].Loaded -ne $true) {throw 'Exact disposable account profile not loaded'}
+# LOGON_WITH_PROFILE loads the exact user's hive into HKEY_USERS.
+# Win32_UserProfile is supplemental identity/path evidence; its Loaded flag
+# may lag. Direct HKU presence is required and never inferred from WMI.
+$profileDeadline=[DateTime]::UtcNow.AddSeconds(5)
+do {
+    $proc.Refresh()
+    if ($proc.HasExited) {throw 'Controller exited before profile admission'}
+    $loadedProfile=@(Get-CimInstance Win32_UserProfile -Filter "SID='$sid'" -OperationTimeoutSec 2 -ErrorAction Stop)
+    $hiveLoaded=Test-Path -LiteralPath "Registry::HKEY_USERS\$sid" -ErrorAction Stop
+    if ($loadedProfile.Count -gt 1) {throw "Profile admission: CIM count=$($loadedProfile.Count)"}
+    $sidMatches=$false; $pathMatches=$false; $wmiLoaded=$false
+    if ($loadedProfile.Count -eq 1) {
+        $sidMatches=$loadedProfile[0].SID -ceq $sid
+        $pathMatches=$loadedProfile[0].LocalPath -ieq $profilePath
+        $wmiLoaded=$loadedProfile[0].Loaded -eq $true
+        if (!$sidMatches -or !$pathMatches) {throw "Profile admission: SID match=$sidMatches; path match=$pathMatches"}
+    }
+    if ($sidMatches -and $pathMatches -and $hiveLoaded) {break}
+    if ([DateTime]::UtcNow -ge $profileDeadline) {throw "Profile admission timeout: CIM count=$($loadedProfile.Count); SID match=$sidMatches; path match=$pathMatches; WMI Loaded=$wmiLoaded; exact HKU=$hiveLoaded"}
+    Start-Sleep -Milliseconds 100
+} while ($true)
+$proc.Refresh()
+if ($proc.HasExited) {throw 'Controller exited during profile admission'}
+$cim=Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)" -ErrorAction Stop
+$owner=Invoke-CimMethod -InputObject $cim -MethodName GetOwnerSid -ErrorAction Stop
+if ($owner.ReturnValue -ne 0 -or $owner.Sid -ne $sid -or $cim.ExecutablePath -ine $controller) {throw 'Controller identity changed during profile admission'}
+if (!(Test-Path -LiteralPath "Registry::HKEY_USERS\$sid" -ErrorAction Stop)) {throw 'Exact HKU hive disappeared before grant'}
+Write-Host "Profile admission: CIM count=1; SID/path exact; WMI Loaded=$wmiLoaded; exact HKU=True"
 $packages=Join-Path $profilePath 'AppData\Local\Packages'
 foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
     $requestPath=Join-Path $requests "$role.json"
