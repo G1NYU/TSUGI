@@ -347,7 +347,7 @@ try {
     if ($nativeReaderTransition) {
         $pins=@{
             'reader-runtime/manifest.json'='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
-            'reader-policies/catalog.json'='912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'
+            'reader-policies/catalog.json'=$(if ($Version -ceq '1.1.14') {'6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472'} else {'912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'})
             'reader-licenses/manifest.json'='f7458afc67bf2af4d391674edee4dc277a30a1d7afd3a2653f4beb1e728127b8'
         }
         foreach ($name in $pins.Keys) {

@@ -138,6 +138,15 @@ impl NativeReaderState{
             // digest and exact active artifact are revalidated on source use.
             let recorded:bool=db(self.db.query_row("SELECT EXISTS(SELECT 1 FROM extension_source_policy p JOIN extension_source s ON s.id=p.source_id JOIN extension_active a ON a.package=s.package
                 WHERE p.source_id=?1 AND p.package=a.package AND p.version_code=a.code AND lower(hex(p.jar_sha))=a.sha)",[id],|r|r.get(0)))?;
+            let fixture_popular=catalog.and_then(|c|{
+                active_record(self,id).ok().and_then(|(package,old,_,ids)|
+                    permission::sha_bytes(&old.sha).ok().and_then(|sha|
+                        c.source_fixture_popular(&package,old.code,sha,&ids,id)))
+            });
+            if let Some(popular)=fixture_popular{
+                node["nativePageEvidence"]=json!("authored-fixture");
+                node["nativePopularSupported"]=json!(popular);
+            }
             node["permissionRecordedForVersion"]=json!(recorded);
             node["networkPolicyVerified"]=json!(false);
         }

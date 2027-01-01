@@ -221,9 +221,14 @@ fn clean_headers(policy: &Policy, route: &Route, method: Method, headers: &[Head
                 if object.is_empty() || object.iter().any(|(k,v)| !route.post_keys.contains(&k.as_str()) || !scalar(v)) { return Err(Failure::Rejected); }
                 post_type = true;value="application/json".into();
             }
-            // Keiyoushi adds the source root to image requests. Never forward it to the media host.
-            "referer" if policy.canonical_query && route.kind == Kind::Image && method == Method::Get &&
-                policy.referrer_hosts.iter().any(|host| h.value == format!("https://{host}/")) => continue,
+            // Discard only an exact already-approved metadata host's root
+            // hint. For metadata, require the same route host and GET/HEAD;
+            // media still requires the exact selected page GET. Never send
+            // Referer, Origin, arbitrary source headers or an added origin.
+            "referer" if policy.canonical_query && policy.referrer_hosts.iter().any(|host|
+                h.value == format!("https://{host}/") &&
+                    ((route.kind == Kind::Image && method == Method::Get) ||
+                     (route.kind == Kind::Document && matches!(method,Method::Get|Method::Head) && &route.host==host))) => continue,
             "origin" | "referer" if policy.canonical_query=>return Err(Failure::Rejected),
             "origin" | "referer" => {
                 let url = public_url(&h.value)?;

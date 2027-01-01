@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "package": "eu.kanade.tachiyomi.extension.ja.mangabang",
+  "version_code": 106004,
+  "package_sha256": "dbb47aa630c262d4709614b03a2d64e81abc0bf728d77b5827d21b77f5f99e65",
+  "sources": [
+    {
+      "id": "6323380629311776595",
+      "family": "declarative",
+      "rate_ms": 500,
+      "dynamic_media": true,
+      "manga_locator": "{id}",
+      "chapter_locator": "{id}",
+      "routes": [
+        {
+          "mode": "search",
+          "origin": "https://comics.manga-bang.com",
+          "path": "/api/search",
+          "query": [
+            {
+              "key": "q",
+              "value": {
+                "kind": "search"
+              }
+            },
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            },
+            {
+              "key": "size",
+              "value": {
+                "kind": "fixed",
+                "value": "24"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://comics.manga-bang.com",
+          "path": "/api/episodes",
+          "query": [
+            {
+              "key": "seriesHash",
+              "value": {
+                "kind": "manga_segment",
+                "index": 0
+              }
+            },
+            {
+              "key": "episodeFrom",
+              "value": {
+                "kind": "fixed",
+                "value": "1"
+              }
+            },
+            {
+              "key": "episodeTo",
+              "value": {
+                "kind": "fixed",
+                "value": "9999"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://comics.manga-bang.com",
+          "path": "/api/series/access",
+          "query": [
+            {
+              "key": "seriesHash",
+              "value": {
+                "kind": "manga_segment",
+                "index": 0
+              }
+            },
+            {
+              "key": "episodeFrom",
+              "value": {
+                "kind": "fixed",
+                "value": "1"
+              }
+            },
+            {
+              "key": "episodeTo",
+              "value": {
+                "kind": "fixed",
+                "value": "9999"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "pages",
+          "origin": "https://comics.manga-bang.com",
+          "path": "/api/episodes/{c0}",
+          "query": []
+        }
+      ],
+      "media": []
+    }
+  ]
+}

@@ -42,7 +42,7 @@ if ($NativeReaderTransition) {
     if ($Version -cne '1.1.12' -and (-not $normalCandidate -or $NativeReaderRecoveryManifest -or $MachineFixtureLab -or -not $MachineUpdater)) {throw 'Native Reader cutover requires an exact reviewed candidate version and branch'}
     foreach ($path in @('current/reader-runtime/manifest.json','current/reader-policies/catalog.json','current/reader-licenses/manifest.json')) {Require-File (Join-Path $root $path)}
     $runtimePin='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
-    $policyPin='912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'
+    $policyPin=if ($Version -ceq '1.1.14') {'6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472'} else {'912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3'}
     $licensePin='f7458afc67bf2af4d391674edee4dc277a30a1d7afd3a2653f4beb1e728127b8'
     $stubs=Join-Path $current 'read-launcher'
     if (-not $NativeReaderStubClassSha256 -or -not $NativeReaderStubScriptSha256) {throw 'Expected independent inert stub compile pins'}

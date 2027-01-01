@@ -25,6 +25,8 @@ struct Manifest{schema:u8,package:String,version_code:i64,package_sha256:String,
 struct SourceSpec{
     id:String,#[serde(default)]family:Family,#[serde(default)]dynamic_media:bool,rate_ms:u64,manga_locator:Option<String>,chapter_locator:Option<String>,
     routes:Vec<RouteSpec>,media:Vec<MediaSpec>,
+    // Explicit reviewed in-memory search/popular capability; not an origin.
+    #[serde(default)]local_catalogue:Vec<Mode>,
 }
 #[derive(Clone,Copy,Default,PartialEq,Eq,Deserialize)]
 #[serde(rename_all="snake_case")]
@@ -40,6 +42,7 @@ impl Mode{
 #[serde(deny_unknown_fields)]
 struct RouteSpec{
     mode:Mode,origin:String,path:String,#[serde(default)] head:bool,query:Vec<QuerySpec>,
+    #[serde(default)] queryless_search:bool,
 }
 #[derive(Clone,Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -121,6 +124,12 @@ fn locator(pattern:&str,raw:&str)->Result<Vec<String>,Failure>{
     if ids.is_empty(){return Err(Failure::Rejected)}
     Ok(ids)
 }
+fn manga_locator(pattern:&str,raw:&str)->Result<Vec<String>,Failure>{
+    // Reviewed singleton source declares exactly `/`; a native stored manga
+    // handle still binds source/JAR/generation. No arbitrary fixed locator.
+    if pattern=="/"{if raw=="/"{return Ok(Vec::new())}return Err(Failure::Rejected)}
+    locator(pattern,raw)
+}
 fn locator_count(pattern:&str)->Result<usize,Failure>{
     let parts=split_pattern(pattern,pattern.starts_with('/'))?;
     let count=parts.iter().filter(|p|**p=="{id}").count();
@@ -131,15 +140,25 @@ fn part_index(token:&str,prefix:char)->Option<usize>{
     let raw=token.strip_prefix('{')?.strip_suffix('}')?.strip_prefix(prefix)?;
     let n=raw.parse::<usize>().ok()?;(n<4&&n.to_string()==raw).then_some(n)
 }
-fn validate_route(r:&RouteSpec,manga:usize,chapter:usize)->Result<(),Failure>{
+// Exact literal JSON suffix, not arbitrary template expansion.
+fn json_part_index(token:&str,prefix:char)->Option<usize>{
+    let raw=token.strip_prefix('{')?.strip_suffix(":json}")?.strip_prefix(prefix)?;
+    let n=raw.parse::<usize>().ok()?;(n<4&&n.to_string()==raw).then_some(n)
+}
+fn validate_route(r:&RouteSpec,manga:usize,chapter:usize,singleton_manga:bool)->Result<(),Failure>{
     origin(&r.origin)?;
     let path=split_pattern(&r.path,true)?;
+    // Source filters the exact already-reviewed popular catalogue on device.
+    // This is one fixed first-page GET, not a local no-callback mode or wildcard.
+    if r.queryless_search && (r.mode!=Mode::Search||r.head||!r.query.is_empty()||
+        r.path.contains('{')||r.path.contains('}')){return Err(Failure::Rejected)}
     let (mut uses_manga,mut uses_chapter,mut uses_search)=(false,false,false);
     for p in path{
         if !p.contains('{'){continue}
         if p=="{page}"&&matches!(r.mode,Mode::Popular|Mode::Search){continue}
-        if let Some(i)=part_index(p,'m'){if i<manga&&matches!(r.mode,Mode::Details|Mode::Pages){uses_manga=true;continue}}
-        if let Some(i)=part_index(p,'c'){if i<chapter&&r.mode==Mode::Pages{uses_chapter=true;continue}}
+        if p=="{search}"&&r.mode==Mode::Search&&!uses_search{uses_search=true;continue}
+        if let Some(i)=part_index(p,'m').or_else(||json_part_index(p,'m')){if i<manga&&matches!(r.mode,Mode::Details|Mode::Pages){uses_manga=true;continue}}
+        if let Some(i)=part_index(p,'c').or_else(||json_part_index(p,'c')){if i<chapter&&r.mode==Mode::Pages{uses_chapter=true;continue}}
         return Err(Failure::Rejected)
     }
     if r.query.len()>16{return Err(Failure::Rejected)}
@@ -150,13 +169,13 @@ fn validate_route(r:&RouteSpec,manga:usize,chapter:usize)->Result<(),Failure>{
             QueryValue::Fixed{value} if value.len()<=1024&&!value.chars().any(|c|c.is_control())=>{},
             QueryValue::Page{..} if matches!(r.mode,Mode::Popular|Mode::Search)=>{},
             QueryValue::Offset{size} if (1..=256).contains(size)&&matches!(r.mode,Mode::Popular|Mode::Search)=>{},
-            QueryValue::Search if r.mode==Mode::Search=>uses_search=true,
+            QueryValue::Search if r.mode==Mode::Search&&!uses_search=>uses_search=true,
             QueryValue::MangaSegment{index} if usize::from(*index)<manga&&matches!(r.mode,Mode::Details|Mode::Pages)=>uses_manga=true,
             QueryValue::ChapterSegment{index} if usize::from(*index)<chapter&&r.mode==Mode::Pages=>uses_chapter=true,
             _=>return Err(Failure::Rejected),
         }
     }
-    if r.mode==Mode::Details&&!uses_manga||r.mode==Mode::Pages&&!uses_chapter||r.mode==Mode::Search&&!uses_search{return Err(Failure::Rejected)}
+    if r.mode==Mode::Details&&!uses_manga&&!(singleton_manga&&r.path=="/"&&r.query.is_empty())||r.mode==Mode::Pages&&!uses_chapter||r.mode==Mode::Search&&!uses_search&&!r.queryless_search{return Err(Failure::Rejected)}
     Ok(())
 }
 fn validate_media(m:&MediaSpec)->Result<(),Failure>{
@@ -185,23 +204,41 @@ pub(crate) fn load_reviewed_policy(bytes:&[u8],expected_digest:[u8;32],package:&
             // Exact previously reviewed source-specific transport semantics.
             // No arbitrary route or new media permission can ride on this row.
             if !reviewed_package_artifact(package,version_code,&m.package_sha256,source_ids)||
-                spec.manga_locator.is_some()||spec.chapter_locator.is_some()||!spec.routes.is_empty()||!spec.media.is_empty(){return Err(Failure::Rejected)}
+                spec.manga_locator.is_some()||spec.chapter_locator.is_some()||!spec.routes.is_empty()||!spec.media.is_empty()||!spec.local_catalogue.is_empty(){return Err(Failure::Rejected)}
             let (origin,rate,pages)=fixed_reviewed_info(source,package,version_code,package_sha256).ok_or(Failure::Rejected)?;
             if rate!=spec.rate_ms||spec.dynamic_media&&!pages{return Err(Failure::Rejected)}
             metadata_origins.insert(origin.to_owned());capabilities=POPULAR|SEARCH|DETAILS|(if pages{PAGES}else{0});
         }else{
-            let manga=spec.manga_locator.as_deref().map(locator_count).transpose()?.unwrap_or(0);
+            let singleton_manga=spec.manga_locator.as_deref()==Some("/");
+            let manga=if singleton_manga{0}else{spec.manga_locator.as_deref().map(locator_count).transpose()?.unwrap_or(0)};
             let chapter=spec.chapter_locator.as_deref().map(locator_count).transpose()?.unwrap_or(0);
             let mut routes=BTreeSet::new();let mut media_routes=BTreeSet::new();
             for r in &spec.routes{
-                validate_route(r,manga,chapter)?;
+                validate_route(r,manga,chapter,singleton_manga)?;
                 if !routes.insert((r.mode.bit(),r.origin.as_str(),r.path.as_str())){return Err(Failure::Rejected)}
                 metadata_origins.insert(r.origin.clone());capabilities|=r.mode.bit();
             }
+            // Queryless search cannot add a route or origin that Popular has
+            // not already independently declared. No mixed search alternatives.
+            if let Some(search)=spec.routes.iter().find(|r|r.queryless_search){
+                if spec.routes.iter().filter(|r|r.mode==Mode::Search).count()!=1||
+                    !spec.routes.iter().any(|r|r.mode==Mode::Popular&&r.origin==search.origin&&
+                        r.path==search.path&&!r.head&&r.query.is_empty()){
+                    return Err(Failure::Rejected)
+                }
+            }
+            // Local catalogue is typed, never a placeholder network route.
+            // Require other metadata routes; current durable source review
+            // remains mandatory and cannot be fabricated from a local mode.
+            for mode in &spec.local_catalogue{
+                let bit=mode.bit();
+                if !matches!(mode,Mode::Popular|Mode::Search)||capabilities&bit!=0||metadata_origins.is_empty(){return Err(Failure::Rejected)}
+                capabilities|=bit;
+            }
             for r in &spec.media{validate_media(r)?;if !media_routes.insert((r.origin.as_str(),r.path.as_str())){return Err(Failure::Rejected)}media_origins.insert(r.origin.clone());}
-            if spec.dynamic_media&&(capabilities&PAGES==0||manga==0||chapter==0){return Err(Failure::Rejected)}
+            if spec.dynamic_media&&(capabilities&PAGES==0||(manga==0&&!singleton_manga)||chapter==0){return Err(Failure::Rejected)}
             if !spec.media.is_empty(){
-                if capabilities&PAGES==0||manga==0||chapter==0{return Err(Failure::Rejected)}
+                if capabilities&PAGES==0||(manga==0&&!singleton_manga)||chapter==0{return Err(Failure::Rejected)}
                 capabilities|=IMAGE;
             }
         }
@@ -214,12 +251,35 @@ pub(crate) fn load_reviewed_policy(bytes:&[u8],expected_digest:[u8;32],package:&
 }
 struct Context<'a>{page:u32,search:Option<&'a str>,manga:&'a [String],chapter:&'a [String]}
 fn segment<'a>(ids:&'a [String],index:usize)->Result<&'a str,Failure>{ids.get(index).map(String::as_str).ok_or(Failure::Rejected)}
+// Only a native Search term in one reviewed path slot. Never a URL,
+// arbitrary relative path, encoded delimiter, traversal, or wildcard.
+fn search_path_segment(term:&str)->Result<String,Failure>{
+    if term.is_empty()||term.len()>512||matches!(term,"."|"..")||term.chars().any(|c|c.is_control()||matches!(c,'/'|'\\'|'%'|'?'|'#'|';'|'{'|'}')){return Err(Failure::Rejected)}
+    // URL library canonical UTF-8 percent encoding, no transport involved.
+    let mut url=Url::parse("https://fixture.example.com/").map_err(|_|Failure::Rejected)?;
+    url.path_segments_mut().map_err(|_|Failure::Rejected)?.pop_if_empty().push(term);
+    let encoded=url.path().strip_prefix('/').filter(|p|!p.is_empty()&&!p.contains('/')).ok_or(Failure::Rejected)?;
+    let checked=public_url(url.as_str())?;
+    if checked.path()!=url.path()||checked.query().is_some()||checked.fragment().is_some(){return Err(Failure::Rejected)}
+    Ok(encoded.to_owned())
+}
+fn json_segment(ids:&[String],index:usize)->Result<String,Failure>{
+    let raw=segment(ids,index)?;
+    if !safe_segment(raw)||sensitive(raw){return Err(Failure::Rejected)}
+    let result=format!("{raw}.json");
+    if !safe_segment(&result){return Err(Failure::Rejected)}
+    Ok(result)
+}
 fn resolve_route(r:&RouteSpec,ctx:&Context<'_>)->Result<Route,Failure>{
+    if r.queryless_search&&(ctx.page!=1||ctx.search.is_none()){return Err(Failure::Rejected)}
     let mut parts=Vec::new();let mut paged=false;
     for p in r.path.split('/'){
         let v=if p=="{page}"{paged=true;ctx.page.to_string()}
+            else if p=="{search}"{search_path_segment(ctx.search.ok_or(Failure::Rejected)?)?}
             else if let Some(i)=part_index(p,'m'){segment(ctx.manga,i)?.to_owned()}
             else if let Some(i)=part_index(p,'c'){segment(ctx.chapter,i)?.to_owned()}
+            else if let Some(i)=json_part_index(p,'m'){json_segment(ctx.manga,i)?}
+            else if let Some(i)=json_part_index(p,'c'){json_segment(ctx.chapter,i)?}
             else{p.to_owned()};
         parts.push(v);
     }
@@ -306,14 +366,21 @@ impl ManifestSourceBroker{
             return Ok(Self{source:d.source,sha:d.package_sha256,catalog_digest:d.catalog_digest,spec:d.spec.clone(),metadata,media,capabilities:a.capabilities,broker:None,fixed:Some(fixed)})
         }
         for bit in [POPULAR,SEARCH,DETAILS,PAGES]{
-            if a.capabilities&bit!=0&&(!d.spec.routes.iter().any(|r|r.mode.bit()==bit)||d.spec.routes.iter().filter(|r|r.mode.bit()==bit).any(|r|!metadata.contains(&r.origin))){return Err(Failure::Rejected)}
+            if a.capabilities&bit!=0{
+                if d.spec.local_catalogue.iter().any(|m|m.bit()==bit){if metadata.is_empty(){return Err(Failure::Rejected)}continue;}
+                if !d.spec.routes.iter().any(|r|r.mode.bit()==bit)||d.spec.routes.iter().filter(|r|r.mode.bit()==bit).any(|r|!metadata.contains(&r.origin)){return Err(Failure::Rejected)}
+            }
         }
         if a.capabilities&IMAGE!=0&&(a.capabilities&PAGES==0||media.is_empty()){return Err(Failure::Rejected)}
         let seed_host=metadata.iter().next().ok_or(Failure::Rejected)?;
         let seed=Route{host:public_url(seed_host)?.host_str().ok_or(Failure::Rejected)?.to_owned(),path:"/".into(),
             methods:&[Method::Get],query_keys:&[],post_keys:&[],kind:Kind::Document,max_response:MAX_DOCUMENT,
             referrer_paths:&[],allow_rsc:false,require_rsc:false,request_shape:None,expected_query:Some(BTreeMap::new())};
-        let policy=Policy::new(&d.source.to_string(),vec![seed],vec![],Duration::from_millis(d.spec.rate_ms))?;
+        // Already approved metadata hosts only. Canonical request admission
+        // can discard a publisher's inert exact root Referer, but never
+        // transmit it, accept another origin, or allow an additional route.
+        let referrer_hosts=metadata.iter().map(|o|Ok(public_url(o)?.host_str().ok_or(Failure::Rejected)?.to_owned())).collect::<Result<Vec<_>,Failure>>()?;
+        let policy=Policy::new(&d.source.to_string(),vec![seed],referrer_hosts,Duration::from_millis(d.spec.rate_ms))?;
         let rate=SourceRate::new(&policy);
         // No publicly reusable seed route: only exact per-operation resolved routes below.
         let broker=SourceBroker{source:d.source,package_sha256:d.package_sha256,approved:Vec::new(),policy,rate,active:AtomicBool::new(false)};
@@ -325,13 +392,24 @@ impl ManifestSourceBroker{
     }
     fn manga(&self,b:&ActorBinding,target:&StoredMangaTarget<'_>)->Result<Vec<String>,Failure>{
         self.check(b,target.source,target.package_sha256,target.generation,target.manga_handle)?;
-        locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,target.manga_locator)
+        manga_locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,target.manga_locator)
     }
     fn begin(&self,b:ActorBinding,seq:u64,mode:Mode,ctx:Context<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
         if self.capabilities&mode.bit()==0{return Err(Failure::Rejected)}
         let routes=self.spec.routes.iter().filter(|r|r.mode==mode&&self.metadata.contains(&r.origin))
             .map(|r|resolve_route(r,&ctx)).collect::<Result<Vec<_>,_>>()?;
         self.broker.as_ref().ok_or(Failure::Rejected)?.begin_routes_mode(b,seq,mode.op(),None,deadline,routes,true)
+    }
+    /// Local mode only when the pinned reviewed descriptor explicitly
+    /// declares it, AND selected native source/approval is the exact caller.
+    /// A no-callback operation is not a network route. The pipe wrapper
+    /// must refuse every callback from this operation.
+    pub(crate) fn no_callback_catalogue(&self,b:&ActorBinding,target:CatalogueTarget<'_>)->Result<bool,Failure>{
+        if self.spec.local_catalogue.is_empty(){return Ok(false)}
+        if b.source!=self.source||b.package_sha256!=self.sha||b.generation==0||!(1..=MAX_PAGE).contains(&target.page){return Err(Failure::Rejected)}
+        let mode=match target.mode{CatalogueMode::Popular=>Mode::Popular,CatalogueMode::Search(s)=>{
+            if s.trim().is_empty()||s.len()>1024||s.chars().any(|c|c.is_control()){return Err(Failure::Rejected)}Mode::Search}};
+        Ok(self.capabilities&mode.bit()!=0&&self.spec.local_catalogue.contains(&mode))
     }
     pub(crate) fn begin_catalogue(&self,b:ActorBinding,seq:u64,target:CatalogueTarget<'_>,deadline:Instant)->Result<BrokerOperation<'_>,Failure>{
         if let Some(fixed)=&self.fixed{
@@ -369,7 +447,7 @@ impl ManifestSourceBroker{
         if page.chapter_handle<=0||page.manifest_digest==[0;32]||page.pages.is_empty()||page.pages.len()>10000||page.slot>=page.pages.len(){return Err(Failure::Rejected)}
         if let Some(fixed)=&self.fixed{fixed.validate_dynamic_page_target(b,&page)?;}
         else{
-            locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,page.manga_locator)?;
+            manga_locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,page.manga_locator)?;
             locator(self.spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?,page.chapter_locator)?;
         }
         let base=page.pages[0].get("index").and_then(|v|v.as_u64()).filter(|n|*n<=1).ok_or(Failure::Rejected)?;
@@ -413,7 +491,7 @@ impl ManifestSourceBroker{
         self.check(&b,page.source,page.package_sha256,page.generation,page.manga_handle)?;
         if self.capabilities&IMAGE==0||page.chapter_handle<=0||page.manifest_digest==[0;32]||
             page.pages.is_empty()||page.pages.len()>10000||page.slot>=page.pages.len(){return Err(Failure::Rejected)}
-        locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,page.manga_locator)?;
+        manga_locator(self.spec.manga_locator.as_deref().ok_or(Failure::Rejected)?,page.manga_locator)?;
         locator(self.spec.chapter_locator.as_deref().ok_or(Failure::Rejected)?,page.chapter_locator)?;
         let base=page.pages[0].get("index").and_then(|v|v.as_u64()).filter(|n|*n<=1).ok_or(Failure::Rejected)?;
         let row=&page.pages[page.slot];

@@ -18,8 +18,25 @@ struct Index{schema:u32,entries:Vec<Entry>}
 struct Entry{
     package:String,version_code:i64,jar_sha256:String,manifest_sha256:String,
     manifest_path:String,source_ids:Vec<String>,
+    #[serde(default)] authored_fixture:Option<AuthoredFixture>,
 }
-struct ReviewedEntry{jar_sha:[u8;32],ids:BTreeSet<String>,descriptor_sha:[u8;32],descriptor_path:String}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AuthoredFixture{kind:String,cohort_receipt_sha256:String,run_id:u64,sources:Vec<FixtureSource>}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FixtureSource{id:String,receipt_sha256:String}
+fn fixture_sources(fixture:Option<AuthoredFixture>,ids:&BTreeSet<String>)->Result<BTreeSet<String>,&'static str>{
+    let Some(f)=fixture else{return Ok(BTreeSet::new())};
+    if f.kind!="authored-selected-runtime-v1"||decode_digest(&f.cohort_receipt_sha256).is_none()||f.run_id==0||
+        f.sources.is_empty()||f.sources.len()>ids.len(){return Err(INVALID)}
+    let mut verified=BTreeSet::new();let mut receipts=BTreeSet::new();
+    for row in f.sources{
+        if !ids.contains(&row.id)||!verified.insert(row.id)||!receipts.insert(decode_digest(&row.receipt_sha256).ok_or(INVALID)?){return Err(INVALID)}
+    }
+    Ok(verified)
+}
+struct ReviewedEntry{jar_sha:[u8;32],ids:BTreeSet<String>,descriptor_sha:[u8;32],descriptor_path:String,fixture_sources:BTreeSet<String>}
 pub(crate) struct NativePolicyCatalog{
     root:PathBuf,index:BTreeMap<(String,i64),ReviewedEntry>,_pins:Vec<File>,
 }
@@ -68,8 +85,9 @@ impl NativePolicyCatalog{
             let descriptor_sha=decode_digest(&row.manifest_sha256).ok_or(INVALID)?;
             if row.manifest_path!=format!("manifests/{}.json",row.manifest_sha256){return Err(INVALID)}
             let ids=row.source_ids.iter().cloned().collect::<BTreeSet<_>>();
+            let fixture_sources=fixture_sources(row.authored_fixture,&ids)?;
             if ids.len()!=row.source_ids.len()||index.insert((row.package,row.version_code),ReviewedEntry{
-                jar_sha,ids,descriptor_sha,descriptor_path:row.manifest_path}).is_some(){return Err(INVALID)}
+                jar_sha,ids,descriptor_sha,descriptor_path:row.manifest_path,fixture_sources}).is_some(){return Err(INVALID)}
         }
         Ok(Some(Self{root:root.to_owned(),index,_pins:pins}))
     }
@@ -83,17 +101,33 @@ impl NativePolicyCatalog{
         let row=self.index.get(&(package.to_owned(),code)).filter(|r|r.jar_sha==actual_sha&&&r.ids==ids).ok_or(INVALID)?;
         let (_pin,bytes)=file_bytes(&self.root.join(&row.descriptor_path),MAX_DESCRIPTOR)?;
         let d=load_reviewed_policy(&bytes,row.descriptor_sha,package,code,actual_sha,ids).map_err(|_|INVALID)?;
-        if !d.iter().any(|p|p.capabilities()&15!=0){return Err(INVALID)}Ok(d)
+        if !d.iter().any(|p|p.capabilities()&15!=0){return Err(INVALID)}
+        if !row.fixture_sources.is_empty(){
+            use crate::read_source_broker::manifest::{PAGES,IMAGE};
+            for p in &d{
+                if row.fixture_sources.contains(&p.source().to_string()){
+                    if p.capabilities()&(PAGES|crate::read_source_broker::manifest::SEARCH)!=(PAGES|crate::read_source_broker::manifest::SEARCH)||p.capabilities()&IMAGE!=0||!p.media_origins().is_empty()||!p.reviewable_media(){return Err(INVALID)}
+                }else if p.capabilities()!=0||p.reviewable_media(){return Err(INVALID)}
+            }
+        }
+        Ok(d)
+    }
+    pub(crate) fn source_fixture_popular(&self,package:&str,code:i64,sha:[u8;32],ids:&BTreeSet<String>,source:&str)->Option<bool>{
+        use crate::read_source_broker::manifest::POPULAR;
+        let row=self.index.get(&(package.to_owned(),code)).filter(|r|r.jar_sha==sha&&&r.ids==ids&&r.fixture_sources.contains(source))?;
+        let _=row;
+        let descriptor=self.descriptors_for(package,code,sha,ids).ok()?.into_iter().find(|p|p.source().to_string()==source)?;
+        Some(descriptor.capabilities()&POPULAR!=0)
     }
     pub(crate) fn has_reviewed_package_sources(&self,package:&str,code:i64,ids:&BTreeSet<String>)->bool{
         self.reviewed_routes(package,code,ids).is_some()
     }
     pub(crate) fn reviewed_routes(&self,package:&str,code:i64,ids:&BTreeSet<String>)->Option<&'static str>{
-        use crate::read_source_broker::manifest::{PAGES,DETAILS};
+        use crate::read_source_broker::manifest::{PAGES,DETAILS,POPULAR};
         let row=self.index.get(&(package.to_owned(),code)).filter(|r|&r.ids==ids)?;
         let sources=self.descriptors_for(package,code,row.jar_sha,ids).ok()?;
         let supports=|bit:u32|sources.iter().all(|source|source.capabilities() & bit != 0);
-        Some(if supports(PAGES){"pages"}else if supports(DETAILS){"details"}else{"catalogue"})
+        Some(if supports(PAGES)&&row.fixture_sources==row.ids{if supports(POPULAR){"fixture-pages"}else{"fixture-search-pages"}}else if supports(PAGES){"pages"}else if supports(DETAILS){"details"}else{"catalogue"})
     }
 }
 
@@ -101,20 +135,48 @@ impl NativePolicyCatalog{
 mod tests{
     use super::*;
     #[test]
+    fn exact_fixture_evidence_requires_unique_declared_source_and_complete_receipt(){
+        let ids=BTreeSet::from(["42".to_owned(),"43".to_owned()]);
+        let doc=serde_json::json!({"kind":"authored-selected-runtime-v1","cohort_receipt_sha256":"a".repeat(64),"run_id":42,"sources":[{"id":"42","receipt_sha256":"b".repeat(64)}]});
+        let parse=|value|serde_json::from_value::<AuthoredFixture>(value).map_err(|_|INVALID).and_then(|f|fixture_sources(Some(f),&ids));
+        assert_eq!(parse(doc.clone()).unwrap(),BTreeSet::from(["42".to_owned()]));
+        assert!(fixture_sources(None,&ids).unwrap().is_empty());
+        for (path,value) in [("/kind",serde_json::json!("unverified")),("/run_id",serde_json::json!(0)),("/cohort_receipt_sha256",serde_json::json!("bad")),("/sources/0/id",serde_json::json!("55")),("/sources/0/receipt_sha256",serde_json::json!("bad")),("/sources",serde_json::json!([]))] {
+            let mut bad=doc.clone();*bad.pointer_mut(path).unwrap()=value;assert!(parse(bad).is_err());
+        }
+        let mut bad=doc.clone();bad["sources"].as_array_mut().unwrap().push(doc["sources"][0].clone());assert!(parse(bad).is_err());
+        let mut bad=doc.clone();bad["sources"].as_array_mut().unwrap().push(serde_json::json!({"id":"43","receipt_sha256":"b".repeat(64)}));assert!(parse(bad).is_err());
+    }
+    #[test]
     #[ignore="requires exact private reviewed policy catalog"]
     fn actual_reviewed_policy_catalog_pins(){
         let root=std::path::PathBuf::from(std::env::var_os("TSUGI_NATIVE_READER_POLICY_QA_ROOT").unwrap());
         let c=NativePolicyCatalog::load(&root).unwrap().unwrap();
-        assert_eq!(c.index.len(),14);
+        assert_eq!(c.index.len(),115);
+        let mut fixture_count=0;let mut search_only=0;let mut page_count=0;
         let mut source_count=0;let mut reviewable=0;
         for ((package,code),r) in &c.index{
             let (_pin,bytes)=file_bytes(&root.join(&r.descriptor_path),MAX_DESCRIPTOR).unwrap();
             let descriptors=load_reviewed_policy(&bytes,r.descriptor_sha,package,*code,r.jar_sha,&r.ids).unwrap();
+            if descriptors.iter().any(|d|d.capabilities()&15!=0){assert!(c.descriptors_for(package,*code,r.jar_sha,&r.ids).is_ok());}
+            fixture_count+=r.fixture_sources.len();
+            page_count+=descriptors.iter().filter(|d|d.capabilities()&8!=0).count();
+            if !r.fixture_sources.is_empty(){
+                let popular=descriptors.iter().all(|d|d.capabilities()&crate::read_source_broker::manifest::POPULAR!=0);
+                assert_eq!(c.reviewed_routes(package,*code,&r.ids),Some(if popular{"fixture-pages"}else{"fixture-search-pages"}));
+                if !popular{search_only+=r.fixture_sources.len();}
+                for id in &r.fixture_sources{
+                    assert_eq!(c.source_fixture_popular(package,*code,r.jar_sha,&r.ids,id),Some(popular));
+                    assert_eq!(c.source_fixture_popular(package,*code+1,r.jar_sha,&r.ids,id),None);
+                    let mut wrong=r.jar_sha;wrong[0]^=1;assert_eq!(c.source_fixture_popular(package,*code,wrong,&r.ids,id),None);
+                    assert_eq!(c.source_fixture_popular(package,*code,r.jar_sha,&r.ids,"0"),None);
+                }
+            }
             source_count+=descriptors.len();
             reviewable+=descriptors.iter().filter(|d|d.reviewable_media()).count();
             assert!(descriptors.iter().all(|d|d.capabilities()&16==0));
             assert_eq!(c.has_reviewed_package_sources(package,*code,&r.ids),descriptors.iter().any(|d|d.capabilities()&15!=0));
         }
-        assert_eq!(source_count,15);assert!(reviewable>0);
+        assert_eq!(source_count,116);assert_eq!(fixture_count,101);assert_eq!(search_only,22);assert_eq!(page_count,106);assert!(reviewable>0);
     }
 }

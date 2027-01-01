@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "package": "eu.kanade.tachiyomi.extension.ja.hanayume",
+  "version_code": 106004,
+  "package_sha256": "8d4d99ba5ca8e7d2f9e0f216bec455d3db515d3d4f98e5eaf600f2188daddb7a",
+  "sources": [
+    {
+      "id": "6820605856874807465",
+      "family": "declarative",
+      "rate_ms": 500,
+      "dynamic_media": true,
+      "manga_locator": "{id}",
+      "chapter_locator": "{id}",
+      "routes": [
+        {
+          "mode": "search",
+          "origin": "https://hanayume.com",
+          "path": "/api/search",
+          "query": [
+            {
+              "key": "q",
+              "value": {
+                "kind": "search"
+              }
+            },
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            },
+            {
+              "key": "size",
+              "value": {
+                "kind": "fixed",
+                "value": "24"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://hanayume.com",
+          "path": "/api/episodes",
+          "query": [
+            {
+              "key": "seriesHash",
+              "value": {
+                "kind": "manga_segment",
+                "index": 0
+              }
+            },
+            {
+              "key": "episodeFrom",
+              "value": {
+                "kind": "fixed",
+                "value": "1"
+              }
+            },
+            {
+              "key": "episodeTo",
+              "value": {
+                "kind": "fixed",
+                "value": "9999"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://hanayume.com",
+          "path": "/api/series/access",
+          "query": [
+            {
+              "key": "seriesHash",
+              "value": {
+                "kind": "manga_segment",
+                "index": 0
+              }
+            },
+            {
+              "key": "episodeFrom",
+              "value": {
+                "kind": "fixed",
+                "value": "1"
+              }
+            },
+            {
+              "key": "episodeTo",
+              "value": {
+                "kind": "fixed",
+                "value": "9999"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "pages",
+          "origin": "https://hanayume.com",
+          "path": "/api/episodes/{c0}",
+          "query": []
+        }
+      ],
+      "media": []
+    }
+  ]
+}

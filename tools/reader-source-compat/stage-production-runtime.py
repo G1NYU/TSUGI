@@ -2,6 +2,8 @@
 """Exact immutable native production candidate inputs. No source JAR in runtime."""
 import hashlib,json,pathlib,sys,stat,zipfile,shutil
 archive,dest,catalog=map(pathlib.Path,sys.argv[1:4])
+family=len(sys.argv)==5 and sys.argv[4]=="--family-candidate"
+if len(sys.argv)!=4 and not family:raise ValueError("Exact reviewed staging mode required")
 def sha(p):
     with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
 def need(x,msg):
@@ -25,8 +27,8 @@ need(expected=={p.relative_to(runtime).as_posix() for p in runtime.rglob("*") if
 for f in m["files"]:
     p=runtime/f["path"];need(p.stat().st_size==f["bytes"] and sha(p)==f["sha256"],"exact runtime bytes")
 need(sha(runtime/"host/agent.jar")=="0f3ea25fbbce270b1250fd6869ee599c754fc78905aadb7afda8a9fb041be58e" and sha(runtime/"host/verifier/VerifyPassiveJar.class")=="1ce2956926d5bf1e3703db06aa28ba26de265a8802b5fa198b41ad11d94ab3ff","exact agent/verifier")
-need(sha(catalog/"catalog.json")=="912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3","exact reviewed expanded source catalog")
-c=json.loads((catalog/"catalog.json").read_bytes());need(c["schema"]==1 and len(c["entries"])==14,"exact policy catalog count")
+need(sha(catalog/"catalog.json")==("6a2476af4a0446895fa8ed87d9c7f2ddba7eedbb9f7d6e9a6ee8234b70e62472" if family else "912af59f705abe4f272599969e1ce99ab8e5eef2d536072c3a0bb9d445f0b2d3"),"exact reviewed expanded source catalog")
+c=json.loads((catalog/"catalog.json").read_bytes());need(c["schema"]==1 and len(c["entries"])==(115 if family else 14) and sum(len(e["source_ids"]) for e in c["entries"])==(116 if family else 15),"exact policy catalog count")
 policies=dest/"reader-policies";policies.mkdir();(policies/"manifests").mkdir()
 shutil.copyfile(catalog/"catalog.json",policies/"catalog.json")
 for row in c["entries"]:

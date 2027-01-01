@@ -83,7 +83,7 @@ import './reader-series-polish.css';
 
 type Nodes<T> = { nodes: T[]; totalCount: number };
 type Store = { indexUrl: string; name: string };
-type Extension = { nativeRoutes?: 'pages' | 'details' | 'catalogue' | null; storeIndexUrl?: string | null; pkgName: string; name: string; lang: string; versionName: string; versionCodeLong?: string; isInstalled: boolean; isObsolete: boolean; hasUpdate?: boolean; contentWarning?: string | null; admission?: ExtensionAdmission; admissionReason?: string | null };
+type Extension = { nativeRoutes?: 'fixture-search-pages' | 'fixture-pages' | 'pages' | 'details' | 'catalogue' | null; storeIndexUrl?: string | null; pkgName: string; name: string; lang: string; versionName: string; versionCodeLong?: string; isInstalled: boolean; isObsolete: boolean; hasUpdate?: boolean; contentWarning?: string | null; admission?: ExtensionAdmission; admissionReason?: string | null };
 type ExtensionUpdateResult = { package: string; status: 'updated' | 'rolled-back'; versionName: string; checkpointId: string; error?: string };
 type ExtensionUpdateNotice = { package: string; name: string; status: 'updated' | 'rolled-back' | 'failed' | 'cancelled'; message: string };
 function admissionLabel(admission: ExtensionAdmission | undefined) {
@@ -796,7 +796,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     closeImportedManga();
   }
   async function catalogue(mode: Mode, page = 1, selection = source, term = query.trim()) {
-    if (!selection || (mode === 'search' && !term)) return;
+    if (!selection || (mode === 'search' && !term) || (nativeRegistry && mode === 'popular' && sources.find(item => item.id === selection)?.nativePopularSupported === false)) return;
     setCatalogueIssue(null);
     const attempt = { source: selection, query: term, mode, page };
     try {
@@ -807,6 +807,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     }
   }
   async function checkMangaSource(item: Source) {
+    if (nativeRegistry && item.nativePopularSupported === false) return;
     try { await requestMangaCatalogue({ kind: 'catalogue', source: item.id, mode: 'popular', page: 1 }, item, () => active.current); }
     catch { /* The same source row shows the checked outcome. */ }
   }
@@ -1424,7 +1425,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   function browseInstalledSource(item: Source) {
     if(nativeRegistry && item.permissionRecordedForVersion!==true){setPermissionSource(item);return;}
     setSource(item.id); setQuery(''); setBrowse(null);
-    void run(() => catalogue('popular', 1, item.id, ''));
+    setCatalogueIssue(null);
+    if (!nativeRegistry || item.nativePopularSupported !== false) void run(() => catalogue('popular', 1, item.id, ''));
   }
   function permissionButton(item: Source, compact = false) {
     const name=item.displayName || item.name, language=languageLabel(item.lang);
@@ -1440,6 +1442,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <span className="yomi-source-directory-name">{multiple ? extensionName || item.name : item.displayName || item.name}</span>
           <span className="yomi-source-directory-meta"><span className="yomi-source-engine"><Trans id="Mihon">Mihon</Trans></span><span>{multiple ? <Trans id="{languageCount} languages">{languageCount} languages</Trans> : languageLabel(item.lang)}</span><span>{contentWarningLabel(item.contentWarning)}</span>{!multiple && item.supportsLatest && <span><Trans id="Latest supported">Latest supported</Trans></span>}{!multiple && item.isConfigurable && <span><Trans id="Configurable source">Configurable source</Trans></span>}</span>
           {nativeRegistry && <span className="yomi-source-directory-meta" data-network-permission-recorded={item.permissionRecordedForVersion===true}>{item.permissionRecordedForVersion===true ? <Trans id="Network permission recorded">Network permission recorded</Trans> : <Trans id="Network access needs review">Network access needs review</Trans>}</span>}
+          {nativeRegistry && !multiple && item.nativePageEvidence==='authored-fixture' && <span className="yomi-source-directory-meta" data-native-page-evidence="authored-fixture">{item.nativePopularSupported===false ? <Trans id="Search and chapter path tested (fixture) · Live status unknown">Search and chapter path tested (fixture) · Live status unknown</Trans> : <Trans id="Chapter path tested (fixture) · Live status unknown">Chapter path tested (fixture) · Live status unknown</Trans>}</span>}
           {item.extension && <>
             <span className="yomi-source-directory-meta"><span>{item.extension.name !== (multiple ? extensionName || item.name : item.displayName || item.name) && <>{item.extension.name} · </>}{versionLabel(item.extension.versionName, item.extension.isInstalled)}</span><span className="break-all">{item.extension.pkgName}</span>{item.extension.isObsolete ? <span><Trans id="Obsolete extension">Obsolete extension</Trans></span> : item.extension.hasUpdate && <span className="text-[--tsugi-accent]"><Trans id="Extension update available">Extension update available</Trans></span>}</span>
             <ReaderRepositoryOrigin index={item.extension.storeIndexUrl} name={stores.find(store => store.indexUrl === item.extension?.storeIndexUrl)?.name}/>
@@ -1448,7 +1451,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       </button>
       <div className="yomi-directory-row-tools"><SourceHealthBadge source={mangaHealth(item)} announce />
       {nativeRegistry && permissionButton(item,true)}
-      <SourceHealthCheck source={mangaHealth(item)} disabled={busy || globalSearching || nativeRegistry && item.permissionRecordedForVersion!==true} onCheck={() => void run(() => checkMangaSource(item))} />
+      <SourceHealthCheck source={mangaHealth(item)} disabled={busy || globalSearching || nativeRegistry && (item.permissionRecordedForVersion!==true || item.nativePopularSupported===false)} onCheck={() => void run(() => checkMangaSource(item))} />
       {item.isConfigurable && <button className="yomi-directory-icon yomi-directory-settings" title={sourceSettingsLabel(item.displayName || item.name)} aria-label={sourceSettingsLabel(item.displayName || item.name)} disabled={busy} onClick={() => setSourceSettings(item)}><TsugiWorkspaceSettingsIcon /></button>}</div>
     </div>;
   }
@@ -1470,7 +1473,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     if (item.id === source) return;
     const term = query.trim();
     const mode = browse?.mode === 'search' && term ? 'search' : browse?.mode === 'latest' && item.supportsLatest ? 'latest' : 'popular';
-    setSource(item.id); setBrowse(null);
+    setSource(item.id); setBrowse(null); setCatalogueIssue(null);
+    if (nativeRegistry && item.nativePopularSupported === false && mode !== 'search') return;
     void run(() => catalogue(mode, 1, item.id, term));
   }
   const extensionLanguages = sourceLanguages([
@@ -2108,7 +2112,11 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {visibleExtensions.map(({extension, health, website}) => <div key={extension.pkgName} data-extension-package={extension.pkgName} className="tsugi-read-row flex-wrap">
             {canUpdateReaderExtension(extension,nativeRegistry) && <input type="checkbox" aria-label={extensionUpdateLabel(extension.name)} disabled={busy} checked={selectedExtensions.includes(extension.pkgName)} onChange={event => setSelectedExtensions(previous => event.target.checked ? [...previous, extension.pkgName] : previous.filter(pkg => pkg !== extension.pkgName))} />}
             <SourceIcon extension={extension} variant="extension" />
-            <span className="min-w-0 basis-56 flex-1"><span className="block break-words font-medium">{extension.name}{canUpdateReaderExtension(extension,nativeRegistry) && <small className="ms-2 text-[--tsugi-accent]"><Trans id="Update available">Update available</Trans></small>}{!nativeRegistry && extension.isInstalled && extension.isObsolete && <small className="ms-2 text-[--tsugi-muted]"><Trans id="Obsolete">Obsolete</Trans></small>}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{languageLabel(extension.lang)}</span><span>{contentWarningLabel(extension.contentWarning)}</span><span>{versionLabel(extension.versionName, extension.isInstalled)}</span></span>{nativeRegistry && <span className="mt-1 block break-words text-xs" data-admission={extension.admission ?? 'unavailable'}><strong className={extension.admission==='review-required' ? 'text-[--tsugi-accent]' : 'text-[--tsugi-ink]'}>{admissionLabel(extension.admission)}</strong>{extension.nativeRoutes && <span className="ml-2" data-native-routes={extension.nativeRoutes}>{extension.nativeRoutes==='pages'
+            <span className="min-w-0 basis-56 flex-1"><span className="block break-words font-medium">{extension.name}{canUpdateReaderExtension(extension,nativeRegistry) && <small className="ms-2 text-[--tsugi-accent]"><Trans id="Update available">Update available</Trans></small>}{!nativeRegistry && extension.isInstalled && extension.isObsolete && <small className="ms-2 text-[--tsugi-muted]"><Trans id="Obsolete">Obsolete</Trans></small>}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{languageLabel(extension.lang)}</span><span>{contentWarningLabel(extension.contentWarning)}</span><span>{versionLabel(extension.versionName, extension.isInstalled)}</span></span>{nativeRegistry && <span className="mt-1 block break-words text-xs" data-admission={extension.admission ?? 'unavailable'}><strong className={extension.admission==='review-required' ? 'text-[--tsugi-accent]' : 'text-[--tsugi-ink]'}>{admissionLabel(extension.admission)}</strong>{extension.nativeRoutes && <span className="ml-2" data-native-routes={extension.nativeRoutes}>{extension.nativeRoutes==='fixture-search-pages'
+                ? t({id:'Search and chapter path tested (fixture) · Live status unknown',message:'Search and chapter path tested (fixture) · Live status unknown'})
+                : extension.nativeRoutes==='fixture-pages'
+                ? t({id:'Chapter path tested (fixture) · Live status unknown',message:'Chapter path tested (fixture) · Live status unknown'})
+                : extension.nativeRoutes==='pages'
                 ? t({id:'Chapter support · Live status unknown',message:'Chapter support · Live status unknown'})
                 : extension.nativeRoutes==='details' ? t({id:'Details only · No reading',message:'Details only · No reading'})
                 : t({id:'Catalogue only · No reading',message:'Catalogue only · No reading'})}</span>}{extension.admissionReason && <span className="ml-2 text-[--tsugi-muted]">{extension.admissionReason}</span>}</span>}<span className="block break-all text-xs text-[--tsugi-muted]">{extension.pkgName}</span><ReaderRepositoryOrigin index={extension.storeIndexUrl} name={stores.find(store => store.indexUrl === extension.storeIndexUrl)?.name}/></span>
@@ -2181,7 +2189,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             </div>
             {selectedSource?.extension && <ReaderRepositoryOrigin index={selectedSource.extension.storeIndexUrl} name={stores.find(store => store.indexUrl === selectedSource.extension?.storeIndexUrl)?.name}/>}
             {selectedSource && <SourceHealthBadge source={mangaHealth(selectedSource)} announce />}
-            {selectedSource && selectedSourceMembers.length > 1 && <SourceHealthCheck source={mangaHealth(selectedSource)} disabled={busy || globalSearching || nativeRegistry && selectedSource.permissionRecordedForVersion!==true} onCheck={() => void run(() => checkMangaSource(selectedSource))} />}
+            {selectedSource && selectedSourceMembers.length > 1 && <SourceHealthCheck source={mangaHealth(selectedSource)} disabled={busy || globalSearching || nativeRegistry && (selectedSource.permissionRecordedForVersion!==true || selectedSource.nativePopularSupported===false)} onCheck={() => void run(() => checkMangaSource(selectedSource))} />}
             {nativeRegistry && selectedSource && permissionButton(selectedSource)}
             {selectedSource?.isConfigurable && selectedSourceMembers.length > 1 && <button className="tsugi-read-action" aria-label={sourceSettingsLabel(selectedSource.displayName || selectedSource.name)} disabled={busy} onClick={() => setSourceSettings(selectedSource)}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button>}
             {selectedSource && supportsSourceWebview() && <button type="button" className="tsugi-read-action tsugi-series-primary" aria-description={t({ id: "Opens the source in a separate window", message: "Opens the source in a separate window" })} aria-busy={openingSourceWebview || undefined} disabled={busy} onClick={() => void run(async () => {
@@ -2193,9 +2201,10 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
                 if (active.current) setOpeningSourceWebview(false);
               }
             })}><FiCompass aria-hidden /><Trans id="Open in WebView">Open in WebView</Trans></button>}
-            <button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => catalogue('popular'))}><Trans id="Popular">Popular</Trans></button>
+            {(!nativeRegistry || selectedSource?.nativePopularSupported!==false) && <button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => catalogue('popular'))}><Trans id="Popular">Popular</Trans></button>}
             <button className="tsugi-read-action" disabled={busy || !selectedSource?.supportsLatest} onClick={() => void run(() => catalogue('latest'))}><Trans id="Latest">Latest</Trans></button>
           </div>
+          {nativeRegistry && selectedSource?.nativePopularSupported===false && !browse && !activeCatalogueIssue && !busy && <p className="mb-4 text-sm text-[--tsugi-muted]" role="status"><Trans id="Search this source to find manga. Popular browsing is not supported.">Search this source to find manga. Popular browsing is not supported.</Trans></p>}
           {openingSourceWebview && <p role="status" className="mb-4 text-sm text-[--tsugi-muted]"><Trans id="Opening source WebView. The first visit prepares the browser engine.">Opening source WebView. The first visit prepares the browser engine.</Trans></p>}
           <form className="mb-5 flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void run(() => catalogue('search')); }}><CompactSearch fieldClass="grow" value={query} maxLength={200} onChange={(event) => setQuery(event.target.value)} placeholder={t({ id: "Search manga", message: "Search manga" })} aria-label={t({ id: "Search manga", message: "Search manga" })} /><button className="tsugi-read-action" disabled={busy || !query.trim()}><Trans id="Search">Search</Trans></button></form>
           {activeCatalogueIssue && <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

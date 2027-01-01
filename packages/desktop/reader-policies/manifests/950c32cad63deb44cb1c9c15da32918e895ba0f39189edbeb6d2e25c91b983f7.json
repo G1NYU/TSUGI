@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "package": "eu.kanade.tachiyomi.extension.ja.magkan",
+  "version_code": 106004,
+  "package_sha256": "9d7f2d9a254fb823f2b7d8670b4204553b21503720525600575d9d2a736b6b2b",
+  "sources": [
+    {
+      "id": "8826192789792786070",
+      "family": "declarative",
+      "rate_ms": 500,
+      "dynamic_media": true,
+      "manga_locator": "{id}",
+      "chapter_locator": "{id}",
+      "routes": [
+        {
+          "mode": "search",
+          "origin": "https://kansai.mag-garden.co.jp",
+          "path": "/api/search",
+          "query": [
+            {
+              "key": "q",
+              "value": {
+                "kind": "search"
+              }
+            },
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            },
+            {
+              "key": "size",
+              "value": {
+                "kind": "fixed",
+                "value": "24"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://kansai.mag-garden.co.jp",
+          "path": "/api/episodes",
+          "query": [
+            {
+              "key": "seriesHash",
+              "value": {
+                "kind": "manga_segment",
+                "index": 0
+              }
+            },
+            {
+              "key": "episodeFrom",
+              "value": {
+                "kind": "fixed",
+                "value": "1"
+              }
+            },
+            {
+              "key": "episodeTo",
+              "value": {
+                "kind": "fixed",
+                "value": "9999"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://kansai.mag-garden.co.jp",
+          "path": "/api/series/access",
+          "query": [
+            {
+              "key": "seriesHash",
+              "value": {
+                "kind": "manga_segment",
+                "index": 0
+              }
+            },
+            {
+              "key": "episodeFrom",
+              "value": {
+                "kind": "fixed",
+                "value": "1"
+              }
+            },
+            {
+              "key": "episodeTo",
+              "value": {
+                "kind": "fixed",
+                "value": "9999"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "pages",
+          "origin": "https://kansai.mag-garden.co.jp",
+          "path": "/api/episodes/{c0}",
+          "query": []
+        }
+      ],
+      "media": []
+    }
+  ]
+}

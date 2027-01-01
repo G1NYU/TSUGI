@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "package": "eu.kanade.tachiyomi.extension.en.ragescans",
+  "version_code": 106006,
+  "package_sha256": "b35f4659c930b5d16941062cbb118fc74b255bf87cb8bf529a3c8f6d73591392",
+  "sources": [
+    {
+      "id": "8692263513374836785",
+      "family": "declarative",
+      "rate_ms": 500,
+      "dynamic_media": true,
+      "manga_locator": "/manga/{id}/",
+      "chapter_locator": "/{id}/",
+      "local_catalogue": [],
+      "routes": [
+        {
+          "mode": "popular",
+          "origin": "https://ragescans.com",
+          "path": "/manga/",
+          "query": [
+            {
+              "key": "order",
+              "value": {
+                "kind": "fixed",
+                "value": "popular"
+              }
+            },
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "search",
+          "origin": "https://ragescans.com",
+          "path": "/manga/",
+          "query": [
+            {
+              "key": "order",
+              "value": {
+                "kind": "fixed",
+                "value": ""
+              }
+            },
+            {
+              "key": "page",
+              "value": {
+                "kind": "page"
+              }
+            },
+            {
+              "key": "status",
+              "value": {
+                "kind": "fixed",
+                "value": ""
+              }
+            },
+            {
+              "key": "title",
+              "value": {
+                "kind": "search"
+              }
+            },
+            {
+              "key": "type",
+              "value": {
+                "kind": "fixed",
+                "value": ""
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://ragescans.com",
+          "path": "/manga/{m0}/",
+          "query": []
+        },
+        {
+          "mode": "pages",
+          "origin": "https://ragescans.com",
+          "path": "/{c0}/",
+          "query": []
+        }
+      ],
+      "media": []
+    }
+  ]
+}

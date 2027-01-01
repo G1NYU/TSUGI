@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "package": "eu.kanade.tachiyomi.extension.en.spiderscans",
+  "version_code": 106047,
+  "package_sha256": "95e97cb0addbe839cbea98ef1a0e7c21e989adaede13641ffc420078a10612eb",
+  "sources": [
+    {
+      "id": "2240869475538192134",
+      "family": "declarative",
+      "rate_ms": 500,
+      "dynamic_media": true,
+      "manga_locator": "/manga/{id}/",
+      "chapter_locator": "/chapter/{id}/",
+      "local_catalogue": [],
+      "routes": [
+        {
+          "mode": "popular",
+          "origin": "https://spiderscans.xyz",
+          "path": "/manga/",
+          "query": [
+            {
+              "key": "sort",
+              "value": {
+                "kind": "fixed",
+                "value": "popular"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "search",
+          "origin": "https://spiderscans.xyz",
+          "path": "/manga/",
+          "query": [
+            {
+              "key": "search",
+              "value": {
+                "kind": "search"
+              }
+            },
+            {
+              "key": "sort",
+              "value": {
+                "kind": "fixed",
+                "value": "latest"
+              }
+            }
+          ]
+        },
+        {
+          "mode": "details",
+          "origin": "https://spiderscans.xyz",
+          "path": "/manga/{m0}/",
+          "query": []
+        },
+        {
+          "mode": "pages",
+          "origin": "https://spiderscans.xyz",
+          "path": "/chapter/{c0}/",
+          "query": []
+        }
+      ],
+      "media": []
+    }
+  ]
+}
