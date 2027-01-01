@@ -52,13 +52,32 @@ function Assert-Rule($Record) {
     $service=$rule|Get-NetFirewallServiceFilter
     $iface=$rule|Get-NetFirewallInterfaceFilter
     $ifaceType=$rule|Get-NetFirewallInterfaceTypeFilter
-    foreach($filter in @($app,$addr,$port,$service,$iface,$ifaceType)) {
-        if (@($filter).Count -ne 1) {throw 'Expected exactly one associated firewall filter'}
+    foreach($field in @('Application','Address','Port','Service','Interface','InterfaceType')) {
+        $filter=switch ($field) { 'Application' {$app} 'Address' {$addr} 'Port' {$port} 'Service' {$service} 'Interface' {$iface} 'InterfaceType' {$ifaceType} }
+        if (@($filter).Count -ne 1) {throw "Expected exactly one active firewall filter: $field"}
     }
-    foreach($unrestricted in @($app.Package,$port.LocalPort,$port.RemotePort,$port.IcmpType,$service.Service,$iface.InterfaceAlias,$ifaceType.InterfaceType)) {
-        if (@($unrestricted).Count -ne 1 -or $unrestricted -ne 'Any') {throw 'Unexpected application/package/port/service/interface restriction'}
+    if ($port.Protocol -ne 'Any') {throw 'Active firewall Protocol is not Any'}
+    if ($app.Program -ine $Record.Path) {throw 'Active firewall Program mismatch'}
+    if (@($addr.LocalAddress).Count -ne 1 -or $addr.LocalAddress -ne 'Any') {throw 'Active firewall LocalAddress is not Any'}
+    # Microsoft MSFT_NetProtocolPortFilter: ports apply only to TCP/UDP,
+    # ICMP types only to ICMPv4/v6. Under verified Protocol Any, a null,
+    # empty or literal Any field is unrestricted; concrete filters are refused.
+    function Assert-Unrestricted([string]$Field,$Value,[switch]$Inapplicable) {
+        if ($null -eq $Value) {if ($Inapplicable) {return};throw "Active firewall ${Field}: absent"}
+        $items=@($Value)
+        if ($items.Count -eq 1 -and [string]$items[0] -ceq 'Any') {return}
+        if ($Inapplicable -and ($items.Count -eq 0 -or ($items.Count -eq 1 -and ($null -eq $items[0] -or [string]$items[0] -ceq '')))) {return}
+        if ($items.Count -ne 1) {throw "Active firewall ${Field}: unexpected cardinality"}
+        if ($null -eq $items[0] -or [string]$items[0] -ceq '') {throw "Active firewall ${Field}: empty"}
+        throw "Active firewall ${Field}: unexpected non-Any value"
     }
-    if ($app.Program -ine $Record.Path -or $port.Protocol -ne 'Any' -or @($addr.LocalAddress).Count -ne 1 -or $addr.LocalAddress -ne 'Any') { throw 'Unexpected firewall filter' }
+    Assert-Unrestricted 'Package' $app.Package
+    Assert-Unrestricted 'LocalPort' $port.LocalPort -Inapplicable
+    Assert-Unrestricted 'RemotePort' $port.RemotePort -Inapplicable
+    Assert-Unrestricted 'IcmpType' $port.IcmpType -Inapplicable
+    Assert-Unrestricted 'Service' $service.Service
+    Assert-Unrestricted 'InterfaceAlias' $iface.InterfaceAlias
+    Assert-Unrestricted 'InterfaceType' $ifaceType.InterfaceType
     # The exact representation must match; normalization not understood by this harness fails closed.
     if (@(Compare-Object @($ranges | Sort-Object) @($addr.RemoteAddress | Sort-Object)).Count -ne 0) { throw 'Unexpected firewall address normalization or scope' }
 }
