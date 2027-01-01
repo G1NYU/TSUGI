@@ -545,6 +545,25 @@ fn stage_gate(
     check_file(app,sha,user)?;
     Ok(())
 }
+// Windows AppContainer process creation requires LOCALAPPDATA in an
+// explicit minimal environment, to derive the container's own redirected
+// LocalAppData. Supply only the independently verified standard-token path;
+// never inherit the controller's environment value. No filesystem grant.
+fn minimal_child_environment(system_root:&str,local:&Path,temp:&Path)->Result<Vec<u16>>{
+    let mut env=Vec::new();
+    for (name,value) in [
+        ("LOCALAPPDATA",local.as_os_str()),
+        ("SystemRoot",OsStr::new(system_root)),
+        ("TEMP",temp.as_os_str()),
+        ("TMP",temp.as_os_str()),
+    ] {
+        ensure!(Path::new(value).is_absolute() && !value.encode_wide().any(|c|c==0),"invalid exact child environment");
+        let mut item=OsString::from(name);item.push("=");item.push(value);
+        env.extend(wide(item));
+    }
+    env.push(0);
+    Ok(env)
+}
 fn launch<T: Send + 'static>(
     exe: &Path,
     expected_sha: &str,
@@ -600,20 +619,13 @@ fn launch<T: Send + 'static>(
     let mut command = wide(cmd);
     let cwd=wide(&profile.data);
     let application = wide(&app);
-    // Do not inherit sensitive parent environment variables. Only system root and owned scratch.
+    // The verified standard-token LocalAppData is the input to Windows'
+    // AppContainer redirection; TEMP/TMP remain our owned profile scratch.
     let system_root = std::env::var("SystemRoot").context("SystemRoot")?;
     let temp=profile.data.join("Temp");
-    fs::create_dir_all(&temp)?;
+    fs::create_dir_all(&temp).context("owned child temp create")?;
     plain_profile_dir(&temp)?;
-    let mut env: Vec<u16> = Vec::new();
-    for v in [
-        format!("SystemRoot={system_root}"),
-        format!("TEMP={}", temp.display()),
-        format!("TMP={}", temp.display()),
-    ] {
-        env.extend(wide(v));
-    }
-    env.push(0);
+    let env=minimal_child_environment(&system_root,&user.local_appdata,&temp)?;
     let j = job()?;
     unsafe {
         let mut si: STARTUPINFOEXW = zeroed();
@@ -789,7 +801,7 @@ pub fn main() -> Result<()> {
     )?;
     let probe_json: serde_json::Value = serde_json::from_slice(&result.context("probe reply")?)?;
     ensure!(
-        probe_json == json!({"protected_file_denied":true,"loopback_denied":true}),
+        probe_json == json!({"protected_file_denied":true,"loopback_denied":true,"redirected_local_appdata":true}),
         "sandbox proof failed"
     );
     ensure!(
@@ -893,5 +905,17 @@ mod profile_layout_tests{
    for invalid in [root.join("AC").join("Temp"),root.join("Other"),root.join("..").join(moniker).join("AC"),local.join("Packages").join("Tsugi.AidokuQA.43.123456").join("AC"),PathBuf::from(r"C:\Users\runneradmin\AppData\Local\Packages\Tsugi.AidokuQA.42.123456\AC")]{assert!(exact_profile_layout(local,moniker,42,&invalid).is_err());}
    assert!(exact_profile_layout(local,moniker,43,&ac).is_err());
    assert!(exact_profile_layout(local,"Tsugi.AidokuQA.42..",42,&ac).is_err());
+   let block=minimal_child_environment(r"C:\Windows",local,&ac.join("Temp")).unwrap();
+   let expected=[
+       format!("LOCALAPPDATA={}",local.display()),
+       r"SystemRoot=C:\Windows".to_owned(),
+       format!("TEMP={}",ac.join("Temp").display()),
+       format!("TMP={}",ac.join("Temp").display()),
+   ].iter().flat_map(|x|wide(x)).chain([0]).collect::<Vec<_>>();
+   assert_eq!(block,expected);
+   assert!(minimal_child_environment("relative",local,&ac.join("Temp")).is_err());
+   assert!(minimal_child_environment(r"C:\Windows",Path::new("relative"),&ac.join("Temp")).is_err());
+   assert!(minimal_child_environment(r"C:\Windows",local,Path::new("relative")).is_err());
+   assert!(minimal_child_environment("C:\\Windows\0extra",local,&ac.join("Temp")).is_err());
  }
 }

@@ -229,7 +229,12 @@ function Get-ControllerErrorClass([string]$Text) {
       'prestage sentinel link refusal',
       'unexpected profile moniker','profile folder pointer','prestage profile returned canonicalize','prestage profile data canonicalize',
       'prestage staged token SID changed','prestage staged owner query','prestage staged owner mismatch','prestage staged owner identity',
-      'prestage staged owner link refusal','profile root cleanup check','profile data cleanup check','owned profile root not deleted'
+      'prestage staged owner link refusal','profile root cleanup check','profile data cleanup check','owned profile root not deleted',
+      'SystemRoot','owned child temp create','invalid exact child environment','create pipe','read pipe','write pipe','parent pipe noninheritable',
+      'create job','bound worker job','create suspended zero-cap AppContainer','worker process','worker thread','assign exact job','not AppContainer','wrong AppContainer SID',
+      'unexpected capabilities','integrity SID','unexpected integrity level','job membership','not in exact job','worker exit','job accounting',
+      'unexpected process lifetime','cannot verify worker exit','worker did not exit within contained deadline','worker did not complete successfully',
+      'decoy handle inherited','probe reply','sandbox proof failed','unexpected loopback callback','delete exact AppContainer profile'
     )
     $first=($Text -split "`r?`n",2)[0]
     $kind=if ($Text.Length -eq 0) {'none'} else {'unclassified'}
@@ -240,7 +245,7 @@ function Get-ControllerErrorClass([string]$Text) {
     $os='none';$hr='none'
     $osMatch=[regex]::Matches($Text,'\(os error ([0-9]{1,8})\)')
     if ($osMatch.Count -eq 1) {$os=$osMatch[0].Groups[1].Value}
-    $hrMatch=[regex]::Match($first,'^Error: (?:create unique AppContainer \(never reuse\)|profile folder|prestage token known local folder): HRESULT (0x[0-9a-fA-F]{8})$')
+    $hrMatch=[regex]::Match($first,'^Error: (?:create unique AppContainer \(never reuse\)|profile folder|prestage token known local folder|delete exact AppContainer profile): HRESULT (0x[0-9a-fA-F]{8})$')
     if ($hrMatch.Success) {$hr=$hrMatch.Groups[1].Value.ToLowerInvariant()}
     [pscustomobject]@{kind=$kind;os=$os;hr=$hr}
 }
@@ -394,7 +399,8 @@ foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
     Assert-AllRules
     Move-Item -LiteralPath $tmp -Destination $dest
 }
-if (!$proc.WaitForExit(20000) -or $proc.ExitCode -ne 0) { throw 'Exact controller did not finish cleanly' }
+if (!$proc.WaitForExit(20000)) {Report-ControllerStageFailure 'final-controller' $false;throw 'Exact controller did not finish cleanly'}
+if ($proc.ExitCode -ne 0) {Report-ControllerStageFailure 'final-controller' $true;throw 'Exact controller did not finish cleanly'}
 Assert-AllRules
 foreach($stage in $stages) {
     if ((Test-Path -LiteralPath $stage.profile_root) -or (Test-Path -LiteralPath $stage.profile_data)) { throw 'AppContainer root survived' }
@@ -424,7 +430,7 @@ foreach($file in @($stderr,$stdout)) {Assert-PlainPath $file.FullName; Assert-Si
 if ($stderr.Length -ne 0 -or $stdout.Length -gt 262144) {throw 'Unexpected controller output'}
 $result=Get-Content -LiteralPath $stdout.FullName -Raw|ConvertFrom-Json
 foreach($key in @('exact_3_handles','zero_capability_token','job_single_process_reaped','profile_deleted')) { if ($result.$key -ne $true) {throw "Missing $key receipt"} }
-if ($null -eq $sentinelWitness -or $result.exact_profile_layout -isnot [bool] -or !$result.exact_profile_layout -or $result.staged_owner_verified -isnot [bool] -or !$result.staged_owner_verified -or $result.exact_token_profile -isnot [bool] -or !$result.exact_token_profile -or $result.sentinel_owner_verified -isnot [bool] -or !$result.sentinel_owner_verified -or $result.inherited_local_appdata_matches -isnot [bool] -or $result.inherited_local_appdata_matches -ne $sentinelWitness.inheritedLocalAppDataMatches -or $result.provider_requests -ne 0 -or @($result.real_sources).Count -ne 3 -or $result.cancelled_after_actual_callback -ne $true -or $result.probe.protected_file_denied -ne $true -or $result.probe.loopback_denied -ne $true) {throw 'Wrong fixture receipt'}
+if ($null -eq $sentinelWitness -or $result.exact_profile_layout -isnot [bool] -or !$result.exact_profile_layout -or $result.staged_owner_verified -isnot [bool] -or !$result.staged_owner_verified -or $result.exact_token_profile -isnot [bool] -or !$result.exact_token_profile -or $result.sentinel_owner_verified -isnot [bool] -or !$result.sentinel_owner_verified -or $result.inherited_local_appdata_matches -isnot [bool] -or $result.inherited_local_appdata_matches -ne $sentinelWitness.inheritedLocalAppDataMatches -or $result.provider_requests -ne 0 -or @($result.real_sources).Count -ne 3 -or $result.cancelled_after_actual_callback -ne $true -or $result.probe.protected_file_denied -ne $true -or $result.probe.loopback_denied -ne $true -or $result.probe.redirected_local_appdata -isnot [bool] -or !$result.probe.redirected_local_appdata) {throw 'Wrong fixture receipt'}
 $expectedSources=@('en.atsumaru','en.baetoon','en.mangak')
 $expectedCounts=@(5,3,4)
 for($i=0;$i -lt 3;$i++) {

@@ -17,6 +17,14 @@ fn main() -> anyhow::Result<()> {
     let sentinel = PathBuf::from(&args[0]);
     let port = args[1].to_str().context("port")?.parse::<u16>()?;
     let decoy = args[2].to_str().context("decoy")?.parse::<usize>()?;
+    // Current directory is pinned by the parent to this exact AppContainer
+    // data folder. Windows must redirect the supplied token-local value,
+    // not leave it pointing at the outer standard-user profile.
+    let cwd=std::env::current_dir().context("probe owned cwd")?;
+    let local=std::env::var_os("LOCALAPPDATA").context("probe redirected LocalAppData")?;
+    let redirected=PathBuf::from(local);
+    let same=cwd.is_absolute()&&redirected.is_absolute()&&cwd.to_str().zip(redirected.to_str()).is_some_and(|(a,b)|a.eq_ignore_ascii_case(b));
+    ensure!(same,"probe LocalAppData not redirected to exact owned data");
     let file = fs::read(sentinel).is_err_and(|e| {
         e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(5)
     });
@@ -34,7 +42,7 @@ fn main() -> anyhow::Result<()> {
     ensure!(file && network, "sandbox access unexpectedly allowed");
     println!(
         "{}",
-        serde_json::json!({"protected_file_denied":file,"loopback_denied":network})
+        serde_json::json!({"protected_file_denied":file,"loopback_denied":network,"redirected_local_appdata":same})
     );
     Ok(())
 }
