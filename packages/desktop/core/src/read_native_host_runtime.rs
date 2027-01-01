@@ -28,7 +28,7 @@ fn wide(s:&OsStr)->Result<Vec<u16>,&'static str>{
     if out.is_empty()||out.contains(&0){return Err(INVALID)}
     out.push(0);Ok(out)
 }
-fn generation_name(digest:&[u8])->String{
+pub(crate) fn generation_name(digest:&[u8])->String{
     let mut out=String::from("g-");let mut acc=0u32;let mut bits=0;
     for &byte in digest{
         acc=(acc<<8)|u32::from(byte);bits+=8;

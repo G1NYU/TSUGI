@@ -26,11 +26,15 @@ extern "C" void* tsugi_reader_shared_runtime_open(const wchar_t* root,const char
         return new SharedPublicRuntime(root,rows(entries,count),manifestSha);
     }catch(...){return nullptr;}
 }
-extern "C" void* tsugi_reader_shared_runtime_prepare(const wchar_t* packageRoot,const wchar_t* ownedRoot,const char* manifestSha,const Entry* entries,size_t count)noexcept{
+namespace {
+void* prepare_runtime(const wchar_t* packageRoot,const wchar_t* ownedRoot,const char* manifestSha,const Entry* entries,size_t count,
+                      RuntimeRole role,const std::vector<std::wstring>& cp)noexcept{
     try{
         require(packageRoot&&ownedRoot&&manifestSha,"native public runtime inputs");
         const fs::path source(packageRoot),root(ownedRoot);
-        require(source.is_absolute()&&root.is_absolute()&&source==source.lexically_normal()&&root==root.lexically_normal()&&root.filename()==L"reader-runtime","native canonical runtime roots");
+        require(source.is_absolute()&&root.is_absolute()&&source==source.lexically_normal()&&root==root.lexically_normal()&&root.filename()==(role==RuntimeRole::Scancore?L"reader-scancore-runtime":L"reader-runtime"),"native canonical runtime roots");
+        if(role==RuntimeRole::Scancore)require(source.filename()==L"reader-scancore-runtime"&&scancore_path_component(source.wstring())&&
+            scancore_path_component(root.wstring()),"fixed installed Scancore runtime root");
         auto a=folded(source.generic_wstring())+L"/",b=folded(root.generic_wstring())+L"/";
         require(a.rfind(b,0)!=0&&b.rfind(a,0)!=0,"disjoint install/owned runtime roots");
         auto key=generation_key(manifestSha);
@@ -38,6 +42,8 @@ extern "C" void* tsugi_reader_shared_runtime_prepare(const wchar_t* packageRoot,
         auto manifest=rows(entries,count);
         // Path limits and complete public-only manifest shape before copy.
         validate_public_runtime_manifest(manifest,manifestSha);
+        if(role==RuntimeRole::Scancore)validate_scancore_classpath(manifest,cp);
+        else require(cp.empty(),"Mango has no Scancore classpath");
         for(auto& row:manifest){
             require((source/row.relative).native().size()<MAX_PATH&&(pending/row.relative).native().size()<MAX_PATH&&
                 (pending/row.relative).parent_path().native().size()<MAX_PATH-12,"public runtime path exceeds reviewed Windows limit");
@@ -64,12 +70,35 @@ extern "C" void* tsugi_reader_shared_runtime_prepare(const wchar_t* packageRoot,
         uint32_t phase=0;uint64_t copied=0;bool recovered=false;
         publish_generation(source,stage,pending,manifest,acl,user,sid,phase,copied,recovered);
         verify_host_root(root_pin.h,user);
-        auto result=std::make_unique<SharedPublicRuntime>(stage,manifest,manifestSha);
+        auto result=std::make_unique<SharedPublicRuntime>(stage,manifest,manifestSha,role,cp);
         std::printf("public runtime generation copied_bytes=%llu recovered=%d\n",(unsigned long long)copied,recovered);
         return result.release();
     }catch(...){return nullptr;}
 }
-extern "C" int tsugi_reader_shared_runtime_verify(void* value)noexcept{
-    try{if(!value)return 0;static_cast<SharedPublicRuntime*>(value)->verify_retained();return 1;}catch(...){return 0;}
 }
-extern "C" void tsugi_reader_shared_runtime_free(void* value)noexcept{delete static_cast<SharedPublicRuntime*>(value);}
+extern "C" void* tsugi_reader_shared_runtime_prepare(const wchar_t* packageRoot,const wchar_t* ownedRoot,const char* manifestSha,const Entry* entries,size_t count)noexcept{
+    return prepare_runtime(packageRoot,ownedRoot,manifestSha,entries,count,RuntimeRole::Mango,{});
+}
+extern "C" void* tsugi_reader_scancore_runtime_prepare(const wchar_t* packageRoot,const wchar_t* ownedRoot,const char* manifestSha,const Entry* entries,size_t count,
+    const wchar_t* const* paths,size_t pathCount)noexcept{
+    try{
+        require(paths&&pathCount>0&&pathCount<=128,"bounded fixed Scancore classpath input");
+        std::vector<std::wstring> cp;cp.reserve(pathCount);
+        for(size_t i=0;i<pathCount;++i){require(paths[i],"Scancore classpath input");cp.emplace_back(paths[i]);}
+        return prepare_runtime(packageRoot,ownedRoot,manifestSha,entries,count,RuntimeRole::Scancore,cp);
+    }catch(...){return nullptr;}
+}
+extern "C" int tsugi_reader_shared_runtime_verify(void* value)noexcept{
+    try{if(!value)return 0;auto* runtime=static_cast<SharedPublicRuntime*>(value);require(runtime->role()==RuntimeRole::Mango,"exact Mango runtime role");runtime->verify_retained();return 1;}catch(...){return 0;}
+}
+extern "C" void tsugi_reader_shared_runtime_free(void* value)noexcept{
+    auto* runtime=static_cast<SharedPublicRuntime*>(value);if(runtime&&runtime->role()==RuntimeRole::Mango)delete runtime;
+}
+extern "C" int tsugi_reader_scancore_runtime_verify(void* value)noexcept{
+    try{if(!value)return 0;auto* runtime=static_cast<SharedPublicRuntime*>(value);
+        require(runtime->role()==RuntimeRole::Scancore,"exact Scancore runtime role");runtime->verify_retained();return 1;
+    }catch(...){return 0;}
+}
+extern "C" void tsugi_reader_scancore_runtime_free(void* value)noexcept{
+    auto* runtime=static_cast<SharedPublicRuntime*>(value);if(runtime&&runtime->role()==RuntimeRole::Scancore)delete runtime;
+}

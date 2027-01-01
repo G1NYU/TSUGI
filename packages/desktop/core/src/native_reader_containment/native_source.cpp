@@ -47,13 +47,19 @@ struct SourceChild{
     std::vector<Handle> original_dirs;
     std::unique_ptr<Profile> profile;
     std::unique_ptr<VerifiedBundle> source;
+    const RuntimeRole role;
+    std::filesystem::path stagedJar;
     std::unique_ptr<OrdinaryChild> child;
     SourceChild(SharedPublicRuntime& runtime,const fs::path& ownedRoot,const fs::path& jar,HANDLE borrowed,
-                const char* sha,uint64_t size,const char* scope,const wchar_t* const* cp,size_t cpCount){
-        require(sha&&scope&&hex_digest(sha)&&hex_digest(scope)&&size>0&&size<=32ull*1024*1024&&cp&&cpCount>0&&cpCount<=128,"sealed native source input");
+                const char* sha,uint64_t size,const char* scope,const wchar_t* const* cp,size_t cpCount,RuntimeRole expected=RuntimeRole::Mango)
+                :role(expected){
+        require(runtime.role()==role,"exact held runtime role");
+        const auto scancore=role==RuntimeRole::Scancore;
+        require(sha&&scope&&hex_digest(sha)&&hex_digest(scope)&&size>0&&size<=32ull*1024*1024&&
+            (scancore?(!cp&&cpCount==0):(cp&&cpCount>0&&cpCount<=128)),"sealed native source input");
         auto name=std::wstring(sha,sha+64)+L".jar";
         require(ownedRoot.is_absolute()&&jar.is_absolute()&&ownedRoot==ownedRoot.lexically_normal()&&jar==jar.lexically_normal()&&
-            ownedRoot.filename()==L"reader-sources"&&jar.filename()==name&&borrowed&&borrowed!=INVALID_HANDLE_VALUE,"exact native source path");
+            ownedRoot.filename()==(scancore?L"reader-scancore-sources":L"reader-sources")&&jar.filename()==name&&borrowed&&borrowed!=INVALID_HANDLE_VALUE,"exact native source path");
         auto key=generation_key(scope);
         auto stage=ownedRoot/(L"g-"+key),pending=ownedRoot/(L"p-"+key),data=ownedRoot/(L"d-"+key);
         require(jar.native().size()<MAX_PATH&&(pending/name).native().size()<MAX_PATH&&
@@ -84,6 +90,7 @@ struct SourceChild{
         uint32_t phase=0;uint64_t copied=0;bool recovered=false;
         publish_generation(jar.parent_path(),stage,pending,manifest,readAcl,user,profile->sid,phase,copied,recovered);
         source=std::make_unique<VerifiedBundle>(stage,manifest);source->verify_acl(user,profile->sid);
+        stagedJar=source->file(name); // exact native-held stage, never original registry path or child echo
         auto exists=GetFileAttributesW(data.c_str());
         if(exists==INVALID_FILE_ATTRIBUTES){
             auto error=GetLastError();require(error==ERROR_FILE_NOT_FOUND||error==ERROR_PATH_NOT_FOUND,"native low data lookup");
@@ -93,9 +100,12 @@ struct SourceChild{
         // OrdinaryChild pins and verifies the actual low root/tmp/profile
         // ACL, exact source stage, shared runtime, process and pipe ownership.
         runtime.verify_retained();verify_host_root(root_pin.h,user);
-        std::vector<std::wstring> classpath;for(size_t i=0;i<cpCount;++i){require(cp[i],"native classpath");classpath.emplace_back(cp[i]);}
+        std::vector<std::wstring> classpath;
+        if(scancore)classpath=runtime.scancore_classpath();
+        else for(size_t i=0;i<cpCount;++i){require(cp[i],"native classpath");classpath.emplace_back(cp[i]);}
         NativeSourceInputs input{*source,classpath,name};
-        child=std::make_unique<OrdinaryChild>(runtime.bundle(),profile->sid,data,AuthoredFixture::NativeSourceV2,&input);
+        child=std::make_unique<OrdinaryChild>(runtime.bundle(),profile->sid,data,
+            scancore?AuthoredFixture::NativeScancoreV2:AuthoredFixture::NativeSourceV2,&input);
     }
 };
 }
@@ -110,13 +120,41 @@ extern "C" void* tsugi_reader_native_source_child(void* runtime,const wchar_t* r
         *in=a.release();*out=b.release();*err=c.release();return value.release();
     }catch(...){return nullptr;}
 }
-extern "C" int tsugi_reader_native_source_alive(void* value)noexcept{
-    return value&&WaitForSingleObject(static_cast<SourceChild*>(value)->child->process_handle(),0)==WAIT_TIMEOUT?1:0;
+// Exact dedicated path: no argv, main, classpath, environment or runtime
+// selection parameter. Held Scancore runtime already owns the ordered CP.
+extern "C" void* tsugi_reader_scancore_source_child(void* runtime,const wchar_t* root,const wchar_t* jar,HANDLE borrowed,const char* sha,
+    uint64_t size,const char* scope,const char* runtimeSha,wchar_t* staged,size_t stagedCap,HANDLE* in,HANDLE* out,HANDLE* err)noexcept{
+    try{
+        require(runtime&&root&&jar&&runtimeSha&&staged&&stagedCap==MAX_PATH&&in&&out&&err,"exact Scancore source child arguments");
+        auto* held=static_cast<SharedPublicRuntime*>(runtime);
+        require(held->role()==RuntimeRole::Scancore&&held->manifest_sha()==runtimeSha,"exact held Scancore runtime identity");
+        auto value=std::make_unique<SourceChild>(*held,root,jar,borrowed,sha,size,scope,nullptr,0,RuntimeRole::Scancore);
+        const auto path=value->stagedJar.native();require(!path.empty()&&path.size()<stagedCap,"bounded staged Scancore JAR path");
+        Handle a(value->child->take_stdin()),b(value->child->take_stdout()),c(value->child->take_stderr());
+        require(a.valid()&&b.valid()&&c.valid(),"exact transferred Scancore pipes");
+        std::copy(path.begin(),path.end(),staged);staged[path.size()]=L'\0';
+        *in=a.release();*out=b.release();*err=c.release();return value.release();
+    }catch(...){return nullptr;}
 }
-extern "C" int tsugi_reader_native_source_cancel(void* value)noexcept{
-    try{if(!value)return 0;static_cast<SourceChild*>(value)->child->cancel();return 1;}catch(...){return 0;}
+namespace {
+SourceChild* role_child(void* value,RuntimeRole role)noexcept{
+    auto* child=static_cast<SourceChild*>(value);return child&&child->role==role?child:nullptr;
 }
-extern "C" int tsugi_reader_native_source_close(void* value,DWORD wait)noexcept{
-    try{if(!value)return 0;static_cast<SourceChild*>(value)->child->wait_clean(wait);return 1;}catch(...){return 0;}
+int source_alive(void* value,RuntimeRole role)noexcept{
+    auto* child=role_child(value,role);return child&&WaitForSingleObject(child->child->process_handle(),0)==WAIT_TIMEOUT?1:0;
 }
-extern "C" void tsugi_reader_native_source_free(void* value)noexcept{delete static_cast<SourceChild*>(value);}
+int source_cancel(void* value,RuntimeRole role)noexcept{
+    try{auto* child=role_child(value,role);if(!child)return 0;child->child->cancel();return 1;}catch(...){return 0;}
+}
+int source_close(void* value,DWORD wait,RuntimeRole role)noexcept{
+    try{auto* child=role_child(value,role);if(!child)return 0;child->child->wait_clean(wait);return 1;}catch(...){return 0;}
+}
+}
+extern "C" int tsugi_reader_native_source_alive(void* value)noexcept{return source_alive(value,RuntimeRole::Mango);}
+extern "C" int tsugi_reader_native_source_cancel(void* value)noexcept{return source_cancel(value,RuntimeRole::Mango);}
+extern "C" int tsugi_reader_native_source_close(void* value,DWORD wait)noexcept{return source_close(value,wait,RuntimeRole::Mango);}
+extern "C" void tsugi_reader_native_source_free(void* value)noexcept{delete role_child(value,RuntimeRole::Mango);}
+extern "C" int tsugi_reader_scancore_source_alive(void* value)noexcept{return source_alive(value,RuntimeRole::Scancore);}
+extern "C" int tsugi_reader_scancore_source_cancel(void* value)noexcept{return source_cancel(value,RuntimeRole::Scancore);}
+extern "C" int tsugi_reader_scancore_source_close(void* value,DWORD wait)noexcept{return source_close(value,wait,RuntimeRole::Scancore);}
+extern "C" void tsugi_reader_scancore_source_free(void* value)noexcept{delete role_child(value,RuntimeRole::Scancore);}

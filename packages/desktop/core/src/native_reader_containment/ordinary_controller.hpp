@@ -209,13 +209,16 @@ struct AttributeList {
   ~AttributeList(){if(ptr)DeleteProcThreadAttributeList(ptr);}
   void add(DWORD_PTR k,void* v,SIZE_T n){require(UpdateProcThreadAttribute(ptr,0,k,v,n,nullptr,nullptr)!=0,"attributes entry");}
 };
-enum class AuthoredFixture { PipeV1, MangoV2, MangoCallbackV2, PipeNoRead, PipeStall, NativeSourceV2
+enum class AuthoredFixture { PipeV1, MangoV2, MangoCallbackV2, PipeNoRead, PipeStall, NativeSourceV2, NativeScancoreV2
 #ifdef TSUGI_READER_SHARED_RUNTIME_QA
 , SharedProbe
 #endif
 };
 // Private native wrapper owns this value from sealed native approval; it
 // receives no renderer paths and never includes arbitrary command arguments.
+// Windows Java classpath and PATH are semicolon-separated even inside
+// quotes. A semicolon within an absolute Scancore entry is never a delimiter.
+inline bool scancore_path_component(const std::wstring& value){return !value.empty()&&value.find(L';')==std::wstring::npos;}
 struct NativeSourceInputs {
     const VerifiedBundle& source;
     const std::vector<std::wstring>& runtimeClasspath;
@@ -263,7 +266,8 @@ public:
     require(tokenword(token.h,TokenElevation)==0&&tokenword(token.h,TokenIsAppContainer)==0&&integrity(token.h)==SECURITY_MANDATORY_MEDIUM_RID&&!admin_enabled(token.h),"genuine non-elevated medium parent");
     auto parentUser=tokeninfo(token.h,TokenUser);auto user=reinterpret_cast<TOKEN_USER*>(parentUser.data())->User.Sid;
     const DWORD session=tokenword(token.h,TokenSessionId);require(session!=0,"interactive parent session");
-    require((fixture==AuthoredFixture::NativeSourceV2)==(admitted!=nullptr),"exact native source launch mode");
+    const bool scancore=fixture==AuthoredFixture::NativeScancoreV2;
+    require((fixture==AuthoredFixture::NativeSourceV2||scancore)==(admitted!=nullptr),"exact native source launch mode");
 #ifdef TSUGI_READER_SHARED_RUNTIME_QA
     require((fixture==AuthoredFixture::SharedProbe)==(probe!=nullptr)&&!(admitted&&probe),"exact QA probe mode");
     const bool shared=admitted||probe;
@@ -298,14 +302,26 @@ public:
         std::set<std::wstring> unique;
         for(auto& path:admitted->runtimeClasspath){
             require(relative(path)&&path.rfind(L"host/",0)==0&&unique.insert(folded(path)).second,"manifest-owned native classpath");
-            if(!classpath.empty())classpath+=L";";classpath+=bundle_.file(path).wstring();
+            const auto absolute=bundle_.file(path).wstring();
+            if(scancore)require(scancore_path_component(absolute),"Scancore classpath absolute component");
+            if(!classpath.empty())classpath+=L";";classpath+=absolute;
         }
-        const auto agent=bundle_.file(L"host/agent.jar");
-        require(unique.count(L"host/agent.jar")==1,"exact native terminal agent");
-        agentArg=quote(L"-javaagent:"+agent.wstring())+L" ";
-        const auto jar=admitted->source.file(admitted->jarRelative);
-        const auto sha=admitted->source.sha(admitted->jarRelative);
-        mainAndArgs=L"mango.host.MainKt tsugi-native-reader-pipe "+quote(jar.wstring())+L" "+std::wstring(sha.begin(),sha.end());
+        if(scancore){
+            // Exact source-only Scancore worker. The separate held runtime
+            // role validates the complete ordered classpath before launch.
+            require(unique.count(L"host/tsugi-scancore-api.jar")==1&&unique.count(L"host/tsugi-scancore-core.jar")==1&&
+                unique.count(L"host/tsugi-scancore-desktop.jar")==1&&unique.count(L"host/tsugi-okhttp.jar")==1&&
+                unique.count(L"host/agent.jar")==0,"exact Scancore fixed runtime roles");
+            (void)admitted->source.file(admitted->jarRelative);
+            mainAndArgs=L"com.mediumdev.scancore.host.desktop.MainKt --root "+quote(privateData.wstring());
+        }else{
+            const auto agent=bundle_.file(L"host/agent.jar");
+            require(unique.count(L"host/agent.jar")==1,"exact native terminal agent");
+            agentArg=quote(L"-javaagent:"+agent.wstring())+L" ";
+            const auto jar=admitted->source.file(admitted->jarRelative);
+            const auto sha=admitted->source.sha(admitted->jarRelative);
+            mainAndArgs=L"mango.host.MainKt tsugi-native-reader-pipe "+quote(jar.wstring())+L" "+std::wstring(sha.begin(),sha.end());
+        }
     }else
 #ifdef TSUGI_READER_SHARED_RUNTIME_QA
     if(probe){
@@ -341,7 +357,13 @@ public:
       quote(L"-Djava.io.tmpdir="+tmp)+L" "+quote(L"-Duser.home="+profile)+L" "+agentArg+L"-cp "+quote(classpath)+L" "+mainAndArgs;
     wchar_t system[32768]{};DWORD wn=GetWindowsDirectoryW(system,32768);require(wn>0&&wn<32768,"system directory");
     const std::wstring win(system);
+    if(scancore)require(scancore_path_component(bundle_.directory(L"jre/bin").wstring())&&
+        scancore_path_component(win+L"\\System32"),"Scancore Java PATH components");
     std::vector<std::wstring> vars={L"APPDATA="+profile,L"HOME="+profile,L"LOCALAPPDATA="+profile,L"MANGO_HOST_DATA="+data,L"PATH="+(bundle_.directory(L"jre/bin")).wstring()+L";"+win+L"\\System32",L"SystemDrive="+win.substr(0,2),L"SystemRoot="+win,L"TEMP="+tmp,L"TMP="+tmp,L"USERPROFILE="+profile,L"windir="+win};
+    if(scancore){
+        auto mango=std::find_if(vars.begin(),vars.end(),[](const auto& value){return value.rfind(L"MANGO_HOST_DATA=",0)==0;});
+        require(mango!=vars.end(),"Mango-only environment role");vars.erase(mango);
+    }
     std::vector<wchar_t> env;for(const auto& v:vars){env.insert(env.end(),v.begin(),v.end());env.push_back(0);}env.push_back(0);
     SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES),nullptr,TRUE};
     Handle inputRead,outputWrite,errorWrite,decoy;

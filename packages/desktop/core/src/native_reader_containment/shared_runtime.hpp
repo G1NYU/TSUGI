@@ -24,11 +24,31 @@ inline void validate_public_runtime_manifest(const std::vector<ManifestEntry>& e
     }
     require(manifestRows==1,"one held release manifest");
 }
+enum class RuntimeRole { Mango, Scancore };
+inline void validate_scancore_classpath(const std::vector<ManifestEntry>& expected,const std::vector<std::wstring>& cp){
+    require(!cp.empty()&&cp.size()<=128,"bounded exact Scancore classpath");
+    std::set<std::wstring> jars,aliases;
+    for(const auto& row:expected){
+        const auto lower=folded(row.relative);
+        if(lower.rfind(L"host/",0)==0&&lower.size()>=4&&lower.substr(lower.size()-4)==L".jar"){
+            require(row.relative.rfind(L"host/",0)==0&&row.relative.size()>=4&&row.relative.substr(row.relative.size()-4)==L".jar"&&
+                lower!=L"host/agent.jar"&&lower!=L"host/okhttp-jvm-5.5.0.jar"&&lower!=L"host/api.jar"&&lower!=L"host/core.jar"&&lower!=L"host/desktop.jar"&&
+                jars.insert(row.relative).second&&aliases.insert(lower).second,"exclusive source-built Scancore JAR");
+        }
+    }
+    std::set<std::wstring> seen,cpAliases;
+    for(const auto& path:cp)require(relative(path)&&jars.count(path)==1&&seen.insert(path).second&&cpAliases.insert(folded(path)).second,"manifest-owned exact Scancore classpath");
+    require(seen==jars&&seen.count(L"host/tsugi-scancore-api.jar")==1&&seen.count(L"host/tsugi-scancore-core.jar")==1&&
+        seen.count(L"host/tsugi-scancore-desktop.jar")==1&&seen.count(L"host/tsugi-okhttp.jar")==1,"complete exclusive Scancore classpath roles");
+}
 class SharedPublicRuntime {
     PSID all_packages_=nullptr;
     Handle owner_root_;
     std::unique_ptr<VerifiedBundle> bytes_;
     fs::path root_;
+    const RuntimeRole role_;
+    const std::string manifestSha_;
+    const std::vector<std::wstring> scancoreClasspath_;
     static PSID public_runtime_sid(){
         PSID sid=nullptr;
         require(ConvertStringSidToSidW(L"S-1-15-2-1",&sid)!=0,"public runtime AppContainer packages SID");
@@ -40,8 +60,11 @@ public:
     // package/data or fixture may ever be in this list. Root is a native-owned
     // manifest-addressed published stage, not a path from the renderer.
     SharedPublicRuntime(const fs::path& root,const std::vector<ManifestEntry>& expected,
-                        const std::string& manifestSha):root_(root){
+                        const std::string& manifestSha,RuntimeRole role=RuntimeRole::Mango,
+                        const std::vector<std::wstring>& cp={}):root_(root),role_(role),manifestSha_(manifestSha),scancoreClasspath_(cp){
         validate_public_runtime_manifest(expected,manifestSha);
+        if(role_==RuntimeRole::Scancore)validate_scancore_classpath(expected,scancoreClasspath_);
+        else require(scancoreClasspath_.empty(),"Mango has no Scancore classpath");
         auto candidate=std::make_unique<VerifiedBundle>(root_,expected);
         // Keep the entire canonical bundle pinned, including the manifest.
         // exact_acl checks only user/SYSTEM/Admin/AAP, AAP RX, no inherited or
@@ -69,5 +92,10 @@ public:
     // Callers use only fixed manifest-owned Java/agent/classpath paths.
     const VerifiedBundle& bundle()const{return *bytes_;}
     const fs::path& root()const{return root_;}
+    RuntimeRole role()const{return role_;}
+    const std::string& manifest_sha()const{return manifestSha_;}
+    const std::vector<std::wstring>& scancore_classpath()const{
+        require(role_==RuntimeRole::Scancore,"exact Scancore runtime role");return scancoreClasspath_;
+    }
 };
 } // namespace tsugi_reader_lab
