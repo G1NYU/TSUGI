@@ -169,6 +169,15 @@ function Write-ContainedProxyStderrDiagnostic([string]$OwnedEvidenceDirectory,[s
       'exact ACL principals'
       'exact ACL rights'
       'exact Java loopback denial receipt'
+      'exact Java loopback outcome receipt'
+      'positive control nonblocking'
+      'positive control connect bound'
+      'positive control connect result'
+      'positive control source tuple'
+      'positive control destination tuple'
+      'positive control accept bound'
+      'positive control accepted exact peer'
+      'positive control accepted exact destination'
       'exact QA probe mode'
       'exact contained manifest digest'
       'exact derived profile'
@@ -298,7 +307,7 @@ function Write-ContainedProxyStderrDiagnostic([string]$OwnedEvidenceDirectory,[s
         if($code -le 65535 -and (($source -ceq 'unknown' -and $code -eq 0 -and $op -ceq 'unknown') -or ($source -cne 'unknown' -and $code -gt 0 -and $op -cne 'unknown'))){
           $wsaObservation=@{source=$source;code=$code;op=$op;shape=$shape;type=$type;stack=$stack}
         }
-      }elseif($line -cmatch '^REDO_QA_JAVA_OBSERVATION (permission-getsockopt|permission-select|permission-no-detail|permission-socket|socket-other|denial-receipt|main-socket-timeout|main-socket-exception|main-target-exception|main-reflection-exception|main-linkage-error|main-argument-error|main-state-error|main-security-error|main-other|unclassified)$'){
+      }elseif($line -cmatch '^REDO_QA_JAVA_OBSERVATION (permission-getsockopt|permission-select|permission-no-detail|permission-socket|socket-other|denial-receipt|bounded-timeout-receipt|main-socket-timeout|main-socket-exception|main-target-exception|main-reflection-exception|main-linkage-error|main-argument-error|main-state-error|main-security-error|main-other|unclassified)$'){
         if($javaObservations.Count -lt 3 -and $Matches[1] -cnotin $javaObservations){$javaObservations+=@($Matches[1])}
       }elseif($line -cmatch '^REDO_QA_JAVA_PHASE_OBSERVATION (main-entered|arguments-verified|target-dispatch)$'){
         if($Matches[1] -cnotin $javaPhases){$javaPhases+=@($Matches[1])}

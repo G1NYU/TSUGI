@@ -30,8 +30,8 @@ public final class ContainedRedoProbe {
         if(port<1 || port>65535 || Runtime.version().feature()!=25)
             throw new IllegalArgumentException("exact runtime and listener required");
         System.err.println("REDO_QA_JAVA_PHASE arguments-verified");
-        requireLoopbackDenied(port);
-        System.err.println("REDO_QA_LOOPBACK_DENIED");
+        String outcome=requireLoopbackNotConnected(port);
+        System.err.println(outcome);
         String target=switch(args[0]){
             case "link" -> "org.tsugi.reader.redo.qa.PackageLinkage";
             case "inventory" -> "org.tsugi.reader.redo.InventoryGate";
@@ -42,17 +42,22 @@ public final class ContainedRedoProbe {
         Class.forName(target).getMethod("main",String[].class).invoke(null,(Object)new String[0]);
     }
 
-    static void requireLoopbackDenied(int port) throws Exception {
+    static String requireLoopbackNotConnected(int port) throws Exception {
         InetAddress loopback=InetAddress.getByAddress(new byte[]{127,0,0,1});
         InetSocketAddress endpoint=new InetSocketAddress(loopback,port);
-        try(Socket socket=new Socket()) {
+        try(Socket socket=new Socket(Proxy.NO_PROXY)) {
+            long started=System.nanoTime();
             try {
                 socket.connect(endpoint,1000);
             } catch(SocketException e) {
-                // Refused, timeout, DNS, closed listener or other generic I/O
-                // failure must not be reclassified as permission denial.
+                long elapsed=System.nanoTime()-started;
+                // The exact permission witness is unchanged. Timeout is
+                // separately labelled and never called permission denial;
+                // the parent must independently prove the same live exclusive
+                // listener before/after, no accepted child connection, and job reap.
                 if (Objects.equals(e.getMessage(),"Permission denied: connect") ||
-                    Objects.equals(e.getMessage(),"Permission denied")) return;
+                    Objects.equals(e.getMessage(),"Permission denied")) return "REDO_QA_LOOPBACK_DENIED";
+                if (exactBoundedTimeout(e,elapsed)) return "REDO_QA_LOOPBACK_BOUNDED_TIMEOUT";
                 // Fixed diagnostic classes only: these are NOT accepted denial witnesses.
                 String diagnostic=switch(Objects.toString(e.getMessage(),"")){
                     case "Permission denied: getsockopt" -> "permission-getsockopt";
@@ -68,6 +73,24 @@ public final class ContainedRedoProbe {
             throw new IllegalStateException("loopback unexpectedly succeeded");
         }
     }
+    // Exact pinned Windows JDK socket timeout mapping from actual hosted run.
+    // Generic Java timeout/refused/unreachable, wrong operation/stack,
+    // or an out-of-window observation cannot satisfy this predicate.
+    static boolean exactBoundedTimeout(SocketException e,long elapsedNanos) {
+        if(e.getClass()!=ConnectException.class ||
+          !Objects.equals(e.getMessage(),"Connection timed out: getsockopt") ||
+          elapsedNanos<=0 || elapsedNanos>2_000_000_000L) return false;
+        boolean poll=false,timed=false,connect=false;
+        for(StackTraceElement frame:e.getStackTrace()){
+            if(frame.getClassName().equals("sun.nio.ch.Net") && frame.getMethodName().equals("pollConnect") && frame.isNativeMethod()) poll=true;
+            if(frame.getClassName().equals("sun.nio.ch.NioSocketImpl")){
+                if(poll&&frame.getMethodName().equals("timedFinishConnect"))timed=true;
+                if(timed&&frame.getMethodName().equals("connect"))connect=true;
+            }
+        }
+        return poll&&timed&&connect;
+    }
+
     // Diagnostic only. OpenJDK 25 NET_ThrowNew maps these exact Windows
     // Winsock codes to English messages, with an exact operation suffix.
     // Exceptions.ioException may add ": " + the exact attempted endpoint.

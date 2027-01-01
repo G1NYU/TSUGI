@@ -83,19 +83,50 @@ struct LocalWitness {
         address.sin_family=AF_INET;address.sin_addr.s_addr=htonl(INADDR_LOOPBACK);address.sin_port=0;
         require(bind(listener.s,reinterpret_cast<sockaddr*>(&address),sizeof(address))==0&&listen(listener.s,1)==0,"loopback only listener");
         int length=sizeof(address);require(getsockname(listener.s,reinterpret_cast<sockaddr*>(&address),&length)==0&&address.sin_addr.s_addr==htonl(INADDR_LOOPBACK)&&address.sin_port!=0,"exact loopback address");
-        // Positive control proves this listener is reachable before testing
-        // the contained JVM. No bytes sent and no external address accepted.
-        Sock control(socket(AF_INET,SOCK_STREAM,IPPROTO_TCP));require(control.s!=INVALID_SOCKET,"local control");
-        require(connect(control.s,reinterpret_cast<sockaddr*>(&address),sizeof(address))==0,"positive loopback control");
-        Sock accepted(accept(listener.s,nullptr,nullptr));require(accepted.s!=INVALID_SOCKET,"positive control accepted");
         u_long nonblocking=1;require(ioctlsocket(listener.s,FIONBIO,&nonblocking)==0,"nonblocking local witness");
+        positive_control();
     }
     ~LocalWitness(){if(listener.s!=INVALID_SOCKET){closesocket(listener.s);listener.s=INVALID_SOCKET;}WSACleanup();}
     uint16_t port()const{return ntohs(address.sin_port);}
+    static bool exact_address(const sockaddr_in& a,const sockaddr_in& b){
+        return a.sin_family==AF_INET&&b.sin_family==AF_INET&&
+          a.sin_addr.s_addr==htonl(INADDR_LOOPBACK)&&b.sin_addr.s_addr==htonl(INADDR_LOOPBACK)&&
+          a.sin_port!=0&&a.sin_port==b.sin_port;
+    }
     void assert_no_connection(){
         Sock unexpected(accept(listener.s,nullptr,nullptr));
         require(unexpected.s==INVALID_SOCKET&&WSAGetLastError()==WSAEWOULDBLOCK,"no contained loopback connection observed");
     }
+    void positive_control(){
+        // Same immutable exclusive listener, always nonblocking. Prove the
+        // only accepted connection belongs to this exact independent control.
+        assert_no_connection();
+        Sock control(socket(AF_INET,SOCK_STREAM,IPPROTO_TCP));require(control.s!=INVALID_SOCKET,"local control");
+        u_long nonblocking=1;
+        require(ioctlsocket(control.s,FIONBIO,&nonblocking)==0,"positive control nonblocking");
+        const int result=connect(control.s,reinterpret_cast<sockaddr*>(&address),sizeof(address));
+        if(result==SOCKET_ERROR){
+          require(WSAGetLastError()==WSAEWOULDBLOCK,"positive loopback control");
+          fd_set writable,exceptional;FD_ZERO(&writable);FD_ZERO(&exceptional);FD_SET(control.s,&writable);FD_SET(control.s,&exceptional);
+          timeval deadline{1,0};
+          require(select(0,nullptr,&writable,&exceptional,&deadline)>0&&FD_ISSET(control.s,&writable)&&!FD_ISSET(control.s,&exceptional),"positive control connect bound");
+          int error=0,n=sizeof(error);
+          require(getsockopt(control.s,SOL_SOCKET,SO_ERROR,reinterpret_cast<char*>(&error),&n)==0&&n==sizeof(error)&&error==0,"positive control connect result");
+        }else require(result==0,"positive loopback control");
+        sockaddr_in local{},remote{};int n=sizeof(local);
+        require(getsockname(control.s,reinterpret_cast<sockaddr*>(&local),&n)==0&&n==sizeof(local)&&exact_address(local,local),"positive control source tuple");
+        n=sizeof(remote);
+        require(getpeername(control.s,reinterpret_cast<sockaddr*>(&remote),&n)==0&&n==sizeof(remote)&&exact_address(remote,address),"positive control destination tuple");
+        fd_set readable;FD_ZERO(&readable);FD_SET(listener.s,&readable);timeval deadline{1,0};
+        require(select(0,&readable,nullptr,nullptr,&deadline)==1&&FD_ISSET(listener.s,&readable),"positive control accept bound");
+        sockaddr_in peer{},acceptedLocal{};n=sizeof(peer);
+        Sock accepted(accept(listener.s,reinterpret_cast<sockaddr*>(&peer),&n));
+        require(accepted.s!=INVALID_SOCKET&&n==sizeof(peer)&&exact_address(peer,local),"positive control accepted exact peer");
+        n=sizeof(acceptedLocal);
+        require(getsockname(accepted.s,reinterpret_cast<sockaddr*>(&acceptedLocal),&n)==0&&n==sizeof(acceptedLocal)&&exact_address(acceptedLocal,address),"positive control accepted exact destination");
+        assert_no_connection();
+    }
+
 };
 const std::vector<std::wstring> classpath={
     L"split/host/tsugi-redo-gate.jar",L"split/host/tsugi-redo-host.jar",L"split/host/tsugi-redo-inventory.jar",
@@ -218,15 +249,16 @@ struct RelayJoin {
     std::thread& input;std::thread& output;std::thread& errors;
     ~RelayJoin(){done.store(true);join_bounded(input);join_bounded(output);join_bounded(errors);}
 };
-void write_receipt(const fs::path& root,const std::wstring& mode,DWORD childPid,DWORD expected){
+void write_receipt(const fs::path& root,const std::wstring& mode,DWORD childPid,DWORD expected,const char* outcome){
     const auto pid=GetCurrentProcessId();
     auto path=root/L"worker-evidence"/(L"contained-receipt-"+std::to_wstring(pid)+L".json");
     Handle file(CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr));
     require(file.valid(),"fresh containment receipt");
     std::string m(mode.begin(),mode.end());
-    auto json="{\"schema\":1,\"mode\":\""+m+"\",\"proxyPid\":"+std::to_string(pid)+
+    auto json="{\"schema\":2,\"mode\":\""+m+"\",\"proxyPid\":"+std::to_string(pid)+
         ",\"javaPid\":"+std::to_string(childPid)+",\"actualExit\":"+std::to_string(expected)+
-        ",\"zeroCap\":true,\"lowNonAdmin\":true,\"exemptionAbsent\":true,\"loopbackDenied\":true,\"jobActiveZero\":true}";
+        ",\"zeroCap\":true,\"lowNonAdmin\":true,\"exemptionAbsent\":true,\"loopbackOutcome\":\""+outcome+
+        "\",\"positiveControlBefore\":true,\"positiveControlAfter\":true,\"noUnplannedConnection\":true,\"jobActiveZero\":true}";
     write_all(file.h,json.data(),(DWORD)json.size());
 }
 int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
@@ -267,8 +299,8 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
         bool reported=false;
         if(!bad.load()){
           const std::array<const char*, 3> phases={"main-entered","arguments-verified","target-dispatch"};
-          const std::array<const char*, 15> categories={"permission-getsockopt","permission-select",
-            "permission-no-detail","permission-socket","socket-other","denial-receipt",
+          const std::array<const char*, 16> categories={"permission-getsockopt","permission-select",
+            "permission-no-detail","permission-socket","socket-other","denial-receipt","bounded-timeout-receipt",
             "main-socket-timeout","main-socket-exception","main-target-exception","main-reflection-exception",
             "main-linkage-error","main-argument-error","main-state-error","main-security-error","main-other"};
           std::set<std::string> seen;
@@ -295,7 +327,8 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
             }
             for(auto marker:categories){
               const bool match=std::string(marker)=="denial-receipt"?
-                line=="REDO_QA_LOOPBACK_DENIED":line==std::string("REDO_QA_JAVA_FAILURE ")+marker;
+                line=="REDO_QA_LOOPBACK_DENIED":std::string(marker)=="bounded-timeout-receipt"?
+                line=="REDO_QA_LOOPBACK_BOUNDED_TIMEOUT":line==std::string("REDO_QA_JAVA_FAILURE ")+marker;
               if(match&&seen.insert(marker).second){std::fprintf(stderr,"REDO_QA_JAVA_OBSERVATION %s\n",marker);reported=true;}
             }
           }
@@ -330,12 +363,19 @@ int run(const fs::path& root,const std::wstring& mode,PSID user,PSID sid){
         throw;
     }
     require(!bad.load(),"all contained proxy streams completed");
-    // Authored stderr must be exactly the successful denial witness. No raw
+    // Authored stderr must be exactly one successful outcome witness. No raw
     // Java error messages, stack traces or paths are emitted to parent.
-    require(errorText=="REDO_QA_JAVA_PHASE main-entered\nREDO_QA_JAVA_PHASE arguments-verified\nREDO_QA_LOOPBACK_DENIED\nREDO_QA_JAVA_PHASE target-dispatch\n"||
-      errorText=="REDO_QA_JAVA_PHASE main-entered\r\nREDO_QA_JAVA_PHASE arguments-verified\r\nREDO_QA_LOOPBACK_DENIED\r\nREDO_QA_JAVA_PHASE target-dispatch\r\n","exact Java loopback denial receipt");
-    witness.assert_no_connection();assert_no_exemption(sid);bundle.recheck();bundle.verify_acl(user,sid);
-    write_receipt(root,mode,javaPid,denied?2:0);
+    const bool permission=errorText=="REDO_QA_JAVA_PHASE main-entered\nREDO_QA_JAVA_PHASE arguments-verified\nREDO_QA_LOOPBACK_DENIED\nREDO_QA_JAVA_PHASE target-dispatch\n"||
+      errorText=="REDO_QA_JAVA_PHASE main-entered\r\nREDO_QA_JAVA_PHASE arguments-verified\r\nREDO_QA_LOOPBACK_DENIED\r\nREDO_QA_JAVA_PHASE target-dispatch\r\n";
+    const bool timeout=errorText=="REDO_QA_JAVA_PHASE main-entered\nREDO_QA_JAVA_PHASE arguments-verified\nREDO_QA_LOOPBACK_BOUNDED_TIMEOUT\nREDO_QA_JAVA_PHASE target-dispatch\n"||
+      errorText=="REDO_QA_JAVA_PHASE main-entered\r\nREDO_QA_JAVA_PHASE arguments-verified\r\nREDO_QA_LOOPBACK_BOUNDED_TIMEOUT\r\nREDO_QA_JAVA_PHASE target-dispatch\r\n";
+    require(permission||timeout,"exact Java loopback outcome receipt");
+    // wait_redo already proved exact actual exit and naturally drained Job.
+    // A timeout becomes a no-connection witness only after the independent
+    // same listener/tuple positive control and empty accept queue.
+    witness.assert_no_connection();witness.positive_control();witness.assert_no_connection();
+    assert_no_exemption(sid);bundle.recheck();bundle.verify_acl(user,sid);
+    write_receipt(root,mode,javaPid,denied?2:0,permission?"permission-denied":"bounded-timeout");
     return denied?2:0;
 }
 }
