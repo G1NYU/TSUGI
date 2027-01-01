@@ -48,7 +48,8 @@ function Assert-ActiveFirewall {
       if($filter.count -ne 1){throw "Active firewall filter count mismatch: $($filter.name)=$($filter.count)"}
     }
     if($app[0].Program -ine $entry.path){throw 'Active firewall scope mismatch: Application.Program'}
-    Assert-AnyFirewallField 'Application.Package' $app[0].Package
+    # Package is an optional Store package SID; this exact desktop Program was verified above.
+    if(!(Test-UnrestrictedTransportField $app[0].Package)){throw 'Active firewall scope mismatch: Application.Package (expected empty or single Any)'}
     Assert-AnyFirewallField 'Address.LocalAddress' $addr[0].LocalAddress
     Assert-AnyFirewallField 'Address.RemoteAddress' $addr[0].RemoteAddress
     Assert-AnyFirewallField 'Port.Protocol' $port[0].Protocol
