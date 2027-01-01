@@ -35,22 +35,27 @@ fn main() -> anyhow::Result<()> {
     let same=cwd.is_absolute()&&redirected.is_absolute()&&cwd.to_str().zip(redirected.to_str()).is_some_and(|(a,b)|a.eq_ignore_ascii_case(b));
     ensure!(same,"probe LocalAppData not redirected to exact owned data");
     milestone(b"QA-PROBE env\n")?;
-    let file = fs::read(sentinel).is_err_and(|e| {
-        e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(5)
-    });
+    use std::io::ErrorKind;
+    match fs::read(sentinel) {
+        Err(e) if e.kind() == ErrorKind::PermissionDenied || e.raw_os_error() == Some(5) => (),
+        Ok(_) => std::process::exit(41),
+        Err(_) => std::process::exit(42),
+    }
     milestone(b"QA-PROBE file\n")?;
-    let network = TcpStream::connect_timeout(
+    match TcpStream::connect_timeout(
         &SocketAddr::from(([127, 0, 0, 1], port)),
         Duration::from_millis(700),
-    )
-    .is_err_and(|e| {
-        e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(10013)
-    });
+    ) {
+        Err(e) if e.kind() == ErrorKind::PermissionDenied || e.raw_os_error() == Some(10013) => (),
+        Ok(_) => std::process::exit(51),
+        Err(e) if e.kind() == ErrorKind::TimedOut => std::process::exit(52),
+        Err(e) if e.kind() == ErrorKind::ConnectionRefused => std::process::exit(53),
+        Err(_) => std::process::exit(54),
+    }
     milestone(b"QA-PROBE net\n")?;
-    ensure!(file && network, "sandbox access unexpectedly allowed");
     println!(
         "{}",
-        serde_json::json!({"protected_file_denied":file,"loopback_denied":network,"redirected_local_appdata":same,"qa_error_mode_inherited":inherited})
+        serde_json::json!({"protected_file_denied":true,"loopback_denied":true,"redirected_local_appdata":same,"qa_error_mode_inherited":inherited})
     );
     Ok(())
 }
