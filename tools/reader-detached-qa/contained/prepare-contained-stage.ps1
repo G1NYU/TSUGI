@@ -22,9 +22,21 @@ function Prepare-ContainedStage([string]$OwnedRoot,[string]$WorkerSid,[string]$P
   })
   if($Classpath.Count -ne 14 -or $FixtureClasses.Count -ne 3 -or $rows.Count -gt 2048 -or ($rows|Measure-Object -Property bytes -Sum).Sum -gt 512MB){throw 'Exact bounded contained stage expected'}
   $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+  $rowIndex=0
   foreach($row in $rows){
+    $rowIndex++
     $rel=[string]$row.path
-    if($rel -cnotmatch '^((jre|split|qa-classes)/)[A-Za-z0-9._+/-]{1,226}$' -or @($rel.Split('/')|Where-Object {$_ -in @('.','..','') -or $_.EndsWith('.')}).Count -or !$seen.Add($rel) -or $row.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $row.bytes -lt 0 -or $row.bytes -gt 256MB){throw 'Exact manifest row shape'}
+    # Keep all original shape/bound/uniqueness checks. The fixed field label,
+    # ordinal and manifest cohort identify a future failure without printing
+    # raw paths, hashes, exception text or worker data.
+    $cohort=if($rowIndex -le $JreRows.Count){'jre'}elseif($rowIndex -le $JreRows.Count+$Classpath.Count){'split'}else{'authored-class'}
+    $failure=$null
+    if($rel -cnotmatch '^((jre|split|qa-classes)/)[A-Za-z0-9._+/-]{1,226}$'){$failure='path-pattern'}
+    elseif(@($rel.Split('/')|Where-Object {$_ -in @('.','..','') -or $_.EndsWith('.')}).Count){$failure='path-component'}
+    elseif(!$seen.Add($rel)){$failure='duplicate-path'}
+    elseif($row.sha256 -cnotmatch '^[0-9a-f]{64}$'){$failure='hash-shape'}
+    elseif($row.bytes -lt 0 -or $row.bytes -gt 256MB){$failure='byte-bound'}
+    if($failure){throw "Exact manifest row shape: ordinal=$rowIndex cohort=$cohort field=$failure"}
     $source=Get-Item -LiteralPath (Join-Path $OwnedRoot $rel) -Force
     if($source.PSIsContainer -or ($source.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $source.Length -ne $row.bytes -or (Get-FileHash -LiteralPath $source.FullName).Hash.ToLowerInvariant() -cne $row.sha256){throw 'Exact original stage bytes'}
     $target=Join-Path $stage $rel
