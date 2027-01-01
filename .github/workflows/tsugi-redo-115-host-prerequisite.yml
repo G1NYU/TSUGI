@@ -1,0 +1,219 @@
+name: Exact TSUGI v1.1.15 Redo source-only prerequisite
+on:
+  push:
+    branches: [research/tsugi-redo-115-host-prerequisite]
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_SOURCE: '0f0ddfe76e368e8a0e689410b4bce43e5032a8a1'
+  PRODUCT_TREE: 'ab7650146dccf27631966a588abe5d88a888d786'
+  PRODUCT_PARENT: '87a465f03afaa042198d0bd6dad7d00520e0c2a1'
+  PUBLIC_BASE: '9b6ba26e4d35b3d7ba850907efcc5a0d04dce29e'
+jobs:
+  redo:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-redo-115-host-prerequisite' && github.event.head_commit.message == 'Build exact TSUGI v1.1.15 Redo source-only prerequisite [no release]'
+    outputs:
+      artifact_id: ${{ steps.redo_payload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.redo_payload.outputs.artifact-digest }}
+      manifest_sha: ${{ steps.stage.outputs.manifest_sha }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require exact reviewed host source and QA-only marker
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PRODUCT_SOURCE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_TREE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_PARENT" =~ ^[0-9a-f]{40}$ && "$PUBLIC_BASE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD^)" = "$PRODUCT_SOURCE"
+          test "$(git rev-parse "$PRODUCT_SOURCE^{tree}")" = "$PRODUCT_TREE"
+          test "$(git rev-parse "$PRODUCT_SOURCE^")" = "$PRODUCT_PARENT"
+          test "$(git show -s --format=%P HEAD)" = "$PRODUCT_SOURCE"
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/tsugi-redo-115-host-prerequisite.yml')"
+          test "$(git rev-parse HEAD:packages/desktop/scripts/read-runtime/redo-host/src/RedoHostTest.kt)" = b571729ebde8d31a4c0ca32434dabe7d5ce8a850
+          test "$(git rev-parse HEAD:packages/desktop/scripts/read-runtime/redo-host/src/RedoSessionProtocol.kt)" = c211110b7b4433723375462946cf3549bd29fd54
+          test "$(git rev-parse HEAD:packages/desktop/scripts/read-runtime/redo-host/src/RedoSourceSession.kt)" = 486fc85e53280f03926745d4d99ae98a459a75ea
+          test "$(git rev-parse HEAD:packages/desktop/core/src/read_redo_session.rs)" = d4de3d9d50faf838e370414089e1e6fb3cb3c3a6
+          git diff --exit-code "$PUBLIC_BASE" "$PRODUCT_SOURCE" -- pnpm-lock.yaml packages/desktop/Cargo.lock
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: Kotatsu-Redo/kotatsu-parsers-redo
+          ref: e933e8844f9bfd5d0efa8371e13fa2ecc0dbfbf0
+          path: redo-upstream
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Fetch exact final Reader runtime and verify its immutable contents
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $metadata=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/18260861785" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $metadata.id -ne 18260861785 -or $metadata.name -cne 'thin-native-callback-runtime-static' -or $metadata.size_in_bytes -ne 156131373 -or $metadata.digest -cne 'sha256:aedba0aea085f05ebf6f4e052a02ff45d87c7157517a1da6d171ba462c32a64a' -or $metadata.expired -or $metadata.workflow_run.id -ne 52797124786 -or $metadata.workflow_run.head_sha -cne 'ad08f42d0d565124f0895217c0539350be352b0a') {throw 'Wrong immutable runtime artifact'}
+          $zip=Join-Path $env:RUNNER_TEMP reader-runtime.zip
+          curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o $zip "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/18260861785/zip"
+          if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $zip).Length -ne 156131373 -or (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant() -cne 'aedba0aea085f05ebf6f4e052a02ff45d87c7157517a1da6d171ba462c32a64a') {throw 'Wrong runtime archive'}
+          $dir=Join-Path $env:RUNNER_TEMP reader-runtime
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir
+          if ((Get-FileHash -LiteralPath (Join-Path $dir manifest.json)).Hash.ToLowerInvariant() -cne 'fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345') {throw 'Wrong manifest'}
+      - name: Fetch and verify exact predecessor Redo artifact for passive inventory comparison
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $metadata=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/18266412740" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $metadata.id -ne 18266412740 -or $metadata.name -cne 'reader-redo-shared-jre' -or $metadata.size_in_bytes -ne 17365926 -or $metadata.digest -cne 'sha256:6c252334ef5556abc43bf7e41097187b5948179905a3d057963407758dce8a12' -or $metadata.expired -or $metadata.workflow_run.id -ne 52813513725 -or $metadata.workflow_run.head_sha -cne 'd28e5336ced1f844158520d434bb5781af17a388') {throw 'Wrong immutable prior Redo artifact'}
+          $zip=Join-Path $env:RUNNER_TEMP prior-redo.zip
+          curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o $zip "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/18266412740/zip"
+          if ($LASTEXITCODE -ne 0) {throw 'Prior artifact unavailable'}
+          python tools/reader-source-compat/stage-final-redo.py $zip "$env:RUNNER_TEMP/prior-redo" 17365926 '6c252334ef5556abc43bf7e41097187b5948179905a3d057963407758dce8a12' '5e2d7f8eb3c59399cfc0e836bc6614c62065d7465a0451058af2fe214b72f15f' 'd28e5336ced1f844158520d434bb5781af17a388' 52813513725
+          if ($LASTEXITCODE -ne 0) {throw 'Prior staging integrity check failed'}
+      - name: Fetch current accepted e933 artifact only for passive descriptor equality
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $metadata=gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/18328947971" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $metadata.id -ne 18328947971 -or $metadata.name -cne 'reader-redo-refresh-shared-jre' -or $metadata.size_in_bytes -ne 17979067 -or $metadata.digest -cne 'sha256:05e87b5621e0c69972001909f2a5735a5bae039e4566f9008aaa705c1af6a8c2' -or $metadata.expired -or $metadata.workflow_run.id -ne 52964438822 -or $metadata.workflow_run.head_sha -cne '8ccf555372b4611820a946aaf929179ce88f9c18') {throw 'Wrong current passive-only Redo inventory artifact'}
+          $zip=Join-Path $env:RUNNER_TEMP current-redo-passive.zip
+          curl.exe --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o $zip "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/18328947971/zip"
+          if ($LASTEXITCODE -ne 0) {throw 'Current passive artifact unavailable'}
+          python tools/reader-source-compat/stage-final-redo.py $zip "$env:RUNNER_TEMP/current-redo-passive" 17979067 '05e87b5621e0c69972001909f2a5735a5bae039e4566f9008aaa705c1af6a8c2' '676918f7396eb92e1308cb61c4c068928a00fbcd9ea8d5effcc9418463deea4a' '8ccf555372b4611820a946aaf929179ce88f9c18' 52964438822
+          if ($LASTEXITCODE -ne 0) {throw 'Current passive staging integrity check failed'}
+      - name: Compile exact new host overlay and prove actual shared Java runtime linkage and inventory
+        id: stage
+        run: |
+          $ErrorActionPreference='Stop'
+          $path='packages/desktop/scripts/stage-redo-candidate.ps1'
+          $tokens=$null; $errors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path).Path,[ref]$tokens,[ref]$errors)|Out-Null
+          if ($errors.Count) {throw ($errors|Out-String)}
+          $stage=New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/redo-stage"
+          & "./$path" -Upstream redo-upstream -Stage $stage.FullName -JreTools "$env:RUNNER_TEMP/reader-runtime" -PinnedRuntimeManifestSha256 'fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'
+          if ($LASTEXITCODE -ne 0) {throw 'Redo stage failed'}
+          if (@(Get-ChildItem -LiteralPath $stage.FullName).Count -ne 2) {throw 'Unexpected bundled payload'}
+          $manifest=(Get-FileHash -LiteralPath "$stage/reader-redo-source/PACKAGE-MANIFEST.json").Hash.ToLowerInvariant()
+          @{source_commit=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;upstream='e933e8844f9bfd5d0efa8371e13fa2ecc0dbfbf0';runtime_manifest_sha256='fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345';redo_manifest_sha256=$manifest;external_source_session=$false;legacy_server_download=$false} | ConvertTo-Json | Set-Content -LiteralPath "$stage/REDO-RECEIPT.json" -Encoding utf8
+          # Independently re-run the original linkage/inventory gate and compare
+          # its exact manifest to emitted bytes before marking success.
+          $verified=python packages/desktop/scripts/read-runtime/redo-package/verify_host_package.py "$stage/reader-redo" "$env:RUNNER_TEMP/reader-runtime/jre/bin/java.exe" "$env:RUNNER_TEMP/tsugi-redo-candidate-linkage"
+          if ($LASTEXITCODE -ne 0 -or ($verified -join "") -cne (Get-Content -LiteralPath "$stage/reader-redo-source/PACKAGE-MANIFEST.json" -Raw).Trim()) {throw 'Redo final linkage/manifest verification failed'}
+          $seen=@{}
+          foreach ($line in Get-Content -LiteralPath "$stage/reader-redo-source/SHA256SUMS.txt") {
+            if ($line -cnotmatch '^([0-9a-f]{64})  (kotatsu-redo-upstream.zip|tsugi-redo-host-source.zip|LICENSE|SOURCE.txt|PACKAGE-MANIFEST.json)$') {throw 'Unexpected corresponding source digest'}
+            if ($seen.ContainsKey($Matches[2])) {throw 'Duplicate source evidence row'}
+            $seen[$Matches[2]]=$true
+            if ((Get-FileHash -LiteralPath (Join-Path "$stage/reader-redo-source" $Matches[2])).Hash.ToLowerInvariant() -cne $Matches[1]) {throw 'Corresponding source hash disagrees'}
+          }
+          if ($seen.Count -ne 5 -or (Get-FileHash -LiteralPath "$stage/reader-redo-source/PACKAGE-MANIFEST.json").Hash.ToLowerInvariant() -cne $manifest) {throw 'Incomplete/mismatched final Redo manifest'}
+          $receipt=Get-Content -LiteralPath "$stage/REDO-RECEIPT.json" -Raw | ConvertFrom-Json
+          if ($receipt.redo_manifest_sha256 -cne $manifest -or $receipt.source_commit -cne $env:GITHUB_SHA -or $receipt.run -cne $env:GITHUB_RUN_ID -or $receipt.legacy_server_download -isnot [bool] -or $receipt.external_source_session -isnot [bool] -or $receipt.legacy_server_download -ne $false -or $receipt.external_source_session -ne $false) {throw 'Invalid Redo proof receipt'}
+          "manifest_sha=$manifest" | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+          Write-Host "REDO_SHARED_RUNTIME_GREEN $manifest"
+          exit 0
+      - name: Compare exact old and new compiled inventory identities without site traffic
+        run: |
+          $ErrorActionPreference='Stop'
+          python tools/reader-source-compat/redo_inventory_delta.py "$env:RUNNER_TEMP/prior-redo" "$env:RUNNER_TEMP/redo-stage" "$env:RUNNER_TEMP/reader-runtime/jre/bin/java.exe" "$env:RUNNER_TEMP/redo-inventory-delta.json"
+          if ($LASTEXITCODE -ne 0) {throw 'Exact compiled inventory lost a stable source identity; review delta'}
+      - name: Prove exact current e933 descriptors match the rebuilt host without site traffic
+        run: |
+          $ErrorActionPreference='Stop'
+          @'
+          import hashlib, json, os, pathlib, sys
+          sys.path.insert(0,"tools/reader-source-compat")
+          from redo_inventory_delta import read_inventory, summary, NEW
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          java = temp / "reader-runtime/jre/bin/java.exe"
+          current = read_inventory(temp / "current-redo-passive", java, NEW)
+          rebuilt = read_inventory(temp / "redo-stage", java, NEW)
+          if current != rebuilt:
+              raise ValueError("Rebuilt host changed current pinned source descriptors")
+          digest = hashlib.sha256(json.dumps(rebuilt,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode("utf-8")).hexdigest()
+          proof = {"revision":NEW,"summary":summary(rebuilt),"descriptor_map_sha256":digest,"exact_equal":True,"verifiedLiveReading":False}
+          (temp/"redo-current-inventory-proof.json").write_text(json.dumps(proof,indent=2),"utf-8")
+          print(json.dumps(proof))
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) {throw 'Exact current pinned inventory comparison failed'}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: redo-refresh-inventory-evidence
+          path: |
+            ${{ runner.temp }}/redo-inventory-delta.json
+            ${{ runner.temp }}/redo-current-inventory-proof.json
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: redo_payload
+        with:
+          name: reader-redo-115-host-prerequisite
+          path: ${{ runner.temp }}/redo-stage
+          if-no-files-found: error
+          retention-days: 7
+
+  authored-host:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-redo-115-host-prerequisite' && github.event.head_commit.message == 'Build exact TSUGI v1.1.15 Redo source-only prerequisite [no release]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require exact reviewed host source and QA-only marker
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PRODUCT_SOURCE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_TREE" =~ ^[0-9a-f]{40}$ && "$PRODUCT_PARENT" =~ ^[0-9a-f]{40}$ && "$PUBLIC_BASE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD^)" = "$PRODUCT_SOURCE"
+          test "$(git rev-parse "$PRODUCT_SOURCE^{tree}")" = "$PRODUCT_TREE"
+          test "$(git rev-parse "$PRODUCT_SOURCE^")" = "$PRODUCT_PARENT"
+          test "$(git show -s --format=%P HEAD)" = "$PRODUCT_SOURCE"
+          test "$(git diff --name-status HEAD^ HEAD)" = "$(printf 'A\t.github/workflows/tsugi-redo-115-host-prerequisite.yml')"
+          test "$(git rev-parse HEAD:packages/desktop/scripts/read-runtime/redo-host/src/RedoHostTest.kt)" = b571729ebde8d31a4c0ca32434dabe7d5ce8a850
+          test "$(git rev-parse HEAD:packages/desktop/scripts/read-runtime/redo-host/src/RedoSessionProtocol.kt)" = c211110b7b4433723375462946cf3549bd29fd54
+          test "$(git rev-parse HEAD:packages/desktop/scripts/read-runtime/redo-host/src/RedoSourceSession.kt)" = 486fc85e53280f03926745d4d99ae98a459a75ea
+          test "$(git rev-parse HEAD:packages/desktop/core/src/read_redo_session.rs)" = d4de3d9d50faf838e370414089e1e6fb3cb3c3a6
+          git diff --exit-code "$PUBLIC_BASE" "$PRODUCT_SOURCE" -- pnpm-lock.yaml packages/desktop/Cargo.lock
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: Kotatsu-Redo/kotatsu-parsers-redo
+          ref: e933e8844f9bfd5d0efa8371e13fa2ecc0dbfbf0
+          path: redo-upstream
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile exact production host overlay and run only intercepted authored fixtures
+        working-directory: redo-upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'e933e8844f9bfd5d0efa8371e13fa2ecc0dbfbf0'
+          host="$GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo-host"
+          ./gradlew --no-daemon --no-configure-on-demand --no-configuration-cache \
+            --init-script "$host/host-qa.gradle" "-PtsugiRedoHostSources=$host/src" \
+            test --tests 'org.tsugi.reader.redo.host.RedoHostTest' --tests 'org.tsugi.reader.redo.host.RedoPublicTransportTest' \
+              --tests 'org.koitharu.kotatsu.parsers.site.en.FlameComicsTest'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: redo-refresh-authored-fixture-evidence
+          path: redo-upstream/build/test-results/test/
+          if-no-files-found: warn
+          retention-days: 7
+
