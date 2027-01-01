@@ -697,6 +697,8 @@ mod tests {
         let cp_file = std::env::var_os("TSUGI_REDO_HOST_CLASSPATH_FILE").expect("staged classpath");
         let classpath = std::fs::read_to_string(cp_file).unwrap();
         let mut command = Command::new(java);
+        // Java 18+ requires this explicit test-only opt-in for the extra no-network guard.
+        if main_class == "NoNetworkProbe" { command.args(["-Djava.security.manager=allow", "-XX:-UsePerfData"]); }
         command.args(["-Xmx512m", "-Djava.awt.headless=true", "-cp"])
             .arg(classpath.trim_end_matches(['\r', '\n']))
             .arg(main_class).current_dir(&root.0)
@@ -710,6 +712,79 @@ mod tests {
             SessionOutcome::Data { data, image } => (data, image),
             SessionOutcome::Rejected(error) => panic!("unexpected host rejection: {error:?}"),
         }
+    }
+
+    #[cfg(feature = "native-reader")]
+    #[test]
+    #[ignore = "requires exact verified detached pack and authored no-network Java fixture"]
+    fn detached_pack_authored_decode_resume_and_reap() {
+        use sha2::{Digest, Sha256};
+        let root = FixtureDirectory::new();
+        let stopped = AtomicBool::new(false);
+        let start = || {
+            let mut cmd = fixture_command(&root, "NoNetworkProbe");
+            cmd.arg("session");
+            NativeSession::start(&mut cmd, "MANGADEX", &stopped).unwrap()
+        };
+        let pixel = |outcome: SessionOutcome, expected: &str| {
+            let (reply, bytes) = data(outcome);
+            assert!(matches!(reply, ReplyData::Image { ref mime, .. } | ReplyData::CoverImage { ref mime, .. } if mime == "image/png"));
+            assert_eq!(format!("{:x}", Sha256::digest(&bytes)), expected);
+            let image = image::load_from_memory(&bytes).unwrap();
+            assert_eq!((image.width(), image.height()), (16, 24));
+        };
+        let mut session = start();
+        assert!(matches!(data(session.request(SessionRequest::Ready, &stopped).unwrap()).0,
+            ReplyData::Ready { source } if source == "MANGADEX"));
+        let (ReplyData::Catalogue { items, .. }, _) = data(session.request(
+            SessionRequest::First { mode: CatalogueMode::Search, query: Some("Original".into()) }, &stopped).unwrap())
+            else { panic!("expected catalogue"); };
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "Original fixture");
+        let id = items[0].id.clone();
+        let (ReplyData::Details { title, chapters, .. }, _) = data(session.request(
+            SessionRequest::Details { id: id.clone() }, &stopped).unwrap())
+            else { panic!("expected details"); };
+        assert_eq!(title.id, id);
+        assert_eq!(chapters.len(), 1);
+        let chapter = chapters[0].id.clone();
+        let (ReplyData::Snapshot { saved }, _) = data(session.request(
+            SessionRequest::Snapshot { id: id.clone() }, &stopped).unwrap())
+            else { panic!("expected snapshot"); };
+        assert_eq!(saved.id, id);
+        pixel(session.request(SessionRequest::Cover { id: id.clone(), saved: None }, &stopped).unwrap(),
+            "72d59944c15fce649a275aa1eaea94fe396b63f6662bcf04d08e0c4caac63346");
+        let open = || SessionRequest::Chapter { manga_id: id.clone(), id: chapter.clone() };
+        let page = |index| SessionRequest::Page { chapter_id: chapter.clone(), index };
+        assert!(matches!(data(session.request(open(), &stopped).unwrap()).0, ReplyData::Chapter { count: 3, .. }));
+        pixel(session.request(page(0), &stopped).unwrap(),
+            "a2a0893c3bd37f2dca8d649a2415d1141f04a131428bd643b55b144cc9cf0ae5");
+        pixel(session.request(page(1), &stopped).unwrap(),
+            "8588d7bfe4e0df35a12141912862710e85200974d6a629293feb41f7e552f255");
+        assert!(matches!(session.request(page(3), &stopped).unwrap(), SessionOutcome::Rejected(_)));
+        data(session.request(SessionRequest::CloseChapter { id: chapter.clone() }, &stopped).unwrap());
+        assert!(matches!(session.request(page(0), &stopped).unwrap(), SessionOutcome::Rejected(_)));
+        data(session.request(SessionRequest::Shutdown, &stopped).unwrap());
+        let previous_pid = session.child.id();
+        assert!(session.child.try_wait().unwrap().is_some());
+        assert!(session.job.is_none());
+        assert_eq!(session.request(SessionRequest::Next, &stopped).unwrap_err(), CLOSED);
+        drop(session);
+
+        let mut second = start();
+        assert_ne!(second.child.id(), previous_pid);
+        assert!(matches!(data(second.request(SessionRequest::Ready, &stopped).unwrap()).0, ReplyData::Ready { source } if source == "MANGADEX"));
+        let (ReplyData::Details { title, chapters, .. }, _) = data(second.request(
+            SessionRequest::Restore { saved }, &stopped).unwrap())
+            else { panic!("expected restore"); };
+        assert_eq!(title.id, id);
+        assert_eq!(chapters[0].id, chapter);
+        assert!(matches!(data(second.request(open(), &stopped).unwrap()).0, ReplyData::Chapter { count: 3, .. }));
+        pixel(second.request(page(1), &stopped).unwrap(),
+            "8588d7bfe4e0df35a12141912862710e85200974d6a629293feb41f7e552f255");
+        data(second.request(SessionRequest::Shutdown, &stopped).unwrap());
+        assert!(second.child.try_wait().unwrap().is_some());
+        assert!(second.job.is_none());
     }
 
     #[test]

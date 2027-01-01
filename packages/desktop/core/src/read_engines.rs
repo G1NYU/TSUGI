@@ -251,6 +251,26 @@ pub fn project_suwayomi_inventory(value: serde_json::Value) -> Result<serde_json
 const REDO_REVISION: &str = "e933e8844f";
 pub(crate) const REDO_PACKAGE_REVISION: &str = "e933e8844f9bfd5d0efa8371e13fa2ecc0dbfbf0";
 const REDO_API_VERSION: u32 = 2;
+/// Native-owned inventory identity. The caller must have verified the selected
+/// host/contract/parser-pack file handles; inventory JSON never selects a pin.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RedoInventoryPin {
+    revision: &'static str,
+    expected_inventory: Option<(&'static str, usize, usize)>,
+}
+const BUNDLED_REDO_PIN: RedoInventoryPin = RedoInventoryPin {
+    revision: REDO_PACKAGE_REVISION, expected_inventory: None,
+};
+// Source-only integration seam; no launcher currently selects this pin.
+// These exact counts/hash were verified by the independent hosted pack producer.
+pub(crate) const DETACHED_REDO_PIN: RedoInventoryPin = RedoInventoryPin {
+    revision: "84b9c53dc83c8cbd5d6dfccb488cf47f45262714",
+    expected_inventory: Some(("0b83d8a56be873b03be0cf622cfd2cc633487cd17b38c9c95165281bef448c55", 1408, 390)),
+};
+impl RedoInventoryPin {
+    fn short_revision(self) -> &'static str { &self.revision[..10] }
+    pub(crate) fn revision(self) -> &'static str { self.revision }
+}
 const REDO_SOURCE_LIMIT: usize = 10_000;
 const REDO_OUTPUT_LIMIT: usize = 8 * 1024 * 1024 + 1; // JSON plus newline
 
@@ -309,8 +329,9 @@ pub(crate) enum RedoMatch<'a> {
 }
 
 // Only the bundled JVM inventory, never imported JSON, constructs a registry.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct RedoRegistry {
+    pin: RedoInventoryPin,
     nodes: Vec<RedoSourceWire>,
     ids: std::collections::BTreeMap<String, usize>,
     // Index just by host to bound the number of comparisons for an index
@@ -325,8 +346,8 @@ impl RedoRegistry {
 
     // Known limitations of exact reviewed upstream parser code, not a live health verdict.
     // Keep catalogue and detail access enabled; do not extend these claims to a future pin.
-    fn reviewed_page_limitation(row: &RedoSourceWire) -> Option<&'static str> {
-        if REDO_REVISION != "e933e8844f" || !Self::is_supported(row) { return None; }
+    fn reviewed_page_limitation(&self, row: &RedoSourceWire) -> Option<&'static str> {
+        if self.pin.revision() != REDO_PACKAGE_REVISION || !Self::is_supported(row) { return None; }
         match Self::id(row) {
             // WEBNEX blob cb7304422c.. requires evaluateJs for every chapter;
             // this desktop host intentionally does not implement that service.
@@ -393,7 +414,7 @@ impl RedoRegistry {
                 .map_err(|_| INVALID_INVENTORY)?;
             use sha2::{Digest, Sha256};
             node["sourceBinding"] = format!("{:x}", Sha256::digest(binding)).into();
-            if let Some(limitation) = Self::reviewed_page_limitation(row) {
+            if let Some(limitation) = self.reviewed_page_limitation(row) {
                 node["pageSupport"] = limitation.into();
             }
             if let Some(search) = row.supports_search {
@@ -402,22 +423,28 @@ impl RedoRegistry {
             Ok(node)
         }).collect::<Result<Vec<_>, &'static str>>()?;
         Ok(serde_json::json!({"engine":ReaderEngine::KotatsuRedo,"totalCount":nodes.len(),
-            "complete":true,"revision":REDO_PACKAGE_REVISION,"nodes":nodes}))
+            "complete":true,"revision":self.pin.revision(),"nodes":nodes}))
     }
 }
 
 /// Validate the bounded output of the separately pinned, native-owned JVM
 /// inventory command. Its metadata must remain distinct from pasted indexes.
 pub fn redo_registry(bytes: &[u8]) -> Result<RedoRegistry, &'static str> {
+    redo_registry_for_verified_pin(bytes, BUNDLED_REDO_PIN)
+}
+
+/// A future native detached-pack verifier passes only its own approved pin.
+/// The old bundled launcher retains the exact original path and pin.
+pub(crate) fn redo_registry_for_verified_pin(bytes: &[u8], pin: RedoInventoryPin) -> Result<RedoRegistry, &'static str> {
     if bytes.is_empty() || bytes.len() > REDO_OUTPUT_LIMIT { return Err(INVALID_INVENTORY); }
     let wire: RedoInventoryWire = serde_json::from_slice(bytes).map_err(|_| INVALID_INVENTORY)?;
     if wire.engine != ReaderEngine::KotatsuRedo || wire.api_version != REDO_API_VERSION
-        || wire.revision != REDO_REVISION || !wire.complete
+        || wire.revision != pin.short_revision() || !wire.complete
         || !(1..=REDO_SOURCE_LIMIT).contains(&wire.total_count)
         || wire.nodes.len() != wire.total_count {
         return Err(INVALID_INVENTORY);
     }
-    let mut registry = RedoRegistry::default();
+    let mut registry = RedoRegistry { pin, nodes: Vec::new(), ids: Default::default(), hosts: Default::default() };
     for row in wire.nodes {
         let ReaderIdentity::Source { engine: ReaderEngine::KotatsuRedo, ref id } = row.identity else {
             return Err(INVALID_INVENTORY);
@@ -437,6 +464,19 @@ pub fn redo_registry(bytes: &[u8]) -> Result<RedoRegistry, &'static str> {
             registry.hosts.entry(host.clone()).or_default().push(index);
         }
         registry.nodes.push(row);
+    }
+    if let Some((expected, count, broken)) = pin.expected_inventory {
+        use sha2::{Digest, Sha256};
+        if registry.nodes.len() != count || registry.nodes.iter().filter(|row| row.upstream_broken).count() != broken {
+            return Err(INVALID_INVENTORY);
+        }
+        let mut digest = Sha256::new();
+        // Producer's sources-map.tsv canonical sorted identity/broken flag rows.
+        for (id, index) in &registry.ids {
+            digest.update(id.as_bytes());
+            digest.update(if registry.nodes[*index].upstream_broken { b"\t1\n" } else { b"\t0\n" });
+        }
+        if format!("{:x}", digest.finalize()) != expected { return Err(INVALID_INVENTORY); }
     }
     Ok(registry)
 }
@@ -706,6 +746,43 @@ mod tests {
         assert_eq!(project(row.clone())["nodes"][0]["sourceBinding"],binding);
         row["domains"] = json!(["new.example.org","reader.example.org"]);
         assert_ne!(project(row)["nodes"][0]["sourceBinding"],binding);
+    }
+
+    #[test]
+    #[ignore = "requires actual no-network inventory from exact verified detached pack"]
+    fn actual_detached_pack_registry_matches_approved_identity() {
+        let path = std::env::var_os("TSUGI_REDO_DETACHED_INVENTORY_FILE").expect("staged private inventory");
+        let bytes = std::fs::read(path).unwrap();
+        assert!(redo_registry(&bytes).is_err(), "bundle path cannot accept detached inventory");
+        let registry = redo_registry_for_verified_pin(&bytes, DETACHED_REDO_PIN).unwrap();
+        let projected = registry.project().unwrap();
+        assert_eq!(projected["revision"], DETACHED_REDO_PIN.revision());
+        assert_eq!(projected["totalCount"], 1408);
+        assert!(registry.supports("MANGADEX"));
+    }
+
+    #[test]
+    fn redo_detached_registry_requires_selected_native_pin_and_exact_inventory() {
+        let row = redo_row("FIXTURE_EN","en","COMICS",false);
+        let mut raw = redo_envelope(vec![row.clone()]);
+        let previous = project_redo(&raw).unwrap();
+        raw["revision"] = json!(DETACHED_REDO_PIN.short_revision());
+        assert!(project_redo(&raw).is_err(), "wire cannot select a new pack");
+        let fixture_pin = RedoInventoryPin {
+            revision: DETACHED_REDO_PIN.revision(),
+            expected_inventory: Some(("f845134d1e499c739e780816373f05a7e4de2067a5e99deba6040417f53f8d83", 1, 0)),
+        };
+        let project = |raw: &Value, pin| redo_registry_for_verified_pin(&serde_json::to_vec(raw).unwrap(), pin)
+            .and_then(|registry| registry.project());
+        let next = project(&raw, fixture_pin).unwrap();
+        assert_eq!(next["revision"], DETACHED_REDO_PIN.revision());
+        assert_eq!(next["nodes"][0]["sourceBinding"], previous["nodes"][0]["sourceBinding"]);
+        assert!(project(&raw, DETACHED_REDO_PIN).is_err(), "short fixture cannot assert real pack inventory");
+        raw["nodes"][0]["upstreamBroken"] = json!(true);
+        assert!(project(&raw, fixture_pin).is_err());
+        raw["nodes"][0]["upstreamBroken"] = json!(false);
+        raw["nodes"][0]["identity"]["id"] = json!("OTHER_SOURCE");
+        assert!(project(&raw, fixture_pin).is_err(), "same-size different identity is rejected");
     }
 
     #[test]

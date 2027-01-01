@@ -1,0 +1,178 @@
+# Disposable standard-account test parent. Never run on a user PC.
+param([Parameter(Mandatory)][string]$Repo,[Parameter(Mandatory)][string]$Stage,
+      [Parameter(Mandatory)][string]$Runtime,[Parameter(Mandatory)][string]$Javac,
+      [Parameter(Mandatory)][string]$Output)
+$ErrorActionPreference='Stop';Set-StrictMode -Version Latest
+if(!$IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted'){throw 'Disposable hosted Windows CI only'}
+$principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+if(!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Elevated hosted parent required'}
+$repo=(Resolve-Path -LiteralPath $Repo).Path;$stage=(Resolve-Path -LiteralPath $Stage).Path;$runtime=(Resolve-Path -LiteralPath $Runtime).Path
+$scripts=Join-Path $repo 'tools/reader-detached-qa'
+if(Test-Path -LiteralPath $Output){throw 'Fresh evidence root required'};New-Item -ItemType Directory -Path $Output|Out-Null
+$r=Get-Content -LiteralPath "$stage/stage-receipt.json" -Raw|ConvertFrom-Json
+if($r.classpath.Count -ne 14 -or $r.pack.platform -cne 'win32'){throw 'Exact detached stage required'}
+$mf=Join-Path $runtime 'manifest.json'
+if((Get-FileHash -LiteralPath $mf).Hash.ToLowerInvariant() -cne 'fe65024d37555607e21678d7b90b156bb90a6e84d28b1f39f4f58eaa57899345'){throw 'Exact accepted shared JRE manifest required'}
+$m=Get-Content -LiteralPath $mf -Raw|ConvertFrom-Json
+$entropy=[Guid]::NewGuid().ToString('N');$name='tsugired'+$entropy.Substring(0,10)
+$root=Join-Path $env:SystemDrive "TSUGI-REDO-QA-$entropy"
+$worker=$null;$user=$null;$owned=$false;$rules=@();$success=$false;$terminal=$null
+function Assert-ActiveFirewall {
+  if($rules.Count -ne 2){throw "Exact two active program blocks required"}
+  $profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)
+  if($profiles.Count -ne 3 -or @(Compare-Object @("Domain","Private","Public") @($profiles.Name)).Count -ne 0 -or @($profiles|Where-Object {$_.Enabled -ne "True"}).Count -ne 0){throw "Hosted active firewall profile not enabled"}
+  foreach($entry in $rules){
+    $matches=@(Get-NetFirewallRule -PolicyStore ActiveStore -Name $entry.name -ErrorAction Stop)
+    if($matches.Count -ne 1){throw 'Expected one active exact program block'}
+    $rule=$matches[0]
+    if($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block' -or $rule.Direction -ne 'Outbound' -or $rule.Profile -ne 'Any'){throw 'Active firewall scope mismatch'}
+    $app=@(Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule)
+    $addr=@(Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $rule)
+    $port=@(Get-NetFirewallPortFilter -AssociatedNetFirewallRule $rule)
+    $service=@(Get-NetFirewallServiceFilter -AssociatedNetFirewallRule $rule)
+    $interface=@(Get-NetFirewallInterfaceFilter -AssociatedNetFirewallRule $rule)
+    $ifaceType=@(Get-NetFirewallInterfaceTypeFilter -AssociatedNetFirewallRule $rule)
+    if($app.Count -ne 1 -or $app[0].Program -ine $entry.path -or $app[0].Package -ne 'Any' -or
+       $addr.Count -ne 1 -or @($addr[0].LocalAddress).Count -ne 1 -or $addr[0].LocalAddress -ne 'Any' -or @($addr[0].RemoteAddress).Count -ne 1 -or $addr[0].RemoteAddress -ne 'Any' -or
+       $port.Count -ne 1 -or $port[0].Protocol -ne 'Any' -or $port[0].LocalPort -ne 'Any' -or $port[0].RemotePort -ne 'Any' -or $port[0].IcmpType -ne 'Any' -or
+       $service.Count -ne 1 -or $service[0].Service -ne 'Any' -or $interface.Count -ne 1 -or @($interface[0].InterfaceAlias).Count -ne 1 -or $interface[0].InterfaceAlias -ne 'Any' -or
+       $ifaceType.Count -ne 1 -or @($ifaceType[0].InterfaceType).Count -ne 1 -or $ifaceType[0].InterfaceType -ne 'Any'){throw 'Active firewall program/address/port/service/interface scope narrowed'}
+  }
+}
+function Assert-OwnedTreePlain([string]$OwnedRoot) {
+  $stack=[Collections.Generic.Stack[string]]::new();$stack.Push($OwnedRoot)
+  while($stack.Count -gt 0){
+    $dir=Get-Item -LiteralPath ($stack.Pop()) -Force
+    if(!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Owned cleanup directory is a reparse point/non-directory'}
+    foreach($item in (Get-ChildItem -LiteralPath $dir.FullName -Force)){
+      if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Owned cleanup tree has a reparse point'}
+      if($item.PSIsContainer){$stack.Push($item.FullName);continue}
+      $links=@(& fsutil.exe hardlink list $item.FullName)
+      if($LASTEXITCODE -ne 0 -or @($links|Where-Object {$_.Trim()}).Count -ne 1){throw 'Owned cleanup file has unknown or multiple hardlinks'}
+    }
+  }
+}
+function Assert-NoOwnedProcesses([string]$Account,[string]$ExpectedSid,[string]$OwnedRoot,[string]$Java,[string]$NativeExe){
+  $processes=@(Get-CimInstance Win32_Process|Where-Object {$_.ExecutablePath -ieq $Java -or $_.ExecutablePath -ieq $NativeExe -or ($_.CommandLine -like "*$OwnedRoot*" -and $_.ProcessId -ne $PID)})
+  if($processes.Count -ne 0 -or @(Get-Process -IncludeUserName|Where-Object {$_.UserName -ieq $Account}).Count -ne 0){throw 'Owned SID account or fixture process still active'}
+  # The elevated hosted parent also queries native owner SID for visible
+  # processes, including any whose account lookup changed after removal.
+  foreach($process in (Get-CimInstance Win32_Process)){
+    try{$owner=Invoke-CimMethod -InputObject $process -MethodName GetOwnerSid -ErrorAction Stop}catch{continue}
+    if($owner.ReturnValue -eq 0 -and $owner.Sid -ceq $ExpectedSid){throw 'Exact disposable SID still owns a process'}
+  }
+
+}
+try {
+  $password=ConvertTo-SecureString (([Guid]::NewGuid().ToString('N'))+'aA!9') -AsPlainText -Force
+  $user=New-LocalUser -Name $name -Password $password -Description 'Disposable TSUGI detached Reader authored QA'
+  $sid=$user.SID.Value
+  $users=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-545');$admins=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+  if(@(Get-LocalGroupMember -SID $users|Where-Object {$_.SID.Value -ceq $sid}).Count -eq 0){Add-LocalGroupMember -SID $users -Member $user}
+  if(@(Get-LocalGroupMember -SID $admins|Where-Object {$_.SID.Value -ceq $sid}).Count -ne 0){throw 'Standard user unexpectedly elevated'}
+  if(Test-Path -LiteralPath $root){throw 'Disposable root reused'};New-Item -ItemType Directory -Path $root|Out-Null;$owned=$true
+  & icacls.exe $root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*${sid}:(OI)(CI)RX"|Out-Null
+  if($LASTEXITCODE -ne 0){throw 'Disposable root ACL failed'}
+  foreach($d in @('worker-temp','worker-evidence')){New-Item -ItemType Directory -Path (Join-Path $root $d)|Out-Null;& icacls.exe (Join-Path $root $d) /grant:r "*${sid}:(OI)(CI)M"|Out-Null;if($LASTEXITCODE -ne 0){throw 'Private worker root ACL failed'}}
+  # Only exact copied JRE, split stage and authored QA sources/test binary. No
+  # Suwayomi/Mihon server, additional host, or user profile is copied.
+  Copy-Item -LiteralPath "$runtime/jre" -Destination $root -Recurse
+  $jreRows=@($m.files|Where-Object {$_.path -clike 'jre/*'})
+  if($jreRows.Count -eq 0 -or @(Get-ChildItem -LiteralPath "$root/jre" -File -Recurse).Count -ne $jreRows.Count){throw 'Copied JRE file count'}
+  foreach($f in $jreRows){
+    $path=Get-Item -LiteralPath (Join-Path $root $f.path)
+    if($path.PSIsContainer -or ($path.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $path.Length -ne $f.bytes -or (Get-FileHash -LiteralPath $path.FullName).Hash.ToLowerInvariant() -cne $f.sha256){throw 'Copied JRE bytes differ'}
+  }
+  $java=Join-Path $root 'jre/bin/java.exe'
+  Copy-Item -LiteralPath $stage -Destination "$root/split" -Recurse
+  $copy=Join-Path $root 'split'
+  if(@(Get-ChildItem -LiteralPath $copy -File -Recurse).Count -ne 15){throw 'Unexpected copied split files'}
+  $stageHash=(Get-FileHash -LiteralPath "$stage/stage-receipt.json").Hash.ToLowerInvariant()
+  if((Get-FileHash -LiteralPath "$copy/stage-receipt.json").Hash.ToLowerInvariant() -cne $stageHash){throw 'Copied stage receipt changed'}
+  $cp=@(foreach($row in $r.classpath){$file=Get-Item -LiteralPath (Join-Path $copy $row.path);if($file.Length -ne $row.bytes -or (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant() -cne $row.sha256){throw 'Copied split bytes differ'};$file.FullName})
+  # The compiler is pinned build tooling, never the runtime under test.
+  $classes=Join-Path $root 'qa-classes';New-Item -ItemType Directory -Path $classes|Out-Null
+  & $Javac -proc:none --release 17 -encoding UTF-8 -cp ($cp -join ';') -d $classes "$scripts/NoNetworkProbe.java" "$scripts/DetachedOfflineSessionMain.java" "$repo/packages/desktop/scripts/read-runtime/redo-package/PackageLinkage.java"
+  if($LASTEXITCODE -ne 0){throw 'Exact authored Java fixture compile failed'}
+  $fixtureClasses=@(Get-ChildItem -LiteralPath $classes -File -Recurse|ForEach-Object {@{path=[IO.Path]::GetRelativePath($classes,$_.FullName);sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}})
+  if($fixtureClasses.Count -ne 4){throw 'Expected four exact test-only authored classes'}
+  Push-Location (Join-Path $repo 'packages/desktop')
+  try {
+    $messages=cargo test --locked -p aiostreams-desktop-core --features native-reader --lib --no-run --message-format json-render-diagnostics
+    if($LASTEXITCODE -ne 0){$messages|ForEach-Object {try {$msg=$_|ConvertFrom-Json;if($msg.reason -eq 'compiler-message' -and $msg.message.level -eq 'error'){$msg.message.rendered|Write-Host}}catch{}};throw 'Native Reader test compile failed'}
+    $bins=@($messages|ForEach-Object {try {$_|ConvertFrom-Json}catch{}}|Where-Object {$_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'aiostreams_desktop_core' -and $_.profile.test -eq $true -and $_.executable})
+    if($bins.Count -ne 1){throw 'Expected one native core test executable'}
+    $original=[string]$bins[0].executable
+  }finally{Pop-Location}
+  $exe=Join-Path $root 'native-tests.exe';Copy-Item -LiteralPath $original -Destination $exe
+  $testHash=(Get-FileHash -LiteralPath $original).Hash.ToLowerInvariant()
+  if((Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant() -cne $testHash){throw 'Exact native test executable copy mismatch'}
+  Copy-Item -LiteralPath "$scripts/windows-qa.ps1" -Destination "$root/worker.ps1"
+  # Both copied runtime executable and native test executable blocked before
+  # any probe or test starts. Firewall remains on if cleanup uncertain.
+  foreach($path in @($java,$exe)){
+    $rule=New-NetFirewallRule -DisplayName ('TSUGI detached QA block '+[Guid]::NewGuid().ToString('N')) -PolicyStore PersistentStore -Direction Outbound -Program $path -Action Block -Profile Any -Enabled True
+    $rules+=@(@{name=$rule.Name;path=$path})
+    if($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block' -or $rule.Direction -ne 'Outbound' -or (Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule).Program -ine $path){throw 'Exact no-egress firewall could not be verified'}
+  }
+  Assert-ActiveFirewall
+  $parentSession=[Diagnostics.Process]::GetCurrentProcess().SessionId
+  $inputPath=Join-Path $root 'input.json'
+  @{schema=1;root=$root;sid=$sid;parentSession=$parentSession;stageReceiptSha256=$stageHash;testSha256=$testHash;javaSha256=(Get-FileHash -LiteralPath $java).Hash.ToLowerInvariant();fixtureClasses=$fixtureClasses}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath $inputPath -Encoding utf8
+  $credential=[System.Management.Automation.PSCredential]::new("$env:COMPUTERNAME\$name",$password)
+  Assert-ActiveFirewall
+  $worker=Start-Process -FilePath (Get-Command pwsh).Source -ArgumentList @('-NoLogo','-NoProfile','-File',('"'+"$root/worker.ps1"+'"'),'-InputFile',('"'+$inputPath+'"')) -Credential $credential -LoadUserProfile -WorkingDirectory $root -PassThru
+  # Observe the actual OS-loaded profile while the exact standard worker runs.
+  $observed=$null
+  for($i=0;$i -lt 80 -and !$worker.HasExited;$i++){
+    $rows=@(Get-CimInstance Win32_UserProfile|Where-Object {$_.SID -ceq $sid -and $_.Loaded -and !$_.Special})
+    if($rows.Count -eq 1){$observed=$rows[0];break}
+    Start-Sleep -Milliseconds 250
+  }
+  if(!$observed){throw 'Could not verify actual loaded standard SID profile while worker running'}
+  $profileKey="HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid"
+  $profileRecord=Get-ItemProperty -LiteralPath $profileKey
+  $profilePath=[IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables([string]$profileRecord.ProfileImagePath))
+  if([IO.Path]::GetFullPath([string]$observed.LocalPath) -ine $profilePath -or !(Test-Path -LiteralPath "Registry::HKEY_USERS\$sid") -or !(Test-Path -LiteralPath $profilePath -PathType Container)){throw 'Standard SID actual profile identity mismatch'}
+  if(!$worker.WaitForExit(480000)){throw 'Standard worker timeout; retain disposable root and firewall'}
+  Assert-ActiveFirewall
+  if($worker.ExitCode -ne 0){throw 'Standard worker failed'}
+  if((Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant() -cne $testHash -or (Get-FileHash -LiteralPath "$copy/stage-receipt.json").Hash.ToLowerInvariant() -cne $stageHash){throw 'Worker immutable binary/receipt changed'}
+  foreach($row in $r.classpath){$file=Get-Item -LiteralPath (Join-Path $copy $row.path);if($file.Length -ne $row.bytes -or (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant() -cne $row.sha256){throw 'Worker split bytes changed'}}
+  foreach($f in $jreRows){$file=Get-Item -LiteralPath (Join-Path $root $f.path);if($file.Length -ne $f.bytes -or (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant() -cne $f.sha256){throw 'Worker JRE changed'}}
+  foreach($f in $fixtureClasses){if((Get-FileHash -LiteralPath (Join-Path $classes $f.path)).Hash.ToLowerInvariant() -cne $f.sha256){throw 'Worker authored fixture changed'}}
+
+  $proof=Get-Content -LiteralPath "$root/worker-evidence/qa-receipt.json" -Raw|ConvertFrom-Json
+  if($proof.sid -cne $sid -or $proof.admin -or !$proof.profileLoaded -or $proof.actualProfile -ine $profilePath -or !$proof.nativeRegistry -or !$proof.nativeAuthoredDecodeResume -or !$proof.workerTempEmpty -or $proof.liveProviderRequests -or $proof.productionActivation -or $proof.testSha256 -cne $testHash -or $proof.stageReceiptSha256 -cne $stageHash){throw 'Missing exact genuine standard-worker proof'}
+  Assert-NoOwnedProcesses "$env:COMPUTERNAME\$name" $sid $root $java $exe
+  if(@(Get-ChildItem -LiteralPath "$root/worker-temp" -Force).Count -ne 0){throw 'Actual worker temp cleanup not verified'}
+  # Export only fixed stage proof and authored test logs; raw inventory, classpath,
+  # input, user profile and private paths are not deliverable artifacts.
+  foreach($f in @('qa-receipt.json','baseline-registry.stdout.log','baseline-registry.stderr.log','actual-registry.stdout.log','actual-registry.stderr.log','actual-session.stdout.log','actual-session.stderr.log')){Copy-Item -LiteralPath "$root/worker-evidence/$f" -Destination $Output}
+  Copy-Item -LiteralPath "$copy/stage-receipt.json" -Destination $Output
+  $profileRows=@(Get-CimInstance Win32_UserProfile|Where-Object {$_.SID -ceq $sid})
+  for($i=0;$i -lt 20 -and @($profileRows|Where-Object Loaded).Count -ne 0;$i++){Start-Sleep -Milliseconds 500;$profileRows=@(Get-CimInstance Win32_UserProfile|Where-Object {$_.SID -ceq $sid})}
+  if($profileRows.Count -ne 1 -or @($profileRows|Where-Object {$_.Loaded -or $_.Special -or [IO.Path]::GetFullPath([string]$_.LocalPath) -ine $profilePath}).Count -ne 0 -or (Test-Path -LiteralPath "Registry::HKEY_USERS\$sid")){throw 'Worker profile still loaded/special/changed'}
+  foreach($p in $profileRows){$p|Remove-CimInstance -ErrorAction Stop}
+  Remove-LocalUser -SID $user.SID -ErrorAction Stop
+  if(@(Get-CimInstance Win32_UserProfile|Where-Object {$_.SID -ceq $sid}).Count -ne 0 -or @(Get-LocalUser|Where-Object {$_.SID.Value -ceq $sid}).Count -ne 0 -or (Test-Path -LiteralPath $profileKey) -or (Test-Path -LiteralPath "Registry::HKEY_USERS\$sid") -or (Test-Path -LiteralPath $profilePath)){throw 'Exact standard profile/account not removed'}
+  Assert-NoOwnedProcesses "$env:COMPUTERNAME\$name" $sid $root $java $exe
+  Assert-OwnedTreePlain $root
+  Assert-ActiveFirewall
+  Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop
+  if(Test-Path -LiteralPath $root){throw 'Owned fixture root remains'}
+  $terminal=@{schema=1;source=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;actualStandardToken=$true;allChildProcessesReaped=$true;disposableRootRemoved=$true;disposableAccountProfileRemoved=$true;workerProofSha256=(Get-FileHash -LiteralPath "$Output/qa-receipt.json").Hash.ToLowerInvariant();noNetworkFirewallVerified=$true;productionActivation=$false}
+  $success=$true
+}finally{
+  if($success){
+    foreach($entry in $rules){
+      Remove-NetFirewallRule -PolicyStore PersistentStore -Name $entry.name -ErrorAction Stop
+      foreach($store in @('PersistentStore','ActiveStore')){
+        if(@(Get-NetFirewallRule -PolicyStore $store -ErrorAction Stop|Where-Object {$_.Name -ceq $entry.name}).Count -ne 0){throw 'Exact firewall rule deletion not verified'}
+      }
+    }
+  }else{Write-Host 'Retaining disposable root/account/firewall until runner teardown: complete cleanup not verified.'}
+}
+if(!$success -or !$terminal){throw 'No terminal cleanup proof'}
+$terminal.firewallRulesRemoved=$true
+$terminal|ConvertTo-Json|Set-Content -LiteralPath "$Output/parent-receipt.json" -Encoding utf8
