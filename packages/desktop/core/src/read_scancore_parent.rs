@@ -8,6 +8,9 @@ use serde_json::{Value,json};
 use sha2::{Digest,Sha256};
 use std::sync::atomic::{AtomicBool,Ordering};
 
+#[path="read_scancore_factory.rs"]
+pub(crate) mod factory;
+
 const CHANGED:&str="Reading session changed. Open the chapter again.";
 const UNAVAILABLE:&str="This page has no reviewed native media origin.";
 const CANCELLED:&str="Reader request cancelled.";

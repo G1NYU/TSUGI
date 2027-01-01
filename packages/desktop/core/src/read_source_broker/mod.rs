@@ -159,6 +159,15 @@ fn public_url(raw: &str) -> Result<Url, Failure> {
         !domain(host) { return Err(Failure::Rejected); }
     Ok(url)
 }
+/// Parse a declared source base for dormant Scancore factory identity only.
+/// This grants no network route. The existing broker still independently
+/// pins public DNS, exact approved path, headers and bounded response.
+pub(crate) fn scancore_declared_base(raw:&str)->Result<(String,String),Failure>{
+    let url=public_url(raw)?;
+    let origin=url.origin().ascii_serialization();
+    if url.query().is_some()||!(raw==url.as_str()||raw==origin&&url.path()=="/"){return Err(Failure::Rejected)}
+    Ok((origin,url.path().to_owned()))
+}
 const MAX_REPOSITORY_INDEX:usize=8*1024*1024;
 /// Native metadata inspection only: caller has confirmed this exact direct
 /// repository origin before transfer. No extension route, auth or delegation.

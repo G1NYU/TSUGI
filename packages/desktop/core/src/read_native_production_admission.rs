@@ -30,6 +30,16 @@ impl NativeLaunchProof<'_>{
     pub(crate) fn jar_path(&self)->&Path{self.path}
     pub(crate) fn jar_file(&self)->&File{self.file}
 }
+/// Dormant Scancore input from the exact current activated Native Reader
+/// registry record. It borrows the original no-write/no-delete held JAR.
+pub(crate) struct ScancoreRegistryProof<'a>{
+    launch:NativeLaunchProof<'a>,repo:String,sources:std::collections::BTreeMap<String,(String,String)>,
+}
+impl ScancoreRegistryProof<'_>{
+    pub(crate) fn launch(&self)->&NativeLaunchProof<'_>{&self.launch}
+    pub(crate) fn repo(&self)->&str{&self.repo}
+    pub(crate) fn sources(&self)->&std::collections::BTreeMap<String,(String,String)>{&self.sources}
+}
 /// User approved the exact passively verified candidate. The original held
 /// file/root remain pinned while the isolated host validates its factory.
 pub(crate) struct ApprovedPassiveArtifact{passive:PassiveArtifact,consent:AdmissionConsent,id:LaunchIdentity,policy_catalog_digest:[u8;32]}
@@ -343,6 +353,26 @@ impl NativeReaderState{
         let id=LaunchIdentity{generation:review_token()?,package,signer:old.signer,sha,size,version:old.metadata.version,
             code:old.code,entrypoint,source_ids,requested_source:Some(source_id)};
         Ok(ActiveArtifact{owner:self.instance,repo:old.repo,id,jar,root,path,policy})
+    }
+    /// Re-read current registered signer, package version/bytes/source IDs and
+    /// declared language/home from the exact installed metadata snapshot.
+    /// No source-origin grant, database mutation or process launch here.
+    #[allow(dead_code)]
+    pub(crate) fn scancore_registry_proof<'a>(&self,artifact:&'a mut ActiveArtifact,
+        descriptor:&PolicyDescriptor)->Result<ScancoreRegistryProof<'a>>{
+        self.validate_active_permission(artifact,descriptor)?;
+        let source_id=artifact.id.requested_source.as_deref().ok_or(NOT_READY)?;
+        let (package,old,entrypoint,source_ids)=active_record(self,source_id)?;
+        if package!=artifact.id.package||old.repo!=artifact.repo||old.signer!=artifact.id.signer
+            ||old.sha!=artifact.id.sha||old.code!=artifact.id.code||old.metadata.version!=artifact.id.version
+            ||entrypoint!=artifact.id.entrypoint||source_ids!=artifact.id.source_ids
+            ||source_id!=descriptor.source().to_string(){return Err(NOT_READY)}
+        let sources=old.metadata.sources.iter().map(|s|(s.id.clone(),(s.language.clone(),s.home.clone())))
+            .collect::<std::collections::BTreeMap<_,_>>();
+        if sources.len()!=source_ids.len()||sources.keys().ne(source_ids.iter()){return Err(NOT_READY)}
+        let repo=artifact.repo.clone();
+        let launch=artifact.launch_proof()?;
+        Ok(ScancoreRegistryProof{launch,repo,sources})
     }
     /// Before each operation/callback grant, use the currently trusted exact
     /// descriptor and recheck durable permission. On failure native actor
