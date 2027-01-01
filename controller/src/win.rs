@@ -15,7 +15,7 @@ use std::{
     },
     path::{Path, PathBuf},
     ptr::{null, null_mut},
-    sync::atomic::{AtomicU8,Ordering},
+    sync::atomic::{AtomicU8,AtomicUsize,Ordering},
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -579,9 +579,79 @@ fn probe_payload<'a>(mut bytes:&'a [u8],progress:&AtomicU8)->Result<&'a [u8]>{
     ensure!(bytes.len()<=1024,"probe output bound");
     for (i,marker) in PROBE_MARKERS.iter().enumerate(){
         bytes=bytes.strip_prefix(*marker).context("probe milestone sequence")?;
-        progress.store((i+1) as u8,Ordering::Release);
+        progress.fetch_max((i+1) as u8,Ordering::Release);
     }
     Ok(bytes)
+}
+// Only the exact pinned QA probe uses this trace. The worker's original
+// binary pipe protocol is untouched. No raw child bytes leave this process.
+#[derive(Default)]
+struct ProbeTrace {
+    phase:AtomicU8,
+    pipe:AtomicU8,
+    bytes:AtomicUsize,
+}
+impl ProbeTrace{
+    fn pipe_state(&self)->&'static str{
+        match self.pipe.load(Ordering::Acquire){
+            0=>"not-started",1=>"reading",2=>"eof",3=>"io-error",4=>"oversize",_=>"unknown"
+        }
+    }
+    fn byte_state(&self)->&'static str{
+        match self.bytes.load(Ordering::Acquire){0=>"empty",1..=14=>"partial",15..=1024=>"received",_=>"oversize"}
+    }
+}
+fn read_probe_output(mut reader:File,trace:&ProbeTrace)->Result<Vec<u8>>{
+    trace.pipe.store(1,Ordering::Release);
+    let mut bytes=Vec::new();let mut buf=[0u8;128];
+    loop{
+        match reader.read(&mut buf){
+            Ok(0)=>{trace.pipe.store(2,Ordering::Release);break;}
+            Ok(n)=>{
+                if bytes.len()+n>1024{
+                    trace.bytes.store(1025,Ordering::Release);
+                    trace.pipe.store(4,Ordering::Release);
+                    bail!("probe output bound");
+                }
+                bytes.extend_from_slice(&buf[..n]);trace.bytes.store(bytes.len(),Ordering::Release);
+                let _=probe_payload(&bytes,&trace.phase); // partial prefix is not success
+            }
+            Err(e)=>{trace.pipe.store(3,Ordering::Release);return Err(e.into());}
+        }
+    }
+    Ok(probe_payload(&bytes,&trace.phase)?.to_vec())
+}
+fn cpu_bucket(kernel:FILETIME,user:FILETIME)->&'static str{
+    fn ticks(t:FILETIME)->u64{(u64::from(t.dwHighDateTime)<<32)|u64::from(t.dwLowDateTime)}
+    match ticks(kernel).saturating_add(ticks(user)){
+        0=>"zero",1..=99_999=>"lt10ms",100_000..=999_999=>"lt100ms",
+        1_000_000..=9_999_999=>"lt1s",_=>"ge1s"
+    }
+}
+unsafe fn cpu_sample(handle:HANDLE,primary_thread:bool)->&'static str{
+    unsafe{
+        let(mut created,mut exited,mut kernel,mut user)=(zeroed(),zeroed(),zeroed(),zeroed());
+        let ok=if primary_thread{GetThreadTimes(handle,&mut created,&mut exited,&mut kernel,&mut user)}
+            else{GetProcessTimes(handle,&mut created,&mut exited,&mut kernel,&mut user)};
+        if ok==0{"unavailable"}else{cpu_bucket(kernel,user)}
+    }
+}
+unsafe fn handle_state(handle:HANDLE,primary_thread:bool)->&'static str{
+    unsafe{
+        let mut code=0;
+        let ok=if primary_thread{GetExitCodeThread(handle,&mut code)}else{GetExitCodeProcess(handle,&mut code)};
+        if ok==0{"unknown"}else if code==259{"active"}else{"exited"}
+    }
+}
+unsafe fn checkpoint_job(job:HANDLE)->&'static str{
+    unsafe{
+        let mut info:JOBOBJECT_BASIC_ACCOUNTING_INFORMATION=zeroed();
+        let ok=QueryInformationJobObject(job,JobObjectBasicAccountingInformation,
+            (&mut info as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
+            size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,null_mut());
+        if ok==0{"unknown"}else if info.ActiveProcesses==1&&info.TotalProcesses==1{"one-active"}
+        else if info.ActiveProcesses==0&&info.TotalProcesses==1{"one-exited"}else{"other"}
+    }
 }
 fn launch<T: Send + 'static>(
     exe: &Path,
@@ -595,7 +665,7 @@ fn launch<T: Send + 'static>(
     grants: &Path,
     user:&StandardUserPaths,
     sentinel:&Path,
-    probe_progress:Option<&AtomicU8>,
+    probe_progress:Option<&ProbeTrace>,
 ) -> Result<Option<T>> {
     ensure!(
         expected_sha.len() == 64
@@ -700,6 +770,27 @@ fn launch<T: Send + 'static>(
         let resumed=previous_suspend==1;
         let wait=if resumed{WaitForSingleObject(proc.0,5000)}else{WAIT_FAILED};
         let completed=resumed&&wait==WAIT_OBJECT_0;
+        // A timeout is irrevocably a failure. Only the exact trusted probe,
+        // not a source worker, can be observed for another bounded 8 seconds
+        // when there was no first marker and the exact Job is still owned.
+        // Never retry, start another process, extend operation acceptance, or
+        // alter the original Job, network, CPU, handle, or cleanup gates.
+        let mut checkpoint=None;
+        if resumed&&wait==WAIT_TIMEOUT {
+            if let Some(trace)=probe_progress{
+                let phase=probe_phase(trace.phase.load(Ordering::Acquire));
+                let pipe=trace.pipe_state();let bytes=trace.byte_state();
+                let proc_cpu=cpu_sample(proc.0,false);let thread_cpu=cpu_sample(th.0,true);
+                let proc_state=handle_state(proc.0,false);let thread_state=handle_state(th.0,true);
+                let job_state=checkpoint_job(j.0);
+                let late=if phase=="before-entry"&&proc_state=="active"&&thread_state=="active"&&job_state=="one-active"{
+                    match WaitForSingleObject(proc.0,8000){
+                        WAIT_OBJECT_0=>"exited",WAIT_TIMEOUT=>"still-running",WAIT_FAILED=>"wait-failed",_=>"unexpected"
+                    }
+                }else{"not-observed"};
+                checkpoint=Some((phase,pipe,bytes,proc_cpu,thread_cpu,proc_state,thread_state,job_state,late));
+            }
+        }
         if !completed {
             TerminateJobObject(j.0, 1);
             ensure!(
@@ -743,7 +834,11 @@ fn launch<T: Send + 'static>(
                 else if wait==WAIT_FAILED{"wait-failed"}
                 else{"unexpected-wait-result"};
             if let Some(progress)=probe_progress{
-                bail!("probe contained deadline: {reason}: {}",probe_phase(progress.load(Ordering::Acquire)));
+                let final_phase=probe_phase(progress.phase.load(Ordering::Acquire));
+                if let Some((phase,pipe,bytes,proc_cpu,thread_cpu,proc_state,thread_state,job_state,late))=checkpoint{
+                    bail!("probe contained deadline: {reason}: {final_phase}: checkpoint={phase},{pipe},{bytes},{proc_cpu},{thread_cpu},{proc_state},{thread_state},{job_state},{late}");
+                }
+                bail!("probe contained deadline: {reason}: {final_phase}");
             }
             bail!("worker did not exit within contained deadline: {reason}");
         }
@@ -752,7 +847,7 @@ fn launch<T: Send + 'static>(
         } else {
             if exit!=0 || !err.is_empty() || reply.is_err(){
                 if let Some(progress)=probe_progress{
-                    bail!("probe did not complete successfully: {}",probe_phase(progress.load(Ordering::Acquire)));
+                    bail!("probe did not complete successfully: {}",probe_phase(progress.phase.load(Ordering::Acquire)));
                 }
                 bail!("worker did not complete successfully");
             }
@@ -820,7 +915,7 @@ pub fn main() -> Result<()> {
         OsString::from(addr.port().to_string()),
         OsString::from((decoy.0 as usize).to_string()),
     ];
-    let progress=std::sync::Arc::new(AtomicU8::new(0));
+    let progress=std::sync::Arc::new(ProbeTrace::default());
     let reader_progress=progress.clone();
     let result = launch(
         &probe,
@@ -828,8 +923,7 @@ pub fn main() -> Result<()> {
         &probe_args,
         move |write, read| {
             drop(write);
-            let bytes=bounded_read(read)?;
-            Ok(probe_payload(&bytes,&reader_progress)?.to_vec())
+            read_probe_output(read,&reader_progress)
         },
         false,
         decoy.0,
@@ -977,5 +1071,16 @@ mod profile_layout_tests{
    progress.store(0,Ordering::Release);
    assert!(probe_payload(&vec![b'x';1025],&progress).is_err());
    assert_eq!(probe_phase(progress.load(Ordering::Acquire)),"before-entry");
+   let trace=ProbeTrace::default();
+   assert_eq!(trace.pipe_state(),"not-started");assert_eq!(trace.byte_state(),"empty");
+   trace.pipe.store(1,Ordering::Release);trace.bytes.store(14,Ordering::Release);
+   assert_eq!(trace.pipe_state(),"reading");assert_eq!(trace.byte_state(),"partial");
+   trace.bytes.store(15,Ordering::Release);assert_eq!(trace.byte_state(),"received");
+   trace.bytes.store(1025,Ordering::Release);assert_eq!(trace.byte_state(),"oversize");
+   let zero=FILETIME{dwLowDateTime:0,dwHighDateTime:0};
+   assert_eq!(cpu_bucket(zero,zero),"zero");
+   for (ticks,want) in [(1,"lt10ms"),(99_999,"lt10ms"),(100_000,"lt100ms"),(1_000_000,"lt1s"),(10_000_000,"ge1s")]{
+       assert_eq!(cpu_bucket(FILETIME{dwLowDateTime:ticks,dwHighDateTime:0},zero),want);
+   }
  }
 }

@@ -255,7 +255,12 @@ function Get-ControllerErrorClass([string]$Text) {
     if ($pf.Success) {$phase=$pf.Groups[1].Value}
     $wm=[regex]::Match($first,'^Error: worker did not exit within contained deadline: (resume-failed|unexpected-suspend-count|wait-timeout|wait-failed|unexpected-wait-result)$')
     if ($wm.Success) {$wait=$wm.Groups[1].Value}
-    [pscustomobject]@{kind=$kind;os=$os;hr=$hr;probePhase=$phase;waitReason=$wait}
+    # A checkpoint is accepted as diagnostic text only from the exact anchored
+    # grammar. No raw path, PID, module names, or child output is displayed.
+    $checkpoint='none'
+    $cm=[regex]::Match($first,'^Error: probe contained deadline: (wait-timeout): (before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid): checkpoint=((?:before-entry|entry|arguments|environment|protected-file|loopback|decoy|invalid),(?:not-started|reading|eof|io-error|oversize|unknown),(?:empty|partial|received|oversize),(?:zero|lt10ms|lt100ms|lt1s|ge1s|unavailable),(?:zero|lt10ms|lt100ms|lt1s|ge1s|unavailable),(?:active|exited|unknown),(?:active|exited|unknown),(?:one-active|one-exited|other|unknown),(?:exited|still-running|wait-failed|unexpected|not-observed))$')
+    if ($cm.Success) {$wait=$cm.Groups[1].Value;$phase=$cm.Groups[2].Value;$checkpoint=$cm.Groups[3].Value}
+    [pscustomobject]@{kind=$kind;os=$os;hr=$hr;probePhase=$phase;waitReason=$wait;checkpoint=$checkpoint}
 }
 function Report-ControllerStageFailure([string]$Role,[bool]$Exited) {
     if (!$Exited) {Write-Host "Controller stage diagnostic: role=$Role; exited=False; reason=stage-timeout";return}
@@ -279,7 +284,7 @@ function Report-ControllerStageFailure([string]$Role,[bool]$Exited) {
             }
             if ($stream.ReadByte() -ne -1) {throw 'Diagnostic stream grew'}
             $class=Get-ControllerErrorClass ([Text.UTF8Encoding]::new($false,$true).GetString($bytes))
-            Write-Host "Controller stage diagnostic: role=$Role; exited=True; exitCode=$code; stderrBytes=$length; stdoutBytes=$stdoutLength; class=$($class.kind); os=$($class.os); hr=$($class.hr); probePhase=$($class.probePhase); waitReason=$($class.waitReason)"
+            Write-Host "Controller stage diagnostic: role=$Role; exited=True; exitCode=$code; stderrBytes=$length; stdoutBytes=$stdoutLength; class=$($class.kind); os=$($class.os); hr=$($class.hr); probePhase=$($class.probePhase); waitReason=$($class.waitReason); checkpoint=$($class.checkpoint)"
         } finally {$stream.Dispose()}
     } catch {Write-Host "Controller stage diagnostic: role=$Role; exited=True; reason=bounded-diagnostic-unavailable"}
 }
