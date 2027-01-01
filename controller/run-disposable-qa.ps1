@@ -250,12 +250,60 @@ if ($owner.ReturnValue -ne 0 -or $owner.Sid -ne $sid -or $cim.ExecutablePath -in
 if (!(Test-Path -LiteralPath "Registry::HKEY_USERS\$sid" -ErrorAction Stop)) {throw 'Exact HKU hive disappeared before grant'}
 Write-Host "Profile admission: CIM count=1; SID/path exact; WMI Loaded=$wmiLoaded; exact HKU=True"
 $packages=Join-Path $profilePath 'AppData\Local\Packages'
+# Failure-only diagnostics. Never dump a redirected stream or grant/cleanup on a failure.
+function Get-ControllerErrorClass([string]$Text) {
+    $labels=@(
+      'refuse elevated controller','refuse administrator group token','query process token','token size','token info','admin SID','token group buffer','invalid returned group SID',
+      'usage','worker SHA','probe SHA','decoy event','LOCALAPPDATA','parent sentinel preflight','worker identity mismatch',
+      'create unique AppContainer (never reuse)','string SID','SID length','profile folder','profile path length','profile path not absolute',
+      'unexpected profile root','profile root is not a plain directory','fresh owned scratch executable exists','not a plain staged file',
+      'staged file identity','unexpected staged hardlink','staged binary identity','request collision','firewall gate timeout','firewall grant mismatch'
+    )
+    $first=($Text -split "`r?`n",2)[0]
+    $kind=if ($Text.Length -eq 0) {'none'} else {'unclassified'}
+    foreach($label in $labels) {
+        if ($first -ceq "Error: $label" -or $first.StartsWith("Error: ${label}:",[StringComparison]::Ordinal)) {$kind=$label;break}
+    }
+    # Numeric fields only, never raw messages, paths, or arbitrary source text.
+    $os='none';$hr='none'
+    $osMatch=[regex]::Matches($Text,'\(os error ([0-9]{1,8})\)')
+    if ($osMatch.Count -eq 1) {$os=$osMatch[0].Groups[1].Value}
+    $hrMatch=[regex]::Match($first,'^Error: (?:create unique AppContainer \(never reuse\)|profile folder): HRESULT (0x[0-9a-fA-F]{8})$')
+    if ($hrMatch.Success) {$hr=$hrMatch.Groups[1].Value.ToLowerInvariant()}
+    [pscustomobject]@{kind=$kind;os=$os;hr=$hr}
+}
+function Report-ControllerStageFailure([string]$Role,[bool]$Exited) {
+    if (!$Exited) {Write-Host "Controller stage diagnostic: role=$Role; exited=False; reason=stage-timeout";return}
+    try {
+        # HasExited already observed; this waits only for that same process's final handles.
+        if (!$proc.WaitForExit(0)) {throw 'Exact exit not confirmed'}
+        $code=[int]$proc.ExitCode
+        $ep=Join-Path $receipts 'stderr.txt'
+        $sp=Join-Path $receipts 'stdout.json'
+        foreach($p in @($ep,$sp)) {Assert-PlainPath $p;Assert-SingleLink $p}
+        $stream=[IO.File]::Open($ep,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+        try {
+            $length=$stream.Length
+            $stdoutLength=(Get-Item -LiteralPath $sp -ErrorAction Stop).Length
+            if ($length -gt 4096) {Write-Host "Controller stage diagnostic: role=$Role; exited=True; exitCode=$code; stderr=oversized; stdoutBytes=$stdoutLength";return}
+            $bytes=[byte[]]::new([int]$length);$offset=0
+            while ($offset -lt $bytes.Length) {
+                $read=$stream.Read($bytes,$offset,$bytes.Length-$offset)
+                if ($read -le 0) {throw 'Truncated diagnostic stream'}
+                $offset+=$read
+            }
+            if ($stream.ReadByte() -ne -1) {throw 'Diagnostic stream grew'}
+            $class=Get-ControllerErrorClass ([Text.UTF8Encoding]::new($false,$true).GetString($bytes))
+            Write-Host "Controller stage diagnostic: role=$Role; exited=True; exitCode=$code; stderrBytes=$length; stdoutBytes=$stdoutLength; class=$($class.kind); os=$($class.os); hr=$($class.hr)"
+        } finally {$stream.Dispose()}
+    } catch {Write-Host "Controller stage diagnostic: role=$Role; exited=True; reason=bounded-diagnostic-unavailable"}
+}
 foreach ($role in @('probe','atsumaru','baetoon','mangak','cancel-baetoon')) {
     $requestPath=Join-Path $requests "$role.json"
     $deadline=[DateTime]::UtcNow.AddSeconds(25)
     while (!(Test-Path -LiteralPath $requestPath)) {
         $proc.Refresh()
-        if ($proc.HasExited -or [DateTime]::UtcNow -ge $deadline) { throw "Missing $role stage request" }
+        if ($proc.HasExited -or [DateTime]::UtcNow -ge $deadline) { Report-ControllerStageFailure $role ([bool]$proc.HasExited);throw "Missing $role stage request" }
         Start-Sleep -Milliseconds 100
     }
     Assert-PlainPath $requestPath
